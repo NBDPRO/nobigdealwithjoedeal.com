@@ -15,7 +15,7 @@ Follow-up to item 1 of the overlap audit `SEO-OVERLAP-INTERNAL-LINKS-2026-11-28`
 | `docs/llms.txt` BLOG region, `llms-full.txt` | clean (date-gated; llms-full follows the sitemap) | clean |
 | `/blog` static index | clean (queued posts are JS countdown cards with no link) | clean |
 | Related-post lists on live posts | clean | clean |
-| Live pages linking a queued post | 3 pages link `/blog/ice-dams-why-your-eaves-freeze` (Dec 1): attic-ventilation, ice-and-water-shield, roof-leak-repair | **unchanged, Joe's call** (below) |
+| Live pages linking a queued post | 3 pages link `/blog/ice-dams-why-your-eaves-freeze` (Dec 1): attic-ventilation, ice-and-water-shield, roof-leak-repair | **left as is** (Joe, 2026-11-28) |
 
 ## How a queued post goes live
 
@@ -34,8 +34,7 @@ Guard: `tests/sitemap-future-posts-2026-11-28.test.js` calls the generator rathe
 lists no queued post, a 2099 render lists all of them, the post joins on its own day, a copy stamped the day before reads as lag,
 and a hand-added URL is still drift. With the filter disabled, 3 of its checks fail.
 
-## For Joe
+## Decision (Joe, 2026-11-28)
 
-The three live pages above link the Dec 1 ice-dam post, so a visitor or crawler can reach it 3 days early. There is no
-date-gate for links inside pages. The choices: leave it (it goes live Tuesday), or pull the links now and put them back on
-Dec 1 (two small PRs, and someone has to remember the second one).
+Leave the three links to the Dec 1 ice-dam post as they are. It goes live on Tuesday, so pulling the links and putting them back
+isn't worth two PRs. No date-gate for in-page links was built.
