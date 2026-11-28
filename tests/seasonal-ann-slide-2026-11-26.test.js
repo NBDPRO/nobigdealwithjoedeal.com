@@ -68,6 +68,14 @@ section('2. the live tree agrees');
   ok('nbd-nav.css shows the bar on phones only when it holds a seasonal slide, standing slides hidden',
     /\.ann-bar:has\(> \[data-nbd-season-ann\]\)\s*\{\s*display:\s*flex !important/.test(nav)
     && /\.ann-bar:has\(> \[data-nbd-season-ann\]\) > \.ann-slide:not\(\[data-nbd-season-ann\]\)\s*\{\s*display:\s*none !important/.test(nav));
+  // Speed pass 2026-11-28: the HTML ships the long text and ann-bar.js swaps in the short one at DOMContentLoaded
+  // (<=600px). Without a one-line hold the bar collapsed from 52-67 px to 40 px at that swap: CLS 0.13.
+  const phone = (nav.match(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/g) || [])
+    .find((b) => /\.ann-bar > \[data-nbd-season-ann\]/.test(b)) || '';
+  ok('nbd-nav.css holds the seasonal slide to one line on phones (no CLS at the short-text swap)',
+    /white-space:\s*nowrap/.test(phone) && /overflow:\s*hidden/.test(phone) && /min-width:\s*0/.test(phone), phone || 'no 600px block');
+  ok('that hold uses the same 600px breakpoint as the ann-bar.js short-text swap',
+    /matchMedia\('\(max-width:600px\)'\)/.test(K.read('docs/assets/js/ann-bar.js')));
 }
 
 section('3. wording rules');
