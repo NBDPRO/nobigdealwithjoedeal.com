@@ -154,6 +154,7 @@ const PLAIN_SERVICES = new Set([
   'roof-inspection',
   'roof-leak-repair',
   'roof-leaking-around-chimney',
+  'roof-price-factors',
   'roof-repair',
   'roof-replacement',
   'siding-repair',
