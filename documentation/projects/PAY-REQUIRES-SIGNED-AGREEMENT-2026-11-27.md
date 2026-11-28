@@ -31,3 +31,7 @@ Tests: `tests/pay-agreement-gate-2026-11-27.test.js` (new). Updated: the money-t
 ## Not done (follow-ups)
 - The CRM does not store the Stripe `consent.terms_of_service` result on the invoice (Stripe holds it, which is the record a dispute uses).
 - Connect tenants' links carry no checkbox: their terms are not on the platform account.
+
+## Update 2026-11-28: live test, and remote signing fixed
+- **Live test (TEST PayGate DeleteMe, $1):** unsigned → pay link refused (409, "No payment link until the customer signs…"). Contract signed in person → `contract_signed` recorded → link minted. The Stripe page showed the required "I agree" box; the link has `consent_collection.terms_of_service: required`. Nothing was paid.
+- **Remote signing was broken for every generated contract with an address.** The letterhead writes `&middot;`, the signer's browser sends back `·`, and `submitSignature`'s text compare (`visibleText` in `functions/remote-signing.js`) only normalised six entities, so it refused with "This document could not be verified". Now numeric entities and the named ones the generators emit decode (one pass); `tests/signature-document-integrity.test.js` pins the round-trip and fails if a generator starts using an entity the table lacks. No customer hit it in the 60 days of logs checked.
