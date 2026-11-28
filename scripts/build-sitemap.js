@@ -84,6 +84,8 @@ const CORE_PAGES = [
   ['inspect',      'inspect.html',          '0.9',  'weekly'],
   // 2026-11-25: /storm-check, /roof-score and /storm-report merged into /roof-check (301s in firebase.json).
   ['roof-check',   'roof-check.html',       '0.9',  'weekly'],
+  // 2026-11-28: the five-question repair-or-replace check.
+  ['repair-or-replace', 'repair-or-replace.html', '0.8', 'monthly'],
   ['free-roof',    'free-roof/index.html',  '0.85', 'monthly'],
   ['free-tools',   'free-tools/index.html', '0.85', 'monthly'],
   ['privacy',      'privacy.html',          '0.6',  'monthly'],
@@ -118,6 +120,7 @@ const PREMIUM_DIR_SERVICES = [
   ['gaf-pivot-boot',    '0.85'],
   ['ice-and-water-shield',        '0.8'],
   ['drip-edge-and-starter-strip', '0.8'],
+  ['attic-ventilation',           '0.8'],
 ];
 const GAF_TIMBERLINE_SERVICE = ['gaf-timberline', '0.85'];
 // Renamed from /services/tamko-storm-series 2026-09-27 ("Storm Series" was our
@@ -139,6 +142,7 @@ const GAF_TIMBERLINE_BLOG = ['why-class-4-impact-shingles', '0.7'];
 const PLAIN_SERVICES = new Set([
   'commercial-roofing',
   'financing',
+  'flashing-repair',
   'fire-water-smoke-damage',
   'gutter-cleaning',
   'gutter-replacement',
@@ -147,6 +151,8 @@ const PLAIN_SERVICES = new Set([
   'roof-care-plan',
   'roof-cleaning-soft-wash',
   'roof-inspection',
+  'roof-leak-repair',
+  'roof-leaking-around-chimney',
   'roof-repair',
   'roof-replacement',
   'siding-repair',
