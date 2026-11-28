@@ -222,3 +222,41 @@ Liberty, Sycamore and West Chester townships). `otherPlaces[]` holds the same
 point for job towns with no area page (White Oak OH, Evansville IN, West
 Liberty KY). `scripts/build-projects.mjs` uses them for the nearby-jobs
 fallback; see [PUBLISH-PROJECT](../runbooks/PUBLISH-PROJECT.md).
+
+## Update 2026-11-28: Fort Thomas, KY, and NKY town service pages
+
+Added `fort-thomas-ky` to `towns.json` (with a `depth` entry) and
+`docs/areas/fort-thomas-ky.html`, built from the Newport shell with the TOWN
+regions emptied and restamped. Same method as above, re-checked first by
+reproducing Newport's storm block exactly (radius 5.5 km, 19 nearby, 3 hail).
+
+- **Housing:** Census Reporter API, ACS 2020-2024: median year built 1955,
+  owner-occupied 4,676 of 6,568 (71.2%), population 17,169; B25034 decades and
+  B25024 (4,652 of 6,764 detached, 69%) for the depth block.
+- **Geo:** 2024 Gazetteer place 2128594 (39.082436, -84.457113; land
+  14,694,601 m², so radius 6.2 km).
+- **Storms:** 30 nearby, 6 hail reports on 5 days, max 1.25 in (East End,
+  2023-07-02). Four events kept: the 1.25 in hail, the 63 kt Lunken gust, and
+  two 1-inch hail reports. Three 1-inch reports tie on score; the two nearest
+  (Bellevue 0.7 km, Covington 4.0 km) were kept.
+- **Permit:** `no`. Fort Thomas issues its own permits (General Services),
+  and the [city FAQ](https://fortthomasky.org/faqs/) says no permit is needed
+  to replace or repair a roof. Its permit FAQ excepts the business districts
+  and "regulated residential areas"; no map of the latter was found (ask
+  General Services, 859-572-1210).
+- **Historic:** `review: true`. The Design Review Board covers every building
+  in the Midway and Town Center business districts, roofs included;
+  like-for-like repair is exempt
+  ([guidelines](https://fortthomasky.org/wp-content/uploads/2015/05/DESIGNGUIDELINES.pdf)).
+- **Incorporation:** the KY Secretary of State says 1914 (merger of Fort
+  Thomas, Guyville and Dale); the city's guidelines say the District of the
+  Highlands was incorporated in 1867. The page uses only the 1914 merger.
+
+Adding a town reshuffles the why-card assignment (slug order), so
+`franklin-oh`, `georgetown-ky` and `nicholasville-ky` got different card
+phrasings in the same PR.
+
+New hand-authored service pages (no TOWN markers): `roof-replacement-` and
+`storm-damage-` for Newport, Independence, Union and Fort Thomas, built from
+the Fort Mitchell pages. Their facts come from the `towns.json` entries; the
+area pages and the NKY hub (`docs/areas/northern-kentucky.html`) link them.
