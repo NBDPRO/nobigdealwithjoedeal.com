@@ -77,7 +77,7 @@ section('2. the live tree agrees');
   const asked = [];
   K.loadInVm('docs/assets/js/ann-bar.js', {
     matchMedia: (q) => { asked.push(q.replace(/\s+/g, '')); return { matches: false, addEventListener() {} }; },
-    document: { querySelectorAll: () => [] },
+    document: { querySelectorAll: () => [], querySelector: () => null },
   });
   ok('that hold uses the same 600px breakpoint as the ann-bar.js short-text swap',
     asked.includes('(max-width:600px)'), asked.join(' | '));
