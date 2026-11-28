@@ -503,8 +503,10 @@ const RUNNABLE = ['node', 'smoke'];
 //   2026-11-28  1247/75/1412 -> 1248/75/1413: announcement-bar fix adds ann-bar-single-rotator-2026-11-28 (node). MEASURED via --check.
 //   2026-11-28  1248/75/1413 -> 1249/75/1414: merging main brought one more node suite. MEASURED via --check.
 //   2026-11-28  1249/75/1414 -> 1251/75/1416: merging main brought two more node suites. MEASURED via --check.
-const FLOORS = { node: 1251, smoke: 75, disk: 1416 };
+//   2026-11-28  1251/75/1416 -> 1252/75/1417: stranger-shard flake (#3303) re-merged onto main; its site-publish-panel-stale-read-2026-11-27 (node) on top. MEASURED via --check.
+const FLOORS = { node: 1252, smoke: 75, disk: 1417 };
 //   2026-11-27  1239/75/1404 -> 1244/75/1409: #3145 merged onto main adds sweep-leftovers-2026-11-17 and sw-sweep-lows-2026-11-17 (node); main was stale by 3. MEASURED via --check.
+//   2026-11-27  1244/75/1409 -> 1248/75/1413: stranger-shard flake adds site-publish-panel-stale-read-2026-11-27 (node), merged onto main's three newer suites. MEASURED via --check.
 //   2026-11-26  1235/75/1400 -> 1239/75/1404: storm-tips email adds storm-tips-email-2026-11-26 (node); main already held three more than its floor. MEASURED via --check.
 //   2026-11-20  1202/75/1364 -> 1203/75/1365: bottom-edge queue adds bottom-edge-queue-2026-11-19 (node). MEASURED via --check.
 //   2026-11-25  1204/75/1366 -> 1205/75/1368 (rebased onto the ai-fence suite; +1 node, +1 emulator): inbox dedupe_key adds agent-inbox-dedupe-2026-11-22 (node). MEASURED via --check.
