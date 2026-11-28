@@ -1,14 +1,7 @@
 /* @generated — extracted from inline <script> by audit-homeowner-2026-05-22.
    Hash: 087ec489fd.  Do not edit by hand. */
-// FAQ accordion
-document.querySelectorAll('.faq-q').forEach(q => {
-  q.addEventListener('click', () => {
-    const item = q.parentElement;
-    const wasOpen = item.classList.contains('open');
-    document.querySelectorAll('.faq-item').forEach(i => i.classList.remove('open'));
-    if (!wasOpen) item.classList.add('open');
-  });
-});
+// FAQ accordion: nav-faq.js owns it. A second click handler here closed the
+// answer nav-faq.js had just opened (tests/faq-single-toggle-2026-11-28.test.js).
 // Decision helper
 (function(){
   const answers = {1:null, 2:null, 3:null};
@@ -45,18 +38,7 @@ document.querySelectorAll('.faq-q').forEach(q => {
     });
   });
 })();
-// Announcement bar rotator
-(function(){
-  const slides = document.querySelectorAll('.ann-slide');
-  let current = 0;
-  if(slides.length < 2) return;
-  setInterval(()=>{
-    slides[current].classList.remove('active');
-    slides[current].classList.add('exit');
-    const prev = current;
-    current = (current + 1) % slides.length;
-    slides[current].classList.add('active');
-    slides[current].classList.remove('exit');
-    setTimeout(()=> slides[prev].classList.remove('exit'), 600);
-  }, 4000);
-})();
+// Announcement bar rotation lives in assets/js/ann-bar.js, which every page
+// that loads this file also loads, and which holds still under
+// prefers-reduced-motion. This copy ignored that setting and ran a second timer
+// (tests/ann-bar-single-rotator-2026-11-28.test.js).
