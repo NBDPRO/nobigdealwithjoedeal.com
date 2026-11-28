@@ -91,7 +91,8 @@ const servicePages = PAGES.filter((p) => /^docs\/services\/[^/]+\.html$/.test(p)
 const withBadge = servicePages.filter((p) => read(p).includes(BADGE));
 // 2026-11-26: 98, after the GSC content merge folded the 26 hail-damage-<town> pages into their storm twins.
 // 2026-11-28: 110, +12 NKY siding town pages (siding repair / replacement / wood × 4 towns).
-ok(`all 110 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 110);
+// 2026-11-28: 112, with roof-repair-lexington-ky and roof-inspection-lexington-ky.
+ok(`all 112 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 112);
 ok('the generator emits the new badge too',
   read('scripts/add-transparency-strip-services.js').includes(BADGE),
   'if the generator still emits the old sentence, the next stamped page reintroduces it');
