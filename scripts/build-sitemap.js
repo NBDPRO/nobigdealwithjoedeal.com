@@ -148,6 +148,7 @@ const PLAIN_SERVICES = new Set([
   'gutter-replacement',
   'hail-damage-insurance-claim',
   'interior-repair',
+  'metal-and-low-slope-roofing',
   'roof-care-plan',
   'roof-cleaning-soft-wash',
   'roof-inspection',
