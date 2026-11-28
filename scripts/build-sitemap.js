@@ -145,6 +145,7 @@ const PLAIN_SERVICES = new Set([
   'flashing-repair',
   'fire-water-smoke-damage',
   'gutter-cleaning',
+  'gutter-guards',
   'gutter-replacement',
   'hail-damage-insurance-claim',
   'interior-repair',
