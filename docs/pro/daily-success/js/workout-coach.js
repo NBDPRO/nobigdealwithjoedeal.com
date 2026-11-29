@@ -373,6 +373,16 @@
     }
     restoreFocus(keep);
   }
+  // A lift folding or opening (2026-11-29 review): the control that had focus is gone, so focus goes to the one that now stands for
+  // that lift (its Fold button, or the folded line), not back to the top of the dialog. Only when focus was in the dialog (a keyboard,
+  // switch or VoiceOver user); a tap leaves it alone.
+  function patchLift(i, sel) {
+    const had = focusKey() != null;
+    patch([i]);
+    if (!had) return;
+    const n = overlay().querySelector(sel);
+    if (n && typeof n.focus === 'function') n.focus();
+  }
   function draw() {
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
@@ -1176,8 +1186,8 @@
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;
       case 'change': changeOpen = !changeOpen; render(); return;
-      case 'ex-open': exOpen.add(i); if (justDone === i) justDone = -1; render(); return;
-      case 'ex-fold': exOpen.delete(i); if (justDone === i) justDone = -1; render(); return;
+      case 'ex-open': exOpen.add(i); if (justDone === i) justDone = -1; patchLift(i, '[data-coach-action="ex-fold"][data-i="' + i + '"]'); return;
+      case 'ex-fold': exOpen.delete(i); if (justDone === i) justDone = -1; patchLift(i, '[data-coach-action="ex-open"][data-i="' + i + '"]'); return;
       case 'note-open': {
         const id = String(t.dataset.ex || ''); noteOpen.add(id); render();
         const f = /^[\w-]+$/.test(id) ? overlay().querySelector('[data-coach-field="exnote"][data-ex="' + id + '"]') : null;

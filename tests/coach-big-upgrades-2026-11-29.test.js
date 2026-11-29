@@ -157,6 +157,23 @@ section('2. The logger: the first lift above the fold, lighter lift cards');
   ok('tapping the line opens it again, with a Fold button', weight0() && /data-coach-action="ex-fold" data-i="0"/.test(h.html()));
   h.click('ex-fold', { i: 0 });
   ok('and Fold folds it', !weight0());
+  // 2026-11-29 review: open and Fold redrew the whole logger, and the control that had focus was gone, so VoiceOver / keyboard
+  // focus fell back to the dialog (the top of the logger). Now only that lift is redrawn and focus goes to what stands for it.
+  {
+    const w0 = h.writes(), p0 = h.patches();
+    h.node('[data-coach-action="ex-open"][data-i="0"]').focus();
+    h.click('ex-open', { i: 0 });
+    const a1 = h.active();
+    ok('opening a folded lift from the keyboard puts focus on its Fold button, not the top of the dialog', !!a1 && a1.dataset && a1.dataset.coachAction === 'ex-fold' && a1.dataset.i === '0', a1 && JSON.stringify(a1.dataset));
+    h.click('ex-fold', { i: 0 });
+    const a2 = h.active();
+    ok('and Fold puts it on the folded line it became', !!a2 && a2.dataset && a2.dataset.coachAction === 'ex-open' && a2.dataset.i === '0', a2 && JSON.stringify(a2.dataset));
+    ok('both redraw only that lift (no full redraw)', h.writes() === w0 && h.patches() > p0, (h.writes() - w0) + ' full redraws');
+    const page = h.pageButton('open'); h.focusOn(page);
+    h.click('ex-open', { i: 0 });
+    ok('control: with focus outside the dialog (a tap), focus is not moved', h.active() === page);
+    h.click('ex-fold', { i: 0 });
+  }
   h.finish();
   const saved = h.saved()[0];
   ok('Finish still saves every set of a folded lift', !!saved && saved.exercises[0].sets.filter((s) => !s.warm).length === work0.length);
