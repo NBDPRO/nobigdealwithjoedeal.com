@@ -396,7 +396,7 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
       { id: 'c', deleted: true, mt: 9 },
     ];
     const store = { nbd_ds_workouts: JSON.stringify(sessions), nbd_ds_coach_routines: JSON.stringify([{ id: 'r1', name: 'Heavy push', split: 'push', lifts: [] }]) };
-    function app(canShare) {
+    function app(canShare, onRead) {
       const byId = {}, docL = {}, blobs = [], saved = [], shared = [], toasts = [];
       const mk = (tag) => ({ tag, children: [], dataset: {}, className: '', _t: '', appendChild(c) { this.children.push(c); return c; }, remove() {}, click() { saved.push(this); },
         get textContent() { return this._t + this.children.map((c) => c.textContent).join(''); }, set textContent(v) { this._t = String(v); this.children = []; } });
@@ -407,7 +407,7 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
       class FakeFile { constructor(parts, name, o) { this.text = parts.join(''); this.name = name; this.type = o.type; } }
       const nav = canShare ? { canShare: (d) => !!(d && d.files && d.files.length), share: async (d) => { shared.push(d); } } : {};
       kit.loadInVm(['docs/pro/daily-success/js/export-logic.js', 'docs/pro/workout/js/workout-export.js'], { window: win, document: doc, navigator: nav, Blob: FakeBlob, File: FakeFile,
-        localStorage: { getItem: (k) => (k in store ? store[k] : null) }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }, setTimeout: () => 0 });
+        localStorage: { getItem: (k) => { if (onRead) onRead(k); return k in store ? store[k] : null; } }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }, setTimeout: () => 0 });
       const tap = (el) => docL.click.forEach((f) => f({ target: { closest: (sel) => (sel === '[data-wx-action]' ? el : null) } }));
       const rows = () => byId.waExportPanel.children.map((r) => ({ text: r.children[0].textContent, buttons: r.children.slice(1) }));
       return { win, byId, tap, rows, blobs, saved, shared, toasts };
@@ -422,6 +422,38 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     ok('the count says workouts and sets, and does not count a deleted one', csv.count.indexOf('2 workouts · 3 sets') === 0, csv.count);
     const back = JSON.parse(json.text);
     ok('the backup holds the workouts and the routines', back.sessions.length === 3 && back.routines.length === 1 && back.routines[0].name === 'Heavy push');
+
+    // Review fix: the "Full backup" was the whole Daily Success export under a workout name. Signed in (or in the same browser
+    // as Daily Success) this app's storage also holds the journal, the money plan, reviews, food and measurements.
+    const K = a.win.NBDExport.KEYS;
+    const full = Object.assign({}, store, {
+      [K.pages]: JSON.stringify([{ id: 'p1', dk: '2026-11-28', data: { 'bm-wt': '201.4', 'diet-m0-name': 'SECRETMEAL oats', notes: 'SECRETJOURNAL private thought' } }]),
+      [K.money]: JSON.stringify({ accounts: [{ nick: 'SECRETBANK', amount: 4200 }] }),
+      [K.reviews]: JSON.stringify({ '2026-W48': { win: 'SECRETREVIEW' } }),
+      [K.measurements]: JSON.stringify([{ date: '2026-11-01', waist: 34.5, note: 'SECRETMEASURE' }]),
+      [K.food]: JSON.stringify({ favorites: [{ name: 'SECRETFOOD' }] }),
+      [K.config]: JSON.stringify({ name: 'SECRETCONFIG' }),
+      [K.goals]: JSON.stringify({ goal: 'SECRETGOAL' }),
+      [K.streak]: '41',
+      [K.coach]: JSON.stringify({ unit: 'lb' }), [K.customLifts]: JSON.stringify([{ id: 'c1', name: 'Sled push' }]),
+      [K.checkins]: JSON.stringify({ '2026-11-22': { sleep: 3 } }), [K.exerciseNotes]: JSON.stringify({ bb_row: 'elbows in' }),
+      [K.liveWorkout]: JSON.stringify({ id: 'live', date: '2026-11-29', exercises: [] }),
+    });
+    const fullFiles = a.win.NBDWorkoutExport.files(full, new Date(2026, 10, 29, 9, 0));
+    const fullJson = fullFiles.find((f) => f.id === 'json').text, fb = JSON.parse(fullJson);
+    ok('the backup carries no journal pages, money plan, reviews, measurements, food, weight, settings or goals',
+      ['pages', 'money', 'reviews', 'measurements', 'food', 'weight', 'userConfig', 'goalTargets', 'streak'].every((k) => !(k in fb)) && !/SECRET|4200|201.4|34.5/.test(fullJson),
+      Object.keys(fb).join());
+    ok('its fields are exactly the workout ones', Object.keys(fb).sort().join() === 'app,checkins,coachSettings,counts,customLifts,exerciseNotes,exportedAt,format,liveWorkout,routines,sessions', Object.keys(fb).sort().join());
+    ok('and it still holds every workout store, in the format a restore reads (format 1, "sessions")', fb.format === 1 && fb.sessions.length === 3 && fb.routines.length === 1 && fb.coachSettings.unit === 'lb' && fb.customLifts[0].name === 'Sled push'
+      && fb.checkins['2026-11-22'].sleep === 3 && fb.exerciseNotes.bb_row === 'elbows in' && fb.liveWorkout.id === 'live' && fb.counts.sessions === 3 && !('pages' in fb.counts) && /Workout/.test(fb.app), JSON.stringify(fb.counts));
+    ok('the spreadsheet is unchanged by the other stores', fullFiles.find((f) => f.id === 'sessions').text === csv.text);
+    {
+      const asked = [];
+      const st2 = app(false, (k) => { asked.push(k); });
+      st2.tap(st2.byId.waExportBtn);
+      ok('opening Export reads the workout stores only (never the journal or money keys)', asked.length === 7 && asked.indexOf(K.sessions) > -1 && [K.pages, K.money, K.reviews, K.measurements, K.food, K.tomb, K.config, K.goals, K.streak].every((k) => asked.indexOf(k) === -1), asked.join());
+    }
 
     a.tap(a.byId.waExportBtn);
     ok('Export workouts lists both files, each with a Download button', a.rows().length === 2 && a.rows().every((r) => r.buttons.length === 1 && r.buttons[0].textContent === 'Download' && r.buttons[0].dataset.wxAction === 'download'), JSON.stringify(a.rows().map((r) => r.text)));

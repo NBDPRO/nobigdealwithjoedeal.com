@@ -5,10 +5,14 @@
  * this app: Daily Success cannot see them, so its "Download my data" card cannot export them either. This gives the Workout app
  * its own way to get a copy out.
  *
- * Two files, both built by the Daily Success export rules (daily-success/js/export-logic.js, window.NBDExport), so the contents
+ * Two files, both read by the Daily Success export rules (daily-success/js/export-logic.js, window.NBDExport), so the parsing
  * and the CSV safety rules (BOM, quoting, formula defusing) are the same ones:
  *   - Workouts (CSV): one row per set, opens in Excel or Numbers
  *   - Full backup (JSON): workouts plus the coach settings, routines, own lifts, check-ins, notes and a workout still in progress
+ *
+ * Workout data ONLY. This file gets handed to a training partner. Signed in (or opened in the same browser as Daily Success) this
+ * app's storage also holds the day journal, the money plan, weekly reviews, food and measurements; none of that may ride along,
+ * so the backup is built from BACKUP_FIELDS below and the other stores are never read.
  *
  * Everything happens on the phone: the stores are read from localStorage, wrapped in a Blob and saved or handed to the share
  * sheet. Nothing is sent anywhere. Each file is its own tap (iOS blocks a burst of automatic downloads). Where the browser can
@@ -25,29 +29,38 @@
   const toastErr = (m) => { if (typeof window.toastErr === 'function') window.toastErr(m); else toast(m); };
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
+  /** The whole backup: NBDExport.KEYS name -> the field it fills in NBDExport.buildExport (same names, so a later restore reads either file). */
+  const BACKUP_FIELDS = { sessions: 'sessions', coach: 'coachSettings', routines: 'routines', customLifts: 'customLifts',
+    checkins: 'checkins', exerciseNotes: 'exerciseNotes', liveWorkout: 'liveWorkout' };
+
   /**
    * The two files, from the raw storage strings ({ [storage key]: string | null }, keys per NBDExport.KEYS).
+   * Only the BACKUP_FIELDS stores are used, whatever else `raw` holds.
    * -> [{ id, name, mime, text, label, count }]  (pure: no DOM, no storage; the tests call it directly)
    */
   function files(raw, now) {
     const E = X();
-    const built = E.buildFiles(raw, now);
-    const data = E.buildExport(raw, now);
+    const only = {};
+    Object.keys(BACKUP_FIELDS).forEach((k) => { only[E.KEYS[k]] = raw ? raw[E.KEYS[k]] : null; });
+    const built = E.buildFiles(only, now);
+    const data = E.buildExport(only, now);
+    const backup = { app: 'No Big Deal Workout', format: data.format, exportedAt: data.exportedAt, counts: { sessions: data.sessions.length } };
+    Object.keys(BACKUP_FIELDS).forEach((k) => { backup[BACKUP_FIELDS[k]] = data[BACKUP_FIELDS[k]]; });
     const workouts = data.sessions.filter((s) => s && !s.deleted).length;
     const sets = E.setRows(data.sessions).length;
     const day = E.ymd(now);
-    const csv = built.find((f) => f.id === 'sessions'), json = built.find((f) => f.id === 'json');
+    const csv = built.find((f) => f.id === 'sessions');
     return [
       { id: 'sessions', name: 'workouts-' + day + '.csv', mime: csv.mime, text: csv.text, label: 'Workouts (spreadsheet)',
         count: plural(workouts, 'workout') + ' · ' + plural(sets, 'set') + '. Opens in Excel or Numbers.' },
-      { id: 'json', name: 'workout-backup-' + day + '.json', mime: json.mime, text: json.text, label: 'Full backup',
+      { id: 'json', name: 'workout-backup-' + day + '.json', mime: 'application/json', text: JSON.stringify(backup, null, 2), label: 'Full backup',
         count: 'Workouts, routines, your own lifts, notes and coach settings in one file.' },
     ];
   }
 
   function readStores() {
     const raw = {};
-    Object.keys(X().KEYS).forEach((k) => {
+    Object.keys(BACKUP_FIELDS).forEach((k) => {   // the workout stores only: the journal and money keys are never read here
       const key = X().KEYS[k];
       try { raw[key] = localStorage.getItem(key); } catch (_) { raw[key] = null; }
     });
