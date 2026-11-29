@@ -388,6 +388,10 @@ async function pushWorkout(session) {
 }
 
 window.NBDDsCloud = { pushSettings, pushWorkout, retry: retrySync };
+// The coach offers its first-run setup only when the cloud is known to hold no coach settings for him (2026-11-29 review): known once
+// onAuth has run, synced once syncSettings has read this account's settings from the server.
+let _authSeen = false, _settingsFor = null;
+window.NBDDsCloud.settingsState = () => ({ known: _authSeen, signedIn: !!_uid, synced: !!_uid && _settingsFor === _uid });
 
 let _intercepted = false;
 function installInterceptor() {
@@ -413,6 +417,7 @@ function installInterceptor() {
 injectBadge();
 
 async function onAuth(user) {
+  _authSeen = true;
   if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); clearTimeout(_idleT); _pullOwed = false; _deferN = 0; announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
   if (!_user || _user.uid !== user.uid) _synced = false;
   _user = user;
@@ -441,6 +446,7 @@ async function onAuth(user) {
     announceAccount();
     let settingsFailed = false, restored = false;
     try { restored = await syncSettings(); } catch (e) { settingsFailed = true; console.warn('[ds-sync] settings push failed', e && e.code); }
+    if (!settingsFailed) _settingsFor = user.uid;
     // A page that draws no day pages (the Workout app) neither pulls nor pushes them, nor the streaks doc: one read per day page on
     // every return to the app, for pages it never shows. Daily Success syncs them when it is opened (2026-11-29).
     if (!drawsPages()) {

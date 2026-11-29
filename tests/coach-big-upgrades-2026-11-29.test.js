@@ -426,4 +426,57 @@ const wReads = (h) => h.served.filter((r) => /ds_workouts$/.test(r.path));
     const used = kit.cssRules(kit.read('docs/pro/workout/workout-app.css')).filter((r) => /Montserrat|DM Mono/.test(r.decls['font-family'] || ''));
     ok('and no rule there asks for a family it no longer loads', used.length === 0, used.map((r) => r.selectors.join(',')).join(' | '));
   }
+
+  // 2026-11-29 review: the setup was gated on the local history only, and Skip wrote and stamped the full defaults. On a new install
+  // (its own storage) before the cloud read landed, that stamp beat his real coach settings in the cloud. The real sync module and
+  // the real coach screen share one storage here; dsSettingsChanged is the Workout app's (workout-shell.js: stamp, then push).
+  section('1c. The first-run setup never overwrites his coach settings in the cloud');
+  {
+    const MINE = { rotation: 'ul', equip: ['dumbbell', 'cable', 'bodyweight'], avoid: { patterns: ['squat'], exercises: ['bb_bench'] }, plates: { bar: 35, plates: [45, 25, 10, 5] }, setupDone: false };
+    const cloudCfg = (h) => (h.cloud.get('userSettings/U1') || {}).dsCoach;
+    const pair = async (o) => {
+      const h = boot(Object.assign({ window: { loadPages: undefined, dsRefreshView: undefined } }, o));
+      await h.flush();   // the module body has run: NBDDsCloud is on the page
+      const coach = makeHarness({ store: h.store, firstRun: true, today: '2026-11-29', cloud: h.window.NBDDsCloud,
+        dsSettingsChanged: (k) => { h.store.set(k + '_at', String(Date.now())); h.window.NBDDsCloud.pushSettings(); } });
+      return { h, coach };
+    };
+    const withCloud = { storage: { nbd_last_uid: 'U1', nbd_ds_workouts: [] }, cloud: { 'userSettings/U1': { dsCoach: MINE, dsCoachAt: 1763000000000 } } };
+
+    const a = await pair(Object.assign({ offline: true }, withCloud));
+    await a.h.signIn('U1');
+    a.coach.click('start');
+    ok('signed in on a new install, before the cloud read lands (offline): no setup, and nothing is written', !/Set up your coach/.test(a.coach.html()) && !!a.coach.live() && a.h.store.get('nbd_ds_coach') == null && a.h.store.get('nbd_ds_coach_at') == null);
+    await a.h.goOnline(); await a.h.advance(60000);
+    ok('when the sync lands, his avoid list, bar and plates come down and the cloud copy is untouched',
+      JSON.stringify(a.h.read('nbd_ds_coach')) === JSON.stringify(MINE) && JSON.stringify(cloudCfg(a.h)) === JSON.stringify(MINE), JSON.stringify([a.h.read('nbd_ds_coach'), cloudCfg(a.h)]));
+
+    const b = await pair(withCloud);
+    await b.h.signIn(null);
+    b.coach.click('start');
+    ok('signed out with nothing on this device: the setup is offered', /Set up your coach/.test(b.coach.html()));
+    b.coach.click('setup-skip');
+    ok('Skip stores only that the setup was done, with no stamp that could beat a cloud copy', !!b.coach.live() && b.h.store.get('nbd_ds_coach') === JSON.stringify({ setupDone: true }) && b.h.store.get('nbd_ds_coach_at') == null, b.h.store.get('nbd_ds_coach'));
+    await b.h.signIn('U1'); await b.h.advance(60000);
+    ok('then he signs in: the avoid list survives, here and in the cloud', JSON.stringify(b.h.read('nbd_ds_coach')) === JSON.stringify(MINE) && JSON.stringify(cloudCfg(b.h)) === JSON.stringify(MINE), JSON.stringify([b.h.read('nbd_ds_coach'), cloudCfg(b.h)]));
+
+    const c = await pair(withCloud);
+    await c.h.signIn('U1');
+    c.coach.click('start');
+    ok('signed in and synced with coach settings in the cloud: no setup, and the workout follows his rotation', !/Set up your coach/.test(c.coach.html()) && !!c.coach.live() && c.coach.live().split === 'upper', c.coach.live() && c.coach.live().split);
+
+    const d = await pair({ storage: { nbd_last_uid: 'U1', nbd_ds_workouts: [] }, cloud: {} });
+    await d.h.signIn('U1');
+    d.coach.click('start');
+    ok('signed in and synced, and the cloud has no coach settings: the setup is offered', /Set up your coach/.test(d.coach.html()));
+    d.coach.click('set-rotation', { val: 'full' }); d.coach.click('setup-skip'); await d.h.flush();
+    ok('and what he picks goes to the cloud as usual', !!cloudCfg(d.h) && cloudCfg(d.h).rotation === 'full' && cloudCfg(d.h).setupDone === true, JSON.stringify(cloudCfg(d.h)));
+
+    const e = await pair(withCloud);
+    e.coach.click('start');
+    ok('control: before the sign-in state is known, the setup is not offered either', !/Set up your coach/.test(e.coach.html()) && e.h.store.get('nbd_ds_coach') == null);
+    const f = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29', firstRun: true, cloud: null });
+    f.sandbox.NBDDsCloud = undefined; f.click('start');
+    ok('control: with no cloud sync on the page at all, no setup (nothing says the cloud is empty)', !/Set up your coach/.test(f.html()) && !!f.live());
+  }
 })().catch((e) => { ok('the sync and offline checks ran', false, e && e.stack); }).then(() => T.done());

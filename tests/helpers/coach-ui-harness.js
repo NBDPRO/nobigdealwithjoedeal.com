@@ -23,7 +23,8 @@ const DIR = path.join(__dirname, '..', '..', 'docs', 'pro', 'daily-success', 'js
 
 function makeHarness(opts) {
   const o = opts || {};
-  const store = new Map();
+  // opts.store: a Map shared with another harness (tests/helpers/ds-sync-harness.js), so the coach and the real cloud sync see one storage.
+  const store = o.store || new Map();
   Object.keys(o.storage || {}).forEach((k) => store.set(k, JSON.stringify(o.storage[k])));
   // A first workout on an empty history opens the three-step setup first (2026-11-29). The suites written before it start a workout
   // straight away, so the harness counts the setup as done unless a test asks for the first run (opts.firstRun).
@@ -141,7 +142,11 @@ function makeHarness(opts) {
   sandbox.addEventListener = (type, fn) => { (listeners['w:' + type] = listeners['w:' + type] || []).push(fn); };
   sandbox.todayKey = () => o.today || '2026-10-20';
   sandbox.toast = (m) => { toasts.push(String(m)); };
-  sandbox.dsSettingsChanged = () => {};
+  sandbox.dsSettingsChanged = o.dsSettingsChanged || (() => {});
+  // The cloud sync's state, as ds-firebase-sync.js reports it (NBDDsCloud.settingsState). The setup is offered only when the cloud is
+  // known to hold no coach settings for him, so a first-run test without opts.cloud runs signed out, the case where it is offered.
+  if (o.cloud) sandbox.NBDDsCloud = o.cloud;
+  else if (o.firstRun) sandbox.NBDDsCloud = { settingsState: () => ({ known: true, signedIn: false, synced: false }) };
   // The day page's Fitness section the coach card gets prepended to (opts.fitness).
   if (o.fitness) sandbox.buildFitnessSection = function () { return '<div id="fit-orig">fitness</div>'; };
   vm.createContext(sandbox);

@@ -58,6 +58,9 @@
   }
   function saveSettings(s) {
     writeJson(CFG, s);
+    // During the first-run setup, unless the cloud has been read for this account (and held no coach settings), the write is not
+    // stamped: an unstamped copy never beats a cloud copy, so a setup done signed out cannot replace his real settings on sign-in.
+    if (setupStep && !cloudSynced()) return;
     if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(CFG);
   }
   // The whole history is one JSON string. One logger render asks for it dozens of times (every set row, every lift), so the parsed
@@ -751,7 +754,15 @@
   }
   // A thin progress line, drawn as SVG attributes (no inline style: CSP).
   const progressSvg = (pct) => `<svg class="wc-progress" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wc-progress-t" x="0" y="0" width="100" height="4"/><rect class="wc-progress-f" x="0" y="0" width="${Math.max(0, Math.min(100, pct))}" height="4"/></svg>`;
-  const needsSetup = () => !live && !settings().setupDone && !sessions().some((x) => x && x.finishedAt && !x.deleted);
+  // Offered only when nothing is known for him (2026-11-29 review): no coach settings on this device (or only what this setup wrote),
+  // and the cloud sync says he is signed out, or signed in with this account's settings already read. Before that read lands (a new
+  // install, poor signal) a tap here would stamp defaults over his real settings in the cloud, so the workout is built as before.
+  const cloudState = () => { try { const c = window.NBDDsCloud; return c && typeof c.settingsState === 'function' ? c.settingsState() || null : null; } catch (_) { return null; } };
+  function cloudSynced() { const st = cloudState(); return !!st && !!st.signedIn && !!st.synced; }
+  const cloudKnown = () => { const st = cloudState(); return !!st && !!st.known && (!st.signedIn || !!st.synced); };
+  let setupBegan = false;
+  const noCfg = () => { try { return localStorage.getItem(CFG) == null; } catch (_) { return false; } };
+  const needsSetup = () => !live && !settings().setupDone && !sessions().some((x) => x && x.finishedAt && !x.deleted) && (setupBegan || noCfg()) && cloudKnown();
 
   // ── workout history ──────────────────────────────────────────────────
   // The list (and the PRs of every row in it) is worked out once per stored history, not again each time a row is opened or closed.
@@ -958,7 +969,7 @@
   }
 
   function start() {
-    if (needsSetup()) { setupStep = 1; setView = false; histView = false; summary = null; open(); return; }
+    if (needsSetup()) { setupBegan = true; setupStep = 1; setView = false; histView = false; summary = null; open(); return; }
     if (!live) { live = newSession(C().nextSplit(sessions(), settings().rotation)); persistLive(); }
     open();
   }
@@ -1157,7 +1168,8 @@
       case 'setup-next': if (setupStep) { setupStep = Math.min(SETUP_STEPS, setupStep + 1); render(); focusFirst(); } return;
       case 'setup-back': if (setupStep) { setupStep = Math.max(1, setupStep - 1); render(); focusFirst(); } return;
       case 'setup-skip': case 'setup-done': {
-        const so = settings(); so.setupDone = true; saveSettings(so);
+        // Only the setup flag is added: nothing else is written that he did not pick (the full defaults would read as his choice).
+        const so = readJson(CFG, {}) || {}; so.setupDone = true; saveSettings(so);
         setupStep = 0; start(); focusFirst(); return;
       }
       case 'hist-toggle': { const was = histId; histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); patchHist([was, histId].filter((x) => x != null)); return; }
