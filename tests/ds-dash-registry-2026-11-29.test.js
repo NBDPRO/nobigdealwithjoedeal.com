@@ -48,7 +48,7 @@ async function otherTree(ctx) {
 }
 
 async function open(browser, srv, opt) {
-  const o = Object.assign({ w: 393, h: 852, pages: null, extra: {} }, opt || {});
+  const o = Object.assign({ w: 393, h: 852, pages: null, extra: {}, init: null }, opt || {});
   const ctx = await browser.newContext({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1 });
   await otherTree(ctx);
   const page = await ctx.newPage();
@@ -65,6 +65,7 @@ async function open(browser, srv, opt) {
     localStorage.setItem('nbd_dsp_v1', JSON.stringify(pages));
     Object.keys(extra).forEach((k) => localStorage.setItem(k, extra[k]));
   }, { pages, extra: o.extra });
+  if (o.init) await page.addInitScript(o.init);
   await page.goto(srv.origin + '/pro/daily-success/', { waitUntil: 'load' });
   await page.waitForFunction(() => typeof switchTo === 'function' && document.getElementById('tabrow') && document.getElementById('tabrow').children.length > 0, null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(500);
@@ -151,6 +152,67 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     ok('an adopted card that re-inserts itself at the top (the weekly review refreshing) is put back in its place', ids.indexOf('review') === ids.indexOf('stats') + 1 && ids[0] === 'today', ids.join(' '));
     await page.evaluate(() => window.NBDNextUp && window.NBDNextUp.mountDash());
     ok('the Today card redrawn on its own stays first', (await cardIds(page))[0] === 'today');
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  });
+
+  // ── 4 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n4. streaks the owner can trust, with the rule on the card');
+  await block(async () => {
+    const contrastFn = () => {
+      const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      window.__contrast = (el) => {
+        const layers = [];
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
+        let bg = { r: 255, g: 255, b: 255 };
+        layers.reverse().forEach((c) => { bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }; });
+        const cs = getComputedStyle(el), fg0 = parse(cs.color);
+        let op = 1;
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+        const a = fg0.a * op;
+        const fg = { r: fg0.r * a + bg.r * (1 - a), g: fg0.g * a + bg.g * (1 - a), b: fg0.b * a + bg.b * (1 - a) };
+        const l1 = lum(fg), l2 = lum(bg);
+        return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+      };
+    };
+    // One finished workout in each of the last three weeks (none yet this week), no habit-grid ticks at all; all three floors met the
+    // last two days, today's page open with nothing ticked yet. The old card read 0 and 0 here.
+    const all = { 'floormet-fa': '1', 'floormet-fb': '1', 'floormet-fc': '1' };
+    const pagesIn = [mkPage(1.5, ago(2), all), mkPage(2.5, ago(1), all), mkPage(3.5, TODAY, {})];
+    const { ctx, page, errs } = await open(browser, srv, { init: contrastFn, pages: pagesIn, extra: { nbd_user_config: JSON.stringify(CFG), nbd_ds_workouts: JSON.stringify([sess(ago(7)), sess(ago(14)), sess(ago(21)), sess(ago(1), { finishedAt: 0 })]) } });
+    const card = () => page.evaluate(() => {
+      const c = document.querySelector('#main > [data-dash-card="streaks"]');
+      const tiles = c ? [...c.querySelectorAll('.sk')].map((t) => ({ v: t.querySelector('.sk-val').textContent, l: t.querySelector('.sk-lbl').textContent, s: (t.querySelector('.sk-sub') || {}).textContent || '', d: t.getAttribute('aria-describedby') })) : [];
+      const rules = c ? [...c.querySelectorAll('.sk-rules li')].map((li) => ({ id: li.id, t: li.textContent })) : [];
+      return { tiles, rules };
+    });
+    let c = await card();
+    const ws = c.tiles.find((t) => t.l === 'Workout Streak') || {}, wn = c.tiles.find((t) => t.l === 'Win Streak') || {};
+    ok('Workout Streak counts logged coach workouts: 3 weeks (it read 0: it counted a Monday habit tick)', ws.v === '3' && /weeks · best 3 · 0\/1 this week/.test(ws.s), JSON.stringify(ws));
+    ok('an unfinished session does not count toward it', !/1\/1 this week/.test(ws.s));
+    const stTile = await page.evaluate(() => { const t = [...document.querySelectorAll('#stCard .st-tile')].find((x) => /Week streak/.test(x.textContent)); return t ? t.querySelector('.st-v').textContent : null; });
+    ok('...the same number as the Stats tile\'s Week streak', stTile === ws.v, 'stats ' + stTile);
+    ok('Win Streak counts calendar days and today does not break it before midnight: 2 (it read 0 every morning)', wn.v === '2' && /days · best 2/.test(wn.s) && !/today counts/.test(wn.s), JSON.stringify(wn));
+    ok('each rule is written on the card and tied to its number for a screen reader', c.rules.length === 2 && /Workout Streak: Weeks in a row \(Monday to Sunday\) with at least 1 finished workout in the coach/.test(c.rules[0].t) && /Win Streak: Days in a row with at least 3 of your 3 floors met\. A day with no page breaks it/.test(c.rules[1].t) && ws.d === c.rules[0].id && wn.d === c.rules[1].id, JSON.stringify(c.rules));
+    await page.evaluate((tk) => { ['fa', 'fb', 'fc'].forEach((id) => setFloorByDk(tk, id, true)); }, TODAY);
+    await page.waitForTimeout(150);
+    if (await page.evaluate(() => !document.querySelector('#main > [data-dash-card="streaks"]'))) await page.evaluate(() => switchTo(-1));
+    await page.evaluate(() => window.NBDDash.refresh('streaks'));
+    c = await card();
+    const wn2 = c.tiles.find((t) => t.l === 'Win Streak') || {};
+    ok('once today\'s floors are met, today counts at once: 3', wn2.v === '3' && /today counts/.test(wn2.s), JSON.stringify(wn2));
+    const SKINS = ['default', 'light', 'paper', 'contrast', 'midnight', 'forest', 'ocean', 'ember', 'graphite', 'terminal'];
+    const bad = [];
+    for (const id of SKINS) {
+      await page.evaluate((id) => nbdApplyTheme(id), id);
+      await page.waitForTimeout(60);
+      const r = await page.evaluate(() => [...document.querySelectorAll('#main [data-dash-card="streaks"] .sk-sub, #main [data-dash-card="streaks"] .sk-rules li')].map((e) => ({ c: window.__contrast(e), fs: parseFloat(getComputedStyle(e).fontSize) })));
+      if (!r.length || r.some((x) => x.c < 4.5 || x.fs < 12)) bad.push(id + ' ' + JSON.stringify(r));
+    }
+    ok('the rule lines and the small print under each number are 4.5:1 or better and 12 px or more in all ten skins', bad.length === 0, bad.join(' | '));
+    const fit = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok('the card fits 393 px with no sideways scroll', fit <= 0, 'overflow ' + fit);
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });

@@ -686,17 +686,17 @@ return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0;border
 const metToday=todayPage?floors.filter(f=>todayD['floormet-'+f.id]==='1').length:0;
 return `<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'var(--grn)':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} </div>`;
 }
+// The two streaks, each defined once in streaks-logic.js and stated on the card (audit 2026-11-29, big upgrade 6). Workout Streak: weeks
+// that hit the coach's weekly goal, from the finished coach workouts (the Stats tile's Week streak, same count). It used to count pages
+// whose habit grid had row 1's Monday cell ticked. Win Streak: calendar days at 67% of the floors; today never breaks it before midnight.
 function dashStreaksCard(){
-let runW=0,runWin=0;
-const floors=getFloors();
-pages.forEach((p)=>{
-const d=p.data||{};
-runW=d['habit-1-0']==='1'?runW+1:0;
-const metCount=floors.filter(f=>d['floormet-'+f.id]==='1').length;
-const floorPct=floors.length?metCount/floors.length:0;
-runWin=floorPct>=0.67?runWin+1:0;
-});
-return `<div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row"><div class="sk ${runW>=3?'gold':''}"><div class="sk-icon">💪</div><div class="sk-val">${runW}</div><div class="sk-lbl">Workout Streak</div></div><div class="sk ${runWin>=3?'gold':''}"><div class="sk-icon">⭐</div><div class="sk-val">${runWin}</div><div class="sk-lbl">Win Streak</div></div></div></div>`;
+const S=window.NBDStreaks,tk=todayKey();
+let sess=[],goal;
+try{sess=JSON.parse(localStorage.getItem('nbd_ds_workouts')||'[]');}catch(e){}
+try{goal=(JSON.parse(localStorage.getItem('nbd_ds_coach')||'{}')||{}).workoutsPerWeek;}catch(e){}
+const w=S.workoutStreak(Array.isArray(sess)?sess:[],tk,goal),win=S.winStreak(pages,getFloors().map(f=>f.id),tk);
+const tile=(icon,n,lbl,sub,id)=>`<div class="sk ${n>=3?'gold':''}" aria-describedby="${id}"><div class="sk-icon" aria-hidden="true">${icon}</div><div class="sk-val">${n}</div><div class="sk-lbl">${lbl}</div><div class="sk-sub">${E(sub)}</div></div>`;
+return `<div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row">${tile('💪',w.count,'Workout Streak',(w.count===1?'week':'weeks')+' · best '+w.best+' · '+w.thisWeek+'/'+w.goal+' this week','skRuleW')}${tile('⭐',win.count,'Win Streak',(win.count===1?'day':'days')+' · best '+win.best+(win.todayWin?' · today counts':''),'skRuleWin')}</div><ul class="sk-rules"><li id="skRuleW"><b>Workout Streak:</b> ${E(w.rule)}</li><li id="skRuleWin"><b>Win Streak:</b> ${E(win.rule)}</li></ul></div>`;
 }
 function dashNorthStarCard(){
 const cfg=getUserConfig();
