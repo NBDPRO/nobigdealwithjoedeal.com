@@ -136,6 +136,11 @@
   let showSettings = false;
   // Coach settings as a screen of their own, opened from the card (2026-11-29), and the first-run setup (step 1-3, 0 = not showing).
   let setView = false, setupStep = 0;
+  // Logger layout (2026-11-29): the day chips, Switch it up and the RPE line sit behind one "Change workout" button; a finished lift
+  // folds to one line (except the one just finished) until it is opened again; a lift's note box opens from "+ Add note".
+  let changeOpen = false, justDone = -1;
+  let exOpen = new Set(), noteOpen = new Set();
+  const resetLayout = () => { changeOpen = false; justDone = -1; exOpen = new Set(); noteOpen = new Set(); };
   let armed = '';              // two-tap confirms ('discard' | 'split:legs')
   let rest = null;             // { until, label }
   let restTimer = null;
@@ -342,20 +347,23 @@
       return `<button class="wc-chip${on ? ' on' : ''}${inRot ? '' : ' off-rot'}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="split" data-split="${k}">${esc(C().SPLITS[k].label)}${armed === 'split:' + k ? ' — tap again' : ''}</button>`;
     }).join('');
     const cards = cardsHtml();
+    const change = changeOpen ? `<div class="wc-change-panel" id="wcChange">
+        <div class="wc-lbl">Workout day</div><div class="wc-chips">${chips}</div>
+        <div class="wc-actions"><button class="btn btn-ghost" data-coach-action="reroll">🔀 Switch it up</button><span class="wc-hint">New lifts for everything not started yet.</span></div>
+        ${behindHint()}
+        <div class="wc-hint">${RPE_HINT}</div>
+      </div>` : '';
     el.innerHTML = `<div class="wc-box">
       <div class="wc-top">
-        <button class="wc-x" data-coach-action="close" aria-label="Close">✕</button>
-        <div class="wc-title">${esc(live.label)} day <small>${setsDone(live)}/${setsTotal(live)} sets</small></div>
+        <button class="wc-x wc-min" data-coach-action="close" aria-label="Minimise. Your workout stays saved">${MIN_ICON}</button>
+        <div class="wc-title">${esc(live.label)} day <small>${progText()}</small></div>
         <button class="wc-gear${showSettings ? ' on' : ''}" data-coach-action="settings" aria-label="Coach settings" aria-expanded="${showSettings ? 'true' : 'false'}">⚙</button>
+        <div class="wc-top-prog" id="wcProg">${progressSvg(progPct())}</div>
       </div>
       ${showSettings ? settingsHtml(s, 'live') : ''}
       ${s.noteSeen ? '' : `<div class="wc-safety-note" role="note">${SAFETY} <button class="wc-link" data-coach-action="note-ok">Got it</button></div>`}
-      <div class="wc-chips">${chips}</div>
-      <div class="wc-actions">
-        <button class="btn btn-ghost" data-coach-action="reroll">🔀 Switch it up</button>
-        <span class="wc-hint">RPE = effort: 10 nothing left · 8 two reps in the tank</span>
-      </div>
-      ${behindHint()}
+      <div class="wc-change"><button class="btn btn-ghost wc-change-btn" data-coach-action="change" aria-expanded="${changeOpen ? 'true' : 'false'}" aria-controls="wcChange">Change workout <span aria-hidden="true">${changeOpen ? '\u25B4' : '\u25BE'}</span></button></div>
+      ${change}
       ${readyHtml()}
       ${cards}
       <div class="wc-foot">
@@ -365,6 +373,21 @@
       </div>
       ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}
     </div>`;
+  }
+
+  const RPE_HINT = 'RPE = effort: 10 nothing left · 8 two reps in the tank';
+  // The top-left button keeps the workout (it only hides the logger), so it is drawn and named as "minimise", not as a close X.
+  const MIN_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const progText = () => setsDone(live) + '/' + setsTotal(live) + ' sets';
+  const progPct = () => (setsTotal(live) ? Math.round(setsDone(live) / setsTotal(live) * 100) : 0);
+  // Every working set of the lift is ticked (and it has one): the lift can fold to a single line.
+  const liftDone = (x) => { const w = (x.sets || []).filter((s) => !s.warm); return w.length > 0 && w.every((s) => s.done); };
+  function foldedHtml(x, i) {
+    const w = (x.sets || []).filter((s) => !s.warm && s.done);
+    const top = w.reduce((b, s) => { const wt = parseFloat(s.weight) || 0, r = parseFloat(s.reps) || 0; return !b || wt > b.wt || (wt === b.wt && r > b.r) ? { wt, r } : b; }, null);
+    const topTxt = top ? (top.wt > 0 ? top.wt + '\u00D7' + top.r : top.r + ' reps') : '';
+    return `<div class="wc-ex wc-ex-fold" data-wc-block="${i}"><button type="button" class="wc-ex-line" data-coach-action="ex-open" data-i="${i}" aria-expanded="false" aria-label="${esc(x.name)}, done: ${w.length} set${w.length === 1 ? '' : 's'}${topTxt ? ', top ' + esc(topTxt) : ''}. Open to change it">
+      <span class="wc-ex-tick" aria-hidden="true">\u2713</span><span class="wc-ex-name">${esc(x.name)}</span><span class="wc-ex-sum">${w.length} set${w.length === 1 ? '' : 's'}${topTxt ? ' \u00B7 top ' + esc(topTxt) : ''}</span></button></div>`;
   }
 
   // "45 / 25 / 10 per side" under the target — barbell lifts with a target weight only.
@@ -489,8 +512,10 @@
     if (!N) return '';
     const map = readJson(NOTES, {});
     const prev = N.lastBefore(map, x.exId, today());
+    const mine = N.on(map, x.exId, today());
     return (prev ? `<div class="wc-last wc-note-prev">📝 Last time (${esc(fmtDay(prev.dk))}): ${esc(prev.text)}</div>` : '') +
-      `<input class="wc-in wc-note" maxlength="${N.MAX}" placeholder="Note for next time" aria-label="Note for ${esc(x.name)}" autocomplete="off" value="${esc(N.on(map, x.exId, today()))}" data-coach-field="exnote" data-ex="${esc(x.exId)}">`;
+      (mine || noteOpen.has(x.exId) ? `<input class="wc-in wc-note" maxlength="${N.MAX}" placeholder="Note for next time" aria-label="Note for ${esc(x.name)}" autocomplete="off" value="${esc(N.on(map, x.exId, today()))}" data-coach-field="exnote" data-ex="${esc(x.exId)}">`
+        : `<button type="button" class="wc-link wc-note-add" data-coach-action="note-open" data-ex="${esc(x.exId)}" aria-label="Add a note for ${esc(x.name)}">+ Add note</button>`);
   }
 
   // Log Book layout: Last / Best / Today in one row above the sets. Other layouts get nothing (and the same markup as ever).
@@ -503,6 +528,7 @@
   }
 
   function exerciseHtml(x, i, role) {
+    if (!role && swapOpen !== i && i !== justDone && !exOpen.has(i) && liftDone(x)) return foldedHtml(x, i);
     const ex = C().BY_ID[x.exId] || {};
     let workN = 0;
     const ctx = role ? null : liftCtx(x);
@@ -515,7 +541,7 @@
       const ids = live.exercises.map((e) => e.exId);
       const opts = C().swapOptions(live.split, x.slot, ids, sessions(), { today: today(), equip: so.equip, avoid: so.avoid });
       const avoided = C().avoidedOptions(live.split, x.slot, ids, { equip: so.equip, avoid: so.avoid });
-      swaps = `<div class="wc-swaps">${opts
+      swaps = `<div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
         .map((o) => `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${i}" data-ex="${esc(o.id)}">${esc(o.name)}</button>`).join('') || '<span class="wc-hint">No other options with your equipment</span>'}</div>`;
       if (avoided.length) {
         swaps += swapShowAvoided
@@ -524,11 +550,11 @@
           : `<button class="wc-link" data-coach-action="show-avoided">Show ${avoided.length} I'm avoiding</button>`;
       }
     }
-    return `<div class="wc-ex${role ? ' wc-ss-ex' : ''}">
+    return `<div class="wc-ex${role ? ' wc-ss-ex' : ''}"${role ? '' : ' data-wc-block="' + i + '"'}>
       <div class="wc-ex-h"><div><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
         <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div></div>
-        <div class="wc-ex-btns"><button class="btn btn-ghost wc-swap" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid'}</button>
-        <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}">${swapOpen === i ? 'Cancel' : 'Swap'}</button></div></div>
+        <div class="wc-ex-btns">${!role && liftDone(x) ? `<button class="btn btn-ghost wc-swap" data-coach-action="ex-fold" data-i="${i}" aria-label="Fold ${esc(x.name)} to one line">Fold</button>` : ''}
+        <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}">${swapOpen === i ? 'Cancel' : 'Swap'}</button></div></div>
       ${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
       ${lastTimeHtml(x)}
       ${stallHtml(x, i)}
@@ -632,6 +658,7 @@
       <div class="wc-lbl">Bar &amp; plates (for the per-side math)</div><div class="wc-chips">${[35, 45].map((b) => `<button class="wc-chip${s.plates.bar === b ? ' on' : ''}" aria-pressed="${s.plates.bar === b ? 'true' : 'false'}" data-coach-action="set-bar" data-val="${b}">${b} lb bar</button>`).join('')}${C().PLATE_SIZES.map((p) => `<button class="wc-chip${s.plates.plates.includes(p) ? ' on' : ''}" aria-pressed="${s.plates.plates.includes(p) ? 'true' : 'false'}" aria-label="${p} lb plate" data-coach-action="toggle-plate" data-val="${p}">${p}</button>`).join('')}</div>
       <div class="wc-lbl">Avoiding for now (sore spot?)</div><div class="wc-chips">${Object.keys(C().PATTERN_LABELS).map((p) => `<button class="wc-chip${s.avoid.patterns.includes(p) ? ' on' : ''}" aria-pressed="${s.avoid.patterns.includes(p) ? 'true' : 'false'}" data-coach-action="toggle-avoid-pat" data-val="${p}">${esc(C().PATTERN_LABELS[p])}</button>`).join('')}${s.avoid.exercises.map((id) => `<button class="wc-chip on" aria-label="Stop avoiding ${esc((C().BY_ID[id] || {}).name || id)}" data-coach-action="unavoid-ex" data-val="${esc(id)}">${esc((C().BY_ID[id] || {}).name || id)} ✕</button>`).join('')}</div>
       <div class="wc-hint">The coach won't offer anything you're avoiding. This is your own list, not medical advice.</div>
+      <div class="wc-hint">${RPE_HINT}</div>
       ${customHtml()}
       ${routinesHtml()}
       <div class="wc-hint">${where === 'live' ? 'Changes apply to the next workout you build (or tap 🔀 now).' : live ? 'The workout in progress keeps its plan. Changes apply to the next workout you build.' : 'Changes apply to your next workout.'}</div>
@@ -926,7 +953,7 @@
       minutes: startedAt ? Math.max(1, Math.round((now - startedAt) / 60000)) : null,
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
     };
-    live = null; persistLive(); stopRest(); swapOpen = -1; armed = '';
+    live = null; persistLive(); stopRest(); swapOpen = -1; armed = ''; resetLayout();
     // Flow batch 3 (D3): tell the page a workout is done, so it can ASK whether to tick the floor (floor-tick-ui.js; it never ticks by itself).
     try { window.dispatchEvent(new CustomEvent('nbd-ds-did', { detail: { kind: 'workout', dk: session.date, id: session.id } })); } catch (_) { /* the summary still shows */ }
     render();
@@ -1069,6 +1096,15 @@
       case 'hist-toggle': histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); render(); return;
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;
+      case 'change': changeOpen = !changeOpen; render(); return;
+      case 'ex-open': exOpen.add(i); if (justDone === i) justDone = -1; render(); return;
+      case 'ex-fold': exOpen.delete(i); if (justDone === i) justDone = -1; render(); return;
+      case 'note-open': {
+        const id = String(t.dataset.ex || ''); noteOpen.add(id); render();
+        const f = /^[\w-]+$/.test(id) ? overlay().querySelector('[data-coach-field="exnote"][data-ex="' + id + '"]') : null;
+        if (f && typeof f.focus === 'function') f.focus();
+        return;
+      }
       case 'note-ok': { const so = settings(); so.noteSeen = true; saveSettings(so); render(); return; }
       case 'routine-save': saveRoutine(); return;
       case 'routine-start': startRoutine(String(t.dataset.id || '')); return;
@@ -1189,7 +1225,7 @@
         const k = t.dataset.split;
         if (!live || k === live.split) return;
         if (setsDone(live) && armed !== 'split:' + k) { armed = 'split:' + k; render(); return; }
-        armed = ''; live = newSession(k); persistLive(); swapOpen = -1; render(); return;
+        armed = ''; live = newSession(k); persistLive(); swapOpen = -1; resetLayout(); render(); return;
       }
       case 'reroll': {
         if (!live) return;
@@ -1233,6 +1269,8 @@
         if (!st) return;
         st.done = !st.done;
         if (st.done) markFirstSet();
+        // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
+        justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
         if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
         if (st.done) {
@@ -1256,7 +1294,7 @@
       case 'finish': finish(); return;
       case 'discard':
         if (armed !== 'discard') { armAndRefocus('discard'); return; }
-        armed = ''; live = null; persistLive(); stopRest(); close(); toast('Workout discarded'); return;
+        armed = ''; live = null; persistLive(); stopRest(); resetLayout(); close(); toast('Workout discarded'); return;
       default:
     }
   }

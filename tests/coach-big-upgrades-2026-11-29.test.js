@@ -20,6 +20,8 @@ const { ok, section } = T;
 // One finished workout (so the history is not empty and the setup is not offered).
 const ONE = [{ id: 'f1', date: '2026-11-20', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, inLog: true,
   exercises: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, repRange: [5, 8], sets: [{ reps: 8, weight: 135, rpe: 8, done: true }] }] }];
+// The lift notes need their logic file in the page, as both pages load it (the harness loads only the coach).
+const withNotes = (h) => { require('vm').runInContext(kit.read('docs/pro/daily-success/js/exercise-notes-logic.js'), h.sandbox); return h; };
 const ROUTINE = [{ id: 'r1', name: 'Push A', split: 'push', lifts: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: 3 }] }];
 
 section('1a. Coach settings open from the home card, with no workout');
@@ -100,6 +102,70 @@ section('1b. The first workout starts with a three-step setup');
   const css = kit.read('docs/pro/daily-success/css/workout-coach.css');
   const prog = kit.cssRule(css, '.wc-progress');
   ok('the setup progress line is a block the full width (it is SVG attributes, no inline style)', !!prog && prog.display === 'block' && prog.width === '100%');
+}
+
+section('2. The logger: the first lift above the fold, lighter lift cards');
+{
+  const h = withNotes(makeHarness({ storage: { nbd_ds_workouts: ONE, nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' }));
+  h.click('start');
+  const html = h.html(), first = html.indexOf('<div class="wc-ex');
+  const before = html.slice(0, first);
+  ok('the first lift is the first card under the header', first > -1 && /^<div class="wc-ex" data-wc-block="0"/.test(html.slice(first)));
+  ok('the day chips, Switch it up, the RPE line and the behind line are not stacked above it', !/data-coach-action="split"|data-coach-action="reroll"|RPE = effort|wc-behind/.test(before));
+  ok('one "Change workout" button stands in for them, closed', /data-coach-action="change" aria-expanded="false"/.test(before) && />Change workout </.test(before));
+  h.click('change');
+  ok('it opens the day chips, Switch it up and the RPE line', /data-coach-action="change" aria-expanded="true"/.test(h.html()) && /data-coach-action="split"/.test(h.html()) && /data-coach-action="reroll"/.test(h.html()) && /RPE = effort/.test(h.html()));
+  h.click('change');
+  ok('and closes again', !/data-coach-action="reroll"/.test(h.html()));
+  h.click('settings');
+  ok('the RPE line is in the settings too', /RPE = effort/.test(h.html()));
+  h.click('settings');
+
+  const top = /<div class="wc-top">([\s\S]*?)<\/div>\s*<\/div>/.exec(h.html());
+  const minBtn = /<button class="wc-x wc-min" data-coach-action="close" aria-label="([^"]*)">([\s\S]*?)<\/button>/.exec(h.html());
+  ok('the top-left button is named and drawn as minimise (it keeps the workout), not as a close X', !!minBtn && /Minimise/.test(minBtn[1]) && /stays saved/.test(minBtn[1]) && /<svg/.test(minBtn[2]) && minBtn[2].indexOf('✕') === -1);
+  const fill = () => { const m = /class="wc-progress-f" x="0" y="0" width="(\d+)"/.exec(h.html()); return m ? +m[1] : -1; };
+  ok('a progress line sits in the header, empty before any set', !!top && fill() === 0);
+  const work0 = h.live().exercises[0].sets.map((s, j) => (s.warm ? -1 : j)).filter((j) => j > -1);
+  h.click('done', { i: 0, s: work0[0] });
+  const total = h.live().exercises.reduce((n, x) => n + x.sets.filter((s) => !s.warm).length, 0);
+  ok('and fills as sets are ticked', fill() === Math.round(100 / total), fill() + ' of ' + total);
+
+  ok('the lift note is a "+ Add note" link, not a box that looks like a set field', /data-coach-action="note-open" data-ex="[^"]+"[^>]*>\+ Add note</.test(h.html()) && !/data-coach-field="exnote"/.test(h.html()));
+  const ex0 = h.live().exercises[0].exId;
+  h.click('note-open', { ex: ex0 });
+  ok('tapping it opens the box and puts the caret in it', h.html().indexOf('data-coach-field="exnote" data-ex="' + ex0 + '"') > -1 && !!h.active() && / data-coach-field="exnote"/.test(h.active().attrs || ''));
+  h.fire('change', { type: 'change', target: { value: 'elbows in', dataset: { coachField: 'exnote', ex: ex0 } } });
+  const h2 = withNotes(makeHarness({ storage: { nbd_ds_workouts: ONE, nbd_ds_coach: { noteSeen: true, readyCheck: false }, nbd_ds_coach_notes: JSON.parse(h.store.get('nbd_ds_coach_notes')), nbd_ds_coach_live: h.live() }, today: '2026-11-29' }));
+  h2.click('open');
+  ok('a lift that already has a note today shows its box with the note', h2.html().indexOf('data-coach-field="exnote" data-ex="' + ex0 + '"') > -1 && /value="elbows in"/.test(h2.html()));
+
+  ok('Avoid is no longer a button on every lift card', !/data-coach-action="avoid-ex"/.test(h.html()));
+  h.click('swap', { i: 1 });
+  ok('it is the first choice in the Swap panel', /data-coach-action="avoid-ex" data-i="1"[^>]*>Avoid this lift</.test(h.html()));
+  h.click('swap', { i: 1 });
+
+  // tick every working set of the first lift
+  work0.slice(1).forEach((j) => h.click('done', { i: 0, s: j }));
+  const weight0 = () => / data-coach-field="weight" data-i="0" /.test(h.html());
+  ok('the lift just finished stays open (its last set may still want an RPE)', weight0() && !/data-coach-action="ex-open" data-i="0"/.test(h.html()));
+  const work1 = h.live().exercises[1].sets.findIndex((s) => !s.warm);
+  h.click('done', { i: 1, s: work1 });
+  ok('once the next lift is started the finished one folds to one line', !weight0() && /data-coach-action="ex-open" data-i="0" aria-expanded="false"/.test(h.html())
+    && new RegExp('wc-ex-sum">' + work0.length + ' sets').test(h.html()), (/wc-ex-sum">[^<]*/.exec(h.html()) || [''])[0]);
+  h.click('ex-open', { i: 0 });
+  ok('tapping the line opens it again, with a Fold button', weight0() && /data-coach-action="ex-fold" data-i="0"/.test(h.html()));
+  h.click('ex-fold', { i: 0 });
+  ok('and Fold folds it', !weight0());
+  h.finish();
+  const saved = h.saved()[0];
+  ok('Finish still saves every set of a folded lift', !!saved && saved.exercises[0].sets.filter((s) => !s.warm).length === work0.length);
+
+  const css = kit.read('docs/pro/daily-success/css/workout-coach.css');
+  const kind = kit.cssRules(css).filter((r) => r.selectors.includes('button.wc-kind') && r.decls.border);
+  ok('the set-number button has a visible edge (it is tappable: normal, drop, failure): the last border rule wins', kind.length > 0 && /dashed/.test(kind[kind.length - 1].decls.border), JSON.stringify(kind.map((r) => r.decls.border)));
+  const line = kit.cssRule(css, '.wc-ex-line');
+  ok('the folded line is a full-width tap target of 48px', !!line && line['min-height'] === '48px' && line.width === '100%');
 }
 
 T.done();
