@@ -101,9 +101,19 @@ og:images.
   skylight-repair-replacement 161 → 152). Same facts; only filler words were
   dropped (and "access" from the price list). Their og/twitter descriptions
   were left alone.
-- Two RoofiVent blog posts use small product shots (640×640, 438×600) and
-  three LumaNail pages use a portrait pack shot. These are deliberate product
-  pages, so they were left alone.
+- Follow-up (same day, Jo's ask): the small or portrait product shots are
+  replaced with landscape job photos. `blog/the-pipe-boot-fork` (was the
+  640×640 RoofiVent pipe-flashing PNG) now uses
+  `projects/pipe-boot-gasket-replacement-2026-1.jpg`.
+  `blog/why-roofivent-is-on-my-roofs` (was the 438×600 Roto shot) now uses
+  `projects/blue-ash-oh-roof-vents-thermal-2026-7.jpg`, the Blue Ash job's
+  close-up of two installed Roofivent vents. No landscape LumaNail photo exists,
+  so the three pages on the 1080×1350 pack shot
+  (`blog/why-i-install-lumanail-on-every-elite-roof`, `services/lumanail`,
+  `services/the-nbd-build`) now use `drone-hero-crew.jpg`, the install-day
+  crew shot. Every og:image on the site is now 4:3 or square. **Jo could add:**
+  a landscape LumaNail photo taken on a roof, to replace the crew shot on
+  those three pages.
 - New town pages made after this PR (the NKY-towns lane is running) still
   copy `joe-hero.jpg` from their template. They should take their family's
   image from the table above.
