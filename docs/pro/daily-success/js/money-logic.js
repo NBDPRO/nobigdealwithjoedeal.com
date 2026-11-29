@@ -25,7 +25,8 @@
  *     balance up), so that never reads as debt paid down, and the paydown
  *     already recorded is kept (stampHistory).
  *   - Due days. A bill or a card may carry dueDay (1-31, 0 = none);
- *     dueSoon() lists what is due in the next 7 days.
+ *     dueSoon() lists what is due in the next 7 days. A payment can be marked
+ *     paid for its due date (paid: [dueKey], markPaid), so a reminder ends.
  *   - Payday checklist. The plan's lines as a tick list for the current
  *     paycheck (payday: { dk, done: [line keys], log }).
  */
@@ -76,6 +77,9 @@
     return { dk, done, log: [...byDay.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-26) };
   }
 
+  // Due payments marked paid: one key per payment and due date (dueKey), newest last.
+  function normPaid(a) { return [...new Set((Array.isArray(a) ? a : []).filter((k) => typeof k === 'string' && k.length <= 100 && isDk(k.slice(-10))))].slice(-60); }
+
   /** Normalize whatever is stored (never trust shape). */
   function normalize(m) {
     const x = m && typeof m === 'object' ? m : {};
@@ -94,6 +98,7 @@
       bufferWeeklyCents: cents(x.bufferWeeklyCents),
       hist: { debt: normHist(x.hist && x.hist.debt), fund: normHist(x.hist && x.hist.fund) },
       payday: normPayday(x.payday),
+      paid: normPaid(x.paid),
     };
   }
 
@@ -346,7 +351,8 @@
   }
   /**
    * What is due from today through `days` days out (7 unless given): each bill with a due day, and the minimum on each
-   * card that still has a balance. [{ kind: 'bill' | 'card', name, cents, dk, inDays }], soonest first.
+   * card that still has a balance. [{ kind: 'bill' | 'card', name, cents, dk, inDays, key, paid }], soonest first.
+   * paid: it was marked paid for that due date (markPaid); next month's date is a new key, so it comes back unpaid.
    */
   function dueSoon(raw, todayDk, days) {
     const m = normalize(raw), n = Number.isFinite(days) && days >= 0 ? days : 7;
@@ -356,11 +362,27 @@
       const dk = nextDue(day, todayDk);
       if (!dk) return;
       const inDays = daysBetween(todayDk, dk);
-      if (inDays <= n) out.push({ kind, name, cents: c, dk, inDays });
+      const key = dueKey(kind, name, dk);
+      if (inDays <= n) out.push({ kind, name, cents: c, dk, inDays, key, paid: m.paid.indexOf(key) >= 0 });
     };
     m.bills.forEach((b) => add('bill', b.name, b.monthlyCents, b.dueDay));
     m.cards.forEach((c) => { if (c.balanceCents > 0) add('card', c.name, Math.min(c.minCents, c.balanceCents), c.dueDay); });
     return out.sort((a, b) => a.inDays - b.inDays || b.cents - a.cents || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+
+  /** One payment on one due date: 'card:Chase:2026-12-03'. */
+  function dueKey(kind, name, dk) { return String(kind) + ':' + String(name) + ':' + String(dk); }
+  /**
+   * Mark a due payment paid (or not). Only a key whose due date is a real day is kept; marks for due dates more than 40
+   * days before todayDk are dropped, so the list stays small.
+   */
+  function markPaid(raw, key, on, todayDk) {
+    const m = normalize(raw), k = String(key == null ? '' : key);
+    const floor = isDk(todayDk) ? addDays(todayDk, -40) : '';
+    const paid = m.paid.filter((x) => x !== k && x.slice(-10) >= floor);
+    if (on) paid.push(k);
+    m.paid = normPaid(paid);
+    return m;
   }
 
   // ── payday checklist ───────────────────────────────────────────────────
@@ -396,7 +418,7 @@
   }
 
   const api = { PERIODS, FREQ_LABEL, toCents, fmt, badName, perPeriod, perMonth, normalize, payoff, plan, boardView,
-    isDk, addDays, daysBetween, dueDay, normHist, debtSeries, seedHistory, stampHistory, trend, pace, paceLine, sparkPoints, nextDue, dueSoon, payday, paydayTick, paydayStart };
+    isDk, addDays, daysBetween, dueDay, normHist, debtSeries, seedHistory, stampHistory, trend, pace, paceLine, sparkPoints, nextDue, dueSoon, dueKey, markPaid, payday, paydayTick, paydayStart };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.NBDMoney = api;
 })();

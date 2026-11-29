@@ -54,8 +54,8 @@
    * nextUp(o): o is nextThing's input plus
    *   hour, protein { have, target } (grams; offered only while under a real target), weighed (false = not weighed yet; offered mornings only),
    *   carry (last night's non-negotiable text, offered before 11), reviewDue (the Sunday review),
-   *   due (money-logic dueSoon() rows as [{ name, kind: 'bill' | 'card', amount: '$90', inDays }], soonest first; only what is
-   *   due today or tomorrow is offered, on today's page).
+   *   due (money-logic dueSoon() rows as [{ name, kind: 'bill' | 'card', amount: '$90', inDays, paid }], soonest first; only
+   *   what is due today or tomorrow and not marked paid is offered, on today's page).
    * A floor that is a workout ("Workout complete") swallows the separate "workout" candidate, so the same task is not listed twice.
    * Nothing today-only (check-in, wrap-up, last night's line) is offered on a past day.
    * -> { thing, left, queue, phase }
@@ -73,11 +73,12 @@
     }
     if (opt.isToday && opt.weighed === false && phase === 'morning') list.push({ id: 'weigh', kind: 'weigh', title: 'Weigh in', sub: 'Before food, after the bathroom.', button: 'Log weight' });
     if (opt.isToday && opt.carry && phase === 'morning') list.push({ id: 'carry', kind: 'carry', title: 'From last night: ' + String(opt.carry), sub: 'The non-negotiable you set before bed.', button: 'Use it' });
-    const due = opt.isToday && Array.isArray(opt.due) ? opt.due.filter((d) => d && d.name && (Number(d.inDays) === 0 || Number(d.inDays) === 1)) : [];
+    // a payment marked paid (dueSoon's paid, ticked under Payday & balances) is done: it is not offered again
+    const due = opt.isToday && Array.isArray(opt.due) ? opt.due.filter((d) => d && d.name && !d.paid && (Number(d.inDays) === 0 || Number(d.inDays) === 1)) : [];
     if (due.length) {
       const d = due[0];
       list.push({ id: 'due', kind: 'due', title: 'Due ' + (Number(d.inDays) === 0 ? 'today' : 'tomorrow') + ': ' + String(d.name) + (d.kind === 'card' ? ' minimum' : '') + (d.amount ? ' ' + String(d.amount) : '') + (due.length > 1 ? ' + ' + (due.length - 1) + ' more' : ''),
-        sub: 'Pay it, then tick it on the payday list.', button: 'Open money' });
+        sub: 'Pay it, then tick it paid under Payday & balances.', button: 'Open money' });
     }
     if (opt.reviewDue) list.push({ id: 'review', kind: 'review', title: 'Sunday review', sub: 'Five minutes: the week, one change for next.', button: 'Open the review' });
     const rank = RANK[phase];

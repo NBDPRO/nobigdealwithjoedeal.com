@@ -260,6 +260,17 @@ console.log('\nH. due in the next 7 days');
   ok('a card that owes less than its minimum is due what it owes', due.find((d) => d.name === 'Small').cents === 1200);
   ok('day 8 is outside the week', !due.some((d) => d.name === 'Phone') && M.dueSoon(m, '2026-11-29', 8).some((d) => d.name === 'Phone'));
   ok('a window of 0 days is today only', eq(M.dueSoon(m, '2026-11-29', 0).map((d) => d.name), ['Water']));
+  ok('each row has its key (kind, name, due date) and is not paid yet', due.every((d) => d.key === d.kind + ':' + d.name + ':' + d.dk && d.paid === false) && due[3].key === 'card:Chase:2026-12-03', due.map((d) => d.key));
+  // review fix: a payment can be marked paid, so the reminder ends
+  const paid = M.markPaid(m, 'card:Chase:2026-12-03', true, '2026-11-29');
+  ok('marking Chase paid for Dec 3 saves its key', eq(paid.paid, ['card:Chase:2026-12-03']));
+  ok('...and dueSoon says it is paid; nothing else is', M.dueSoon(paid, '2026-11-29').filter((d) => d.paid).map((d) => d.key).join() === 'card:Chase:2026-12-03');
+  ok('next month the same card is due again, unpaid', M.dueSoon(paid, '2026-12-28').some((d) => d.name === 'Chase' && d.dk === '2027-01-03' && !d.paid));
+  ok('unmarking it brings the reminder back', eq(M.markPaid(paid, 'card:Chase:2026-12-03', false, '2026-11-29').paid, []));
+  ok('marking twice keeps one key', eq(M.markPaid(paid, 'card:Chase:2026-12-03', true, '2026-11-29').paid, ['card:Chase:2026-12-03']));
+  ok('marks for due dates more than 40 days back are dropped on the next mark', eq(M.markPaid(paid, 'bill:Rent:2027-01-01', true, '2027-01-12').paid, ['card:Chase:2026-12-03', 'bill:Rent:2027-01-01']) && eq(M.markPaid(paid, 'bill:Rent:2027-01-01', true, '2027-01-13').paid, ['bill:Rent:2027-01-01']));
+  ok('the stored marks are never trusted: strings ending in a real day only, de-duplicated, at most 60', eq(M.normalize({ paid: ['bill:A:2026-12-01', 'bill:A:2026-12-01', 'x', 7, null, 'bill:B:2026-02-30', 'y'.repeat(101) + '2026-12-01'] }).paid, ['bill:A:2026-12-01']) && M.normalize({ paid: Array.from({ length: 70 }, (_, i) => 'bill:' + i + ':2026-12-01') }).paid.length === 60);
+  ok('a paid mark does not change the plan', eq(M.plan(paid), M.plan(m)));
   ok('no due days: nothing', eq(M.dueSoon(base(), '2026-11-29'), []));
   ok('a bad today: nothing', eq(M.dueSoon(m, 'nope'), []));
 }
@@ -433,6 +444,25 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
     ok('removing Chase later keeps the payoff of the card paid off and removed before it', eq(w.plan().hist.debt, [{ d: '2026-10-01', c: 700000 }, { d: '2026-11-01', c: 500000 }]), w.plan().hist.debt);
   }
 
+  // review fix: a due payment is ticked paid in the sheet, and the reminder ends
+  {
+    const dueStore = { nbd_ds_money: JSON.stringify(M.normalize(Object.assign(base(), { cards: [{ name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, dueDay: 29 }] }))) };
+    const v = boot({ storage: dueStore, today: '2026-11-29' });
+    v.click('track');
+    const sh = v.els.mnTrackOverlay.innerHTML;
+    ok('each due payment in the sheet is a "paid" tick with its own label', /<label class="mn-tick"><input type="checkbox" data-mn-paid="card:Chase:2026-11-29" aria-label="Paid: Chase minimum, due Sun Nov 29">/.test(sh), (sh.match(/<label class="mn-tick"><input type="checkbox" data-mn-paid[^>]*>/) || [''])[0]);
+    ok('the card lists it before it is paid', /Chase minimum <small>today<\/small>/.test(v.win.NBDMoneyUI.cardHtml()));
+    let rowDone = null;
+    v.fire('change', { dataset: { mnPaid: 'card:Chase:2026-11-29' }, checked: true, closest: () => ({ classList: { toggle(c, on) { if (c === 'done') rowDone = on; } } }) });
+    ok('ticking it saves the mark at once and strikes the row', eq(v.plan().paid, ['card:Chase:2026-11-29']) && rowDone === true && v.toasts.includes('Marked paid'), v.plan().paid);
+    ok('the card no longer lists it', !/Chase minimum/.test(v.win.NBDMoneyUI.cardHtml()) && !/Due in the next 7 days/.test(v.win.NBDMoneyUI.cardHtml()));
+    v.click('track');
+    ok('the sheet shows it ticked and paid', /data-mn-paid="card:Chase:2026-11-29" checked/.test(v.els.mnTrackOverlay.innerHTML) && /today · paid/.test(v.els.mnTrackOverlay.innerHTML) && /<label class="mn-tick done">/.test(v.els.mnTrackOverlay.innerHTML));
+    ok('...and the payday tick list is untouched', eq(v.plan().payday, { dk: '', done: [], log: [] }));
+    v.fire('change', { dataset: { mnPaid: 'card:Chase:2026-11-29' }, checked: false, closest: () => ({ classList: { toggle() {} } }) });
+    ok('unticking it brings the reminder back', eq(v.plan().paid, []) && /Chase minimum/.test(v.win.NBDMoneyUI.cardHtml()));
+  }
+
   // escaping
   const evil = M.normalize(Object.assign(base(), { bills: [{ name: '<img src=x onerror=1>', monthlyCents: 5000, dueDay: 30 }], cards: [{ name: '"><b>x', balanceCents: 5000, minCents: 500, dueDay: 30, hist: [{ d: '2026-11-01', c: 9000 }, { d: '2026-11-29', c: 5000 }] }] }));
   const f = boot({ storage: { nbd_ds_money: JSON.stringify(evil) }, today: '2026-11-29' });
@@ -460,13 +490,22 @@ console.log('\nJ2. Next-Up warns about a payment due today or tomorrow (onething
   ok('nothing due, nothing added (the list is exactly as before)', eq(O.nextUp(Object.assign({}, plain, { due: [] })), O.nextUp(plain)) && eq(O.nextUp(Object.assign({}, plain, { due: 'junk' })), O.nextUp(plain)));
   ok('a payment 2+ days out, or a past day, adds nothing', !O.nextUp(Object.assign({}, plain, { due: [{ name: 'Rent', kind: 'bill', amount: '$1', inDays: 2 }] })).queue.includes('due') && !O.nextUp(Object.assign({}, plain, { isToday: false, due })).queue.includes('due'));
   ok('skipping it moves it to the back like every other item', O.nextUp(Object.assign({}, plain, { floors: [{ id: 't', label: '1 Big Task', met: false }], due, skipped: ['due'] })).thing.kind === 'floor');
+  ok('it tells him where to mark it paid', r.thing.sub === 'Pay it, then tick it paid under Payday & balances.', r.thing.sub);
+  // review fix: once it is paid it is done, and the day can reach "that's everything"
+  const rows = (store) => M.dueSoon(store, '2026-11-29', 1).map((d) => ({ name: d.name, kind: d.kind, amount: M.fmt(d.cents), inDays: d.inDays, paid: d.paid }));
+  const one = M.normalize(Object.assign(base(), { bills: [], cards: [{ name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, dueDay: 29 }] }));
+  ok('with Chase due today and nothing else left, Next-Up is the payment', O.nextUp(Object.assign({}, plain, { due: rows(one) })).thing.kind === 'due');
+  const paidOne = M.markPaid(one, 'card:Chase:2026-11-29', true, '2026-11-29');
+  const after = O.nextUp(Object.assign({}, plain, { due: rows(paidOne) }));
+  ok('marked paid: it is gone and the day reaches its finished state', after.thing.kind === 'done' && after.left === 0 && !after.queue.includes('due'), after);
+  ok('two due, one paid: the other is offered alone', O.nextUp(Object.assign({}, plain, { due: [{ name: 'Chase', kind: 'card', amount: '$90', inDays: 0, paid: true }, { name: 'Rent', kind: 'bill', amount: '$1,200', inDays: 1, paid: false }] })).thing.title === 'Due tomorrow: Rent $1,200');
 }
 
 console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
   const v = (re) => Number((html.match(re) || [0, 0])[1]);
-  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 5 && v(/js\/money-ui\.js\?v=(\d+)/) >= 6 && v(/css\/money\.css\?v=(\d+)/) >= 2);
+  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 6 && v(/js\/money-ui\.js\?v=(\d+)/) >= 7 && v(/js\/onething-logic\.js\?v=(\d+)/) >= 4 && v(/css\/money\.css\?v=(\d+)/) >= 2);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

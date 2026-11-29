@@ -83,7 +83,7 @@
       (pay.capped ? 'not paid off at this pace' : 'debt-free in ~' + esc(pay.months) + ' month' + (pay.months === 1 ? '' : 's')) + '</div>' : '<div class="wc-meta">No card debt. 🔒</div>';
     const moved = trendHtml(M().trend(m.hist.debt), true);
     const short = p.shortCents ? '<div class="wc-meta mn-short">Short ' + esc(M().fmt(p.shortCents)) + ' per paycheck — cut something.</div>' : '';
-    const due = M().dueSoon(m, today(), 7);
+    const due = M().dueSoon(m, today(), 7).filter((d) => !d.paid);   // a payment marked paid is no longer a heads-up
     const dueHtml = due.length ? '<div class="mn-due"><div class="mn-due-h">Due in the next 7 days</div>' +
       due.slice(0, 3).map((d) => '<div class="mn-due-row"><span>' + dueName(d) + ' <small>' + esc(d.inDays < 2 ? inDays(d.inDays) : dowDay(d.dk)) + '</small></span><b>' + (d.cents ? esc(M().fmt(d.cents)) : '') + '</b></div>').join('') +
       (due.length > 3 ? '<div class="wc-meta">+' + (due.length - 3) + ' more</div>' : '') + '</div>' : '';
@@ -209,13 +209,14 @@
   function trackHtml() {
     const m = load(), tk = today(), p = M().plan(m), pd = M().payday(m, tk), due = M().dueSoon(m, tk, 7);
     const anyDueDay = m.bills.some((b) => b.dueDay) || m.cards.some((c) => c.dueDay);
-    const dueRows = due.map((d) => '<div class="rv-row"><span><b class="mn-n">' + dueName(d) + '</b><small class="mn-when">' + esc(dowDay(d.dk)) + ' · ' + esc(inDays(d.inDays)) + '</small></span><b>' + (d.cents ? esc(M().fmt(d.cents)) : '') + '</b></div>').join('');
+    // Tick a payment once it is paid: it stops being a reminder (here, on the card, in Next-Up) until its next due date.
+    const dueRows = due.map((d) => '<label class="mn-tick' + (d.paid ? ' done' : '') + '"><input type="checkbox" data-mn-paid="' + esc(d.key) + '"' + (d.paid ? ' checked' : '') + ' aria-label="Paid: ' + dueName(d) + ', due ' + esc(dowDay(d.dk)) + '"><span><b class="mn-n">' + dueName(d) + '</b><small class="mn-when">' + esc(dowDay(d.dk)) + ' · ' + esc(inDays(d.inDays)) + (d.paid ? ' · paid' : '') + '</small></span><b>' + (d.cents ? esc(M().fmt(d.cents)) : '') + '</b></label>').join('');
     const ticks = pd.items.map((i) => '<label class="mn-tick' + (i.done ? ' done' : '') + '"><input type="checkbox" data-mn-tick="' + esc(i.key) + '"' + (i.done ? ' checked' : '') + '><span>' + esc(i.label) + '</span><b>' + esc(M().fmt(i.cents)) + '</b></label>').join('');
     const debtT = M().trend(m.hist.debt), fundT = M().trend(m.hist.fund);
     const cards = m.cards.filter((c) => c.hist.length).map((c) => { const t = M().trend(c.hist); return '<div class="rv-row"><span><b class="mn-n">' + esc(c.name) + '</b><small class="mn-when">' + (t.points > 1 ? esc(M().fmt(t.startCents)) + ' → ' + esc(M().fmt(t.nowCents)) : 'since ' + esc(shortDay(t.startDk))) + '</small></span><span class="mn-delta">' + (trendHtml(t, true) || esc(M().fmt(t.nowCents))) + '</span></div>'; }).join('');
     const dated = debtT || fundT || cards;
     return '<div class="wc-box"><div class="wc-top"><button type="button" class="wc-x" data-mn-action="track-close" aria-label="Close">✕</button><div class="wc-title">Payday &amp; balances</div><span></span></div>' +
-      '<div class="wc-lbl">Due in the next 7 days</div>' +
+      '<div class="wc-lbl">Due in the next 7 days' + (due.length ? ' <small>tick it once it is paid</small>' : '') + '</div>' +
       (dueRows || '<div class="wc-meta">' + (anyDueDay ? 'Nothing due in the next 7 days.' : 'Give a bill or a card a due day under Plan my paycheck and it shows up here a week ahead.') + '</div>') +
       '<div class="wc-lbl">Payday checklist' + (pd.payCents ? ' <small>' + esc(M().fmt(pd.payCents)) + ' ' + esc(pd.freqLabel) + '</small>' : '') + ' <span class="mn-count" id="mnCount">' + (pd.of ? pd.done + ' of ' + pd.of : '') + '</span></div>' +
       '<div class="wc-meta" id="mnPayHint">' + payHint(pd) + '</div>' +
@@ -243,6 +244,13 @@
     if (hint) hint.innerHTML = payHint(pd);
     if (pd.of && pd.done === pd.of) toast('Every dollar of this paycheck has its job');
   }
+  // A due payment marked paid (or not): saved at once; only the row is restyled, so the checkbox keeps the focus.
+  function paid(box) {
+    const next = M().markPaid(loadSeeded(), box.dataset.mnPaid, box.checked, today());
+    if (!store(next)) { box.checked = !box.checked; return; }
+    const row = box.closest('.mn-tick'); if (row) row.classList.toggle('done', box.checked);
+    if (box.checked) toast('Marked paid');
+  }
   function payNew() {
     const m = loadSeeded(), pd = M().payday(m, today());
     if (pd.done > 0 && !pd.stale && !_armed) { _armed = true; trackSheet().innerHTML = trackHtml(); return; }   // ticks of a paycheck still in progress: ask once more
@@ -256,6 +264,7 @@
   document.addEventListener('change', (ev) => {
     const t = ev.target; if (!t || !t.dataset) return;
     if (t.dataset.mnTick != null) tick(t);
+    else if (t.dataset.mnPaid != null) paid(t);
     else if (t.dataset.mnField && (t.type === 'checkbox' || t.tagName === 'SELECT')) setField(t.dataset.mnField, Number(t.dataset.mnI), t);
   });
   document.addEventListener('click', (ev) => {
