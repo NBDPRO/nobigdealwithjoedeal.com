@@ -187,11 +187,15 @@ function runScript(opts) {
   ok('the video stays transparent until it is actually playing', /\.hx-bg\{[^}]*opacity:0/.test(css) && /\.hx-bg\.is-playing\{opacity:1\}/.test(css));
   // Homepage caption vs the pause button (2026-11-29): narrowing the caption only once the loop played re-wrapped it
   // ~1.9 s in and shifted its text 25px at 375px (Lighthouse CLS 0.011). The room for the button is kept from first paint.
-  const capRules = css.match(/[^{}]*\.hx-cap\{[^}]*max-width[^}]*\}/g) || [];
+  // Parsed rules, not file text (source-pin ratchet): every rule that sizes .hx-cap, and the one that must exist.
+  const K = require('./lib/src-kit');
+  const rules = K.cssRules(fs.readFileSync(path.join(DOCS, 'assets', 'css', 'hero-video.css'), 'utf8'));
+  const capSizing = rules.filter((rule) => rule.decls['max-width'] && rule.selectors.some((sel) => /\.hx-cap$/.test(sel)));
+  const early = capSizing.find((rule) => rule.selectors.some((sel) => /:has\(>\s*\.hv\)\s*\.hx-cap$/.test(sel))
+    && /max-width:1024px/.test(rule.media || '') && /prefers-reduced-motion:no-preference/.test(rule.media || ''));
   ok('the homepage caption keeps room for the pause button from first paint (no width change when the loop starts)',
-    capRules.length > 0 && capRules.every((r) => !/is-playing/.test(r)) &&
-    /@media\(max-width:1024px\)and\(prefers-reduced-motion:no-preference\)\{\.hx-hero:has\(>\.hv\)\.hx-cap\{max-width:calc\(100%-92px\)/.test(css),
-    capRules.join(' | '));
+    capSizing.length > 0 && capSizing.every((rule) => rule.selectors.every((sel) => !/is-playing/.test(sel))) && !!early && early.decls['max-width'].replace(/\s+/g, '').startsWith('calc(100%-92px)'),
+    capSizing.map((rule) => `@media ${rule.media} { ${rule.selectors.join(', ')} { max-width: ${rule.decls['max-width']} } }`).join(' | '));
 }
 
 // ── 4 + 5. media bytes ─────────────────────────────────────────────────────
