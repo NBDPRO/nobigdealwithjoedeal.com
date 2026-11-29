@@ -141,6 +141,11 @@ h1 span{color:#BD5728}
 .ins-details-status{font-size:.85rem;margin-top:8px;color:var(--gray-sub)}
 .ins-details-status.error{color:#7f1d1d}
 .ins-details-status a{color:inherit;font-weight:700}
+/* Phone fallback in a failed-send message (mobile booking pass 2026-11-28): the
+   number was an 18px-tall inline link at the moment the form let them down.
+   Padding cancelled by a negative margin gives a 44px tap area without
+   changing the line height of the sentence around it. */
+#inspectFormError a,.ins-details-status a{display:inline-block;padding:13px 2px;margin:-13px 0;color:inherit;font-weight:700;text-decoration:underline}
 /* newest Google review beside the form (CRO open item 4, 2026-11-26) */
 .ins-review{margin-top:18px;padding-top:16px;border-top:1px solid rgba(26,48,87,.15);min-width:0}
 .ins-review .gr-card{padding:16px!important}
@@ -535,7 +540,7 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
             <summary>Have a referral code?</summary>
             <div class="form-row">
               <label for="f-referral">Referral code <span class="opt">(optional, if a friend referred you)</span></label>
-              <input type="text" id="f-referral" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
+              <input type="text" id="f-referral" placeholder="e.g. JOHN-AB12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="32">
             </div>
           </details>
           <button type="button" class="submit-btn" id="insDetailsSave">Send to Joe</button>

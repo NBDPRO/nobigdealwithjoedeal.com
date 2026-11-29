@@ -92,8 +92,9 @@ const withBadge = servicePages.filter((p) => read(p).includes(BADGE));
 // 2026-11-26: 98, after the GSC content merge folded the 26 hail-damage-<town> pages into their storm twins.
 // 2026-11-28: 110, +12 NKY siding town pages (siding repair / replacement / wood × 4 towns).
 // 2026-11-28: 112, with roof-repair-lexington-ky and roof-inspection-lexington-ky.
-// 2026-11-28: 120, +8 NKY roof replacement / storm damage pages (Newport, Independence, Union, Fort Thomas).
-ok(`all 120 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 120);
+// 2026-11-28: 114, with siding-repair-lexington-ky and siding-replacement-lexington-ky.
+// 2026-11-28: 122, +8 NKY roof replacement / storm damage pages (Newport, Independence, Union, Fort Thomas).
+ok(`all 122 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 122);
 ok('the generator emits the new badge too',
   read('scripts/add-transparency-strip-services.js').includes(BADGE),
   'if the generator still emits the old sentence, the next stamped page reintroduces it');
