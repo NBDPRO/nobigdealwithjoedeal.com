@@ -29,7 +29,7 @@ function ok(label, cond, detail) {
 console.log('\n1. the rules');
 {
   ok('the default is classic and classic is ready', L.DEFAULT === 'classic' && L.byId('classic').ready === true);
-  ok('the lineup is the eight in the brief, ids unique', L.LAYOUTS.map((l) => l.id).join() === 'classic,logbook,rings,cockpit,quest,arcade,onething,journal' && new Set(L.LAYOUTS.map((l) => l.id)).size === L.LAYOUTS.length);
+  ok('the lineup is the eight in the brief plus Focus (2026-11-29), ids unique', L.LAYOUTS.map((l) => l.id).join() === 'classic,logbook,rings,cockpit,quest,arcade,onething,journal,focus' && new Set(L.LAYOUTS.map((l) => l.id)).size === L.LAYOUTS.length);
   ok('every layout has a label and a blurb', L.LAYOUTS.every((l) => l.label && l.blurb));
   ok('a ready layout normalises to itself', L.normLayout('classic') === 'classic');
   ok('a layout that is not ready can never be active (falls back)', L.LAYOUTS.filter((l) => !l.ready).every((l) => L.normLayout(l.id) === 'classic'));
@@ -76,8 +76,8 @@ function boot(opts) {
   ok('first run: data-ui is classic and nothing is written to storage yet', a.attrs['data-ui'] === 'classic' && !('nbd_ds_layout' in a.store));
   ok('the picker is rendered in BOTH places (appearance modal and first-run welcome)', /ui-picks/.test(a.els['npm-layouts'].innerHTML) && /ui-picks/.test(a.els['wg-layouts'].innerHTML));
   const html = a.els['npm-layouts'].innerHTML;
-  ok('all eight layouts are listed; classic is checked', (html.match(/class="ui-pick[ "]/g) || []).length === 8 && /ui-pick on"[^>]*aria-checked="true"[^>]*data-ui-pick="classic"/.test(html), html.slice(0, 300));
-  ok('layouts that are not ready are disabled, say "coming", and carry no pick handle', (() => { const soon = L.LAYOUTS.filter((l) => !l.ready).length; return (html.match(/ui-pick soon/g) || []).length === soon && (html.match(/data-ui-pick=/g) || []).length === 8 - soon && (html.match(/disabled aria-disabled="true"/g) || []).length === soon; })());
+  ok('all nine layouts are listed; classic is checked', (html.match(/class="ui-pick[ "]/g) || []).length === L.LAYOUTS.length && /ui-pick on"[^>]*aria-checked="true"[^>]*data-ui-pick="classic"/.test(html), html.slice(0, 300));
+  ok('layouts that are not ready are disabled, say "coming", and carry no pick handle', (() => { const soon = L.LAYOUTS.filter((l) => !l.ready).length; return (html.match(/ui-pick soon/g) || []).length === soon && (html.match(/data-ui-pick=/g) || []).length === L.LAYOUTS.length - soon && (html.match(/disabled aria-disabled="true"/g) || []).length === soon; })());
 
   const b = boot({ store: { nbd_ds_layout: 'arcade' }, notReady: ['arcade'] });
   ok('a stored layout that is not ready is ignored (classic applied)', b.attrs['data-ui'] === 'classic');

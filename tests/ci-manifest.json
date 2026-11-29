@@ -12,6 +12,7 @@
   "node": [
     "ds-safety-logic-2026-11-29.test.js",
     "ds-streaks-logic-2026-11-29.test.js",
+    "ds-layout-focus-2026-11-29.test.js",
     "job-hours-2026-11-20.test.js",
     "labor-hours-2026-11-19.test.js",
     "labor-op-merge-2026-11-19.test.js",

@@ -22,6 +22,8 @@
     { id: 'arcade', label: 'Arcade', blurb: 'Retro scoreboard: score, combo, missions, PRs as hi-scores.', ready: true },
     { id: 'onething', label: 'One Thing', blurb: 'One big card: do this next, nothing else.', ready: true },
     { id: 'journal', label: 'Journal', blurb: 'A calm paper page for the day: an intention, a note.', ready: true },
+    // 2026-11-29 (audit big upgrade 3), opt-in: the same day page as three blocks, each thing written once (focus-ui.js).
+    { id: 'focus', label: 'Focus', blurb: 'The day in three blocks: morning, log the day, evening. The rest of the page is one tap away.', ready: true },
   ];
 
   const byId = (id) => LAYOUTS.find((l) => l.id === id) || null;

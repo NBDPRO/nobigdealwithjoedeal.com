@@ -605,6 +605,9 @@ const d=p.data||{};
 // that can be older (the Workout Coach writes the list). Don't let the copy
 // overwrite a list that has content.
 const _exList=(p.exercises||[]).some(r=>r&&Object.values(r).some(v=>String(v||'').trim()));document.querySelectorAll('[data-k]').forEach(el=>{if(d[el.dataset.k]!==undefined&&!el.dataset.k.startsWith('diet-m')&&!(_exList&&el.dataset.k.startsWith('ex-')))el.value=d[el.dataset.k];});
+// Focus layout (data-ui="focus", opt-in): groups this same page into a morning, a logging and an evening block (focus-ui.js). It moves
+// nodes, never copies a field, so every key still saves from one place; in any other layout it returns without touching the page.
+if(window.NBDFocusUI){try{NBDFocusUI.arrange(wrap,p);}catch(e){}}
 
 document.querySelectorAll('textarea.ed').forEach(ta=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';markDirty();});});
 document.querySelectorAll('input.ed,.bm-inp,.rbox input,.pr-inp,.scinp').forEach(e=>e.addEventListener('input',markDirty));
@@ -637,7 +640,7 @@ function scrollToEl(el){_userMoved=true;if(el){const far=Math.abs(el.getBounding
 // A search hit lands on the match (audit Q10): open its section, bring it on screen, flash it.
 function jumpToField(key){
 if(!key)return;const el=document.querySelector('[data-k="'+String(key).replace(/["\\]/g,'\\$&')+'"]');if(!el)return;
-openSection(el.closest('.pc'));scrollToEl(el);
+openSection(el.closest('.pc'));if(window.NBDFocusUI)NBDFocusUI.reveal(el);scrollToEl(el);
 el.classList.remove('srch-flash');void el.offsetWidth;el.classList.add('srch-flash');setTimeout(()=>el.classList.remove('srch-flash'),2200);
 }
 // The Today bar and the Rings / Cockpit numbers are buttons (audit Q9): each goes to the thing it shows.

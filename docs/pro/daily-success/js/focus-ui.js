@@ -1,0 +1,163 @@
+/**
+ * focus-ui.js — the Focus layout (data-ui="focus", 2026-11-29; rules: focus-logic.js). Opt-in from Appearance -> Layouts.
+ *
+ * app.js renderPage calls arrange() once the day page's fields are filled in. In Focus it groups the page into three blocks and
+ * nothing else changes:
+ *   Morning      the check-in card, a card holding the page's own non-negotiable and Top 3 fields (the same nodes, moved, so each
+ *                is written in one place and saves under its usual key), a read-only line of the plan, and the Floor Score card
+ *   Log the day  the Diet section, the Fitness section's Workout Coach and weigh-in cards, and a Money plan shortcut
+ *   Evening      the wrap-up card
+ * The blocks are drawn with CSS order on the day page's column (css/focus.css), so a card another script re-mounts later lands in
+ * its slot. Every other section stays on the page, hidden, until "Show the full page"; a search hit inside one shows it too.
+ * Classic script; delegated listeners; text goes in through textContent.
+ */
+(function () {
+  'use strict';
+  if (window.NBDFocusUI) return;
+  /* global pages, cur, collectPage, openSection, scrollToEl */
+  const F = () => window.NBDFocus;
+  const on = () => !!F() && F().isFocus(document.documentElement.getAttribute('data-ui'));
+
+  /**
+   * THE one place Focus reads the plan (Big 3, 90-day vision, why). Today it comes from the day pages' own Goals fields.
+   * Join step: when the persistent goals land (PLAN lane), point this one function at them; nothing else in Focus reads the plan.
+   * -> { rows: [{ id, label, text, dk }], any }
+   */
+  function readPlan(dk) {
+    let list = [];
+    try { list = typeof pages !== 'undefined' ? pages : []; } catch (_) { list = []; }
+    return F().planFromPages(list, dk);
+  }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  const heading = (cls, text) => el('h2', 'fc-h ' + cls, text);
+  /** Move the row that holds field `key` (its .rln line) into `box`; false when the page has no such field. */
+  function moveRow(key, box) {
+    const f = document.querySelector('#main [data-k="' + key + '"]');
+    const row = f && (f.closest('.rln') || f);
+    if (!row) return false;
+    box.appendChild(row);
+    return true;
+  }
+
+  function planBox(dk) {
+    const plan = readPlan(dk);
+    const d = el('details', 'fc-plan');
+    const s = el('summary', 'fc-plan-s', 'Your plan');
+    d.appendChild(s);
+    if (!plan.any) {
+      d.appendChild(el('p', 'fc-plan-none', 'No Big 3, 90-day vision or why written yet.'));
+    } else {
+      const ul = el('ul', 'fc-plan-l');
+      plan.rows.forEach((r) => {
+        const li = el('li', 'fc-plan-r');
+        li.appendChild(el('span', 'fc-plan-k', r.label));
+        li.appendChild(el('span', 'fc-plan-t', r.text));
+        if (r.dk !== dk) li.appendChild(el('span', 'fc-plan-d', 'from ' + F().shortDate(r.dk)));
+        ul.appendChild(li);
+      });
+      d.appendChild(ul);
+    }
+    const b = el('button', 'wc-link fc-plan-edit', plan.any ? 'Edit the plan' : 'Write the plan');
+    b.type = 'button'; b.dataset.fc = 'plan';
+    d.appendChild(b);
+    return d;
+  }
+
+  /**
+   * Arrange the day page in `wrap` (the column renderPage built) for Focus. Returns false, touching nothing, in any other layout.
+   * p = the page on screen.
+   */
+  function arrange(wrap, p) {
+    if (!wrap || !p || !on()) return false;
+    wrap.classList.add('fc-on');
+    wrap.appendChild(heading('fc-h-am', 'Morning'));
+    const am = el('div', 'wc-card fc-am');
+    am.appendChild(el('div', 'rl', 'Today\'s non-negotiable'));
+    moveRow('ms-nonneg', am);
+    am.appendChild(el('div', 'rl fc-top', 'Top 3 priorities'));
+    F().MORNING_KEYS.filter((k) => k !== 'ms-nonneg').forEach((k) => moveRow(k, am));
+    am.appendChild(planBox(p.dk));
+    wrap.appendChild(am);
+    wrap.appendChild(heading('fc-h-log', 'Log the day'));
+    if (window.NBDMoneyUI && typeof window.NBDMoneyUI.open === 'function') {
+      const m = el('div', 'fc-money');
+      const b = el('button', 'btn btn-ghost fc-money-b', '💵 Money plan');
+      b.type = 'button'; b.dataset.fc = 'money';
+      m.appendChild(b);
+      wrap.appendChild(m);
+    }
+    wrap.appendChild(heading('fc-h-pm', 'Evening'));
+    const more = el('div', 'fc-more');
+    const t = el('button', 'btn btn-ghost fc-more-b', 'Show the full page');
+    t.type = 'button'; t.dataset.fc = 'all'; t.setAttribute('aria-pressed', 'false');
+    more.appendChild(t);
+    wrap.appendChild(more);
+    // The moved notes boxes were measured inside a closed section (no height): size them again where they are now.
+    am.querySelectorAll('textarea.ed').forEach((ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+    return true;
+  }
+
+  function setAll(wrap, all) {
+    if (!wrap) return;
+    wrap.classList.toggle('fc-all', !!all);
+    const t = wrap.querySelector('[data-fc="all"]');
+    if (t) { t.setAttribute('aria-pressed', all ? 'true' : 'false'); t.textContent = all ? 'Show Focus only' : 'Show the full page'; }
+  }
+  const focusWrap = () => document.querySelector('#main .fc-on');
+
+  /** A field Focus hides (a search hit, a jump): show the full page so it can be reached. True when it changed anything. */
+  function reveal(node) {
+    const w = focusWrap();
+    if (!w || !node || !w.contains(node) || w.classList.contains('fc-all')) return false;
+    if (node.offsetParent !== null) return false;
+    setAll(w, true);
+    return true;
+  }
+
+  document.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest ? ev.target.closest('[data-fc]') : null;
+    if (!b) return;
+    const w = focusWrap();
+    const a = b.dataset.fc;
+    if (a === 'all') setAll(w, !(w && w.classList.contains('fc-all')));
+    else if (a === 'money') { if (window.NBDMoneyUI && window.NBDMoneyUI.open) window.NBDMoneyUI.open(); }
+    else if (a === 'plan') {
+      setAll(w, true);
+      const card = document.querySelector('#main .pc[data-sec="goals"]');
+      if (card) {
+        try { if (typeof openSection === 'function') openSection(card); } catch (_) { /* opens without the saved state */ }
+        try { if (typeof scrollToEl === 'function') scrollToEl(card); else card.scrollIntoView(); } catch (_) { /* stays put */ }
+        const first = card.querySelector('[data-k="g-fin"]');
+        if (first) { try { first.focus({ preventScroll: true }); } catch (_) { /* old browser */ } }
+      }
+    }
+  });
+
+  const shownWrap = () => { const bar = document.getElementById('today-bar'); return bar && bar.parentNode && bar.closest('#main') ? bar.parentNode : null; };
+  const shownPage = () => { try { return typeof cur === 'number' && cur >= 0 && typeof pages !== 'undefined' ? pages[cur] : null; } catch (_) { return null; } };
+
+  // A layout switch while a day page is on screen: draw the page again when Focus is turned on or off, keeping what was typed
+  // (collectPage saves the on-screen fields first). The other layouts only redraw the Today bar, which app.js already does.
+  window.addEventListener('nbd-layout', () => {
+    const w = shownWrap();
+    if (!w || w.classList.contains('fc-on') === on()) return;
+    try { if (typeof collectPage === 'function') collectPage(true); } catch (_) { /* renders from what was saved */ }
+    if (typeof window.renderPage === 'function') window.renderPage();
+  });
+
+  // The first draw of the page happens in app.js before layout-ui.js (deferred) has applied the saved layout, so a page that
+  // opened in Focus is arranged here, once both have run.
+  function boot() {
+    const w = shownWrap(), p = shownPage();
+    if (w && p && !w.classList.contains('fc-on')) arrange(w, p);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+
+  window.NBDFocusUI = { arrange, reveal, readPlan, setAll };
+})();
