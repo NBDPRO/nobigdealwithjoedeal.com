@@ -433,6 +433,7 @@ function loadUi(o) {
     loadPages: () => calls.push('loadPages'), dsRefreshView: () => calls.push('dsRefreshView'), flushDirty: () => calls.push('flushDirty'), hideBanner: () => calls.push('hideBanner'),
     NBDDsCloud: { retry: () => calls.push('cloud-retry') }, NBDExportUI: { saveBackup: () => calls.push('saveBackup') },
   };
+  if (o.noReload) delete window.loadPages;   // an app.js that lost its reload hook
   const ctx = vm.createContext({ window, document, localStorage, console, CustomEvent: function (type) { this.type = type; }, FileReader: function () {}, setTimeout });
   vm.runInContext(fs.readFileSync(path.join(DS, 'js', 'restore-ui.js'), 'utf8'), ctx, { filename: 'restore-ui.js' });
   const click = (action) => handlers.click({ target: { closest: () => ({ dataset: { rsAction: action } }) } });
@@ -522,6 +523,12 @@ function loadUi(o) {
   d.click('apply');
   ok('...and Restore now then replaces just that', stored(Object.fromEntries(d.data), 'userConfig').northStar.target === 'Lean 195');
 
+  // app.js cannot be told to reload its pages: its next save would overwrite a restore, so nothing is written
+  const g = loadUi({ storage: mine, noReload: true });
+  g.ui.onText(text);
+  g.click('apply');
+  ok('without the app\'s reload hook nothing is written, and the panel says why', g.ui.state().step === 'error' && /cannot restore a backup right now/.test(g.panel.innerHTML) && g.snapshotOf() === start && g.writesSeen.length === 0, g.panel.innerHTML.slice(0, 160));
+
   const e = loadUi({ storage: {} });
   e.click('pick');
   e.click('save-first');
@@ -545,6 +552,9 @@ console.log('K. wiring');
   const tagAt = (name) => idx.indexOf('/pro/daily-success/js/' + name);
   ok('index.html loads export-logic, restore-logic, export-ui, restore-ui in that order, deferred', tagAt('export-logic.js') > 0 && tagAt('export-logic.js') < tagAt('restore-logic.js') && tagAt('restore-logic.js') < tagAt('export-ui.js') && tagAt('export-ui.js') < tagAt('restore-ui.js') &&
     /restore-logic\.js\?v=\d+" defer/.test(idx) && /restore-ui\.js\?v=\d+" defer/.test(idx));
+  // restore-ui.js calls these app.js globals after it writes. If one is renamed, a restore refuses (loadPages) or leaves the screen stale.
+  const globals = new Set([...fs.readFileSync(path.join(DS, 'js', 'app.js'), 'utf8').matchAll(/^function (\w+)\(/gm)].map((m) => m[1]));
+  ok('app.js still has the hooks a restore calls: loadPages, dsRefreshView, flushDirty, hideBanner', ['loadPages', 'dsRefreshView', 'flushDirty', 'hideBanner'].every((n) => globals.has(n)), [...globals].filter((n) => /load|Refresh|flush|Banner/.test(n)).join());
 }
 
 // The REAL ds-firebase-sync.js (tests/helpers/ds-sync-harness.js: an in-memory cloud) after a restore has written to the device.

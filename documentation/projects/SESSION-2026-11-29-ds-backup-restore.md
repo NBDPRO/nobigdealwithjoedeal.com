@@ -38,6 +38,7 @@ Signed out, everything in Daily Success lives in one browser's storage, and the 
 - **Workouts go through one function**, `routeSessions` in `restore-logic.js`. It calls `NBDCoach.mergeSessions` when the coach is loaded, with the device's copy as the side that wins a tie. When the coach is not loaded the sessions are left untouched and the summary says so. When the coach lane's "Restore workouts" lands, point this one function at it.
 - **Sync stamps.** A setting taken whole from a backup keeps the backup's stamp, so it cannot beat a newer cloud copy at the next sign-in. A merge of both sides, or a copy the person chose, is stamped now. An older-format file has no stamps: its settings are written unstamped, so any copy the cloud holds wins.
 - **Writes are all or nothing.** If a write fails (storage full), the ones already made are put back and the panel says nothing changed.
+- **No reload hook, no restore.** `app.js` keeps every page in memory and writes that copy back on its next save. `restore-ui.js` therefore refuses to write unless `window.loadPages` exists, and the suite checks that `app.js` still declares `loadPages`, `dsRefreshView`, `flushDirty` and `hideBanner`. If the main lane renames one, that check fails at the join.
 - **Undo** is kept in memory until the app is closed or reloaded. It leaves alone any data set that changed after the restore, so it never throws away something newer. The summary also offers "Save a copy of this device first".
 - After writing, `restore-ui.js` calls `loadPages()`, fires `nbd-ds-settings-restored`, calls `dsRefreshView()`, then `NBDDsCloud.retry()`. That is the same sequence the cloud sync uses when it restores data.
 
@@ -50,7 +51,7 @@ Signed out, everything in Daily Success lives in one browser's storage, and the 
 | Suite | Checks | Covers |
 |---|---|---|
 | `tests/ds-backup-complete-2026-11-29.test.js` | 47 | every row reaches the file, stamps, empty and broken stores, the storage-key scan |
-| `tests/ds-restore-from-file-2026-11-29.test.js` | 173 | refused files, round trip per data set, newer-local-wins, dry-run counts, a literal format 1 file, deleted pages, the session router, stamps, the override, undo, hostile files, the real `restore-ui.js` in a vm, the real `ds-firebase-sync.js` after a restore |
+| `tests/ds-restore-from-file-2026-11-29.test.js` | 175 | refused files, round trip per data set, newer-local-wins, dry-run counts, a literal format 1 file, deleted pages, the session router, stamps, the override, undo, hostile files, the real `restore-ui.js` in a vm, the real `ds-firebase-sync.js` after a restore |
 | `tests/ds-photos-save-all-2026-11-29.test.js` | 59 | the prune rule (old rule as a failing control), file names, the zip read back entry by entry, the real `measurements-ui.js` in a vm |
 
 - `tests/tracker-export-2026-10-20.test.js`: the "only tracker stores" pin now also allows `nbd_wk_look`, `nbd-customs` and `nbd-font`.

@@ -149,9 +149,14 @@
     safe(() => { if (window.NBDDsCloud && typeof window.NBDDsCloud.retry === 'function') window.NBDDsCloud.retry(); });
   }
   const LATER = { layout: 1, font: 1, measureUnit: 1 };
+  // app.js holds every page in memory and writes that copy back on its next save. If it cannot be told to read storage again,
+  // a restore would be overwritten seconds later, so without that hook nothing is written at all.
+  const appCanReload = () => typeof window.loadPages === 'function';
+  const NO_RELOAD = 'This screen cannot restore a backup right now: the app could not be asked to reload its pages. Close the app, open it again and try once more.';
 
   function apply() {
     if (!backup || !shown || shown.nothing) return;
+    if (!appCanReload()) { fail(NO_RELOAD); return; }
     const was = shown.sig;
     let raw, p;
     try {
@@ -172,6 +177,7 @@
   }
   function undoNow() {
     if (!snap) return;
+    if (!appCanReload()) { message = NO_RELOAD; show('done'); return; }
     const raw = readRaw();
     const u = R().undo(snap, raw);
     const before = {};
