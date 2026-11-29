@@ -31,11 +31,14 @@ The same kind of copy came out as in round 1:
 
 Every claim was checked against towns.json or the page's own job data.
 
+- **Follow-up #3, the shared storm FAQs (Jo chose "trim to the hub", 2026-11-29).** Re-measuring showed the copies were concentrated, not spread across every storm page. 54 of the family's 252 FAQ answers were at least 70% shared, mostly on the 5 pages that absorbed the hail pages in the 11-26 merge (Batavia, Cincinnati, Loveland, Mason, West Chester; 12 FAQs each). On those 5, the generic claim-process FAQs are gone from the visible list and the JSON-LD alike: coverage in general, rates, "affects my roof right away", hail size, "my neighbor filed", how to start a claim, claim length, choosing a contractor, and the generic adjuster answer. The town-specific ones stay (3–5 per page), and a closing line links to [the hail damage insurance claim page](../../docs/services/hail-damage-insurance-claim.html). That removed 42 answers. Mason went from 19% to 37% unique, Cincinnati 20% → 38%, West Chester 24% → 34%, Loveland 30% → 40% and Batavia 32% → 44%; every max pair is now 0.28 or less.
+- **The two unsourced insurance lines are cut** (Jo, same day). "Within 30 days — Ohio policies have claim windows" became "Your policy sets its own deadline for reporting damage, so check it rather than going by a rule of thumb." The non-renewal line went with the rates FAQ. Both appeared only on those 5 pages.
+- The 8 NKY storm pages keep the identical Kentucky "can a contractor waive my deductible?" answer **on purpose**: it is compliance wording.
+
 Still open:
-- The 10 shared insurance-process FAQs on every storm page (follow-up #3).
 - Area pages (#2).
 - Posting jobs in the 87 service pages that show nearest jobs only (#5).
-- **TODO for Jo:** two storm-family lines that state insurance facts as general rules. "Within 30 days — Ohio policies have claim windows" and "Weather-related claims in Ohio typically do not trigger non-renewal" appear across the storm pages, and neither has a source in the repo. Confirm or cut them.
+- **TODO for Jo:** the hub's own answer, "Report promptly; most policies give about a year — check yours" (hail-damage-insurance-claim.html, visible and JSON-LD), has no source in the repo either. Confirm or soften it.
 
 Earlier work this builds on: [TOWN-PAGES-LOCAL-DATA-2026-09-27](TOWN-PAGES-LOCAL-DATA-2026-09-27.md) (the de-templating of the area pages and the `towns.json` facts) and [TOWN-TITLE-TEST-2026-11-27](TOWN-TITLE-TEST-2026-11-27.md) (the title test and TOWNDEPTH).
 
