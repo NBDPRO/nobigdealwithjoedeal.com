@@ -144,6 +144,8 @@ version of this suite had 22). The suite was rewritten to ask structural questio
      built-in skins unchanged; a synced custom theme arriving on each real page is drawn, listed, and survives a reload.
    - Not covered: inside the coach's full-screen logger the muted / rule colours of a LIGHT theme sit on its fixed dark background (true
      of the built-in light skins in Daily Success too); only its accent-filled buttons were made safe.
+     **Update 2026-11-29: fixed.** Inside `.wc-ov` those tokens now resolve to the skin's on-dark colours
+     ([SESSION-2026-11-29-workout-coach-quick-wins](SESSION-2026-11-29-workout-coach-quick-wins.md), item 4).
    **Daily Success fixed too (same day; Jo: "Yes, fix it"), and both apps now draw a custom theme from ONE function.**
    - `docs/pro/daily-success/js/custom-theme-logic.js` (`NBDCustomTheme`): what counts as a custom theme, and `derive()`, the full token
      row from the five colours. The Workout app's own copy of this (above) was removed; `workout-theme.js` (`?v=4`) and `look-sync.js`

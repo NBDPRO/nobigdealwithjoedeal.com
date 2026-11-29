@@ -19,6 +19,8 @@
  *   8. Renaming a routine saves once (on leaving the box), not per keystroke. A merge put off while
  *      a field has focus no longer re-reads the cloud every 3 s, and the Workout app does not put
  *      it off at all (tests/helpers/ds-sync-harness.js: the real sync module on a fake cloud).
+ *   9. The Workout app can export its workouts (CSV + full backup), and signed out its status
+ *      says "not backed up" instead of "Saved on this phone".
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -368,5 +370,79 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     ok('so a workout from another device arrives on that same return', (h.read('nbd_ds_workouts') || []).some((s) => s.id === 'w1'));
     await h.advance(120000);
     ok('and nothing keeps retrying afterwards', reads.n === 1, reads.n + ' reads');
+  }
+
+  section('9. Export workouts in the Workout app, and an honest backup status');
+  {
+    const doc = { readyState: 'complete', visibilityState: 'visible', getElementById: () => null, addEventListener: () => {} };
+    const win = { addEventListener: () => {} };
+    kit.loadInVm(['docs/pro/workout/js/workout-app.js'], { window: win, document: doc, navigator: { onLine: true }, setTimeout: () => 0, clearTimeout: () => {} });
+    const st = win.NBDWorkoutApp.statusOf;
+    const out = st({ signedIn: false, online: true, cloud: 'idle' });
+    ok('signed out, the header says the workouts are not backed up (it said "Saved on this phone")', /not backed up/i.test(out.text) && /this phone/i.test(out.text) && out.signIn === true, out.text);
+    ok('and the note over Export says this phone holds the only copy, and what to do', out.warn === true && /only on this phone/i.test(out.note) && /sign in/i.test(out.note) && /export/i.test(out.note), out.note);
+    const synced = st({ signedIn: true, online: true, cloud: 'synced' });
+    ok('signed in and synced still reads Backed up, with no warning', synced.text === 'Backed up' && !synced.warn && /backed up to your account/i.test(synced.note));
+    const failed = st({ signedIn: true, online: true, cloud: 'failed' });
+    ok('a failing backup warns and points at Export', failed.warn === true && /export/i.test(failed.note));
+    ok('offline before sign-in is known is not a blank header', /offline/i.test(st({ signedIn: null, online: false, cloud: 'idle' }).text) && st({ signedIn: null, online: true, cloud: 'idle' }).text === '');
+    ok('every state has a note for the Export section', [null, false, true].every((si) => [true, false].every((on) => ['idle', 'syncing', 'synced', 'failed', 'paused'].every((c) => !!st({ signedIn: si, online: on, cloud: c }).note))));
+  }
+  {
+    // The export itself: the real export rules + the Workout app's own screen code, on a small stand-in DOM.
+    const sessions = [
+      { id: 'a', date: '2026-11-20', split: 'push', startedAt: 1, finishedAt: 2, mt: 1, exercises: [{ exId: 'bb_bench', name: '=Bench, "press"', slot: 0, sets: [{ weight: 135, reps: 8, rpe: 8, done: true }, { weight: 135, reps: 7, rpe: 9, done: true }] }] },
+      { id: 'b', date: '2026-11-22', split: 'pull', startedAt: 1, finishedAt: 2, mt: 1, exercises: [{ exId: 'bb_row', name: 'Barbell Row', slot: 0, sets: [{ weight: 95, reps: 10, rpe: '', done: true }] }] },
+      { id: 'c', deleted: true, mt: 9 },
+    ];
+    const store = { nbd_ds_workouts: JSON.stringify(sessions), nbd_ds_coach_routines: JSON.stringify([{ id: 'r1', name: 'Heavy push', split: 'push', lifts: [] }]) };
+    function app(canShare) {
+      const byId = {}, docL = {}, blobs = [], saved = [], shared = [], toasts = [];
+      const mk = (tag) => ({ tag, children: [], dataset: {}, className: '', _t: '', appendChild(c) { this.children.push(c); return c; }, remove() {}, click() { saved.push(this); },
+        get textContent() { return this._t + this.children.map((c) => c.textContent).join(''); }, set textContent(v) { this._t = String(v); this.children = []; } });
+      byId.waExportPanel = mk('div'); byId.waExportBtn = mk('button'); byId.waExportBtn.dataset.wxAction = 'open';
+      const doc = { body: mk('body'), getElementById: (id) => byId[id] || null, createElement: mk, addEventListener: (n, f) => { (docL[n] = docL[n] || []).push(f); } };
+      const win = { toast: (m) => toasts.push(m), toastErr: (m) => toasts.push('ERR ' + m) };
+      class FakeBlob { constructor(parts, o) { this.text = parts.join(''); this.type = o.type; blobs.push(this); } }
+      class FakeFile { constructor(parts, name, o) { this.text = parts.join(''); this.name = name; this.type = o.type; } }
+      const nav = canShare ? { canShare: (d) => !!(d && d.files && d.files.length), share: async (d) => { shared.push(d); } } : {};
+      kit.loadInVm(['docs/pro/daily-success/js/export-logic.js', 'docs/pro/workout/js/workout-export.js'], { window: win, document: doc, navigator: nav, Blob: FakeBlob, File: FakeFile,
+        localStorage: { getItem: (k) => (k in store ? store[k] : null) }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }, setTimeout: () => 0 });
+      const tap = (el) => docL.click.forEach((f) => f({ target: { closest: (sel) => (sel === '[data-wx-action]' ? el : null) } }));
+      const rows = () => byId.waExportPanel.children.map((r) => ({ text: r.children[0].textContent, buttons: r.children.slice(1) }));
+      return { win, byId, tap, rows, blobs, saved, shared, toasts };
+    }
+    const a = app(false);
+    const files = a.win.NBDWorkoutExport.files(store, new Date(2026, 10, 29, 9, 0));
+    const csv = files.find((f) => f.id === 'sessions'), json = files.find((f) => f.id === 'json');
+    ok('two files, named for the Workout app and dated', files.length === 2 && csv.name === 'workouts-2026-11-29.csv' && json.name === 'workout-backup-2026-11-29.json', files.map((f) => f.name).join());
+    const lines = csv.text.replace(/^﻿/, '').trim().split('\r\n');
+    ok('the CSV has a header and one row per set (3 sets)', lines.length === 4 && lines[0].split(',')[0] === 'date' && lines[3].indexOf('Barbell Row') > -1, lines.join(' / '));
+    ok('a lift name that looks like a formula is defused and quoted (the Daily Success export rules)', lines[1].indexOf('"\'=Bench, ""press"""') > -1, lines[1]);
+    ok('the count says workouts and sets, and does not count a deleted one', csv.count.indexOf('2 workouts · 3 sets') === 0, csv.count);
+    const back = JSON.parse(json.text);
+    ok('the backup holds the workouts and the routines', back.sessions.length === 3 && back.routines.length === 1 && back.routines[0].name === 'Heavy push');
+
+    a.tap(a.byId.waExportBtn);
+    ok('Export workouts lists both files, each with a Download button', a.rows().length === 2 && a.rows().every((r) => r.buttons.length === 1 && r.buttons[0].textContent === 'Download' && r.buttons[0].dataset.wxAction === 'download'), JSON.stringify(a.rows().map((r) => r.text)));
+    ok('the button then offers to refresh the files', a.byId.waExportBtn.textContent === 'Refresh the files');
+    a.tap(a.rows()[0].buttons[0]);
+    ok('Download hands the browser the CSV under its file name', a.blobs.length === 1 && a.blobs[0].text === a.win.NBDWorkoutExport.files(store, Date.now()).find((f) => f.id === 'sessions').text && a.saved.length === 1 && /^workouts-\d{4}-\d\d-\d\d\.csv$/.test(a.saved[0].download) && a.saved[0].href === 'blob:x', a.saved[0] && a.saved[0].download);
+
+    const s = app(true);
+    s.tap(s.byId.waExportBtn);
+    ok('where files can be shared (iPhone), "Save or share" comes first and Download stays', s.rows().every((r) => r.buttons.length === 2 && r.buttons[0].textContent === 'Save or share' && r.buttons[0].className === 'primary' && r.buttons[1].textContent === 'Download'));
+    s.tap(s.rows()[1].buttons[0]);
+    await new Promise((r) => setImmediate(r));
+    ok('Save or share hands the share sheet the backup file', s.shared.length === 1 && s.shared[0].files.length === 1 && /^workout-backup-.*\.json$/.test(s.shared[0].files[0].name) && s.shared[0].files[0].type === 'application/json');
+  }
+  {
+    const wDoc = kit.parseTags(kit.read('docs/pro/workout/index.html')), dsDoc = kit.parseTags(kit.read('docs/pro/daily-success/index.html'));
+    const srcs = wDoc.$$('script').map((x) => ({ src: x.attr('src') || '', defer: x.has('defer') }));
+    const logic = srcs.findIndex((x) => x.src.split('?')[0] === '/pro/daily-success/js/export-logic.js'), ui = srcs.findIndex((x) => x.src.split('?')[0] === '/pro/workout/js/workout-export.js');
+    ok('the Workout page loads the export rules (at the Daily Success version) and then its export screen, both deferred',
+      logic > -1 && ui > logic && srcs[logic].defer && srcs[ui].defer && dsDoc.$$('script').some((x) => x.attr('src') === srcs[logic].src), JSON.stringify([srcs[logic], srcs[ui]]));
+    const btn = wDoc.byId('waExportBtn');
+    ok('and has the Export workouts button, its panel and its note', !!btn && btn.attr('data-wx-action') === 'open' && btn.attr('type') === 'button' && !!wDoc.byId('waExportPanel') && !!wDoc.byId('waExportNote'));
   }
 })().catch((e) => { ok('the sync checks ran', false, e && e.stack); }).then(() => T.done());
