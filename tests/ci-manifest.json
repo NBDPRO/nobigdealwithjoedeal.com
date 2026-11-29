@@ -592,6 +592,7 @@
     "tracker-export-2026-10-20.test.js",
     "tracker-barcode-decoder-2026-10-20.test.js",
     "tracker-adaptive-calories-2026-10-20.test.js",
+    "ds-food-items-2026-11-29.test.js",
     "schedule-planner-2026-09-29.test.js",
     "schedule-already-completed-2026-10-13.test.js",
     "google-calendar-sync-2026-09-29.test.js",
