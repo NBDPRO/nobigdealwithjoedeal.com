@@ -79,14 +79,17 @@ const DEBOUNCE = 2000;
 // waited behind it and the chip sat on SYNCING. After this long it counts as failed and the usual retry takes over. Offline is
 // different: Firestore has the write queued and it lands when the network returns, so it keeps waiting (the chip already says OFFLINE).
 const PUSH_TIMEOUT = 20000;
-function answered(write) {
+// `docs`: how many documents the write carries. A first backup of hundreds of pages on a weak signal is slow, not stuck, and calling
+// it failed would only send it all again: each document adds 0.3 s to the limit (a day's save is one or two documents: about 20 s).
+function answered(write, docs) {
+  const ms = PUSH_TIMEOUT + (Number(docs) || 0) * 300;
   let t;
   const late = new Promise((_, no) => {
     const tick = () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { t = setTimeout(tick, PUSH_TIMEOUT); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { t = setTimeout(tick, ms); return; }
       const e = new Error('cloud write timed out'); e.code = 'timeout'; no(e);
     };
-    t = setTimeout(tick, PUSH_TIMEOUT);
+    t = setTimeout(tick, ms);
   });
   return Promise.race([write, late]).finally(() => clearTimeout(t));
 }
@@ -240,7 +243,7 @@ async function pushToFirestore(pages) {
         if (w.merge) batch.set(w.ref, w.data, { merge: true });
         else batch.set(w.ref, w.data);
       }
-      await answered(batch.commit());
+      await answered(batch.commit(), group.length);
     }
     for (const p of changed) _ledger.set(String(p.id), L().mtOf(p));
     for (const p of changed) { const k = String(p.id), s = _seen.get(k); _seen.set(k, s && L().mergePage ? L().mergePage(p, s).page : p); }   // what the cloud holds now
@@ -354,7 +357,7 @@ async function syncWorkouts() {
   for (const group of L().chunk(push, L().CHUNK)) {
     const batch = writeBatch(db);
     for (const x of group) batch.set(doc(db, 'users', _uid, 'ds_workouts', String(x.id)), { ...x, _uid, _updatedAt: serverTimestamp() }, { merge: true });
-    await answered(batch.commit());
+    await answered(batch.commit(), group.length);
   }
   if (window.NBDCoachUI && typeof window.NBDCoachUI.refresh === 'function') window.NBDCoachUI.refresh();
   if (cacheErr) throw cacheErr;

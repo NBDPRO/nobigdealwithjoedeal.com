@@ -9,7 +9,7 @@ and big upgrade 2. Builds on [the 2026-11-14 audit fixes](SESSION-2026-11-14-dai
 | Item | Before | Now | Where |
 |---|---|---|---|
 | Push on hide (QW5) | A save started a 2 s timer; the phone freezes a hidden page before it fires, so the cloud kept the old page until the next open. | Going to the background (`visibilitychange` to hidden) or closing (`pagehide`) sends the waiting save at once, after asking `app.js` to save an edit still on screen. | `ds-firebase-sync.js` `pushSaved`, `pushOnHide` |
-| Stuck push (QW5) | A commit that never answered held the push for good: later saves waited behind it and the chip sat on SYNCING. | A cloud write (pages, settings, workouts) that has not answered in 20 s counts as failed and the usual retry takes over. Offline is not a failure: the write stays queued, as before. Two pushes waiting behind a third no longer start together. | `ds-firebase-sync.js` `answered` |
+| Stuck push (QW5) | A commit that never answered held the push for good: later saves waited behind it and the chip sat on SYNCING. | A cloud write (pages, settings, workouts) that has not answered in 20 s, plus 0.3 s for each document it carries (so a first backup of hundreds of pages is not cut short), counts as failed and the usual retry takes over. Offline is not a failure: the write stays queued, as before. Two pushes waiting behind a third no longer start together. | `ds-firebase-sync.js` `answered` |
 | Push before the first pull (found while testing) | Until the sign-in pull answered, the sync knew nothing of the cloud, so a save pushed EVERY local page whole, over newer copies from other devices. After a failed pull the same; with the sync paused for an account switch it sent the previous account's pages into the new account. | A save waits for the first pull. That pull's own merge sends it. | `ds-firebase-sync.js` `_pulled` |
 | Second window (QW6) | Every window holds all pages in memory and `savePages()` writes the whole list, so an older window saved over what another had saved since. | The save is merged with the stored list when another window has written; the other window's save is loaded when nothing is being typed. | new `js/ds-tab-guard.js` |
 | Per-field merge (BU2) | Same page edited on two devices before either pulled: one device's whole page replaced the other's, decided by the two clocks. A push sent the whole page, `''` in every field that device had not filled. | Fields are stamped, merged and pushed one by one. | `js/ds-sync-logic.js` `stampChanged`, `mergePage`, `pushPatch`; `ds-firebase-sync.js` `_seen`, `whatToSend` |
@@ -73,9 +73,10 @@ passed 15 of 15: the guard installs, a real `storage` event loads the other tab'
 field, a focused field is never redrawn, the save under it keeps the other tab's field, and both tabs settle. It is not a repo
 suite: a Chromium suite needs its own `ci.yml` step, which was outside this lane.
 
-`tests/ds-flow-batch-3-2026-11-09.test.js` fails on the Windows dev machine at its first `page.goto` (5 s limit), as the
-2026-11-14 note already records for `main`. Measured the same day, same machine: the page took 7.8 to 21.6 s to reach `load`
-with the base commit's files and 9.7 to 14.8 s with this branch's.
+`tests/ds-flow-batch-3-2026-11-09.test.js` gives its first `page.goto` 5 s. While other lanes were running on the same
+laptop it timed out there (the 2026-11-14 note records the same on `main`); measured at that moment, the page took 7.8 to
+21.6 s to reach `load` with the base commit's files and 9.7 to 14.8 s with this branch's. Run alone on the final commit once
+the laptop was quieter, it passed (246 of 246).
 
 ## Left for later
 

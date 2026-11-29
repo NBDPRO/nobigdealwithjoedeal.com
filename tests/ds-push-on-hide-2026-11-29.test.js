@@ -91,8 +91,10 @@ const inCloud = (h) => (h.cloud.get(DOC) || {}).data || {};
     save(h, 200, { a: '2' });
     await h.advance(2500);
     ok('control: the chip says syncing while the push is out', chip(h) === 'syncing', chip(h));
-    await h.advance(20000);
-    ok('after 20 s without an answer the chip says not synced', chip(h) === 'failed', chip(h));
+    await h.advance(15000);
+    ok('control: ...and still does 15 s later', chip(h) === 'syncing', chip(h));
+    await h.advance(6000);                         // the limit for this two-document write is 20.6 s
+    ok('after about 20 s without an answer the chip says not synced', chip(h) === 'failed', chip(h));
     ok('...and the pill says so', h.badges.includes('Sync failed'), h.badges.join(' | '));
     delete o.holdWrites;                           // the connection is back
     save(h, 300, { a: '3' });
@@ -111,6 +113,17 @@ const inCloud = (h) => (h.cloud.get(DOC) || {}).data || {};
     h.window.NBDDsCloud.pushWorkout({ id: 'w1', date: DAY, mt: 5 }).then((r) => { sent = r; });
     await h.advance(25000);
     ok('a finished workout whose write never answers reports false (it is retried), not nothing', sent === false, String(sent));
+  }
+  {
+    // A first backup of 300 pages on a weak signal is slow, not stuck: the limit grows with the number of documents in the write
+    // (20 s + 0.3 s each), or a big first sync would be called failed and sent again, over and over.
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: i + 10, dk: '2025-01-' + String((i % 28) + 1).padStart(2, '0'), suf: 1, name: '', data: { n: String(i) }, kpi: {}, exercises: [], mt: 50 }));
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: many }, holdWrites: new Promise(() => {}) };
+    const h = boot(o);
+    await h.signIn('U1'); await h.advance(60000);
+    ok('a 301-document first backup is still "syncing" after a minute, not "failed"', chip(h) === 'syncing' && !h.chipEvents.some((e) => e.cloud === 'failed'), chip(h));
+    await h.advance(51000);                        // 111 s in: past 20 s + 301 x 0.3 s
+    ok('...and is called failed once its own, longer limit has passed', h.chipEvents.some((e) => e.cloud === 'failed'));
   }
   {
     const h = boot(start()); await h.signIn('U1'); await h.advance(1000);
