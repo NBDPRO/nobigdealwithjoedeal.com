@@ -34,7 +34,8 @@ function faq(html) {
   return { visible, ld };
 }
 
-const hub = read('docs/services/roof-inspection.html');
+const hrefs = (html) => new Set(parseTags(html).$$('a').map((a) => a.attr('href')));
+const hub = hrefs(read('docs/services/roof-inspection.html'));
 for (const slug of SLUGS) {
   const rel = `docs/services/roof-inspection-${slug}.html`;
   const html = read(rel);
@@ -49,15 +50,15 @@ for (const slug of SLUGS) {
   s.ok('JSON-LD questions match the visible ones, in order', JSON.stringify(q.map((x) => norm(x.name))) === JSON.stringify(visible.map((x) => x.q)));
   const bad = q.find((x, i) => !visible[i] || norm(x.acceptedAnswer.text) !== visible[i].a);
   s.ok('JSON-LD answers match the visible text', !bad, bad && bad.name);
-  s.ok('linked from its /areas page', read(`docs/areas/${slug}.html`).includes(`href="/services/roof-inspection-${slug}"`));
-  s.ok('linked from the roof-inspection hub', hub.includes(`href="/services/roof-inspection-${slug}"`));
-  s.ok('links to the same town’s roof-repair page', html.includes(`href="/services/roof-repair-${slug}"`));
+  s.ok('linked from its /areas page', hrefs(read(`docs/areas/${slug}.html`)).has(`/services/roof-inspection-${slug}`));
+  s.ok('linked from the roof-inspection hub', hub.has(`/services/roof-inspection-${slug}`));
+  s.ok('links to the same town’s roof-repair page', hrefs(html).has(`/services/roof-repair-${slug}`));
 }
 
 s.section('positive control: an unflagged page keeps its permit copy');
 const mason = read('docs/services/roof-inspection-mason-oh.html');
 s.ok('Mason has no flag', !mason.includes(FLAG));
-s.ok('Mason has the generated permit card', /<h3>(Permits, if it comes to that|If the inspection turns up work)<\/h3>/.test(mason));
+s.ok('Mason has the generated permit card', parseTags(mason).$$('h3').some((h) => /^(Permits, if it comes to that|If the inspection turns up work)$/.test(h.text.trim())));
 s.ok('Mason FAQ has a permit question', faq(mason).visible.some((x) => /permit/i.test(x.q)));
 s.ok('the permit-text check would fire on Mason', /permit/i.test(pageText(mason)));
 s.done();
