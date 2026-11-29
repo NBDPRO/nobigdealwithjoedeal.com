@@ -253,6 +253,23 @@ section('6. Set rows: column labels, select on focus, the keyboard\'s Next / Don
   ok('a superset has one header for its shared rows (not one per lift)', dom().$$('.wc-cols').length === lifts - 1);
   h.click('pair-next', { i: 0 });
 
+  // Review fix: the header only lines up with the boxes if it gets the SAME columns and gap as the set row in every layout.
+  // The Log Book layout re-declared the row's grid for .wc-set alone, so its labels sat up to 10px off their boxes.
+  const off = [];
+  let rowGrids = 0;
+  ['docs/pro/daily-success/css/workout-coach.css', 'docs/pro/daily-success/css/layouts.css', 'docs/pro/workout/workout-app.css'].forEach((file) => {
+    kit.cssRules(kit.read(file)).forEach((r) => {
+      if (!('grid-template-columns' in r.decls) && !('gap' in r.decls) && !('column-gap' in r.decls) && !('grid-template' in r.decls)) return;
+      r.selectors.filter((sel) => /\.wc-set$/.test(sel)).forEach((sel) => {
+        rowGrids++;
+        if (!r.selectors.includes(sel.replace(/\.wc-set$/, '.wc-cols'))) off.push(file.split('/').pop() + ':' + r.line + ' ' + sel);
+      });
+    });
+  });
+  ok('every rule that sets the set row columns or gap sets the header to match (default and Log Book layouts)', rowGrids >= 2 && off.length === 0, rowGrids + ' rules; header left out of: ' + (off.join(' | ') || 'none'));
+  const lbCols = kit.cssRules(kit.read('docs/pro/daily-success/css/layouts.css')).filter((r) => r.selectors.includes('[data-ui="logbook"] .wc-cols'));
+  ok('and the Log Book header keeps its own margin (only the columns and gap are shared)', lbCols.length === 1 && !('margin' in lbCols[0].decls) && /^30px /.test(lbCols[0].decls['grid-template-columns']) && lbCols[0].decls.gap === '8px', JSON.stringify(lbCols.map((r) => r.decls)));
+
   const inputs = dom().$$('input').filter((e) => e.attr('data-coach-field') === 'weight' || e.attr('data-coach-field') === 'reps');
   ok('the weight box asks the keyboard for Next and the reps box for Done',
     inputs.length > 0 && inputs.every((e) => e.attr('enterkeyhint') === (e.attr('data-coach-field') === 'weight' ? 'next' : 'done')));
@@ -496,7 +513,7 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     const fullFiles = a.win.NBDWorkoutExport.files(full, new Date(2026, 10, 29, 9, 0));
     const fullJson = fullFiles.find((f) => f.id === 'json').text, fb = JSON.parse(fullJson);
     ok('the backup carries no journal pages, money plan, reviews, measurements, food, weight, settings or goals',
-      ['pages', 'money', 'reviews', 'measurements', 'food', 'weight', 'userConfig', 'goalTargets', 'streak'].every((k) => !(k in fb)) && !/SECRET|4200|201.4|34.5/.test(fullJson),
+      ['pages', 'money', 'reviews', 'measurements', 'food', 'weight', 'userConfig', 'goalTargets', 'streak'].every((k) => !(k in fb)) && !/SECRET|4200|201\.4|34\.5/.test(fullJson),
       Object.keys(fb).join());
     ok('its fields are exactly the workout ones', Object.keys(fb).sort().join() === 'app,checkins,coachSettings,counts,customLifts,exerciseNotes,exportedAt,format,liveWorkout,routines,sessions', Object.keys(fb).sort().join());
     ok('and it still holds every workout store, in the format a restore reads (format 1, "sessions")', fb.format === 1 && fb.sessions.length === 3 && fb.routines.length === 1 && fb.coachSettings.unit === 'lb' && fb.customLifts[0].name === 'Sled push'
