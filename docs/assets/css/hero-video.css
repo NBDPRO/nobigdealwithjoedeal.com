@@ -49,9 +49,11 @@
 .hv-toggle:hover{background:rgba(18,34,61,.95)}
 .hv:not(:has(> .hx-bg.is-playing)) + .hv-toggle{display:none}
 /* Homepage phones and tablets: the "crew I bring in" caption runs along the top
-   and would sit under the button, so it wraps short of it while the loop plays
-   (desktop moves the caption to the bottom right). */
-@media (max-width:1024px){.hx-hero:has(> .hv > .hx-bg.is-playing) .hx-cap{max-width:calc(100% - 92px)!important}}
+   and would sit under the button, so it wraps short of it (desktop moves the
+   caption to the bottom right). The room is kept from first paint, not added
+   when the loop starts: a late re-wrap moved the caption's text 25px at 375px
+   (CLS 0.011, 2026-11-29). Reduced motion never shows the loop or the button. */
+@media (max-width:1024px) and (prefers-reduced-motion:no-preference){.hx-hero:has(> .hv) .hx-cap{max-width:calc(100% - 92px)!important}}
 
 @media (prefers-reduced-motion:reduce){.hx-bg{display:none}}
 @media (prefers-reduced-motion:reduce){.hv-toggle{display:none}}
