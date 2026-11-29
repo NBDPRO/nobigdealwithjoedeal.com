@@ -273,7 +273,7 @@
   }
   function canon(name) {
     let s = String(name == null ? '' : name).toLowerCase();
-    if (s.normalize) s = s.normalize('NFKD').replace(/[̀-ͯ]/g, '');
+    if (s.normalize) s = s.normalize('NFKD').replace(/\p{M}/gu, '');                    // accents off: e + combining acute -> e
     s = (' ' + s.replace(/['’‘`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ') + ' ').replace(/\bfl(?:yes|ies|ys|ye|y)\b/g, 'fly');
     PHRASES.forEach((p) => { s = s.replace(p[0], p[1]); });
     let equip = '';

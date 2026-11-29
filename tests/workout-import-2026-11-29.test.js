@@ -50,7 +50,7 @@ const STRONG = [STRONG_HEAD].concat(PUSH, PULL).join('\n') + '\n';
 
 console.log('\n1. reading a CSV file');
 {
-  const p = I.parseCsv('﻿a,b,c\r\n1,"x, y","say ""hi"""\r\n2,"two\nlines",z\r\n\r\n3,,\r\n');
+  const p = I.parseCsv(String.fromCharCode(0xFEFF) + 'a,b,c\r\n1,"x, y","say ""hi"""\r\n2,"two\nlines",z\r\n\r\n3,,\r\n');
   ok('BOM, CRLF, a quoted comma, a doubled quote and a line break inside quotes', same(p.headers, ['a', 'b', 'c']) && same(p.rows.map((r) => r.cells), [['1', 'x, y', 'say "hi"'], ['2', 'two\nlines', 'z'], ['3', '', '']]), JSON.stringify(p.rows));
   ok('each row knows the line it started on (the blank line is not a row)', same(p.rows.map((r) => r.line), [2, 3, 6]));
   ok('semicolons and tabs are detected', I.parseCsv('a;b\n1;2').delimiter === ';' && same(I.parseCsv('a\tb\n1\t2').rows[0].cells, ['1', '2']) && I.parseCsv('a,b\n1,2').delimiter === ',');
@@ -102,7 +102,7 @@ console.log('\n3. lift names: the same lift, or Joe decides');
     ['Bicep Curl (Barbell)', 'bb_curl', 'alias'], ['Hammer Curl (Dumbbell)', 'hammer', 'alias'], ['Squat (Barbell)', 'back_squat', 'alias'], ['Squat', 'back_squat', 'alias'],
     ['Goblet Squat (Kettlebell)', 'goblet', 'alias'], ['Romanian Deadlift (Dumbbell)', 'db_rdl', 'alias'], ['Hex Bar Deadlift', 'trap_bar', 'alias'],
     ['Lying Leg Curl (Machine)', 'leg_curl', 'alias'], ['Nordic Hamstring Curl', 'nordic', 'alias'], ['Calf Press on Leg Press', 'calf_press', 'alias'],
-    ['Ab Wheel', 'ab_wheel', 'alias'], ["Farmer's Walk", 'farmer', 'alias'], ['Flat Barbell Bench Press', 'bb_bench', 'alias'],
+    ['Ab Wheel', 'ab_wheel', 'alias'], ["Farmer's Walk", 'farmer', 'alias'], ['Farmer’s Walk', 'farmer', 'alias'], ['Bénch Préss (Barbell)', 'bb_bench', 'alias'], ['Flat Barbell Bench Press', 'bb_bench', 'alias'],
   ];
   const wrong = SAME.filter(([n, id, how]) => { const r = m(n); return r.exId !== id || r.how !== how || r.confirm !== false || !(r.confidence >= 0.9); });
   ok(SAME.length + ' Strong / Hevy spellings land on the right coach lift', wrong.length === 0, JSON.stringify(wrong.map(([n]) => [n, m(n).exId, m(n).how])));
