@@ -298,7 +298,7 @@
     const meta = [r.pct != null ? 'Floors ' + r.pct + '%' : '', r.fullDays != null ? r.fullDays + '/7 full days' : ''].filter(Boolean).join(' · ');
     const wt = r.weightChange == null ? '' : r.weightChange === 0 ? 'No change' : (r.weightChange < 0 ? 'Down ' : 'Up ') + Math.abs(r.weightChange).toFixed(1) + ' lb';
     const tax = r.missTaxCents == null ? '' : r.missTaxCents === 0 ? 'Nothing owed' : '$' + (r.missTaxCents / 100).toFixed(0) + (r.taxMoved ? ' · moved to savings' : ' · not moved');
-    return '<details class="rv-pw"' + (first ? ' open' : '') + '><summary class="rv-pw-sum"><span class="rv-pw-date">' + esc(dmd(r.dk)) + '</span>' +
+    return '<details class="rv-pw" data-rv-week="' + esc(r.dk) + '"' + (first ? ' open' : '') + '><summary class="rv-pw-sum"><span class="rv-pw-date">' + esc(dmd(r.dk)) + '</span>' +
       '<span class="rv-pw-meta">' + esc(meta || 'No floor numbers saved') + '</span>' +
       '<span class="rv-pw-tag ' + (o ? o.cls : 'rv-pw-unmarked') + '">' + esc(o ? o.tag : 'No hard thing set') + '</span></summary>' +
       '<div class="rv-pw-body">' + row('Week reviewed', esc(md(r.from)) + ' → ' + esc(md(r.to))) +
@@ -328,13 +328,18 @@
   }
   // A .wc-ov sheet like the review itself, so a11y-ui.js treats it the same way: it moves focus in, keeps Tab inside, makes the
   // page behind it inert and hands focus back to the button that opened it. Nothing here moves focus (that would race it).
-  function openPast() {
+  // weekDk (optional): unfold that saved week and bring it on screen (a search hit on a review lands on its week).
+  function openPast(weekDk) {
     if (!R()) return;
     let el = document.getElementById('rvPastOverlay');
     if (!el) { el = document.createElement('div'); el.id = 'rvPastOverlay'; el.className = 'wc-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Past reviews'); document.body.appendChild(el); }
     el.innerHTML = pastHtml();
     el.classList.add('open'); document.body.classList.add('wc-lock');
     el.scrollTop = 0;
+    if (typeof weekDk === 'string' && weekDk) {
+      const fold = [...el.querySelectorAll('details[data-rv-week]')].find((d) => d.getAttribute('data-rv-week') === weekDk);
+      if (fold) { fold.setAttribute('open', ''); if (typeof fold.scrollIntoView === 'function') fold.scrollIntoView({ block: 'start' }); }
+    }
     if (window.NBDNav) window.NBDNav.opened('reviews', closePast);
   }
   function closePast() {
@@ -397,5 +402,6 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDReviewUI = { cardHtml, open, close, scorecard, refresh, publish, pastHtml, openPast, closePast };
+  // weeks(): the saved reviews as stored, for read-only callers (the search sheet).
+  window.NBDReviewUI = { cardHtml, open, close, scorecard, refresh, publish, pastHtml, openPast, closePast, weeks: () => store().weeks };
 })();
