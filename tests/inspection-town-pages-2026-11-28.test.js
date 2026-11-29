@@ -61,4 +61,41 @@ s.ok('Mason has no flag', !mason.includes(FLAG));
 s.ok('Mason has the generated permit card', parseTags(mason).$$('h3').some((h) => /^(Permits, if it comes to that|If the inspection turns up work)$/.test(h.text.trim())));
 s.ok('Mason FAQ has a permit question', faq(mason).visible.some((x) => /permit/i.test(x.q)));
 s.ok('the permit-text check would fire on Mason', /permit/i.test(pageText(mason)));
+
+// 5. (2026-11-29) The generated regions stay distinct from town to town.
+// Before, towns in the same housing-era bucket got the same checklist notes,
+// scope intro and FAQ bodies word for word: the TOWNLOCAL+TOWNSCOPE+TOWNSVCFAQ
+// text of Anderson Township and Erlanger was 0.56 alike (5-gram Jaccard, own
+// town name masked). build-town-pages.mjs now gives each peer town its own
+// phrasing plus a sourced town-fact checklist item; the worst pair is 0.28.
+// See documentation/audit/TOWN-PAGE-QUALITY-2026-11-29.md.
+s.section('generated regions: no two roof-inspection pages read alike');
+const MAX_GEN_PAIR = 0.35;
+const fs = require('fs');
+const path = require('path');
+const towns = JSON.parse(read('site-src/data/towns.json')).towns;
+const genShingles = (html, town) => {
+  const text = ['TOWNLOCAL', 'TOWNSCOPE', 'TOWNSVCFAQ']
+    .map((n) => (html.match(new RegExp(`<!-- ${n}:START -->([^]*?)<!-- ${n}:END -->`)) || [, ''])[1]).join(' ')
+    .replace(/<script[^]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&[#\w]+;/g, ' ')
+    .toLowerCase().split(town.toLowerCase()).join(' town ');
+  const w = text.replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const set = new Set();
+  for (let i = 0; i + 5 <= w.length; i++) set.add(w.slice(i, i + 5).join(' '));
+  return set;
+};
+const jac = (a, b) => { let x = 0; for (const g of a) if (b.has(g)) x++; return x / (a.size + b.size - x || 1); };
+const riPages = fs.readdirSync(path.join(__dirname, '..', 'docs', 'services'))
+  .filter((f) => /^roof-inspection-[a-z-]+-(oh|ky)\.html$/.test(f))
+  .map((f) => { const slug = f.slice('roof-inspection-'.length, -5); const t = towns.find((x) => x.slug === slug); return t && { slug, set: genShingles(read('docs/services/' + f), t.town) }; })
+  .filter(Boolean);
+s.ok('found the generated regions on every roof-inspection town page (>= 14)', riPages.length >= 14 && riPages.every((p) => p.set.size > 150), riPages.map((p) => p.slug + ':' + p.set.size).join(' '));
+let worst = { j: 0, pair: '' };
+for (let i = 0; i < riPages.length; i++) for (let j = i + 1; j < riPages.length; j++) {
+  const v = jac(riPages[i].set, riPages[j].set);
+  if (v > worst.j) worst = { j: v, pair: `${riPages[i].slug} / ${riPages[j].slug}` };
+}
+s.ok(`worst pair of generated regions stays under ${MAX_GEN_PAIR}`, worst.j < MAX_GEN_PAIR, `${worst.pair}: ${worst.j.toFixed(3)}`);
+// positive control: a page compared with itself scores 1, so the gate can fail
+s.ok('the overlap measure can fail (a page vs itself = 1)', riPages.length && jac(riPages[0].set, riPages[0].set) === 1);
 s.done();
