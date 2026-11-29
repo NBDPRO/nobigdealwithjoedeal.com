@@ -542,5 +542,69 @@ console.log('K. wiring');
     /restore-logic\.js\?v=\d+" defer/.test(idx) && /restore-ui\.js\?v=\d+" defer/.test(idx));
 }
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+// The REAL ds-firebase-sync.js (tests/helpers/ds-sync-harness.js: an in-memory cloud) after a restore has written to the device.
+const { boot } = require('./helpers/ds-sync-harness.js');
+const restoreInto = (h, backup, skipKey) => {
+  const raw = Object.fromEntries(R.localKeys().map((k) => [k, h.store.has(k) ? h.store.get(k) : null]));
+  const p = R.plan(backup, raw, OPTS);
+  p.writes.forEach((w) => { if (w.key === skipKey) return; if (w.value == null) h.store.delete(w.key); else h.store.set(w.key, w.value); });
+  return p;
+};
+(async () => {
+  console.log('L. the cloud sync after a restore (signed in)');
+  {
+    const p1 = page(1, '2026-11-20', { a: 'one' }, 1000);
+    const cloud = () => ({ 'users/U1/ds_pages/1': Object.assign({}, p1), 'users/U1/ds_pages/2': { id: 2, deleted: true } });   // page 2 was deleted from another device
+    const backup = backupOf(fileOf(store('pages', [p1, page(2, '2026-11-21', { a: 'two' }, 500), page(3, '2026-11-22', { a: 'three' }, 600)])));
+    const ids = (h) => (h.read('nbd_dsp_v1') || []).map((p) => p.id).join();
+
+    const h = boot({ storage: { nbd_dsp_v1: [p1], nbd_last_uid: 'U1' }, cloud: cloud(), window: { NBDCoach: COACH } });
+    await h.signIn('U1'); await h.advance(5000);
+    restoreInto(h, backup);
+    ok('the restore put pages 2 and 3 on the device', ids(h) === '1,2,3');
+    await h.signIn('U1'); await h.advance(5000);   // the app comes back and pulls before anything was pushed
+    ok('the next pull does not drop the page the cloud still calls deleted', ids(h) === '1,2,3', ids(h));
+    ok('...the cloud is told it is back, with its content', h.cloud.get('users/U1/ds_pages/2').deleted === false && h.cloud.get('users/U1/ds_pages/2').data.a === 'two');
+    ok('...the page that was only in the backup is in the cloud too', !!h.cloud.get('users/U1/ds_pages/3') && h.cloud.get('users/U1/ds_pages/3').data.a === 'three');
+    ok('...and the "restored" marks are cleared once the cloud has them', h.read('nbd_dsp_restored') === null);
+    await h.signIn('U1'); await h.advance(5000);
+    ok('a later pull still has all three', ids(h) === '1,2,3');
+
+    const c = boot({ storage: { nbd_dsp_v1: [p1], nbd_last_uid: 'U1' }, cloud: cloud(), window: { NBDCoach: COACH } });
+    await c.signIn('U1'); await c.advance(5000);
+    restoreInto(c, backup, 'nbd_dsp_restored');
+    await c.signIn('U1'); await c.advance(5000);
+    ok('control: without the mark the same pull deletes the restored page again', ids(c) === '1,3', ids(c));
+
+    const r = boot({ storage: { nbd_dsp_v1: [p1], nbd_last_uid: 'U1' }, cloud: cloud(), window: { NBDCoach: COACH } });
+    await r.signIn('U1'); await r.advance(5000);
+    restoreInto(r, backup);
+    await r.window.NBDDsCloud.retry(); await r.advance(5000);   // what restore-ui.js does right after writing
+    ok('the push restore-ui asks for sends both pages at once', r.cloud.get('users/U1/ds_pages/2').deleted === false && !!r.cloud.get('users/U1/ds_pages/3') && ids(r) === '1,2,3');
+  }
+
+  console.log('M. a restored setting and the cloud\'s copy at the next sign-in');
+  {
+    const money = (pay, at) => Object.assign({}, store('money', { pay }), at ? { nbd_ds_money_at: String(at) } : {});
+    const signInAfterRestore = async (file, cloudDoc) => {
+      const h = boot({ storage: {}, cloud: cloudDoc ? { 'userSettings/U1': cloudDoc } : {}, window: { NBDCoach: COACH } });   // a signed-out, empty device
+      restoreInto(h, backupOf(file));
+      await h.signIn('U1'); await h.advance(5000);
+      return { local: h.read('nbd_ds_money'), cloud: (h.cloud.get('userSettings/U1') || {}).dsMoney, cloudAt: (h.cloud.get('userSettings/U1') || {}).dsMoneyAt };
+    };
+    const newerCloud = await signInAfterRestore(fileOf(money(2000, 5000)), { dsMoney: { pay: 3000 }, dsMoneyAt: 9000 });
+    ok('the cloud holds a NEWER money plan: it wins, the restored one does not overwrite it', newerCloud.local.pay === 3000 && newerCloud.cloud.pay === 3000, JSON.stringify(newerCloud));
+    const olderCloud = await signInAfterRestore(fileOf(money(2000, 5000)), { dsMoney: { pay: 1000 }, dsMoneyAt: 1000 });
+    ok('the cloud holds an OLDER one: the restored plan wins and is sent up with the backup\'s own time', olderCloud.local.pay === 2000 && olderCloud.cloud.pay === 2000 && olderCloud.cloudAt === 5000, JSON.stringify(olderCloud));
+    const emptyCloud = await signInAfterRestore(fileOf(money(2000, 5000)), null);
+    ok('the cloud has none: the restored plan is sent up', emptyCloud.local.pay === 2000 && emptyCloud.cloud && emptyCloud.cloud.pay === 2000);
+    const oldFile = JSON.stringify(Object.assign({}, V1));
+    const v1Cloud = await signInAfterRestore(oldFile, { dsMoney: { pay: 3000 }, dsMoneyAt: 10 });
+    ok('an older-format backup carries no stamp: any copy the cloud holds wins', v1Cloud.local.pay === 3000 && v1Cloud.cloud.pay === 3000, JSON.stringify(v1Cloud));
+    const v1Empty = await signInAfterRestore(oldFile, null);
+    ok('...and with nothing in the cloud the restored plan is kept and sent up', v1Empty.local.pay === 2000 && v1Empty.cloud && v1Empty.cloud.pay === 2000, JSON.stringify(v1Empty));
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
