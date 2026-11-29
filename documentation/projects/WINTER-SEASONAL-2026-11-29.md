@@ -54,14 +54,19 @@ No stale autumn or leaf-season wording on evergreen pages. What turned up, and w
 - The links to `/blog/gutters-after-leaf-season` (soffit post, snow post, late-winter post)
   stay as they are: that post is scheduled for Dec 15.
 
+## Answered: next-morning promise cut (Jo, 2026-11-29)
+
+The tarping page (hero, FAQ visible + JSON-LD, include list), the roof-leak-repair FAQ
+(visible + JSON-LD) and `/blog/roof-leak-after-winter-storm-what-to-do` promised a
+"next morning" response when same-day wasn't possible. Jo: "cut the next-morning promise, keep
+24/7 wording". All five now say only what he approved on 2026-10-17
+([SESSION-2026-10-17-leak-path-hours-nav](SESSION-2026-10-17-leak-path-hours-nav.md)): leaks
+answered 24/7, same-day tarping when daylight and weather allow. No "next morning" is left in
+homeowner pages (the remaining hits are contractor-side `docs/pro/` text about other things).
+
 ## Questions for Jo (nothing changed on these)
 
-1. **"Next morning otherwise" on the tarping page.** The hero, the FAQ ("first thing next
-   morning otherwise") and the include list ("Same-day / next-morning response") promise a
-   next-morning response. Your recorded answer (2026-10-17,
-   [SESSION-2026-10-17-leak-path-hours-nav](SESSION-2026-10-17-leak-path-hours-nav.md)) was
-   "answers leaks 24/7, same-day tarping when daylight and weather allow". The next-morning part
-   isn't in it. Keep it, or cut to the approved wording? The roof-leak pages repeat it too.
+1. *(answered above)*
 2. **Hours in schema vs 24/7.** The shared org schema (`schema-entity` partial) lists
    `openingHoursSpecification` Mon–Sat 07:00–18:00, while the pages say leaks are answered 24/7
    and tarping runs "7 days". Both are true if office hours and leak calls differ, but Google
