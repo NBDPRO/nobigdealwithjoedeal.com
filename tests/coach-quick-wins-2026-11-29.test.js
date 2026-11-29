@@ -10,6 +10,8 @@
  *   2. One logger render parses the stored history once (it was once per set row and more), works
  *      out a lift's PR / Previous once per lift, and builds the history list once per stored history.
  *   3. Rest Skip / OK and the other small logger controls are 44px; toasts no longer cover Skip.
+ *   4. Colour: the dark logger no longer reads light-skin text tokens, the card's chips and bar
+ *      tracks show on a dark card, ghost buttons have a shape on a light one.
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -141,6 +143,44 @@ const px = (v) => (/^(\d+(?:\.\d+)?)px$/.exec(String(v || '')) || [])[1];
   const sheets = kit.parseTags(kit.read('docs/pro/workout/index.html')).$$('link[rel=stylesheet]').map((l) => l.attr('href').split('?')[0]);
   const base = sheets.indexOf('/pro/workout/workout-app.css'), coachAt = sheets.indexOf('/pro/daily-success/css/workout-coach.css');
   ok('the Workout app loads its page base before the coach stylesheet, so the coach sizes win over .btn', base > -1 && coachAt > base, sheets.join(' , '));
+}
+
+section('4. Colour: page tokens inside the dark logger, card tints, ghost buttons');
+{
+  // WCAG contrast of two #rrggbb colours.
+  const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const ov = decl('.wc-ov');
+  const LOGGER_BG = ov.background;
+  ok('control: the logger has one fixed dark background', /^#[0-9a-f]{6}$/i.test(LOGGER_BG) && lum(LOGGER_BG) < 0.02, LOGGER_BG);
+  // Which page token each remapped one now reads inside the overlay: --muted -> --on-dark, --ac-text -> --ac-on-dark.
+  const src = (v) => (/^var\((--[\w-]+)\s*,\s*(#[0-9a-f]{6})\)$/i.exec(String(v || '')) || []);
+  const muted = src(ov['--muted']), acText = src(ov['--ac-text']);
+  ok('inside the logger --muted and --ac-text come from the skin\'s on-dark colours', muted[1] === '--on-dark' && acText[1] === '--ac-on-dark', ov['--muted'] + ' / ' + ov['--ac-text']);
+  ok('and --rule is a light hairline, not the skin\'s solid light grey', /^rgba\(255,\s*255,\s*255,/.test(ov['--rule'] || ''), ov['--rule']);
+  // Every skin the Workout app ships: what the history rows / Previous line / PR lines resolve to must read on the logger (4.5:1).
+  const skins = kit.cssRules(kit.read('docs/pro/workout/workout-app.css')).filter((r) => r.selectors.some((s) => /\[data-theme="[a-z]+"\]$/.test(s)) && r.decls['--paper']);
+  const weak = [], was = [];
+  skins.forEach((r) => {
+    const name = /data-theme="([a-z]+)"/.exec(r.selectors[0])[1];
+    [['--on-dark', muted[2]], ['--ac-on-dark', acText[2]]].forEach(([tok, fallback]) => {
+      const c = contrast(r.decls[tok] || fallback, LOGGER_BG);
+      if (c < 4.5) weak.push(name + ' ' + tok + ' ' + c.toFixed(2));
+    });
+    // what the same rows used before (the page's own --muted): the bug this replaces
+    if (/^#[0-9a-f]{6}$/i.test(r.decls['--muted'] || '') && contrast(r.decls['--muted'], LOGGER_BG) < 4.5) was.push(name);
+  });
+  ok('in all ' + skins.length + ' skins those colours reach 4.5:1 on the logger', skins.length === 10 && weak.length === 0, weak.join(', '));
+  ok('control: the page\'s own --muted does not on the light skins (the bug)', was.includes('light') && was.includes('paper'), was.join(', '));
+  ok('placeholders in the logger (the reps to hit) use a colour that reads on it', /^#[0-9a-f]{6}$/i.test(ov['--ph'] || '') && contrast(ov['--ph'], LOGGER_BG) >= 4.5, ov['--ph']);
+
+  const blackTint = (v) => /rgba\(0,\s*0,\s*0,/.test(String(v || ''));
+  const chip = decl('.wc-bal-chip'), track = decl('.wc-vol-track');
+  ok('the hard-set chips are tinted from the card\'s text colour, not black (black vanished on a dark card)', !blackTint(chip.background) && /var\(--ink/.test(chip.background), chip.background);
+  ok('the volume-bar track too', !blackTint(track.fill) && /var\(--ink/.test(track.fill) && Number(track['fill-opacity']) > 0 && Number(track['fill-opacity']) < 0.3, JSON.stringify(track));
+  const ghost = decl('.wc-card .btn-ghost'), ghostHover = decl('.wc-card .btn-ghost:hover');
+  ok('a ghost button on a card is outlined in the skin\'s rule colour', /var\(--rule/.test(ghost['border-color'] || ''), JSON.stringify(ghost));
+  ok('and its label does not turn white on hover', !!ghostHover.color && !/^(#fff(fff)?|white)$/i.test(ghostHover.color), JSON.stringify(ghostHover));
 }
 
 T.done();
