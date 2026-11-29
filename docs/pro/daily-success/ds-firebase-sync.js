@@ -68,6 +68,7 @@ const announceAccount = () => { try { window.dispatchEvent(new CustomEvent('nbd-
 const dropPhotosDb = () => { try { if (window.indexedDB) window.indexedDB.deleteDatabase('nbd_ds_photos'); } catch (_) { /* best-effort */ } };
 let _pushing = null;              // the in-flight push, so two never overlap
 const _ledger = new Map();        // page id → mt the cloud last held
+let _pulled = false;              // a pull has filled _ledger for this account: until then a save is not pushed (pushSaved)
 const DEBOUNCE = 2000;
 // A cloud write that never answers (a dead connection the phone still calls online) used to hold the push forever: every later save
 // waited behind it and the chip sat on SYNCING. After this long it counts as failed and the usual retry takes over. Offline is
@@ -382,6 +383,10 @@ function installInterceptor() {
 // Send what the last save left waiting for its 2 s timer.
 function pushSaved() {
   clearTimeout(_syncTimer); _syncTimer = null;
+  // Nothing is known of the cloud until the first pull has answered: a push now would send EVERY page whole, over newer copies
+  // from other devices (and, with the sync paused for an account switch, into the wrong account). That pull's own merge sends
+  // this save; if the pull fails, the chip says so and the retry pulls before it sends.
+  if (!_pulled) return;
   pushToFirestore(readJson(STORE, [])).then((sent) => { if (sent === false) chipFailed(); else chipOk(); }).catch(() => showError('Sync failed'));
 }
 // Going to the background or closing (audit 2026-11-29 QW5). Tick a floor and switch apps: the phone freezes the page before the
@@ -399,7 +404,7 @@ injectBadge();
 
 async function onAuth(user) {
   if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
-  if (!_user || _user.uid !== user.uid) _synced = false;
+  if (!_user || _user.uid !== user.uid) { _synced = false; _pulled = false; }
   _user = user;
   _uid = user.uid;
   _acct = user.uid;
@@ -430,6 +435,7 @@ async function onAuth(user) {
     if (cloud === null) { showError('Sync error'); return; }
     _ledger.clear();
     for (const cp of cloud) if (!cp.deleted) _ledger.set(String(cp.id), L().mtOf(cp));
+    _pulled = true;
     const local = readJson(STORE, []);
     const merged = L().mergePages(local, cloud, readJson(TOMB, []), readJson(RESTORED, []));
     const changedLocal = merged.removed.length || merged.pages.length !== local.length

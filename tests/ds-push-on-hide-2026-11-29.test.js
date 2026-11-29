@@ -140,6 +140,61 @@ const inCloud = (h) => (h.cloud.get(DOC) || {}).data || {};
     ok('...and the newest save is what the cloud holds', inCloud(h).a === '4', JSON.stringify(inCloud(h)));
   }
 
+  console.log('\n5. nothing is pushed before the first pull has answered');
+  {
+    // Open the app, tick a floor, switch away, all before the sign-in pull came back. With nothing known of the cloud yet, a
+    // push at that moment sent EVERY page whole: yesterday's page, which the laptop had edited since, went back to this phone's
+    // older copy. The save now waits for the pull's own merge and push.
+    const YDAY = 'users/U1/ds_pages/7';
+    const yPhone = { id: 7, dk: '2026-11-28', suf: 1, name: '', data: { 'l-win': 'phone, older' }, kpi: {}, exercises: [], mt: 50 };
+    const yCloud = { id: 7, dk: '2026-11-28', suf: 1, name: '', data: { 'l-win': 'laptop, newer' }, kpi: {}, exercises: [], mt: 90 };
+    let release = null;
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [yPhone, pg(100, { a: '1' })] }, cloud: { [YDAY]: yCloud, [DOC]: pg(100, { a: '1' }) },
+      holdReads: new Promise((r) => { release = r; }) };
+    const h = boot(o);
+    await h.signIn('U1');                           // the pull is out and has not answered
+    h.store.set('nbd_dsp_v1', JSON.stringify([yPhone, pg(200, { a: '1', floor: 'ticked' })])); h.window.savePages();
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange');
+    await h.advance(3000);
+    ok('before the pull answers, the laptop\'s newer page is not overwritten by this phone\'s older copy',
+      h.cloud.get(YDAY).data['l-win'] === 'laptop, newer', h.cloud.get(YDAY).data['l-win']);
+    ok('...because nothing at all was sent yet', h.commits.total === 0, 'commits ' + h.commits.total);
+    h.document.visibilityState = 'visible';
+    delete o.holdReads; release();
+    await h.flush(); await h.advance(1000);
+    ok('once the pull answers, the tick is merged and sent', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+    ok('...the laptop\'s page is still the laptop\'s, in the cloud and now on the phone',
+      h.cloud.get(YDAY).data['l-win'] === 'laptop, newer' && h.read('nbd_dsp_v1').find((p) => p.id === 7).data['l-win'] === 'laptop, newer');
+    ok('...and the chip ends on synced', chip(h) === 'synced', chip(h));
+  }
+  {
+    // the pull fails instead: the save is still on the phone, the chip says not synced, and the retry sends it
+    const o = start({ failReads: /ds_pages$/ });
+    const h = boot(o);
+    await h.signIn('U1');
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.advance(2500);
+    ok('a failed first pull: the save is not sent blind', !inCloud(h).floor && h.commits.total === 0, JSON.stringify(inCloud(h)));
+    ok('...and the chip says not synced', h.chipEvents.some((e) => e.cloud === 'failed'));
+    delete o.failReads;
+    await h.advance(30000);
+    ok('...until a retry pulls first and then sends it', inCloud(h).floor === 'ticked' && chip(h) === 'synced', JSON.stringify(inCloud(h)) + ' ' + chip(h));
+  }
+
+  {
+    // The sync is paused because another account was last on this phone and its pages could not be cleared (no purge function):
+    // a save must not send that account's pages into this one's cloud.
+    const h = boot({ storage: { nbd_last_uid: 'SOMEONE-ELSE', nbd_dsp_v1: [pg(100, { a: 'the other account' })] } });
+    await h.signIn('U1'); await h.advance(5000);
+    ok('control: the sync is paused', chip(h) === 'paused', chip(h));
+    save(h, 200, { a: 'the other account, edited' });
+    await h.advance(2500);
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange'); await h.fireWindow('pagehide');
+    ok('paused: a save sends nothing to this account\'s cloud', h.cloud.size === 0 && h.commits.total === 0, 'docs ' + h.cloud.size + ', commits ' + h.commits.total);
+  }
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
