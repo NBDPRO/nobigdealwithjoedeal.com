@@ -94,8 +94,9 @@ const withBadge = servicePages.filter((p) => read(p).includes(BADGE));
 // 2026-11-28: 112, with roof-repair-lexington-ky and roof-inspection-lexington-ky.
 // 2026-11-28: 114, with siding-repair-lexington-ky and siding-replacement-lexington-ky.
 // 2026-11-28: 122, with siding-repair/-replacement for fairfield, blue-ash, anderson-township, lebanon (OH).
-// 2026-11-29: 130, +8 NKY roof replacement / storm damage pages (Newport, Independence, Union, Fort Thomas).
-ok(`all 130 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 130);
+// 2026-11-28: 130, +8 roof-inspection town pages (Anderson Twp, Blue Ash, Fairfield, Lebanon, Covington, Erlanger, Florence, Fort Mitchell).
+// 2026-11-29: 138, +8 NKY roof replacement / storm damage pages (Newport, Independence, Union, Fort Thomas).
+ok(`all 138 stamped service pages carry the badge (found ${withBadge.length})`, withBadge.length === 138);
 ok('the generator emits the new badge too',
   read('scripts/add-transparency-strip-services.js').includes(BADGE),
   'if the generator still emits the old sentence, the next stamped page reintroduces it');
