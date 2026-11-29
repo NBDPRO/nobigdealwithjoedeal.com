@@ -200,6 +200,7 @@
     {"date":"2024-04-02","kind":"hail","hailIn":1,"place":"Stockton","km":3.7,"noaa":1168683}
    ]},
    "permit": {"status":"yes","authority":"City of Fairfield Building & Zoning Division","url":"https://www.fairfield-city.org/1339/FAQs-Building-Zoning-Division","summary":"The city's FAQ is direct: a complete tear-off and re-roof needs a permit, and repairing a section of roof does not."},
+   "siding": {"status":"no","authority":"City of Fairfield Building & Zoning Division","url":"https://www.fairfield-city.org/1339/FAQs-Building-Zoning-Division","summary":"The city’s Building & Zoning FAQ says it does not require a permit for gutters or siding."},
    "facts": [
     {"cat":"growth","text":"Fairfield became a village in 1955 and a city in 1960, then grew fast from the 1960s through the 1980s as I-275 went in. That boom is most of the housing stock.","url":"https://en.wikipedia.org/wiki/Fairfield,_Ohio"},
     {"cat":"landmark","text":"The city sits on the east bank of the Great Miami River; Harbin Park, at 230 acres, is its largest park.","url":"https://en.wikipedia.org/wiki/Fairfield,_Ohio"}
@@ -302,6 +303,7 @@
     {"date":"2025-03-19","kind":"wind","kt":55,"basis":"estimated","place":"Stubbs Mills","km":6.4,"noaa":1239792}
    ]},
    "permit": {"status":"unknown","authority":"Warren County Building & Zoning","url":"https://www.lebanonohio.gov/departments/planning___development/permits.php","summary":"Lebanon sends building permits to Warren County, which has no published position on residential re-roofs. Structural work, like replacing decking, falls under \"any structural changes\" and does need a permit.","ask":"Warren County Building & Zoning"},
+   "siding": {"status":"unknown","authority":"Warren County Building & Zoning","url":"https://www.lebanonohio.gov/departments/planning___development/permits.php","summary":"Lebanon sends building permits to Warren County Building & Zoning, and the city’s permits page names no rule for siding.","ask":"Warren County Building & Zoning","review":"Inside Lebanon’s Architectural Review Overlay district, any visible change to a building’s exterior needs a Certificate of Appropriateness under the Historic Preservation Standards. Ordinary repair that does not change the look is exempt.","reviewUrl":"https://www.lebanonohio.gov/departments/planning___development/aro_district_update.php"},
    "historic": {"review":true,"url":"https://www.lebanonohio.gov/departments/planning___development/aro_district_update.php","text":"Inside Lebanon's Architectural Review Overlay district, any visible change to a building's exterior needs a Certificate of Appropriateness under the Historic Preservation Standards. Ordinary repair that does not change the look is exempt."},
    "facts": [
     {"cat":"historic","text":"Four National Register districts, East End, Floraville, Lebanon Commercial and North Broadway, were all listed in October 1984.","url":"https://en.wikipedia.org/wiki/National_Register_of_Historic_Places_listings_in_Warren_County,_Ohio"},
