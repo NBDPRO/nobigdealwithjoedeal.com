@@ -156,7 +156,23 @@ console.log('\n3. the real screen');
   h2.click('ready-set', { k: 'sleep', v: 2 }); h2.click('ready-set', { k: 'sore', v: 2 }); h2.click('ready-set', { k: 'energy', v: 2 });
   const rec2 = JSON.parse(h2.store.get('nbd_ds_coach_ready'));
   ok('yesterday\'s record is kept next to today\'s', !!rec2['2026-10-19'] && !!rec2[TODAY]);
-  ok('the log is pruned to the last 30 days', Object.keys(rec2).length === 30, Object.keys(rec2).length + ' kept');
+  ok('every earlier check-in is kept (the day page keeps 3660 days, not 30)', Object.keys(rec2).length === Object.keys(old).length + 2, Object.keys(rec2).length + ' kept');
+
+  // 2026-11-29: the coach trimmed this log to 30 days and stamped the cut so it synced, while checkin-logic.js keeps 3660.
+  // 40 days in, one coach answer for a new day: 41 out. The Workout app does not load checkin-logic.js, so the fallback is 3660 too.
+  const forty = {};
+  for (let d = 0; d < 40; d++) { const t = new Date(2026, 8, 1 + d); forty[t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0')] = { sleep: 2, sore: 2, energy: 2 }; }
+  const h40 = fresh({ nbd_ds_coach_ready: forty });
+  h40.click('ready-set', { k: 'sleep', v: 3 }); h40.click('ready-set', { k: 'sore', v: 3 }); h40.click('ready-set', { k: 'energy', v: 3 });
+  const rec40 = JSON.parse(h40.store.get('nbd_ds_coach_ready'));
+  ok('40 days in plus one coach answer for a new day: 41 out', Object.keys(rec40).length === 41 && !!rec40[TODAY] && !!rec40['2026-09-01'], Object.keys(rec40).length + ' kept');
+  // When the day page's own cap is loaded (window.NBDCheckin.KEEP), the coach uses that number.
+  const hk = makeHarness({ storage: { nbd_ds_workouts: HIST, nbd_ds_coach_ready: forty }, today: TODAY });
+  hk.sandbox.NBDCheckin = { KEEP: 10 };
+  hk.click('start');
+  hk.click('ready-set', { k: 'sleep', v: 3 }); hk.click('ready-set', { k: 'sore', v: 3 }); hk.click('ready-set', { k: 'energy', v: 3 });
+  const reck = JSON.parse(hk.store.get('nbd_ds_coach_ready'));
+  ok('the cap follows window.NBDCheckin.KEEP when it is loaded', Object.keys(reck).length === 10 && !!reck[TODAY], Object.keys(reck).length + ' kept');
 
   // skip
   const h3 = fresh();

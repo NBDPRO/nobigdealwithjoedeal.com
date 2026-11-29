@@ -170,7 +170,7 @@
   function saveReady(r) {
     const all = readJson(READY, {}) || {};
     all[today()] = { sleep: r.sleep, sore: r.sore, energy: r.energy };
-    Object.keys(all).sort().slice(0, Math.max(0, Object.keys(all).length - 30)).forEach((k) => { delete all[k]; });
+    Object.keys(all).sort().slice(0, Math.max(0, Object.keys(all).length - ((window.NBDCheckin && window.NBDCheckin.KEEP) || 3660))).forEach((k) => { delete all[k]; });
     if (writeJson(READY, all)) stamp(READY);
   }
   // Rough day -> trim a set / hold the load on lifts nothing has been logged on. Safe to call again.
