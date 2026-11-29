@@ -14,6 +14,55 @@ Weeks 1 and 2 (11-17, 11-24) passed with nothing queued. Four of the seasonal ro
 and need new ones from 2026-12-29 on. The same PR adds the winter announcement-bar slide
 (`node scripts/seasonal-ann-slide.js --season=winter`; turn it off with `--off`).
 
+## Update 2026-11-27: two January posts queued
+
+Two posts from outside the table are queued (branch `claude/january-blog-posts`, Jo said to merge these once green):
+**2027-01-05** `/blog/frost-in-attic-leak-or-condensation` (a winter attic check: condensation vs. a roof leak) and
+**2027-01-19** `/blog/planning-a-spring-roof-replacement` (inspection, written quote, shingle, getting on the calendar,
+with one paragraph on timing it around a tax refund that links the financing post). Row #8's compare-quotes angle is
+folded into the spring post as a link to the checklist, so #8 no longer needs its own post. A standalone tax-refund post
+was dropped: the financing post, guide and /services/financing already cover paying for a roof, and tax-credit claims
+would need a source. The undrafted rows (#7, #9, #10, #11, #12) still need dates; 2026-12-29, 2027-01-12, 01-26 and
+02-02 are free.
+
+## Update 2026-11-28: Dec 29 and Feb 2 queued
+
+Two more posts are queued (branch `claude/dec-feb-blog-posts`): **2026-12-29** `/blog/snow-and-icicles-on-your-roof`
+(row #7, as planned) and **2027-02-02** `/blog/late-winter-roof-check` (row #12, reshaped). A post about photographing the
+roof before storm season would repeat `/blog/hail-season-prep-checklist` ("Document Your Roof Before the Storm"), so #12
+became a late-winter walkaround of what winter did to the roof and gutters. It ends by saying to keep the photos as your
+before pictures, with links to that post and the baseline sheet. It also mentions lifted shingles briefly, so row #10
+(winter wind) should go deeper than spotting them from the yard. Rows #9, #10 and #11 still need dates;
+2027-01-12 and 01-26 are free, then 02-09 on.
+
+Same day, same branch: **2027-01-12** `/blog/steep-roof-replacement-newtown` (row #9, using its named fallback, the
+Newtown 10/12 job, since no consent-ticked 2026 job has a project draft yet; swap it before Jan 12 if one does) and
+**2027-01-26** `/blog/shingle-warranty-vs-workmanship-warranty` (row #11; every term in it is quoted from the
+home care and warranty card and the tier page). Also **2027-02-09** `/blog/winter-wind-lifted-shingles` (row #10: how
+wind breaks the seal strip, why cold shingles crease, why early is a small repair; the Miamisburg, Loveland and Franklin
+jobs, all before No Big Deal, with their claim lines left out). **All twelve rows are now drafted.** One post from
+past the table follows: **2027-02-16** `/blog/soffit-and-fascia-roof-edge` (what soffit and fascia are, the soffit
+vents as attic intake, signs to fix, and three consented 2026 jobs with their published retail ranges), and
+**2027-02-23** `/blog/second-opinion-on-your-roof` (when a second look makes sense, what it should give you, the
+consented Bethel 2026 second-opinion job; the $150 written-report price is quoted from /services/roof-inspection), and
+**2027-03-02** `/blog/buying-a-house-what-to-know-about-the-roof` (seller questions, warranty transfer terms quoted
+from the warranty card, when to have a roofer look; no blog post covered home buyers before), **2027-03-09**
+`/blog/shed-and-garage-roofs` (the consented Mason shed job; time and price ranges from /services/shed-roof-replacement)
+and **2027-03-16** `/blog/was-my-house-hit-by-hail` (Roof Check's five years of NOAA/NWS records, the after-a-storm list
+from the warranty card, the approved claim line only), and **2027-03-23** `/blog/flat-roof-sections-on-houses`
+(porch, addition and other flat sections; the consented Loveland, Norwood and Cincinnati 2026 jobs). The next free
+Tuesday is 2027-03-30; the next calendar needs writing.
+
+## Update 2026-11-28: the winter ice-dam guide folded into the Dec 1 post
+
+A separate "winter roof guide" lane drafted a standalone post for 12-29 the same day #3314 took that slot. With the
+Dec 1, Dec 22, Dec 29, Jan 5 and Feb 2 posts between them covering ice dams, leaks, snow, attic frost and the
+after-winter walk, a sixth URL would only compete with them. The `/guides/` route was ruled out too: every guide in
+`scripts/build-guides.js` needs a Docs Studio PDF (`tests/guide-pdfs-2026-10-16.test.js`). So the guide's new parts
+went into `/blog/ice-dams-why-your-eaves-freeze` instead: an "After It Melts" check, a Roofivent link for attic
+ventilation, and four visible Quick Answers with matching FAQPage JSON-LD (read time 5 → 6 min). The standalone draft
+is on the local branch `backup/winter-guide-standalone` if Jo wants it back.
+
 ## This is a plan, not a queue
 
 **No post below is in the `POSTS` array, and none should be added there until Jo has read it.** The weekly

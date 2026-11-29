@@ -135,13 +135,34 @@ function visibleText(html) {
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<[^>]*>/g, ' ')
     // Entity normalisation — a round-trip may write &amp; where the source had
-    // & (or the reverse), which must not read as tampering.
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&apos;/gi, "'")
+    // & (or the reverse), which must not read as tampering. A browser also
+    // re-serialises every other entity as its bare character (the letterhead's
+    // &middot; comes back as ·, 2026-11-28), so numeric entities and the named
+    // ones our document generators emit decode too. One pass, so &amp;middot;
+    // stays the literal text "&middot;". An unknown name is left as written.
+    .replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);/g, (m, e) => {
+      if (e[0] === '#') {
+        const cp = (e[1] === 'x' || e[1] === 'X') ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        if (!(cp > 0 && cp <= 0x10FFFF)) return m;
+        return cp === 0xA0 ? ' ' : String.fromCodePoint(cp);
+      }
+      const NAMED = {
+        nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+        middot: '·', bull: '•', hellip: '…', mdash: '—', ndash: '–',
+        lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
+        times: '×', divide: '÷', plusmn: '±', deg: '°',
+        prime: '′', Prime: '″', rarr: '→', larr: '←', harr: '↔',
+        copy: '©', reg: '®', trade: '™', sect: '§', para: '¶',
+        cent: '¢', frac12: '½', frac14: '¼', frac34: '¾',
+        check: '✓', laquo: '«', raquo: '»',
+      };
+      if (Object.prototype.hasOwnProperty.call(NAMED, e)) return NAMED[e];
+      const lower = e.toLowerCase();
+      // HTML names are case-sensitive (Prime vs prime); the six core ones were
+      // matched case-insensitively before, keep that.
+      if (['nbsp', 'amp', 'lt', 'gt', 'quot', 'apos'].includes(lower)) return NAMED[lower];
+      return m;
+    })
     .replace(/\s+/g, ' ')
     .trim();
 }

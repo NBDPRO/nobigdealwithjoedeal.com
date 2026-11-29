@@ -122,6 +122,44 @@ ok('an injected <style> block is not tampering',
 ok('a stripped <script> tag is not tampering',
   matches(ORIGINAL, legitimatelySigned(ORIGINAL, PNG).replace(/<script[\s\S]*?<\/script>/, '')));
 
+// 2026-11-28 (live repro): the letterhead writes `phone · email · site &middot;
+// address` and the signer's browser serialises the text node back as a bare
+// `·`. Only &nbsp;/&amp;/&lt;/&gt;/&quot;/&#39; were normalised, so EVERY
+// generated contract with an address was refused ("This document could not be
+// verified") — remote signing could not succeed at all.
+{
+  const withMiddot = ORIGINAL.replace('at 118 Maple Ridge Ct.', 'nobigdealwithjoedeal.com &middot; 118 Maple Ridge Ct.');
+  ok('a named entity (&middot;) re-serialised as its character is not tampering',
+    matches(withMiddot, legitimatelySigned(withMiddot, PNG).replace('&middot;', '·')));
+  ok('…but changing that character to another one is still REJECTED',
+    !matches(withMiddot, legitimatelySigned(withMiddot, PNG).replace('&middot;', '-')));
+  const withNumeric = ORIGINAL.replace('at 118 Maple Ridge Ct.', 'at 118 Maple Ridge Ct. &#8212; rear &#x2014; side');
+  ok('numeric entities (&#8212; / &#x2014;) re-serialised as characters are not tampering',
+    matches(withNumeric, legitimatelySigned(withNumeric, PNG).replace('&#8212;', '—').replace('&#x2014;', '—')));
+  ok('an escaped entity (&amp;middot;) is literal text, not a middot',
+    sandbox.visibleText('a &amp;middot; b') === 'a &middot; b');
+}
+
+// Every named entity the document generators emit must decode, or the first
+// document that uses it can never be signed remotely.
+{
+  const genFiles = [
+    'docs/pro/js/document-generator.js',
+    'docs/pro/js/document-generator-templates.js',
+    'docs/pro/js/document-generator-library.js',
+    'functions/p5-forms.js',
+  ];
+  const names = new Set();
+  for (const f of genFiles) {
+    const p = path.join(ROOT, f);
+    if (!fs.existsSync(p)) continue;
+    for (const m of fs.readFileSync(p, 'utf8').matchAll(/&([a-zA-Z][a-zA-Z0-9]*);/g)) names.add(m[1]);
+  }
+  const undecoded = [...names].filter(n => sandbox.visibleText('x &' + n + '; y') === 'x &' + n + '; y');
+  ok('every named entity the document generators emit is decoded (missing: ' + (undecoded.join(', ') || 'none') + ')',
+    names.size > 0 && undecoded.length === 0);
+}
+
 // ── 3. THE VULNERABILITY: content edits MUST be rejected ──────────────────
 ok('altering the contract price is REJECTED',
   !matches(ORIGINAL, legitimatelySigned(ORIGINAL, PNG).replace(/\$28,400\.00/g, '$2,840.00')));

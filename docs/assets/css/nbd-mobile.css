@@ -557,6 +557,12 @@ footer .nbd-social a {
    and a global prefers-reduced-motion kill switch (ann-bar auto-rotate and
    hover lifts previously ran unconditionally on most pages). */
 :focus-visible{outline:3px solid #bd5728;outline-offset:2px}
+/* Two-tone ring (a11y pass, 2026-11-27, documentation/audit/A11Y-LEAD-PAGES-2026-11-27.md):
+   the orange ring alone is 2.8:1 on navy #1a3057 and invisible on the orange
+   announcement bar, under the 3:1 a focus indicator needs. A 2px white band
+   fills the outline-offset gap, so the indicator reads on navy, orange and
+   photo backgrounds while light pages look as before. */
+:focus-visible{box-shadow:0 0 0 2px #fff}
 .faq-q:focus-visible{outline:2px solid var(--orange,#bd5728);outline-offset:-2px}
 .btn-primary:active,.btn-cal:active,.btn-secondary:active,.nav-cta:active,.form-submit:active,.qlf-btn:active,.filter-btn:active,.mobile-cta-text:active,.mobile-cta-book:active,.mobile-cta-call:active{transform:scale(.97)}
 @keyframes nbdRevealIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -600,3 +606,18 @@ body #blog-posts-grid{grid-template-columns:repeat(auto-fit,minmax(min(320px,100
 .nbd-social a.s-nd:hover{background:#00b246}
 .nbd-social a.s-x:hover{background:#000}
 .nbd-social a.s-bsky:hover{background:#1185fe}
+
+/* Booking flow on a phone (mobile booking pass 2026-11-28,
+   documentation/qa/MOBILE-BOOKING-FLOW-2026-11-28.md).
+   1. While a text field has focus, the fixed Book/Call/Text bar steps aside:
+      where the browser shrinks the viewport for the keyboard (Android Chrome)
+      the bar sat right on top of it, over the field being typed in. Radios,
+      checkboxes, file pickers and selects open no keyboard, so they keep it.
+   2. Once a request is in (/inspect's #inspectSuccess, or a quick form's
+      filled .qlf-ok), "Book free inspection" goes: it pointed at a form that
+      is now hidden or already sent. Call and Text stay and share the width. */
+@media (max-width: 768px) {
+  body:has(:is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=submit],[type=button],[type=hidden]),textarea):focus) .mobile-cta-strip{display:none}
+  body:has(#inspectSuccess.visible,.qlf-ok:not(:empty)) .mobile-cta-strip .mobile-cta-book{display:none}
+  body:has(#inspectSuccess.visible,.qlf-ok:not(:empty)) .mobile-cta-strip.mobile-cta-bookfirst .mobile-cta-icon{flex:1 1 0;flex-direction:row;gap:7px}
+}
