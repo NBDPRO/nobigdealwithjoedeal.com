@@ -454,7 +454,7 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
     ok('the ⋯ button opens a menu', await vis(page, '#dsMenu'));
     const items = await page.evaluate(() => [...document.querySelectorAll('#dsMenu [data-action]')].map((e) => ({ a: e.dataset.action, danger: e.classList.contains('danger'), h: e.getBoundingClientRect().height })));
     const order = items.map((i) => i.a);
-    ok('it holds Save, New, Rename, CSV, PDF, Appearance, Customize, Guide and, last, Delete', ['save-now', 'smart-new-page', 'open-rename', 'export-csv', 'do-print', 'nbd-picker-open', 'open-onboard', 'open-welcome-guide', 'trigger-del'].join() === order.join(), order.join());
+    ok('it holds Save, New, Rename, CSV, PDF, Appearance, Customize, Guide, Settings (2026-11-29) and, last, Delete', ['save-now', 'smart-new-page', 'open-rename', 'export-csv', 'do-print', 'nbd-picker-open', 'open-onboard', 'open-welcome-guide', 'open-settings', 'trigger-del'].join() === order.join(), order.join());
     ok('...Delete is last and styled as danger; every row is 44px or more', items[items.length - 1].danger && items.filter((i) => i.danger).length === 1 && items.every((i) => i.h >= 43.5), JSON.stringify(items.map((i) => i.h)));
     ok('...it is a menu with an accessible name; the button says it is expanded', await page.evaluate(() => document.getElementById('dsMenuBtn').getAttribute('aria-expanded') === 'true' && document.getElementById('dsMenuBtn').getAttribute('aria-label') && !!document.querySelector('#dsMenu[role="menu"]')));
     await page.click('#dsMenu [data-action="save-now"]');

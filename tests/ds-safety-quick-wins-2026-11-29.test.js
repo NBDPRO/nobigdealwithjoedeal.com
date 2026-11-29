@@ -152,6 +152,69 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 3 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n3. the "Open on" setting (the Dashboard stays the default)');
+  {
+    const { ctx, page, errs } = await open(browser, srv);
+    ok('with nothing chosen the app still opens on the Dashboard', await page.evaluate(() => cur === -1 && localStorage.getItem('nbd_ds_open_to') === null));
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="open-settings"]');
+    await page.waitForTimeout(250);
+    const seg = () => page.evaluate(() => [...document.querySelectorAll('#mSettings [data-action="set-open-to"]')].map((b) => ({ v: b.dataset.arg, on: b.getAttribute('aria-checked'), h: b.getBoundingClientRect().height, role: b.getAttribute('role') })));
+    let s = await seg();
+    ok('Settings (in the ⋯ menu) shows "Open on" with Dashboard chosen', (await vis(page, '#mSettings')) && s.length === 2 && s[0].v === 'dash' && s[0].on === 'true' && s[1].v === 'today' && s[1].on === 'false', JSON.stringify(s));
+    ok('...as two radio buttons, each a 44 px target', s.every((b) => b.role === 'radio' && b.h >= 44) && await page.evaluate(() => document.querySelector('#mSettings [role="radiogroup"]').getAttribute('aria-labelledby') === 'setOpenL'));
+    await page.click('#mSettings [data-arg="today"]');
+    await page.waitForTimeout(150);
+    s = await seg();
+    ok('choosing Today is remembered on this device and shown as chosen', (await page.evaluate(() => localStorage.getItem('nbd_ds_open_to'))) === 'today' && s[1].on === 'true' && s[0].on === 'false');
+    ok('...and nothing moves until the next open (still on the Dashboard)', await page.evaluate(() => cur === -1));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    ok('Escape closes Settings', !(await vis(page, '#mSettings')));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => typeof switchTo === 'function' && document.getElementById('tabrow').children.length > 0);
+    await page.waitForTimeout(400);
+    ok('the next open lands on today\'s page', (await page.evaluate(() => cur)) === (await todayIdx(page)) && (await todayIdx(page)) >= 0 && await vis(page, '#today-bar'));
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="open-settings"]');
+    await page.waitForTimeout(200);
+    await page.click('#mSettings [data-arg="dash"]');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => typeof switchTo === 'function' && document.getElementById('tabrow').children.length > 0);
+    await page.waitForTimeout(300);
+    ok('flipping back to Dashboard opens on the Dashboard again', await page.evaluate(() => cur === -1 && localStorage.getItem('nbd_ds_open_to') === 'dash'));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // Today chosen, but no page for today yet: nothing is made at startup (the cloud pull may bring the page another device started)
+    const { ctx, page, errs } = await open(browser, srv, { pages: [mkPage(2.5, YDAY, {})], extra: { nbd_ds_open_to: 'today' } });
+    ok('Today chosen with no page for today: opens on the Dashboard and creates nothing', await page.evaluate((tk) => cur === -1 && pages.length === 1 && !pages.some((p) => p.dk === tk), TODAY));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errs } = await open(browser, srv, { extra: { nbd_ds_open_to: '<junk>' } });
+    ok('a value that is neither choice falls back to the Dashboard', await page.evaluate(() => cur === -1));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // home-screen shortcuts: each one is a ?go= link the app already answers, inside the app's own scope; the default start is untouched
+    const man = JSON.parse(fs.readFileSync(path.join(DOCS, 'pro', 'daily-success.webmanifest'), 'utf8'));
+    const Q = require(path.join(DOCS, 'pro', 'daily-success', 'js', 'quickjump-logic.js'));
+    const sc = man.shortcuts || [];
+    ok('the manifest still starts where it did (the default landing view is not changed)', man.start_url === '/pro/daily-success' && man.scope === '/pro/daily-success');
+    ok('it offers home-screen shortcuts', sc.length >= 3 && sc.length <= 4, String(sc.length));
+    ok('every shortcut stays inside the app and names a place the ?go= router accepts', sc.every((x) => x.url.indexOf(man.scope + '?go=') === 0 && Q.parseGo(x.url.slice(man.scope.length), '') !== ''), sc.map((x) => x.url).join());
+    ok('every shortcut has a name and an icon file that exists', sc.every((x) => x.name && x.icons && x.icons.length && fs.existsSync(path.join(DOCS, x.icons[0].src))));
+    const { ctx, page, errs } = await open(browser, srv, { url: '/pro/daily-success/?go=today' });
+    ok('opening the Today shortcut\'s link lands on today\'s page even though the default is the Dashboard', (await page.evaluate(() => cur)) === (await todayIdx(page)) && (await todayIdx(page)) >= 0);
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

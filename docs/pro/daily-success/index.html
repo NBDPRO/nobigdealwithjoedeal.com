@@ -1083,6 +1083,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <button type="button" class="ds-mi" role="menuitem" id="themeBtn" data-action="nbd-picker-open">Appearance</button>
   <button type="button" class="ds-mi" role="menuitem" data-action="open-onboard">Customize</button>
   <button type="button" class="ds-mi" role="menuitem" data-action="open-welcome-guide">Guide</button>
+  <button type="button" class="ds-mi" role="menuitem" data-action="open-settings">Settings</button>
   <button type="button" class="ds-mi danger" role="menuitem" data-action="trigger-del">Delete this page</button>
 </div>
 
@@ -1110,6 +1111,19 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 <div class="mbg" id="mDel"><div class="mbox"><h3>Delete Page?</h3><p id="mDelMsg"></p><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mDel">Cancel</button><button class="btn" style="background:#c04040;color:#fff;border-radius:3px;" data-action="do-delete">Delete</button></div></div></div>
 <div class="mbg" id="mRen"><div class="mbox"><h3>Rename Tab</h3><p>Custom name up to 22 chars.</p><input class="minp" id="renInp" maxlength="22" placeholder="e.g. Blitz Day, Week 1…"><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mRen">Cancel</button><button class="btn btn-red" data-action="apply-ren">Save</button></div></div></div>
 <div class="mbg" id="mPRH"><div class="mbox"><h3 id="prh-title">Lift History</h3><p id="prh-sub"></p><div id="prh-list"></div><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mPRH">Close</button></div></div></div>
+
+<!-- SETTINGS (2026-11-29): "Open on". The Dashboard stays the default; the choice is kept on this device (app.js dsOpenTo). -->
+<div class="mbg" id="mSettings"><div class="mbox">
+  <h3>Settings</h3>
+  <p>Kept on this phone or computer.</p>
+  <div class="set-l" id="setOpenL">Open on</div>
+  <div class="set-seg" role="radiogroup" aria-labelledby="setOpenL">
+    <button type="button" class="set-opt on" role="radio" aria-checked="true" data-action="set-open-to" data-arg="dash">Dashboard</button>
+    <button type="button" class="set-opt" role="radio" aria-checked="false" data-action="set-open-to" data-arg="today">Today</button>
+  </div>
+  <div class="set-h">Where the app lands when you open it. With Today, a day that has no page yet still opens on the Dashboard, where one tap starts it.</div>
+  <div class="mbtns"><button class="btn btn-red" data-action="close-m" data-arg="mSettings">Done</button></div>
+</div></div>
 
 <!-- ONBOARD MODAL -->
 

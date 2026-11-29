@@ -4,3 +4,11 @@
 /* Reset to Quick Start: a quiet link under the Customize buttons, never a primary action. */
 :root .ob-reset{display:block;width:100%;min-height:44px;margin-top:14px;padding:0 8px;background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;color:var(--muted);font:inherit;font-size:13px;text-align:center;text-decoration:underline;cursor:pointer;}
 :root .ob-reset:hover{color:var(--ink);}
+
+/* Settings sheet: "Open on" is a two-button choice, each a 44 px target; the chosen one is filled with the accent. */
+:root .set-l{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+:root .set-seg{display:flex;gap:8px;}
+:root .set-opt{flex:1 1 0;min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;}
+:root .set-opt.on{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700;}
+:root .set-h{margin-top:8px;font-size:13px;line-height:1.5;color:var(--muted);}
+:root #mSettings .mbtns .btn{min-height:44px;height:auto;padding-left:18px;padding-right:18px;}

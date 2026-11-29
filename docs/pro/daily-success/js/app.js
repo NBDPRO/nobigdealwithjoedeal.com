@@ -1099,7 +1099,7 @@ if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveNow();}
 // Ctrl/Cmd+F is the browser's again (flow batch 3, D4): search is Ctrl/Cmd+K and the header icon, and both open the jump sheet (quickjump-ui.js).
 // The reset question sits on top of Customize: Escape answers "no" to it and leaves Customize open.
 if(e.key==='Escape'&&document.getElementById('mReset').classList.contains('open')){closeM('mReset');return;}
-if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');if(searchOpen)toggleSearch();}
+if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');closeM('mSettings');if(searchOpen)toggleSearch();}
 });
 window.addEventListener('beforeunload',()=>{if(dirty)collectPage(true);});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushDirty();else dsDayCheck();});
@@ -1117,8 +1117,19 @@ window.addEventListener('pagehide',flushDirty);
 
 // Open-to (flow batch 3, D1). 'dash' (the default, Jo's usual landing view) or 'today': open on today's page when one exists. Nothing is created at boot.
 const DS_OPEN_TO='dash';
+// "Open on" (2026-11-29): the same choice as a setting Joe can flip himself (the ⋯ menu, Settings). It is kept on this device under
+// nbd_ds_open_to; with nothing chosen the line above decides, so the Dashboard stays the landing view until he picks Today.
+const DS_OPEN_KEY='nbd_ds_open_to';
+function dsOpenTo(){let v='';try{v=localStorage.getItem(DS_OPEN_KEY)||'';}catch(e){}return v==='today'||v==='dash'?v:DS_OPEN_TO;}
+function dsSetOpenTo(v){
+if(v!=='today'&&v!=='dash')return;
+try{localStorage.setItem(DS_OPEN_KEY,v);}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
+paintOpenTo();toast(v==='today'?"Opens on today's page from now on":'Opens on the Dashboard from now on');
+}
+function paintOpenTo(){const on=dsOpenTo();document.querySelectorAll('#mSettings [data-action="set-open-to"]').forEach(b=>{const sel=b.dataset.arg===on;b.classList.toggle('on',sel);b.setAttribute('aria-checked',sel?'true':'false');});}
+function openSettings(){paintOpenTo();openM('mSettings');}
 initTheme();loadPages();cur=-1;
-if(DS_OPEN_TO==='today'){const ti=pages.findIndex(p=>p.dk===todayKey()&&(Number(p.suf)||1)===1);if(ti>=0)cur=ti;}
+if(dsOpenTo()==='today'){const ti=pages.findIndex(p=>p.dk===todayKey()&&(Number(p.suf)||1)===1);if(ti>=0)cur=ti;}
 renderTabs();if(cur===-1)renderDash();else renderPage();markSaved();checkOnboardBanner();syncToWidgetKeys();startAutoSave();
 
 // ── DAILY SUCCESS THEME SYSTEM ──────────────────
@@ -1458,6 +1469,8 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'nbd-picker-tab':      (el) => nbdPickerTab(el.dataset.arg, el),
     'open-onboard':        () => openOnboard(),
     'open-welcome-guide':  () => openWelcomeGuide(),
+    'open-settings':       () => openSettings(),
+    'set-open-to':         (el) => dsSetOpenTo(el.dataset.arg),
     'smart-new-page':      () => smartNewPage(),
     'open-rename':         () => openRename(),
     'trigger-del':         () => triggerDel(),
