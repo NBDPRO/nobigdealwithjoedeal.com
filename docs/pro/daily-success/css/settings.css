@@ -12,3 +12,12 @@
 :root .set-opt.on{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700;}
 :root .set-h{margin-top:8px;font-size:13px;line-height:1.5;color:var(--muted);}
 :root #mSettings .mbtns .btn{min-height:44px;height:auto;padding-left:18px;padding-right:18px;}
+
+/* Appearance picker (quick win 10): the theme bubbles and font cards are real buttons now. These keep the look they had as divs; on a
+   phone a bubble is a 44 px target; and the focus ring inside the always-dark panel uses the on-dark accent so it shows in every skin. */
+:root button.npm-bubble{margin:0;font:inherit;color:inherit;-webkit-appearance:none;appearance:none;}
+:root button.npm-font-card{display:block;width:100%;margin:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;}
+:root button.npm-font-card>span{display:block;}
+:root button.npm-font-card>.npm-font-head{display:flex;}
+@media (max-width:768px),(pointer:coarse){:root .npm-bubble{min-height:44px;padding:0 14px 0 11px;}}
+#nbd-picker-inner :focus-visible,#nbd-howto-modal :focus-visible{outline-color:var(--ac-on-dark,#E4783F)!important;}

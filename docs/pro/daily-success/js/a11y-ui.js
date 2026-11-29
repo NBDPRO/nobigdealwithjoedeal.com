@@ -22,7 +22,10 @@
   const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 
   // ── names, roles, landmarks ──────────────────────────────────────────
-  const DIALOG_NAMES = { mDel: 'Delete page', mRen: 'Rename tab', mPRH: 'Lift history', mOnboard: 'Customize your Daily OS', welcomeModal: 'Welcome to Daily Success', thOverlay: 'Import history' };
+  const DIALOG_NAMES = { mDel: 'Delete page', mRen: 'Rename tab', mPRH: 'Lift history', mOnboard: 'Customize your Daily OS', welcomeModal: 'Welcome to Daily Success', thOverlay: 'Import history', 'nbd-picker-modal': 'Appearance', 'nbd-howto-modal': 'Theme guide' };
+  // The Appearance picker and its Theme Guide (2026-11-29): full-screen sheets with their own ids and no .mbg / .wc-ov class. They were
+  // left out, so Tab walked out of the picker into the page behind it and the page stayed live under it.
+  const SHEET_IDS = ['nbd-picker-modal', 'nbd-howto-modal'];
 
   function labelNear(el) {
     let p = el.previousElementSibling;
@@ -110,12 +113,12 @@
   const stack = []; // open dialog hosts, oldest first; each { host, box, opener, openerSel, lastSel }
 
   function dialogHosts() {
-    const hosts = $$('.wc-ov.open, .mbg.open');
+    const hosts = $$('.wc-ov.open, .mbg.open, #nbd-picker-modal.open, #nbd-howto-modal.open');
     const w = document.getElementById('welcomeModal');
     if (w && w.style.display && w.style.display !== 'none') hosts.push(w);
     return hosts;
   }
-  function boxOf(host) { return host.classList.contains('mbg') ? ($('.mbox', host) || host) : (host.id === 'welcomeModal' ? host.firstElementChild || host : host); }
+  function boxOf(host) { return host.classList.contains('mbg') ? ($('.mbox', host) || host) : (host.id === 'welcomeModal' || SHEET_IDS.indexOf(host.id) >= 0 ? host.firstElementChild || host : host); }
 
   function nameDialog(host, box) {
     box.setAttribute('role', 'dialog');
@@ -175,6 +178,9 @@
       // move focus in: the box itself, so the dialog's name is read first; Tab then walks its controls.
       // (A caller that focuses a field itself a moment later, like Rename, still wins.)
       if (!host.contains(document.activeElement)) {
+        // A sheet opened over another one (the Theme Guide over Appearance, the reset question over Customize) is still marked inert from
+        // when the first one opened, and an inert box cannot take focus: lift that first (2026-11-29).
+        setInert(host);
         if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
         try { box.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
       }

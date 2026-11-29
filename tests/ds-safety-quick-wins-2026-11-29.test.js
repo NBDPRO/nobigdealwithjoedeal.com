@@ -81,7 +81,8 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('the reset now lives at the bottom of Customize, a 44 px target', await page.evaluate(() => { const b = document.querySelector('#mOnboard.open [data-action="quick-start-defaults"]'); return !!b && b.getBoundingClientRect().height >= 44; }));
     await page.click('#mOnboard [data-action="quick-start-defaults"]');
     await page.waitForTimeout(250);
-    ok('tapping it asks first: a confirm names what is replaced', (await vis(page, '#mReset')) && /3 floors/.test(await page.evaluate(() => document.getElementById('mResetMsg').textContent)), await page.evaluate(() => document.getElementById('mResetMsg') && document.getElementById('mResetMsg').textContent));
+    ok('the question takes the keyboard focus, on top of Customize (a sheet opened over another used to be left unfocusable)', await page.evaluate(() => !!document.activeElement.closest('#mReset') && document.getElementById('mOnboard').hasAttribute('inert')), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
+    ok('tapping it asks first: a confirm names what is replaced',(await vis(page, '#mReset')) && /3 floors/.test(await page.evaluate(() => document.getElementById('mResetMsg').textContent)), await page.evaluate(() => document.getElementById('mResetMsg') && document.getElementById('mResetMsg').textContent));
     ok('...and nothing has changed yet', JSON.stringify(await cfgOf(page)) === JSON.stringify(CUSTOM) && (await page.evaluate(() => localStorage.getItem('nbd_user_config_at'))) === '1000');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
@@ -312,6 +313,75 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await page.waitForTimeout(80);
     ok('control: the search is real: an old example finds nothing', (await page.evaluate(() => document.querySelectorAll('#npm-grid .npm-bubble').length)) === 0);
     ok('the deadline example is not a past date', !/20\d\d/.test(await page.evaluate(() => document.getElementById('ob-deadline').placeholder)));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
+  // ── 10 ──────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n10. the Appearance picker from a keyboard');
+  {
+    const { ctx, page, errs } = await open(browser, srv, { w: 1280, h: 800 });
+    const active = () => page.evaluate(() => { const a = document.activeElement; return { id: a.id, tag: a.tagName, inPicker: !!a.closest('#nbd-picker-inner'), inGuide: !!a.closest('#nbd-howto-modal') }; });
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="nbd-picker-open"]');
+    await page.waitForTimeout(350);
+    ok('control: the picker is open', await vis(page, '#nbd-picker-inner'));
+    const bub = await page.evaluate(() => [...document.querySelectorAll('#npm-grid .npm-bubble')].map((b) => ({ tag: b.tagName, type: b.type, name: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), tab: b.tabIndex })));
+    ok('every theme bubble is a real button a keyboard can reach, with a name', bub.length === 10 && bub.every((b) => b.tag === 'BUTTON' && b.type === 'button' && b.tab === 0 && / theme$/.test(b.name)), JSON.stringify(bub.slice(0, 2)));
+    ok('exactly one says it is the chosen theme', bub.filter((b) => b.pressed === 'true').length === 1 && bub.filter((b) => b.pressed === 'false').length === 9);
+    ok('the picker is announced as a dialog named Appearance, and the page behind it is switched off', await page.evaluate(() => { const b = document.getElementById('nbd-picker-inner'); return b.getAttribute('role') === 'dialog' && b.getAttribute('aria-modal') === 'true' && b.getAttribute('aria-label') === 'Appearance' && document.querySelector('.topbar').hasAttribute('inert') && document.getElementById('main').hasAttribute('inert'); }));
+    ok('focus moved into the picker when it opened', (await active()).inPicker || (await page.evaluate(() => document.activeElement === document.getElementById('nbd-picker-inner'))));
+    ok('its close button has a name', (await page.evaluate(() => document.querySelector('#nbd-picker-inner .npm-close').getAttribute('aria-label'))) === 'Close');
+    // Tab never leaves the picker (forwards 70 presses covers every control more than once; then backwards)
+    let escaped = 0;
+    for (let i = 0; i < 70; i++) { await page.keyboard.press('Tab'); if (!(await active()).inPicker) escaped++; }
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Shift+Tab'); if (!(await active()).inPicker) escaped++; }
+    ok('Tab and Shift+Tab stay inside the picker (82 presses, none landed outside)', escaped === 0, 'outside ' + escaped + ' times');
+    ok('the focused control shows a focus ring', await page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2; }));
+    // pick a theme with the keyboard
+    await page.focus('#npm-b-midnight');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    ok('Enter on a bubble applies that theme', (await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === 'midnight' && (await page.evaluate(() => localStorage.getItem('nbd-theme'))) === 'midnight');
+    ok('...focus stays on the same bubble after the grid redraws, and it now says chosen', (await active()).id === 'npm-b-midnight' && (await page.evaluate(() => document.getElementById('npm-b-midnight').getAttribute('aria-pressed'))) === 'true');
+    await page.focus('#npm-b-forest');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(200);
+    ok('Space works too', (await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === 'forest' && (await active()).id === 'npm-b-forest');
+    // fonts
+    await page.click('#nbd-picker-inner .npm-tab[data-arg="fonts"]');
+    await page.waitForTimeout(150);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('#npm-fonts .npm-font-card')].map((b) => ({ tag: b.tagName, name: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') })));
+    ok('every font card is a button with a name and a chosen state', cards.length === 8 && cards.every((c) => c.tag === 'BUTTON' && / font pairing$/.test(c.name)) && cards.filter((c) => c.pressed === 'true').length === 1, JSON.stringify(cards.slice(0, 2)));
+    ok('the tab buttons say which tab is showing', await page.evaluate(() => document.querySelector('.npm-tab[data-arg="fonts"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.npm-tab[data-arg="themes"]').getAttribute('aria-pressed') === 'false'));
+    await page.focus('#npm-f-editorial');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    ok('Enter on a font card applies it and keeps focus on it', (await page.evaluate(() => localStorage.getItem('nbd-font'))) === 'editorial' && (await active()).id === 'npm-f-editorial');
+    // the Theme Guide on top, then Escape twice
+    await page.click('#nbd-picker-inner [data-action="nbd-howto-open"]');
+    await page.waitForTimeout(350);
+    ok('the Theme Guide opens on top as its own dialog and takes the focus', (await vis(page, '#nbd-howto-modal')) && ((await active()).inGuide) && await page.evaluate(() => document.querySelector('#nbd-howto-modal .nhm-inner').getAttribute('role') === 'dialog' && document.getElementById('nbd-picker-modal').hasAttribute('inert')));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(350);
+    ok('Escape closes only the guide; the picker is still open and has the focus back', !(await vis(page, '#nbd-howto-modal')) && (await vis(page, '#nbd-picker-inner')) && (await active()).inPicker);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(350);
+    ok('Escape again closes the picker', !(await vis(page, '#nbd-picker-inner')));
+    ok('...the page behind is live again and focus is back on the ⋯ button that opened it', await page.evaluate(() => !document.querySelector('.topbar').hasAttribute('inert') && !document.getElementById('main').hasAttribute('inert') && document.activeElement.id === 'dsMenuBtn'), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // on a phone the bubbles are 44 px targets and the picker still fits the screen
+    const { ctx, page, errs } = await open(browser, srv);
+    await page.evaluate(() => nbdPickerOpen());
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => ({ hs: [...document.querySelectorAll('#npm-grid .npm-bubble')].map((b) => Math.round(b.getBoundingClientRect().height)), right: Math.max(...[...document.querySelectorAll('#npm-grid .npm-bubble')].map((b) => b.getBoundingClientRect().right)), w: window.innerWidth, over: document.documentElement.scrollWidth > window.innerWidth }));
+    ok('phone: every theme bubble is at least 44 px tall and none runs off the screen', m.hs.length === 10 && m.hs.every((h) => h >= 44) && m.right <= m.w && !m.over, JSON.stringify(m));
+    await page.click('#nbd-picker-inner .npm-tab[data-arg="fonts"]');
+    await page.waitForTimeout(150);
+    ok('phone: font cards are full-width targets of 44 px or more', await page.evaluate(() => [...document.querySelectorAll('#npm-fonts .npm-font-card')].every((c) => { const r = c.getBoundingClientRect(); return r.height >= 44 && r.width > 250; })));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   }

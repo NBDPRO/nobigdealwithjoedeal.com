@@ -1075,6 +1075,8 @@ toast('Your floors, North Star and reward are back');return true;
 document.addEventListener('keydown',e=>{
 if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveNow();}
 // Ctrl/Cmd+F is the browser's again (flow batch 3, D4): search is Ctrl/Cmd+K and the header icon, and both open the jump sheet (quickjump-ui.js).
+// Appearance (quick win 10): Escape closes the Theme Guide if it is open, else the picker; nothing under them is touched.
+if(e.key==='Escape'){const hm=document.getElementById('nbd-howto-modal'),pm=document.getElementById('nbd-picker-modal');if(hm&&hm.classList.contains('open')){nbdHowtoClose();return;}if(pm&&pm.classList.contains('open')){nbdPickerClose();return;}}
 // The reset question sits on top of Customize: Escape answers "no" to it and leaves Customize open.
 if(e.key==='Escape'&&document.getElementById('mReset').classList.contains('open')){closeM('mReset');return;}
 if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');closeM('mSettings');if(searchOpen)toggleSearch();}
@@ -1282,8 +1284,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function nbdPickerTab(tab, el) {
-  document.querySelectorAll('.npm-tab').forEach(t => t.classList.remove('on'));
-  el.classList.add('on');
+  document.querySelectorAll('.npm-tab').forEach(t => { t.classList.remove('on'); t.setAttribute('aria-pressed', 'false'); });
+  el.classList.add('on'); el.setAttribute('aria-pressed', 'true');
   document.querySelectorAll('.npm-panel').forEach(p => p.classList.remove('on'));
   document.getElementById('npm-panel-' + tab).classList.add('on');
 }
@@ -1303,12 +1305,18 @@ function nbdRenderThemes() {
     const isAct = t.id === _nbd_activeTheme;
     const hexLum = h => { const n=parseInt((h||'#000').replace('#',''),16); const r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255; const tl=c=>c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4); return 0.2126*tl(r)+0.7152*tl(g)+0.0722*tl(b); };
     const textCol = hexLum(t.s||'#13171d') > 0.12 ? '#1a1208' : '#e8eaf0';
-    const d = document.createElement('div');
+    // A real button (audit 2026-11-29, quick win 10): the bubbles were plain divs with onclick, so a keyboard could not reach or press them.
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.id = 'npm-b-' + t.id;
     d.className = 'npm-bubble' + (isAct ? ' active' : '') + (ok ? '' : ' locked');
-    d.onclick = () => { if (ok) nbdApplyTheme(t.id); else nbdToast('🔒 ' + t.plan + ' required'); };
+    d.dataset.action = 'nbd-theme-pick';
+    d.dataset.themeId = t.id;
+    d.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    d.setAttribute('aria-label', t.name + ' theme');
     d.style.cssText = `background:${t.s||'#13171d'};border-color:${t.accent};box-shadow:inset 0 0 0 1px ${t.accent}33;`;
     if (isAct) d.style.boxShadow = `0 0 0 2.5px #fff, 0 4px 22px rgba(0,0,0,0.6)`;
-    d.innerHTML = `<div class="npm-dot" style="background:${t.accent};box-shadow:0 0 5px ${t.accent}88"></div><span class="npm-lbl" style="color:${textCol}">${t.name}</span>${t.jp?`<span class="npm-star" style="color:${t.accent}">★</span>`:''}<div class="npm-activedot"></div>${!ok?'<div class="npm-lock-overlay">🔒</div>':''}`;
+    d.innerHTML = `<span class="npm-dot" style="background:${E(t.accent)};box-shadow:0 0 5px ${E(t.accent)}88"></span><span class="npm-lbl" style="color:${textCol}">${E(t.name)}</span>${t.jp?`<span class="npm-star" style="color:${E(t.accent)}">★</span>`:''}<span class="npm-activedot"></span>${!ok?'<span class="npm-lock-overlay">🔒</span>':''}`;
     grid.appendChild(d);
   });
 }
@@ -1341,12 +1349,17 @@ function nbdRenderFonts() {
   NBD_FONTS.forEach(f => {
     const isAct = f.id === _nbd_activeFont;
     const ok = _nbdUnlocked(f.plan);
-    const d = document.createElement('div');
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.id = 'npm-f-' + f.id;
     d.className = 'npm-font-card' + (isAct ? ' active' : '');
+    d.dataset.action = 'nbd-font-pick';
+    d.dataset.fontId = f.id;
+    d.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    d.setAttribute('aria-label', f.name + ' font pairing');
     d.style.opacity = ok ? '1' : '0.45';
     d.style.cursor = ok ? 'pointer' : 'default';
-    d.onclick = () => nbdApplyFont(f.id);
-    d.innerHTML = `<div class="npm-font-head">${f.name} ${!ok?'🔒':''}<div class="npm-font-check"></div></div><div class="npm-font-display" style="font-family:${f.css.fd}">${f.preview.d}</div><div class="npm-font-body" style="font-family:${f.css.fb}">${f.preview.b}</div><div class="npm-font-mono" style="font-family:${f.css.fm}">const lead = { name: 'Dave Pruitt' }</div>`;
+    d.innerHTML = `<span class="npm-font-head">${f.name} ${!ok?'🔒':''}<span class="npm-font-check"></span></span><span class="npm-font-display" style="font-family:${f.css.fd}">${f.preview.d}</span><span class="npm-font-body" style="font-family:${f.css.fb}">${f.preview.b}</span><span class="npm-font-mono" style="font-family:${f.css.fm}">const lead = { name: 'Dave Pruitt' }</span>`;
     el.appendChild(d);
   });
 }
@@ -1472,6 +1485,8 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'nbd-howto-open':      () => nbdHowtoOpen(),
     'nbd-howto-close':     () => nbdHowtoClose(),
     'nbd-set-cat':         (el) => nbdSetCat(el.dataset.cat, el),
+    'nbd-theme-pick':      (el) => { const t = _nbdGetTheme(el.dataset.themeId); if (!t) return; if (_nbdUnlocked(t.plan) || t.cat === 'custom') nbdApplyTheme(t.id); else nbdToast('🔒 ' + t.plan + ' required'); const again = document.getElementById('npm-b-' + t.id); if (again) again.focus({ preventScroll: true }); },
+    'nbd-font-pick':       (el) => { const id = el.dataset.fontId; nbdApplyFont(id); const again = document.getElementById('npm-f-' + id); if (again) again.focus({ preventScroll: true }); },
     'switch-to':           (el) => switchTo(+el.dataset.pageIdx),
     'search-jump':         (el) => { const k = el.dataset.hitKey; switchTo(+el.dataset.pageIdx); toggleSearch(); jumpToField(k); },
     'tb-go':               (el) => tbGo(el.dataset.go),
