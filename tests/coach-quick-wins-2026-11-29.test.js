@@ -335,6 +335,51 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     ok('once the field is let go the merge lands within a few seconds, with one read', h.read('nbd_dsp_v1')[0].data.x === 'laptop' && reads.n === 1, reads.n + ' reads');
   }
   {
+    // Review fix: the field has focus because Joe is typing, and typing saves. The save's push ends in "synced", which used to
+    // cancel the wait (one shared timer) with the merge still owed: the laptop's edit then never arrived until the next return.
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-28', 100, {}), pg(2, '2026-11-29', 100, {})] },
+      cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-28', 100, {}), 'users/U1/ds_pages/2': pg(2, '2026-11-29', 100, {}) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    await h.advance(60000);
+    h.cloud.set('users/U1/ds_pages/1', pg(1, '2026-11-28', 500, { x: 'laptop' }));   // yesterday's page, edited on the laptop
+    h.document.activeElement = { tagName: 'TEXTAREA' };
+    await h.fireDocument('visibilitychange');
+    ok('control: the merge is put off while Joe types in the page for today',!h.read('nbd_dsp_v1')[0].data.x);
+    const reads = pageReads(o);
+    // He types a few words in today's page: app.js saves, the interceptor pushes 2 s later and reports synced.
+    h.store.set('nbd_dsp_v1', JSON.stringify([pg(1, '2026-11-28', 100, {}), pg(2, '2026-11-29', h.now(), { note: 'typed on the phone' })]));
+    h.chipEvents.length = 0;
+    h.window.savePages();
+    await h.advance(2500);
+    ok('control: the typed words are pushed and the chip reports synced', h.cloud.get('users/U1/ds_pages/2').data.note === 'typed on the phone' && h.chipEvents.some((e) => e.cloud === 'synced'), JSON.stringify(h.chipEvents.map((e) => e.cloud)));
+    ok('that save does not push the older phone copy of yesterday over the newer one from the laptop', h.cloud.get('users/U1/ds_pages/1').mt === 500 && h.cloud.get('users/U1/ds_pages/1').data.x === 'laptop', JSON.stringify(h.cloud.get('users/U1/ds_pages/1')));
+    await h.advance(60000);                      // keyboard still up for another minute
+    ok('the wait survives that save: nothing is read while the field still has focus', reads.n === 0 && !h.read('nbd_dsp_v1')[0].data.x, reads.n + ' reads');
+    h.document.activeElement = null;             // keyboard closed
+    await h.advance(4000);
+    const after = h.read('nbd_dsp_v1');
+    ok('once the keyboard closes the edit from the laptop lands, with one read (it never arrived before)', after.find((x) => x.id === 1).data.x === 'laptop' && reads.n === 1, reads.n + ' reads, ' + JSON.stringify(after.map((x) => x.data)));
+    ok('and the words typed on the phone are kept, here and in the cloud', after.find((x) => x.id === 2).data.note === 'typed on the phone' && h.cloud.get('users/U1/ds_pages/2').data.note === 'typed on the phone' && h.cloud.get('users/U1/ds_pages/1').data.x === 'laptop');
+    await h.advance(300000);
+    ok('then the wait is over: no more reads', reads.n === 1, reads.n + ' reads');
+  }
+  {
+    // Signing out while a merge is owed ends the wait: nothing is pulled for an account that has left.
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})] }, cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    await h.advance(60000);
+    h.cloud.set('users/U1/ds_pages/1', pg(1, '2026-11-29', 500, { x: 'laptop' }));
+    h.document.activeElement = { tagName: 'INPUT' };
+    await h.fireDocument('visibilitychange');
+    const reads = pageReads(o);
+    await h.signIn(null);
+    h.document.activeElement = null;
+    await h.advance(300000);
+    ok('signing out with a merge still owed cancels the wait (no reads afterwards)', reads.n === 0 && !h.read('nbd_dsp_v1')[0].data.x, reads.n + ' reads');
+  }
+  {
     // Typing that keeps starting again: every pull finds a field in focus, every wait finds none. The put-offs back off.
     const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})] }, cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}) } };
     const h = boot(o);

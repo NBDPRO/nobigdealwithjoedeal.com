@@ -157,14 +157,18 @@ const drawsPages = () => typeof window.loadPages === 'function' || typeof window
 // A merge put off because a field had focus is tried again once the field is let go. The wait is a local check, not a pull: the old
 // retry re-read the settings doc and every day page every 3 s for as long as the keyboard stayed up. Each further put-off also
 // waits longer (3 s, 6 s, 12 s ... 60 s), so typing that keeps starting again cannot become a read loop either.
-let _deferN = 0;
+// The wait has its OWN timer. It used to share _retryT, which chipOk() clears: the field has focus because Joe is typing, typing
+// saves, the save's push ends in chipOk(), and that cancelled the wait with the merge still owed (it then only arrived on the
+// next return to the app). Only a pull that really merges, or signing out, ends the wait.
+let _deferN = 0, _idleT = null;
 function retryWhenIdle() {
-  clearTimeout(_retryT);
+  clearTimeout(_idleT);
   const wait = () => {
-    if (_pullOwed && editingNow()) { _retryT = setTimeout(wait, 3000); return; }
+    if (!_pullOwed || !_uid) return;
+    if (editingNow() || _retrying) { _idleT = setTimeout(wait, 3000); return; }   // _retrying: a push is in flight, it would swallow this retry
     retrySync();
   };
-  _retryT = setTimeout(wait, Math.min(60000, 3000 * Math.pow(2, _deferN++)));
+  _idleT = setTimeout(wait, Math.min(60000, 3000 * Math.pow(2, _deferN++)));
 }
 
 const readJson = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (_) { return fallback; } };
@@ -388,7 +392,7 @@ function installInterceptor() {
 injectBadge();
 
 async function onAuth(user) {
-  if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
+  if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); clearTimeout(_idleT); _pullOwed = false; _deferN = 0; announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
   if (!_user || _user.uid !== user.uid) _synced = false;
   _user = user;
   _uid = user.uid;
@@ -428,11 +432,16 @@ async function onAuth(user) {
     // leave the phone copy alone and try again in a few seconds.
     if (changedLocal && drawsPages() && editingNow()) {
       _pullOwed = true;
+      // The ledger above now holds the cloud's stamps. For a page the cloud wins (newer there, or deleted there) the phone still
+      // holds its older copy, and a save made during the wait would push that copy over the cloud's (the stamps differ, so it
+      // reads as changed). Record the phone's own stamp for those: only a page really edited here is sent before the merge lands.
+      const kept = new Set(merged.pages);
+      for (const lp of local) if (lp && !kept.has(lp)) _ledger.set(String(lp.id), L().mtOf(lp));
       emit('syncing');
       retryWhenIdle();
       return;
     }
-    _lastPull = Date.now(); _pullOwed = false; _deferN = 0;   // cleared only once a pull really merged (a failed one stays owed)
+    _lastPull = Date.now(); _pullOwed = false; _deferN = 0; clearTimeout(_idleT);   // cleared only once a pull really merged (a failed one stays owed)
     if (changedLocal) {
       localStorage.setItem(STORE, JSON.stringify(merged.pages));
       if (typeof window.loadPages === 'function') window.loadPages();
