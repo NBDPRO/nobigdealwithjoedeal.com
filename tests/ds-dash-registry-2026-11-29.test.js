@@ -194,7 +194,7 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     const stTile = await page.evaluate(() => { const t = [...document.querySelectorAll('#stCard .st-tile')].find((x) => /Week streak/.test(x.textContent)); return t ? t.querySelector('.st-v').textContent : null; });
     ok('...the same number as the Stats tile\'s Week streak', stTile === ws.v, 'stats ' + stTile);
     ok('Win Streak counts calendar days and today does not break it before midnight: 2 (it read 0 every morning)', wn.v === '2' && /days · best 2/.test(wn.s) && !/today counts/.test(wn.s), JSON.stringify(wn));
-    ok('each rule is written on the card and tied to its number for a screen reader', c.rules.length === 2 && /Workout Streak: Weeks in a row \(Monday to Sunday\) with at least 1 finished workout in the coach/.test(c.rules[0].t) && /Win Streak: Days in a row with at least 3 of your 3 floors met\. A day with no page breaks it/.test(c.rules[1].t) && ws.d === c.rules[0].id && wn.d === c.rules[1].id, JSON.stringify(c.rules));
+    ok('each rule is written on the card and tied to its number for a screen reader', c.rules.length === 2 && /Workout Streak: Weeks in a row \(Monday to Sunday\) with at least 1 finished workout in the coach/.test(c.rules[0].t) && /Win Streak: Days in a row with at least 3 of your 3 floors met, Monday to Saturday\. Sunday is a rest day/.test(c.rules[1].t) && ws.d === c.rules[0].id && wn.d === c.rules[1].id, JSON.stringify(c.rules));
     await page.evaluate((tk) => { ['fa', 'fb', 'fc'].forEach((id) => setFloorByDk(tk, id, true)); }, TODAY);
     await page.waitForTimeout(150);
     if (await page.evaluate(() => !document.querySelector('#main > [data-dash-card="streaks"]'))) await page.evaluate(() => switchTo(-1));

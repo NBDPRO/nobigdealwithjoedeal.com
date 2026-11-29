@@ -688,7 +688,7 @@ return `<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</sma
 }
 // The two streaks, each defined once in streaks-logic.js and stated on the card (audit 2026-11-29, big upgrade 6). Workout Streak: weeks
 // that hit the coach's weekly goal, from the finished coach workouts (the Stats tile's Week streak, same count). It used to count pages
-// whose habit grid had row 1's Monday cell ticked. Win Streak: calendar days at 67% of the floors; today never breaks it before midnight.
+// whose habit grid had row 1's Monday cell ticked. Win Streak: days at 67% of the floors, Mon-Sat (a Sunday short of it is skipped); today never breaks it before midnight.
 function dashStreaksCard(){
 const S=window.NBDStreaks,tk=todayKey();
 let sess=[],goal;

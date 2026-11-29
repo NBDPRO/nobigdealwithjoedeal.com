@@ -9,8 +9,10 @@
  * goal = the coach's workouts-a-week target, or 1). The week in progress counts once it reaches the goal and never breaks the streak
  * before it is over. Same rule as the Stats tile's "Week streak" (stats-logic.js), so the two numbers always agree.
  * Win streak: consecutive calendar days on which a day page has at least `need` of the floors met, where need is the smallest count that
- * reaches 67% of the floors (the line the Dashboard always used: 2 of 3 is 0.667 and is not a win, 4 of 5 is). A day with no page breaks
- * it. Today counts once it is a win and never breaks the streak before the day is over.
+ * reaches 67% of the floors (the line the Dashboard always used: 2 of 3 is 0.667 and is not a win, 4 of 5 is). Workdays only, as the
+ * review's floor streak (Joe, 2026-11-09, review-logic.js): a Sunday that is not a win (no page, or floors short) is skipped, neither a
+ * break nor a count, and a Sunday that is a win still counts. Any other day with no page breaks it. Today counts once it is a win and
+ * never breaks the streak before the day is over.
  *
  * Pure: no DOM, no storage. Exposed as window.NBDStreaks and module.exports (tests).
  */
@@ -23,6 +25,7 @@
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const addDays = (dk, n) => { const d = parse(dk); d.setDate(d.getDate() + n); return ymd(d); };
   const weekStart = (dk) => addDays(dk, -((parse(dk).getDay() + 6) % 7));
+  const isSunday = (dk) => parse(dk).getDay() === 0;
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const goalOf = (goal) => (Number(goal) > 0 ? Math.max(1, Math.round(Number(goal))) : 1);   // 0.4 would round to 0, and an empty week would "hit" it
 
@@ -76,12 +79,17 @@
     const wins = new Set();
     if (isDk(todayYmd)) for (const p of pages || []) if (p && isDk(p.dk) && p.dk <= todayYmd && pageWin(p, ids)) wins.add(p.dk);
     const todayWin = wins.has(todayYmd);
+    // Sunday is not a required day: one that is not a win is stepped over, neither a break nor a count.
+    const skip = (d) => !wins.has(d) && isSunday(d);
     let count = 0;
-    if (isDk(todayYmd)) for (let d = todayWin ? todayYmd : addDays(todayYmd, -1); wins.has(d); d = addDays(d, -1)) count++;
-    const best = Math.max(count, longest([...wins].sort(), (d) => addDays(d, 1)));
+    if (isDk(todayYmd)) {
+      for (let d = todayWin ? todayYmd : addDays(todayYmd, -1); wins.has(d) || skip(d); d = addDays(d, -1)) if (wins.has(d)) count++;
+    }
+    const nextDay = (d) => { const n = addDays(d, 1); return skip(n) ? addDays(n, 1) : n; };
+    const best = Math.max(count, longest([...wins].sort(), nextDay));
     const need = winNeed(ids.length), total = ids.length;
     const rule = total
-      ? 'Days in a row with at least ' + need + ' of your ' + plural(total, 'floor', 'floors') + ' met. A day with no page breaks it; today counts once you get there and cannot break it before midnight.'
+      ? 'Days in a row with at least ' + need + ' of your ' + plural(total, 'floor', 'floors') + ' met, Monday to Saturday. Sunday is a rest day: it counts when you get there and never breaks it. Any other day with no page breaks it; today counts once you get there and cannot break it before midnight.'
       : 'Set your daily floors (Customize) to start a win streak.';
     return { count, best, todayWin, need, total, rule };
   }
