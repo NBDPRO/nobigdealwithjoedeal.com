@@ -270,6 +270,26 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 8 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n8. no dead-end controls');
+  {
+    const { ctx, page, errs } = await open(browser, srv, { init: () => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; } });
+    const hero = await page.evaluate(() => [...document.querySelectorAll('#main .dhero [data-action]')].map((b) => b.dataset.action));
+    ok('the Dashboard header has no PDF button (on the Dashboard it could only answer "Open a page first")', !hero.includes('do-print') && hero.includes('export-csv') && hero.includes('open-onboard'), hero.join());
+    ok('...and nothing on the Dashboard offers a print it cannot do', await page.evaluate(() => !document.querySelector('#main [data-action="do-print"]')));
+    await page.evaluate((i) => switchTo(i), await todayIdx(page));
+    await page.waitForTimeout(400);
+    const secs = await page.evaluate(() => [...document.querySelectorAll('#main .pc[data-sec]')].map((c) => c.dataset.sec));
+    ok('the day page has no CRM Pipeline card (it read a key nothing writes, so it always said "Connect your CRM")', !secs.includes('pipeline') && !(await page.evaluate(() => !!document.getElementById('pipeline-pb') || /Connect your CRM/.test(document.getElementById('main').textContent))));
+    ok('...and the nine real sections are all still there, in order', secs.join() === 'intel,mindset,regiment,diet,fitness,pr,log,goals,habits', secs.join());
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="do-print"]');
+    await page.waitForTimeout(200);
+    ok('Print or PDF still works from the menu on a day page', (await page.evaluate(() => window.__printed)) === 1);
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
