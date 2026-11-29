@@ -59,7 +59,7 @@
       const w = m.latest ? word(m.id, m.latest.v) : '';
       const label = m.label + ', last ' + sum.days + ' days: ' + m.n + ' rated days, average ' + m.avg.toFixed(1) + ' of ' + of + ', lowest ' + m.min + ', highest ' + m.max +
         ', latest ' + m.latest.v + (w ? ' (' + w + ')' : '') + ' on ' + shortDay(m.latest.dk) +
-        (m.delta != null ? ', ' + (m.delta > 0 ? 'up ' : m.delta < 0 ? 'down ' : 'level, ') + (m.delta !== 0 ? Math.abs(m.delta).toFixed(1) + ' ' : '') + 'on the ' + sum.days + ' days before' : '');
+        (m.delta != null ? ', ' + (m.delta === 0 ? 'level with' : (m.delta > 0 ? 'up ' : 'down ') + Math.abs(m.delta).toFixed(1) + ' on') + ' the ' + sum.days + ' days before' : '');
       plot = T().sparkline(m, sum.from, sum.to, { label });
       avg = '<b>' + esc(m.avg.toFixed(1)) + '</b><small>' + (m.delta != null ? arrow(m.delta) + ' ' + esc(Math.abs(m.delta).toFixed(1)) : 'of ' + of) + '</small>';
     } else {

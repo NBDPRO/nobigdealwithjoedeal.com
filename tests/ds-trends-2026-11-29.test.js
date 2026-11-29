@@ -240,6 +240,11 @@ console.log('\n6. the card reads the ratings through the modules that own them')
     /After good sleep you met every other floor on 4 of 4 days \(100%\)\. After rough sleep it was 4 of 4 \(100%\)\. Mon to Sat only; the sleep floor itself is left out\./.test(sleepCard), (/<li>[^<]*<\/li>/.exec(sleepCard) || [''])[0]);
   ok('with no sleep floor every floor counts and the sentence says "every floor"', /After good sleep you met every floor on 4 of 4 days \(100%\)\. After rough sleep it was 4 of 4 \(100%\)\. Mon to Sat only\./.test(boot({ pages: fpages, checkin: ci, floors: [twoFloors[1]] }).win.NBDTrendsUI.cardHtml()));
   ok('when the only floor is the sleep floor there is nothing left to compare', !/you met every/.test(boot({ pages: fpages, checkin: ci, floors: [twoFloors[0]] }).win.NBDTrendsUI.cardHtml()));
+  // What a screen reader hears for a row: the same numbers the row shows, in words.
+  const mk2 = (nowVals, thenVals) => nowVals.map((v, i) => pg(back(i), { 'l-fo': String(v) })).concat(thenVals.map((v, i) => pg(back(30 + i), { 'l-fo': String(v) })));
+  const label = (p) => (/data-tr-metric="focus"[^]*?aria-label="([^"]+)"/.exec(boot({ pages: p }).win.NBDTrendsUI.cardHtml()) || [])[1] || '';
+  ok('a row\'s chart label says the count, average, range, latest and the move in words', /^Focus, last 30 days: 5 rated days, average 7\.0 of 10, lowest 6, highest 8, latest 7 on Nov 29, up 1\.4 on the 30 days before$/.test(label(mk2([7, 7, 8, 6, 7], [5, 6, 6, 5, 6]))), label(mk2([7, 7, 8, 6, 7], [5, 6, 6, 5, 6])));
+  ok('...down reads "down", and no move reads "level with"', /, down 1\.4 on the 30 days before$/.test(label(mk2([5, 6, 6, 5, 6], [7, 7, 8, 6, 7]))) && /, level with the 30 days before$/.test(label(mk2([7, 7, 7, 7, 7], [7, 7, 7, 7, 7]))), label(mk2([7, 7, 7, 7, 7], [7, 7, 7, 7, 7])));
   ok('a junk remembered range falls back to 30', /data-tr-range="30"[^>]*aria-pressed="true"/.test(boot({ pages, storage: { nbd_ds_trends_range: '9999' } }).win.NBDTrendsUI.cardHtml()));
 }
 
