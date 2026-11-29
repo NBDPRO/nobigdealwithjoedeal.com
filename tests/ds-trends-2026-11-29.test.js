@@ -135,6 +135,8 @@ console.log('\n5. the comparisons (observations): every number is a hand count')
     ok('...today is left out (still open), even with good sleep and every floor met', !!x && /0 of 4 days \(0%\)/.test(x.text) && /0 of 4 \(0%\)/.test(x.text), x && x.text);
   }
   ok('overall after good sleep against rough sleep: 8.0 over 5 days and 5.4 over 5 days', !!so && /8\.0 on good-sleep days \(5 days\)/.test(so.text) && /5\.4 after rough sleep \(5 days\)/.test(so.text), so && so.text);
+  const sfo = T.observations({ pages, checkin }, TODAY, 30, { floorDay, sleepFloorOut: true }).find((x) => x.id === 'sleep-floors');
+  ok('when a sleep floor was left out the sentence says "every other floor" and says why; otherwise "every floor"', !!sfo && /every other floor on 4 of 5 days/.test(sfo.text) && /Mon to Sat only; the sleep floor itself is left out\.$/.test(sfo.text) && /every floor on 4 of 5 days/.test(sf.text) && /Mon to Sat only\.$/.test(sf.text), sfo && sfo.text);
   ok('one day short on either side and the floors comparison is gone', !T.observations({ pages, checkin: Object.assign({}, checkin, { [roughD[0]]: { sleep: 2 }, [roughD[1]]: { sleep: 2 } }) }, TODAY, 30, { floorDay }).some((x) => x.id === 'sleep-floors'));
   ok('exactly the minimum on each side still counts', (() => { const c = Object.assign({}, checkin, { [goodD[4]]: { sleep: 2 }, [roughD[4]]: { sleep: 2 } }); const x = T.observations({ pages, checkin: c }, TODAY, 30, { floorDay }).find((y) => y.id === 'sleep-floors'); return !!x && /4 of 4 days \(100%\)/.test(x.text) && /1 of 4 \(25%\)/.test(x.text); })());
   ok('no floors set (floorDay says null) or no floorDay at all: no floors comparison', !T.observations({ pages, checkin }, TODAY, 30, { floorDay: () => null }).some((x) => x.id === 'sleep-floors') && !T.observations({ pages, checkin }, TODAY, 30, {}).some((x) => x.id === 'sleep-floors'));
@@ -191,8 +193,8 @@ function boot(o) {
   Object.assign(win, { document: doc, localStorage: ctx.localStorage });
   vm.createContext(ctx);
   const load = (f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f });
-  ['review-logic.js', 'eod-logic.js', 'checkin-logic.js', 'trends-logic.js'].forEach(load);
-  ['NBDReview', 'NBDEod', 'NBDCheckin', 'NBDTrends'].forEach((k) => { if (win[k] === undefined && ctx[k] !== undefined) win[k] = ctx[k]; });
+  ['review-logic.js', 'eod-logic.js', 'checkin-logic.js', 'floor-tick-logic.js', 'trends-logic.js'].forEach(load);
+  ['NBDReview', 'NBDEod', 'NBDCheckin', 'NBDFloorTick', 'NBDTrends'].forEach((k) => { if (win[k] === undefined && ctx[k] !== undefined) win[k] = ctx[k]; });
   if (!opt.noOwners) {
     win.NBDEodUI = { load: () => { calls.eod++; return opt.eod || {}; } };
     win.NBDCheckinUI = { load: () => { calls.checkin++; return opt.checkin || {}; } };
@@ -227,6 +229,17 @@ console.log('\n6. the card reads the ratings through the modules that own them')
   ok('without the wrap-up and check-in modules the day ratings still chart', /data-tr-metric="overall"[\s\S]*?<svg class="tr-svg"/.test(noOwners));
   const r90 = boot({ pages, eod, checkin, storage: { nbd_ds_trends_range: '90' } }).win.NBDTrendsUI.cardHtml();
   ok('the remembered range is used, and a 90-day view says the check-in only keeps 30 days', /data-tr-range="90"[^>]*aria-pressed="true"/.test(r90) && /kept for 30 days/.test(r90) && !/kept for 30 days/.test(card));
+  // The floors comparison leaves a sleep floor out: a rough night misses "Sleep 7+ hrs" by definition.
+  const wdays = []; for (let i = 1; wdays.length < 8; i++) { if (new Date(back(i) + 'T12:00:00').getDay() !== 0) wdays.push(back(i)); }
+  const goodDays = wdays.slice(0, 4), roughDays = wdays.slice(4);
+  const ci = {}; goodDays.forEach((d) => { ci[d] = { sleep: 3, sore: 2, energy: 2 }; }); roughDays.forEach((d) => { ci[d] = { sleep: 1, sore: 2, energy: 2 }; });
+  const fpages = goodDays.map((d) => pg(d, { 'floormet-qs1': '1', 'floormet-qs4': '1' })).concat(roughDays.map((d) => pg(d, { 'floormet-qs4': '1' })));   // rough nights: the sleep floor is missed, the other one is met
+  const twoFloors = [{ id: 'qs1', label: 'Sleep 7+ hrs' }, { id: 'qs4', label: '1 Big Task' }];
+  const sleepCard = boot({ pages: fpages, checkin: ci, floors: twoFloors }).win.NBDTrendsUI.cardHtml();
+  ok('rough nights are not marked down for missing the sleep floor itself: 4 of 4 on the other floor, and the card says the sleep floor is left out',
+    /After good sleep you met every other floor on 4 of 4 days \(100%\)\. After rough sleep it was 4 of 4 \(100%\)\. Mon to Sat only; the sleep floor itself is left out\./.test(sleepCard), (/<li>[^<]*<\/li>/.exec(sleepCard) || [''])[0]);
+  ok('with no sleep floor every floor counts and the sentence says "every floor"', /After good sleep you met every floor on 4 of 4 days \(100%\)\. After rough sleep it was 4 of 4 \(100%\)\. Mon to Sat only\./.test(boot({ pages: fpages, checkin: ci, floors: [twoFloors[1]] }).win.NBDTrendsUI.cardHtml()));
+  ok('when the only floor is the sleep floor there is nothing left to compare', !/you met every/.test(boot({ pages: fpages, checkin: ci, floors: [twoFloors[0]] }).win.NBDTrendsUI.cardHtml()));
   ok('a junk remembered range falls back to 30', /data-tr-range="30"[^>]*aria-pressed="true"/.test(boot({ pages, storage: { nbd_ds_trends_range: '9999' } }).win.NBDTrendsUI.cardHtml()));
 }
 

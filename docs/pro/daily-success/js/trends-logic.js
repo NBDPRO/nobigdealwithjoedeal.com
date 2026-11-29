@@ -158,6 +158,9 @@
    * ratings Joe entered, and each side of a comparison says how many days it rests on. A candidate short of its minimum is left
    * out; when none qualifies the list is empty and the card says "not enough data yet".
    *   o.floorDay(dk) -> true (every floor met that day) | false | null (no floors set): the UI supplies it from review-logic.
+   *   o.sleepFloorOut  true when the UI left a floor about sleep out of floorDay. A rough night misses a "Sleep 7+ hrs" floor by
+   *                    definition, so counting it would only say that rough sleep is rough sleep; the sentence then says "every
+   *                    other floor" and that the sleep floor is left out.
    * -> [{ id, text }]   ids: sleep-floors, sleep-overall, change, steady, weekday
    */
   function observations(src, todayDk, rangeDays, o) {
@@ -183,7 +186,7 @@
       };
       const g = tally(good), r = tally(rough);
       if (g.n >= MIN_GROUP && r.n >= MIN_GROUP) {
-        out.push({ id: 'sleep-floors', text: 'After good sleep you met every floor on ' + g.met + ' of ' + days(g.n) + ' (' + pct(g.met, g.n) + '%). After rough sleep it was ' + r.met + ' of ' + r.n + ' (' + pct(r.met, r.n) + '%). Mon to Sat only.' });
+        out.push({ id: 'sleep-floors', text: 'After good sleep you met every ' + (opt.sleepFloorOut ? 'other ' : '') + 'floor on ' + g.met + ' of ' + days(g.n) + ' (' + pct(g.met, g.n) + '%). After rough sleep it was ' + r.met + ' of ' + r.n + ' (' + pct(r.met, r.n) + '%). Mon to Sat only' + (opt.sleepFloorOut ? '; the sleep floor itself is left out.' : '.') });
       }
     }
 

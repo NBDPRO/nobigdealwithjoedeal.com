@@ -83,11 +83,15 @@
         'Fill in Overall, Energy and Focus on a day page, do the morning check-in or the evening wrap-up, and each one gets a line here.</div></div>';
     }
     const group = (g) => sum.metrics.filter((m) => m.group === g).map((m) => rowHtml(m, sum)).join('');
-    const fl = floors(), R = window.NBDReview;
+    // A floor about sleep is left out of the floors comparison: a rough night misses that one by definition, so counting it would
+    // only say that rough sleep is rough sleep. The test for "a sleep floor" is the one the floor-tick prompt already uses.
+    const FT = window.NBDFloorTick;
+    const sleepRe = (FT && FT.RULES && FT.RULES.sleep && FT.RULES.sleep.re) || /sleep/i;
+    const allFloors = floors(), fl = allFloors.filter((f) => !sleepRe.test(String((f && f.label) || ''))), R = window.NBDReview;
     const byDay = fl.length && R ? R.metByDay(src.pages, fl) : null;
     const floorDay = byDay ? (dk) => R.dayStatus(byDay, fl, dk) === 'met' : () => null;
     let obs = [];
-    try { obs = T().observations(src, tk, days, { floorDay }); } catch (_) { obs = []; }
+    try { obs = T().observations(src, tk, days, { floorDay, sleepFloorOut: fl.length < allFloors.length }); } catch (_) { obs = []; }
     const obsHtml = obs.length
       ? '<ul class="tr-obs">' + obs.map((x) => '<li>' + esc(x.text) + '</li>').join('') + '</ul>'
       : '<div class="tr-none">Not enough data yet for comparisons. They start once each side has at least ' + T().MIN_GROUP + ' days, for example ' + T().MIN_GROUP + ' good-sleep and ' + T().MIN_GROUP + ' rough-sleep mornings.</div>';
