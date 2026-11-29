@@ -31,6 +31,9 @@ Those posts are not queued: each waits for Jo's read in its own draft PR before 
    `node scripts/build-feed.mjs --write`, `node scripts/build-llms.mjs --write-regions`,
    `node scripts/build-sitemap.js --write`. A future post changes none of the date-gated lists yet;
    that is expected.
+   (Update 2026-11-28: the sitemap only became date-gated in this change. Before it, build-sitemap.js listed every
+   post on disk, so 17 queued posts were in docs/sitemap.xml ahead of their dates. Guard:
+   tests/sitemap-future-posts-2026-11-28.test.js.)
 
 Projects in `docs/assets/data/projects.json` work the same way: a future `published` date stages the job
 ([PUBLISH-PROJECT](PUBLISH-PROJECT.md)).
