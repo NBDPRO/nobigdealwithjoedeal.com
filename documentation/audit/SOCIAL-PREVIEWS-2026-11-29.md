@@ -114,6 +114,10 @@ og:images.
   crew shot. Every og:image on the site is now 4:3 or square. **Jo could add:**
   a landscape LumaNail photo taken on a roof, to replace the crew shot on
   those three pages.
+- Same follow-up: main gained 8 NKY roof-replacement and storm-damage town
+  pages (Fort Thomas, Independence, Newport, Union). They got og:type and
+  their family image like the rest. The new town hub keeps `joe-hero.jpg`, so
+  it now heads 89 pages.
 - New town pages made after this PR (the NKY-towns lane is running) still
   copy `joe-hero.jpg` from their template. They should take their family's
   image from the table above.
