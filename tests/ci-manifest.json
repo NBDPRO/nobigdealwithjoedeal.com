@@ -1006,6 +1006,7 @@
     "portal-reply-line-2026-11-05.test.js",
     "noaa-event-links-2026-11-04.test.js",
     "a11y-contrast-sweep-2026-11-04.test.js",
+    "a11y-sweep-2026-11-29.test.js",
     "crm-tokens-2026-11-06.test.js",
     "deal-acceptance-atomicity.test.js",
     "refer-form-errors-visible-2026-09-28.test.js",
