@@ -13,7 +13,8 @@
  *      a field that is on screen, even when Focus had its section hidden
  *   4  phone and desktop widths: no sideways scroll, 44 px Focus buttons, no page errors
  *   5  start-up: signed out, no Firebase file is fetched and no auth database is created, the menu offers sign-in; a session
- *      record on the device loads the sign-in and sync modules
+ *      record on the device loads the sign-in and sync modules, whether it is in localStorage or in Firebase's own IndexedDB
+ *      (firebaseLocalStorageDb, its default); that database with no session in it still skips
  *
  * Run: cd tests && node ds-focus-startup-2026-11-29.test.js
  * DS_DOCS_ROOT=<a docs folder from another commit> answers every /pro/daily-success/ request from that folder instead (used to show
@@ -246,6 +247,43 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
     ok('a session record on the device: the sign-in module, then the sync module, are fetched', reqs.some((u) => /auth-init\.js/.test(u)) && reqs.some((u) => /ds-firebase-sync\.js\?v=/.test(u)) &&
       reqs.findIndex((u) => /auth-init\.js/.test(u)) < reqs.findIndex((u) => /ds-firebase-sync\.js/.test(u)), await page.evaluate(() => window.NBDCloudLoader && window.NBDCloudLoader.state()));
     await ctx.close();
+  });
+  // Firebase Auth 10 keeps the session in IndexedDB by default (what a signed-in iPhone has), so cloud-loader.js readDb() is the
+  // path that decides most real launches. The database is made the way Firebase makes it, then the page is opened again.
+  const withAuthDb = async (records) => {
+    const { ctx, page, reqs, errs } = await open(browser, srv, { layout: 'classic', day: false });
+    const made = await page.evaluate((records) => new Promise((res) => {
+      const req = indexedDB.open('firebaseLocalStorageDb', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' });
+      req.onerror = () => res(false);
+      req.onsuccess = () => {
+        const db = req.result, tx = db.transaction('firebaseLocalStorage', 'readwrite');
+        records.forEach((r) => tx.objectStore('firebaseLocalStorage').put(r));
+        tx.oncomplete = () => { db.close(); res(true); };
+        tx.onerror = () => { db.close(); res(false); };
+      };
+    }), records);
+    await page.addInitScript(() => { window.__cloudWhy = []; window.addEventListener('nbd-ds-cloud', (e) => window.__cloudWhy.push(e.detail && e.detail.state + ':' + e.detail.why)); });
+    reqs.length = 0;
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.NBDCloudLoader && /loaded|failed|skipped/.test(window.NBDCloudLoader.state()), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => ({ state: window.NBDCloudLoader && window.NBDCloudLoader.state(), why: window.__cloudWhy, web: Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => /^firebase:authUser:/.test(k)) }));
+    return { ctx, page, reqs, errs, made, st };
+  };
+  await block(async () => {
+    const r = await withAuthDb([{ fbase_key: 'firebase:authUser:k:[DEFAULT]', value: { uid: 'test-uid' } }]);
+    const ia = r.reqs.findIndex((u) => /auth-init\.js/.test(u)), is = r.reqs.findIndex((u) => /ds-firebase-sync\.js\?v=/.test(u));
+    ok('a session in Firebase\'s IndexedDB (no localStorage record): the loader finds it and loads', r.made && r.st.web.length === 0 && r.st.state === 'loaded' && r.st.why.includes('loaded:session'), JSON.stringify(r.st));
+    ok('  the sign-in module is fetched before the sync module', ia >= 0 && is > ia, ia + ' / ' + is);
+    await r.ctx.close();
+  });
+  await block(async () => {
+    const r = await withAuthDb([]);
+    const fb = r.reqs.filter((u) => FB.test(u));
+    ok('Firebase\'s IndexedDB on the device but no session in it (signed out): skipped, nothing fetched', r.made && r.st.state === 'skipped' && r.st.why.includes('skipped:no-session') && fb.length === 0, JSON.stringify(r.st) + ' ' + fb.slice(0, 3).join(' '));
+    ok('  no page errors', r.errs.length === 0, r.errs.join(' | '));
+    await r.ctx.close();
   });
 
   await browser.close();
