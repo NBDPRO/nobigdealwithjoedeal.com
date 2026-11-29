@@ -772,6 +772,7 @@
     "coach-fatigue-2026-11-29.test.js",
     "workout-import-2026-11-29.test.js",
     "coach-program-2026-11-29.test.js",
+    "workout-share-2026-11-29.test.js",
     "settings-3-2026-11-06.test.js",
     "pricing-signed-out-redirect-2026-11-08.test.js",
     "team-activity-query-2026-11-08.test.js",
