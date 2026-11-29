@@ -43,16 +43,19 @@
   }
   const WORKOUT_FLOOR = /work\s*-?out|train|lift|gym|exercise/i;
   // what each part of the day puts first (lower = earlier); the same kind keeps its candidate order
+  // a payment due today or tomorrow ("due", 2026-11-29) comes right after the first thing of each part of the day
   const RANK = {
-    morning: { checkin: 0, carry: 1, weigh: 2, floor: 3, workout: 4, food: 5, review: 6, eod: 7 },
-    field: { checkin: 0, floor: 1, workout: 2, food: 3, review: 4, weigh: 5, eod: 6, carry: 7 },
-    evening: { eod: 0, review: 1, food: 2, floor: 3, workout: 4, checkin: 5, weigh: 6, carry: 7 },
+    morning: { checkin: 0, due: 0.5, carry: 1, weigh: 2, floor: 3, workout: 4, food: 5, review: 6, eod: 7 },
+    field: { checkin: 0, due: 0.5, floor: 1, workout: 2, food: 3, review: 4, weigh: 5, eod: 6, carry: 7 },
+    evening: { eod: 0, due: 0.5, review: 1, food: 2, floor: 3, workout: 4, checkin: 5, weigh: 6, carry: 7 },
   };
 
   /**
    * nextUp(o): o is nextThing's input plus
    *   hour, protein { have, target } (grams; offered only while under a real target), weighed (false = not weighed yet; offered mornings only),
-   *   carry (last night's non-negotiable text, offered before 11), reviewDue (the Sunday review).
+   *   carry (last night's non-negotiable text, offered before 11), reviewDue (the Sunday review),
+   *   due (money-logic dueSoon() rows as [{ name, kind: 'bill' | 'card', amount: '$90', inDays }], soonest first; only what is
+   *   due today or tomorrow is offered, on today's page).
    * A floor that is a workout ("Workout complete") swallows the separate "workout" candidate, so the same task is not listed twice.
    * Nothing today-only (check-in, wrap-up, last night's line) is offered on a past day.
    * -> { thing, left, queue, phase }
@@ -70,6 +73,12 @@
     }
     if (opt.isToday && opt.weighed === false && phase === 'morning') list.push({ id: 'weigh', kind: 'weigh', title: 'Weigh in', sub: 'Before food, after the bathroom.', button: 'Log weight' });
     if (opt.isToday && opt.carry && phase === 'morning') list.push({ id: 'carry', kind: 'carry', title: 'From last night: ' + String(opt.carry), sub: 'The non-negotiable you set before bed.', button: 'Use it' });
+    const due = opt.isToday && Array.isArray(opt.due) ? opt.due.filter((d) => d && d.name && (Number(d.inDays) === 0 || Number(d.inDays) === 1)) : [];
+    if (due.length) {
+      const d = due[0];
+      list.push({ id: 'due', kind: 'due', title: 'Due ' + (Number(d.inDays) === 0 ? 'today' : 'tomorrow') + ': ' + String(d.name) + (d.kind === 'card' ? ' minimum' : '') + (d.amount ? ' ' + String(d.amount) : '') + (due.length > 1 ? ' + ' + (due.length - 1) + ' more' : ''),
+        sub: 'Pay it, then tick it on the payday list.', button: 'Open money' });
+    }
     if (opt.reviewDue) list.push({ id: 'review', kind: 'review', title: 'Sunday review', sub: 'Five minutes: the week, one change for next.', button: 'Open the review' });
     const rank = RANK[phase];
     const rk = (t) => (rank[t.kind] != null ? rank[t.kind] : 9);

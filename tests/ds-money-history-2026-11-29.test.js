@@ -389,6 +389,23 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
   ok('with no plan the sheet explains itself instead of showing empty lists', /Put in your paycheck under Plan my paycheck/.test(g.els.mnTrackOverlay.innerHTML) && /No dated balances yet/.test(g.els.mnTrackOverlay.innerHTML) && /Give a bill or a card a due day/.test(g.els.mnTrackOverlay.innerHTML));
 }
 
+console.log('\nJ2. Next-Up warns about a payment due today or tomorrow (onething-logic.js nextUp, opt.due from dueSoon)');
+{
+  const O = require(path.join(DS, 'js', 'onething-logic.js'));
+  const plain = { isToday: true, hour: 13, checkin: 'done', eod: 'link', floors: [], workout: true };
+  const due = M.dueSoon(M.normalize(Object.assign(base(), { bills: [{ name: 'Rent', monthlyCents: 120000, dueDay: 30 }], cards: [{ name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, dueDay: 29 }, { name: 'Apple', balanceCents: 100000, aprPct: 19, minCents: 3500, dueDay: 5 }] })), '2026-11-29', 1)
+    .map((d) => ({ name: d.name, kind: d.kind, amount: M.fmt(d.cents), inDays: d.inDays }));
+  ok('dueSoon(…, 1) gives today and tomorrow only, soonest first', eq(due.map((d) => d.name + ':' + d.inDays), ['Chase:0', 'Rent:1']), due);
+  const r = O.nextUp(Object.assign({}, plain, { due }));
+  ok('the payment due today is Next-Up, naming the card, the minimum and how many more', r.thing.kind === 'due' && r.thing.title === 'Due today: Chase minimum $90 + 1 more' && r.thing.button === 'Open money', r.thing);
+  ok('tomorrow says tomorrow', O.nextUp(Object.assign({}, plain, { due: due.slice(1) })).thing.title === 'Due tomorrow: Rent $1,200');
+  ok('in the morning it comes right after the check-in', O.nextUp(Object.assign({}, plain, { hour: 8, checkin: 'ask', weighed: false, due })).queue.slice(0, 2).join() === 'checkin,due');
+  ok('in the evening it comes right after the wrap-up', O.nextUp(Object.assign({}, plain, { hour: 19, eod: 'prompt', reviewDue: true, due })).queue.slice(0, 2).join() === 'eod,due');
+  ok('nothing due, nothing added (the list is exactly as before)', eq(O.nextUp(Object.assign({}, plain, { due: [] })), O.nextUp(plain)) && eq(O.nextUp(Object.assign({}, plain, { due: 'junk' })), O.nextUp(plain)));
+  ok('a payment 2+ days out, or a past day, adds nothing', !O.nextUp(Object.assign({}, plain, { due: [{ name: 'Rent', kind: 'bill', amount: '$1', inDays: 2 }] })).queue.includes('due') && !O.nextUp(Object.assign({}, plain, { isToday: false, due })).queue.includes('due'));
+  ok('skipping it moves it to the back like every other item', O.nextUp(Object.assign({}, plain, { floors: [{ id: 't', label: '1 Big Task', met: false }], due, skipped: ['due'] })).thing.kind === 'floor');
+}
+
 console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
