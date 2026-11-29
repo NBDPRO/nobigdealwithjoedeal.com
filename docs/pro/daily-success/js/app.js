@@ -483,7 +483,8 @@ function buildIntelligenceBrief(p){
     }
   }
 
-  // Workout streak: the Dashboard's one rule (streaks-logic.js), as of this page's day: weeks in a row that hit the coach's weekly goal.
+  // Training streak (its name since 2026-11-09, Q13): the Dashboard Workout Streak's one rule (streaks-logic.js), as of this page's day:
+  // weeks in a row that hit the coach's weekly goal.
   // It used to count pages in a row with named exercise rows, a third rule that disagreed with the Dashboard and the Stats tile.
   const ws = dsWorkoutStreak(p.dk);
   const workoutStreak = ws ? ws.count : 0;
@@ -541,7 +542,7 @@ function buildIntelligenceBrief(p){
 
   html += `<div style="background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;padding:12px;text-align:center;">
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:36px;color:${workoutStreak >= 3 ? 'var(--grn)' : 'var(--muted)'};line-height:1;">${workoutStreak}</div>
-    <div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.15em;color:var(--muted);margin-top:2px;">WORKOUT STREAK</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.15em;color:var(--muted);margin-top:2px;">TRAINING STREAK</div>
     ${ws ? `<div class="ib-ws-sub" style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35;">${workoutStreak === 1 ? 'week' : 'weeks'} in a row with ${ws.goal}+ coach workout${ws.goal === 1 ? '' : 's'} · ${ws.thisWeek}/${ws.goal} this week</div>` : ''}
   </div>`;
 

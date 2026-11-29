@@ -293,8 +293,8 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
       const t = lbl ? lbl.parentElement : null;
       return t ? { v: t.firstElementChild.textContent.trim(), l: lbl.textContent.trim(), sub: (t.querySelector('.ib-ws-sub') || {}).textContent || '', fs: t.querySelector('.ib-ws-sub') ? parseFloat(getComputedStyle(t.querySelector('.ib-ws-sub')).fontSize) : 0 } : null;
     });
-    ok('the day page tile is the Workout Streak, the same number as the Dashboard: 3 (it read 0: no exercise rows on the pages)', !!tile && tile.l === 'WORKOUT STREAK' && tile.v === '3' && dash === '3', JSON.stringify({ tile, dash }));
-    ok('...and it says what it counts, at 12 px or more', !!tile && /weeks in a row with 1\+ coach workout · 0\/1 this week/.test(tile.sub) && tile.fs >= 12, JSON.stringify(tile));
+    ok('the day page Training streak tile (its name since Q13) counts the Workout Streak, the same number as the Dashboard: 3 (it read 0: it counted pages with exercise rows)', !!tile && tile.l === 'TRAINING STREAK' && tile.v === '3' && dash === '3', JSON.stringify({ tile, dash }));
+    ok('...and it says what it counts, at 12 px or more (the old tile had no line)', !!tile && /weeks in a row with 1\+ coach workout · 0\/1 this week/.test(tile.sub) && tile.fs >= 12, JSON.stringify(tile));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });
