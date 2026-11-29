@@ -243,7 +243,7 @@ reproducing Newport's storm block exactly (radius 5.5 km, 19 nearby, 3 hail).
   and the [city FAQ](https://fortthomasky.org/faqs/) says no permit is needed
   to replace or repair a roof. Its permit FAQ excepts the business districts
   and "regulated residential areas"; no map of the latter was found (ask
-  General Services, 859-572-1210).
+  the city’s General Services office).
 - **Historic:** `review: true`. The Design Review Board covers every building
   in the Midway and Town Center business districts, roofs included;
   like-for-like repair is exempt
