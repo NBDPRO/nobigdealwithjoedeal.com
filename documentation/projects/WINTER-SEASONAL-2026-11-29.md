@@ -64,16 +64,18 @@ The tarping page (hero, FAQ visible + JSON-LD, include list), the roof-leak-repa
 answered 24/7, same-day tarping when daylight and weather allow. No "next morning" is left in
 homeowner pages (the remaining hits are contractor-side `docs/pro/` text about other things).
 
-## Questions for Jo (nothing changed on these)
+## Questions for Jo (all three answered 2026-11-29)
 
 1. *(answered above)*
 2. **Hours in schema vs 24/7.** The shared org schema (`schema-entity` partial) lists
    `openingHoursSpecification` Mon–Sat 07:00–18:00, while the pages say leaks are answered 24/7
    and tarping runs "7 days". Both are true if office hours and leak calls differ, but Google
    reads only the schema. Add a note, or leave it?
-3. **"Mitigation Duty, Handled"** (tarping trust bar). It reads fine, but "handled" sits next to
-   insurance talk, which the brand rule ("It's handled" never next to claim/insurance) is close
-   to. Reword?
+3. *(answered: Jo, 2026-11-29)* The tarping trust-bar badge "Mitigation Duty, Handled" now reads
+   **"Stops Further Damage"** (the line under it, "Your policy expects you to act fast", stays), so "handled"
+   no longer sits next to insurance talk.
+
+Jo also said to **leave the schema hours** (question 2) as they are.
 
 ## March removal (do this in the first week of March 2027)
 
