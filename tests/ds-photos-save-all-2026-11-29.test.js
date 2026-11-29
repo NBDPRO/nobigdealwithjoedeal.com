@@ -206,6 +206,11 @@ const rowsOf = (n, more) => Array.from({ length: n }, (_, i) => Object.assign({ 
     const html = a.els.phSave.innerHTML;
     ok('then one row offers all 23 photos as a zip, named by today\'s date', /All 23 photos in one zip file/.test(html) && /daily-success-photos-2026-11-29\.zip/.test(html) && /data-ms-action="zip-dl"/.test(html), html.slice(0, 200));
     ok('no share buttons where the browser cannot share files', !/zip-sh/.test(html) && !/batch-sh/.test(html));
+    ok('the row says how big the file is (small: KB, never "0.0 MB")', /\.zip · 1 KB</.test(html), (html.match(/\.zip[^<]*/) || [''])[0]);
+    const big = load({ uid: null, rows: [0, 1].map((i) => ({ id: 'big' + i, date: day(i), pose: 'front', blob: new Blob([new Uint8Array(600 * 1024)], { type: 'image/jpeg' }) })) });
+    big.click({ msAction: 'saveall' });
+    await settle(200);
+    ok('...and in MB once it is that big', /\.zip · 1\.2 MB</.test(big.els.phSave.innerHTML), (big.els.phSave.innerHTML.match(/\.zip[^<]*/) || [''])[0]);
     a.click({ msAction: 'zip-dl' });
     ok('Download hands the browser one file with that name', a.anchors.length === 1 && a.anchors[0].download === 'daily-success-photos-2026-11-29.zip' && a.anchors[0].clicked === 1 && /^blob:[0-9]+$/.test(a.anchors[0].href));
     ok('...and its address is released later (iOS reads it late)', a.revoked.length === 1);

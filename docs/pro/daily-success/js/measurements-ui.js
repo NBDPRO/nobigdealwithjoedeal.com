@@ -144,7 +144,7 @@
     if (!saveOut.count) return '<div class="wc-meta" role="status">No photos to save yet.</div>';
     const n = saveOut.count + ' photo' + (saveOut.count === 1 ? '' : 's');
     return '<div class="ms-save-list" role="group" aria-label="Save all photos">' +
-      '<div class="ms-save-row"><div class="ms-save-info"><b>All ' + esc(n) + ' in one zip file</b><span class="wc-meta">' + esc(saveOut.zipName) + ' · ' + esc((saveOut.bytes / 1048576).toFixed(1)) + ' MB</span></div>' +
+      '<div class="ms-save-row"><div class="ms-save-info"><b>All ' + esc(n) + ' in one zip file</b><span class="wc-meta">' + esc(saveOut.zipName) + ' · ' + esc(saveOut.bytes < 1048576 ? Math.max(1, Math.round(saveOut.bytes / 1024)) + ' KB' : (saveOut.bytes / 1048576).toFixed(1) + ' MB') + '</span></div>' +
       '<button type="button" class="wc-btn ms-save-btn ms-save-go" data-ms-action="zip-dl">Download</button>' +
       (saveOut.canZip ? '<button type="button" class="pg-chip ms-save-btn" data-ms-action="zip-sh">Share / Save to Files</button>' : '') + '</div>' +
       (saveOut.canImgs ? saveOut.batches.map((b, i) => '<div class="ms-save-row"><div class="ms-save-info"><b>Photos ' + b.from + ' to ' + b.to + '</b><span class="wc-meta">' + esc(b.dates) + '</span></div>' +

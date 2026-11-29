@@ -25,7 +25,13 @@
 .rs-row > span { font-size: 13px; }
 .rs-notes li { padding: 6px 0 0; font-size: 12px; color: var(--muted, #6b7280); }
 .rs-force { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; cursor: pointer; }
-.rs-force input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: var(--ac, #BD5728); }
+/* Drawn here, not left to the browser: the page asks for dark form controls on every skin, so a native unchecked box looked filled in on the light ones. */
+.rs-force input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; flex: 0 0 auto; display: inline-grid; place-content: center; border: 2px solid var(--muted, #6b7280); border-radius: 5px; background: transparent; cursor: pointer; }
+.rs-force input:checked { background: var(--ac, #BD5728); border-color: var(--ac, #BD5728); }
+.rs-force input:checked::after { content: ""; width: 6px; height: 12px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.rs-force input:focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
 .rs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.rs-btn { min-height: 44px; height: auto; flex: 1 1 140px; justify-content: center; white-space: normal; text-align: center; }
+.rs-btn { min-height: 44px; height: auto; flex: 1 1 200px; justify-content: center; white-space: normal; text-align: center; }
+/* The ghost button is drawn for dark panels (a faint white edge). On the light skins that edge vanished and the buttons read as plain text. */
+.ex-card .btn-ghost { border-color: var(--rule, #d4c9b0); }
 .rs-go { background: var(--ac, #BD5728); color: #fff; border: 1px solid var(--ac, #BD5728); }
