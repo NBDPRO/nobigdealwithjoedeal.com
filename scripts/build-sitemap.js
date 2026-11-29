@@ -55,6 +55,26 @@ const ORIGIN = 'https://nobigdealwithjoedeal.com';
 const TODAY = new Date().toISOString().slice(0, 10);
 // A commit touching this many docs html pages counts as a sitewide restamp.
 const MASS_COMMIT_HTML = 60;
+// The one "is this dated item live yet?" rule (feed, projects, llms.txt).
+const { readLiveOn, isLiveOn, lagCuts, lagNotice } = require('./lib/date-gate.mjs');
+
+// Blog slug -> POSTS `published` day, read from the blog's POSTS array (trusted
+// first-party object literals; same read as build-feed.mjs). Posts not in POSTS
+// carry no date and are treated as live.
+const POSTS_FILE = path.join(DOCS, 'assets', 'js', 'inline', 'c00f1acac9.js');
+let postPublishedCache = null;
+function postPublished() {
+  if (postPublishedCache) return postPublishedCache;
+  const m = fs.readFileSync(POSTS_FILE, 'utf8').match(/const POSTS\s*=\s*(\[[\s\S]*?\]);/);
+  if (!m) throw new Error('no "const POSTS = [...]" in ' + path.relative(ROOT, POSTS_FILE));
+  const posts = new Function('return ' + m[1] + ';')();
+  postPublishedCache = new Map();
+  for (const p of posts) {
+    const slug = /^\/blog\/([^/?#]+)$/.exec(p.url || '');
+    if (slug && p.published) postPublishedCache.set(slug[1], String(p.published));
+  }
+  return postPublishedCache;
+}
 
 const USAGE = [
   'Usage:',
@@ -66,6 +86,10 @@ const USAGE = [
   'Behavior:',
   '  - Default dry-run keeps recorded <lastmod> values, so it only flags added/removed URLs and format drift.',
   '  - --write on a shallow clone keeps recorded dates (git dates would all collapse to the tip commit).',
+  '  - Blog posts dated after today (POSTS `published`) are left out until their date; the deploy\'s --write adds them.',
+  '  - The dry-run passes when docs/sitemap.xml is exactly an earlier day\'s render (posts went live since): lag, not drift.',
+  '  --strict                 Dry-run without that lag allowance (exact match for today only).',
+  '  --live-on=YYYY-MM-DD     Render as of that day instead of today (also turns the lag allowance off).',
   '  - Any other flag (including --help) prints this usage and exits without writing.',
 ].join('\n');
 
@@ -145,15 +169,18 @@ const PLAIN_SERVICES = new Set([
   'flashing-repair',
   'fire-water-smoke-damage',
   'gutter-cleaning',
+  'gutter-guards',
   'gutter-replacement',
   'hail-damage-insurance-claim',
   'interior-repair',
+  'metal-and-low-slope-roofing',
   'roof-care-plan',
   'roof-cleaning-soft-wash',
   'roof-inspection',
   'roof-install-day',
   'roof-leak-repair',
   'roof-leaking-around-chimney',
+  'roof-price-factors',
   'roof-repair',
   'roof-replacement',
   'siding-repair',
@@ -251,7 +278,7 @@ function parseLastmods(xml) {
 
 /* ── XML generation ──────────────────────────────────────────────────────── */
 
-function generate(prevLastmod, warn) {
+function generate(prevLastmod, warn, liveOn = readLiveOn([]).date) {
   const entry = (loc, changefreq, priority) =>
     '  <url><loc>' + loc + '</loc><lastmod>' + (prevLastmod.get(loc) || TODAY) +
     '</lastmod></url>';
@@ -298,18 +325,23 @@ function generate(prevLastmod, warn) {
 
   // Blog posts: specials are pinned to their sections; the rest go to the
   // main homeowner blog section at 0.6.
+  // Queued posts (a POSTS `published` day after liveOn) stay out until their
+  // date, like the blog index, feed and llms.txt (2026-11-28).
   const blogOnDisk = dropNoindexed(
     listHtml(path.join(DOCS, 'blog')),
     (slug) => path.join(DOCS, 'blog', slug + '.html'),
     'blog/'
-  );
+  ).filter((slug) => {
+    const published = postPublished().get(slug);
+    return !published || isLiveOn(published, liveOn);
+  });
   const specialBlogSlugs = new Set([
     ...PREMIUM_BLOG_POSTS.map(([s]) => s),
     GAF_TIMBERLINE_BLOG[0],
   ]);
   const premiumBlogEntries = PREMIUM_BLOG_POSTS.filter(([slug]) => {
     if (blogOnDisk.includes(slug)) return true;
-    warn('premium blog post missing on disk (or noindexed), dropped: blog/' + slug);
+    warn('premium blog post missing on disk (or noindexed, or not published yet), dropped: blog/' + slug);
     return false;
   });
   const mainBlogSlugs = blogOnDisk.filter((s) => !specialBlogSlugs.has(s));
@@ -530,10 +562,15 @@ function main() {
   let write = false;
   let lastmodFromGit = false;
   let keepLastmod = false;
+  let strict = false;
+  let liveOn;
+  try { liveOn = readLiveOn(args); } catch (e) { console.error(e.message); process.exit(2); }
   for (const arg of args) {
     if (arg === '--write') { write = true; continue; }
     if (arg === '--lastmod-from-git') { lastmodFromGit = true; continue; }
     if (arg === '--keep-lastmod') { keepLastmod = true; continue; }
+    if (arg === '--strict') { strict = true; continue; }
+    if (arg.startsWith('--live-on=')) continue; // read by readLiveOn below
     const isHelp = arg === '--help' || arg === '-h';
     (isHelp ? console.log : console.error)(USAGE);
     process.exit(isHelp ? 0 : 2); // never writes
@@ -615,7 +652,7 @@ function main() {
   if (derive) {
     // Pass 1 renders with recorded dates only to learn the final URL set, so
     // brand-new URLs get a derived date too (not a blanket today stamp).
-    const probe = generate(prevLastmod, () => {});
+    const probe = generate(prevLastmod, () => {}, liveOn.date);
     const probeLocs = [...probe.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     let changed = 0;
     for (const loc of probeLocs) {
@@ -627,7 +664,7 @@ function main() {
     console.log('lastmod from git: ' + changed + ' of ' + probeLocs.length + ' URLs changed date.');
   } else if (write && keepLastmod) {
     // New URLs only: a real date beats a blanket today stamp.
-    const probe = generate(prevLastmod, () => {});
+    const probe = generate(prevLastmod, () => {}, liveOn.date);
     for (const m of probe.matchAll(/<loc>([^<]+)<\/loc>/g)) {
       if (prevLastmod.has(m[1])) continue;
       const d = deriveLastmod(m[1]);
@@ -637,7 +674,7 @@ function main() {
 
   const warnings = [];
   // Canonical LF form — every guard, comparison and diff below works on this.
-  const xml = generate(prevLastmod, (msg) => warnings.push(msg)).replace(/\r\n/g, '\n');
+  const xml = generate(prevLastmod, (msg) => warnings.push(msg), liveOn.date).replace(/\r\n/g, '\n');
   for (const w of warnings) console.error('WARN: ' + w);
 
   // Sanity guards — abort before any write.
@@ -672,6 +709,17 @@ function main() {
     return;
   }
 
+  // Lag allowance (plain dry run only): the committed copy is exactly an
+  // earlier day's render, i.e. posts went live since the last --write. The
+  // deploy's --write adds them, so the live sitemap is current.
+  if (!strict && !liveOn.given) {
+    const cut = findLagCut(currentLF, prevLastmod, liveOn.date);
+    if (cut) {
+      console.log(lagNotice('docs/sitemap.xml', cut, 'node scripts/build-sitemap.js --write --keep-lastmod'));
+      return;
+    }
+  }
+
   console.log(unifiedDiff(currentLF, xml, 'docs/sitemap.xml (current)', 'docs/sitemap.xml (generated)'));
   console.log('');
   if (added.length) console.log('New URLs (would get lastmod=' + TODAY + '):\n  ' + added.join('\n  '));
@@ -680,6 +728,25 @@ function main() {
   process.exit(1);
 }
 
+/**
+ * The earlier day whose render equals `currentLF` (see the LAG rule in
+ * scripts/lib/date-gate.mjs), or null when the difference is real drift.
+ */
+function findLagCut(currentLF, prevLastmod, liveOnDate) {
+  // Only a cut day on which every post the committed copy lists was already
+  // live can explain it; that prunes ~50 full renders down to one or two.
+  const committed = new Set(parseLastmods(currentLF).keys());
+  const listedDays = [...postPublished()]
+    .filter(([slug]) => committed.has(ORIGIN + '/blog/' + slug))
+    .map(([, published]) => published);
+  const cuts = lagCuts([...postPublished().values()], liveOnDate)
+    .map((c) => ({ c, day: readLiveOn(['--live-on=' + c.iso]).date }))
+    .filter(({ day }) => listedDays.every((d) => isLiveOn(d, day)))
+    .reverse(); // oldest first: the stamp day is the oldest cut that still fits
+  const hit = cuts.find(({ day }) => generate(prevLastmod, () => {}, day) === currentLF);
+  return hit ? hit.c : null;
+}
+
 if (require.main === module) main();
 
-module.exports = { generate, parseLastmods, unifiedDiff };
+module.exports = { generate, parseLastmods, unifiedDiff, findLagCut, postPublished };
