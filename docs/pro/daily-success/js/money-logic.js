@@ -199,9 +199,14 @@
    * each of them owed that day (its last point on or before it; nothing before its first). The same cards are compared
    * from start to finish, so a card taken out of the plan (closed, moved, a duplicate) is not read as debt paid down.
    * A day is kept only when the total moved. [] with no dated card.
+   * fromStart: cards counted as owing their first dated balance from the first day the other cards were dated (a card put
+   * in while another was taken out: where that balance most likely went, a transfer or the same card typed again).
    */
-  function debtSeries(cards) {
-    const cs = (Array.isArray(cards) ? cards : []).map((c) => normHist(c && c.hist)).filter((h) => h.length);
+  function debtSeries(cards, fromStart) {
+    const hists = (list) => (Array.isArray(list) ? list : []).map((c) => normHist(c && c.hist)).filter((h) => h.length);
+    const cs = hists(cards);
+    const start = cs.length ? cs.reduce((a, h) => (h[0].d < a ? h[0].d : a), cs[0][0].d) : '';
+    hists(fromStart).forEach((h) => { cs.push(start && start < h[0].d ? [{ d: start, c: h[0].c }].concat(h) : h); });
     if (!cs.length) return [];
     const days = [...new Set(cs.reduce((a, h) => a.concat(h.map((p) => p.d)), []))].sort();
     const out = [];
@@ -231,11 +236,15 @@
     // The stored total is carried on only while it still adds up to the cards in the plan (their last dated balances).
     // When it does not, a card that still had a balance was taken out, and a carried total would show that as debt paid
     // down: the total is rebuilt from the cards that are left. A card paid to $0 and then removed still adds up, so the
-    // payoff it earned stays in the total. A card that is new to the plan counts as debt from its first dated balance.
+    // payoff it earned stays in the total. A card that is new to the plan counts as debt from its first dated balance,
+    // except in a save that also took out a card with a balance: then a new card most likely holds that balance (a transfer
+    // to a new card and the old one closed, or a row typed again), so it counts as owed from the start and nets out.
     const dated = m.cards.reduce((s, c) => s + (c.hist.length ? c.hist[c.hist.length - 1].c : 0), 0);
     const last = m.hist.debt[m.hist.debt.length - 1];
+    const fresh = m.cards.map((c) => !c.hist.length);
     m.cards.forEach((c) => { c.hist = pointFor(c.hist, c.balanceCents, todayDk); });
-    m.hist = { debt: last && last.c === dated ? pointFor(m.hist.debt, totalDebt(m), todayDk) : debtSeries(m.cards), fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
+    const carry = last && last.c === dated;
+    m.hist = { debt: carry ? pointFor(m.hist.debt, totalDebt(m), todayDk) : debtSeries(m.cards.filter((c, i) => !fresh[i]), m.cards.filter((c, i) => fresh[i])), fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
     return m;
   }
   /**

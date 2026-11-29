@@ -120,6 +120,19 @@ console.log('\nD. saving a changed balance adds a dated point instead of overwri
     ok('debtSeries: the sum of each card on each dated day, a day kept only when the total moved', eq(M.debtSeries([{ hist: [{ d: '2026-10-01', c: 500 }, { d: '2026-10-20', c: 400 }] }, { hist: [{ d: '2026-10-10', c: 300 }, { d: '2026-10-20', c: 400 }, { d: '2026-11-01', c: 0 }] }]),
       [{ d: '2026-10-01', c: 500 }, { d: '2026-10-10', c: 800 }, { d: '2026-11-01', c: 400 }]));
     ok('debtSeries: junk and undated cards are an empty series', eq(M.debtSeries(null), []) && eq(M.debtSeries([{ hist: [] }, null, { hist: 'x' }]), []));
+    // second review: a card taken out in the same save as a card put in (a balance transfer to a new card and the old one
+    // closed, or a row deleted and typed again). The rebuild must not read the new card as debt that appeared today.
+    const swap = two(); swap.cards.splice(1, 1); swap.cards.push({ name: 'Citi 0%', balanceCents: 300000, aprPct: 0, minCents: 3000 });
+    const rs = M.stampHistory(swap, '2026-11-29');
+    ok('old card closed and its $3,000 moved to a new card in one save: no change, not up $3,000', eq(rs.hist.debt, [{ d: '2026-10-01', c: 800000 }]) && M.trend(rs.hist.debt).deltaCents === 0, rs.hist.debt);
+    ok('...the new card\'s own history still starts today', eq(rs.cards[1].hist, [{ d: '2026-11-29', c: 300000 }]), rs.cards[1].hist);
+    const again = two(); const b = again.cards.splice(1, 1)[0]; again.cards.push({ name: b.name, balanceCents: b.balanceCents, aprPct: b.aprPct, minCents: b.minCents });
+    ok('a card deleted and typed in again: no change', eq(M.stampHistory(again, '2026-11-29').hist.debt, [{ d: '2026-10-01', c: 800000 }]), M.stampHistory(again, '2026-11-29').hist.debt);
+    const swapPay = two(); swapPay.cards.splice(1, 1); swapPay.cards[0].balanceCents = 480000; swapPay.cards.push({ name: 'Citi 0%', balanceCents: 300000, aprPct: 0, minCents: 3000 });
+    ok('the same swap with a $200 payment on the card that stayed: down $200', M.trend(M.stampHistory(swapPay, '2026-11-29').hist.debt).deltaCents === -20000, M.stampHistory(swapPay, '2026-11-29').hist.debt);
+    const allNew = two(); allNew.cards = [{ name: 'Citi 0%', balanceCents: 800000, aprPct: 0, minCents: 8000 }];
+    ok('every old card swapped for one new card: the total starts again today', eq(M.stampHistory(allNew, '2026-11-29').hist.debt, [{ d: '2026-11-29', c: 800000 }]), M.stampHistory(allNew, '2026-11-29').hist.debt);
+    ok('debtSeries with a card owed from the start: it counts from the first dated day', eq(M.debtSeries([{ hist: [{ d: '2026-10-01', c: 500 }] }], [{ hist: [{ d: '2026-11-29', c: 300 }] }]), [{ d: '2026-10-01', c: 800 }]));
   }
   ok('a first save with no known earlier day starts the series today', eq(M.stampHistory(base(), '2026-11-29').hist.debt, [{ d: '2026-11-29', c: 400000 }]));
   ok('a bad "today" stamps nothing', eq(M.stampHistory(draft, 'nope'), M.normalize(draft)));
@@ -354,6 +367,14 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
     ok('the Money card does not claim the debt went down', !/▼/.test(card) && !/mn-good/.test(card) && /Cards \$5,000/.test(card), card);
     q.click('track');
     ok('...and the sheet shows no real pace from it', !/Real pace: down/.test(q.els.mnTrackOverlay.innerHTML) && /Two dated balances at least two weeks apart/.test(q.els.mnTrackOverlay.innerHTML));
+    // second review, on the screen: he closes Chase and moves its $3,000 to a new 0% card in the same save
+    const s = boot({ storage: { nbd_ds_money: JSON.stringify(M.normalize(Object.assign(base(), { cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500 }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000 }] }))), nbd_ds_money_at: String(OCT1) }, today: '2026-11-29', nowMs: NOV29 });
+    s.click('open'); s.els.mnForm = { innerHTML: '' };
+    s.click('rm', { mnList: 'cards', mnI: '1' }); s.click('add', { mnList: 'cards' });
+    s.type('cards.name', 1, 'Citi 0%'); s.type('cards.balance', 1, '3000'); s.type('cards.min', 1, '30'); s.click('save');
+    ok('a balance transfer to a new card, the old one closed: the total did not move', s.plan().cards.length === 2 && eq(s.plan().hist.debt, [{ d: '2026-10-01', c: 800000 }]), s.plan().hist.debt);
+    const sc = s.win.NBDMoneyUI.cardHtml();
+    ok('...so the Money card does not say the debt went up', !/▲/.test(sc) && !/mn-warn/.test(sc) && /Cards \$8,000/.test(sc), sc);
   }
 
   // escaping
@@ -372,7 +393,7 @@ console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
   const v = (re) => Number((html.match(re) || [0, 0])[1]);
-  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 2 && v(/js\/money-ui\.js\?v=(\d+)/) >= 4 && v(/css\/money\.css\?v=(\d+)/) >= 2);
+  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 4 && v(/js\/money-ui\.js\?v=(\d+)/) >= 4 && v(/css\/money\.css\?v=(\d+)/) >= 2);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
