@@ -17,3 +17,11 @@
   nav .nav-links a:not(.nav-cta) { font-size: .62rem; letter-spacing: .02em; }
   nav .nav-cta { padding: 8px 9px; font-size: .62rem; }
 }
+
+/* A11y sweep 2026-11-29 (WCAG 1.4.3). This file is the one stylesheet every post links last, so it carries two
+ * contrast fixes for the post template's inline CSS (27 posts share it):
+ * - The hero eyebrow ("WINTER") is small text in #bd5728 on the navy hero: 3.2:1. The palette's light orange
+ *   (#dd875f) is 4.8:1 there. The eyebrow dot stays brand orange (it is decoration).
+ * - The orange callout's paragraph is white at 92%: 4.3:1 on the gradient. Full white is 4.6:1. */
+.article-hero .article-eyebrow { color: var(--orange-light, #dd875f); }
+.callout-cta > p { color: #fff; }
