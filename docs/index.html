@@ -279,9 +279,9 @@ a.hx-leak[href^="tel:"]{white-space:normal}
 section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:var(--white);overflow:hidden}
 .hx-hero picture{position:absolute;inset:0;display:block}
 .hx-hero-img{width:100%;height:100%;object-fit:cover;object-position:center 35%;display:block}
-.hx-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,34,61,.1) 0%,rgba(18,34,61,.3) 34%,rgba(18,34,61,.92) 60%,var(--navy-dark) 100%)}
+.hx-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,34,61,.1) 0%,rgba(18,34,61,.5) 34%,rgba(18,34,61,.92) 60%,var(--navy-dark) 100%)}
 .hx-hero .hx-wrap{position:relative;z-index:1;padding-top:236px;padding-bottom:var(--s5)}
-.hx-cap{position:absolute;top:var(--s3);left:var(--s3);z-index:1;margin:0;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--white);background:rgba(18,34,61,.78);padding:6px 12px;border-radius:100px}
+.hx-cap{position:absolute;top:var(--s3);left:var(--s3);z-index:1;margin:0;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--white);background:rgba(18,34,61,.92);padding:6px 12px;border-radius:100px}
 .hx-cap b{color:var(--orange-light)}
 /* Until Bebas Neue arrives the h1 uses Arial (iOS, Mac, Windows) or Roboto (Android), sized so it wraps to the same
    lines and nothing below jumps when the font swaps (2026-11-29). Width in em, not ch: ch follows the fallback's "0".
@@ -333,6 +333,21 @@ section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:va
 .hj-more:hover{text-decoration:underline}
 .home-jobs-note{background:var(--off-white);padding:0 0 var(--s5)}
 .home-jobs-note p{margin:0;font-size:.85rem;color:var(--gray)}
+/* WINTER CALLOUT (2026-11-29, remove in March): CSS half. The markup half is the #winter section after the hero.
+   Steps: documentation/projects/WINTER-SEASONAL-2026-11-29.md */
+.home-winter{background:var(--white);padding:var(--s5) 0;border-bottom:1px solid var(--light-gray)}
+.home-winter .eyebrow{color:var(--orange-dark);margin-bottom:6px}
+.home-winter .sec-title{margin:0}
+.hw-list{list-style:none;margin:var(--s4) 0 0;padding:0;display:grid;gap:var(--s2)}
+.hw-list a{display:block;min-height:var(--tap);padding:var(--s2) var(--s3);border:1px solid var(--light-gray);border-left:4px solid var(--orange);border-radius:8px;background:var(--off-white);color:var(--navy-dark);text-decoration:none}
+.hw-list a:hover{border-color:var(--orange-dark)}
+.hw-list a:focus-visible{outline:3px solid var(--orange-dark);outline-offset:2px}
+.hw-list b{display:block;font-size:.95rem}
+.hw-list span{display:block;margin-top:2px;font-size:.85rem;line-height:1.45;color:var(--gray)}
+.hw-call{margin-top:var(--s4);display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.hw-call p{margin:0;font-size:.9rem;color:var(--gray)}
+@media(min-width:768px){.hw-list{grid-template-columns:repeat(3,1fr)}}
+/* /WINTER CALLOUT CSS */
 
 /* HOW: what happens when you book — a timeline, not icon cards */
 section.home-how{background:var(--navy-dark);color:var(--white);padding:var(--s6) 0}
@@ -689,7 +704,7 @@ footer.foot a,.review-footer a{color:#bd5728!important}
 <!-- /nbd:partial schema-entity -->
 <link rel="stylesheet" href="/assets/css/nbd-nav.css">
 <link rel="stylesheet" href="/assets/css/quick-lead-form.css">
-<link rel="stylesheet" href="/assets/css/hero-video.css?v=3">
+<link rel="stylesheet" href="/assets/css/hero-video.css?v=4">
 </head>
 <body><a class="nbd-skip" href="#main">Skip to content</a>
 
@@ -782,7 +797,7 @@ footer.foot a,.review-footer a{color:#bd5728!important}
   data-src-av1-1080="/assets/video/hero/topdown-install-spin-1080.0a7e89e4c6.av1.webm"
   data-src-mp4-1080="/assets/video/hero/topdown-install-spin-1080.b30725d4fb.mp4"></video>
 </div>
-<script src="/assets/js/hero-video.js?v=3" defer></script>
+<script src="/assets/js/hero-video.js?v=4" defer></script>
   <!-- /nbd:partial hero-video-topdown-install-spin -->
   <p class="hx-cap">The crew I bring in &middot; <b>real job</b>, not stock</p>
   <div class="hx-wrap">
@@ -811,6 +826,25 @@ footer.foot a,.review-footer a{color:#bd5728!important}
     </a>
   </div>
 </section>
+
+<!-- WINTER CALLOUT (2026-11-29, remove in March): markup half. The CSS half is "WINTER CALLOUT" in the head.
+     Steps: documentation/projects/WINTER-SEASONAL-2026-11-29.md -->
+<section class="home-winter" id="winter" aria-labelledby="home-winter-h">
+  <div class="hx-wrap">
+    <p class="eyebrow">Winter roof trouble</p>
+    <h2 class="sec-title" id="home-winter-h">Ice, wind or a drip? <span>Start here.</span></h2>
+    <ul class="hw-list">
+      <li><a href="/services/emergency-roof-tarping"><b>Water coming in now</b><span>Emergency roof tarping, same-day when daylight and weather allow.</span></a></li>
+      <li><a href="/services/roof-leak-repair"><b>A stain or a slow drip</b><span>Roof leak repair: where roofs usually leak and how I find it.</span></a></li>
+      <li><a href="/blog/ice-dams-why-your-eaves-freeze"><b>Ice along the gutters</b><span>The ice dam guide: why eaves freeze and what to check after the melt.</span></a></li>
+    </ul>
+    <div class="hw-call">
+      <a class="btn-primary" href="tel:+18594207382">Call or text Joe: (859) 420-7382</a>
+      <p>I answer leaks 24/7.</p>
+    </div>
+  </div>
+</section>
+<!-- /WINTER CALLOUT -->
 
 <!-- RECENT JOBS — generated from assets/data/projects.json (HOME_PICKS in
      scripts/build-projects.mjs). Edit the data or the picks, then run
