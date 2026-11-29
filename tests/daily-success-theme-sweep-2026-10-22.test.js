@@ -97,7 +97,7 @@ console.log('\n4. the rules, in the last <style> block');
 console.log('\n5. inline colours that were fixed colours on theme surfaces');
 {
   ok('the floor-row target (≥7 hrs) is muted ink, not #334455', /color:var\(--muted\);">≥\$\{E\(f\.targetValue\)\}/.test(APP) && !/color:#334455;">≥/.test(APP));
-  ok('"FLOORS MET" uses the accent text token', /'#4caf82':'var\(--ac-text,var\(--gold\)\)'\};margin-bottom:8px/.test(APP));
+  ok('"FLOORS MET" uses the accent text token (and, all met, the skin\'s green rather than a fixed mint; 2026-11-29)', /'var\(--grn\)':'var\(--ac-text,var\(--gold\)\)'\};margin-bottom:8px/.test(APP));
   // 2026-11-14: the dark "Today vs Yesterday" comparison panel (doors / contacts / closes / revenue) was removed with the
   // KPI tiles (Joe's decision); ds-no-kpi-tiles-2026-11-14 checks it stays gone.
   ok('the removed comparison panel left no orphan of its accent line', !/\$\{prev\?'vs '/.test(APP));

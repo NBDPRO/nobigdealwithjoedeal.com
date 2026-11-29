@@ -386,6 +386,76 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 11 ──────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n11. empty states and section chevrons are readable in every skin');
+  {
+    // WCAG contrast of an element's text against the first opaque background behind it, measured in the page
+    const contrastFn = () => {
+      const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      window.__contrast = (el) => {
+        const layers = [];
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
+        let bg = { r: 255, g: 255, b: 255 };
+        layers.reverse().forEach((c) => { bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }; });
+        const cs = getComputedStyle(el), fg0 = parse(cs.color);
+        let op = 1;
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+        const a = fg0.a * op;
+        const fg = { r: fg0.r * a + bg.r * (1 - a), g: fg0.g * a + bg.g * (1 - a), b: fg0.b * a + bg.b * (1 - a) };
+        const l1 = lum(fg), l2 = lum(bg);
+        return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+      };
+    };
+    const SKINS = ['default', 'light', 'paper', 'contrast', 'midnight', 'forest', 'ocean', 'ember', 'graphite', 'terminal'];
+    // (a) the Dashboard with no page for today: the Daily Floors card shows its empty state
+    {
+      const { ctx, page, errs } = await open(browser, srv, { init: contrastFn, pages: [mkPage(2.5, YDAY, {})], extra: { nbd_user_config: JSON.stringify(CUSTOM) } });
+      const bad = [];
+      for (const id of SKINS) {
+        await page.evaluate((id) => nbdApplyTheme(id), id);
+        await page.waitForTimeout(60);
+        const r = await page.evaluate(() => { const e = document.querySelector('#main .dc .de'); return e ? { c: window.__contrast(e), fs: parseFloat(getComputedStyle(e).fontSize), t: e.textContent } : null; });
+        if (!r || r.c < 4.5 || r.fs < 12) bad.push(id + ' ' + JSON.stringify(r));
+      }
+      ok('the Dashboard empty state ("No entry for today yet") is 4.5:1 or better and 12 px or more in all ten skins', bad.length === 0, bad.join(' | '));
+      ok('control: no page errors', errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    }
+    // (b) the Dashboard with every floor met today: the green "met" text; and the day page's chevrons
+    {
+      const met = { 'floormet-fa': '1', 'floormet-fb': '1', 'floormet-fc': '1' };
+      const { ctx, page, errs } = await open(browser, srv, { init: contrastFn, pages: [mkPage(1.5, TODAY, met), mkPage(2.5, YDAY, {})], extra: { nbd_user_config: JSON.stringify(CUSTOM) } });
+      const badMet = [], badChev = [], badPr = [];
+      for (const id of SKINS) {
+        await page.evaluate((id) => { nbdApplyTheme(id); switchTo(-1); }, id);
+        await page.waitForTimeout(80);
+        const r = await page.evaluate(() => {
+          const card = [...document.querySelectorAll('#main .dc')].find((c) => /Daily Floors/.test(c.textContent));
+          const line = [...card.querySelectorAll('div')].find((d) => /FLOORS MET/.test(d.textContent) && !d.children.length);
+          const label = [...card.querySelectorAll('span')].find((s) => s.textContent === 'Doors Knocked');
+          return { line: line ? window.__contrast(line) : 0, label: label ? window.__contrast(label) : 0 };
+        });
+        if (r.line < 4.5 || r.label < 4.5) badMet.push(id + ' ' + JSON.stringify(r));
+        await page.evaluate((i) => switchTo(i), await todayIdx(page));
+        await page.waitForTimeout(120);
+        const c = await page.evaluate(() => [...document.querySelectorAll('#main .pc[data-sec] .collapse-ico')].map((e) => ({ c: window.__contrast(e), op: parseFloat(getComputedStyle(e).opacity) })));
+        if (c.length !== 9 || c.some((x) => x.c < 4.5 || x.op !== 1)) badChev.push(id + ' ' + JSON.stringify(c.slice(0, 2)));
+        await page.evaluate(() => openPRHistory('Squat', 'pr-squat'));
+        await page.waitForTimeout(60);
+        const pr = await page.evaluate(() => { const e = document.querySelector('#prh-list .de'); return e ? window.__contrast(e) : 0; });
+        if (pr < 4.5) badPr.push(id + ' ' + pr);
+        await page.evaluate(() => closeM('mPRH'));
+      }
+      ok('a met floor and the "3/3 FLOORS MET" line on the Dashboard are 4.5:1 or better in all ten skins (they were a fixed mint: 2.7:1 on white)', badMet.length === 0, badMet.join(' | '));
+      ok('every section chevron on the day page is fully opaque and 4.5:1 or better in all ten skins (it was drawn at 45%)', badChev.length === 0, badChev.join(' | '));
+      ok('the empty Lift History list is 4.5:1 or better in all ten skins', badPr.length === 0, badPr.join(' | '));
+      ok('control: the measure can fail: pale grey on white reads as low contrast', await page.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'background:#fff;color:#8fa1b8'; d.textContent = 'x'; document.body.appendChild(d); const c = window.__contrast(d); d.remove(); return c < 3; }));
+      ok('control: no page errors', errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    }
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
