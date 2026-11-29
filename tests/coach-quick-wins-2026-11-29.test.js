@@ -204,6 +204,15 @@ section('5. Finish asks first when sets are still open');
   h.click('finish');
   ok('one tap on Finish with sets open does not finish the workout', !!h.live() && h.saved().length === 0);
   ok('the button says how many sets are not done and asks for a second tap', finishLabel(h) === 'Tap again to finish · ' + (total - 1) + ' sets not done', finishLabel(h));
+  // Review fix: arming re-renders, which replaced the focused button and dropped focus to <body>. The confirming press has to be
+  // where the user is (keyboard, switch control, VoiceOver), not back at the top of the dialog.
+  const armedBtn = h.active();
+  ok('after the first tap, focus is on the new Finish button (it fell to the page)', !!armedBtn && armedBtn.dataset.coachAction === 'finish' && h.focusables().includes(armedBtn) && /class="btn wc-finish"/.test(armedBtn.attrs), armedBtn ? JSON.stringify(armedBtn.dataset) : 'nothing has focus');
+  h.click('discard');
+  const armedDiscard = h.active();
+  ok('Discard, the other two-tap button, keeps focus the same way', h.html().indexOf('Tap again to discard') > -1 && !!armedDiscard && armedDiscard.dataset.coachAction === 'discard' && h.focusables().includes(armedDiscard), armedDiscard ? JSON.stringify(armedDiscard.dataset) : 'nothing has focus');
+  h.click('finish');
+  ok('control: Finish is armed again', finishLabel(h).indexOf('Tap again to finish') === 0, finishLabel(h));
   h.click('add-set', { i: 1 });
   ok('doing anything else disarms it', finishLabel(h) === 'Finish workout' && !!h.live());
   h.click('finish'); h.click('finish');

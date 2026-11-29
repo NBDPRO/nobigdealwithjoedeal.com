@@ -833,13 +833,20 @@
     open();
   }
 
+  // Arming a two-tap button re-renders, and the render replaces the button that had focus: focus fell to <body>, so a keyboard,
+  // switch or VoiceOver user had to travel back through every set row for the confirming press. Put it on the new button.
+  function armAndRefocus(action) {
+    armed = action; render();
+    const b = overlay().querySelector('[data-coach-action="' + action + '"]');
+    if (b) b.focus();
+  }
   function finish() {
     const done = live.exercises.some((x) => (x.sets || []).some((st) => !st.warm && (st.done || parseFloat(st.reps) > 0)));
     if (!done) { toast('Log at least one set first'); return; }
     // Sets still open: one tap must not drop them, file the workout and clear the logger (nothing in the app reopens it). The first
     // tap arms the button and says how many are left, the second finishes - the same two taps Discard takes.
     const left = openSets(live);
-    if (left && armed !== 'finish') { armed = 'finish'; render(); say(left + ' set' + (left === 1 ? ' is' : 's are') + ' not done. Tap Finish again to finish anyway.'); return; }
+    if (left && armed !== 'finish') { armAndRefocus('finish'); say(left + ' set' + (left === 1 ? ' is' : 's are') + ' not done. Tap Finish again to finish anyway.'); return; }
     armed = '';
     const prior = sessions();
     // A set with reps typed counts even if ✓ was never tapped.
@@ -1190,7 +1197,7 @@
       case 'skip-rest': stopRest(); render(); return;
       case 'finish': finish(); return;
       case 'discard':
-        if (armed !== 'discard') { armed = 'discard'; render(); return; }
+        if (armed !== 'discard') { armAndRefocus('discard'); return; }
         armed = ''; live = null; persistLive(); stopRest(); close(); toast('Workout discarded'); return;
       default:
     }
