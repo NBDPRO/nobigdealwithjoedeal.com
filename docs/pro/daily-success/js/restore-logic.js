@@ -309,6 +309,24 @@
     customLifts: ['lift', 'lifts'], checkins: ['check-in', 'check-ins'], exerciseNotes: ['note', 'notes'], eod: ['note', 'notes'],
     customThemes: ['theme', 'themes'], reviews: ['entry', 'entries'],   // a week's review, or the goal weight
   };
+  const KEPT_AS = { reviews: 'weekly reviews', checkins: 'check-ins', eod: 'notes' };
+  /**
+   * The module that owns some stores keeps only the newest N entries (the `keeps` column of DATASETS) and drops the rest
+   * the next time it saves. A restore writes everything in the file, so when the merged value is over that, the row says
+   * what will happen instead of letting "added" turn false at the next save. '' when the row is within its cap.
+   */
+  function capNote(d, value) {
+    const n = d.keeps;
+    if (!(n > 0) || !isObj(value)) return '';
+    const tail = ' Older ones will drop off this device the next time one is saved. They stay in the backup file.';
+    if (d.merge === 'byLiftDay') {
+      const over = safeKeys(value).filter((lift) => isObj(value[lift]) && Object.keys(value[lift]).length > n).length;
+      return over ? 'The app keeps only the newest ' + n + ' notes for each lift (' + count(over, ['lift has', 'lifts have']) + ' more).' + tail : '';
+    }
+    const map = d.merge === 'parts' ? value[d.keepsPart] : value;
+    const have = isObj(map) ? Object.keys(map).length : 0;
+    return have > n ? 'The app keeps only the newest ' + n + ' ' + (KEPT_AS[d.id] || 'of these') + ', and with this backup there are ' + have + '.' + tail : '';
+  }
   const NOT_RESTORED = { liveWorkout: 'A workout that was in progress when this backup was made is not restored.' };
   const SINGLE = { whole: true, fill: true };
 
@@ -359,6 +377,7 @@
       row.c = r.c;
       row.notes = r.notes || [];
       const changed = d.shape === 'text' ? r.value !== local : canon(r.value) !== canon(local);
+      if (changed && d.keeps) { const cap = capNote(d, r.value); if (cap) row.notes = row.notes.concat([cap]); }
       if (changed) {
         writes.push({ set: d.id, key: d.key, value: d.shape === 'text' ? String(r.value) : JSON.stringify(r.value) });
         extra.forEach((w) => { if ((raw[w.key] == null ? null : raw[w.key]) !== w.value) writes.push({ set: d.id, key: w.key, value: w.value }); });
@@ -488,7 +507,7 @@
     }));
   }
 
-  const api = { APP, readBackup, plan, lines, rowLine, localKeys, snapshot, undo, routeSessions, canon, mergeList, mergeDays, mergeLiftDays, mergeFill, mergeWhole, mergeParts, planPages, RESTORED_KEY, TRASH_KEY };
+  const api = { APP, readBackup, plan, lines, rowLine, capNote, localKeys, snapshot, undo, routeSessions, canon, mergeList, mergeDays, mergeLiftDays, mergeFill, mergeWhole, mergeParts, planPages, RESTORED_KEY, TRASH_KEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDRestore = api;
 })(typeof window !== 'undefined' ? window : null);

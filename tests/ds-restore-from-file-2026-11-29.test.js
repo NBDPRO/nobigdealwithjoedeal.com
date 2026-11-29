@@ -244,6 +244,44 @@ console.log('D. the dry run: counts, sentences, and it writes nothing');
   })());
 }
 
+console.log('D2. history the app will prune at its next save is said on the row, not counted as kept for good');
+{
+  const EOD = require(path.join(DS, 'js', 'eod-logic.js'));
+  const CHECKIN = require(path.join(DS, 'js', 'checkin-logic.js'));
+  const NOTES = require(path.join(DS, 'js', 'exercise-notes-logic.js'));
+  const dayN = (n) => new Date(Date.UTC(2025, 0, 1) + n * 86400000).toISOString().slice(0, 10);
+  const days = (from, n, rec) => Object.fromEntries(Array.from({ length: n }, (_, k) => [dayN(from + k), rec(from + k)]));
+  const eodDays = (from, n) => days(from, n, (k) => ({ body: 3, win: 'win ' + k, at: k + 1 }));
+  const planOf = (id, inFile, onDevice) => R.plan(backupOf(fileOf(store(id, inFile))), onDevice == null ? {} : store(id, onDevice), OPTS);
+  const noteOf = (id, inFile, onDevice) => (row(planOf(id, inFile, onDevice), id) || { notes: [] }).notes.join(' ');
+  const keeps = (id) => byId(id).keeps;
+
+  // the caps are the owning modules' own numbers; when one is lifted this fails and the row's `keeps` goes
+  ok('the `keeps` numbers are the caps the owning modules really apply', keeps('eod') === EOD.KEEP_DAYS && keeps('checkins') === CHECKIN.KEEP && keeps('exerciseNotes') === NOTES.PER_LIFT &&
+    fs.readFileSync(path.join(DS, 'js', 'review-ui.js'), 'utf8').includes('Object.keys(s.weeks).length - ' + keeps('reviews') + ')'),[keeps('eod'), keeps('checkins'), keeps('exerciseNotes'), keeps('reviews')].join());
+  ok('...and only those four data sets carry one', E.DATASETS.filter((d) => d.keeps).map((d) => d.id).sort().join() === 'checkins,eod,exerciseNotes,reviews');
+  // the reviewer's scenario, to show the note is true: 300 restored notes, tonight's note is saved, 120 are left
+  const restored300 = stored(applyTo({}, planOf('eod', eodDays(0, 300)).writes), 'eod');
+  ok('control: 300 restored end-of-day notes become 120 the next time the app saves one', Object.keys(restored300).length === 300 && Object.keys(EOD.save(restored300, '2026-11-29', { body: 3, win: 'tonight' }, NOW)).length === 120);
+
+  const over = noteOf('eod', eodDays(0, 300));
+  ok('a year of end-of-day notes: the row says the app keeps the newest 120 and that the rest stay in the file', /keeps only the newest 120 notes/.test(over) && /there are 300./.test(over) && /drop off this device the next time one is saved/.test(over) && /stay in the backup file/.test(over), over);
+  ok('exactly at the cap there is no note; one over there is', noteOf('eod', eodDays(0, 120)) === '' && /newest 120/.test(noteOf('eod', eodDays(0, 121))));
+  ok('the count is of the merged result: 100 on the device + 30 other days in the file is over, + 20 is not', /there are 130./.test(noteOf('eod', eodDays(100, 30), eodDays(0, 100))) && noteOf('eod', eodDays(100, 20), eodDays(0, 100)) === '');
+  ok('a row the restore would not change carries no note, even over the cap', noteOf('eod', eodDays(0, 130), eodDays(0, 130)) === '' && planOf('eod', eodDays(0, 130), eodDays(0, 130)).nothing === true);
+  const p = planOf('eod', eodDays(0, 300));
+  ok('the sentence is on the row in the summary AND in the result', /300 notes to add · The app keeps only the newest 120 notes/.test(R.lines(p, false).rows[0].text) && /300 notes added · The app keeps only the newest 120 notes/.test(R.lines(p, true).rows[0].text), R.lines(p, true).rows[0].text);
+
+  const ci = (from, n) => days(from, n, () => ({ sleep: 3, sore: 2, energy: 3 }));
+  ok('morning check-ins: 31 says the newest 30 are kept, 30 says nothing', /newest 30 check-ins/.test(noteOf('checkins', ci(0, 31))) && noteOf('checkins', ci(0, 30)) === '', noteOf('checkins', ci(0, 31)));
+  const wk = (n) => ({ goal: { start: 210, goal: 195 }, weeks: days(0, n, (k) => ({ scary: 'week ' + k })) });
+  ok('Sunday reviews: 61 weeks says the newest 60 are kept, 60 says nothing (the goal weight is not a week)', /newest 60 weekly reviews/.test(noteOf('reviews', wk(61))) && /there are 61./.test(noteOf('reviews', wk(61))) && noteOf('reviews', wk(60)) === '', noteOf('reviews', wk(61)));
+  const lift = (n) => days(0, n, (k) => 'cue ' + k);
+  const lifts = noteOf('exerciseNotes', { bb_bench: lift(7), bb_squat: lift(6), db_row: lift(9) });
+  ok('lift notes: the cap is per lift, and the row says how many lifts are over it', /newest 6 notes for each lift \(2 lifts have more\)/.test(lifts) && /\(1 lift has more\)/.test(noteOf('exerciseNotes', { bb_bench: lift(7) })) && noteOf('exerciseNotes', { bb_bench: lift(6), bb_squat: lift(6) }) === '', lifts);
+  ok('a data set with no cap never gets the note', [R.plan(backupOf(fileOf(deviceA())), {}, OPTS)].every((q) => q.rows.every((r) => !/keeps only the newest/.test(r.notes.join(' ')))));
+}
+
 console.log('E. a file made before this change (format 1)');
 const V1 = { app: 'No Big Deal Daily Success', format: 1, exportedAt: '2026-11-14T15:00:00.000Z', counts: { pages: 2, sessions: 1 },
   pages: [{ id: 1763000000000.5, dk: '2026-11-12', suf: 1, name: '', data: { 'bm-wt': '201.4', 'l-win': 'Closed Hendricks', 'floormet-qs1': '1' }, kpi: kpi(), exercises: [], objections: [], commissions: [], mt: 1763000100000 },

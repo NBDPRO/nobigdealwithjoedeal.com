@@ -52,6 +52,9 @@
    *             'fill'       added when this device has none, never replaced
    *             'none'       saved in the file, never restored (derived, or a moment that has passed)
    *   synced  true when ds-firebase-sync.js sends the key to the cloud; its `<key>_at` stamp rides in the backup's `stamps`
+   *   keeps   how many entries the module that owns the store keeps before it drops the oldest at its next save (days;
+   *           per lift for 'byLiftDay'; of the `keepsPart` field for 'parts'). A restore that would leave more than that
+   *           says so on that row (restore-logic.js capNote). Delete `keeps` from a row when its module's cap is lifted.
    *   empty   null when "nothing stored" is exported as null (the default is [] / {} / null by shape)
    *   alias   an older name for the key in KEYS (tests and export-ui read KEYS)
    *
@@ -66,18 +69,18 @@
     { id: 'food', key: 'nbd_ds_food', label: 'Food favorites and targets', shape: 'object', merge: 'whole', synced: true },
     { id: 'userConfig', alias: 'config', key: 'nbd_user_config', label: 'Floors and North Star', shape: 'object', merge: 'whole', synced: true, empty: null },
     { id: 'goalTargets', alias: 'goals', key: 'nbd_gt', label: 'Goal targets', shape: 'object', merge: 'whole', synced: true },
-    { id: 'reviews', key: 'nbd_ds_reviews', label: 'Sunday reviews', shape: 'object', merge: 'parts', parts: { weeks: 'byDay', goal: 'fill' }, synced: true },
+    { id: 'reviews', key: 'nbd_ds_reviews', label: 'Sunday reviews', shape: 'object', merge: 'parts', parts: { weeks: 'byDay', goal: 'fill' }, synced: true, keeps: 60, keepsPart: 'weeks' },
     { id: 'money', key: 'nbd_ds_money', label: 'Money plan', shape: 'object', merge: 'whole', synced: true },
     { id: 'streak', key: 'nbd_streak', label: 'Streak', shape: 'number', merge: 'none' },
     // audit 2026-11-14 #2: these were on the phone only and missing from the download
     { id: 'measurements', key: 'nbd_ds_measurements', label: 'Body measurements', shape: 'array', merge: 'dateSite', synced: true },
     { id: 'routines', key: 'nbd_ds_coach_routines', label: 'Saved routines', shape: 'array', merge: 'byId', synced: true },
     { id: 'customLifts', key: 'nbd_ds_coach_custom', label: 'Custom lifts', shape: 'array', merge: 'byId', synced: true },
-    { id: 'checkins', key: 'nbd_ds_coach_ready', label: 'Morning check-ins', shape: 'object', merge: 'byDay', synced: true },
-    { id: 'exerciseNotes', key: 'nbd_ds_coach_notes', label: 'Lift notes', shape: 'object', merge: 'byLiftDay', synced: true },
+    { id: 'checkins', key: 'nbd_ds_coach_ready', label: 'Morning check-ins', shape: 'object', merge: 'byDay', synced: true, keeps: 30 },
+    { id: 'exerciseNotes', key: 'nbd_ds_coach_notes', label: 'Lift notes', shape: 'object', merge: 'byLiftDay', synced: true, keeps: 6 },
     { id: 'liveWorkout', key: 'nbd_ds_coach_live', label: 'A workout in progress', shape: 'object', merge: 'none', empty: null },
     // 2026-11-29: stored by the tool but missing from the download until now
-    { id: 'eod', key: 'nbd_ds_eod', label: 'End-of-day notes', shape: 'object', merge: 'byDay', synced: true },
+    { id: 'eod', key: 'nbd_ds_eod', label: 'End-of-day notes', shape: 'object', merge: 'byDay', synced: true, keeps: 120 },
     { id: 'look', key: 'nbd_ds_look', label: 'Theme and accent', shape: 'object', merge: 'whole', synced: true, empty: null },
     { id: 'wkLook', key: 'nbd_wk_look', label: 'Workout app theme', shape: 'object', merge: 'whole', synced: true, empty: null },
     { id: 'customThemes', key: 'nbd-customs', label: 'Custom themes', shape: 'array', merge: 'byId' },
