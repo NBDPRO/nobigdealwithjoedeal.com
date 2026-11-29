@@ -41,13 +41,15 @@
   const labelOf = (c) => (c.opt && c.opt.label) || c.id;
 
   // Put el at its place among the registry's cards in #main (a no-op when it is already there, so the observer below does not loop).
+  // An equal order on either side counts as in place: two cards that share a number (two adopt() ids at one order, or two boxes that
+  // match one selector) used to swap places forever, each move queuing the observer again, until the tab crashed.
   function place(main, el, order) {
     const kids = [...main.children];
     const ord = (c) => (c.dataset.dashOrder == null ? null : Number(c.dataset.dashOrder));
     if (el.parentNode === main) {
       const i = kids.indexOf(el);
       const okBefore = kids.slice(0, i).every((c) => ord(c) == null || ord(c) <= order);
-      const okAfter = kids.slice(i + 1).every((c) => ord(c) == null || ord(c) > order);
+      const okAfter = kids.slice(i + 1).every((c) => ord(c) == null || ord(c) >= order);
       if (okBefore && okAfter) return;
     }
     const ref = kids.find((c) => c !== el && ord(c) != null && ord(c) > order) || null;
@@ -110,10 +112,11 @@
     if (observed === main || typeof MutationObserver !== 'function') return;
     if (observer) observer.disconnect();
     observed = main;
-    observer = new MutationObserver((recs) => {
+    observer = new MutationObserver((recs, obs) => {
       if (!shown(main)) return;
       if (!recs.some((r) => r.addedNodes && r.addedNodes.length)) return;
       for (const c of cards.values()) if (c.adopt) adoptNow(main, c);
+      obs.takeRecords();   // the moves just made are the registry's own: never answer them (no re-entry, whatever place() decides)
     });
     observer.observe(main, { childList: true });
   }

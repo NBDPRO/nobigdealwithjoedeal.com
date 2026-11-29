@@ -10,6 +10,8 @@
  *      (a module that still inserts itself) is put back in its place when it re-inserts itself
  *   4  the streaks the owner can trust (streaks-logic.js): Workout Streak from finished coach workouts, Win Streak by calendar day,
  *      each with its rule written on the card
+ *   5  two cards that share an order number (two adopt() ids, two boxes matching one selector, two register() ids) settle side by side
+ *      and the page stays responsive (they used to swap places forever until the tab crashed)
  * Pure rules are in ds-streaks-logic-2026-11-29.test.js.
  *
  * Run: cd tests && node ds-dash-registry-2026-11-29.test.js
@@ -213,6 +215,45 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     ok('the rule lines and the small print under each number are 4.5:1 or better and 12 px or more in all ten skins', bad.length === 0, bad.join(' | '));
     const fit = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok('the card fits 393 px with no sideways scroll', fit <= 0, 'overflow ' + fit);
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  });
+
+  // ── 5 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n5. two cards at the same order number settle; the page stays responsive');
+  await block(async () => {
+    const { ctx, page, errs } = await open(browser, srv, full);
+    const alive = () => Promise.race([page.evaluate(() => 'alive'), new Promise((r) => setTimeout(() => r('hung'), 5000))]);
+    await page.evaluate(() => {
+      window.NBDDash.adopt('x1', 55, '.x1', { label: 'X1' });
+      window.NBDDash.adopt('x2', 55, '.x2', { label: 'X2' });
+      window.NBDDash.adopt('x3', 57, '.x3', { label: 'X3' });
+      const main = document.getElementById('main');
+      const box = (cls) => { const d = document.createElement('div'); d.className = cls; d.textContent = cls; return d; };
+      main.prepend(box('x1'));
+      main.prepend(box('x2'));
+      main.prepend(box('x3'));
+      main.prepend(box('x3'));   // a module that inserts its box twice
+    });
+    await page.waitForTimeout(300);
+    ok('two adopt() ids at one order, and two boxes matching one selector: the page still answers', (await alive()) === 'alive');
+    let ids = await cardIds(page);
+    const between = (id) => ids.indexOf(id) > ids.indexOf('review') && ids.indexOf(id) < ids.indexOf('northstar');
+    ok('...and every one of them sits in its place, between the review (50) and the goal (60)', between('x1') && between('x2') && ids.filter((x) => x === 'x3').length === 2 && ids.lastIndexOf('x3') < ids.indexOf('northstar') && ids.indexOf('x3') > Math.max(ids.indexOf('x1'), ids.indexOf('x2')), ids.join(' '));
+    await page.evaluate(() => {
+      window.NBDDash.register('r1', 56, () => '<div class="dc">R1</div>', { label: 'R1' });
+      window.NBDDash.register('r2', 56, () => '<div class="dc">R2</div>', { label: 'R2' });
+    });
+    await page.waitForTimeout(150);
+    ok('two register() ids at one order: still answering', (await alive()) === 'alive');
+    await page.evaluate(() => renderDash());
+    await page.waitForTimeout(150);
+    ok('a full redraw with all of them: still answering', (await alive()) === 'alive');
+    await page.evaluate(() => { const main = document.getElementById('main'); const d = document.createElement('div'); d.className = 'x1'; main.prepend(d); });
+    await page.waitForTimeout(300);
+    ok('an adopted box re-inserted at the top after that: still answering', (await alive()) === 'alive');
+    ids = await cardIds(page);
+    ok('...the registered pair in registration order, then x3, all before the goal, and the core order unchanged', ids.indexOf('r1') < ids.indexOf('r2') && ids.indexOf('r2') < ids.indexOf('northstar') && JSON.stringify(ids.filter((x) => EXPECT.includes(x))) === JSON.stringify(EXPECT), ids.join(' '));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });
