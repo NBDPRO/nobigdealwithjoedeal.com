@@ -717,7 +717,7 @@ const met=todayD['floormet-'+f.id]==='1';
 return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rule);"> <div style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${met?'var(--grn)':'transparent'};border:1.5px solid ${met?'var(--grn)':'#8fa1b8'};"></div> <span style="flex:1;font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${met?'#4caf82':'var(--muted)'};">${E(f.label)}</span> <span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);">≥${E(f.targetValue)} ${E(f.unit)}</span> </div>`;
 }).join('');
 const metToday=todayPage?floors.filter(f=>todayD['floormet-'+f.id]==='1').length:0;
-floorsStatusHtml=`<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'#4caf82':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} <button class="btn btn-ghost" style="margin-top:12px;width:100%;justify-content:center;font-size:12px;" data-action="quick-start-defaults">↺ Reset to Quick Start Defaults</button> </div>`;
+floorsStatusHtml=`<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'#4caf82':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} </div>`;
 }
 
 const wrap=document.createElement('div');wrap.className='dw';
@@ -1055,7 +1055,19 @@ toast('Your Daily OS is live ✓');
 if(cur===-1)renderDash();else renderPage();
 }
 
+// Reset to Quick Start (audit 2026-11-29, quick win 1). It replaces the floors, the North Star and the reward, so it is no longer a one-tap
+// button on the Dashboard: it lives at the bottom of Customize, asks first whenever there are settings to replace, and leaves an 8-second Undo.
+// Undo puts the earlier settings back AND stamps them as the newest copy (dsSettingsChanged), so the cloud and the other devices take them
+// back too; restoring the old stamp would let the already-pushed defaults win the next sync.
 function quickStartDefaults(){
+const cfg=getUserConfig();
+if(!cfg){applyQuickStart();return;}
+const n=(cfg.floors||[]).length;
+document.getElementById('mResetMsg').textContent='This replaces your '+(n?n+' floor'+(n!==1?'s':''):'floors')+', your North Star and your reward with the starter set. You can undo it for 8 seconds.';
+openM('mReset');
+}
+function applyQuickStart(){
+let prev=null;try{prev=localStorage.getItem(NBD_CFG);}catch(e){}
 const bw=getBodyweight();
 const config={
 northStar:{category:'Other',target:'',deadline:''},
@@ -1064,15 +1076,25 @@ floors:getDefaultFloors(),
 goose:'30 min of guilt-free screen time',
 showGoose:true
 };
-localStorage.setItem(NBD_CFG,JSON.stringify(config));dsSettingsChanged(NBD_CFG);
-hideBanner();
-toast('Quick Start applied ✓');
+try{localStorage.setItem(NBD_CFG,JSON.stringify(config));}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
+dsSettingsChanged(NBD_CFG);
+closeM('mReset');closeM('mOnboard');hideBanner();
 if(cur===-1)renderDash();else renderPage();
+if(prev&&window.NBDMenuUI&&window.NBDMenuUI.actionToast)window.NBDMenuUI.actionToast('Reset to the Quick Start defaults.',()=>undoQuickStart(prev));
+else toast('Quick Start applied ✓');
+}
+function undoQuickStart(prev){
+try{localStorage.setItem(NBD_CFG,prev);}catch(e){toastErr('Could not put your settings back on this device.');return false;}
+dsSettingsChanged(NBD_CFG);
+if(cur===-1)renderDash();else renderPage();
+toast('Your floors, North Star and reward are back');return true;
 }
 
 document.addEventListener('keydown',e=>{
 if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveNow();}
 // Ctrl/Cmd+F is the browser's again (flow batch 3, D4): search is Ctrl/Cmd+K and the header icon, and both open the jump sheet (quickjump-ui.js).
+// The reset question sits on top of Customize: Escape answers "no" to it and leaves Customize open.
+if(e.key==='Escape'&&document.getElementById('mReset').classList.contains('open')){closeM('mReset');return;}
 if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');if(searchOpen)toggleSearch();}
 });
 window.addEventListener('beforeunload',()=>{if(dirty)collectPage(true);});
@@ -1440,6 +1462,7 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'do-print':            () => doPrint(),
     'save-now':            () => saveNow(),
     'quick-start-defaults':() => quickStartDefaults(),
+    'quick-start-confirm': () => applyQuickStart(),
     'hide-banner':         () => hideBanner(),
     'close-m':             (el) => closeM(el.dataset.arg),
     'do-delete':           () => doDelete(),

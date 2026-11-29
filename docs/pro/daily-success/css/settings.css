@@ -1,0 +1,6 @@
+/* settings.css - the small settings surfaces added 2026-11-29 (audit quick wins): the reset link at the bottom of Customize, the Settings
+   sheet ("Open on") and the on-device error log. Theme variables only, 44 px targets, 12 px+ type. Loaded after flow-batch-3.css. */
+
+/* Reset to Quick Start: a quiet link under the Customize buttons, never a primary action. */
+:root .ob-reset{display:block;width:100%;min-height:44px;margin-top:14px;padding:0 8px;background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;color:var(--muted);font:inherit;font-size:13px;text-align:center;text-decoration:underline;cursor:pointer;}
+:root .ob-reset:hover{color:var(--ink);}

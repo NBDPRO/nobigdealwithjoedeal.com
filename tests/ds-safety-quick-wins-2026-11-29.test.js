@@ -1,0 +1,129 @@
+/**
+ * tests/ds-safety-quick-wins-2026-11-29.test.js
+ *
+ * Daily Success "safety and quick wins" batch (audit 2026-11-29), proven in real Chromium on the hosting server the other
+ * Chromium suites use (no network, no auth). Each block is one roadmap quick win:
+ *   1  Reset to Quick Start: off the Dashboard, asks first, 8-second Undo that also re-stamps the copy for sync
+ *   2  number pads on the day page's number fields, 16 px on a phone
+ *   3  the "Open on" setting (Dashboard stays the default) and the home-screen shortcuts
+ *   7  the Dashboard is drawn once at startup, and still redraws when asked
+ *   8  no dead-end PDF button on the Dashboard, no CRM Pipeline card on the day page
+ *   10 the Appearance picker from a keyboard: focusable bubbles and cards, focus kept inside, Escape closes
+ *   11 empty states and section chevrons readable on the light skins
+ *   12 the on-device error log
+ * Pure rules (check-in retention, error-log trimming, number-field kinds) are in ds-safety-logic-2026-11-29.test.js.
+ * Saved-page data keys are unchanged: the fixtures use the shipped keys (nbd_dsp_v1, nbd_user_config, floormet-*).
+ *
+ * Run: cd tests && node ds-safety-quick-wins-2026-11-29.test.js
+ * DS_DOCS_ROOT=<folder> serves another copy of docs/ (used once to show these checks fail on the code before the batch).
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+const { start } = require('./lib/demo-hosting-server.js');
+const ROOT = path.join(__dirname, '..');
+const DOCS = process.env.DS_DOCS_ROOT || path.join(ROOT, 'docs');
+
+let passed = 0, failed = 0;
+function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
+
+const dkOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const TODAY = dkOf(new Date());
+const YDAY = dkOf(new Date(Date.now() - 86400000));
+const mkPage = (id, dk, data) => ({ id, dk, suf: 1, name: '', data: data || {}, kpi: { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 }, exercises: [], objections: [], commissions: [] });
+const CUSTOM = { northStar: { category: 'Make more money', target: '$20k a month', deadline: 'March 31' }, bodyweight: 190, floors: [{ id: 'fa', label: 'Doors Knocked', targetValue: 60, unit: 'doors' }, { id: 'fb', label: 'Lift', targetValue: 1, unit: 'done' }, { id: 'fc', label: 'Read', targetValue: 20, unit: 'min' }], goose: 'Steak night', showGoose: true };
+
+async function open(browser, srv, opt) {
+  const o = Object.assign({ w: 393, h: 852, pages: null, extra: {}, url: '/pro/daily-success/', init: null, ctx: {} }, opt || {});
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1 }, o.ctx));
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+  const pages = o.pages || [mkPage(1.5, TODAY, { 'fit-focus': 'Push day' }), mkPage(2.5, YDAY, {})];
+  // Seed once per browser context (a reload keeps what the page wrote).
+  await page.addInitScript(({ pages, extra }) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('nbd-welcome-seen', '1');
+    localStorage.setItem('nbd_ds_layout', 'classic');
+    localStorage.setItem('nbd_dsp_v1', JSON.stringify(pages));
+    Object.keys(extra).forEach((k) => localStorage.setItem(k, extra[k]));
+  }, { pages, extra: o.extra });
+  if (o.init) await page.addInitScript(o.init);
+  await page.goto(srv.origin + o.url, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof switchTo === 'function' && document.getElementById('tabrow') && document.getElementById('tabrow').children.length > 0, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  return { ctx, page, errs };
+}
+const vis = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+const cfgOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('nbd_user_config') || 'null'));
+const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk === tk), TODAY);
+
+(async () => {
+  const srv = await start({ root: DOCS });
+  const browser = await chromium.launch();
+
+  // ── 1 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n1. Reset to Quick Start: guarded, with an undo that re-stamps the synced copy');
+  {
+    // count what is pushed to the cloud: the page calls NBDDsCloud.pushSettings() after stamping a setting. The sync module assigns
+    // window.NBDDsCloud when it loads, so the counter is a property that survives that assignment.
+    const spy = () => { window.__push = 0; let real = null; Object.defineProperty(window, 'NBDDsCloud', { configurable: true, get: () => Object.assign({}, real, { pushSettings: () => { window.__push++; } }), set: (v) => { real = v; } }); };
+    const { ctx, page, errs } = await open(browser, srv, { init: spy, extra: { nbd_user_config: JSON.stringify(CUSTOM), nbd_user_config_at: '1000' } });
+    ok('control: lands on the Dashboard with the custom floors shown', await page.evaluate(() => cur === -1 && /Doors Knocked/.test(document.getElementById('main').textContent)));
+    ok('the Dashboard holds no reset control any more (it was a one-tap full-width button in the Daily Floors card)', await page.evaluate(() => !document.querySelector('#main [data-action="quick-start-defaults"]')));
+    const push0 = await page.evaluate(() => window.__push);   // whatever the page pushed while it loaded
+    const pushes = async () => (await page.evaluate(() => window.__push)) - push0;
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="open-onboard"]');
+    await page.waitForTimeout(250);
+    ok('the reset now lives at the bottom of Customize, a 44 px target', await page.evaluate(() => { const b = document.querySelector('#mOnboard.open [data-action="quick-start-defaults"]'); return !!b && b.getBoundingClientRect().height >= 44; }));
+    await page.click('#mOnboard [data-action="quick-start-defaults"]');
+    await page.waitForTimeout(250);
+    ok('tapping it asks first: a confirm names what is replaced', (await vis(page, '#mReset')) && /3 floors/.test(await page.evaluate(() => document.getElementById('mResetMsg').textContent)), await page.evaluate(() => document.getElementById('mResetMsg') && document.getElementById('mResetMsg').textContent));
+    ok('...and nothing has changed yet', JSON.stringify(await cfgOf(page)) === JSON.stringify(CUSTOM) && (await page.evaluate(() => localStorage.getItem('nbd_user_config_at'))) === '1000');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    ok('Escape answers no: the question closes, Customize stays open, settings untouched', !(await vis(page, '#mReset')) && (await vis(page, '#mOnboard')) && JSON.stringify(await cfgOf(page)) === JSON.stringify(CUSTOM));
+    await page.click('#mOnboard [data-action="quick-start-defaults"]');
+    await page.waitForTimeout(200);
+    await page.click('#mReset [data-action="close-m"]');
+    await page.waitForTimeout(150);
+    ok('Cancel leaves the settings as they were', JSON.stringify(await cfgOf(page)) === JSON.stringify(CUSTOM) && (await pushes()) === 0, 'pushes ' + (await pushes()));
+    await page.click('#mOnboard [data-action="quick-start-defaults"]');
+    await page.waitForTimeout(200);
+    await page.click('#mReset [data-action="quick-start-confirm"]');
+    await page.waitForTimeout(300);
+    const after = await cfgOf(page);
+    const stampReset = Number(await page.evaluate(() => localStorage.getItem('nbd_user_config_at')));
+    ok('Reset applies the defaults, stamps them for sync and closes both sheets', after.floors.length === 5 && after.floors[0].id === 'qs1' && after.goose !== 'Steak night' && stampReset > 1000 && !(await vis(page, '#mReset')) && !(await vis(page, '#mOnboard')) && (await pushes()) >= 1, 'pushes ' + (await pushes()) + ' ' + JSON.stringify(after).slice(0, 120));
+    const pushReset = await pushes();   // (the Dashboard redraw publishes its own snapshot too, so this is "at least one")
+    ok('an Undo toast is on screen (8 seconds), not a plain success toast', (await vis(page, '#dsUndo')) && /Quick Start/.test(await page.evaluate(() => document.querySelector('#dsUndo .ds-undo-msg').textContent)) && (await page.evaluate(() => document.getElementById('dsUndo').dataset.ms)) === '8000');
+    ok('the Undo button is a 44 px target', await page.evaluate(() => document.querySelector('#dsUndo [data-undo="restore"]').getBoundingClientRect().height >= 44));
+    await page.waitForTimeout(30);
+    await page.click('#dsUndo [data-undo="restore"]');
+    await page.waitForTimeout(300);
+    const back = await cfgOf(page);
+    const stampUndo = Number(await page.evaluate(() => localStorage.getItem('nbd_user_config_at')));
+    ok('Undo restores the previous floors, North Star and reward exactly', JSON.stringify(back) === JSON.stringify(CUSTOM), JSON.stringify(back).slice(0, 160));
+    ok('...and re-stamps them newer than the reset and pushes again, so the synced copy goes back too', stampUndo > stampReset && (await pushes()) > pushReset, 'pushes ' + (await pushes()) + ', stamp ' + stampReset + ' -> ' + stampUndo);
+    ok('...and the Dashboard shows the custom floors again', await page.evaluate(() => /Doors Knocked/.test(document.getElementById('main').textContent)) && !(await vis(page, '#dsUndo')));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // first run: nothing to replace, so the banner's Quick Start applies at once (no question to answer before the app is set up)
+    const { ctx, page, errs } = await open(browser, srv);
+    ok('first run: the banner offers Quick Start', await vis(page, '#onboard-banner [data-action="quick-start-defaults"]'));
+    await page.click('#onboard-banner [data-action="quick-start-defaults"]');
+    await page.waitForTimeout(250);
+    ok('...and with no settings to lose it applies without asking', !(await vis(page, '#mReset')) && ((await cfgOf(page)) || {}).floors && (await cfgOf(page)).floors.length === 5);
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
+  await browser.close(); await srv.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

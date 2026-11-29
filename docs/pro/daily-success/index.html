@@ -536,6 +536,7 @@ canvas{max-width:100%;display:block;}
 <link rel="stylesheet" href="/pro/daily-success/css/export.css?v=1">
 <link rel="stylesheet" href="/pro/daily-success/css/notebook.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/flow-batch-3.css?v=3">
+<link rel="stylesheet" href="/pro/daily-success/css/settings.css?v=1">
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -1184,9 +1185,13 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <button class="btn btn-ghost" data-action="close-m" data-arg="mOnboard">Cancel</button>
   <button class="btn btn-red" id="ob-next" data-action="onboard-next">Next →</button>
 </div>
+<!-- Reset to Quick Start (audit 2026-11-29): moved here from a one-tap Dashboard button; it asks first (#mReset below) and leaves an Undo. -->
+<button type="button" class="ob-reset" data-action="quick-start-defaults">Reset to Quick Start defaults…</button>
 
   </div>
 </div>
+<!-- Asked before a reset replaces existing floors, North Star and reward. After #mOnboard in the page so it sits on top of Customize. -->
+<div class="mbg" id="mReset"><div class="mbox"><h3>Reset to Quick Start defaults?</h3><p id="mResetMsg">This replaces your floors, your North Star and your reward with the starter set. You can undo it for 8 seconds.</p><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mReset">Cancel</button><button class="btn btn-red" data-action="quick-start-confirm">Reset</button></div></div></div>
 
 <script src="/pro/js/toast.js?v=1"></script>
 <script src="/pro/daily-success/js/ds-sync-logic.js?v=4"></script>
@@ -1256,7 +1261,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 <script src="/pro/daily-success/js/a11y-ui.js?v=2" defer></script>
 <script src="/pro/daily-success/js/quickjump-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/floor-tick-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/menu-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/menu-ui.js?v=4" defer></script>
 <script src="/pro/daily-success/js/floor-tick-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/nextup-ui.js?v=1" defer></script>
 <script src="/pro/daily-success/js/quickjump-ui.js?v=1" defer></script>
