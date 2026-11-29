@@ -151,6 +151,8 @@ function makeHarness(opts) {
   if (o.fitness) sandbox.buildFitnessSection = function () { return '<div id="fit-orig">fitness</div>'; };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(DIR, 'workout-coach-logic.js'), 'utf8'), sandbox, { filename: 'workout-coach-logic.js' });
+  // opts.load: other logic files both pages load before the coach (e.g. 'coach-edit-logic.js'), run in the same page.
+  (o.load || []).forEach((f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), sandbox, { filename: f }));
   vm.runInContext(fs.readFileSync(path.join(DIR, 'workout-coach.js'), 'utf8'), sandbox, { filename: 'workout-coach.js' });
 
   const read = (k) => { const v = store.get(k); return v == null ? null : JSON.parse(v); };

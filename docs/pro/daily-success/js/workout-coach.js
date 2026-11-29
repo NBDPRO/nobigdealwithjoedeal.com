@@ -27,6 +27,10 @@
   const READY = 'nbd_ds_coach_ready';   // { 'YYYY-MM-DD': { sleep, sore, energy } } — one per day, this device only
   const NOTES = 'nbd_ds_coach_notes';   // { exId: { 'YYYY-MM-DD': 'note' } } - synced like the other coach settings
   const REST = 'nbd_ds_coach_rest';   // { until, label } - the running rest timer, this device only (so a reload or a closed coach does not lose it)
+  // [{ id, mt }] - workouts deleted from the history that the cloud has not been told about yet (this device; 2026-11-29). Until it
+  // holds the tombstone, a sync would bring its copy back, so every refresh takes them out again and tries the push.
+  const TOMB = 'nbd_ds_workouts_tomb';
+  const E = () => window.NBDCoachEdit;   // coach-edit-logic.js: edit / delete a finished workout
   // Joe's wording (2026-11-14): shown once at first use, always in the coach settings.
   const SAFETY = 'Not medical advice. Stop if something hurts.';
   const RPES = ['6', '7', '7.5', '8', '8.5', '9', '9.5', '10'];
@@ -134,6 +138,7 @@
   try { if (C()) custom = C().setCustomExercises(readJson(CUSTOM, [])); } catch (_) { custom = []; }
   let summary = null;          // the just-finished session's report
   let histView = false, histId = null;   // the history screen and which row is expanded
+  let editDraft = null;        // a finished workout being edited (NBDCoachEdit.draftOf), shown in place of the history list
   let swapOpen = -1;
   let swapShowAvoided = false; // the "avoiding" exercises, behind a warning
   let showSettings = false;
@@ -303,7 +308,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; setView = false; setupStep = 0; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; setView = false; setupStep = 0; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -387,7 +392,7 @@
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
-    if (histView) { el.innerHTML = historyHtml(); return; }
+    if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
@@ -792,8 +797,10 @@
       const bits = [h.sets + (h.sets === 1 ? ' set' : ' sets'), h.lbs.toLocaleString() + ' lb'];
       if (h.minutes) bits.push(h.minutes + ' min');
       const pr = h.prCount ? `<span class="wc-hist-pr" title="${esc(h.prs.map((p) => p.name).join(', '))}">\u{1F3C6} ${esc(h.prCount)}</span>` : '';
+      // Edit and a two-tap Delete (2026-11-29): a mistyped weight used to skew every best, target and PR for good.
+      const acts = E() ? `<div class="wc-hist-acts"><button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(h.id)}">Edit</button><button class="btn btn-ghost wc-swap wc-danger" data-coach-action="hist-del" data-id="${esc(h.id)}">${armed === 'hdel:' + h.id ? 'Tap again to delete' : 'Delete'}</button></div>` : '';
       const detail = open
-        ? `<div class="wc-hist-detail">${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}</div>`
+        ? `<div class="wc-hist-detail">${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}${acts}</div>`
         : '';
       return `<div class="wc-hist-item${open ? ' open' : ''}" data-wc-block="h${n}"><button type="button" class="wc-hist-row" data-coach-action="hist-toggle" data-id="${esc(h.id)}" aria-expanded="${open ? 'true' : 'false'}">
         <span class="wc-hist-main"><b>${esc(fmtDay(h.date))}</b> · ${esc(h.label)}</span><span class="wc-hist-sub">${esc(bits.join(' · '))}</span>${pr}</button>${detail}</div>`;
@@ -813,12 +820,109 @@
     restoreFocus(keep);
   }
 
+  // ── edit or delete a finished workout (2026-11-29) ───────────────────
+  // The edit screen shows the working sets of each lift as weight / reps / RPE boxes (warm-ups stay as they were). Typing changes the
+  // draft only; Save checks it (NBDCoachEdit.applyEdit), puts it in the history with a newer mt, redoes the PRs of later workouts of
+  // the same lifts and pushes what changed. Cancel leaves the history as it was.
+  function editHtml() {
+    const d = editDraft;
+    const lifts = d.exercises.map((x, i) => {
+      let n = 0;
+      const rows = x.sets.map((st, j) => {
+        if (st.warm) return '';
+        n++;
+        const who = esc(x.name) + ' set ' + n;
+        return `<div class="wc-set wc-ed-set"><span class="wc-n">${n}</span>
+          <input class="wc-in" inputmode="decimal" placeholder="lb" aria-label="Weight, ${who}" value="${esc(st.weight)}" data-coach-field="ed" data-k="weight" data-i="${i}" data-s="${j}">
+          <span class="wc-x-sep">×</span>
+          <input class="wc-in" inputmode="numeric" aria-label="Reps, ${who}" value="${esc(st.reps)}" data-coach-field="ed" data-k="reps" data-i="${i}" data-s="${j}">
+          <select class="wc-rpe" aria-label="RPE, ${who}" data-coach-field="ed" data-k="rpe" data-i="${i}" data-s="${j}"><option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}</select>
+          <button type="button" class="wc-check wc-ed-del" data-coach-action="ed-del-set" data-i="${i}" data-s="${j}" aria-label="Remove ${who}">✕</button></div>`;
+      }).join('');
+      return `<div class="wc-ex"><div class="wc-ex-h"><div class="wc-ex-name">${esc(x.name)}</div>
+        <button type="button" class="btn btn-ghost wc-swap" data-coach-action="ed-del-ex" data-i="${i}" aria-label="Remove ${esc(x.name)} from this workout">Remove lift</button></div>
+        ${n ? '<div class="wc-cols" aria-hidden="true"><span>Set</span><span>Weight</span><span></span><span>Reps</span><span>RPE</span><span></span></div>' + rows : '<div class="wc-hint">No sets left: this lift is removed when you save.</div>'}</div>`;
+    }).join('');
+    return `<div class="wc-box wc-edit"><div class="wc-top"><button class="wc-x" data-coach-action="ed-cancel" aria-label="Cancel. The workout stays as it was">✕</button>
+      <div class="wc-title">Edit workout <small>${esc(fmtDay(d.date))}</small></div><span></span></div>
+      <div class="wc-hint wc-ed-hint">Fixing a number here fixes your bests, targets and PRs. Rows already copied into a Daily Success day page stay as they are there.</div>
+      ${lifts || '<div class="wc-hint">Every lift is removed. Cancel, or delete the workout from the history instead.</div>'}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="ed-save">Save changes</button><button class="btn btn-ghost" data-coach-action="ed-cancel">Cancel</button></div></div>`;
+  }
+  function editStart(id) {
+    const s = sessions().find((x) => x && !x.deleted && String(x.id) === String(id));
+    if (!s || !E()) { toast('That workout is not in your history any more'); return false; }
+    editDraft = E().draftOf(s); histView = true; histId = String(s.id); summary = null; render(); focusFirst();
+    return true;
+  }
+  function editSave() {
+    const s = sessions().find((x) => x && String(x.id) === editDraft.id);
+    const res = E().applyEdit(s, editDraft, Date.now());
+    if (!res.ok) { toast(res.error); say(res.error); return; }
+    const r = E().replaceSession(sessions(), res.session, C(), Date.now());
+    if (!r || !writeJson(SESS, r.sessions)) { toastErr(SAVE_FAILED); return; }
+    pushSessions(r.changed);
+    const id = editDraft.id;
+    editDraft = null; histId = id; render(); focusFirst();
+    toast('Workout saved' + (r.changed.length > 1 ? ' - PRs of ' + (r.changed.length - 1) + ' later workout' + (r.changed.length === 2 ? '' : 's') + ' updated' : ''));
+  }
+  // A delete leaves a tombstone in TOMB until the cloud has it (a later sync would bring the cloud's copy back otherwise).
+  function deleteWorkout(id) {
+    const r = E() && E().removeSession(sessions(), id, C(), Date.now());
+    if (!r) return;
+    const before = readJson(TOMB, []);
+    const tombs = (Array.isArray(before) ? before : []).filter((t) => t && String(t.id) !== String(r.tomb.id)).concat([{ id: r.tomb.id, mt: r.tomb.mt }]);
+    if (!writeJson(TOMB, tombs)) { toastErr(SAVE_FAILED); return; }
+    if (!writeJson(SESS, r.sessions)) { writeJson(TOMB, before); toastErr(SAVE_FAILED); return; }
+    pushSessions(r.changed);
+    sendTombs();
+    if (histId === String(id)) histId = null;
+    render(); focusFirst();
+    toast('Workout deleted');
+  }
+  // Workouts deleted here but not yet known to the cloud: out of the history again (a sync merge may have brought them back), and
+  // the tombstone pushed. Each one leaves TOMB once a push of it lands.
+  let tombBusy = new Set();
+  function sendTombs() {
+    const cloud = window.NBDDsCloud, list = readJson(TOMB, []);
+    if (!cloud || typeof cloud.pushWorkout !== 'function' || !Array.isArray(list)) return;
+    list.forEach((t) => {
+      if (!t || t.id == null || tombBusy.has(String(t.id))) return;
+      tombBusy.add(String(t.id));
+      let p = null;
+      try { p = cloud.pushWorkout({ id: t.id, deleted: true, mt: Number(t.mt) || Date.now() }); } catch (_) { p = null; }
+      Promise.resolve(p).then((ok) => {
+        tombBusy.delete(String(t.id));
+        if (ok !== true) return;   // signed out or offline: tried again on the next refresh
+        const left = readJson(TOMB, []);
+        if (Array.isArray(left)) writeJson(TOMB, left.filter((x) => x && String(x.id) !== String(t.id)));
+      }, () => { tombBusy.delete(String(t.id)); });
+    });
+  }
+  function dropDead() {
+    const list = readJson(TOMB, []);
+    if (!Array.isArray(list) || !list.length) return false;
+    const dead = new Set(list.filter(Boolean).map((t) => String(t.id)));
+    const all = sessions();
+    const kept = all.filter((s) => !(s && dead.has(String(s.id))));
+    if (kept.length !== all.length) writeJson(SESS, kept);
+    sendTombs();
+    return kept.length !== all.length;
+  }
+
   // Volume vs last time + each lift's best set. Hidden when there is nothing to compare / list.
   function recapHtml(rc) {
     if (!rc) return '';
     const vs = rc.vs ? `<div class="wc-vs ${rc.vs.pct >= 0 ? 'up' : 'down'}">${rc.vs.pct >= 0 ? '▲' : '▼'} ${Math.abs(rc.vs.pct)}% volume vs ${esc(fmtDay(rc.vs.date))} <small>(${esc(rc.vs.prevLbs.toLocaleString())} lb)</small></div>` : '';
     const lifts = rc.lifts.length ? `<div class="wc-lifts">${rc.lifts.map((l) => `<div><span>${esc(l.name)}</span><b>${esc(l.sets)} set${l.sets === 1 ? '' : 's'} · top ${esc(l.top)}</b></div>`).join('')}</div>` : '';
     return vs + lifts;
+  }
+  // "Is this right?" (2026-11-29): a set far above anything the lift has done (2250 typed for 225) is only asked about, with a way
+  // to fix it at once. Nothing is changed unless he edits it.
+  function oddHtml(r) {
+    if (!r.odd || !r.odd.length || !E()) return '';
+    const lines = r.odd.map((o) => `<div>${esc(o.name)}: ${esc(o.weight)} lb × ${esc(o.reps)}${o.was > 0 ? ` <small>(your heaviest before: ${esc(o.was)} lb)</small>` : ''}</div>`).join('');
+    return `<div class="wc-odd" role="note"><b>Is this right?</b>${lines}<button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(r.id)}">Fix a number</button></div>`;
   }
   function summaryHtml(r) {
     // Flow batch 3 (M2): the summary ends with a primary "Next: ..." hand-off (the next thing from Next-Up); Close is the secondary button.
@@ -832,6 +936,7 @@
     return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">✕</button>
       <div class="wc-title">${esc(r.label)} day done ✓</div><span></span></div>
       <div class="wc-sum"><div><b>${r.vol.sets}</b> sets</div><div><b>${r.vol.lbs.toLocaleString()}</b> lb moved</div>${r.minutes ? `<div><b>${r.minutes}</b> min</div>` : ''}</div>
+      ${oddHtml(r)}
       ${recapHtml(r.recap)}
       ${prs}
       ${r.variety.total >= 12 ? `<div class="wc-hint">Variety over the last 4 weeks: ${r.variety.pct}% — ${r.variety.distinct} different lifts across ${r.variety.total} exercise slots</div>` : ''}
@@ -1034,6 +1139,7 @@
     const wrotePage = writeToPage(session);
     if (wrotePage) { const marked = setInLog([session.id]); if (marked) pushSessions(marked.changed); }
     summary = {
+      id: session.id, odd: E() ? E().suspectSets(session, prior, C()) : [],
       label: live.label, prs, vol: C().volume(session),
       minutes: startedAt ? Math.max(1, Math.round((now - startedAt) / 60000)) : null,
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
@@ -1167,7 +1273,7 @@
     // A two-tap label elsewhere on the screen ("Sure? Tap again" on a chip or a swap) is cleared below: only a full redraw removes it.
     const armedBefore = armed;
     const patchOr = (list) => { if (armedBefore && armedBefore !== 'finish' && armedBefore !== 'discard') render(); else patch(list); };
-    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex') armed = '';
+    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del') armed = '';
     switch (a) {
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
@@ -1182,7 +1288,26 @@
         const so = readJson(CFG, {}) || {}; so.setupDone = true; saveSettings(so);
         setupStep = 0; start(); focusFirst(); return;
       }
-      case 'hist-toggle': { const was = histId; histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); patchHist([was, histId].filter((x) => x != null)); return; }
+      case 'hist-toggle': {
+        const was = histId; histId = histId === String(t.dataset.id) ? null : String(t.dataset.id);
+        // A Delete still saying "Tap again" on another row: only a full redraw puts its label back.
+        if (String(armedBefore).startsWith('hdel:')) render(); else patchHist([was, histId].filter((x) => x != null));
+        return;
+      }
+      case 'hist-edit': editStart(String(t.dataset.id || '')); return;
+      case 'hist-del': {
+        const id = String(t.dataset.id || '');
+        if (armed !== 'hdel:' + id) { armed = 'hdel:' + id; render(); say('Tap Delete again to delete this workout. It cannot be undone.'); return; }
+        armed = ''; deleteWorkout(id); return;
+      }
+      case 'ed-cancel': editDraft = null; render(); focusFirst(); return;
+      case 'ed-save': if (editDraft && E()) editSave(); return;
+      case 'ed-del-set': {
+        const x = editDraft && editDraft.exercises[i];
+        if (!x || !x.sets[j] || x.sets[j].warm) return;
+        x.sets.splice(j, 1); render(); return;
+      }
+      case 'ed-del-ex': if (editDraft && editDraft.exercises[i]) { editDraft.exercises.splice(i, 1); render(); } return;
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;
       case 'change': changeOpen = !changeOpen; render(); return;
@@ -1406,6 +1531,12 @@
       return;
     }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
+    // The edit screen types into its draft only (no redraw, so the caret stays); Save writes it.
+    if (el && el.dataset && el.dataset.coachField === 'ed') {
+      const x = editDraft && editDraft.exercises[+el.dataset.i], st = x && x.sets[+el.dataset.s];
+      if (st && !st.warm && (el.dataset.k === 'weight' || el.dataset.k === 'reps' || el.dataset.k === 'rpe')) st[el.dataset.k] = String(el.value == null ? '' : el.value);
+      return;
+    }
     if (!el || !el.dataset || !el.dataset.coachField || !live) return;
     const st = live.exercises[+el.dataset.i] && live.exercises[+el.dataset.i].sets[+el.dataset.s];
     if (!st) return;
@@ -1436,6 +1567,7 @@
   function boot() {
     if (!C()) return;
     restoreRest();
+    dropDead();
     if (hookFitness() && typeof window.renderPage === 'function') {
       try { if (document.getElementById('fit-pb')) window.renderPage(); } catch (_) {}
     }
@@ -1447,5 +1579,6 @@
   if (typeof window.addEventListener === 'function') window.addEventListener('load', () => setTimeout(catchUp, 0));
 
   // refresh() is what ds-firebase-sync.js calls after it merges the cloud's workouts: the card, then any workout that came in for the day on screen.
-  window.NBDCoachUI = { refresh: () => { refreshCard(); catchUp(); }, open: openOrStart, close, start, answerFloor, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
+  // A workout deleted here that the merge brought back from the cloud copy is taken out again first.
+  window.NBDCoachUI = { refresh: () => { dropDead(); refreshCard(); catchUp(); }, open: openOrStart, close, start, answerFloor, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
 })();

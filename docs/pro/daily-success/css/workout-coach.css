@@ -291,3 +291,11 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-card :focus-visible, .wc-restbar :focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
 .wc-ov button:active, .wc-card button:active, .wc-restbar button:active { filter: brightness(1.25); }
 .wc-swap-opt.wc-avoid-btn { border-color: rgba(245, 158, 11, .6); background: transparent; color: #fcd9a0; }
+/* Edit and delete a finished workout (2026-11-29) */
+.wc-hist-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.wc-ov .wc-danger { border-color: rgba(248, 113, 113, .55); color: #fca5a5; }
+.wc-ed-hint { display: block; margin: 6px 0 4px; font-size: 13px; line-height: 1.45; }
+.wc-ov .wc-ed-del { border-color: rgba(248, 113, 113, .45); color: #fca5a5; font-size: 16px; }
+.wc-odd { background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .45); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; line-height: 1.6; color: #fde7c2; }
+.wc-odd small { color: #d9c49d; }
+.wc-odd .btn { margin-top: 6px; }
