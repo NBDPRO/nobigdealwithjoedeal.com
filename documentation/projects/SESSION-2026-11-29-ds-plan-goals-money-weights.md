@@ -34,7 +34,8 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
 - The card says "down $350 since Nov 12". The new "Payday & balances" sheet charts the total and puts the plan's
   estimate next to the real pace, measured between two dated balances at least 14 days apart.
 - Bills and cards take an optional due day (1 to 31). What is due in the next 7 days shows on the card and in the
-  sheet. A 31 in a short month is its last day. A card with no balance owes no minimum.
+  sheet. A 31 in a short month is its last day. A card with no balance owes no minimum. In the sheet each due payment
+  is a "paid" tick for that due date (`paid`, `markPaid`): once ticked it leaves the card and Next-Up until next month.
 - The plan's own lines are a payday tick list, saved on each tick. "Start the next paycheck" logs the old list and
   clears it, and asks once more while ticks are in progress.
 - The plan's numbers did not move: `plan()` and `boardView()` are byte-identical with and without the new fields.
@@ -57,7 +58,7 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
 |---|---|---|---|
 | `nbd_ds_goals` | new | `{ v: 1, vision: { text, dk, at }, why: { text, at }, months: { 'YYYY-MM': { big3: { fin, phys, pers }, at, review: null or { marks: { fin, phys, pers }, note, at } } } }`; `at` 0 = taken from old pages, never hand edited | no (device only until the join) |
 | `nbd_ds_weights` | new | a plain map `{ 'YYYY-MM-DD': lbs }` (60 to 700, one decimal, newest 3660 days) | no (device only until the join) |
-| `nbd_ds_money` | existing, extended | adds `bills[].dueDay`, `cards[].dueDay`, `cards[].hist: [{ d, c }]`, `hist: { debt: [{ d, c }], fund: [{ d, c }] }`, `payday: { dk, done: [line keys], log: [{ d, n, of }] }` | yes, already (`dsMoney`, and the JSON download) |
+| `nbd_ds_money` | existing, extended | adds `bills[].dueDay`, `cards[].dueDay`, `cards[].hist: [{ d, c }]`, `hist: { debt: [{ d, c }], fund: [{ d, c }] }`, `payday: { dk, done: [line keys], log: [{ d, n, of }] }`, `paid: ["card:Chase:2026-12-03", ...]` (kind:name:due date, newest 60, marks for due dates over 40 days old dropped on the next mark) | yes, already (`dsMoney`, and the JSON download) |
 
 ## For the join step (the main lane's files, not edited here)
 
@@ -75,7 +76,7 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
 - `scripts/run-test-manifest.js` FLOORS is stale by the three new node suites (a warning, not a failure).
 - Next-Up and a payment due today or tomorrow: the rule is in `onething-logic.js` (`nextUp` takes `opt.due`, kind `due`,
   tested in `ds-money-history-2026-11-29`). `nextup-ui.js` (main lane) needs two lines to show it:
-  - in `context()`: `try { if (isToday && window.NBDMoney) o.due = window.NBDMoney.dueSoon(readJson('nbd_ds_money', {}), tk, 1).map((d) => ({ name: d.name, kind: d.kind, amount: window.NBDMoney.fmt(d.cents), inDays: d.inDays })); } catch (_) { /* optional */ }`
+  - in `context()`: `try { if (isToday && window.NBDMoney) o.due = window.NBDMoney.dueSoon(readJson('nbd_ds_money', {}), tk, 1).map((d) => ({ name: d.name, kind: d.kind, amount: window.NBDMoney.fmt(d.cents), inDays: d.inDays, paid: d.paid })); } catch (_) { /* optional */ }`
   - in `run()`: `if (kind === 'due') { if (window.NBDMoneyUI && window.NBDMoneyUI.openTrack) window.NBDMoneyUI.openTrack(); return; }`
 
 ## Second review (same day, after the two fix commits)
@@ -85,7 +86,19 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
 - One regression of `8972641cf` fixed: a card taken out in the same save as a new card put in (a balance transfer to a
   new card with the old one closed, or a row deleted and typed again) read as "up $3,000". In that rebuild a card new
   in the same save now counts as owed from the first dated day, so it nets out (`debtSeries(cards, fromStart)`).
-  Known trade-off: genuinely new debt on a new card added in that same save is not shown as a rise.
+  That trade-off (new debt in that save not shown as a rise) was replaced in the third review, below.
+
+## Third review (same day)
+
+- `8d04b7580`: a card taken out while it still owed money no longer rebuilds the stored total from the cards that are
+  left (that erased the paydown already recorded on the closed card, and the payoff of any card paid off and removed
+  earlier). The stored total is kept and rebased: the closed card's part is taken out of the stored days, except the
+  share of its balance that an undated card (new, or one that sat at $0) took up in the same save, which carries the old
+  card's history on. Anything beyond the closed balance is new debt from today, so closing Chase ($3,000) and adding a
+  $9,000 payment plan reads "up $4,000". Save hands `stampHistory` the stored plan (third argument) so only the cards
+  really removed are subtracted. A partial transfer keeps that share of the old card's history.
+- The Next-Up "due" item can now be finished: tick the payment paid under Payday & balances (see Stored data); the
+  join line above passes `paid` through, and `nextUp` drops a paid row, so the day reaches "that's everything".
 
 ## Tests
 
