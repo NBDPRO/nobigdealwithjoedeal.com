@@ -299,3 +299,9 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-odd { background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .45); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; line-height: 1.6; color: #fde7c2; }
 .wc-odd small { color: #d9c49d; }
 .wc-odd .btn { margin-top: 6px; }
+/* Lifts added, moved or removed mid-workout (2026-11-29) */
+.wc-addlift { margin: 12px 0 4px; }
+.wc-addlift > .wc-add { width: 100%; }
+.wc-add-panel { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+.wc-move { margin-top: 8px; }
+.wc-swap-opt:disabled { opacity: .4; cursor: default; }

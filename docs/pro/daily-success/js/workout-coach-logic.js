@@ -996,7 +996,8 @@
       const lifts = (Array.isArray(r.lifts) ? r.lifts : []).map((l) => {
         if (!l || typeof l !== 'object' || !l.exId) return null;
         const n = Math.round(num(l.sets));
-        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= 0 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        // slot -1: a lift added mid-workout (2026-11-29), in no slot of the day: it keeps no anchor and gets no warm-ups.
+        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
       }).filter(Boolean).slice(0, 20);
       if (!lifts.length) return;
       seen.add(id);

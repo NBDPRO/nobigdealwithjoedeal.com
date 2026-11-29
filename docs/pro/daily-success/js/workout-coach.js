@@ -148,7 +148,7 @@
   // folds to one line (except the one just finished) until it is opened again; a lift's note box opens from "+ Add note".
   let changeOpen = false, justDone = -1;
   let exOpen = new Set(), noteOpen = new Set();
-  const resetLayout = () => { changeOpen = false; justDone = -1; exOpen = new Set(); noteOpen = new Set(); };
+  const resetLayout = () => { changeOpen = false; justDone = -1; exOpen = new Set(); noteOpen = new Set(); addOpen = false; addPat = ''; };
   let armed = '';              // two-tap confirms ('discard' | 'split:legs')
   let rest = null;             // { until, label }
   let restTimer = null;
@@ -418,6 +418,7 @@
       ${change}
       ${readyBlock()}
       ${cards}
+      ${addLiftHtml()}
       ${tailHtml()}
     </div>`;
   }
@@ -591,6 +592,66 @@
     return '<div class="wc-lbrow">' + cell('Last', r.last) + cell('Best e1RM', r.best, r.best ? ' lb' : '') + cell('Today', r.today) + '</div>';
   }
 
+  // ── lifts added, moved or removed mid-workout (2026-11-29) ───────────
+  // An added lift sits in no slot of the day (slot -1): no anchor, no warm-ups, swapped for another lift of the same movement.
+  // Moving keeps every lift's slot (the slot, not the place in the list, is what the next build of this day reads).
+  const inDay = (x) => !!((C().SPLITS[live.split] || { slots: [] }).slots[x.slot]);
+  function liftOptions(x, ids, so) {
+    if (inDay(x)) return C().swapOptions(live.split, x.slot, ids, sessions(), { today: today(), equip: so.equip, avoid: so.avoid });
+    const pat = (C().BY_ID[x.exId] || {}).pattern;
+    return C().EXERCISES.filter((e) => e.pattern === pat && so.equip.includes(e.equip) && !ids.includes(e.id) && !C().isAvoided(e, so.avoid)).slice(0, 5);
+  }
+  let addOpen = false, addPat = '';
+  // "+ Add a lift": the movements first (the ones behind this week on top), then that movement's lifts he can do today.
+  function addLiftHtml() {
+    let body = '';
+    if (addOpen) {
+      const so = settings(), ids = live.exercises.map((e) => e.exId), behind = weekBalance().neglected;
+      const can = C().EXERCISES.filter((e) => so.equip.includes(e.equip) && !C().isAvoided(e, so.avoid) && !ids.includes(e.id));
+      const pats = Object.keys(C().PATTERN_LABELS).filter((p) => can.some((e) => e.pattern === p));
+      const late = (p) => (can.some((e) => e.pattern === p && behind.includes(e.muscle)) ? 0 : 1);
+      pats.sort((a, b) => late(a) - late(b));
+      const chips = pats.map((p) => `<button class="wc-chip${addPat === p ? ' on' : ''}" aria-pressed="${addPat === p ? 'true' : 'false'}" data-coach-action="add-pat" data-val="${esc(p)}">${esc(C().PATTERN_LABELS[p])}${late(p) ? '' : ' · behind'}</button>`).join('');
+      const lifts = addPat ? can.filter((e) => e.pattern === addPat).map((e) => `<button class="wc-swap-opt" data-coach-action="add-lift" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join('') : '';
+      body = `<div class="wc-add-panel" id="wcAddPanel"><div class="wc-lbl">Movement</div><div class="wc-chips">${chips || '<span class="wc-hint">Nothing else fits your equipment and avoid list.</span>'}</div>
+        ${addPat ? `<div class="wc-lbl">Add to the end of today</div><div class="wc-swaps">${lifts || '<span class="wc-hint">None left for this movement.</span>'}</div>` : '<div class="wc-hint">Pick a movement. "Behind" means those muscles have few sets this week.</div>'}</div>`;
+    }
+    return `<div class="wc-addlift" data-wc-block="add"><button class="wc-add" data-coach-action="add-open" aria-expanded="${addOpen ? 'true' : 'false'}" aria-controls="wcAddPanel">${addOpen ? 'Close' : '+ Add a lift'}</button>${body}</div>`;
+  }
+  function addLift(id) {
+    const ex = C().BY_ID[id];
+    if (!live || !ex) return false;
+    if (live.exercises.some((x) => x.exId === id)) { toast(ex.name + ' is already in today’s workout'); return false; }
+    const so = settings(), repRange = ex.compound ? [6, 10] : [10, 15];
+    const target = C().targetFor(id, repRange, sessions(), { plates: so.plates });
+    live.exercises.push({ exId: id, name: ex.name, slot: -1, added: true, repRange, target, sets: C().setsFor(null, id, target, 3, {}) });
+    return true;
+  }
+  // The per-lift view state is kept by place in the list: after a move or a removal it follows its lift.
+  function remapLayout(map) {
+    const m = (k) => (k < 0 ? k : map(k));
+    exOpen = new Set([...exOpen].map(m).filter((k) => k >= 0)); justDone = m(justDone); swapOpen = m(swapOpen);
+  }
+  function moveLift(i, dir) {
+    const ex = live && live.exercises, k = i + dir;
+    if (!ex || !ex[i] || !ex[k]) return false;
+    if (pairOf(i) || pairOf(k)) { toast('Unpair the superset first'); return false; }
+    const t = ex[i]; ex[i] = ex[k]; ex[k] = t;
+    remapLayout((n) => (n === i ? k : n === k ? i : n));
+    return true;
+  }
+  function removeLift(i) {
+    const ex = live && live.exercises;
+    if (!ex || !ex[i]) return false;
+    if (ex.length === 1) { toast('It is the only lift. Discard the workout instead.'); return false; }
+    const pr = pairOf(i);
+    if (pr && pr.b === i) delete ex[pr.a].pair;   // its A is no longer paired with anything
+    ex.splice(i, 1);
+    remapLayout((n) => (n === i ? -1 : n > i ? n - 1 : n));
+    swapOpen = -1;
+    return true;
+  }
+
   function exerciseHtml(x, i, role) {
     if (!role && swapOpen !== i && i !== justDone && !exOpen.has(i) && liftDone(x)) return foldedHtml(x, i);
     const ex = C().BY_ID[x.exId] || {};
@@ -603,9 +664,16 @@
     if (swapOpen === i) {
       const so = settings();
       const ids = live.exercises.map((e) => e.exId);
-      const opts = C().swapOptions(live.split, x.slot, ids, sessions(), { today: today(), equip: so.equip, avoid: so.avoid });
-      const avoided = C().avoidedOptions(live.split, x.slot, ids, { equip: so.equip, avoid: so.avoid });
-      swaps = `<div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
+      const opts = liftOptions(x, ids, so);
+      const avoided = inDay(x) ? C().avoidedOptions(live.split, x.slot, ids, { equip: so.equip, avoid: so.avoid }) : [];
+      // Move and remove (2026-11-29): a rack taken, short on time. A lift with sets logged needs a second tap to remove.
+      const n = live.exercises.length, logged = doneCount(x);
+      // A superset moves as it is (unpair it to move one half), so its lifts offer Remove only.
+      const move = `<div class="wc-swaps wc-move" role="group" aria-label="Move or remove ${esc(x.name)}">${role ? '' : `
+        <button class="wc-swap-opt" data-coach-action="ex-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} up">↑ Up</button>
+        <button class="wc-swap-opt" data-coach-action="ex-down" data-i="${i}"${i === n - 1 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} down">↓ Down</button>`}
+        <button class="wc-swap-opt wc-danger" data-coach-action="ex-remove" data-i="${i}">${armed === 'rmex:' + i ? 'Tap again: ' + logged + ' logged set' + (logged === 1 ? '' : 's') + ' go' : 'Remove lift'}</button></div>`;
+      swaps = `${move}<div class="wc-lbl">Swap to</div><div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
         .map((o) => `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${i}" data-ex="${esc(o.id)}">${esc(o.name)}</button>`).join('') || '<span class="wc-hint">No other options with your equipment</span>'}</div>`;
       if (avoided.length) {
         swaps += swapShowAvoided
@@ -618,7 +686,7 @@
       <div class="wc-ex-h"><div><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
         <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div></div>
         <div class="wc-ex-btns">${!role && liftDone(x) ? `<button class="btn btn-ghost wc-swap" data-coach-action="ex-fold" data-i="${i}" aria-label="Fold ${esc(x.name)} to one line">Fold</button>` : ''}
-        <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}">${swapOpen === i ? 'Cancel' : 'Swap'}</button></div></div>
+        <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}" aria-label="${swapOpen === i ? 'Close the options for ' + esc(x.name) : 'Options for ' + esc(x.name) + ': swap, move or remove'}">${swapOpen === i ? 'Close' : 'Swap ⋯'}</button></div></div>
       ${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
       ${lastTimeHtml(x)}
       ${stallHtml(x, i)}
@@ -1273,7 +1341,7 @@
     // A two-tap label elsewhere on the screen ("Sure? Tap again" on a chip or a swap) is cleared below: only a full redraw removes it.
     const armedBefore = armed;
     const patchOr = (list) => { if (armedBefore && armedBefore !== 'finish' && armedBefore !== 'discard') render(); else patch(list); };
-    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del') armed = '';
+    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del' && a !== 'ex-remove') armed = '';
     switch (a) {
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
@@ -1417,6 +1485,37 @@
         live.ready = null; persistLive(); render(); return;
       }
       case 'show-avoided': swapShowAvoided = true; render(); return;
+      case 'add-open': addOpen = !addOpen; addPat = ''; render(); return;
+      case 'add-pat': addPat = String(t.dataset.val || ''); render(); return;
+      case 'add-lift': {
+        if (!addLift(String(t.dataset.ex || ''))) return;
+        addOpen = false; addPat = ''; persistLive();
+        const x = live.exercises[live.exercises.length - 1];
+        toast('Added ' + x.name); say('Added ' + x.name + ' at the end of the workout.');
+        const had = focusKey() != null;
+        render();
+        const n = overlay().querySelector('[data-coach-field="weight"][data-i="' + (live.exercises.length - 1) + '"]');
+        if (n && typeof n.focus === 'function' && had) n.focus();
+        return;
+      }
+      case 'ex-up': case 'ex-down': {
+        if (!moveLift(i, a === 'ex-up' ? -1 : 1)) return;
+        const had = focusKey() != null;
+        persistLive(); render();
+        // focus stays with the lift that moved (on its other arrow once it reaches the top or the bottom)
+        const k = i + (a === 'ex-up' ? -1 : 1), edge = a === 'ex-up' ? k === 0 : k === live.exercises.length - 1;
+        const b = overlay().querySelector('[data-coach-action="' + (edge ? (a === 'ex-up' ? 'ex-down' : 'ex-up') : a) + '"][data-i="' + k + '"]');
+        if (b && typeof b.focus === 'function' && had) b.focus();
+        say((live.exercises[k] || {}).name + ' moved to number ' + (k + 1) + ' of ' + live.exercises.length + '.');
+        return;
+      }
+      case 'ex-remove': {
+        const x = live && live.exercises[i]; if (!x) return;
+        if (doneCount(x) && armed !== 'rmex:' + i) { armed = 'rmex:' + i; render(); say('Tap Remove again to take ' + x.name + ' and its logged sets out of this workout.'); return; }
+        armed = '';
+        if (!removeLift(i)) { render(); return; }
+        persistLive(); toast('Removed ' + x.name); render(); return;
+      }
       case 'avoid-ex': {
         const x = live && live.exercises[i]; if (!x) return;
         if (armed !== 'avoidx:' + i) { armed = 'avoidx:' + i; render(); return; }

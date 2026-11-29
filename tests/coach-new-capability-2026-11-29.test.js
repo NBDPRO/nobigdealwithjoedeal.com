@@ -174,4 +174,76 @@ function threeWeeks() {
     const quiet = E.suspectSets({ exercises: [bench(235, 5)] }, prior, C);
     ok('control: an ordinary jump is not questioned', quiet.length === 0 && E.suspectSets({ exercises: [bench(2250, 5)] }, prior, C).length === 1);
   }
+  section('2. Add, remove and reorder lifts mid-workout');
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, readyCheck: false, warmups: false } }, today: '2026-11-29' });
+    h.click('start');
+    const n0 = h.live().exercises.length, slots0 = h.live().exercises.map((x) => x.exId + ':' + x.slot);
+    ok('the logger has "+ Add a lift" after the last lift', /data-coach-action="add-open" aria-expanded="false"[^>]*>\+ Add a lift</.test(h.html()));
+    h.click('add-open');
+    ok('it lists the movements to pick from', /data-coach-action="add-pat" data-val="biceps"/.test(h.html()));
+    const pat = /data-coach-action="add-pat" data-val="([\w-]+)"/.exec(h.html())[1];
+    h.click('add-pat', { val: pat });
+    const lift = /data-coach-action="add-lift" data-ex="([\w-]+)"/.exec(h.html());
+    ok('a movement lists its lifts, none already in today\'s workout', !!lift && h.live().exercises.every((x) => x.exId !== lift[1]));
+    h.click('add-lift', { ex: lift[1] });
+    const added = h.live().exercises[n0];
+    ok('the lift is added at the end, with a target and three sets', h.live().exercises.length === n0 + 1 && added.exId === lift[1] && !!added.target && added.sets.filter((s) => !s.warm).length === 3);
+    ok('in no slot of the day (no anchor, no warm-ups)', added.slot === -1 && added.sets.every((s) => !s.warm));
+    ok('the picker closes and the lift is drawn', !/data-coach-action="add-lift"/.test(h.html()) && h.html().indexOf('data-coach-field="weight" data-i="' + n0 + '"') > -1);
+    h.click('add-open'); h.click('add-pat', { val: pat });
+    ok('an added lift is not offered twice', h.html().indexOf('data-ex="' + lift[1] + '"') === -1);
+    h.click('add-open');
+    h.click('swap', { i: n0 });
+    const sameMove = /data-coach-action="swap-to" data-i="\d+" data-ex="([\w-]+)"/.exec(h.html());
+    ok('an added lift can be swapped for another lift of the same movement', !sameMove || C.BY_ID[sameMove[1]].pattern === C.BY_ID[lift[1]].pattern);
+    ok('the options panel has Up, Down and Remove', /data-coach-action="ex-up" data-i="\d+"/.test(h.html()) && /data-coach-action="ex-down" data-i="\d+" disabled/.test(h.html()) && /data-coach-action="ex-remove"/.test(h.html()));
+    h.click('ex-up', { i: n0 });
+    const moved = h.live().exercises;
+    ok('Up moves it one place earlier', moved[n0 - 1].exId === lift[1] && moved[n0].exId === slots0[n0 - 1].split(':')[0]);
+    ok('every lift keeps its slot when moved (the next build reads the slot, not the place)', moved.map((x) => x.exId + ':' + x.slot).sort().join() === slots0.concat(lift[1] + ':-1').sort().join());
+    ok('and its options stay open where it went', /data-coach-action="ex-up" data-i="/.test(h.html()) && new RegExp('data-coach-action="ex-down" data-i="' + (n0 - 1) + '"').test(h.html()));
+    // log a set on the first lift, then remove it: two taps
+    const j = h.live().exercises[0].sets.findIndex((s) => !s.warm);
+    h.field('reps', 0, j, '8'); h.click('done', { i: 0, s: j });
+    h.click('swap', { i: 0 });
+    const first = h.live().exercises[0].exId;
+    h.click('ex-remove', { i: 0 });
+    ok('a lift with a logged set asks first', h.live().exercises[0].exId === first && /Tap again: 1 logged set go/.test(h.html()));
+    h.click('ex-remove', { i: 0 });
+    ok('the second tap removes it', h.live().exercises.length === n0 && h.live().exercises.every((x) => x.exId !== first));
+    h.click('swap', { i: 0 }); h.click('ex-remove', { i: 0 });
+    ok('a lift with nothing logged goes at one tap', h.live().exercises.length === n0 - 1);
+    const at = h.live().exercises.findIndex((x) => x.exId === lift[1]);
+    h.field('weight', at, 0, '50'); h.field('reps', at, 0, '12'); h.click('done', { i: at, s: 0 });
+    h.finish();
+    const fin = h.saved()[0];
+    ok('Finish saves the added lift like any other (its exId keys PRs and volume)', !!fin && fin.exercises.some((x) => x.exId === lift[1] && x.slot === -1 && x.sets[0].weight === 50), JSON.stringify(fin && fin.exercises.map((x) => x.exId + ':' + x.slot)));
+    ok('and it counts in the workout volume', C.volume(fin).sets === 1 && C.volume(fin).lbs === 600, JSON.stringify(C.volume(fin)));
+  }
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+    h.click('start');
+    h.click('pair-next', { i: 0 });
+    h.click('swap', { i: 2 });
+    const before = h.live().exercises.map((x) => x.exId).join();
+    h.click('ex-up', { i: 2 });
+    ok('a lift next to a superset does not move into it', h.live().exercises.map((x) => x.exId).join() === before && h.toasts.indexOf('Unpair the superset first') > -1);
+    h.click('swap', { i: 1 });
+    ok('a superset half offers Remove but no Up / Down', /data-coach-action="ex-remove" data-i="1"/.test(h.html()) && !/data-coach-action="ex-up" data-i="1"/.test(h.html()));
+    h.click('ex-remove', { i: 1 });
+    ok('removing the B half unpairs the A', !h.live().exercises[0].pair);
+    const one = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+    one.click('start');
+    while (one.live().exercises.length > 1) { one.click('swap', { i: 0 }); one.click('ex-remove', { i: 0 }); }
+    one.click('swap', { i: 0 }); one.click('ex-remove', { i: 0 });
+    ok('the only lift left cannot be removed (Discard is for that)', one.live().exercises.length === 1 && one.toasts.some((t) => /only lift/.test(t)));
+  }
+  {
+    const r = C.normRoutines([{ id: 'r1', name: 'Mine', split: 'push', lifts: [{ exId: 'bb_curl', name: 'Barbell Curl', slot: -1, sets: 3 }, { exId: 'bb_bench', slot: 0, sets: 3 }] }])[0];
+    ok('a routine saved with an added lift keeps it out of the day\'s slots', r.lifts[0].slot === -1 && r.lifts[1].slot === 0);
+    const b = C.buildFromRoutine(r, [], { warmups: true });
+    ok('and building it again gives that lift no warm-ups and a general rep range', !!b && b.exercises[0].sets.every((s) => !s.warm) && b.exercises[0].repRange.join() === '8,12');
+    ok('control: a junk slot is still read as the first slot', C.normRoutines([{ id: 'r2', name: 'X', split: 'push', lifts: [{ exId: 'bb_bench', slot: -5, sets: 3 }] }])[0].lifts[0].slot === 0);
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());
