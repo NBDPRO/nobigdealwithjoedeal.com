@@ -357,4 +357,73 @@ const wReads = (h) => h.served.filter((r) => /ds_workouts$/.test(r.path));
     await h.advance(3000);
     ok('a change that moves the numbers writes it again', c.cloud.some((p) => /streaks$/.test(p)) && h.cloud.get('users/U1/ds_meta/streaks').totalDoors === 70, c.cloud.join(','));
   }
-})().catch((e) => { ok('the sync checks ran', false, e && e.stack); }).then(() => T.done());
+
+  section('5. One online visit is enough: the Workout app opens offline with its scripts');
+  {
+    // docs/pro/sw.js for real in a vm, with a Cache API in memory and a network that serves the files in docs/ (or nothing).
+    const fs = require('fs'), path = require('path'), vm = require('vm');
+    const ORIGIN = 'https://www.nobigdealwithjoedeal.com', DOCS = path.join(__dirname, '..', 'docs');
+    const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8' };
+    const swBoot = (net) => {
+      const store = new Map(), handlers = {}, log = [], nav = { onLine: true };
+      const keyOf = (r) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).href;
+      const open = async (n) => { if (!store.has(n)) store.set(n, new Map()); const m = store.get(n); return {
+        match: async (r) => { const x = m.get(keyOf(r)); return x ? x.clone() : undefined; }, put: async (r, res) => { m.set(keyOf(r), res); },
+        addAll: async () => {}, keys: async () => [...m.keys()].map((url) => ({ url })), delete: async (r) => m.delete(keyOf(r)) }; };
+      const self = { location: { origin: ORIGIN }, navigator: nav, addEventListener: (t, fn) => { handlers[t] = fn; }, skipWaiting: () => Promise.resolve(), clients: { claim: () => Promise.resolve(), matchAll: async () => [] } };
+      const ctx = { self, caches: { open, keys: async () => [...store.keys()], delete: async (n) => store.delete(n), match: async () => undefined },
+        fetch: async (r, init) => { const u = typeof r === 'string' ? r : r.url; log.push(u); if (!nav.onLine) throw new TypeError('Failed to fetch'); return net(new URL(u, ORIGIN)); },
+        console: { log() {}, warn() {}, error() {} }, Response, Request, URL, Promise, Set, Map, Object, Array, String, Number, JSON, Date, Error, RegExp, setTimeout, clearTimeout };
+      vm.createContext(ctx); vm.runInContext(kit.read('docs/pro/sw.js'), ctx, { filename: 'sw.js' });
+      const message = (data) => { let p = Promise.resolve(); handlers.message({ data, waitUntil: (x) => { p = Promise.resolve(x); } }); return p; };
+      const get = (url, mode) => { let res = null; handlers.fetch({ request: { url: new URL(url, ORIGIN).href, method: 'GET', mode: mode || 'cors' }, respondWith: (p) => { res = Promise.resolve(p); } }); return res; };
+      return { store, log, nav, message, get, cdn: () => store.get('nbd-cdn-v31') || new Map() };
+    };
+    const disk = (u) => {
+      const f = path.join(DOCS, u.pathname === '/pro/workout' ? 'pro/workout/index.html' : u.pathname.replace(/^\//, ''));
+      if (u.origin !== ORIGIN || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return new Response('not found', { status: 404, headers: { 'Content-Type': 'text/html' } });
+      return new Response(fs.readFileSync(f), { status: 200, headers: { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' } });
+    };
+    const page = kit.read('docs/pro/workout/index.html');
+    const tags = kit.parseTags(page);
+    const own = tags.$$('script').map((s) => s.attr('src')).concat(tags.$$('link').filter((l) => /stylesheet/.test(l.attr('rel') || '')).map((l) => l.attr('href')))
+      .filter(Boolean).map((s) => new URL(s, ORIGIN)).filter((u) => u.origin === ORIGIN).map((u) => u.href);
+    const sw = swBoot(disk);
+    await sw.message({ type: 'CACHE_APP_SHELL', keys: ['/pro/__app-shell__/workout'] });
+    const cdn = sw.cdn();
+    const missing = own.filter((u) => !cdn.has(u));
+    ok('storing the Workout shell also stores every script and stylesheet the page names, at its exact ?v= URL', own.length >= 20 && missing.length === 0, missing.join(', '));
+    const fb = ['/assets/vendor/firebase/10.12.2/firebase-app.js', '/assets/vendor/firebase/10.12.2/firebase-auth.js', '/assets/vendor/firebase/10.12.2/firebase-firestore.js', '/pro/js/nbd-auth.js'];
+    ok('and the files its module scripts import (Firebase, the auth check)', fb.every((p) => cdn.has(ORIGIN + p)), fb.filter((p) => !cdn.has(ORIGIN + p)).join(', '));
+    ok('nothing from another site is fetched', sw.log.every((u) => new URL(u, ORIGIN).origin === ORIGIN));
+
+    sw.nav.onLine = false;
+    const nav = await sw.get(ORIGIN + '/pro/workout', 'navigate');
+    ok('offline, the page opens from its shell', !!nav && /<title>Workout/.test(await nav.text()));
+    const results = await Promise.all(own.map(async (u) => { const r = await sw.get(u); return { u, status: r ? r.status : 'native' }; }));
+    ok('and every script and stylesheet it loads answers from the cache (none is a 503)', results.every((r) => r.status === 200), results.filter((r) => r.status !== 200).map((r) => r.u + ' ' + r.status).join(', '));
+
+    // a second visit: what is cached is not fetched again
+    sw.nav.onLine = true; sw.log.length = 0;
+    await sw.message({ type: 'CACHE_APP_SHELL', keys: ['/pro/__app-shell__/workout'] });
+    ok('a later visit fetches the page and nothing it already has', sw.log.length === 1 && /\/pro\/workout$/.test(sw.log[0]), sw.log.length + ' fetches');
+
+    // a captive portal answering every script with its own HTML page
+    const portal = swBoot((u) => (u.pathname === '/pro/workout' ? disk(u) : new Response('<html>Sign in to the Wi-Fi</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })));
+    await portal.message({ type: 'CACHE_APP_SHELL', keys: ['/pro/__app-shell__/workout'] });
+    ok('control: an HTML page answering for a script is never stored as that script', portal.cdn().size === 0, portal.cdn().size + ' stored');
+    const dash = swBoot(disk);
+    await dash.message({ type: 'CACHE_APP_SHELL' });
+    ok('control: the dashboard\'s refresh-all message stores no assets (its shells are not a page this visit loaded)', dash.cdn().size === 0);
+  }
+  {
+    const tags = kit.parseTags(kit.read('docs/pro/workout/index.html'));
+    const sheets = tags.$$('link').filter((l) => /stylesheet/.test(l.attr('rel') || '')).map((l) => l.attr('href'));
+    ok('the Workout page no longer waits on Google Fonts', !sheets.some((h) => /fonts\.googleapis/.test(h)) && !tags.$$('link').some((l) => /fonts\.g(oogleapis|static)/.test(l.attr('href') || '')));
+    ok('it loads the self-hosted Barlow sheet instead', sheets.indexOf('/assets/css/nbd-fonts-pro.css') > -1);
+    const faces = kit.read('docs/assets/css/nbd-fonts-pro.css');
+    ok('which has every weight the Workout screens set (Barlow Condensed 600-800, Barlow 400-700)', [600, 700, 800].every((w) => faces.indexOf('barlow-condensed-' + w + '-latin.woff2') > -1) && [400, 500, 600, 700].every((w) => faces.indexOf('barlow-' + w + '-latin.woff2') > -1));
+    const used = kit.cssRules(kit.read('docs/pro/workout/workout-app.css')).filter((r) => /Montserrat|DM Mono/.test(r.decls['font-family'] || ''));
+    ok('and no rule there asks for a family it no longer loads', used.length === 0, used.map((r) => r.selectors.join(',')).join(' | '));
+  }
+})().catch((e) => { ok('the sync and offline checks ran', false, e && e.stack); }).then(() => T.done());

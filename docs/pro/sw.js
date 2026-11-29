@@ -329,19 +329,72 @@ async function cacheAppShells(keys) {
     try {
       const res = await fetch(s.src, { cache: 'no-store', credentials: 'same-origin' });
       if (!res.ok || res.redirected) return;
+      let text = null;
       if (s.marker) {
         // Only a real HTML page that is the page we asked for is stored; anything else keeps the previous good copy.
         const type = (res.headers && res.headers.get && res.headers.get('Content-Type')) || '';
         if (type.indexOf('text/html') === -1) return;
-        const text = await res.clone().text();
+        text = await res.clone().text();
         if (text.indexOf(s.marker) === -1) return;
       }
       // Re-wrap: a Response that went through a redirect, or that still
       // carries its network body stream, must not answer a later navigation.
       const body = await res.blob();
       await cache.put(s.key, new Response(body, { status: 200, statusText: 'OK', headers: res.headers }));
+      if (text) await cacheShellAssets(text);
     } catch (_) { /* offline or quota — keep the previous copy */ }
   }));
+}
+
+// The scripts and stylesheets the stored shell loads (2026-11-29). They used to reach the cache only when the page fetched them
+// through this worker, and the FIRST visit loads before the worker controls the page: after one online visit an offline open got
+// the page and a 503 for every script (it healed on the second online launch). So when a tracker / Workout shell is stored, every
+// same-origin <script src> and stylesheet it names, at its exact ?v= URL, is fetched into the asset cache unless it is already
+// there, and so are the static imports of its module scripts (the Firebase files the sync module needs), a few levels deep.
+// Only a JS or CSS response is kept: a captive portal's HTML is not. Every URL comes from our own page, never from a message.
+const SHELL_ASSET_MAX = 80;
+function shellAssetRefs(html) {
+  const out = [], TAG = /<(script|link)\b[^>]*>/gi;
+  let m;
+  while ((m = TAG.exec(String(html || '')))) {
+    const tag = m[0], kind = m[1].toLowerCase();
+    const attr = (n) => { const a = new RegExp('\\s' + n + '\\s*=\\s*"([^"]*)"', 'i').exec(tag); return a ? a[1] : null; };
+    const src = kind === 'script' ? attr('src') : (/(^|\s)(stylesheet|modulepreload)(\s|$)/i.test(attr('rel') || '') ? attr('href') : null);
+    if (src) out.push({ src, module: kind === 'script' ? /^module$/i.test(attr('type') || '') : /modulepreload/i.test(attr('rel') || '') });
+  }
+  return out;
+}
+function moduleImports(js) {
+  const out = [], IMP = /(?:^|[;\s}])(?:import|export)\s*(?:[\w*{}\s,$]*?\bfrom\s*)?["']([^"'\s]+)["']/g;
+  let m;
+  while ((m = IMP.exec(String(js || '')))) out.push(m[1]);
+  return out;
+}
+async function cacheShellAssets(html) {
+  const cache = await caches.open(CACHE_VERSIONS.cdn);
+  const seen = new Set();
+  let queue = shellAssetRefs(html).map((r) => ({ src: r.src, base: self.location.origin + '/', module: r.module }));
+  for (let depth = 0; depth < 4 && queue.length; depth++) {
+    const next = [];
+    for (const r of queue) {
+      let u;
+      try { u = new URL(r.src, r.base); } catch (_) { continue; }
+      if (u.origin !== self.location.origin || !/\.(m?js|css)$/i.test(u.pathname) || seen.has(u.href) || seen.size >= SHELL_ASSET_MAX) continue;
+      seen.add(u.href);
+      try {
+        let res = await cache.match(u.href);
+        if (!res) {
+          const net = await fetch(u.href, { cache: 'no-cache', credentials: 'same-origin' });
+          const type = (net.headers && net.headers.get && net.headers.get('Content-Type')) || '';
+          if (!net.ok || net.redirected || !/javascript|ecmascript|css/i.test(type)) continue;
+          await cache.put(u.href, net.clone());
+          res = net;
+        }
+        if (r.module && /\.m?js$/i.test(u.pathname)) moduleImports(await res.text()).forEach((src) => next.push({ src, base: u.href, module: true }));
+      } catch (_) { /* offline or quota: this file comes in on a later visit */ }
+    }
+    queue = next;
+  }
 }
 
 async function handleOfflineNavigation(url) {
