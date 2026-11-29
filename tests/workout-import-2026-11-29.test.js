@@ -337,6 +337,29 @@ console.log('\n5c. sheets with dates only: a second file for a day already impor
     && same(I.applyImport(h2, kg, { coach: C }).sessions.map((s) => [s.exercises[0].exId, s.exercises[0].sets[0].weight]).sort(), [['back_squat', 225], ['bb_bench', 297.6]]), JSON.stringify(kg.replace.map((s) => s.id)));
   const kgSquat = plan(squat, h2, { unit: 'kg', replaceImported: true });
   ok('and the other way round', kgSquat.replace.length === 1 && kgSquat.replace[0].id === p2.sessions[0].id && kgSquat.replace[0].exercises[0].exId === 'back_squat');
+  // 2026-11-29 review: a date-only day whose lifts differ from the earlier copy fell through to the top-up and added a second workout.
+  const dayOf = (list, dk) => list.filter((s) => s.date === dk && !s.deleted);
+  const liftVol = (list, dk, id) => dayOf(list, dk).reduce((n, s) => n + s.exercises.filter((e) => e.exId === id).reduce((m, e) => m + e.sets.filter((st) => !st.warm).length, 0), 0);
+  const mystery = 'date,exercise,weight,reps\n2026-11-01,Mystery Lift,60,10\n2026-11-01,Squat (Barbell),225,5';
+  const m1 = apply([], plan(mystery, [], { names: { 'Mystery Lift': 'bb_bench' } }));
+  const remapNo = plan(mystery, m1, { names: { 'Mystery Lift': 'ohp' } });
+  ok('a lift mapped to the wrong lift, mapped again: reported as different, nothing added', remapNo.sessions.length === 0 && remapNo.replace.length === 0 && remapNo.canApply === false
+    && remapNo.duplicates.length === 1 && remapNo.duplicates[0].why === 'differs' && remapNo.duplicates[0].canReplace === true, JSON.stringify([remapNo.summary, remapNo.duplicates]));
+  const remap = plan(mystery, m1, { names: { 'Mystery Lift': 'ohp' }, replaceImported: true });
+  const m2 = I.applyImport(m1, remap, { coach: C }).sessions;
+  ok('and the redo leaves exactly one workout for the day, with the lift corrected', dayOf(m2, '2026-11-01').length === 1 && liftVol(m2, '2026-11-01', 'bb_bench') === 0
+    && liftVol(m2, '2026-11-01', 'ohp') === 1 && liftVol(m2, '2026-11-01', 'back_squat') === 1 && m2[0].id === m1[0].id, JSON.stringify(dayOf(m2, '2026-11-01').map((s) => [s.id, s.exercises.map((e) => e.exId)])));
+  const combo = 'date,exercise,weight,reps\n2026-11-01,Bench Press (Barbell),135,10\n2026-11-01,Bench Press (Barbell),135,9\n2026-11-01,Squat (Barbell),225,5\n2026-11-01,Squat (Barbell),225,5\n2026-11-01,Squat (Barbell),225,4';
+  const kgNo = plan(combo, h2, { unit: 'kg' });
+  ok('the combined sheet in kg after the two lb parts adds nothing without the switch', kgNo.sessions.length === 0 && kgNo.replace.length === 0 && kgNo.canApply === false && kgNo.duplicates[0].why === 'differs'
+    && !I.summaryLines(kgNo).some((l) => /only the sets that are not already logged/.test(l)), JSON.stringify([kgNo.summary, kgNo.duplicates]));
+  const kgYes = plan(combo, h2, { unit: 'kg', replaceImported: true });
+  const h4 = I.applyImport(h2, kgYes, { coach: C }).sessions;
+  ok('and with it each part takes the kg weights, so no lift is ever doubled', kgYes.sessions.length === 0 && kgYes.replace.length === 2 && dayOf(h4, '2026-11-01').length === 2
+    && liftVol(h4, '2026-11-01', 'bb_bench') === 2 && liftVol(h4, '2026-11-01', 'back_squat') === 3
+    && dayOf(h4, '2026-11-01').every((s) => s.exercises.every((e) => e.sets.every((st) => st.weight === 297.6 || st.weight === 496.0 || st.weight === 496))), JSON.stringify(dayOf(h4, '2026-11-01').map((s) => s.exercises.map((e) => [e.exId, e.sets.map((st) => st.weight)]))));
+  ok('control: the same combined sheet in lb is already in history', plan(combo, h2).summary.sessions === 0 && plan(combo, h2).duplicates.every((d) => d.why === 'imported'));
+  ok('control: a touched part is never replaced (logged on, edited)', (() => { const t = h2.map((s) => (s.id === p2.sessions[0].id ? Object.assign({}, s, { mt: s.mt + 5 }) : s)); const q = plan(combo, t, { unit: 'kg', replaceImported: true }); return q.replace.length === 0 && q.sessions.length === 0 && q.duplicates[0].why === 'differs' && q.duplicates[0].canReplace === false; })());
   const native = [{ id: 'wnat9', date: '2026-11-01', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, exercises: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: [{ weight: 135, reps: 10, done: true }, { weight: 135, reps: 9, done: true }] }] }];
   ok('control: the same sets he logged himself that day are still a duplicate', plan(bench, native).summary.sessions === 0 && plan(bench, native).duplicates[0].why === 'logged');
   ok('control: a timed workout whose id is already there is never split into a second workout', (() => { const t = 'date,exercise,weight,reps\n2026-11-01 18:00,Bench Press (Barbell),135,10'; const h = apply([], plan(t)); const q = plan(t + '\n2026-11-01 18:00,Squat (Barbell),225,5', h); return q.summary.sessions === 0 && q.duplicates[0].why === 'differs' && same(q.duplicates[0].missing, [{ exId: 'back_squat', name: 'Back Squat', sets: 1 }]); })());

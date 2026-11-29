@@ -17,6 +17,8 @@
  *   - A sheet with dates only (no start time, no workout name) gives every file the same id for a day. So for those the id alone
  *     does not make a duplicate: other lifts for a day already imported (one sheet per lift, or a sheet that gained rows) come in
  *     as a second workout holding just the sets that are not logged that day yet; the same lifts with different sets are 'differs'.
+ *     So is a day whose shared lifts have other sets (kg read as lb) or whose sets sit under another lift (a corrected name): a redo
+ *     then gives each earlier copy the file's version of its own lifts, so the day is never counted twice.
  *   - Ids are STABLE: made from the workout's own date, start time and name, never from its place in the file. Importing the same
  *     file twice adds nothing; a newer export of the same app adds only the new workouts.
  *   - A lift name is only matched to a coach lift when it is the same lift (exact name, a known spelling, or the owner's choice).
@@ -463,6 +465,41 @@
     });
     return out;
   }
+  /**
+   * A date-only day `s` against the earlier imports of that day (`family`) when no copy has the same lifts. null when the file only
+   * brings other lifts (every lift they share has the same working sets): a top-up. Otherwise the file is a new version of that
+   * day: a shared lift with other sets, or a lift the copies lack whose sets are exactly those of a copy's lift the file lacks (the
+   * same sets under a corrected lift). Then forMember(copy, isMain) gives that copy's lifts as the file has them; a lift the file
+   * says nothing about is kept, and the file's lifts no copy holds go to the main copy, so the day is never counted twice.
+   */
+  function sameDayFixes(s, family) {
+    const setsKey = (ex) => JSON.stringify(working(ex).map((st) => numOf(st.weight) + 'x' + Math.round(numOf(st.reps))).sort());
+    const mine = {}, theirs = {};
+    (s.exercises || []).forEach((ex) => { mine[ex.exId] = ex; });
+    family.forEach((e) => (e.exercises || []).forEach((ex) => { if (!theirs[ex.exId]) theirs[ex.exId] = ex; }));
+    let changed = false;
+    Object.keys(mine).forEach((id) => { if (theirs[id] && setsKey(theirs[id]) !== setsKey(mine[id])) changed = true; });
+    const moved = {}, taken = {};      // a copy's lift -> the file's lift that holds its sets
+    Object.keys(theirs).forEach((id) => {
+      if (mine[id]) return;
+      const k = setsKey(theirs[id]);
+      const to = Object.keys(mine).find((m) => !theirs[m] && !taken[m] && working(mine[m]).length && setsKey(mine[m]) === k);
+      if (to) { moved[id] = to; taken[to] = true; changed = true; }
+    });
+    if (!changed) return null;
+    const used = {};
+    return {
+      forMember(e, isMain) {
+        const out = [];
+        (e.exercises || []).forEach((ex) => {
+          const to = mine[ex.exId] ? ex.exId : moved[ex.exId];
+          if (to && !used[to]) { used[to] = true; out.push(mine[to]); } else if (!to) out.push(ex);
+        });
+        if (isMain) Object.keys(mine).forEach((id) => { if (!used[id] && !theirs[id] && !taken[id]) { used[id] = true; out.push(mine[id]); } });
+        return out;
+      },
+    };
+  }
 
   // ── the dry run ────────────────────────────────────────────────────────
   function blank() {
@@ -718,7 +755,20 @@
         const twin = family.find((e) => liftsOf(e) === liftsOf(s));                // the same lifts: an earlier copy of this workout
         if (twin && printOf(twin) === mine) return dup(s, 'imported');
         if (twin) return redo && untouched(twin) ? replace(s, twin, from) : differs(s, twin);
-        const rest = restOf(s, day);                                               // other lifts that day: bring in what is not there yet
+        // Other lifts, but the day's lifts overlap the earlier copies with different sets (kg read as lb), or the same sets sit under
+        // a different lift (a name mapped to the wrong lift): that is the same workout, not one to top up (2026-11-29 review).
+        const fixes = sameDayFixes(s, family);
+        if (fixes) {
+          const all = family.every(untouched), main = family.find((e) => String(e.id) === s.id) || family[0];
+          if (!redo || !all) return dup(s, 'differs', { canReplace: all, edited: !all, missing: restOf(s, family).map((ex) => ({ exId: ex.exId, name: ex.name, sets: working(ex).length })) });
+          family.forEach((e) => {
+            const exs = fixes.forMember(e, e === main);
+            const next = Object.assign({}, s, { exercises: exs, imported: Object.assign({}, s.imported) });
+            if (printOf(next) !== printOf(e)) { next.id = String(e.id); plan.replace.push(stamp(next, e.mt)); offerNotes(next, from); }
+          });
+          return;
+        }
+        const rest = restOf(s, day);                                              // other lifts that day: bring in what is not there yet
         if (!rest.length) return dup(s, 'imported');
         const part = Object.assign({}, s, { exercises: rest });
         part.id = s.id + '_' + hash(printOf(part));
