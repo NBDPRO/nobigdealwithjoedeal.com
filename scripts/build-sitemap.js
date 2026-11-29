@@ -178,6 +178,7 @@ const PLAIN_SERVICES = new Set([
   'roof-care-plan',
   'roof-cleaning-soft-wash',
   'roof-inspection',
+  'roof-install-day',
   'roof-leak-repair',
   'roof-leaking-around-chimney',
   'roof-price-factors',
