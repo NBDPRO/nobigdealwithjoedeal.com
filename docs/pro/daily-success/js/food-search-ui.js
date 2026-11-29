@@ -1,8 +1,12 @@
 /**
- * food-search-ui.js — the 🔎 Find a food card (tracker revamp Phase 2): type
- * a food or scan/type a barcode, see the macros per serving, tap Add and it
- * goes into a meal row like a favorite does. Rules: food-search-logic.js;
- * adding goes through window.NBDFoodLog.addToMeal (food-log-logic.js).
+ * food-search-ui.js — the search / scan block of the Food card's add panel
+ * (tracker revamp Phase 2): type a food or scan/type a barcode, see the macros
+ * per serving, tap Add and it becomes its own ITEM in the picked meal (name,
+ * the servings as the amount, the numbers). Rules: food-search-logic.js;
+ * adding goes through window.NBDFoodLogUI.addItem (food-log.js), which also
+ * owns the meal picker. food-log.js draws this block inside its add panel
+ * (cardHtml()), calls reset() when a day page is drawn and stop() before it
+ * redraws the card.
  *
  * Data is Open Food Facts. Only the typed words or the barcode number are
  * sent. Scanning uses the browser's BarcodeDetector (Chrome / Android); where
@@ -23,10 +27,13 @@
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m) => { if (typeof window.toast === 'function') window.toast(m); };
 
-  let st = { q: '', results: null, status: '', busy: false, meal: null, servings: {}, codeBox: false, scanning: false };
+  const fresh = () => ({ q: '', results: null, status: '', busy: false, servings: {}, codeBox: false, scanning: false });
+  let st = fresh();
   let stream = null, scanTimer = null;
+  let pageId = null;          // the day page the state above belongs to
 
-  const mealIndex = () => (st.meal != null ? st.meal : F().mealForHour(new Date().getHours()));
+  // The meal a found food goes into is the add panel's (food-log.js).
+  const mealIndex = () => (window.NBDFoodLogUI && typeof window.NBDFoodLogUI.mealIndex === 'function' ? window.NBDFoodLogUI.mealIndex() : F().mealForHour(new Date().getHours()));
   const hasCamera = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   // Chrome / Android read barcodes natively. iPhone Safari does not, so there a
   // vendored pure-JS decoder (ZXing, docs/assets/vendor/zxing/VENDOR.txt) is
@@ -64,27 +71,25 @@
     const n = st.servings[i] || 1;
     return '<li class="fs-item"><div class="fs-name">' + esc(f.name) + (f.brand ? ' <small>' + esc(f.brand) + '</small>' : '') + '</div>' +
       '<div class="fs-macros">per ' + esc(f.label) + ': <b>' + esc(f.p) + '</b>p · ' + esc(f.c) + 'c · ' + esc(f.f) + 'f · ' + esc(f.cal) + ' cal</div>' +
-      '<div class="fl-row"><label class="fl-field">Servings<input class="fl-in fs-qty" inputmode="decimal" data-fs-qty="' + i + '" value="' + esc(n) + '"></label>' +
+      '<div class="fl-row"><label class="fl-field">Servings<input class="fl-in fs-qty" inputmode="decimal" autocomplete="off" maxlength="5" data-fs-qty="' + i + '" value="' + esc(n) + '"></label>' +
       '<button type="button" class="fl-btn fl-primary" data-fs-action="add" data-i="' + i + '">Add to ' + esc(MEAL_NAMES[mealIndex()]) + '</button></div></li>';
   }
 
+  // The block food-log.js puts in its add panel (it keeps the id the old card had: the Today bar lands on #fsQuery inside it).
   function cardHtml() {
     if (!S() || !F()) return '';
-    const mi = mealIndex();
-    const meals = MEAL_NAMES.map((n, i) => '<button type="button" class="fl-meal' + (i === mi ? ' on' : '') + '" data-fs-action="meal" data-i="' + i + '">' + n + '</button>').join('');
     const list = st.results && st.results.length ? '<ul class="fs-list">' + st.results.map(resultHtml).join('') + '</ul>' : '';
     const codeBox = st.codeBox
-      ? '<div class="fl-row"><label class="fl-field">Barcode digits<input id="fsCode" class="fl-in" inputmode="numeric" maxlength="14" placeholder="e.g. 0123456789012"></label>' +
+      ? '<div class="fl-row"><label class="fl-field">Barcode digits<input id="fsCode" class="fl-in" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="e.g. 0123456789012"></label>' +
         '<button type="button" class="fl-btn fl-primary" data-fs-action="code-go">Look up</button></div>' : '';
     const video = st.scanning ? '<div class="fs-cam"><video id="fsVideo" playsinline muted></video><button type="button" class="fl-btn" data-fs-action="scan-stop">Stop scanning</button></div>' : '';
-    return '<div class="wc-card fl-card fs-card" id="fsCard"><div class="wc-card-h">🔎 Find a food</div>' +
-      '<div class="fl-row"><input id="fsQuery" class="fl-in fs-q" type="search" enterkeyhint="search" placeholder="Greek yogurt, chicken breast…" value="' + esc(st.q) + '" aria-label="Search foods">' +
+    return '<div class="fs-block" id="fsCard"><div class="fl-lbl">Search or scan</div>' +
+      '<div class="fl-row fs-row"><input id="fsQuery" class="fl-in fs-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Greek yogurt, chicken breast…" value="' + esc(st.q) + '" aria-label="Search foods">' +
       '<button type="button" class="fl-btn fl-primary" data-fs-action="search"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Searching…' : 'Search') + '</button>' +
       '<button type="button" class="fl-btn" data-fs-action="scan">📷 Scan</button></div>' +
-      '<div class="fl-lbl">Add to</div><div class="fl-meals">' + meals + '</div>' +
       codeBox + video +
       (st.status ? '<div class="fl-note" role="status">' + esc(st.status) + '</div>' : '') + list +
-      '<div class="fl-note">Food data: Open Food Facts. Check it against the label — community entries can be wrong.</div></div>';
+      (st.results || st.status || st.codeBox || st.scanning ? '<div class="fl-note">Food data: Open Food Facts. Check it against the label — community entries can be wrong.</div>' : '') + '</div>';
   }
   function refresh() { const el = document.getElementById('fsCard'); if (el) { el.outerHTML = cardHtml(); } }
 
@@ -116,27 +121,12 @@
     st.busy = false; st.codeBox = false; refresh();
   }
 
-  // ── adding to a meal row (same path a favorite takes) ──────────────────
-  function liveData() {
-    const d = {};
-    document.querySelectorAll('[data-k^="diet-m"]').forEach((el) => { d[el.dataset.k] = el.value || ''; });
-    return d;
-  }
+  // ── adding to a meal: the found food becomes its own item (food-log.js saves it and says so) ──
   function addFood(i) {
     const food = st.results && st.results[i];
     if (!food) return;
-    const m = mealIndex();
-    const row = F().addToMeal(F().mealOf(liveData(), m), S().toFav(food, st.servings[i] || 1));
-    if (!row) { toast('That food has no numbers to add'); return; }
-    ['name'].concat(F().FIELDS).forEach((k) => {
-      const el = document.querySelector('[data-k="diet-m' + m + '-' + k + '"]');
-      if (el) el.value = row[k] == null ? '' : row[k];
-    });
-    if (typeof window.calcMacros === 'function') window.calcMacros();
-    if (typeof window.markDirty === 'function') window.markDirty();
-    if (typeof window.collectPage === 'function') window.collectPage(false);
-    if (window.NBDFoodLogUI && typeof window.NBDFoodLogUI.refresh === 'function') window.NBDFoodLogUI.refresh();
-    toast('Added ' + food.name + ' to ' + MEAL_NAMES[m]);
+    if (!window.NBDFoodLogUI || typeof window.NBDFoodLogUI.addItem !== 'function') { toast('The food log is still loading. Try again in a moment.'); return; }
+    window.NBDFoodLogUI.addItem(S().toItem(food, st.servings[i] || 1));
   }
 
   // ── camera scan (BarcodeDetector) ──────────────────────────────────────
@@ -210,7 +200,6 @@
     if (!t) return;
     const a = t.dataset.fsAction;
     if (a === 'search') search();
-    else if (a === 'meal') { st.meal = +t.dataset.i; refresh(); }
     else if (a === 'add') addFood(+t.dataset.i);
     else if (a === 'scan') startScan();
     else if (a === 'scan-stop') stopScan();
@@ -219,25 +208,25 @@
   document.addEventListener('input', (ev) => {
     const i = ev.target && ev.target.dataset && ev.target.dataset.fsQty;
     if (i != null) { const n = parseFloat(ev.target.value); st.servings[i] = n > 0 ? Math.min(n, 20) : 1; }
+    // what is typed in the search box survives the add panel being redrawn (a meal picked, the app coming back)
+    if (ev.target && ev.target.id === 'fsQuery') st.q = ev.target.value;
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target && ev.target.id === 'fsQuery') { ev.preventDefault(); search(); }
   });
 
-  function hook() {
-    const orig = window.buildDietSection;
-    if (typeof orig !== 'function' || orig.__foodsearch) return;
-    const wrapped = function () { stopScan(); st = { q: '', results: null, status: '', busy: false, meal: null, servings: {}, codeBox: false, scanning: false }; return cardHtml() + orig.apply(this, arguments); };
-    Object.keys(orig).forEach((k) => { wrapped[k] = orig[k]; });
-    wrapped.__foodsearch = true;
-    window.buildDietSection = wrapped;
+  // food-log.js calls these. stop(): the camera is released before the card is redrawn (its <video> goes with it).
+  // reset(id): a day page was drawn; the same day again (a background sync) keeps the search, another day starts clean.
+  function stop() {
+    const was = st.scanning;
+    st.scanning = false;        // so stopScan() releases the camera without redrawing a block that is about to be replaced
+    stopScan();
+    if (was && !st.status) st.status = 'Scanning stopped. Tap Scan to start again.';
   }
-  function boot() {
-    if (!S() || !F()) return;
-    hook();
-    try { if (document.getElementById('diet-pb') && typeof window.renderPage === 'function') window.renderPage(); } catch (_) { /* renders without the card */ }
+  function reset(id) {
+    stopScan();
+    if (id !== pageId) { pageId = id; st = fresh(); }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDFoodSearchUI = { cardHtml, refresh };
+  window.NBDFoodSearchUI = { cardHtml, refresh, stop, reset };
 })();

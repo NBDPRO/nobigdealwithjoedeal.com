@@ -94,7 +94,11 @@
   function hook() {
     const orig = window.buildDietSection;
     if (typeof orig !== 'function' || orig.__adaptive) return;
-    const wrapped = function () { return cardHtml() + orig.apply(this, arguments); };
+    // Under the food log (food-log.js leaves a slot after its card); on top, as before, when the slot is not there.
+    const wrapped = function () {
+      const html = orig.apply(this, arguments);
+      return html.indexOf('<!--fl-slot-->') >= 0 ? html.replace('<!--fl-slot-->', () => cardHtml()) : cardHtml() + html;
+    };
     Object.keys(orig).forEach((k) => { wrapped[k] = orig[k]; });
     wrapped.__adaptive = true;
     window.buildDietSection = wrapped;
