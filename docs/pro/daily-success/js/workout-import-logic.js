@@ -37,12 +37,16 @@
  *   parseCsv(text)              -> { delimiter, headers:[string], rows:[{ line, cells:[string] }] }   quotes, "" escapes, BOM, CRLF/LF/CR,
  *                                  comma / semicolon / tab
  *   detectFormat(headers)       -> 'strong' | 'hevy' | 'nbd' | 'generic'
- *   LIMITS, REASONS             the size limits ({ chars, rows, reps:1000, lb:2500, note, exNote, hours:12 }) and the plain words for
+ *   LIMITS, REASONS             the size limits ({ chars, rows, reps:1000, lb:2500, note, exNote, hours:12, setCount:30 }) and the plain words for
  *                                  each skip code: no-name, no-date, future, not-a-set, not-done, no-reps, bad-number, assisted, repeat,
  *                                  unknown, left-out
- *   guessColumns(headers, format) -> { date, end, workout, exercise, set, setType, weight, unit, reps, rpe, notes, workoutNotes, warmup,
+ *   guessColumns(headers, format) -> { date, end, workout, exercise, set, setCount, setType, weight, unit, reps, rpe, notes, workoutNotes, warmup,
  *                                    duration, done, id, split }   column index or -1 each: the column picker's starting point.
- *                                    done / id / split are only ever offered for format 'nbd' (this app's own file)
+ *                                    done / id / split are only ever offered for format 'nbd' (this app's own file).
+ *                                    set = the set's number or letter in its lift (1, 2, W, D); setCount = a "Sets" column that says
+ *                                    HOW MANY sets the row stands for (Date, Exercise, Sets, Reps, Weight): the row becomes that many
+ *                                    sets (1-30; anything else is skipped as bad-number). If a "Sets" column in fact counts 1, 2, 3
+ *                                    down the rows of each lift it is used as the set number instead; plan.setsColumn says which.
  *   parseWhen(text, order)      -> { date:'YYYY-MM-DD', time:'HH:MM:SS'|'', ms } | null   order 'mdy' (default) | 'dmy' for 3/4/2024
  *   guessDateOrder(cells)       -> 'dmy' | 'mdy' when a number over 12 settles it, else null
  *   matchName(name, o)          o: { coach, custom:[his own lifts], history }
@@ -54,6 +58,7 @@
  *             names:{ 'Name in file': 'coach_lift_id' | { custom:{ name?, pattern, equip } } | false (leave out) },
  *             custom:[...nbd_ds_coach_custom], rotation:'ppl', history: NBDTrackerHistory }
  *     -> { ok, error, format, headers, sample, columns, unit:'lb'|'kg'|'mixed', unitAssumed, dateOrder, dateOrderAssumed,
+ *          setsColumn: null | 'count' | 'order'   (how a "Sets" column was read; summary.fromCounts = sets that came from a count),
  *          names:[{ name, rows, exId, liftName, confidence, how, confirm, suggest, guess }],   how also 'chosen'|'custom'|'skip'|'unknown'
  *          unknown:[...the names entries still undecided],
  *          customLifts:[{ id, name, pattern, equip, compound }],   his own lifts this import would add (ids as NBDCoach.normCustom gives them)
@@ -81,7 +86,7 @@
 
   const coachOf = (o) => (o && o.coach) || (root && root.NBDCoach) || null;
   const shorthandOf = (o) => (o && o.history) || (root && root.NBDTrackerHistory) || null;
-  const LIMITS = { chars: 12000000, rows: 100000, reps: 1000, lb: 2500, note: 500, exNote: 160, hours: 12 };
+  const LIMITS = { chars: 12000000, rows: 100000, reps: 1000, lb: 2500, note: 500, exNote: 160, hours: 12, setCount: 30 };
   const KG = 2.2046226218;
   const FORMATS = ['strong', 'hevy', 'nbd', 'generic'];
   const CODE = { strong: 's', hevy: 'h', nbd: 'n', generic: 'c' };
@@ -144,6 +149,7 @@
     workout: ['workout_name', 'workout', 'title', 'session_name', 'session', 'routine'],
     exercise: ['exercise_name', 'exercise_title', 'exercise', 'lift', 'movement', 'activity', 'name'],
     set: ['set_order', 'set_index', 'set_number', 'set_no', 'set'],
+    setCount: ['sets', 'set_count', 'num_sets', 'number_of_sets', 'no_of_sets', 'total_sets'],      // HOW MANY sets the row stands for (3 x 10)
     setType: ['set_type', 'type'],
     weight: ['weight', 'weight_lbs', 'weight_lb', 'weight_kg', 'weight_kgs', 'load', 'lbs', 'lb', 'kg', 'kgs', 'pounds'],
     unit: ['weight_unit', 'unit', 'units'],
@@ -420,9 +426,9 @@
 
   // ── the dry run ────────────────────────────────────────────────────────
   function blank() {
-    return { ok: false, error: null, format: null, headers: [], sample: [], columns: null, unit: 'lb', unitAssumed: false, dateOrder: 'mdy', dateOrderAssumed: false,
+    return { ok: false, error: null, format: null, headers: [], sample: [], columns: null, unit: 'lb', unitAssumed: false, dateOrder: 'mdy', dateOrderAssumed: false, setsColumn: null,
       names: [], unknown: [], customLifts: [], sessions: [], duplicates: [], skipped: [], exerciseNotes: {},
-      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, sameDay: 0, customLifts: 0, bytes: 0 }, canApply: false };
+      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, sameDay: 0, customLifts: 0, bytes: 0, fromCounts: 0 }, canApply: false };
   }
   const fail = (plan, msg) => { plan.ok = false; plan.error = msg; return plan; };
   const truthy = (v) => /^(y|yes|true|1|w|warm|warmup|warm-up|x)$/i.test(String(v).trim());
@@ -452,6 +458,23 @@
     const headerUnit = cols.weight < 0 ? null : (/kg|kilo/.test(normKey(csv.headers[cols.weight])) ? 'kg' : /lb|pound/.test(normKey(csv.headers[cols.weight])) ? 'lb' : null);
     const askedUnit = opt.unit === 'kg' || opt.unit === 'lb' ? opt.unit : null;
     const fallbackUnit = headerUnit || askedUnit || 'lb';
+    // A "Sets" column is nearly always a count (one row = 3 sets of 10). Now and then it is the set's own number (1, 2, 3 down the
+    // rows of one lift): then it is the set order, and every row is one set.
+    if (cols.setCount >= 0) {
+      const seen = {};
+      let rows = 0, inOrder = 0, runs = 0;
+      csv.rows.forEach((r) => {
+        const v = cell(r, 'setCount');
+        if (v === '') return;
+        const k = cell(r, 'date') + '|' + cell(r, 'workout').toLowerCase() + '|' + cell(r, 'exercise').toLowerCase();
+        seen[k] = (seen[k] || 0) + 1;
+        rows++;
+        if (v === String(seen[k])) inOrder++;
+        if (seen[k] === 2) runs++;
+      });
+      if (cols.set < 0 && runs > 0 && inOrder === rows) { cols.set = cols.setCount; cols.setCount = -1; plan.setsColumn = 'order'; }
+      else plan.setsColumn = 'count';
+    }
     const guessedOrder = guessDateOrder(csv.rows.map((r) => cell(r, 'date')));
     const order = opt.dateOrder === 'dmy' || opt.dateOrder === 'mdy' ? opt.dateOrder : (guessedOrder || 'mdy');
     plan.dateOrder = order;
@@ -478,6 +501,13 @@
       const reps = numberOf(repsCell);
       if (repsCell === '' || (reps && reps.n === 0)) return skipRow('no-reps', r);
       if (!reps || reps.n < 0 || reps.n > LIMITS.reps || Math.abs(reps.n - Math.round(reps.n)) > 1e-9) return skipRow('bad-number', r);
+      let times = 1;                                   // "3" in a Sets column: this row is three sets
+      const countCell = cell(r, 'setCount');
+      if (countCell !== '') {
+        const c = numberOf(countCell);
+        if (!c || c.unit || !(c.n >= 1 && c.n <= LIMITS.setCount) || c.n !== Math.round(c.n)) return skipRow('bad-number', r);
+        times = c.n;
+      }
       let weight = '';
       const wCell = cell(r, 'weight');
       if (wCell !== '') {
@@ -502,9 +532,11 @@
         if (seenSet[sig]) return skipRow('repeat', r);
         seenSet[sig] = true;
       }
-      recs.push({ line: r.line, name, when, workout, reps: Math.round(reps.n), weight, rpe, warm, kind,
+      const rec = { line: r.line, name, when, workout, reps: Math.round(reps.n), weight, rpe, warm, kind,
         note: cleanText(cell(r, 'notes'), LIMITS.exNote), wnote: cleanText(cell(r, 'workoutNotes'), LIMITS.note), dur: secondsOf(cell(r, 'duration')),
-        endMs: end ? end.ms : 0, sid: own && /^[A-Za-z0-9_-]{1,64}$/.test(cell(r, 'id')) ? cell(r, 'id') : '', day: own ? cell(r, 'split') : '' });
+        endMs: end ? end.ms : 0, sid: own && /^[A-Za-z0-9_-]{1,64}$/.test(cell(r, 'id')) ? cell(r, 'id') : '', day: own ? cell(r, 'split') : '' };
+      recs.push(rec);
+      for (let k = 1; k < times; k++) { recs.push(Object.assign({}, rec, { extra: true })); plan.summary.fromCounts++; }
     });
     const unitList = Object.keys(units);
     plan.unit = unitList.length > 1 ? 'mixed' : (unitList[0] || fallbackUnit);
@@ -523,7 +555,7 @@
     wanted.forEach((w) => { const made = allCustom.find((c) => c.name.toLowerCase() === w.name.toLowerCase() && c.pattern === w.pattern && c.equip === w.equip); if (made) customFor[w.from] = made; });
     const names = [], nameIdx = {};
     recs.forEach((rec) => {
-      if (nameIdx[rec.name] != null) { names[nameIdx[rec.name]].rows++; return; }
+      if (nameIdx[rec.name] != null) { if (!rec.extra) names[nameIdx[rec.name]].rows++; return; }
       const pick = Object.prototype.hasOwnProperty.call(picks, rec.name) ? picks[rec.name] : undefined;
       let n;
       if (pick === false || pick === null) n = { exId: null, liftName: '', confidence: 1, how: 'skip', confirm: false };
@@ -542,8 +574,8 @@
     const groups = [], groupIdx = {};
     recs.forEach((rec) => {
       const n = names[nameIdx[rec.name]];
-      if (n.how === 'unknown') return skipRow('unknown', rec);
-      if (n.how === 'skip') return skipRow('left-out', rec);
+      if (n.how === 'unknown') return rec.extra ? undefined : skipRow('unknown', rec);
+      if (n.how === 'skip') return rec.extra ? undefined : skipRow('left-out', rec);
       const key = rec.sid ? 'id:' + rec.sid : rec.when.date + '|' + rec.when.time + '|' + rec.workout.toLowerCase();
       if (groupIdx[key] == null) { groupIdx[key] = groups.length; groups.push({ key, sid: rec.sid, when: rec.when, title: rec.workout, day: rec.day, recs: [], wnote: '', dur: 0, endMs: 0 }); }
       const g = groups[groupIdx[key]];
@@ -659,6 +691,8 @@
     if (check.length) lines.push(count(check.length, 'name was', 'names were') + ' matched by best guess, please check: ' + check.slice(0, 6).map((n) => n.name + ' → ' + n.liftName).join(', ') + '.');
     if (s.customLifts) lines.push(count(s.customLifts, 'lift', 'lifts') + ' will be added to your own lifts: ' + plan.customLifts.map((c) => c.name).join(', ') + '.');
     if (s.skippedRows) lines.push(count(s.skippedRows, 'row', 'rows') + ' skipped: ' + plan.skipped.map((k) => k.rows.toLocaleString('en-US') + ' ' + k.reason).join('; ') + '.');
+    if (plan.setsColumn === 'count') lines.push('The Sets column is read as how many sets each row stands for (3 sets of 10 on one row is three sets).');
+    if (plan.setsColumn === 'order') lines.push('The Sets column counts 1, 2, 3 down the rows, so it is read as the set number: each row is one set.');
     if (plan.unit === 'kg') lines.push('Weights are converted from kg to lb.');
     if (plan.unit === 'mixed') lines.push('This file mixes kg and lb. Each weight is converted by its own unit.');
     if (plan.unitAssumed) lines.push('The file does not say kg or lb, so weights are read as ' + plan.unit + '.');

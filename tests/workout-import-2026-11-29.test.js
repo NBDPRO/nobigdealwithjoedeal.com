@@ -330,6 +330,32 @@ console.log('\n8. any spreadsheet, with the column picker');
   ok('with no coach it refuses instead of throwing', I.planImport(odd, [], {}).ok === false && I.applyImport([], p, {}).ok === false && I.applyImport(null, null, { coach: C }).ok === false);
 }
 
+console.log('\n8b. a hand-made sheet with a Sets column (3 sets of 10 on one row)');
+{
+  const sheet = 'Date,Exercise,Sets,Reps,Weight\n2026-11-01,Bench Press (Barbell),3,10,135\n2026-11-01,Squat (Barbell),5,5,225\n2026-11-01,Pull Up,1,30,';
+  const p = plan(sheet);
+  ok('the Sets column is found as a count, not as the set order', p.ok && p.columns.setCount === 2 && p.columns.set === -1 && p.setsColumn === 'count', JSON.stringify(p.columns));
+  ok('3 x 10 is three sets of 10, 5 x 5 is five, 1 x 30 is one high-rep set', same(p.sessions[0].exercises.map((e) => [e.exId, e.sets.map((x) => x.weight + 'x' + x.reps)]),
+    [['bb_bench', ['135x10', '135x10', '135x10']], ['back_squat', ['225x5', '225x5', '225x5', '225x5', '225x5']], ['pullup', ['x30']]]), JSON.stringify(p.sessions[0].exercises.map((e) => e.sets)));
+  ok('the summary counts sets, not rows, and says how the column was read', p.summary.sets === 9 && p.summary.rows === 3 && p.summary.fromCounts === 6 && C.volume(p.sessions[0]).sets === 9
+    && /1 workout to add, 9 sets/.test(I.summaryLines(p)[0]) && I.summaryLines(p).some((l) => /Sets column is read as how many sets each row stands for/.test(l)), JSON.stringify(I.summaryLines(p)));
+  ok('the sets are separate objects (editing one later cannot change its twins)', p.sessions[0].exercises[0].sets[0] !== p.sessions[0].exercises[0].sets[1]);
+  ok('a name still counts its file rows, not its sets', same(p.names.map((n) => n.rows), [1, 1, 1]));
+  const bad = plan('Date,Exercise,Sets,Reps,Weight\n2026-11-01,Squat (Barbell),0,5,225\n2026-11-01,Squat (Barbell),31,5,225\n2026-11-01,Squat (Barbell),2.5,5,225\n2026-11-01,Squat (Barbell),lots,5,225\n2026-11-01,Squat (Barbell),,5,225\n2026-11-01,Squat (Barbell),30,5,225');
+  ok('a count that is not a whole number from 1 to 30 skips the row with a reason; a blank count is one set', skipOf(bad, 'bad-number').rows === 4 && same(skipOf(bad, 'bad-number').lines, [2, 3, 4, 5]) && bad.sessions[0].exercises[0].sets.length === 31 && I.LIMITS.setCount === 30, JSON.stringify(bad.skipped));
+  const waiting = plan('Date,Exercise,Sets,Reps,Weight\n2026-11-01,Sled Push,4,10,90\n2026-11-01,Squat (Barbell),2,5,225');
+  ok('a row that waits for a decision is counted once, whatever its count', skipOf(waiting, 'unknown').rows === 1 && waiting.unknown[0].rows === 1 && waiting.summary.sets === 2);
+  const numbered = plan('Date,Exercise,Sets,Reps,Weight\n2026-11-01,Bench Press (Barbell),1,10,135\n2026-11-01,Bench Press (Barbell),2,9,135\n2026-11-01,Bench Press (Barbell),3,8,135\n2026-11-01,Squat (Barbell),1,5,225');
+  ok('a Sets column that counts 1, 2, 3 down the rows is the set number: 4 rows are 4 sets, not 7', numbered.setsColumn === 'order' && numbered.columns.set === 2 && numbered.columns.setCount === -1 && numbered.summary.sets === 4 && numbered.summary.fromCounts === 0
+    && same(numbered.sessions[0].exercises[0].sets.map((x) => x.reps), [10, 9, 8]) && I.summaryLines(numbered).some((l) => /read as the set number/.test(l)), JSON.stringify([numbered.setsColumn, numbered.summary.sets]));
+  const both = plan('Date,Exercise,Set,Sets,Reps,Weight\n2026-11-01,Bench Press (Barbell),1,2,10,135\n2026-11-01,Bench Press (Barbell),2,2,8,135');
+  ok('with a set-number column as well, the Sets column stays a count', both.setsColumn === 'count' && both.columns.set === 2 && both.columns.setCount === 3 && both.summary.sets === 4);
+  ok('the picker can switch it off or point it somewhere else', plan(sheet, [], { columns: { setCount: null } }).summary.sets === 3 && plan(sheet, [], { columns: { setCount: null } }).setsColumn === null
+    && plan('Date,Exercise,How many,Reps,Weight\n2026-11-01,Squat (Barbell),4,5,225', [], { columns: { setCount: 'How many' } }).summary.sets === 4);
+  ok('Strong and Hevy files have no such column and are untouched', plan(STRONG).setsColumn === null && plan(STRONG).columns.setCount === -1 && plan(STRONG).summary.fromCounts === 0);
+  ok('importing the same sheet twice still adds nothing', plan(sheet, I.applyImport([], p, { coach: C }).sessions).summary.sessions === 0);
+}
+
 console.log('\n9. this app\'s own workouts file comes back as the same workouts');
 {
   const mk = (id, date, split, exs) => ({ id, date, split, startedAt: 1.7e12, finishedAt: 1.7e12 + 3600000, mt: 1.7e12 + 3600000, exercises: exs.map(([exId, sets], i) => ({ exId, name: C.BY_ID[exId].name, slot: i, repRange: [8, 12],
