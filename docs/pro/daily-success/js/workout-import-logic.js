@@ -269,10 +269,14 @@
     [/\bface ?pulls?\b/g, 'facepull'], [/\bab (?:wheel|roller)\b/g, 'abwheel'], [/\bfarmers? (?:carry|carries|walks?)\b/g, 'farmercarry'],
     [/\brdls?\b/g, 'romanian deadlift'], [/\bohp\b/g, 'overhead press'], [/\bdbs?\b/g, 'dumbbell'], [/\bbb\b/g, 'barbell'], [/\bkbs?\b/g, 'kettlebell'],
     [/\b(?:military|shoulder) press\b/g, 'overhead press'], [/\bincline (?:bench|chest) press\b/g, 'incline press'],
+    [/\bbent over(?=(?: [a-z0-9]+)* rows?\b)/g, ' '],            // a bent-over row is the row; bent over anything else is its own lift
   ];
   const TOKEN = { tricep: 'triceps', bicep: 'biceps', calves: 'calf', hamstrings: 'hamstring', dumbell: 'dumbbell', dumbells: 'dumbbell', oh: 'overhead', unilateral: 'onearm' };
   const KEEP_S = ['press', 'triceps', 'biceps', 'abs', 'cross', 'legpress'];
-  const DROP = ['the', 'a', 'an', 'with', 'on', 'of', 'to', 'and', 'for', 'in', 'lat', 'weighted', 'grip', 'wide', 'bar', 'straight', 'rope', 'bent', 'over'];
+  const DROP = ['the', 'a', 'an', 'with', 'on', 'of', 'to', 'and', 'for', 'in', 'weighted', 'grip', 'wide', 'bar', 'straight'];
+  // NOT dropped, because each one names a different lift: 'lat' (a lat pushdown is not a triceps pushdown), 'rope' (a rope pulldown
+  // is not a lat pulldown), 'bent' / 'over' (a bent over lateral raise is a rear-delt lift). The spellings that ARE the same lift
+  // are a phrase above (bent over row) or listed in ALIASES below.
   const EQUIP_OF = { barbell: 'barbell', ezbar: 'barbell', dumbbell: 'dumbbell', kettlebell: 'dumbbell', cable: 'cable', machine: 'machine', smith: 'machine', lever: 'machine', bodyweight: 'bodyweight' };
   // When the first word is there, the others say nothing new ("triceps pushdown" is a pushdown).
   const REDUNDANT = [['pushdown', ['triceps']], ['curl', ['biceps']], ['dip', ['chest', 'triceps']], ['fly', ['chest']], ['extension', ['triceps']],
@@ -312,10 +316,13 @@
     machine_chest: ['seated chest press (machine)'],
     pushup: ['push up'],
     cable_fly: ['cable crossover', 'cable crossover fly'],
+    face_pull: ['rope face pull'],
+    pushdown: ['pushdown (cable)'],
+    oh_ext: ['overhead rope extension (cable)'],
     pec_deck: ['fly (machine)', 'butterfly (pec deck)', 'butterfly (machine)', 'pec fly (machine)'],
     reverse_fly: ['reverse fly (machine)', 'rear delt fly (machine)', 'rear delt reverse fly (machine)'],
-    db_rear_fly: ['rear delt fly (dumbbell)', 'rear delt reverse fly (dumbbell)'],
-    lat_pulldown: ['pulldown (machine)'],
+    db_rear_fly: ['rear delt fly (dumbbell)', 'rear delt reverse fly (dumbbell)', 'reverse fly (dumbbell)'],
+    lat_pulldown: ['pulldown (machine)', 'lat pulldown (machine)', 'pulldown (cable)'],
     db_row: ['row (dumbbell)'],
     cable_row: ['row (cable)', 'low row (cable)'],
     chest_supported: ['seated row (machine)', 'row (machine)'],

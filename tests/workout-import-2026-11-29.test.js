@@ -104,6 +104,10 @@ console.log('\n3. lift names: the same lift, or Joe decides');
     ['Goblet Squat (Kettlebell)', 'goblet', 'alias'], ['Romanian Deadlift (Dumbbell)', 'db_rdl', 'alias'], ['Hex Bar Deadlift', 'trap_bar', 'alias'],
     ['Lying Leg Curl (Machine)', 'leg_curl', 'alias'], ['Nordic Hamstring Curl', 'nordic', 'alias'], ['Calf Press on Leg Press', 'calf_press', 'alias'],
     ['Ab Wheel', 'ab_wheel', 'alias'], ["Farmer's Walk", 'farmer', 'alias'], ['Farmer’s Walk', 'farmer', 'alias'], ['Bénch Préss (Barbell)', 'bb_bench', 'alias'], ['Flat Barbell Bench Press', 'bb_bench', 'alias'],
+    // the spellings that ARE the same lift still land, now by a phrase or a listed spelling instead of by dropping the word
+    ['Bent Over Barbell Row', 'bb_row', 'alias'], ['Barbell Bent-Over Row', 'bb_row', 'alias'], ['Lat Pulldown (Cable)', 'lat_pulldown', 'alias'], ['Lat Pulldown (Machine)', 'lat_pulldown', 'alias'],
+    ['Wide Grip Lat Pulldown', 'lat_pulldown', 'alias'], ['Rope Pushdown', 'pushdown', 'exact'], ['Tricep Pushdown (Rope)', 'pushdown', 'alias'], ['Straight Bar Pushdown', 'pushdown', 'alias'],
+    ['Rope Face Pull', 'face_pull', 'alias'], ['Reverse Fly (Dumbbell)', 'db_rear_fly', 'alias'], ['Bent Over Reverse Fly (Dumbbell)', 'db_rear_fly', 'alias'], ['Overhead Triceps Extension (Rope)', 'oh_ext', 'alias'],
   ];
   const wrong = SAME.filter(([n, id, how]) => { const r = m(n); return r.exId !== id || r.how !== how || r.confirm !== false || !(r.confidence >= 0.9); });
   ok(SAME.length + ' Strong / Hevy spellings land on the right coach lift', wrong.length === 0, JSON.stringify(wrong.map(([n]) => [n, m(n).exId, m(n).how])));
@@ -112,7 +116,10 @@ console.log('\n3. lift names: the same lift, or Joe decides');
   ok('a bare name with one everyday reading is a guess that asks to be checked', GUESS.every(([n, id]) => { const r = m(n); return r.exId === id && r.how === 'guess' && r.confirm === true && r.confidence === 0.8; }));
   // A different lift is never folded into a coach lift: it would corrupt that lift's PRs and targets.
   const NOT = ['Bench Press (Smith Machine)', 'Decline Bench Press (Barbell)', 'Pull Up (Assisted)', 'Bicep Curl (Dumbbell)', 'Preacher Curl (Barbell)', 'Sumo Deadlift (Barbell)',
-    'Lunge (Dumbbell)', 'Leg Curl', 'Zercher Squat', 'Single Arm Lat Pulldown', 'Standing Barbell Curl', 'Running', 'Plank', 'Curl', 'Row', ''];
+    'Lunge (Dumbbell)', 'Leg Curl', 'Zercher Squat', 'Single Arm Lat Pulldown', 'Standing Barbell Curl', 'Running', 'Plank', 'Curl', 'Row', '',
+    // words that name a different lift are not ironed out: a rear-delt raise is not a lateral raise, a lat pushdown is not a triceps pushdown
+    'Bent Over Lateral Raise (Dumbbell)', 'Bent Over Lateral Raise', 'Lat Pushdown', 'Lat Pushdown (Cable)', 'Rope Pulldown', 'Rope Pulldown (Cable)', 'Straight Arm Pulldown',
+    'Straight Arm Lat Pulldown (Cable)', 'Rope Hammer Curl (Cable)', 'Lat Raise', 'Pull Over (Dumbbell)'];
   const folded = NOT.filter((n) => m(n).exId !== null || m(n).how !== 'unknown');
   ok(NOT.length + ' different or unclear lifts are left for Joe, not folded into a coach lift', folded.length === 0, JSON.stringify(folded.map((n) => [n, m(n).exId])));
   ok('an unknown name comes with the closest lifts to pick from', same(m('Decline Bench Press (Barbell)').suggest.map((s) => s.exId).slice(0, 1), ['bb_bench']) && m('Leg Curl').suggest.length >= 2 && m('Running').suggest.length === 0);
