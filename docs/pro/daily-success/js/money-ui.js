@@ -46,6 +46,10 @@
 
   let _draft = null;
   function load() { return M().normalize(readJson(KEY, {})); }
+  // The plan with the balances it already holds dated the day it was last saved (the first history points). Every write
+  // starts from this, a payday tick included: the write moves the stamp to now, and a seed made after that would land on
+  // today and be replaced by today's own save, losing the starting balance.
+  function loadSeeded() { return M().seedHistory(load(), savedDk(), today()); }
   function hasData(m) { return m.pay.amountCents > 0 || m.cards.length || m.bills.length; }
   function store(m) {
     try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (_) { toastErr('Could not save on this device'); return false; }
@@ -148,7 +152,7 @@
       '<div class="wc-foot"><button class="btn wc-finish" data-mn-action="save">Save</button><button class="btn btn-ghost" data-mn-action="close">Cancel</button></div></div>';
   }
   // The balances the plan already holds become the first dated points (the day it was last saved) before anything is changed.
-  function open() { if (!M()) return; _draft = M().seedHistory(load(), savedDk(), today()); paint(); const el = sheet(); el.classList.add('open'); document.body.classList.add('wc-lock'); if (window.NBDNav) window.NBDNav.opened('money', close); }
+  function open() { if (!M()) return; _draft = loadSeeded(); paint(); const el = sheet(); el.classList.add('open'); document.body.classList.add('wc-lock'); if (window.NBDNav) window.NBDNav.opened('money', close); }
   function close() { if (window.NBDNav) window.NBDNav.closed('money'); const el = document.getElementById('mnOverlay'); if (el) el.classList.remove('open'); document.body.classList.remove('wc-lock'); _draft = null; }
 
   function setField(field, i, el) {
@@ -229,7 +233,7 @@
   function closeTrack() { if (window.NBDNav) window.NBDNav.closed('money-track'); const el = document.getElementById('mnTrackOverlay'); if (el) el.classList.remove('open'); document.body.classList.remove('wc-lock'); _armed = false; refresh(); }
   // One tick: saved at once; only the count and the hint are redrawn, so the checkbox keeps the focus.
   function tick(box) {
-    const next = M().paydayTick(load(), box.dataset.mnTick, box.checked, today());
+    const next = M().paydayTick(loadSeeded(), box.dataset.mnTick, box.checked, today());
     if (!store(next)) { box.checked = !box.checked; return; }
     const row = box.closest('.mn-tick'); if (row) row.classList.toggle('done', box.checked);
     const pd = M().payday(next, today());
@@ -239,7 +243,7 @@
     if (pd.of && pd.done === pd.of) toast('Every dollar of this paycheck has its job');
   }
   function payNew() {
-    const m = load(), pd = M().payday(m, today());
+    const m = loadSeeded(), pd = M().payday(m, today());
     if (pd.done > 0 && !pd.stale && !_armed) { _armed = true; trackSheet().innerHTML = trackHtml(); return; }   // ticks of a paycheck still in progress: ask once more
     _armed = false;
     if (!store(M().paydayStart(m, today()))) return;

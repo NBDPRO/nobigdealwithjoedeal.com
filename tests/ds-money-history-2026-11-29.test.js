@@ -293,6 +293,31 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
   e.click('pay-new');
   ok('the second tap clears the ticks and logs 1 of 7', eq(e.plan().payday, { dk: '2026-11-29', done: [], log: [{ d: '2026-11-29', n: 1, of: 7 }] }));
 
+  // review fix: a payday tick (or "Start the next paycheck") moves the store's stamp to now. The starting balance must be dated
+  // BEFORE that, or the seed lands on today and today's own save replaces it.
+  {
+    const OCT1 = new Date(2026, 9, 1, 9, 0, 0).getTime(), NOV29 = new Date(2026, 10, 29, 9, 0, 0).getTime();
+    const one = () => ({ nbd_ds_money: JSON.stringify(M.normalize(Object.assign(base(), { cards: [{ name: 'Chase', balanceCents: 500000, aprPct: 27.5, minCents: 9000 }] }))), nbd_ds_money_at: String(OCT1) });
+    const want = [{ d: '2026-10-01', c: 500000 }, { d: '2026-11-29', c: 450000 }];
+    const h = boot({ storage: one(), today: '2026-11-29', nowMs: NOV29 });
+    h.click('track');
+    h.fire('change', { dataset: { mnTick: 'bills' }, checked: true, closest: () => ({ classList: { toggle() {} } }) });
+    ok('the tick moved the stamp to today (the trap this guards)', h.store.nbd_ds_money_at === String(NOV29));
+    ok('...and already dated the balance the plan held: Oct 1', eq(h.plan().hist.debt, [{ d: '2026-10-01', c: 500000 }]) && eq(h.plan().cards[0].hist, [{ d: '2026-10-01', c: 500000 }]), h.plan().hist);
+    h.click('track-plan'); h.type('cards.balance', 0, '4500'); h.click('save');
+    ok('tick first, then a new balance: the Oct 1 start is kept next to today', eq(h.plan().hist.debt, want) && eq(h.plan().cards[0].hist, want), h.plan().hist.debt);
+    ok('...so the card can say down $500 since Oct 1', /▼ \$500 since Oct 1/.test(h.win.NBDMoneyUI.cardHtml()), h.win.NBDMoneyUI.cardHtml());
+    ok('...and the tick itself survived the save', eq(h.plan().payday.done, ['bills']));
+    const k = boot({ storage: one(), today: '2026-11-29', nowMs: NOV29 });
+    k.click('track'); k.click('pay-new');
+    k.click('track-plan'); k.type('cards.balance', 0, '4500'); k.click('save');
+    ok('"Start the next paycheck" first, then a new balance: the same', eq(k.plan().hist.debt, want), k.plan().hist.debt);
+    const n = boot({ storage: { nbd_ds_money: one().nbd_ds_money }, today: '2026-11-29', nowMs: NOV29 });
+    n.click('track');
+    n.fire('change', { dataset: { mnTick: 'bills' }, checked: true, closest: () => ({ classList: { toggle() {} } }) });
+    ok('a plan with no save date is not given an invented one by a tick', eq(n.plan().hist.debt, []) && eq(n.plan().cards[0].hist, []));
+  }
+
   // escaping
   const evil = M.normalize(Object.assign(base(), { bills: [{ name: '<img src=x onerror=1>', monthlyCents: 5000, dueDay: 30 }], cards: [{ name: '"><b>x', balanceCents: 5000, minCents: 500, dueDay: 30, hist: [{ d: '2026-11-01', c: 9000 }, { d: '2026-11-29', c: 5000 }] }] }));
   const f = boot({ storage: { nbd_ds_money: JSON.stringify(evil) }, today: '2026-11-29' });
