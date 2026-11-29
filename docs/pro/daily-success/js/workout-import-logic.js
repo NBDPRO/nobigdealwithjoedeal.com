@@ -18,7 +18,7 @@
  *     rows are not sets the coach understands: they are skipped and counted, with the reason.
  *   - The coach works in lb. kg files are converted (x 2.2046, to 0.1 lb).
  *
- * Pure: no DOM, no storage, no network, no clock. The coach comes in as o.coach (tests) or window.NBDCoach. Not wired into any page.
+ * Pure: no DOM, no storage, no network, no clock. The coach comes in as o.coach (tests) or window.NBDCoach. No page loads this file yet.
  *
  * WHAT IT PRODUCES - the coach's session (workout-coach.js finish(), stored in nbd_ds_workouts / users/{uid}/ds_workouts):
  *   { id:'imp_s_20231022_1x8k2p', date:'YYYY-MM-DD', split:'push', startedAt, finishedAt, mt,

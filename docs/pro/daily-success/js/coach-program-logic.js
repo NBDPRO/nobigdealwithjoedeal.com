@@ -11,7 +11,7 @@
  * expressed in this same shape (builtin: true), so they stay the default and can never drift from the coach.
  *
  * Pure: no DOM, no storage, no network. Nothing here mutates what it is given, the coach included. The coach comes in as o.coach
- * (tests) or window.NBDCoach, so load this AFTER workout-coach-logic.js. Not wired into any page yet.
+ * (tests) or window.NBDCoach, so load this AFTER workout-coach-logic.js. No page loads this file yet.
  *
  * WHAT IS STORED - one new key inside the coach settings object (nbd_ds_coach, which already syncs). Every key that is there
  * today (rotation, freshness, equip, avoid, plates, warmups, restAlert, noteSeen, workoutsPerWeek, anything newer) is kept as it is:

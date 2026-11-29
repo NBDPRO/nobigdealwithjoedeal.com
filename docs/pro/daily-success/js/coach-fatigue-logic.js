@@ -11,7 +11,7 @@
  * a weight, a set count or a stored value by itself. Joe chooses; applyDeload() is what his tap calls, undoDeload() takes it back.
  *
  * Pure: no DOM, no storage, no network, no clock (today is passed in). Inputs are never mutated. The coach comes in as o.coach
- * (tests) or from window.NBDCoach, so load this AFTER workout-coach-logic.js. Not wired into any page yet.
+ * (tests) or from window.NBDCoach, so load this AFTER workout-coach-logic.js. No page loads this file yet.
  *
  * DATA IT READS (shapes as stored today: workout-coach.js finish() / settings(), workout-coach-logic.js)
  *   sessions     the nbd_ds_workouts array: [{ id, date:'YYYY-MM-DD', split, startedAt, finishedAt, mt, deleted?,

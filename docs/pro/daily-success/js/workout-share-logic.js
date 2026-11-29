@@ -12,7 +12,7 @@
  *    (#dash, #day-<id>, #ov-<name>): those parse as "not a route".
  *
  * Pure: no DOM, no storage, no network, no clipboard, no navigator.share. The coach comes in as o.coach (tests) or window.NBDCoach.
- * Not wired into any page yet.
+ * No page loads this file yet.
  *
  * DATA IT READS - the coach's session, as stored today (nbd_ds_workouts; workout-coach.js finish()):
  *   { id, date:'YYYY-MM-DD', split, startedAt, finishedAt, deleted?, notes?|note?: 'workout note',
