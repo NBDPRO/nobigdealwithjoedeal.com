@@ -32,25 +32,55 @@ function makeHarness(opts) {
   const els = {};
   let active = null;            // document.activeElement
   // Focusable stand-ins for the buttons / inputs in an element's innerHTML,
-  // re-made only when that HTML changes (a re-render replaces the nodes).
+  // re-made only when that HTML changes (a re-render replaces the nodes). A patch (a block's outerHTML set, blockNode below)
+  // re-makes only the nodes inside that block: every node outside it stays the same object, as in a browser.
   const FOCUS_RE = /<(button|input|select|textarea|a)\b([^>]*)>/g;
+  const unq = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const parseNodes = (owner, html, from, to) => {
+    const out = []; let m; FOCUS_RE.lastIndex = from;
+    while ((m = FOCUS_RE.exec(html)) && m.index < to) {
+      if (/\sdisabled\b|tabindex="-1"/.test(m[2])) continue;
+      const dataset = {}; let d; const DRE = /\sdata-([\w-]+)="([^"]*)"/g;
+      while ((d = DRE.exec(m[2]))) dataset[d[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = unq(d[2]);
+      out.push({ tag: m[1], owner, attrs: m[2], pos: m.index, dataset, focus() { active = this; } });
+    }
+    return out;
+  };
   const focusNodes = (owner) => {
     if (owner._fhtml !== owner.innerHTML) {
       owner._fhtml = owner.innerHTML;
-      owner._fnodes = [];
-      let m; FOCUS_RE.lastIndex = 0;
-      while ((m = FOCUS_RE.exec(owner.innerHTML))) {
-        if (/\sdisabled\b|tabindex="-1"/.test(m[2])) continue;
-        const act = (/data-coach-action="([^"]*)"/.exec(m[2]) || [])[1];
-        owner._fnodes.push({ tag: m[1], owner, attrs: m[2], dataset: act ? { coachAction: act } : {}, focus() { active = this; } });
-      }
+      owner._fnodes = parseNodes(owner, owner._fhtml, 0, owner._fhtml.length);
     }
     return owner._fnodes;
+  };
+  // One block of an element's HTML, found by its marker: <div ... data-wc-block="k"> up to its matching </div>.
+  const blockNode = (owner, key) => {
+    const html = owner.innerHTML;
+    const open = new RegExp('<div\\b[^>]*\\sdata-wc-block="' + key + '"[^>]*>').exec(html);
+    if (!open) return null;
+    const start = open.index, TAG = /<div\b|<\/div>/g;
+    let depth = 0, end = -1, t;
+    TAG.lastIndex = start;
+    while ((t = TAG.exec(html))) { depth += t[0] === '</div>' ? -1 : 1; if (!depth) { end = t.index + 6; break; } }
+    if (end < 0) return null;
+    return {
+      get outerHTML() { return html.slice(start, end); },
+      set outerHTML(v) {
+        const before = focusNodes(owner), s = String(v), next = html.slice(0, start) + s + html.slice(end), delta = s.length - (end - start);
+        const kept = before.filter((n) => n.pos < start).concat(parseNodes(owner, next, start, start + s.length))
+          .concat(before.filter((n) => n.pos >= end).map((n) => { n.pos += delta; return n; }));
+        owner._raw = next; owner._patches++;
+        owner._fhtml = next; owner._fnodes = kept;
+      },
+    };
   };
   const mkEl = (tag) => {
     const cls = new Set();
     return {
-      tag, id: '', className: '', innerHTML: '', _attrs: {}, tabIndex: 0,
+      tag, id: '', className: '', _raw: '', _writes: 0, _patches: 0, _attrs: {}, tabIndex: 0,
+      // every full redraw is counted (h.writes()); a patch of one block (blockNode) changes the HTML without one
+      get innerHTML() { return this._raw; },
+      set innerHTML(v) { this._raw = String(v); this._writes++; },
       firstChild: { textContent: '' }, lastChild: { textContent: '' },   // the rest bar's two text nodes (updateRestBar)
       classList: { add(c) { cls.add(c); }, remove(c) { cls.delete(c); }, toggle(c, on) { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); }, contains: (c) => cls.has(c) },
       setAttribute(k, v) { this._attrs[k] = v; },
@@ -61,6 +91,8 @@ function makeHarness(opts) {
       querySelectorAll() { return focusNodes(this); },
       // No selector (or one this stub does not read): the first focusable. '[a="b"][c="d"]': the first whose tag carries every pair.
       querySelector(sel) {
+        const blk = /^\[data-wc-block="([\w-]+)"\]$/.exec(String(sel || ''));
+        if (blk) return blockNode(this, blk[1]);
         const want = /^(\[[\w-]+="[^"]*"\])+$/.test(String(sel || '')) ? String(sel).slice(1, -1).split('][') : null;
         return (want ? focusNodes(this).find((n) => want.every((w) => n.attrs.indexOf(' ' + w) > -1)) : focusNodes(this)[0]) || null;
       },
@@ -142,6 +174,11 @@ function makeHarness(opts) {
     saved() { return read('nbd_ds_workouts') || []; },
     settings() { return read('nbd_ds_coach'); },
     html() { return els.wcOverlay ? els.wcOverlay.innerHTML : ''; },
+    // Full redraws of the overlay, and patches of one block in it (2026-11-29: a set tick redraws only its lift).
+    writes: () => (els.wcOverlay ? els.wcOverlay._writes : 0),
+    patches: () => (els.wcOverlay ? els.wcOverlay._patches : 0),
+    // The focusable stand-in for '[data-a="b"]...' in the overlay: the same object until a redraw, or a patch of its block, replaces it.
+    node: (sel) => (els.wcOverlay ? els.wcOverlay.querySelector(sel) : null),
     key(k, mods) { const ev = Object.assign({ key: k, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {}); fire('keydown', ev); return ev; },
     active: () => active,
     focusables: () => (els.wcOverlay ? focusNodes(els.wcOverlay) : []),

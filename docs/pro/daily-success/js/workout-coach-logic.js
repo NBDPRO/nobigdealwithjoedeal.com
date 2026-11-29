@@ -606,6 +606,15 @@
     return prs;
   }
 
+  /** detectPRs() output in the shape kept on a finished session (session.prs): no set objects, only valid entries. */
+  function storedPRs(list) {
+    return (Array.isArray(list) ? list : []).filter((p) => p && typeof p.name === 'string' && typeof p.exId === 'string'
+      && ((p.kind === 'e1rm' && num(p.e1rm) > 0) || (p.kind === 'reps' && num(p.reps) > 0)))
+      .map((p) => (p.kind === 'e1rm'
+        ? { kind: 'e1rm', exId: p.exId, name: p.name, e1rm: num(p.e1rm), prev: num(p.prev) }
+        : { kind: 'reps', exId: p.exId, name: p.name, reps: Math.round(num(p.reps)), weight: num(p.weight), prev: num(p.prev) }));
+  }
+
   /**
    * Share of distinct exercises across the last `days` of training — 100%
    * means nothing repeated. Jo's "am I getting repetitive?" number.
@@ -932,7 +941,9 @@
     const fin = finished(sessions);
     return fin.slice(0, limit > 0 ? limit : 60).map((s, i) => {
       const v = volume(s);
-      const prs = detectPRs(s, fin.slice(i + 1));
+      // Finish keeps the PRs on the session (storedPRs): read them instead of comparing with every workout before it.
+      const kept = Array.isArray(s.prs) ? storedPRs(s.prs) : null;
+      const prs = kept && kept.length === s.prs.length ? kept : detectPRs(s, fin.slice(i + 1));
       const mins = num(s.startedAt) > 1e11 && num(s.finishedAt) > num(s.startedAt) ? Math.max(1, Math.round((num(s.finishedAt) - num(s.startedAt)) / 60000)) : null;
       return {
         id: s.id, date: s.date, label: SPLITS[s.split] ? SPLITS[s.split].label : String(s.split || 'Workout'),
@@ -1048,7 +1059,7 @@
   const api = {
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
-    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
+    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
     nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

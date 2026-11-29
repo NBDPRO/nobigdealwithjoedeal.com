@@ -331,7 +331,46 @@
     else if (!ev.shiftKey && a === last) { ev.preventDefault(); first.focus(); }
   }
 
-  function render() {
+  // ── redraws (2026-11-29) ─────────────────────────────────────────────
+  // A full redraw replaced every node, so keyboard / VoiceOver focus fell out of the dialog after each tap. Both redraws now put focus
+  // back on the control with the same action and indexes, or on the dialog itself when that control is gone.
+  const FOCUS_KEYS = ['coachAction', 'coachField', 'i', 's', 'ex', 'k', 'v', 'val', 'id', 'split'];
+  function focusKey() {
+    const a = document.activeElement, el = document.getElementById('wcOverlay');
+    if (!a || !el || a === el || !el.contains(a) || !a.dataset) return null;
+    const sel = FOCUS_KEYS.filter((k) => a.dataset[k] != null && /^[\w.:-]*$/.test(String(a.dataset[k])))
+      .map((k) => '[data-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + '="' + a.dataset[k] + '"]').join('');
+    return sel || '';
+  }
+  function restoreFocus(sel) {
+    if (sel == null) return;   // focus was not in the dialog: leave it where it is
+    const el = overlay(), n = sel ? el.querySelector(sel) : null;
+    if (n && typeof n.focus === 'function') n.focus(); else if (typeof el.focus === 'function') el.focus();
+  }
+  function render() { const keep = focusKey(); draw(); restoreFocus(keep); }
+  // Redraw only what one tap on a lift changed (a set ticked, its type, a set added, rest skipped): that lift's card (or its superset),
+  // the header count, the readiness card and the foot. Every other field keeps its node, its value and its caret. Anything the page
+  // cannot patch (no such block, a browser without outerHTML) falls back to the full redraw.
+  function patch(idxs) {
+    const el = overlay();
+    if (!live || summary || histView || setView || setupStep || !C()) { render(); return; }
+    const keep = focusKey();
+    const parts = [['top', topHtml(settings())], ['ready', readyBlock()], ['tail', tailHtml()]], seen = {};
+    (idxs || []).forEach((i) => {
+      if (!(i >= 0 && i < live.exercises.length)) return;
+      const pr = pairOf(i), k = pr ? pr.a : i;
+      if (seen[k]) return;
+      seen[k] = true;
+      parts.push([String(k), pr ? pairHtml(k) : exerciseHtml(live.exercises[k], k)]);
+    });
+    for (const [k, html] of parts) {
+      const n = el.querySelector('[data-wc-block="' + k + '"]');
+      if (!n || typeof n.outerHTML !== 'string') { render(); return; }
+      n.outerHTML = html;
+    }
+    restoreFocus(keep);
+  }
+  function draw() {
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
@@ -354,25 +393,32 @@
         <div class="wc-hint">${RPE_HINT}</div>
       </div>` : '';
     el.innerHTML = `<div class="wc-box">
-      <div class="wc-top">
-        <button class="wc-x wc-min" data-coach-action="close" aria-label="Minimise. Your workout stays saved">${MIN_ICON}</button>
-        <div class="wc-title">${esc(live.label)} day <small>${progText()}</small></div>
-        <button class="wc-gear${showSettings ? ' on' : ''}" data-coach-action="settings" aria-label="Coach settings" aria-expanded="${showSettings ? 'true' : 'false'}">⚙</button>
-        <div class="wc-top-prog" id="wcProg">${progressSvg(progPct())}</div>
-      </div>
+      ${topHtml(s)}
       ${showSettings ? settingsHtml(s, 'live') : ''}
       ${s.noteSeen ? '' : `<div class="wc-safety-note" role="note">${SAFETY} <button class="wc-link" data-coach-action="note-ok">Got it</button></div>`}
       <div class="wc-change"><button class="btn btn-ghost wc-change-btn" data-coach-action="change" aria-expanded="${changeOpen ? 'true' : 'false'}" aria-controls="wcChange">Change workout <span aria-hidden="true">${changeOpen ? '\u25B4' : '\u25BE'}</span></button></div>
       ${change}
-      ${readyHtml()}
+      ${readyBlock()}
       ${cards}
-      <div class="wc-foot">
+      ${tailHtml()}
+    </div>`;
+  }
+  function topHtml(s) {
+    return `<div class="wc-top" data-wc-block="top">
+        <button class="wc-x wc-min" data-coach-action="close" aria-label="Minimise. Your workout stays saved">${MIN_ICON}</button>
+        <div class="wc-title">${esc(live.label)} day <small>${progText()}</small></div>
+        <button class="wc-gear${showSettings ? ' on' : ''}" data-coach-action="settings" aria-label="Coach settings" aria-expanded="${showSettings ? 'true' : 'false'}">⚙</button>
+        <div class="wc-top-prog">${progressSvg(progPct())}</div>
+      </div>`;
+  }
+  const readyBlock = () => '<div data-wc-block="ready">' + readyHtml() + '</div>';
+  function tailHtml() {
+    return `<div data-wc-block="tail"><div class="wc-foot">
         <button class="btn wc-finish" data-coach-action="finish">${armed === 'finish' ? 'Tap again to finish · ' + openSets(live) + ' set' + (openSets(live) === 1 ? '' : 's') + ' not done' : 'Finish workout'}</button>
         <button class="btn btn-ghost" data-coach-action="discard">${armed === 'discard' ? 'Tap again to discard' : 'Discard'}</button>
         <button class="btn btn-ghost wc-save-routine" data-coach-action="routine-save">Save as routine</button>
       </div>
-      ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}
-    </div>`;
+      ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}</div>`;
   }
 
   const RPE_HINT = 'RPE = effort: 10 nothing left · 8 two reps in the tank';
@@ -470,7 +516,7 @@
     return out.map((o, idx) => setRowHtml(o.x, o.i, o.r.st, o.r.j, o.n, o.who, o.tag, idx === nextAt, o.c)).join('');
   }
   function pairHtml(a) {
-    return `<div class="wc-ss"><div class="wc-ss-h"><span>⇄ Superset — do A, then B; one rest after each pair</span><button class="wc-link" data-coach-action="pair-next" data-i="${a}">Unpair</button></div>
+    return `<div class="wc-ss" data-wc-block="${a}"><div class="wc-ss-h"><span>⇄ Superset — do A, then B; one rest after each pair</span><button class="wc-link" data-coach-action="pair-next" data-i="${a}">Unpair</button></div>
       ${exerciseHtml(live.exercises[a], a, 'A')}${exerciseHtml(live.exercises[a + 1], a + 1, 'B')}
       <div class="wc-ss-rows">${SET_HEAD}${pairRowsHtml(a)}</div>
       <div class="wc-ss-add"><button class="wc-add" data-coach-action="add-set" data-i="${a}">+ set A</button><button class="wc-add" data-coach-action="add-set" data-i="${a + 1}">+ set B</button></div></div>`;
@@ -714,7 +760,13 @@
     const all = sessions();
     if (histFor !== all) { histList = C().historyList(all); histFor = all; }
     const list = histList;
-    const rows = list.map((h) => {
+    const rows = list.map((h, n) => histRowHtml(h, n)).join('');
+    return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button>
+      <div class="wc-title">Workout history <small>${esc(list.length)} workout${list.length === 1 ? '' : 's'}</small></div><span></span></div>
+      ${rows || '<div class="wc-hint">No finished workouts yet. Finish one and it shows up here.</div>'}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
+  }
+  function histRowHtml(h, n) {
       const open = histId === String(h.id);
       const bits = [h.sets + (h.sets === 1 ? ' set' : ' sets'), h.lbs.toLocaleString() + ' lb'];
       if (h.minutes) bits.push(h.minutes + ' min');
@@ -722,13 +774,22 @@
       const detail = open
         ? `<div class="wc-hist-detail">${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}</div>`
         : '';
-      return `<div class="wc-hist-item${open ? ' open' : ''}"><button type="button" class="wc-hist-row" data-coach-action="hist-toggle" data-id="${esc(h.id)}" aria-expanded="${open ? 'true' : 'false'}">
+      return `<div class="wc-hist-item${open ? ' open' : ''}" data-wc-block="h${n}"><button type="button" class="wc-hist-row" data-coach-action="hist-toggle" data-id="${esc(h.id)}" aria-expanded="${open ? 'true' : 'false'}">
         <span class="wc-hist-main"><b>${esc(fmtDay(h.date))}</b> · ${esc(h.label)}</span><span class="wc-hist-sub">${esc(bits.join(' · '))}</span>${pr}</button>${detail}</div>`;
-    }).join('');
-    return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button>
-      <div class="wc-title">Workout history <small>${esc(list.length)} workout${list.length === 1 ? '' : 's'}</small></div><span></span></div>
-      ${rows || '<div class="wc-hint">No finished workouts yet. Finish one and it shows up here.</div>'}
-      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
+  }
+  // Opening or closing a history row redraws that row and the one it closed, not the list.
+  function patchHist(ids) {
+    const el = overlay();
+    if (!histView || histFor !== sessions() || !histList) { render(); return; }
+    const keep = focusKey();
+    for (const id of ids) {
+      const n = histList.findIndex((h) => String(h.id) === id);
+      if (n < 0) continue;
+      const node = el.querySelector('[data-wc-block="h' + n + '"]');
+      if (!node || typeof node.outerHTML !== 'string') { render(); return; }
+      node.outerHTML = histRowHtml(histList[n], n);
+    }
+    restoreFocus(keep);
   }
 
   // Volume vs last time + each lift's best set. Hidden when there is nothing to compare / list.
@@ -942,6 +1003,9 @@
         sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
+    // The PRs this workout set, kept on it (2026-11-29): the history list reads them instead of comparing every row with all before it.
+    const prs = C().detectPRs(session, prior);
+    session.prs = C().storedPRs(prs);
     const all = C().mergeSessions([session].concat(prior), []);
     // If the device will not store it (full / blocked storage) keep the workout open instead of showing "done" and losing it.
     if (!writeJson(SESS, all)) { toastErr("Couldn't save this workout on your phone - it's still open. Free some space or try again."); return; }
@@ -949,7 +1013,7 @@
     const wrotePage = writeToPage(session);
     if (wrotePage) { const marked = setInLog([session.id]); if (marked) pushSessions(marked.changed); }
     summary = {
-      label: live.label, prs: C().detectPRs(session, prior), vol: C().volume(session),
+      label: live.label, prs, vol: C().volume(session),
       minutes: startedAt ? Math.max(1, Math.round((now - startedAt) / 60000)) : null,
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
     };
@@ -1079,6 +1143,9 @@
     if (!t || !C()) return;
     const a = t.dataset.coachAction;
     const i = +t.dataset.i, j = +t.dataset.s;
+    // A two-tap label elsewhere on the screen ("Sure? Tap again" on a chip or a swap) is cleared below: only a full redraw removes it.
+    const armedBefore = armed;
+    const patchOr = (list) => { if (armedBefore && armedBefore !== 'finish' && armedBefore !== 'discard') render(); else patch(list); };
     if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex') armed = '';
     switch (a) {
       case 'start': start(); return;
@@ -1093,7 +1160,7 @@
         const so = settings(); so.setupDone = true; saveSettings(so);
         setupStep = 0; start(); focusFirst(); return;
       }
-      case 'hist-toggle': histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); render(); return;
+      case 'hist-toggle': { const was = histId; histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); patchHist([was, histId].filter((x) => x != null)); return; }
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;
       case 'change': changeOpen = !changeOpen; render(); return;
@@ -1261,7 +1328,7 @@
         if (!st || st.warm) return;
         const k = C().nextSetKind(st.kind);
         if (k) st.kind = k; else delete st.kind;
-        persistLive(); render(); return;
+        persistLive(); patchOr([i]); return;
       }
       case 'done': {
         unlockAudio();
@@ -1270,6 +1337,7 @@
         st.done = !st.done;
         if (st.done) markFirstSet();
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
+        const wasJust = justDone;
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
         if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
@@ -1282,15 +1350,15 @@
             startRest(st.warm ? 60 : C().restFor(x.exId), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
           }
         }
-        render(); return;
+        patchOr([i, wasJust]); return;
       }
       case 'add-set': {
         const x = live.exercises[i]; if (!x) return;
         const last = x.sets[x.sets.length - 1] || {};
         x.sets.push({ reps: '', weight: last.weight == null ? '' : last.weight, rpe: '', done: false });
-        persistLive(); render(); return;
+        persistLive(); patchOr([i]); return;
       }
-      case 'skip-rest': stopRest(); render(); return;
+      case 'skip-rest': stopRest(); if (live && isOpen()) patchOr([]); else render(); return;
       case 'finish': finish(); return;
       case 'discard':
         if (armed !== 'discard') { armAndRefocus('discard'); return; }

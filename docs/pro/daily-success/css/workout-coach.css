@@ -284,4 +284,10 @@ button.wc-kind.k-fail { color: #fda4af; font-weight: 700; }
 .wc-note { text-align: left; border-style: dashed; background: transparent; padding: 0 10px; }
 /* the set number cycles normal / drop / failure: give it the look of something to tap */
 button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px; color: #cfd8e3; }
+/* Focus rings and press feedback (2026-11-29): the coach had none. A light ring on the dark logger, the accent text colour on the card. */
+.wc-ov :focus-visible { outline: 2px solid #9fc3ff; outline-offset: 2px; }
+.wc-ov .wc-in:focus-visible, .wc-ov .wc-rpe:focus-visible { outline-offset: 0; border-color: #9fc3ff; }
+.wc-ov:focus-visible { outline: none; }
+.wc-card :focus-visible, .wc-restbar :focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+.wc-ov button:active, .wc-card button:active, .wc-restbar button:active { filter: brightness(1.25); }
 .wc-swap-opt.wc-avoid-btn { border-color: rgba(245, 158, 11, .6); background: transparent; color: #fcd9a0; }

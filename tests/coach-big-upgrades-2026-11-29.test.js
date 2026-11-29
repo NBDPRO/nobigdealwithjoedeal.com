@@ -121,7 +121,7 @@ section('2. The logger: the first lift above the fold, lighter lift cards');
   ok('the RPE line is in the settings too', /RPE = effort/.test(h.html()));
   h.click('settings');
 
-  const top = /<div class="wc-top">([\s\S]*?)<\/div>\s*<\/div>/.exec(h.html());
+  const top = /<div class="wc-top"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/.exec(h.html());
   const minBtn = /<button class="wc-x wc-min" data-coach-action="close" aria-label="([^"]*)">([\s\S]*?)<\/button>/.exec(h.html());
   ok('the top-left button is named and drawn as minimise (it keeps the workout), not as a close X', !!minBtn && /Minimise/.test(minBtn[1]) && /stays saved/.test(minBtn[1]) && /<svg/.test(minBtn[2]) && minBtn[2].indexOf('✕') === -1);
   const fill = () => { const m = /class="wc-progress-f" x="0" y="0" width="(\d+)"/.exec(h.html()); return m ? +m[1] : -1; };
@@ -166,6 +166,114 @@ section('2. The logger: the first lift above the fold, lighter lift cards');
   ok('the set-number button has a visible edge (it is tappable: normal, drop, failure): the last border rule wins', kind.length > 0 && /dashed/.test(kind[kind.length - 1].decls.border), JSON.stringify(kind.map((r) => r.decls.border)));
   const line = kit.cssRule(css, '.wc-ex-line');
   ok('the folded line is a full-width tap target of 48px', !!line && line['min-height'] === '48px' && line.width === '100%');
+}
+
+section('3. A tap on a lift redraws that lift only, and focus stays where it was');
+{
+  const h = makeHarness({ storage: { nbd_ds_workouts: ONE, nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+  h.click('start');
+  const full = () => { const was = h.html(); h.sandbox.NBDCoachUI._render(); const now = h.html(); return { same: was === now, was, now }; };
+  const ex = h.live().exercises, w0 = ex[0].sets.findIndex((s) => !s.warm), w1 = ex[1].sets.findIndex((s) => !s.warm);
+  const sel = (a, i, s) => '[data-coach-action="' + a + '"][data-i="' + i + '"][data-s="' + s + '"]';
+  const otherBox = h.node('[data-coach-field="weight"][data-i="1"][data-s="' + w1 + '"]');
+  const check = h.node(sel('done', 0, w0));
+  check.focus();
+  const writes = h.writes(), patches = h.patches();
+  h.click('done', { i: 0, s: w0 });
+  ok('ticking a set does not redraw the logger', h.writes() === writes && h.patches() > patches, 'writes ' + (h.writes() - writes) + ', patches ' + (h.patches() - patches));
+  ok('a weight box on another lift is the same node afterwards (its caret and keyboard stay)', h.node('[data-coach-field="weight"][data-i="1"][data-s="' + w1 + '"]') === otherBox);
+  ok('focus is back on the same set\'s tick, now ticked', !!h.active() && h.active() !== check && h.active() === h.node(sel('done', 0, w0)) && / aria-pressed="true"/.test(h.active().attrs));
+  ok('the header count and the rest line came along', /<small>1\/\d+ sets<\/small>/.test(h.html()) && /class="wc-rest" id="wcRest"/.test(h.html()));
+  let f = full();
+  ok('and the patched screen is exactly what a full redraw draws', f.same);
+
+  h.node('[data-coach-action="skip-rest"]').focus();
+  const wr2 = h.writes();
+  h.click('skip-rest');
+  ok('Skip rest takes the rest line away without a redraw', h.writes() === wr2 && !/id="wcRest"/.test(h.html()));
+  ok('and focus, its button gone, stays in the dialog', h.active() === h.sandbox.document.getElementById('wcOverlay'));
+  h.click('kind', { i: 0, s: w0 + 1 });
+  ok('changing a set type redraws only its lift', h.writes() === wr2 && /k-drop/.test(h.html()));
+  h.click('add-set', { i: 1 });
+  ok('adding a set too', h.writes() === wr2 && h.live().exercises[1].sets.length === ex[1].sets.length + 1);
+  f = full();
+  ok('...still the same screen a full redraw draws', f.same);
+
+  // a superset: the pair's block is redrawn as one
+  h.click('pair-next', { i: 1 });
+  const wr3 = h.writes();
+  const b1 = h.live().exercises[2].sets.findIndex((s) => !s.warm);
+  h.click('done', { i: 2, s: b1 });
+  const noRedraw = h.writes() === wr3;
+  f = full();
+  ok('a tick inside a superset redraws the pair, and matches a full redraw', noRedraw && f.same);
+
+  // a two-tap label elsewhere ("tap again" on a day chip) has to go, so that tap redraws in full
+  h.click('change'); h.click('split', { split: 'legs' });
+  ok('control: a day chip waiting for its second tap', /— tap again/.test(h.html()));
+  const wr4 = h.writes();
+  h.click('done', { i: 0, s: w0 });
+  ok('then a tick redraws in full and the "tap again" is gone', h.writes() === wr4 + 1 && !/— tap again/.test(h.html()));
+
+  // a full redraw keeps focus too (a settings chip)
+  h.click('settings');
+  h.node('[data-coach-action="set-warmups"][data-val="off"]').focus();
+  h.click('set-warmups', { val: 'off' });
+  ok('a full redraw puts focus back on the chip that was tapped', !!h.active() && h.active().dataset.coachAction === 'set-warmups' && h.active().dataset.val === 'off' && / aria-pressed="true"/.test(h.active().attrs));
+}
+{
+  // the history: opening a row redraws that row (and the one it closes)
+  const C = makeHarness({ storage: { nbd_ds_workouts: [] } }).sandbox.NBDCoach;
+  const hist = [];
+  for (let k = 0; k < 6; k++) {
+    const d = '2026-11-' + String(10 + k).padStart(2, '0');
+    const b = C.buildSession(['push', 'pull', 'legs'][k % 3], hist, { today: d, seed: k + 1 });
+    hist.unshift({ id: 'h' + k, date: d, split: b.split, startedAt: 1, finishedAt: 2 + k, mt: 2 + k, inLog: true,
+      exercises: b.exercises.map((x) => ({ exId: x.exId, name: x.name, slot: x.slot, repRange: x.repRange, sets: x.sets.filter((s) => !s.warm).map((s, n) => ({ reps: 8 + k + n, weight: 100 + k * 5, rpe: 8, done: true })) })) });
+  }
+  const h = makeHarness({ storage: { nbd_ds_workouts: hist }, today: '2026-11-29', fitness: true });
+  h.click('hist-open');
+  const wr = h.writes();
+  h.node('[data-coach-action="hist-toggle"][data-id="h3"]').focus();
+  h.click('hist-toggle', { id: 'h3' });
+  ok('opening a history row redraws that row only', h.writes() === wr && /data-id="h3" aria-expanded="true"/.test(h.html()) && /wc-hist-detail/.test(h.html()));
+  ok('with focus kept on it', !!h.active() && h.active().dataset.id === 'h3');
+  h.click('hist-toggle', { id: 'h1' });
+  ok('opening another closes the first, still without a redraw', h.writes() === wr && /data-id="h3" aria-expanded="false"/.test(h.html()) && /data-id="h1" aria-expanded="true"/.test(h.html()));
+  const was = h.html(); h.sandbox.NBDCoachUI._render();
+  ok('and it is what a full redraw draws', was === h.html());
+}
+
+section('3b. Finish keeps the PRs on the workout, so the history never works them out again');
+{
+  const h = makeHarness({ storage: { nbd_ds_workouts: ONE, nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+  h.click('start'); h.click('split', { split: 'push' });   // the next day in the rotation is Pull; bench is a Push lift
+  const i = h.live().exercises.findIndex((x) => x.exId === 'bb_bench');
+  ok('control: bench is in this workout', i > -1, h.live().exercises.map((x) => x.exId).join(','));
+  const j = h.live().exercises[i].sets.findIndex((s) => !s.warm);
+  h.field('weight', i, j, '185'); h.field('reps', i, j, '8'); h.click('done', { i, s: j });
+  h.finish();
+  const saved = h.saved()[0];
+  ok('the saved workout carries its PRs', Array.isArray(saved.prs) && saved.prs.some((p) => p.exId === 'bb_bench' && p.kind === 'e1rm' && p.e1rm > p.prev), JSON.stringify(saved.prs));
+  ok('as plain numbers and names (no set objects)', saved.prs.every((p) => !('set' in p)));
+  ok('the summary shows the same PRs', /🏆 Barbell Bench Press: est\. 1RM/.test(h.html()));
+  const C = h.sandbox.NBDCoach;
+  // A stored list the comparison could never produce shows up as it is: the row read it instead of working it out.
+  const marked = [Object.assign({}, saved, { prs: [{ kind: 'reps', exId: 'bb_bench', name: 'Stored PR', reps: 99, weight: 1, prev: 1 }] })].concat(h.saved().slice(1));
+  const rows = C.historyList(marked);
+  ok('the history reads them instead of comparing the row with every workout before it', rows[0].prCount === 1 && rows[0].prs[0].name === 'Stored PR' && rows[0].prs[0].reps === 99, JSON.stringify(rows[0].prs));
+  ok('and the real list matches what working it out gives', JSON.stringify(C.historyList(h.saved())[0].prs) === JSON.stringify(C.storedPRs(C.detectPRs(saved, ONE))));
+  const old = C.historyList(ONE.concat([{ id: 'f0', date: '2026-11-10', split: 'push', startedAt: 1, finishedAt: 1, mt: 1, exercises: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: [{ reps: 5, weight: 100, done: true }] }] }]));
+  ok('control: a workout saved before this (no prs field) still has its PRs worked out', old[0].prCount === 1 && old[0].prs[0].kind === 'e1rm');
+  ok('a stored list that is not valid is ignored and worked out instead', C.historyList([Object.assign({}, saved, { prs: [{ kind: 'e1rm', name: 'x' }] })].concat(ONE))[0].prs.every((p) => p.exId === 'bb_bench'));
+  ok('storedPRs drops anything malformed', C.storedPRs([null, 5, { kind: 'reps', exId: 'a', name: 'A', reps: 12, weight: 50, prev: 10, set: {} }, { kind: 'e1rm', exId: 'b', name: 'B', e1rm: 0 }]).length === 1);
+}
+{
+  const css = kit.read('docs/pro/daily-success/css/workout-coach.css');
+  const ring = kit.cssRule(css, '.wc-ov :focus-visible'), cardRing = kit.cssRule(css, '.wc-card :focus-visible');
+  ok('the logger has a visible focus ring', !!ring && /^2px solid /.test(ring.outline || ''));
+  ok('so do the card and the rest bar', !!cardRing && /^2px solid /.test(cardRing.outline || ''));
+  ok('and a tap shows it was taken', kit.cssRules(css).some((r) => r.selectors.includes('.wc-ov button:active') && r.decls.filter));
 }
 
 T.done();

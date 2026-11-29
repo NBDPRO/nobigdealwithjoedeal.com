@@ -44,7 +44,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Re-blessed 2026-11-17 for the Exercise Log copy (a workout finished with no day page on screen is copied in later): the saved
 // session now carries inLog. Proven: with that one field left out of Finish, this run hashes to the previous digest
 // 29d41e27a47327295fed1ed9e1ac606a3d8ca62e, so nothing else moved.
-const GOLDEN_DIGEST = '444aafcb18df83c6163fc2ac1afd3add21158b45';
+// Re-blessed 2026-11-29 for the coach's bigger upgrades: Finish keeps the workout's PRs on the saved session (session.prs), so the
+// history no longer works them out again. Proven: with that one line left out of Finish, this run hashes to the previous digest
+// 444aafcb18df83c6163fc2ac1afd3add21158b45, so nothing else moved.
+const GOLDEN_DIGEST = '6727d9b1443d7f443599436a5165992fb8a4a0db';
 
 console.log('\n1. the plain logger is unchanged (nothing paired)');
 {
