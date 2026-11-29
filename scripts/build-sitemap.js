@@ -184,6 +184,7 @@ const PLAIN_SERVICES = new Set([
   'roof-price-factors',
   'roof-repair',
   'roof-replacement',
+  'roof-warranty-explained',
   'siding-repair',
   'siding-replacement',
   'storm-damage',
