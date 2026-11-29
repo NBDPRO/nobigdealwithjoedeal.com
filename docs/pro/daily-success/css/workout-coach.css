@@ -329,3 +329,9 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-wnote-l { display: block; margin-top: 12px; }
 .wc-hist-note { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .wc-hist-ready { padding: 2px 0 6px; font-size: 13px; color: var(--muted, #9aa6b6); }
+/* Restore from a backup file (2026-11-29): the file input covers its label (opacity 0), so it stays tappable and focusable */
+.wc-restore-pick { position: relative; display: inline-flex; align-items: center; min-height: 44px; height: auto; margin: 6px 0; padding: 0 14px; font-size: 14px; }
+.wc-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.wc-ov .wc-restore-pick:focus-within { outline: 2px solid #9fc3ff; outline-offset: 2px; }
+.wc-restore-plan { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; padding: 10px 12px; margin: 6px 0; font-size: 14px; line-height: 1.5; }
+.wc-restore-plan .wc-foot { margin-top: 10px; }

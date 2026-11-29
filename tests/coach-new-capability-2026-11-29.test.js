@@ -404,4 +404,63 @@ function threeWeeks() {
     h2.click('start'); h2.click('ready-set', { k: 'sleep', v: 1 }); h2.field('reps', 0, 0, '8'); h2.finish();
     ok('nor does a half-answered one', !('ready' in h2.saved()[0]));
   }
+  section('7. Restore from a backup file, through the history merge');
+  const Rst = require(path.join(DIR, 'coach-restore-logic.js'));
+  // Two bench workouts where the later one (230) is a PR over the earlier one (135).
+  const twoWeeks = () => {
+    const a = { id: 'a', date: '2026-11-01', split: 'push', startedAt: 1, finishedAt: 100, mt: 100, exercises: [bench(135, 8)], prs: [] };
+    const c = { id: 'c', date: '2026-11-15', split: 'push', startedAt: 1, finishedAt: 300, mt: 300, exercises: [bench(230, 8)] };
+    c.prs = C.storedPRs(C.detectPRs(c, [a]));
+    return [c, a];
+  };
+  const heavyOld = { id: 'z', date: '2026-10-25', split: 'push', startedAt: 1, finishedAt: 50, mt: 50, exercises: [bench(250, 8)], prs: [] };
+  {
+    const here = threeWeeks();                                   // c, b, a
+    const older = { id: 'z', date: '2026-10-25', split: 'push', startedAt: 1, finishedAt: 50, mt: 50, exercises: [bench(250, 5)], prs: [] };
+    const edited = Object.assign({}, here[2], { mt: 999, notes: 'edited on the other phone' });
+    const stale = Object.assign({}, here[1], { mt: 1, exercises: [bench(1, 1)] });
+    const file = { app: 'No Big Deal Workout', format: 1, sessions: [older, edited, stale, here[0], { id: 'dead', deleted: true, mt: 5 }, { id: 'live', date: '2026-11-29', exercises: [] }, { id: 'bad', date: '2026-11-02', finishedAt: 9, exercises: [{ exId: 'bb_bench', sets: [{ reps: 'lots', weight: 100 }] }] }, older] };
+    const p = Rst.planRestore(JSON.stringify(file), here, { coach: C });
+    ok('the dry run sorts every workout in the file', p.ok && p.add.map((s) => s.id).join() === 'z' && p.newer.map((s) => s.id).join() === 'a' && p.older === 1 && p.same === 1 && p.skipped === 2 && p.total === 4, JSON.stringify({ add: p.add.length, newer: p.newer.length, older: p.older, same: p.same, skipped: p.skipped, total: p.total }));
+    ok('and says it in plain words', p.lines.some((l) => /1 workout is not on this device and will be added/.test(l)) && p.lines.some((l) => /1 newer copy replaces an older one here/.test(l)) && p.lines.some((l) => /2 entries are not a finished workout/.test(l)), p.lines.join(' | '));
+    ok('a tombstone in the file never deletes anything here', !p.add.concat(p.newer).some((s) => s.id === 'dead'));
+    const r = Rst.applyRestore(here, p, { coach: C, edit: E, now: 9000 });
+    const by = (id) => r.sessions.find((s) => s.id === id);
+    ok('restore adds the missing workout and takes the newer copy', !!by('z') && by('a').notes === 'edited on the other phone' && r.sessions.length === 4);
+    ok('an older copy in the file never wins', by('b').exercises[0].sets[0].weight === 2250);
+    const two = twoWeeks(), r2 = Rst.applyRestore(two, Rst.planRestore(JSON.stringify([heavyOld]), two, { coach: C }), { coach: C, edit: E, now: 9000 });
+    ok('before: 230 is a PR over 135', two[0].prs.length === 1);
+    ok('a restored older heavy workout redoes the PRs of later ones (250 before it: 230 is not a PR)', r2.sessions.find((x) => x.id === 'c').prs.length === 0 && r2.changed.some((x) => x.id === 'c') && r2.changed.some((x) => x.id === 'z'), JSON.stringify(r2.changed.map((x) => x.id)));
+    ok('control: without the edit module the restore still works, the PR lists are left as they were', Rst.applyRestore(two, Rst.planRestore(JSON.stringify([heavyOld]), two, { coach: C }), { coach: C }).sessions.find((x) => x.id === 'c').prs.length === 1);
+    const again = Rst.planRestore(JSON.stringify(file), r.sessions, { coach: C });
+    ok('restoring the same file again adds nothing (idempotent)', again.ok && !again.canApply && again.add.length === 0 && again.newer.length === 0 && /Nothing to restore/.test(again.lines.join(' ')));
+    ok('a workout deleted on this device stays deleted', Rst.planRestore(JSON.stringify([older]), here, { coach: C, tomb: [{ id: 'z', mt: 1 }] }).add.length === 0);
+    ok('a Daily Success "Download my data" file works the same (it has sessions too)', Rst.planRestore(JSON.stringify({ format: 1, pages: [], sessions: [older] }), here, { coach: C }).add.length === 1);
+    ok('not JSON, or no workouts: a plain reason, nothing planned', /not JSON/.test(Rst.planRestore('hello', here, { coach: C }).error) && /no workouts/.test(Rst.planRestore('{"pages":[]}', here, { coach: C }).error));
+  }
+  {
+    const pushed = [];
+    const h = makeHarness({ storage: { nbd_ds_workouts: twoWeeks() }, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: { pushWorkout: (s) => { pushed.push(s); return Promise.resolve(true); } } });
+    h.click('settings-open');
+    ok('Coach settings has "Restore from a backup" with a file picker for .json', /Restore from a backup/.test(h.html()) && /<input type="file" class="wc-file" accept="\.json,application\/json" data-coach-field="restore-file">/.test(h.html()));
+    const el = { value: 'C:\\fakepath\\workout-backup.json', files: [{ name: 'workout-backup.json', size: 400, text: () => Promise.resolve(JSON.stringify({ sessions: [heavyOld] })) }], dataset: { coachField: 'restore-file' } };
+    h.fire('change', { type: 'change', target: el });
+    await tick();
+    ok('choosing a file only shows what it would do', /1 workout is not on this device and will be added/.test(h.html()) && h.saved().length === 2 && /data-coach-action="restore-apply">Restore 1 workout</.test(h.html()));
+    ok('the picker is cleared so the same file can be chosen again', el.value === '');
+    h.click('restore-cancel');
+    ok('Cancel changes nothing', h.saved().length === 2 && !/restore-apply/.test(h.html()));
+    h.fire('change', { type: 'change', target: el }); await tick();
+    h.click('restore-apply');
+    ok('Restore adds it through the merge and pushes it', h.saved().length === 3 && h.saved().some((s) => s.id === 'z') && pushed.some((s) => s.id === 'z'));
+    ok('and the later workout whose PR it changes is pushed too', pushed.some((s) => s.id === 'c' && s.prs.length === 0));
+    ok('the screen says how many', h.toasts.indexOf('Restored 1 workout') > -1);
+    h.fire('change', { type: 'change', target: el }); await tick();
+    ok('the same file a second time: nothing to restore, no Restore button', /Nothing to restore/.test(h.html()) && !/restore-apply/.test(h.html()));
+    const big = { value: 'x', files: [{ name: 'huge.json', size: 20 * 1024 * 1024, text: () => Promise.resolve('[]') }], dataset: { coachField: 'restore-file' } };
+    h.fire('change', { type: 'change', target: big });
+    ok('a file far too big is refused before it is read', /too big/.test(h.html()));
+    h.click('close'); h.click('start'); h.click('settings');
+    ok('control: the gear inside a workout does not carry the restore (only the settings screen does)', !/restore-file/.test(h.html()));
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

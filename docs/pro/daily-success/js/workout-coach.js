@@ -314,7 +314,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; setView = false; setupStep = 0; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -802,6 +802,7 @@
       <div class="wc-hint">${RPE_HINT}</div>
       ${customHtml()}
       ${routinesHtml()}
+      ${where === 'view' ? restoreHtml() : ''}
       <div class="wc-hint">${where === 'live' ? 'Changes apply to the next workout you build (or tap 🔀 now).' : live ? 'The workout in progress keeps its plan. Changes apply to the next workout you build.' : 'Changes apply to your next workout.'}</div>
     </div>`;
   }
@@ -813,6 +814,46 @@
     if (!CH) return '';
     const row = (k, label) => `<div class="wc-lbl">${label}</div><div class="wc-chips" role="group" aria-label="${label}">${CH[k].map((v) => `<button class="wc-chip${s.restLen[k] === v ? ' on' : ''}" aria-pressed="${s.restLen[k] === v ? 'true' : 'false'}" aria-label="${esc(mmss(v))} rest" data-coach-action="set-rest" data-k="${k}" data-val="${v}">${esc(mmss(v))}</button>`).join('')}</div>`;
     return row('compound', 'Rest after a main lift') + row('other', 'Rest after other lifts') + row('warm', 'Rest after a warm-up set');
+  }
+  // ── restore from a backup file (2026-11-29) ─────────────────────────
+  // The .json from Export (the Workout app's Full backup or Daily Success's Download my data). Choosing a file only plans it
+  // (coach-restore-logic.js, a dry run in plain words); nothing is written until he taps Restore. Workouts only.
+  const R = () => window.NBDCoachRestore;
+  let restorePlan = null, restoreName = '';
+  function restoreHtml() {
+    if (!R()) return '';
+    const p = restorePlan;
+    const box = p ? `<div class="wc-restore-plan" role="status">${p.ok ? p.lines.map((l) => `<div>${esc(l)}</div>`).join('') : `<div>${esc(p.error)}</div>`}
+        <div class="wc-foot">${p.ok && p.canApply ? `<button class="btn wc-finish" data-coach-action="restore-apply">Restore ${esc(p.add.length + p.newer.length)} workout${p.add.length + p.newer.length === 1 ? '' : 's'}</button>` : ''}<button class="btn btn-ghost" data-coach-action="restore-cancel">${p.ok && p.canApply ? 'Cancel' : 'OK'}</button></div></div>` : '';
+    return `<div class="wc-lbl">Restore from a backup</div>
+      <div class="wc-hint">Choose the .json file from Export. You see what it would add before anything changes. Nothing here is deleted.</div>
+      <label class="btn btn-ghost wc-restore-pick">Choose a backup file<input type="file" class="wc-file" accept=".json,application/json" data-coach-field="restore-file"></label>
+      ${restoreName && p ? `<div class="wc-hint">${esc(restoreName)}</div>` : ''}${box}`;
+  }
+  function restoreFile(el) {
+    const file = el && el.files && el.files[0];
+    try { el.value = ''; } catch (_) { /* the same file can still be chosen again on most browsers */ }
+    if (!file || !R()) return;
+    if (file.size > R().LIMITS.bytes) { restorePlan = { ok: false, error: 'That file is too big to be a workout backup.' }; restoreName = String(file.name || ''); render(); return; }
+    const read = typeof file.text === 'function' ? file.text() : Promise.reject(new Error('no reader'));
+    Promise.resolve(read).then((text) => {
+      restorePlan = R().planRestore(text, sessions(), { coach: C(), tomb: readJson(TOMB, []) });
+      restoreName = String(file.name || '');
+      render(); say(restorePlan.ok ? restorePlan.lines.join(' ') : restorePlan.error);
+    }, () => { restorePlan = { ok: false, error: 'That file could not be read. Try again, or save it to Files first.' }; render(); });
+  }
+  function restoreApply() {
+    const p = restorePlan;
+    if (!p || !p.ok || !p.canApply || !R()) return;
+    // planned against the history as it was then: plan again now (a sync may have landed in between), then merge
+    const again = R().planRestore(JSON.stringify(p.add.concat(p.newer)), sessions(), { coach: C(), tomb: readJson(TOMB, []) });
+    const r = R().applyRestore(sessions(), again, { coach: C(), edit: E(), now: Date.now() });
+    if (!writeJson(SESS, r.sessions)) { toastErr(SAVE_FAILED); return; }
+    pushSessions(r.changed);
+    const n = again.add.length + again.newer.length;
+    restorePlan = null; restoreName = '';
+    toast(n ? 'Restored ' + n + ' workout' + (n === 1 ? '' : 's') : 'Nothing to restore: it is all here already');
+    render(); focusFirst();
   }
   // Coach settings on their own screen (from the card): the same panel as the gear, with nothing else on it.
   function settingsViewHtml(s) {
@@ -1530,6 +1571,8 @@
       case 'set-restalert': {
         const s = settings(); s.restAlert = C().normRestAlert(t.dataset.val); saveSettings(s); render(); return;
       }
+      case 'restore-apply': restoreApply(); return;
+      case 'restore-cancel': restorePlan = null; restoreName = ''; render(); return;
       case 'set-rest': {
         const s = settings(), k = t.dataset.k;
         if (!(k in s.restLen)) return;
@@ -1773,6 +1816,7 @@
       else { histF = Object.assign({}, histF, { exId: String(el.value || '') }); histLimit = HIST_PAGE; histId = null; }
       render(); return;
     }
+    if (el && el.dataset && el.dataset.coachField === 'restore-file') { if (ev.type === 'change') restoreFile(el); return; }
     if (el && el.dataset && el.dataset.coachField === 'wnote') { if (ev.type === 'change') saveWorkoutNote(String(el.dataset.id || ''), el.value); return; }
     if (el && el.dataset && el.dataset.coachField === 'ed-note') { if (editDraft) editDraft.notes = String(el.value == null ? '' : el.value); return; }
     // The edit screen types into its draft only (no redraw, so the caret stays); Save writes it.
