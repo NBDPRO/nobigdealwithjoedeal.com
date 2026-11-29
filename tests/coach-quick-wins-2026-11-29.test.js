@@ -15,6 +15,7 @@
  *   5. Finish with sets still open takes a second tap and says how many are left.
  *   6. Set rows have column labels; a weight / reps box selects its number on focus; the
  *      keyboard's Next key goes from weight to reps and Done puts the keyboard away.
+ *   7. "How are you today?" can be switched off: under the gear, or "Don't ask again" on the card.
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -258,6 +259,37 @@ section('6. Set rows: column labels, select on focus, the keyboard\'s Next / Don
   ok('Done on a reps box puts the keyboard away and does not tick the set', e2.defaultPrevented && r.blurred === 1 && h.live().exercises[1].sets[2].done === false);
   const e3 = h.key('Enter', { target: note });
   ok('Enter anywhere else is left alone', !e3.defaultPrevented && note.blurred === 0);
+}
+
+section('7. The readiness check-in can be switched off');
+{
+  const asked = (h) => h.html().indexOf('How are you today?</span>') > -1;
+  const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
+  h.click('start');
+  ok('control: a new workout asks by default, with Skip and "Don\'t ask again"', asked(h) && h.html().indexOf('data-coach-action="ready-skip"') > -1 && h.html().indexOf('data-coach-action="ready-off"') > -1);
+  h.click('ready-off');
+  ok('"Don\'t ask again" hides the card and saves the choice', !asked(h) && h.settings().readyCheck === false);
+  ok('and says where to turn it back on', h.toasts.some((t) => /under the gear/i.test(t)), h.toasts.join('|'));
+  h.click('discard'); h.click('discard');
+  h.click('start');
+  ok('the next workout does not ask', !!h.live() && !asked(h));
+  h.click('settings');
+  const chip = (val) => kit.parseTags(h.html()).$$('button').find((b) => b.attr('data-coach-action') === 'set-readycheck' && b.attr('data-val') === val);
+  ok('the gear has the switch, showing Off', !!chip('on') && chip('off').attr('aria-pressed') === 'true' && chip('on').attr('aria-pressed') === 'false');
+  h.click('set-readycheck', { val: 'on' });
+  ok('switching it back on asks again, in this workout too', asked(h) && h.settings().readyCheck === true && chip('on').attr('aria-pressed') === 'true');
+  h.click('set-readycheck', { val: 'off' });
+  ok('and off again hides it', !asked(h) && h.settings().readyCheck === false);
+}
+{
+  // Skip is still for one workout only, and an answered check-in still shows its line when the question is off.
+  const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
+  h.click('start'); h.click('ready-skip');
+  h.click('discard'); h.click('discard'); h.click('start');
+  ok('Skip alone does not switch it off', h.html().indexOf('How are you today?</span>') > -1 && h.settings() === null);
+  h.click('ready-set', { k: 'sleep', v: 2 }); h.click('ready-set', { k: 'sore', v: 2 }); h.click('ready-set', { k: 'energy', v: 2 });
+  h.click('settings'); h.click('set-readycheck', { val: 'off' });
+  ok('an answer already given today keeps its line (and Change) with the question off', /Readiness \d\/9/.test(h.html()) && h.html().indexOf('data-coach-action="ready-reset"') > -1);
 }
 
 T.done();

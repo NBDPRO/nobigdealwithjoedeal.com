@@ -51,6 +51,7 @@
       warmups: s.warmups !== false,
       restAlert: C().normRestAlert(s.restAlert),
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
+      readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
       workoutsPerWeek: window.NBDWeeklyTargets ? window.NBDWeeklyTargets.normWeekly(s.workoutsPerWeek) : (s.workoutsPerWeek == null ? null : s.workoutsPerWeek),
     };
   }
@@ -196,9 +197,9 @@
       const undo = !r.undone && q.level === 'low' && (t || h) ? '<button class="btn btn-ghost wc-ready-btn" data-coach-action="ready-undo">Undo</button>' : '';
       return `<div class="wc-ready done"><span>${esc(msg)}</span>${undo}<button class="btn btn-ghost wc-ready-btn" data-coach-action="ready-reset">Change</button></div>`;
     }
-    if (setsDone(live)) return '';
+    if (setsDone(live) || !settings().readyCheck) return '';
     const rows = READY_ROWS.map((row) => `<div class="wc-ready-row" role="group" aria-label="${row.label}"><span class="wc-ready-l" aria-hidden="true">${row.label}</span>${row.opts.map((o, n) => `<button class="wc-chip${r && r[row.k] === n + 1 ? ' on' : ''}" aria-pressed="${r && r[row.k] === n + 1 ? 'true' : 'false'}" data-coach-action="ready-set" data-k="${row.k}" data-v="${n + 1}">${esc(o)}</button>`).join('')}</div>`).join('');
-    return `<div class="wc-ready"><div class="wc-ready-h">How are you today? <button class="wc-link" data-coach-action="ready-skip">Skip</button></div>${rows}<div class="wc-hint">Optional. A rough day trims a set and holds the weight — nothing else changes.</div></div>`;
+    return `<div class="wc-ready"><div class="wc-ready-h"><span>How are you today?</span><span class="wc-ready-links"><button class="wc-link" data-coach-action="ready-skip">Skip</button><button class="wc-link" data-coach-action="ready-off">Don't ask again</button></span></div>${rows}<div class="wc-hint">Optional. A rough day trims a set and holds the weight — nothing else changes.</div></div>`;
   }
 
   // Warm-ups never count as sets done / total (they are not work).
@@ -619,6 +620,7 @@
       <div class="wc-lbl">Main lift changes</div><div class="wc-chips">${radio('freshness', 'steady', 'Every 6 sessions', s.freshness)}${radio('freshness', 'mixed', 'Every 3', s.freshness)}${radio('freshness', 'fresh', 'Every session', s.freshness)}</div>
       <div class="wc-lbl">Equipment I have</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
       <div class="wc-lbl">Warm-up sets (first lift of the day)</div><div class="wc-chips">${radio('warmups', 'on', 'On', s.warmups ? 'on' : 'off')}${radio('warmups', 'off', 'Off', s.warmups ? 'on' : 'off')}</div>
+      <div class="wc-lbl">"How are you today?" check-in</div><div class="wc-chips">${radio('readycheck', 'on', 'Ask each workout', s.readyCheck ? 'on' : 'off')}${radio('readycheck', 'off', 'Off', s.readyCheck ? 'on' : 'off')}</div>
       <div class="wc-lbl">When the rest timer ends</div><div class="wc-chips">${radio('restalert', 'both', 'Sound + vibrate', s.restAlert)}${radio('restalert', 'sound', 'Sound', s.restAlert)}${radio('restalert', 'vibrate', 'Vibrate', s.restAlert)}${radio('restalert', 'off', 'Off', s.restAlert)}</div>
       <div class="wc-hint">iPhone Safari cannot vibrate a web page, so Sound is the one that works there (and your ringer switch must be on).</div>
       <div class="wc-lbl">Bar &amp; plates (for the per-side math)</div><div class="wc-chips">${[35, 45].map((b) => `<button class="wc-chip${s.plates.bar === b ? ' on' : ''}" aria-pressed="${s.plates.bar === b ? 'true' : 'false'}" data-coach-action="set-bar" data-val="${b}">${b} lb bar</button>`).join('')}${C().PLATE_SIZES.map((p) => `<button class="wc-chip${s.plates.plates.includes(p) ? ' on' : ''}" aria-pressed="${s.plates.plates.includes(p) ? 'true' : 'false'}" aria-label="${p} lb plate" data-coach-action="toggle-plate" data-val="${p}">${p}</button>`).join('')}</div>
@@ -1077,6 +1079,18 @@
         persistLive(); render(); return;
       }
       case 'ready-skip': if (live) { live.ready = { skipped: true }; persistLive(); render(); } return;
+      // "Don't ask again": the same switch as the one under the gear, from the card itself.
+      case 'ready-off': {
+        const s = settings(); s.readyCheck = false; saveSettings(s);
+        if (live) { live.ready = { skipped: true }; persistLive(); }
+        toast('Check-in switched off. Turn it back on under the gear.'); render(); return;
+      }
+      case 'set-readycheck': {
+        const s = settings(); s.readyCheck = t.dataset.val === 'on'; saveSettings(s);
+        // Switched back on mid-workout: this workout's skipped card may be asked again (it still hides once a set is logged).
+        if (s.readyCheck && live && live.ready && live.ready.skipped) { live.ready = null; persistLive(); }
+        render(); return;
+      }
       case 'ready-undo': {
         if (!live || !live.ready) return;
         live.exercises = C().undoReadiness(live.exercises, { plates: settings().plates });
