@@ -2,6 +2,41 @@
 
 Scope: every service×town page under `docs/services/` (`<service>-<town>-<oh|ky>.html`, 130 pages across eight services) and the 45 town area pages under `docs/areas/`. Jo agreed to stop adding town pages and raise the quality of the ones we have, because Google can treat near-duplicate town pages as doorway spam. This note ranks every page by how much of its body is its own, records which local specifics each one shows, and lists the 13 pages whose body copy was rewritten in the same PR.
 
+## Update 2026-11-29 (later): follow-ups #1 and #4 done
+
+The tables further down are the state at the first PR (#3356) and are kept as the baseline. Since then:
+
+- **Follow-up #1, the roof-inspection generator (PR #3360).** `scripts/build-town-pages.mjs` now gives each peer town in an era bucket its own phrasing for the roof-inspection decking, ventilation and flashing notes, the scope intro and the "what do you usually find" FAQ. It adds a "Local to <Town>" checklist item from a sourced `towns.json` fact, and varies the trees/growth/older-home FAQ bodies and the storm card's closing line. Family mean unique went from 25% to 39%, and mean max-pair from 0.39 to 0.30. The generated regions' worst pair went from 0.56 (Anderson Township / Erlanger) to 0.28. `tests/inspection-town-pages-2026-11-28.test.js` now fails if any two pages' generated regions exceed 0.35.
+- **Follow-up #4, next hand-written pages (this PR).** Rewritten: the roof-replacement pages for Wilmington, Goshen, Fayetteville and Blanchester, and the storm-damage pages for Loveland, Batavia, Independence and Union. Independence and Union came from the NKY batch (#3342) and had entered the top of the ranking at 21% unique, 0.63 alike.
+
+| Page | Unique | Max pair | Local specifics (of 5) |
+|---|---|---|---|
+| roof-replacement-goshen-oh | 31% → 47% | 0.32 → 0.25 | 0 → 2 |
+| roof-replacement-wilmington-oh | 37% → 44% | 0.37 → 0.31 | 0 → 4 |
+| roof-replacement-fayetteville-oh | 38% → 44% | 0.37 → 0.28 | 0 → 4 |
+| roof-replacement-blanchester-oh | 40% → 49% | 0.37 → 0.28 | 0 → 3 |
+| storm-damage-loveland-oh | 30% → 34% | 0.39 → 0.36 | 2 → 4 |
+| storm-damage-batavia-oh | 32% → 39% | 0.32 → 0.30 | 2 → 4 |
+| storm-damage-independence-ky | 21% → 39% | 0.63 → 0.41 | 1 → 3 |
+| storm-damage-union-ky | 21% → 40% | 0.63 → 0.41 | 1 → 4 |
+
+The same kind of copy came out as in round 1:
+- **Adjuster and claim-outcome claims:** "know the adjuster pool personally", "adjuster landscape", "a significant difference in claim outcomes", "insurance-grade damage that initial adjusters missed".
+- **Contractor-market comparisons:** "smaller local contractor market", "fewer experienced restoration contractors".
+- **"No minimum job size"**, which isn't confirmed anywhere.
+- **"Full coverage on both materials and installation"**, now the Pledge's written labor warranty plus manufacturer warranty wording.
+- **Era claims the Census contradicts:** Fayetteville was called "1970s–1990s builds" (its median is 1958), and Wilmington "1950s–1970s downtown" (median 1977).
+- **A misplaced gust:** the Independence 70 mph gust was near South Fort Mitchell, not "South Independence".
+- **A competitor-style FAQ:** Goshen's "Why is Joe the right choice" became "Has Goshen Township had tornado damage?".
+
+Every claim was checked against towns.json or the page's own job data.
+
+Still open:
+- The 10 shared insurance-process FAQs on every storm page (follow-up #3).
+- Area pages (#2).
+- Posting jobs in the 87 service pages that show nearest jobs only (#5).
+- **TODO for Jo:** two storm-family lines that state insurance facts as general rules. "Within 30 days — Ohio policies have claim windows" and "Weather-related claims in Ohio typically do not trigger non-renewal" appear across the storm pages, and neither has a source in the repo. Confirm or cut them.
+
 Earlier work this builds on: [TOWN-PAGES-LOCAL-DATA-2026-09-27](TOWN-PAGES-LOCAL-DATA-2026-09-27.md) (the de-templating of the area pages and the `towns.json` facts) and [TOWN-TITLE-TEST-2026-11-27](TOWN-TITLE-TEST-2026-11-27.md) (the title test and TOWNDEPTH).
 
 ## How it was measured
