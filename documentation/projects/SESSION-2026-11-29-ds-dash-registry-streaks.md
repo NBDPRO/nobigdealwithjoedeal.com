@@ -16,12 +16,21 @@ Branch `claude/ds-upgrade`. Audit 2026-11-29 `roadmap.bigUpgrades` items 4 and 6
 ## 2. Streaks (`js/streaks-logic.js`)
 
 - Workout Streak counts Monday-to-Sunday weeks that hit the coach's weekly goal, using finished coach sessions. It matches the Stats tile's Week streak. The old card counted the Monday habit tick in row 1.
-- Win Streak counts calendar days at 67% of the floors. A missing day breaks it. Today can't break it before midnight.
+- Win Streak counts days at 67% of the floors, Monday to Saturday (Joe, 2026-11-09). A Sunday that is not a win is skipped, neither a break nor a count; a met Sunday counts. A missing workday breaks it. Today can't break it before midnight.
+- The day page brief's old "TRAINING STREAK" tile (pages in a row with exercise rows) keeps its name (Q13, 2026-11-09) and now counts the same Workout Streak, with a line saying what it counts, through `dsWorkoutStreak(dk)` in app.js.
 - The card shows both rules, plus "best" and "this week".
 - **Left for SYNC / the join:** `ds-firebase-sync.js computeStreaks` still uses the old page-sequence rules for the cloud doc.
 - **Left for Joe:** the habit list. Habits are stored per page as `habit-<row>-<day>` by position, so making the list editable would shift every stored tick. Doing it cleanly needs habit ids and, as the audit suggests, one tick per day. That is a data-model decision.
 
+## Review fixes (same day)
+
+- Win Streak skips Sundays (above). streaks-logic.js?v=2.
+- dash-registry `place()`: two cards at one order number (two adopt ids, a box inserted twice, two register ids) used to swap forever and crash the tab. An equal order now counts as in place, and the observer drops the records of its own moves.
+- app.js no longer needs dash-registry.js to draw: without `NBDDash`, `dashFallback` mounts the core cards in order, each in its own try / catch. The register / adopt block is behind `if (window.NBDDash)`.
+- The day-page streak tile (above).
+- Still open: `ds-firebase-sync.js computeStreaks` (SYNC lane) has its own rules for the cloud doc and can call `NBDStreaks`; register / adopt do not warn on a duplicate order number.
+
 ## Tests
 
-- `tests/ds-dash-registry-2026-11-29.test.js`: Chromium, 32 checks, has its own CI step.
-- `tests/ds-streaks-logic-2026-11-29.test.js`: node bucket, 22 checks.
+- `tests/ds-dash-registry-2026-11-29.test.js`: Chromium, 47 checks (sections 5-7 from the review fixes), has its own CI step.
+- `tests/ds-streaks-logic-2026-11-29.test.js`: node bucket, 30 checks.
