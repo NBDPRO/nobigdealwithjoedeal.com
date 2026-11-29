@@ -40,7 +40,7 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
 .wa-status.ok{color:#4caf82;}.wa-status.err{color:#ff8a80;}
 .wa-status button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 8px;}
 .wa-main{max-width:640px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(var(--sab) + 96px) max(16px,env(safe-area-inset-left,0px));}
-.wa-loading{color:var(--muted);font-size:14px;}
+.wc-card.wa-loading{color:var(--muted);font-size:14px;}
 .wa-link{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;padding:10px 14px;border:1px solid var(--page-rule,var(--rule));border-radius:10px;color:var(--page-ac,var(--ac-text));font-size:14px;font-weight:600;text-align:center;text-decoration:none;}
 .wa-link[hidden]{display:none;}
 .wa-link-quiet{border-color:transparent;color:var(--page-muted,var(--muted));font-weight:500;}

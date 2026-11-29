@@ -9,6 +9,7 @@
  *      for the Firebase modules).
  *   2. One logger render parses the stored history once (it was once per set row and more), works
  *      out a lift's PR / Previous once per lift, and builds the history list once per stored history.
+ *   3. Rest Skip / OK and the other small logger controls are 44px; toasts no longer cover Skip.
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -104,6 +105,42 @@ section('2. The history is read once per render');
   ok('and the earlier sessions are byte-for-byte what was stored', JSON.stringify(saved.filter((s) => s.id !== live.id)) === before);
   h.click('close'); h.click('hist-open');
   ok('the history screen lists the new workout too', h.html().indexOf('7 workouts') > -1);
+}
+
+section('3. Small controls are a full 44px tap target');
+const COACH_CSS = kit.cssRules(kit.read('docs/pro/daily-success/css/workout-coach.css'));
+// The declarations one exact selector gets across the coach stylesheet (later rules win), outside any @media.
+function decl(selector) {
+  const out = {};
+  COACH_CSS.filter((r) => !r.media && r.selectors.includes(selector)).forEach((r) => Object.assign(out, r.decls));
+  return out;
+}
+const px = (v) => (/^(\d+(?:\.\d+)?)px$/.exec(String(v || '')) || [])[1];
+{
+  // selector -> what it is. Each must set a height or min-height of at least 44px (the page's .btn alone is 32px).
+  const controls = {
+    '.wc-rest .btn': 'rest Skip / OK',
+    '.wc-swap': 'Avoid and Swap',
+    '.wc-ready-btn': 'readiness Undo / Change',
+    '.wc-actions .btn': 'Switch it up',
+    '.wc-swap-opt': 'a swap option',
+    '.wc-stall-btn': 'the stall buttons',
+  };
+  Object.keys(controls).forEach((sel) => {
+    const d = decl(sel);
+    const h = Math.max(Number(px(d.height)) || 0, Number(px(d['min-height'])) || 0);
+    ok(controls[sel] + ' (' + sel + ') is at least 44px tall', h >= 44, 'height ' + d.height + ', min-height ' + d['min-height']);
+  });
+  const skip = decl('.wc-rest .btn');
+  ok('Skip / OK is wide enough to hit and its label is readable', Number(px(skip['min-width'])) >= 44 && Number(px(skip['font-size'])) >= 14, JSON.stringify(skip));
+  const lifted = decl('body.wc-lock #toastContainer').bottom || '';
+  ok('toasts sit above the rest bar while the logger is open (they were on top of Skip)', /!important/.test(lifted) && Number((/calc\((\d+)px/.exec(lifted) || [])[1]) >= 82, lifted);
+  // Measured in Chromium on 2026-11-29: in the Workout app Start, Avoid and Swap were 32px, because the page's .btn { height: 32px }
+  // came AFTER the coach's one-class .wc-go / .wc-swap { height: 44px } and equal specificity goes to the later rule. On Daily Success
+  // the page base comes first; the Workout app now loads in the same order.
+  const sheets = kit.parseTags(kit.read('docs/pro/workout/index.html')).$$('link[rel=stylesheet]').map((l) => l.attr('href').split('?')[0]);
+  const base = sheets.indexOf('/pro/workout/workout-app.css'), coachAt = sheets.indexOf('/pro/daily-success/css/workout-coach.css');
+  ok('the Workout app loads its page base before the coach stylesheet, so the coach sizes win over .btn', base > -1 && coachAt > base, sheets.join(' , '));
 }
 
 T.done();
