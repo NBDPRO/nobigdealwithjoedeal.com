@@ -7,8 +7,9 @@
  *                is written in one place and saves under its usual key), a read-only line of the plan, and the Floor Score card
  *   Log the day  the Diet section, the Fitness section's Workout Coach and weigh-in cards, and a Money plan shortcut
  *   Evening      the wrap-up card
- * The blocks are drawn with CSS order on the day page's column (css/focus.css), so a card another script re-mounts later lands in
- * its slot. Every other section stays on the page, hidden, until "Show the full page"; a search hit inside one shows it too.
+ * The column's children are put in that order in the DOM (sortWrap, again whenever a card re-mounts), so keyboard and screen-reader
+ * order match the screen; css/focus.css gives the same slots as CSS order for the moment before a sort. Every other section stays
+ * on the page, hidden, until "Show the full page"; a search hit inside one shows it too.
  * Classic script; delegated listeners; text goes in through textContent.
  */
 (function () {
@@ -70,6 +71,59 @@
   }
 
   /**
+   * Each child's slot in the Focus column, the same numbers as the CSS order rules in css/focus.css (keep the two tables alike).
+   * The DOM is put in this order too (sortWrap), so keyboard focus, the screen-reader reading order and the heading list follow
+   * what is on screen; CSS order only covers the moment between a card re-mounting and the sort.
+   */
+  const SLOTS = [
+    ['#today-bar', 0], ['#nextup', 1], ['.qj-chips', 1], ['.bt-wrap', 1],
+    ['.fc-h-am', 10], ['.ck-wrap', 11], ['.fc-am', 12], ['#day-score-wrap', 13],
+    ['.fc-h-log', 20], ['.pc[data-sec="diet"]', 21], ['.pc[data-sec="fitness"]', 22], ['.fc-money', 23],
+    ['.fc-h-pm', 30], ['.eod-wrap', 31], ['.fc-more', 200],
+  ];
+  function slotOf(n) {
+    for (let i = 0; i < SLOTS.length; i++) if (n.matches(SLOTS[i][0])) return SLOTS[i][1];
+    return 100;   // every other section and card: after the three blocks, in the order the page drew them
+  }
+  /**
+   * Put the column's children in slot order, moving as few nodes as possible (the rest of a longest run already in order stays
+   * put), so a card that re-mounts at its Classic place is the only thing that moves and a field being typed in keeps its focus.
+   */
+  function sortWrap(wrap) {
+    const kids = Array.from(wrap.children);
+    const rank = kids.map(slotOf);
+    // longest non-decreasing run of ranks (patience sort with back-links); those nodes stay where they are
+    const tails = [], prev = new Array(kids.length).fill(-1);
+    for (let i = 0; i < kids.length; i++) {
+      let lo = 0, hi = tails.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (rank[tails[mid]] <= rank[i]) lo = mid + 1; else hi = mid; }
+      if (lo > 0) prev[i] = tails[lo - 1];
+      tails[lo] = i;
+    }
+    const keep = new Set();
+    for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) keep.add(kids[i]);
+    if (keep.size === kids.length) return false;
+    kids.forEach((n, i) => {
+      if (keep.has(n)) return;
+      // after the last node with a slot no later than this one's, among the nodes already in place
+      let after = null;
+      for (const k of wrap.children) { if (k !== n && (keep.has(k)) && slotOf(k) <= rank[i]) after = k; }
+      if (after) { if (after.nextSibling !== n) wrap.insertBefore(n, after.nextSibling); } else if (wrap.firstChild !== n) wrap.insertBefore(n, wrap.firstChild);
+      keep.add(n);
+    });
+    return true;
+  }
+  let watcher = null;
+  /** Cards that mount after renderPage (check-in, wrap-up, Next Up, chips, business tile) land at their Classic place: sort again. */
+  function watch(wrap) {
+    if (watcher) watcher.disconnect();
+    watcher = null;
+    if (typeof MutationObserver !== 'function') return;
+    watcher = new MutationObserver(() => { if (wrap.isConnected && wrap.classList.contains('fc-on') && on()) sortWrap(wrap); });
+    watcher.observe(wrap, { childList: true });
+  }
+
+  /**
    * Arrange the day page in `wrap` (the column renderPage built) for Focus. Returns false, touching nothing, in any other layout.
    * p = the page on screen.
    */
@@ -98,6 +152,10 @@
     t.type = 'button'; t.dataset.fc = 'all'; t.setAttribute('aria-pressed', 'false');
     more.appendChild(t);
     wrap.appendChild(more);
+    // The new nodes were appended: put each where it shows (Morning after the Today bar, Log the day before Diet, Evening before
+    // the wrap-up), and keep it so when a card mounts again.
+    sortWrap(wrap);
+    watch(wrap);
     // The moved notes boxes were measured inside a closed section (no height): size them again where they are now.
     am.querySelectorAll('textarea.ed').forEach((ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
     return true;
@@ -159,5 +217,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDFocusUI = { arrange, reveal, readPlan, setAll };
+  window.NBDFocusUI = { arrange, reveal, readPlan, setAll, sortWrap };
 })();

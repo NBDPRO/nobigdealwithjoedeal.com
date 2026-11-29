@@ -6,6 +6,8 @@
  * ds-cloud-loader-2026-11-29.test.js; this suite drives the page itself:
  *   1  Focus on a phone: three blocks in order (morning, log the day, evening), the non-negotiable and Top 3 are the page's own
  *      fields moved (one field per key), typing saves under the old key, the plan is read-only, the rest is one tap away
+ *   1b the DOM is in the order on screen, in the morning and after 17:00 (wrap-up waiting), after cards re-mount and with the full
+ *      page shown, so keyboard focus, VoiceOver's reading order and its heading list follow what is drawn
  *   2  switching Focus -> Classic -> Focus keeps every field, and Classic is the page as it was (no Focus classes, fields at home)
  *   3  no dead ends in Focus: a search hit, Quick Jump's weigh destination and the plan's Edit button all land on
  *      a field that is on screen, even when Focus had its section hidden
@@ -52,6 +54,7 @@ async function otherTree(ctx) {
 async function open(browser, srv, opt) {
   const o = Object.assign({ w: 393, h: 852, layout: 'focus', extra: {}, url: '/pro/daily-success/', day: true }, opt || {});
   const ctx = await browser.newContext({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  if (o.at) await ctx.clock.setFixedTime(o.at);   // the page's clock only (Date); its timers still run
   await otherTree(ctx);
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   const page = await ctx.newPage();
@@ -112,6 +115,54 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
     ok('no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });
+
+  console.log('\n1b. the DOM is in the order on screen (keyboard, VoiceOver and the heading list follow what is drawn)');
+  /** The drawn children of the Focus column: in DOM order, and the same names sorted by where they are on screen. */
+  const order = (page) => page.evaluate(() => {
+    const w = document.querySelector('#main .fc-on');
+    if (!w) return null;
+    window.scrollTo(0, 0);   // the Today bar is sticky: measure from the top of the page so it is where it sits in the column
+    const name = (n) => n.id ? '#' + n.id : n.matches('.pc[data-sec]') ? 'pc[' + n.dataset.sec + ']' : '.' + (String(n.className).split(' ').filter((c) => /^(fc-|ck-|eod-|bt-|qj-|nu-|today)/.test(c)).pop() || String(n.className).split(' ')[0]);
+    const drawn = [...w.children].filter((n) => n.getClientRects().length > 0);
+    const dom = drawn.map(name);
+    const shown = drawn.map((n, i) => ({ n: name(n), top: n.getBoundingClientRect().top, i })).sort((a, b) => a.top - b.top || a.i - b.i).map((x) => x.n);
+    const next = (sel) => { const h = w.querySelector(':scope > ' + sel); let s = h && h.nextElementSibling; while (s && !s.getClientRects().length) s = s.nextElementSibling; return s ? name(s) : null; };
+    return { dom: dom.join(' | '), shown: shown.join(' | '), am: next('.fc-h-am'), log: next('.fc-h-log'), pm: next('.fc-h-pm') };
+  });
+  const atSix = new Date(); atSix.setHours(18, 30, 0, 0);   // after 17:00 the waiting wrap-up mounts under the Today bar (eod-ui.js)
+  for (const [label, opt] of [['in the morning', { at: (() => { const d = new Date(); d.setHours(8, 0, 0, 0); return d; })() }], ['after 17:00, wrap-up waiting', { at: atSix }]]) {
+    await block(async () => {
+      const { ctx, page, errs } = await open(browser, srv, opt);
+      const o = await order(page);
+      ok(label + ': DOM order of the drawn blocks is the order on screen', o && o.dom === o.shown, o && ('dom: ' + o.dom + '  shown: ' + o.shown));
+      ok(label + ': each heading is followed by its block (Morning -> check-in, Log the day -> Diet, Evening -> wrap-up)', o && /^\.(ck-wrap|fc-am)$/.test(o.am) && o.log === 'pc[diet]' && o.pm === '.eod-wrap', JSON.stringify(o && { am: o.am, log: o.log, pm: o.pm }));
+      if (opt.at === atSix) ok(label + ': the wrap-up is in prompt state (so it mounted under the Today bar and was moved)', await page.evaluate(() => !!document.querySelector('#main .eod-wrap .eod-prompt')));
+      // Cards re-mount at their Classic place: a check-in answer puts its card right under the Today bar (the check-in only shows
+      // in the morning), the wrap-up re-mounts under the Today bar after 17:00 and below the Daily Log before. Each is put back.
+      const chip = await page.$('#main .ck-wrap [data-ck-action="tap"]');
+      if (chip) { await chip.click(); await page.waitForTimeout(200); }
+      await page.evaluate(() => window.NBDEodUI.mount());
+      await page.waitForTimeout(200);
+      const o2 = await order(page);
+      ok(label + ': after the ' + (chip ? 'check-in and ' : '') + 'wrap-up cards re-mount, DOM order is still the order on screen', o2 && o2.dom === o2.shown && (!chip || o2.dom.indexOf('.ck-wrap') > o2.dom.indexOf('.fc-h-am')) && o2.pm === '.eod-wrap', o2 && ('dom: ' + o2.dom + '  shown: ' + o2.shown));
+      if (label === 'in the morning') ok(label + ': the check-in card was there to answer', !!chip);
+      // Tab from the Today bar reaches the morning card before any Log-the-day or Evening control.
+      const firstAfterBar = await page.evaluate(() => {
+        const sel = 'button, [href], input, textarea, select, summary, [tabindex]:not([tabindex="-1"])';
+        const all = [...document.querySelectorAll('#main .fc-on ' + sel.split(', ').join(', #main .fc-on '))].filter((n) => n.getClientRects().length && !n.closest('#today-bar') && !n.disabled);
+        const f = all[0];
+        if (!f) return null;
+        const blk = f.closest('.fc-on > *');
+        return blk ? (blk.className || blk.id) : null;
+      });
+      ok(label + ': the first control after the Today bar in tab order is in the Morning block', /ck-wrap|fc-am/.test(firstAfterBar || ''), String(firstAfterBar));
+      await page.click('#main [data-fc="all"]');
+      const o3 = await order(page);
+      ok(label + ': with "Show the full page" on, DOM order is still the order on screen', o3 && o3.dom === o3.shown && /pc\[goals\]/.test(o3.dom), o3 && ('dom: ' + o3.dom + '  shown: ' + o3.shown));
+      ok(label + ': no page errors', errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    });
+  }
 
   console.log('\n2. switching layouts keeps every field; Classic is unchanged');
   await block(async () => {

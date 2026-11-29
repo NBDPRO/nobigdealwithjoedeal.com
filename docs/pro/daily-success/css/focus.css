@@ -2,9 +2,13 @@
    here touches any other layout, the Dashboard or a page drawn before Focus arranged it. The blocks are CSS order on that flex
    column, so a card another script mounts again later still lands in its slot. Follows the active skin (tokens only). */
 
-/* Slots: Morning 10-13, Log the day 20-23, Evening 30-31, the toggle last; anything else on the page goes after the blocks. */
+/* Slots: Morning 10-13, Log the day 20-23, Evening 30-31, the toggle last; anything else on the page goes after the blocks.
+   focus-ui.js (SLOTS) puts the DOM in this same order, so focus and reading order follow the screen; keep the two tables alike. */
 [data-ui="focus"] .fc-on > * { order: 100; }
 [data-ui="focus"] .fc-on > #today-bar { order: 0; }
+[data-ui="focus"] .fc-on > #nextup,
+[data-ui="focus"] .fc-on > .qj-chips,
+[data-ui="focus"] .fc-on > .bt-wrap { order: 1; }
 [data-ui="focus"] .fc-on > .fc-h-am { order: 10; }
 [data-ui="focus"] .fc-on > .ck-wrap { order: 11; }
 [data-ui="focus"] .fc-on > .fc-am { order: 12; }
