@@ -407,8 +407,8 @@ async function sentText(db, companyId, nowMs) {
   {
     const reg = require(path.join(FN, 'flags-registry.js'));
     const row = reg.FLAGS.find((f) => f.name === 'REVIEW_ASK_HEALTH_ENABLED');
-    ok('REVIEW_ASK_HEALTH_ENABLED registered, kind enabled, dark', row && row.kind === 'enabled' && row.dark === true, JSON.stringify(row));
-    ok('ships false in the env file', /^REVIEW_ASK_HEALTH_ENABLED=false$/m.test(read('functions/.env.nobigdeal-pro')));
+    ok('REVIEW_ASK_HEALTH_ENABLED registered, kind enabled, dark', row && row.kind === 'enabled' && !row.dark, JSON.stringify(row));
+    ok('turned on in the env file (Joe, 2026-11-29)', /^REVIEW_ASK_HEALTH_ENABLED=true$/m.test(read('functions/.env.nobigdeal-pro')));
     ok('the function map points reviewAskTextStatus at review-ask-health.js', require(path.join(FN, 'function-map.json')).reviewAskTextStatus === './review-ask-health');
     const fb = require(path.join(ROOT, 'firebase.json'));
     ok('firebase.json routes /api/review-ask/status to it', (fb.hosting.rewrites || []).some((r) => r.source === '/api/review-ask/status' && r.function && r.function.functionId === 'reviewAskTextStatus'));
