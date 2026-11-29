@@ -47,6 +47,20 @@ One logger render in the test harness (vm, a busy desktop; a phone differs), syn
 Outside the vm one history lookup costs about 0.5 ms at 400 sessions and one parse about 30 ms, so what is left is the lookups
 (about 30 per render). They were not cached: a cache keyed on the array would go stale if anything changed a session in place.
 
+## Review fixes (same day)
+
+A review of the nine items found four problems; each is fixed in its own commit with tests in the same suite.
+
+| Problem | Fix |
+|---------|-----|
+| The Workout app's "Full backup" was the whole Daily Success export (journal pages, money plan, reviews, food, measurements) under a workout name. | The backup is built from the seven workout stores only, and Export no longer reads the other keys. Same field names and `format: 1`. |
+| A save made while a put-off merge was waiting cancelled the wait (shared timer, cleared by "synced"), so the other device's edit only arrived on the next return to the app. | The wait has its own timer, ended only by a pull that merges or by signing out. |
+| Found while testing that one: the put-off pull had already seeded the push ledger with the cloud's stamps, so that same save pushed the phone's older copy of a page over the newer cloud copy. | On a put-off, a page the cloud wins keeps the phone's own stamp in the ledger; only a page edited on the phone is sent before the merge lands. |
+| Arming Finish (or Discard) re-rendered the logger and dropped focus to the page. | Focus goes to the new button after the arming render. Checked in Chromium. |
+| In the Log Book layout the set column labels sat up to 10px off their boxes. | The header shares the Log Book row grid. Left edges measured identical at 375px and 320px. |
+
+Versions: `workout-export.js` v2, `ds-firebase-sync.js` v15, `workout-coach.js` v34, `layouts.css` v15.
+
 ## Not verified
 
 - Nothing was run on a real iPhone. Select-on-focus, the share sheet's "Save to Files" from the installed app, and the toast
