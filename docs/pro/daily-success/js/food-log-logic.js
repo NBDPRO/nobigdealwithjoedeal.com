@@ -34,7 +34,7 @@
  *
  * Reading is lossless and lazy (mealItems()):
  *   - no list: the row is ONE item with the row's own name and numbers. Nothing
- *     is written until Jo adds, edits or removes something in that meal.
+ *     is written until Joe adds, edits or removes something in that meal.
  *   - list whose "s" equals the row: the list.
  *   - list whose "s" differs from the row: an older copy changed the row and
  *     left the list alone. If the row only GREW (its name is the old one plus
@@ -43,7 +43,7 @@
  *     one item. The meal total is always exactly the stored row.
  *   - a list this copy cannot read (bad JSON, a newer "v"): the row, as one item.
  *
- * Nothing here overwrites a meal Jo already typed: adding a food appends an
+ * Nothing here overwrites a meal Joe already typed: adding a food appends an
  * item, and "same as yesterday" fills empty meals only.
  *
  * window.NBDFoodLog + module.exports (tests).

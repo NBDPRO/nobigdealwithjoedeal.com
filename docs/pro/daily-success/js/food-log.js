@@ -19,7 +19,7 @@
  * the page but hidden by css/food-log.css) hold the MEAL TOTAL, and the list
  * rides beside them in data['diet-m{i}-items'] (shape: food-log-logic.js).
  * A day is never written to just by looking at it: a meal gets its list field
- * only when Jo changes that meal. Favorites + targets live in localStorage
+ * only when Joe changes that meal. Favorites + targets live in localStorage
  * 'nbd_ds_food' and ride the userSettings sync (dsFood) — nbd_ localStorage is
  * wiped on sign-out, the cloud copy restores it.
  *

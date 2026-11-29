@@ -42,7 +42,7 @@ const legacy = (...rows) => {
 };
 const apply = (data, patch) => Object.assign({}, data, patch);
 const rowOf = (d, i) => KEYS.map((k) => d['diet-m' + i + '-' + k] || '');
-/** What an OLDER copy of the app does when Jo taps a favorite: sums into the row, joins the name, leaves every other key alone. */
+/** What an OLDER copy of the app does when Joe taps a favorite: sums into the row, joins the name, leaves every other key alone. */
 const olderCopyAddsFavorite = (data, i, fav) => {
   const row = F.addToMeal(F.mealOf(data, i), fav);
   const out = Object.assign({}, data);
