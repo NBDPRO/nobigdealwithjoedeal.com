@@ -213,5 +213,24 @@ console.log('\n8. wired in');
   ok('review logic still loads before app.js and the review UI after it', (() => { const s = page.$$('script[src]').map((x) => x.attrs.src.split('?')[0].split('/').pop()); return s.indexOf('review-logic.js') > -1 && s.indexOf('review-logic.js') < s.indexOf('app.js') && s.indexOf('review-ui.js') > s.indexOf('app.js'); })());
 }
 
+console.log('\n9. the list always stacks above the weekly review');
+{
+  // Both sheets are .wc-ov with one z-index, so the later one in the body paints on top. The list was only appended when first
+  // created: opened from the card first and from inside the review later, it sat UNDER the review while the review went inert.
+  const order = (b) => b.doc.body.children.map((c) => c.id || (c.getAttribute ? c.getAttribute('id') : '') || '').filter((id) => /^rv(Past)?Overlay$/.test(id)).join('>');
+  const a = boot({ storage: saved(FIVE) });
+  a.ui.openPast(); a.ui.closePast();   // the list exists first...
+  a.ui.open();                         // ...the review is created after it
+  ok('(setup) the review sheet was created after the list', order(a) === 'rvPastOverlay>rvOverlay' && a.doc.getElementById('rvOverlay').classList.contains('open'), order(a));
+  K.click(a.dom, a.doc.querySelector('#rvOverlay [data-rv-action="past"]'));
+  ok('list made first, then opened from inside the review: the list is moved after the review in the page', order(a) === 'rvOverlay>rvPastOverlay' && a.doc.getElementById('rvPastOverlay').classList.contains('open'), order(a));
+  const b = boot({ storage: saved(FIVE) });
+  b.ui.open(); b.ui.openPast();
+  ok('review made first: the list is after it too', order(b) === 'rvOverlay>rvPastOverlay', order(b));
+  const css = K.cssRules(K.read('docs/pro/daily-success/css/review.css')).concat(K.cssRules(K.read('docs/pro/daily-success/css/workout-coach.css')));
+  const z = (sel) => css.filter((r) => r.selectors.includes(sel)).map((r) => r.decls['z-index']).filter(Boolean).pop();
+  ok('neither sheet has a z-index of its own that would undo the page order', z('#rvOverlay') === undefined && z('#rvPastOverlay') === undefined && z('.wc-ov') === '10000', [z('#rvOverlay'), z('#rvPastOverlay'), z('.wc-ov')].join());
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

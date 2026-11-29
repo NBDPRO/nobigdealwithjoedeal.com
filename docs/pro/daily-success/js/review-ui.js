@@ -332,7 +332,10 @@
   function openPast(weekDk) {
     if (!R()) return;
     let el = document.getElementById('rvPastOverlay');
-    if (!el) { el = document.createElement('div'); el.id = 'rvPastOverlay'; el.className = 'wc-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Past reviews'); document.body.appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'rvPastOverlay'; el.className = 'wc-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Past reviews'); }
+    // Always moved to the end of the body: the weekly review is a .wc-ov with the same z-index (later in the page wins), so a
+    // review sheet created after this one would otherwise paint over the list while the dialog layer made the review inert.
+    if (el.parentNode !== document.body || document.body.lastElementChild !== el) document.body.appendChild(el);
     el.innerHTML = pastHtml();
     el.classList.add('open'); document.body.classList.add('wc-lock');
     el.scrollTop = 0;
