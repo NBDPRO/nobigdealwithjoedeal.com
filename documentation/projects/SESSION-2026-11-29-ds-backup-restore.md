@@ -73,3 +73,10 @@ Signed out, everything in Daily Success lives in one browser's storage, and the 
 - Should a restore that brings back deleted pages ask first, instead of telling you in the summary?
 - Do you want undo to survive a reload? It would need a second copy of the changed data in storage until you dismiss it.
 - Cloud photo sync is still open from the 2026-11-14 note (it needs Storage rules).
+
+## For the join
+- **A data set another lane added** (food items, goals, money history, weight imports): one row in `DATASETS` in `js/export-logic.js`, one sample in the `SAMPLE` object of `tests/ds-backup-complete-2026-11-29.test.js` and of `tests/ds-restore-from-file-2026-11-29.test.js`. Until then `ds-backup-complete` fails and names the key.
+- **Dashboard registry:** the two cards this lane owns each have one mount call, `NBDExportUI.mountDash()` (Your data, with the restore panel inside it) and `NBDMeasureUI.mountDash()` (Measurements and Progress photos). Both files still wrap `window.renderDash` to call them, and `measurements-ui.js` still redraws the Dashboard once at boot; the registry replaces both.
+- **`index.html`:** `restore-logic.js` is the line after `export-logic.js`, `restore-ui.js` the line after `export-ui.js` (the order matters: logic before `export-ui.js`, which draws the button only when the logic is loaded). Version bumps: `export-logic.js` 3, `export-ui.js` 4, `export.css` 3, `photos-logic.js` 2, `measurements-ui.js` 7, `measurements.css` 2.
+- **`tests/ci-manifest.json`:** the three new suites sit right after `tracker-export-2026-10-20.test.js` in the node bucket. `scripts/run-test-manifest.js --check` warns that `FLOORS` is stale; that line was left alone on purpose (every lane would edit it). Set it once at the join to what `--check` prints.
+- **Workouts:** `routeSessions` in `js/restore-logic.js` is the only place a restore touches workout sessions.
