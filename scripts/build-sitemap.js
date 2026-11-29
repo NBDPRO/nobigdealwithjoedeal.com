@@ -187,6 +187,7 @@ const PLAIN_SERVICES = new Set([
   'roof-warranty-explained',
   'siding-repair',
   'siding-replacement',
+  'soffit-fascia-repair',
   'storm-damage',
   'shed-roof-replacement',
   'wood-siding-repair',
