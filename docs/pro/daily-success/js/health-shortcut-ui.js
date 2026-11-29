@@ -160,7 +160,12 @@
     } catch (_) { /* no card without the SDK */ }
   }
 
-  function boot() { whenSignedIn(load); }
+  // The SDK is imported only once the cloud loader has loaded the sign-in modules (cloud-loader.js, 2026-11-29): with no session on
+  // the device there is no user to ask for, so nothing is downloaded and nothing polls. Without the loader, as before.
+  function boot() {
+    if (window.NBDCloudLoader && typeof window.NBDCloudLoader.whenLoaded === 'function') window.NBDCloudLoader.whenLoaded((s) => { if (s === 'loaded') whenSignedIn(load); });
+    else whenSignedIn(load);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   window.NBDHealthShortcutUI = { cardHtml, refresh, _state: (s) => { st = s; }, _reveal: (k) => { revealed = k; }, _arm: (a) => { armed = a; }, _err: (e) => { err = e; } };

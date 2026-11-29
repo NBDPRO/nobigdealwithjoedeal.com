@@ -122,6 +122,9 @@ ok('the two apps and NBD Pro are three different installs', ids.size === 2 && !i
 
 console.log('\n2. The standalone Workout page');
 const wScripts = wDoc.$$('script'), dScripts = new Set(dsDoc.$$('script').map((s) => s.attr('src')).filter(Boolean));
+// Since 2026-11-29 the Daily Success page imports its two cloud modules from js/cloud-loader.js (only with a sign-in session):
+// they are still the page's scripts, at the version the loader names.
+(fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'js', 'cloud-loader.js'), 'utf8').match(/import\('([^']+)'\)/g) || []).forEach((m) => dScripts.add(m.slice(8, -2)));
 const wSrcs = wScripts.map((s) => s.attr('src'));
 ok('no inline script and no on*= handler (CSP)', wScripts.length > 0 && wSrcs.every(Boolean) && wDoc.all.every((el) => Object.keys(el.attrs).every((k) => k.toLowerCase().indexOf('on') !== 0)));
 const shared = wSrcs.filter((s) => s.indexOf('/pro/workout/') !== 0);
