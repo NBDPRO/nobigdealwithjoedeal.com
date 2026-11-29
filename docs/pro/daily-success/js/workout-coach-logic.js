@@ -935,7 +935,7 @@
    * The workout history list, newest first: one row per finished session with its totals and the PRs it set (each
    * session is compared only with the sessions BEFORE it, so an old PR stays an old PR), plus its working sets as text
    * for the expanded view. limit caps the list (default 60).
-   * -> [{ id, date, label, sets, lbs, minutes|null, prCount, prs, exercises:[{ exId, name, sets:['185\u00d75', ...] }] }]
+   * -> [{ id, date, split, label, sets, lbs, minutes|null, prCount, prs, exercises:[{ exId, name, sets:['185\u00d75', ...] }] }]
    */
   function historyList(sessions, limit) {
     const fin = finished(sessions);
@@ -946,7 +946,7 @@
       const prs = kept && kept.length === s.prs.length ? kept : detectPRs(s, fin.slice(i + 1));
       const mins = num(s.startedAt) > 1e11 && num(s.finishedAt) > num(s.startedAt) ? Math.max(1, Math.round((num(s.finishedAt) - num(s.startedAt)) / 60000)) : null;
       return {
-        id: s.id, date: s.date, label: SPLITS[s.split] ? SPLITS[s.split].label : String(s.split || 'Workout'),
+        id: s.id, date: s.date, split: String(s.split || ''), label: SPLITS[s.split] ? SPLITS[s.split].label : String(s.split || 'Workout'),
         sets: v.sets, lbs: v.lbs, minutes: mins, prCount: prs.length, prs,
         exercises: (s.exercises || []).map((ex) => ({ exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, sets: workingSets(ex).map((st) => prevText({ weight: num(st.weight), reps: Math.round(num(st.reps)) }) + (setKindLabel(st.kind) ? ' ' + setKindLabel(st.kind) : '')) })).filter((e) => e.sets.length),
       };

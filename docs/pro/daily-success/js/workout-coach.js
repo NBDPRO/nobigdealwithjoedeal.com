@@ -139,6 +139,11 @@
   let summary = null;          // the just-finished session's report
   let histView = false, histId = null;   // the history screen and which row is expanded
   let editDraft = null;        // a finished workout being edited (NBDCoachEdit.draftOf), shown in place of the history list
+  // The Progress screen (2026-11-29) and the history's filters and paging: every lift and every workout, not the newest 60.
+  const P = () => window.NBDCoachProgress;   // coach-progress-logic.js
+  const HIST_PAGE = 60;
+  let progView = false, progLift = '';
+  let histF = { split: '', exId: '' }, histLimit = HIST_PAGE;
   let swapOpen = -1;
   let swapShowAvoided = false; // the "avoiding" exercises, behind a warning
   let showSettings = false;
@@ -260,7 +265,7 @@
     if (last) meta.push('Last: ' + esc(C().SPLITS[last.split] ? C().SPLITS[last.split].label : last.split) + ' · ' + esc(fmtDay(last.date)));
     // A variety score over one or two workouts is noise — show it once there's a pattern to read.
     if (v.total >= 12) meta.push('Variety (4 wks): ' + v.pct + '%');
-    return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}<div class="wc-card-links">${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}<button class="btn btn-ghost wc-hist-btn wc-set-btn" data-coach-action="settings-open">Coach settings</button></div>
+    return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}<div class="wc-card-links">${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}${last && P() ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="prog-open">Progress</button>' : ''}<button class="btn btn-ghost wc-hist-btn wc-set-btn" data-coach-action="settings-open">Coach settings</button></div>
       ${meta.length ? `<div class="wc-meta">${meta.join(' · ')}</div>` : ''}${balanceHtml()}</div>`;
   }
   function refreshCard() { const el = document.getElementById('wcCard'); if (el) el.outerHTML = cardHtml(); }
@@ -308,7 +313,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; setView = false; setupStep = 0; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; setView = false; setupStep = 0; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -361,7 +366,7 @@
   // cannot patch (no such block, a browser without outerHTML) falls back to the full redraw.
   function patch(idxs) {
     const el = overlay();
-    if (!live || summary || histView || setView || setupStep || !C()) { render(); return; }
+    if (!live || summary || histView || progView || setView || setupStep || !C()) { render(); return; }
     const keep = focusKey();
     const parts = [['top', topHtml(settings())], ['ready', readyBlock()], ['tail', tailHtml()]], seen = {};
     (idxs || []).forEach((i) => {
@@ -393,6 +398,7 @@
     if (!C()) { el.innerHTML = ''; return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
+    if (progView && P()) { el.innerHTML = progressHtml(); return; }
     if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
@@ -850,14 +856,69 @@
   // ── workout history ──────────────────────────────────────────────────
   // The list (and the PRs of every row in it) is worked out once per stored history, not again each time a row is opened or closed.
   let histFor = null, histList = null;
+  // Every finished workout (2026-11-29: the list stopped at the newest 60), drawn a page at a time, with a split and a lift filter.
+  // Each row keeps its place in the whole list as its block id, so opening one patches that row whatever the filter.
   function historyHtml() {
     const all = sessions();
-    if (histFor !== all) { histList = C().historyList(all); histFor = all; }
-    const list = histList;
-    const rows = list.map((h, n) => histRowHtml(h, n)).join('');
+    if (histFor !== all) { histList = C().historyList(all, all.length); histFor = all; }
+    const pick = histList.map((h, n) => ({ h, n })).filter((r) => (!histF.split || r.h.split === histF.split) && (!histF.exId || r.h.exercises.some((e) => e.exId === histF.exId)));
+    const rows = pick.slice(0, histLimit).map((r) => histRowHtml(r.h, r.n)).join('');
+    const more = pick.length > histLimit ? `<button class="wc-add wc-hist-more" data-coach-action="hist-more">Show older (${esc(pick.length - histLimit)} more)</button>` : '';
+    const filtered = histF.split || histF.exId;
+    const empty = histList.length ? '<div class="wc-hint">No workouts match. Clear the filter to see them all.</div>' : '<div class="wc-hint">No finished workouts yet. Finish one and it shows up here.</div>';
     return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button>
-      <div class="wc-title">Workout history <small>${esc(list.length)} workout${list.length === 1 ? '' : 's'}</small></div><span></span></div>
-      ${rows || '<div class="wc-hint">No finished workouts yet. Finish one and it shows up here.</div>'}
+      <div class="wc-title">Workout history <small>${esc(pick.length)}${filtered ? ' of ' + esc(histList.length) : ''} workout${(filtered ? histList.length : pick.length) === 1 ? '' : 's'}</small></div><span></span></div>
+      ${histList.length > 1 ? histFilterHtml() : ''}
+      ${rows || empty}${more}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
+  }
+  function histFilterHtml() {
+    const splits = [...new Set(histList.map((h) => h.split).filter((k) => C().SPLITS[k]))];
+    const chip = (val, label) => `<button class="wc-chip${histF.split === val ? ' on' : ''}" aria-pressed="${histF.split === val ? 'true' : 'false'}" data-coach-action="hist-split" data-val="${esc(val)}">${esc(label)}</button>`;
+    const lifts = P() ? P().liftsDone(sessions(), C()) : [];
+    const opts = lifts.map((l) => `<option value="${esc(l.exId)}"${histF.exId === l.exId ? ' selected' : ''}>${esc(l.name)} (${esc(l.count)})</option>`).join('');
+    return `<div class="wc-hist-filter">${splits.length > 1 ? `<div class="wc-chips" role="group" aria-label="Show workouts of one day">${chip('', 'All')}${splits.map((k) => chip(k, C().SPLITS[k].label)).join('')}</div>` : ''}
+      ${lifts.length ? `<select class="wc-rpe wc-hist-lift" aria-label="Show workouts with this lift" data-coach-field="hist-lift"><option value="">Every lift</option>${opts}</select>` : ''}</div>`;
+  }
+
+  // ── progress (2026-11-29) ───────────────────────────────────────────
+  // One lift at a time: its best estimated 1RM per workout as a line, the last few workouts as text, then the all-time bests of
+  // every lift. The chart is SVG attributes only (CSP) and carries a text summary for screen readers.
+  const CH = { w: 320, h: 140, pad: 12 };
+  function progressHtml() {
+    const all = sessions(), lifts = P().liftsDone(all, C());
+    if (!lifts.some((l) => l.exId === progLift)) progLift = lifts.length ? lifts[0].exId : '';
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button><div class="wc-title">Progress</div><span></span></div>`;
+    if (!lifts.length) return `<div class="wc-box">${top}<div class="wc-hint">Finish a workout and your lifts show up here.</div></div>`;
+    const lift = lifts.find((l) => l.exId === progLift);
+    const pts = P().series(progLift, all, C());
+    const fw = (w) => String(Math.round(w * 10) / 10);
+    let chart;
+    if (!pts.length) chart = '<div class="wc-hint">Only sets of more than ' + esc(C().HIGH_REP) + ' reps so far: an estimated 1RM is not worked out from those. Your most reps are on the board below.</div>';
+    else {
+      const g = P().chart(pts, CH.w, CH.h, CH.pad), first = pts[0], last = pts[pts.length - 1];
+      const best = pts.reduce((b, p) => (p.e1rm > b.e1rm ? p : b), pts[0]);
+      const said = 'Estimated 1RM for ' + lift.name + ': ' + Math.round(first.e1rm) + ' lb on ' + fmtDay(first.date) + (pts.length > 1 ? ', ' + Math.round(last.e1rm) + ' lb on ' + fmtDay(last.date) + ', best ' + Math.round(best.e1rm) + ' lb on ' + fmtDay(best.date) : '') + '. ' + pts.length + ' workout' + (pts.length === 1 ? '' : 's') + '.';
+      chart = `<div class="wc-prog-nums"><span>Best <b>${esc(Math.round(best.e1rm))} lb</b> <small>${esc(fmtDay(best.date))}</small></span><span>Latest <b>${esc(Math.round(last.e1rm))} lb</b> <small>${esc(fmtDay(last.date))}</small></span></div>
+        <svg class="wc-prog-chart" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="${esc(said)}" focusable="false">
+          <line class="wc-prog-axis" x1="0" y1="${CH.h - 1}" x2="${CH.w}" y2="${CH.h - 1}"/>
+          ${pts.length > 1 ? `<polyline class="wc-prog-line" points="${g.line}"/>` : ''}${g.dots.map((d) => `<circle class="wc-prog-dot" cx="${d.x}" cy="${d.y}" r="3.5"/>`).join('')}</svg>
+        <div class="wc-prog-range"><span>${esc(fmtDay(first.date))} \u00B7 low ${esc(Math.round(g.min))} lb</span><span>high ${esc(Math.round(g.max))} lb</span></div>
+        <div class="wc-lbl">Last workouts</div><div class="wc-lifts">${pts.slice(-5).reverse().map((p) => `<div><span>${esc(fmtDay(p.date))}</span><b>${esc(fw(p.weight))}\u00D7${esc(p.reps)} \u00B7 est. ${esc(Math.round(p.e1rm))} lb</b></div>`).join('')}</div>`;
+    }
+    const opts = lifts.map((l) => `<option value="${esc(l.exId)}"${l.exId === progLift ? ' selected' : ''}>${esc(l.name)} (${esc(l.count)})</option>`).join('');
+    const rows = P().board(all, C()).map((b) => {
+      const bits = [];
+      if (b.best) bits.push('est. 1RM ' + Math.round(b.best.e1rm) + ' lb (' + fw(b.best.weight) + '\u00D7' + b.best.reps + ', ' + fmtDay(b.best.date) + ')');
+      if (b.heaviest) bits.push('heaviest ' + fw(b.heaviest.weight) + ' lb \u00D7 ' + b.heaviest.reps);
+      if (b.mostReps) bits.push('most reps ' + b.mostReps.reps + (b.mostReps.weight > 0 ? ' at ' + fw(b.mostReps.weight) + ' lb' : ''));
+      return `<div class="wc-board-row"><b>${esc(b.name)}</b><span>${esc(bits.join(' \u00B7 '))}</span></div>`;
+    }).join('');
+    return `<div class="wc-box wc-prog">${top}
+      <label class="wc-lbl" for="wcProgLift">Lift</label>
+      <select class="wc-rpe wc-prog-sel" id="wcProgLift" data-coach-field="prog-lift">${opts}</select>
+      ${chart}
+      <div class="wc-lbl">All-time bests</div><div class="wc-board">${rows}</div>
       <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
   }
   function histRowHtml(h, n) {
@@ -920,7 +981,7 @@
   function editStart(id) {
     const s = sessions().find((x) => x && !x.deleted && String(x.id) === String(id));
     if (!s || !E()) { toast('That workout is not in your history any more'); return false; }
-    editDraft = E().draftOf(s); histView = true; histId = String(s.id); summary = null; render(); focusFirst();
+    editDraft = E().draftOf(s); histView = true; progView = false; histId = String(s.id); summary = null; render(); focusFirst();
     return true;
   }
   function editSave() {
@@ -1160,7 +1221,7 @@
   // "Resume" tap land here: with no live workout, summary or history to show, open() would draw
   // an empty (black) overlay, so start today's workout instead (audit 2026-11-14 #1).
   function openOrStart() {
-    if (!live && !summary && !histView && !setView && !setupStep && C()) { start(); return; }
+    if (!live && !summary && !histView && !progView && !setView && !setupStep && C()) { start(); return; }
     open();
   }
 
@@ -1346,9 +1407,17 @@
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
       case 'repeat': repeatLast(); return;
-      case 'open': histView = false; setView = false; setupStep = 0; openOrStart(); return;
-      case 'hist-open': histView = true; histId = null; summary = null; setView = false; setupStep = 0; open(); return;
-      case 'settings-open': setView = true; setupStep = 0; histView = false; summary = null; open(); return;
+      case 'open': histView = false; progView = false; setView = false; setupStep = 0; openOrStart(); return;
+      case 'hist-open': histView = true; progView = false; histId = null; summary = null; setView = false; setupStep = 0; open(); return;
+      case 'prog-open': if (!P()) return; progView = true; histView = false; summary = null; setView = false; setupStep = 0; open(); return;
+      case 'hist-split': histF = Object.assign({}, histF, { split: String(t.dataset.val || '') }); histLimit = HIST_PAGE; histId = null; render(); return;
+      case 'hist-more': {
+        // focus goes to the first of the rows just shown (the button it was on is gone, or moved down)
+        const had = focusKey() != null; histLimit += HIST_PAGE; render();
+        if (had) { const rows = overlay().querySelectorAll('[data-coach-action="hist-toggle"]'), n = rows[histLimit - HIST_PAGE]; if (n && typeof n.focus === 'function') n.focus(); }
+        return;
+      }
+      case 'settings-open': setView = true; setupStep = 0; histView = false; progView = false; summary = null; open(); return;
       case 'setup-next': if (setupStep) { setupStep = Math.min(SETUP_STEPS, setupStep + 1); render(); focusFirst(); } return;
       case 'setup-back': if (setupStep) { setupStep = Math.max(1, setupStep - 1); render(); focusFirst(); } return;
       case 'setup-skip': case 'setup-done': {
@@ -1630,6 +1699,13 @@
       return;
     }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
+    // The Progress lift picker and the history's lift filter redraw once a choice is made.
+    if (el && el.dataset && (el.dataset.coachField === 'prog-lift' || el.dataset.coachField === 'hist-lift')) {
+      if (ev.type !== 'change') return;
+      if (el.dataset.coachField === 'prog-lift') progLift = String(el.value || '');
+      else { histF = Object.assign({}, histF, { exId: String(el.value || '') }); histLimit = HIST_PAGE; histId = null; }
+      render(); return;
+    }
     // The edit screen types into its draft only (no redraw, so the caret stays); Save writes it.
     if (el && el.dataset && el.dataset.coachField === 'ed') {
       const x = editDraft && editDraft.exercises[+el.dataset.i], st = x && x.sets[+el.dataset.s];

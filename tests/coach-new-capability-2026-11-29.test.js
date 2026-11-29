@@ -246,4 +246,62 @@ function threeWeeks() {
     ok('and building it again gives that lift no warm-ups and a general rep range', !!b && b.exercises[0].sets.every((s) => !s.warm) && b.exercises[0].repRange.join() === '8,12');
     ok('control: a junk slot is still read as the first slot', C.normRoutines([{ id: 'r2', name: 'X', split: 'push', lifts: [{ exId: 'bb_bench', slot: -5, sets: 3 }] }])[0].lifts[0].slot === 0);
   }
+  section('3. Progress and the full history');
+  const P = require(path.join(DIR, 'coach-progress-logic.js'));
+  const day = (n) => { const d = new Date(Date.UTC(2026, 0, 1 + n)); return d.toISOString().slice(0, 10); };
+  // 70 workouts, push and pull in turn: bench climbs 5 lb a push day, rows stay at 135.
+  const many = Array.from({ length: 70 }, (_, n) => (n % 2 === 0
+    ? { id: 'p' + n, date: day(n), split: 'push', startedAt: 1, finishedAt: 1000 + n, mt: 1000 + n, exercises: [bench(135 + 5 * (n / 2), 5)] }
+    : { id: 'q' + n, date: day(n), split: 'pull', startedAt: 1, finishedAt: 1000 + n, mt: 1000 + n, exercises: [{ exId: 'bb_row', name: 'Barbell Row', slot: 0, repRange: [6, 10], sets: [{ reps: 8, weight: 135, done: true }] }] })).reverse();
+  {
+    const lifts = P.liftsDone(many, C);
+    ok('every lift done is listed, most-done first', lifts.length === 2 && lifts.every((l) => l.count === 35) && lifts[0].last === day(69));
+    const s = P.series('bb_bench', many, C);
+    ok('the line has one point per workout of that lift, oldest first', s.length === 35 && s[0].weight === 135 && s[34].weight === 135 + 5 * 34);
+    const mixed = [{ id: 'm', date: '2026-03-01', finishedAt: 5, exercises: [bench(0, 0, { sets: [{ reps: 5, weight: 45, warm: true, done: true }, { reps: 30, weight: 300, done: true }, { reps: 5, weight: 200, done: true }, { reps: 3, weight: 260, kind: 'drop', done: true }, { reps: 4, weight: 250, done: false }] })] }];
+    const ms = P.series('bb_bench', mixed, C);
+    ok('it scores the sets detectPRs scores: no warm-up, drop set, unticked set or set over 12 reps', ms.length === 1 && ms[0].weight === 200 && ms[0].reps === 5, JSON.stringify(ms));
+    const b = P.board(mixed, C)[0];
+    ok('the board keeps the high-rep set as "most reps" (volume days are never dropped)', b.mostReps.reps === 30 && b.mostReps.weight === 300 && b.heaviest.weight === 300 && b.best.weight === 200, JSON.stringify(b));
+    ok('only high-rep sets: no line, the board still has the lift', P.series('bb_bench', [{ id: 'h', date: '2026-03-02', finishedAt: 5, exercises: [bench(100, 40)] }], C).length === 0 && P.board([{ id: 'h', date: '2026-03-02', finishedAt: 5, exercises: [bench(100, 40)] }], C).length === 1);
+    ok('deleted workouts never count', P.liftsDone([{ id: 'd', deleted: true, date: '2026-03-03', finishedAt: 5, exercises: [bench(100, 5)] }], C).length === 0);
+    const g = P.chart([{ e1rm: 100 }, { e1rm: 150 }, { e1rm: 200 }], 320, 140, 12);
+    ok('chart: oldest at the left, the highest at the top', g.dots[0].x === 12 && g.dots[2].x === 308 && g.dots[2].y === 12 && g.dots[0].y === 128 && g.min === 100 && g.max === 200);
+    ok('chart: one point sits in the middle, a flat line at half height', P.chart([{ e1rm: 90 }], 320, 140, 12).dots[0].x === 160 && P.chart([{ e1rm: 90 }, { e1rm: 90 }], 320, 140, 12).dots[1].y === 70);
+    const rows = C.historyList(many, many.length);
+    ok('history rows say their split, and there are all 70', rows.length === 70 && rows[0].split === 'pull' && P.filterRows(rows, { split: 'push' }).length === 35 && P.filterRows(rows, { exId: 'bb_row' }).length === 35 && P.filterRows(rows, {}).length === 70);
+  }
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: many }, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-progress-logic.js'], fitness: true });
+    ok('the card has a Progress button next to the history', /data-coach-action="prog-open">Progress</.test(h.card()));
+    h.click('hist-open');
+    const count = () => (h.html().match(/data-coach-action="hist-toggle"/g) || []).length;
+    ok('the history shows a page of 60, not the newest 60 and nothing more', count() === 60 && /Show older \(10 more\)/.test(h.html()) && /70 workouts/.test(h.html()));
+    h.click('hist-more');
+    ok('Show older brings the rest', count() === 70 && !/Show older/.test(h.html()));
+    h.click('hist-split', { val: 'pull' });
+    ok('a day filter shows only that day, and says how many of all', count() === 35 && /35 of 70 workouts/.test(h.html()) && !/data-id="p\d+"/.test(h.html()));
+    h.click('hist-split', { val: '' });
+    h.fire('change', { type: 'change', target: { value: 'bb_bench', dataset: { coachField: 'hist-lift' } } });
+    ok('a lift filter shows only workouts with that lift', count() === 35 && !/data-id="q\d+"/.test(h.html()) && /<option value="bb_bench" selected>/.test(h.html()));
+    h.click('hist-toggle', { id: 'p68' });
+    ok('a filtered row still opens', /data-coach-action="hist-edit" data-id="p68"/.test(h.html()));
+    h.click('close');
+    h.click('prog-open');
+    const html = h.html();
+    ok('Progress opens with a picker over every lift done', /<div class="wc-title">Progress<\/div>/.test(html) && /data-coach-field="prog-lift"/.test(html) && /<option value="bb_bench"/.test(html) && /<option value="bb_row"/.test(html));
+    const line = /<polyline class="wc-prog-line" points="([^"]+)"/.exec(html);
+    const first = (/<option value="([\w-]+)" selected>/.exec(html) || [])[1];
+    ok('the chosen lift\'s estimated 1RM is drawn as a line, one point per workout', !!line && line[1].split(' ').length === 35, first);
+    ok('the chart carries a text summary for screen readers', /<svg class="wc-prog-chart"[^>]*role="img" aria-label="Estimated 1RM for [^"]+35 workouts\."/.test(html));
+    ok('the all-time bests list every lift', (html.match(/class="wc-board-row"/g) || []).length === 2);
+    h.fire('change', { type: 'change', target: { value: first === 'bb_bench' ? 'bb_row' : 'bb_bench', dataset: { coachField: 'prog-lift' } } });
+    ok('another lift from the picker redraws the chart for it', new RegExp('<option value="' + (first === 'bb_bench' ? 'bb_row' : 'bb_bench') + '" selected>').test(h.html()));
+    h.click('close');
+    ok('Close goes back to the card, and a later Workout tap builds a workout', !h.isOpen() && (h.click('open'), !!h.live()));
+  }
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: many }, today: '2026-11-29', fitness: true });
+    ok('control: a page without the progress module has no Progress button', !/prog-open/.test(h.card()));
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

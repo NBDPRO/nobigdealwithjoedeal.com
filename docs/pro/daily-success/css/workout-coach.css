@@ -305,3 +305,17 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-add-panel { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
 .wc-move { margin-top: 8px; }
 .wc-swap-opt:disabled { opacity: .4; cursor: default; }
+/* Progress and the full history (2026-11-29) */
+.wc-hist-filter { margin: 4px 0 8px; }
+.wc-hist-lift, .wc-prog-sel { margin: 6px 0; font-size: 16px; text-align: left; }
+.wc-hist-more { width: 100%; }
+.wc-prog-nums { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 4px; font-size: 13px; color: var(--muted, #9aa6b6); }
+.wc-prog-nums b { display: block; font-size: 22px; color: #fff; }
+.wc-prog-nums small { font-size: 12px; }
+.wc-prog-chart { display: block; width: 100%; height: auto; margin: 4px 0; }
+.wc-prog-axis { stroke: rgba(255, 255, 255, .18); stroke-width: 1; }
+.wc-prog-line { fill: none; stroke: var(--ac, #BD5728); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wc-prog-dot { fill: #eef2f7; stroke: var(--ac, #BD5728); stroke-width: 2; }
+.wc-prog-range { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted, #9aa6b6); }
+.wc-board-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--rule, rgba(255,255,255,.12)); font-size: 15px; }
+.wc-board-row span { font-size: 14px; color: var(--muted, #9aa6b6); overflow-wrap: anywhere; }
