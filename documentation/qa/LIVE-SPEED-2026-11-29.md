@@ -89,3 +89,39 @@ What changed:
 ## Raw data
 
 The Lighthouse JSON reports (9 runs) were kept in the session scratch folder, not in git (each is about 1 MB).
+
+## Update 2026-11-29 (later the same day): the homepage shifts, traced and fixed
+
+Lighthouse's simulated runs get the preloaded fonts before first paint, so they mostly miss what a real slow phone
+sees. A Playwright run of the live homepage at 414 px on throttled 4G (150 ms, 1.6 Mbps) with a `layout-shift`
+observer found **CLS about 0.13**, from four separate causes:
+
+| Cause | What moved | CLS (414 px, 4G) | Fix |
+|---|---|---|---|
+| The Google rating chip is revealed when the live rating arrives | The credentials list grows 2 → 3 rows; the Book button and leak box drop 28 px | 0.105 | Chip moved last in the list, its slot kept (invisible) from first paint: `docs/index.html` |
+| Montserrat replaces the fallback | The credentials list re-wraps (2 vs 3 rows at 414–430, 320); the storm line re-wraps at some widths | (in the 0.105 event) | Matched local fallbacks (Arial / Roboto with `size-adjust`) for `.hx-storm` and `.hx-proof` |
+| Bebas Neue replaces the fallback | The h1 loses a line (165 → 124 px); everything below it moves up 41 px | 0.012 | Matched fallbacks for the h1, and its width written as `7.28em` (`ch` followed the fallback's "0"; see the limits below) |
+| The loop starts playing | The hero caption narrows for the pause button and re-wraps | 0.011 | The room is kept from first paint: `hero-video.css` (#3358) |
+
+After both fixes, local at 360/375/390/414/430 px on throttled 4G with the fonts held back 2 s past first paint and
+the chip revealed at 3.3 s: the storm line, credentials, Book button and leak box do not move. What's left is the
+caption (fixed in #3358 on its own branch) and 1–2 px glyph nudges (0.002–0.004).
+
+Limits, stated plainly:
+
+- The size-adjust values were tuned on Windows Arial and Roboto Regular, which are the same fonts iOS and Android
+  ship. **Roboto Bold** isn't installed on the tuning machine: its 119% is the middle of the window measured with
+  Roboto Regular emboldened, so it's unverified on a real Android phone.
+- The h1 fallback window is narrow (Arial 68–69%, Roboto 70–71%) because Bebas switches from 4 lines to 3 between 350
+  and 355 px.
+- **The h1 width took three tries.** Linux and Android hinting draw Bebas about 0.7% wider than Windows, and not
+  quite in proportion to font size. On Linux, `main`'s own `18ch` heading is 4 lines at 375 px but 3 at 768.
+  - `7.2em` (exactly `18ch` on Windows) and then `7.25em` both gave 4 lines at 768 px on Linux CI; the visual job
+    caught both.
+  - The first line, "The Cincinnati & N. KY", must fit: 7.19em on Windows, about 7.24em on Linux.
+  - "who answers his own" must not fit: 7.31em on Windows.
+  - `7.28em` sits in the overlap and gives 3 lines on both platforms. Side effect: Linux and Android phones at 375 px
+    now get 3 lines where `main` had 4.
+- The storm line's paragraph has many wrap points: within 320–600 px a few widths still differ by 4–5 px (under a
+  line).
+- At 601–700 px the announcement bar (site-wide nav) re-wraps on its own font swap. It's out of this phone fix.
