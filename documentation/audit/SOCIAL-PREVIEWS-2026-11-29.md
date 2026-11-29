@@ -95,9 +95,12 @@ og:images.
   8. Sitewide default for town hubs and guides: branded Joe + truck + logo
   When those land, run them through `prepare-project-images.mjs` or
   `check-image-privacy.js` and swap the URL in that family's pages.
-- Four descriptions sit between 161 and 170 characters (gutter-guards 168,
-  metal-and-low-slope-roofing 170, roof-price-factors 169,
-  skylight-repair-replacement 161). Google may trim the tail. Left as is.
+- Follow-up (same day, Jo's ask): the four meta descriptions that were 161 to
+  170 characters are now at or under 160 (gutter-guards 168 → 158,
+  metal-and-low-slope-roofing 170 → 160, roof-price-factors 169 → 157,
+  skylight-repair-replacement 161 → 152). Same facts; only filler words were
+  dropped (and "access" from the price list). Their og/twitter descriptions
+  were left alone.
 - Two RoofiVent blog posts use small product shots (640×640, 438×600) and
   three LumaNail pages use a portrait pack shot. These are deliberate product
   pages, so they were left alone.
