@@ -285,10 +285,11 @@ section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:va
 .hx-cap b{color:var(--orange-light)}
 /* Until Bebas Neue arrives the h1 uses Arial (iOS, Mac, Windows) or Roboto (Android), sized so it wraps to the same
    lines and nothing below jumps when the font swaps (2026-11-29). Width in em, not ch: ch follows the fallback's "0".
-   7.2em = 18ch of Bebas Neue. Tuned every 5 px from 320 to 600, plus 700-1280: Arial 68-68.25%, Roboto 70-70.25%
-   (narrow because Bebas goes from 4 lines to 3 between 350 and 355 px and the fallback must switch there too). */
-@font-face{font-family:'Bebas Fallback A';src:local('Arial'),local('ArialMT');size-adjust:68.1%}
-@font-face{font-family:'Bebas Fallback R';src:local('Roboto'),local('Roboto-Regular');size-adjust:70.1%}
+   7.25em gives the same Bebas lines as 18ch did: "The Cincinnati & N. KY" is 7.19em and must fit, "who answers his
+   own" is 7.31em and must not; the middle leaves room for Linux/Windows glyph rounding (7.2em was 0.8 px short on
+   Linux). Tuned every 5 px from 320 to 600, plus 700-1280: Arial 68-68.75%, Roboto 70-70.75%. */
+@font-face{font-family:'Bebas Fallback A';src:local('Arial'),local('ArialMT');size-adjust:68.4%}
+@font-face{font-family:'Bebas Fallback R';src:local('Roboto'),local('Roboto-Regular');size-adjust:70.4%}
 /* Same for the two Montserrat lines that decide where the Book button sits: the storm line (400) and the credentials
    (700). Tuned at 320-1280 px: storm Arial 113.5%, Roboto 113.5-114%; credentials Arial Bold 106.5-114.5%. Roboto Bold
    is not installed on the tuning machine: 119% is the middle of the window measured with Roboto Regular emboldened. */
@@ -297,7 +298,7 @@ section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:va
 @font-face{font-family:'Mont Fallback R';src:local('Roboto'),local('Roboto-Regular');font-weight:400;size-adjust:113.75%}
 @font-face{font-family:'Mont Fallback R';src:local('Roboto Bold'),local('Roboto-Bold');font-weight:700;size-adjust:119%}
 .hx-storm,.hx-proof{font-family:'Montserrat','Mont Fallback A','Mont Fallback R',sans-serif}
-.hx-hero h1{font-family:'Bebas Neue','Bebas Fallback A','Bebas Fallback R',sans-serif;font-weight:400;font-size:clamp(2.5rem,10.5vw,4.6rem);line-height:.95;letter-spacing:.01em;color:var(--white);margin:0;max-width:7.2em}
+.hx-hero h1{font-family:'Bebas Neue','Bebas Fallback A','Bebas Fallback R',sans-serif;font-weight:400;font-size:clamp(2.5rem,10.5vw,4.6rem);line-height:.95;letter-spacing:.01em;color:var(--white);margin:0;max-width:7.25em}
 .hx-hero h1 span{color:var(--orange-light)}
 .hx-proof{list-style:none;margin:var(--s3) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px var(--s3);font-size:.82rem;font-weight:700;color:var(--white)}
 .hx-proof li{display:inline-flex;align-items:center;gap:6px}

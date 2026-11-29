@@ -100,7 +100,7 @@ observer found **CLS about 0.13**, from four separate causes:
 |---|---|---|---|
 | The Google rating chip is revealed when the live rating arrives | The credentials list grows 2 → 3 rows; the Book button and leak box drop 28 px | 0.105 | Chip moved last in the list, its slot kept (invisible) from first paint: `docs/index.html` |
 | Montserrat replaces the fallback | The credentials list re-wraps (2 vs 3 rows at 414–430, 320); the storm line re-wraps at some widths | (in the 0.105 event) | Matched local fallbacks (Arial / Roboto with `size-adjust`) for `.hx-storm` and `.hx-proof` |
-| Bebas Neue replaces the fallback | The h1 loses a line (165 → 124 px); everything below it moves up 41 px | 0.012 | Matched fallbacks for the h1, and its width written as `7.2em` (= `18ch` of Bebas; `ch` followed the fallback's "0") |
+| Bebas Neue replaces the fallback | The h1 loses a line (165 → 124 px); everything below it moves up 41 px | 0.012 | Matched fallbacks for the h1, and its width written as `7.25em` (same Bebas lines as `18ch`; `ch` followed the fallback's "0") |
 | The loop starts playing | The hero caption narrows for the pause button and re-wraps | 0.011 | The room is kept from first paint: `hero-video.css` (#3358) |
 
 After both fixes, local at 360/375/390/414/430 px on throttled 4G with the fonts held back 2 s past first paint and
@@ -112,7 +112,10 @@ Limits, stated plainly:
 - The size-adjust values were tuned on Windows Arial and Roboto Regular, which are the same fonts iOS and Android
   ship. **Roboto Bold** isn't installed on the tuning machine: its 119% is the middle of the window measured with
   Roboto Regular emboldened, so it's unverified on a real Android phone.
-- The h1 window is narrow (Arial 68–68.25%) because Bebas switches from 4 lines to 3 between 350 and 355 px.
+- The h1 window is narrow (Arial 68–68.75%, Roboto 70–70.75%) because Bebas switches from 4 lines to 3 between 350 and
+  355 px. The first try used `7.2em` (exactly `18ch` on Windows): Bebas's first line is 7.19em, and on Linux CI that
+  was 0.8 px too narrow, so the h1 went to 4 lines at 768 px (caught by the visual job). `7.25em` sits midway between
+  that line (must fit) and the next break, "who answers his own" at 7.31em (must not).
 - The storm line's paragraph has many wrap points: within 320–600 px a few widths still differ by 4–5 px (under a
   line).
 - At 601–700 px the announcement bar (site-wide nav) re-wraps on its own font swap. It's out of this phone fix.
