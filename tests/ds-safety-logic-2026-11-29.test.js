@@ -32,5 +32,25 @@ console.log('\n2. number fields');
   ok('a key that only looks similar is not matched (anchored patterns)', N.kindFor('xdiet-m0-p') === '' && N.kindFor('diet-m0-px') === '' && N.kindFor('l-over') === '' && N.kindFor('ex-a-sets') === '');
 }
 
+console.log('\n4. morning check-ins are kept');
+{
+  const K = require(path.join(DS, 'checkin-logic.js'));
+  const day = (i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+  let map = {};
+  for (let i = 0; i < 400; i++) { map = K.tap(map, day(i), 'sleep', 1 + (i % 3)); map = K.tap(map, day(i), 'sore', 2); map = K.tap(map, day(i), 'energy', 3); }
+  ok('400 days of check-ins are all still there (it kept only the last 30)', Object.keys(map).length === 400 && K.isComplete(map[day(0)]) && K.isComplete(map[day(399)]), String(Object.keys(map).length));
+  ok('...with the first day\'s answers intact', map[day(0)].sleep === 1 && map[day(0)].sore === 2 && map[day(0)].energy === 3);
+  const skipped = K.skip(map, day(400));
+  ok('"Not today" does not drop history either', Object.keys(skipped).length === 401 && !!skipped[day(0)] && skipped[day(400)].skipped === true);
+  ok('a year of check-ins is small: under 20 KB of JSON', JSON.stringify(Object.fromEntries(Object.entries(map).slice(0, 365))).length < 20000, String(JSON.stringify(Object.fromEntries(Object.entries(map).slice(0, 365))).length));
+  // the backstop: only past ten years of days does the oldest go
+  let big = {};
+  for (let i = 0; i < K.KEEP; i++) big[day(i)] = { sleep: 2, sore: 2, energy: 2 };
+  const atCap = K.tap(big, day(K.KEEP - 1), 'sleep', 3);
+  const over = K.tap(big, day(K.KEEP), 'sleep', 3);
+  ok('the backstop is ten years of days', K.KEEP >= 3650);
+  ok('at the backstop nothing is dropped; one past it drops only the single oldest day', Object.keys(atCap).length === K.KEEP && !!atCap[day(0)] && Object.keys(over).length === K.KEEP && !over[day(0)] && !!over[day(1)] && !!over[day(K.KEEP)]);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
