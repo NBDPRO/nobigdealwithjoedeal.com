@@ -97,6 +97,68 @@ const val = (p, k) => (p && p.data ? p.data[k] : undefined);
     ok('...without writing back and forth', net.waiting() === 0 && rounds < 30 && net.writes(KEY) === settled, 'rounds ' + rounds);
   }
 
+  {
+    // Review 2026-11-29: the cloud push clears the delete list (nbd_dsp_tomb) about 2 s after a delete, once it answers. A second
+    // window that could not catch up in that time (a field has focus, and focus stays in a background tab) still holds the page.
+    // When it is let go or next saves, it must not put the page back: the deleting window would then load it, and its next save
+    // would push the page to the cloud as not deleted.
+    const net = makeNet(two());
+    const A = net.open(), B = net.open();
+    B.show(1); B.focus('TEXTAREA');
+    A.del(2);
+    A.sandbox.localStorage.removeItem('nbd_dsp_tomb');   // what pushToFirestore does once the push answers
+    await net.deliver(); await net.advance(5000);
+    ok('control: window B, typing, still holds the deleted page', B.pages().some((p) => String(p.id) === '2'));
+    ok('control: the delete list is already cleared', net.stored('nbd_dsp_tomb') === null);
+    B.blur(); await net.advance(4000); await net.deliver(); await net.advance(4000);
+    const ids = (net.stored() || []).map((p) => String(p.id));
+    ok('window B let go after the delete list was cleared: the deleted page is not stored again', !ids.includes('2'), ids.join());
+    ok('...window B drops it too', !B.pages().some((p) => String(p.id) === '2'), B.pages().map((p) => p.id).join());
+    ok('...and window A does not get it back', !A.pages().some((p) => String(p.id) === '2'), A.pages().map((p) => p.id).join());
+  }
+  {
+    // the same, with window B saving an edit (to another page) while it is still typing
+    const net = makeNet(two());
+    const A = net.open(), B = net.open();
+    B.show(1); B.focus('TEXTAREA');
+    A.del(2);
+    A.sandbox.localStorage.removeItem('nbd_dsp_tomb');
+    await net.deliver(); await net.advance(5000);
+    B.edit(1, 'l-win', 'typed in window B'); net.tick(1000); B.save();
+    await net.deliver(); await net.advance(5000);
+    const ids = (net.stored() || []).map((p) => String(p.id));
+    ok('window B saves while typing: the deleted page is not stored again', !ids.includes('2'), ids.join());
+    ok('...window B\'s own edit is stored', val(net.storedPage(1), 'l-win') === 'typed in window B');
+    ok('...and window A does not get the page back', !A.pages().some((p) => String(p.id) === '2'), A.pages().map((p) => p.id).join());
+  }
+  {
+    // A page brought back from Recently deleted is a page again: the record of its delete does not drop it later.
+    const net = makeNet(two());
+    const A = net.open(), B = net.open();
+    A.del(2);
+    A.sandbox.localStorage.removeItem('nbd_dsp_tomb');
+    await net.deliver(); await net.advance(5000);
+    // app.js restoreDeleted, without the trash: the page back in memory, off the delete list, marked restored, saved
+    A.run('(function(){var pg={id:2,dk:"2026-11-28",suf:1,name:"",data:{"l-task":"restored"},kpi:{doors:0},exercises:[],objections:[],commissions:[],mt:Date.now()};pages.push(pg);dsRestoredMark(pg.id,true);savePages();})()');
+    await net.deliver(); await net.advance(5000);
+    ok('control: the restored page is stored and window B has it', val(net.storedPage(2), 'l-task') === 'restored' && val(B.page(2), 'l-task') === 'restored');
+    // an old-code tab that never had it then overwrites the list; the guarded windows put the restored page back
+    const oldTab = net.open({ guard: false });
+    oldTab.run('pages=pages.filter(function(p){return String(p.id)!=="2";});');
+    net.tick(1000); oldTab.edit(1, 'l-win', 'old tab'); oldTab.save();
+    await net.deliver(); await net.advance(5000);
+    ok('a restored page is kept like any other page (its delete record is gone)', val(net.storedPage(2), 'l-task') === 'restored', JSON.stringify((net.stored() || []).map((p) => p.id)));
+  }
+  {
+    // the record of deletes does not grow for ever: one older than 90 days is dropped when the next delete is recorded
+    const day = 864e5;
+    const net = makeNet(Object.assign(two(), { nbd_dsp_gone: { 98: 1764400000000 - day, 99: 1764400000000 - 91 * day } }));
+    const A = net.open();
+    A.del(1);
+    const g = net.stored('nbd_dsp_gone') || {};
+    ok('a delete is recorded; a record from yesterday is kept, one from 91 days ago is dropped', g['1'] && g['98'] && !g['99'], JSON.stringify(g));
+  }
+
   console.log('\n3. when another window saves: load it, but never under a field being typed in');
   {
     const net = makeNet(two());

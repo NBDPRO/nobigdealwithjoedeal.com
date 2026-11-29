@@ -23,6 +23,12 @@
   if (window.NBDDsTabGuard) return;
 
   const STORE = 'nbd_dsp_v1', TOMB = 'nbd_dsp_tomb', RESTORED = 'nbd_dsp_restored';
+  // Pages deleted on this phone, { id: ms }. The delete list (TOMB) is cleared once the cloud push answers, about 2 s after a
+  // delete, and a window that could not catch up in that time (a field has focus, and focus stays in a background tab) still holds
+  // the page: with only TOMB to go on, it put the page back, the deleting window loaded it, and its next save pushed it to the
+  // cloud as not deleted. This record outlives the push. It only ever drops a page this window holds that the store no longer has;
+  // a page the store has (restored here or on another device) is never dropped by it.
+  const GONE = 'nbd_dsp_gone', GONE_MS = 90 * 864e5;
   const RETRY_MS = 3000;
   const L = () => window.NBDDsSync;
   const raw = () => { try { return localStorage.getItem(STORE); } catch (_) { return null; } };
@@ -30,6 +36,17 @@
   const list = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
   // app.js declares pages / cur / dirty with top-level let: global lexical scope, not window properties, so they are read by name.
   const memory = () => { try { return typeof pages !== 'undefined' && Array.isArray(pages) ? pages : null; } catch (_) { return null; } };
+
+  const goneMap = () => { try { const v = JSON.parse(localStorage.getItem(GONE)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; } };
+  // Record (on) or forget a delete; records older than GONE_MS are dropped on the way. Best-effort: a full phone keeps what it has.
+  function markGone(id, on) {
+    try {
+      const g = goneMap(), now = Date.now(), k = String(id);
+      for (const x of Object.keys(g)) if (!(now - Number(g[x]) < GONE_MS)) delete g[x];
+      if (on) g[k] = now; else delete g[k];
+      if (Object.keys(g).length) localStorage.setItem(GONE, JSON.stringify(g)); else localStorage.removeItem(GONE);
+    } catch (_) { /* the delete list still covers the first seconds */ }
+  }
 
   let mine = null;      // the stored text as this window last read or wrote it
   let behind = false;   // the store holds pages (or newer copies) this window has not loaded yet
@@ -53,7 +70,10 @@
   function settle(theirText, storedText, oursStored) {
     const theirs = parse(theirText), ours = memory();
     if (!theirs || !ours || !L() || typeof L().mergePages !== 'function') { mine = storedText; return true; }
-    const merged = L().mergePages(ours, theirs, list(TOMB), list(RESTORED)).pages;
+    // A page deleted on this phone that the other list no longer has is not this window's to keep, whatever TOMB still says.
+    const gone = goneMap(), theirIds = new Set(theirs.map((p) => String(p && p.id)));
+    const kept = ours.filter((p) => !(p && Object.prototype.hasOwnProperty.call(gone, String(p.id)) && !theirIds.has(String(p.id))));
+    const merged = L().mergePages(kept, theirs, list(TOMB), list(RESTORED)).pages;
     behind = !sameList(merged, ours);
     if (oursStored ? !behind : sameList(merged, theirs)) { mine = storedText; return true; }
     const text = JSON.stringify(merged);
@@ -97,6 +117,12 @@
     // What this window holds now, as it would be written. If the store already differs (another window saved between this page's
     // boot and this script), the first save merges instead of overwriting.
     try { mine = JSON.stringify(memory()); } catch (_) { mine = raw(); }
+
+    // app.js deletePageAt / restoreDeleted call these by name (top-level functions: properties of window), so wrapping them here
+    // records a delete, and forgets it when the page is brought back.
+    const tomb = window.dsTombstone, mark = window.dsRestoredMark;
+    if (typeof tomb === 'function') window.dsTombstone = function (id) { markGone(id, true); return tomb.apply(this, arguments); };
+    if (typeof mark === 'function') window.dsRestoredMark = function (id, on) { if (on) markGone(id, false); return mark.apply(this, arguments); };
 
     window.loadPages = function () {
       const r = load.apply(this, arguments);
