@@ -380,6 +380,32 @@ console.log('H. sync stamps, "Use the backup\'s copy", undo');
   })());
 }
 
+console.log('H2. undo on a signed-in device is written so the cloud sync carries it');
+{
+  const p1 = page(1, '2026-11-20', { a: 'mine' }, 1000), blank = page(9, '2026-11-22', {}, 0);
+  const dev = Object.assign({}, store('pages', [p1, blank]), store('money', { pay: 1000 }), { nbd_ds_money_at: '5000' }, store('sessions', [session('s9', '2026-11-01', 10)]), { nbd_dsp_tomb: JSON.stringify(['77']) });
+  const file = fileOf(Object.assign({}, store('pages', [page(1, '2026-11-20', { a: 'backup' }, 2000), page(3, '2026-11-22', { a: 'three' }, 600)]), store('money', { pay: 2000 }), { nbd_ds_money_at: '8000' },
+    store('sessions', [session('s1', '2026-11-27', 500)]), store('look', { theme: 'forest', accent: 'teal' }), { nbd_ds_look_at: '8000' }, store('layout', 'rings')));
+  const p = R.plan(backupOf(file), dev, OPTS);
+  const after = applyTo(dev, p.writes);
+  const snap = R.snapshot(p, dev, NOW);
+  ok('control: the restore replaced page 1, added page 3 in place of the empty page, and took the newer money plan', stored(after, 'pages').map((x) => x.id).join() === '1,3' && stored(after, 'pages')[0].data.a === 'backup' && stored(after, 'money').pay === 2000 && after.nbd_ds_money_at === '8000');
+  const plain = R.undo(snap, after);
+  ok('signed out: undo still puts the device back exactly, and reports nothing left in an account', JSON.stringify(applyTo(after, plain.writes)) === JSON.stringify(dev) && plain.stays.length === 0);
+  const u = R.undo(snap, after, { cloud: true, now: NOW + 5 });
+  const back = applyTo(after, u.writes);
+  const tomb = JSON.parse(back.nbd_dsp_tomb || '[]');
+  ok('signed in: the page the restore added is deleted like any page (its id joins the tombstones, older ones stay)', tomb.includes('3') && tomb.includes('77') && !tomb.includes('9'), back.nbd_dsp_tomb);
+  ok('...its "restored" mark is gone, and the empty page that came back is marked so the account does not delete it', !JSON.parse(back.nbd_dsp_restored || '[]').includes('3') && JSON.parse(back.nbd_dsp_restored || '[]').includes('9'), back.nbd_dsp_restored);
+  ok('...the page the restore replaced is back with its old content as the NEWEST copy', stored(back, 'pages').map((x) => x.id).join() === '1,9' && stored(back, 'pages')[0].data.a === 'mine' && stored(back, 'pages')[0].mt === NOW + 5, JSON.stringify(stored(back, 'pages')[0]));
+  ok('...a page the restore did not touch is written back unchanged', JSON.stringify(stored(back, 'pages')[1]) === JSON.stringify(blank));
+  ok('...the money plan is back and stamped now, so it beats the copy the account was sent', stored(back, 'money').pay === 1000 && back.nbd_ds_money_at === String(NOW + 5));
+  ok('...what the account cannot be told to take back is named: workouts, and a setting this device did not have', u.stays.join() === 'Workouts,Theme and accent' && !('nbd_ds_look' in back) && stored(back, 'sessions').length === 1, u.stays.join());
+  ok('...a data set that never syncs is simply put back', !('nbd_ds_layout' in back) && u.put.includes('Layout') && !u.stays.includes('Layout'));
+  const edited = Object.assign({}, after, store('money', { pay: 3333 }));
+  ok('...and one that changed after the restore is still left alone', R.undo(snap, edited, { cloud: true, now: NOW + 5 }).left.join() === 'Money plan' && !R.undo(snap, edited, { cloud: true, now: NOW + 5 }).writes.some((w) => w.set === 'money'));
+}
+
 console.log('I. things a file must not be able to do');
 {
   const evil = JSON.parse(fileOf(deviceA()));
@@ -433,6 +459,7 @@ function loadUi(o) {
     loadPages: () => calls.push('loadPages'), dsRefreshView: () => calls.push('dsRefreshView'), flushDirty: () => calls.push('flushDirty'), hideBanner: () => calls.push('hideBanner'),
     NBDDsCloud: { retry: () => calls.push('cloud-retry') }, NBDExportUI: { saveBackup: () => calls.push('saveBackup') },
   };
+  if (o.uid) window.NBDDsAuth = { uid: () => o.uid };   // ds-firebase-sync.js: who is signed in
   if (o.noReload) delete window.loadPages;   // an app.js that lost its reload hook
   const ctx = vm.createContext({ window, document, localStorage, console, CustomEvent: function (type) { this.type = type; }, FileReader: function () {}, setTimeout });
   vm.runInContext(fs.readFileSync(path.join(DS, 'js', 'restore-ui.js'), 'utf8'), ctx, { filename: 'restore-ui.js' });
@@ -529,6 +556,19 @@ function loadUi(o) {
   g.click('apply');
   ok('without the app\'s reload hook nothing is written, and the panel says why', g.ui.state().step === 'error' && /cannot restore a backup right now/.test(g.panel.innerHTML) && g.snapshotOf() === start && g.writesSeen.length === 0, g.panel.innerHTML.slice(0, 160));
 
+  // signed in: the restore went to the account, so the undo has to go there too, and the panel says which it is
+  const si = loadUi({ storage: mine, uid: 'U1' });
+  si.ui.onText(text);
+  si.click('apply');
+  ok('signed in: the result says the restore is also sent to the account', /also sent to your account/.test(si.panel.innerHTML));
+  ok('control: signed out it does not', (() => { const so = loadUi({ storage: mine }); so.ui.onText(text); so.click('apply'); return so.ui.state().step === 'done' && !/your account/.test(so.panel.innerHTML); })());
+  si.click('undo');
+  const siTomb = JSON.parse(si.data.get('nbd_dsp_tomb') || '[]');
+  ok('signed in, Undo: the pages the restore added are tombstoned so the account deletes them too', si.ui.state().step === 'undone' && siTomb.includes('11') && siTomb.includes('12') && stored(Object.fromEntries(si.data), 'pages').length === 1 && !si.data.has('nbd_dsp_restored'), si.data.get('nbd_dsp_tomb'));
+  ok('...the panel says the account is told, and names what will come back from it', /your account is being told too/.test(si.panel.innerHTML) && /Your account already has a copy of: [^<]*Workouts[^<]*\. It was taken off this device, but it will come back/.test(si.panel.innerHTML), si.panel.innerHTML.slice(0, 600));
+  ok('...and the cloud is asked to sync again after the undo', si.calls.filter((c) => c === 'cloud-retry').length === 2);
+  ok('control: signed out, the undone panel makes no claim about an account', !/account/.test(a.panel.innerHTML) && a.ui.state().step === 'undone');
+
   const e = loadUi({ storage: {} });
   e.click('pick');
   e.click('save-first');
@@ -618,6 +658,46 @@ const restoreInto = (h, backup, skipKey) => {
     ok('an older-format backup carries no stamp: any copy the cloud holds wins', v1Cloud.local.pay === 3000 && v1Cloud.cloud.pay === 3000, JSON.stringify(v1Cloud));
     const v1Empty = await signInAfterRestore(oldFile, null);
     ok('...and with nothing in the cloud the restored plan is kept and sent up', v1Empty.local.pay === 2000 && v1Empty.cloud && v1Empty.cloud.pay === 2000, JSON.stringify(v1Empty));
+  }
+
+  console.log('N. undo after the restore reached the account (signed in)');
+  {
+    const p1 = page(1, '2026-11-20', { a: 'one' }, 1000);
+    const backup = backupOf(fileOf(Object.assign({}, store('pages', [page(1, '2026-11-20', { a: 'from backup' }, 2000), page(3, '2026-11-22', { a: 'three' }, 600)]), store('money', { pay: 2000 }), { nbd_ds_money_at: '8000' })));
+    const ids = (h) => (h.read('nbd_dsp_v1') || []).map((p) => p.id).join();
+    const run = async (cloudAware, closedRightAfter) => {
+      const h = boot({ storage: Object.assign({ nbd_dsp_v1: [p1], nbd_last_uid: 'U1', nbd_ds_money_at: '5000' }, store('money', { pay: 1000 })),
+        cloud: { 'users/U1/ds_pages/1': Object.assign({}, p1), 'userSettings/U1': { dsMoney: { pay: 1000 }, dsMoneyAt: 5000 } }, window: { NBDCoach: COACH } });
+      const rawNow = () => Object.fromEntries(R.localKeys().map((k) => [k, h.store.has(k) ? h.store.get(k) : null]));
+      await h.signIn('U1'); await h.advance(5000);
+      const raw = rawNow();
+      const p = R.plan(backup, raw, OPTS);
+      const snap = R.snapshot(p, raw, h.now());
+      p.writes.forEach((w) => { if (w.value == null) h.store.delete(w.key); else h.store.set(w.key, w.value); });
+      await h.window.NBDDsCloud.retry(); await h.advance(5000);   // restore-ui.js refreshApp
+      const sent = { page3: !!h.cloud.get('users/U1/ds_pages/3') && !h.cloud.get('users/U1/ds_pages/3').deleted, page1: h.cloud.get('users/U1/ds_pages/1').data.a, money: h.cloud.get('userSettings/U1').dsMoney.pay };
+      const u = R.undo(snap, rawNow(), cloudAware ? { cloud: !!h.window.NBDDsAuth.uid(), now: h.now() } : undefined);
+      u.writes.forEach((w) => { if (w.value == null) h.store.delete(w.key); else h.store.set(w.key, w.value); });
+      const atUndo = ids(h);
+      if (!closedRightAfter) { await h.window.NBDDsCloud.retry(); await h.advance(5000); }   // restore-ui.js refreshApp again
+      await h.signIn('U1'); await h.advance(5000);                // the next app open pulls
+      await h.signIn('U1'); await h.advance(5000);
+      return { h, u, sent, atUndo };
+    };
+    const good = await run(true);
+    ok('control: the restore had reached the account (page 3, the newer page 1, the newer money plan)', good.sent.page3 && good.sent.page1 === 'from backup' && good.sent.money === 2000, JSON.stringify(good.sent));
+    ok('after Undo and the next two pulls, the page the restore added stays gone', good.atUndo === '1' && ids(good.h) === '1', ids(good.h));
+    ok('...the account has it as deleted', good.h.cloud.get('users/U1/ds_pages/3').deleted === true);
+    ok('...page 1 has its old content again, on the device and in the account', good.h.read('nbd_dsp_v1')[0].data.a === 'one' && good.h.cloud.get('users/U1/ds_pages/1').data.a === 'one', JSON.stringify(good.h.read('nbd_dsp_v1')[0].data));
+    ok('...the money plan is the old one again, on the device and in the account', good.h.read('nbd_ds_money').pay === 1000 && good.h.cloud.get('userSettings/U1').dsMoney.pay === 1000, JSON.stringify(good.h.cloud.get('userSettings/U1')));
+    ok('...and no tombstone or mark is left waiting', good.h.read('nbd_dsp_tomb') === null && good.h.read('nbd_dsp_restored') === null);
+    const naive = await run(false);
+    ok('control: an undo that only rewrites the device does not hold (the page the restore added returns)', naive.atUndo === '1' && ids(naive.h) === '1,3', ids(naive.h));
+    // The app is closed (or offline) right after Undo, so nothing is pushed before the next pull: the stamps alone have to carry it.
+    const shut = await run(true, true);
+    ok('Undo, then the app is closed before it can push: the next pull still keeps all of it undone', ids(shut.h) === '1' && shut.h.read('nbd_dsp_v1')[0].data.a === 'one' && shut.h.read('nbd_ds_money').pay === 1000 && shut.h.cloud.get('users/U1/ds_pages/3').deleted === true && shut.h.cloud.get('userSettings/U1').dsMoney.pay === 1000, ids(shut.h) + ' ' + JSON.stringify(shut.h.read('nbd_ds_money')));
+    const shutNaive = await run(false, true);
+    ok('control: there the device-only undo loses the page, the page content and the money plan to the account', ids(shutNaive.h) === '1,3' && shutNaive.h.read('nbd_dsp_v1')[0].data.a === 'from backup' && shutNaive.h.read('nbd_ds_money').pay === 2000, ids(shutNaive.h) + ' ' + JSON.stringify(shutNaive.h.read('nbd_ds_money')));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

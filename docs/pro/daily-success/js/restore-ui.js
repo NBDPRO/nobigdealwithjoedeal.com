@@ -19,7 +19,9 @@
   const MAX_BYTES = 40 * 1024 * 1024;
 
   // step: idle | error | review | done | undone
-  let step = 'idle', message = '', fileName = '', backup = null, shown = null, done = null, snap = null, undone = null, useBackup = {}, focusNext = false;
+  let step = 'idle', message = '', fileName = '', backup = null, shown = null, done = null, snap = null, undone = null, useBackup = {}, focusNext = false, sentUp = false;
+  // Signed in, a restore is sent to the account (refreshApp), so undoing it has to reach the account too (restore-logic undo, opts.cloud).
+  const signedIn = () => { try { return !!(window.NBDDsAuth && typeof window.NBDDsAuth.uid === 'function' && window.NBDDsAuth.uid()); } catch (_) { return false; } };
 
   function readRaw() {
     const raw = {};
@@ -63,12 +65,15 @@
         (message ? '<p class="rs-fine">' + esc(message) + '</p>' : '') +
         '<div class="rs-actions"><button type="button" class="btn btn-ghost rs-btn" data-rs-action="undo">Undo this restore</button>' +
         '<button type="button" class="btn btn-ghost rs-btn" data-rs-action="cancel">Done</button></div>' +
-        '<p class="rs-fine">Undo puts this device back to how it was at ' + esc(when(snap && snap.at)) + '. It is available until you close or reload the app.</p></div>';
+        '<p class="rs-fine">Undo puts this device back to how it was at ' + esc(when(snap && snap.at)) + '. It is available until you close or reload the app.</p>' +
+        (sentUp || signedIn() ? '<p class="rs-fine">You are signed in, so this restore is also sent to your account.</p>' : '') + '</div>';
     }
     if (step === 'undone' && undone) {
       return '<div class="rs-box" role="status" tabindex="-1"><div class="rs-h">Restore undone</div>' +
         '<p class="rs-head">' + (undone.put.length ? 'Put back as it was: ' + esc(undone.put.join(', ')) + '.' : 'Nothing was put back.') + '</p>' +
         (undone.left.length ? '<p class="rs-warn">Left as it is now, because it changed after the restore: ' + esc(undone.left.join(', ')) + '.</p>' : '') +
+        (undone.cloud && undone.put.length > undone.stays.length ? '<p class="rs-fine">You are signed in, so your account is being told too: what the restore added there is taken out again.</p>' : '') +
+        (undone.stays.length ? '<p class="rs-warn">Your account already has a copy of: ' + esc(undone.stays.join(', ')) + '. It was taken off this device, but it will come back the next time this device syncs.</p>' : '') +
         '<div class="rs-actions"><button type="button" class="btn btn-ghost rs-btn" data-rs-action="cancel">Done</button></div></div>';
     }
     return '';
@@ -170,7 +175,7 @@
     p.writes.forEach((w) => { before[w.key] = raw[w.key] == null ? null : raw[w.key]; });
     const s = R().snapshot(p, raw, Date.now());
     if (!write(p.writes, before)) { fail('This device is out of storage space, so the backup could not be restored. Free some space (or leave private mode) and try again.'); return; }
-    snap = s; done = p;
+    snap = s; done = p; sentUp = signedIn();
     message = p.writes.some((w) => LATER[w.set]) ? 'The layout, font or unit from the backup shows the next time you open the app.' : '';
     refreshApp();
     show('done');
@@ -179,7 +184,9 @@
     if (!snap) return;
     if (!appCanReload()) { message = NO_RELOAD; show('done'); return; }
     const raw = readRaw();
-    const u = R().undo(snap, raw);
+    const cloud = sentUp || signedIn();
+    const u = R().undo(snap, raw, { now: Date.now(), cloud });
+    u.cloud = cloud;
     const before = {};
     u.writes.forEach((w) => { try { before[w.key] = localStorage.getItem(w.key); } catch (_) { before[w.key] = null; } });
     if (!write(u.writes, before)) { message = 'This device is out of storage space, so the restore could not be undone. Nothing was changed.'; show('done'); return; }

@@ -12,7 +12,8 @@
  *                                because this device's copy is newer, already the same), notes, and `writes`
  *   lines(plan, done)            the summary as sentences (the dry run, or what was done)
  *   snapshot(plan, raw)          what the written keys held before, for Undo
- *   undo(snapshot, raw)          the writes that put it back; a data set that changed since the restore is left alone
+ *   undo(snapshot, raw, opts)    the writes that put it back; a data set that changed since the restore is left alone.
+ *                                Signed in (opts.cloud) the undo is written so the cloud sync carries it too
  *   routeSessions(...)           THE one place workout sessions are merged: the Workout Coach's own mergeSessions when
  *                                it is loaded, otherwise they are left untouched with a note
  *
@@ -434,17 +435,57 @@
   };
   /**
    * The writes that put the device back. A data set whose value changed after the restore (an edit, a sync) is left as it
-   * is now, so undoing never throws away something newer. Returns { writes, put: [labels], left: [labels] }.
+   * is now, so undoing never throws away something newer. Returns { writes, put: [labels], left: [labels], stays: [labels] }.
+   *
+   * opts.cloud: this device is signed in, so the restore may already have been sent to the account. Putting only this
+   * device back would not last: the next sync would merge the account's copy in again. So the undo is written as a change
+   * the sync carries: a page the restore added is deleted the way the app deletes one (its id joins the tombstones), a
+   * page it replaced comes back as the newest copy (`mt` = opts.now), and a setting put back is stamped opts.now so it
+   * beats the copy the account was sent. `stays` names what the account cannot be told to take back from here (workouts,
+   * and a setting this device did not have before): those are put back on this device and return at the next sync.
    */
-  function undo(snap, raw) {
-    const writes = [], put = [], left = [];
+  function undo(snap, raw, opts) {
+    opts = opts || {};
+    const cloud = !!opts.cloud, now = opts.now || Date.now();
+    const writes = [], put = [], left = [], stays = [];
     Object.keys((snap && snap.sets) || {}).forEach((id) => {
       const s = snap.sets[id], main = s.keys[s.main];
       if (main && !sameStored(raw[s.main] == null ? null : raw[s.main], main.after)) { left.push(s.label); return; }
-      Object.keys(s.keys).forEach((key) => writes.push({ set: id, key, value: s.keys[key].before }));
+      const back = {};
+      Object.keys(s.keys).forEach((key) => { back[key] = s.keys[key].before; });
+      const d = X.DATASETS.find((x) => x.id === id);
+      if (cloud && main && d) {
+        if (d.merge === 'pages') undoPagesForCloud(back, s, raw, now);
+        else if (d.merge === 'sessions') stays.push(s.label);
+        else if (d.synced && main.before == null) stays.push(s.label);
+        else if (d.synced) back[X.stampKey(d.key)] = String(now);
+      }
+      Object.keys(back).forEach((key) => writes.push({ set: id, key, value: back[key] }));
       put.push(s.label);
     });
-    return { writes, put, left };
+    return { writes, put, left, stays };
+  }
+  /** Signed in: turn "put the pages back" into deletes and edits the cloud sync will carry (see undo). Changes `back` in place. */
+  function undoPagesForCloud(back, s, raw, now) {
+    const main = s.keys[s.main];
+    const list = (key) => asArray(parse(key in s.keys ? s.keys[key].before : raw[key], [])).map(String);
+    const before = asArray(parse(main.before, [])), after = asArray(parse(main.after, []));
+    const idsOf = (pages) => new Map(pages.filter((p) => isObj(p) && p.id != null).map((p) => [String(p.id), p]));
+    const was = idsOf(before), is = idsOf(after);
+    const added = [...is.keys()].filter((k) => !was.has(k));     // the restore put these here: delete them in the account too
+    const dropped = [...was.keys()].filter((k) => !is.has(k));   // the empty page that made way: it is back, the account must not delete it
+    const tomb = list(X.TOMB_KEY).filter((k) => !dropped.includes(k));
+    added.forEach((k) => { if (!tomb.includes(k)) tomb.push(k); });
+    const marks = list(RESTORED_KEY).filter((k) => !added.includes(k));
+    dropped.forEach((k) => { if (!marks.includes(k)) marks.push(k); });
+    back[X.TOMB_KEY] = tomb.length ? JSON.stringify(tomb) : null;
+    back[RESTORED_KEY] = marks.length ? JSON.stringify(marks) : null;
+    // A page the restore replaced returns as the newest copy, or the account's copy of the restored one would win the next merge.
+    back[s.main] = JSON.stringify(before.map((p) => {
+      const k = isObj(p) && p.id != null ? String(p.id) : null;
+      if (k == null || !is.has(k) || pageCanon(is.get(k)) === pageCanon(p)) return p;
+      return Object.assign({}, p, { mt: Math.max(now, num(is.get(k).mt) + 1) });
+    }));
   }
 
   const api = { APP, readBackup, plan, lines, rowLine, localKeys, snapshot, undo, routeSessions, canon, mergeList, mergeDays, mergeLiftDays, mergeFill, mergeWhole, mergeParts, planPages, RESTORED_KEY, TRASH_KEY };
