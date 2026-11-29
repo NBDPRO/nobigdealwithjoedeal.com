@@ -69,6 +69,11 @@ const dropPhotosDb = () => { try { if (window.indexedDB) window.indexedDB.delete
 let _pushing = null;              // the in-flight push, so two never overlap
 const _ledger = new Map();        // page id → mt the cloud last held
 let _pulled = false;              // a pull has filled _ledger for this account: until then a save is not pushed (pushSaved)
+const _seen = new Map();          // page id → the cloud's copy as this device last pulled or pushed it: what a push is measured against
+// Only what this device holds that the cloud copy does not (ds-sync-logic.js pushPatch). set(merge) leaves the rest of the cloud page
+// alone, so this device's older copy of a field never goes over another device's newer one. A page the cloud has never had, or an
+// older ds-sync-logic.js still in this phone's cache, sends the whole page as before.
+const whatToSend = (p) => (L().pushPatch && _seen.has(String(p.id)) ? L().pushPatch(p, _seen.get(String(p.id))) : p);
 const DEBOUNCE = 2000;
 // A cloud write that never answers (a dead connection the phone still calls online) used to hold the push forever: every later save
 // waited behind it and the chip sat on SYNCING. After this long it counts as failed and the usual retry takes over. Offline is
@@ -123,7 +128,9 @@ const emit = (cloud, extra) => {
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('nbd-ds-sync', { detail: Object.assign({ cloud, signedIn: !!_uid }, extra || {}) }));
   } catch (_) { /* the chip is best-effort */ }
 };
-const chipOk = () => { _attempt = 0; clearTimeout(_retryT); emit('synced', { at: Date.now() }); };
+// A merge that is waiting for a field to be let go keeps its retry: a save's own push ending here used to cancel it, and the other
+// device's edit then stayed off this screen until the app was next left and reopened.
+const chipOk = () => { _attempt = 0; clearTimeout(_retryT); if (_pullOwed) _retryT = setTimeout(retrySync, 3000); emit('synced', { at: Date.now() }); };
 function chipFailed() {
   emit('failed');
   clearTimeout(_retryT);
@@ -209,7 +216,7 @@ async function pushToFirestore(pages) {
     const writes = changed.map(p => ({
       ref: doc(db, 'users', _uid, 'ds_pages', String(p.id)),
       // deleted:false so a page Jo restored from Undo / Recently deleted (flow batch 3) clears the soft-delete the cloud may already hold
-      data: { ...p, deleted: false, _uid, _updatedAt: serverTimestamp() }, merge: true,
+      data: { ...whatToSend(p), deleted: false, _uid, _updatedAt: serverTimestamp() }, merge: true,
     }));
     // Soft delete: the doc stays (nothing is ever hard-deleted from here), it
     // just says so, and every device's merge drops it.
@@ -236,6 +243,7 @@ async function pushToFirestore(pages) {
       await answered(batch.commit());
     }
     for (const p of changed) _ledger.set(String(p.id), L().mtOf(p));
+    for (const p of changed) { const k = String(p.id), s = _seen.get(k); _seen.set(k, s && L().mergePage ? L().mergePage(p, s).page : p); }   // what the cloud holds now
     if (changed.length) {
       const pushed = changed.map(p => String(p.id));
       const rest = readJson(RESTORED, []).map(String).filter(id => !pushed.includes(id));
@@ -245,7 +253,7 @@ async function pushToFirestore(pages) {
       // Keep any tombstone added while this push was in flight.
       const left = readJson(TOMB, []).map(String).filter(id => !tomb.includes(id));
       if (left.length) localStorage.setItem(TOMB, JSON.stringify(left)); else localStorage.removeItem(TOMB);
-      for (const id of tomb) _ledger.delete(id);
+      for (const id of tomb) { _ledger.delete(id); _seen.delete(id); }
     }
   })();
   try { await _pushing; showBadge('Synced', '#2ECC8A'); return true; }
@@ -436,8 +444,13 @@ async function onAuth(user) {
     _ledger.clear();
     for (const cp of cloud) if (!cp.deleted) _ledger.set(String(cp.id), L().mtOf(cp));
     _pulled = true;
+    _seen.clear();
+    for (const cp of cloud) if (!cp.deleted) _seen.set(String(cp.id), cp);
     const local = readJson(STORE, []);
     const merged = L().mergePages(local, cloud, readJson(TOMB, []), readJson(RESTORED, []));
+    // A field this device typed can stand on a page whose mt the cloud already holds (the other device's clock runs ahead): the
+    // ledger alone would call that page sent. Forget it for these pages, so the push below sends what the cloud lacks.
+    for (const id of merged.push || []) _ledger.delete(id);
     const changedLocal = merged.removed.length || merged.pages.length !== local.length
       || merged.pages.some((p, i) => p !== local[i] && JSON.stringify(p) !== JSON.stringify(local[i]));
     // Typing in a field (or an edit not yet collected) must not be redrawn away by a merge, least of all by a background retry:

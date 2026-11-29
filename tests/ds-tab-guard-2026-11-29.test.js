@@ -80,6 +80,23 @@ const val = (p, k) => (p && p.data ? p.data[k] : undefined);
     ok('window B drops the deleted page too, and leaves it for the Dashboard', !B.pages().some((p) => String(p.id) === '2') && B.cur() === -1, 'cur ' + B.cur());
   }
 
+  {
+    // The SAME page edited in both windows, in different fields (ds-sync-logic.js merges per field since 2026-11-29): the page
+    // window B saves is the newer page, but it must not take window A's field back to what window B last saw.
+    const net = makeNet(two());
+    const A = net.open(), B = net.open();
+    A.edit(1, 'l-win', 'typed in window A'); net.tick(1000); A.save();
+    B.edit(1, 'l-task', 'typed in window B'); net.tick(1000); B.save();
+    ok('the same page, different fields, two windows: both fields are stored', val(net.storedPage(1), 'l-win') === 'typed in window A' && val(net.storedPage(1), 'l-task') === 'typed in window B', JSON.stringify(net.storedPage(1).data));
+    await net.deliver(); await net.advance(10);
+    ok('...and both windows end up holding both', [A, B].every((w) => val(w.page(1), 'l-win') === 'typed in window A' && val(w.page(1), 'l-task') === 'typed in window B'));
+    let rounds = 0;
+    while (net.waiting() && rounds < 30) { await net.deliver(1); await net.advance(10); rounds++; }
+    const settled = net.writes(KEY);
+    await net.advance(10000);
+    ok('...without writing back and forth', net.waiting() === 0 && rounds < 30 && net.writes(KEY) === settled, 'rounds ' + rounds);
+  }
+
   console.log('\n3. when another window saves: load it, but never under a field being typed in');
   {
     const net = makeNet(two());

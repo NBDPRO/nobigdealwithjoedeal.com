@@ -7,6 +7,9 @@
  *   - offline getDocs(query)        → resolves an EMPTY snapshot, metadata.fromCache = true
  *   - offline getDocsFromServer / getDocFromServer → rejects { code: 'unavailable' }
  *   - offline writes (batch.commit / setDoc) are QUEUED and land when back online
+ * set(merge) is modelled as Firestore does it: maps are merged key by key at every depth (a key that is not sent keeps its
+ * value), arrays and plain values are replaced, and an EMPTY map replaces the field. opts.sharedCloud (a Map) lets two booted
+ * devices share one cloud.
  * A write can also be held while "online" (opts.holdWrites = a promise; one that never resolves is a dead connection the phone
  * still calls online), and h.commits counts batch commits in flight ({ now, max }) so a test can see two pushes overlap.
  * Not a test itself (no .test.js suffix).
@@ -23,12 +26,20 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const DS = path.join(ROOT, 'docs', 'pro', 'daily-success');
 
+// Firestore set(ref, sent, { merge: true }) on a document that holds `have`.
+const isMap = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+function setMerge(have, sent) {
+  const out = Object.assign({}, have);
+  for (const k of Object.keys(sent)) out[k] = isMap(sent[k]) && Object.keys(sent[k]).length && isMap(have[k]) ? setMerge(have[k], sent[k]) : sent[k];
+  return out;
+}
+
 function boot(opts) {
   const o = opts || {};
   const SRC = fs.readFileSync(path.join(DS, 'ds-firebase-sync.js'), 'utf8').replace(/\r\n/g, '\n');
   const L = require(path.join(DS, 'js', 'ds-sync-logic.js'));
   const store = new Map(Object.entries(o.storage || {}).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
-  const cloud = new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
+  const cloud = o.sharedCloud || new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
   const badges = [], chipEvents = [], queued = [];
   const commits = { now: 0, max: 0, total: 0 };
   let offline = !!o.offline;
@@ -73,7 +84,7 @@ function boot(opts) {
   const docsUnder = (p) => [...cloud.entries()].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([, v]) => v);
   const qsnap = (docs, fromCache) => ({ size: docs.length, metadata: { fromCache: !!fromCache }, forEach: (fn) => docs.forEach((d) => fn({ data: () => JSON.parse(JSON.stringify(d)) })) });
   const dsnap = (d, fromCache) => ({ metadata: { fromCache: !!fromCache }, exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : undefined) });
-  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? Object.assign({}, cloud.get(p) || {}, clean) : clean); };
+  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
   // offline writes queue (the SDK's pending writes) and land when the network returns
   const write = (p, data, merge) => new Promise((resolve) => {
     const go = () => {
@@ -112,4 +123,4 @@ function boot(opts) {
   };
 }
 
-module.exports = { boot };
+module.exports = { boot, setMerge };

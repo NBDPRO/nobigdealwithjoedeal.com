@@ -36,20 +36,216 @@
   const mtOf = (p) => (p && typeof p.mt === 'number' && isFinite(p.mt) ? p.mt : 0);
   const byDay = (a, b) => (a.dk > b.dk ? 1 : a.dk < b.dk ? -1 : 0);
 
-  // The page as a comparable string, without the stamp itself — so stamping
+  // The page as a comparable string, without the stamps themselves — so stamping
   // a page does not make it look changed again.
   function snapshotOf(p) {
     const copy = Object.assign({}, p);
     delete copy.mt;
+    delete copy.fm;
     return JSON.stringify(copy);
   }
 
+  // ── Per-field merge (audit 2026-11-29, big upgrade 2) ──────────────────────
+  // Whole-page newest-wins lost edits: lunch logged on the phone and priorities typed on the laptop before either pulled meant
+  // one device's whole page replaced the other's, decided by the two clocks. A page now also carries
+  //     fm = { d: { <data key>: ms }, p: { <other page property>: ms }, f: ms }
+  // d / p: when THIS field was last changed (stampChanged writes it for exactly the fields a save changed). f, the floor: every
+  // field with no stamp of its own is "as of f". A page whose mt is past all of its stamps was last written by code that does not
+  // track fields (the old code, or a page from before this): its whole page is as of mt, which is the old rule, kept as the
+  // fallback. Two copies with no fm at all are merged exactly as before (the whole newer page; a tie goes to the cloud).
+  //
+  // One rule goes further than the clocks: something typed never loses to nothing typed, unless that field was cleared on
+  // purpose (its own stamp) after the other was typed. A whole-page claim cannot blank a field.
+  //
+  // Old code reading a page with fm carries it along untouched (it is one more property), so nothing new breaks it.
+  const num = (x) => (typeof x === 'number' && isFinite(x) && x > 0 ? x : 0);
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  // Not fields: the page's identity, the stamps, and the cloud's delete flag. `data` is merged key by key.
+  const META = { id: 1, mt: 1, fm: 1, data: 1, deleted: 1 };
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  // A value as it is compared. "Nothing typed" is one thing however it is stored ('' / missing / a table of blank rows / a counter
+  // at 0), and an object's key order does not matter (the cloud returns keys sorted).
+  function isBlank(c) {
+    if (c === '' || c === 0 || c === false || c == null) return true;
+    if (Array.isArray(c)) return c.length === 0;
+    return typeof c === 'object' && Object.keys(c).length === 0;
+  }
+  function canon(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v.trim() === '' ? '' : v;
+    if (typeof v !== 'object') return v;
+    if (Array.isArray(v)) {
+      const out = [];
+      for (const x of v) {
+        const c = canon(x);
+        if (x !== null && typeof x === 'object' ? !isBlank(c) : x != null) out.push(c);   // blank rows are dropped; plain values stay as they are
+      }
+      return out;
+    }
+    const out = {};
+    for (const k of Object.keys(v).sort()) { const c = canon(v[k]); if (!isBlank(c)) out[k] = c; }
+    return out;
+  }
+  const blank = (v) => isBlank(canon(v));
+  function same(a, b) {
+    if (a === b) return true;
+    const ca = canon(a), cb = canon(b);
+    if (isBlank(ca) && isBlank(cb)) return true;
+    if (typeof ca !== 'object' && typeof cb !== 'object') return ca === cb;
+    return JSON.stringify(ca) === JSON.stringify(cb);
+  }
+  // Anything else (data that is not a plain map, stamps that are not a map) is left to the whole-page rule.
+  const understood = (p) => isObj(p) && (p.data == null || isObj(p.data)) && (p.fm == null || isObj(p.fm));
+
+  // What a page says about when its fields were last changed.
+  function claims(p) {
+    const fm = isObj(p.fm) ? p.fm : null;
+    const d = fm && isObj(fm.d) ? fm.d : {};
+    const pr = fm && isObj(fm.p) ? fm.p : {};
+    let top = num(fm && fm.f);
+    for (const k of Object.keys(d)) if (num(d[k]) > top) top = num(d[k]);
+    for (const k of Object.keys(pr)) if (num(pr[k]) > top) top = num(pr[k]);
+    const mt = mtOf(p);
+    // mt past every stamp: the last writer did not track fields, so its whole page is as of mt.
+    return { d, p: pr, floor: mt > top ? mt : num(fm && fm.f), top: Math.max(top, mt) };
+  }
+
+  // Which side's value stands for one field: 'l' (local), 'c' (cloud) or '=' (the same on both).
+  function pick(lv, cv, lc, cc, part, k) {
+    if (same(lv, cv)) return '=';
+    const lx = num(lc[part][k]), cx = num(cc[part][k]);                // the field's own stamp
+    const le = Math.max(lx, lc.floor), ce = Math.max(cx, cc.floor);     // ...or the whole page's claim, whichever is later
+    const lb = blank(lv), cb = blank(cv);
+    if (lb && !cb) return lx > ce ? 'l' : 'c';
+    if (cb && !lb) return cx > le ? 'c' : 'l';
+    return ce >= le ? 'c' : 'l';                                        // both typed: the newer; a tie goes to the cloud, as it always has
+  }
+  const emptyLike = (other) => (Array.isArray(other) ? [] : isObj(other) ? {} : '');
+
   /**
-   * Stamp `mt = now` on every page whose content differs from `snap`
-   * (a Map id → snapshot string), and record the new snapshots. A page not in
-   * `snap` counts as changed only if it has no stamp yet — so seeding `snap`
-   * at load (seedSnapshots) and then saving stamps nothing that was untouched.
-   * Returns the ids it stamped.
+   * Merge two copies of one page, field by field. Returns { page, fromLocal, fromCloud }:
+   *   page       the cloud's own object when the local copy adds nothing to it, the local one when the cloud adds nothing,
+   *              otherwise a new object (neither input is changed)
+   *   fromLocal  the merged page holds a value the cloud copy does not (it needs pushing)
+   *   fromCloud  the merged page holds a value the local copy does not
+   */
+  function mergePage(local, cloud) {
+    if (!understood(local) || !understood(cloud) || (!isObj(local.fm) && !isObj(cloud.fm))) {
+      const cloudWins = mtOf(cloud) >= mtOf(local);
+      return { page: cloudWins ? cloud : local, fromLocal: false, fromCloud: cloudWins };
+    }
+    const lc = claims(local), cc = claims(cloud);
+    const floor = Math.max(lc.floor, cc.floor), mt = Math.max(mtOf(local), mtOf(cloud));
+    const fm = { d: {}, p: {} };
+    let fromLocal = 0, fromCloud = 0;
+    let lAhead = floor > cc.floor || mt > mtOf(cloud), cAhead = floor > lc.floor || mt > mtOf(local);
+    const settle = (part, k, lv, cv) => {
+      const w = pick(lv, cv, lc, cc, part, k);
+      const lx = num(lc[part][k]), cx = num(cc[part][k]);
+      const x = w === '=' ? Math.max(lx, cx) : w === 'l' ? lx : cx;
+      if (x) fm[part][k] = x;
+      if (w === 'l') fromLocal++; else if (w === 'c') fromCloud++;
+      if (x > cx) lAhead = true;
+      if (x > lx) cAhead = true;
+      if (w === 'l') return lv === undefined ? emptyLike(cv) : lv;      // a clear has to be a value, or a push could not send it
+      if (w === 'c') return cv === undefined ? emptyLike(lv) : cv;
+      return lv !== undefined ? lv : cv;
+    };
+    const out = {};
+    const ld = local.data || {}, cd = cloud.data || {};
+    const data = {};
+    const dKeys = Object.keys(ld);
+    for (const src of [cd, lc.d, cc.d]) for (const k of Object.keys(src)) if (!own(ld, k)) dKeys.push(k);
+    const seenD = new Set();
+    for (const k of dKeys) {
+      if (seenD.has(k)) continue;
+      seenD.add(k);
+      const v = settle('d', k, ld[k], cd[k]);
+      if (v !== undefined) data[k] = v;
+    }
+    const pKeys = Object.keys(local);
+    for (const src of [cloud, lc.p, cc.p]) for (const k of Object.keys(src)) if (!own(local, k)) pKeys.push(k);
+    const seenP = new Set();
+    for (const k of pKeys) {
+      if (seenP.has(k)) continue;
+      seenP.add(k);
+      if (k === 'id') out.id = local.id;
+      else if (k === 'data') out.data = data;
+      else if (k === 'deleted') out.deleted = own(local, k) ? local.deleted : cloud.deleted;
+      else if (k === 'mt' || k === 'fm') out[k] = undefined;            // placed here, filled below
+      else { const v = settle('p', k, local[k], cloud[k]); if (v !== undefined) out[k] = v; }
+    }
+    fromLocal = fromLocal > 0; fromCloud = fromCloud > 0;
+    if (!lAhead && !fromLocal) return { page: cloud, fromLocal, fromCloud };
+    if (!cAhead && !fromCloud) return { page: local, fromLocal, fromCloud };
+    if (!own(out, 'data')) out.data = data;
+    out.mt = mt;
+    out.fm = {};
+    if (floor) out.fm.f = floor;
+    if (Object.keys(fm.d).length) out.fm.d = fm.d;
+    if (Object.keys(fm.p).length) out.fm.p = fm.p;
+    return { page: out, fromLocal, fromCloud };
+  }
+
+  /**
+   * What to write to the cloud for a page: only what this device holds that the cloud copy it last saw (`seen`) does not. It is
+   * written with set(merge), which leaves every field that is not in it as the cloud has it, so another device's newer field is
+   * never overwritten by this device's older copy of the same page. With no `seen` (the cloud has never had the page), or two
+   * copies without field stamps, it is the whole page, as before.
+   */
+  function pushPatch(page, seen) {
+    if (!understood(page) || !understood(seen) || (!isObj(page.fm) && !isObj(seen.fm))) return page;
+    const m = mergePage(page, seen).page;
+    const mc = claims(m), sc = claims(seen);
+    const patch = { id: page.id, mt: Math.max(mtOf(m), mtOf(seen)) };
+    const fm = {};
+    const md = m.data || {}, sd = seen.data || {};
+    // A field cleared here can be missing altogether (only its stamp is left): it is sent as an empty value, or it would never clear.
+    const dKeys = Object.keys(md), pKeys = Object.keys(m);
+    for (const k of Object.keys(mc.d)) if (!own(md, k)) dKeys.push(k);
+    for (const k of Object.keys(mc.p)) if (!own(m, k)) pKeys.push(k);
+    for (const k of dKeys) if (!same(md[k], sd[k])) (patch.data = patch.data || {})[k] = md[k] == null ? '' : md[k];
+    for (const k of pKeys) if (!META[k] && !same(m[k], seen[k])) patch[k] = m[k] == null ? emptyLike(seen[k]) : m[k];
+    for (const k of Object.keys(mc.d)) if (num(mc.d[k]) > num(sc.d[k])) (fm.d = fm.d || {})[k] = mc.d[k];
+    for (const k of Object.keys(mc.p)) if (num(mc.p[k]) > num(sc.p[k])) (fm.p = fm.p || {})[k] = mc.p[k];
+    const mf = num(isObj(m.fm) && m.fm.f);
+    if (mf > num(isObj(seen.fm) && seen.fm.f)) fm.f = mf;
+    if (Object.keys(fm).length) patch.fm = fm;
+    return patch;
+  }
+
+  // Stamp the fields a save changed since `prevText` (the page's snapshot before it). Returns false when nothing typed changed:
+  // the first collect of a page writes '' into every field and four blank rows into the Exercise Log, and that must not make
+  // this device's copy look newer than what another device really typed.
+  function stampFields(p, prevText, now) {
+    let prev = null;
+    try { prev = JSON.parse(prevText); } catch (_) { prev = null; }
+    const c = isObj(p) && (p.fm == null || isObj(p.fm)) ? claims(p) : { floor: 0, top: mtOf(p) };
+    const t = Math.max(now, c.top + 1);   // never behind a stamp this device has already seen: a slow clock cannot make a new edit look old
+    if (!understood(p) || !isObj(prev) || !(prev.data == null || isObj(prev.data))) { p.mt = t; return true; }   // not understood: the whole page is newer, as before
+    const pd = p.data || {}, qd = prev.data || {};
+    const dKeys = [], pKeys = [];
+    for (const k of Object.keys(pd)) if (!same(pd[k], qd[k])) dKeys.push(k);
+    for (const k of Object.keys(qd)) if (!own(pd, k) && !blank(qd[k])) dKeys.push(k);
+    for (const k of Object.keys(p)) if (!META[k] && !same(p[k], prev[k])) pKeys.push(k);
+    for (const k of Object.keys(prev)) if (!META[k] && !own(p, k) && !blank(prev[k])) pKeys.push(k);
+    if (!dKeys.length && !pKeys.length) return false;
+    const fm = isObj(p.fm) ? p.fm : {};
+    if (c.floor > num(fm.f)) fm.f = c.floor;   // the whole-page claim an old writer left becomes the floor
+    if (dKeys.length) { if (!isObj(fm.d)) fm.d = {}; for (const k of dKeys) fm.d[k] = t; }
+    if (pKeys.length) { if (!isObj(fm.p)) fm.p = {}; for (const k of pKeys) fm.p[k] = t; }
+    p.fm = fm;
+    p.mt = t;
+    return true;
+  }
+
+  /**
+   * Stamp every page whose content differs from `snap` (a Map id → snapshot
+   * string) and record the new snapshots: `mt`, and `fm` for the fields that
+   * changed (stampFields). A page not in `snap` counts as changed only if it
+   * has no stamp yet — so seeding `snap` at load (seedSnapshots) and then
+   * saving stamps nothing that was untouched. Returns the ids it stamped.
    */
   function stampChanged(pages, snap, now) {
     const stamped = [];
@@ -58,10 +254,8 @@
       const k = idOf(p);
       const s = snapshotOf(p);
       const had = snap.has(k);
-      if ((had && snap.get(k) !== s) || (!had && !mtOf(p))) {
-        p.mt = now;
-        stamped.push(k);
-      }
+      if (had && snap.get(k) !== s) { if (stampFields(p, snap.get(k), now)) stamped.push(k); }
+      else if (!had && !mtOf(p)) { p.mt = now; stamped.push(k); }
       snap.set(k, s);
     }
     return stamped;
@@ -76,10 +270,12 @@
   /**
    * Merge local pages with the cloud's.
    *   - a cloud doc with deleted:true, or an id in `tombstones`, is dropped
-   *   - same id on both sides: the higher `mt` wins; a tie goes to the cloud
+   *   - same id on both sides: merged field by field (mergePage); two copies
+   *     without field stamps: the higher `mt` wins, a tie goes to the cloud
    *   - one side only: kept
    * Returns { pages (sorted by day), removed: ids dropped from local,
-   *           cloudDeleted: ids the cloud has tombstoned }.
+   *           cloudDeleted: ids the cloud has tombstoned,
+   *           push: ids whose merged page holds a value the cloud copy lacks }.
    */
   // The page app.js loadPages() creates when localStorage is empty — the state
   // after every sign-out. Untouched: no name, first entry of its day, nothing
@@ -99,6 +295,7 @@
     const tomb = new Set((tombstones || []).map(String));
     const back = new Set((restored || []).map(String));
     const cloudDeleted = [];
+    const push = [];   // ids whose merged page holds a field the cloud copy does not, even where the two mt are equal
     const map = new Map();
     const cloudIds = new Set();
     const cloudDays = new Set();
@@ -118,10 +315,14 @@
       if (cp.deleted) { cloudDeleted.push(k); tomb.add(k); map.delete(k); continue; }
       if (tomb.has(k)) continue;
       const lp = map.get(k);
-      if (!lp || mtOf(cp) >= mtOf(lp)) map.set(k, cp);
+      if (!lp) { map.set(k, cp); continue; }
+      // Field by field (mergePage). Two copies without field stamps come out exactly as before: the newer page, a tie to the cloud.
+      const m = mergePage(lp, cp);
+      map.set(k, m.page);
+      if (m.fromLocal) push.push(k);
     }
     const removed = (local || []).filter((p) => p && !map.has(idOf(p))).map(idOf);
-    return { pages: [...map.values()].sort(byDay), removed, cloudDeleted };
+    return { pages: [...map.values()].sort(byDay), removed, cloudDeleted, push };
   }
 
   /**
@@ -215,7 +416,7 @@
     return typeof lastUid === 'string' && lastUid !== '' && typeof uid === 'string' && uid !== '' && lastUid !== uid;
   }
 
-  const api = { accountSwitched, CHUNK, isBlankAutoPage, snapshotOf, stampChanged, seedSnapshots, mergePages, changedSince, chunk, parseJson, pickSettings, mergeFirstSync, widgetCfgFrom, mtOf };
+  const api = { accountSwitched, CHUNK, isBlankAutoPage, snapshotOf, stampChanged, seedSnapshots, mergePages, mergePage, pushPatch, sameValue: same, changedSince, chunk, parseJson, pickSettings, mergeFirstSync, widgetCfgFrom, mtOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDDsSync = api;
 })(typeof window !== 'undefined' ? window : null);

@@ -1,0 +1,89 @@
+# Session 2026-11-29: Daily Success sync that does not lose edits
+
+Branch `claude/ds-sync` (the SYNC lane of the 2026-11-29 Daily Success run). Source: the 2026-11-29 audit, quick wins 5 and 6
+and big upgrade 2. Builds on [the 2026-11-14 audit fixes](SESSION-2026-11-14-daily-success-audit-fixes.md) and
+[the sync chip](SESSION-2026-11-09-ds-flow-batch-2.md).
+
+## What changed
+
+| Item | Before | Now | Where |
+|---|---|---|---|
+| Push on hide (QW5) | A save started a 2 s timer; the phone freezes a hidden page before it fires, so the cloud kept the old page until the next open. | Going to the background (`visibilitychange` to hidden) or closing (`pagehide`) sends the waiting save at once, after asking `app.js` to save an edit still on screen. | `ds-firebase-sync.js` `pushSaved`, `pushOnHide` |
+| Stuck push (QW5) | A commit that never answered held the push for good: later saves waited behind it and the chip sat on SYNCING. | A cloud write (pages, settings, workouts) that has not answered in 20 s counts as failed and the usual retry takes over. Offline is not a failure: the write stays queued, as before. Two pushes waiting behind a third no longer start together. | `ds-firebase-sync.js` `answered` |
+| Push before the first pull (found while testing) | Until the sign-in pull answered, the sync knew nothing of the cloud, so a save pushed EVERY local page whole, over newer copies from other devices. After a failed pull the same; with the sync paused for an account switch it sent the previous account's pages into the new account. | A save waits for the first pull. That pull's own merge sends it. | `ds-firebase-sync.js` `_pulled` |
+| Second window (QW6) | Every window holds all pages in memory and `savePages()` writes the whole list, so an older window saved over what another had saved since. | The save is merged with the stored list when another window has written; the other window's save is loaded when nothing is being typed. | new `js/ds-tab-guard.js` |
+| Per-field merge (BU2) | Same page edited on two devices before either pulled: one device's whole page replaced the other's, decided by the two clocks. A push sent the whole page, `''` in every field that device had not filled. | Fields are stamped, merged and pushed one by one. | `js/ds-sync-logic.js` `stampChanged`, `mergePage`, `pushPatch`; `ds-firebase-sync.js` `_seen`, `whatToSend` |
+
+## How the per-field merge works
+
+A page can now carry `fm`:
+
+```
+fm = { d: { <data key>: ms }, p: { <other page property>: ms }, f: ms }
+```
+
+- `d` / `p`: when that field was last changed. `stampChanged` writes it for exactly the fields a save changed. A first collect
+  (every field written as `''`, four blank Exercise Log rows) changes nothing typed, so it stamps nothing and no longer bumps `mt`.
+- `f`, the floor: every field with no stamp of its own is "as of f". The first stamp on an older page sets it to the page's `mt`.
+- A page whose `mt` is past all of its stamps was last written by code that does not track fields. Its whole page is as of `mt`.
+  That is the old whole-page rule, kept as the fallback. Two copies with no `fm` at all are merged exactly as before.
+- A stamp is `max(clock, newest stamp already on the page + 1)`, so an edit made after seeing another device's value is the
+  later one even from a slower clock.
+- One rule goes past the clocks: something typed never loses to nothing typed, unless that field was cleared on purpose (its own
+  stamp) after the other was typed. A whole-page claim cannot blank a field.
+- A push sends only what the device holds that the cloud copy it last saw does not. `set(merge)` leaves the rest of the cloud
+  page alone.
+- Lists (`exercises`, `objections`, `commissions`) and `kpi` are one field each: on a clash the later one stands whole.
+
+## What is and is not guaranteed
+
+- **Push on hide is started, not promised to finish.** The page asks Firestore to commit; whether the request leaves before the
+  phone freezes the page was not measured on a real iPhone. `ds-firebase-sync.js` uses `getFirestore()` on the default app.
+  On Daily Success and the Workout page `auth-init.js` runs first (module scripts run in document order) and `nbd-auth.js`
+  creates that Firestore with a persistent IndexedDB cache (one tab on iOS, several elsewhere), so a commit that reached the
+  cache is sent the next time a signed-in page opens. A commit cut off before it reached the cache is not queued anywhere. In
+  both cases the phone copy was saved first, and the next sign-in sync sends whatever the cloud lacks. With the memory cache
+  (`?nopersist=1`, no IndexedDB, or `nbd-auth.js` failing to load) nothing is queued across a close.
+- **A device on the old code still works.** It reads a whole page (the stamps are one more property it carries along) and its
+  whole-page push still overwrites, as it always did. An updated device does not accept a field blanked that way: it keeps its
+  typed value and sends it again.
+- **Known trade-off.** The old code cannot say it cleared a field on purpose. A field cleared there can come back from an
+  updated device that still held the text and had edited the page. Clearing it again on an updated device sticks.
+- **Two devices that each start today's page** still get two pages for the day (page ids are `Date.now() + Math.random()`).
+  Nothing is lost or overwritten; they are not folded into one. That is a decision for Joe.
+- **Same field, both devices:** the later stamp stands on every device. One value is lost, as it must be.
+- **Stamps collide** only when two devices stamp in the same millisecond. The save's own push then skips the page; the next
+  pull merges and sends it.
+
+## Tests
+
+- `tests/ds-push-on-hide-2026-11-29.test.js`: hide and pagehide push, the 20 s limit, offline, one push at a time, no push before the first pull.
+- `tests/ds-tab-guard-2026-11-29.test.js` with `tests/helpers/ds-tab-harness.js`: several windows over one shared `localStorage`,
+  each running the real `ds-sync-logic.js`, the real page store cut out of `app.js`, and the real guard.
+- `tests/ds-field-merge-2026-11-29.test.js`: tables for `mergePage`, `stampChanged` and `pushPatch`; whole devices against a model of
+  Firestore's `set(merge)`, including a device on the old code and clocks an hour or a day apart; the real sync module for two
+  devices sharing one cloud.
+- `tests/helpers/ds-sync-harness.js` now models `set(merge)` as Firestore does (maps merged at every depth, arrays replaced, an
+  empty map replaces the field), can hold a write, counts commits in flight, and can share one cloud between two devices.
+
+Every new guard was checked by removing it and seeing a test fail.
+
+A one-off check in real Chromium (two tabs of the real page over one `localStorage`, every request to another host aborted)
+passed 15 of 15: the guard installs, a real `storage` event loads the other tab's save, a real collect stamps only the typed
+field, a focused field is never redrawn, the save under it keeps the other tab's field, and both tabs settle. It is not a repo
+suite: a Chromium suite needs its own `ci.yml` step, which was outside this lane.
+
+`tests/ds-flow-batch-3-2026-11-09.test.js` fails on the Windows dev machine at its first `page.goto` (5 s limit), as the
+2026-11-14 note already records for `main`. Measured the same day, same machine: the page took 7.8 to 21.6 s to reach `load`
+with the base commit's files and 9.7 to 14.8 s with this branch's.
+
+## Left for later
+
+- `?v=` numbers for `ds-firebase-sync.js` and `ds-sync-logic.js` were not bumped: `tests/ds-workout-installable-2026-11-16.test.js`
+  requires the Workout page to load the same version, and `docs/pro/workout/index.html` belongs to another lane in this run. Bump
+  both pages together at the join. The files are served `must-revalidate` and the service worker fetches them network-first.
+- The chip does not yet say what a merge replaced. `mergePage` knows (a field where both sides had typed different values); it
+  is not reported.
+- Pulling only what changed (audit big upgrade 7) is untouched: every pull still reads every page.
+- `FLOORS` in `scripts/run-test-manifest.js` was left alone (three suites added; a stale floor only warns, and the line
+  conflicts between parallel branches).
