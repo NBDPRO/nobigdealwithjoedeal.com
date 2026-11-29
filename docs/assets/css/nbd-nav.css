@@ -264,6 +264,15 @@ nav#mainNav {
     position: static !important; opacity: 1 !important; transform: none !important; pointer-events: auto !important;
   }
 }
+/* Speed pass 2026-11-28: the seasonal slide holds one line on phones from first paint. The HTML ships the long
+   text, which wrapped to 2-3 lines (bar 52-67 px) until the deferred ann-bar.js swapped in data-short at
+   DOMContentLoaded and the bar dropped to 40 px, shifting the whole page (CLS 0.13 on town and service pages).
+   Same 600 px breakpoint as ann-bar.js; the short text fits one line, so the settled bar is unchanged. */
+@media (max-width: 600px) {
+  html body .ann-bar > [data-nbd-season-ann] {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;
+  }
+}
 html body > footer:not([class]) p:not(.footer-desc) { color: rgba(255, 255, 255, 0.78) !important; }
 html body > footer:not([class]) .footer-bottom a,
 html body > footer:not([class]) .pro-door { color: rgba(255, 255, 255, 0.8) !important; }

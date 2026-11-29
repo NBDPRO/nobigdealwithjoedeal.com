@@ -2531,6 +2531,22 @@ section('SEO: every /docs/blog/*.html has a sitemap entry');
     const blogDir = path.join(ROOT, 'docs/blog');
     const posts = fs.readdirSync(blogDir)
       .filter(f => f.endsWith('.html') && f !== 'index.html');
+    // Queued posts (POSTS `published` after today) stay OUT until their date
+    // (2026-11-28, tests/sitemap-future-posts-2026-11-28.test.js). A post that
+    // went live since the last --write may be missing from the committed copy:
+    // that's lag the deploy's --write fixes, same as the drift gate allows.
+    const sm = require(path.join(ROOT, 'scripts', 'build-sitemap.js'));
+    const published = sm.postPublished();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const queued = (slug) => published.has(slug) && new Date(published.get(slug)).setHours(0, 0, 0, 0) > today.getTime();
+    let lagExplained = null;
+    const lags = () => {
+      if (lagExplained === null) {
+        const lf = sitemap.replace(/\r\n/g, '\n');
+        lagExplained = !!sm.findLagCut(lf, sm.parseLastmods(lf), today);
+      }
+      return lagExplained;
+    };
     for (const file of posts) {
       const slug = file.replace(/\.html$/, '');
       const html = fs.readFileSync(path.join(blogDir, file), 'utf8');
@@ -2540,6 +2556,10 @@ section('SEO: every /docs/blog/*.html has a sitemap entry');
       // same rule via isNoindexed().
       if (/<meta[^>]+name=["']robots["'][^>]+noindex/i.test(html)) {
         assert('sitemap EXCLUDES noindexed /blog/' + slug, !sitemap.includes('/blog/' + slug));
+      } else if (queued(slug)) {
+        assert('sitemap EXCLUDES queued /blog/' + slug + ' until ' + published.get(slug), !sitemap.includes('/blog/' + slug + '<'));
+      } else if (!sitemap.includes('/blog/' + slug + '<') && published.has(slug) && lags()) {
+        assert('sitemap lags (deploy adds it) /blog/' + slug, true);
       } else {
         assert('sitemap has /blog/' + slug, sitemap.includes('/blog/' + slug));
       }
