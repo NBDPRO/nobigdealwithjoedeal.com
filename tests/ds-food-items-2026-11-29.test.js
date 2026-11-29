@@ -152,6 +152,26 @@ console.log('\n3. an older copy of the app edits the row: nothing is lost');
     ok('a list this copy cannot read (' + junk.slice(0, 14) + ') falls back to the row as one item, without throwing', !threw && res && res.items.length === 1 && res.items[0].name === 'Chicken bowl + Apple' && res.items[0].cal === 715, threw ? 'threw' : J(res));
   }
   ok('white space or a trailing ".0" in the row is not a change', F.mealItems(Object.assign({}, d, { 'diet-m1-name': ' Chicken bowl  + Apple ', 'diet-m1-p': '50.0' }), 1).source === 'items');
+
+  // A long meal: the older copy reads the row through mealOf(), which cuts the name to 80 characters before it joins " + Fav".
+  const five = ['Greek yogurt with honey', 'Granola clusters', 'Blueberries fresh', 'Black coffee with oat milk', 'Scrambled eggs'];
+  let b = {};
+  five.forEach((n, k) => { b = apply(b, F.addItem(b, 0, it(n, k + ' cup', 10 + k, 20 + k, 2 + k, 100 + k * 10))); });
+  ok('control: the five names joined are longer than the 80 characters an older copy keeps', five.join(' + ').length > 80, String(five.join(' + ').length));
+  ok('the row name an older copy reads is never longer than it keeps (80), so it is never cut again there', F.ROW_NAME_MAX <= 80 && b['diet-m0-name'].length <= 80 && F.mealOf(b, 0).name === b['diet-m0-name'], b['diet-m0-name']);
+  const longOld = olderCopyAddsFavorite(b, 0, { name: 'Banana', p: 1, c: 27, f: 0.3, cal: 105 });
+  const lm = F.mealItems(longOld, 0);
+  ok('an older copy adds a favorite to that long meal: every item is kept, whole, and the favorite is one more', lm.source === 'merged' && lm.items.length === 6 && J(lm.items.slice(0, 5).map((x) => x.name)) === J(five) && lm.items[3].amount === '3 cup' && lm.items[5].name === 'Banana' && lm.items[5].cal === 105, J(lm));
+  ok('...and they add up to the row', J(F.itemTotals(lm.items)) === J(F.mealTotals(longOld, 0)), J(F.itemTotals(lm.items)) + ' vs ' + J(F.mealTotals(longOld, 0)));
+  const toast = apply(longOld, F.addItem(longOld, 0, it('Toast', '1 slice', 3, 15, 1, 80)));
+  ok('...so the next add here writes all seven foods back, none lost', F.mealItems(toast, 0).source === 'items' && J(F.mealItems(toast, 0).items.map((x) => x.name)) === J(five.concat(['Banana', 'Toast'])), J(F.mealItems(toast, 0).items.map((x) => x.name)));
+  // A list written with a longer row name (as the first build of the list did, up to 120): the older copy cut it to 80.
+  const wide = apply(b, (() => { const doc = JSON.parse(b['diet-m0-items']); doc.s[0] = five.join(' + '); return { 'diet-m0-name': five.join(' + '), 'diet-m0-items': JSON.stringify(doc) }; })());
+  ok('control: that row reads as the list before the older copy touches it', F.mealItems(wide, 0).source === 'items' && F.mealItems(wide, 0).items.length === 5);
+  const wideOld = olderCopyAddsFavorite(wide, 0, { name: 'Banana', p: 1, c: 27, f: 0.3, cal: 105 });
+  ok('control: the older copy really cut the long name ("...Black coffee wi + Banana")', wideOld['diet-m0-name'].length < five.join(' + ').length && / \+ Banana$/.test(wideOld['diet-m0-name']) && wideOld['diet-m0-name'].indexOf('Scrambled') < 0, wideOld['diet-m0-name']);
+  const wm = F.mealItems(wideOld, 0);
+  ok('a row that is the old name cut to 80 plus " + Fav" is still growth: the five items are kept and Banana is the sixth', wm.source === 'merged' && wm.items.length === 6 && J(wm.items.slice(0, 5).map((x) => x.name)) === J(five) && wm.items[5].name === 'Banana' && J(F.itemTotals(wm.items)) === J(F.mealTotals(wideOld, 0)), J(wm));
 }
 
 console.log('\n4. totals: subtotal per meal, the day against the row, blank vs zero');

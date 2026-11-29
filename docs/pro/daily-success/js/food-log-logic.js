@@ -58,7 +58,10 @@
   const MAX_ITEMS = 40;            // per meal
   const ITEM_NAME_MAX = 120;       // a name typed in the list's own forms
   const ITEM_AMOUNT_MAX = 40;
-  const ROW_NAME_MAX = 120;        // the joined meal name an older copy shows
+  // The joined meal name an older copy shows. An older copy reads the row through mealOf(), which cuts the name to
+  // OLD_NAME_MAX before it joins " + Fav"; a longer row name would lose its start-of-list match in growth(), so it is never longer.
+  const OLD_NAME_MAX = 80;
+  const ROW_NAME_MAX = OLD_NAME_MAX;
   const MAX_NUMBER = 99999;
   const OTHER_DEVICE_NAME = 'Added on another device';
   const num = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
@@ -233,7 +236,14 @@
     if (now === was) extra = '';
     else if (!was) extra = now;
     else if (now.indexOf(was + ' + ') === 0) extra = now.slice(was.length + 3);
-    else return null;
+    else {
+      // A list written with a longer row name: the older copy cut it to OLD_NAME_MAX first (mealOf -> clean).
+      const cut = squash(was.slice(0, OLD_NAME_MAX));
+      if (cut === was) return null;
+      if (now === cut) extra = '';
+      else if (now.indexOf(cut + ' + ') === 0) extra = now.slice(cut.length + 3);
+      else return null;
+    }
     const item = { name: extra, amount: '' };
     let any = false;
     for (const k of FIELDS) {
