@@ -211,3 +211,9 @@ version of this suite had 22). The suite was rewritten to ask structural questio
 2. iPhone: the same two addresses in Safari, Share, Add to Home Screen.
 3. Open Workout, start a workout, tick a set, close the app, reopen: the live workout is still there.
 4. Airplane mode, reopen Workout (after one online visit): it opens.
+
+## Update 2026-11-29 (coach bigger upgrades, branch claude/small-apps-upgrade)
+
+- Offline open after one online visit: until now the stored shell was HTML only, and the first visit loads before the service worker controls the page, so its scripts were never cached and an offline open got 503s until a second online launch. `sw.js` cacheAppShells now also stores every same-origin script and stylesheet the tracker / Workout shell names (exact ?v= URL) and the static imports of its module scripts. Checked by running sw.js in a vm over the real page and files (tests/coach-big-upgrades-2026-11-29.test.js section 5). Still NOT checked on a real iPhone: step 4 above is still the check to do.
+- The Workout page no longer loads Google Fonts; it uses the self-hosted /assets/css/nbd-fonts-pro.css.
+- The Workout app no longer pulls or pushes day pages or the streaks doc, and after the first sync per page load it reads only workouts changed since the newest _updatedAt it has seen (section 4 of the same suite, fake Firestore only).
