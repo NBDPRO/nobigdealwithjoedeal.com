@@ -90,3 +90,8 @@
   .fli-edit-btns .fl-btn { flex: 1 1 calc(50% - 6px); }
   .fli-card .fli-remove { margin-left: 0; }
 }
+
+/* the header's PDF / print: the list and its totals, without the buttons */
+@media print {
+  .fli-add, .fli-quick, .fli-addp, .fli-tgtp, .fli-del, .fli-undo, .fli-card .fl-actions { display: none !important; }
+}
