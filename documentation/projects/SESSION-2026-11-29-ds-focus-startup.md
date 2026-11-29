@@ -100,3 +100,17 @@ worker blocked, Google Fonts aborted, median of 7 runs. The laptop was busy, so 
 - `tests/ds-workout-installable-2026-11-16.test.js` reads the loader's imports for its shared-version check.
 - Version strings changed: `layout-logic.js?v=5`, `health-shortcut-ui.js?v=3`. New: `focus-logic.js?v=1`,
   `focus-ui.js?v=1`, `focus.css?v=1`, `cloud-loader-logic.js?v=1`, `cloud-loader.js?v=1`.
+
+## Review after the network outage (same day)
+
+- Re-checked both parts against the batch in the current code. Focus is the ninth entry in the existing layout list, Classic
+  stays the default, and the plan is read only through `NBDFocusUI.readPlan`. The cloud loader is unchanged.
+- Fixed (`ec3916c5d`): Quick Jump's weigh destination, its section chips and Next Up open sections through `openSection`, and
+  only search hits asked Focus to show a hidden section. In Focus, "weigh" focused a weight field that was hidden. `openSection`
+  now calls `NBDFocusUI.reveal(card)` first; outside Focus that does nothing.
+- New Chromium suite `tests/ds-focus-startup-2026-11-29.test.js` (30 checks, wired individually with a ci.yml step). It covers block
+  order, one field per key, saving, Focus -> Classic -> Focus, no dead ends, 393/360/1280 widths, signed-out start-up (no Firebase
+  fetched, no auth database) and a session record loading auth then sync. Against the tree before the fix it fails only the weigh check.
+- Screenshots looked at again: Focus at 393x852 and 1280x800 (dark). The morning check-in card shows only at the hours its own
+  rule allows, the same as in Classic.
+- Not checked: WebKit and a real iPhone.
