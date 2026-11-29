@@ -179,6 +179,44 @@ async function foodListChecks(browser, srv) {
   await page.waitForTimeout(700);
   const landed = await page.evaluate(() => { const g = document.querySelector('#flCard [data-fl-meal="1"]'); const r = g.getBoundingClientRect(); return { ring: g.classList.contains('srch-flash'), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight }; });
   ok('a page-search hit on a food lands on that meal of the list, ringed (the row field it points at is hidden)', landed.ring && landed.top < landed.vh && landed.bottom > 0, JSON.stringify(landed));
+
+  // Two Recent chips in a row: the first add moves that food to the front of Recent, and the second chip still adds what it says.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await tap(page, '[data-fl-action="add-open"]');
+  await tap(page, '#flAdd [data-fl-action="meal"][data-i="3"]');
+  // a chip's visible label: "＋ Steak dinner 58p" -> "Steak dinner"
+  const recentLabels = () => page.evaluate(() => [...document.querySelectorAll('#flAdd [data-fl-action="add-recent"]')].map((b) => b.textContent.replace(/^＋\s*/, '').replace(/\s*\d[\d.,]*p$/, '').trim()));
+  const tapChip = async (sel, name) => { await page.locator(sel).filter({ hasText: name }).first().click(); await page.waitForTimeout(150); };
+  const L = await recentLabels();
+  const firstPick = L[L.length - 1], secondPick = L[L.length - 2];
+  await tapChip('#flAdd [data-fl-action="add-recent"]', firstPick);
+  const focusKept = await page.evaluate(() => { const a = document.activeElement; return a && a.dataset.flAction === 'add-recent' ? a.textContent.replace(/^＋\s*/, '').replace(/\s*\d[\d.,]*p$/, '').trim() : null; });
+  await tapChip('#flAdd [data-fl-action="add-recent"]', secondPick);
+  m = await meals(page);
+  const lastTwo = m[3].items.slice(-2).map((t) => t.split(/\s\d/)[0].trim());
+  ok('two Recent chips tapped in a row add the two foods their labels show (' + firstPick + ', then ' + secondPick + ')', L.length >= 3 && lastTwo[0].indexOf(firstPick) === 0 && lastTwo[1].indexOf(secondPick) === 0, JSON.stringify([L, m[3].items]));
+  const L2 = await recentLabels();
+  ok('...the Recent chips are drawn again after each add (the newest first), and the tapped chip keeps focus', L2[0] === secondPick && L2[1] === firstPick && focusKept === firstPick, JSON.stringify([L2, focusKept]));
+  // a chip whose place is out of date (as if drawn before the list changed) still adds the food it names
+  const third = L2[2];
+  await page.evaluate((n) => { const b = [...document.querySelectorAll('#flAdd [data-fl-action="add-recent"]')].find((x) => x.dataset.name === n); if (b) b.dataset.i = '0'; }, third);
+  await tapChip('#flAdd [data-fl-action="add-recent"]', third);
+  m = await meals(page);
+  ok('a Recent chip with an out-of-date place adds the food its label shows (' + third + '), found by name', m[3].items[m[3].items.length - 1].indexOf(third) === 0, JSON.stringify([third, m[3].items]));
+  await tap(page, '[data-fl-action="panel-close"]');
+
+  // Save an item as a favorite from its editor (it goes to the front of Favorites), then tap a quick chip by its label.
+  const calB = await page.evaluate(() => parseFloat(document.getElementById('ms-cal').textContent.replace(/,/g, '')));
+  await tap(page, '[data-fl-action="item-edit"][data-m="1"][data-i="0"]');
+  const savedName = await page.evaluate(() => document.querySelector('#flMeals .fli-editing [data-fl-f="name"]').value);
+  await tap(page, '[data-fl-action="edit-fav"]');
+  await tap(page, '[data-fl-action="edit-cancel"]');
+  const quickAfter = await page.evaluate(() => [...document.querySelectorAll('#flCard .fli-quick .fl-chip')].map((b) => b.dataset.name || b.textContent));
+  await tapChip('#flCard .fli-quick .fl-chip', 'Protein shake');
+  m = await meals(page);
+  const calA = await page.evaluate(() => parseFloat(document.getElementById('ms-cal').textContent.replace(/,/g, '')));
+  ok('after saving ' + savedName + ' as a favorite, the quick chips are drawn again with it first', quickAfter[0] === savedName && quickAfter[1] === 'Protein shake', JSON.stringify(quickAfter));
+  ok('...and the Protein shake chip still adds a Protein shake (120 cal), not the favorite now in its old place', calA === calB + 120 && m.reduce((n, x) => n + x.items.filter((t) => /^Protein shake/.test(t)).length, 0) === 2, JSON.stringify([calB, calA, m.map((x) => x.items)]));
   ok('no page errors', errs.length === 0, errs.join(' | '));
   await ctx.close();
 

@@ -52,6 +52,7 @@
   let _undo = null;           // { m, i, item }: the item the x just removed
   let _pageId = null;         // the page the state above belongs to
   let _pageData = null;       // the page's data while app.js is still building the section (its fields are not in the document yet)
+  let _recentShown = [];      // the Recent chips exactly as last drawn (a chip's data-i points into this, never into a fresh list)
 
   function cfg() {
     try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? { favorites: Array.isArray(v.favorites) ? v.favorites : [], targets: v.targets || {} } : { favorites: [], targets: {} }; }
@@ -180,29 +181,45 @@
     const c = cfg();
     try { return F().recentItems(typeof pages !== 'undefined' ? pages : [], { limit: 8, exclude: c.favorites.map((f) => f.name) }); } catch (_) { return []; }
   }
-  const chipHtml = (action, i, name, p) => '<button type="button" class="fl-chip" data-fl-action="' + action + '" data-i="' + i + '">＋ ' + name + (p ? ' <small>' + p + 'p</small>' : '') + '</button>';
+  // A chip carries the food's name (data-name) as well as its place, and a tap is checked against the name, so a chip never
+  // adds a different food than its label says after the list behind it changed.
+  const chipHtml = (action, i, name, p) => '<button type="button" class="fl-chip" data-fl-action="' + action + '" data-i="' + i + '" data-name="' + esc(name) + '">＋ ' + esc(name) + (p ? ' <small>' + esc(p) + 'p</small>' : '') + '</button>';
+  const sameName = (a, b) => String(a == null ? '' : a).toLowerCase() === String(b == null ? '' : b).toLowerCase();
+  // The Recent and Favorites chips of the add panel (the inside of #flChips).
+  function panelChipsHtml(c) {
+    const rec = recent();
+    _recentShown = rec;
+    const recents = rec.length ? '<div class="fl-lbl">Recent</div><div class="fl-chips">' + rec.map((it, i) => chipHtml('add-recent', i, it.name, it.p != null ? fmt(it.p) : '')).join('') + '</div>' : '';
+    const favs = c.favorites.length ? '<div class="fl-lbl">Favorites</div><div class="fl-chips">' + c.favorites.map((f, i) => chipHtml('add', i, f.name, f.p)).join('') + '</div>' : '';
+    return recents + favs;
+  }
+  // The favorite chips kept on the card itself while the add panel is closed (the inside of #flQuickHost).
+  function quickHtml(c) {
+    return c.favorites.length ? '<div class="fl-chips fli-quick" aria-label="Quick add">' + c.favorites.slice(0, QUICK).map((f, i) => chipHtml('add', i, f.name, f.p)).join('') + '</div>' : '';
+  }
   function addPanelHtml(c) {
     const mi = mealIndex();
     const meals = MEAL_NAMES.map((n, i) => '<button type="button" class="fl-meal' + (i === mi ? ' on' : '') + '" data-fl-action="meal" data-i="' + i + '" aria-pressed="' + (i === mi) + '">' + n + '</button>').join('');
     const search = window.NBDFoodSearchUI && typeof window.NBDFoodSearchUI.cardHtml === 'function' ? window.NBDFoodSearchUI.cardHtml() : '';
-    const rec = recent();
-    const recents = rec.length ? '<div class="fl-lbl">Recent</div><div class="fl-chips">' + rec.map((it, i) => chipHtml('add-recent', i, esc(it.name), it.p != null ? esc(fmt(it.p)) : '')).join('') + '</div>' : '';
-    const favs = c.favorites.length ? '<div class="fl-lbl">Favorites</div><div class="fl-chips">' + c.favorites.map((f, i) => chipHtml('add', i, esc(f.name), esc(f.p))).join('') + '</div>' : '';
     return '<div class="fl-panel fli-addp" id="flAdd"><div class="fl-lbl">Add to</div><div class="fl-meals">' + meals + '</div>' +
-      search + recents + favs +
+      search + '<div id="flChips">' + panelChipsHtml(c) + '</div>' +
       '<div class="fl-lbl">Or type it in</div><div class="fli-form" data-fl-form="add">' + fieldsHtml(_draft, false) + '</div>' +
       '<div class="fl-row"><button type="button" class="fl-btn fl-primary" data-fl-action="add-go">Add to ' + MEAL_NAMES[mi] + '</button>' +
       '<button type="button" class="fl-btn" data-fl-action="panel-close">Done</button></div></div>';
   }
+  // The favorites list of the targets panel (the inside of #flFavList).
+  function favListHtml(c) {
+    const favs = c.favorites.map((f, i) => '<li>' + esc(f.name) + ' <small>' + esc(f.p) + 'p · ' + esc(f.cal || 0) + ' cal</small> <button type="button" class="fl-x" data-fl-action="fav-del" data-i="' + i + '" data-name="' + esc(f.name) + '" aria-label="Remove ' + esc(f.name) + '">✕</button></li>').join('');
+    return favs ? '<div class="fl-lbl">Favorites</div><ul class="fl-favlist">' + favs + '</ul>' : '';
+  }
   function targetsPanelHtml(c) {
-    const favs = c.favorites.map((f, i) => '<li>' + esc(f.name) + ' <small>' + esc(f.p) + 'p · ' + esc(f.cal || 0) + ' cal</small> <button type="button" class="fl-x" data-fl-action="fav-del" data-i="' + i + '" aria-label="Remove ' + esc(f.name) + '">✕</button></li>').join('');
     const opts = MEAL_NAMES.map((n, i) => '<option value="' + i + '">' + n + '</option>').join('');
     return '<div class="fl-panel fli-tgtp"><div class="fl-lbl">Daily targets (blank = automatic / none)</div><div class="fl-row">' +
       '<label class="fl-field">Protein g<input id="flTgtP" class="fl-in" inputmode="numeric" autocomplete="off" value="' + esc(c.targets.protein || '') + '"></label>' +
       '<label class="fl-field">Calories<input id="flTgtCal" class="fl-in" inputmode="numeric" autocomplete="off" value="' + esc(c.targets.calories || '') + '"></label>' +
       '<button type="button" class="fl-btn fl-primary" data-fl-action="targets-go">Save</button>' +
       '<button type="button" class="fl-btn" data-fl-action="panel-close">Close</button></div>' +
-      (favs ? '<div class="fl-lbl">Favorites</div><ul class="fl-favlist">' + favs + '</ul>' : '') +
+      '<div id="flFavList">' + favListHtml(c) + '</div>' +
       '<div class="fl-lbl">Save a whole meal as one favorite</div><div class="fl-row">' +
       '<label class="fl-field">Meal<select id="flSaveMeal" class="fl-in">' + opts + '</select></label>' +
       '<button type="button" class="fl-btn" data-fl-action="save-go">⭐ Save meal</button></div>' +
@@ -215,7 +232,7 @@
     const p = curPage();
     const prev = p ? F().previousDay(pages, p.dk) : null;
     const canCopy = !!prev && F().copyDayItems(prev.data, data()).meals > 0;
-    const quick = c.favorites.length ? '<div class="fl-chips fli-quick" aria-label="Quick add">' + c.favorites.slice(0, QUICK).map((f, i) => chipHtml('add', i, esc(f.name), esc(f.p))).join('') + '</div>' : '';
+    const quick = '<div id="flQuickHost">' + quickHtml(c) + '</div>';
     return '<div class="wc-card fl-card fli-card" id="flCard"><div class="wc-card-h">🍽 Food</div>' +
       '<div id="flSum">' + sumHtml() + '</div>' +
       '<button type="button" class="fl-btn fl-primary fli-add" data-fl-action="add-open" aria-expanded="' + (_panel === 'add') + '">＋ Add food</button>' +
@@ -238,12 +255,29 @@
     el.outerHTML = cardHtml();
     focusOn(typeof focusSel === 'string' ? focusSel : '');
   }
-  // Only the numbers and the list (a food was added, changed or removed): whatever is typed or found in the add panel stays put.
+  // The chip rows (Recent and Favorites in the add panel, the quick chips, the targets panel's favorites list): a food just
+  // logged moves to the front of Recent and a favorite just saved to the front of Favorites, so they are drawn again after
+  // every change. A chip that had focus keeps it (found again by its food's name, wherever it moved).
+  function refreshChips() {
+    const c = cfg();
+    const a = document.activeElement;
+    const had = a && a.classList && a.classList.contains('fl-chip') && a.closest('#flCard') ? { action: a.dataset.flAction, name: a.dataset.name } : null;
+    const panel = document.getElementById('flChips'), quick = document.getElementById('flQuickHost'), list = document.getElementById('flFavList');
+    if (panel) panel.innerHTML = panelChipsHtml(c);
+    if (quick) quick.innerHTML = quickHtml(c);
+    if (list) list.innerHTML = favListHtml(c);
+    if (!had) return;
+    const back = [...document.querySelectorAll('#flCard .fl-chip[data-fl-action="' + had.action + '"]')].find((b) => b.dataset.name === had.name);
+    if (!back) { focusOn('[data-fl-action="add-open"]'); return; }
+    try { back.focus({ preventScroll: true }); } catch (_) { back.focus(); }
+  }
+  // Only the numbers, the list and the chips (a food was added, changed or removed): whatever is typed or found in the add panel stays put.
   function refreshData(focusSel) {
     const s = document.getElementById('flSum'), m = document.getElementById('flMeals');
     if (!s || !m) { refresh(focusSel); return; }
     s.innerHTML = sumHtml();
     m.innerHTML = mealsHtml();
+    refreshChips();
     focusOn(focusSel);
   }
 
@@ -291,11 +325,14 @@
     if (a === 'add-open') { _panel = _panel === 'add' ? null : 'add'; if (!_panel) _meal = null; refresh(_panel ? '#flAdd .fl-meal.on' : '[data-fl-action="add-open"]'); }
     else if (a === 'meal') { _meal = +t.dataset.i; refresh('#flAdd .fl-meal.on'); }
     else if (a === 'add') {
-      const fav = c.favorites[+t.dataset.i];
-      if (fav) addItem(F().favToItem(fav));
+      // By the chip's name (a chip drawn before the favorites were reordered still adds the food it shows).
+      const fav = t.dataset.name != null ? c.favorites.find((f) => sameName(f.name, t.dataset.name)) : c.favorites[+t.dataset.i];
+      if (fav) addItem(F().favToItem(fav)); else refreshChips();
     } else if (a === 'add-recent') {
-      const it = recent()[+t.dataset.i];
-      if (it) addItem(it);
+      // The list as it was drawn, not a fresh one (a food just logged has moved to the front since), checked by name.
+      let it = _recentShown[+t.dataset.i];
+      if (it && t.dataset.name != null && it.name !== t.dataset.name) it = recent().find((x) => x.name === t.dataset.name);
+      if (it) addItem(it); else refreshChips();
     } else if (a === 'add-go') {
       if (!addItem(_draft)) return;
       _draft = {};
@@ -323,6 +360,7 @@
         if (!fav) { toastErr('Give it a name and at least one number first'); return; }
         c.favorites = F().upsertFav(c.favorites, fav);
         saveCfg(c);
+        refreshChips();
         toast('Saved ' + fav.name + ' to favorites');
         return;
       }
@@ -376,8 +414,8 @@
       saveCfg(c); _panel = null; refresh('[data-fl-action="panel"]');
       toast('Targets saved');
     } else if (a === 'fav-del') {
-      const f = c.favorites[+t.dataset.i];
-      if (!f) return;
+      const f = t.dataset.name != null ? c.favorites.find((x) => sameName(x.name, t.dataset.name)) : c.favorites[+t.dataset.i];
+      if (!f) { refreshChips(); return; }
       c.favorites = F().removeFav(c.favorites, f.name);
       saveCfg(c); refresh('[data-fl-action="panel"]');
     }
