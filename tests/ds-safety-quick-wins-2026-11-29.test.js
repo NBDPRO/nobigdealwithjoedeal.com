@@ -290,6 +290,32 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 9 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n9. help and onboarding copy points at things that exist');
+  {
+    const { ctx, page, errs } = await open(browser, srv);
+    const txt = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ') : ''; }, sel);
+    const welcome = await txt('#welcomeModal'), guide = await txt('#nbd-howto-modal'), custom = await txt('#npm-panel-custom');
+    ok('control: the three help surfaces are in the page', welcome.length > 200 && guide.length > 200 && custom.length > 20);
+    ok('the welcome guide no longer sends you to a "Settings → Welcome Guide" that never existed; it names the ⋯ menu → Guide', !/Settings → Welcome Guide/.test(welcome) && /⋯ menu[^.]*Guide/.test(welcome));
+    ok('...and that Guide item really is in the ⋯ menu', await page.evaluate(() => !!document.querySelector('#dsMenu [data-action="open-welcome-guide"]')));
+    ok('the Theme Guide no longer names a palette icon in the header; it names ⋯ then Appearance', !/palette icon/.test(guide) && !/topbar/.test(guide) && /⋯[^.]*Appearance/.test(guide));
+    ok('...and Appearance really is in the ⋯ menu, and the header really has no palette button', await page.evaluate(() => !!document.querySelector('#dsMenu [data-action="nbd-picker-open"]') && !document.querySelector('.topbar [data-action="nbd-picker-open"]')));
+    ok('no help text says saving a theme needs a paid plan (everything is unlocked)', !/Command/.test(guide) && !/Command/.test(custom) && !/plan to save/i.test(custom));
+    // the search examples must find something: type each one into the theme search
+    const names = (guide.match(/"([a-z]+)"/g) || []).map((s) => s.replace(/"/g, ''));
+    await page.evaluate(() => nbdPickerOpen());
+    const found = [];
+    for (const n of names) { await page.fill('#npm-search', n); await page.waitForTimeout(80); found.push(await page.evaluate(() => document.querySelectorAll('#npm-grid .npm-bubble').length)); }
+    ok('every theme the guide suggests searching for exists (the old examples were themes that had been replaced)', names.length >= 3 && found.every((c) => c >= 1), names.join() + ' -> ' + found.join());
+    await page.fill('#npm-search', 'batman');
+    await page.waitForTimeout(80);
+    ok('control: the search is real: an old example finds nothing', (await page.evaluate(() => document.querySelectorAll('#npm-grid .npm-bubble').length)) === 0);
+    ok('the deadline example is not a past date', !/20\d\d/.test(await page.evaluate(() => document.getElementById('ob-deadline').placeholder)));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
