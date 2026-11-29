@@ -201,15 +201,19 @@
     }
 
     // 3. The rating that moved most against the same number of days before; when nothing moved, say that it held.
+    //    Each rating is judged against its OWN threshold (half a point out of ten, 0.3 out of three). Among those that moved, the
+    //    largest share of its scale is named; "holding steady" is said only when NO rating moved, so it can never sit on a rating
+    //    whose row shows a real change.
     {
-      const moved = sum.metrics.filter((m) => m.delta != null).map((m) => ({ m, share: Math.abs(m.delta) / (m.hi - m.lo) })).sort((a, b) => b.share - a.share);
-      if (moved.length) {
-        const top = moved[0].m, big = Math.abs(top.delta) >= (top.hi === 10 ? 0.5 : 0.3);
-        const counts = ' (' + top.n + ' and ' + top.prevN + ' rated days)';
-        if (big) {
+      const compared = sum.metrics.filter((m) => m.delta != null);
+      const moved = compared.filter((m) => Math.abs(m.delta) >= (m.hi === 10 ? 0.5 : 0.3)).map((m) => ({ m, share: Math.abs(m.delta) / (m.hi - m.lo) })).sort((a, b) => b.share - a.share);
+      if (compared.length) {
+        const top = moved.length ? moved[0].m : null;
+        const counts = top ? ' (' + top.n + ' and ' + top.prevN + ' rated days)' : '';
+        if (top) {
           out.push({ id: 'change', text: top.label + ' is ' + (top.delta > 0 ? 'up ' : 'down ') + Math.abs(top.delta).toFixed(1) + ' on the ' + sum.days + ' days before: ' + top.avg.toFixed(1) + ' now, ' + top.prevAvg.toFixed(1) + ' then' + counts + '.' });
         } else {
-          const st = sum.metrics.filter((m) => m.delta != null).sort((a, b) => b.n - a.n)[0];
+          const st = compared.slice().sort((a, b) => b.n - a.n)[0];
           out.push({ id: 'steady', text: st.label + ' is holding steady: ' + st.avg.toFixed(1) + ' these ' + sum.days + ' days, ' + st.prevAvg.toFixed(1) + ' the ' + sum.days + ' before (' + st.n + ' and ' + st.prevN + ' rated days).' });
         }
       }

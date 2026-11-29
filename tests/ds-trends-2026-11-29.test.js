@@ -152,6 +152,18 @@ console.log('\n5. the comparisons (observations): every number is a hand count')
   ok('down reads as down', down.length === 1 && /^Focus is down 1\.4 on the 30 days before: 5\.6 now, 7\.0 then/.test(down[0].text), down[0] && down[0].text);
   const flat = T.observations({ pages: mk([7, 7, 7, 7, 7], [7, 7, 7, 6, 7], 'l-ov') }, TODAY, 30, {});
   ok('a move under half a point is "holding steady", with the numbers', flat.length === 1 && flat[0].id === 'steady' && /^Overall is holding steady: 7\.0 these 30 days, 6\.8 the 30 before \(5 and 5 rated days\)\.$/.test(flat[0].text), flat[0] && flat[0].text);
+  // Mixed scales: Overall 7.0 -> 6.2 (0.8 of a 9-point scale) against body feel 2.0 -> 2.2 (0.2 of a 2-point scale, the larger share
+  // but under its own 0.3). The card used to pick body feel as "top", find it small, and call Overall steady.
+  const eodOf = (nowVals, thenVals) => { const m = {}; nowVals.forEach((v, i) => { m[back(i)] = { body: v }; }); thenVals.forEach((v, i) => { m[back(30 + i)] = { body: v }; }); return m; };
+  const mixedSrc = { pages: mk([6, 6, 6, 6, 7], [7, 7, 7, 7, 7], 'l-ov'), eod: eodOf([2, 2, 2, 2, 3], [2, 2, 2, 2, 2]) };
+  const mixedSum = T.summary(mixedSrc, TODAY, 30);
+  ok('(setup) Overall is down 0.8 and body feel is up 0.2', metric(mixedSum, 'overall').delta === -0.8 && metric(mixedSum, 'body').delta === 0.2, JSON.stringify([metric(mixedSum, 'overall').delta, metric(mixedSum, 'body').delta]));
+  const mixed = T.observations(mixedSrc, TODAY, 30, {});
+  ok('a rating that moved is never called steady because a smaller-scale rating barely moved', mixed.length === 1 && mixed[0].id === 'change' && mixed[0].text === 'Overall is down 0.8 on the 30 days before: 6.2 now, 7.0 then (5 and 5 rated days).', JSON.stringify(mixed));
+  const bothFlat = T.observations({ pages: mk([7, 7, 7, 7, 7], [7, 7, 7, 6, 7], 'l-ov'), eod: eodOf([2, 2, 2, 2, 3, 2], [2, 2, 2, 2, 2]) }, TODAY, 30, {});
+  ok('"holding steady" needs every compared rating under its own threshold, and names one that is', bothFlat.length === 1 && bothFlat[0].id === 'steady' && /^Body feel is holding steady: 2\.2 these 30 days, 2\.0 the 30 before \(6 and 5 rated days\)\.$/.test(bothFlat[0].text), JSON.stringify(bothFlat));
+  const twoMoved = T.observations({ pages: mk([6, 6, 6, 6, 7], [7, 7, 7, 7, 7], 'l-ov'), eod: eodOf([3, 3, 3, 2, 3], [2, 2, 2, 2, 2]) }, TODAY, 30, {});
+  ok('when two ratings moved, the larger share of its own scale is the one named', twoMoved.length === 1 && /^Body feel is up 0\.8 on the 30 days before: 2\.8 now, 2\.0 then/.test(twoMoved[0].text), JSON.stringify(twoMoved));
   ok('without enough days in both periods nothing is said about change', T.observations({ pages: mk([7, 7, 8, 6, 7], [5, 6, 6, 5], 'l-en') }, TODAY, 30, {}).length === 0);
 
   // weekday
