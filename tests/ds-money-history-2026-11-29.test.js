@@ -96,6 +96,31 @@ console.log('\nD. saving a changed balance adds a dated point instead of overwri
   const gone = JSON.parse(JSON.stringify(s3)); gone.cards.splice(0, 1);
   const s4 = M.stampHistory(gone, '2026-12-20');
   ok('removing the paid-off card keeps the total\'s history', eq(s4.hist.debt, s3.hist.debt) && s4.cards.length === 1);
+  // review fix: a card that still has a balance is taken out of the plan (closed, moved, a duplicate). That is not a payment.
+  {
+    const two = () => M.seedHistory({ pay: { amountCents: 150000, freq: 'biweekly' }, cards: [{ name: 'A', balanceCents: 500000, aprPct: 20, minCents: 5000 }, { name: 'B', balanceCents: 300000, aprPct: 25, minCents: 5000 }] }, '2026-10-01', '2026-11-29');
+    ok('two cards seeded Oct 1: the total starts at $8,000', eq(two().hist.debt, [{ d: '2026-10-01', c: 800000 }]));
+    const less = two(); less.cards.splice(1, 1);
+    const r = M.stampHistory(less, '2026-11-29');
+    ok('removing a card that still owed $3,000 is not $3,000 paid down: the total is rebuilt from the card that is left', eq(r.hist.debt, [{ d: '2026-10-01', c: 500000 }]), r.hist.debt);
+    ok('...so there is no trend to brag about and no pace', M.trend(r.hist.debt).deltaCents === 0 && M.trend(r.hist.debt).points === 1 && M.pace(r.hist.debt) === null);
+    const pays = JSON.parse(JSON.stringify(r)); pays.cards[0].balanceCents = 450000;
+    const r2 = M.stampHistory(pays, '2026-12-15');
+    ok('a real payment after that still counts: down $500 since Oct 1', eq(r2.hist.debt, [{ d: '2026-10-01', c: 500000 }, { d: '2026-12-15', c: 450000 }]) && M.trend(r2.hist.debt).deltaCents === -50000);
+    // removed in the same save as a payment on the other card
+    const both = two(); both.cards.splice(1, 1); both.cards[0].balanceCents = 480000;
+    const r3 = M.stampHistory(both, '2026-11-29');
+    ok('a card removed in the same save as a $200 payment on the other: down $200, not $3,200', eq(r3.hist.debt, [{ d: '2026-10-01', c: 500000 }, { d: '2026-11-29', c: 480000 }]), r3.hist.debt);
+    const none = two(); none.cards = [];
+    ok('removing every card leaves no total series (not a drop to $0)', eq(M.stampHistory(none, '2026-11-29').hist.debt, []));
+    // a card new to the plan is debt from its first dated balance (never hidden, so a balance transfer nets out)
+    const moved = two(); moved.cards[0].balanceCents = 200000; moved.cards.push({ name: 'C', balanceCents: 300000, aprPct: 0, minCents: 3000 });
+    ok('a balance moved onto a new card nets to no change in the total', eq(M.stampHistory(moved, '2026-11-29').hist.debt, [{ d: '2026-10-01', c: 800000 }]), M.stampHistory(moved, '2026-11-29').hist.debt);
+    // debtSeries on its own
+    ok('debtSeries: the sum of each card on each dated day, a day kept only when the total moved', eq(M.debtSeries([{ hist: [{ d: '2026-10-01', c: 500 }, { d: '2026-10-20', c: 400 }] }, { hist: [{ d: '2026-10-10', c: 300 }, { d: '2026-10-20', c: 400 }, { d: '2026-11-01', c: 0 }] }]),
+      [{ d: '2026-10-01', c: 500 }, { d: '2026-10-10', c: 800 }, { d: '2026-11-01', c: 400 }]));
+    ok('debtSeries: junk and undated cards are an empty series', eq(M.debtSeries(null), []) && eq(M.debtSeries([{ hist: [] }, null, { hist: 'x' }]), []));
+  }
   ok('a first save with no known earlier day starts the series today', eq(M.stampHistory(base(), '2026-11-29').hist.debt, [{ d: '2026-11-29', c: 400000 }]));
   ok('a bad "today" stamps nothing', eq(M.stampHistory(draft, 'nope'), M.normalize(draft)));
   ok('the input is not mutated', draft.cards[1].hist.length === 1);
@@ -316,6 +341,19 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
     n.click('track');
     n.fire('change', { dataset: { mnTick: 'bills' }, checked: true, closest: () => ({ classList: { toggle() {} } }) });
     ok('a plan with no save date is not given an invented one by a tick', eq(n.plan().hist.debt, []) && eq(n.plan().cards[0].hist, []));
+  }
+
+  // review fix, on the screen: two cards saved Oct 1; on Nov 29 he removes the second one (it still owed $3,000) and saves
+  {
+    const OCT1 = new Date(2026, 9, 1, 9, 0, 0).getTime(), NOV29 = new Date(2026, 10, 29, 9, 0, 0).getTime();
+    const q = boot({ storage: { nbd_ds_money: JSON.stringify(M.normalize(Object.assign(base(), { cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500 }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000 }] }))), nbd_ds_money_at: String(OCT1) }, today: '2026-11-29', nowMs: NOV29 });
+    q.click('open'); q.els.mnForm = { innerHTML: '' };   // the form the remove button redraws
+    q.click('rm', { mnList: 'cards', mnI: '1' }); q.click('save');
+    ok('the removed card is gone and the total is what the remaining card owed on Oct 1', q.plan().cards.length === 1 && eq(q.plan().hist.debt, [{ d: '2026-10-01', c: 500000 }]), q.plan().hist.debt);
+    const card = q.win.NBDMoneyUI.cardHtml();
+    ok('the Money card does not claim the debt went down', !/▼/.test(card) && !/mn-good/.test(card) && /Cards \$5,000/.test(card), card);
+    q.click('track');
+    ok('...and the sheet shows no real pace from it', !/Real pace: down/.test(q.els.mnTrackOverlay.innerHTML) && /Two dated balances at least two weeks apart/.test(q.els.mnTrackOverlay.innerHTML));
   }
 
   // escaping

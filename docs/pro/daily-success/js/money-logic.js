@@ -19,7 +19,10 @@
  *     { d: 'YYYY-MM-DD', c: cents } instead of only overwriting the number:
  *     per card (cards[i].hist), total card debt (hist.debt) and the emergency
  *     fund (hist.fund). One point per day; the day's last save wins.
- *     trend() / pace() say whether the debt is really falling.
+ *     trend() / pace() say whether the debt is really falling. When a card
+ *     that still had a balance is taken out of the plan, the total is rebuilt
+ *     from the cards that are left (debtSeries), so that never reads as debt
+ *     paid down.
  *   - Due days. A bill or a card may carry dueDay (1-31, 0 = none);
  *     dueSoon() lists what is due in the next 7 days.
  *   - Payday checklist. The plan's lines as a tick list for the current
@@ -192,6 +195,23 @@
     return normHist(h.filter((p) => p.d !== dk).concat([{ d: dk, c: value }]));
   }
   /**
+   * Total card debt over time, built only from the cards that are in the plan NOW: on each dated day, the sum of what
+   * each of them owed that day (its last point on or before it; nothing before its first). The same cards are compared
+   * from start to finish, so a card taken out of the plan (closed, moved, a duplicate) is not read as debt paid down.
+   * A day is kept only when the total moved. [] with no dated card.
+   */
+  function debtSeries(cards) {
+    const cs = (Array.isArray(cards) ? cards : []).map((c) => normHist(c && c.hist)).filter((h) => h.length);
+    if (!cs.length) return [];
+    const days = [...new Set(cs.reduce((a, h) => a.concat(h.map((p) => p.d)), []))].sort();
+    const out = [];
+    days.forEach((d) => {
+      const c = cs.reduce((s, h) => { let v = 0; h.forEach((p) => { if (p.d <= d) v = p.c; }); return s + v; }, 0);
+      if (!out.length || out[out.length - 1].c !== c) out.push({ d, c });
+    });
+    return normHist(out);
+  }
+  /**
    * Before the first dated save: the balances the plan already holds become the starting points, dated the day the plan
    * was last saved (savedDk, from the store's own stamp). Nothing is seeded when that day is unknown or after today, and
    * a series that already has points is never touched.
@@ -208,8 +228,14 @@
   function stampHistory(raw, todayDk) {
     const m = normalize(raw);
     if (!isDk(todayDk)) return m;
+    // The stored total is carried on only while it still adds up to the cards in the plan (their last dated balances).
+    // When it does not, a card that still had a balance was taken out, and a carried total would show that as debt paid
+    // down: the total is rebuilt from the cards that are left. A card paid to $0 and then removed still adds up, so the
+    // payoff it earned stays in the total. A card that is new to the plan counts as debt from its first dated balance.
+    const dated = m.cards.reduce((s, c) => s + (c.hist.length ? c.hist[c.hist.length - 1].c : 0), 0);
+    const last = m.hist.debt[m.hist.debt.length - 1];
     m.cards.forEach((c) => { c.hist = pointFor(c.hist, c.balanceCents, todayDk); });
-    m.hist = { debt: pointFor(m.hist.debt, totalDebt(m), todayDk), fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
+    m.hist = { debt: last && last.c === dated ? pointFor(m.hist.debt, totalDebt(m), todayDk) : debtSeries(m.cards), fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
     return m;
   }
   /**
@@ -329,7 +355,7 @@
   }
 
   const api = { PERIODS, FREQ_LABEL, toCents, fmt, badName, perPeriod, perMonth, normalize, payoff, plan, boardView,
-    isDk, addDays, daysBetween, dueDay, normHist, seedHistory, stampHistory, trend, pace, paceLine, sparkPoints, nextDue, dueSoon, payday, paydayTick, paydayStart };
+    isDk, addDays, daysBetween, dueDay, normHist, debtSeries, seedHistory, stampHistory, trend, pace, paceLine, sparkPoints, nextDue, dueSoon, payday, paydayTick, paydayStart };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.NBDMoney = api;
 })();
