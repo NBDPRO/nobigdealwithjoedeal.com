@@ -36,3 +36,8 @@
 :root .el-box .mbtns .btn{min-height:44px;height:auto;padding-left:16px;padding-right:16px;}
 :root .el-box .mbtns .btn[disabled]{opacity:.5;cursor:default;}
 :root .el-copy{position:fixed;left:-9999px;top:0;}
+
+/* Header menu on a short screen (a phone on its side, a small window): with Settings and Error log added it is 13 rows, taller than the
+   screen there, and it had no way to scroll. It now stops above the bottom edge and scrolls inside itself; rows keep their 44 px. */
+:root .ds-menu{max-height:calc(100vh - 58px - var(--sat,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 58px - var(--sat,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+:root .ds-menu .ds-mi{flex:0 0 auto;}

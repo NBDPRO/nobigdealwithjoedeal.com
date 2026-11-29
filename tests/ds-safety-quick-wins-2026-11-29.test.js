@@ -15,7 +15,8 @@
  * Saved-page data keys are unchanged: the fixtures use the shipped keys (nbd_dsp_v1, nbd_user_config, floormet-*).
  *
  * Run: cd tests && node ds-safety-quick-wins-2026-11-29.test.js
- * DS_DOCS_ROOT=<folder> serves another copy of docs/ (used once to show these checks fail on the code before the batch).
+ * DS_DOCS_ROOT=<a docs folder from another commit> answers every /pro/daily-success/ request (and the manifest read) from that
+ * folder instead. It was used once, against the tree before this batch, to show these checks fail without the changes.
  */
 'use strict';
 const fs = require('fs');
@@ -34,10 +35,26 @@ const YDAY = dkOf(new Date(Date.now() - 86400000));
 const mkPage = (id, dk, data) => ({ id, dk, suf: 1, name: '', data: data || {}, kpi: { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 }, exercises: [], objections: [], commissions: [] });
 const CUSTOM = { northStar: { category: 'Make more money', target: '$20k a month', deadline: 'March 31' }, bodyweight: 190, floors: [{ id: 'fa', label: 'Doors Knocked', targetValue: 60, unit: 'doors' }, { id: 'fb', label: 'Lift', targetValue: 1, unit: 'done' }, { id: 'fc', label: 'Read', targetValue: 20, unit: 'min' }], goose: 'Steak night', showGoose: true };
 
+// DS_DOCS_ROOT: answer the tool's own files from another checkout's docs/ folder (see the header).
+const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json' };
+async function otherTree(ctx) {
+  if (!process.env.DS_DOCS_ROOT) return;
+  await ctx.route(/\/pro\/daily-success\//, (route) => {
+    let rel = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (rel.endsWith('/')) rel += 'index.html';
+    const f = path.join(DOCS, rel);
+    if (!fs.existsSync(f)) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not in that tree' });
+    return route.fulfill({ status: 200, contentType: TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+}
+
 async function open(browser, srv, opt) {
   const o = Object.assign({ w: 393, h: 852, pages: null, extra: {}, url: '/pro/daily-success/', init: null, ctx: {} }, opt || {});
   const ctx = await browser.newContext(Object.assign({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1 }, o.ctx));
+  await otherTree(ctx);
   const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);            // a missing control fails its section in seconds, not half a minute
+  page.setDefaultNavigationTimeout(90000);  // the CI box and a busy laptop can take a while to serve 80 scripts
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
   const pages = o.pages || [mkPage(1.5, TODAY, { 'fit-focus': 'Push day' }), mkPage(2.5, YDAY, {})];
@@ -56,6 +73,10 @@ async function open(browser, srv, opt) {
   await page.waitForTimeout(400);
   return { ctx, page, errs };
 }
+// One section throwing (a control that is not there, a page that did not load) is one failed check; the sections after it still run.
+async function block(fn) {
+  try { await fn(); } catch (e) { ok('this section ran to its end', false, String((e && e.message) || e).split('\n')[0].slice(0, 220)); }
+}
 const vis = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
 const cfgOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('nbd_user_config') || 'null'));
 const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk === tk), TODAY);
@@ -66,7 +87,7 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
 
   // ── 1 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n1. Reset to Quick Start: guarded, with an undo that re-stamps the synced copy');
-  {
+  await block(async () => {
     // count what is pushed to the cloud: the page calls NBDDsCloud.pushSettings() after stamping a setting. The sync module assigns
     // window.NBDDsCloud when it loads, so the counter is a property that survives that assignment.
     const spy = () => { window.__push = 0; let real = null; Object.defineProperty(window, 'NBDDsCloud', { configurable: true, get: () => Object.assign({}, real, { pushSettings: () => { window.__push++; } }), set: (v) => { real = v; } }); };
@@ -112,8 +133,8 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('...and the Dashboard shows the custom floors again', await page.evaluate(() => /Doors Knocked/.test(document.getElementById('main').textContent)) && !(await vis(page, '#dsUndo')));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
     // first run: nothing to replace, so the banner's Quick Start applies at once (no question to answer before the app is set up)
     const { ctx, page, errs } = await open(browser, srv);
     ok('first run: the banner offers Quick Start', await vis(page, '#onboard-banner [data-action="quick-start-defaults"]'));
@@ -122,11 +143,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('...and with no settings to lose it applies without asking', !(await vis(page, '#mReset')) && ((await cfgOf(page)) || {}).floors && (await cfgOf(page)).floors.length === 5);
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 2 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n2. number pads on the day page');
-  {
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv, { pages: [mkPage(1.5, TODAY, { 'fit-dur': '45 min', 'l-ov': '8/10', 'pr-squat': '315' }), mkPage(2.5, YDAY, {})] });
     await page.evaluate((i) => switchTo(i), await todayIdx(page));
     await page.waitForTimeout(400);
@@ -151,11 +172,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('the duration label names its unit now that the pad has no letters', await page.evaluate(() => document.querySelector('[data-k="fit-dur"]').closest('.rbox').textContent.includes('Duration (min)')));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 3 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n3. the "Open on" setting (the Dashboard stays the default)');
-  {
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv);
     ok('with nothing chosen the app still opens on the Dashboard', await page.evaluate(() => cur === -1 && localStorage.getItem('nbd_ds_open_to') === null));
     await page.click('#dsMenuBtn');
@@ -187,21 +208,35 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('flipping back to Dashboard opens on the Dashboard again', await page.evaluate(() => cur === -1 && localStorage.getItem('nbd_ds_open_to') === 'dash'));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
+    // the menu is two rows longer now (Settings, Error log): on a short screen it has to scroll, or its last rows cannot be reached
+    const { ctx, page, errs } = await open(browser, srv, { w: 844, h: 390 });
+    await page.click('#dsMenuBtn');
+    await page.waitForTimeout(200);
+    const m = await page.evaluate(() => { const e = document.getElementById('dsMenu'), r = e.getBoundingClientRect(); return { bottom: r.bottom, vh: window.innerHeight, scrolls: e.scrollHeight > e.clientHeight + 1, rows: [...e.querySelectorAll('.ds-mi:not([hidden])')].map((x) => Math.round(x.getBoundingClientRect().height)) }; });
+    ok('phone on its side (390 px tall): the menu stops inside the screen and scrolls, rows still 44 px', m.bottom <= m.vh && m.scrolls && m.rows.every((h) => h >= 44), JSON.stringify(m));
+    await page.evaluate(() => document.querySelector('#dsMenu [data-action="trigger-del"]').scrollIntoView({ block: 'nearest' }));
+    await page.waitForTimeout(100);
+    ok('...and its last row can be brought on screen', await page.evaluate(() => { const r = document.querySelector('#dsMenu [data-action="trigger-del"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }));
+    await page.keyboard.press('Escape');
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  });
+  await block(async () => {
     // Today chosen, but no page for today yet: nothing is made at startup (the cloud pull may bring the page another device started)
     const { ctx, page, errs } = await open(browser, srv, { pages: [mkPage(2.5, YDAY, {})], extra: { nbd_ds_open_to: 'today' } });
     ok('Today chosen with no page for today: opens on the Dashboard and creates nothing', await page.evaluate((tk) => cur === -1 && pages.length === 1 && !pages.some((p) => p.dk === tk), TODAY));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv, { extra: { nbd_ds_open_to: '<junk>' } });
     ok('a value that is neither choice falls back to the Dashboard', await page.evaluate(() => cur === -1));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
     // home-screen shortcuts: each one is a ?go= link the app already answers, inside the app's own scope; the default start is untouched
     const man = JSON.parse(fs.readFileSync(path.join(DOCS, 'pro', 'daily-success.webmanifest'), 'utf8'));
     const Q = require(path.join(DOCS, 'pro', 'daily-success', 'js', 'quickjump-logic.js'));
@@ -214,11 +249,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('opening the Today shortcut\'s link lands on today\'s page even though the default is the Dashboard', (await page.evaluate(() => cur)) === (await todayIdx(page)) && (await todayIdx(page)) >= 0);
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 7 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n7. the Dashboard is drawn once at startup');
-  {
+  await block(async () => {
     // every full Dashboard draw builds a new .dw block inside #main: count them from before the first script runs
     const counter = () => {
       window.__dw = 0;
@@ -269,11 +304,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await page.evaluate(() => { _dashBoot = false; });
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 8 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n8. no dead-end controls');
-  {
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv, { init: () => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; } });
     const hero = await page.evaluate(() => [...document.querySelectorAll('#main .dhero [data-action]')].map((b) => b.dataset.action));
     ok('the Dashboard header has no PDF button (on the Dashboard it could only answer "Open a page first")', !hero.includes('do-print') && hero.includes('export-csv') && hero.includes('open-onboard'), hero.join());
@@ -289,11 +324,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('Print or PDF still works from the menu on a day page', (await page.evaluate(() => window.__printed)) === 1);
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 9 ───────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n9. help and onboarding copy points at things that exist');
-  {
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv);
     const txt = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ') : ''; }, sel);
     const welcome = await txt('#welcomeModal'), guide = await txt('#nbd-howto-modal'), custom = await txt('#npm-panel-custom');
@@ -315,11 +350,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('the deadline example is not a past date', !/20\d\d/.test(await page.evaluate(() => document.getElementById('ob-deadline').placeholder)));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 10 ──────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n10. the Appearance picker from a keyboard');
-  {
+  await block(async () => {
     const { ctx, page, errs } = await open(browser, srv, { w: 1280, h: 800 });
     const active = () => page.evaluate(() => { const a = document.activeElement; return { id: a.id, tag: a.tagName, inPicker: !!a.closest('#nbd-picker-inner'), inGuide: !!a.closest('#nbd-howto-modal') }; });
     await page.click('#dsMenuBtn');
@@ -371,8 +406,8 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('...the page behind is live again and focus is back on the ⋯ button that opened it', await page.evaluate(() => !document.querySelector('.topbar').hasAttribute('inert') && !document.getElementById('main').hasAttribute('inert') && document.activeElement.id === 'dsMenuBtn'), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
     // on a phone the bubbles are 44 px targets and the picker still fits the screen
     const { ctx, page, errs } = await open(browser, srv);
     await page.evaluate(() => nbdPickerOpen());
@@ -384,11 +419,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     ok('phone: font cards are full-width targets of 44 px or more', await page.evaluate(() => [...document.querySelectorAll('#npm-fonts .npm-font-card')].every((c) => { const r = c.getBoundingClientRect(); return r.height >= 44 && r.width > 250; })));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
-  }
+  });
 
   // ── 11 ──────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n11. empty states and section chevrons are readable in every skin');
-  {
+  await block(async () => {
     // WCAG contrast of an element's text against the first opaque background behind it, measured in the page
     const contrastFn = () => {
       const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
@@ -454,11 +489,11 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
       ok('control: no page errors', errs.length === 0, errs.join(' | '));
       await ctx.close();
     }
-  }
+  });
 
   // ── 12 ──────────────────────────────────────────────────────────────────────────────────────────
   console.log('\n12. the on-device error log');
-  {
+  await block(async () => {
     const { ctx, page } = await open(browser, srv, { ctx: { permissions: ['clipboard-read', 'clipboard-write'] } });
     const log = () => page.evaluate(() => JSON.parse(localStorage.getItem('nbd_ds_errlog') || '[]'));
     ok('control: a clean start has nothing in the log', (await log()).length === 0, JSON.stringify(await log()).slice(0, 200));
@@ -519,13 +554,14 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await page.waitForTimeout(250);
     ok('Close closes it and the page is live again', !(await vis(page, '#mErrLog')) && await page.evaluate(() => !document.getElementById('main').hasAttribute('inert')));
     await ctx.close();
-  }
-  {
+  });
+  await block(async () => {
     // a failure while the page is starting is on record: break app.js itself
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } });
+    await otherTree(ctx);
     const page = await ctx.newPage();
     await page.addInitScript(() => { localStorage.setItem('nbd-welcome-seen', '1'); });
-    await page.route('**/pro/daily-success/js/app.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'throw new Error("app-failed-to-start-xyz");' }));
+    await page.route('**/pro/daily-success/js/app.js*',(route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'throw new Error("app-failed-to-start-xyz");' }));
     await page.goto(srv.origin + '/pro/daily-success/', { waitUntil: 'load' });
     await page.waitForTimeout(900);
     const l = await page.evaluate(() => JSON.parse(localStorage.getItem('nbd_ds_errlog') || '[]'));
@@ -538,7 +574,7 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await page.evaluate(() => document.querySelector('#mErrLog [data-el-action="close"]').click());
     ok('...and closed again', !(await vis(page, '#mErrLog')));
     await ctx.close();
-  }
+  });
 
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
