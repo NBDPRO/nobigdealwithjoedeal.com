@@ -13,6 +13,8 @@
  *   4. Colour: the dark logger no longer reads light-skin text tokens, the card's chips and bar
  *      tracks show on a dark card, ghost buttons have a shape on a light one.
  *   5. Finish with sets still open takes a second tap and says how many are left.
+ *   6. Set rows have column labels; a weight / reps box selects its number on focus; the
+ *      keyboard's Next key goes from weight to reps and Done puts the keyboard away.
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -219,6 +221,43 @@ section('5. Finish asks first when sets are still open');
   ex.forEach((x, i) => x.sets.forEach((st, j) => { if (!st.warm && !(i === ex.length - 1 && j === x.sets.length - 1)) h.click('done', { i, s: j }); }));
   h.click('finish');
   ok('one set open reads "1 set not done"', h.html().indexOf('Tap again to finish · 1 set not done') > -1);
+}
+
+section('6. Set rows: column labels, select on focus, the keyboard\'s Next / Done key');
+{
+  const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { warmups: false } }, today: '2026-11-29' });
+  h.click('start');
+  const lifts = h.live().exercises.length;
+  const dom = () => kit.parseTags(h.html());
+  const heads = dom().$$('.wc-cols');
+  ok('every lift has one row of column labels over its sets', heads.length === lifts && lifts > 1, heads.length + ' for ' + lifts + ' lifts');
+  ok('the labels are hidden from screen readers (each field has its own label)', heads.every((e) => e.attr('aria-hidden') === 'true'));
+  const cols = (h.html().match(/<div class="wc-cols"[^>]*>([\s\S]*?)<\/div>/) || [])[1].replace(/<\/span>/g, '|').replace(/<[^>]+>/g, '');
+  ok('they name the columns in row order', cols === 'Set|Weight||Reps|RPE|Done|', cols);
+  h.click('pair-next', { i: 0 });
+  ok('a superset has one header for its shared rows (not one per lift)', dom().$$('.wc-cols').length === lifts - 1);
+  h.click('pair-next', { i: 0 });
+
+  const inputs = dom().$$('input').filter((e) => e.attr('data-coach-field') === 'weight' || e.attr('data-coach-field') === 'reps');
+  ok('the weight box asks the keyboard for Next and the reps box for Done',
+    inputs.length > 0 && inputs.every((e) => e.attr('enterkeyhint') === (e.attr('data-coach-field') === 'weight' ? 'next' : 'done')));
+
+  // select on focus
+  const box = (field, extra) => { const n = { selected: 0, blurred: 0, value: '135', dataset: Object.assign({ coachField: field, i: '1', s: '2' }, extra || {}), select() { this.selected++; }, setSelectionRange() {}, blur() { this.blurred++; } }; return n; };
+  const w = box('weight'), r = box('reps'), note = box('exnote', { ex: 'bb_bench' });
+  h.fire('focusin', { target: w }); h.fire('focusin', { target: r }); h.fire('focusin', { target: note });
+  ok('tapping into a weight or reps box selects its number (typing replaces it)', w.selected === 1 && r.selected === 1);
+  ok('a note keeps its caret where it was tapped', note.selected === 0);
+
+  // Enter / Next
+  h.focusOn(null);
+  const e1 = h.key('Enter', { target: w });
+  const a = h.active();
+  ok('Next on a weight box moves to the reps box of the same set', e1.defaultPrevented && !!a && / data-coach-field="reps"/.test(a.attrs) && / data-i="1"/.test(a.attrs) && / data-s="2"/.test(a.attrs), a && a.attrs);
+  const e2 = h.key('Enter', { target: r });
+  ok('Done on a reps box puts the keyboard away and does not tick the set', e2.defaultPrevented && r.blurred === 1 && h.live().exercises[1].sets[2].done === false);
+  const e3 = h.key('Enter', { target: note });
+  ok('Enter anywhere else is left alone', !e3.defaultPrevented && note.blurred === 0);
 }
 
 T.done();

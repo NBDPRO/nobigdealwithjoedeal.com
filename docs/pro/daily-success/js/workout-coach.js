@@ -302,6 +302,16 @@
     if (!isOpen()) return;
     const el = overlay();
     if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+    // The keyboard's action key in a set row: Next on the weight goes to that set's reps, Done on the reps puts the keyboard away
+    // (so the tick is in reach). Ticking the set stays a tap of its own.
+    if (ev.key === 'Enter') {
+      const t = ev.target, f = t && t.dataset && t.dataset.coachField;
+      if (f !== 'weight' && f !== 'reps') return;
+      ev.preventDefault();
+      const next = f === 'weight' ? el.querySelector('[data-coach-field="reps"][data-i="' + (+t.dataset.i) + '"][data-s="' + (+t.dataset.s) + '"]') : null;
+      if (next && typeof next.focus === 'function') next.focus(); else if (typeof t.blur === 'function') t.blur();
+      return;
+    }
     if (ev.key !== 'Tab') return;
     const f = el.querySelectorAll(FOCUSABLE);
     const a = document.activeElement;
@@ -375,6 +385,9 @@
     return `<div class="wc-hint wc-behind">Behind this week: ${b.neglected.slice(0, 3).map((m) => esc(C().MUSCLE_LABELS[m])).join(', ')} — 🔀 Switch it up leans that way.</div>`;
   }
 
+  // Column labels over a lift's set rows (the rows themselves are bare boxes: "135 x [8] [RPE] check"). Same grid as a row; hidden from
+  // screen readers because every field already carries its own label.
+  const SET_HEAD = '<div class="wc-cols" aria-hidden="true"><span>Set</span><span>Weight</span><span></span><span>Reps</span><span>RPE</span><span>Done</span></div>';
   // What every working-set row of one lift reads from history (its live PR, last time's sets): worked out once per lift, not per row.
   const liftCtx = (x) => ({ lp: C().livePR(x, sessions()), prev: C().previousSets(x.exId, sessions()) });
   // One set row. Inside a superset, who = 'A ' / 'B ' (for screen readers) and tag = the A1 / B1 label. ctx = liftCtx(x).
@@ -389,9 +402,9 @@
       : '';
     return `<div class="wc-set${st.done ? ' done' : ''}${st.warm ? ' warm' : ''}${next ? ' next' : ''}">
         ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
-        <input class="wc-in" inputmode="decimal" placeholder="lb" aria-label="Weight, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.weight)}" data-coach-field="weight" data-i="${i}" data-s="${j}">
+        <input class="wc-in" inputmode="decimal" enterkeyhint="next" placeholder="lb" aria-label="Weight, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.weight)}" data-coach-field="weight" data-i="${i}" data-s="${j}">
         <span class="wc-x-sep">×</span>
-        <input class="wc-in" inputmode="numeric" placeholder="${esc(st.warm ? st.plan : x.target && x.target.reps)}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
+        <input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : x.target && x.target.reps)}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
         <select class="wc-rpe" aria-label="RPE, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" data-coach-field="rpe" data-i="${i}" data-s="${j}">
           <option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}
         </select>
@@ -430,7 +443,7 @@
   function pairHtml(a) {
     return `<div class="wc-ss"><div class="wc-ss-h"><span>⇄ Superset — do A, then B; one rest after each pair</span><button class="wc-link" data-coach-action="pair-next" data-i="${a}">Unpair</button></div>
       ${exerciseHtml(live.exercises[a], a, 'A')}${exerciseHtml(live.exercises[a + 1], a + 1, 'B')}
-      <div class="wc-ss-rows">${pairRowsHtml(a)}</div>
+      <div class="wc-ss-rows">${SET_HEAD}${pairRowsHtml(a)}</div>
       <div class="wc-ss-add"><button class="wc-add" data-coach-action="add-set" data-i="${a}">+ set A</button><button class="wc-add" data-coach-action="add-set" data-i="${a + 1}">+ set B</button></div></div>`;
   }
   function cardsHtml() {
@@ -515,7 +528,7 @@
       ${stallHtml(x, i)}
       ${platesHtml(x, ex)}
       ${noteHtml(x)}
-      ${swaps}${rows}
+      ${swaps}${rows ? SET_HEAD : ''}${rows}
       ${role ? '' : `<button class="wc-add" data-coach-action="add-set" data-i="${i}">+ set</button>${pairBtn}`}
     </div>`;
   }
@@ -1192,7 +1205,18 @@
     persistLive();
   }
 
+  // A weight or reps box holds a number that is replaced far more often than edited (the weight comes pre-filled from the target):
+  // tapping into it selects the number, so typing overwrites it instead of tap, clear, retype on every set.
+  function onFocusIn(ev) {
+    const el = ev.target, f = el && el.dataset && el.dataset.coachField;
+    if ((f !== 'weight' && f !== 'reps') || typeof el.select !== 'function') return;
+    try { el.select(); } catch (_) { return; }
+    // iOS Safari drops a selection made while the tap is still landing: set it again once it has.
+    setTimeout(() => { try { if (document.activeElement === el) el.setSelectionRange(0, String(el.value || '').length); } catch (_) { /* the first select() stands */ } }, 0);
+  }
+
   document.addEventListener('click', onClick);
+  document.addEventListener('focusin', onFocusIn);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && rest && restLeft() > 0) { wakeLock = null; holdAwake(true); } });
   document.addEventListener('keydown', onKey);
   document.addEventListener('input', onField);

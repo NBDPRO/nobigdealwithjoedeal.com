@@ -39,7 +39,7 @@ function makeHarness(opts) {
       while ((m = FOCUS_RE.exec(owner.innerHTML))) {
         if (/\sdisabled\b|tabindex="-1"/.test(m[2])) continue;
         const act = (/data-coach-action="([^"]*)"/.exec(m[2]) || [])[1];
-        owner._fnodes.push({ tag: m[1], owner, dataset: act ? { coachAction: act } : {}, focus() { active = this; } });
+        owner._fnodes.push({ tag: m[1], owner, attrs: m[2], dataset: act ? { coachAction: act } : {}, focus() { active = this; } });
       }
     }
     return owner._fnodes;
@@ -56,7 +56,11 @@ function makeHarness(opts) {
       focus() { active = this; },
       contains(n) { return n === this || (!!n && n.owner === this && focusNodes(this).includes(n)); },
       querySelectorAll() { return focusNodes(this); },
-      querySelector() { return focusNodes(this)[0] || null; },
+      // No selector (or one this stub does not read): the first focusable. '[a="b"][c="d"]': the first whose tag carries every pair.
+      querySelector(sel) {
+        const want = /^(\[[\w-]+="[^"]*"\])+$/.test(String(sel || '')) ? String(sel).slice(1, -1).split('][') : null;
+        return (want ? focusNodes(this).find((n) => want.every((w) => n.attrs.indexOf(' ' + w) > -1)) : focusNodes(this)[0]) || null;
+      },
     };
   };
   const outside = [];           // focusable nodes on the page behind the overlay (h.pageButton)
@@ -126,6 +130,8 @@ function makeHarness(opts) {
     field(name, i, s, value, extra) {
       fire('input', { target: { value: String(value), dataset: Object.assign({ coachField: name, i: String(i), s: String(s) }, extra || {}) } });
     },
+    // any other document event with its own target: h.fire('focusin', { target }), h.fire('change', { type: 'change', target })
+    fire(type, ev) { fire(type, ev); return ev; },
     // a layout switch: set data-ui on <html> and tell the page, as layout-ui.js does
     fireWindow(type, ev) { (listeners['w:' + type] || []).forEach((fn) => fn(ev || {})); },
     setUi(id) { docAttrs['data-ui'] = id; (listeners['w:nbd-layout'] || []).forEach((fn) => fn({})); },

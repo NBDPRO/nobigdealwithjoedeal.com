@@ -53,8 +53,12 @@ body.wc-lock { overflow: hidden; }
 .wc-swap-opt { min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, .4);
   background: rgba(74, 158, 255, .08); color: #cfe3ff; font-size: 13px; cursor: pointer; }
 
-.wc-set { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px;
+.wc-set, .wc-cols { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px;
   align-items: center; margin: 6px 0; }
+/* the column labels over a lift's set rows */
+.wc-cols { margin: 10px 0 -2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8b9bb4; text-align: center; }
+.wc-cols > span { min-width: 0; overflow: hidden; white-space: nowrap; }
+.wc-cols > span:first-child { overflow: visible; }
 .wc-set.done { opacity: .75; }
 .wc-n { font-size: 12px; color: #8b9bb4; text-align: center; }
 .wc-x-sep { color: #8b9bb4; text-align: center; font-size: 12px; }
