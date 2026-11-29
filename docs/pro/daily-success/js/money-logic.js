@@ -20,9 +20,10 @@
  *     per card (cards[i].hist), total card debt (hist.debt) and the emergency
  *     fund (hist.fund). One point per day; the day's last save wins.
  *     trend() / pace() say whether the debt is really falling. When a card
- *     that still had a balance is taken out of the plan, the total is rebuilt
- *     from the cards that are left (debtSeries), so that never reads as debt
- *     paid down.
+ *     that still had a balance is taken out of the plan, its part is taken out
+ *     of the stored days too (unless a card new in the same save took that
+ *     balance up), so that never reads as debt paid down, and the paydown
+ *     already recorded is kept (stampHistory).
  *   - Due days. A bill or a card may carry dueDay (1-31, 0 = none);
  *     dueSoon() lists what is due in the next 7 days.
  *   - Payday checklist. The plan's lines as a tick list for the current
@@ -199,8 +200,8 @@
    * each of them owed that day (its last point on or before it; nothing before its first). The same cards are compared
    * from start to finish, so a card taken out of the plan (closed, moved, a duplicate) is not read as debt paid down.
    * A day is kept only when the total moved. [] with no dated card.
-   * fromStart: cards counted as owing their first dated balance from the first day the other cards were dated (a card put
-   * in while another was taken out: where that balance most likely went, a transfer or the same card typed again).
+   * fromStart: cards counted as owing their first dated balance from the first day the other cards were dated. stampHistory
+   * no longer uses it (it backdated a new card's whole balance, however large); it rebases the stored total instead.
    */
   function debtSeries(cards, fromStart) {
     const hists = (list) => (Array.isArray(list) ? list : []).map((c) => normHist(c && c.hist)).filter((h) => h.length);
@@ -229,22 +230,53 @@
     if (!m.hist.fund.length && m.fund.balanceCents > 0) m.hist.fund = [{ d: savedDk, c: m.fund.balanceCents }];
     return m;
   }
-  /** On save: every balance that changed since its last point gets a point dated today. */
-  function stampHistory(raw, todayDk) {
+  const valueOn = (h, d) => { let v = 0; h.forEach((p) => { if (p.d <= d) v = p.c; }); return v; };   // the last point on or before d
+  const lastC = (h) => (h.length ? h[h.length - 1].c : 0);
+  /**
+   * On save: every balance that changed since its last point gets a point dated today.
+   * prev (optional): the stored plan before this edit, so the cards taken out in this save are known with their own history.
+   */
+  function stampHistory(raw, todayDk, prev) {
     const m = normalize(raw);
     if (!isDk(todayDk)) return m;
-    // The stored total is carried on only while it still adds up to the cards in the plan (their last dated balances).
-    // When it does not, a card that still had a balance was taken out, and a carried total would show that as debt paid
-    // down: the total is rebuilt from the cards that are left. A card paid to $0 and then removed still adds up, so the
-    // payoff it earned stays in the total. A card that is new to the plan counts as debt from its first dated balance,
-    // except in a save that also took out a card with a balance: then a new card most likely holds that balance (a transfer
-    // to a new card and the old one closed, or a row typed again), so it counts as owed from the start and nets out.
-    const dated = m.cards.reduce((s, c) => s + (c.hist.length ? c.hist[c.hist.length - 1].c : 0), 0);
-    const last = m.hist.debt[m.hist.debt.length - 1];
-    const fresh = m.cards.map((c) => !c.hist.length);
+    // The stored total is kept and carried on. A card paid to $0 and then removed still adds up, so the payoff it earned
+    // stays. A card taken out while it still owed money is not a payment: that part of the total is taken out of the stored
+    // days too (rebased), and every other day, real paydown included, is kept. Its balance may have gone to a card that is
+    // new to the plan in the same save (a balance transfer, or a row typed again): up to what was taken out, that new
+    // balance carries the old card's history on, and nets out. Anything a new card holds beyond that is new debt from today.
+    // A card with no dated balance yet (new to the plan, or one that sat at $0) can only ever take up the removed balance.
+    const kept = m.cards.filter((c) => c.hist.length).map((c) => c.hist);   // before today's points
+    const freshCents = m.cards.reduce((s, c) => s + (c.hist.length ? 0 : c.balanceCents), 0);
+    const stored = m.hist.debt, last = stored[stored.length - 1];
+    const dated = kept.reduce((s, h) => s + lastC(h), 0);
+    let removed = null;   // the dated histories taken out in this save; null = the stored total cannot be trusted
+    if (last && prev) {
+      const left = kept.map((h) => JSON.stringify(h));
+      removed = normalize(prev).cards.map((c) => c.hist).filter((h) => { if (!h.length) return false; const i = left.indexOf(JSON.stringify(h)); if (i < 0) return true; left.splice(i, 1); return false; });
+      if (left.length || last.c !== dated + removed.reduce((s, h) => s + lastC(h), 0)) removed = null;
+    } else if (last && last.c >= dated) {
+      // no earlier plan given: what the stored total held beyond the cards that are left, day by day
+      const days = [...new Set(stored.concat(...kept).map((p) => p.d))].sort();
+      removed = last.c > dated ? [normHist(days.map((d) => ({ d, c: Math.max(0, valueOn(stored, d) - kept.reduce((s, h) => s + valueOn(h, d), 0)) })))] : [];
+    }
     m.cards.forEach((c) => { c.hist = pointFor(c.hist, c.balanceCents, todayDk); });
-    const carry = last && last.c === dated;
-    m.hist = { debt: carry ? pointFor(m.hist.debt, totalDebt(m), todayDk) : debtSeries(m.cards.filter((c, i) => !fresh[i]), m.cards.filter((c, i) => fresh[i])), fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
+    let debt;
+    if (!removed) debt = debtSeries(m.cards);
+    else {
+      const owing = removed.filter((h) => lastC(h) > 0), owed = owing.reduce((s, h) => s + lastC(h), 0);
+      let base = stored;
+      if (owed) {
+        const drop = 1 - Math.min(freshCents, owed) / owed;   // the share of the removed balance that did not go to a new card
+        const days = [...new Set(stored.concat(...owing).map((p) => p.d))].sort();
+        base = [];
+        days.forEach((d) => {
+          const c = Math.max(0, valueOn(stored, d) - Math.round(owing.reduce((s, h) => s + valueOn(h, d), 0) * drop));
+          if (base.length ? base[base.length - 1].c !== c : c > 0) base.push({ d, c });
+        });
+      }
+      debt = pointFor(base, totalDebt(m), todayDk);
+    }
+    m.hist = { debt, fund: pointFor(m.hist.fund, m.fund.balanceCents, todayDk) };
     return m;
   }
   /**

@@ -183,7 +183,8 @@
     const raw = _draft;
     if (['bills', 'cards', 'subs', 'saves'].some((l) => raw[l].some((r) => M().badName(r.name)))) { toast('Remove the account / card number from a name first'); return; }
     // A balance that changed since its last dated point gets a point for today, instead of only overwriting the number.
-    const clean = M().stampHistory(M().normalize(raw), today());
+    // The stored plan goes with it, so a card taken out in this save is known with its own history.
+    const clean = M().stampHistory(M().normalize(raw), today(), loadSeeded());
     if (!store(clean)) return;
     close();
     toast('Money plan saved');

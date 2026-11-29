@@ -24,6 +24,7 @@ function ok(label, cond, detail) {
   else { console.log('  ✗ ' + label + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : '')); failed++; }
 }
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const lastPoint = (h) => (h.length ? h[h.length - 1].c : null);
 const base = () => ({
   pay: { amountCents: 150000, freq: 'biweekly' },
   bills: [{ name: 'Rent', monthlyCents: 120000 }, { name: 'Phone', monthlyCents: 8000 }],
@@ -130,9 +131,48 @@ console.log('\nD. saving a changed balance adds a dated point instead of overwri
     ok('a card deleted and typed in again: no change', eq(M.stampHistory(again, '2026-11-29').hist.debt, [{ d: '2026-10-01', c: 800000 }]), M.stampHistory(again, '2026-11-29').hist.debt);
     const swapPay = two(); swapPay.cards.splice(1, 1); swapPay.cards[0].balanceCents = 480000; swapPay.cards.push({ name: 'Citi 0%', balanceCents: 300000, aprPct: 0, minCents: 3000 });
     ok('the same swap with a $200 payment on the card that stayed: down $200', M.trend(M.stampHistory(swapPay, '2026-11-29').hist.debt).deltaCents === -20000, M.stampHistory(swapPay, '2026-11-29').hist.debt);
+    // third review: every old card consolidated onto one new card is a transfer too, and keeps its history (it used to start
+    // the total again today, which dropped every dated day before it)
     const allNew = two(); allNew.cards = [{ name: 'Citi 0%', balanceCents: 800000, aprPct: 0, minCents: 8000 }];
-    ok('every old card swapped for one new card: the total starts again today', eq(M.stampHistory(allNew, '2026-11-29').hist.debt, [{ d: '2026-11-29', c: 800000 }]), M.stampHistory(allNew, '2026-11-29').hist.debt);
+    ok('every old card swapped for one new card holding the same total: the history is kept, no change', eq(M.stampHistory(allNew, '2026-11-29').hist.debt, [{ d: '2026-10-01', c: 800000 }]), M.stampHistory(allNew, '2026-11-29').hist.debt);
     ok('debtSeries with a card owed from the start: it counts from the first dated day', eq(M.debtSeries([{ hist: [{ d: '2026-10-01', c: 500 }] }], [{ hist: [{ d: '2026-11-29', c: 300 }] }]), [{ d: '2026-10-01', c: 800 }]));
+  }
+  // third review: a card taken out keeps the paydown already recorded, and a new card only takes up what was taken out
+  {
+    // Chase was paid from $5,000 (Oct 1) to $3,000 (Nov 1); Apple $5,000 since Oct 1. The stored total: $10,000 then $8,000.
+    const paid = () => M.normalize({ pay: { amountCents: 150000, freq: 'biweekly' },
+      cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500, hist: [{ d: '2026-10-01', c: 500000 }] }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, hist: [{ d: '2026-10-01', c: 500000 }, { d: '2026-11-01', c: 300000 }] }],
+      hist: { debt: [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }] } });
+    const swapTo = (cents, prev) => { const x = paid(); x.cards.splice(1, 1); x.cards.push({ name: 'New', balanceCents: cents, aprPct: 0, minCents: 3000 }); return M.stampHistory(x, '2026-11-29', prev); };
+    [[null, 'without the stored plan'], [paid(), 'with the stored plan (what the screen passes)']].forEach(([prev, how]) => {
+      const t = swapTo(300000, prev);
+      ok('Chase closed and its $3,000 moved to a new card (' + how + '): the $2,000 paid since Oct 1 is kept', eq(t.hist.debt, [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }]) && M.trend(t.hist.debt, '2026-10-01').deltaCents === -200000, t.hist.debt);
+      const big = swapTo(900000, prev);
+      ok('Chase ($3,000) closed and a $9,000 payment plan added in one save (' + how + '): $10,000 on Oct 1, $14,000 now, up $4,000', eq(big.hist.debt, [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }, { d: '2026-11-29', c: 1400000 }]) && M.trend(big.hist.debt, '2026-10-01').deltaCents === 400000, big.hist.debt);
+      const part = swapTo(100000, prev);
+      ok('only $1,000 of the $3,000 moved (' + how + '): a third of Chase\'s paydown is kept, the other $2,000 is not read as paid', M.trend(part.hist.debt, '2026-10-01').deltaCents === -66667 && part.hist.debt[part.hist.debt.length - 1].c === 600000, part.hist.debt);
+      const gone = paid(); gone.cards.splice(1, 1);
+      const g = M.stampHistory(gone, '2026-11-29', prev);
+      ok('Chase removed with nothing moved (' + how + '): no change since Oct 1 (not $5,000 down)', M.trend(g.hist.debt, '2026-10-01').deltaCents === 0 && lastPoint(g.hist.debt) === 500000, g.hist.debt);
+    });
+    // a card that sat in the plan at $0 (undated) gets a balance in the same save: it too can only take up the removed balance
+    const zero = paid(); zero.cards.push({ name: 'Discover', balanceCents: 0, aprPct: 22, minCents: 0 });
+    const zs = M.stampHistory(zero, '2026-11-01');
+    ok('a $0 card in the plan stays undated', eq(zs.cards[2].hist, []) && eq(zs.hist.debt, paid().hist.debt));
+    const zt = JSON.parse(JSON.stringify(zs)); zt.cards.splice(1, 1); zt.cards[1].balanceCents = 900000;
+    ok('$9,000 typed into that $0 card while Chase ($3,000) is closed: only $3,000 is a transfer, up $4,000 since Oct 1', M.trend(M.stampHistory(zt, '2026-11-29', zs).hist.debt, '2026-10-01').deltaCents === 400000, M.stampHistory(zt, '2026-11-29', zs).hist.debt);
+    const zn = JSON.parse(JSON.stringify(zs)); zn.cards[2].balanceCents = 900000;
+    ok('...and with nothing closed, the $9,000 is new debt from today: up $7,000 since Oct 1', eq(M.stampHistory(zn, '2026-11-29', zs).hist.debt.slice(-1), [{ d: '2026-11-29', c: 1700000 }]) && M.trend(M.stampHistory(zn, '2026-11-29', zs).hist.debt, '2026-10-01').deltaCents === 700000);
+    // a card paid to $0 and removed earlier keeps its payoff when another card is taken out later (the total is not rebuilt)
+    const earlier = M.normalize({ pay: { amountCents: 150000, freq: 'biweekly' },
+      cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500, hist: [{ d: '2026-10-01', c: 500000 }] }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, hist: [{ d: '2026-10-01', c: 300000 }] }],
+      hist: { debt: [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }] } });   // a $2,000 card paid off Nov 1 and removed since
+    const later = JSON.parse(JSON.stringify(earlier)); later.cards.splice(1, 1);
+    const lr = M.stampHistory(later, '2026-11-29', earlier);
+    ok('the $2,000 card paid off and removed earlier stays paid when Chase is taken out later: down $2,000 since Oct 1', eq(lr.hist.debt, [{ d: '2026-10-01', c: 700000 }, { d: '2026-11-01', c: 500000 }]), lr.hist.debt);
+    // a stored total that does not add up to the stored plan (another device changed it) is rebuilt from the cards
+    const odd = JSON.parse(JSON.stringify(later)); odd.hist.debt = [{ d: '2026-10-01', c: 1234500 }];
+    ok('a stored total that does not add up to the stored plan is rebuilt from the cards', eq(M.stampHistory(odd, '2026-11-29', earlier).hist.debt, [{ d: '2026-10-01', c: 500000 }]), M.stampHistory(odd, '2026-11-29', earlier).hist.debt);
   }
   ok('a first save with no known earlier day starts the series today', eq(M.stampHistory(base(), '2026-11-29').hist.debt, [{ d: '2026-11-29', c: 400000 }]));
   ok('a bad "today" stamps nothing', eq(M.stampHistory(draft, 'nope'), M.normalize(draft)));
@@ -375,6 +415,22 @@ console.log('\nJ. the screen, through its real handlers (money-ui.js in a vm)');
     ok('a balance transfer to a new card, the old one closed: the total did not move', s.plan().cards.length === 2 && eq(s.plan().hist.debt, [{ d: '2026-10-01', c: 800000 }]), s.plan().hist.debt);
     const sc = s.win.NBDMoneyUI.cardHtml();
     ok('...so the Money card does not say the debt went up', !/▲/.test(sc) && !/mn-warn/.test(sc) && /Cards \$8,000/.test(sc), sc);
+    // third review, on the screen: Chase had been paid from $5,000 to $3,000 before he closed it and moved the $3,000
+    const hist = M.normalize(Object.assign(base(), { cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500, hist: [{ d: '2026-10-01', c: 500000 }] }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, hist: [{ d: '2026-10-01', c: 500000 }, { d: '2026-11-01', c: 300000 }] }], hist: { debt: [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }] } }));
+    const u = boot({ storage: { nbd_ds_money: JSON.stringify(hist), nbd_ds_money_at: String(NOV29) }, today: '2026-11-29', nowMs: NOV29 });
+    ok('before: the Money card says down $2,000 since Oct 1', /▼ \$2,000 since Oct 1/.test(u.win.NBDMoneyUI.cardHtml()), u.win.NBDMoneyUI.cardHtml());
+    u.click('open'); u.els.mnForm = { innerHTML: '' };
+    u.click('rm', { mnList: 'cards', mnI: '1' }); u.click('add', { mnList: 'cards' });
+    u.type('cards.name', 1, 'Citi 0%'); u.type('cards.balance', 1, '3000'); u.click('save');
+    ok('after closing Chase and moving its $3,000 to a new card, the $2,000 he paid is still in the saved history', eq(u.plan().hist.debt, [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }]), u.plan().hist.debt);
+    ok('...and the Money card still says down $2,000 since Oct 1', /▼ \$2,000 since Oct 1/.test(u.win.NBDMoneyUI.cardHtml()), u.win.NBDMoneyUI.cardHtml());
+    // a $2,000 card paid off Nov 1 and removed since; now he removes Chase ($3,000, nothing moved). Save hands over the stored
+    // plan, so only Chase is taken out of the stored days and the earlier payoff stays.
+    const paidOff = M.normalize(Object.assign(base(), { cards: [{ name: 'Apple', balanceCents: 500000, aprPct: 19, minCents: 3500, hist: [{ d: '2026-10-01', c: 500000 }] }, { name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, hist: [{ d: '2026-10-01', c: 300000 }] }], hist: { debt: [{ d: '2026-10-01', c: 1000000 }, { d: '2026-11-01', c: 800000 }] } }));
+    const w = boot({ storage: { nbd_ds_money: JSON.stringify(paidOff), nbd_ds_money_at: String(NOV29) }, today: '2026-11-29', nowMs: NOV29 });
+    w.click('open'); w.els.mnForm = { innerHTML: '' };
+    w.click('rm', { mnList: 'cards', mnI: '1' }); w.click('save');
+    ok('removing Chase later keeps the payoff of the card paid off and removed before it', eq(w.plan().hist.debt, [{ d: '2026-10-01', c: 700000 }, { d: '2026-11-01', c: 500000 }]), w.plan().hist.debt);
   }
 
   // escaping
@@ -410,7 +466,7 @@ console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
   const v = (re) => Number((html.match(re) || [0, 0])[1]);
-  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 4 && v(/js\/money-ui\.js\?v=(\d+)/) >= 4 && v(/css\/money\.css\?v=(\d+)/) >= 2);
+  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 5 && v(/js\/money-ui\.js\?v=(\d+)/) >= 6 && v(/css\/money\.css\?v=(\d+)/) >= 2);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
