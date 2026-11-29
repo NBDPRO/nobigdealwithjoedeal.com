@@ -130,5 +130,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDExportUI = { cardHtml, open, saveBackup };
+  window.NBDExportUI = { cardHtml, open, saveBackup, mountDash };   // mountDash: the one call a Dashboard registry needs
 })();

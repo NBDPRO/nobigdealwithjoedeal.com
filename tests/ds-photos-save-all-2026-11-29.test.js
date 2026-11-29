@@ -25,6 +25,10 @@ function ok(label, cond, detail) {
   else { console.log('  FAIL ' + label + (detail ? ' - ' + detail : '')); failed++; }
 }
 const settle = (ms) => new Promise((r) => setTimeout(r, ms || 30));
+/** Wait until something is true. The suite runs on a busy machine: it polls for the thing it waits on, never a fixed sleep. */
+const until = async (fn, ms) => { const end = Date.now() + (ms || 8000); while (Date.now() < end) { let v = false; try { v = fn(); } catch (_) { v = false; } if (v) return true; await settle(10); } return false; };
+/** The Save all photos panel has finished preparing (a row to download, or a line saying why not). */
+const ready = (h) => until(() => /zip-dl|No photos to save yet|not available/.test(h.els.phSave.innerHTML));
 const mk = (id, date, pose, owner) => ({ id, date, pose, owner: owner || null, blob: {} });
 const day = (n) => { const d = new Date(2026, 0, 1 + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 /** What the phone does on every add: store it, then delete whatever prune names. */
@@ -202,14 +206,14 @@ const rowsOf = (n, more) => Array.from({ length: n }, (_, i) => Object.assign({ 
     const a = load({ uid: 'A', storage: { nbd_last_uid: 'A' }, rows: mine.concat(theirs) });
     a.click({ msAction: 'saveall' });
     ok('the first tap says it is getting the photos ready', /Getting your photos ready/.test(a.els.cardHtml || '') || /Getting your photos ready/.test(a.els.phSave.innerHTML));
-    await settle(80);
+    await ready(a);
     const html = a.els.phSave.innerHTML;
     ok('then one row offers all 23 photos as a zip, named by today\'s date', /All 23 photos in one zip file/.test(html) && /daily-success-photos-2026-11-29\.zip/.test(html) && /data-ms-action="zip-dl"/.test(html), html.slice(0, 200));
     ok('no share buttons where the browser cannot share files', !/zip-sh/.test(html) && !/batch-sh/.test(html));
     ok('the row says how big the file is (small: KB, never "0.0 MB")', /\.zip · 1 KB</.test(html), (html.match(/\.zip[^<]*/) || [''])[0]);
     const big = load({ uid: null, rows: [0, 1].map((i) => ({ id: 'big' + i, date: day(i), pose: 'front', blob: new Blob([new Uint8Array(600 * 1024)], { type: 'image/jpeg' }) })) });
     big.click({ msAction: 'saveall' });
-    await settle(200);
+    await ready(big);
     ok('...and in MB once it is that big', /\.zip · 1\.2 MB</.test(big.els.phSave.innerHTML), (big.els.phSave.innerHTML.match(/\.zip[^<]*/) || [''])[0]);
     a.click({ msAction: 'zip-dl' });
     ok('Download hands the browser one file with that name', a.anchors.length === 1 && a.anchors[0].download === 'daily-success-photos-2026-11-29.zip' && a.anchors[0].clicked === 1 && /^blob:[0-9]+$/.test(a.anchors[0].href));
@@ -227,28 +231,28 @@ const rowsOf = (n, more) => Array.from({ length: n }, (_, i) => Object.assign({ 
 
     const b = load({ uid: 'A', storage: { nbd_last_uid: 'A' }, rows: mine, share: 'images' });
     b.click({ msAction: 'saveall' });
-    await settle(80);
+    await ready(b);
     const hb = b.els.phSave.innerHTML;
     ok('a phone that can share image files: three batches (10, 10, 3)', (hb.match(/data-ms-action="batch-sh"/g) || []).length === 3 && /Photos 1 to 10/.test(hb) && /Photos 11 to 20/.test(hb) && /Photos 21 to 23/.test(hb), hb.slice(0, 300));
     ok('...the zip is download-only there (that phone cannot share a zip)', !/zip-sh/.test(hb) && /zip-dl/.test(hb));
     b.click({ msAction: 'batch-sh', i: '2' });
-    await settle();
+    await until(() => b.shared.length === 1);
     ok('a batch tap opens the share sheet with exactly that batch, as JPEG files', b.shared.length === 1 && b.shared[0].files.length === 3 && b.shared[0].files.every((f) => f.type === 'image/jpeg' && /^progress-.*\.jpg$/.test(f.name)));
     b.click({ msAction: 'batch-sh', i: '0' });
-    await settle();
+    await until(() => b.shared.length === 2);
     ok('...ten at a time, never more', b.shared[1].files.length === 10);
 
     const c = load({ uid: 'A', storage: { nbd_last_uid: 'A' }, rows: mine, share: 'all' });
     c.click({ msAction: 'saveall' });
-    await settle(80);
+    await ready(c);
     ok('a phone that can share any file also gets "Share / Save to Files" for the zip', /data-ms-action="zip-sh"/.test(c.els.phSave.innerHTML));
     c.click({ msAction: 'zip-sh' });
-    await settle();
+    await until(() => c.shared.length === 1);
     ok('...which shares the one zip file', c.shared.length === 1 && c.shared[0].files.length === 1 && c.shared[0].files[0].name === 'daily-success-photos-2026-11-29.zip');
 
     const none = load({ uid: null, rows: [] });
     none.click({ msAction: 'saveall' });
-    await settle(80);
+    await ready(none);
     ok('no photos yet: it says so, and offers nothing to download', /No photos to save yet/.test(none.els.phSave.innerHTML) && !/zip-dl/.test(none.els.phSave.innerHTML));
     none.click({ msAction: 'zip-dl' });
     ok('...and a stray Download tap does nothing', none.anchors.length === 0);
@@ -256,18 +260,18 @@ const rowsOf = (n, more) => Array.from({ length: n }, (_, i) => Object.assign({ 
     // the cap, through the real "add a photo" path
     const full = load({ uid: 'A', storage: { nbd_last_uid: 'A' }, rows: rowsOf(60, { owner: 'A' }) });
     full.click({ msAction: 'pose', pose: 'front' });
-    await settle(60);
+    await until(() => /photos/.test(full.els.phBody.innerHTML));
     ok('near the cap the card says so before anything is removed', /60 of 60 photos/.test(full.els.phBody.innerHTML) && /never your first of each pose/.test(full.els.phBody.innerHTML) && /Save all photos first/.test(full.els.phBody.innerHTML));
     full.fire('document', 'change', { target: { id: 'phFile', files: [{}], value: 'x' } });
-    await settle(150);
+    await until(() => full.toasts.length + full.errors.length > 0);
     ok('adding the 61st photo keeps 60', full.rows.size === 60, String(full.rows.size));
     ok('...the first front, side and back photos are still there', full.rows.has('ph_000') && full.rows.has('ph_001') && full.rows.has('ph_002'));
     ok('...the oldest other photo went instead', !full.rows.has('ph_003') && full.rows.has('ph_004'));
     ok('...and the phone says what it removed', full.toasts.some((t) => /1 older one was removed/.test(t) && /never your first of a pose/.test(t)), full.toasts.join(' | '));
     const few = load({ uid: 'A', storage: { nbd_last_uid: 'A' }, rows: rowsOf(5, { owner: 'A' }) });
     few.click({ msAction: 'pose', pose: 'front' });
-    await settle(60);
-    ok('control: with a few photos there is no cap note, and adding one removes nothing', !/of 60 photos/.test(few.els.phBody.innerHTML) && (await (async () => { few.fire('document', 'change', { target: { id: 'phFile', files: [{}], value: 'x' } }); await settle(150); return few.rows.size === 6 && few.toasts.includes('Photo saved on this phone'); })()));
+    await until(() => /photos/.test(few.els.phBody.innerHTML));
+    ok('control: with a few photos there is no cap note, and adding one removes nothing', !/of 60 photos/.test(few.els.phBody.innerHTML) && (await (async () => { few.fire('document', 'change', { target: { id: 'phFile', files: [{}], value: 'x' } }); await until(() => few.toasts.length + few.errors.length > 0); return few.rows.size === 6 && few.toasts.includes('Photo saved on this phone'); })()));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

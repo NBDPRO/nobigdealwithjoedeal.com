@@ -291,6 +291,19 @@
     if (f && f.id === 'phFile' && f.files && f.files[0]) { const file = f.files[0]; f.value = ''; addPhoto(file); }
   });
 
+  /** The Measurements and Progress photos cards on the Dashboard, after the weight card. The one call a Dashboard registry needs. */
+  function mountDash() {
+    const main = document.getElementById('main');
+    if (!main || document.getElementById('msCard')) return;
+    const box = document.createElement('div');
+    box.className = 'ms-dash';
+    box.innerHTML = cardsHtml();
+    const weight = document.getElementById('wtCard');
+    const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
+    main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
+    fillPhotos();
+  }
+
   function hook() {
     const origFit = window.buildFitnessSection;
     if (typeof origFit === 'function' && !origFit.__meas) {
@@ -305,18 +318,7 @@
         const args = arguments;
         return keepMsFocus(() => {
           const r = origDash.apply(this, args);
-          try {
-            const main = document.getElementById('main');
-            if (main && !document.getElementById('msCard')) {
-              const box = document.createElement('div');
-              box.className = 'ms-dash';
-              box.innerHTML = cardsHtml();
-              const weight = document.getElementById('wtCard');
-              const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
-              main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
-              fillPhotos();
-            }
-          } catch (_) { /* the dashboard renders without it */ }
+          try { mountDash(); } catch (_) { /* the dashboard renders without it */ }
           return r;
         });
       };
@@ -336,5 +338,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDMeasureUI = { cardsHtml, refreshMs, refreshPhotos };
+  window.NBDMeasureUI = { cardsHtml, refreshMs, refreshPhotos, mountDash };
 })();
