@@ -26,6 +26,7 @@
  *     -> { ok, title, short, full, prCount }
  *        ok is false (and the texts are '') when the session is missing, deleted, not finished or has no working sets.
  *        PLAIN TEXT: lift names and the note are the owner's own words. Put them on a page with textContent, or escape them.
+ *   LIMITS                            { lifts:40, sets:30, shortLifts:3, note:280, name:60 }   what the texts are capped at
  *   ROUTES                            ['log', 'history', 'progress']
  *   parseRoute(hash)                  '#log' | 'history' | '#workout=w1abc' -> { name:'log' } | { name:'history' } | { name:'workout', id:'w1abc' }
  *                                     anything else -> null. The leading # is optional. Ids: 1-64 of A-Z a-z 0-9 _ -

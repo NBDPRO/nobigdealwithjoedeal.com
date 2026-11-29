@@ -284,5 +284,16 @@ console.log('\n10. back to full weight after the week');
   ok('with no deload weeks recorded it is exactly the coach\'s target', same(F.targetAfterDeload('bb_bench', [5, 8], all, { coach: C }), C.targetFor('bb_bench', [5, 8], all)));
 }
 
+console.log('\n11. loaded the way a page loads it');
+{
+  const vm = require('vm'), fs = require('fs');
+  const win = {};
+  const ctx = vm.createContext({ window: win });
+  ['workout-coach-logic.js', 'coach-fatigue-logic.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+  const W = win.NBDCoachFatigue, hist = [].concat(STALLS, HARDER);
+  ok('it attaches window.NBDCoachFatigue and finds the coach on window by itself', !!W && !!win.NBDCoach && W.fatigueCheck(hist, TODAY).suggestDeload === true);
+  ok('and gives the same answer as the module these tests drive', same(W.fatigueCheck(hist, TODAY, { readyByDay: LOW }), check(hist, { readyByDay: LOW })) && same(Object.keys(W), Object.keys(F)));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

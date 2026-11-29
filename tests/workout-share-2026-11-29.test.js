@@ -146,5 +146,16 @@ console.log('\n6. what the app should open');
   ok('every shortcut is a route the parser accepts', S.shortcutList('/pro/workout').every((s) => same(S.routeFromUrl(s.url), { name: s.route })));
 }
 
+console.log('\n7. loaded the way a page loads it');
+{
+  const vm = require('vm'), fs = require('fs');
+  const win = {};
+  const ctx = vm.createContext({ window: win });
+  ['workout-coach-logic.js', 'workout-share-logic.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+  const W = win.NBDWorkoutShare;
+  ok('it attaches window.NBDWorkoutShare and finds the coach on window by itself', !!W && !!win.NBDCoach && W.shareText(DAY, [PRIOR, DAY]).ok === true);
+  ok('and writes the same text and reads the same routes', same(W.shareText(DAY, [PRIOR, DAY]), share(DAY, [PRIOR, DAY])) && same(W.parseRoute('#workout=w1'), { name: 'workout', id: 'w1' }) && same(Object.keys(W), Object.keys(S)));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

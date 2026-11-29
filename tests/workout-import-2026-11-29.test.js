@@ -164,6 +164,10 @@ console.log('\n5. the same file twice adds nothing; what is there is never overw
   ok('the same file again: nothing to add, 2 already there', p2.summary.sessions === 0 && p2.summary.duplicates === 2 && p2.duplicates.every((d) => d.why === 'imported') && p2.canApply === false, JSON.stringify(p2.summary));
   const a2 = I.applyImport(a1.sessions, p2, { coach: C });
   ok('and applying it changes nothing', a2.ok === false && a2.added === 0 && a2.sessions === a1.sessions && /Nothing new/.test(a2.reason));
+  ok('and no lift note is offered for a workout that is already there', same(p1.exerciseNotes, { bb_bench: { '2026-10-05': 'left shoulder a bit off' } }) && same(p2.exerciseNotes, {}));
+  const twoNotes = plan([STRONG_HEAD, '2026-10-09 18:00:00,"A",50m,"Squat (Barbell)",1,225,5,0,0,"deep",,', '2026-10-09 18:00:00,"A",50m,"Squat (Barbell)",2,225,5,0,0,"deep",,',
+    '2026-10-09 18:00:00,"A",50m,"Squat (Barbell)",3,225,5,0,0,"belt on",,', '2026-10-09 20:00:00,"B",20m,"Squat (Barbell)",1,135,10,0,0,"easy",,'].join('\n'));
+  ok('a note repeated on every set is kept once; two notes, and two workouts on one day, are joined', same(twoNotes.exerciseNotes, { back_squat: { '2026-10-09': 'deep; belt on; easy' } }), JSON.stringify(twoNotes.exerciseNotes));
   ok('in plain words', /nothing new to add/.test(I.summaryLines(p2)[0]) && /2 workouts are already in your history/.test(I.summaryLines(p2)[1]), JSON.stringify(I.summaryLines(p2)));
   const shuffled = [STRONG_HEAD].concat(PULL.slice().reverse(), PUSH.slice().reverse()).join('\r\n');
   ok('ids do not depend on the order of the file', same(plan(shuffled).sessions.map((s) => s.id).sort(), p1.sessions.map((s) => s.id).sort()));
@@ -320,6 +324,17 @@ console.log('\n9. this app\'s own workouts file comes back as the same workouts'
   const trap = 'date,split,exercise,set,reps,weight,rpe,done,warmup,session_id\n2026-11-20,nope,Barbell Bench Press,1,5,185,8,yes,,../../x\n2026-11-20,nope,Barbell Row,1,8,135,,yes,,' + 'a'.repeat(80);
   const t = plan(trap);
   ok('an id or day that is not a clean one is not trusted: a safe id is made, the day is worked out', t.sessions.length === 1 && /^imp_n_20261120_[a-z0-9]+$/.test(t.sessions[0].id) && t.sessions[0].split === 'upper', JSON.stringify(t.sessions.map((s) => [s.id, s.split])));
+}
+
+console.log('\n10. loaded the way a page loads it');
+{
+  const vm = require('vm'), fs = require('fs');
+  const win = {};
+  const ctx = vm.createContext({ window: win });
+  ['workout-coach-logic.js', 'workout-import-logic.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+  const W = win.NBDWorkoutImport;
+  ok('it attaches window.NBDWorkoutImport and finds the coach on window by itself', !!W && !!win.NBDCoach && W.matchName('Squat (Barbell)').exId === 'back_squat');
+  ok('and plans the Strong file the same way', same(W.planImport(STRONG, [], { today: TODAY }).sessions, plan(STRONG).sessions) && same(Object.keys(W), Object.keys(I)));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

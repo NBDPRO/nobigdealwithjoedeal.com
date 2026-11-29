@@ -34,10 +34,16 @@
  *   parseCsv(text)              -> { delimiter, headers:[string], rows:[{ line, cells:[string] }] }   quotes, "" escapes, BOM, CRLF/LF/CR,
  *                                  comma / semicolon / tab
  *   detectFormat(headers)       -> 'strong' | 'hevy' | 'nbd' | 'generic'
- *   guessColumns(headers)       -> { date, end, workout, exercise, set, setType, weight, unit, reps, rpe, notes, workoutNotes, warmup,
- *                                    duration, done, id, split }   column index or -1 each: the column picker's starting point
+ *   LIMITS, REASONS             the size limits ({ chars, rows, reps:1000, lb:2500, note, exNote, hours:12 }) and the plain words for
+ *                                  each skip code: no-name, no-date, future, not-a-set, not-done, no-reps, bad-number, assisted, repeat,
+ *                                  unknown, left-out
+ *   guessColumns(headers, format) -> { date, end, workout, exercise, set, setType, weight, unit, reps, rpe, notes, workoutNotes, warmup,
+ *                                    duration, done, id, split }   column index or -1 each: the column picker's starting point.
+ *                                    done / id / split are only ever offered for format 'nbd' (this app's own file)
  *   parseWhen(text, order)      -> { date:'YYYY-MM-DD', time:'HH:MM:SS'|'', ms } | null   order 'mdy' (default) | 'dmy' for 3/4/2024
- *   matchName(name, o)          -> { exId, liftName, confidence:0-1, how:'exact'|'alias'|'guess'|'fuzzy', confirm:boolean }
+ *   guessDateOrder(cells)       -> 'dmy' | 'mdy' when a number over 12 settles it, else null
+ *   matchName(name, o)          o: { coach, custom:[his own lifts] }
+ *                               -> { exId, liftName, confidence:0-1, how:'exact'|'alias'|'guess'|'fuzzy', confirm:boolean }
  *                                | { exId:null, how:'unknown', confidence:0, suggest:[{ exId, name }], guess:{ pattern, equip } }
  *   planImport(text, existingSessions, o)
  *        o: { today:'YYYY-MM-DD' (later rows are skipped), unit:'lb'|'kg' (when the file does not say), dateOrder:'mdy'|'dmy',
@@ -49,7 +55,9 @@
  *          unknown:[...the names entries still undecided],
  *          customLifts:[{ id, name, pattern, equip, compound }],   his own lifts this import would add (ids as NBDCoach.normCustom gives them)
  *          sessions:[...to add], duplicates:[{ id, date, why:'imported'|'logged'|'deleted' }],
- *          skipped:[{ code, reason, rows, lines:[first line numbers] }], exerciseNotes:{ exId:{ 'YYYY-MM-DD':'text' } },
+ *          skipped:[{ code, reason, rows, lines:[first line numbers] }],
+ *          exerciseNotes:{ exId:{ 'YYYY-MM-DD':'text' } },   lift notes of the workouts being added, in the shape nbd_ds_coach_notes uses
+ *                                                            (NBDExNotes.set). Only set one where that lift has no note for that day.
  *          summary:{ rows, sessions, sets, warmups, from, to, duplicates, skippedRows, unknownNames, sameDay, customLifts, bytes },
  *          canApply }       canApply = something to add and no undecided name
  *   applyImport(existingSessions, plan, o) -> { ok, reason, added, addedSessions, sessions }   sessions = the whole list, newest first
@@ -530,9 +538,9 @@
     });
 
     const noon = (dk) => { const p = dk.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12, 0, 0).getTime(); };
-    const perDay = {};
+    const perDay = {}, notesOf = {};
     const built = groups.map((g) => {
-      const exercises = [], at = {};
+      const exercises = [], at = {}, liftNotes = {};
       g.recs.forEach((x) => {
         if (at[x.exId] == null) { at[x.exId] = exercises.length; exercises.push({ exId: x.exId, name: x.liftName, sets: [] }); }
         const st = { reps: x.rec.reps, weight: x.rec.weight, rpe: x.rec.rpe, done: true };
@@ -540,9 +548,8 @@
         if (x.rec.kind) st.kind = x.rec.kind;
         exercises[at[x.exId]].sets.push(st);
         if (x.rec.note) {
-          const byDay = plan.exerciseNotes[x.exId] || (plan.exerciseNotes[x.exId] = {});
-          const have = byDay[g.when.date] || '';
-          if (have.split('; ').indexOf(x.rec.note) === -1) byDay[g.when.date] = cleanText(have ? have + '; ' + x.rec.note : x.rec.note, LIMITS.exNote);
+          const have = liftNotes[x.exId] || '';
+          if (have.split('; ').indexOf(x.rec.note) === -1) liftNotes[x.exId] = cleanText(have ? have + '; ' + x.rec.note : x.rec.note, LIMITS.exNote);
         }
       });
       const split = g.day && C.SPLITS[g.day] ? g.day : dayFor(C, exercises.map((ex) => reg.byId[ex.exId].pattern), g.title, opt.rotation);
@@ -566,6 +573,7 @@
       };
       if (g.wnote) session.notes = g.wnote;
       session.imported = Object.assign({ from: format === 'generic' ? 'csv' : format }, g.title ? { name: g.title } : {});
+      notesOf[session.id] = liftNotes;
       return session;
     });
 
@@ -573,16 +581,18 @@
     const have = {}, byDate = {};
     (existing || []).forEach((s) => { if (!s || s.id == null) return; have[String(s.id)] = s; if (!s.deleted && s.finishedAt) (byDate[s.date] = byDate[s.date] || []).push(s); });
     const printOf = (s) => { const row = C.historyList([s], 1)[0]; return row ? JSON.stringify(row.exercises.map((e) => [e.exId, e.sets]).sort()) : ''; };
-    const seenIds = {};
     built.forEach((s) => {
-      if (seenIds[s.id]) return;                                                     // the same workout twice in one file counts once
-      seenIds[s.id] = true;
       const old = have[s.id];
       if (old) { plan.duplicates.push({ id: s.id, date: s.date, why: old.deleted ? 'deleted' : 'imported' }); return; }
       const mine = printOf(s);
       if (mine && (byDate[s.date] || []).some((e) => printOf(e) === mine)) { plan.duplicates.push({ id: s.id, date: s.date, why: 'logged' }); return; }
       if ((byDate[s.date] || []).length) plan.summary.sameDay++;
       plan.sessions.push(s);
+      // Lift notes are offered only for a workout that is being added: a workout already in history keeps its own.
+      Object.keys(notesOf[s.id]).forEach((exId) => {
+        const byDay = plan.exerciseNotes[exId] || (plan.exerciseNotes[exId] = {});
+        byDay[s.date] = cleanText(byDay[s.date] ? byDay[s.date] + '; ' + notesOf[s.id][exId] : notesOf[s.id][exId], LIMITS.exNote);
+      });
     });
 
     plan.skipped = Object.keys(skip).map((k) => skip[k]).sort((a, b) => b.rows - a.rows);

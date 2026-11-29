@@ -7,6 +7,8 @@
  *   2. rpe        the same weight and reps feeling harder (RPE up 1+)       NBDCoach.historyOf + topRpe
  *   3. volume     muscle groups over the weekly band of hard sets           NBDCoach.volumeMap  (status 'over')
  *   4. readiness  rough-day check-ins in the last 7 days                    NBDCoach.readiness  (level 'low')
+ * (A lift in signal 2 is usually in signal 1's list too: the same weight and reps three sessions running is also a stall. They
+ * are still two readings of it, and one stuck lift alone fires neither rule 1 nor a suggestion.)
  * Each signal "fires" at its own threshold (RULES). Two or more firing -> suggestDeload. It ONLY suggests: nothing here changes
  * a weight, a set count or a stored value by itself. Joe chooses; applyDeload() is what his tap calls, undoDeload() takes it back.
  *
@@ -43,8 +45,10 @@
  *                                              way the coach's own per-lift deload rounds; null = nothing to lower (new lift, bodyweight)
  *   applyDeload(exercises, sessions, o)      o: { plates }   live lifts in, copies out
  *     -> { exercises, lowered, trimmed, changed }   untouched lifts only: weight -> deloadTarget, one working set off lifts with 3+,
- *                                              warm-ups re-made, x.deload = true (so Finish saves it and the stall count restarts),
- *                                              x.deloadWeek = what it was (for undoDeload)
+ *                                              warm-ups re-made. A lift whose WEIGHT was lowered gets x.deload = true (the flag Finish
+ *                                              already saves, so the stall count restarts); every changed lift gets
+ *                                              x.deloadWeek = { lowered, trimmed, was:{ target, sets } } for undoDeload.
+ *                                              lowered / trimmed = how many lifts; a logged or already-lowered lift is left alone
  *   undoDeload(exercises)                    -> exercises   puts untouched lifts back exactly; a lift with logged sets stays as done
  *   normDeloadWeeks(list)                    -> the cleaned record (junk dropped, at most 12 weeks)
  *   startDeload(weeks, todayYmd)             -> weeks with { start: today, days: 7 } added (unchanged while one is running)

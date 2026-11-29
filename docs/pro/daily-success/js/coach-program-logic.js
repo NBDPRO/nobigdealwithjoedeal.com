@@ -28,7 +28,8 @@
  *   A deleted day is kept as hidden:true (out of every picker and rotation) so the workouts already logged on it keep their name.
  *
  * API (window.NBDCoachProgram / module.exports). o always takes { coach }.
- *   LIMITS                               { days:20, slots:12, rotations:12, rotationDays:14, profiles:8, name:30, sets:10, reps:100, patterns:3 }
+ *   LIMITS                               { days:20, hiddenDays:40, slots:12, rotations:12, rotationDays:14, profiles:8, name:30, sets:10, reps:100, patterns:3 }
+ *   ROTATION_NAMES                       { ppl:'Push / Pull / Legs', ul:'Upper / Lower', full:'Full Body' }   the settings panel's wording
  *   builtinDays(o)                       -> [{ id, name, builtin:true, slots:[...exact copies of NBDCoach.SPLITS[id].slots] }]
  *   builtinRotations(o)                  -> [{ id, name, builtin:true, days:[...] }]
  *   normProgram(raw, o)                  -> the stored shape above, cleaned: junk dropped, ids namespaced, limits kept. Never throws.
@@ -57,8 +58,11 @@
  *   swapOptionsFor(day, slotIdx, currentIds, sessions, o) -> other lifts for the slot, least recent first (NBDCoach.swapOptions for any day)
  *   coachTables(program, o)              -> { SPLITS:{ day_x:{ label, slots } }, ROTATIONS:{ rot_x:[...] } }   his own days and rotations in
  *                                           the coach's table shape (hidden days included, for history names)
- *   upsertDay / removeDay / upsertRotation / removeRotation / upsertProfile / removeProfile / choose(program, { rotation?, profile? }, o)
- *                                        -> a new cleaned program
+ *   upsertDay(program, day, o)  removeDay(program, id, o)            add or change by id (no id = new) / hide
+ *   upsertRotation(program, rotation, o)  removeRotation(program, id, o)
+ *   upsertProfile(program, gym, o)  removeProfile(program, id, o)        the last gym cannot be removed
+ *   choose(program, { rotation?, profile? }, o)                          put one in use; an id that does not exist changes nothing
+ *                                        -> each returns a new cleaned program
  *
  * Example (what the wiring batch does)
  *   const P = NBDCoachProgram, C = NBDCoach;

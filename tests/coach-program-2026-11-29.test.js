@@ -334,5 +334,17 @@ console.log('\n9. registered with the coach, the rest of the coach works on his 
   ok('the coach knows which of his days trains a muscle', C2.splitsFor('biceps').includes('day_pump') && C2.splitsFor('biceps').includes('day_arms'));
 }
 
+console.log('\n10. loaded the way a page loads it');
+{
+  const fs = require('fs'), vm = require('vm');
+  const win = {};
+  const ctx = vm.createContext({ window: win });
+  ['workout-coach-logic.js', 'coach-program-logic.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+  const W = win.NBDCoachProgram;
+  ok('it attaches window.NBDCoachProgram and finds the coach on window by itself', !!W && !!win.NBDCoach && W.model(null).rotation.id === 'ppl' && W.builtinDays().length === 6);
+  ok('and cleans, migrates and builds the same way', same(W.validate({ days: [ARMS], rotation: 'ul' }), P.validate({ days: [ARMS], rotation: 'ul' }, o)) && same(W.migrate({ rotation: 'ul', equip: ['cable'] }), P.migrate({ rotation: 'ul', equip: ['cable'] }, o))
+    && same(W.buildDay(W.dayById(null, 'legs'), [], { today: TODAY, seed: 4 }), C.buildSession('legs', [], { today: TODAY, seed: 4 })) && same(Object.keys(W), Object.keys(P)));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
