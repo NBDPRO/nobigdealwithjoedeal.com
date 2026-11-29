@@ -37,7 +37,7 @@
 .svc-hero-cap {
   position: absolute; z-index: 2; top: 14px; left: 16px;
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px;
-  border-radius: 100px; background: rgba(18,34,61,.82); color: #fff;
+  border-radius: 100px; background: rgba(18,34,61,.92); color: #fff; /* .92: #dd875f "see this job" holds 4.5:1 even over a white patch of photo (.82 measured 3.8:1, 2026-11-29) */
   font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-decoration: none;
 }
 .svc-hero-cap b { color: #dd875f; margin-left: 4px; }
@@ -214,4 +214,8 @@
       site's link colours: dark orange on light panels, light orange in the hero. */
 .nav-links > li > a { text-transform: uppercase; }
 .local-box a:not([class]), .why-card a:not([class]), .why-section p a:not([class]), .storm-section a:not([class]), .sec-desc a:not([class]), .section-inner p a:not([class]) { color: #A14A22; text-decoration: underline; text-underline-offset: 2px; }
-.combo-hero-content p a:not([class]) { color: #DD875F; text-decoration: underline; text-underline-offset: 2px; }
+.combo-hero-content p:not(.svc-alt) a:not([class]) { color: #DD875F; text-decoration: underline; text-underline-offset: 2px; }
+/* A11y sweep 2026-11-29: over a hero video loop the light orange measures 4.2:1 on the brightest frames
+   (under the 4.5:1 AA floor), so source links there are white and underlined like the body copy's links.
+   The .svc-alt "Call Joe" link above was never meant to match: it keeps its own white (.svc-alt a). */
+.combo-hero:has(> .hv) .combo-hero-content p:not(.svc-alt) a:not([class]) { color: #fff; }
