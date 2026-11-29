@@ -183,7 +183,7 @@ console.log('\n3. the real screen');
   const h5 = fresh();
   h5.click('ready-set', { k: 'sleep', v: 1 }); h5.click('ready-set', { k: 'sore', v: 1 }); h5.click('ready-set', { k: 'energy', v: 1 });
   const w5 = h5.live().exercises[0].sets.findIndex((s) => !s.warm);
-  h5.field('reps', 0, w5, '8'); h5.click('done', { i: 0, s: w5 }); h5.click('finish');
+  h5.field('reps', 0, w5, '8'); h5.click('done', { i: 0, s: w5 }); h5.finish();
   const saved = h5.saved()[0];
   ok('the saved session holds the one logged set at the held weight', C.volume(saved).sets === 1 && saved.exercises[0].sets.find((s) => !s.warm).weight === 185 && saved.ready === undefined && saved.exercises[0].ready === undefined);
 }

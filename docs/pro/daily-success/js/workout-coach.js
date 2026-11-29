@@ -205,6 +205,8 @@
   const doneCount = (x) => (x.sets || []).filter((s) => s.done && !s.warm).length;
   const setsDone = (sess) => (sess.exercises || []).reduce((n, x) => n + doneCount(x), 0);
   const setsTotal = (sess) => (sess.exercises || []).reduce((n, x) => n + (x.sets || []).filter((s) => !s.warm).length, 0);
+  // Working sets Finish would drop: not ticked and no reps typed (a set with reps typed is saved even without its tick).
+  const openSets = (sess) => (sess.exercises || []).reduce((n, x) => n + (x.sets || []).filter((s) => !s.warm && !s.done && !(parseFloat(s.reps) > 0)).length, 0);
   // Fresh rows for an exercise that replaces another (swap / avoid): same number of working sets, warm-ups re-made for the new lift.
   function rebuildSets(x, exId, target) {
     const so = settings();
@@ -341,7 +343,7 @@
       ${readyHtml()}
       ${cards}
       <div class="wc-foot">
-        <button class="btn wc-finish" data-coach-action="finish">Finish workout</button>
+        <button class="btn wc-finish" data-coach-action="finish">${armed === 'finish' ? 'Tap again to finish · ' + openSets(live) + ' set' + (openSets(live) === 1 ? '' : 's') + ' not done' : 'Finish workout'}</button>
         <button class="btn btn-ghost" data-coach-action="discard">${armed === 'discard' ? 'Tap again to discard' : 'Discard'}</button>
         <button class="btn btn-ghost wc-save-routine" data-coach-action="routine-save">Save as routine</button>
       </div>
@@ -819,6 +821,11 @@
   function finish() {
     const done = live.exercises.some((x) => (x.sets || []).some((st) => !st.warm && (st.done || parseFloat(st.reps) > 0)));
     if (!done) { toast('Log at least one set first'); return; }
+    // Sets still open: one tap must not drop them, file the workout and clear the logger (nothing in the app reopens it). The first
+    // tap arms the button and says how many are left, the second finishes - the same two taps Discard takes.
+    const left = openSets(live);
+    if (left && armed !== 'finish') { armed = 'finish'; render(); say(left + ' set' + (left === 1 ? ' is' : 's are') + ' not done. Tap Finish again to finish anyway.'); return; }
+    armed = '';
     const prior = sessions();
     // A set with reps typed counts even if ✓ was never tapped.
     live.exercises.forEach((x) => (x.sets || []).forEach((st) => { if (parseFloat(st.reps) > 0) st.done = true; }));
@@ -972,7 +979,7 @@
     if (!t || !C()) return;
     const a = t.dataset.coachAction;
     const i = +t.dataset.i, j = +t.dataset.s;
-    if (a !== 'discard' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex') armed = '';
+    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex') armed = '';
     switch (a) {
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;

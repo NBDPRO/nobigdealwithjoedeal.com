@@ -182,7 +182,7 @@ console.log('\n5. saving + the rest of the logger');
     const h = fresh();
     if (pair) h.click('pair-next', { i: 0 });
     tick(h, 0, 0, '8'); tick(h, 1, 0, '10'); tick(h, 0, 1, '7'); tick(h, 1, 1, '9');
-    h.click('finish');
+    h.finish();
     return h.saved()[0];
   };
   const p = run(true), n = run(false);
@@ -194,7 +194,7 @@ console.log('\n5. saving + the rest of the logger');
   const lone = fresh();
   lone.click('pair-next', { i: 0 });
   tick(lone, 0, 0, '8');
-  lone.click('finish');
+  lone.finish();
   const sv = lone.saved()[0];
   ok('only A was logged: B is dropped and A is not marked as paired', sv.exercises.length === 1 && sv.exercises[0].pair === undefined);
 

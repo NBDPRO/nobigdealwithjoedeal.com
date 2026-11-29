@@ -69,6 +69,8 @@ body.wc-lock { overflow: hidden; }
 
 .wc-foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .wc-foot .btn { height: 48px; }
+/* "Tap again to finish - 17 sets not done" is wider than a 320px phone: Finish may wrap to two lines instead of running off the screen. */
+.wc-foot .wc-finish { height: auto; min-height: 48px; max-width: 100%; white-space: normal; text-align: center; }
 .wc-rest { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   width: calc(100% - 32px); max-width: 608px; box-sizing: border-box; background: #13233f; border: 1px solid var(--blu, #4A9EFF);
   color: #fff; border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700;

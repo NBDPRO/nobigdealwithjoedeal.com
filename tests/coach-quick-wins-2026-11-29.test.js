@@ -12,6 +12,7 @@
  *   3. Rest Skip / OK and the other small logger controls are 44px; toasts no longer cover Skip.
  *   4. Colour: the dark logger no longer reads light-skin text tokens, the card's chips and bar
  *      tracks show on a dark card, ghost buttons have a shape on a light one.
+ *   5. Finish with sets still open takes a second tap and says how many are left.
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -101,7 +102,7 @@ section('2. The history is read once per render');
   ok('control: Repeat last built a workout from history', !!live && live.exercises.length > 0);
   live.exercises.forEach((x, i) => x.sets.forEach((st, j) => { h.field('weight', i, j, '55'); h.field('reps', i, j, '9'); h.click('done', { i, s: j }); }));
   h.click('add-set', { i: 0 }); h.click('kind', { i: 0, s: 0 });
-  h.click('finish');
+  h.finish();
   const saved = h.saved();
   ok('the workout was saved on top of the history', saved.length === 7, 'saved ' + saved.length);
   ok('and the earlier sessions are byte-for-byte what was stored', JSON.stringify(saved.filter((s) => s.id !== live.id)) === before);
@@ -181,6 +182,43 @@ section('4. Colour: page tokens inside the dark logger, card tints, ghost button
   const ghost = decl('.wc-card .btn-ghost'), ghostHover = decl('.wc-card .btn-ghost:hover');
   ok('a ghost button on a card is outlined in the skin\'s rule colour', /var\(--rule/.test(ghost['border-color'] || ''), JSON.stringify(ghost));
   ok('and its label does not turn white on hover', !!ghostHover.color && !/^(#fff(fff)?|white)$/i.test(ghostHover.color), JSON.stringify(ghostHover));
+}
+
+section('5. Finish asks first when sets are still open');
+{
+  const finishLabel = (h) => ((/data-coach-action="finish">([^<]*)</.exec(h.html()) || [])[1] || '').replace(/\s+/g, ' ').trim();
+  const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
+  h.click('start');
+  const total = h.live().exercises.reduce((n, x) => n + x.sets.filter((s) => !s.warm).length, 0);
+  const firstWork = h.live().exercises[0].sets.findIndex((s) => !s.warm);
+  h.click('done', { i: 0, s: firstWork });
+  ok('control: one working set is done, the rest are open', total > 2 && finishLabel(h) === 'Finish workout', total + ' sets, label ' + finishLabel(h));
+  h.click('finish');
+  ok('one tap on Finish with sets open does not finish the workout', !!h.live() && h.saved().length === 0);
+  ok('the button says how many sets are not done and asks for a second tap', finishLabel(h) === 'Tap again to finish · ' + (total - 1) + ' sets not done', finishLabel(h));
+  h.click('add-set', { i: 1 });
+  ok('doing anything else disarms it', finishLabel(h) === 'Finish workout' && !!h.live());
+  h.click('finish'); h.click('finish');
+  ok('the second tap finishes and saves only the set that was done', h.live() === null && h.saved().length === 1 && h.saved()[0].exercises.reduce((n, x) => n + x.sets.filter((s) => !s.warm).length, 0) === 1);
+}
+{
+  // Everything done (ticked, or reps typed without the tick): nothing would be dropped, so one tap finishes as before.
+  const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
+  h.click('start');
+  h.live().exercises.forEach((x, i) => x.sets.forEach((st, j) => { if (st.warm) return; if ((i + j) % 2) h.click('done', { i, s: j }); else h.field('reps', i, j, '8'); }));
+  h.click('finish');
+  ok('with no set open, one tap still finishes', h.live() === null && h.saved().length === 1);
+}
+{
+  const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
+  h.click('start');
+  h.click('finish'); h.click('finish');
+  ok('with nothing logged it still refuses (no arming, nothing saved)', !!h.live() && h.saved().length === 0 && h.toasts.some((t) => /at least one set/i.test(t)), h.toasts.join('|'));
+  // one set left open out of all of them: singular wording
+  const ex = h.live().exercises;
+  ex.forEach((x, i) => x.sets.forEach((st, j) => { if (!st.warm && !(i === ex.length - 1 && j === x.sets.length - 1)) h.click('done', { i, s: j }); }));
+  h.click('finish');
+  ok('one set open reads "1 set not done"', h.html().indexOf('Tap again to finish · 1 set not done') > -1);
 }
 
 T.done();

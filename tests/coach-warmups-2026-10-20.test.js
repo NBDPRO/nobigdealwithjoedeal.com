@@ -161,7 +161,7 @@ console.log('\n4. the real screen: warm-ups are rows, never work');
 
   h.click('done', { i: 0, s: 0 }); h.click('done', { i: 0, s: 1 });
   ok('ticking two warm-ups leaves the counter at 0 working sets done', /<small>0\/\d+ sets<\/small>/.test(h.html()));
-  h.click('finish');
+  h.finish();
   ok('finish with only warm-ups refuses ("Log at least one set first")', h.toasts.includes('Log at least one set first') && h.saved().length === 2);
 
   // now one real working set
@@ -169,7 +169,7 @@ console.log('\n4. the real screen: warm-ups are rows, never work');
   h.field('reps', 0, wi, '5'); h.field('weight', 0, wi, '185');
   h.click('done', { i: 0, s: wi });
   ok('a working set done moves the counter to 1', /<small>1\/\d+ sets<\/small>/.test(h.html()));
-  h.click('finish');
+  h.finish();
   const saved = h.saved();
   ok('finish saved a new session', saved.length === 3 && saved[0].exercises.length >= 1);
   const ex = saved[0].exercises[0];

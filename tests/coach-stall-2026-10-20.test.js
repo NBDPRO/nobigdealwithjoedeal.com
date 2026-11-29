@@ -136,7 +136,7 @@ console.log('\n5. the real screen');
 
   const wi = x.sets.findIndex((s) => !s.warm);
   h.field('reps', 0, wi, '8'); h.click('done', { i: 0, s: wi });
-  h.click('finish');
+  h.finish();
   const saved = h.saved()[0];
   ok('the saved bench is marked deload:true', saved.exercises[0].deload === true);
   const all = h.saved();

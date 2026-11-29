@@ -7,6 +7,7 @@
  *   const h = makeHarness({ storage: { nbd_ds_workouts: [...] }, today: '2026-10-20' });
  *   h.click('start');                       // data-coach-action="start"
  *   h.click('done', { i: 0, s: 1 });        // data-i / data-s
+ *   h.finish();                             // Finish, plus the confirming second tap it asks for when sets are still open
  *   h.field('weight', 0, 1, '135');         // an <input data-coach-field>
  *   h.live(); h.saved(); h.html(); h.toasts;
  *   h.key('Escape'); h.key('Tab', { shiftKey: true });   // keydown on document
@@ -94,7 +95,7 @@ function makeHarness(opts) {
     },
     navigator: {},
     console,
-    setInterval: () => 0, clearInterval: () => {},
+    setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0, clearTimeout: () => {},
     Math: o.freeze ? FrozenMath : Math, Date: o.freeze ? FrozenDate : Date, JSON, Object, Array, Set, Map, String, Number, parseFloat, isFinite,
   };
   sandbox.window = sandbox;
@@ -115,6 +116,12 @@ function makeHarness(opts) {
     click(action, data) {
       const dataset = Object.assign({ coachAction: action }, Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [k === 's' ? 's' : k, String(v)])));
       fire('click', { target: { closest: () => ({ dataset }) } });
+    },
+    // Finish the workout the way Jo does: tap Finish, and tap it again when it asks to confirm because sets are still open
+    // (the guard itself is tested in coach-quick-wins-2026-11-29.test.js). One tap when nothing is open.
+    finish() {
+      this.click('finish');
+      if (read('nbd_ds_coach_live') && this.html().indexOf('Tap again to finish') > -1) this.click('finish');
     },
     field(name, i, s, value, extra) {
       fire('input', { target: { value: String(value), dataset: Object.assign({ coachField: name, i: String(i), s: String(s) }, extra || {}) } });
