@@ -939,8 +939,10 @@
       const pr = h.prCount ? `<span class="wc-hist-pr" title="${esc(h.prs.map((p) => p.name).join(', '))}">\u{1F3C6} ${esc(h.prCount)}</span>` : '';
       // Edit and a two-tap Delete (2026-11-29): a mistyped weight used to skew every best, target and PR for good.
       const acts = E() ? `<div class="wc-hist-acts"><button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(h.id)}">Edit</button><button class="btn btn-ghost wc-swap wc-danger" data-coach-action="hist-del" data-id="${esc(h.id)}">${armed === 'hdel:' + h.id ? 'Tap again to delete' : 'Delete'}</button></div>` : '';
+      const own = open ? (sessions().find((x) => x && String(x.id) === String(h.id)) || {}) : {};
+      const extra = (own.notes ? `<div class="wc-hist-note">\u{1F4DD} ${esc(own.notes)}</div>` : '') + (own.ready ? `<div class="wc-hist-ready">${esc(readyLine(own.ready))}</div>` : '');
       const detail = open
-        ? `<div class="wc-hist-detail">${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}${acts}</div>`
+        ? `<div class="wc-hist-detail">${extra}${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}${acts}</div>`
         : '';
       return `<div class="wc-hist-item${open ? ' open' : ''}" data-wc-block="h${n}"><button type="button" class="wc-hist-row" data-coach-action="hist-toggle" data-id="${esc(h.id)}" aria-expanded="${open ? 'true' : 'false'}">
         <span class="wc-hist-main"><b>${esc(fmtDay(h.date))}</b> · ${esc(h.label)}</span><span class="wc-hist-sub">${esc(bits.join(' · '))}</span>${pr}</button>${detail}</div>`;
@@ -987,6 +989,8 @@
       <div class="wc-title">Edit workout <small>${esc(fmtDay(d.date))}</small></div><span></span></div>
       <div class="wc-hint wc-ed-hint">Fixing a number here fixes your bests, targets and PRs. Rows already copied into a Daily Success day page stay as they are there.</div>
       ${lifts || '<div class="wc-hint">Every lift is removed. Cancel, or delete the workout from the history instead.</div>'}
+      <label class="wc-lbl" for="wcEdNote">Workout note</label>
+      <textarea class="wc-in wc-wnote" id="wcEdNote" rows="2" maxlength="${NOTE_MAX}" data-coach-field="ed-note">${esc(d.notes)}</textarea>
       <div class="wc-foot"><button class="btn wc-finish" data-coach-action="ed-save">Save changes</button><button class="btn btn-ghost" data-coach-action="ed-cancel">Cancel</button></div></div>`;
   }
   function editStart(id) {
@@ -1064,6 +1068,34 @@
     const lines = r.odd.map((o) => `<div>${esc(o.name)}: ${esc(o.weight)} lb × ${esc(o.reps)}${o.was > 0 ? ` <small>(your heaviest before: ${esc(o.was)} lb)</small>` : ''}</div>`).join('');
     return `<div class="wc-odd" role="note"><b>Is this right?</b>${lines}<button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(r.id)}">Fix a number</button></div>`;
   }
+  // A note for the whole workout ("hotel gym", "tweaked knee"), on the summary (2026-11-29). Saved when the box is left, onto the
+  // stored workout with a newer mt, so it syncs with it. It shows in the history and can be changed from Edit.
+  const NOTE_MAX = 500;
+  const cleanNote = (t) => (E() ? E().cleanNote(t) : String(t == null ? '' : t).trim().slice(0, NOTE_MAX));
+  function workoutNoteHtml(r) {
+    const cur = (sessions().find((x) => x && String(x.id) === String(r.id)) || {}).notes || '';
+    return `<label class="wc-lbl wc-wnote-l" for="wcWNote">Workout note</label>
+      <textarea class="wc-in wc-wnote" id="wcWNote" rows="2" maxlength="${NOTE_MAX}" placeholder="Hotel gym, tweaked knee, felt strong..." data-coach-field="wnote" data-id="${esc(r.id)}">${esc(cur)}</textarea>`;
+  }
+  function saveWorkoutNote(id, text) {
+    const note = cleanNote(text), now = Date.now(), changed = [];
+    const all = sessions().map((x) => {
+      if (!x || String(x.id) !== String(id) || (x.notes || '') === note) return x;
+      const n = Object.assign({}, x, { mt: Math.max(now, (Number(x.mt) || 0) + 1) });
+      if (note) n.notes = note; else delete n.notes;
+      changed.push(n); return n;
+    });
+    if (!changed.length) return;
+    if (!writeJson(SESS, all)) { toastErr(SAVE_FAILED); return; }
+    pushSessions(changed);
+    toast(note ? 'Note saved' : 'Note removed');
+  }
+  // The check-in as a line for the history: "Check-in 7/9: sleep Good, soreness Some, energy OK".
+  function readyLine(r) {
+    if (!r || !(r.total > 0)) return '';
+    const word = (k, v) => ((READY_ROWS.find((x) => x.k === k) || { opts: [] }).opts[v - 1] || '');
+    return 'Check-in ' + r.total + '/9: sleep ' + word('sleep', r.sleep) + ', soreness ' + word('sore', r.sore) + ', energy ' + word('energy', r.energy) + (r.undone ? ' (plan left as it was)' : '');
+  }
   function summaryHtml(r) {
     // Flow batch 3 (M2): the summary ends with a primary "Next: ..." hand-off (the next thing from Next-Up); Close is the secondary button.
     let nextHtml = '';
@@ -1082,6 +1114,7 @@
       ${r.rest ? `<div class="wc-hint wc-rest-stat">Rest between sets: ${esc(mmss(r.rest.avg))} on average, longest ${esc(mmss(r.rest.longest))}</div>` : ''}
       ${r.variety.total >= 12 ? `<div class="wc-hint">Variety over the last 4 weeks: ${r.variety.pct}% — ${r.variety.distinct} different lifts across ${r.variety.total} exercise slots</div>` : ''}
       ${r.wrotePage ? '<div class="wc-hint">Logged to today\'s Exercise Log.</div>' : ''}
+      ${workoutNoteHtml(r)}
       ${nextHtml}
       <div class="wc-foot"><button class="btn wc-finish${nextHtml ? ' wc-secondary' : ''}" data-coach-action="close">Close</button></div></div>`;
   }
@@ -1281,6 +1314,9 @@
         sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
+    // The check-in answers, kept on the workout (2026-11-29): they were used for one decision and dropped. Only a complete check-in.
+    const rq = live.ready && !live.ready.skipped ? C().readiness(live.ready) : null;
+    if (rq && rq.complete) session.ready = Object.assign({ sleep: live.ready.sleep, sore: live.ready.sore, energy: live.ready.energy, total: rq.total, level: rq.level }, live.ready.undone ? { undone: true } : {});
     // The PRs this workout set, kept on it (2026-11-29): the history list reads them instead of comparing every row with all before it.
     const prs = C().detectPRs(session, prior);
     session.prs = C().storedPRs(prs);
@@ -1737,6 +1773,8 @@
       else { histF = Object.assign({}, histF, { exId: String(el.value || '') }); histLimit = HIST_PAGE; histId = null; }
       render(); return;
     }
+    if (el && el.dataset && el.dataset.coachField === 'wnote') { if (ev.type === 'change') saveWorkoutNote(String(el.dataset.id || ''), el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'ed-note') { if (editDraft) editDraft.notes = String(el.value == null ? '' : el.value); return; }
     // The edit screen types into its draft only (no redraw, so the caret stays); Save writes it.
     if (el && el.dataset && el.dataset.coachField === 'ed') {
       const x = editDraft && editDraft.exercises[+el.dataset.i], st = x && x.sets[+el.dataset.s];

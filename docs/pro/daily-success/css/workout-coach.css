@@ -324,3 +324,8 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-restbar .wc-restbar-add { min-width: 56px; color: #cfe3ff; font-weight: 600; }
 .wc-rest .wc-rest-add { min-width: 56px; padding: 0 10px; }
 .wc-rest-stat { display: block; margin: 6px 0; font-size: 13px; }
+/* The check-in and a workout note kept on the saved workout (2026-11-29) */
+.wc-wnote { height: auto; min-height: 64px; padding: 10px; font-size: 16px; line-height: 1.4; text-align: left; resize: vertical; font-family: inherit; }
+.wc-wnote-l { display: block; margin-top: 12px; }
+.wc-hist-note { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wc-hist-ready { padding: 2px 0 6px; font-size: 13px; color: var(--muted, #9aa6b6); }

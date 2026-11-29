@@ -201,7 +201,8 @@ console.log('\n3. the real screen');
   const w5 = h5.live().exercises[0].sets.findIndex((s) => !s.warm);
   h5.field('reps', 0, w5, '8'); h5.click('done', { i: 0, s: w5 }); h5.finish();
   const saved = h5.saved()[0];
-  ok('the saved session holds the one logged set at the held weight', C.volume(saved).sets === 1 && saved.exercises[0].sets.find((s) => !s.warm).weight === 185 && saved.ready === undefined && saved.exercises[0].ready === undefined);
+  // 2026-11-29: the check-in answers are kept on the saved workout (session.ready); the per-lift trim markers still are not.
+  ok('the saved session holds the one logged set at the held weight, and the check-in it was planned with', C.volume(saved).sets === 1 && saved.exercises[0].sets.find((s) => !s.warm).weight === 185 && !!saved.ready && saved.ready.total === 3 && saved.ready.level === 'low' && saved.exercises[0].ready === undefined);
 }
 
 console.log('\n4. wiring');

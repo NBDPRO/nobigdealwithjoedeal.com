@@ -366,4 +366,42 @@ function threeWeeks() {
     ok('Finish keeps each set\'s time on the saved workout', saved.every((x) => Number(x.at) > 0) && saved[1].at - saved[0].at === 90000);
     ok('the summary says the real rest he took', /Rest between sets: 2:00 on average, longest 2:30/.test(h.html()), (h.html().match(/Rest between[^<]*/) || [''])[0]);
   }
+  section('5. The check-in answers and a workout note kept on the saved workout');
+  {
+    const pushed = [];
+    const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, warmups: false } }, today: '2026-11-29', load: ['coach-edit-logic.js'], cloud: { pushWorkout: (s) => { pushed.push(s); return Promise.resolve(true); } } });
+    h.click('start');
+    h.click('ready-set', { k: 'sleep', v: 3 }); h.click('ready-set', { k: 'sore', v: 2 }); h.click('ready-set', { k: 'energy', v: 2 });
+    h.field('reps', 0, 0, '8'); h.click('done', { i: 0, s: 0 });
+    h.finish();
+    const w = h.saved()[0];
+    ok('the check-in is kept on the saved workout', !!w.ready && w.ready.sleep === 3 && w.ready.sore === 2 && w.ready.energy === 2 && w.ready.total === 7 && w.ready.level === 'ok', JSON.stringify(w.ready));
+    ok('the summary has a box for a workout note', /<textarea class="wc-in wc-wnote" id="wcWNote"[^>]*maxlength="500"[^>]*data-coach-field="wnote" data-id="[^"]+">/.test(h.html()));
+    const mt0 = w.mt;
+    h.fire('input', { type: 'input', target: { value: 'hotel', dataset: { coachField: 'wnote', id: w.id } } });
+    ok('typing saves nothing yet (no redraw under the caret)', !('notes' in h.saved()[0]));
+    h.fire('change', { type: 'change', target: { value: '  Hotel gym <b>knee</b>  ', dataset: { coachField: 'wnote', id: w.id } } });
+    const w2 = h.saved()[0];
+    ok('leaving the box saves the note on the workout, with a newer mt, and pushes it', w2.notes === 'Hotel gym <b>knee</b>' && w2.mt > mt0 && pushed.some((s) => s.id === w.id && s.notes === w2.notes));
+    h.click('close'); h.click('hist-open'); h.click('hist-toggle', { id: w.id });
+    const html = h.html();
+    ok('the history shows the note, escaped', /class="wc-hist-note">[^<]*Hotel gym &lt;b&gt;knee&lt;\/b&gt;</.test(html));
+    ok('and the check-in in words', /Check-in 7\/9: sleep Good, soreness Some, energy OK/.test(html));
+    h.click('hist-edit', { id: w.id });
+    ok('Edit has the note too', /data-coach-field="ed-note">Hotel gym &lt;b&gt;knee&lt;\/b&gt;<\/textarea>/.test(h.html()));
+    h.fire('input', { target: { value: 'x'.repeat(600), dataset: { coachField: 'ed-note' } } });
+    h.click('ed-save');
+    ok('a note is kept to 500 characters', h.saved()[0].notes.length === 500);
+    h.click('hist-edit', { id: w.id }); h.fire('input', { target: { value: '   ', dataset: { coachField: 'ed-note' } } }); h.click('ed-save');
+    ok('an emptied note is removed, not stored blank', !('notes' in h.saved()[0]));
+  }
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, warmups: false } }, today: '2026-11-29' });
+    h.click('start'); h.click('ready-skip');
+    h.field('reps', 0, 0, '8'); h.finish();
+    ok('a skipped check-in stores nothing (no made-up answers)', !('ready' in h.saved()[0]));
+    const h2 = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, warmups: false } }, today: '2026-11-29' });
+    h2.click('start'); h2.click('ready-set', { k: 'sleep', v: 1 }); h2.field('reps', 0, 0, '8'); h2.finish();
+    ok('nor does a half-answered one', !('ready' in h2.saved()[0]));
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());
