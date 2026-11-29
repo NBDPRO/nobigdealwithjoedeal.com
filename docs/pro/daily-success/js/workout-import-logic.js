@@ -12,7 +12,8 @@
  *     file twice adds nothing; a newer export of the same app adds only the new workouts.
  *   - A lift name is only matched to a coach lift when it is the same lift (exact name, a known spelling, or the owner's choice).
  *     Anything else is listed under `unknown` and blocks the import until Joe decides: map it, make it one of his own lifts, or
- *     leave it out. Folding a different lift into a coach lift would corrupt its PRs and targets.
+ *     leave it out. A BEST GUESS (how 'guess' / 'fuzzy', confirm:true: a bare "Bench Press", his shorthand, a near spelling) blocks
+ *     it too, listed under `needsConfirm`, until he says yes (o.names[name] = true) or picks a lift (o.names[name] = 'lift_id'). Folding a different lift into a coach lift would corrupt its PRs and targets.
  *   - A set listed twice (two exports pasted together) counts once, where the file numbers its sets.
  *   - High-rep sets are kept as they are (never capped). Warm-ups stay warm-ups. Timed, distance and assisted (negative weight)
  *     rows are not sets the coach understands: they are skipped and counted, with the reason.
@@ -55,26 +56,28 @@
  *   planImport(text, existingSessions, o)
  *        o: { today:'YYYY-MM-DD' (later rows are skipped), unit:'lb'|'kg' (when the file does not say), dateOrder:'mdy'|'dmy',
  *             format (force one), columns:{ date:'Header'|index, exercise, weight, reps, rpe, notes, ... } (the picker's answer),
- *             names:{ 'Name in file': 'coach_lift_id' | { custom:{ name?, pattern, equip } } | false (leave out) },
+ *             names:{ 'Name in file': 'coach_lift_id' | true (yes, the guess is right) | { custom:{ name?, pattern, equip } } | false (leave out) },
  *             custom:[...nbd_ds_coach_custom], rotation:'ppl', history: NBDTrackerHistory }
  *     -> { ok, error, format, headers, sample, columns, unit:'lb'|'kg'|'mixed', unitAssumed, dateOrder, dateOrderAssumed,
  *          setsColumn: null | 'count' | 'order'   (how a "Sets" column was read; summary.fromCounts = sets that came from a count),
  *          names:[{ name, rows, exId, liftName, confidence, how, confirm, suggest, guess }],   how also 'chosen'|'custom'|'skip'|'unknown'
  *          unknown:[...the names entries still undecided],
+ *          needsConfirm:[...the names entries matched by best guess that he has not said yes to; a confirmed one has confirmed:true],
  *          customLifts:[{ id, name, pattern, equip, compound }],   his own lifts this import would add (ids as NBDCoach.normCustom gives them)
  *          sessions:[...to add], duplicates:[{ id, date, why:'imported'|'logged'|'deleted' }],
  *          skipped:[{ code, reason, rows, lines:[first line numbers] }],
  *          exerciseNotes:{ exId:{ 'YYYY-MM-DD':'text' } },   lift notes of the workouts being added, in the shape nbd_ds_coach_notes uses
  *                                                            (NBDExNotes.set). Only set one where that lift has no note for that day.
- *          summary:{ rows, sessions, sets, warmups, from, to, duplicates, skippedRows, unknownNames, sameDay, customLifts, bytes },
- *          canApply }       canApply = something to add and no undecided name
+ *          summary:{ rows, sessions, sets, warmups, from, to, duplicates, skippedRows, unknownNames, needsConfirm, sameDay, customLifts, bytes },
+ *          canApply }       canApply = something to add, no undecided name and no best guess waiting for his yes
  *   applyImport(existingSessions, plan, o) -> { ok, reason, added, addedSessions, sessions }   sessions = the whole list, newest first
  *   summaryLines(plan)          -> [string]   the dry run in plain words. PLAIN TEXT: escape before using as HTML
  *
  * Example
  *   const I = NBDWorkoutImport, have = readJson('nbd_ds_workouts', []);
  *   let plan = I.planImport(fileText, have, { today: today(), custom: readJson('nbd_ds_coach_custom', []), rotation: settings().rotation });
- *   // show I.summaryLines(plan); for each plan.unknown ask: map / make my own lift / leave out, then plan again with o.names
+ *   // show I.summaryLines(plan); for each plan.unknown ask: map / make my own lift / leave out; for each plan.needsConfirm ask
+ *   // "is <name> your <liftName>?" (yes -> names[name] = true, or let him pick another lift); then plan again with o.names
  *   if (plan.canApply) {
  *     // 1. add plan.customLifts to nbd_ds_coach_custom and call NBDCoach.setCustomExercises(all) BEFORE saving sessions
  *     const r = I.applyImport(have, plan);
@@ -427,8 +430,8 @@
   // ── the dry run ────────────────────────────────────────────────────────
   function blank() {
     return { ok: false, error: null, format: null, headers: [], sample: [], columns: null, unit: 'lb', unitAssumed: false, dateOrder: 'mdy', dateOrderAssumed: false, setsColumn: null,
-      names: [], unknown: [], customLifts: [], sessions: [], duplicates: [], skipped: [], exerciseNotes: {},
-      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, sameDay: 0, customLifts: 0, bytes: 0, fromCounts: 0 }, canApply: false };
+      names: [], unknown: [], needsConfirm: [], customLifts: [], sessions: [], duplicates: [], skipped: [], exerciseNotes: {},
+      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, needsConfirm: 0, sameDay: 0, customLifts: 0, bytes: 0, fromCounts: 0 }, canApply: false };
   }
   const fail = (plan, msg) => { plan.ok = false; plan.error = msg; return plan; };
   const truthy = (v) => /^(y|yes|true|1|w|warm|warmup|warm-up|x)$/i.test(String(v).trim());
@@ -561,12 +564,16 @@
       if (pick === false || pick === null) n = { exId: null, liftName: '', confidence: 1, how: 'skip', confirm: false };
       else if (typeof pick === 'string' && reg.byId[pick]) n = { exId: pick, liftName: reg.byId[pick].name, confidence: 1, how: 'chosen', confirm: false };
       else if (pick && typeof pick === 'object' && customFor[rec.name]) n = { exId: customFor[rec.name].id, liftName: customFor[rec.name].name, confidence: 1, how: 'custom', confirm: false };
-      else n = matchIn(reg, rec.name, shorthand);
+      else {
+        n = matchIn(reg, rec.name, shorthand);
+        if (pick === true && n.exId) n = Object.assign({}, n, { confirm: false, confirmed: true });      // Joe said yes to the guess
+      }
       nameIdx[rec.name] = names.length;
       names.push(Object.assign({ name: rec.name, rows: 1, suggest: [], guess: null }, n));
     });
     plan.names = names;
     plan.unknown = names.filter((n) => n.how === 'unknown');
+    plan.needsConfirm = names.filter((n) => n.confirm);
     const usedCustom = {}; names.forEach((n) => { if (n.how === 'custom') usedCustom[n.exId] = true; });
     plan.customLifts = allCustom.filter((c) => usedCustom[c.id] && !existingCustom.some((e) => e.id === c.id));
 
@@ -652,10 +659,11 @@
     sum.duplicates = plan.duplicates.length;
     sum.skippedRows = plan.skipped.reduce((n, s) => n + s.rows, 0);
     sum.unknownNames = plan.unknown.length;
+    sum.needsConfirm = plan.needsConfirm.length;
     sum.customLifts = plan.customLifts.length;
     sum.bytes = plan.sessions.length ? JSON.stringify(plan.sessions).length : 0;
     plan.ok = true;
-    plan.canApply = plan.sessions.length > 0 && plan.unknown.length === 0;
+    plan.canApply = plan.sessions.length > 0 && plan.unknown.length === 0 && plan.needsConfirm.length === 0;
     return plan;
   }
 
@@ -666,6 +674,7 @@
     if (!C) return no('The workout coach is not loaded.');
     if (!plan || !plan.ok) return no((plan && plan.error) || 'There is no import to apply.');
     if (plan.unknown && plan.unknown.length) return no('Some exercise names still need your decision.');
+    if ((plan.needsConfirm && plan.needsConfirm.length) || (plan.names || []).some((n) => n && n.confirm)) return no('Some best-guess matches still need your OK.');
     const have = {};
     list.forEach((s) => { if (s && s.id != null) have[String(s.id)] = true; });
     const add = (plan.sessions || []).filter((s) => s && s.id != null && !have[String(s.id)]);     // an id that exists is never replaced
@@ -688,7 +697,8 @@
     if (plan.unknown.length) lines.push(count(plan.unknown.length, 'exercise name needs', 'exercise names need') + ' your decision before anything is imported: '
       + plan.unknown.slice(0, 6).map((n) => n.name).join(', ') + (plan.unknown.length > 6 ? ' and ' + (plan.unknown.length - 6) + ' more' : '') + '.');
     const check = plan.names.filter((n) => n.confirm);
-    if (check.length) lines.push(count(check.length, 'name was', 'names were') + ' matched by best guess, please check: ' + check.slice(0, 6).map((n) => n.name + ' → ' + n.liftName).join(', ') + '.');
+    if (check.length) lines.push(count(check.length, 'name was', 'names were') + ' matched by best guess, please check: ' + check.slice(0, 6).map((n) => n.name + ' → ' + n.liftName).join(', ') + (check.length > 6 ? ' and ' + (check.length - 6) + ' more' : '')
+      + '. Nothing is imported until you say yes or pick another lift.');
     if (s.customLifts) lines.push(count(s.customLifts, 'lift', 'lifts') + ' will be added to your own lifts: ' + plan.customLifts.map((c) => c.name).join(', ') + '.');
     if (s.skippedRows) lines.push(count(s.skippedRows, 'row', 'rows') + ' skipped: ' + plan.skipped.map((k) => k.rows.toLocaleString('en-US') + ' ' + k.reason).join('; ') + '.');
     if (plan.setsColumn === 'count') lines.push('The Sets column is read as how many sets each row stands for (3 sets of 10 on one row is three sets).');

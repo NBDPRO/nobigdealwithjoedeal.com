@@ -147,8 +147,25 @@ console.log('\n3. lift names: the same lift, or Joe decides');
   ok('a list entry that points at a lift the coach no longer has is ignored, not a crash', I.matchName('bench', { coach: C, history: { matchExercise: () => ({ exId: 'gone_lift', how: 'alias' }) } }).exId === null && I.matchName('bench', { coach: C, history: {} }).exId === null);
   const sheet = 'date,exercise,weight,reps\n2026-10-01,bench,185,5\n2026-10-01,dl,315,3';
   const withList = plan(sheet, [], { history: H }), without = plan(sheet, []);
-  ok('an import of his own sheet uses it: bench and dl are matched (to check), and without it they wait for his decision', withList.canApply === true && same(withList.sessions[0].exercises.map((e) => e.exId), ['bb_bench', 'deadlift']) && withList.names.every((n) => n.confirm === true)
+  ok('an import of his own sheet uses it: bench and dl are matched (to check), and without it they wait for his decision', same(withList.sessions[0].exercises.map((e) => e.exId), ['bb_bench', 'deadlift']) && withList.names.every((n) => n.confirm === true)
     && without.canApply === false && without.unknown.length === 2);
+  // A best guess is a question, not an answer: nothing is written into a lift's history until Joe says yes.
+  ok('but a best guess cannot be applied until he says yes', withList.canApply === false && same(withList.needsConfirm.map((n) => [n.name, n.exId]), [['bench', 'bb_bench'], ['dl', 'deadlift']]) && withList.summary.needsConfirm === 2
+    && I.applyImport([], withList, { coach: C }).ok === false && /best-guess matches still need your OK/.test(I.applyImport([], withList, { coach: C }).reason)
+    && I.summaryLines(withList).some((l) => /2 names were matched by best guess, please check: bench → Barbell Bench Press, dl → Deadlift\. Nothing is imported until you say yes or pick another lift\./.test(l)), JSON.stringify([withList.canApply, I.summaryLines(withList)]));
+  const half = plan(sheet, [], { history: H, names: { bench: true } });
+  ok('yes to one of two still waits for the other', half.canApply === false && same(half.needsConfirm.map((n) => n.name), ['dl']) && half.names[0].confirm === false && half.names[0].confirmed === true && half.names[0].how === 'guess');
+  const yes = plan(sheet, [], { history: H, names: { bench: true, dl: 'rdl' } });
+  ok('yes to one and another lift for the other: it can be applied, with his answers', yes.canApply === true && yes.needsConfirm.length === 0 && same(yes.sessions[0].exercises.map((e) => e.exId), ['bb_bench', 'rdl']) && I.applyImport([], yes, { coach: C }).added === 1
+    && !I.summaryLines(yes).some((l) => /best guess/.test(l)));
+  const onlyGuess = plan('date,exercise,weight,reps\n2026-10-01,Incline Bench Press,135,8', []);
+  ok('a file with nothing but a guessed name (Incline Bench Press, no equipment) cannot apply until confirmed', onlyGuess.names[0].exId === 'incline_bb' && onlyGuess.names[0].confirm === true && onlyGuess.unknown.length === 0 && onlyGuess.canApply === false
+    && plan('date,exercise,weight,reps\n2026-10-01,Incline Bench Press,135,8', [], { names: { 'Incline Bench Press': 'incline_db' } }).canApply === true
+    && plan('date,exercise,weight,reps\n2026-10-01,Incline Bench Press,135,8', [], { names: { 'Incline Bench Press': true } }).canApply === true);
+  ok('yes to a name that has no match is not a decision: it stays unknown', plan('date,exercise,weight,reps\n2026-10-01,Sled Push,90,10', [], { names: { 'Sled Push': true } }).unknown.length === 1);
+  const forgedGuess = { ok: true, unknown: [], names: [{ name: 'bench', confirm: true }], sessions: withList.sessions };
+  ok('a plan that hides its waiting list is still refused while a name says confirm', I.applyImport([], forgedGuess, { coach: C }).ok === false);
+  ok('a sure match needs no yes', plan('date,exercise,weight,reps\n2026-10-01,Bench Press (Barbell),185,5', []).canApply === true);
 }
 
 console.log('\n4. a Strong export, dry run');
@@ -254,7 +271,7 @@ console.log('\n6. names that need a decision block the import until he decides')
   const have = [{ id: 'my_bicep_curl_dumbbell', name: 'Bicep Curl (Dumbbell)', pattern: 'biceps', equip: 'dumbbell' }];
   const again = plan(file, [], { names: { 'Sled Push': false }, custom: have });
   ok('a lift he already made is matched by name and not created twice', again.customLifts.length === 0 && again.names[1].exId === 'my_bicep_curl_dumbbell' && again.names[1].how === 'exact');
-  const dup = plan(file, [], { names: { 'Bicep Curl (Dumbbell)': { custom: { pattern: 'biceps', equip: 'dumbbell' } }, 'Sled Push': false }, custom: have });
+  const dup = plan(file, [], { names: { 'Bicep Curl (Dumbbell)': { custom: { pattern: 'biceps', equip: 'dumbbell' } }, 'Sled Push': false, 'Bench Press': true }, custom: have });
   ok('asking to create a lift he already has uses the one he has', dup.customLifts.length === 0 && dup.names[1].exId === 'my_bicep_curl_dumbbell' && dup.canApply === true);
   ok('a custom lift never takes a built-in id', plan(file, [], { names: { 'Bicep Curl (Dumbbell)': { custom: { name: 'Barbell Curl 2', pattern: 'biceps', equip: 'dumbbell' } }, 'Sled Push': false } }).customLifts[0].id.indexOf('my_') === 0);
 }
