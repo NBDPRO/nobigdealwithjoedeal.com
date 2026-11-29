@@ -24,8 +24,7 @@
 
   function readStores() {
     const raw = {};
-    Object.keys(X().KEYS).forEach((k) => {
-      const key = X().KEYS[k];
+    X().rawKeys().forEach((key) => {
       try { raw[key] = localStorage.getItem(key); } catch (_) { raw[key] = null; }
     });
     return raw;
