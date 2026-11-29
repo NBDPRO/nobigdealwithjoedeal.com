@@ -15,6 +15,7 @@ const DIR = path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'js');
 const C = require(path.join(DIR, 'workout-coach-logic.js'));
 const I = require(path.join(DIR, 'workout-import-logic.js'));
 const X = require(path.join(DIR, 'export-logic.js'));
+const H = require(path.join(DIR, 'tracker-history-logic.js'));
 
 let passed = 0, failed = 0;
 function ok(label, cond, detail) {
@@ -124,6 +125,23 @@ console.log('\n3. lift names: the same lift, or Joe decides');
   const mine = [{ id: 'my_zercher_squat', name: 'Zercher Squat', pattern: 'squat', equip: 'barbell' }];
   ok('his own lifts are matched by name too', m('zercher squat', { custom: mine }).exId === 'my_zercher_squat' && m('Zercher Squat (Barbell)', { custom: mine }).exId === 'my_zercher_squat');
   ok('with no coach it answers unknown instead of throwing', I.matchName('Squat', {}).exId === null);
+  // Joe's own shorthand: the list the day-page importer (tracker-history-logic.js) already uses
+  const mh = (n) => I.matchName(n, { coach: C, history: H });
+  const keys = Object.keys(H.ALIASES);
+  const differ = keys.filter((k) => mh(k).exId !== H.ALIASES[k]);
+  ok('with that list, all ' + keys.length + ' of its names land on the lift the day-page importer uses', differ.length === 0 && keys.length >= 60, JSON.stringify(differ.map((k) => [k, H.ALIASES[k], mh(k).exId])));
+  const SHORT = [['bench', 'bb_bench'], ['dl', 'deadlift'], ['db bench', 'db_bench'], ['incline db', 'incline_db'], ['row', 'bb_row'], ['curl', 'bb_curl'], ['leg curl', 'leg_curl'], ['trap bar', 'trap_bar'], ['Shoulder Press', 'db_shoulder']];
+  ok('his shorthand is matched as a guess that asks to be checked', SHORT.every(([n, id]) => { const r = mh(n); return r.exId === id && r.how === 'guess' && r.confirm === true && r.confidence === 0.8; }), JSON.stringify(SHORT.map(([n]) => [n, mh(n).exId, mh(n).how])));
+  ok('without the list the same names are asked, not guessed', ['bench', 'dl', 'db bench', 'row', 'curl', 'leg curl'].every((n) => m(n).exId === null));
+  ok('his list wins over this module\'s own default for a bare name (shoulder press: dumbbell, not barbell)', mh('Shoulder Press').exId === 'db_shoulder' && m('Shoulder Press').exId === 'ohp' && m('Shoulder Press').confirm === true);
+  ok('a name that says its equipment is not touched by the list', mh('Bench Press (Dumbbell)').exId === 'db_bench' && mh('Bench Press (Dumbbell)').how === 'alias' && mh('Squat (Barbell)').confidence === 0.95);
+  const loose = 'Decline Bench Press (Barbell)';
+  ok('only its curated list is used, never its loose word match (which would fold a decline bench into the bench press)', H.matchExercise(loose, C.EXERCISES).exId === 'bb_bench' && mh(loose).exId === null && mh('Bicep Curl (Dumbbell)').exId === null && mh('Bench Press (Smith Machine)').exId === null);
+  ok('a list entry that points at a lift the coach no longer has is ignored, not a crash', I.matchName('bench', { coach: C, history: { matchExercise: () => ({ exId: 'gone_lift', how: 'alias' }) } }).exId === null && I.matchName('bench', { coach: C, history: {} }).exId === null);
+  const sheet = 'date,exercise,weight,reps\n2026-10-01,bench,185,5\n2026-10-01,dl,315,3';
+  const withList = plan(sheet, [], { history: H }), without = plan(sheet, []);
+  ok('an import of his own sheet uses it: bench and dl are matched (to check), and without it they wait for his decision', withList.canApply === true && same(withList.sessions[0].exercises.map((e) => e.exId), ['bb_bench', 'deadlift']) && withList.names.every((n) => n.confirm === true)
+    && without.canApply === false && without.unknown.length === 2);
 }
 
 console.log('\n4. a Strong export, dry run');

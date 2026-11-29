@@ -18,7 +18,10 @@
  *     rows are not sets the coach understands: they are skipped and counted, with the reason.
  *   - The coach works in lb. kg files are converted (x 2.2046, to 0.1 lb).
  *
- * Pure: no DOM, no storage, no network, no clock. The coach comes in as o.coach (tests) or window.NBDCoach. No page loads this file yet.
+ * Pure: no DOM, no storage, no network, no clock. The coach comes in as o.coach (tests) or window.NBDCoach.
+ * Optional: o.history or window.NBDTrackerHistory (tracker-history-logic.js, the day-page importer). When it is there, its list of
+ * Joe's own shorthand ("bench", "dl", "shoulder press") is used for bare names, as a guess to check, so both importers agree.
+ * Load that script wherever the import screen lives (today only Daily Success loads it). No page loads this file yet.
  *
  * WHAT IT PRODUCES - the coach's session (workout-coach.js finish(), stored in nbd_ds_workouts / users/{uid}/ds_workouts):
  *   { id:'imp_s_20231022_1x8k2p', date:'YYYY-MM-DD', split:'push', startedAt, finishedAt, mt,
@@ -42,14 +45,14 @@
  *                                    done / id / split are only ever offered for format 'nbd' (this app's own file)
  *   parseWhen(text, order)      -> { date:'YYYY-MM-DD', time:'HH:MM:SS'|'', ms } | null   order 'mdy' (default) | 'dmy' for 3/4/2024
  *   guessDateOrder(cells)       -> 'dmy' | 'mdy' when a number over 12 settles it, else null
- *   matchName(name, o)          o: { coach, custom:[his own lifts] }
+ *   matchName(name, o)          o: { coach, custom:[his own lifts], history }
  *                               -> { exId, liftName, confidence:0-1, how:'exact'|'alias'|'guess'|'fuzzy', confirm:boolean }
  *                                | { exId:null, how:'unknown', confidence:0, suggest:[{ exId, name }], guess:{ pattern, equip } }
  *   planImport(text, existingSessions, o)
  *        o: { today:'YYYY-MM-DD' (later rows are skipped), unit:'lb'|'kg' (when the file does not say), dateOrder:'mdy'|'dmy',
  *             format (force one), columns:{ date:'Header'|index, exercise, weight, reps, rpe, notes, ... } (the picker's answer),
  *             names:{ 'Name in file': 'coach_lift_id' | { custom:{ name?, pattern, equip } } | false (leave out) },
- *             custom:[...nbd_ds_coach_custom], rotation:'ppl' }
+ *             custom:[...nbd_ds_coach_custom], rotation:'ppl', history: NBDTrackerHistory }
  *     -> { ok, error, format, headers, sample, columns, unit:'lb'|'kg'|'mixed', unitAssumed, dateOrder, dateOrderAssumed,
  *          names:[{ name, rows, exId, liftName, confidence, how, confirm, suggest, guess }],   how also 'chosen'|'custom'|'skip'|'unknown'
  *          unknown:[...the names entries still undecided],
@@ -77,6 +80,7 @@
   'use strict';
 
   const coachOf = (o) => (o && o.coach) || (root && root.NBDCoach) || null;
+  const shorthandOf = (o) => (o && o.history) || (root && root.NBDTrackerHistory) || null;
   const LIMITS = { chars: 12000000, rows: 100000, reps: 1000, lb: 2500, note: 500, exNote: 160, hours: 12 };
   const KG = 2.2046226218;
   const FORMATS = ['strong', 'hevy', 'nbd', 'generic'];
@@ -303,7 +307,7 @@
   }
   // Other names for the SAME lift (each is run through canon(), so one entry covers many spellings).
   const ALIASES = {
-    bb_bench: ['flat bench press (barbell)', 'bench (barbell)'],
+    bb_bench: ['flat bench press (barbell)'],
     db_bench: ['flat bench press (dumbbell)'],
     machine_chest: ['seated chest press (machine)'],
     pushup: ['push up'],
@@ -361,7 +365,7 @@
     return { byId, byName, byKey, byBase, entries };
   }
   const dice = (a, b) => { if (!a.length || !b.length) return 0; let n = 0; a.forEach((t) => { if (b.indexOf(t) > -1) n++; }); return (2 * n) / (a.length + b.length); };
-  function matchIn(reg, name) {
+  function matchIn(reg, name, H) {
     const plain = String(name == null ? '' : name).toLowerCase().replace(/\s+/g, ' ').trim();
     const hit = (id, confidence, how, confirm) => ({ exId: id, liftName: reg.byId[id].name, confidence, how, confirm: !!confirm });
     if (reg.byName[plain]) return hit(reg.byName[plain], 1, 'exact');
@@ -370,6 +374,10 @@
       if (c.equip && reg.byKey[c.base + '|' + c.equip]) return hit(reg.byKey[c.base + '|' + c.equip], 0.95, 'alias');
       const same = reg.byBase[c.base] || [];
       if (!c.equip && same.length === 1) return hit(same[0], 0.9, 'alias');
+      // Joe's own shorthand ("bench", "dl", "shoulder press"): the list the day-page import already uses (tracker-history-logic.js),
+      // so both importers read a name the same way. Its curated list only (an empty library switches its loose word match off).
+      const short = H && typeof H.matchExercise === 'function' ? H.matchExercise(name, []) : null;
+      if (short && reg.byId[short.exId]) return hit(short.exId, 0.8, 'guess', true);
       if (!c.equip && same.length > 1 && BARE[c.base] && same.indexOf(BARE[c.base]) > -1) return hit(BARE[c.base], 0.8, 'guess', true);
     }
     // Close, not the same: the best candidates are offered, and only a near-identical one is pre-matched (still flagged to check).
@@ -383,7 +391,7 @@
   }
   function matchName(name, o) {
     const C = coachOf(o);
-    return C ? matchIn(registryOf(libOf(C, o && o.custom)), name) : { exId: null, liftName: '', confidence: 0, how: 'unknown', confirm: false, suggest: [], guess: guessLift(name) };
+    return C ? matchIn(registryOf(libOf(C, o && o.custom)), name, shorthandOf(o)) : { exId: null, liftName: '', confidence: 0, how: 'unknown', confirm: false, suggest: [], guess: guessLift(name) };
   }
 
   // ── which built-in day a workout is ────────────────────────────────────
@@ -503,6 +511,7 @@
     const allCustom = C.normCustom(existingCustom.concat(wanted.map((w) => ({ name: w.name, pattern: w.pattern, equip: w.equip, compound: w.compound }))));
     const lib = libOf(C, allCustom);
     const reg = registryOf(lib);
+    const shorthand = shorthandOf(opt);
     const customFor = {};
     wanted.forEach((w) => { const made = allCustom.find((c) => c.name.toLowerCase() === w.name.toLowerCase() && c.pattern === w.pattern && c.equip === w.equip); if (made) customFor[w.from] = made; });
     const names = [], nameIdx = {};
@@ -513,7 +522,7 @@
       if (pick === false || pick === null) n = { exId: null, liftName: '', confidence: 1, how: 'skip', confirm: false };
       else if (typeof pick === 'string' && reg.byId[pick]) n = { exId: pick, liftName: reg.byId[pick].name, confidence: 1, how: 'chosen', confirm: false };
       else if (pick && typeof pick === 'object' && customFor[rec.name]) n = { exId: customFor[rec.name].id, liftName: customFor[rec.name].name, confidence: 1, how: 'custom', confirm: false };
-      else n = matchIn(reg, rec.name);
+      else n = matchIn(reg, rec.name, shorthand);
       nameIdx[rec.name] = names.length;
       names.push(Object.assign({ name: rec.name, rows: 1, suggest: [], guess: null }, n));
     });
