@@ -58,7 +58,19 @@
     writeJson(CFG, s);
     if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(CFG);
   }
-  const sessions = () => readJson(SESS, []) || [];
+  // The whole history is one JSON string. One logger render asks for it dozens of times (every set row, every lift), so the parsed
+  // array is kept for as long as the stored string is the same one; any write (Finish, a sync merge, another tab) changes the string.
+  // Nothing may change the array or the sessions in it in place: build a new one, as setInLog and Finish do.
+  let sessRaw = null, sessList = null;
+  function sessions() {
+    let raw = null;
+    try { raw = localStorage.getItem(SESS); } catch (_) { raw = null; }
+    if (sessList && raw === sessRaw) return sessList;
+    let v = null;
+    try { v = JSON.parse(raw); } catch (_) { v = null; }
+    sessRaw = raw; sessList = v || [];
+    return sessList;
+  }
   // Hard sets per muscle group over the last 7 days (warm-ups excluded), for the nudge.
   function weekBalance() { const s = settings(); return C().balance(sessions(), today(), { equip: s.equip, avoid: s.avoid }); }
   // Weekly volume map: a bar per muscle (this week), a tick for last week, the 10-20 band shaded.
@@ -361,10 +373,12 @@
     return `<div class="wc-hint wc-behind">Behind this week: ${b.neglected.slice(0, 3).map((m) => esc(C().MUSCLE_LABELS[m])).join(', ')} — 🔀 Switch it up leans that way.</div>`;
   }
 
-  // One set row. Inside a superset, who = 'A ' / 'B ' (for screen readers) and tag = the A1 / B1 label.
-  function setRowHtml(x, i, st, j, n, who, tag, next) {
-    const lp = st.warm ? null : C().livePR(x, sessions());
-    const prevSet = st.warm ? null : C().previousSets(x.exId, sessions())[n - 1];
+  // What every working-set row of one lift reads from history (its live PR, last time's sets): worked out once per lift, not per row.
+  const liftCtx = (x) => ({ lp: C().livePR(x, sessions()), prev: C().previousSets(x.exId, sessions()) });
+  // One set row. Inside a superset, who = 'A ' / 'B ' (for screen readers) and tag = the A1 / B1 label. ctx = liftCtx(x).
+  function setRowHtml(x, i, st, j, n, who, tag, next, ctx) {
+    const lp = st.warm ? null : ctx.lp;
+    const prevSet = st.warm ? null : ctx.prev[n - 1];
     const prevHtml = prevSet ? `<div class="wc-prev">Previous ${esc(C().prevText(prevSet))}</div>` : '';
     const pr = lp && lp.index === j
       ? (lp.kind === 'reps'
@@ -401,14 +415,15 @@
     const split = (x) => { const warm = [], work = []; (x.sets || []).forEach((st, j) => (st.warm ? warm : work).push({ st, j })); return { warm, work }; };
     const sa = split(A), sb = split(B);
     const out = [];
-    sa.warm.forEach((r, n) => out.push({ x: A, i: a, r, n: n + 1, who: 'A ', tag: '' }));
-    sb.warm.forEach((r, n) => out.push({ x: B, i: a + 1, r, n: n + 1, who: 'B ', tag: '' }));
+    const ca = liftCtx(A), cb = liftCtx(B);
+    sa.warm.forEach((r, n) => out.push({ x: A, i: a, r, n: n + 1, who: 'A ', tag: '', c: ca }));
+    sb.warm.forEach((r, n) => out.push({ x: B, i: a + 1, r, n: n + 1, who: 'B ', tag: '', c: cb }));
     for (let k = 0; k < Math.max(sa.work.length, sb.work.length); k++) {
-      if (sa.work[k]) out.push({ x: A, i: a, r: sa.work[k], n: k + 1, who: 'A ', tag: 'A' + (k + 1) });
-      if (sb.work[k]) out.push({ x: B, i: a + 1, r: sb.work[k], n: k + 1, who: 'B ', tag: 'B' + (k + 1) });
+      if (sa.work[k]) out.push({ x: A, i: a, r: sa.work[k], n: k + 1, who: 'A ', tag: 'A' + (k + 1), c: ca });
+      if (sb.work[k]) out.push({ x: B, i: a + 1, r: sb.work[k], n: k + 1, who: 'B ', tag: 'B' + (k + 1), c: cb });
     }
     const nextAt = out.findIndex((o) => !o.r.st.done);
-    return out.map((o, idx) => setRowHtml(o.x, o.i, o.r.st, o.r.j, o.n, o.who, o.tag, idx === nextAt)).join('');
+    return out.map((o, idx) => setRowHtml(o.x, o.i, o.r.st, o.r.j, o.n, o.who, o.tag, idx === nextAt, o.c)).join('');
   }
   function pairHtml(a) {
     return `<div class="wc-ss"><div class="wc-ss-h"><span>⇄ Superset — do A, then B; one rest after each pair</span><button class="wc-link" data-coach-action="pair-next" data-i="${a}">Unpair</button></div>
@@ -469,7 +484,8 @@
   function exerciseHtml(x, i, role) {
     const ex = C().BY_ID[x.exId] || {};
     let workN = 0;
-    const rows = role ? '' : (x.sets || []).map((st, j) => setRowHtml(x, i, st, j, st.warm ? workN : ++workN, '', '', false)).join('');
+    const ctx = role ? null : liftCtx(x);
+    const rows = role ? '' : (x.sets || []).map((st, j) => setRowHtml(x, i, st, j, st.warm ? workN : ++workN, '', '', false, ctx)).join('');
     const nx = live.exercises[i + 1];
     const pairBtn = !role && nx && !nx.pair ? `<button class="wc-link" data-coach-action="pair-next" data-i="${i}">⇄ Pair with next lift (superset)</button>` : '';
     let swaps = '';
@@ -600,8 +616,12 @@
   }
 
   // ── workout history ──────────────────────────────────────────────────
+  // The list (and the PRs of every row in it) is worked out once per stored history, not again each time a row is opened or closed.
+  let histFor = null, histList = null;
   function historyHtml() {
-    const list = C().historyList(sessions());
+    const all = sessions();
+    if (histFor !== all) { histList = C().historyList(all); histFor = all; }
+    const list = histList;
     const rows = list.map((h) => {
       const open = histId === String(h.id);
       const bits = [h.sets + (h.sets === 1 ? ' set' : ' sets'), h.lbs.toLocaleString() + ' lb'];
