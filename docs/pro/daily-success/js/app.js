@@ -629,6 +629,8 @@ try{localStorage.setItem('nbd_collapsed',JSON.stringify(st));}catch(e){}
 // Open the section a field lives in (search hits, Today-bar taps). Same saved state as tapping its header; the notes boxes are
 // sized again, because a box measured while its section was closed has no height.
 function openSection(card){
+// Focus layout: a section Focus keeps under "Show the full page" is shown first, so a Quick Jump, a ?go= shortcut or Next Up never lands on a hidden field.
+if(card&&window.NBDFocusUI)NBDFocusUI.reveal(card);
 if(!card||!card.classList.contains('collapsed'))return;card.classList.remove('collapsed');
 let st={};try{st=JSON.parse(localStorage.getItem('nbd_collapsed')||'{}')||{};}catch(e){}
 st[card.dataset.sec]=false;

@@ -1539,6 +1539,12 @@ jobs:
         run: |
           cd tests
           node ds-dash-registry-2026-11-29.test.js
+      # Daily Success Focus view and faster start-up (audit 2026-11-29 big upgrades 3 and 5): Focus keeps each field in one place,
+      # switching layouts loses nothing, no jump lands on a hidden field, and Firebase loads only with a sign-in session. Same server, same Chromium.
+      - name: Run the Daily Success Focus and start-up check
+        run: |
+          cd tests
+          node ds-focus-startup-2026-11-29.test.js
       # The Daily Success flow batch (UX audit M8, M9, M14, M15): back button stays in the app, one honest sync chip, the rest-timer
       # bar that survives a closed coach and a reload, the foundation tokens. Same server, same Chromium.
       - name: Run the Daily Success flow batch check
