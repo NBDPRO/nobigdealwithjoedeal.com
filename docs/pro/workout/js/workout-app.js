@@ -197,7 +197,9 @@
   }
 
   function boot() { drawDate(); drawCard(); drawStatus(); drawTheme(); keepOffline(); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // Run now, not at DOMContentLoaded: that event waits for the two module scripts and every Firebase file they import, and the card
+  // only needs what is already on the phone. This script is the last classic one in <body>, so #wcCard, the controls and the coach exist.
+  boot();
 
   window.NBDWorkoutApp = { statusOf, drawCard, hasWorkoutFloor, askFloor };
 })();
