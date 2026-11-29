@@ -182,6 +182,16 @@ function threeWeeks() {
     ok('the logger has "+ Add a lift" after the last lift', /data-coach-action="add-open" aria-expanded="false"[^>]*>\+ Add a lift</.test(h.html()));
     h.click('add-open');
     ok('it lists the movements to pick from', /data-coach-action="add-pat" data-val="biceps"/.test(h.html()));
+    {
+      // a week of bench only: nearly every muscle is behind, but only the three the card names are marked
+      const wk = [0, 1, 2].map((k) => ({ id: 'wk' + k, date: '2026-11-2' + (6 + k), split: 'push', startedAt: 1, finishedAt: 10 + k, mt: 10 + k, exercises: [bench(135, 8, { sets: [1, 2, 3].map(() => ({ reps: 8, weight: 135, done: true })) })] }));
+      const hb = makeHarness({ storage: { nbd_ds_workouts: wk, nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+      hb.click('start'); hb.click('add-open');
+      const marked = [...hb.html().matchAll(/data-coach-action="add-pat" data-val="([\w-]+)">[^<]* \u00B7 behind</g)].map((m) => m[1]);
+      const three = C.balance(wk, '2026-11-29', {}).neglected.slice(0, 3);
+      const muscleOf = (p) => (C.EXERCISES.find((e) => e.pattern === p) || {}).muscle;
+      ok('only movements for the three muscles the card names are marked "behind" (a lopsided week does not mark them all)', marked.length > 0 && marked.every((p) => three.includes(muscleOf(p))), marked.join() + ' vs ' + three.join());
+    }
     const pat = /data-coach-action="add-pat" data-val="([\w-]+)"/.exec(h.html())[1];
     h.click('add-pat', { val: pat });
     const lift = /data-coach-action="add-lift" data-ex="([\w-]+)"/.exec(h.html());

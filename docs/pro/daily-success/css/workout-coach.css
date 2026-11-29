@@ -335,3 +335,5 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-ov .wc-restore-pick:focus-within { outline: 2px solid #9fc3ff; outline-offset: 2px; }
 .wc-restore-plan { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; padding: 10px 12px; margin: 6px 0; font-size: 14px; line-height: 1.5; }
 .wc-restore-plan .wc-foot { margin-top: 10px; }
+.wc-chip { min-width: 44px; }
+.wc-rest .wc-rest-add, .wc-restbar .wc-restbar-add { text-transform: none; }

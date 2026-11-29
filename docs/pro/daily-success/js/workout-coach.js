@@ -614,7 +614,7 @@
   function addLiftHtml() {
     let body = '';
     if (addOpen) {
-      const so = settings(), ids = live.exercises.map((e) => e.exId), behind = weekBalance().neglected;
+      const so = settings(), ids = live.exercises.map((e) => e.exId), behind = weekBalance().neglected.slice(0, 3);   // the same three the card names
       const can = C().EXERCISES.filter((e) => so.equip.includes(e.equip) && !C().isAvoided(e, so.avoid) && !ids.includes(e.id));
       const pats = Object.keys(C().PATTERN_LABELS).filter((p) => can.some((e) => e.pattern === p));
       const late = (p) => (can.some((e) => e.pattern === p && behind.includes(e.muscle)) ? 0 : 1);
