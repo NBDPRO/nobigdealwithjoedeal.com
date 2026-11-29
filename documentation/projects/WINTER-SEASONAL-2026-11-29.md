@@ -1,0 +1,85 @@
+# Winter seasonal pass (2026-11-29)
+
+Round 7 quality lane: make the site's winter needs (active leaks, slow leaks,
+ice dams) easy to find from December through February. Branch
+`claude/winter-seasonal-0916ea`.
+
+## What was already there (checked before building anything)
+
+- **The seasonal announcement-bar slide is live.** `scripts/seasonal-ann-slide.js --season=winter`
+  (#3287, 2026-11-26) puts one tagged slide (`data-nbd-season-ann="winter"`) in the
+  `.ann-bar` of every homeowner page. It links to `/services/emergency-roof-tarping` only.
+  On phones `nbd-nav.css` shows that slide alone, and #3345 keeps it one line from first
+  paint. It is clean, so it was not rebuilt. The dead script #3326 removed was an old
+  extracted copy of the rotator, not this mechanism.
+- **The homepage hero already has a leak block** (`.hx-leak`, 2026-10-17): "Water coming in?
+  Call or text Joe, 24/7", tel link only.
+- Neither one links to roof leak repair or the ice-dam guide, so a small homepage section
+  was added for those three paths plus the call button.
+
+## What this PR changed
+
+1. **Homepage `#winter` section** (`docs/index.html`, right after the hero): eyebrow
+   "Winter roof trouble", H2 "Ice, wind or a drip? Start here.", three link rows
+   (emergency tarping, roof leak repair, the ice-dam guide) and a
+   "Call or text Joe: (859) 420-7382" button with "I answer leaks 24/7." Uses the homepage's
+   own `.eyebrow`, `.sec-title`, `.btn-primary` and tokens; no new colour or font, no JS.
+   Checked at 375 px and 1280 px (Playwright): no sideways scroll, every link at least 48 px tall.
+2. **Cross-links** (only the missing ones):
+   - tarping → ice-dam guide (the "Not a storm?" line)
+   - chimney leak → ice-dam guide (after the causes, "water that shows up only as snow melts")
+   - ice-dam guide → roof leak repair and the chimney page (new paragraph in "After It Melts")
+   - `/services/storm-damage` → ice-dam guide, roof leak repair, chimney page (new paragraph
+     after "I handle roof, siding, and gutter storm damage")
+   - Already present and left alone: tarping ↔ leak repair ↔ chimney, leak repair → ice-dam
+     guide, ice-dam guide → tarping, storm-damage → tarping.
+   - Town pages untouched (the town-audit lane owns their copy).
+3. **Emergency tarping copy** (`docs/services/emergency-roof-tarping.html`): the insurance FAQ
+   said mitigation is "routinely part of the claim" and the photos make the cost "easy for your
+   adjuster to see and approve". That leans on a claim outcome. Now: "often part of the claim …
+   Your policy and your adjuster decide what gets paid. I photograph everything before and after
+   so your adjuster can see what was done and why." Visible FAQ and FAQPage JSON-LD changed
+   together (same text); the matching body sentence got the same hedge.
+4. Restamped `Last updated` / `dateModified` to 2026-11-29 on the three service pages edited
+   (`node scripts/stamp-page-dates.mjs --write --date=2026-11-29 …`).
+
+## Autumn wording check
+
+No stale autumn or leaf-season wording on evergreen pages. What turned up, and why it stayed:
+
+- "Autumn Brown" on the TAMKO page is a shingle colour name.
+- `/blog/can-you-replace-a-roof-in-winter` says "leaked this fall": dated post, still true.
+- `/guides/home-care-warranty-card` has a season-by-season checklist (fall row included):
+  evergreen on purpose.
+- The links to `/blog/gutters-after-leaf-season` (soffit post, snow post, late-winter post)
+  stay as they are: that post is scheduled for Dec 15.
+
+## Questions for Jo (nothing changed on these)
+
+1. **"Next morning otherwise" on the tarping page.** The hero, the FAQ ("first thing next
+   morning otherwise") and the include list ("Same-day / next-morning response") promise a
+   next-morning response. Your recorded answer (2026-10-17,
+   [SESSION-2026-10-17-leak-path-hours-nav](SESSION-2026-10-17-leak-path-hours-nav.md)) was
+   "answers leaks 24/7, same-day tarping when daylight and weather allow". The next-morning part
+   isn't in it. Keep it, or cut to the approved wording? The roof-leak pages repeat it too.
+2. **Hours in schema vs 24/7.** The shared org schema (`schema-entity` partial) lists
+   `openingHoursSpecification` Mon–Sat 07:00–18:00, while the pages say leaks are answered 24/7
+   and tarping runs "7 days". Both are true if office hours and leak calls differ, but Google
+   reads only the schema. Add a note, or leave it?
+3. **"Mitigation Duty, Handled"** (tarping trust bar). It reads fine, but "handled" sits next to
+   insurance talk, which the brand rule ("It's handled" never next to claim/insurance) is close
+   to. Reword?
+
+## March removal (do this in the first week of March 2027)
+
+1. Homepage: in `docs/index.html` delete
+   - the CSS block from `/* WINTER CALLOUT (2026-11-29, remove in March)` through
+     `/* /WINTER CALLOUT CSS */`, and
+   - the markup from `<!-- WINTER CALLOUT (2026-11-29, remove in March)` through
+     `<!-- /WINTER CALLOUT -->` (the `<section id="winter">`).
+   Nothing else references `#winter` or the `hw-` classes (`grep -n "hw-\|#winter" docs/index.html`
+   should come back empty afterwards).
+2. Announcement bar: `node scripts/seasonal-ann-slide.js --off`, then
+   `node scripts/seasonal-ann-slide.js --check`.
+3. Keep the cross-links: they are year-round content (leaks and ice dams are always related).
+4. Run the pre-push gates from `CLAUDE.md`, open a PR.
