@@ -52,5 +52,59 @@ console.log('\n4. morning check-ins are kept');
   ok('at the backstop nothing is dropped; one past it drops only the single oldest day', Object.keys(atCap).length === K.KEEP && !!atCap[day(0)] && Object.keys(over).length === K.KEEP && !over[day(0)] && !!over[day(1)] && !!over[day(K.KEEP)]);
 }
 
+console.log('\n12. the on-device error log');
+{
+  const L = require(path.join(DS, 'error-log-logic.js'));
+  const T = new Date(2026, 10, 29, 14, 3, 22).getTime();
+  // shaping one entry
+  const err = new Error('pages is not iterable');
+  err.stack = 'TypeError: pages is not iterable\n    at renderDash (https://nobigdealwithjoedeal.com/pro/daily-success/js/app.js?v=9:690:7)\n    at boot (https://nobigdealwithjoedeal.com/pro/daily-success/js/app.js?v=9:1094:1)';
+  const e = L.entry('error', { message: 'Uncaught TypeError: pages is not iterable', filename: 'https://nobigdealwithjoedeal.com/pro/daily-success/js/app.js?v=9&token=SECRET#x', lineno: 690, colno: 7, error: err }, T);
+  ok('an uncaught error keeps its message, script path, line and column', e.kind === 'error' && e.msg === 'Uncaught TypeError: pages is not iterable' && e.src === '/pro/daily-success/js/app.js' && e.line === 690 && e.col === 7 && e.n === 1 && e.t === T, JSON.stringify(e));
+  ok('the site name and anything after ? or # are never kept (a query can carry a token)', !/nobigdealwithjoedeal|SECRET|token|\?v=/.test(JSON.stringify(e)));
+  ok('the stack keeps where it happened, with addresses shortened the same way', /renderDash \(\/pro\/daily-success\/js\/app\.js:690:7\)/.test(e.stack) && !/https?:/.test(e.stack), e.stack);
+  const p = L.entry('promise', { reason: new TypeError('Failed to fetch') }, T);
+  ok('an unhandled rejection is recorded with its reason', p.kind === 'promise' && p.msg === 'TypeError: Failed to fetch');
+  ok('a rejection with no reason, a string reason and an odd object all get a readable message', L.entry('promise', {}, T).msg === 'Promise rejected with no reason' && L.entry('promise', { reason: 'offline' }, T).msg === 'offline' && L.entry('promise', { reason: { code: 7 } }, T).msg === '[object Object]');
+  const ld = L.entry('load', { tag: 'script', src: 'https://nobigdealwithjoedeal.com/pro/daily-success/js/stats-ui.js?v=2' }, T);
+  ok('a script that did not load is recorded with its path', ld.kind === 'load' && ld.msg === 'script did not load' && ld.src === '/pro/daily-success/js/stats-ui.js');
+  const SELF = 'https://nobigdealwithjoedeal.com';
+  const own = L.entry('load', { tag: 'script', src: SELF + '/pro/daily-success/js/stats-ui.js?v=2' }, T, SELF);
+  const far = L.entry('load', { tag: 'stylesheet', src: 'https://fonts.googleapis.com/css2?family=Barlow&key=SECRET' }, T, SELF);
+  ok('told the page\'s own address, its own files are still a path and another site keeps its host (the part that says what failed)', own.src === '/pro/daily-success/js/stats-ui.js' && far.src === 'fonts.googleapis.com/css2' && far.msg === 'stylesheet did not load' && !/SECRET|family/.test(JSON.stringify(far)), own.src + ' | ' + far.src);
+  const mixed = L.entry('error', { message: 'x', filename: SELF + '/pro/js/toast.js?v=1', error: { stack: 'Error: x\n    at a (' + SELF + '/pro/js/toast.js?v=1:3:9)\n    at b (https://cdn.example.com/lib.js?k=SECRET:1:2)' } }, T, SELF);
+  ok('...the same in a stack: own files as paths, another site with its host, no query either way', /at a \(\/pro\/js\/toast\.js:3:9\)/.test(mixed.stack) && /at b \(cdn\.example\.com\/lib\.js:1:2\)/.test(mixed.stack) && !/SECRET|https?:/.test(mixed.stack), mixed.stack);
+  ok('a stored address is not shortened twice into something else', L.normalize([far])[0].src === 'fonts.googleapis.com/css2' && L.normalize([own])[0].src === '/pro/daily-success/js/stats-ui.js');
+  const nt = L.entry('note', { where: 'Stats card', error: new Error('boom') }, T);
+  ok('a module\'s own note says where it was', nt.kind === 'note' && nt.msg === 'Stats card: boom');
+  ok('a very long message and stack are cut, not stored whole', L.entry('error', { message: 'x'.repeat(5000), error: { stack: 'y'.repeat(9000) } }, T).msg.length <= L.MSG && L.entry('error', { message: 'x', error: { stack: 'y'.repeat(9000) } }, T).stack.length <= L.STACK);
+  ok('an unknown kind and missing details do not throw', L.entry('weird', null, T).kind === 'error' && L.entry('error', {}, T).msg === 'Script error');
+  ok('the browser\'s "ResizeObserver loop" notice is not treated as a failure; a real error is', L.ignorable('ResizeObserver loop completed with undelivered notifications.') && L.ignorable('ResizeObserver loop limit exceeded') && !L.ignorable('Uncaught TypeError: x is not a function') && !L.ignorable(null) && !L.ignorable(''));
+
+  // the list: newest 50, repeats folded
+  let list = [];
+  for (let i = 0; i < 60; i++) list = L.add(list, L.entry('error', { message: 'failure ' + i, filename: '/a.js', lineno: i }, T + i));
+  ok('only the newest 50 are kept, oldest dropped', list.length === 50 && L.MAX === 50 && list[0].msg === 'failure 10' && list[49].msg === 'failure 59', list.length + ' ' + (list[0] && list[0].msg));
+  let rep = [];
+  for (let i = 0; i < 200; i++) rep = L.add(rep, L.entry('error', { message: 'same thing', filename: '/a.js', lineno: 3 }, T + i));
+  ok('the same error 200 times in a row is one line with a count, not a full log', rep.length === 1 && rep[0].n === 200 && rep[0].t === T + 199);
+  rep = L.add(rep, L.entry('error', { message: 'other', filename: '/a.js', lineno: 3 }, T));
+  rep = L.add(rep, L.entry('error', { message: 'same thing', filename: '/a.js', lineno: 3 }, T));
+  ok('...but only an immediate repeat is folded: the same error after a different one is its own line', rep.length === 3 && rep[2].n === 1);
+  const before = JSON.stringify(list);
+  L.add(list, L.entry('error', { message: 'new' }, T));
+  ok('add never changes the list it was given', JSON.stringify(list) === before);
+  ok('junk from storage is dropped, not shown (not an array, wrong shapes, unknown kinds)', L.normalize('nope').length === 0 && L.normalize([null, 5, { msg: 3, kind: 'error' }, { msg: 'ok', kind: 'nope' }, { msg: 'kept', kind: 'note', t: 1 }]).length === 1 && L.normalize(new Array(80).fill({ msg: 'm', kind: 'error' })).length === 50);
+
+  // the text Copy produces
+  const txt = L.text([e, p, ld], { now: T, page: '/pro/daily-success/', agent: 'TestAgent/1.0', installed: true, online: false });
+  const lines = txt.split('\n');
+  ok('the copied text says what it is, when, how many, and that it stays on the device', lines[0] === 'Daily Success error log (kept on this device only)' && /copied 2026-11-29 14:03:22 · 3 entries · \/pro\/daily-success\/ · installed app · offline/.test(lines[1]) && lines[2] === 'TestAgent/1.0', lines.slice(0, 3).join(' | '));
+  ok('...newest first, each with its time, kind, message and place', txt.indexOf('script did not load') < txt.indexOf('Failed to fetch') && txt.indexOf('Failed to fetch') < txt.indexOf('pages is not iterable') && /\[2026-11-29 14:03:22\] Error: Uncaught TypeError: pages is not iterable\n {2}at \/pro\/daily-success\/js\/app\.js:690:7/.test(txt), txt.slice(0, 400));
+  ok('...a folded repeat shows its count', / ×200: same thing/.test(L.text(rep.slice(0, 1), {})));
+  ok('an empty log still copies a readable line', /No errors recorded\./.test(L.text([], { now: T })) && /0 entries/.test(L.text([], { now: T })));
+  ok('nothing in the module can send anything: no fetch, XMLHttpRequest, sendBeacon, WebSocket, import, image, script, frame, link or form in either error-log file', ['error-log-logic.js', 'error-log-ui.js'].every((f) => !/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\bimport\s*\(|new Image\b|\bel\(\s*'(?:img|script|iframe|link|a|form)'|createElement\(\s*['"](?:img|script|iframe|link|a|form)['"]|location\.(?:href|assign|replace)\s*[=(]/.test(require('fs').readFileSync(path.join(DS, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -21,3 +21,18 @@
 :root button.npm-font-card>.npm-font-head{display:flex;}
 @media (max-width:768px),(pointer:coarse){:root .npm-bubble{min-height:44px;padding:0 14px 0 11px;}}
 #nbd-picker-inner :focus-visible,#nbd-howto-modal :focus-visible{outline-color:var(--ac-on-dark,#E4783F)!important;}
+
+/* Error log sheet (quick win 12): the list scrolls inside the sheet, its text can be selected, long lines wrap instead of running off.
+   System monospace fonts only: a web font here would make the browser fetch it the first time the log opens, and the log must also
+   read fine offline. */
+:root .el-box{max-width:560px;}
+:root .el-list{max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rule);border-radius:8px;padding:4px 10px;background:var(--input-bg,transparent);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;-webkit-user-select:text;user-select:text;}
+:root .el-e{padding:8px 0;border-bottom:1px solid var(--rule);}
+:root .el-e:last-child{border-bottom:0;}
+:root .el-t,:root .el-w{color:var(--muted);overflow-wrap:anywhere;}
+:root .el-m{white-space:pre-wrap;overflow-wrap:anywhere;}
+:root .el-none{padding:18px 4px;text-align:center;color:var(--muted);}
+:root .el-box .mbtns{flex-wrap:wrap;}
+:root .el-box .mbtns .btn{min-height:44px;height:auto;padding-left:16px;padding-right:16px;}
+:root .el-box .mbtns .btn[disabled]{opacity:.5;cursor:default;}
+:root .el-copy{position:fixed;left:-9999px;top:0;}

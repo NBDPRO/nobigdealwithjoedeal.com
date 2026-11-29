@@ -456,6 +456,90 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     }
   }
 
+  // ── 12 ──────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n12. the on-device error log');
+  {
+    const { ctx, page } = await open(browser, srv, { ctx: { permissions: ['clipboard-read', 'clipboard-write'] } });
+    const log = () => page.evaluate(() => JSON.parse(localStorage.getItem('nbd_ds_errlog') || '[]'));
+    ok('control: a clean start has nothing in the log', (await log()).length === 0, JSON.stringify(await log()).slice(0, 200));
+    ok('the logger is listening before app.js (it is the first script of the page\'s own list, and not deferred)', await page.evaluate(() => { const s = [...document.querySelectorAll('script[src*="/pro/daily-success/js/"]')].map((x) => ({ src: x.getAttribute('src'), defer: x.defer })); const i = s.findIndex((x) => /error-log-ui\.js/.test(x.src)), a = s.findIndex((x) => /\/app\.js/.test(x.src)); return i >= 0 && i < a && !s[i].defer && /error-log-logic\.js/.test(s[i - 1].src) && !s[i - 1].defer; }));
+    // every request from here on is recorded: the log must never cause one. (A web font the browser fetches the first time some text is
+    // drawn, the toast's for one, is a fixed address that carries nothing; it is left out and checked separately below.)
+    const reqs = [], all = [];
+    page.on('request', (r) => { all.push(r.url() + ' ' + (r.postData() || '')); if (r.resourceType() !== 'font') reqs.push(r.url()); });
+    // an uncaught error, an unhandled rejection, a script that does not load
+    await page.evaluate(() => { setTimeout(() => { throw new Error('boom-uncaught-xyz'); }, 0); });
+    await page.evaluate(() => { Promise.reject(new TypeError('boom-promise-xyz')); });
+    await page.waitForTimeout(300);
+    const baseline = reqs.length;
+    await page.evaluate(() => { const s = document.createElement('script'); s.src = '/pro/daily-success/js/does-not-exist.js?v=1&token=SECRET'; document.head.appendChild(s); });
+    await page.waitForTimeout(500);
+    let l = await log();
+    const kinds = l.map((e) => e.kind + ':' + e.msg);
+    ok('an uncaught error is recorded', l.some((e) => e.kind === 'error' && /boom-uncaught-xyz/.test(e.msg)), kinds.join(' | '));
+    ok('an unhandled promise rejection is recorded', l.some((e) => e.kind === 'promise' && /boom-promise-xyz/.test(e.msg)), kinds.join(' | '));
+    ok('a script that did not load is recorded, by path only (no site, no ?query)', l.some((e) => e.kind === 'load' && e.src === '/pro/daily-success/js/does-not-exist.js') && !/SECRET|127\.0\.0\.1|token/.test(JSON.stringify(l)), JSON.stringify(l.filter((e) => e.kind === 'load')));
+    ok('recording them made no request of its own (the only new request is the missing script the test asked for)', reqs.slice(baseline).every((u) => /does-not-exist\.js/.test(u)) && reqs.slice(0, baseline).length === 0, reqs.join(' | ').slice(0, 300));
+    await page.evaluate(() => { try { null.x(); } catch (e) { window.NBDErrLog.note('Stats card', e); } });
+    l = await log();
+    ok('a module can note a failure it caught itself', l.some((e) => e.kind === 'note' && /^Stats card: /.test(e.msg)));
+    // open it from the menu
+    await page.click('#dsMenuBtn');
+    await page.click('#dsMenu [data-action="errlog-open"]');
+    await page.waitForTimeout(350);
+    ok('"Error log" in the ⋯ menu opens the list', await vis(page, '#mErrLog'));
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#elList .el-e')].map((r) => r.textContent));
+    ok('it lists what was recorded, newest first', rows.length === 4 && /Stats card/.test(rows[0]) && /boom-uncaught-xyz/.test(rows[rows.length - 1]) && /does-not-exist\.js/.test(rows.join(' ')), rows.join(' || ').slice(0, 300));
+    ok('it says the log stays on the device', /on this device only/i.test(await page.evaluate(() => document.getElementById('elSub').textContent)) && /nothing here is sent/i.test(await page.evaluate(() => document.getElementById('elSub').textContent)));
+    ok('it is a dialog with a name, the page behind is switched off, and its three buttons are 44 px targets', await page.evaluate(() => { const b = document.querySelector('#mErrLog .mbox'); const btns = [...b.querySelectorAll('.mbtns button')]; return b.getAttribute('role') === 'dialog' && b.getAttribute('aria-label') === 'Error log' && document.getElementById('main').hasAttribute('inert') && btns.length === 3 && btns.every((x) => x.getBoundingClientRect().height >= 44); }));
+    ok('the list fits the phone: nothing wider than the screen', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.querySelector('#mErrLog .mbox').getBoundingClientRect().right <= window.innerWidth));
+    await page.click('#mErrLog [data-el-action="copy"]');
+    await page.waitForTimeout(300);
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    ok('Copy puts the whole log on the clipboard as plain text', /^Daily Success error log \(kept on this device only\)/.test(clip) && /boom-uncaught-xyz/.test(clip) && /boom-promise-xyz/.test(clip) && /does-not-exist\.js/.test(clip) && /4 entries/.test(clip), clip.slice(0, 200));
+    ok('...and still nothing was sent anywhere: opening and copying made no request', reqs.slice(baseline).every((u) => /does-not-exist\.js/.test(u)), reqs.slice(baseline).join(' | ').slice(0, 300));
+    ok('...and no request of any kind carried a word of the log', all.every((u) => !/boom-|Stats%20card|Stats card|errlog/.test(u)), all.join(' | ').slice(0, 300));
+    ok('the list itself uses no web font (opening the log must not fetch one, and it has to read offline)', await page.evaluate(() => !/DM Mono|Barlow|Montserrat/.test(getComputedStyle(document.getElementById('elList')).fontFamily)));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    ok('Escape closes it', !(await vis(page, '#mErrLog')));
+    // the cap, a live repeat, and Clear
+    await page.evaluate(() => { for (let i = 0; i < 60; i++) window.NBDErrLog.note('cap test ' + i, new Error('x')); });
+    l = await log();
+    ok('only the newest 50 are kept', l.length === 50 && /cap test 59/.test(l[49].msg) && /cap test 10/.test(l[0].msg), l.length + ' ' + l[0].msg);
+    await page.evaluate(() => { for (let i = 0; i < 30; i++) window.NBDErrLog.note('same', new Error('again')); });
+    l = await log();
+    ok('the same failure thirty times is one line with a count', l.length === 50 && l[49].n === 30);
+    await page.evaluate(() => window.NBDErrLog.open());
+    await page.waitForTimeout(200);
+    await page.click('#mErrLog [data-el-action="clear"]');
+    await page.waitForTimeout(150);
+    ok('Clear empties it, on the page and in storage', (await page.evaluate(() => localStorage.getItem('nbd_ds_errlog'))) === null && /No errors recorded/.test(await page.evaluate(() => document.getElementById('elList').textContent)) && await page.evaluate(() => document.querySelector('#mErrLog [data-el-action="copy"]').disabled));
+    await page.click('#mErrLog [data-el-action="close"]');
+    await page.waitForTimeout(250);
+    ok('Close closes it and the page is live again', !(await vis(page, '#mErrLog')) && await page.evaluate(() => !document.getElementById('main').hasAttribute('inert')));
+    await ctx.close();
+  }
+  {
+    // a failure while the page is starting is on record: break app.js itself
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { localStorage.setItem('nbd-welcome-seen', '1'); });
+    await page.route('**/pro/daily-success/js/app.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'throw new Error("app-failed-to-start-xyz");' }));
+    await page.goto(srv.origin + '/pro/daily-success/', { waitUntil: 'load' });
+    await page.waitForTimeout(900);
+    const l = await page.evaluate(() => JSON.parse(localStorage.getItem('nbd_ds_errlog') || '[]'));
+    ok('when app.js itself fails to start, the failure is in the log', l.some((e) => /app-failed-to-start-xyz/.test(e.msg) && e.src === '/pro/daily-success/js/app.js'), JSON.stringify(l.map((e) => e.msg)).slice(0, 300));
+    await page.evaluate(() => document.getElementById('dsMenuBtn').click());
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('#dsMenu [data-action="errlog-open"]').click());
+    await page.waitForTimeout(300);
+    ok('...and the log can still be opened from the menu and read, without app.js', (await vis(page, '#mErrLog')) && /app-failed-to-start-xyz/.test(await page.evaluate(() => document.getElementById('elList').textContent)));
+    await page.evaluate(() => document.querySelector('#mErrLog [data-el-action="close"]').click());
+    ok('...and closed again', !(await vis(page, '#mErrLog')));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
