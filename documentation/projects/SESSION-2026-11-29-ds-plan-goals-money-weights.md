@@ -73,6 +73,19 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
   `mountDash` in `money-ui.js` (its old `renderDash` wrap was left as it was). The day-page mount is
   `NBDGoalsUI.mountDay`.
 - `scripts/run-test-manifest.js` FLOORS is stale by the three new node suites (a warning, not a failure).
+- Next-Up and a payment due today or tomorrow: the rule is in `onething-logic.js` (`nextUp` takes `opt.due`, kind `due`,
+  tested in `ds-money-history-2026-11-29`). `nextup-ui.js` (main lane) needs two lines to show it:
+  - in `context()`: `try { if (isToday && window.NBDMoney) o.due = window.NBDMoney.dueSoon(readJson('nbd_ds_money', {}), tk, 1).map((d) => ({ name: d.name, kind: d.kind, amount: window.NBDMoney.fmt(d.cents), inDays: d.inDays })); } catch (_) { /* optional */ }`
+  - in `run()`: `if (kind === 'due') { if (window.NBDMoneyUI && window.NBDMoneyUI.openTrack) window.NBDMoneyUI.openTrack(); return; }`
+
+## Second review (same day, after the two fix commits)
+
+- The two fixes (`65353248d` the payday tick keeps the starting balance, `8972641cf` removing a card is not a payment)
+  were re-checked against the code and hold.
+- One regression of `8972641cf` fixed: a card taken out in the same save as a new card put in (a balance transfer to a
+  new card with the old one closed, or a row deleted and typed again) read as "up $3,000". In that rebuild a card new
+  in the same save now counts as owed from the first dated day, so it nets out (`debtSeries(cards, fromStart)`).
+  Known trade-off: genuinely new debt on a new card added in that same save is not shown as a rise.
 
 ## Tests
 
@@ -96,6 +109,7 @@ merges them. Earlier context: [DAILY-SUCCESS-ROADMAP-2026-10-21](DAILY-SUCCESS-R
 - Dates in an imported file are taken as written (no time-zone shift). A file whose dates have no year is not read.
 - Another device still running a cached older copy of the tracker would drop the new money fields if the plan is
   saved there (the plan is one synced document, newest wins).
-- Next-Up does not warn about a due bill yet: the wiring is in `nextup-ui.js`, a main-lane file.
+- Next-Up does not show a due payment yet: the rule is done (see the join step above), the two lines it needs are in
+  `nextup-ui.js`, a main-lane file.
 - The Finance Board snapshot (`boardView`) is unchanged, so the bot does not see the debt trend yet. That needs a
   field there plus a pass-through in `functions/agent-mcp-logic.js`.
