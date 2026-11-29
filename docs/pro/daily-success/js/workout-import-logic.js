@@ -1,0 +1,646 @@
+/**
+ * workout-import-logic.js - bring workout history in from another app or a spreadsheet (Workout Coach).
+ *
+ * Reads a Strong export, a Hevy export, this app's own workouts CSV (export-logic.js) or any CSV with a column picker, and turns
+ * it into the coach's own session shape so targets, PRs, history and the volume map can use it. Nothing is saved here: planImport()
+ * is a DRY RUN that says exactly what would happen, applyImport() returns the merged list for the caller to store.
+ *
+ * Rules it keeps
+ *   - An existing session is NEVER overwritten or changed. A workout already in history (same id, or the same lifts and sets on
+ *     the same day) is listed under duplicates and left alone, including one that was deleted earlier.
+ *   - Ids are STABLE: made from the workout's own date, start time and name, never from its place in the file. Importing the same
+ *     file twice adds nothing; a newer export of the same app adds only the new workouts.
+ *   - A lift name is only matched to a coach lift when it is the same lift (exact name, a known spelling, or the owner's choice).
+ *     Anything else is listed under `unknown` and blocks the import until Joe decides: map it, make it one of his own lifts, or
+ *     leave it out. Folding a different lift into a coach lift would corrupt its PRs and targets.
+ *   - A set listed twice (two exports pasted together) counts once, where the file numbers its sets.
+ *   - High-rep sets are kept as they are (never capped). Warm-ups stay warm-ups. Timed, distance and assisted (negative weight)
+ *     rows are not sets the coach understands: they are skipped and counted, with the reason.
+ *   - The coach works in lb. kg files are converted (x 2.2046, to 0.1 lb).
+ *
+ * Pure: no DOM, no storage, no network, no clock. The coach comes in as o.coach (tests) or window.NBDCoach. Not wired into any page.
+ *
+ * WHAT IT PRODUCES - the coach's session (workout-coach.js finish(), stored in nbd_ds_workouts / users/{uid}/ds_workouts):
+ *   { id:'imp_s_20231022_1x8k2p', date:'YYYY-MM-DD', split:'push', startedAt, finishedAt, mt,
+ *     exercises:[{ exId, name, slot, repRange:[lo,hi], sets:[{ reps, weight (lb, '' = none), rpe ('' = none), done:true, warm?, kind? }] }],
+ *     notes?:'workout note', imported:{ from:'strong'|'hevy'|'nbd'|'csv', name?:'Workout name in the file' } }
+ *   - split is the built-in day whose slots cover most of the workout's lifts (ties: the name in the file, then the rotation in use),
+ *     slot is that day's matching slot, so "Repeat last", anchors and the recap keep working. No inLog / tick field: an imported
+ *     workout is never copied into a day page's Exercise Log.
+ *   - startedAt is 0 unless the file gives both a start and a length (the coach shows no minutes for an unknown length);
+ *     finishedAt is the end, the start, or noon of that day, in that order. mt = finishedAt, so any later edit wins a merge.
+ *
+ * API (window.NBDWorkoutImport / module.exports)
+ *   parseCsv(text)              -> { delimiter, headers:[string], rows:[{ line, cells:[string] }] }   quotes, "" escapes, BOM, CRLF/LF/CR,
+ *                                  comma / semicolon / tab
+ *   detectFormat(headers)       -> 'strong' | 'hevy' | 'nbd' | 'generic'
+ *   guessColumns(headers)       -> { date, end, workout, exercise, set, setType, weight, unit, reps, rpe, notes, workoutNotes, warmup,
+ *                                    duration, done, id, split }   column index or -1 each: the column picker's starting point
+ *   parseWhen(text, order)      -> { date:'YYYY-MM-DD', time:'HH:MM:SS'|'', ms } | null   order 'mdy' (default) | 'dmy' for 3/4/2024
+ *   matchName(name, o)          -> { exId, liftName, confidence:0-1, how:'exact'|'alias'|'guess'|'fuzzy', confirm:boolean }
+ *                                | { exId:null, how:'unknown', confidence:0, suggest:[{ exId, name }], guess:{ pattern, equip } }
+ *   planImport(text, existingSessions, o)
+ *        o: { today:'YYYY-MM-DD' (later rows are skipped), unit:'lb'|'kg' (when the file does not say), dateOrder:'mdy'|'dmy',
+ *             format (force one), columns:{ date:'Header'|index, exercise, weight, reps, rpe, notes, ... } (the picker's answer),
+ *             names:{ 'Name in file': 'coach_lift_id' | { custom:{ name?, pattern, equip } } | false (leave out) },
+ *             custom:[...nbd_ds_coach_custom], rotation:'ppl' }
+ *     -> { ok, error, format, headers, sample, columns, unit:'lb'|'kg'|'mixed', unitAssumed, dateOrder, dateOrderAssumed,
+ *          names:[{ name, rows, exId, liftName, confidence, how, confirm, suggest, guess }],   how also 'chosen'|'custom'|'skip'|'unknown'
+ *          unknown:[...the names entries still undecided],
+ *          customLifts:[{ id, name, pattern, equip, compound }],   his own lifts this import would add (ids as NBDCoach.normCustom gives them)
+ *          sessions:[...to add], duplicates:[{ id, date, why:'imported'|'logged'|'deleted' }],
+ *          skipped:[{ code, reason, rows, lines:[first line numbers] }], exerciseNotes:{ exId:{ 'YYYY-MM-DD':'text' } },
+ *          summary:{ rows, sessions, sets, warmups, from, to, duplicates, skippedRows, unknownNames, sameDay, customLifts, bytes },
+ *          canApply }       canApply = something to add and no undecided name
+ *   applyImport(existingSessions, plan, o) -> { ok, reason, added, addedSessions, sessions }   sessions = the whole list, newest first
+ *   summaryLines(plan)          -> [string]   the dry run in plain words. PLAIN TEXT: escape before using as HTML
+ *
+ * Example
+ *   const I = NBDWorkoutImport, have = readJson('nbd_ds_workouts', []);
+ *   let plan = I.planImport(fileText, have, { today: today(), custom: readJson('nbd_ds_coach_custom', []), rotation: settings().rotation });
+ *   // show I.summaryLines(plan); for each plan.unknown ask: map / make my own lift / leave out, then plan again with o.names
+ *   if (plan.canApply) {
+ *     // 1. add plan.customLifts to nbd_ds_coach_custom and call NBDCoach.setCustomExercises(all) BEFORE saving sessions
+ *     const r = I.applyImport(have, plan);
+ *     // 2. store r.sessions under nbd_ds_workouts, push r.addedSessions with NBDDsCloud.pushWorkout
+ *   }
+ */
+(function (root) {
+  'use strict';
+
+  const coachOf = (o) => (o && o.coach) || (root && root.NBDCoach) || null;
+  const LIMITS = { chars: 12000000, rows: 100000, reps: 1000, lb: 2500, note: 500, exNote: 160, hours: 12 };
+  const KG = 2.2046226218;
+  const FORMATS = ['strong', 'hevy', 'nbd', 'generic'];
+  const CODE = { strong: 's', hevy: 'h', nbd: 'n', generic: 'c' };
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MON_LABEL = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const REASONS = {
+    'no-name': 'no exercise name',
+    'no-date': 'no date that could be read',
+    future: 'dated in the future',
+    'not-a-set': 'rest timer or note rows',
+    'not-done': 'sets that were not ticked',
+    'no-reps': 'no reps (timed, distance and cardio work is not imported)',
+    'bad-number': 'a weight or rep count that is not a usable number',
+    assisted: 'assisted work (a negative weight)',
+    repeat: 'the same set listed twice (same lift, set number, weight and reps)',
+    unknown: 'exercise names waiting for your decision',
+    'left-out': 'lifts you chose to leave out',
+  };
+
+  // ── CSV ────────────────────────────────────────────────────────────────
+  function parseCsv(text) {
+    const s = String(text == null ? '' : text);
+    const first = (s.match(/^[^\r\n]*/) || [''])[0];
+    const count = (ch) => { let n = 0, q = false; for (let i = 0; i < first.length; i++) { if (first[i] === '"') q = !q; else if (first[i] === ch && !q) n++; } return n; };
+    const delimiter = [',', ';', '\t'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
+    const all = [];
+    let cells = [], cur = '', q = false, line = 1, start = 1;
+    const endRow = () => { cells.push(cur); cur = ''; if (cells.some((c) => c.trim() !== '')) all.push({ line: start, cells }); cells = []; };
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (q) {
+        if (c === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else { if (c === '\n') line++; cur += c; }
+      } else if (c === '"' && cur.trim() === '') { cur = ''; q = true; }      // a quote opens a field only at its start
+      else if (c === delimiter) { cells.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && s[i + 1] === '\n') i++;
+        endRow(); line++; start = line;
+      } else cur += c;
+    }
+    if (cur !== '' || cells.length) endRow();
+    const head = all.shift();
+    return { delimiter, headers: head ? head.cells.map((h) => h.trim()) : [], rows: all };      // trim() also takes a byte-order mark off the first header
+  }
+
+  const normKey = (h) => String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+  function detectFormat(headers) {
+    const k = (headers || []).map(normKey), has = (x) => k.indexOf(x) > -1;
+    if (has('exercise_title') && has('start_time') && k.some((x) => /^weight_(lbs?|kgs?)$/.test(x))) return 'hevy';
+    if (has('exercise_name') && has('set_order') && has('date')) return 'strong';
+    if (has('session_id') && has('exercise') && has('date') && has('reps') && has('warmup')) return 'nbd';
+    return 'generic';
+  }
+
+  // Header names each field answers to, best first. The first name that is a header wins, so "date" beats "time".
+  const GUESS = {
+    date: ['date', 'workout_date', 'day', 'start_time', 'started', 'start', 'timestamp', 'when', 'time'],
+    end: ['end_time', 'finished', 'end'],
+    workout: ['workout_name', 'workout', 'title', 'session_name', 'session', 'routine'],
+    exercise: ['exercise_name', 'exercise_title', 'exercise', 'lift', 'movement', 'activity', 'name'],
+    set: ['set_order', 'set_index', 'set_number', 'set_no', 'set'],
+    setType: ['set_type', 'type'],
+    weight: ['weight', 'weight_lbs', 'weight_lb', 'weight_kg', 'weight_kgs', 'load', 'lbs', 'lb', 'kg', 'kgs', 'pounds'],
+    unit: ['weight_unit', 'unit', 'units'],
+    reps: ['reps', 'rep', 'repetitions', 'rep_count'],
+    rpe: ['rpe', 'effort'],
+    notes: ['exercise_notes', 'notes', 'note', 'set_notes', 'comment', 'comments', 'remarks'],
+    workoutNotes: ['workout_notes', 'description', 'session_notes'],
+    warmup: ['warmup', 'warm_up', 'is_warmup'],
+    duration: ['duration', 'duration_sec', 'duration_seconds', 'length'],
+    done: ['done'], id: ['session_id'], split: ['split'],
+  };
+  const FIELDS = Object.keys(GUESS);
+  const OWN_ONLY = ['done', 'id', 'split'];          // columns only this app's own export is trusted for
+
+  function guessColumns(headers, format) {
+    const k = (headers || []).map(normKey);
+    const out = {};
+    FIELDS.forEach((f) => {
+      let idx = -1;
+      if (OWN_ONLY.indexOf(f) === -1 || format === 'nbd') {
+        for (const name of GUESS[f]) { idx = k.indexOf(name); if (idx > -1) break; }
+        if (idx === -1 && f === 'weight') idx = k.findIndex((x) => /^weight(_|$)/.test(x) && x !== 'weight_unit');
+        if (idx === -1 && f === 'duration') idx = k.findIndex((x) => /^duration(_|$)/.test(x));
+      }
+      out[f] = idx;
+    });
+    return out;
+  }
+  // The picker's answer on top of the guess. A value is a column index, a header (exact or loosely spelled), or null/'' for "none".
+  function resolveColumns(headers, format, picked) {
+    const out = guessColumns(headers, format);
+    const k = headers.map(normKey);
+    if (picked && typeof picked === 'object') FIELDS.forEach((f) => {
+      if (!(f in picked)) return;
+      const v = picked[f];
+      if (v == null || v === '' || v === -1) { out[f] = -1; return; }
+      if (typeof v === 'number') { out[f] = Number.isInteger(v) && v >= 0 && v < headers.length ? v : -1; return; }
+      const exact = headers.indexOf(String(v));
+      out[f] = exact > -1 ? exact : k.indexOf(normKey(v));
+    });
+    return out;
+  }
+
+  // ── dates and numbers ──────────────────────────────────────────────────
+  const pad = (n) => String(n).padStart(2, '0');
+  function whenOf(y, m, d, hh, mm, ss, ap) {
+    y = +y; m = +m; d = +d;
+    if (y < 100) y += 2000;
+    let h = hh == null || hh === '' ? null : +hh;
+    const mi = mm == null || mm === '' ? 0 : +mm, se = ss == null || ss === '' ? 0 : +ss;
+    if (h != null && ap) { const p = String(ap).toLowerCase(); if (h < 1 || h > 12) return null; if (p === 'pm' && h < 12) h += 12; if (p === 'am' && h === 12) h = 0; }
+    if (!(y >= 1990 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    if (h != null && !(h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && se >= 0 && se <= 59)) return null;
+    const dt = new Date(y, m - 1, d, h == null ? 12 : h, mi, se);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;      // Feb 30 is not a day
+    return { date: y + '-' + pad(m) + '-' + pad(d), time: h == null ? '' : pad(h) + ':' + pad(mi) + ':' + pad(se), ms: h == null ? 0 : dt.getTime() };
+  }
+  const TIME = '(?:[T,\\s]+(?:at\\s+)?(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?\\s*(am|pm)?)?';
+  const RE_ISO = new RegExp('^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})' + TIME, 'i');
+  const RE_DMON = new RegExp('^(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+([a-z]{3,9})\\.?,?[\\s-]+(\\d{4})' + TIME, 'i');
+  const RE_MOND = new RegExp('^([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})' + TIME, 'i');
+  const RE_NUM = new RegExp('^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})' + TIME, 'i');
+  const monthOf = (word) => MON.indexOf(String(word).toLowerCase().slice(0, 3)) + 1;
+  function parseWhen(text, order) {
+    const s = String(text == null ? '' : text).trim().replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i, '');
+    let m;
+    if ((m = RE_ISO.exec(s))) return whenOf(m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+    if ((m = RE_DMON.exec(s))) return monthOf(m[2]) ? whenOf(m[3], monthOf(m[2]), m[1], m[4], m[5], m[6], m[7]) : null;
+    if ((m = RE_MOND.exec(s))) return monthOf(m[1]) ? whenOf(m[3], monthOf(m[1]), m[2], m[4], m[5], m[6], m[7]) : null;
+    if ((m = RE_NUM.exec(s))) return order === 'dmy' ? whenOf(m[3], m[2], m[1], m[4], m[5], m[6], m[7]) : whenOf(m[3], m[1], m[2], m[4], m[5], m[6], m[7]);
+    return null;
+  }
+  /** 'dmy' / 'mdy' when the numbers settle it (a 13+ in one place), else null. */
+  function guessDateOrder(cells) {
+    let dmy = false, mdy = false;
+    (cells || []).forEach((c) => { const m = RE_NUM.exec(String(c == null ? '' : c).trim()); if (!m) return; if (+m[1] > 12) dmy = true; if (+m[2] > 12) mdy = true; });
+    return dmy === mdy ? null : (dmy ? 'dmy' : 'mdy');
+  }
+  /** "82,5" / "1,250.5" / "100 kg" -> { n, unit }. null when it is not a number. */
+  function numberOf(text) {
+    let s = String(text == null ? '' : text).trim().toLowerCase();
+    if (s === '') return null;
+    let unit = null;
+    const u = /\s*(kgs?|kilos?|kilograms?|lbs?|pounds?)\.?$/.exec(s);
+    if (u) { unit = /^k/.test(u[1]) ? 'kg' : 'lb'; s = s.slice(0, u.index); }
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');            // 1,250.5
+    else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');                    // 82,5
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    return { n: parseFloat(s), unit };
+  }
+  /** "1h 5m" / "45m" / "1:05:00" / "65:30" / "3600" (seconds) -> seconds, 0 when unreadable. */
+  function secondsOf(text) {
+    const s = String(text == null ? '' : text).trim().toLowerCase();
+    if (!s) return 0;
+    let m;
+    if ((m = /^(\d+):(\d{2}):(\d{2})$/.exec(s))) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+    if ((m = /^(\d+):(\d{2})$/.exec(s))) return +m[1] * 60 + +m[2];
+    if (/^\d+(\.\d+)?$/.test(s)) return Math.round(parseFloat(s));
+    if ((m = /^(?:(\d+)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:ute)?s?)?)?\s*(?:(\d+)\s*s(?:ec(?:ond)?s?)?)?$/.exec(s)) && (m[1] || m[2] || m[3])) return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+    return 0;
+  }
+  const cleanText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+  // cyrb53: a small, well-spread string hash. Only used to make short stable ids.
+  function hash(str) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+
+  // ── lift names ─────────────────────────────────────────────────────────
+  // A name is reduced to its words (plurals, spellings and word order ironed out) plus the equipment it names. Two names with the
+  // same words and equipment are the same lift; nothing looser than that is matched without Joe.
+  const PHRASES = [
+    [/\biso lateral\b/g, ' '], [/\b(?:single|one) arm\b/g, 'onearm'], [/\bsingle leg\b/g, 'oneleg'],
+    [/\bpull ?ups?\b/g, 'pullup'], [/\bchin ?ups?\b/g, 'chinup'], [/\b(?:push|press) ?ups?\b/g, 'pushup'], [/\bstep ?ups?\b/g, 'stepup'],
+    [/\bskull ?crushers?\b/g, 'skullcrusher'], [/\bpull ?downs?\b/g, 'pulldown'], [/\b(?:push|press) ?downs?\b/g, 'pushdown'],
+    [/\bt bar\b/g, 'tbar'], [/\be ?z(?: curl)? bar\b/g, 'ezbar'], [/\b(?:trap|hex) bar\b/g, 'trapbar'], [/\bsmith machine\b/g, 'smith'],
+    [/\bplate loaded\b/g, 'machine'], [/\bbody ?weight\b/g, 'bodyweight'], [/\bclose grip\b/g, 'closegrip'], [/\bneutral grip\b/g, 'neutralgrip'],
+    [/\bpec ?deck\b/g, 'pecdeck'], [/\bleg press\b/g, 'legpress'], [/\bsplit squats?\b/g, 'splitsquat'], [/\bhip thrusts?\b/g, 'hipthrust'],
+    [/\bface ?pulls?\b/g, 'facepull'], [/\bab (?:wheel|roller)\b/g, 'abwheel'], [/\bfarmers? (?:carry|carries|walks?)\b/g, 'farmercarry'],
+    [/\brdls?\b/g, 'romanian deadlift'], [/\bohp\b/g, 'overhead press'], [/\bdbs?\b/g, 'dumbbell'], [/\bbb\b/g, 'barbell'], [/\bkbs?\b/g, 'kettlebell'],
+    [/\b(?:military|shoulder) press\b/g, 'overhead press'], [/\bincline (?:bench|chest) press\b/g, 'incline press'],
+  ];
+  const TOKEN = { tricep: 'triceps', bicep: 'biceps', calves: 'calf', hamstrings: 'hamstring', dumbell: 'dumbbell', dumbells: 'dumbbell', oh: 'overhead', unilateral: 'onearm' };
+  const KEEP_S = ['press', 'triceps', 'biceps', 'abs', 'cross', 'legpress'];
+  const DROP = ['the', 'a', 'an', 'with', 'on', 'of', 'to', 'and', 'for', 'in', 'lat', 'weighted', 'grip', 'wide', 'bar', 'straight', 'rope', 'bent', 'over'];
+  const EQUIP_OF = { barbell: 'barbell', ezbar: 'barbell', dumbbell: 'dumbbell', kettlebell: 'dumbbell', cable: 'cable', machine: 'machine', smith: 'machine', lever: 'machine', bodyweight: 'bodyweight' };
+  // When the first word is there, the others say nothing new ("triceps pushdown" is a pushdown).
+  const REDUNDANT = [['pushdown', ['triceps']], ['curl', ['biceps']], ['dip', ['chest', 'triceps']], ['fly', ['chest']], ['extension', ['triceps']],
+    ['skullcrusher', ['triceps']], ['overhead', ['seated', 'standing', 'strict']]];
+  function singular(t) {
+    if (t.length <= 3 || KEEP_S.indexOf(t) > -1) return t;
+    if (/ies$/.test(t)) return t.slice(0, -3) + 'y';
+    if (/(ch|sh|ss|x)es$/.test(t)) return t.slice(0, -2);
+    return /[^s]s$/.test(t) ? t.slice(0, -1) : t;
+  }
+  function canon(name) {
+    let s = String(name == null ? '' : name).toLowerCase();
+    if (s.normalize) s = s.normalize('NFKD').replace(/[̀-ͯ]/g, '');
+    s = (' ' + s.replace(/['’‘`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ') + ' ').replace(/\bfl(?:yes|ies|ys|ye|y)\b/g, 'fly');
+    PHRASES.forEach((p) => { s = s.replace(p[0], p[1]); });
+    let equip = '';
+    const toks = [];
+    s.split(' ').forEach((raw) => {
+      if (!raw) return;
+      let t = TOKEN[raw] || singular(raw);
+      t = TOKEN[t] || t;
+      if (t === 'trapbar') { if (!equip) equip = 'barbell'; }                       // equipment AND part of the lift's name
+      else if (EQUIP_OF[t]) { if (!equip) equip = EQUIP_OF[t]; return; }
+      if (DROP.indexOf(t) > -1 || (t.length < 2 && !/\d/.test(t))) return;
+      if (toks.indexOf(t) === -1) toks.push(t);
+    });
+    const cut = (t) => { const i = toks.indexOf(t); if (i > -1) toks.splice(i, 1); };
+    REDUNDANT.forEach((r) => { if (toks.indexOf(r[0]) > -1 && toks.length > 1) r[1].forEach(cut); });
+    if (toks.indexOf('curl') > -1 && toks.indexOf('hamstring') > -1) { cut('hamstring'); if (toks.indexOf('leg') === -1) toks.push('leg'); }
+    toks.sort();
+    return { base: toks.join(' '), equip, tokens: toks };
+  }
+  // Other names for the SAME lift (each is run through canon(), so one entry covers many spellings).
+  const ALIASES = {
+    bb_bench: ['flat bench press (barbell)', 'bench (barbell)'],
+    db_bench: ['flat bench press (dumbbell)'],
+    machine_chest: ['seated chest press (machine)'],
+    pushup: ['push up'],
+    cable_fly: ['cable crossover', 'cable crossover fly'],
+    pec_deck: ['fly (machine)', 'butterfly (pec deck)', 'butterfly (machine)', 'pec fly (machine)'],
+    reverse_fly: ['reverse fly (machine)', 'rear delt fly (machine)', 'rear delt reverse fly (machine)'],
+    db_rear_fly: ['rear delt fly (dumbbell)', 'rear delt reverse fly (dumbbell)'],
+    lat_pulldown: ['pulldown (machine)'],
+    db_row: ['row (dumbbell)'],
+    cable_row: ['row (cable)', 'low row (cable)'],
+    chest_supported: ['seated row (machine)', 'row (machine)'],
+    back_squat: ['squat (barbell)', 'low bar squat (barbell)', 'high bar squat (barbell)', 'low bar back squat', 'high bar back squat'],
+    deadlift: ['conventional deadlift (barbell)'],
+    leg_curl: ['prone leg curl (machine)'],
+    nordic: ['nordic leg curl'],
+    calf_press: ['calf press on leg press', 'calf press (machine)'],
+    ab_wheel: ['ab wheel'],
+  };
+  // A bare name that could be two lifts, where one reading is the everyday one. Offered as a guess to check, never silently.
+  const BARE = { 'bench press': 'bb_bench', 'incline press': 'incline_bb', 'overhead press': 'ohp', 'lateral raise': 'db_lateral', 'deadlift romanian': 'rdl' };
+  const PATTERN_RULES = [
+    [/\bcalf\b/, 'calves'], [/\b(leg curl|curl leg|nordic|glute ham)\b/, 'ham_iso'], [/\b(extension leg|leg extension)\b/, 'quad_iso'],
+    [/\b(crunch|plank|situp|abwheel|rollout|pallof|farmercarry|twist|woodchop)\b|\b(leg|knee) raise\b|\braise (hanging )?(leg|knee)\b/, 'core'],
+    [/\b(deadlift|hipthrust|hyperextension|swing|bridge)\b|\bback extension\b|\bextension back\b|\bgood morning\b/, 'hinge'],
+    [/\b(pushdown|skullcrusher|triceps|kickback|extension)\b/, 'triceps'], [/\bcurl\b/, 'biceps'],
+    [/\b(lateral|upright)\b|\b(front|side) raise\b/, 'lateral'], [/\b(reverse fly|fly reverse|facepull)\b|\brear\b/, 'rear_delt'],
+    [/\b(fly|crossover|pecdeck)\b/, 'chest_iso'], [/\bincline\b/, 'incline_push'], [/\b(overhead|arnold|shoulder)\b/, 'v_push'],
+    [/\b(squat|legpress)\b/, 'squat'], [/\b(lunge|splitsquat|stepup)\b/, 'lunge'], [/\b(pulldown|pullup|chinup)\b/, 'v_pull'],
+    [/\b(row|shrug|pullover)\b/, 'h_pull'], [/\b(bench|press|pushup|dip)\b/, 'h_push'],
+  ];
+  function guessLift(name) {
+    const c = canon(name);
+    const text = c.tokens.join(' ') + ' ' + String(name == null ? '' : name).toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+    const hit = PATTERN_RULES.find((r) => r[0].test(text));
+    return { pattern: hit ? hit[1] : null, equip: c.equip || (/\b(pushup|pullup|chinup|dip|plank|crunch|situp)\b/.test(c.base) ? 'bodyweight' : null) };
+  }
+  function libOf(C, custom) {
+    const lib = C.EXERCISES.map((e) => ({ id: e.id, name: e.name, pattern: e.pattern, equip: e.equip, compound: !!e.compound }));
+    const seen = {}; lib.forEach((e) => { seen[e.id] = true; });
+    C.normCustom(custom).forEach((c) => { if (!seen[c.id]) { seen[c.id] = true; lib.push({ id: c.id, name: c.name, pattern: c.pattern, equip: c.equip, compound: !!c.compound, custom: true }); } });
+    return lib;
+  }
+  function registryOf(lib) {
+    const byId = {}, byName = {}, byKey = {}, byBase = {}, entries = [];
+    const add = (id, c, equip) => {
+      const key = c.base + '|' + equip;
+      if (!c.base) return;
+      if (!byKey[key]) byKey[key] = id;
+      if (!byBase[c.base]) byBase[c.base] = [];
+      if (byBase[c.base].indexOf(id) === -1) byBase[c.base].push(id);
+      entries.push({ id, tokens: c.tokens, equip });
+    };
+    lib.forEach((e) => { byId[e.id] = e; byName[e.name.toLowerCase().replace(/\s+/g, ' ').trim()] = e.id; add(e.id, canon(e.name.replace(/\([^)]*\)/g, ' ')), e.equip); });
+    Object.keys(ALIASES).forEach((id) => { if (byId[id]) ALIASES[id].forEach((a) => { const c = canon(a); add(id, c, c.equip || byId[id].equip); }); });
+    return { byId, byName, byKey, byBase, entries };
+  }
+  const dice = (a, b) => { if (!a.length || !b.length) return 0; let n = 0; a.forEach((t) => { if (b.indexOf(t) > -1) n++; }); return (2 * n) / (a.length + b.length); };
+  function matchIn(reg, name) {
+    const plain = String(name == null ? '' : name).toLowerCase().replace(/\s+/g, ' ').trim();
+    const hit = (id, confidence, how, confirm) => ({ exId: id, liftName: reg.byId[id].name, confidence, how, confirm: !!confirm });
+    if (reg.byName[plain]) return hit(reg.byName[plain], 1, 'exact');
+    const c = canon(name);
+    if (c.base) {
+      if (c.equip && reg.byKey[c.base + '|' + c.equip]) return hit(reg.byKey[c.base + '|' + c.equip], 0.95, 'alias');
+      const same = reg.byBase[c.base] || [];
+      if (!c.equip && same.length === 1) return hit(same[0], 0.9, 'alias');
+      if (!c.equip && same.length > 1 && BARE[c.base] && same.indexOf(BARE[c.base]) > -1) return hit(BARE[c.base], 0.8, 'guess', true);
+    }
+    // Close, not the same: the best candidates are offered, and only a near-identical one is pre-matched (still flagged to check).
+    const scored = {};
+    reg.entries.forEach((e) => { const sc = dice(c.tokens, e.tokens) * (c.equip && e.equip && c.equip !== e.equip ? 0.6 : 1); if (!(scored[e.id] >= sc)) scored[e.id] = sc; });
+    const ranked = Object.keys(scored).filter((id) => scored[id] > 0.5).sort((a, b) => scored[b] - scored[a] || (a < b ? -1 : 1));
+    if (ranked.length && scored[ranked[0]] >= 0.85 && (ranked.length === 1 || scored[ranked[1]] <= scored[ranked[0]] - 0.1)) {
+      return hit(ranked[0], Math.round(scored[ranked[0]] * 90) / 100, 'fuzzy', true);
+    }
+    return { exId: null, liftName: '', confidence: 0, how: 'unknown', confirm: false, suggest: ranked.slice(0, 3).map((id) => ({ exId: id, name: reg.byId[id].name })), guess: guessLift(name) };
+  }
+  function matchName(name, o) {
+    const C = coachOf(o);
+    return C ? matchIn(registryOf(libOf(C, o && o.custom)), name) : { exId: null, liftName: '', confidence: 0, how: 'unknown', confirm: false, suggest: [], guess: guessLift(name) };
+  }
+
+  // ── which built-in day a workout is ────────────────────────────────────
+  const patsOf = (slot) => [].concat(slot.pattern);
+  function dayFor(C, patterns, title, rotation) {
+    const keys = Object.keys(C.SPLITS);
+    const rot = C.ROTATIONS[rotation] || [];
+    const t = ' ' + String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    let best = keys[0], bestScore = -1;
+    keys.forEach((k, i) => {
+      const has = {}; C.SPLITS[k].slots.forEach((sl) => patsOf(sl).forEach((p) => { has[p] = true; }));
+      const cover = patterns.filter((p) => has[p]).length;
+      const named = t.indexOf(' ' + k + ' ') > -1 || t.indexOf(' ' + String(C.SPLITS[k].label).toLowerCase() + ' ') > -1;
+      const score = cover * 1000 + (named ? 100 : 0) + (rot.indexOf(k) > -1 ? 10 : 0) - i * 0.001;
+      if (score > bestScore) { bestScore = score; best = k; }
+    });
+    return best;
+  }
+
+  // ── the dry run ────────────────────────────────────────────────────────
+  function blank() {
+    return { ok: false, error: null, format: null, headers: [], sample: [], columns: null, unit: 'lb', unitAssumed: false, dateOrder: 'mdy', dateOrderAssumed: false,
+      names: [], unknown: [], customLifts: [], sessions: [], duplicates: [], skipped: [], exerciseNotes: {},
+      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, sameDay: 0, customLifts: 0, bytes: 0 }, canApply: false };
+  }
+  const fail = (plan, msg) => { plan.ok = false; plan.error = msg; return plan; };
+  const truthy = (v) => /^(y|yes|true|1|w|warm|warmup|warm-up|x)$/i.test(String(v).trim());
+
+  function planImport(text, existing, o) {
+    const opt = o || {};
+    const C = coachOf(opt);
+    const plan = blank();
+    if (!C) return fail(plan, 'The workout coach is not loaded.');
+    const rawText = String(text == null ? '' : text);
+    if (!rawText.trim()) return fail(plan, 'That file is empty.');
+    if (rawText.length > LIMITS.chars) return fail(plan, 'That file is too big to import in one go.');
+    const csv = parseCsv(rawText);
+    if (!csv.headers.length || !csv.rows.length) return fail(plan, 'No rows found. The first line should name the columns.');
+    if (csv.rows.length > LIMITS.rows) return fail(plan, 'That file has more than ' + LIMITS.rows + ' rows. Split it and import the parts.');
+    plan.headers = csv.headers;
+    plan.sample = csv.rows.slice(0, 5).map((r) => r.cells.slice());
+    const format = FORMATS.indexOf(opt.format) > -1 ? opt.format : detectFormat(csv.headers);
+    plan.format = format;
+    const cols = resolveColumns(csv.headers, format, opt.columns);
+    plan.columns = cols;
+    if (cols.date < 0 || cols.exercise < 0 || cols.reps < 0) return fail(plan, 'Pick the columns that hold the date, the exercise and the reps.');
+    plan.summary.rows = csv.rows.length;
+
+    const own = format === 'nbd';
+    const cell = (r, f) => { if (cols[f] < 0 || cols[f] >= r.cells.length) return ''; const v = String(r.cells[cols[f]]).trim(); return own ? v.replace(/^'(?=[=+\-@])/, '') : v; };
+    const headerUnit = cols.weight < 0 ? null : (/kg|kilo/.test(normKey(csv.headers[cols.weight])) ? 'kg' : /lb|pound/.test(normKey(csv.headers[cols.weight])) ? 'lb' : null);
+    const askedUnit = opt.unit === 'kg' || opt.unit === 'lb' ? opt.unit : null;
+    const fallbackUnit = headerUnit || askedUnit || 'lb';
+    const guessedOrder = guessDateOrder(csv.rows.map((r) => cell(r, 'date')));
+    const order = opt.dateOrder === 'dmy' || opt.dateOrder === 'mdy' ? opt.dateOrder : (guessedOrder || 'mdy');
+    plan.dateOrder = order;
+    plan.dateOrderAssumed = !(opt.dateOrder === 'dmy' || opt.dateOrder === 'mdy') && !guessedOrder && csv.rows.some((r) => RE_NUM.test(cell(r, 'date')));
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(opt.today || '')) ? opt.today : null;
+
+    const skip = {};
+    const skipRow = (code, r) => { if (!skip[code]) skip[code] = { code, reason: REASONS[code], rows: 0, lines: [] }; skip[code].rows++; if (skip[code].lines.length < 5) skip[code].lines.push(r.line); };
+    const units = {}, seenSet = {};
+    let weighed = 0, unitKnown = 0;
+
+    // 1. every row -> a set record, or a counted reason
+    const recs = [];
+    csv.rows.forEach((r) => {
+      const name = cleanText(cell(r, 'exercise'), 80);
+      if (!name) return skipRow('no-name', r);
+      const when = parseWhen(cell(r, 'date'), order);
+      if (!when) return skipRow('no-date', r);
+      if (today && when.date > today) return skipRow('future', r);
+      const setCell = cell(r, 'set'), typeCell = cell(r, 'setType').toLowerCase();
+      if (/^(rest( timer)?|notes?)$/i.test(setCell)) return skipRow('not-a-set', r);
+      if (own && /^(no|false|0)$/i.test(cell(r, 'done'))) return skipRow('not-done', r);
+      const repsCell = cell(r, 'reps');
+      const reps = numberOf(repsCell);
+      if (repsCell === '' || (reps && reps.n === 0)) return skipRow('no-reps', r);
+      if (!reps || reps.n < 0 || reps.n > LIMITS.reps || Math.abs(reps.n - Math.round(reps.n)) > 1e-9) return skipRow('bad-number', r);
+      let weight = '';
+      const wCell = cell(r, 'weight');
+      if (wCell !== '') {
+        const w = numberOf(wCell);
+        if (!w) return skipRow('bad-number', r);
+        if (w.n < 0) return skipRow('assisted', r);
+        const colUnit = /^k/i.test(cell(r, 'unit')) ? 'kg' : /^(lb|pound)/i.test(cell(r, 'unit')) ? 'lb' : null;
+        const unit = w.unit || colUnit || fallbackUnit;
+        weight = unit === 'kg' ? Math.round(w.n * KG * 10) / 10 : Math.round(w.n * 100) / 100;
+        if (weight > LIMITS.lb) return skipRow('bad-number', r);
+        if (w.n > 0) { weighed++; units[unit] = true; if (w.unit || colUnit || headerUnit || askedUnit) unitKnown++; }
+      }
+      const rpeN = numberOf(cell(r, 'rpe'));
+      const rpe = rpeN && rpeN.n >= 1 && rpeN.n <= 10 ? Math.round(rpeN.n * 2) / 2 : '';
+      const warm = /^w/i.test(setCell) || /^warm/.test(typeCell) || (cols.warmup >= 0 && truthy(cell(r, 'warmup')));
+      const kind = warm ? '' : (/^d/i.test(setCell) || /^drop/.test(typeCell) ? 'drop' : /^f/i.test(setCell) || /^fail/.test(typeCell) ? 'fail' : '');
+      const end = parseWhen(cell(r, 'end'), order);
+      const workout = cleanText(cell(r, 'workout'), 60);
+      // Two exports pasted together list their shared workouts twice. Where the file numbers its sets, a set seen before is not a second set.
+      if (cols.set >= 0 && setCell !== '') {
+        const sig = [when.date, when.time, workout.toLowerCase(), name.toLowerCase(), setCell.toLowerCase(), typeCell, weight, reps.n, rpe].join('|');
+        if (seenSet[sig]) return skipRow('repeat', r);
+        seenSet[sig] = true;
+      }
+      recs.push({ line: r.line, name, when, workout, reps: Math.round(reps.n), weight, rpe, warm, kind,
+        note: cleanText(cell(r, 'notes'), LIMITS.exNote), wnote: cleanText(cell(r, 'workoutNotes'), LIMITS.note), dur: secondsOf(cell(r, 'duration')),
+        endMs: end ? end.ms : 0, sid: own && /^[A-Za-z0-9_-]{1,64}$/.test(cell(r, 'id')) ? cell(r, 'id') : '', day: own ? cell(r, 'split') : '' });
+    });
+    const unitList = Object.keys(units);
+    plan.unit = unitList.length > 1 ? 'mixed' : (unitList[0] || fallbackUnit);
+    plan.unitAssumed = weighed > 0 && unitKnown < weighed;
+
+    // 2. every lift name -> a coach lift, Joe's choice, or a question for him
+    const existingCustom = C.normCustom(opt.custom);
+    const picks = opt.names && typeof opt.names === 'object' ? opt.names : {};
+    const wanted = [];
+    Object.keys(picks).forEach((n) => { const p = picks[n]; if (p && typeof p === 'object' && p.custom && typeof p.custom === 'object') wanted.push({ from: n, name: cleanText(p.custom.name || n, 40), pattern: p.custom.pattern, equip: p.custom.equip, compound: !!p.custom.compound }); });
+    const allCustom = C.normCustom(existingCustom.concat(wanted.map((w) => ({ name: w.name, pattern: w.pattern, equip: w.equip, compound: w.compound }))));
+    const lib = libOf(C, allCustom);
+    const reg = registryOf(lib);
+    const customFor = {};
+    wanted.forEach((w) => { const made = allCustom.find((c) => c.name.toLowerCase() === w.name.toLowerCase() && c.pattern === w.pattern && c.equip === w.equip); if (made) customFor[w.from] = made; });
+    const names = [], nameIdx = {};
+    recs.forEach((rec) => {
+      if (nameIdx[rec.name] != null) { names[nameIdx[rec.name]].rows++; return; }
+      const pick = Object.prototype.hasOwnProperty.call(picks, rec.name) ? picks[rec.name] : undefined;
+      let n;
+      if (pick === false || pick === null) n = { exId: null, liftName: '', confidence: 1, how: 'skip', confirm: false };
+      else if (typeof pick === 'string' && reg.byId[pick]) n = { exId: pick, liftName: reg.byId[pick].name, confidence: 1, how: 'chosen', confirm: false };
+      else if (pick && typeof pick === 'object' && customFor[rec.name]) n = { exId: customFor[rec.name].id, liftName: customFor[rec.name].name, confidence: 1, how: 'custom', confirm: false };
+      else n = matchIn(reg, rec.name);
+      nameIdx[rec.name] = names.length;
+      names.push(Object.assign({ name: rec.name, rows: 1, suggest: [], guess: null }, n));
+    });
+    plan.names = names;
+    plan.unknown = names.filter((n) => n.how === 'unknown');
+    const usedCustom = {}; names.forEach((n) => { if (n.how === 'custom') usedCustom[n.exId] = true; });
+    plan.customLifts = allCustom.filter((c) => usedCustom[c.id] && !existingCustom.some((e) => e.id === c.id));
+
+    // 3. rows -> workouts (one per start time and name; a date-only sheet gives one per day)
+    const groups = [], groupIdx = {};
+    recs.forEach((rec) => {
+      const n = names[nameIdx[rec.name]];
+      if (n.how === 'unknown') return skipRow('unknown', rec);
+      if (n.how === 'skip') return skipRow('left-out', rec);
+      const key = rec.sid ? 'id:' + rec.sid : rec.when.date + '|' + rec.when.time + '|' + rec.workout.toLowerCase();
+      if (groupIdx[key] == null) { groupIdx[key] = groups.length; groups.push({ key, sid: rec.sid, when: rec.when, title: rec.workout, day: rec.day, recs: [], wnote: '', dur: 0, endMs: 0 }); }
+      const g = groups[groupIdx[key]];
+      g.recs.push({ rec, exId: n.exId, liftName: n.liftName });
+      if (!g.wnote && rec.wnote) g.wnote = rec.wnote;
+      if (!g.dur && rec.dur) g.dur = rec.dur;
+      if (!g.endMs && rec.endMs) g.endMs = rec.endMs;
+    });
+
+    const noon = (dk) => { const p = dk.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12, 0, 0).getTime(); };
+    const perDay = {};
+    const built = groups.map((g) => {
+      const exercises = [], at = {};
+      g.recs.forEach((x) => {
+        if (at[x.exId] == null) { at[x.exId] = exercises.length; exercises.push({ exId: x.exId, name: x.liftName, sets: [] }); }
+        const st = { reps: x.rec.reps, weight: x.rec.weight, rpe: x.rec.rpe, done: true };
+        if (x.rec.warm) st.warm = true;
+        if (x.rec.kind) st.kind = x.rec.kind;
+        exercises[at[x.exId]].sets.push(st);
+        if (x.rec.note) {
+          const byDay = plan.exerciseNotes[x.exId] || (plan.exerciseNotes[x.exId] = {});
+          const have = byDay[g.when.date] || '';
+          if (have.split('; ').indexOf(x.rec.note) === -1) byDay[g.when.date] = cleanText(have ? have + '; ' + x.rec.note : x.rec.note, LIMITS.exNote);
+        }
+      });
+      const split = g.day && C.SPLITS[g.day] ? g.day : dayFor(C, exercises.map((ex) => reg.byId[ex.exId].pattern), g.title, opt.rotation);
+      const slots = C.SPLITS[split].slots, taken = {};
+      let extra = 0;
+      exercises.forEach((ex) => {
+        const pat = reg.byId[ex.exId].pattern;
+        const i = slots.findIndex((sl, k) => !taken[k] && patsOf(sl).indexOf(pat) > -1);
+        if (i > -1) { taken[i] = true; ex.slot = i; ex.repRange = slots[i].reps.slice(); }
+        else { ex.slot = slots.length + extra++; ex.repRange = [8, 12]; }
+      });
+      const seq = perDay[g.when.date] = (perDay[g.when.date] || 0) + 1;
+      const start = g.when.ms;
+      let len = g.endMs > start && start ? g.endMs - start : g.dur * 1000;
+      if (!(len > 0 && len <= LIMITS.hours * 3600000)) len = 0;
+      const finishedAt = start ? start + len : noon(g.when.date) + seq;
+      const session = {
+        id: g.sid || 'imp_' + CODE[format] + '_' + g.when.date.replace(/-/g, '') + '_' + hash(g.when.time + '|' + g.title.toLowerCase()),
+        date: g.when.date, split, startedAt: start && len ? start : 0, finishedAt, mt: finishedAt,
+        exercises: exercises.map((ex) => ({ exId: ex.exId, name: ex.name, slot: ex.slot, repRange: ex.repRange, sets: ex.sets })),
+      };
+      if (g.wnote) session.notes = g.wnote;
+      session.imported = Object.assign({ from: format === 'generic' ? 'csv' : format }, g.title ? { name: g.title } : {});
+      return session;
+    });
+
+    // 4. what is already there stays exactly as it is
+    const have = {}, byDate = {};
+    (existing || []).forEach((s) => { if (!s || s.id == null) return; have[String(s.id)] = s; if (!s.deleted && s.finishedAt) (byDate[s.date] = byDate[s.date] || []).push(s); });
+    const printOf = (s) => { const row = C.historyList([s], 1)[0]; return row ? JSON.stringify(row.exercises.map((e) => [e.exId, e.sets]).sort()) : ''; };
+    const seenIds = {};
+    built.forEach((s) => {
+      if (seenIds[s.id]) return;                                                     // the same workout twice in one file counts once
+      seenIds[s.id] = true;
+      const old = have[s.id];
+      if (old) { plan.duplicates.push({ id: s.id, date: s.date, why: old.deleted ? 'deleted' : 'imported' }); return; }
+      const mine = printOf(s);
+      if (mine && (byDate[s.date] || []).some((e) => printOf(e) === mine)) { plan.duplicates.push({ id: s.id, date: s.date, why: 'logged' }); return; }
+      if ((byDate[s.date] || []).length) plan.summary.sameDay++;
+      plan.sessions.push(s);
+    });
+
+    plan.skipped = Object.keys(skip).map((k) => skip[k]).sort((a, b) => b.rows - a.rows);
+    const sum = plan.summary;
+    sum.sessions = plan.sessions.length;
+    plan.sessions.forEach((s) => s.exercises.forEach((ex) => ex.sets.forEach((st) => { if (st.warm) sum.warmups++; else sum.sets++; })));
+    const dates = plan.sessions.map((s) => s.date).sort();
+    sum.from = dates[0] || null; sum.to = dates[dates.length - 1] || null;
+    sum.duplicates = plan.duplicates.length;
+    sum.skippedRows = plan.skipped.reduce((n, s) => n + s.rows, 0);
+    sum.unknownNames = plan.unknown.length;
+    sum.customLifts = plan.customLifts.length;
+    sum.bytes = plan.sessions.length ? JSON.stringify(plan.sessions).length : 0;
+    plan.ok = true;
+    plan.canApply = plan.sessions.length > 0 && plan.unknown.length === 0;
+    return plan;
+  }
+
+  function applyImport(existing, plan, o) {
+    const C = coachOf(o);
+    const list = Array.isArray(existing) ? existing : [];
+    const no = (reason) => ({ ok: false, reason, added: 0, addedSessions: [], sessions: list });
+    if (!C) return no('The workout coach is not loaded.');
+    if (!plan || !plan.ok) return no((plan && plan.error) || 'There is no import to apply.');
+    if (plan.unknown && plan.unknown.length) return no('Some exercise names still need your decision.');
+    const have = {};
+    list.forEach((s) => { if (s && s.id != null) have[String(s.id)] = true; });
+    const add = (plan.sessions || []).filter((s) => s && s.id != null && !have[String(s.id)]);     // an id that exists is never replaced
+    if (!add.length) return no('Nothing new to add.');
+    return { ok: true, reason: null, added: add.length, addedSessions: add, sessions: C.mergeSessions(add.concat(list), []) };
+  }
+
+  const niceDay = (dk) => { const p = String(dk).split('-').map(Number); return MON_LABEL[p[1] - 1] + ' ' + p[2] + ', ' + p[0]; };
+  const count = (n, one, many) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many);
+  function summaryLines(plan) {
+    if (!plan || !plan.ok) return [(plan && plan.error) || 'Nothing to import.'];
+    const s = plan.summary, lines = [];
+    const label = { strong: 'Strong export', hevy: 'Hevy export', nbd: 'Daily Success workouts file', generic: 'Spreadsheet' }[plan.format] || 'File';
+    lines.push(s.sessions
+      ? label + ': ' + count(s.sessions, 'workout', 'workouts') + ' to add, ' + count(s.sets, 'set', 'sets') + (s.warmups ? ' plus ' + count(s.warmups, 'warm-up', 'warm-ups') : '')
+        + ', ' + (s.from === s.to ? niceDay(s.from) : niceDay(s.from) + ' to ' + niceDay(s.to)) + '.'
+      : label + ': nothing new to add.');
+    if (s.duplicates) lines.push(count(s.duplicates, 'workout is', 'workouts are') + ' already in your history and will be left exactly as ' + (s.duplicates === 1 ? 'it is' : 'they are') + '.');
+    if (s.sameDay) lines.push(count(s.sameDay, 'workout falls', 'workouts fall') + ' on a day that already has a different workout. Both are kept.');
+    if (plan.unknown.length) lines.push(count(plan.unknown.length, 'exercise name needs', 'exercise names need') + ' your decision before anything is imported: '
+      + plan.unknown.slice(0, 6).map((n) => n.name).join(', ') + (plan.unknown.length > 6 ? ' and ' + (plan.unknown.length - 6) + ' more' : '') + '.');
+    const check = plan.names.filter((n) => n.confirm);
+    if (check.length) lines.push(count(check.length, 'name was', 'names were') + ' matched by best guess, please check: ' + check.slice(0, 6).map((n) => n.name + ' → ' + n.liftName).join(', ') + '.');
+    if (s.customLifts) lines.push(count(s.customLifts, 'lift', 'lifts') + ' will be added to your own lifts: ' + plan.customLifts.map((c) => c.name).join(', ') + '.');
+    if (s.skippedRows) lines.push(count(s.skippedRows, 'row', 'rows') + ' skipped: ' + plan.skipped.map((k) => k.rows.toLocaleString('en-US') + ' ' + k.reason).join('; ') + '.');
+    if (plan.unit === 'kg') lines.push('Weights are converted from kg to lb.');
+    if (plan.unit === 'mixed') lines.push('This file mixes kg and lb. Each weight is converted by its own unit.');
+    if (plan.unitAssumed) lines.push('The file does not say kg or lb, so weights are read as ' + plan.unit + '.');
+    if (plan.dateOrderAssumed) lines.push('Dates like 3/4/2024 are read as ' + (plan.dateOrder === 'dmy' ? 'day/month/year' : 'month/day/year') + '.');
+    return lines;
+  }
+
+  const api = { LIMITS, REASONS, parseCsv, detectFormat, guessColumns, parseWhen, guessDateOrder, matchName, planImport, applyImport, summaryLines };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.NBDWorkoutImport = api;
+})(typeof window !== 'undefined' ? window : null);
