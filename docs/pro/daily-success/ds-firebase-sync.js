@@ -15,6 +15,7 @@ import {
   getFirestore, doc, getDocFromServer, setDoc, getDocsFromServer,
   collection, writeBatch, serverTimestamp
 } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
+import { query, where } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';   // the workouts changed since the last pull (2026-11-29)
 import { connectEmulatorsIfLocal } from '/pro/js/nbd-emulator-connect.js';
 
 const FIREBASE_CONFIG = {
@@ -128,7 +129,7 @@ async function retrySync() {
     if (!_synced || _pullOwed) { _quiet = true; try { await onAuth(_user); } finally { _quiet = false; } return; }
     emit('syncing');
     try {
-      const sent = await pushToFirestore(readJson(STORE, []));
+      const sent = drawsPages() ? await pushToFirestore(readJson(STORE, [])) : true;   // no day pages here: nothing of theirs to send
       if (sent === false) { chipFailed(); return; }
       await pushSettingsOrThrow();
       await syncWorkouts();   // also sends a finished workout whose first push failed
@@ -206,6 +207,7 @@ function computeStreaks(pages) {
 
 // Push the pages the cloud hasn't seen at their current `mt`, the pending
 // tombstones, and the streaks doc — chunked, so no batch passes 400 writes.
+let _streaksSent = '';   // the streaks this page last wrote (uid + numbers)
 async function pushToFirestore(pages) {
   if (!_uid || !L()) return false;   // nothing was sent: the caller must not report synced
   if (_pushing) { try { await _pushing; } catch (_) {} }
@@ -230,8 +232,10 @@ async function pushToFirestore(pages) {
     // sync fail wholesale ("Sync failed" badge, cloud copy never written).
     // The streaks doc is the authoritative owner-side source a future Cloud
     // Function aggregator can fan into /leaderboard.
-    writes.push({ ref: doc(db, 'users', _uid, 'ds_meta', 'streaks'),
-      data: { ...computeStreaks(pages), _updatedAt: serverTimestamp() }, merge: false });
+    // Written only when the numbers changed since this page last sent them (2026-11-29): it was rewritten on every sync.
+    const streaks = computeStreaks(pages), streaksKey = _uid + '|' + JSON.stringify(streaks);
+    if (streaksKey !== _streaksSent) writes.push({ ref: doc(db, 'users', _uid, 'ds_meta', 'streaks'),
+      data: { ...streaks, _updatedAt: serverTimestamp() }, merge: false });
 
     for (const group of L().chunk(writes, L().CHUNK)) {
       const batch = writeBatch(db);
@@ -242,6 +246,7 @@ async function pushToFirestore(pages) {
       await batch.commit();
     }
     for (const p of changed) _ledger.set(String(p.id), L().mtOf(p));
+    _streaksSent = streaksKey;
     if (changed.length) {
       const pushed = changed.map(p => String(p.id));
       const rest = readJson(RESTORED, []).map(String).filter(id => !pushed.includes(id));
@@ -337,22 +342,37 @@ async function syncSettings() {
 // ── Workout Coach sessions (users/{uid}/ds_workouts) ─────────────────────
 // Same newer-mt-wins merge as the pages (NBDCoach.mergeSessions). A session
 // finished offline lives in localStorage and is pushed on the next sync.
+// Sync diet (2026-11-29): the first sync after a page load reads every workout; after that (a return to the app between sets) it
+// reads only the ones written since the newest _updatedAt it has seen, and _wLedger (id -> the mt the cloud holds) decides what to
+// push. The phone's history is rewritten only when the merge changed it.
+let _wFor = null, _wMark = null, _wLedger = new Map();
+const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (typeof t === 'number' ? t : 0));
 async function syncWorkouts() {
   if (!_uid || !window.NBDCoach || !L()) return;
+  if (_wFor !== _uid) { _wFor = _uid; _wMark = null; _wLedger = new Map(); }
   const cloud = [];
+  const since = _wMark;
+  const col = collection(db, 'users', _uid, 'ds_workouts');
   // A failed read propagates (no silent skip): the chip must not say synced over a workout sync that did not happen.
-  const snap = await getDocsFromServer(collection(db, 'users', _uid, 'ds_workouts'));   // server only, same reason as the pages pull
-  snap.forEach(d => { const x = d.data(); delete x._uid; delete x._updatedAt; cloud.push(x); });
-  const merged = window.NBDCoach.mergeSessions(readJson(WKEY, []), cloud);
+  const snap = await getDocsFromServer(since ? query(col, where('_updatedAt', '>', since)) : col);   // server only, same reason as the pages pull
+  if (!since) _wLedger = new Map();
+  let mark = since;
+  snap.forEach(d => { const x = d.data(); if (tsMs(x._updatedAt) > tsMs(mark)) mark = x._updatedAt; delete x._uid; delete x._updatedAt; cloud.push(x); });
+  if (mark && tsMs(mark) > 0) _wMark = mark;
+  for (const x of cloud) { const had = _wLedger.get(String(x.id)); if (had == null || (Number(x.mt) || 0) >= had) _wLedger.set(String(x.id), Number(x.mt) || 0); }
+  let raw = null;
+  try { raw = localStorage.getItem(WKEY); } catch (_) { raw = null; }
+  const merged = window.NBDCoach.mergeSessions(L().parseJson(raw) || [], cloud);
   // A full / private-mode localStorage must not abort the cloud pushes below; the failure is rethrown at the end so the caller shows it.
   let cacheErr = null;
-  try { localStorage.setItem(WKEY, JSON.stringify(merged)); } catch (e) { cacheErr = e; }
-  const inCloud = new Map(cloud.map(x => [String(x.id), x]));
-  const push = merged.filter(x => { const c = inCloud.get(String(x.id)); return !c || (Number(x.mt) || 0) > (Number(c.mt) || 0); });
+  const out = JSON.stringify(merged);
+  if (out !== raw) { try { localStorage.setItem(WKEY, out); } catch (e) { cacheErr = e; } }
+  const push = merged.filter(x => { const c = _wLedger.get(String(x.id)); return c == null || (Number(x.mt) || 0) > c; });
   for (const group of L().chunk(push, L().CHUNK)) {
     const batch = writeBatch(db);
     for (const x of group) batch.set(doc(db, 'users', _uid, 'ds_workouts', String(x.id)), { ...x, _uid, _updatedAt: serverTimestamp() }, { merge: true });
     await batch.commit();
+    for (const x of group) _wLedger.set(String(x.id), Number(x.mt) || 0);
   }
   if (window.NBDCoachUI && typeof window.NBDCoachUI.refresh === 'function') window.NBDCoachUI.refresh();
   if (cacheErr) throw cacheErr;
@@ -362,6 +382,7 @@ async function pushWorkout(session) {
   if (!_uid || !session || !session.id) return false;
   try {
     await setDoc(doc(db, 'users', _uid, 'ds_workouts', String(session.id)), { ...session, _uid, _updatedAt: serverTimestamp() }, { merge: true });
+    if (_wFor === _uid) _wLedger.set(String(session.id), Number(session.mt) || 0);
     return true;
   } catch (e) { console.warn('[ds-sync] workout push failed', e && e.code); chipFailed(); return false; }
 }
@@ -420,6 +441,15 @@ async function onAuth(user) {
     announceAccount();
     let settingsFailed = false, restored = false;
     try { restored = await syncSettings(); } catch (e) { settingsFailed = true; console.warn('[ds-sync] settings push failed', e && e.code); }
+    // A page that draws no day pages (the Workout app) neither pulls nor pushes them, nor the streaks doc: one read per day page on
+    // every return to the app, for pages it never shows. Daily Success syncs them when it is opened (2026-11-29).
+    if (!drawsPages()) {
+      let failed = settingsFailed;
+      try { await syncWorkouts(); } catch (e) { failed = true; console.warn('[ds-sync] workout sync failed', e && e.code); }
+      _lastPull = Date.now(); _pullOwed = false; _deferN = 0; clearTimeout(_idleT);
+      if (failed) showError('Sync error'); else { _synced = true; showBadge('Synced', '#2ECC8A'); chipOk(); }
+      return;
+    }
     const cloud = await pullFromFirestore();
     if (cloud === null) { showError('Sync error'); return; }
     _ledger.clear();

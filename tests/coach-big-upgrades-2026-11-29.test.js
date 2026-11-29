@@ -276,4 +276,85 @@ section('3b. Finish keeps the PRs on the workout, so the history never works the
   ok('and a tap shows it was taken', kit.cssRules(css).some((r) => r.selectors.includes('.wc-ov button:active') && r.decls.filter));
 }
 
-T.done();
+// ── 4. the sync diet: the real sync module on a fake cloud (tests/helpers/ds-sync-harness.js, o.stamps: real _updatedAt order)
+const { boot } = require('./helpers/ds-sync-harness.js');
+const pg = (id, dk, mt, data, kpi) => ({ id, dk, suf: 1, name: '', mt, data: data || {}, kpi: kpi || {}, exercises: [], objections: [], commissions: [] });
+const wk = (id, mt) => ({ id, date: '2026-11-2' + (id.length % 9), split: 'push', startedAt: 1, finishedAt: mt, mt, exercises: [] });
+// counts the writes that land in the cloud under a path, and the times the phone's history is written
+const watch = (h) => {
+  const c = { cloud: [], local: 0 };
+  const cs = h.cloud.set.bind(h.cloud); h.cloud.set = (k, v) => { c.cloud.push(k); return cs(k, v); };
+  const ls = h.store.set.bind(h.store); h.store.set = (k, v) => { if (k === 'nbd_ds_workouts') c.local++; return ls(k, v); };
+  return c;
+};
+const wReads = (h) => h.served.filter((r) => /ds_workouts$/.test(r.path));
+
+(async () => {
+  section('4. Sync diet: the Workout app reads and writes only what changed');
+  {
+    const o = { stamps: true, window: { loadPages: undefined, dsRefreshView: undefined },
+      storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})], nbd_ds_workouts: [wk('w0', 10)] },
+      cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}), 'users/U1/ds_workouts/w0': Object.assign(wk('w0', 10), { _updatedAt: 1000 }) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    ok('signing in reads every workout once', wReads(h).length === 1 && wReads(h)[0].since === null && wReads(h)[0].n === 1, JSON.stringify(h.served));
+    ok('and no day pages: the Workout app never shows them', !h.served.some((r) => /ds_pages$/.test(r.path)));
+    ok('nor writes the streaks doc', !h.cloud.has('users/U1/ds_meta/streaks'));
+    ok('and it says synced', h.chipEvents.length > 0 && h.chipEvents[h.chipEvents.length - 1].cloud === 'synced');
+
+    const c = watch(h);
+    await h.advance(20000);
+    await h.fireDocument('visibilitychange');
+    const r2 = wReads(h)[1];
+    ok('a return to the app reads only the workouts written since the last read (none)', !!r2 && r2.since !== null && r2.n === 0, JSON.stringify(r2));
+    ok('nothing changed: the phone\'s history is not rewritten and nothing is pushed', c.local === 0 && c.cloud.length === 0, JSON.stringify(c));
+
+    // another device finishes a workout
+    h.cloud.set('users/U1/ds_workouts/w1', Object.assign(wk('w1', 20), { _updatedAt: h.now() + 5 }));
+    c.cloud.length = 0;
+    await h.advance(20000);
+    await h.fireDocument('visibilitychange');
+    const r3 = wReads(h)[2];
+    ok('the next return reads just that one workout', !!r3 && r3.n === 1, JSON.stringify(r3));
+    ok('and it is in the phone\'s history', (h.read('nbd_ds_workouts') || []).some((s) => s.id === 'w1') && c.local === 1);
+    ok('nothing is pushed back (the cloud already has both)', c.cloud.length === 0, c.cloud.join(','));
+
+    // one finished here and sent at Finish (pushWorkout), then a return: not sent again
+    const w2 = wk('w22', 30);
+    h.store.set('nbd_ds_workouts', JSON.stringify([w2].concat(h.read('nbd_ds_workouts'))));
+    await h.window.NBDDsCloud.pushWorkout(w2);
+    c.cloud.length = 0;
+    await h.advance(20000);
+    await h.fireDocument('visibilitychange');
+    ok('a workout already sent at Finish is not sent again on the next return', !c.cloud.some((p) => /ds_workouts\/w22$/.test(p)), c.cloud.join(','));
+    // one finished offline (only on the phone): sent on the next return
+    h.store.set('nbd_ds_workouts', JSON.stringify([wk('w333', 40)].concat(h.read('nbd_ds_workouts'))));
+    c.cloud.length = 0;
+    await h.advance(20000);
+    await h.fireDocument('visibilitychange');
+    ok('a workout only on the phone is sent on the next return', c.cloud.filter((p) => /ds_workouts\//.test(p)).join(',') === 'users/U1/ds_workouts/w333', c.cloud.join(','));
+    ok('control: still not one day-page read in all of that', !h.served.some((r) => /ds_pages$/.test(r.path)));
+
+    // a new page load (or another account) starts again with a full read
+    const h2 = boot(Object.assign({}, o, { cloud: Object.fromEntries([...h.cloud.entries()]), storage: { nbd_last_uid: 'U1', nbd_ds_workouts: h.read('nbd_ds_workouts') } }));
+    await h2.signIn('U1');
+    ok('control: a fresh page load reads every workout again (the watermark is per page, never stored)', wReads(h2).length === 1 && wReads(h2)[0].since === null && wReads(h2)[0].n === 4, JSON.stringify(wReads(h2)));
+  }
+  {
+    // Daily Success still syncs its pages; only the streaks doc stops being rewritten when nothing in it changed.
+    const o = { stamps: true, storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {}, { doors: 10 })], nbd_ds_workouts: [] },
+      cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}, { doors: 10 }) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    ok('Daily Success reads its day pages as before', h.served.some((r) => /ds_pages$/.test(r.path)));
+    ok('and writes the streaks doc on its first sync', h.cloud.has('users/U1/ds_meta/streaks') && h.cloud.get('users/U1/ds_meta/streaks').totalDoors === 10);
+    const c = watch(h);
+    await h.advance(20000);
+    await h.fireDocument('visibilitychange');
+    ok('a return with nothing new does not rewrite the streaks doc', !c.cloud.some((p) => /streaks$/.test(p)), c.cloud.join(','));
+    h.store.set('nbd_dsp_v1', JSON.stringify([pg(1, '2026-11-29', h.now(), {}, { doors: 70 })]));
+    h.window.savePages();
+    await h.advance(3000);
+    ok('a change that moves the numbers writes it again', c.cloud.some((p) => /streaks$/.test(p)) && h.cloud.get('users/U1/ds_meta/streaks').totalDoors === 70, c.cloud.join(','));
+  }
+})().catch((e) => { ok('the sync checks ran', false, e && e.stack); }).then(() => T.done());

@@ -437,10 +437,11 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     h.document.activeElement = { tagName: 'INPUT' };
     const reads = pageReads(o);
     await h.fireDocument('visibilitychange');
-    ok('in the Workout app a focused set field does not put the merge off', h.read('nbd_dsp_v1')[0].data.x === 'laptop');
+    // 2026-11-29 (sync diet): the Workout app no longer pulls day pages at all (Daily Success syncs them), so nothing waits on focus.
+    ok('in the Workout app a focused set field puts nothing off (it does not pull the day pages it never shows)', !h.read('nbd_dsp_v1')[0].data.x);
     ok('so a workout from another device arrives on that same return', (h.read('nbd_ds_workouts') || []).some((s) => s.id === 'w1'));
     await h.advance(120000);
-    ok('and nothing keeps retrying afterwards', reads.n === 1, reads.n + ' reads');
+    ok('and nothing keeps retrying afterwards: not one day-page read', reads.n === 0, reads.n + ' reads');
   }
 
   section('9. Export workouts in the Workout app, and an honest backup status');

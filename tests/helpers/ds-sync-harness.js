@@ -27,7 +27,7 @@ function boot(opts) {
   const L = require(path.join(DS, 'js', 'ds-sync-logic.js'));
   const store = new Map(Object.entries(o.storage || {}).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
   const cloud = new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
-  const badges = [], chipEvents = [], queued = [];
+  const badges = [], chipEvents = [], queued = [], served = [];   // served: every server collection read, { path, n docs, since }
   let offline = !!o.offline;
   let authCb = null, now = o.now || 1763100000000, nextId = 1;
   const timers = new Map();
@@ -70,7 +70,9 @@ function boot(opts) {
   const docsUnder = (p) => [...cloud.entries()].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([, v]) => v);
   const qsnap = (docs, fromCache) => ({ size: docs.length, metadata: { fromCache: !!fromCache }, forEach: (fn) => docs.forEach((d) => fn({ data: () => JSON.parse(JSON.stringify(d)) })) });
   const dsnap = (d, fromCache) => ({ metadata: { fromCache: !!fromCache }, exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : undefined) });
-  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? Object.assign({}, cloud.get(p) || {}, clean) : clean); };
+  // o.stamps: a server timestamp lands as a number that only goes up (the time of the write), so a query on _updatedAt can be tested
+  let stampN = 0;
+  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); if (o.stamps) Object.keys(clean).forEach((k) => { if (clean[k] === 'ts') clean[k] = now + (++stampN); }); cloud.set(p, merge ? Object.assign({}, cloud.get(p) || {}, clean) : clean); };
   // offline writes queue (the SDK's pending writes) and land when the network returns
   const write = (p, data, merge) => new Promise((resolve) => {
     if (!offline) { apply(p, data, merge); resolve(); return; }
@@ -84,7 +86,11 @@ function boot(opts) {
     getDoc: async (ref) => { if (offline) { if (o.cachedDocs && o.cachedDocs[ref.path]) return dsnap(o.cachedDocs[ref.path], true); throw unavailable(); } return dsnap(cloud.get(ref.path), false); },
     getDocFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return dsnap(cloud.get(ref.path), false); },
     getDocs: async (ref) => (offline ? qsnap([], true) : qsnap(docsUnder(ref.path), false)),
-    getDocsFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return qsnap(docsUnder(ref.path), false); },
+    getDocsFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; }
+      const w = ref.where, docs = docsUnder(ref.path).filter((d) => !w || (w.op === '>' && Number(d[w.f]) > Number(w.v)));
+      served.push({ path: ref.path, n: docs.length, since: w ? w.v : null }); return qsnap(docs, false); },
+    // query(collection, where(field, '>', value)): only '>' is used (the workouts changed since the last pull)
+    query: (ref, w) => ({ path: ref.path, where: w }), where: (f, op, v) => ({ f, op, v }),
     setDoc: (ref, data, opt) => write(ref.path, data, !!(opt && opt.merge)),
     writeBatch: () => { const ops = []; return { set: (ref, data, opt) => { ops.push([ref.path, data, !!(opt && opt.merge)]); }, commit: () => Promise.all(ops.map(([p, d, m]) => write(p, d, m))) }; },
     serverTimestamp: () => 'ts', connectEmulatorsIfLocal: async () => {},
@@ -94,7 +100,7 @@ function boot(opts) {
   vm.runInContext('(async () => {\n' + body + '\n})();', ctx, { filename: 'ds-firebase-sync.js' });
   const fire = async (key, ev) => { (listeners[key] || []).forEach((fn) => fn(ev || {})); await flush(); };
   return {
-    store, cloud, queued, badges, chipEvents, window, document, advance, flush, counts: () => ({ loads, refreshes }),
+    store, cloud, queued, badges, chipEvents, served, window, document, advance, flush, counts: () => ({ loads, refreshes }),
     read: (k) => { const v = store.get(k); return v == null ? null : JSON.parse(v); },
     now: () => now, setNow: (t) => { now = t; },
     signIn: async (uid) => { while (!authCb) await new Promise((r) => setImmediate(r)); // not awaited: offline, onAuth waits on queued writes exactly as the real SDK does
