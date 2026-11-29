@@ -12,6 +12,7 @@
  *      each with its rule written on the card
  *   5  two cards that share an order number (two adopt() ids, two boxes matching one selector, two register() ids) settle side by side
  *      and the page stays responsive (they used to swap places forever until the tab crashed)
+ *   6  with dash-registry.js failing to load (a new file the service worker has no copy of yet), the core cards still draw
  * Pure rules are in ds-streaks-logic-2026-11-29.test.js.
  *
  * Run: cd tests && node ds-dash-registry-2026-11-29.test.js
@@ -50,9 +51,10 @@ async function otherTree(ctx) {
 }
 
 async function open(browser, srv, opt) {
-  const o = Object.assign({ w: 393, h: 852, pages: null, extra: {}, init: null }, opt || {});
+  const o = Object.assign({ w: 393, h: 852, pages: null, extra: {}, init: null, block: null }, opt || {});
   const ctx = await browser.newContext({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1 });
   await otherTree(ctx);
+  if (o.block) await ctx.route(o.block, (route) => route.abort('failed'));   // after otherTree: the route added last is tried first
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(90000);
@@ -255,6 +257,24 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     ids = await cardIds(page);
     ok('...the registered pair in registration order, then x3, all before the goal, and the core order unchanged', ids.indexOf('r1') < ids.indexOf('r2') && ids.indexOf('r2') < ids.indexOf('northstar') && JSON.stringify(ids.filter((x) => EXPECT.includes(x))) === JSON.stringify(EXPECT), ids.join(' '));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  });
+
+  // ── 6 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n6. the registry itself fails to load: the core cards still draw');
+  await block(async () => {
+    const { ctx, page, errs } = await open(browser, srv, Object.assign({}, full, { block: /\/js\/dash-registry\.js/ }));
+    ok('control: the registry really is missing', await page.evaluate(() => typeof window.NBDDash === 'undefined'));
+    const ids = await cardIds(page);
+    const core = ['floors', 'streaks', 'northstar', 'program', 'habits', 'pages'];
+    ok('the core cards draw, in their order', JSON.stringify(ids.filter((x) => core.includes(x))) === JSON.stringify(core), ids.join(' '));
+    ok('...with their content (Daily Floors, the streaks, All Pages)', /Daily Floors/.test(await text(page, '#main')) && /Win Streak/.test(await text(page, '#main')) && /All Pages/.test(await text(page, '#main')));
+    ok('no page errors (it used to stop at "NBDDash is not defined" and draw nothing)', errs.length === 0, errs.join(' | '));
+    await page.evaluate(() => switchTo(0));
+    await page.waitForTimeout(100);
+    await page.evaluate(() => switchTo(-1));
+    await page.waitForTimeout(150);
+    ok('a day page and back: the core cards draw again, each once', JSON.stringify((await cardIds(page)).filter((x) => core.includes(x))) === JSON.stringify(core), (await cardIds(page)).join(' '));
     await ctx.close();
   });
 

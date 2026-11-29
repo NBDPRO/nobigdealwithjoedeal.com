@@ -668,8 +668,9 @@ function renderDash(){
 if(_dashBoot&&_dashFresh&&window.renderDash!==_dashTop){const m=document.getElementById('main');if(m&&m.dataset.dsPage===''&&m.querySelector('.dw')){_dashTop=window.renderDash;return;}}
 rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
 // Every card, core and module, comes from one ordered list (dash-registry.js lists the orders; the core cards register just below), each
-// in its own try / catch, so one card that throws cannot blank the others.
-window.NBDDash.render(main);
+// in its own try / catch, so one card that throws cannot blank the others. If dash-registry.js did not load (a new file the service
+// worker has no copy of yet, on a weak signal), the core cards still draw in their order, each in its own try / catch.
+if(window.NBDDash)window.NBDDash.render(main);else dashFallback(main);
 restoreScroll();
 _dashFresh=true;_dashTop=window.renderDash;
 }
@@ -718,18 +719,31 @@ return `<div class="dc"><div class="dct">All Pages <small>FILED BY MONTH · NEWE
 }
 // One line per card; dash-registry.js lists every order number, the module cards' too. The program header keeps the one .dw block per
 // draw that the startup draw-once check (renderDash, above) and its test look for.
-NBDDash.register('floors',30,dashFloorsCard,{className:'dk-card',label:'Daily Floors'});
-NBDDash.register('streaks',32,dashStreaksCard,{className:'dk-card',label:'Streaks'});
-NBDDash.register('northstar',60,dashNorthStarCard,{className:'dk-card',label:'North Star'});
-NBDDash.register('program',80,dashProgramCard,{className:'dw',label:'Program header'});
-NBDDash.register('habits',82,dashHabitsCard,{className:'dk-card',label:'Habit Compliance'});
-NBDDash.register('pages',86,dashPagesCard,{className:'dk-card',label:'All Pages'});
+function dashCoreCards(){return [
+['floors',30,dashFloorsCard,{className:'dk-card',label:'Daily Floors'}],
+['streaks',32,dashStreaksCard,{className:'dk-card',label:'Streaks'}],
+['northstar',60,dashNorthStarCard,{className:'dk-card',label:'North Star'}],
+['program',80,dashProgramCard,{className:'dw',label:'Program header'}],
+['habits',82,dashHabitsCard,{className:'dk-card',label:'Habit Compliance'}],
+['pages',86,dashPagesCard,{className:'dk-card',label:'All Pages'}],
+];}
+// No registry (dash-registry.js failed to load): the core cards in order, each in its own boundary. Module cards that insert themselves
+// still do; the ones that register need the registry and are simply absent until it loads.
+function dashFallback(main){
+dashCoreCards().forEach(([id,,mount,opt])=>{
+try{const out=mount();if(!out)return;const box=document.createElement('div');box.className=opt.className;box.dataset.dashCard=id;box.innerHTML=out;main.appendChild(box);}
+catch(e){try{if(window.NBDErrLog)window.NBDErrLog.note(opt.label+' card',e);}catch(_){}}
+});
+}
+if(window.NBDDash){
+dashCoreCards().forEach(([id,order,mount,opt])=>NBDDash.register(id,order,mount,opt));
 // Cards whose own module still inserts them into #main (those files belong to other work): kept in their place in the order.
 NBDDash.adopt('review',50,'.rv-dash',{label:'Weekly review'});
 NBDDash.adopt('weight',72,'.wt-dash',{label:'Weight'});
 NBDDash.adopt('measurements',74,'.ms-dash',{label:'Measurements'});
 NBDDash.adopt('money',90,'.mn-dash',{label:'Money'});
 NBDDash.adopt('export',92,'.ex-dash',{label:'Your data'});
+}
 
 function exportCSV(){
 const rows=[['Date','Label','Territory','Weather','Hours','Doors','Contacts','Appts','Closes','No-Shows','Revenue','Overall','Energy','Focus','Win','Lesson']];
