@@ -1055,13 +1055,40 @@
   function restAlertPlan(mode) { const m = normRestAlert(mode); return { sound: m === 'both' || m === 'sound', vibrate: m === 'both' || m === 'vibrate' }; }
 
   /** A timer length (s) after a set: compounds rest longer. */
-  function restFor(exId) { const e = BY_ID[exId]; return e && e.compound ? 150 : 75; }
+  // Rest lengths are his to set (2026-11-29): one for main (compound) lifts, one for the rest, one after a warm-up. Only these
+  // steps are offered; anything else stored reads as the default.
+  const REST_DEFAULT = { compound: 150, other: 75, warm: 60 };
+  const REST_CHOICES = { compound: [90, 120, 150, 180, 240, 300], other: [45, 60, 75, 90, 120], warm: [30, 45, 60, 90] };
+  function normRestLen(v) {
+    const out = {};
+    Object.keys(REST_DEFAULT).forEach((k) => { const n = Math.round(num(v && v[k])); out[k] = REST_CHOICES[k].indexOf(n) > -1 ? n : REST_DEFAULT[k]; });
+    return out;
+  }
+  function restFor(exId, lens) { const e = BY_ID[exId], l = normRestLen(lens); return e && e.compound ? l.compound : l.other; }
+  /**
+   * The rest he really took (2026-11-29): each ticked set carries `at` (ms), and the rest before a working set is the time since the
+   * set ticked before it. A gap over 20 minutes is a break, not rest, and is left out. -> { count, avg, longest } in seconds, or null.
+   */
+  const REST_BREAK = 20 * 60;
+  function restStats(session) {
+    const ticks = [];
+    for (const ex of (session && session.exercises) || []) for (const st of (ex && ex.sets) || []) if (st && st.done !== false && num(st.at) > 0) ticks.push({ at: num(st.at), warm: !!st.warm });
+    ticks.sort((a, b) => a.at - b.at);
+    const gaps = [];
+    for (let k = 1; k < ticks.length; k++) {
+      if (ticks[k].warm) continue;
+      const g = Math.round((ticks[k].at - ticks[k - 1].at) / 1000);
+      if (g > 0 && g <= REST_BREAK) gaps.push(g);
+    }
+    if (!gaps.length) return null;
+    return { count: gaps.length, avg: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length), longest: Math.max.apply(null, gaps) };
+  }
 
   const api = {
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
     DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
-    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions,
+    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoach = api;

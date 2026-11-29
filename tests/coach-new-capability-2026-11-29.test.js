@@ -304,4 +304,66 @@ function threeWeeks() {
     const h = makeHarness({ storage: { nbd_ds_workouts: many }, today: '2026-11-29', fitness: true });
     ok('control: a page without the progress module has no Progress button', !/prog-open/.test(h.card()));
   }
+  section('4. Adjustable rest: lengths in settings, +30 s on the bar, the real rest recorded');
+  {
+    ok('rest lengths: only the offered steps, anything else reads as the default', JSON.stringify(C.normRestLen({ compound: 180, other: 7, warm: 'x' })) === JSON.stringify({ compound: 180, other: 75, warm: 60 }));
+    ok('restFor uses his lengths, and the old defaults without them', C.restFor('bb_bench', { compound: 180 }) === 180 && C.restFor('cable_fly', { other: 60 }) === 60 && C.restFor('bb_bench') === 150 && C.restFor('cable_fly') === 75);
+    const t0 = 1.7e12;
+    const st = (at, warm) => Object.assign({ reps: 5, weight: 100, done: true, at }, warm ? { warm: true } : {});
+    const sess = { exercises: [{ exId: 'bb_bench', sets: [st(t0 - 60000, true), st(t0), st(t0 + 120000), st(t0 + 240000)] }, { exId: 'ohp', sets: [st(t0 + 240000 + 30 * 60000)] }] };
+    const r = C.restStats(sess);
+    ok('the real rest: the time since the set ticked before, a gap over 20 min left out as a break', !!r && r.count === 3 && r.avg === 100 && r.longest === 120, JSON.stringify(r));
+    ok('no times on the sets (an older workout): nothing is made up', C.restStats({ exercises: [{ sets: [{ reps: 5, done: true }, { reps: 5, done: true }] }] }) === null);
+  }
+  {
+    // a push day on bench, then legs (so today is push): the push day keeps bench at a weight, so it has warm-ups
+    const legsLast = [{ id: 'l1', date: '2026-11-27', split: 'legs', startedAt: 1, finishedAt: 3, mt: 3, exercises: [{ exId: 'back_squat', name: 'Back Squat', slot: 0, repRange: [5, 8], sets: [{ reps: 5, weight: 225, done: true }] }] },
+      { id: 'p1', date: '2026-11-25', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, exercises: [bench(185, 5)] }];
+    const h = makeHarness({ storage: { nbd_ds_workouts: legsLast, nbd_ds_coach: { noteSeen: true, readyCheck: false } }, today: '2026-11-29' });
+    h.click('settings-open');
+    ok('the settings offer rest lengths for main lifts, other lifts and warm-ups', /data-coach-action="set-rest" data-k="compound" data-val="180">3:00</.test(h.html()) && /data-k="other" data-val="60"/.test(h.html()) && /data-k="warm" data-val="45"/.test(h.html()));
+    h.click('set-rest', { k: 'compound', val: 180 }); h.click('set-rest', { k: 'warm', val: 45 }); h.click('set-rest', { k: 'other', val: 999 });
+    ok('a choice is saved (and a value not offered is not)', h.settings().restLen.compound === 180 && h.settings().restLen.warm === 45 && h.settings().restLen.other === 75);
+    h.click('close');
+    let cb = null; const cleared = [];
+    h.sandbox.setInterval = (fn) => { cb = fn; return 7; };
+    h.sandbox.clearInterval = (id) => { cleared.push(id); };
+    h.click('start');
+    const ex = h.live().exercises, i = ex.findIndex((x) => C.BY_ID[x.exId] && C.BY_ID[x.exId].compound);
+    const warmJ = ex[i].sets.findIndex((s) => s.warm), workJ = ex[i].sets.findIndex((s) => !s.warm);
+    const left = () => Math.round((JSON.parse(h.store.get('nbd_ds_coach_rest')).until - Date.now()) / 1000);
+    ok('(the day has warm-ups to tick)', warmJ > -1);
+    if (warmJ > -1) h.click('done', { i, s: warmJ });
+    ok('a warm-up rests his warm-up length', warmJ > -1 && Math.abs(left() - 45) <= 1);
+    h.click('done', { i, s: workJ });
+    ok('a main lift rests his main-lift length', Math.abs(left() - 180) <= 1, left());
+    ok('the ticked set records when it was ticked', Number(h.live().exercises[i].sets[workJ].at) > 0);
+    ok('the rest line in the logger has +30 s', /data-coach-action="rest-add"[^>]*>\+30 s</.test(h.html()));
+    h.click('rest-add');
+    ok('+30 s adds 30 seconds', Math.abs(left() - 210) <= 1, left());
+    // time passes: the rest runs out
+    const RealDate = Date, later = RealDate.now() + 10 * 60000;
+    h.sandbox.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(later); } static now() { return later; } };
+    cleared.length = 0; cb();
+    ok('once "Go" is drawn the 1 Hz tick stops', cleared.indexOf(7) > -1);
+    cb = null; h.click('rest-add');
+    ok('+30 s after Go starts a fresh 30 s rest, and the tick again', !!cb && Math.round((JSON.parse(h.store.get('nbd_ds_coach_rest')).until - later) / 1000) === 30);
+    h.click('done', { i, s: workJ });
+    ok('unticking a set takes its time away', !('at' in h.live().exercises[i].sets[workJ]));
+    h.sandbox.Date = RealDate;
+    const bar = h.sandbox.document.getElementById('dsRestBar');
+    h.click('close');
+    ok('the slim rest bar under a closed coach has +30 s too', !!h.sandbox.document.getElementById('dsRestBar') && /data-coach-action="rest-add"/.test(h.sandbox.document.getElementById('dsRestBar').innerHTML), bar && bar.innerHTML);
+  }
+  {
+    const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach: { noteSeen: true, readyCheck: false, warmups: false } }, today: '2026-11-29' });
+    const RealDate = Date; let now = RealDate.now();
+    h.sandbox.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } };
+    h.click('start');
+    h.click('done', { i: 0, s: 0 }); now += 90000; h.click('done', { i: 0, s: 1 }); now += 150000; h.click('done', { i: 0, s: 2 });
+    h.finish();
+    const saved = h.saved()[0].exercises[0].sets;
+    ok('Finish keeps each set\'s time on the saved workout', saved.every((x) => Number(x.at) > 0) && saved[1].at - saved[0].at === 90000);
+    ok('the summary says the real rest he took', /Rest between sets: 2:00 on average, longest 2:30/.test(h.html()), (h.html().match(/Rest between[^<]*/) || [''])[0]);
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

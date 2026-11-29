@@ -54,6 +54,7 @@
       plates: C().normPlates(s.plates),
       warmups: s.warmups !== false,
       restAlert: C().normRestAlert(s.restAlert),
+      restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
       readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
       setupDone: s.setupDone === true,   // the three-step first-run setup was finished or skipped (2026-11-29)
@@ -567,7 +568,8 @@
       if (wa[k] && !wa[k].done) { label = 'next: ' + a.name + ' set ' + (k + 1); break; }
       if (wb[k] && !wb[k].done) { label = 'next: ' + b.name + ' set ' + (k + 1); break; }
     }
-    startRest(Math.max(C().restFor(a.exId), C().restFor(b.exId)), label);
+    const lens = settings().restLen;
+    startRest(Math.max(C().restFor(a.exId, lens), C().restFor(b.exId, lens)), label);
   }
 
   // "Last time (Oct 14): 135×8, 135×8" — read-only context; never fills or changes a number.
@@ -793,6 +795,7 @@
       <div class="wc-lbl">"How are you today?" check-in</div><div class="wc-chips">${radio('readycheck', 'on', 'Ask each workout', s.readyCheck ? 'on' : 'off')}${radio('readycheck', 'off', 'Off', s.readyCheck ? 'on' : 'off')}</div>
       <div class="wc-lbl">When the rest timer ends</div><div class="wc-chips">${radio('restalert', 'both', 'Sound + vibrate', s.restAlert)}${radio('restalert', 'sound', 'Sound', s.restAlert)}${radio('restalert', 'vibrate', 'Vibrate', s.restAlert)}${radio('restalert', 'off', 'Off', s.restAlert)}</div>
       <div class="wc-hint">iPhone Safari cannot vibrate a web page, so Sound is the one that works there (and your ringer switch must be on).</div>
+      ${restLenHtml(s)}
       <div class="wc-lbl">Bar &amp; plates (for the per-side math)</div><div class="wc-chips">${[35, 45].map((b) => `<button class="wc-chip${s.plates.bar === b ? ' on' : ''}" aria-pressed="${s.plates.bar === b ? 'true' : 'false'}" data-coach-action="set-bar" data-val="${b}">${b} lb bar</button>`).join('')}${C().PLATE_SIZES.map((p) => `<button class="wc-chip${s.plates.plates.includes(p) ? ' on' : ''}" aria-pressed="${s.plates.plates.includes(p) ? 'true' : 'false'}" aria-label="${p} lb plate" data-coach-action="toggle-plate" data-val="${p}">${p}</button>`).join('')}</div>
       <div class="wc-lbl">Avoiding for now (sore spot?)</div><div class="wc-chips">${Object.keys(C().PATTERN_LABELS).map((p) => `<button class="wc-chip${s.avoid.patterns.includes(p) ? ' on' : ''}" aria-pressed="${s.avoid.patterns.includes(p) ? 'true' : 'false'}" data-coach-action="toggle-avoid-pat" data-val="${p}">${esc(C().PATTERN_LABELS[p])}</button>`).join('')}${s.avoid.exercises.map((id) => `<button class="wc-chip on" aria-label="Stop avoiding ${esc((C().BY_ID[id] || {}).name || id)}" data-coach-action="unavoid-ex" data-val="${esc(id)}">${esc((C().BY_ID[id] || {}).name || id)} ✕</button>`).join('')}</div>
       <div class="wc-hint">The coach won't offer anything you're avoiding. This is your own list, not medical advice.</div>
@@ -803,6 +806,14 @@
     </div>`;
   }
 
+  // Rest lengths (2026-11-29): main lifts, other lifts, after a warm-up. The +30 s on the rest bar stretches one rest.
+  const mmss = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  function restLenHtml(s) {
+    const CH = C().REST_CHOICES;
+    if (!CH) return '';
+    const row = (k, label) => `<div class="wc-lbl">${label}</div><div class="wc-chips" role="group" aria-label="${label}">${CH[k].map((v) => `<button class="wc-chip${s.restLen[k] === v ? ' on' : ''}" aria-pressed="${s.restLen[k] === v ? 'true' : 'false'}" aria-label="${esc(mmss(v))} rest" data-coach-action="set-rest" data-k="${k}" data-val="${v}">${esc(mmss(v))}</button>`).join('')}</div>`;
+    return row('compound', 'Rest after a main lift') + row('other', 'Rest after other lifts') + row('warm', 'Rest after a warm-up set');
+  }
   // Coach settings on their own screen (from the card): the same panel as the gear, with nothing else on it.
   function settingsViewHtml(s) {
     return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button>
@@ -1068,6 +1079,7 @@
       ${oddHtml(r)}
       ${recapHtml(r.recap)}
       ${prs}
+      ${r.rest ? `<div class="wc-hint wc-rest-stat">Rest between sets: ${esc(mmss(r.rest.avg))} on average, longest ${esc(mmss(r.rest.longest))}</div>` : ''}
       ${r.variety.total >= 12 ? `<div class="wc-hint">Variety over the last 4 weeks: ${r.variety.pct}% — ${r.variety.distinct} different lifts across ${r.variety.total} exercise slots</div>` : ''}
       ${r.wrotePage ? '<div class="wc-hint">Logged to today\'s Exercise Log.</div>' : ''}
       ${nextHtml}
@@ -1084,7 +1096,7 @@
   // The timer text is its own element (role=timer, never announced per tick) next to a button that is built once, so a
   // keyboard / VoiceOver user sitting on Skip is not thrown off it every second.
   function restText() {
-    return `<span class="wc-rest-t" id="wcRestT" role="timer" aria-live="off">${restLine()}</span> <button class="btn btn-ghost" id="wcRestBtn" data-coach-action="skip-rest">${restLeft() > 0 ? 'Skip' : 'OK'}</button>`;
+    return `<span class="wc-rest-t" id="wcRestT" role="timer" aria-live="off">${restLine()}</span> <button class="btn btn-ghost" id="wcRestBtn" data-coach-action="skip-rest">${restLeft() > 0 ? 'Skip' : 'OK'}</button><button class="btn btn-ghost wc-rest-add" data-coach-action="rest-add" aria-label="Add 30 seconds of rest">+30 s</button>`;
   }
   // One persistent polite live region (the sheet itself is redrawn, a region inside it would be re-created and missed).
   function say(text) {
@@ -1111,7 +1123,17 @@
       if (!rest) { clearInterval(restTimer); return; }
       restTick();
       if (!rest.buzzed && Date.now() >= rest.until) { rest.buzzed = true; alertRestDone(); holdAwake(false); }
+      // "Go" is on the screen: nothing is left to count, so the 1 Hz tick stops (+30 s starts it again)
+      if (rest.buzzed) { clearInterval(restTimer); restTimer = null; }
     }, 1000);
+  }
+  // +30 s on the rest bar (2026-11-29). After "Go" it starts a fresh 30 s rest.
+  function addRest(sec) {
+    if (!rest) return;
+    const base = rest.buzzed || rest.until <= Date.now() ? Date.now() : rest.until;
+    rest = { until: base + sec * 1000, label: rest.label, buzzed: false, said: '' };
+    persistRest(); runRest(); holdAwake(true);
+    say('Rest extended: ' + mmss(restLeft()) + ' left.');
   }
   // Keep the screen on while a rest runs (audit 2026-11-14 #11): an auto-locked phone stops the page's timers, so the alert never
   // came until Jo unlocked it. A web page cannot alarm through a locked phone; this stops it locking. No wake lock API: no change.
@@ -1157,13 +1179,14 @@
     if (!b) {
       b = document.createElement('div');
       b.id = 'dsRestBar'; b.className = 'wc-restbar';
-      b.innerHTML = '<span class="wc-restbar-t" role="timer" aria-live="off"></span><button type="button" class="wc-restbar-b" data-coach-action="skip-rest"></button>';
+      b.innerHTML = '<span class="wc-restbar-t" role="timer" aria-live="off"></span><button type="button" class="wc-restbar-b" data-coach-action="skip-rest"></button><button type="button" class="wc-restbar-b wc-restbar-add" data-coach-action="rest-add" aria-label="Add 30 seconds of rest">+30 s</button>';
       document.body.appendChild(b);
     }
     const left = restLeft();
     b.hidden = false;
     b.firstChild.textContent = left > 0 ? 'Rest ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : 'Go \u2014 next set';
-    b.lastChild.textContent = left > 0 ? 'Skip' : 'OK';
+    const skip = b.querySelector('[data-coach-action="skip-rest"]');
+    if (skip) skip.textContent = left > 0 ? 'Skip' : 'OK';
   }
 
   // Rest-over alert. iPhone Safari has no navigator.vibrate, so the default also beeps; WebAudio only plays after a tap,
@@ -1255,7 +1278,7 @@
     const session = {
       id: live.id, date: day, split: live.split, startedAt, finishedAt: now, mt: now, inLog: false,
       exercises: live.exercises.map((x, k) => Object.assign({ exId: x.exId, name: x.name, slot: x.slot, repRange: x.repRange,
-        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
+        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
     // The PRs this workout set, kept on it (2026-11-29): the history list reads them instead of comparing every row with all before it.
@@ -1269,7 +1292,7 @@
     if (wrotePage) { const marked = setInLog([session.id]); if (marked) pushSessions(marked.changed); }
     summary = {
       id: session.id, odd: E() ? E().suspectSets(session, prior, C()) : [],
-      label: live.label, prs, vol: C().volume(session),
+      label: live.label, prs, vol: C().volume(session), rest: C().restStats ? C().restStats(session) : null,
       minutes: startedAt ? Math.max(1, Math.round((now - startedAt) / 60000)) : null,
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
     };
@@ -1471,6 +1494,12 @@
       case 'set-restalert': {
         const s = settings(); s.restAlert = C().normRestAlert(t.dataset.val); saveSettings(s); render(); return;
       }
+      case 'set-rest': {
+        const s = settings(), k = t.dataset.k;
+        if (!(k in s.restLen)) return;
+        s.restLen = C().normRestLen(Object.assign({}, s.restLen, { [k]: +t.dataset.val })); saveSettings(s); render(); return;
+      }
+      case 'rest-add': addRest(30); if (live && isOpen()) patchOr([]); return;
       case 'set-warmups': {
         const s = settings(); s.warmups = t.dataset.val === 'on'; saveSettings(s); render(); return;
       }
@@ -1650,7 +1679,8 @@
         const st = live.exercises[i] && live.exercises[i].sets[j];
         if (!st) return;
         st.done = !st.done;
-        if (st.done) markFirstSet();
+        // when it was ticked: the real rest between sets is worked out from these (NBDCoach.restStats)
+        if (st.done) { markFirstSet(); st.at = Date.now(); } else delete st.at;
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
         const wasJust = justDone;
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
@@ -1662,7 +1692,8 @@
           if (pr) pairRest(pr, i, j);
           else {
             const nextSet = x.sets.findIndex((s2) => !s2.done);
-            startRest(st.warm ? 60 : C().restFor(x.exId), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
+            const lens = settings().restLen;
+            startRest(st.warm ? lens.warm : C().restFor(x.exId, lens), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
           }
         }
         patchOr([i, wasJust]); return;

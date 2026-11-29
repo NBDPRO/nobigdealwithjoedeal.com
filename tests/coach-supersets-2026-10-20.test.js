@@ -47,7 +47,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Re-blessed 2026-11-29 for the coach's bigger upgrades: Finish keeps the workout's PRs on the saved session (session.prs), so the
 // history no longer works them out again. Proven: with that one line left out of Finish, this run hashes to the previous digest
 // 444aafcb18df83c6163fc2ac1afd3add21158b45, so nothing else moved.
-const GOLDEN_DIGEST = '6727d9b1443d7f443599436a5165992fb8a4a0db';
+// Re-blessed 2026-11-29 for adjustable rest: a ticked set records when it was ticked (st.at, for the real rest between sets) and
+// the rest line has a +30 s button. Proven: with those two left out, this run hashes to the previous digest
+// 6727d9b1443d7f443599436a5165992fb8a4a0db, so nothing else moved.
+const GOLDEN_DIGEST = '6345271a111d2ed02070c3e57ce3cf8ab918f7e0';
 
 console.log('\n1. the plain logger is unchanged (nothing paired)');
 {
@@ -220,7 +223,7 @@ console.log('\n6. wiring');
   ok('no inline handlers', !/\son[a-z]+=/i.test(UI.replace(/data-coach-[a-z-]+=/g, '')));
   ok('exercise names in the superset heads are escaped', /esc\(x\.name\)/.test(UI));
   ok('the rest rule is only entered for working sets of a pair', /const pr = st\.warm \? null : pairOf\(i\);/.test(UI));
-  ok('the plain path keeps its original rest call', /startRest\(st\.warm \? 60 : C\(\)\.restFor\(x\.exId\), nextSet > -1/.test(UI));
+  ok('the plain path keeps its own rest call (his rest lengths since 2026-11-29)', /startRest\(st\.warm \? lens\.warm : C\(\)\.restFor\(x\.exId, lens\), nextSet > -1/.test(UI));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

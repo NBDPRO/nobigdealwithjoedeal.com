@@ -319,3 +319,8 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-prog-range { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted, #9aa6b6); }
 .wc-board-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--rule, rgba(255,255,255,.12)); font-size: 15px; }
 .wc-board-row span { font-size: 14px; color: var(--muted, #9aa6b6); overflow-wrap: anywhere; }
+/* Adjustable rest (2026-11-29): +30 s on both rest bars */
+.wc-restbar-t { flex: 1; min-width: 0; }
+.wc-restbar .wc-restbar-add { min-width: 56px; color: #cfe3ff; font-weight: 600; }
+.wc-rest .wc-rest-add { min-width: 56px; padding: 0 10px; }
+.wc-rest-stat { display: block; margin: 6px 0; font-size: 13px; }
