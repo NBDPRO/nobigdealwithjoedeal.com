@@ -232,6 +232,41 @@ console.log('\n6. cleaning what is stored');
   ok('the limits are data', same([P.LIMITS.days, P.LIMITS.slots, P.LIMITS.rotations, P.LIMITS.rotationDays, P.LIMITS.profiles, P.LIMITS.sets, P.LIMITS.reps], [20, 12, 12, 14, 8, 10, 100]));
 }
 
+console.log('\n6b. a slot fixed to one of his own lifts survives, whether or not his lifts were registered first');
+{
+  // its own copy of the coach: registering lifts changes the coach's library, and the shared copy above is frozen
+  const cp = require.resolve(path.join(DIR, 'workout-coach-logic.js')), kept = require.cache[cp];
+  delete require.cache[cp];
+  const C2 = require(cp);
+  require.cache[cp] = kept;
+  const o = { coach: C2 };
+  const MINE = [{ id: 'my_cable_thing', name: 'Cable Thing', pattern: 'biceps', equip: 'cable' }];
+  const raw = { v: 1, days: [{ id: 'day_arms', name: 'Arms', slots: [{ lift: 'my_cable_thing', pattern: 'biceps', reps: [10, 15], sets: 3 }, { pattern: 'triceps', reps: [10, 15], sets: 3 }] }] };
+  const settings = { rotation: 'ppl', program: raw };
+  C2.setCustomExercises([]);
+  const cold = P.normProgram(raw, o);
+  ok('not registered yet: the lift id stays on the slot, with its movement', same(cold.days[0].slots[0], { pattern: 'biceps', reps: [10, 15], sets: 3, anchor: false, lift: 'my_cable_thing' }), JSON.stringify(cold.days[0].slots[0]));
+  const loaded = P.migrate(settings, o);
+  const saved = P.withProgram(loaded, P.upsertRotation(loaded.program, { name: 'Mine', days: ['push', 'day_arms'] }, o), o);
+  ok('a load in the wrong order followed by a save does not destroy it', saved.program.rotations.length === 1 && saved.program.days[0].slots[0].lift === 'my_cable_thing' && P.normProgram(P.normProgram(saved.program, o), o).days[0].slots[0].lift === 'my_cable_thing');
+  const v = P.validate(raw, o);
+  ok('validate says so in plain words', v.ok === false && v.problems.some((m) => /"my_cable_thing" is not in the library right now, so the slot goes by its movement until it is/.test(m)), JSON.stringify(v.problems));
+  const coldDay = P.dayById(saved.program, 'day_arms', o);
+  const built = P.buildDay(coldDay, [], { coach: C2, today: TODAY, seed: 3 });
+  ok('meanwhile the day is still built: the slot is filled by its movement and counted as swapped', built.exercises.length === 2 && built.swapped === 1 && C2.BY_ID[built.exercises[0].exId].pattern === 'biceps' && built.exercises[0].exId !== 'my_cable_thing', JSON.stringify(built.exercises.map((e) => e.exId)));
+  const chk = P.dayCheck(coldDay, o);
+  ok('and the gym check lists it as a fixed lift it cannot do right now', same(chk.swapped, [0]) && chk.slots[0].liftOk === false && chk.slots[1].liftOk === null && chk.ok === true, JSON.stringify(chk));
+  C2.setCustomExercises(MINE);
+  ok('registered: the same stored program is his lift again', P.normProgram(saved.program, o).days[0].slots[0].lift === 'my_cable_thing' && P.validate(saved.program, o).ok === true);
+  const warmDay = P.dayById(saved.program, 'day_arms', o);
+  const b2 = P.buildDay(warmDay, [], { coach: C2, today: TODAY, seed: 3 });
+  ok('and the day uses it', b2.exercises[0].exId === 'my_cable_thing' && !b2.swapped && P.dayCheck(warmDay, o).slots[0].liftOk === true);
+  ok('registered first, a fixed custom lift takes its own movement whatever was stored', P.normProgram({ days: [{ name: 'A', slots: [{ lift: 'my_cable_thing', pattern: 'core' }] }] }, o).days[0].slots[0].pattern === 'biceps');
+  C2.setCustomExercises([]);
+  const junk = P.normProgram({ days: [{ name: 'A', slots: [{ lift: 'my_x' }, { lift: 'gone_lift', pattern: 'core' }, { lift: 'my_BAD id', pattern: 'core' }] }] }, o).days[0].slots;
+  ok('an unknown lift with no usable movement still makes no slot, and an id that is not one of his own is still dropped', junk.length === 2 && junk.every((sl) => !sl.lift && sl.pattern === 'core'), JSON.stringify(junk));
+}
+
 console.log('\n7. today\'s settings move over without losing anything');
 {
   const known = (e) => C.EQUIP.includes(e);

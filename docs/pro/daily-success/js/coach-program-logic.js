@@ -26,6 +26,11 @@
  *   Ids of his own things always start day_ / rot_ / gym_, so nothing stored can ever replace a built-in. A session's `split` is
  *   the day id, as today ('push', or 'day_arms').
  *   A deleted day is kept as hidden:true (out of every picker and rotation) so the workouts already logged on it keep their name.
+ *   HIS OWN LIFTS IN A SLOT: a slot may be fixed to one of his own lifts (lift:'my_...', from nbd_ds_coach_custom). Call
+ *   NBDCoach.setCustomExercises(customList) BEFORE migrate() / normProgram() / any upsert, so the coach knows them. If that order is
+ *   ever missed nothing is lost: an unknown my_ id stays on the slot with the movement it was stored with, the slot is filled by
+ *   that movement meanwhile (buildDay counts it in swapped, dayCheck lists it in swapped with liftOk false), and it is his lift
+ *   again as soon as the lift is registered. An unknown id that is NOT my_ (a built-in that left the library) is dropped as before.
  *
  * API (window.NBDCoachProgram / module.exports). o always takes { coach }.
  *   LIMITS                               { days:20, hiddenDays:40, slots:12, rotations:12, rotationDays:14, profiles:8, name:30, sets:10, reps:100, patterns:3 }
@@ -66,6 +71,7 @@
  *
  * Example (what the wiring batch does)
  *   const P = NBDCoachProgram, C = NBDCoach;
+ *   C.setCustomExercises(readJson('nbd_ds_coach_custom', []));             // FIRST: his own lifts, so slots fixed to them are understood
  *   let s = P.migrate(readJson('nbd_ds_coach', {}));                       // once per load; store it back when it changed
  *   const t = P.coachTables(s.program);                                    // register his days so labels, Repeat last, routines work:
  *   Object.keys(C.SPLITS).forEach((k) => { if (/^day_/.test(k)) delete C.SPLITS[k]; }); Object.assign(C.SPLITS, t.SPLITS);
@@ -119,7 +125,10 @@
   function normSlot(sl, C, say, where) {
     if (!isObj(sl)) return null;
     const lift = typeof sl.lift === 'string' && C.BY_ID[sl.lift] ? sl.lift : null;
-    if (sl.lift && !lift) say(where + ': the lift "' + clean(sl.lift) + '" is not in the library any more, so the slot goes by its movement.');
+    // One of his own lifts (my_...) that the coach does not know right now is KEPT on the slot: it may only be that his lifts were
+    // not registered yet (NBDCoach.setCustomExercises), and dropping it here would be made permanent by the next save.
+    const parked = !lift && typeof sl.lift === 'string' && /^my_[a-z0-9_]{1,60}$/.test(sl.lift) ? sl.lift : null;
+    if (sl.lift && !lift) say(where + ': the lift "' + clean(sl.lift) + '" is not in the library ' + (parked ? 'right now, so the slot goes by its movement until it is.' : 'any more, so the slot goes by its movement.'));
     let pats = uniq([].concat(sl.pattern == null ? [] : sl.pattern).filter((p) => typeof p === 'string' && !!C.PATTERN_LABELS[p])).slice(0, LIMITS.patterns);
     if (lift) pats = [C.BY_ID[lift].pattern];              // a fixed lift fills its own movement; if the gym cannot do it, that movement is the fallback
     if (!pats.length) { say(where + ' has no movement or lift the coach knows, so it was left out.'); return null; }
@@ -131,7 +140,7 @@
     const n = Math.round(num(sl.sets));
     if (n > LIMITS.sets) say(where + ': a slot plans at most ' + LIMITS.sets + ' sets (more can still be added while training).');
     const out = { pattern: pats.length === 1 ? pats[0] : pats, reps: [lo, hi], sets: n >= 1 ? Math.min(LIMITS.sets, n) : 3, anchor: !!sl.anchor };
-    if (lift) out.lift = lift;
+    if (lift || parked) out.lift = lift || parked;
     return out;
   }
   function normDays(list, C, say) {
@@ -294,7 +303,7 @@
     const held = {};                                        // his fixed lifts, each used once
     const slots = day.slots.map((slot, index) => {
       const fixed = slot.lift ? C.BY_ID[slot.lift] : null;
-      const liftOk = fixed ? canDo(C, fixed, opt) && !held[fixed.id] : null;
+      const liftOk = fixed ? canDo(C, fixed, opt) && !held[fixed.id] : (slot.lift ? false : null);
       if (liftOk) held[fixed.id] = true;
       return { index, options: C.candidatesFor(slot, { equip: opt.equip, avoid: opt.avoid }).length, lift: slot.lift || null, liftOk };
     });
