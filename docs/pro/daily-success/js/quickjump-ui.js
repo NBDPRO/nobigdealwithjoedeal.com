@@ -121,7 +121,7 @@
   }
   function openWrap(dk) {
     const idx = pageFor(dk);
-    if (idx < 0) { say('There is no day page for ' + dayLabel(dk) + ' any more. The wrap-up is shown in full in the list.'); return false; }
+    if (idx < 0) { say('There is no day page for ' + dayLabel(dk) + ' any more, so there is nowhere to open this wrap-up.'); return false; }
     close();
     window.switchTo(idx);
     setTimeout(() => { const c = document.querySelector('.eod-card'); scrollTo(c); flash(c); }, 60);
