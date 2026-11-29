@@ -44,3 +44,9 @@ The strip guard now asserts on the bytes stored in IndexedDB from a GPS-EXIF JPE
 text). Test: `tests/tracker-photos-account-purge-2026-10-23.test.js`; mutations (purge target renamed, throw in onblocked,
 unstripped blob stored, strip range narrowed) each went red. Removing the `if (!stripped) throw` line is an equivalent mutant:
 `stripped.out` on null throws anyway.
+
+## Update 2026-11-29: the first photo of each pose is kept, and photos can be saved out
+Two lines above are out of date. "Newest 60 kept": the cap now never removes the first photo of a pose (per account), the card
+warns from 55 photos, and the toast says when one is removed. "A future export would be the backup path": it exists, as
+**Save all photos** on the Progress photos card (one zip built on the device, plus the share sheet where the phone can share files).
+Photos are still never uploaded. Details: [SESSION-2026-11-29-ds-backup-restore](SESSION-2026-11-29-ds-backup-restore.md).
