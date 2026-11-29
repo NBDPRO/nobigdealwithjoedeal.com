@@ -463,4 +463,13 @@ function threeWeeks() {
     h.click('close'); h.click('start'); h.click('settings');
     ok('control: the gear inside a workout does not carry the restore (only the settings screen does)', !/restore-file/.test(h.html()));
   }
+  {
+    // An older Safari with no Blob.text(): the file is read with a FileReader instead.
+    const h = makeHarness({ storage: { nbd_ds_workouts: twoWeeks() }, today: '2026-11-29', load: ['coach-restore-logic.js'] });
+    h.sandbox.FileReader = class { addEventListener(t, fn) { this['_' + t] = fn; } readAsText() { this.result = JSON.stringify({ sessions: [heavyOld] }); setImmediate(() => this._load()); } };
+    h.click('settings-open');
+    h.fire('change', { type: 'change', target: { value: 'x', files: [{ name: 'b.json', size: 300 }], dataset: { coachField: 'restore-file' } } });
+    await tick(); await tick();
+    ok('a phone without Blob.text() reads the file with a FileReader', /1 workout is not on this device and will be added/.test(h.html()));
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

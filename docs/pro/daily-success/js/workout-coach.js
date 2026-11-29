@@ -835,7 +835,8 @@
     try { el.value = ''; } catch (_) { /* the same file can still be chosen again on most browsers */ }
     if (!file || !R()) return;
     if (file.size > R().LIMITS.bytes) { restorePlan = { ok: false, error: 'That file is too big to be a workout backup.' }; restoreName = String(file.name || ''); render(); return; }
-    const read = typeof file.text === 'function' ? file.text() : Promise.reject(new Error('no reader'));
+    // Blob.text() where there is one (iOS 14+), else a FileReader
+    const read = typeof file.text === 'function' ? file.text() : new Promise((ok, no) => { try { const fr = new FileReader(); fr.addEventListener('load', () => ok(String(fr.result || ''))); fr.addEventListener('error', no); fr.readAsText(file); } catch (e) { no(e); } });
     Promise.resolve(read).then((text) => {
       restorePlan = R().planRestore(text, sessions(), { coach: C(), tomb: readJson(TOMB, []) });
       restoreName = String(file.name || '');
