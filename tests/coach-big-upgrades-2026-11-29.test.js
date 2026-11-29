@@ -380,7 +380,7 @@ const wReads = (h) => h.served.filter((r) => /ds_workouts$/.test(r.path));
       return { store, log, nav, message, get, cdn: () => store.get('nbd-cdn-v31') || new Map() };
     };
     const disk = (u) => {
-      const f = path.join(DOCS, u.pathname === '/pro/workout' ? 'pro/workout/index.html' : u.pathname.replace(/^\//, ''));
+      const f = path.join(DOCS, u.pathname === '/pro/workout' ? 'pro/workout/index.html' : u.pathname === '/pro/daily-success' ? 'pro/daily-success/index.html' : u.pathname.replace(/^\//, ''));
       if (u.origin !== ORIGIN || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return new Response('not found', { status: 404, headers: { 'Content-Type': 'text/html' } });
       return new Response(fs.readFileSync(f), { status: 200, headers: { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' } });
     };
@@ -415,6 +415,25 @@ const wReads = (h) => h.served.filter((r) => /ds_workouts$/.test(r.path));
     const dash = swBoot(disk);
     await dash.message({ type: 'CACHE_APP_SHELL' });
     ok('control: the dashboard\'s refresh-all message stores no assets (its shells are not a page this visit loaded)', dash.cdn().size === 0);
+
+    // 2026-11-29 review: the walk stopped at 80 files, and the tracker page alone names more than 90, so its last scripts (the sync
+    // module among them) and every Firebase import were never stored. Its fetches also ran one at a time.
+    const dsTags = kit.parseTags(kit.read('docs/pro/daily-success/index.html'));
+    const dsOwn = dsTags.$$('script').map((x) => x.attr('src')).concat(dsTags.$$('link').filter((l) => /stylesheet/.test(l.attr('rel') || '')).map((l) => l.attr('href')))
+      .filter(Boolean).map((x) => new URL(x, ORIGIN)).filter((u) => u.origin === ORIGIN).map((u) => u.href);
+    let inFlight = 0, most = 0;
+    const slowDisk = async (u) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setImmediate(r)); inFlight--; return disk(u); };
+    const ds = swBoot(slowDisk);
+    await ds.message({ type: 'CACHE_APP_SHELL', keys: ['/pro/__app-shell__/daily-success'] });
+    const dsCdn = ds.cdn(), dsMissing = dsOwn.filter((u) => !dsCdn.has(u));
+    ok('storing the Daily Success shell stores every script and stylesheet that page names (' + dsOwn.length + ')', dsOwn.length > 80 && dsMissing.length === 0, dsMissing.join(', '));
+    ok('and the Firebase files and the auth check its modules import', fb.every((x) => dsCdn.has(ORIGIN + x)), fb.filter((x) => !dsCdn.has(ORIGIN + x)).join(', '));
+    ok('a few files are fetched at a time, not one after another (and not all at once)', most > 1 && most <= 8, 'at most ' + most + ' at once');
+    ds.nav.onLine = false;
+    const dsNav = await ds.get(ORIGIN + '/pro/daily-success', 'navigate');
+    const dsRes = await Promise.all(dsOwn.map(async (u) => { const r = await ds.get(u); return { u, status: r ? r.status : 'native' }; }));
+    ok('offline, the tracker opens and none of its scripts or stylesheets is a 503', !!dsNav && /<title>Daily Success/.test(await dsNav.text()) && dsRes.every((r) => r.status === 200),
+      dsRes.filter((r) => r.status !== 200).map((r) => r.u + ' ' + r.status).join(', '));
   }
   {
     const tags = kit.parseTags(kit.read('docs/pro/workout/index.html'));

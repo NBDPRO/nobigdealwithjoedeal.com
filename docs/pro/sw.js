@@ -352,7 +352,9 @@ async function cacheAppShells(keys) {
 // same-origin <script src> and stylesheet it names, at its exact ?v= URL, is fetched into the asset cache unless it is already
 // there, and so are the static imports of its module scripts (the Firebase files the sync module needs), a few levels deep.
 // Only a JS or CSS response is kept: a captive portal's HTML is not. Every URL comes from our own page, never from a message.
-const SHELL_ASSET_MAX = 80;
+// The cap is far above what a page names (Daily Success: 93 scripts and stylesheets, plus the Firebase imports) and only stops a
+// runaway import walk; a few files are fetched at a time (SHELL_ASSET_POOL), not ~100 round trips one after another on one bar.
+const SHELL_ASSET_MAX = 300, SHELL_ASSET_POOL = 6;
 function shellAssetRefs(html) {
   const out = [], TAG = /<(script|link)\b[^>]*>/gi;
   let m;
@@ -375,24 +377,30 @@ async function cacheShellAssets(html) {
   const seen = new Set();
   let queue = shellAssetRefs(html).map((r) => ({ src: r.src, base: self.location.origin + '/', module: r.module }));
   for (let depth = 0; depth < 4 && queue.length; depth++) {
-    const next = [];
+    const next = [], todo = [];
     for (const r of queue) {
       let u;
       try { u = new URL(r.src, r.base); } catch (_) { continue; }
       if (u.origin !== self.location.origin || !/\.(m?js|css)$/i.test(u.pathname) || seen.has(u.href) || seen.size >= SHELL_ASSET_MAX) continue;
       seen.add(u.href);
+      todo.push({ r, u });
+    }
+    const one = async ({ r, u }) => {
       try {
         let res = await cache.match(u.href);
         if (!res) {
           const net = await fetch(u.href, { cache: 'no-cache', credentials: 'same-origin' });
           const type = (net.headers && net.headers.get && net.headers.get('Content-Type')) || '';
-          if (!net.ok || net.redirected || !/javascript|ecmascript|css/i.test(type)) continue;
+          if (!net.ok || net.redirected || !/javascript|ecmascript|css/i.test(type)) return;
           await cache.put(u.href, net.clone());
           res = net;
         }
         if (r.module && /\.m?js$/i.test(u.pathname)) moduleImports(await res.text()).forEach((src) => next.push({ src, base: u.href, module: true }));
       } catch (_) { /* offline or quota: this file comes in on a later visit */ }
-    }
+    };
+    let at = 0;
+    const lane = async () => { while (at < todo.length) await one(todo[at++]); };
+    await Promise.all(Array.from({ length: Math.min(SHELL_ASSET_POOL, todo.length) }, lane));
     queue = next;
   }
 }
