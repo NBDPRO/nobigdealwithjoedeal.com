@@ -6,8 +6,17 @@
  * is a DRY RUN that says exactly what would happen, applyImport() returns the merged list for the caller to store.
  *
  * Rules it keeps
- *   - An existing session is NEVER overwritten or changed. A workout already in history (same id, or the same lifts and sets on
- *     the same day) is listed under duplicates and left alone, including one that was deleted earlier.
+ *   - A session Joe logged, edited or marked himself is NEVER overwritten or changed. A workout already in history (same id, or the
+ *     same lifts and sets on the same day) is listed under duplicates and left alone, including one that was deleted earlier.
+ *   - REDO (a file imported wrong: kg read as lb, a lift mapped to the wrong lift). Two switches, both off unless Joe asks:
+ *       o.replaceImported: a workout in the file whose earlier IMPORTED copy has different sets replaces that copy, same id, but
+ *         only while nobody has touched the copy since (its mt is still the import's; a logged, edited or marked workout never is);
+ *       o.restoreDeleted: a workout he deleted comes back from the file (under a new id: a deletion never loses a sync merge).
+ *     Without the switches such workouts are reported (why 'differs' with canReplace, why 'deleted' with canRestore) so the screen
+ *     can offer the redo. The dry run never says "already in your history" for sets that are not.
+ *   - A sheet with dates only (no start time, no workout name) gives every file the same id for a day. So for those the id alone
+ *     does not make a duplicate: other lifts for a day already imported (one sheet per lift, or a sheet that gained rows) come in
+ *     as a second workout holding just the sets that are not logged that day yet; the same lifts with different sets are 'differs'.
  *   - Ids are STABLE: made from the workout's own date, start time and name, never from its place in the file. Importing the same
  *     file twice adds nothing; a newer export of the same app adds only the new workouts.
  *   - A lift name is only matched to a coach lift when it is the same lift (exact name, a known spelling, or the owner's choice).
@@ -25,9 +34,9 @@
  * Load that script wherever the import screen lives (today only Daily Success loads it). No page loads this file yet.
  *
  * WHAT IT PRODUCES - the coach's session (workout-coach.js finish(), stored in nbd_ds_workouts / users/{uid}/ds_workouts):
- *   { id:'imp_s_20231022_1x8k2p', date:'YYYY-MM-DD', split:'push', startedAt, finishedAt, mt,
+ *   { id:'imp_s_20231022_1x8k2p' (+ '_<hash>' for a second date-only workout, '_r<hash>' for one brought back), date:'YYYY-MM-DD', split:'push', startedAt, finishedAt, mt,
  *     exercises:[{ exId, name, slot, repRange:[lo,hi], sets:[{ reps, weight (lb, '' = none), rpe ('' = none), done:true, warm?, kind? }] }],
- *     notes?:'workout note', imported:{ from:'strong'|'hevy'|'nbd'|'csv', name?:'Workout name in the file' } }
+ *     notes?:'workout note', imported:{ from:'strong'|'hevy'|'nbd'|'csv', name?:'Workout name in the file', mt?: the mt a redo gave it } }
  *   - split is the built-in day whose slots cover most of the workout's lifts (ties: the name in the file, then the rotation in use),
  *     slot is that day's matching slot, so "Repeat last", anchors and the recap keep working. No inLog / tick field: an imported
  *     workout is never copied into a day page's Exercise Log.
@@ -57,20 +66,26 @@
  *        o: { today:'YYYY-MM-DD' (later rows are skipped), unit:'lb'|'kg' (when the file does not say), dateOrder:'mdy'|'dmy',
  *             format (force one), columns:{ date:'Header'|index, exercise, weight, reps, rpe, notes, ... } (the picker's answer),
  *             names:{ 'Name in file': 'coach_lift_id' | true (yes, the guess is right) | { custom:{ name?, pattern, equip } } | false (leave out) },
- *             custom:[...nbd_ds_coach_custom], rotation:'ppl', history: NBDTrackerHistory }
+ *             custom:[...nbd_ds_coach_custom], rotation:'ppl', history: NBDTrackerHistory,
+ *             replaceImported:true, restoreDeleted:true (the redo switches above; default off) }
  *     -> { ok, error, format, headers, sample, columns, unit:'lb'|'kg'|'mixed', unitAssumed, dateOrder, dateOrderAssumed,
  *          setsColumn: null | 'count' | 'order'   (how a "Sets" column was read; summary.fromCounts = sets that came from a count),
  *          names:[{ name, rows, exId, liftName, confidence, how, confirm, suggest, guess }],   how also 'chosen'|'custom'|'skip'|'unknown'
  *          unknown:[...the names entries still undecided],
  *          needsConfirm:[...the names entries matched by best guess that he has not said yes to; a confirmed one has confirmed:true],
  *          customLifts:[{ id, name, pattern, equip, compound }],   his own lifts this import would add (ids as NBDCoach.normCustom gives them)
- *          sessions:[...to add], duplicates:[{ id, date, why:'imported'|'logged'|'deleted' }],
+ *          sessions:[...to add], replace:[...sessions that take the place of an untouched earlier import, same id, newer mt],
+ *          restored:[ids in sessions that bring back a deleted workout],
+ *          duplicates:[{ id, date, why:'imported'|'logged'|'deleted'|'differs', canRestore?, canReplace?, edited?,
+ *                        missing?:[{ exId, name, sets }] }],   why 'differs': same workout, different sets; missing = what the file
+ *                        has that history has not; canReplace = planning again with replaceImported would replace it
  *          skipped:[{ code, reason, rows, lines:[first line numbers] }],
  *          exerciseNotes:{ exId:{ 'YYYY-MM-DD':'text' } },   lift notes of the workouts being added, in the shape nbd_ds_coach_notes uses
  *                                                            (NBDExNotes.set). Only set one where that lift has no note for that day.
- *          summary:{ rows, sessions, sets, warmups, from, to, duplicates, skippedRows, unknownNames, needsConfirm, sameDay, customLifts, bytes },
- *          canApply }       canApply = something to add, no undecided name and no best guess waiting for his yes
- *   applyImport(existingSessions, plan, o) -> { ok, reason, added, addedSessions, sessions }   sessions = the whole list, newest first
+ *          summary:{ rows, sessions, sets, warmups, from, to, duplicates (all whys), differs, deleted, replaced, restored, topUps, skippedRows, unknownNames, needsConfirm, sameDay, customLifts, bytes },
+ *          canApply }       canApply = something to add or replace, no undecided name and no best guess waiting for his yes
+ *   applyImport(existingSessions, plan, o) -> { ok, reason, added, addedSessions, replaced, replacedSessions, sessions }
+ *                                  sessions = the whole list, newest first. It checks every replacement again against the list it is given.
  *   summaryLines(plan)          -> [string]   the dry run in plain words. PLAIN TEXT: escape before using as HTML
  *
  * Example
@@ -81,8 +96,10 @@
  *   if (plan.canApply) {
  *     // 1. add plan.customLifts to nbd_ds_coach_custom and call NBDCoach.setCustomExercises(all) BEFORE saving sessions
  *     const r = I.applyImport(have, plan);
- *     // 2. store r.sessions under nbd_ds_workouts, push r.addedSessions with NBDDsCloud.pushWorkout
+ *     // 2. store r.sessions under nbd_ds_workouts, push r.addedSessions AND r.replacedSessions with NBDDsCloud.pushWorkout
  *   }
+ *   // redo: when plan.duplicates has canReplace / canRestore entries, offer "Replace what I imported before" / "Bring deleted
+ *   // workouts back" and plan again with { replaceImported: true } / { restoreDeleted: true } (plus unit / names as corrected).
  */
 (function (root) {
   'use strict';
@@ -427,11 +444,31 @@
     return best;
   }
 
+  // ── comparing a workout in the file with what is in history ────────────
+  const numOf = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const working = (ex) => ((ex && ex.sets) || []).filter((st) => st && !st.warm && st.done !== false && numOf(st.reps) > 0);
+  const isImport = (s) => !!(s && s.imported && typeof s.imported === 'object' && s.imported.from);
+  // An imported workout nobody has touched since: its mt is still the one the import gave it. Anything Joe logged himself, edited
+  // or marked afterwards has a different mt (or no imported tag) and is never replaced.
+  const untouched = (s) => isImport(s) && !s.deleted && numOf(s.mt) === numOf(s.imported.mt != null ? s.imported.mt : s.finishedAt);
+  /** The lifts and sets of `s` that are not already in `others`, set by set. A lift that is wholly new keeps its warm-ups. */
+  function restOf(s, others) {
+    const pool = {};
+    others.forEach((o) => ((o && o.exercises) || []).forEach((ex) => working(ex).forEach((st) => { const k = ex.exId + '|' + numOf(st.weight) + 'x' + Math.round(numOf(st.reps)); pool[k] = (pool[k] || 0) + 1; })));
+    const out = [];
+    (s.exercises || []).forEach((ex) => {
+      const all = working(ex);
+      const left = all.filter((st) => { const k = ex.exId + '|' + numOf(st.weight) + 'x' + Math.round(numOf(st.reps)); if (pool[k] > 0) { pool[k]--; return false; } return true; });
+      if (left.length) out.push(Object.assign({}, ex, { sets: left.length === all.length ? ex.sets : left }));
+    });
+    return out;
+  }
+
   // ── the dry run ────────────────────────────────────────────────────────
   function blank() {
     return { ok: false, error: null, format: null, headers: [], sample: [], columns: null, unit: 'lb', unitAssumed: false, dateOrder: 'mdy', dateOrderAssumed: false, setsColumn: null,
-      names: [], unknown: [], needsConfirm: [], customLifts: [], sessions: [], duplicates: [], skipped: [], exerciseNotes: {},
-      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, needsConfirm: 0, sameDay: 0, customLifts: 0, bytes: 0, fromCounts: 0 }, canApply: false };
+      names: [], unknown: [], needsConfirm: [], customLifts: [], sessions: [], replace: [], restored: [], duplicates: [], skipped: [], exerciseNotes: {},
+      summary: { rows: 0, sessions: 0, sets: 0, warmups: 0, from: null, to: null, duplicates: 0, skippedRows: 0, unknownNames: 0, needsConfirm: 0, sameDay: 0, customLifts: 0, bytes: 0, fromCounts: 0, replaced: 0, restored: 0, differs: 0, deleted: 0, topUps: 0 }, canApply: false };
   }
   const fail = (plan, msg) => { plan.ok = false; plan.error = msg; return plan; };
   const truthy = (v) => /^(y|yes|true|1|w|warm|warmup|warm-up|x)$/i.test(String(v).trim());
@@ -593,7 +630,7 @@
     });
 
     const noon = (dk) => { const p = dk.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12, 0, 0).getTime(); };
-    const perDay = {}, notesOf = {};
+    const perDay = {}, notesOf = {}, dayOnly = {};
     const built = groups.map((g) => {
       const exercises = [], at = {}, liftNotes = {};
       g.recs.forEach((x) => {
@@ -629,25 +666,77 @@
       if (g.wnote) session.notes = g.wnote;
       session.imported = Object.assign({ from: format === 'generic' ? 'csv' : format }, g.title ? { name: g.title } : {});
       notesOf[session.id] = liftNotes;
+      if (!g.sid && !g.when.time && !g.title) dayOnly[session.id] = true;      // the id says the day and nothing else
       return session;
     });
 
-    // 4. what is already there stays exactly as it is
+    // 4. what is already there stays exactly as it is, unless Joe asks for a redo (o.replaceImported / o.restoreDeleted)
     const have = {}, byDate = {};
     (existing || []).forEach((s) => { if (!s || s.id == null) return; have[String(s.id)] = s; if (!s.deleted && s.finishedAt) (byDate[s.date] = byDate[s.date] || []).push(s); });
-    const printOf = (s) => { const row = C.historyList([s], 1)[0]; return row ? JSON.stringify(row.exercises.map((e) => [e.exId, e.sets]).sort()) : ''; };
-    built.forEach((s) => {
-      const old = have[s.id];
-      if (old) { plan.duplicates.push({ id: s.id, date: s.date, why: old.deleted ? 'deleted' : 'imported' }); return; }
-      const mine = printOf(s);
-      if (mine && (byDate[s.date] || []).some((e) => printOf(e) === mine)) { plan.duplicates.push({ id: s.id, date: s.date, why: 'logged' }); return; }
-      if ((byDate[s.date] || []).length) plan.summary.sameDay++;
-      plan.sessions.push(s);
-      // Lift notes are offered only for a workout that is being added: a workout already in history keeps its own.
-      Object.keys(notesOf[s.id]).forEach((exId) => {
-        const byDay = plan.exerciseNotes[exId] || (plan.exerciseNotes[exId] = {});
-        byDay[s.date] = cleanText(byDay[s.date] ? byDay[s.date] + '; ' + notesOf[s.id][exId] : notesOf[s.id][exId], LIMITS.exNote);
+    const prints = new Map();
+    const printOf = (s) => {
+      if (prints.has(s)) return prints.get(s);
+      const row = C.historyList([s], 1)[0];
+      const p = row ? JSON.stringify(row.exercises.map((e) => [e.exId, e.sets]).sort()) : '';
+      prints.set(s, p);
+      return p;
+    };
+    const redo = opt.replaceImported === true, bringBack = opt.restoreDeleted === true;
+    const liftsOf = (s) => (s.exercises || []).map((ex) => ex.exId).sort().join(',');
+    const dup = (s, why, more) => { plan.duplicates.push(Object.assign({ id: s.id, date: s.date, why }, more || {})); };
+    const offerNotes = (s, from) => {
+      // Lift notes are offered only for a workout that is being added or redone: a workout already in history keeps its own.
+      const notes = notesOf[from] || {};
+      s.exercises.forEach((ex) => {
+        if (!notes[ex.exId]) return;
+        const byDay = plan.exerciseNotes[ex.exId] || (plan.exerciseNotes[ex.exId] = {});
+        byDay[s.date] = cleanText(byDay[s.date] ? byDay[s.date] + '; ' + notes[ex.exId] : notes[ex.exId], LIMITS.exNote);
       });
+    };
+    // A redone workout must win the merge over the copy it replaces, and must still read as "not edited since".
+    const stamp = (s, after) => { const mt = Math.max(numOf(s.finishedAt), numOf(after) + 1); s.mt = mt; if (mt !== s.finishedAt) s.imported.mt = mt; return s; };
+    const differs = (s, old) => dup(s, 'differs', { canReplace: untouched(old), edited: !untouched(old), missing: restOf(s, [old]).map((ex) => ({ exId: ex.exId, name: ex.name, sets: working(ex).length })) });
+    const replace = (s, old, from) => { s.id = String(old.id); plan.replace.push(stamp(s, old.mt)); offerNotes(s, from); };
+    built.forEach((s) => {
+      const from = s.id, day = byDate[s.date] || [], mine = printOf(s);
+      let old = have[s.id];
+      if (old && old.deleted) {
+        // He deleted it. If the same sets are in history anyway (brought back before) there is nothing to do; else it stays
+        // deleted unless he asks. A tombstone never loses a merge, so a workout that comes back gets an id of its own.
+        if (mine && day.some((e) => printOf(e) === mine)) return dup(s, 'imported');
+        if (!bringBack) return dup(s, 'deleted', { canRestore: true });
+        let id = s.id, n = 0;
+        while (have[id] && have[id].deleted && n++ < 50) id = from + '_r' + hash(id + '|' + numOf(have[id].mt));
+        s.id = id;
+        old = have[id];
+        if (!old) { plan.restored.push(id); plan.sessions.push(s); offerNotes(s, from); return; }
+      }
+      if (old && dayOnly[from]) {
+        // A sheet with dates only: every file gives the same id for a day, so the id does not say it is the same workout.
+        if (printOf(old) === mine) return dup(s, 'imported');
+        const family = day.filter((e) => String(e.id) === s.id || String(e.id).indexOf(s.id + '_') === 0);
+        const twin = family.find((e) => liftsOf(e) === liftsOf(s));                // the same lifts: an earlier copy of this workout
+        if (twin && printOf(twin) === mine) return dup(s, 'imported');
+        if (twin) return redo && untouched(twin) ? replace(s, twin, from) : differs(s, twin);
+        const rest = restOf(s, day);                                               // other lifts that day: bring in what is not there yet
+        if (!rest.length) return dup(s, 'imported');
+        const part = Object.assign({}, s, { exercises: rest });
+        part.id = s.id + '_' + hash(printOf(part));
+        if (have[part.id]) return dup(part, have[part.id].deleted ? 'deleted' : 'imported', have[part.id].deleted ? { canRestore: false } : null);
+        plan.summary.sameDay++;
+        if (rest.length < s.exercises.length || working({ sets: [].concat.apply([], rest.map((ex) => ex.sets)) }).length < working({ sets: [].concat.apply([], s.exercises.map((ex) => ex.sets)) }).length) plan.summary.topUps++;
+        plan.sessions.push(part);
+        offerNotes(part, from);
+        return;
+      }
+      if (old) {
+        if (printOf(old) === mine) return dup(s, 'imported');
+        return redo && untouched(old) ? replace(s, old, from) : differs(s, old);
+      }
+      if (mine && day.some((e) => printOf(e) === mine)) return dup(s, 'logged');
+      if (day.length) plan.summary.sameDay++;
+      plan.sessions.push(s);
+      offerNotes(s, from);
     });
 
     plan.skipped = Object.keys(skip).map((k) => skip[k]).sort((a, b) => b.rows - a.rows);
@@ -657,29 +746,42 @@
     const dates = plan.sessions.map((s) => s.date).sort();
     sum.from = dates[0] || null; sum.to = dates[dates.length - 1] || null;
     sum.duplicates = plan.duplicates.length;
+    sum.differs = plan.duplicates.filter((d) => d.why === 'differs').length;
+    sum.deleted = plan.duplicates.filter((d) => d.why === 'deleted').length;
+    sum.replaced = plan.replace.length;
+    sum.restored = plan.restored.length;
     sum.skippedRows = plan.skipped.reduce((n, s) => n + s.rows, 0);
     sum.unknownNames = plan.unknown.length;
     sum.needsConfirm = plan.needsConfirm.length;
     sum.customLifts = plan.customLifts.length;
-    sum.bytes = plan.sessions.length ? JSON.stringify(plan.sessions).length : 0;
+    sum.bytes = plan.sessions.length + plan.replace.length ? JSON.stringify(plan.sessions.concat(plan.replace)).length : 0;
     plan.ok = true;
-    plan.canApply = plan.sessions.length > 0 && plan.unknown.length === 0 && plan.needsConfirm.length === 0;
+    plan.canApply = plan.sessions.length + plan.replace.length > 0 && plan.unknown.length === 0 && plan.needsConfirm.length === 0;
     return plan;
   }
 
   function applyImport(existing, plan, o) {
     const C = coachOf(o);
     const list = Array.isArray(existing) ? existing : [];
-    const no = (reason) => ({ ok: false, reason, added: 0, addedSessions: [], sessions: list });
+    const no = (reason) => ({ ok: false, reason, added: 0, addedSessions: [], replaced: 0, replacedSessions: [], sessions: list });
     if (!C) return no('The workout coach is not loaded.');
     if (!plan || !plan.ok) return no((plan && plan.error) || 'There is no import to apply.');
     if (plan.unknown && plan.unknown.length) return no('Some exercise names still need your decision.');
     if ((plan.needsConfirm && plan.needsConfirm.length) || (plan.names || []).some((n) => n && n.confirm)) return no('Some best-guess matches still need your OK.');
     const have = {};
-    list.forEach((s) => { if (s && s.id != null) have[String(s.id)] = true; });
-    const add = (plan.sessions || []).filter((s) => s && s.id != null && !have[String(s.id)]);     // an id that exists is never replaced
-    if (!add.length) return no('Nothing new to add.');
-    return { ok: true, reason: null, added: add.length, addedSessions: add, sessions: C.mergeSessions(add.concat(list), []) };
+    list.forEach((s) => { if (s && s.id != null) have[String(s.id)] = s; });
+    const add = (plan.sessions || []).filter((s) => s && s.id != null && !have[String(s.id)]);     // an id that exists is never taken by an added workout
+    // A redo replaces only an imported workout nobody has touched since, and only with a newer stamp. Checked again here, against
+    // the list as it is NOW: the plan is not trusted for it.
+    const swap = {};
+    (plan.replace || []).forEach((s) => {
+      const old = s && s.id != null ? have[String(s.id)] : null;
+      if (old && untouched(old) && isImport(s) && numOf(s.mt) > numOf(old.mt) && !swap[String(s.id)]) swap[String(s.id)] = s;
+    });
+    const replaced = Object.keys(swap).map((id) => swap[id]);
+    if (!add.length && !replaced.length) return no('Nothing new to add.');
+    const kept = list.map((s) => (s && s.id != null && swap[String(s.id)]) || s);
+    return { ok: true, reason: null, added: add.length, addedSessions: add, replaced: replaced.length, replacedSessions: replaced, sessions: C.mergeSessions(add.concat(kept), []) };
   }
 
   const niceDay = (dk) => { const p = String(dk).split('-').map(Number); return MON_LABEL[p[1] - 1] + ' ' + p[2] + ', ' + p[0]; };
@@ -692,7 +794,19 @@
       ? label + ': ' + count(s.sessions, 'workout', 'workouts') + ' to add, ' + count(s.sets, 'set', 'sets') + (s.warmups ? ' plus ' + count(s.warmups, 'warm-up', 'warm-ups') : '')
         + ', ' + (s.from === s.to ? niceDay(s.from) : niceDay(s.from) + ' to ' + niceDay(s.to)) + '.'
       : label + ': nothing new to add.');
-    if (s.duplicates) lines.push(count(s.duplicates, 'workout is', 'workouts are') + ' already in your history and will be left exactly as ' + (s.duplicates === 1 ? 'it is' : 'they are') + '.');
+    const sameAs = s.duplicates - s.differs - s.deleted;
+    const days = (why) => { const d = plan.duplicates.filter((x) => x.why === why).map((x) => niceDay(x.date)); return d.slice(0, 4).join('; ') + (d.length > 4 ? ' and ' + (d.length - 4) + ' more' : ''); };
+    if (s.replaced) lines.push(count(s.replaced, 'workout', 'workouts') + ' imported earlier will be replaced with this file\'s version. A workout you logged or changed yourself is never replaced.');
+    if (s.restored) lines.push(count(s.restored, 'workout you deleted comes', 'workouts you deleted come') + ' back from this file.');
+    if (s.topUps) lines.push(count(s.topUps, 'workout adds', 'workouts add') + ' only the sets that are not already logged on that day.');
+    if (sameAs) lines.push(count(sameAs, 'workout is', 'workouts are') + ' already in your history and will be left exactly as ' + (sameAs === 1 ? 'it is' : 'they are') + '.');
+    if (s.differs) {
+      const mineToo = plan.duplicates.filter((x) => x.why === 'differs' && !x.canReplace).length;
+      lines.push(count(s.differs, 'workout is', 'workouts are') + ' in your history with different sets than this file has (' + days('differs') + '). Nothing is changed'
+        + (mineToo === s.differs ? ': you logged or changed ' + (mineToo === 1 ? 'it' : 'them') + ' yourself.' : '. If this file is the right version, choose to replace what was imported earlier'
+          + (mineToo ? '; ' + count(mineToo, 'workout', 'workouts') + ' you logged or changed yourself will still be left alone.' : '.')));
+    }
+    if (s.deleted) lines.push(count(s.deleted, 'workout', 'workouts') + ' you deleted earlier will not come back (' + days('deleted') + ') unless you choose to bring deleted workouts back.');
     if (s.sameDay) lines.push(count(s.sameDay, 'workout falls', 'workouts fall') + ' on a day that already has a different workout. Both are kept.');
     if (plan.unknown.length) lines.push(count(plan.unknown.length, 'exercise name needs', 'exercise names need') + ' your decision before anything is imported: '
       + plan.unknown.slice(0, 6).map((n) => n.name).join(', ') + (plan.unknown.length > 6 ? ' and ' + (plan.unknown.length - 6) + ' more' : '') + '.');

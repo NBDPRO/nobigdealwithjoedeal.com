@@ -227,7 +227,7 @@ console.log('\n5. the same file twice adds nothing; what is there is never overw
   ok('even a plan that names an existing id cannot replace it', a4.added === 1 && a4.sessions.find((s) => s.id === p1.sessions[0].id).exercises.length === 3);
   const tomb = [{ id: p1.sessions[0].id, deleted: true, mt: 9 }];
   const p5 = plan(STRONG, tomb);
-  ok('a workout he deleted is not brought back', p5.summary.sessions === 1 && same(p5.duplicates, [{ id: p1.sessions[0].id, date: '2026-10-05', why: 'deleted' }]));
+  ok('a workout he deleted is not brought back', p5.summary.sessions === 1 && same(p5.duplicates, [{ id: p1.sessions[0].id, date: '2026-10-05', why: 'deleted', canRestore: true }]));
 
   const native = { id: 'wnative1', date: '2026-10-05', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, exercises: [
     { exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: [{ weight: 135, reps: 5, done: true, warm: true }, { weight: 185, reps: 5, rpe: 8, done: true }, { weight: 185, reps: 5, done: true }, { weight: 185, reps: 4, done: true }] },
@@ -248,6 +248,98 @@ console.log('\n5. the same file twice adds nothing; what is there is never overw
   ok('a sheet that does not number its sets keeps identical rows: three rows are three sets', unnumbered.sessions[0].exercises[0].sets.length === 3 && skipOf(unnumbered, 'repeat').rows === 0);
   const long = plan([STRONG_HEAD, '2026-10-09 18:00:00,"Legs",30h,"Squat (Barbell)",1,225,5,0,0,,,', '2026-10-10 18:00:00,"Legs",,"Squat (Barbell)",1,225,5,0,0,,,'].join('\n'));
   ok('an absurd or missing length is not made into minutes: the workout sits at its start time with no duration', long.sessions.length === 2 && long.sessions.every((x) => x.startedAt === 0 && new Date(x.finishedAt).getHours() === 18) && C.historyList(long.sessions).every((h) => h.minutes === null));
+}
+
+console.log('\n5b. a file imported wrong can be redone (wrong unit, then delete or not, then import again)');
+{
+  const apply = (have, p) => I.applyImport(have, p, { coach: C });
+  const sheet = 'date,exercise,weight,reps\n2026-11-03 18:00,Bench Press (Barbell),60,5\n2026-11-03 18:00,Bench Press (Barbell),60,5\n2026-11-04 18:00,Squat (Barbell),100,5';
+  const lb = plan(sheet);
+  const a1 = apply([], lb);
+  const benchOf = (list) => list.find((s) => s.date === '2026-11-03');
+  ok('first import: no unit in the file, so read as lb, and it says so', a1.added === 2 && lb.unitAssumed === true && benchOf(a1.sessions).exercises[0].sets[0].weight === 60);
+  const again = plan(sheet, a1.sessions, { unit: 'kg' });
+  ok('the same file as kg, without asking for a redo: nothing is changed, and it is NOT called already in history', again.summary.sessions === 0 && again.canApply === false && again.replace.length === 0
+    && same(again.duplicates.map((d) => [d.id, d.why, d.canReplace, d.edited]), a1.sessions.map((s) => [s.id, 'differs', true, false]).reverse())
+    && same(again.duplicates[0].missing, [{ exId: 'bb_bench', name: 'Barbell Bench Press', sets: 2 }]) && again.summary.differs === 2
+    && !I.summaryLines(again).some((l) => /already in your history/.test(l))
+    && I.summaryLines(again).some((l) => /2 workouts are in your history with different sets than this file has \(Nov 3, 2026; Nov 4, 2026\)\. Nothing is changed\. If this file is the right version, choose to replace what was imported earlier\./.test(l)), JSON.stringify([again.duplicates, I.summaryLines(again)]));
+  const redo = plan(sheet, a1.sessions, { unit: 'kg', replaceImported: true });
+  const a2 = apply(a1.sessions, redo);
+  ok('asked to replace what was imported: the same two workouts, now in kg, same ids', redo.canApply === true && redo.summary.replaced === 2 && redo.sessions.length === 0 && a2.ok && a2.added === 0 && a2.replaced === 2 && a2.sessions.length === 2
+    && same(a2.sessions.map((s) => s.id).sort(), a1.sessions.map((s) => s.id).sort()) && benchOf(a2.sessions).exercises[0].sets.every((x) => x.weight === 132.3) && same(a2.replacedSessions.map((s) => s.id).sort(), a1.sessions.map((s) => s.id).sort())
+    && I.summaryLines(redo).some((l) => /2 workouts imported earlier will be replaced with this file's version\. A workout you logged or changed yourself is never replaced\./.test(l)), JSON.stringify([redo.summary, a2.reason]));
+  ok('the replacement wins a sync merge against the old copy, whichever side it is on', C.mergeSessions(a2.sessions, a1.sessions).every((s) => s.exercises[0].sets[0].weight > 100) && C.mergeSessions(a1.sessions, a2.sessions).every((s) => s.exercises[0].sets[0].weight > 100));
+  ok('the old list is not touched', benchOf(a1.sessions).exercises[0].sets[0].weight === 60 && benchOf(a1.sessions).mt === benchOf(a1.sessions).finishedAt);
+  ok('after the redo the same file adds and replaces nothing', plan(sheet, a2.sessions, { unit: 'kg', replaceImported: true }).canApply === false && plan(sheet, a2.sessions, { unit: 'kg' }).duplicates.every((d) => d.why === 'imported'));
+  ok('and a redo can itself be redone while nobody has touched it', apply(a2.sessions, plan(sheet, a2.sessions, { unit: 'lb', replaceImported: true })).replaced === 2);
+
+  // never a workout Joe logged or changed himself
+  const edited = a1.sessions.map((s) => (s.date === '2026-11-03' ? Object.assign({}, s, { mt: s.mt + 60000, exercises: [Object.assign({}, s.exercises[0], { sets: s.exercises[0].sets.slice(0, 1) })] }) : s));
+  const r3 = plan(sheet, edited, { unit: 'kg', replaceImported: true });
+  const a3 = apply(edited, r3);
+  ok('a workout he changed after the import is never replaced, even when he asks for a redo', r3.replace.length === 1 && same(r3.duplicates.map((d) => [d.date, d.why, d.canReplace, d.edited]), [['2026-11-03', 'differs', false, true]])
+    && a3.replaced === 1 && benchOf(a3.sessions) === benchOf(edited) && I.summaryLines(r3).some((l) => /1 workout is in your history with different sets than this file has \(Nov 3, 2026\)\. Nothing is changed: you logged or changed it yourself\./.test(l)), JSON.stringify(I.summaryLines(r3)));
+  const logged = a1.sessions.map((s) => { const c = Object.assign({}, s); delete c.imported; return c; });
+  const r4 = plan(sheet, logged, { unit: 'kg', replaceImported: true });
+  ok('nor one he logged in the coach (no import tag), whatever its id', r4.replace.length === 0 && r4.canApply === false && r4.duplicates.every((d) => d.why === 'differs' && d.canReplace === false));
+  const forged = { ok: true, unknown: [], sessions: [], replace: redo.replace };
+  ok('applyImport checks again: a plan made before he edited cannot replace the edited workout', apply(edited, forged).replaced === 1 && benchOf(apply(edited, forged).sessions) === benchOf(edited)
+    && apply(logged, forged).ok === false && apply(a1.sessions, { ok: true, unknown: [], sessions: [], replace: redo.replace.map((s) => Object.assign({}, s, { mt: 1 })) }).ok === false);
+
+  // he deleted the wrong ones first
+  const tombs = a1.sessions.map((s) => ({ id: s.id, deleted: true, mt: 1800000000000 }));
+  const d1 = plan(sheet, tombs, { unit: 'kg' });
+  ok('deleted, then imported again: still not brought back unasked, but it says how', d1.summary.sessions === 0 && d1.canApply === false && d1.duplicates.every((d) => d.why === 'deleted' && d.canRestore === true) && d1.summary.deleted === 2
+    && !I.summaryLines(d1).some((l) => /already in your history/.test(l)) && I.summaryLines(d1).some((l) => /2 workouts you deleted earlier will not come back \(Nov 3, 2026; Nov 4, 2026\) unless you choose to bring deleted workouts back\./.test(l)), JSON.stringify(I.summaryLines(d1)));
+  const d2 = plan(sheet, tombs, { unit: 'kg', restoreDeleted: true });
+  const a5 = apply(tombs, d2);
+  ok('asked to bring deleted workouts back: both come in, in kg', d2.canApply === true && d2.summary.sessions === 2 && d2.summary.restored === 2 && a5.added === 2 && a5.sessions.length === 2 && benchOf(a5.sessions).exercises[0].sets[0].weight === 132.3
+    && I.summaryLines(d2).some((l) => /2 workouts you deleted come back from this file\./.test(l)), JSON.stringify([d2.summary, a5.reason]));
+  ok('under ids of their own, so the old deletion can never take them out again in a sync', d2.sessions.every((s) => !tombs.some((t) => t.id === s.id) && /^imp_c_\d{8}_[a-z0-9]+_r[a-z0-9]+$/.test(s.id)) && same(d2.restored, d2.sessions.map((s) => s.id))
+    && C.mergeSessions(a5.sessions, tombs).length === 2 && C.mergeSessions(tombs, a5.sessions).length === 2, JSON.stringify(d2.sessions.map((s) => s.id)));
+  const both = tombs.concat(a5.sessions);
+  ok('and the ids are stable: the same redo again adds nothing', same(plan(sheet, tombs, { unit: 'kg', restoreDeleted: true }).sessions.map((s) => s.id), d2.sessions.map((s) => s.id))
+    && plan(sheet, both, { unit: 'kg', restoreDeleted: true }).canApply === false && plan(sheet, both, { unit: 'kg' }).duplicates.every((d) => d.why === 'imported'));
+  const lbAgain = plan(sheet, both, { unit: 'lb', restoreDeleted: true, replaceImported: true });
+  ok('a brought-back workout can be redone like any other import', lbAgain.replace.length === 2 && lbAgain.sessions.length === 0 && apply(both, lbAgain).replaced === 2);
+  ok('control: without the switch a deleted workout with the same sets stays deleted (as before)', plan(sheet, a1.sessions.map((s) => ({ id: s.id, deleted: true, mt: 9 }))).summary.sessions === 0);
+}
+
+console.log('\n5c. sheets with dates only: a second file for a day already imported is not thrown away');
+{
+  const apply = (have, p) => I.applyImport(have, p, { coach: C }).sessions;
+  const bench = 'date,exercise,weight,reps\n2026-11-01,Bench Press (Barbell),135,10\n2026-11-01,Bench Press (Barbell),135,9';
+  const squat = 'date,exercise,weight,reps\n2026-11-01,Squat (Barbell),225,5\n2026-11-01,Squat (Barbell),225,5\n2026-11-01,Squat (Barbell),225,4';
+  const h1 = apply([], plan(bench));
+  const p2 = plan(squat, h1);
+  ok('one sheet per lift: the squat sheet for the same day is added, not called a duplicate', p2.summary.sessions === 1 && p2.duplicates.length === 0 && p2.canApply === true && p2.sessions[0].id !== h1[0].id && p2.sessions[0].id.indexOf(h1[0].id + '_') === 0
+    && same(p2.sessions[0].exercises.map((e) => [e.exId, e.sets.length]), [['back_squat', 3]]) && p2.summary.sameDay === 1 && !I.summaryLines(p2).some((l) => /already in your history/.test(l)), JSON.stringify([p2.summary, p2.duplicates]));
+  const h2 = apply(h1, p2);
+  ok('both are in history, and the first one is untouched', h2.length === 2 && h2.find((s) => s.id === h1[0].id) === h1[0] && C.volume(h2[0]).sets + C.volume(h2[1]).sets === 5);
+  ok('either sheet again adds nothing, in any order', plan(squat, h2).summary.sessions === 0 && plan(bench, h2).summary.sessions === 0 && plan(squat, h2).duplicates.concat(plan(bench, h2).duplicates).every((d) => d.why === 'imported')
+    && plan(bench, apply(apply([], plan(squat)), plan(bench, apply([], plan(squat))))).summary.sessions === 0);
+  const grown = bench + '\n2026-11-01,Squat (Barbell),225,5\n2026-11-01,Pull Up,,30\n2026-11-02,Squat (Barbell),225,5';
+  const p3 = plan(grown, h1);
+  ok('a sheet that gained rows for a day already imported: only the new lifts come in for that day, plus the new day', p3.summary.sessions === 2 && p3.summary.topUps === 1
+    && same(p3.sessions.map((s) => [s.date, s.exercises.map((e) => e.exId)]), [['2026-11-01', ['back_squat', 'pullup']], ['2026-11-02', ['back_squat']]])
+    && p3.sessions[0].exercises[1].sets[0].reps === 30 && I.summaryLines(p3).some((l) => /1 workout adds only the sets that are not already logged on that day\./.test(l)), JSON.stringify([p3.summary, I.summaryLines(p3)]));
+  const h3 = apply(h1, p3);
+  ok('nothing is doubled, and the grown sheet again adds nothing', h3.length === 3 && h3.filter((s) => s.date === '2026-11-01').reduce((n, s) => n + C.volume(s).sets, 0) === 4 && plan(grown, h3).summary.sessions === 0);
+  const moreSets = bench + '\n2026-11-01,Bench Press (Barbell),135,8';
+  const p4 = plan(moreSets, h1);
+  ok('the same lifts with a set more is not a duplicate either: it is reported as different, with what is missing', p4.summary.sessions === 0 && same(p4.duplicates, [{ id: h1[0].id, date: '2026-11-01', why: 'differs', canReplace: true, edited: false, missing: [{ exId: 'bb_bench', name: 'Barbell Bench Press', sets: 1 }] }])
+    && !I.summaryLines(p4).some((l) => /already in your history/.test(l)), JSON.stringify(p4.duplicates));
+  const p5 = plan(moreSets, h1, { replaceImported: true });
+  ok('and a redo brings the third set in without doubling the first two', p5.replace.length === 1 && C.volume(I.applyImport(h1, p5, { coach: C }).sessions[0]).sets === 3 && I.applyImport(h1, p5, { coach: C }).sessions.length === 1);
+  const kg = plan(bench, h2, { unit: 'kg', replaceImported: true });
+  ok('a wrong-unit redo of one lift\'s sheet replaces that lift\'s workout only, never the other sheet\'s', kg.replace.length === 1 && kg.replace[0].id === h1[0].id && kg.sessions.length === 0
+    && same(I.applyImport(h2, kg, { coach: C }).sessions.map((s) => [s.exercises[0].exId, s.exercises[0].sets[0].weight]).sort(), [['back_squat', 225], ['bb_bench', 297.6]]), JSON.stringify(kg.replace.map((s) => s.id)));
+  const kgSquat = plan(squat, h2, { unit: 'kg', replaceImported: true });
+  ok('and the other way round', kgSquat.replace.length === 1 && kgSquat.replace[0].id === p2.sessions[0].id && kgSquat.replace[0].exercises[0].exId === 'back_squat');
+  const native = [{ id: 'wnat9', date: '2026-11-01', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, exercises: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: [{ weight: 135, reps: 10, done: true }, { weight: 135, reps: 9, done: true }] }] }];
+  ok('control: the same sets he logged himself that day are still a duplicate', plan(bench, native).summary.sessions === 0 && plan(bench, native).duplicates[0].why === 'logged');
+  ok('control: a timed workout whose id is already there is never split into a second workout', (() => { const t = 'date,exercise,weight,reps\n2026-11-01 18:00,Bench Press (Barbell),135,10'; const h = apply([], plan(t)); const q = plan(t + '\n2026-11-01 18:00,Squat (Barbell),225,5', h); return q.summary.sessions === 0 && q.duplicates[0].why === 'differs' && same(q.duplicates[0].missing, [{ exId: 'back_squat', name: 'Back Squat', sets: 1 }]); })());
 }
 
 console.log('\n6. names that need a decision block the import until he decides');
