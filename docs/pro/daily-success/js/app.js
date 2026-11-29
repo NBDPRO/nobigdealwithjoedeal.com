@@ -667,47 +667,69 @@ window.addEventListener('DOMContentLoaded',()=>{_dashBoot=false;});
 function renderDash(){
 if(_dashBoot&&_dashFresh&&window.renderDash!==_dashTop){const m=document.getElementById('main');if(m&&m.dataset.dsPage===''&&m.querySelector('.dw')){_dashTop=window.renderDash;return;}}
 rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
-// The door / close / revenue tiles are gone (Joe, 2026-11-14: the CRM tracks those; nothing here could enter them). Stored pages
-// keep their kpi / s-revenue fields and the CSV export still carries them.
-let runW=0,runWin=0;
-const habTot=HABITS.map(()=>0);
-pages.forEach((p)=>{
-const d=p.data||{};
-HABITS.forEach((_,hi)=>{for(let di=0;di<7;di++)if(d[`habit-${hi}-${di}`]==='1')habTot[hi]++;});
-runW=d['habit-1-0']==='1'?runW+1:0;
-const floors=getFloors();const metCount=floors.filter(f=>d['floormet-'+f.id]==='1').length;
-const floorPct=floors.length?metCount/floors.length:0;
-runWin=floorPct>=0.67?runWin+1:0;
-});
-const pc=pages.length;
-
-const cfg=getUserConfig();
-const todayPage=pages.find(p=>isToday(p.dk));
-const floors=getFloors();
-
-let northStarHtml='';
-if(cfg&&cfg.northStar){
-const ns=cfg.northStar;
-northStarHtml=`<div class="dc wide"><div class="dct">⭐ North Star <small>YOUR PRIMARY GOAL</small></div> <div style="margin-bottom:10px;padding:10px 0;border-bottom:1px solid var(--rule);"> <div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;color:var(--ac-text,var(--ac));letter-spacing:.05em;">${E(ns.category)}</div> <div style="font-size:13px;color:var(--ink);margin-top:3px;">${ns.target?E(ns.target):'No specific target set — click ⚙️ to update'}</div> ${ns.deadline?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1em;">DEADLINE: ${E(ns.deadline)}</div>`:''} </div> </div>`;
+// Every card, core and module, comes from one ordered list (dash-registry.js lists the orders; the core cards register just below), each
+// in its own try / catch, so one card that throws cannot blank the others.
+window.NBDDash.render(main);
+restoreScroll();
+_dashFresh=true;_dashTop=window.renderDash;
 }
 
-let floorsStatusHtml='';
-{
+// The core Dashboard cards. The door / close / revenue tiles are gone (Joe, 2026-11-14: the CRM tracks those; nothing here could enter them).
+// Stored pages keep their kpi / s-revenue fields and the CSV export still carries them.
+function dashFloorsCard(){
+const floors=getFloors(),todayPage=pages.find(p=>isToday(p.dk));
 const todayD=todayPage?todayPage.data||{}:{};
 const floorRows=floors.map(f=>{
 const met=todayD['floormet-'+f.id]==='1';
 return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rule);"> <div style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${met?'var(--grn)':'transparent'};border:1.5px solid ${met?'var(--grn)':'var(--muted)'};"></div> <span style="flex:1;font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${met?'var(--grn)':'var(--muted)'};">${E(f.label)}</span> <span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);">≥${E(f.targetValue)} ${E(f.unit)}</span> </div>`;
 }).join('');
 const metToday=todayPage?floors.filter(f=>todayD['floormet-'+f.id]==='1').length:0;
-floorsStatusHtml=`<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'var(--grn)':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} </div>`;
+return `<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'var(--grn)':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} </div>`;
 }
-
-const wrap=document.createElement('div');wrap.className='dw';
-wrap.innerHTML=` <div class="dhero"><div><div class="dhero-t">Program Dashboard</div><div class="dhero-s">${pc} PAGE${pc!==1?'S':''} · ALL-TIME AGGREGATES</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-action="export-csv">CSV</button><button class="btn btn-ghost" data-action="open-onboard">⚙️ CUSTOMIZE</button></div></div> <div class="dgrid"> ${northStarHtml} ${floorsStatusHtml} <div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row"><div class="sk ${runW>=3?'gold':''}"><div class="sk-icon">💪</div><div class="sk-val">${runW}</div><div class="sk-lbl">Workout Streak</div></div><div class="sk ${runWin>=3?'gold':''}"><div class="sk-icon">⭐</div><div class="sk-val">${runWin}</div><div class="sk-lbl">Win Streak</div></div></div></div> <div class="dc wide"><div class="dct">Habit Compliance <small>CUMULATIVE</small></div>${HABITS.map((h,i)=>{const tot=habTot[i],max=pc*7,pct=max?Math.round(tot/max*100):0;return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)"><span style="flex:1;font-size:12px;color:var(--ink)">${h}</span><div style="width:80px;height:5px;background:var(--rule);border-radius:3px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${pct}%;background:var(--grn);border-radius:3px"></div></div><span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);min-width:24px;text-align:right">${tot}</span></div>`;}).join('')}</div> <div class="dc wide"><div class="dct">All Pages <small>FILED BY MONTH · NEWEST FIRST</small><button class="btn btn-ghost dct-act" data-action="notebook-open">📓 Open notebook</button></div>${!pages.length?`<div class="de">No pages yet</div>`:NBDNotebook.groupByMonth(pages,todayKey()).map(sec=>`<div class="prd-month">${E(sec.label)} <small>${sec.count}</small></div>`+sec.entries.map(en=>{const i=en.idx,p=pages[i];const td=isToday(p.dk)?'<span class="today-dot" style="margin-left:4px"></span>':'';return `<div class="prd" data-action="switch-to" data-page-idx="${i}"><div class="prd-l"><span class="prd-d">${E(tlbl(p))}${td} · ${dkFull(p.dk).split(',')[0]}</span></div><span style="color:var(--muted);flex-shrink:0">→</span></div>`;}).join('')).join('')}</div> </div>`;
-main.appendChild(wrap);
-restoreScroll();
-_dashFresh=true;_dashTop=window.renderDash;
+function dashStreaksCard(){
+let runW=0,runWin=0;
+const floors=getFloors();
+pages.forEach((p)=>{
+const d=p.data||{};
+runW=d['habit-1-0']==='1'?runW+1:0;
+const metCount=floors.filter(f=>d['floormet-'+f.id]==='1').length;
+const floorPct=floors.length?metCount/floors.length:0;
+runWin=floorPct>=0.67?runWin+1:0;
+});
+return `<div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row"><div class="sk ${runW>=3?'gold':''}"><div class="sk-icon">💪</div><div class="sk-val">${runW}</div><div class="sk-lbl">Workout Streak</div></div><div class="sk ${runWin>=3?'gold':''}"><div class="sk-icon">⭐</div><div class="sk-val">${runWin}</div><div class="sk-lbl">Win Streak</div></div></div></div>`;
 }
+function dashNorthStarCard(){
+const cfg=getUserConfig();
+if(!cfg||!cfg.northStar)return '';
+const ns=cfg.northStar;
+return `<div class="dc"><div class="dct">⭐ North Star <small>YOUR PRIMARY GOAL</small></div> <div style="margin-bottom:10px;padding:10px 0;border-bottom:1px solid var(--rule);"> <div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;color:var(--ac-text,var(--ac));letter-spacing:.05em;">${E(ns.category)}</div> <div style="font-size:13px;color:var(--ink);margin-top:3px;">${ns.target?E(ns.target):'No specific target set — click ⚙️ to update'}</div> ${ns.deadline?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1em;">DEADLINE: ${E(ns.deadline)}</div>`:''} </div> </div>`;
+}
+function dashProgramCard(){
+const pc=pages.length;
+return `<div class="dhero"><div><div class="dhero-t">Program Dashboard</div><div class="dhero-s">${pc} PAGE${pc!==1?'S':''} · ALL-TIME AGGREGATES</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-action="export-csv">CSV</button><button class="btn btn-ghost" data-action="open-onboard">⚙️ CUSTOMIZE</button></div></div>`;
+}
+function dashHabitsCard(){
+const pc=pages.length,habTot=HABITS.map(()=>0);
+pages.forEach((p)=>{const d=p.data||{};HABITS.forEach((_,hi)=>{for(let di=0;di<7;di++)if(d[`habit-${hi}-${di}`]==='1')habTot[hi]++;});});
+return `<div class="dc"><div class="dct">Habit Compliance <small>CUMULATIVE</small></div>${HABITS.map((h,i)=>{const tot=habTot[i],max=pc*7,pct=max?Math.round(tot/max*100):0;return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)"><span style="flex:1;font-size:12px;color:var(--ink)">${h}</span><div style="width:80px;height:5px;background:var(--rule);border-radius:3px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${pct}%;background:var(--grn);border-radius:3px"></div></div><span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);min-width:24px;text-align:right">${tot}</span></div>`;}).join('')}</div>`;
+}
+function dashPagesCard(){
+return `<div class="dc"><div class="dct">All Pages <small>FILED BY MONTH · NEWEST FIRST</small><button class="btn btn-ghost dct-act" data-action="notebook-open">📓 Open notebook</button></div>${!pages.length?`<div class="de">No pages yet</div>`:NBDNotebook.groupByMonth(pages,todayKey()).map(sec=>`<div class="prd-month">${E(sec.label)} <small>${sec.count}</small></div>`+sec.entries.map(en=>{const i=en.idx,p=pages[i];const td=isToday(p.dk)?'<span class="today-dot" style="margin-left:4px"></span>':'';return `<div class="prd" data-action="switch-to" data-page-idx="${i}"><div class="prd-l"><span class="prd-d">${E(tlbl(p))}${td} · ${dkFull(p.dk).split(',')[0]}</span></div><span style="color:var(--muted);flex-shrink:0">→</span></div>`;}).join('')).join('')}</div>`;
+}
+// One line per card; dash-registry.js lists every order number, the module cards' too. The program header keeps the one .dw block per
+// draw that the startup draw-once check (renderDash, above) and its test look for.
+NBDDash.register('floors',30,dashFloorsCard,{className:'dk-card',label:'Daily Floors'});
+NBDDash.register('streaks',32,dashStreaksCard,{className:'dk-card',label:'Streaks'});
+NBDDash.register('northstar',60,dashNorthStarCard,{className:'dk-card',label:'North Star'});
+NBDDash.register('program',80,dashProgramCard,{className:'dw',label:'Program header'});
+NBDDash.register('habits',82,dashHabitsCard,{className:'dk-card',label:'Habit Compliance'});
+NBDDash.register('pages',86,dashPagesCard,{className:'dk-card',label:'All Pages'});
+// Cards whose own module still inserts them into #main (those files belong to other work): kept in their place in the order.
+NBDDash.adopt('review',50,'.rv-dash',{label:'Weekly review'});
+NBDDash.adopt('weight',72,'.wt-dash',{label:'Weight'});
+NBDDash.adopt('measurements',74,'.ms-dash',{label:'Measurements'});
+NBDDash.adopt('money',90,'.mn-dash',{label:'Money'});
+NBDDash.adopt('export',92,'.ex-dash',{label:'Your data'});
 
 function exportCSV(){
 const rows=[['Date','Label','Territory','Weather','Hours','Doors','Contacts','Appts','Closes','No-Shows','Revenue','Overall','Energy','Focus','Win','Lesson']];

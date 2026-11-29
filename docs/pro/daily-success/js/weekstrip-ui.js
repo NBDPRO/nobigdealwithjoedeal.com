@@ -13,42 +13,16 @@
     return window.buildWeekGlance() || '';
   }
 
-  // The strip itself. It runs after every Dashboard render (the wrapper below) and by itself at startup: this file used to run the whole
-  // Dashboard render a second time just to add its own card (audit 2026-11-29, quick win 7).
-  function mountDash() {
-    try {
-      const main = document.getElementById('main');
-      if (!main || document.getElementById('wsDash')) return;
-      const html = stripHtml();
-      if (!html) return;
-      const box = document.createElement('div');
-      box.className = 'ws-dash';
-      box.id = 'wsDash';
-      box.innerHTML = '<div class="ws-panel"><div class="ws-h">This week at a glance</div>' + html + '</div>';
-      main.insertBefore(box, main.firstChild);
-    } catch (e) { if (window.NBDErrLog) window.NBDErrLog.note('Week strip', e); /* the dashboard renders without it */ }
+  // The Dashboard card: one line in the Dashboard registry (dash-registry.js, order 20, under the Today card). The registry mounts it on
+  // every Dashboard draw, in its place and inside its own try / catch, so a strip that throws shows a note there and the cards after it
+  // still draw. It used to wrap renderDash and insert itself at the top of #main (audit 2026-11-29, big upgrade 4).
+  function cardHtml() {
+    const html = stripHtml();
+    return html ? '<div class="ws-panel"><div class="ws-h">This week at a glance</div>' + html + '</div>' : '';
   }
+  const mountDash = () => (window.NBDDash ? window.NBDDash.refresh('weekstrip') : false);
 
-  function hook() {
-    const origDash = window.renderDash;
-    if (typeof origDash !== 'function' || origDash.__weekstrip) return;
-    const wrapped = function () {
-      const r = origDash.apply(this, arguments);
-      mountDash();
-      return r;
-    };
-    Object.keys(origDash).forEach((k) => { wrapped[k] = origDash[k]; });
-    wrapped.__weekstrip = true;
-    window.renderDash = wrapped;
-  }
+  if (window.NBDDash) window.NBDDash.register('weekstrip', 20, cardHtml, { className: 'ws-dash', id: 'wsDash', label: 'Week strip' });
 
-  function boot() {
-    hook();
-    try {
-      if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash();
-    } catch (_) { /* the page renders without the strip */ }
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-
-  window.NBDWeekStripUI = { stripHtml, mountDash };
+  window.NBDWeekStripUI = { stripHtml, cardHtml, mountDash };
 })();

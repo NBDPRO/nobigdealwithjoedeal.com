@@ -107,22 +107,11 @@
     insert();
   }
 
-  function insert() {
-    try {
-      const main = document.getElementById('main');
-      const h = cardHtml();
-      const cur = document.getElementById('hsCard');
-      if (!h) { if (cur) cur.remove(); return; }
-      if (cur) { cur.outerHTML = h; return; }
-      if (!main) return;
-      const box = document.createElement('div');
-      box.className = 'hs-dash';
-      box.innerHTML = h;
-      const after = document.getElementById('pgCard') || document.getElementById('wtCard');
-      const anchor = after && after.parentNode && (after.parentNode === main || after.parentNode.parentNode === main) ? (after.parentNode === main ? after : after.parentNode) : null;
-      main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
-    } catch (_) { /* the dashboard renders without it */ }
-  }
+  // The Dashboard card is one line in the Dashboard registry (dash-registry.js, order 94, last, with the other tools). The registry
+  // mounts it on every Dashboard draw; when the server answers after sign-in, refresh() redraws just this card. This file used to wrap
+  // renderDash and insert the card under the Progress card itself (audit 2026-11-29, big upgrade 4).
+  function insert() { if (window.NBDDash) window.NBDDash.refresh('health'); }
+  if (window.NBDDash) window.NBDDash.register('health', 94, cardHtml, { className: 'hs-dash', label: 'Apple Health' });
 
   async function act(action) {
     if (busy) return;
@@ -158,15 +147,6 @@
     else if (a === 'copy' && revealed) copy(revealed, 'key');
   });
 
-  function hookDash() {
-    const orig = window.renderDash;
-    if (typeof orig !== 'function' || orig.__hs) return;
-    const wrapped = function () { const r = orig.apply(this, arguments); insert(); return r; };
-    Object.keys(orig).forEach((k) => { wrapped[k] = orig[k]; });
-    wrapped.__hs = true;
-    window.renderDash = wrapped;
-  }
-
   // Ask the server once per page load, after sign-in (the call needs a user).
   async function whenSignedIn(cb) {
     try {
@@ -180,7 +160,7 @@
     } catch (_) { /* no card without the SDK */ }
   }
 
-  function boot() { hookDash(); whenSignedIn(load); }
+  function boot() { whenSignedIn(load); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   window.NBDHealthShortcutUI = { cardHtml, refresh, _state: (s) => { st = s; }, _reveal: (k) => { revealed = k; }, _arm: (a) => { armed = a; }, _err: (e) => { err = e; } };

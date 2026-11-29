@@ -26,22 +26,9 @@
     } catch (_) { return ''; }
   }
 
-  // The Dashboard copy of the card. It runs after every Dashboard render (the wrapper below) and by itself at startup: this file used to
-  // run the whole Dashboard render a second time just to add its own card (audit 2026-11-29, quick win 7).
-  function mountDash() {
-    try {
-      const main = document.getElementById('main');
-      if (!main || document.getElementById('stCard')) return;
-      const html = cardHtml();
-      if (!html) return;
-      const box = document.createElement('div');
-      box.className = 'st-dash';
-      box.innerHTML = html;
-      const pg = document.getElementById('pgCard');
-      const anchor = pg && pg.parentNode && pg.parentNode.parentNode === main ? pg.parentNode : null;
-      main.insertBefore(box, anchor || main.firstChild);
-    } catch (e) { if (window.NBDErrLog) window.NBDErrLog.note('Stats card', e); /* the dashboard renders without it */ }
-  }
+  // The Dashboard copy of the card is one line in the Dashboard registry (dash-registry.js, order 40, under the floors and streaks): it
+  // mounts the card on every Dashboard draw, in its place. This file used to wrap renderDash and insert the card itself (audit 2026-11-29).
+  const mountDash = () => (window.NBDDash ? window.NBDDash.refresh('stats') : false);
 
   function hook() {
     const origFit = window.buildFitnessSection;
@@ -51,25 +38,14 @@
       wrapped.__stats = true;
       window.buildFitnessSection = wrapped;
     }
-    const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__stats) {
-      const wrappedDash = function () {
-        const r = origDash.apply(this, arguments);
-        mountDash();
-        return r;
-      };
-      Object.keys(origDash).forEach((k) => { wrappedDash[k] = origDash[k]; });
-      wrappedDash.__stats = true;
-      window.renderDash = wrappedDash;
-    }
   }
 
   function boot() {
     if (!window.NBDStats) return;
     hook();
+    if (window.NBDDash) window.NBDDash.register('stats', 40, cardHtml, { className: 'st-dash', label: 'Stats' });
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

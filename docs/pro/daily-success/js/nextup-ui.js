@@ -129,15 +129,11 @@
     card.innerHTML = html;
     return card;
   }
-  function mountDash() {
-    if (!DASH_TODAY_CARD || curIdx() !== -1) return;
-    // a direct child of #main, first in the DOM and first by `order` (css), because the other Dash cards (streak, money, weight, data) mount
-    // themselves into #main too, some a beat later: the Today card stays above all of them.
-    const main = document.getElementById('main');
-    if (!main) return;
-    main.querySelectorAll(':scope > .nu-today').forEach((n) => n.remove());
-    main.insertBefore(dashCard(), main.firstChild);
-  }
+  // The Dashboard card is one line in the Dashboard registry (dash-registry.js, order 10: first, above every other card). The registry
+  // mounts it on every Dashboard draw, as a direct child of #main; mountDash() (floors changed, the app came back) redraws just this card.
+  // It used to wrap renderDash and insert itself at the top of #main (audit 2026-11-29, big upgrade 4).
+  const todayCard = () => (DASH_TODAY_CARD ? dashCard() : '');
+  function mountDash() { if (DASH_TODAY_CARD && window.NBDDash) window.NBDDash.refresh('today'); }
 
   // ── going somewhere ──
   function ensureToday() {
@@ -204,11 +200,11 @@
   function boot() {
     wrap('renderPage', () => { renderStrip(); place(); });
     wrap('updateTodayBar', renderStrip);
-    wrap('renderDash', mountDash);
+    if (window.NBDDash) window.NBDDash.register('today', 10, todayCard, { label: 'Today' });
     window.addEventListener('nbd-floors-changed', () => { renderStrip(); mountDash(); });
     window.addEventListener('nbd-layout', renderStrip);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderStrip(); mountDash(); } });
-    try { if (curIdx() === -1) mountDash(); else renderStrip(); } catch (_) { /* optional */ }
+    try { if (curIdx() !== -1) renderStrip(); } catch (_) { /* optional */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 

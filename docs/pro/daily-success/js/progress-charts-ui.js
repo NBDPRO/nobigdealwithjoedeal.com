@@ -56,20 +56,10 @@
 
   function refresh() { const el = document.getElementById('pgCard'); if (el) el.outerHTML = progressHtml(); }
 
-  // The Dashboard copy of the card (with the heatmap under it). It runs after every Dashboard render (the wrapper below) and by itself at
-  // startup: this file used to run the whole Dashboard render a second time just to add its own card (audit 2026-11-29, quick win 7).
-  function mountDash() {
-    try {
-      const main = document.getElementById('main');
-      if (!main || document.getElementById('pgCard')) return;
-      const box = document.createElement('div');
-      box.className = 'pg-dash hm-dash';
-      box.innerHTML = cardHtml();
-      const weight = document.getElementById('wtCard');
-      const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
-      main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
-    } catch (e) { if (window.NBDErrLog) window.NBDErrLog.note('Progress card', e); /* the dashboard renders without it */ }
-  }
+  // The Dashboard copy of the card (with the heatmap under it) is one line in the Dashboard registry (dash-registry.js, order 70, with
+  // the weight and measurements cards after it): mounted on every Dashboard draw, in its place. This file used to wrap renderDash and
+  // insert the card under the Weight card itself (audit 2026-11-29, big upgrade 4).
+  const mountDash = () => (window.NBDDash ? window.NBDDash.refresh('progress') : false);
 
   function hook() {
     const origFit = window.buildFitnessSection;
@@ -78,17 +68,6 @@
       Object.keys(origFit).forEach((k) => { wrapped[k] = origFit[k]; });
       wrapped.__progress = true;
       window.buildFitnessSection = wrapped;
-    }
-    const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__progress) {
-      const wrappedDash = function () {
-        const r = origDash.apply(this, arguments);
-        mountDash();
-        return r;
-      };
-      Object.keys(origDash).forEach((k) => { wrappedDash[k] = origDash[k]; });
-      wrappedDash.__progress = true;
-      window.renderDash = wrappedDash;
     }
   }
 
@@ -102,9 +81,9 @@
   function boot() {
     if (!P()) return;
     hook();
+    if (window.NBDDash) window.NBDDash.register('progress', 70, cardHtml, { className: 'pg-dash hm-dash', label: 'Progress' });
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
