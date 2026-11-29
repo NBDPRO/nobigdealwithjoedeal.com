@@ -215,6 +215,61 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 7 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n7. the Dashboard is drawn once at startup');
+  {
+    // every full Dashboard draw builds a new .dw block inside #main: count them from before the first script runs
+    const counter = () => {
+      window.__dw = 0;
+      new MutationObserver((list) => { list.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1 && n.classList && n.classList.contains('dw')) window.__dw++; })); }).observe(document, { subtree: true, childList: true });
+    };
+    const sess = (i) => ({ id: 'w' + i, date: dkOf(new Date(Date.now() - i * 86400000)), startedAt: Date.now() - i * 86400000, finishedAt: Date.now() - i * 86400000 + 3600000, exercises: [{ exId: 'bench', name: 'Bench Press', sets: [{ weight: 185, reps: 8, done: true }, { weight: 185, reps: 8, done: true }] }] });
+    const { ctx, page, errs } = await open(browser, srv, { init: counter, pages: [mkPage(1.5, TODAY, { 'bm-wt': '182' }), mkPage(2.5, YDAY, { 'bm-wt': '183' })], extra: { nbd_ds_workouts: JSON.stringify([1, 2, 3, 5, 8, 9, 12].map(sess)) } });
+    await page.waitForTimeout(500);
+    const draws = await page.evaluate(() => window.__dw);
+    ok('startup draws the Dashboard exactly once (it was drawn six times: once, plus once more by each of five card modules)', draws === 1, 'draws: ' + draws);
+    const cards = await page.evaluate(() => ({ ws: document.querySelectorAll('#wsDash').length, pg: document.querySelectorAll('#pgCard').length, wt: document.querySelectorAll('#wtCard').length, ms: document.querySelectorAll('#msCard').length, st: document.querySelectorAll('#stCard').length, boxes: ['ws-dash', 'pg-dash', 'wt-dash', 'ms-dash', 'st-dash'].map((c) => document.querySelectorAll('#main > .' + c).length) }));
+    ok('every card those modules add is there, once: week strip, progress, weight, measurements', cards.ws === 1 && cards.pg === 1 && cards.wt === 1 && cards.ms === 1, JSON.stringify(cards));
+    ok('...and no card was mounted twice or left as an empty box', cards.boxes.every((n) => n <= 1) && cards.st <= 1, JSON.stringify(cards));
+    const order = () => page.evaluate(() => [...document.getElementById('main').children].map((c) => (c.id || c.className || c.tagName).split(' ')[0]));
+    const bootOrder = await order();
+    await page.evaluate(() => renderDash());
+    await page.waitForTimeout(150);
+    const fullOrder = await order();
+    ok('after startup a render is a full redraw again', (await page.evaluate(() => window.__dw)) === 2);
+    ok('the page startup leaves is the same, card for card and in the same order, as a full redraw', JSON.stringify(bootOrder) === JSON.stringify(fullOrder) && bootOrder.length >= 6, bootOrder.join() + ' | ' + fullOrder.join());
+    // the rule itself, driven by hand: put the page back in its "still loading" state and add a card module the way they add themselves
+    const wrapOnce = () => page.evaluate(() => { const o = window.renderDash; window.renderDash = function () { const r = o.apply(this, arguments); window.__mounted = (window.__mounted || 0) + 1; return r; }; });
+    await page.evaluate(() => { renderDash(); });
+    await page.waitForTimeout(50);   // (the observer reports a draw a moment later, so the counter is cleared in its own step)
+    await page.evaluate(() => { _dashBoot = true; window.__dw = 0; window.__mounted = 0; });
+    await wrapOnce();
+    await page.evaluate(() => window.renderDash());
+    await page.waitForTimeout(100);
+    ok('while loading, a new card module asking for a render keeps the Dashboard on screen and still gets to mount its card', (await page.evaluate(() => window.__dw)) === 0 && (await page.evaluate(() => window.__mounted)) === 1, await page.evaluate(() => window.__dw + ' draws, ' + window.__mounted + ' mounts'));
+    await page.evaluate(() => window.renderDash());
+    await page.waitForTimeout(100);
+    ok('...but the same module asking a second time gets a real redraw (only the first call after it joined is a mount)', (await page.evaluate(() => window.__dw)) === 1);
+    await page.evaluate(() => { _dashBoot = true; window.__dw = 0; });
+    await wrapOnce();
+    await page.evaluate(() => { dsSettingsChanged('nbd_user_config'); window.renderDash(); });
+    await page.waitForTimeout(100);
+    ok('...and a setting saved in between is never skipped: the Dashboard redraws', (await page.evaluate(() => window.__dw)) === 1);
+    await page.evaluate(() => { _dashBoot = true; window.__dw = 0; });
+    await wrapOnce();
+    await page.evaluate(() => { savePages(); window.renderDash(); });
+    await page.waitForTimeout(100);
+    ok('...nor is a page save', (await page.evaluate(() => window.__dw)) === 1);
+    await page.evaluate(() => { _dashBoot = true; window.__dw = 0; });
+    await wrapOnce();
+    await page.evaluate(() => { dsRefreshView(); });
+    await page.waitForTimeout(100);
+    ok('...nor the refresh the cloud sync asks for', (await page.evaluate(() => window.__dw)) === 1);
+    await page.evaluate(() => { _dashBoot = false; });
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

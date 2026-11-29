@@ -154,11 +154,11 @@ function mkPage(dk){const suf=pages.filter(p=>p.dk===dk).length+1;return{id:Date
 // the newer copy by `mt`, and the push sends only stamped pages).
 const _dsSnap=new Map();
 const DS_TOMB='nbd_dsp_tomb';
-function loadPages(){try{pages=JSON.parse(localStorage.getItem(STORE))||[];}catch{pages=[];}if(window.NBDDsSync)window.NBDDsSync.seedSnapshots(pages,_dsSnap);if(!pages.length){pages=[mkPage(todayKey())];savePages();}}
+function loadPages(){try{pages=JSON.parse(localStorage.getItem(STORE))||[];}catch{pages=[];}if(window.NBDDsSync)window.NBDDsSync.seedSnapshots(pages,_dsSnap);_dashFresh=false;if(!pages.length){pages=[mkPage(todayKey())];savePages();}}
 // Returns true when the phone took the write. A full or blocked storage (private mode, quota) used to throw out of every caller; now it
 // says so once in the red toast and returns false (audit M9).
 let _saveErrAt=0;
-function savePages(){try{if(window.NBDDsSync)window.NBDDsSync.stampChanged(pages,_dsSnap,Date.now());localStorage.setItem(STORE,JSON.stringify(pages));return true;}catch(e){if(Date.now()-_saveErrAt>5000){_saveErrAt=Date.now();toastErr('Could not save on this device. Free some space or leave private mode.');}return false;}}
+function savePages(){_dashFresh=false;try{if(window.NBDDsSync)window.NBDDsSync.stampChanged(pages,_dsSnap,Date.now());localStorage.setItem(STORE,JSON.stringify(pages));return true;}catch(e){if(Date.now()-_saveErrAt>5000){_saveErrAt=Date.now();toastErr('Could not save on this device. Free some space or leave private mode.');}return false;}}
 // A deleted page is remembered until the cloud has been told, or the next
 // sign-in's merge would bring it straight back.
 function dsTombstone(id){try{const t=JSON.parse(localStorage.getItem(DS_TOMB)||'[]');if(!t.includes(String(id)))t.push(String(id));localStorage.setItem(DS_TOMB,JSON.stringify(t));}catch(e){}dsRestoredMark(id,false);}
@@ -168,7 +168,7 @@ const DS_RESTORED='nbd_dsp_restored';
 function dsRestoredMark(id,on){try{const r=JSON.parse(localStorage.getItem(DS_RESTORED)||'[]').map(String).filter(x=>x!==String(id));if(on)r.push(String(id));if(r.length)localStorage.setItem(DS_RESTORED,JSON.stringify(r));else localStorage.removeItem(DS_RESTORED);}catch(e){}}
 // Settings + goal targets sync to userSettings/{uid} (ds-firebase-sync.js);
 // the *_at stamp lets the newer copy win across devices.
-function dsSettingsChanged(key){try{localStorage.setItem(key+'_at',String(Date.now()));}catch(e){}if(window.NBDDsCloud&&typeof window.NBDDsCloud.pushSettings==='function')window.NBDDsCloud.pushSettings();}
+function dsSettingsChanged(key){_dashFresh=false;try{localStorage.setItem(key+'_at',String(Date.now()));}catch(e){}if(window.NBDDsCloud&&typeof window.NBDDsCloud.pushSettings==='function')window.NBDDsCloud.pushSettings();}
 function smartNewPage(){const tk=todayKey(),idx=pages.findIndex(p=>p.dk===tk&&!p.name);if(idx>=0){const w=collectPage(true);cur=idx;renderTabs();renderPage();if(w!==false)markSaved();toast('Jumped to today');return;}const w=collectPage(true);pages.push(mkPage(todayKey()));const w2=savePages();cur=pages.length-1;renderTabs();renderPage();if(w!==false&&w2!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();toast('New page created');}
 // Delete with undo (flow batch 3, D6 / audit M10): a delete happens at once and an 8-second Undo toast restores the page (menu-ui.js shows it).
 // The page is also kept in "Recently deleted" (Notebook, this device, 30 days). Flip DS_CONFIRM_DELETE to true to ask "Delete page?" first.
@@ -235,8 +235,8 @@ function restoreScroll(){
 const key=_shownKey=viewKey(),top=_scrollMemo[key]||0;_userMoved=false;window.scrollTo({top:top,behavior:'auto'});
 [0,250].forEach(ms=>setTimeout(()=>{if(_shownKey===key&&!_userMoved&&Math.abs((window.scrollY||0)-top)>2)window.scrollTo({top:top,behavior:'auto'});},ms));
 }
-function dsRefreshView(){if(cur>=pages.length)cur=pages.length-1;renderTabs();if(cur===-1)renderDash();else renderPage();}
-function switchTo(idx){const w=collectPage(true);cur=idx;renderTabs();killCharts();if(cur===-1)renderDash();else renderPage();if(w!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();}
+function dsRefreshView(){_dashFresh=false;if(cur>=pages.length)cur=pages.length-1;renderTabs();if(cur===-1)renderDash();else renderPage();}
+function switchTo(idx){_dashFresh=false;const w=collectPage(true);cur=idx;renderTabs();killCharts();if(cur===-1)renderDash();else renderPage();if(w!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();}
 
 function renderTabs(){
 // Notebook (2026-10-25): the row is Dash · Today · the open page · Notebook (n) · +, never one tab per page. Every page is filed
@@ -688,7 +688,16 @@ if(q){scrollToEl(q);q.focus({preventScroll:true});}else scrollToEl(card);
 
 function killCharts(){charts.forEach(c=>{try{c.destroy();}catch{}});charts=[];}
 
+// The Dashboard is drawn once at startup (audit 2026-11-29, quick win 7). Card modules wrap renderDash, and some of them then called the whole
+// render again only to mount their own card: five extra full redraws on every launch. Three now mount just their card; the two left (weight,
+// measurements) still call renderDash. So, only while the page is still loading: a repeat call that comes through a wrapper added since the
+// last draw, with nothing saved or refreshed in between, keeps the Dashboard that is on screen. The wrappers still run after this returns and
+// each mounts its card only if it is missing, so the page ends up exactly as a full redraw would leave it. Anything that changes what the
+// Dashboard shows (savePages, dsSettingsChanged, a cloud refresh, a view switch, a new day) clears _dashFresh, so a real redraw is never skipped.
+let _dashFresh=false,_dashTop=null,_dashBoot=true;
+window.addEventListener('DOMContentLoaded',()=>{_dashBoot=false;});
 function renderDash(){
+if(_dashBoot&&_dashFresh&&window.renderDash!==_dashTop){const m=document.getElementById('main');if(m&&m.dataset.dsPage===''&&m.querySelector('.dw')){_dashTop=window.renderDash;return;}}
 rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
 // The door / close / revenue tiles are gone (Joe, 2026-11-14: the CRM tracks those; nothing here could enter them). Stored pages
 // keep their kpi / s-revenue fields and the CSV export still carries them.
@@ -729,6 +738,7 @@ const wrap=document.createElement('div');wrap.className='dw';
 wrap.innerHTML=` <div class="dhero"><div><div class="dhero-t">Program Dashboard</div><div class="dhero-s">${pc} PAGE${pc!==1?'S':''} · ALL-TIME AGGREGATES</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-action="export-csv">CSV</button><button class="btn btn-gold" data-action="do-print">PDF</button><button class="btn btn-ghost" data-action="open-onboard">⚙️ CUSTOMIZE</button></div></div> <div class="dgrid"> ${northStarHtml} ${floorsStatusHtml} <div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row"><div class="sk ${runW>=3?'gold':''}"><div class="sk-icon">💪</div><div class="sk-val">${runW}</div><div class="sk-lbl">Workout Streak</div></div><div class="sk ${runWin>=3?'gold':''}"><div class="sk-icon">⭐</div><div class="sk-val">${runWin}</div><div class="sk-lbl">Win Streak</div></div></div></div> <div class="dc wide"><div class="dct">Habit Compliance <small>CUMULATIVE</small></div>${HABITS.map((h,i)=>{const tot=habTot[i],max=pc*7,pct=max?Math.round(tot/max*100):0;return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)"><span style="flex:1;font-size:12px;color:var(--ink)">${h}</span><div style="width:80px;height:5px;background:var(--rule);border-radius:3px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${pct}%;background:var(--grn);border-radius:3px"></div></div><span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);min-width:24px;text-align:right">${tot}</span></div>`;}).join('')}</div> <div class="dc wide"><div class="dct">All Pages <small>FILED BY MONTH · NEWEST FIRST</small><button class="btn btn-ghost dct-act" data-action="notebook-open">📓 Open notebook</button></div>${!pages.length?`<div class="de">No pages yet</div>`:NBDNotebook.groupByMonth(pages,todayKey()).map(sec=>`<div class="prd-month">${E(sec.label)} <small>${sec.count}</small></div>`+sec.entries.map(en=>{const i=en.idx,p=pages[i];const td=isToday(p.dk)?'<span class="today-dot" style="margin-left:4px"></span>':'';return `<div class="prd" data-action="switch-to" data-page-idx="${i}"><div class="prd-l"><span class="prd-d">${E(tlbl(p))}${td} · ${dkFull(p.dk).split(',')[0]}</span></div><span style="color:var(--muted);flex-shrink:0">→</span></div>`;}).join('')).join('')}</div> </div>`;
 main.appendChild(wrap);
 restoreScroll();
+_dashFresh=true;_dashTop=window.renderDash;
 }
 
 function exportCSV(){
@@ -1108,7 +1118,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // "Open today" card. No page is made here: the cloud pull on return may bring the one another device already started.
 // An older day Jo was reading is left where it is.
 let _dsDay=todayKey();
-function dsDayCheck(){const tk=todayKey();if(tk===_dsDay)return;const was=_dsDay;
+function dsDayCheck(){const tk=todayKey();if(tk===_dsDay)return;_dashFresh=false;const was=_dsDay;
 if(cur>=0&&pages[cur]&&pages[cur].dk===was){const ti=pages.findIndex(p=>p.dk===tk&&(Number(p.suf)||1)===1);switchTo(ti);}
 else{renderTabs();if(cur===-1)renderDash();else updateTodayBar();}
 _dsDay=tk;}

@@ -56,6 +56,21 @@
 
   function refresh() { const el = document.getElementById('pgCard'); if (el) el.outerHTML = progressHtml(); }
 
+  // The Dashboard copy of the card (with the heatmap under it). It runs after every Dashboard render (the wrapper below) and by itself at
+  // startup: this file used to run the whole Dashboard render a second time just to add its own card (audit 2026-11-29, quick win 7).
+  function mountDash() {
+    try {
+      const main = document.getElementById('main');
+      if (!main || document.getElementById('pgCard')) return;
+      const box = document.createElement('div');
+      box.className = 'pg-dash hm-dash';
+      box.innerHTML = cardHtml();
+      const weight = document.getElementById('wtCard');
+      const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
+      main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
+    } catch (e) { if (window.NBDErrLog) window.NBDErrLog.note('Progress card', e); /* the dashboard renders without it */ }
+  }
+
   function hook() {
     const origFit = window.buildFitnessSection;
     if (typeof origFit === 'function' && !origFit.__progress) {
@@ -68,17 +83,7 @@
     if (typeof origDash === 'function' && !origDash.__progress) {
       const wrappedDash = function () {
         const r = origDash.apply(this, arguments);
-        try {
-          const main = document.getElementById('main');
-          if (main && !document.getElementById('pgCard')) {
-            const box = document.createElement('div');
-            box.className = 'pg-dash hm-dash';
-            box.innerHTML = cardHtml();
-            const weight = document.getElementById('wtCard');
-            const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
-            main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
-          }
-        } catch (_) { /* the dashboard renders without it */ }
+        mountDash();
         return r;
       };
       Object.keys(origDash).forEach((k) => { wrappedDash[k] = origDash[k]; });
@@ -99,10 +104,10 @@
     hook();
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
+      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDProgressUI = { cardHtml, refresh };
+  window.NBDProgressUI = { cardHtml, refresh, mountDash };
 })();

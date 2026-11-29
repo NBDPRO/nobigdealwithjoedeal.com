@@ -196,7 +196,7 @@ console.log('\n7. collectPage never reads a page that is not on screen');
   const other = run('8');
   ok('a different page on screen is not collected into this one', other.pages[0].exercises.length === 1 && !other.saved);
   ok('renderPage stamps the page on screen; renderDash clears it',
-    /const p=pages\[cur\];\r?\nmain\.dataset\.dsPage=String\(p&&p\.id\);/.test(app) && /function renderDash\(\)\{\r?\n(?:rememberScroll\(\);)?killCharts\(\);const main=document\.getElementById\('main'\);main\.innerHTML='';main\.dataset\.dsPage='';/.test(app));
+    /const p=pages\[cur\];\r?\nmain\.dataset\.dsPage=String\(p&&p\.id\);/.test(app) && /function renderDash\(\)\{\r?\n(?:if\(_dashBoot[^\n]*\r?\n)?(?:rememberScroll\(\);)?killCharts\(\);const main=document\.getElementById\('main'\);main\.innerHTML='';main\.dataset\.dsPage='';/.test(app));
   // 2026-11-14 (audit) / 2026-11-15 (source-pin ratchet): the boot used to be pinned by its exact minified text here. It is
   // executed instead in a real browser: ds-flow-batch-3-2026-11-09 'control: boots on the Dashboard' (cur === -1, the Dash on
   // screen) and ds-day-rollover / ds-no-kpi-tiles drive the same boot. No text pin left here.

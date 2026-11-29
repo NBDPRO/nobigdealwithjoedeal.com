@@ -47,7 +47,7 @@ function page(opts) {
 console.log('\n1. what it does to the dashboard');
 {
   const p = page();
-  ok('boot draws the dashboard once and inserts one strip card at the top', p.calls.dash === 1 && p.inserted.length === 1 && p.inserted[0].ref === p.main.firstChild, JSON.stringify(p.inserted.map((n) => n.id)));
+  ok('boot inserts one strip card at the top WITHOUT drawing the dashboard again (2026-11-29: it used to redraw it once)', p.calls.dash === 0 && p.inserted.length === 1 && p.inserted[0].ref === p.main.firstChild, JSON.stringify(p.inserted.map((n) => n.id)));
   const n = p.inserted[0];
   ok('the card is wsDash with the title and the strip inside a panel', n.id === 'wsDash' && n.className === 'ws-dash' && n.innerHTML === '<div class="ws-panel"><div class="ws-h">This week at a glance</div><div>STRIP</div></div>', n.innerHTML);
   ok('renderDash still returns what it returned and keeps its own properties', p.window.renderDash() === 'dash-result' && p.window.renderDash.extra === 'kept');
@@ -64,12 +64,12 @@ console.log('\n1. what it does to the dashboard');
 console.log('\n2. it never breaks the dashboard');
 {
   const noFn = page({ glance: null });
-  ok('no buildWeekGlance: no strip, dashboard still renders', noFn.inserted.length === 0 && noFn.calls.dash === 1);
+  ok('no buildWeekGlance: no strip, and a dashboard render still goes through', noFn.inserted.length === 0 && noFn.calls.dash === 0 && noFn.window.renderDash() === 'dash-result' && noFn.calls.dash === 1);
   ok('...and stripHtml() itself says nothing rather than throwing', noFn.window.NBDWeekStripUI.stripHtml() === '');
   const throwing = page({ glance: () => { throw new Error('boom'); } });
   let threw = false, again = null;
   try { again = throwing.window.renderDash(); } catch (_) { threw = true; }   // a later render, outside boot's own guard
-  ok('buildWeekGlance throwing: no strip, no throw, dashboard still renders', throwing.inserted.length === 0 && throwing.calls.dash === 2 && !threw && again === 'dash-result');
+  ok('buildWeekGlance throwing: no strip, no throw, dashboard still renders', throwing.inserted.length === 0 && throwing.calls.dash === 1 && !threw && again === 'dash-result');
   const empty = page({ glance: () => '' });
   ok('an empty strip adds no empty card', empty.inserted.length === 0);
   const dayPage = page({ fitPb: true });
