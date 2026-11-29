@@ -1,0 +1,145 @@
+/**
+ * tests/ds-push-on-hide-2026-11-29.test.js
+ *
+ * Audit 2026-11-29, quick win 5. Two faults in the Daily Success cloud push (docs/pro/daily-success/ds-firebase-sync.js):
+ *
+ *   1. A save started a 2 s timer and only that timer pushed to the cloud. Tick a floor and switch apps: the phone
+ *      freezes the page before the timer fires, so the cloud kept the old page until the next open, and another device
+ *      opened in between could then win a whole-page conflict. Now going to the background (visibilitychange -> hidden)
+ *      or closing (pagehide) sends what the last save left waiting, at once.
+ *   2. A commit that never answered held the push forever: every later save waited behind it and the chip sat on
+ *      SYNCING. Now a cloud write that has not answered in 20 s counts as failed (the usual retry takes over), unless
+ *      the browser says it is offline: then Firestore has it queued, as before, and it lands when the network returns.
+ *      Two pushes waiting behind a third used to start together when it finished; they now go one at a time.
+ *
+ * Runs the real sync module in tests/helpers/ds-sync-harness.js (in-memory cloud, virtual clock). Nothing here touches a
+ * real project.
+ *
+ * Run: node tests/ds-push-on-hide-2026-11-29.test.js
+ */
+'use strict';
+const { boot } = require('./helpers/ds-sync-harness.js');
+
+let passed = 0, failed = 0;
+function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
+const DAY = '2026-11-29', DOC = 'users/U1/ds_pages/1';
+const pg = (mt, data) => ({ id: 1, dk: DAY, suf: 1, name: '', data, kpi: {}, exercises: [], mt });
+const start = (extra) => Object.assign({ storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(100, { a: '1' })] }, cloud: { [DOC]: pg(100, { a: '1' }) } }, extra || {});
+// A save as app.js makes it: the page is written to the phone, then savePages() runs (the sync wraps it once signed in).
+const save = (h, mt, data) => { h.store.set('nbd_dsp_v1', JSON.stringify([pg(mt, data)])); h.window.savePages(); };
+const chip = (h) => (h.chipEvents[h.chipEvents.length - 1] || {}).cloud;
+const inCloud = (h) => (h.cloud.get(DOC) || {}).data || {};
+
+(async () => {
+  console.log('\n1. going to the background sends the waiting save at once');
+  {
+    const h = boot(start()); await h.signIn('U1'); await h.advance(1000);
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.flush();
+    ok('control: a save alone has not reached the cloud before its 2 s timer', !inCloud(h).floor, JSON.stringify(inCloud(h)));
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange');
+    ok('the tick is in the cloud as soon as the app is hidden', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+    ok('...and the chip says synced', chip(h) === 'synced', chip(h));
+    const n = h.commits.total;
+    await h.advance(5000);
+    ok('...once: the 2 s timer does not send it a second time', h.commits.total === n, n + ' -> ' + h.commits.total);
+  }
+  {
+    const h = boot(start()); await h.signIn('U1'); await h.advance(1000);
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.fireWindow('pagehide');
+    ok('closing the page (pagehide) sends it too', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+  }
+  {
+    // An edit still on screen (not collected yet): the hide asks app.js to save it first, whichever listener runs first.
+    let h = null;
+    h = boot(start({ window: { flushDirty() { save(h, 300, { a: '1', note: 'typed, not saved yet' }); } } }));
+    await h.signIn('U1'); await h.advance(1000);
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange');
+    ok('an edit not yet saved is saved and sent on the way out', inCloud(h).note === 'typed, not saved yet', JSON.stringify(inCloud(h)));
+  }
+
+  console.log('\n2. guards');
+  {
+    const h = boot(start()); await h.signIn('U1'); await h.advance(5000);
+    const n = h.commits.total;
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange'); await h.fireWindow('pagehide');
+    ok('nothing waiting: hiding the app writes nothing', h.commits.total === n, n + ' -> ' + h.commits.total);
+    h.document.visibilityState = 'visible';
+    save(h, 200, { a: '2' });
+    await h.fireDocument('visibilitychange');
+    ok('coming back to the app is not a push (the 2 s timer still decides)', inCloud(h).a === '1', JSON.stringify(inCloud(h)));
+    await h.advance(2100);
+    ok('control: ...and that timer still sends it', inCloud(h).a === '2', JSON.stringify(inCloud(h)));
+  }
+  {
+    const h = boot({ storage: { nbd_dsp_v1: [pg(100, { a: '1' })] } });
+    await h.signIn(null);
+    h.window.savePages();
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange'); await h.fireWindow('pagehide');
+    ok('signed out: nothing is sent', h.cloud.size === 0 && h.queued.length === 0 && h.commits.total === 0);
+  }
+
+  console.log('\n3. a push that never answers');
+  {
+    const o = start(); const h = boot(o); await h.signIn('U1'); await h.advance(1000);
+    o.holdWrites = new Promise(() => {});          // a dead connection the phone still calls online
+    save(h, 200, { a: '2' });
+    await h.advance(2500);
+    ok('control: the chip says syncing while the push is out', chip(h) === 'syncing', chip(h));
+    await h.advance(20000);
+    ok('after 20 s without an answer the chip says not synced', chip(h) === 'failed', chip(h));
+    ok('...and the pill says so', h.badges.includes('Sync failed'), h.badges.join(' | '));
+    delete o.holdWrites;                           // the connection is back
+    save(h, 300, { a: '3' });
+    await h.advance(2500);
+    ok('the next save is not stuck behind the dead one', inCloud(h).a === '3', JSON.stringify(inCloud(h)));
+    ok('...and the chip is back to synced', chip(h) === 'synced', chip(h));
+  }
+  {
+    // the same limit on the other cloud writes: a sign-in sync, and a finished workout
+    const o = start({ holdWrites: new Promise(() => {}) }); const h = boot(o);
+    await h.signIn('U1'); await h.advance(5000);
+    ok('control: a sign-in whose write is out says syncing', chip(h) === 'syncing', chip(h));
+    await h.advance(15500);                        // 20.5 s in: timed out, and the first automatic retry (2 s later) has not started
+    ok('...and says not synced after 20 s, instead of syncing for good', chip(h) === 'failed', chip(h));
+    let sent = 'pending';
+    h.window.NBDDsCloud.pushWorkout({ id: 'w1', date: DAY, mt: 5 }).then((r) => { sent = r; });
+    await h.advance(25000);
+    ok('a finished workout whose write never answers reports false (it is retried), not nothing', sent === false, String(sent));
+  }
+  {
+    const h = boot(start()); await h.signIn('U1'); await h.advance(1000);
+    h.goOffline();
+    save(h, 200, { a: '2' });
+    await h.advance(120000);
+    ok('offline is not a failure: no "Sync failed", no failed chip (Firestore has the write queued)',
+      !h.badges.includes('Sync failed') && !h.chipEvents.some((e) => e.cloud === 'failed'), h.badges.join(' | '));
+    ok('control: the write is waiting, not in the cloud yet', h.queued.length > 0 && inCloud(h).a === '1');
+    await h.goOnline(); await h.advance(1000);
+    ok('...and it lands when the network returns', inCloud(h).a === '2' && chip(h) === 'synced', JSON.stringify(inCloud(h)) + ' ' + chip(h));
+  }
+
+  console.log('\n4. pushes go one at a time');
+  {
+    const o = start(); const h = boot(o); await h.signIn('U1'); await h.advance(1000);
+    const base = h.commits.max;
+    let release = null;
+    o.holdWrites = new Promise((r) => { release = r; });
+    save(h, 200, { a: '2' }); await h.advance(2100);     // push A is out, held
+    save(h, 300, { a: '3' }); await h.advance(2100);     // a second push waits behind it
+    save(h, 400, { a: '4' }); await h.advance(2100);     // and a third
+    ok('control: one commit is out and held', h.commits.now === 1 && inCloud(h).a === '1', h.commits.now + ' ' + JSON.stringify(inCloud(h)));
+    delete o.holdWrites; release();
+    await h.flush(); await h.advance(100);
+    ok('the two that waited did not start together', Math.max(base, h.commits.max) === Math.max(base, 1), 'max in flight ' + h.commits.max);
+    ok('...and the newest save is what the cloud holds', inCloud(h).a === '4', JSON.stringify(inCloud(h)));
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -69,6 +69,21 @@ const dropPhotosDb = () => { try { if (window.indexedDB) window.indexedDB.delete
 let _pushing = null;              // the in-flight push, so two never overlap
 const _ledger = new Map();        // page id → mt the cloud last held
 const DEBOUNCE = 2000;
+// A cloud write that never answers (a dead connection the phone still calls online) used to hold the push forever: every later save
+// waited behind it and the chip sat on SYNCING. After this long it counts as failed and the usual retry takes over. Offline is
+// different: Firestore has the write queued and it lands when the network returns, so it keeps waiting (the chip already says OFFLINE).
+const PUSH_TIMEOUT = 20000;
+function answered(write) {
+  let t;
+  const late = new Promise((_, no) => {
+    const tick = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { t = setTimeout(tick, PUSH_TIMEOUT); return; }
+      const e = new Error('cloud write timed out'); e.code = 'timeout'; no(e);
+    };
+    t = setTimeout(tick, PUSH_TIMEOUT);
+  });
+  return Promise.race([write, late]).finally(() => clearTimeout(t));
+}
 const L = () => window.NBDDsSync;
 
 function injectBadge() {
@@ -186,7 +201,7 @@ function computeStreaks(pages) {
 // tombstones, and the streaks doc — chunked, so no batch passes 400 writes.
 async function pushToFirestore(pages) {
   if (!_uid || !L()) return false;   // nothing was sent: the caller must not report synced
-  if (_pushing) { try { await _pushing; } catch (_) {} }
+  while (_pushing) { try { await _pushing; } catch (_) {} }   // while, not if: two callers waiting on the same push used to start together when it ended
   _pushing = (async () => {
     const changed = L().changedSince(pages, _ledger);
     const tomb = readJson(TOMB, []).map(String);
@@ -217,7 +232,7 @@ async function pushToFirestore(pages) {
         if (w.merge) batch.set(w.ref, w.data, { merge: true });
         else batch.set(w.ref, w.data);
       }
-      await batch.commit();
+      await answered(batch.commit());
     }
     for (const p of changed) _ledger.set(String(p.id), L().mtOf(p));
     if (changed.length) {
@@ -267,7 +282,7 @@ async function pushSettingsOrThrow() {
     patch[s.field + 'At'] = loc.at;
   }
   if (!Object.keys(patch).length) return;
-  await setDoc(doc(db, 'userSettings', _uid), patch, { merge: true });
+  await answered(setDoc(doc(db, 'userSettings', _uid), patch, { merge: true }));
 }
 // Resolves true when the settings reached the cloud (or there was nothing to send), false when the write failed; a failure also tells the chip.
 async function pushSettings() {
@@ -330,7 +345,7 @@ async function syncWorkouts() {
   for (const group of L().chunk(push, L().CHUNK)) {
     const batch = writeBatch(db);
     for (const x of group) batch.set(doc(db, 'users', _uid, 'ds_workouts', String(x.id)), { ...x, _uid, _updatedAt: serverTimestamp() }, { merge: true });
-    await batch.commit();
+    await answered(batch.commit());
   }
   if (window.NBDCoachUI && typeof window.NBDCoachUI.refresh === 'function') window.NBDCoachUI.refresh();
   if (cacheErr) throw cacheErr;
@@ -339,7 +354,7 @@ async function syncWorkouts() {
 async function pushWorkout(session) {
   if (!_uid || !session || !session.id) return false;
   try {
-    await setDoc(doc(db, 'users', _uid, 'ds_workouts', String(session.id)), { ...session, _uid, _updatedAt: serverTimestamp() }, { merge: true });
+    await answered(setDoc(doc(db, 'users', _uid, 'ds_workouts', String(session.id)), { ...session, _uid, _updatedAt: serverTimestamp() }, { merge: true }));
     return true;
   } catch (e) { console.warn('[ds-sync] workout push failed', e && e.code); chipFailed(); return false; }
 }
@@ -360,12 +375,25 @@ function installInterceptor() {
     clearTimeout(_syncTimer);
     showBadge('Saving...');
     emit('syncing');
-    _syncTimer = setTimeout(() => {
-      pushToFirestore(readJson(STORE, [])).then((sent) => { if (sent === false) chipFailed(); else chipOk(); }).catch(() => showError('Sync failed'));
-    }, DEBOUNCE);
+    _syncTimer = setTimeout(pushSaved, DEBOUNCE);
     return wrote;
   };
 }
+// Send what the last save left waiting for its 2 s timer.
+function pushSaved() {
+  clearTimeout(_syncTimer); _syncTimer = null;
+  pushToFirestore(readJson(STORE, [])).then((sent) => { if (sent === false) chipFailed(); else chipOk(); }).catch(() => showError('Sync failed'));
+}
+// Going to the background or closing (audit 2026-11-29 QW5). Tick a floor and switch apps: the phone freezes the page before the
+// 2 s timer fires, so the cloud kept the old page until the next open and another device opened in between could win with it.
+// The push now STARTS here. Whether it finishes before the phone freezes the page is not promised; the phone copy is already
+// saved either way, and the next sync sends whatever did not get out.
+function pushOnHide() {
+  try { if (typeof window.flushDirty === 'function') window.flushDirty(); } catch (_) { /* app.js's own listener saves too */ }
+  if (_uid && _syncTimer) pushSaved();
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') pushOnHide(); });
+if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', pushOnHide);
 
 injectBadge();
 
