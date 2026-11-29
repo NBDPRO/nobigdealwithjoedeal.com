@@ -39,11 +39,11 @@ section('1. the rating chip');
 section('2. matched fallback fonts');
 {
   const h1 = K.cssRule(rules, '.hx-hero h1') || {};
-  // Bebas line 1 "The Cincinnati & N. KY" is 7.19em and must fit; "who answers his own" (7.31em) must not.
-  // 7.2em was 0.8 px short on Linux CI (4 lines at 768 px), so the width sits in the middle of that gap.
+  // Bebas line 1 "The Cincinnati & N. KY" must fit: 7.19em on Windows, ~7.24em on Linux/Android (hinting).
+  // "who answers his own" (7.31em on Windows) must not. 7.2em and 7.25em both gave 4 lines at 768 px on Linux CI.
   const mw = /^([\d.]+)em$/.exec(h1['max-width'] || '');
-  ok('h1: Bebas Neue, then the Arial and Roboto fallbacks; width in em with room both ways (7.22-7.28em), not ch',
-    stack('.hx-hero h1').startsWith("'BebasNeue','BebasFallbackA','BebasFallbackR'") && !!mw && +mw[1] >= 7.22 && +mw[1] <= 7.28, JSON.stringify(h1));
+  ok('h1: Bebas Neue, then the Arial and Roboto fallbacks; width in em between both platforms\' limits (7.26-7.30em), not ch',
+    stack('.hx-hero h1').startsWith("'BebasNeue','BebasFallbackA','BebasFallbackR'") && !!mw && +mw[1] >= 7.26 && +mw[1] <= 7.30, JSON.stringify(h1));
   ok('storm line + credentials: Montserrat, then the Arial and Roboto fallbacks',
     stack('.hx-storm').startsWith("'Montserrat','MontFallbackA','MontFallbackR'") && stack('.hx-proof') === stack('.hx-storm'), stack('.hx-storm'));
   ok('every fallback family is a local() face with a size-adjust (Mont: a 400 and a 700 face each)',
