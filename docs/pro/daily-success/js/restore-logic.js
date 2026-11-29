@@ -283,7 +283,7 @@
     const local = asArray(parse(raw[d.key], []));
     const c = zero();
     const routed = routeSessions(local, incoming, coach);
-    if (!routed.handled) { c.skipped = incoming.length; return { value: local, c, notes: incoming.length ? [routed.note] : [] }; }
+    if (!routed.handled) return { value: local, c, notes: incoming.length ? [routed.note] : [] };
     const mine = new Map(), now = new Map();
     local.forEach((s) => { if (isObj(s) && s.id != null) mine.set(String(s.id), s); });
     routed.sessions.forEach((s) => { if (isObj(s) && s.id != null) now.set(String(s.id), s); });
@@ -306,7 +306,7 @@
   const UNITS = {
     pages: ['day page', 'day pages'], sessions: ['workout', 'workouts'], measurements: ['reading', 'readings'], routines: ['routine', 'routines'],
     customLifts: ['lift', 'lifts'], checkins: ['check-in', 'check-ins'], exerciseNotes: ['note', 'notes'], eod: ['note', 'notes'],
-    customThemes: ['theme', 'themes'], reviews: ['review', 'reviews'],
+    customThemes: ['theme', 'themes'], reviews: ['entry', 'entries'],   // a week's review, or the goal weight
   };
   const NOT_RESTORED = { liveWorkout: 'A workout that was in progress when this backup was made is not restored.' };
   const SINGLE = { whole: true, fill: true };
@@ -399,8 +399,14 @@
   function lines(p, done) {
     const t = p.totals;
     let head;
-    if (p.nothing) head = done ? 'Nothing was changed.' : 'Everything in this backup is already on this device. There is nothing to restore.';
-    else {
+    if (p.nothing) {
+      // Nothing to write is not always "identical": what differs may be newer here, and a row may still be overridden by hand.
+      const differ = t.newer + t.kept;
+      head = done ? 'Nothing was changed.'
+        : !differ ? 'Everything in this backup is already on this device. There is nothing to restore.'
+        : 'Nothing would change: ' + differ + (differ === 1 ? ' thing differs, and this device\'s copy is kept.' : ' things differ, and this device\'s copies are kept.') +
+          (p.rows.some((r) => r.canForce) ? ' To use the backup\'s copy of one, tick it below.' : '');
+    } else {
       const bits = [];
       if (t.add + t.back) bits.push((t.add + t.back) + (done ? ' added' : ' to add'));
       if (t.replace) bits.push(t.replace + (done ? ' replaced' : ' to replace'));

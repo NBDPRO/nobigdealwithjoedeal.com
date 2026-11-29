@@ -184,6 +184,10 @@ console.log('C. the newer copy on this device is never replaced');
   ok('setting: the backup has no stamp → kept', setting({ pay: 1 }, 100, { pay: 2 }, 0).value.pay === 1);
   ok('setting: nothing on the device → added', setting({}, 0, { pay: 2 }, 900).value.pay === 2 && setting({}, 0, { pay: 2 }, 900).c.add === 1);
   ok('setting: an empty copy in the backup never empties the device', setting({ pay: 1 }, 100, {}, 900).value.pay === 1 && setting({ pay: 1 }, 100, {}, 900).p.nothing === true);
+  ok('when the only differences are newer here, the summary says nothing would change, and that a row can be ticked', (() => {
+    const v = R.lines(setting({ pay: 1 }, 900, { pay: 2 }, 100).p, false);
+    return v.head === "Nothing would change: 1 thing differs, and this device's copy is kept. To use the backup's copy of one, tick it below." && v.rows.length === 1 && v.rows[0].canForce === true;
+  })(), R.lines(setting({ pay: 1 }, 900, { pay: 2 }, 100).p, false).head);
   ok('layout, font and unit are only filled in, never replaced', (() => {
     const mine = Object.assign({}, store('layout', 'classic'), store('font', 'serif'));
     const p3 = R.plan(backupOf(fileOf(deviceA())), mine, OPTS);
@@ -321,6 +325,7 @@ console.log('G. workouts go through one function');
   const raw = store('sessions', local);
   const p = R.plan(backupOf(fileOf(store('sessions', file))), raw, { now: NOW, customTheme: THEME });
   ok('the plan then writes no workouts and shows the note', !p.writes.some((w) => w.key === 'nbd_ds_workouts') && row(p, 'sessions').notes.some((n) => /Restore them from the Workout app/.test(n)) && /left alone/.test(R.lines(p, false).rows.find((x) => x.id === 'sessions').text));
+  ok('...without calling them unreadable (they were not looked at)', !/could not be read/.test(R.lines(p, false).rows.find((x) => x.id === 'sessions').text) && row(p, 'sessions').c.skipped === 0);
   ok('plan() reaches workouts only through routeSessions (one call per plan)', (() => { calls.length = 0; R.plan(backupOf(fileOf(store('sessions', file))), raw, { now: NOW, coach: spy, customTheme: THEME }); return calls.length === 1; })());
   const dead = [session('w2', '2026-11-21', 900, { deleted: true }), session('w1', '2026-11-20', 100)];
   const rd = store('sessions', dead);
