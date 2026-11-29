@@ -469,10 +469,11 @@
    * A date-only day `s` against the earlier imports of that day (`family`) when no copy has the same lifts. null when the file only
    * brings other lifts (every lift they share has the same working sets): a top-up. Otherwise the file is a new version of that
    * day: a shared lift with other sets, or a lift the copies lack whose sets are exactly those of a copy's lift the file lacks (the
-   * same sets under a corrected lift). Then forMember(copy, isMain) gives that copy's lifts as the file has them; a lift the file
+   * same sets under a corrected lift, counted only when Joe mapped that file lift by hand in this import, `remapped`: two lifts
+   * on one day often share their working sets, so equal sets alone never say a lift was renamed). Then forMember(copy, isMain) gives that copy's lifts as the file has them; a lift the file
    * says nothing about is kept, and the file's lifts no copy holds go to the main copy, so the day is never counted twice.
    */
-  function sameDayFixes(s, family) {
+  function sameDayFixes(s, family, remapped) {
     const setsKey = (ex) => JSON.stringify(working(ex).map((st) => numOf(st.weight) + 'x' + Math.round(numOf(st.reps))).sort());
     const mine = {}, theirs = {};
     (s.exercises || []).forEach((ex) => { mine[ex.exId] = ex; });
@@ -483,7 +484,7 @@
     Object.keys(theirs).forEach((id) => {
       if (mine[id]) return;
       const k = setsKey(theirs[id]);
-      const to = Object.keys(mine).find((m) => !theirs[m] && !taken[m] && working(mine[m]).length && setsKey(mine[m]) === k);
+      const to = Object.keys(mine).find((m) => remapped[m] && !theirs[m] && !taken[m] && working(mine[m]).length && setsKey(mine[m]) === k);
       if (to) { moved[id] = to; taken[to] = true; changed = true; }
     });
     if (!changed) return null;
@@ -646,6 +647,8 @@
       names.push(Object.assign({ name: rec.name, rows: 1, suggest: [], guess: null }, n));
     });
     plan.names = names;
+    const remapped = {};           // lifts Joe picked by hand for a name in this file (a corrected mapping can only come from him)
+    names.forEach((n) => { if (n.exId && (n.how === 'chosen' || n.how === 'custom')) remapped[n.exId] = true; });
     plan.unknown = names.filter((n) => n.how === 'unknown');
     plan.needsConfirm = names.filter((n) => n.confirm);
     const usedCustom = {}; names.forEach((n) => { if (n.how === 'custom') usedCustom[n.exId] = true; });
@@ -757,7 +760,7 @@
         if (twin) return redo && untouched(twin) ? replace(s, twin, from) : differs(s, twin);
         // Other lifts, but the day's lifts overlap the earlier copies with different sets (kg read as lb), or the same sets sit under
         // a different lift (a name mapped to the wrong lift): that is the same workout, not one to top up (2026-11-29 review).
-        const fixes = sameDayFixes(s, family);
+        const fixes = sameDayFixes(s, family, remapped);
         if (fixes) {
           const all = family.every(untouched), main = family.find((e) => String(e.id) === s.id) || family[0];
           if (!redo || !all) return dup(s, 'differs', { canReplace: all, edited: !all, missing: restOf(s, family).map((ex) => ({ exId: ex.exId, name: ex.name, sets: working(ex).length })) });

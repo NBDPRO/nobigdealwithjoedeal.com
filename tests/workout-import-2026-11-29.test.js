@@ -363,6 +363,25 @@ console.log('\n5c. sheets with dates only: a second file for a day already impor
   const native = [{ id: 'wnat9', date: '2026-11-01', split: 'push', startedAt: 1, finishedAt: 2, mt: 2, exercises: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: [{ weight: 135, reps: 10, done: true }, { weight: 135, reps: 9, done: true }] }] }];
   ok('control: the same sets he logged himself that day are still a duplicate', plan(bench, native).summary.sessions === 0 && plan(bench, native).duplicates[0].why === 'logged');
   ok('control: a timed workout whose id is already there is never split into a second workout', (() => { const t = 'date,exercise,weight,reps\n2026-11-01 18:00,Bench Press (Barbell),135,10'; const h = apply([], plan(t)); const q = plan(t + '\n2026-11-01 18:00,Squat (Barbell),225,5', h); return q.summary.sessions === 0 && q.duplicates[0].why === 'differs' && same(q.duplicates[0].missing, [{ exId: 'back_squat', name: 'Back Squat', sets: 1 }]); })());
+  // 2026-11-29 second review: two lifts on one day often have the same working sets (3x12 at one weight). A second one-lift sheet with
+  // the same sets as the first is a top-up, not "the first lift under a corrected name", and a redo never drops the first lift.
+  const benchEq = 'date,exercise,weight,reps\n2026-11-01,Bench Press (Barbell),135,10\n2026-11-01,Bench Press (Barbell),135,10';
+  const squatEq = 'date,exercise,weight,reps\n2026-11-01,Squat (Barbell),135,10\n2026-11-01,Squat (Barbell),135,10';
+  const e1 = apply([], plan(benchEq));
+  const eq = plan(squatEq, e1);
+  ok('one sheet per lift with identical sets: the second lift is added beside the first', eq.summary.sessions === 1 && eq.replace.length === 0 && eq.duplicates.length === 0 && eq.canApply === true
+    && same(eq.sessions[0].exercises.map((e) => e.exId), ['back_squat']) && apply(e1, eq).length === 2, JSON.stringify([eq.summary, eq.duplicates]));
+  const eqRedo = plan(squatEq, e1, { replaceImported: true });
+  const e2 = I.applyImport(e1, eqRedo, { coach: C }).sessions;
+  ok('and asking for a redo never removes the bench the squat sheet says nothing about', eqRedo.replace.length === 0 && liftVol(e2, '2026-11-01', 'bb_bench') === 2 && liftVol(e2, '2026-11-01', 'back_squat') === 2,
+    JSON.stringify(dayOf(e2, '2026-11-01').map((s) => [s.id, s.exercises.map((e) => e.exId)])));
+  ok('control: a lift Joe mapped to another lift by hand, same sets, is still read as the same lift corrected', (() => {
+    const t = 'date,exercise,weight,reps\n2026-11-01,Mystery Lift,135,10\n2026-11-01,Mystery Lift,135,10';
+    const h = apply([], plan(t, [], { names: { 'Mystery Lift': 'bb_bench' } }));
+    const q = plan(t, h, { names: { 'Mystery Lift': 'ohp' }, replaceImported: true });
+    const after = I.applyImport(h, q, { coach: C }).sessions;
+    return q.replace.length === 1 && q.sessions.length === 0 && dayOf(after, '2026-11-01').length === 1 && liftVol(after, '2026-11-01', 'ohp') === 2 && liftVol(after, '2026-11-01', 'bb_bench') === 0;
+  })());
 }
 
 console.log('\n6. names that need a decision block the import until he decides');
