@@ -55,6 +55,17 @@ console.log('\n1. mergePage, field by field');
       P(50, { a: 'typed', b: '' }, { f: 50 }), P(900, { a: '', b: 'C' }, { d: { b: 900 } }), { a: 'typed', b: 'C' }, { fromLocal: true, fromCloud: true }],
     ['...nor when the newer page was written whole by the old code (its claim covers the page, but cannot blank a field)',
       P(200, { a: 'typed' }, { d: { a: 200 } }), P(900, { a: '' }), { a: 'typed' }, { fromLocal: true }],
+    // review 2026-11-29: a clear made on a device still on the old code (whole page at mt 300, past every stamp)
+    ['a floor un-ticked on the old code, later: the clear stands against a tick with no stamp of its own',
+      P(100, { 'floormet-qs1': '1' }, { f: 100 }), P(300, { 'floormet-qs1': '' }, { f: 100 }), { 'floormet-qs1': '' }, { fromLocal: false, fromCloud: true }],
+    ['...the same with the cleared copy on this side (this device last wrote it on the old code)',
+      P(300, { 'floormet-qs1': '' }, { f: 100 }), P(100, { 'floormet-qs1': '1' }, { f: 100 }), { 'floormet-qs1': '' }, { fromLocal: true, fromCloud: false }],
+    ['...but text deleted on the old code BEFORE it was typed (the claim is earlier) keeps the text',
+      P(400, { a: 'typed' }, { f: 400 }), P(300, { a: '' }), { a: 'typed' }, { fromLocal: true }],
+    ['...and a typed field that carries its own stamp is not blanked by a later whole page (typed beats blank, as before)',
+      P(200, { 'floormet-qs1': '1' }, { f: 100, d: { 'floormet-qs1': 200 } }), P(300, { 'floormet-qs1': '' }, { f: 100 }), { 'floormet-qs1': '1' }, { fromLocal: true }],
+    ['...the same with the stamped tick on the other side',
+      P(300, { 'floormet-qs1': '' }, { f: 100 }), P(200, { 'floormet-qs1': '1' }, { f: 100, d: { 'floormet-qs1': 200 } }), { 'floormet-qs1': '1' }, { fromCloud: true }],
     ['missing stamps on one side, both typed: a page written LATER by the old code wins that field (the old rule, kept)',
       P(200, { a: 'L' }, { d: { a: 200 } }), P(900, { a: 'C' }), { a: 'C' }, { fromCloud: true }],
     ['missing stamps on one side, both typed: a page written EARLIER by the old code loses it',
@@ -373,15 +384,20 @@ console.log('\n5b. a device still on the old code is not broken by what the new 
   phone3.sync(cloud3);
   ok('a later edit of the same field from the old code wins, as it did before', phone3.val('l-win') === 'old laptop, later');
 
-  // The price of "typed never loses to empty": the old code cannot say it cleared a field on purpose (it stamps no fields), so a
-  // field cleared THERE can come back from a device that still holds the text and has since edited the page under the new code.
-  // Text reappearing is the safe direction; clearing it again on any updated device sticks. Pinned so it is a known rule, not a surprise.
+  // Review 2026-11-29: the old code cannot say it cleared a field on purpose (it stamps no fields). "Typed never loses to empty"
+  // used to bring such a clear back from a device that still held the text and had since edited the page under the new code, and
+  // pushed it, so un-ticking a floor or deleting text on a not-yet-updated phone came back everywhere. A typed field with no stamp
+  // of its own now loses to the old code's later whole-page claim, as it always did before field merging.
   const cloud4 = new Map([['1', collected(T0 - HOUR, { 'l-p1': 'old priority' })]]);
   const phone4 = device(), old4 = oldDevice();
   phone4.sync(cloud4); old4.sync(cloud4);
   old4.edit((p) => { p.data['l-p1'] = ''; }, T0); old4.push(cloud4);
   phone4.edit(lunch, T0 + 60000); phone4.sync(cloud4);
-  ok('known trade-off: a field cleared on the OLD code comes back from a new-code device that still had it', phone4.val('l-p1') === 'old priority' && cloud4.get('1').data['l-p1'] === 'old priority');
+  ok('a field cleared on the OLD code stays cleared, on the new-code device that still had it and in the cloud',
+    L.sameValue(phone4.val('l-p1'), '') && L.sameValue(cloud4.get('1').data['l-p1'], ''), JSON.stringify(phone4.val('l-p1')) + ' / ' + JSON.stringify(cloud4.get('1').data['l-p1']));
+  ok('...and the new-code device\'s own edit made after it still arrives', phone4.val('diet-m1-name') === 'chicken and rice' && cloud4.get('1').data['diet-m1-name'] === 'chicken and rice');
+  phone4.edit((p) => { p.data['l-p1'] = 'typed again'; }, T0 + 90000); phone4.sync(cloud4); old4.pull(cloud4);
+  ok('...typing it again afterwards on the new code sticks too', phone4.val('l-p1') === 'typed again' && old4.val('l-p1') === 'typed again');
   phone4.edit((p) => { p.data['l-p1'] = ''; }, T0 + 120000); phone4.sync(cloud4); old4.pull(cloud4);
   ok('...and clearing it again on the new code sticks, everywhere', phone4.val('l-p1') === '' && cloud4.get('1').data['l-p1'] === '' && old4.val('l-p1') === '');
 }

@@ -29,8 +29,9 @@ fm = { d: { <data key>: ms }, p: { <other page property>: ms }, f: ms }
   That is the old whole-page rule, kept as the fallback. Two copies with no `fm` at all are merged exactly as before.
 - A stamp is `max(clock, newest stamp already on the page + 1)`, so an edit made after seeing another device's value is the
   later one even from a slower clock.
-- One rule goes past the clocks: something typed never loses to nothing typed, unless that field was cleared on purpose (its own
-  stamp) after the other was typed. A whole-page claim cannot blank a field.
+- One rule goes past the clocks: a typed field that carries its own stamp never loses to nothing typed, unless that field was
+  cleared on purpose (its own stamp) after it was typed. A whole-page claim cannot blank a stamped field. A typed field with no
+  stamp of its own does lose to a later whole-page claim (review fix, below).
 - A push sends only what the device holds that the cloud copy it last saw does not. `set(merge)` leaves the rest of the cloud
   page alone.
 - Lists (`exercises`, `objections`, `commissions`) and `kpi` are one field each: on a clash the later one stands whole.
@@ -47,8 +48,11 @@ fm = { d: { <data key>: ms }, p: { <other page property>: ms }, f: ms }
 - **A device on the old code still works.** It reads a whole page (the stamps are one more property it carries along) and its
   whole-page push still overwrites, as it always did. An updated device does not accept a field blanked that way: it keeps its
   typed value and sends it again.
-- **Known trade-off.** The old code cannot say it cleared a field on purpose. A field cleared there can come back from an
-  updated device that still held the text and had edited the page. Clearing it again on an updated device sticks.
+- **A clear made on the old code stands** (review fix). The old code cannot say it cleared a field on purpose; its page claims
+  the whole page at `mt`. That claim now beats a typed field with no stamp of its own, so un-ticking a floor or deleting text on
+  a not-yet-updated phone no longer comes back. What is left: a field typed on an updated device (it has its own stamp) and then
+  cleared on a device still on the old code does come back, because the merge cannot tell that clear from a page that never saw
+  the text. The `?v=` bump below shortens that window.
 - **Two devices that each start today's page** still get two pages for the day (page ids are `Date.now() + Math.random()`).
   Nothing is lost or overwritten; they are not folded into one. That is a decision for Joe.
 - **Same field, both devices:** the later stamp stands on every device. One value is lost, as it must be.
@@ -78,11 +82,21 @@ laptop it timed out there (the 2026-11-14 note records the same on `main`); meas
 21.6 s to reach `load` with the base commit's files and 9.7 to 14.8 s with this branch's. Run alone on the final commit once
 the laptop was quieter, it passed (246 of 246).
 
+## Review fixes (second agent of this lane, same day)
+
+| Finding | Fix | Test |
+|---|---|---|
+| Blocking: opened with no signal, a save never reached the cloud until a reload. The first pull failed, its retry ran offline and armed nothing, the save turned the chip to "syncing", `pushSaved` returned because no pull had answered, and the `online` handler only retried a chip that said "failed". | `pushSaved` says not synced and arms the retry when no pull has answered and none is running (while the sign-in pull is still out it stays "syncing" and starts no second pull). `online` retries whenever the account is not synced yet. Coming back to the app retries a sync that never finished (a background page can miss `online`). | `ds-push-on-hide` section 6 |
+| The chip said "syncing" for good when the sync was paused (another account's pages could not be cleared). | A save while paused starts no timer and leaves the chip on paused; `online` and coming back do not restart it. | `ds-push-on-hide` section 5 |
+| A page deleted in one window came back from a second window that was still typing, after the cloud push had cleared `nbd_dsp_tomb`, and was then pushed as not deleted. | `ds-tab-guard.js` keeps `nbd_dsp_gone` (`{ id: ms }`, 90 days), written by wrapping `dsTombstone` and cleared by `dsRestoredMark(id, true)`. It only drops a page this window holds that the stored list no longer has. | `ds-tab-guard` section 2 |
+| "Typed beats blank" undid clears made on a device still on the old code. | A typed field with no stamp of its own loses to a later whole-page claim, on either side. | `ds-field-merge` section 1 and 5b |
+
 ## Left for later
 
-- `?v=` numbers for `ds-firebase-sync.js` and `ds-sync-logic.js` were not bumped: `tests/ds-workout-installable-2026-11-16.test.js`
+- `?v=` numbers for `ds-firebase-sync.js` and `ds-sync-logic.js` are still not bumped (asked for again in the review round, and
+  still blocked the same way): `tests/ds-workout-installable-2026-11-16.test.js`
   requires the Workout page to load the same version, and `docs/pro/workout/index.html` belongs to another lane in this run. Bump
-  both pages together at the join. The files are served `must-revalidate` and the service worker fetches them network-first.
+  both pages together at the join (`ds-sync-logic.js` 4 to 5, `ds-firebase-sync.js` 13 to 14). The files are served `must-revalidate` and the service worker fetches them network-first.
 - The chip does not yet say what a merge replaced. `mergePage` knows (a field where both sides had typed different values); it
   is not reported.
 - Pulling only what changed (audit big upgrade 7) is untouched: every pull still reads every page.

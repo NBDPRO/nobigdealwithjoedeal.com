@@ -54,8 +54,10 @@
   // track fields (the old code, or a page from before this): its whole page is as of mt, which is the old rule, kept as the
   // fallback. Two copies with no fm at all are merged exactly as before (the whole newer page; a tie goes to the cloud).
   //
-  // One rule goes further than the clocks: something typed never loses to nothing typed, unless that field was cleared on
-  // purpose (its own stamp) after the other was typed. A whole-page claim cannot blank a field.
+  // One rule goes further than the clocks: a typed field that carries its own stamp never loses to nothing typed, unless that
+  // field was cleared on purpose (its own stamp) after it was typed. A whole-page claim cannot blank a STAMPED field. A typed
+  // field with no stamp of its own (typed before stamps existed, or on the old code) does lose to a later whole-page claim: that
+  // is how a clear made on a device still running the old code arrives, and it must not be undone (review 2026-11-29).
   //
   // Old code reading a page with fm carries it along untouched (it is one more property), so nothing new breaks it.
   const num = (x) => (typeof x === 'number' && isFinite(x) && x > 0 ? x : 0);
@@ -117,8 +119,10 @@
     const lx = num(lc[part][k]), cx = num(cc[part][k]);                // the field's own stamp
     const le = Math.max(lx, lc.floor), ce = Math.max(cx, cc.floor);     // ...or the whole page's claim, whichever is later
     const lb = blank(lv), cb = blank(cv);
-    if (lb && !cb) return lx > ce ? 'l' : 'c';
-    if (cb && !lb) return cx > le ? 'c' : 'l';
+    // Typed beats blank only where the typed field carries its own stamp. With none, a later whole-page claim (a page written by
+    // code that does not stamp fields: a clear made on a device still on the old code) wins, as the whole-page rule always did.
+    if (lb && !cb) return lx > ce || (!cx && lc.floor > ce) ? 'l' : 'c';
+    if (cb && !lb) return cx > le || (!lx && cc.floor > le) ? 'c' : 'l';
     return ce >= le ? 'c' : 'l';                                        // both typed: the newer; a tie goes to the cloud, as it always has
   }
   const emptyLike = (other) => (Array.isArray(other) ? [] : isObj(other) ? {} : '');
