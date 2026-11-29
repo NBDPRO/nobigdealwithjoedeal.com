@@ -389,17 +389,21 @@ bar.innerHTML='<button type="button" data-action="tb-go" data-go="floors" class=
 // A layout switch redraws the bar at once.
 window.addEventListener('nbd-layout',updateTodayBar);
 
+// Number fields open the number pad (audit 2026-11-29, quick win 2). The kind comes from the field's data-k (numeric-fields-logic.js) and is set
+// after the markup is built, so a section another module rebuilds keeps it. Only the keyboard changes: nothing is validated or rewritten.
+function dsNumericFields(root){const N=window.NBDNumericFields;if(!N||!root)return;root.querySelectorAll('input[data-k]').forEach(el=>{const a=N.attrsFor(el.dataset.k);if(a)Object.keys(a).forEach(k=>el.setAttribute(k,a[k]));});}
+
 function addExercise(data,isDynamic){
 data=data||{};const i=exCount++;const tb=document.getElementById('ex-tbody');if(!tb)return;
 const tr=document.createElement('tr');
 const mk=(f,ph,v)=>`<input data-k="ex-${i}-${f}" placeholder="${ph}" value="${(v||'').replace(/"/g,'&quot;')}" data-input-action="mark-dirty">`;
 tr.innerHTML=`<td>${mk('name','Exercise name',data.name)}</td><td>${mk('sets','3',data.sets)}</td><td>${mk('reps','10',data.reps)}</td><td>${mk('weight','lbs',data.weight)}</td><td>${mk('notes','PR? notes',data.notes)}</td><td><button class="ex-del" data-action="delete-exercise">×</button></td>`;
-tb.appendChild(tr);if(isDynamic)markDirty();
+tb.appendChild(tr);dsNumericFields(tr);if(isDynamic)markDirty();
 }
 
 function buildFitnessSection(p){
 const d=p.data||{};
-return `<div class="g2"><div><div class="rl">Training Focus</div><div class="rln"><input class="ed" data-k="fit-focus" placeholder="Push / Pull / Legs / Full Body…" value="${E(d['fit-focus'])}"></div></div><div><div class="rl">Pre-Workout Stack</div><div class="rln"><input class="ed" data-k="fit-pre" placeholder="HWMF / Intake / Hydraulic 2…" value="${E(d['fit-pre'])}"></div></div></div> <div><div class="rl">Exercise Log</div><div class="tbl-wrap"><table class="dt"><thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Weight</th><th>Notes</th><th></th></tr></thead><tbody id="ex-tbody"></tbody></table></div><button class="addbtn" data-action="add-exercise">+ ADD EXERCISE</button></div> <div class="rating-row"><div class="rbox"><span class="rbox-lbl">Duration</span><input data-k="fit-dur" placeholder="45 min" value="${E(d['fit-dur'])}"></div><div class="rbox"><span class="rbox-lbl">Intensity (1–10)</span><input data-k="fit-int" placeholder="8" value="${E(d['fit-int'])}"></div><div class="rbox"><span class="rbox-lbl">Session Rating</span><input data-k="fit-rate" placeholder="_/10" value="${E(d['fit-rate'])}"></div></div> <div><div class="rl">Session notes</div><div class="rln"><textarea class="ed" data-k="fit-notes" placeholder="What felt strong, what lagged, any PR…" rows="2">${E(d['fit-notes'])}</textarea></div></div>`;
+return `<div class="g2"><div><div class="rl">Training Focus</div><div class="rln"><input class="ed" data-k="fit-focus" placeholder="Push / Pull / Legs / Full Body…" value="${E(d['fit-focus'])}"></div></div><div><div class="rl">Pre-Workout Stack</div><div class="rln"><input class="ed" data-k="fit-pre" placeholder="HWMF / Intake / Hydraulic 2…" value="${E(d['fit-pre'])}"></div></div></div> <div><div class="rl">Exercise Log</div><div class="tbl-wrap"><table class="dt"><thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Weight</th><th>Notes</th><th></th></tr></thead><tbody id="ex-tbody"></tbody></table></div><button class="addbtn" data-action="add-exercise">+ ADD EXERCISE</button></div> <div class="rating-row"><div class="rbox"><span class="rbox-lbl">Duration (min)</span><input data-k="fit-dur" placeholder="45" value="${E(d['fit-dur'])}"></div><div class="rbox"><span class="rbox-lbl">Intensity (1–10)</span><input data-k="fit-int" placeholder="8" value="${E(d['fit-int'])}"></div><div class="rbox"><span class="rbox-lbl">Session Rating</span><input data-k="fit-rate" placeholder="_/10" value="${E(d['fit-rate'])}"></div></div> <div><div class="rl">Session notes</div><div class="rln"><textarea class="ed" data-k="fit-notes" placeholder="What felt strong, what lagged, any PR…" rows="2">${E(d['fit-notes'])}</textarea></div></div>`;
 }
 
 function buildPRSection(p){
@@ -638,6 +642,7 @@ const _exList=(p.exercises||[]).some(r=>r&&Object.values(r).some(v=>String(v||''
 
 document.querySelectorAll('textarea.ed').forEach(ta=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';markDirty();});});
 document.querySelectorAll('input.ed,.bm-inp,.rbox input,.pr-inp,.scinp').forEach(e=>e.addEventListener('input',markDirty));
+dsNumericFields(main);
 
 document.querySelectorAll('.pc[data-sec]').forEach(card=>{let st={};try{st=JSON.parse(localStorage.getItem('nbd_collapsed')||'{}');}catch(e){}const phone=!!(window.matchMedia&&window.matchMedia('(max-width:768px)').matches);if(window.NBDDayLayout?NBDDayLayout.sectionCollapsed(st,card.dataset.sec,phone):st[card.dataset.sec])card.classList.add('collapsed');});
 
@@ -1076,8 +1081,7 @@ floors:getDefaultFloors(),
 goose:'30 min of guilt-free screen time',
 showGoose:true
 };
-try{localStorage.setItem(NBD_CFG,JSON.stringify(config));}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
-dsSettingsChanged(NBD_CFG);
+try{localStorage.setItem(NBD_CFG,JSON.stringify(config));dsSettingsChanged(NBD_CFG);}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
 closeM('mReset');closeM('mOnboard');hideBanner();
 if(cur===-1)renderDash();else renderPage();
 if(prev&&window.NBDMenuUI&&window.NBDMenuUI.actionToast)window.NBDMenuUI.actionToast('Reset to the Quick Start defaults.',()=>undoQuickStart(prev));

@@ -123,6 +123,35 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
     await ctx.close();
   }
 
+  // ── 2 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n2. number pads on the day page');
+  {
+    const { ctx, page, errs } = await open(browser, srv, { pages: [mkPage(1.5, TODAY, { 'fit-dur': '45 min', 'l-ov': '8/10', 'pr-squat': '315' }), mkPage(2.5, YDAY, {})] });
+    await page.evaluate((i) => switchTo(i), await todayIdx(page));
+    await page.waitForTimeout(400);
+    const info = (k) => page.evaluate((k) => { const e = document.querySelector('[data-k="' + k + '"]'); if (!e) return null; return { im: e.getAttribute('inputmode'), pat: e.getAttribute('pattern'), fs: parseFloat(getComputedStyle(e).fontSize), type: e.type, v: e.value }; }, k);
+    const dec = ['diet-m0-p', 'diet-m0-c', 'diet-m0-f', 'diet-m0-cal', 'diet-m3-cal', 'ex-0-weight', 'pr-squat', 'pr-bench-press', 'bm-wt', 'bm-bf', 'bm-waist'];
+    const num = ['ex-0-sets', 'fit-dur', 'fit-int', 'fit-rate', 'l-ov', 'l-en', 'l-fo'];
+    const text = ['diet-m0-name', 'ex-0-name', 'ex-0-reps', 'ex-0-notes', 'fit-focus', 'score-0'];
+    const got = {};
+    for (const k of dec.concat(num, text)) got[k] = await info(k);
+    ok('control: every field the checks name is on the page', Object.keys(got).every((k) => got[k]), Object.keys(got).filter((k) => !got[k]).join());
+    ok('macros, exercise weight, PR lifts and body metrics open the decimal pad', dec.every((k) => got[k] && got[k].im === 'decimal' && got[k].pat), dec.filter((k) => !got[k] || got[k].im !== 'decimal').join());
+    ok('sets, duration, intensity and the 1-10 ratings open the digit pad', num.every((k) => got[k] && got[k].im === 'numeric' && got[k].pat === '[0-9]*'), num.filter((k) => !got[k] || got[k].im !== 'numeric').join());
+    ok('names, notes, exercise-log reps and the scorecard keep the full keyboard', text.every((k) => got[k] && got[k].im === null), text.filter((k) => got[k] && got[k].im !== null).join());
+    ok('the fields are still text inputs (a number input would blank "45 min" or "8/10")', dec.concat(num).every((k) => got[k].type === 'text') && got['fit-dur'].v === '45 min' && got['l-ov'].v === '8/10' && got['pr-squat'].v === '315');
+    ok('every number field is 16 px on a phone, so iOS does not zoom when it is tapped', dec.concat(num).every((k) => got[k].fs >= 16), dec.concat(num).filter((k) => got[k].fs < 16).map((k) => k + ' ' + got[k].fs).join());
+    await page.evaluate(() => document.querySelector('[data-action="add-exercise"]').click());
+    const n = await page.evaluate(() => document.querySelectorAll('#ex-tbody tr').length - 1);
+    ok('a row added with + ADD EXERCISE gets the pads too', (await info('ex-' + n + '-weight')).im === 'decimal' && (await info('ex-' + n + '-sets')).im === 'numeric' && (await info('ex-' + n + '-reps')).im === null);
+    await page.evaluate(() => { const e = document.querySelector('[data-k="bm-wt"]'); e.value = '182.5'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForTimeout(1500);
+    ok('a decimal typed into one still saves as typed', (await page.evaluate(() => JSON.parse(localStorage.getItem('nbd_dsp_v1')).find((p) => p.id === 1.5).data['bm-wt'])) === '182.5');
+    ok('the duration label names its unit now that the pad has no letters', await page.evaluate(() => document.querySelector('[data-k="fit-dur"]').closest('.rbox').textContent.includes('Duration (min)')));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+
   await browser.close(); await srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
