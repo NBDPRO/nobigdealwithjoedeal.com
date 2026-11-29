@@ -38,6 +38,9 @@ console.log('\n1. what counts as a rating (parseRating)');
     ['7', 7], ['7.5', 7.5], ['10', 10], ['1', 1], ['7/10', 7], ['7 / 10', 7], ['10/10', 10], ['8 out of 10', 8], ['8 of 10', 8],
     ['Overall: 7/10', 7], ['Energy: 6', 6], ['7 - long day', 7], ['7, tired', 7], ['7.', 7], [' 9 ', 9], [6, 6],
     ['', null], ['   ', null], [null, null], [undefined, null], ['good', null], ['0', null], ['11', null], ['100', null], ['75%', null],
+    ['7 (rough day)', 7], ['7/10 tired', 7], ['7/10, long day', 7], ['7 out of 10 - ok', 7], ['8!', 8], ['7 \u2013 long day', 7], ['Focus: 6 - scattered', 6],
+    ['3 of 5', null], ['3 out of 5', null], ['4 of 5', null], ['2 hours sleep', null], ['2 hours sleep, wrecked', null], ['7 8', null], ['4 stars', null],
+    ['7 tired', null], ['7 - 8', null], ['7, 8', null], ['7/10/2026', null], ['7/10.5', null], ['7 of 100', null], ['5 of 10%', null], ['Energy: 2 hours', null],
     ['7/8', null], ['6-7', null], ['7:30', null], ['-3', null], ['2026', null], ['7/100', null], ['seven', null], ['.5', null],
   ];
   const bad = rows.filter(([input, want]) => T.parseRating(input) !== want);

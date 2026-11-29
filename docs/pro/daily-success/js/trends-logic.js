@@ -52,11 +52,14 @@
    * A typed day rating -> a number from 1 to 10, or null. The fields are free text with the hint "Overall: _/10", so "7", "7.5",
    * "7/10", "7 out of 10", "Overall: 7/10" and "7 - long day" all read as what they say. Anything that is not plainly one rating out
    * of ten (blank, words, "75%", "100", "7/8", "6-7", 0, 11) is null: it is left off the chart rather than guessed at.
+   * After the number only these may follow: nothing; "/10", "of 10" or "out of 10"; or a separator (- , ; : . ! or a bracket) and
+   * then a note that does not start with another number. A number followed straight by words or by another number is something
+   * else ("3 of 5", "2 hours sleep", "4 stars", "7 8", "7 - 8") and is left off.
    */
   function parseRating(v) {
     const s = String(v == null ? '' : v).trim();
     if (!s) return null;
-    const m = /^(?:[a-z][a-z ]{0,14}:\s*)?(\d{1,2}(?:\.\d{1,2})?)(?!\d)(?:\s*(?:\/|out of|of)\s*10(?!\d))?(?=$|[\s,;.)!])/i.exec(s);
+    const m = /^(?:[a-z][a-z ]{0,14}:\s*)?(\d{1,2}(?:\.\d{1,2})?)(?!\d)(?:\s*(?:\/|out of|of)\s*10(?![\d\/%]|\.\d)(?=$|[\s,;:.()!\u2013\u2014-])|\s*$|\s*[-,;:.()!\u2013\u2014](?!\s*\d))/i.exec(s);
     if (!m) return null;
     const n = Number(m[1]);
     return n >= 1 && n <= 10 ? n : null;
