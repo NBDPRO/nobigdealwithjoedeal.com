@@ -483,14 +483,10 @@ function buildIntelligenceBrief(p){
     }
   }
 
-  // Workout streak
-  let workoutStreak = 0;
-  for(let i = idx; i >= 0; i--){
-    const pd = sorted[i].data || {};
-    const hasWorkout = sorted[i].exercises && sorted[i].exercises.some(ex => ex.name && ex.name.trim());
-    if(hasWorkout) workoutStreak++;
-    else break;
-  }
+  // Workout streak: the Dashboard's one rule (streaks-logic.js), as of this page's day: weeks in a row that hit the coach's weekly goal.
+  // It used to count pages in a row with named exercise rows, a third rule that disagreed with the Dashboard and the Stats tile.
+  const ws = dsWorkoutStreak(p.dk);
+  const workoutStreak = ws ? ws.count : 0;
 
   // Habit compliance this week (last 7 entries)
   const recent = sorted.slice(Math.max(0, idx - 6), idx + 1);
@@ -545,7 +541,8 @@ function buildIntelligenceBrief(p){
 
   html += `<div style="background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;padding:12px;text-align:center;">
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:36px;color:${workoutStreak >= 3 ? 'var(--grn)' : 'var(--muted)'};line-height:1;">${workoutStreak}</div>
-    <div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.15em;color:var(--muted);margin-top:2px;">TRAINING STREAK</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.15em;color:var(--muted);margin-top:2px;">WORKOUT STREAK</div>
+    ${ws ? `<div class="ib-ws-sub" style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35;">${workoutStreak === 1 ? 'week' : 'weeks'} in a row with ${ws.goal}+ coach workout${ws.goal === 1 ? '' : 's'} · ${ws.thisWeek}/${ws.goal} this week</div>` : ''}
   </div>`;
 
   html += `<div style="background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;padding:12px;text-align:center;">
@@ -690,12 +687,18 @@ return `<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</sma
 // The two streaks, each defined once in streaks-logic.js and stated on the card (audit 2026-11-29, big upgrade 6). Workout Streak: weeks
 // that hit the coach's weekly goal, from the finished coach workouts (the Stats tile's Week streak, same count). It used to count pages
 // whose habit grid had row 1's Monday cell ticked. Win Streak: days at 67% of the floors, Mon-Sat (a Sunday short of it is skipped); today never breaks it before midnight.
-function dashStreaksCard(){
-const S=window.NBDStreaks,tk=todayKey();
+// The Workout Streak as of day dk, from the finished coach workouts and the coach's weekly goal (null when streaks-logic.js is missing).
+// The Dashboard card and the day page's brief both read it, so the two always agree.
+function dsWorkoutStreak(dk){
+if(!window.NBDStreaks)return null;
 let sess=[],goal;
 try{sess=JSON.parse(localStorage.getItem('nbd_ds_workouts')||'[]');}catch(e){}
 try{goal=(JSON.parse(localStorage.getItem('nbd_ds_coach')||'{}')||{}).workoutsPerWeek;}catch(e){}
-const w=S.workoutStreak(Array.isArray(sess)?sess:[],tk,goal),win=S.winStreak(pages,getFloors().map(f=>f.id),tk);
+return window.NBDStreaks.workoutStreak(Array.isArray(sess)?sess:[],dk,goal);
+}
+function dashStreaksCard(){
+const S=window.NBDStreaks,tk=todayKey();
+const w=dsWorkoutStreak(tk),win=S.winStreak(pages,getFloors().map(f=>f.id),tk);
 const tile=(icon,n,lbl,sub,id)=>`<div class="sk ${n>=3?'gold':''}" aria-describedby="${id}"><div class="sk-icon" aria-hidden="true">${icon}</div><div class="sk-val">${n}</div><div class="sk-lbl">${lbl}</div><div class="sk-sub">${E(sub)}</div></div>`;
 return `<div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row">${tile('💪',w.count,'Workout Streak',(w.count===1?'week':'weeks')+' · best '+w.best+' · '+w.thisWeek+'/'+w.goal+' this week','skRuleW')}${tile('⭐',win.count,'Win Streak',(win.count===1?'day':'days')+' · best '+win.best+(win.todayWin?' · today counts':''),'skRuleWin')}</div><ul class="sk-rules"><li id="skRuleW"><b>Workout Streak:</b> ${E(w.rule)}</li><li id="skRuleWin"><b>Win Streak:</b> ${E(win.rule)}</li></ul></div>`;
 }

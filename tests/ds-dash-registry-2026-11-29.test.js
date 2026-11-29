@@ -13,6 +13,7 @@
  *   5  two cards that share an order number (two adopt() ids, two boxes matching one selector, two register() ids) settle side by side
  *      and the page stays responsive (they used to swap places forever until the tab crashed)
  *   6  with dash-registry.js failing to load (a new file the service worker has no copy of yet), the core cards still draw
+ *   7  the day page's brief shows the same Workout Streak as the Dashboard (it had a third rule: pages in a row with exercise rows)
  * Pure rules are in ds-streaks-logic-2026-11-29.test.js.
  *
  * Run: cd tests && node ds-dash-registry-2026-11-29.test.js
@@ -275,6 +276,26 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     await page.evaluate(() => switchTo(-1));
     await page.waitForTimeout(150);
     ok('a day page and back: the core cards draw again, each once', JSON.stringify((await cardIds(page)).filter((x) => core.includes(x))) === JSON.stringify(core), (await cardIds(page)).join(' '));
+    await ctx.close();
+  });
+
+  // ── 7 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n7. the day page shows the same Workout Streak as the Dashboard');
+  await block(async () => {
+    // Three weeks with a finished coach workout, none this week; the day pages have no exercise rows (the coach logs workouts, not pages).
+    const { ctx, page, errs } = await open(browser, srv, { pages: [mkPage(1.5, YDAY, {}), mkPage(2.5, TODAY, {})], extra: { nbd_user_config: JSON.stringify(CFG), nbd_ds_workouts: JSON.stringify([sess(ago(7)), sess(ago(14)), sess(ago(21))]) } });
+    const dash = await page.evaluate(() => { const t = [...document.querySelectorAll('#main [data-dash-card="streaks"] .sk')].find((x) => /Workout Streak/.test(x.textContent)); return t ? t.querySelector('.sk-val').textContent : null; });
+    await page.evaluate(() => switchTo(pages.findIndex((p) => isToday(p.dk))));
+    await page.waitForTimeout(150);
+    const tile = await page.evaluate(() => {
+      const box = document.getElementById('intel-pb');
+      const lbl = box ? [...box.querySelectorAll('div')].find((d) => /^(WORKOUT|TRAINING) STREAK$/.test(d.textContent.trim())) : null;
+      const t = lbl ? lbl.parentElement : null;
+      return t ? { v: t.firstElementChild.textContent.trim(), l: lbl.textContent.trim(), sub: (t.querySelector('.ib-ws-sub') || {}).textContent || '', fs: t.querySelector('.ib-ws-sub') ? parseFloat(getComputedStyle(t.querySelector('.ib-ws-sub')).fontSize) : 0 } : null;
+    });
+    ok('the day page tile is the Workout Streak, the same number as the Dashboard: 3 (it read 0: no exercise rows on the pages)', !!tile && tile.l === 'WORKOUT STREAK' && tile.v === '3' && dash === '3', JSON.stringify({ tile, dash }));
+    ok('...and it says what it counts, at 12 px or more', !!tile && /weeks in a row with 1\+ coach workout · 0\/1 this week/.test(tile.sub) && tile.fs >= 12, JSON.stringify(tile));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });
 
