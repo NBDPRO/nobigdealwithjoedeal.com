@@ -546,7 +546,7 @@
         <button class="btn wc-go" data-coach-action="custom-add">Add</button>
       </div>`;
   }
-  // "My routines" in the settings: rename (just type) and remove. Saving happens from a workout.
+  // "My routines" in the settings: rename (type, then leave the box) and remove. Saving happens from a workout.
   function routinesHtml() {
     if (!routines.length) return '<div class="wc-lbl">My routines</div><div class="wc-hint">None yet - open a workout and tap Save as routine.</div>';
     return `<div class="wc-lbl">My routines</div>${routines.map((r) => `<div class="wc-cx"><input class="wc-in wc-cx-name" maxlength="40" aria-label="Routine name" value="${esc(r.name)}" data-coach-field="rt-name" data-id="${esc(r.id)}"><button class="btn btn-ghost wc-cx-del" data-coach-action="routine-del" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">Remove</button></div>`).join('')}`;
@@ -1199,6 +1199,8 @@
   function onField(ev) {
     const el = ev.target;
     if (el && el.dataset && el.dataset.coachField === 'rt-name') {
+      // Saved when the box is left, like a note: on every keystroke it rewrote the list and pushed the whole settings document.
+      if (ev.type !== 'change') return;
       reloadLists();
       const r = routines.find((x) => x.id === el.dataset.id), nm = String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (r && nm) { r.name = nm; if (!writeJson(ROUTINES, routines)) toastErr(SAVE_FAILED); else stamp(ROUTINES); }

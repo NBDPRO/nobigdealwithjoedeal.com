@@ -149,6 +149,24 @@ function editingNow() {
   } catch (_) { return false; }
 }
 
+// Does this page draw day pages? Daily Success does (app.js loadPages / dsRefreshView). The standalone Workout app does not: a page
+// merge there only rewrites a storage key nothing on screen reads, so it has no reason to wait for a field to lose focus (and the
+// fields there are the logger's weight / reps boxes, in focus for much of a workout).
+const drawsPages = () => typeof window.loadPages === 'function' || typeof window.dsRefreshView === 'function';
+
+// A merge put off because a field had focus is tried again once the field is let go. The wait is a local check, not a pull: the old
+// retry re-read the settings doc and every day page every 3 s for as long as the keyboard stayed up. Each further put-off also
+// waits longer (3 s, 6 s, 12 s ... 60 s), so typing that keeps starting again cannot become a read loop either.
+let _deferN = 0;
+function retryWhenIdle() {
+  clearTimeout(_retryT);
+  const wait = () => {
+    if (_pullOwed && editingNow()) { _retryT = setTimeout(wait, 3000); return; }
+    retrySync();
+  };
+  _retryT = setTimeout(wait, Math.min(60000, 3000 * Math.pow(2, _deferN++)));
+}
+
 const readJson = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (_) { return fallback; } };
 
 // The floors a win day is counted from: the same list and keys as the Dash (app.js getFloors / renderDash: floormet-<id>, 67%).
@@ -408,14 +426,13 @@ async function onAuth(user) {
       || merged.pages.some((p, i) => p !== local[i] && JSON.stringify(p) !== JSON.stringify(local[i]));
     // Typing in a field (or an edit not yet collected) must not be redrawn away by a merge, least of all by a background retry:
     // leave the phone copy alone and try again in a few seconds.
-    if (changedLocal && editingNow()) {
+    if (changedLocal && drawsPages() && editingNow()) {
       _pullOwed = true;
       emit('syncing');
-      clearTimeout(_retryT);
-      _retryT = setTimeout(retrySync, 3000);
+      retryWhenIdle();
       return;
     }
-    _lastPull = Date.now(); _pullOwed = false;   // cleared only once a pull really merged (a failed one stays owed)
+    _lastPull = Date.now(); _pullOwed = false; _deferN = 0;   // cleared only once a pull really merged (a failed one stays owed)
     if (changedLocal) {
       localStorage.setItem(STORE, JSON.stringify(merged.pages));
       if (typeof window.loadPages === 'function') window.loadPages();

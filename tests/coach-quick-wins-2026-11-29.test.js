@@ -16,6 +16,9 @@
  *   6. Set rows have column labels; a weight / reps box selects its number on focus; the
  *      keyboard's Next key goes from weight to reps and Done puts the keyboard away.
  *   7. "How are you today?" can be switched off: under the gear, or "Don't ask again" on the card.
+ *   8. Renaming a routine saves once (on leaving the box), not per keystroke. A merge put off while
+ *      a field has focus no longer re-reads the cloud every 3 s, and the Workout app does not put
+ *      it off at all (tests/helpers/ds-sync-harness.js: the real sync module on a fake cloud).
  *
  * Run: node tests/coach-quick-wins-2026-11-29.test.js
  */
@@ -292,4 +295,78 @@ section('7. The readiness check-in can be switched off');
   ok('an answer already given today keeps its line (and Change) with the question off', /Readiness \d\/9/.test(h.html()) && h.html().indexOf('data-coach-action="ready-reset"') > -1);
 }
 
-T.done();
+section('8. Sync storms: the routine rename and the deferred-merge retry');
+{
+  // Renaming a routine: one save when the box is left, none while typing.
+  const stamps = [];
+  const h = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach_routines: [{ id: 'r1', name: 'Push day A', split: 'push', lifts: [{ exId: 'bb_bench', name: 'Barbell Bench Press', slot: 0, sets: 3 }] }] }, today: '2026-11-29' });
+  h.sandbox.dsSettingsChanged = (k) => stamps.push(k);
+  const name = () => JSON.parse(h.store.get('nbd_ds_coach_routines'))[0].name;
+  'Heavy push'.split('').reduce((typed, ch) => { h.fire('input', { type: 'input', target: { value: typed + ch, dataset: { coachField: 'rt-name', id: 'r1' } } }); return typed + ch; }, '');
+  ok('typing a routine name saves nothing and pushes nothing', name() === 'Push day A' && stamps.length === 0, name() + ', pushes: ' + stamps.length);
+  h.fire('change', { type: 'change', target: { value: 'Heavy push', dataset: { coachField: 'rt-name', id: 'r1' } } });
+  ok('leaving the box saves it once and sends the settings once', name() === 'Heavy push' && stamps.length === 1 && stamps[0] === 'nbd_ds_coach_routines', name() + ', pushes: ' + stamps.join());
+}
+
+const { boot } = require('./helpers/ds-sync-harness.js');
+const pg = (id, dk, mt, data) => ({ id, dk, suf: 1, name: '', mt, data: data || {}, kpi: {}, exercises: [], objections: [], commissions: [] });
+// Counts the server reads of the day-page collection (the harness asks failReads.test(path) on every server read).
+const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => { if (/ds_pages$/.test(p)) seen.n++; return false; } }; return seen; };
+
+(async () => {
+  {
+    // Daily Success, keyboard up in a field while the cloud has a newer copy of the day: the merge waits (as before), but
+    // it must not re-read the cloud every 3 s while it waits.
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})] }, cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    await h.advance(60000);
+    h.cloud.set('users/U1/ds_pages/1', pg(1, '2026-11-29', 500, { x: 'laptop' }));
+    h.document.activeElement = { tagName: 'INPUT' };
+    await h.fireDocument('visibilitychange');
+    ok('control: the merge is put off while a field has focus', !h.read('nbd_dsp_v1')[0].data.x);
+    const reads = pageReads(o);
+    await h.advance(120000);                     // two minutes with the keyboard still up
+    ok('while the field keeps focus the day pages are not read again (it was every 3 s)', reads.n === 0 && !h.read('nbd_dsp_v1')[0].data.x, reads.n + ' reads in 2 min');
+    h.document.activeElement = null;
+    await h.advance(4000);
+    ok('once the field is let go the merge lands within a few seconds, with one read', h.read('nbd_dsp_v1')[0].data.x === 'laptop' && reads.n === 1, reads.n + ' reads');
+  }
+  {
+    // Typing that keeps starting again: every pull finds a field in focus, every wait finds none. The put-offs back off.
+    const o = { storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})] }, cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    await h.advance(60000);
+    h.cloud.set('users/U1/ds_pages/1', pg(1, '2026-11-29', 500, { x: 'laptop' }));
+    let asks = 0;
+    // the pull's own check (odd asks) sees a field in focus; the waiting timer's check (even asks) sees it let go
+    Object.defineProperty(h.document, 'activeElement', { configurable: true, get: () => (++asks % 2 ? { tagName: 'INPUT' } : null) });
+    await h.fireDocument('visibilitychange');
+    const reads = pageReads(o);
+    await h.advance(600000);                     // ten minutes
+    ok('a merge that keeps being put off backs off (a 3 s loop would be about 200 reads in ten minutes)', reads.n >= 5 && reads.n <= 15 && !h.read('nbd_dsp_v1')[0].data.x, reads.n + ' reads in 10 min');
+    Object.defineProperty(h.document, 'activeElement', { configurable: true, value: null, writable: true });
+    await h.advance(70000);
+    ok('and still lands once typing stops', h.read('nbd_dsp_v1')[0].data.x === 'laptop');
+  }
+  {
+    // The Workout app draws no day pages (no loadPages / dsRefreshView): a weight box in focus must not hold up the merge,
+    // or the workout sync that runs after it.
+    const w1 = { id: 'w1', date: '2026-11-28', split: 'push', startedAt: 1, finishedAt: 2, mt: 5, exercises: [] };
+    const o = { window: { loadPages: undefined, dsRefreshView: undefined },
+      storage: { nbd_last_uid: 'U1', nbd_dsp_v1: [pg(1, '2026-11-29', 100, {})], nbd_ds_workouts: [] }, cloud: { 'users/U1/ds_pages/1': pg(1, '2026-11-29', 100, {}) } };
+    const h = boot(o);
+    await h.signIn('U1');
+    await h.advance(60000);
+    h.cloud.set('users/U1/ds_pages/1', pg(1, '2026-11-29', 500, { x: 'laptop' }));
+    h.cloud.set('users/U1/ds_workouts/w1', w1);
+    h.document.activeElement = { tagName: 'INPUT' };
+    const reads = pageReads(o);
+    await h.fireDocument('visibilitychange');
+    ok('in the Workout app a focused set field does not put the merge off', h.read('nbd_dsp_v1')[0].data.x === 'laptop');
+    ok('so a workout from another device arrives on that same return', (h.read('nbd_ds_workouts') || []).some((s) => s.id === 'w1'));
+    await h.advance(120000);
+    ok('and nothing keeps retrying afterwards', reads.n === 1, reads.n + ' reads');
+  }
+})().catch((e) => { ok('the sync checks ran', false, e && e.stack); }).then(() => T.done());
