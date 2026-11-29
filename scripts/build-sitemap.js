@@ -186,6 +186,7 @@ const PLAIN_SERVICES = new Set([
   'roof-replacement',
   'siding-repair',
   'siding-replacement',
+  'skylight-repair-replacement',
   'storm-damage',
   'shed-roof-replacement',
   'wood-siding-repair',
