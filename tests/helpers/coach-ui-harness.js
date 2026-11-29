@@ -25,6 +25,9 @@ function makeHarness(opts) {
   const o = opts || {};
   const store = new Map();
   Object.keys(o.storage || {}).forEach((k) => store.set(k, JSON.stringify(o.storage[k])));
+  // A first workout on an empty history opens the three-step setup first (2026-11-29). The suites written before it start a workout
+  // straight away, so the harness counts the setup as done unless a test asks for the first run (opts.firstRun).
+  if (!o.firstRun) store.set('nbd_ds_coach', JSON.stringify(Object.assign({ setupDone: true }, (o.storage || {}).nbd_ds_coach || {})));
   const listeners = {};
   const els = {};
   let active = null;            // document.activeElement

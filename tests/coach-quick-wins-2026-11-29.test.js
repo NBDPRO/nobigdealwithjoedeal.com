@@ -317,7 +317,7 @@ section('7. The readiness check-in can be switched off');
   const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-29' });
   h.click('start'); h.click('ready-skip');
   h.click('discard'); h.click('discard'); h.click('start');
-  ok('Skip alone does not switch it off', h.html().indexOf('How are you today?</span>') > -1 && h.settings() === null);
+  ok('Skip alone does not switch it off', h.html().indexOf('How are you today?</span>') > -1 && h.settings().readyCheck !== false);
   h.click('ready-set', { k: 'sleep', v: 2 }); h.click('ready-set', { k: 'sore', v: 2 }); h.click('ready-set', { k: 'energy', v: 2 });
   h.click('settings'); h.click('set-readycheck', { val: 'off' });
   ok('an answer already given today keeps its line (and Change) with the question off', /Readiness \d\/9/.test(h.html()) && h.html().indexOf('data-coach-action="ready-reset"') > -1);

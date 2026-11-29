@@ -247,7 +247,7 @@ const back = async (page) => { await page.evaluate(() => history.back()); await 
   console.log('\nM14. rest timer');
   const barOf = (page) => page.evaluate(() => { const b = document.getElementById('dsRestBar'); if (!b) return null; const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { text: b.textContent.replace(/\s+/g, ' ').trim(), visible: !b.hidden && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0, h: Math.round(r.height), btn: !!b.querySelector('button') }; });
   {
-    const { ctx, page, errs } = await open(browser, srv);
+    const { ctx, page, errs } = await open(browser, srv, { extra: { nbd_ds_coach: JSON.stringify({ setupDone: true }) } });   // past the coach's first-run setup (2026-11-29)
     await page.evaluate(() => NBDCoachUI.start());
     await page.waitForTimeout(200);
     await page.evaluate(() => document.querySelector('#wcOverlay [data-coach-action="done"]').click());

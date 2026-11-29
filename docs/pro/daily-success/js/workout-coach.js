@@ -52,6 +52,7 @@
       restAlert: C().normRestAlert(s.restAlert),
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
       readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
+      setupDone: s.setupDone === true,   // the three-step first-run setup was finished or skipped (2026-11-29)
       workoutsPerWeek: window.NBDWeeklyTargets ? window.NBDWeeklyTargets.normWeekly(s.workoutsPerWeek) : (s.workoutsPerWeek == null ? null : s.workoutsPerWeek),
     };
   }
@@ -133,6 +134,8 @@
   let swapOpen = -1;
   let swapShowAvoided = false; // the "avoiding" exercises, behind a warning
   let showSettings = false;
+  // Coach settings as a screen of their own, opened from the card (2026-11-29), and the first-run setup (step 1-3, 0 = not showing).
+  let setView = false, setupStep = 0;
   let armed = '';              // two-tap confirms ('discard' | 'split:legs')
   let rest = null;             // { until, label }
   let restTimer = null;
@@ -244,7 +247,7 @@
     if (last) meta.push('Last: ' + esc(C().SPLITS[last.split] ? C().SPLITS[last.split].label : last.split) + ' · ' + esc(fmtDay(last.date)));
     // A variety score over one or two workouts is noise — show it once there's a pattern to read.
     if (v.total >= 12) meta.push('Variety (4 wks): ' + v.pct + '%');
-    return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}
+    return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}<div class="wc-card-links">${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}<button class="btn btn-ghost wc-hist-btn wc-set-btn" data-coach-action="settings-open">Coach settings</button></div>
       ${meta.length ? `<div class="wc-meta">${meta.join(' · ')}</div>` : ''}${balanceHtml()}</div>`;
   }
   function refreshCard() { const el = document.getElementById('wcCard'); if (el) el.outerHTML = cardHtml(); }
@@ -292,7 +295,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; setView = false; setupStep = 0; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -328,6 +331,8 @@
     if (!C()) { el.innerHTML = ''; return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = historyHtml(); return; }
+    if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
+    if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
     const s = settings();
     const rot = C().ROTATIONS[s.rotation];
@@ -343,7 +348,7 @@
         <div class="wc-title">${esc(live.label)} day <small>${setsDone(live)}/${setsTotal(live)} sets</small></div>
         <button class="wc-gear${showSettings ? ' on' : ''}" data-coach-action="settings" aria-label="Coach settings" aria-expanded="${showSettings ? 'true' : 'false'}">⚙</button>
       </div>
-      ${showSettings ? settingsHtml(s) : ''}
+      ${showSettings ? settingsHtml(s, 'live') : ''}
       ${s.noteSeen ? '' : `<div class="wc-safety-note" role="note">${SAFETY} <button class="wc-link" data-coach-action="note-ok">Got it</button></div>`}
       <div class="wc-chips">${chips}</div>
       <div class="wc-actions">
@@ -612,7 +617,8 @@
     render();
   }
 
-  function settingsHtml(s) {
+  // where: 'live' (the gear inside a workout) or 'view' (its own screen, from the card).
+  function settingsHtml(s, where) {
     const radio = (name, val, label, cur) => `<button class="wc-chip${cur === val ? ' on' : ''}" aria-pressed="${cur === val ? 'true' : 'false'}" data-coach-action="set-${name}" data-val="${val}">${label}</button>`;
     return `<div class="wc-settings">
       <div class="wc-hint wc-safety">${SAFETY}</div>
@@ -628,9 +634,51 @@
       <div class="wc-hint">The coach won't offer anything you're avoiding. This is your own list, not medical advice.</div>
       ${customHtml()}
       ${routinesHtml()}
-      <div class="wc-hint">Changes apply to the next workout you build (or tap 🔀 now).</div>
+      <div class="wc-hint">${where === 'live' ? 'Changes apply to the next workout you build (or tap 🔀 now).' : live ? 'The workout in progress keeps its plan. Changes apply to the next workout you build.' : 'Changes apply to your next workout.'}</div>
     </div>`;
   }
+
+  // Coach settings on their own screen (from the card): the same panel as the gear, with nothing else on it.
+  function settingsViewHtml(s) {
+    return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button>
+      <div class="wc-title">Coach settings</div><span></span></div>
+      ${settingsHtml(s, 'view')}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Done</button></div></div>`;
+  }
+  // First run (no finished workout yet, setup never done): three short steps before the first workout is built, so it is not built
+  // with every kind of equipment and a 45 lb bar he may not have. Every tap saves at once (the same actions as the settings panel).
+  const SETUP_STEPS = 3;
+  function setupHtml(s) {
+    const radio = (name, val, label, cur) => `<button class="wc-chip${cur === val ? ' on' : ''}" aria-pressed="${cur === val ? 'true' : 'false'}" data-coach-action="set-${name}" data-val="${val}">${label}</button>`;
+    let body;
+    if (setupStep === 1) {
+      body = `<h2 class="wc-setup-h" id="wcSetupH">How do you split your week?</h2>
+        <div class="wc-chips" role="group" aria-labelledby="wcSetupH">${radio('rotation', 'ppl', 'Push / Pull / Legs', s.rotation)}${radio('rotation', 'ul', 'Upper / Lower', s.rotation)}${radio('rotation', 'full', 'Full Body', s.rotation)}</div>
+        <div class="wc-hint">The coach builds each workout from the next day in this rotation. You can change it any time in Coach settings.</div>`;
+    } else if (setupStep === 2) {
+      body = `<h2 class="wc-setup-h" id="wcSetupH">What equipment do you have?</h2>
+        <div class="wc-chips" role="group" aria-labelledby="wcSetupH">${C().EQUIP.map((x) => `<button class="wc-chip${s.equip.includes(x) ? ' on' : ''}" aria-pressed="${s.equip.includes(x) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${x}">${x}</button>`).join('')}</div>
+        <div class="wc-hint">Tap to turn off what your gym does not have. The coach only offers lifts you can do.</div>`;
+    } else {
+      body = `<h2 class="wc-setup-h" id="wcSetupH">Your bar and plates</h2>
+        <div class="wc-chips" role="group" aria-label="Bar">${[35, 45].map((b) => `<button class="wc-chip${s.plates.bar === b ? ' on' : ''}" aria-pressed="${s.plates.bar === b ? 'true' : 'false'}" data-coach-action="set-bar" data-val="${b}">${b} lb bar</button>`).join('')}</div>
+        <div class="wc-chips" role="group" aria-label="Plates">${C().PLATE_SIZES.map((p) => `<button class="wc-chip${s.plates.plates.includes(p) ? ' on' : ''}" aria-pressed="${s.plates.plates.includes(p) ? 'true' : 'false'}" aria-label="${p} lb plate" data-coach-action="toggle-plate" data-val="${p}">${p}</button>`).join('')}</div>
+        <div class="wc-hint">Used for the plates-per-side line under each barbell lift.</div>`;
+    }
+    const last = setupStep === SETUP_STEPS;
+    return `<div class="wc-box wc-setup"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close setup">\u2715</button>
+      <div class="wc-title">Set up your coach <small>Step ${setupStep} of ${SETUP_STEPS}</small></div><span></span></div>
+      ${progressSvg(Math.round(setupStep / SETUP_STEPS * 100))}
+      ${body}
+      <div class="wc-foot">
+        <button class="btn wc-finish" data-coach-action="${last ? 'setup-done' : 'setup-next'}">${last ? 'Build my first workout' : 'Next'}</button>
+        ${setupStep > 1 ? '<button class="btn btn-ghost" data-coach-action="setup-back">Back</button>' : ''}
+        <button class="wc-link" data-coach-action="setup-skip">Skip setup</button>
+      </div></div>`;
+  }
+  // A thin progress line, drawn as SVG attributes (no inline style: CSP).
+  const progressSvg = (pct) => `<svg class="wc-progress" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wc-progress-t" x="0" y="0" width="100" height="4"/><rect class="wc-progress-f" x="0" y="0" width="${Math.max(0, Math.min(100, pct))}" height="4"/></svg>`;
+  const needsSetup = () => !live && !settings().setupDone && !sessions().some((x) => x && x.finishedAt && !x.deleted);
 
   // ── workout history ──────────────────────────────────────────────────
   // The list (and the PRs of every row in it) is worked out once per stored history, not again each time a row is opened or closed.
@@ -822,6 +870,7 @@
   }
 
   function start() {
+    if (needsSetup()) { setupStep = 1; setView = false; histView = false; summary = null; open(); return; }
     if (!live) { live = newSession(C().nextSplit(sessions(), settings().rotation)); persistLive(); }
     open();
   }
@@ -829,12 +878,14 @@
   // "Resume" tap land here: with no live workout, summary or history to show, open() would draw
   // an empty (black) overlay, so start today's workout instead (audit 2026-11-14 #1).
   function openOrStart() {
-    if (!live && !summary && !histView && C()) { start(); return; }
+    if (!live && !summary && !histView && !setView && !setupStep && C()) { start(); return; }
     open();
   }
 
   // Arming a two-tap button re-renders, and the render replaces the button that had focus: focus fell to <body>, so a keyboard,
   // switch or VoiceOver user had to travel back through every set row for the confirming press. Put it on the new button.
+  // A step of the setup replaced the whole screen: start the keyboard / VoiceOver user at its top again.
+  function focusFirst() { const f = overlay().querySelector(FOCUSABLE); if (f && typeof f.focus === 'function') f.focus(); }
   function armAndRefocus(action) {
     armed = action; render();
     const b = overlay().querySelector('[data-coach-action="' + action + '"]');
@@ -1006,8 +1057,15 @@
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
       case 'repeat': repeatLast(); return;
-      case 'open': histView = false; openOrStart(); return;
-      case 'hist-open': histView = true; histId = null; summary = null; open(); return;
+      case 'open': histView = false; setView = false; setupStep = 0; openOrStart(); return;
+      case 'hist-open': histView = true; histId = null; summary = null; setView = false; setupStep = 0; open(); return;
+      case 'settings-open': setView = true; setupStep = 0; histView = false; summary = null; open(); return;
+      case 'setup-next': if (setupStep) { setupStep = Math.min(SETUP_STEPS, setupStep + 1); render(); focusFirst(); } return;
+      case 'setup-back': if (setupStep) { setupStep = Math.max(1, setupStep - 1); render(); focusFirst(); } return;
+      case 'setup-skip': case 'setup-done': {
+        const so = settings(); so.setupDone = true; saveSettings(so);
+        setupStep = 0; start(); focusFirst(); return;
+      }
       case 'hist-toggle': histId = histId === String(t.dataset.id) ? null : String(t.dataset.id); render(); return;
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;

@@ -257,3 +257,10 @@ button.wc-kind.k-fail { color: #fda4af; font-weight: 700; }
 /* the one safety line (2026-11-14): first use, dismissible */
 .wc-safety-note { margin: 8px 0; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, .15); border-radius: 8px; font-size: 13px; color: #eef2f7; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wc-safety-note .wc-link { flex-shrink: 0; }
+/* Coach settings from the card, and the first-run setup (2026-11-29) */
+.wc-card-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.wc-setup-h { font-size: 18px; font-weight: 700; margin: 14px 0 4px; color: #eef2f7; }
+.wc-setup .wc-hint { font-size: 13px; line-height: 1.45; }
+.wc-progress { display: block; width: 100%; height: 4px; margin: 2px 0 6px; }
+.wc-progress-t { fill: rgba(255, 255, 255, .12); }
+.wc-progress-f { fill: var(--ac, #BD5728); }
