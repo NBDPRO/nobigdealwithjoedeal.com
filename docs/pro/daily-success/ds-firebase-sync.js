@@ -69,6 +69,8 @@ const dropPhotosDb = () => { try { if (window.indexedDB) window.indexedDB.delete
 let _pushing = null;              // the in-flight push, so two never overlap
 const _ledger = new Map();        // page id → mt the cloud last held
 let _pulled = false;              // a pull has filled _ledger for this account: until then a save is not pushed (pushSaved)
+let _paused = false;              // another account's pages could not be cleared from this phone: nothing is sent this session (onAuth)
+let _authRuns = 0;                // a sign-in pull + merge is running: it will send what a save left waiting
 const _seen = new Map();          // page id → the cloud's copy as this device last pulled or pushed it: what a push is measured against
 // Only what this device holds that the cloud copy does not (ds-sync-logic.js pushPatch). set(merge) leaves the rest of the cloud page
 // alone, so this device's older copy of a field never goes over another device's newer one. A page the cloud has never had, or an
@@ -163,7 +165,8 @@ async function retrySync() {
   } finally { _retrying = false; }
 }
 if (typeof window.addEventListener === 'function') {
-  window.addEventListener('online', () => { if (_uid && _cloud === 'failed') retrySync(); });
+  // Also when not synced yet, whatever the chip says: opened with no signal, the pull that failed is what still has to run.
+  window.addEventListener('online', () => { if (_uid && !_paused && !_authRuns && (_cloud === 'failed' || !_synced)) retrySync(); });
 }
 
 // A field has focus, or app.js holds edits it has not collected yet (its 800 ms window). `dirty` is app.js's global.
@@ -383,7 +386,7 @@ function installInterceptor() {
     // savePages reports a full / blocked storage as false instead of throwing; the cloud push has nothing new to send then.
     const wrote = orig.apply(this, arguments);
     if (wrote === false) return wrote;
-    if (!_uid) return wrote;
+    if (!_uid || _paused) return wrote;   // paused: nothing will be sent, so the chip keeps saying paused
     clearTimeout(_syncTimer);
     showBadge('Saving...');
     emit('syncing');
@@ -397,7 +400,10 @@ function pushSaved() {
   // Nothing is known of the cloud until the first pull has answered: a push now would send EVERY page whole, over newer copies
   // from other devices (and, with the sync paused for an account switch, into the wrong account). That pull's own merge sends
   // this save; if the pull fails, the chip says so and the retry pulls before it sends.
-  if (!_pulled) return;
+  // The save's own 'syncing' must not stay up when no pull is running: say not synced and arm the retry (opened with no signal,
+  // the first pull failed and its offline retry armed nothing, so 'syncing' here used to stand until a reload). Paused never
+  // gets here: a save then starts no timer (installInterceptor).
+  if (!_pulled) { if (!_paused && !_authRuns) chipFailed(); return; }
   pushToFirestore(readJson(STORE, [])).then((sent) => { if (sent === false) chipFailed(); else chipOk(); }).catch(() => showError('Sync failed'));
 }
 // Going to the background or closing (audit 2026-11-29 QW5). Tick a floor and switch apps: the phone freezes the page before the
@@ -414,6 +420,11 @@ if (typeof window.addEventListener === 'function') window.addEventListener('page
 injectBadge();
 
 async function onAuth(user) {
+  _authRuns++;
+  try { return await authSync(user); } finally { _authRuns--; }
+}
+async function authSync(user) {
+  _paused = false;
   if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
   if (!_user || _user.uid !== user.uid) { _synced = false; _pulled = false; }
   _user = user;
@@ -434,8 +445,8 @@ async function onAuth(user) {
     if (L().accountSwitched(lastUid, user.uid)) {
       const canPurge = () => !!(window.NBDAuth && typeof window.NBDAuth.purgeAccountStorage === 'function');
       for (let i = 0; i < 30 && !canPurge(); i++) await new Promise((r) => setTimeout(r, 100));
-      if (!canPurge()) { dropPhotosDb(); showBadge('Sync paused'); emit('paused'); return; }
-      try { await window.NBDAuth.purgeAccountStorage(); } catch (_) { dropPhotosDb(); showBadge('Sync paused'); emit('paused'); return; }   // a rejected purge pauses the sync: nbd_last_uid is not advanced
+      if (!canPurge()) { dropPhotosDb(); _paused = true; showBadge('Sync paused'); emit('paused'); return; }
+      try { await window.NBDAuth.purgeAccountStorage(); } catch (_) { dropPhotosDb(); _paused = true; showBadge('Sync paused'); emit('paused'); return; }   // a rejected purge pauses the sync: nbd_last_uid is not advanced
       try { if (typeof window.loadPages === 'function') window.loadPages(); } catch (_) { /* the purge already ran; the sync below repopulates */ }
     }
     try { localStorage.setItem('nbd_last_uid', user.uid); } catch (_) { /* best-effort */ }
@@ -491,11 +502,13 @@ async function onAuth(user) {
 let _lastPull = 0, _lastTry = 0;
 const REPULL_MS = 15000;
 async function refreshOnReturn() {
-  if (!_uid || !_user || !_synced || _retrying) return;
+  if (!_uid || !_user || _paused || _authRuns || _retrying) return;
   if (typeof document !== 'undefined' && document.visibilityState && document.visibilityState !== 'visible') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (Date.now() - Math.max(_lastPull, _lastTry) < REPULL_MS) return;   // a failed pull is throttled too
   _lastTry = Date.now();
+  // Never synced (opened with no signal; a background page can miss the 'online' event): coming back is the retry.
+  if (!_synced) { retrySync(); return; }
   _retrying = true; _quiet = true;
   try { await onAuth(_user); } catch (e) { console.warn('[ds-sync] re-pull failed', e && e.code); }
   finally { _quiet = false; _retrying = false; }

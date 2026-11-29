@@ -206,6 +206,71 @@ const inCloud = (h) => (h.cloud.get(DOC) || {}).data || {};
     h.document.visibilityState = 'hidden';
     await h.fireDocument('visibilitychange'); await h.fireWindow('pagehide');
     ok('paused: a save sends nothing to this account\'s cloud', h.cloud.size === 0 && h.commits.total === 0, 'docs ' + h.cloud.size + ', commits ' + h.commits.total);
+    ok('...and the chip still says paused, not syncing', chip(h) === 'paused', h.chipEvents.map((e) => e.cloud).join(','));
+    await h.advance(60000); await h.goOnline(); await h.advance(5000);
+    ok('...a minute later, and after the network comes and goes, still paused and nothing sent', chip(h) === 'paused' && h.commits.total === 0, chip(h) + ', commits ' + h.commits.total);
+  }
+
+  console.log('\n6. opened with no signal: a save reaches the cloud when the signal returns, without a reload');
+  {
+    // Joe opens the home-screen app on a roof with no signal. The sign-in pull fails, the backoff retry runs offline (it can only
+    // say "failed"), then he ticks a floor. The save's 2 s timer must not leave the chip on "syncing" with nothing armed: when the
+    // network returns, the pull and the push must run on their own.
+    const h = boot(start({ offline: true }));
+    await h.signIn('U1');
+    await h.advance(60000);                          // past the first backoff retries, all offline
+    ok('control: opened offline, the chip says not synced', chip(h) === 'failed', chip(h));
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.advance(2500);
+    ok('after the save, the chip says not synced (the save is waiting for a pull), not syncing', chip(h) === 'failed', h.chipEvents.slice(-3).map((e) => e.cloud).join(','));
+    ok('control: nothing sent or queued blind while offline', h.commits.total === 0 && h.queued.length === 0, 'commits ' + h.commits.total + ', queued ' + h.queued.length);
+    await h.goOnline(); await h.advance(5000);
+    ok('signal back: the tick is in the cloud', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+    ok('...and the chip says synced', chip(h) === 'synced', chip(h));
+  }
+  {
+    // the same, with the signal back inside the save's 2 s window (the chip still says syncing when the 'online' event lands)
+    const h = boot(start({ offline: true }));
+    await h.signIn('U1');
+    await h.advance(60000);
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.advance(500);
+    await h.goOnline(); await h.advance(5000);
+    ok('signal back before the save\'s timer fired: the tick still reaches the cloud', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+    ok('...and the chip says synced', chip(h) === 'synced', chip(h));
+  }
+  {
+    // the same, with the app switched away and back (hide pushes, show re-pulls) once the signal is back, and no 'online' event
+    // reaching the page (a frozen background page can miss it)
+    const h = boot(start({ offline: true }));
+    await h.signIn('U1');
+    await h.advance(60000);
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.advance(60000);                          // the retry the save armed has run, offline, and armed nothing more
+    h.document.visibilityState = 'hidden';
+    await h.fireDocument('visibilitychange');
+    await h.goOnline(true);                         // the network returns while hidden; the page does not hear it
+    await h.advance(20 * 60000);
+    ok('control: hidden, with no online event, nothing has run yet', !inCloud(h).floor && chip(h) === 'failed', JSON.stringify(inCloud(h)) + ' ' + chip(h));
+    h.document.visibilityState = 'visible';
+    await h.fireDocument('visibilitychange');
+    await h.advance(5000);
+    ok('coming back to the app runs the pull and the push: the tick is in the cloud', inCloud(h).floor === 'ticked', JSON.stringify(inCloud(h)));
+    ok('...and the chip says synced', chip(h) === 'synced', chip(h));
+  }
+  {
+    // the save made while the sign-in pull is still out (online, slow): the chip stays on syncing (it is), no extra retry
+    // starts a second pull alongside it, and the pull's own merge sends the save
+    let release = null;
+    const o = start({ holdReads: new Promise((r) => { release = r; }) });
+    const h = boot(o);
+    await h.signIn('U1');
+    save(h, 200, { a: '1', floor: 'ticked' });
+    await h.advance(3000);
+    ok('a save while the first pull is out: the chip says syncing, not failed', chip(h) === 'syncing' && !h.chipEvents.some((e) => e.cloud === 'failed'), h.chipEvents.map((e) => e.cloud).join(','));
+    delete o.holdReads; release();
+    await h.flush(); await h.advance(1000);
+    ok('...and once it answers, the tick is in the cloud and the chip says synced', inCloud(h).floor === 'ticked' && chip(h) === 'synced', JSON.stringify(inCloud(h)) + ' ' + chip(h));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

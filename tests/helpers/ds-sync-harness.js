@@ -117,7 +117,8 @@ function boot(opts) {
     signIn: async (uid) => { while (!authCb) await new Promise((r) => setImmediate(r)); // not awaited: offline, onAuth waits on queued writes exactly as the real SDK does
       const run = authCb(uid ? { uid } : null); if (run && run.catch) run.catch(() => {}); await flush(); },
     goOffline: () => { offline = true; },
-    goOnline: async () => { offline = false; const q = queued.splice(0); q.forEach((w) => { apply(w.p, w.data, w.merge); w.resolve(); }); await flush(); await fire('w:online'); },
+    // quiet: the network is back but the page never hears 'online' (a frozen background page can miss it)
+    goOnline: async (quiet) => { offline = false; const q = queued.splice(0); q.forEach((w) => { apply(w.p, w.data, w.merge); w.resolve(); }); await flush(); if (!quiet) await fire('w:online'); },
     fireWindow: (t, ev) => fire('w:' + t, ev),
     fireDocument: (t, ev) => fire('d:' + t, ev),
   };
