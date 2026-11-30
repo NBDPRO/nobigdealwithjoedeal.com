@@ -15,6 +15,7 @@
  *   - The merge decides: a workout not here is added; the same workout here is left alone; a copy in the file with a NEWER mt
  *     (edited on another device after this one last saw it) replaces the older copy here; an older copy in the file never wins.
  *   - A workout deleted on this device stays deleted (its tombstone may not be in the cloud yet; it would be taken out again).
+ *     One whose delete has already synced is taken out again by the next sync, and this device cannot see which: the dry run says so.
  *   - A restored workout is never copied into a day page's Exercise Log again: "not in the log yet" (inLog false) is dropped,
  *     because the backup may be older than the copy (2026-11-29 review).
  *   - Anything that is not a workout the coach can read is skipped and counted: no id, no date, no lifts, or a set that is not a
@@ -89,6 +90,9 @@
     const L = plan.lines;
     L.push(plural(plan.total, 'workout', 'workouts') + ' in this file.');
     if (plan.add.length) L.push(plural(plan.add.length, 'workout is', 'workouts are') + ' not on this device and will be added.');
+    // A delete that has reached the cloud wins every later sync (NBDCoach.mergeSessions), and this device cannot tell which ones did:
+    // said plainly before he taps Restore (2026-11-29 review), instead of a workout that comes back and then goes again.
+    if (plan.add.length) L.push('If one of them was deleted and that delete has synced, it cannot come back this way: the next sync takes it out again.');
     if (plan.newer.length) L.push(plural(plan.newer.length, 'newer copy replaces', 'newer copies replace') + ' an older one here.');
     if (plan.same + plan.older) L.push(plural(plan.same + plan.older, 'workout is', 'workouts are') + ' already here and stay as they are.');
     if (plan.deletedHere) L.push(plural(plan.deletedHere, 'workout you deleted stays', 'workouts you deleted stay') + ' deleted.');

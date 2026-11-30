@@ -451,6 +451,9 @@ function threeWeeks() {
     // must not be copied into that day's Exercise Log a second time.
     const notYet = Object.assign({}, older, { inLog: false }), inLogP = Rst.planRestore(JSON.stringify([notYet]), here, { coach: C });
     ok('a restored workout that the backup says is not in the log yet is never copied into a day page again', inLogP.add.length === 1 && !('inLog' in inLogP.add[0]) && !('inLog' in Rst.applyRestore(here, inLogP, { coach: C }).sessions.find((s) => s.id === 'z')));
+    // 2026-11-29 review: a workout whose delete has synced is taken out again by the next sync; the dry run must not promise it back
+    ok('a dry run that adds workouts says a synced delete cannot come back this way', p.lines.some((l) => /deleted and that delete has synced, it cannot come back this way/.test(l)), p.lines.join(' | '));
+    ok('control: a dry run that adds nothing does not say it', !again.lines.some((l) => /cannot come back/.test(l)));
     ok('control: one already in the log keeps saying so', Rst.planRestore(JSON.stringify([Object.assign({}, older, { inLog: true })]), here, { coach: C }).add[0].inLog === true);
   }
   {
