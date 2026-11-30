@@ -102,6 +102,27 @@ console.log('\n4. the day-page search is as it was, plus a source');
   const pg = [{ id: 1, dk: '2026-11-03', suf: 1, name: '', data: { 'l-win': 'Roof for Miller signed', 'floormet-qs1': '1' } }, { id: 2, dk: '2026-11-08', suf: 1, name: '', data: { 'ms-nonneg': 'Call Miller back' } }];
   const r = Q.searchNotes(pg, 'miller', {});
   ok('same hits, same order, now tagged as day-page hits', r.total === 2 && r.hits[0].dk === '2026-11-08' && r.hits[0].key === 'ms-nonneg' && r.hits.every((h) => h.source === 'page'));
+  // join 2026-11-29: the food card's item list is a JSON string in page.data (diet-m{i}-items); its names are in diet-m{i}-name
+  const items = JSON.stringify({ v: 1, s: ['Greek yogurt', '', '', '', ''], i: [{ n: 'Greek yogurt', a: '1 cup', k: 150 }] });
+  const food = [{ id: 3, dk: '2026-11-20', suf: 1, name: '', data: { 'diet-m0-name': 'Greek yogurt', 'diet-m0-items': items } }, { id: 4, dk: '2026-11-21', suf: 1, name: '', data: { 'diet-m1-items': items } }];
+  const fr = Q.searchNotes(food, 'yogurt', {});
+  ok('a food item list (diet-m0-items) is never a hit: the meal name is, and no raw JSON is shown', fr.total === 1 && fr.hits[0].key === 'diet-m0-name' && !fr.hits.some((h) => /\{|"v"/.test(h.text || h.preview || '')), JSON.stringify(fr.hits));
+  ok('...nor does a JSON word match on its own ("cup" is only inside the list)', Q.searchNotes(food, '1 cup', {}).total === 0);
+  {
+    // app.js's own header search (doSearch) over the same pages, run from the real source
+    const appSrc = K.read('docs/pro/daily-success/js/app.js');
+    const skipLine = (K.lf(appSrc).match(/^const SEARCH_SKIP=.*$/m) || [''])[0];
+    const fnSrc = K.sliceFn(appSrc, 'doSearch', { unique: true });
+    const drop = { innerHTML: '', classList: { add() {}, remove() {} } };
+    const vm = require('vm');
+    const ctx = vm.createContext({ document: { getElementById: () => drop }, pages: food, tlbl: (p) => p.dk, E: (s) => String(s) });
+    vm.runInContext(skipLine + '\n' + fnSrc + '\nthis.doSearch = doSearch;', ctx);
+    ctx.doSearch('yogurt');
+    const hitKeys = (drop.innerHTML.match(/data-hit-key="[^"]*"/g) || []).join();
+    ok('app.js doSearch: the meal name is the hit and the raw list never shows', !!fnSrc && !!skipLine && hitKeys === 'data-hit-key="diet-m0-name"' && !/&quot;|"v":|\{"/.test(drop.innerHTML), hitKeys + ' ' + drop.innerHTML.slice(0, 200));
+    ctx.doSearch('1 cup');
+    ok('app.js doSearch: a word only inside the list finds nothing', /No results/.test(drop.innerHTML), drop.innerHTML.slice(0, 120));
+  }
   ok('Past reviews is a place in the Go list, and is not a ?go= link target', Q.filterDests('past')[0].id === 'reviews' && Q.filterDests('review')[0].id === 'review' && Q.parseGo('?go=reviews', '') === '' && Q.parseGo('?go=review', '') === 'review');
 }
 

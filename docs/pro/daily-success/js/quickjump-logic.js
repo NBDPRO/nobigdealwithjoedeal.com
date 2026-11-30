@@ -108,7 +108,7 @@
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Note';
   }
   // not words Jo typed: floor ticks, habit cells, macro numbers, stamps, the exercise-log mirror
-  const SKIP = /^(floormet-|habit-|diet-m\d+-(p|c|f|cal)$|ex-\d|.*-stamp$|bm-(wt|bf|chest|waist|arms|legs)$|s-(doors|hours|revenue)$|pr-)/;
+  const SKIP = /^(floormet-|habit-|diet-m\d+-(p|c|f|cal|items)$|ex-\d|.*-stamp$|bm-(wt|bf|chest|waist|arms|legs)$|s-(doors|hours|revenue)$|pr-)/;
 
   /**
    * Text hits for q across the pages, newest day first (then the later entry). Each hit:
