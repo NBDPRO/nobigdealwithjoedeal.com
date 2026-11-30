@@ -372,6 +372,14 @@ function moduleImports(js) {
   while ((m = IMP.exec(String(js || '')))) out.push(m[1]);
   return out;
 }
+// import('/literal/path.js') in any script, module or classic. Daily Success's js/cloud-loader.js (a classic script) imports the
+// auth check and the sync module this way, only when a sign-in is on the device; those are walked like a module's imports.
+function dynamicImports(js) {
+  const out = [], DYN = /(?:^|[^\w$.])import\s*\(\s*["']([^"'\s]+)["']\s*\)/g;
+  let m;
+  while ((m = DYN.exec(String(js || '')))) out.push(m[1]);
+  return out;
+}
 async function cacheShellAssets(html) {
   const cache = await caches.open(CACHE_VERSIONS.cdn);
   const seen = new Set();
@@ -395,7 +403,10 @@ async function cacheShellAssets(html) {
           await cache.put(u.href, net.clone());
           res = net;
         }
-        if (r.module && /\.m?js$/i.test(u.pathname)) moduleImports(await res.text()).forEach((src) => next.push({ src, base: u.href, module: true }));
+        if (/\.m?js$/i.test(u.pathname)) {
+          const js = await res.text();
+          (r.module ? moduleImports(js) : []).concat(dynamicImports(js)).forEach((src) => next.push({ src, base: u.href, module: true }));
+        }
       } catch (_) { /* offline or quota: this file comes in on a later visit */ }
     };
     let at = 0;
