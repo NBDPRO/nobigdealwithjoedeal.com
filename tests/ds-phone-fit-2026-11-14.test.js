@@ -74,7 +74,9 @@ async function foodListChecks(browser, srv) {
     card.querySelectorAll('*').forEach((e) => { const r = e.getBoundingClientRect(); if (vis(e) && (r.right > vw + 0.5 || r.left < -0.5)) out.past.push(name(e)); });
     card.querySelectorAll('button, input, select, summary').forEach((e) => { const r = e.getBoundingClientRect(); if (vis(e) && (r.height < 43.5 || r.width < 43.5)) out.small.push(name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
     card.querySelectorAll('input, select').forEach((e) => { if (vis(e) && parseFloat(getComputedStyle(e).fontSize) < 16) out.font.push(name(e)); });
-    card.querySelectorAll('input').forEach((e) => { const k = e.dataset.flF || e.id; if (vis(e) && (/^(cal|p|c|f|flTgtP|flTgtCal)$/.test(k) || e.dataset.fsQty != null) && !/^(decimal|numeric)$/.test(e.getAttribute('inputmode') || '')) out.keypad.push(k); });
+    // join 2026-11-29: the same keypad attributes as the day page's number fields (numeric-fields-logic.js attrsFor: the pattern older iOS needs)
+    const NF = window.NBDNumericFields, want = { decimal: NF && NF.attrsFor('diet-m0-p').pattern, numeric: NF && NF.attrsFor('l-ov').pattern };
+    card.querySelectorAll('input').forEach((e) => { const k = e.dataset.flF || e.id; const im = e.getAttribute('inputmode') || ''; if (vis(e) && (/^(cal|p|c|f|flTgtP|flTgtCal|fsCode)$/.test(k) || e.dataset.fsQty != null) && (!/^(decimal|numeric)$/.test(im) || !want[im] || e.getAttribute('pattern') !== want[im] || e.getAttribute('autocomplete') !== 'off')) out.keypad.push(k); });
     return out;
   });
   const clean = (m) => m.sideways <= 0 && !m.past.length && !m.small.length && !m.font.length && !m.keypad.length;

@@ -71,7 +71,7 @@
     const n = st.servings[i] || 1;
     return '<li class="fs-item"><div class="fs-name">' + esc(f.name) + (f.brand ? ' <small>' + esc(f.brand) + '</small>' : '') + '</div>' +
       '<div class="fs-macros">per ' + esc(f.label) + ': <b>' + esc(f.p) + '</b>p · ' + esc(f.c) + 'c · ' + esc(f.f) + 'f · ' + esc(f.cal) + ' cal</div>' +
-      '<div class="fl-row"><label class="fl-field">Servings<input class="fl-in fs-qty" inputmode="decimal" autocomplete="off" maxlength="5" data-fs-qty="' + i + '" value="' + esc(n) + '"></label>' +
+      '<div class="fl-row"><label class="fl-field">Servings<input class="fl-in fs-qty" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" maxlength="5" data-fs-qty="' + i + '" value="' + esc(n) + '"></label>' +
       '<button type="button" class="fl-btn fl-primary" data-fs-action="add" data-i="' + i + '">Add to ' + esc(MEAL_NAMES[mealIndex()]) + '</button></div></li>';
   }
 
@@ -80,7 +80,7 @@
     if (!S() || !F()) return '';
     const list = st.results && st.results.length ? '<ul class="fs-list">' + st.results.map(resultHtml).join('') + '</ul>' : '';
     const codeBox = st.codeBox
-      ? '<div class="fl-row"><label class="fl-field">Barcode digits<input id="fsCode" class="fl-in" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="e.g. 0123456789012"></label>' +
+      ? '<div class="fl-row"><label class="fl-field">Barcode digits<input id="fsCode" class="fl-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="14" placeholder="e.g. 0123456789012"></label>' +
         '<button type="button" class="fl-btn fl-primary" data-fs-action="code-go">Look up</button></div>' : '';
     const video = st.scanning ? '<div class="fs-cam"><video id="fsVideo" playsinline muted></video><button type="button" class="fl-btn" data-fs-action="scan-stop">Stop scanning</button></div>' : '';
     return '<div class="fs-block" id="fsCard"><div class="fl-lbl">Search or scan</div>' +

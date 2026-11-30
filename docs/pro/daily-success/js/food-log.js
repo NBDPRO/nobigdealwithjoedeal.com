@@ -132,7 +132,7 @@
   // ── the form fields an add and an edit share ──────────────────────────
   function fieldsHtml(v, withMeal) {
     const val = (k) => esc(v[k] == null ? '' : v[k]);
-    const numField = (k, label) => '<label class="fli-f">' + label + '<input class="fl-in" data-fl-f="' + k + '" inputmode="decimal" autocomplete="off" maxlength="8" value="' + val(k) + '"></label>';
+    const numField = (k, label) => '<label class="fli-f">' + label + '<input class="fl-in" data-fl-f="' + k + '" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" maxlength="8" value="' + val(k) + '"></label>';
     const mealSel = withMeal ? '<label class="fli-f fli-f-meal">Meal<select class="fl-in" data-fl-f="meal">' +
       MEAL_NAMES.map((n, i) => '<option value="' + i + '"' + (i === +v.meal ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' : '';
     return '<label class="fli-f fli-f-name">Food<input class="fl-in" data-fl-f="name" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="' + F().ITEM_NAME_MAX + '" placeholder="Greek yogurt" value="' + val('name') + '"></label>' +
@@ -215,8 +215,8 @@
   function targetsPanelHtml(c) {
     const opts = MEAL_NAMES.map((n, i) => '<option value="' + i + '">' + n + '</option>').join('');
     return '<div class="fl-panel fli-tgtp"><div class="fl-lbl">Daily targets (blank = automatic / none)</div><div class="fl-row">' +
-      '<label class="fl-field">Protein g<input id="flTgtP" class="fl-in" inputmode="numeric" autocomplete="off" value="' + esc(c.targets.protein || '') + '"></label>' +
-      '<label class="fl-field">Calories<input id="flTgtCal" class="fl-in" inputmode="numeric" autocomplete="off" value="' + esc(c.targets.calories || '') + '"></label>' +
+      '<label class="fl-field">Protein g<input id="flTgtP" class="fl-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="' + esc(c.targets.protein || '') + '"></label>' +
+      '<label class="fl-field">Calories<input id="flTgtCal" class="fl-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="' + esc(c.targets.calories || '') + '"></label>' +
       '<button type="button" class="fl-btn fl-primary" data-fl-action="targets-go">Save</button>' +
       '<button type="button" class="fl-btn" data-fl-action="panel-close">Close</button></div>' +
       '<div id="flFavList">' + favListHtml(c) + '</div>' +
