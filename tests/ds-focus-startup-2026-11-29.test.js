@@ -217,6 +217,15 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
     await e.page.click('#main [data-fc="plan"]');
     await e.page.waitForTimeout(400);
     ok('"Edit the plan" opens the Goals sheet, the goals store\'s editor', await e.page.evaluate(() => { const o = document.querySelector('#glOverlay.open'); return !!o && o.getClientRects().length > 0 && /Goals/.test(o.textContent); }));
+    // 2026-11-30: a save shows in the Focus plan at once (it used to wait for the next page draw), and the box stays open
+    await e.page.fill('#glWhy', 'For my kids, 2026-11-30 check');
+    await e.page.click('#glOverlay [data-gl-action="save"]');
+    await e.page.waitForTimeout(300);
+    const after = await e.page.evaluate(() => { const d = document.querySelector('#main .fc-plan'); return d ? { text: d.textContent, open: d.open } : null; });
+    ok('saving the goals redraws the Focus plan at once, still open', !!after && /For my kids, 2026-11-30 check/.test(after.text) && after.open === true, JSON.stringify(after));
+    // a cloud restore with nothing new for the plan (a theme came back) leaves the box alone, so focus inside it is not lost
+    const kept = await e.page.evaluate(() => { const d = document.querySelector('#main .fc-plan'); window.dispatchEvent(new CustomEvent('nbd-ds-settings-restored')); return document.querySelector('#main .fc-plan') === d; });
+    ok('a restore with nothing new for the plan does not redraw it', kept === true);
     ok('no page errors', errs.length === 0 && e.errs.length === 0, errs.concat(e.errs).join(' | '));
     await e.ctx.close();
   });

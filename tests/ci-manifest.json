@@ -771,6 +771,7 @@
     "tracker-account-switch-2026-10-21.test.js",
     "ds-sync-pill-and-workout-isolation-2026-10-23.test.js",
     "ds-workout-installable-2026-11-16.test.js",
+    "ds-join-gaps-2026-11-30.test.js",
     "coach-exercise-log-copy-2026-11-17.test.js",
     "look-sync-2026-11-17.test.js",
     "custom-theme-2026-11-17.test.js",
