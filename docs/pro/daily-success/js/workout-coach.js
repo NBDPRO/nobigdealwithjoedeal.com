@@ -73,7 +73,9 @@
     };
   }
   function saveSettings(s) {
-    writeJson(CFG, s);
+    // Keys this screen does not know (a newer copy of the app wrote them, e.g. his own days and gyms) are kept, not dropped by the save.
+    const was = readJson(CFG, {});
+    writeJson(CFG, Object.assign({}, was && typeof was === 'object' && !Array.isArray(was) ? was : {}, s));
     // During the first-run setup, unless the cloud has been read for this account (and held no coach settings), the write is not
     // stamped: an unstamped copy never beats a cloud copy, so a setup done signed out cannot replace his real settings on sign-in.
     if (setupStep && !cloudSynced()) return;

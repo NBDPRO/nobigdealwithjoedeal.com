@@ -189,6 +189,10 @@ function part6() {
 
 function part7() {
   console.log('\n7. review fixes');
+  // a settings save keeps keys this screen does not know (a newer copy's own days, rotations and gyms live in settings.program)
+  const nk = harness({ storage: { nbd_ds_coach: { setupDone: true, program: { v: 1, days: [{ id: 'day_arms' }] }, futureKey: 3 } } });
+  nk.click('set-restalert', { val: 'sound' });
+  ok('a settings save keeps keys it does not know', nk.settings().restAlert === 'sound' && nk.settings().futureKey === 3 && nk.settings().program && nk.settings().program.days[0].id === 'day_arms', JSON.stringify(nk.settings()));
   // a spreadsheet whose columns cannot be guessed: the picker shows with the error, and picking them plans it
   const CSV = 'Day,Lift,Lbs,Times\n2026-11-02,Barbell Bench Press,185,5\n';
   const h = harness({ storage: { nbd_ds_workouts: [] } });
