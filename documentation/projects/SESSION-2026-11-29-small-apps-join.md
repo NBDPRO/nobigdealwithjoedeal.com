@@ -137,12 +137,17 @@ Each group is a pull request; an arrow is "needs".
 3. **Sync** -> 1, 2: merge `e60dfdaf2`, `f34d7a4c3` (its `nbd_dsp_gone` half) and `cb327192c`.
 4. **Food** -> 1: merge `ccb633679`.
 5. **Insights** -> 1, 2: merge `abef7be95`, `1a33f8730` and the trends half of `f34d7a4c3`.
-6. **Plan** -> 1: merge `8a0cfa28b` and `4177e080f`.
-7. **Workout Coach** -> 1, 3: merge `db0283da4`, then `4d0e271a3`, `feb0e3364`, `c0ff93c8d`, `28a97386f`.
+6. **Plan** -> 1, 2, 5: merge `8a0cfa28b` and `4177e080f` (that merge's `index.html` resolution carries RESTORE's export and
+   restore lines and INSIGHTS' trends lines, at their versions).
+7. **Workout Coach** -> 1, 2, 3: merge `db0283da4`, then `4d0e271a3`, `feb0e3364`, `c0ff93c8d`, `28a97386f` (`c0ff93c8d` checks
+   the Workout backup's `format === 2`, RESTORE's bump; `28a97386f` loads `export-logic.js?v=3`, RESTORE's version, and
+   SYNC's `ds-sync-logic.js?v=5` on the Workout page).
 8. **Join connections** -> all of the above: `f1d3ba56c`, `794e6ee79`, `eb2e62aa0`, `026dd17b7`, `b8d312206`, `3de7d4084`,
-   `97ed9da15` and this note. They can go as one PR, or as three (data: `f1d3ba56c`; Dashboard and Focus: `eb2e62aa0`,
+   `97ed9da15`, `26b3e98c5` (the Measurements box keeps its focus through a registry redraw) and this note. They can go as one PR, or as three (data: `f1d3ba56c`; Dashboard and Focus: `eb2e62aa0`,
    `026dd17b7`, `b8d312206`; small fixes: `794e6ee79`, `3de7d4084`, `97ed9da15`).
 
 `f34d7a4c3` touches the backup table for two lanes; if 3 and 5 go separately, split it or land it with whichever goes second.
 Because the branch is linear (merge commits on top of each other), the simplest safe route is the whole branch as one PR
-after review, or groups 1 to 8 in order as stacked PRs.
+after review, or groups 1 to 8 in order as stacked PRs. That stacked order is the only one that was built and tested: each merge's
+conflict hunks (mostly the `index.html` script list) were resolved against the merges before it, so the arrows above are a
+minimum, and any other order means redoing those hunks and re-running the suites.
