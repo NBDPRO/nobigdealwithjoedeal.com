@@ -105,8 +105,13 @@ console.log('\n2. derive(): readable whatever was picked');
 console.log('\n3. The surfaces that stay dark in every skin are the real ones');
 {
   const coach = kit.cssRule(kit.read('docs/pro/daily-success/css/workout-coach.css'), '.wc-ov') || {};
-  const banner = kit.cssRule(dsCss, '.onboard-banner') || {};
-  const glance = (kit.read('docs/pro/daily-success/js/app.js').match(/id="week-glance-wrap" style="background:(#[0-9a-fA-F]{6})/) || [])[1] || '';
+  // the banner reads --ui-banner (ds-visual 2026-11-30), which a custom theme does not set: its fixed value
+  const bannerRule = kit.cssRule(dsCss, '.onboard-banner') || {};
+  const banner = { background: bannerRule.background === 'var(--ui-banner)' ? ((dsCss.match(/:root\{--ui-panel:[^}]*--ui-banner:(#[0-9a-fA-F]{6})/) || [])[1] || '') : bannerRule.background };
+  // the week-glance panel is class wg-panel on index.html's --ui-panel (ds-visual 2026-11-30); a custom theme does not set that
+  // token, so it gets the fixed value
+  const glanceIsPanel = /id="week-glance-wrap" class="wg-panel"/.test(kit.read('docs/pro/daily-success/js/app.js')) && /^var\(--ui-panel\b/.test((kit.cssRule(kit.read('docs/pro/daily-success/css/week-strip.css'), '.wg-panel') || {}).background || '');
+  const glance = glanceIsPanel ? ((dsCss.match(/:root\{--ui-panel:(#[0-9a-fA-F]{6});/) || [])[1] || '') : '';
   const real = [coach.background, banner.background, glance].map((v) => String(v || '').toLowerCase());
   ok('the coach logger, the onboarding banner and the week-glance panel', real.every((v) => /^#[0-9a-f]{6}$/.test(v)) && real.slice().sort().join() === CT.FIXED_DARK.slice().sort().join(), real.join() + ' vs ' + CT.FIXED_DARK.join());
 }

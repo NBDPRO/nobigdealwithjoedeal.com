@@ -58,7 +58,7 @@
 .nu-today .nu-floors{font-size:13px;opacity:.9;}
 .nu-today .nu-flrow{display:flex;flex-wrap:wrap;gap:6px;}
 .nu-today .nu-fl{min-height:44px;padding:0 12px;border-radius:22px;border:1px solid var(--rule,#445);background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
-.nu-today .nu-fl.hit{border-color:#4caf82;color:#4caf82;}
+.nu-today .nu-fl.hit{border-color:var(--ui-ok,#4caf82);color:var(--ui-ok,#4caf82);}
 .nu-today .nu-open{align-self:stretch;}
 #main > .nu-today{order:-1;}
 
