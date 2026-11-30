@@ -233,6 +233,21 @@
     if (typeof window.renderPage === 'function') window.renderPage();
   });
 
+  // Goals saved (goals-ui.js, from "Edit the plan" or anywhere else) or restored from the cloud: the plan box is drawn again in
+  // place, open if it was open (2026-11-30: it used to show the old text until the next page draw).
+  function redrawPlan() {
+    const w = shownWrap(), p = shownPage();
+    const old = w && p && w.classList.contains('fc-on') ? w.querySelector('.fc-plan') : null;
+    if (!old || !old.parentNode) return false;
+    const box = planBox(p.dk);
+    if (box.textContent === old.textContent) return false;   // nothing new (a theme came back from the cloud): focus stays where it is
+    if (old.open) box.open = true;
+    old.parentNode.replaceChild(box, old);
+    return true;
+  }
+  window.addEventListener('nbd-ds-goals', redrawPlan);
+  window.addEventListener('nbd-ds-settings-restored', redrawPlan);
+
   // The first draw of the page happens in app.js before layout-ui.js (deferred) has applied the saved layout, so a page that
   // opened in Focus is arranged here, once both have run.
   function boot() {
@@ -241,5 +256,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDFocusUI = { arrange, reveal, readPlan, setAll, sortWrap };
+  window.NBDFocusUI = { arrange, reveal, readPlan, setAll, sortWrap, redrawPlan };
 })();
