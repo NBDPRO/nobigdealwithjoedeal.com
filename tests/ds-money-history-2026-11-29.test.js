@@ -530,8 +530,8 @@ console.log('\nJ3. join 2026-11-29: the real nextup-ui.js passes the due payment
 console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
-  const v = (re) => Number((html.match(re) || [0, 0])[1]);
-  ok('index.html loads the changed files under new versions (installed copies update)', v(/js\/money-logic\.js\?v=(\d+)/) >= 6 && v(/js\/money-ui\.js\?v=(\d+)/) >= 7 && v(/js\/onething-logic\.js\?v=(\d+)/) >= 4 && v(/css\/money\.css\?v=(\d+)/) >= 2);
+  const verOf = (re) => Number((html.match(re) || [0, 0])[1]);   // (named apart from the harness v above, which the pin ratchet would read as file text)
+  ok('index.html loads the changed files under new versions (installed copies update)', verOf(/js\/money-logic\.js\?v=(\d+)/) >= 6 && verOf(/js\/money-ui\.js\?v=(\d+)/) >= 7 && verOf(/js\/onething-logic\.js\?v=(\d+)/) >= 4 && verOf(/css\/money\.css\?v=(\d+)/) >= 2);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
