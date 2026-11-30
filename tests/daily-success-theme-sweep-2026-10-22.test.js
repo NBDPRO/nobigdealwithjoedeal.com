@@ -46,13 +46,18 @@ console.log('\n1. the maths');
 
 console.log('\n2. fixed-dark surfaces: on-dark ink, per skin');
 {
-  // surfaces that stay dark in every skin (workout-coach.css .wc-ov, the week-glance panel's inline background) or follow --bar
+  // surfaces that stay dark in every skin (workout-coach.css .wc-ov), the week-glance panel (class wg-panel: index.html's
+  // --ui-panel, a fixed dark or the skin's own --bar, ds-visual 2026-11-30), and --bar itself
   const WC = fs.readFileSync(path.join(DIR, 'css', 'workout-coach.css'), 'utf8');
+  const WS = read('css/week-strip.css');
   const overlay = ((WC.match(/\.wc-ov\s*\{[^}]*?background:\s*(#[0-9a-fA-F]{3,6})/) || [])[1]) || '';
-  const glance = ((APP.match(/id="week-glance-wrap" style="background:(#[0-9a-fA-F]{3,6})/) || [])[1]) || '';
-  ok('the overlay and week-glance surfaces are read from source', /^#/.test(overlay) && /^#/.test(glance), overlay + ' ' + glance);
+  const panel = ((HTML.match(/:root\{--ui-panel:(#[0-9a-fA-F]{6});/) || [])[1]) || '';
+  const barSkins = (((HTML.match(/\n((?:\[data-theme="[a-z-]+"\],?)+)\{--ui-panel:var\(--bar\)/) || [])[1]) || '').match(/[a-z-]+(?="\])/g) || [];
+  const glanceUsesPanel = /id="week-glance-wrap" class="wg-panel"/.test(APP) && /\.wg-panel \{[^}]*background: var\(--ui-panel/.test(WS);
+  ok('the overlay and week-glance surfaces are read from source', /^#/.test(overlay) && /^#/.test(panel) && glanceUsesPanel && barSkins.length === 2, overlay + ' ' + panel + ' ' + barSkins.join());
   IDS.forEach((id) => {
     const s = skins[id];
+    const glance = barSkins.includes(id) ? s['--bar'] : panel;
     const surfaces = { 'overlay': overlay, 'week-glance': glance, '--bar (hero band)': s['--bar'] };
     Object.keys(surfaces).forEach((name) => {
       const bg = surfaces[name];
