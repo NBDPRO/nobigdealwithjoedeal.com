@@ -18,9 +18,12 @@ const DIR = path.join(__dirname, '..', 'docs', 'pro', 'daily-success');
 const stripComments = (s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1');
 const HTML = stripComments(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8').replace(/\r\n/g, '\n'));
 const APP = stripComments(fs.readFileSync(path.join(DIR, 'js', 'app.js'), 'utf8').replace(/\r\n/g, '\n'));
-// the day page's dark panel (index.html --ui-panel, ds-visual 2026-11-30): a fixed hex, or the skin's own --bar where a skin says so
-const PANEL = (HTML.match(/:root\{--ui-panel:(#[0-9a-fA-F]{6});/) || [])[1] || '';
-const PANEL_BAR_SKINS = ((HTML.match(/\n((?:\[data-theme="[a-z-]+"\],?)+)\{--ui-panel:var\(--bar\)/) || [])[1] || '').match(/[a-z-]+(?="\])/g) || [];
+// the day page's dark panel (index.html --ui-panel, ds-visual 2026-11-30): a fixed hex, or the skin's own --bar where a skin
+// says so. Read from the parsed style rules, not the file text.
+const KIT = require('./lib/src-kit.js');
+const RULES = KIT.cssRules(KIT.parseTags(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8')).$$('style').map((t) => t.text).join('\n'));
+const PANEL = (KIT.cssRule(RULES, ':root') || {})['--ui-panel'] || '';
+const panelBarSkins = (ids) => ids.filter((id) => (KIT.cssRule(RULES, '[data-theme="' + id + '"]') || {})['--ui-panel'] === 'var(--bar)').sort();
 
 let passed = 0, failed = 0;
 function ok(label, cond, detail) {
@@ -85,7 +88,7 @@ console.log('\n2. every skin is readable (real WCAG ratios)');
     if (R(k['--footer'], k['--bg']) < 4.5) fails.push('footer/page ' + R(k['--footer'], k['--bg']).toFixed(1));
     // text that sits straight on the page, on the tab bar, and on the dark Floor Score panel (--ui-panel: #0a1018, or the skin's
     // bar colour in the skins that set it, ds-visual 2026-11-30)
-    const panel = PANEL_BAR_SKINS.includes(id) ? k['--bar'] : PANEL;
+    const panel = panelBarSkins(Object.keys(skins)).includes(id) ? k['--bar'] : PANEL;
     if (R(k['--ac-text'], k['--bg']) < 4.5) fails.push('ac-text/page (the NOT EARNED banner) ' + R(k['--ac-text'], k['--bg']).toFixed(1));
     if (R(k['--ac-on-dark'], k['--tabbar']) < 4.5) fails.push('inactive tab/tab bar ' + R(k['--ac-on-dark'], k['--tabbar']).toFixed(1));
     if (R(k['--ac-on-dark'], k['--taboff']) < 4.5) fails.push('inactive tab/tab off ' + R(k['--ac-on-dark'], k['--taboff']).toFixed(1));
@@ -94,7 +97,7 @@ console.log('\n2. every skin is readable (real WCAG ratios)');
     ok(id + ': text, muted, orange text, button fill, ghost, input, header and footer all >= AA', !fails.length, fails.join('; '));
   });
   ok('the NOT EARNED banner uses the readable text orange (it was a fixed gold, 2.8:1 on the light skins)', /\.floor-egg\.not-earned\{background:transparent;border:2px dashed var\(--ac-text,#d97706\);\}/.test(HTML) && /\.floor-egg\.not-earned \.floor-egg-title\{color:var\(--ac-text,#d97706\);\}/.test(HTML));
-  ok('the Floor panel colour was read from the page (a fixed dark, and Light / Warm Paper on their bar)', /^#[0-9a-fA-F]{6}$/.test(PANEL) && PANEL_BAR_SKINS.join() === 'light,paper', PANEL + ' ' + PANEL_BAR_SKINS.join());
+  ok('the Floor panel colour was read from the page (a fixed dark, and Light / Warm Paper on their bar)', PANEL.length === 7 && PANEL[0] === '#' && panelBarSkins(Object.keys(skins)).join() === 'light,paper', PANEL + ' ' + panelBarSkins(Object.keys(skins)).join());
   ok('the Floor Score numbers use the on-dark colours (their panel is dark in every skin)', /const scoreColor=allMet\?'var\(--ui-ok,#4caf82\)':pct>=67\?'var\(--gold-on-dark,var\(--gold\)\)':'var\(--ac-on-dark,var\(--ac\)\)';/.test(APP));
   ok('control: the old fixed gold on the light page is NOT readable', ratio('#d97706', '#eef1f5') < 3);
   ok('control: the light skin\'s old on-dark orange was below AA on its tab bar (so the tab check is not vacuous)', ratio('#E4783F', '#1A3057') < 4.5);
