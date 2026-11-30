@@ -26,6 +26,10 @@
     } catch (_) { return ''; }
   }
 
+  // The Dashboard copy of the card is one line in the Dashboard registry (dash-registry.js, order 40, under the floors and streaks): it
+  // mounts the card on every Dashboard draw, in its place. This file used to wrap renderDash and insert the card itself (audit 2026-11-29).
+  const mountDash = () => (window.NBDDash ? window.NBDDash.refresh('stats') : false);
+
   function hook() {
     const origFit = window.buildFitnessSection;
     if (typeof origFit === 'function' && !origFit.__stats) {
@@ -34,41 +38,17 @@
       wrapped.__stats = true;
       window.buildFitnessSection = wrapped;
     }
-    const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__stats) {
-      const wrappedDash = function () {
-        const r = origDash.apply(this, arguments);
-        try {
-          const main = document.getElementById('main');
-          if (main && !document.getElementById('stCard')) {
-            const html = cardHtml();
-            if (html) {
-              const box = document.createElement('div');
-              box.className = 'st-dash';
-              box.innerHTML = html;
-              const pg = document.getElementById('pgCard');
-              const anchor = pg && pg.parentNode && pg.parentNode.parentNode === main ? pg.parentNode : null;
-              main.insertBefore(box, anchor || main.firstChild);
-            }
-          }
-        } catch (_) { /* the dashboard renders without it */ }
-        return r;
-      };
-      Object.keys(origDash).forEach((k) => { wrappedDash[k] = origDash[k]; });
-      wrappedDash.__stats = true;
-      window.renderDash = wrappedDash;
-    }
   }
 
   function boot() {
     if (!window.NBDStats) return;
     hook();
+    if (window.NBDDash) window.NBDDash.register('stats', 40, cardHtml, { className: 'st-dash', label: 'Stats' });
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDStatsUI = { cardHtml };
+  window.NBDStatsUI = { cardHtml, mountDash };
 })();

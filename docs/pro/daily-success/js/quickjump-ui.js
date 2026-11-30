@@ -49,6 +49,7 @@
         return;
       }
       case 'review': if (window.NBDReviewUI && window.NBDReviewUI.open) window.NBDReviewUI.open(); return;
+      case 'reviews': if (window.NBDReviewUI && window.NBDReviewUI.openPast) window.NBDReviewUI.openPast(); return;
       case 'money': if (window.NBDMoneyUI && window.NBDMoneyUI.open) window.NBDMoneyUI.open(); return;
       case 'measure': if (curIdx() !== -1) window.switchTo(-1); setTimeout(() => scrollTo(document.getElementById('msCard') || document.getElementById('phCard')), 120); return;
       case 'notebook': if (window.NBDNotebookUI && window.NBDNotebookUI.open) window.NBDNotebookUI.open(); return;
@@ -61,8 +62,75 @@
     }
   }
 
+  // ── what else the search can see (2026-11-29): wrap-ups, workouts, weekly reviews ───────────────────
+  // Read-only, each through the module that owns it: the wrap-ups from NBDEodUI.load(), the reviews from NBDReviewUI.weeks(), and
+  // the lifts from the Workout Coach's own history functions (historyOf / lastTime decide what "done" means: finished, not
+  // deleted, a working set logged). Built on the first search after the sheet opens, and built fresh on the next open.
+  const SESS = 'nbd_ds_workouts', LIFT_NOTES = 'nbd_ds_coach_notes';
+  let extra = null;
+  function sessionOn(sessions, exId, dk) {
+    let best = null;
+    sessions.forEach((s) => { if (s && !s.deleted && s.finishedAt && s.date === dk && (s.exercises || []).some((e) => e && e.exId === exId) && (!best || Number(s.finishedAt) > Number(best.finishedAt))) best = s; });
+    return best ? String(best.id) : '';
+  }
+  function buildExtra() {
+    const out = { eod: {}, weeks: {}, lifts: [], notes: {} };
+    try { if (window.NBDEodUI && window.NBDEodUI.load) out.eod = window.NBDEodUI.load() || {}; } catch (_) { /* no wrap-ups to search */ }
+    try { if (window.NBDReviewUI && window.NBDReviewUI.weeks) out.weeks = window.NBDReviewUI.weeks() || {}; } catch (_) { /* no reviews to search */ }
+    try {
+      const C = window.NBDCoach, sessions = readJson(SESS, []);
+      if (C && Array.isArray(sessions)) {
+        const seen = {};
+        sessions.forEach((s) => { ((s && s.exercises) || []).forEach((ex) => { if (ex && ex.exId && !seen[ex.exId]) seen[ex.exId] = ex.name || ex.exId; }); });
+        Object.keys(seen).forEach((exId) => {
+          const hist = C.historyOf(exId, sessions);
+          const last = hist.length ? C.lastTime(exId, sessions) : null;
+          if (!last) return;
+          out.lifts.push({ exId, name: (C.BY_ID[exId] && C.BY_ID[exId].name) || seen[exId], dk: last.date, text: last.sets.map((x) => C.prevText(x)).join(', '), count: new Set(hist.map((h) => h.date)).size, id: sessionOn(sessions, exId, last.date) });
+        });
+      }
+    } catch (_) { /* no workouts to search */ }
+    try { if (window.NBDExNotes) out.notes = window.NBDExNotes.normalize(readJson(LIFT_NOTES, {})); } catch (_) { /* no lift notes to search */ }
+    return out;
+  }
+  const pageFor = (dk) => { const P = allPages(); for (let i = P.length - 1; i >= 0; i--) if (P[i] && P[i].dk === dk) return i; return -1; };
+  const say = (m) => { if (typeof window.toast === 'function') window.toast(m); };
+  function flash(el) { if (!el) return; el.classList.remove('srch-flash'); void el.offsetWidth; el.classList.add('srch-flash'); setTimeout(() => el.classList.remove('srch-flash'), 2200); }
+  // The Workout Coach listens for its data-coach-action buttons anywhere in the document, so its own two history actions are
+  // pressed here: open the history screen, then unfold that workout. Nothing in the coach's storage is touched.
+  function pressCoach(action, id) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.hidden = true; b.dataset.coachAction = action;
+    if (id) b.dataset.id = id;
+    document.body.appendChild(b); b.click(); b.remove();
+  }
+  function openWorkout(sid, dk) {
+    try { if (window.NBDCoach && window.NBDCoachUI) pressCoach('hist-open'); } catch (_) { /* falls through to the day page */ }
+    const ov = document.getElementById('wcOverlay');
+    if (ov && ov.classList.contains('open')) {
+      const find = () => [...ov.querySelectorAll('[data-coach-action="hist-toggle"]')].find((n) => n.dataset.id === sid) || null;
+      const rowEl = sid ? find() : null;
+      if (rowEl && rowEl.getAttribute('aria-expanded') !== 'true') rowEl.click();
+      const again = sid ? find() : null;
+      if (again) again.scrollIntoView({ block: 'center' });
+      return;
+    }
+    const idx = pageFor(dk);
+    if (idx >= 0) { window.switchTo(idx); setTimeout(() => scrollTo(openCard('.pc[data-sec="fitness"]')), 60); }
+    else say('That workout was on ' + dayLabel(dk) + '.');
+  }
+  function openWrap(dk) {
+    const idx = pageFor(dk);
+    if (idx < 0) { say('There is no day page for ' + dayLabel(dk) + ' any more, so there is nowhere to open this wrap-up.'); return false; }
+    close();
+    window.switchTo(idx);
+    setTimeout(() => { const c = document.querySelector('.eod-card'); scrollTo(c); flash(c); }, 60);
+    return true;
+  }
+
   // ── the sheet ─────────────────────────────────────────────────────────────────────────────
-  let root = null, lastFocus = null, showAll = false, activeIdx = -1;
+  const SEARCH_WAIT = 120;   // ms: a burst of typing paints on its first key and once when it stops
+  let root = null, lastFocus = null, showAll = false, activeIdx = -1, typed = null;
   function ensure() {
     if (root) return root;
     root = document.createElement('div');
@@ -71,14 +139,15 @@
       '<div class="qj-bg" data-qj-close="1"></div>' +
       '<div class="qj-sheet" role="dialog" aria-modal="true" aria-label="Jump anywhere">' +
         '<div class="qj-head">' +
-          '<input id="qjInput" class="qj-input" type="search" role="combobox" aria-expanded="true" aria-controls="qjList" aria-autocomplete="list" autocomplete="off" placeholder="Go to, add, or search your notes" aria-label="Go to, add, or search your notes">' +
+          '<input id="qjInput" class="qj-input" type="search" role="combobox" aria-expanded="true" aria-controls="qjList" aria-autocomplete="list" autocomplete="off" placeholder="Go to, add, or search notes and workouts" aria-label="Go to, add, or search your notes, wrap-ups, workouts and reviews">' +
           '<button type="button" class="qj-x" data-qj-close="1" aria-label="Close">×</button>' +
         '</div>' +
         '<div class="qj-body" id="qjList" role="listbox" aria-label="Results"></div>' +
       '</div>';
     document.body.appendChild(root);
     root.addEventListener('click', onClick);
-    root.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'qjInput') { showAll = false; render(); } });
+    typed = Q() && Q().debouncer ? Q().debouncer(render, SEARCH_WAIT) : { call: render, flush() {}, cancel() {} };
+    root.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'qjInput') { showAll = false; typed.call(); } });
     root.addEventListener('keydown', onKey);
     return root;
   }
@@ -119,13 +188,37 @@
       }
       if (days.length) html += '<div data-qj-sec="days"><div class="qj-h">Days</div>' + days.map((x) => row('data-qj-day="' + esc(x.p.dk) + '" data-qj-idx="' + x.i + '"', esc(typeof window.tlbl === 'function' ? window.tlbl(x.p) : x.p.dk), x.p.dk === tk ? 'Today' : '', esc(dayLabel(x.p.dk)))).join('') + '</div>';
       else if (dk) html += '<div data-qj-sec="days"><div class="qj-h">Days</div><div class="qj-empty">No page for ' + esc(dayLabel(dk)) + '.</div></div>';
+      // Beyond the day pages: lifts (the last time each was done), then the notes, then wrap-ups and weekly reviews. Each row
+      // carries its source as a tag; five of each until "Show all".
+      const X = extra || (extra = buildExtra());
+      const few = { cap: showAll ? 200 : 5 };
+      const more = (n, shown) => (n > shown ? '<button type="button" class="qj-chip2 qj-more" data-qj="more">Show all ' + n + '</button>' : '');
+      const srcRow = (h, sub) => row('data-qj-src="' + esc(h.source) + '" data-qj-dk="' + esc(h.dk) + '"' + (h.id ? ' data-qj-sid="' + esc(h.id) + '"' : ''), '<b>' + esc(h.label) + ':</b> ' + esc(h.text), h.sourceLabel, esc(sub)).replace('<small>', '<small class="qj-note-day">');
+      let found = false;
+      const wo = Q().searchWorkouts ? Q().searchWorkouts(X.lifts, X.notes, q, few) : { hits: [], total: 0 };
+      if (wo.hits.length) {
+        found = true;
+        html += '<div data-qj-sec="workouts"><div class="qj-h">Workouts (' + wo.total + ')</div>' + wo.hits.map((h) =>
+          srcRow(h, h.source === 'workout' ? 'Last done ' + dayLabel(h.dk) + ' · ' + h.count + (h.count === 1 ? ' day' : ' days') + ' in all' : dayLabel(h.dk))).join('') + more(wo.total, wo.hits.length) + '</div>';
+      }
       const r = Q().searchNotes(P, q, { cap: showAll ? 200 : 20, label: (p) => (typeof window.tlbl === 'function' ? window.tlbl(p) : p.dk) });
       if (r.hits.length) {
+        found = true;
         html += '<div data-qj-sec="notes"><div class="qj-h">Notes (' + r.total + ')</div>' + r.hits.map((h) =>
           row('data-qj-hit="' + esc(h.key) + '" data-qj-idx="' + h.pi + '" data-qj-dk="' + esc(h.dk) + '"', '<b>' + esc(h.label) + ':</b> ' + esc(h.text), '', esc(dayLabel(h.dk))).replace('<small>', '<small class="qj-note-day">')).join('') +
           (r.total > r.hits.length ? '<button type="button" class="qj-chip2 qj-more" data-qj="more">Show all ' + r.total + '</button>' : '') + '</div>';
       }
-      if (!dests.length && !r.hits.length && !html.includes('data-qj-sec="days"')) html = '<div class="qj-empty">Nothing matches “' + esc(q) + '”.</div>';
+      const eo = Q().searchEod ? Q().searchEod(X.eod, q, few) : { hits: [], total: 0 };
+      if (eo.hits.length) {
+        found = true;
+        html += '<div data-qj-sec="wraps"><div class="qj-h">Wrap-ups (' + eo.total + ')</div>' + eo.hits.map((h) => srcRow(h, dayLabel(h.dk))).join('') + more(eo.total, eo.hits.length) + '</div>';
+      }
+      const rv = Q().searchReviews ? Q().searchReviews(X.weeks, q, few) : { hits: [], total: 0 };
+      if (rv.hits.length) {
+        found = true;
+        html += '<div data-qj-sec="reviews"><div class="qj-h">Weekly reviews (' + rv.total + ')</div>' + rv.hits.map((h) => srcRow(h, 'Review saved ' + dayLabel(h.dk))).join('') + more(rv.total, rv.hits.length) + '</div>';
+      }
+      if (!dests.length && !found && !html.includes('data-qj-sec="days"')) html = '<div class="qj-empty">Nothing matches “' + esc(q) + '”.</div>';
     }
     list.innerHTML = html;
     rows().forEach((n, i) => { n.id = 'qjo' + i; });
@@ -146,6 +239,8 @@
     if (!root.hidden) return;
     lastFocus = opener || document.activeElement;
     showAll = false;
+    extra = null;
+    typed.cancel();
     document.getElementById('qjInput').value = '';
     render();
     root.hidden = false;
@@ -154,6 +249,7 @@
   }
   function hide() {
     if (!root || root.hidden) return;
+    typed.cancel();
     root.hidden = true;
     if (lastFocus && typeof lastFocus.focus === 'function' && document.contains(lastFocus)) { try { lastFocus.focus({ preventScroll: true }); } catch (_) { /* optional */ } }
     lastFocus = null;
@@ -174,6 +270,14 @@
       if (idx >= 0 && idx < allPages().length) { window.switchTo(idx); setTimeout(() => { if (typeof window.jumpToField === 'function') window.jumpToField(key); }, 30); }
       return;
     }
+    if (d.qjSrc) {
+      const src = d.qjSrc, dk = d.qjDk || '', sid = d.qjSid || '';
+      if (src === 'wrap') { openWrap(dk); return; }   // stays open, with a word, when that day's page is gone
+      close();
+      if (src === 'review') setTimeout(() => { if (window.NBDReviewUI && window.NBDReviewUI.openPast) window.NBDReviewUI.openPast(dk); }, 60);
+      else setTimeout(() => openWorkout(sid, dk), 60);
+      return;
+    }
     if (d.qjDay != null) { const idx = +d.qjIdx; close(); if (idx >= 0) window.switchTo(idx); return; }
     if (d.qjFav != null) {
       close(); ensureToday();
@@ -184,11 +288,13 @@
     if (d.qj) { const id = d.qj; close(); setTimeout(() => openDest(id), 60); }
   }
   function onClick(ev) {
-    const el = ev.target.closest('[data-qj-close], [data-qj], [data-qj-hit], [data-qj-day], [data-qj-fav], [data-nextup]');
+    const el = ev.target.closest('[data-qj-close], [data-qj], [data-qj-hit], [data-qj-src], [data-qj-day], [data-qj-fav], [data-nextup]');
     if (el) { ev.stopPropagation(); activate(el); }
   }
   function onKey(ev) {
     if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+    // The list must match what is typed before a key acts on it: paint any held-back keystrokes first.
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Enter') typed.flush();
     if (ev.key === 'ArrowDown') { ev.preventDefault(); setActive(activeIdx + 1); return; }
     if (ev.key === 'ArrowUp') { ev.preventDefault(); setActive(activeIdx - 1); return; }
     if (ev.key === 'Enter' && ev.target && ev.target.id === 'qjInput') {

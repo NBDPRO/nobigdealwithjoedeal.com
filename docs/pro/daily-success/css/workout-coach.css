@@ -8,6 +8,10 @@
 .wc-line { font-size: 14px; margin-bottom: 10px; }
 .wc-meta { font-size: 11px; color: var(--muted, #6b7280); margin-top: 8px; }
 .wc-go, .wc-finish { background: var(--ac, #BD5728); color: #fff; height: 44px; padding: 0 18px; font-size: 13px; justify-content: center; }
+/* Ghost buttons on a card: the page draws .btn-ghost in white-alpha, which has no shape on a light skin, and its hover turns the
+   label white on a white card. On a card the outline is the skin's rule colour and the label keeps its colour. */
+.wc-card .btn-ghost { border-color: var(--rule, #d4c9b0); }
+.wc-card .btn-ghost:hover { color: var(--ghost, var(--ink, #1a1a1a)); border-color: var(--ac, #BD5728); }
 
 body.wc-lock { overflow: hidden; }
 .wc-ov { position: fixed; inset: 0; z-index: 10000; background: #0A0C0F; overflow-y: auto; display: none;
@@ -15,6 +19,10 @@ body.wc-lock { overflow: hidden; }
   /* below the status bar / Dynamic Island (audit 2026-11-14): the sticky header sticks at this padding edge */
   padding-top: var(--sat, env(safe-area-inset-top, 0px)); box-sizing: border-box; }
 .wc-ov.open { display: block; }
+/* The logger is dark in every skin, but its history rows, PR lines, Previous line and placeholders read the page's tokens. On a light
+   skin those are dark-on-white values (about 3:1 on this background) and --rule is a solid light grey. Inside the overlay they
+   resolve to the skin's own on-dark colours instead, so every rule below that uses them reads on #0A0C0F. */
+.wc-ov { --muted: var(--on-dark, #9aa6b6); --ac-text: var(--ac-on-dark, #E4783F); --rule: rgba(255, 255, 255, .12); --ph: #8793a4; }
 .wc-box { max-width: 640px; margin: 0 auto; padding: 12px 16px 120px; color: #eef2f7; box-sizing: border-box; }
 .wc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0;
   background: rgba(10, 12, 15, .98); padding: 8px 0; z-index: 2; }
@@ -30,7 +38,7 @@ body.wc-lock { overflow: hidden; }
 .wc-chip.on { background: var(--ac, #BD5728); border-color: var(--ac, #BD5728); color: #fff; }
 .wc-chip.off-rot { opacity: .6; }
 .wc-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
-.wc-actions .btn { height: 40px; }
+.wc-actions .btn { height: 44px; }
 .wc-hint { font-size: 11px; color: #8b9bb4; }
 .wc-settings { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 10px 12px; margin: 6px 0; }
 .wc-lbl { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #8b9bb4; margin-top: 6px; }
@@ -39,14 +47,18 @@ body.wc-lock { overflow: hidden; }
 .wc-ex-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .wc-ex-name { font-size: 16px; font-weight: 700; }
 .wc-ex-sub { font-size: 11px; color: #8b9bb4; text-transform: capitalize; }
-.wc-swap { height: 36px; flex-shrink: 0; }
+.wc-swap { height: 44px; flex-shrink: 0; }
 .wc-target { font-size: 12px; color: #f5c27a; margin: 6px 0 8px; }
 .wc-swaps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.wc-swap-opt { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, .4);
+.wc-swap-opt { min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, .4);
   background: rgba(74, 158, 255, .08); color: #cfe3ff; font-size: 13px; cursor: pointer; }
 
-.wc-set { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px;
+.wc-set, .wc-cols { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px;
   align-items: center; margin: 6px 0; }
+/* the column labels over a lift's set rows */
+.wc-cols { margin: 10px 0 -2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8b9bb4; text-align: center; }
+.wc-cols > span { min-width: 0; overflow: hidden; white-space: nowrap; }
+.wc-cols > span:first-child { overflow: visible; }
 .wc-set.done { opacity: .75; }
 .wc-n { font-size: 12px; color: #8b9bb4; text-align: center; }
 .wc-x-sep { color: #8b9bb4; text-align: center; font-size: 12px; }
@@ -61,10 +73,19 @@ body.wc-lock { overflow: hidden; }
 
 .wc-foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .wc-foot .btn { height: 48px; }
+/* "Tap again to finish - 17 sets not done" is wider than a 320px phone: Finish may wrap to two lines instead of running off the screen. */
+.wc-foot .wc-finish { height: auto; min-height: 48px; max-width: 100%; white-space: normal; text-align: center; }
 .wc-rest { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   width: calc(100% - 32px); max-width: 608px; box-sizing: border-box; background: #13233f; border: 1px solid var(--blu, #4A9EFF);
   color: #fff; border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700;
   z-index: 3; }
+/* Skip / OK is tapped after nearly every set, one-handed: a full 44px target (the page's .btn is 32px / 11px). */
+.wc-rest .btn { height: 44px; min-width: 64px; padding: 0 16px; font-size: 14px; justify-content: center; flex-shrink: 0; }
+/* Toasts (/pro/js/toast.js) are pinned bottom-right, on top of the rest bar's Skip: while the logger is open, or the slim rest bar is
+   showing, they sit above it. !important because the toast box sets its position in an inline style. Two rules on purpose: a browser
+   without :has() would drop a combined selector list whole. */
+body.wc-lock #toastContainer { bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+body:has(.wc-restbar:not([hidden])) #toastContainer { bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important; }
 .wc-rest small { font-size: 12px; font-weight: 400; color: #9fb4d6; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .wc-restbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom, 0px));
@@ -189,18 +210,20 @@ button.wc-kind.k-fail { color: #fda4af; font-weight: 700; }
 .wc-stall { background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .45); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; font-size: 12px; color: #fcd9a0; }
 .wc-rpe-alt { margin: 0 0 8px; font-size: 12px; color: var(--muted, #6b7280); }
 .wc-stall-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.wc-stall-btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
+.wc-stall-btn { min-height: 44px; padding: 0 12px; font-size: 13px; }
 .wc-bal { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--rule, #d4c9b0); }
 .wc-bal-h { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #6b7280); margin-bottom: 4px; }
 .wc-bal-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.wc-bal-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(0, 0, 0, .06); color: var(--ink, #1a1a1a); }
+/* Chip and bar-track tints come from the card's own text colour: black at 6% vanished on the dark skins' near-black card.
+   The grey line is for a browser without color-mix(); it shows on light and dark alike. */
+.wc-bal-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(127, 127, 127, .16); background: color-mix(in srgb, var(--ink, #1a1a1a) 10%, transparent); color: var(--ink, #1a1a1a); }
 .wc-bal-chip.low { background: rgba(245, 158, 11, .22); }
 .wc-bal-chip.none { background: rgba(220, 38, 38, .16); font-weight: 700; }
 .wc-vol { margin-top: 8px; }
 .wc-vol-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
 .wc-vol-l { flex: 0 0 92px; font-size: 12px; }
 .wc-vol-bar { flex: 1; height: 10px; min-width: 0; }
-.wc-vol-track { fill: rgba(0, 0, 0, .06); }
+.wc-vol-track { fill: var(--ink, #1a1a1a); fill-opacity: .1; }
 .wc-vol-band { fill: rgba(22, 163, 74, .22); }
 .wc-vol-fill { fill: #2563eb; }
 .wc-vol-fill.under { fill: #f59e0b; }
@@ -212,10 +235,12 @@ button.wc-kind.k-fail { color: #fda4af; font-weight: 700; }
 .wc-behind { margin: 0 0 8px; color: #f5c27a; }
 .wc-ready { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
 .wc-ready.done { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: #cfd8e3; }
-.wc-ready-h { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.wc-ready-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.wc-ready-links { display: flex; gap: 8px; flex-shrink: 0; }
+.wc-ready-links .wc-link { font-weight: 400; min-width: 44px; }
 .wc-ready-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
 .wc-ready-l { width: 70px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8b9bb4; }
-.wc-ready-btn { height: 34px; padding: 0 12px; font-size: 12px; }
+.wc-ready-btn { height: 44px; padding: 0 12px; font-size: 12px; }
 .wc-ss { border-left: 3px solid var(--ac, #BD5728); padding-left: 8px; margin: 10px 0; }
 .wc-ss-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #f5c27a; margin-bottom: 2px; }
 .wc-ss-ex { margin: 4px 0; }
@@ -233,3 +258,83 @@ button.wc-kind.k-fail { color: #fda4af; font-weight: 700; }
 /* the one safety line (2026-11-14): first use, dismissible */
 .wc-safety-note { margin: 8px 0; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, .15); border-radius: 8px; font-size: 13px; color: #eef2f7; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wc-safety-note .wc-link { flex-shrink: 0; }
+/* Coach settings from the card, and the first-run setup (2026-11-29) */
+.wc-card-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.wc-setup-h { font-size: 18px; font-weight: 700; margin: 14px 0 4px; color: #eef2f7; }
+.wc-setup .wc-hint { font-size: 13px; line-height: 1.45; }
+.wc-progress { display: block; width: 100%; height: 4px; margin: 2px 0 6px; }
+.wc-progress-t { fill: rgba(255, 255, 255, .12); }
+.wc-progress-f { fill: var(--ac, #BD5728); }
+/* Logger layout pass (2026-11-29): the first lift above the fold, lighter lift cards */
+.wc-top { flex-wrap: wrap; row-gap: 6px; }
+.wc-top-prog { flex: 0 0 100%; }
+.wc-top-prog .wc-progress { margin: 0; }
+.wc-min { display: inline-flex; align-items: center; justify-content: center; }
+.wc-change { margin: 6px 0 2px; }
+.wc-change-btn { min-height: 44px; height: auto; padding: 0 14px; font-size: 13px; }
+.wc-change-panel { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+.wc-change-panel .wc-hint { display: block; margin: 4px 0; }
+.wc-ex-fold { padding: 0; }
+.wc-ex-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; background: transparent; border: 0; border-radius: 10px;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wc-ex-tick { color: var(--grn, #22c55e); font-weight: 700; font-size: 16px; }
+.wc-ex-line .wc-ex-name { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.wc-ex-sum { font-size: 13px; color: #9fb0c3; white-space: nowrap; }
+/* the note is a quiet link until it is wanted, and a left-aligned dashed box (not one more set field) once it is */
+.wc-note-add { display: block; margin: -4px 0 4px; }
+.wc-note { text-align: left; border-style: dashed; background: transparent; padding: 0 10px; }
+/* the set number cycles normal / drop / failure: give it the look of something to tap */
+button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px; color: #cfd8e3; }
+/* Focus rings and press feedback (2026-11-29): the coach had none. A light ring on the dark logger, the accent text colour on the card. */
+.wc-ov :focus-visible { outline: 2px solid #9fc3ff; outline-offset: 2px; }
+.wc-ov .wc-in:focus-visible, .wc-ov .wc-rpe:focus-visible { outline-offset: 0; border-color: #9fc3ff; }
+.wc-ov:focus-visible { outline: none; }
+.wc-card :focus-visible, .wc-restbar :focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+.wc-ov button:active, .wc-card button:active, .wc-restbar button:active { filter: brightness(1.25); }
+.wc-swap-opt.wc-avoid-btn { border-color: rgba(245, 158, 11, .6); background: transparent; color: #fcd9a0; }
+/* Edit and delete a finished workout (2026-11-29) */
+.wc-hist-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.wc-ov .wc-danger { border-color: rgba(248, 113, 113, .55); color: #fca5a5; }
+.wc-ed-hint { display: block; margin: 6px 0 4px; font-size: 13px; line-height: 1.45; }
+.wc-ov .wc-ed-del { border-color: rgba(248, 113, 113, .45); color: #fca5a5; font-size: 16px; }
+.wc-odd { background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .45); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; line-height: 1.6; color: #fde7c2; }
+.wc-odd small { color: #d9c49d; }
+.wc-odd .btn { margin-top: 6px; }
+/* Lifts added, moved or removed mid-workout (2026-11-29) */
+.wc-addlift { margin: 12px 0 4px; }
+.wc-addlift > .wc-add { width: 100%; }
+.wc-add-panel { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+.wc-move { margin-top: 8px; }
+.wc-swap-opt:disabled { opacity: .4; cursor: default; }
+/* Progress and the full history (2026-11-29) */
+.wc-hist-filter { margin: 4px 0 8px; }
+.wc-hist-lift, .wc-prog-sel { margin: 6px 0; font-size: 16px; text-align: left; }
+.wc-hist-more { width: 100%; }
+.wc-prog-nums { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 4px; font-size: 13px; color: var(--muted, #9aa6b6); }
+.wc-prog-nums b { display: block; font-size: 22px; color: #fff; }
+.wc-prog-nums small { font-size: 12px; }
+.wc-prog-chart { display: block; width: 100%; height: auto; margin: 4px 0; }
+.wc-prog-axis { stroke: rgba(255, 255, 255, .18); stroke-width: 1; }
+.wc-prog-line { fill: none; stroke: var(--ac, #BD5728); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wc-prog-dot { fill: #eef2f7; stroke: var(--ac, #BD5728); stroke-width: 2; }
+.wc-prog-range { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted, #9aa6b6); }
+.wc-board-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--rule, rgba(255,255,255,.12)); font-size: 15px; }
+.wc-board-row span { font-size: 14px; color: var(--muted, #9aa6b6); overflow-wrap: anywhere; }
+/* Adjustable rest (2026-11-29): +30 s on both rest bars */
+.wc-restbar-t { flex: 1; min-width: 0; }
+.wc-restbar .wc-restbar-add { min-width: 56px; color: #cfe3ff; font-weight: 600; }
+.wc-rest .wc-rest-add { min-width: 56px; padding: 0 10px; }
+.wc-rest-stat { display: block; margin: 6px 0; font-size: 13px; }
+/* The check-in and a workout note kept on the saved workout (2026-11-29) */
+.wc-wnote { height: auto; min-height: 64px; padding: 10px; font-size: 16px; line-height: 1.4; text-align: left; resize: vertical; font-family: inherit; }
+.wc-wnote-l { display: block; margin-top: 12px; }
+.wc-hist-note { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wc-hist-ready { padding: 2px 0 6px; font-size: 13px; color: var(--muted, #9aa6b6); }
+/* Restore from a backup file (2026-11-29): the file input covers its label (opacity 0), so it stays tappable and focusable */
+.wc-restore-pick { position: relative; display: inline-flex; align-items: center; min-height: 44px; height: auto; margin: 6px 0; padding: 0 14px; font-size: 14px; }
+.wc-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.wc-ov .wc-restore-pick:focus-within { outline: 2px solid #9fc3ff; outline-offset: 2px; }
+.wc-restore-plan { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; padding: 10px 12px; margin: 6px 0; font-size: 14px; line-height: 1.5; }
+.wc-restore-plan .wc-foot { margin-top: 10px; }
+.wc-chip { min-width: 44px; }
+.wc-rest .wc-rest-add, .wc-restbar .wc-restbar-add { text-transform: none; }

@@ -23,13 +23,13 @@ function ok(label, cond, detail) {
   if (cond) { console.log('  ✓ ' + label); passed++; }
   else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; }
 }
-const SECTIONS = ['intel', 'pipeline', 'mindset', 'regiment', 'diet', 'fitness', 'pr', 'log', 'goals', 'habits'];
+const SECTIONS = ['intel', 'mindset', 'regiment', 'diet', 'fitness', 'pr', 'log', 'goals', 'habits'];   // 'pipeline' went 2026-11-29: the card could only ever say "Connect your CRM"
 
 console.log('\n1. which sections start collapsed');
 {
   ok('Food (diet) and Fitness are the only sections open by default', JSON.stringify(L.OPEN_BY_DEFAULT) === JSON.stringify(['diet', 'fitness']));
   const phone = SECTIONS.filter((s) => L.sectionCollapsed({}, s, true));
-  ok('on a phone with no saved choices, the other eight start collapsed', phone.length === 8 && !phone.includes('diet') && !phone.includes('fitness'), phone.join(','));
+  ok('on a phone with no saved choices, the other seven start collapsed', phone.length === 7 && !phone.includes('diet') && !phone.includes('fitness'), phone.join(','));
   ok('on a larger screen nothing starts collapsed (as before)', SECTIONS.every((s) => !L.sectionCollapsed({}, s, false)));
   ok('a saved "closed" wins even for Food', L.sectionCollapsed({ diet: true }, 'diet', true) === true && L.sectionCollapsed({ diet: true }, 'diet', false) === true);
   ok('a saved "open" wins even for Habits on a phone', L.sectionCollapsed({ habits: false }, 'habits', true) === false);

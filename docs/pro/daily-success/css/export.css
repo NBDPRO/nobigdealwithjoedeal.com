@@ -7,3 +7,31 @@
 .ex-dl { background: var(--ac, #BD5728); color: #fff; border-color: var(--ac, #BD5728); }
 .ex-open { width: 100%; margin-top: 12px; }
 .ex-note { margin-top: 8px; }
+
+/* "Restore from a backup file" (restore-ui.js), inside the same card. Phone first: 44px targets, 16px where a keyboard could open. */
+.ex-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.ex-open + .ex-open { margin-top: 8px; }
+.rs-box { margin-top: 12px; padding: 12px; border: 1px solid var(--rule, #d4c9b0); border-left: 3px solid var(--ac, #BD5728); border-radius: 8px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.rs-box:focus { outline: none; }
+.rs-box:focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+.rs-err { border-left-color: #c0392b; }
+.rs-ok { border-left-color: var(--grn, #2e8b57); }
+.rs-h { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
+.rs-head { margin: 8px 0; font-weight: 700; }
+.rs-fine, .rs-warn { margin: 8px 0 0; font-size: 12px; color: var(--muted, #6b7280); }
+.rs-warn { color: inherit; font-weight: 700; }
+.rs-rows, .rs-notes { list-style: none; margin: 8px 0 0; padding: 0; }
+.rs-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--rule, #d4c9b0); }
+.rs-row > span { font-size: 13px; }
+.rs-notes li { padding: 6px 0 0; font-size: 12px; color: var(--muted, #6b7280); }
+.rs-force { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; cursor: pointer; }
+/* Drawn here, not left to the browser: the page asks for dark form controls on every skin, so a native unchecked box looked filled in on the light ones. */
+.rs-force input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; flex: 0 0 auto; display: inline-grid; place-content: center; border: 2px solid var(--muted, #6b7280); border-radius: 5px; background: transparent; cursor: pointer; }
+.rs-force input:checked { background: var(--ac, #BD5728); border-color: var(--ac, #BD5728); }
+.rs-force input:checked::after { content: ""; width: 6px; height: 12px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.rs-force input:focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+.rs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rs-btn { min-height: 44px; height: auto; flex: 1 1 200px; justify-content: center; white-space: normal; text-align: center; }
+/* The ghost button is drawn for dark panels (a faint white edge). On the light skins that edge vanished and the buttons read as plain text. */
+.ex-card .btn-ghost { border-color: var(--rule, #d4c9b0); }
+.rs-go { background: var(--ac, #BD5728); color: #fff; border: 1px solid var(--ac, #BD5728); }

@@ -261,7 +261,9 @@ main#main .sec-title{font-size:clamp(2rem,7.5vw,3rem)!important;line-height:1.02
 .hx-wrap{max-width:1200px;margin:0 auto;padding:0 var(--s3)}
 .hx-btn{display:flex;align-items:center;justify-content:center;min-height:56px;padding:0 var(--s4);border-radius:8px;background:var(--orange);color:var(--white);font-family:'Montserrat',sans-serif;font-weight:800;font-size:.95rem;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;box-shadow:0 8px 24px rgba(189,87,40,.35);transition:background .2s,transform .2s}
 .hx-btn:hover{background:var(--orange-dark);transform:translateY(-1px)}
-.hx-btn:focus-visible,.hx-alt a:focus-visible,.hj-card:focus-visible,.hj-more:focus-visible,.hj-strip:focus-visible{outline:3px solid var(--orange-light);outline-offset:3px}
+.hx-btn:focus-visible,.hx-alt a:focus-visible{outline:3px solid var(--orange-light);outline-offset:3px}
+/* The jobs strip sits on off-white, where the light orange ring was 2.46:1; orange-dark is 5.4:1 (a11y pass 2026-11-27) */
+.hj-card:focus-visible,.hj-more:focus-visible,.hj-strip:focus-visible{outline:3px solid var(--orange-dark);outline-offset:3px}
 .hx-alt{display:none;margin:var(--s2) 0 0;text-align:center;font-size:.95rem!important;color:rgba(255,255,255,.88)}
 .hx-alt a{display:inline-block;padding:12px 4px;color:var(--white);font-weight:700;text-decoration:underline;text-underline-offset:4px}
 a.hx-leak[href^="tel:"]{white-space:normal}
@@ -277,16 +279,37 @@ a.hx-leak[href^="tel:"]{white-space:normal}
 section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:var(--white);overflow:hidden}
 .hx-hero picture{position:absolute;inset:0;display:block}
 .hx-hero-img{width:100%;height:100%;object-fit:cover;object-position:center 35%;display:block}
-.hx-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,34,61,.1) 0%,rgba(18,34,61,.3) 34%,rgba(18,34,61,.92) 60%,var(--navy-dark) 100%)}
+.hx-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,34,61,.1) 0%,rgba(18,34,61,.5) 34%,rgba(18,34,61,.92) 60%,var(--navy-dark) 100%)}
 .hx-hero .hx-wrap{position:relative;z-index:1;padding-top:236px;padding-bottom:var(--s5)}
-.hx-cap{position:absolute;top:var(--s3);left:var(--s3);z-index:1;margin:0;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--white);background:rgba(18,34,61,.78);padding:6px 12px;border-radius:100px}
+.hx-cap{position:absolute;top:var(--s3);left:var(--s3);z-index:1;margin:0;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--white);background:rgba(18,34,61,.92);padding:6px 12px;border-radius:100px}
 .hx-cap b{color:var(--orange-light)}
-.hx-hero h1{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:clamp(2.5rem,10.5vw,4.6rem);line-height:.95;letter-spacing:.01em;color:var(--white);margin:0;max-width:18ch}
+/* Until Bebas Neue arrives the h1 uses Arial (iOS, Mac, Windows) or Roboto (Android), sized so it wraps to the same
+   lines and nothing below jumps when the font swaps (2026-11-29). Width in em, not ch: ch follows the fallback's "0".
+   7.28em keeps Bebas on three lines: "The Cincinnati & N. KY" must fit (7.19em on Windows, ~7.24em on Linux/Android,
+   whose hinting draws Bebas ~0.7% wider) and "who answers his own" must not (7.31em Windows). 7.2em and 7.25em both
+   went to 4 lines at 768 px on Linux CI. Fallbacks tuned every 5 px from 320 to 600, plus 700-1280: Arial 68-69%,
+   Roboto 70-71%. */
+@font-face{font-family:'Bebas Fallback A';src:local('Arial'),local('ArialMT');size-adjust:68.4%}
+@font-face{font-family:'Bebas Fallback R';src:local('Roboto'),local('Roboto-Regular');size-adjust:70.4%}
+/* Same for the two Montserrat lines that decide where the Book button sits: the storm line (400) and the credentials
+   (700). Tuned at 320-1280 px: storm Arial 113.5%, Roboto 113.5-114%; credentials Arial Bold 106.5-114.5%. Roboto Bold
+   is not installed on the tuning machine: 119% is the middle of the window measured with Roboto Regular emboldened. */
+@font-face{font-family:'Mont Fallback A';src:local('Arial'),local('ArialMT');font-weight:400;size-adjust:113.5%}
+@font-face{font-family:'Mont Fallback A';src:local('Arial Bold'),local('Arial-BoldMT');font-weight:700;size-adjust:110.5%}
+@font-face{font-family:'Mont Fallback R';src:local('Roboto'),local('Roboto-Regular');font-weight:400;size-adjust:113.75%}
+@font-face{font-family:'Mont Fallback R';src:local('Roboto Bold'),local('Roboto-Bold');font-weight:700;size-adjust:119%}
+.hx-storm,.hx-proof{font-family:'Montserrat','Mont Fallback A','Mont Fallback R',sans-serif}
+.hx-hero h1{font-family:'Bebas Neue','Bebas Fallback A','Bebas Fallback R',sans-serif;font-weight:400;font-size:clamp(2.5rem,10.5vw,4.6rem);line-height:.95;letter-spacing:.01em;color:var(--white);margin:0;max-width:7.28em}
 .hx-hero h1 span{color:var(--orange-light)}
 .hx-proof{list-style:none;margin:var(--s3) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px var(--s3);font-size:.82rem;font-weight:700;color:var(--white)}
 .hx-proof li{display:inline-flex;align-items:center;gap:6px}
 .hx-storm{margin:var(--s2) 0 0;max-width:34em;font-size:.95rem;line-height:1.5;color:rgba(255,255,255,.92)}
 .hx-proof li[hidden]{display:none}
+/* The Google chip keeps its slot (invisible, out of the a11y tree) until a live rating fills it, so the reveal does
+   not add a row under the Book button (CLS 0.105 at 414 px on 4G, 2026-11-29). 8.4em fits the widest chip text
+   measured, in Montserrat (8.32em) and its fallback (7.67em). */
+.hx-proof li[data-nbd-gr-rating-wrap]{min-width:8.4em}
+.hx-proof li[data-nbd-gr-rating-wrap][hidden]{display:inline-flex;visibility:hidden}
 .hx-proof li::before{content:"";width:6px;height:6px;border-radius:100px;background:var(--orange)}
 .hx-cta{margin-top:var(--s4)}
 
@@ -310,6 +333,21 @@ section.hx-hero{position:relative;padding:0;background:var(--navy-dark);color:va
 .hj-more:hover{text-decoration:underline}
 .home-jobs-note{background:var(--off-white);padding:0 0 var(--s5)}
 .home-jobs-note p{margin:0;font-size:.85rem;color:var(--gray)}
+/* WINTER CALLOUT (2026-11-29, remove in March): CSS half. The markup half is the #winter section after the hero.
+   Steps: documentation/projects/WINTER-SEASONAL-2026-11-29.md */
+.home-winter{background:var(--white);padding:var(--s5) 0;border-bottom:1px solid var(--light-gray)}
+.home-winter .eyebrow{color:var(--orange-dark);margin-bottom:6px}
+.home-winter .sec-title{margin:0}
+.hw-list{list-style:none;margin:var(--s4) 0 0;padding:0;display:grid;gap:var(--s2)}
+.hw-list a{display:block;min-height:var(--tap);padding:var(--s2) var(--s3);border:1px solid var(--light-gray);border-left:4px solid var(--orange);border-radius:8px;background:var(--off-white);color:var(--navy-dark);text-decoration:none}
+.hw-list a:hover{border-color:var(--orange-dark)}
+.hw-list a:focus-visible{outline:3px solid var(--orange-dark);outline-offset:2px}
+.hw-list b{display:block;font-size:.95rem}
+.hw-list span{display:block;margin-top:2px;font-size:.85rem;line-height:1.45;color:var(--gray)}
+.hw-call{margin-top:var(--s4);display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.hw-call p{margin:0;font-size:.9rem;color:var(--gray)}
+@media(min-width:768px){.hw-list{grid-template-columns:repeat(3,1fr)}}
+/* /WINTER CALLOUT CSS */
 
 /* HOW: what happens when you book — a timeline, not icon cards */
 section.home-how{background:var(--navy-dark);color:var(--white);padding:var(--s6) 0}
@@ -598,6 +636,7 @@ footer.foot a,.review-footer a{color:#bd5728!important}
         {"@type": "City", "name": "Erlanger", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
         {"@type": "City", "name": "Florence", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
         {"@type": "City", "name": "Fort Mitchell", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Fort Thomas", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
         {"@type": "City", "name": "Georgetown", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
         {"@type": "City", "name": "Independence", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
         {"@type": "City", "name": "Lexington", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
@@ -665,7 +704,7 @@ footer.foot a,.review-footer a{color:#bd5728!important}
 <!-- /nbd:partial schema-entity -->
 <link rel="stylesheet" href="/assets/css/nbd-nav.css">
 <link rel="stylesheet" href="/assets/css/quick-lead-form.css">
-<link rel="stylesheet" href="/assets/css/hero-video.css?v=2">
+<link rel="stylesheet" href="/assets/css/hero-video.css?v=4">
 </head>
 <body><a class="nbd-skip" href="#main">Skip to content</a>
 
@@ -753,12 +792,12 @@ footer.foot a,.review-footer a{color:#bd5728!important}
 <video class="hx-bg" muted playsinline loop preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback data-hero-video
   data-src-av1="/assets/video/hero/topdown-install-spin-720.e0f7638bde.av1.webm"
   data-src-mp4="/assets/video/hero/topdown-install-spin-720.60206952c1.mp4"
-  data-src-av1-portrait="/assets/video/hero/topdown-install-spin-720x1280.ac931abb27.av1.webm"
-  data-src-mp4-portrait="/assets/video/hero/topdown-install-spin-720x1280.292a01d07f.mp4"
+  data-src-av1-portrait="/assets/video/hero/topdown-install-spin-720x1280.135a67a4ce.av1.webm"
+  data-src-mp4-portrait="/assets/video/hero/topdown-install-spin-720x1280.e30a63d42b.mp4"
   data-src-av1-1080="/assets/video/hero/topdown-install-spin-1080.0a7e89e4c6.av1.webm"
   data-src-mp4-1080="/assets/video/hero/topdown-install-spin-1080.b30725d4fb.mp4"></video>
 </div>
-<script src="/assets/js/hero-video.js?v=2" defer></script>
+<script src="/assets/js/hero-video.js?v=4" defer></script>
   <!-- /nbd:partial hero-video-topdown-install-spin -->
   <p class="hx-cap">The crew I bring in &middot; <b>real job</b>, not stock</p>
   <div class="hx-wrap">
@@ -768,11 +807,13 @@ footer.foot a,.review-footer a{color:#bd5728!important}
       <li>GAF Certified&trade;</li>
       <li>TAMKO Pro Gold</li>
       <li>Fully insured</li>
+      <li>Cincinnati &amp; N. KY</li>
       <!-- Google chip: ships hidden and empty, no static fallback (2026-11-17).
            google-reviews-widget.js reveals it only once a live rating arrives,
-           so a failed fetch leaves no "Real Google reviews" claim without proof. -->
+           so a failed fetch leaves no "Real Google reviews" claim without proof.
+           Last in the list, its slot kept (invisible) until then, so the reveal
+           moves nothing (2026-11-29). -->
       <li data-nbd-gr-rating-wrap hidden><span data-nbd-gr-rating></span> on Google</li>
-      <li>Cincinnati &amp; N. KY</li>
     </ul>
     <div class="hx-cta">
       <a class="hx-btn" href="/inspect">Book a free inspection</a>
@@ -785,6 +826,25 @@ footer.foot a,.review-footer a{color:#bd5728!important}
     </a>
   </div>
 </section>
+
+<!-- WINTER CALLOUT (2026-11-29, remove in March): markup half. The CSS half is "WINTER CALLOUT" in the head.
+     Steps: documentation/projects/WINTER-SEASONAL-2026-11-29.md -->
+<section class="home-winter" id="winter" aria-labelledby="home-winter-h">
+  <div class="hx-wrap">
+    <p class="eyebrow">Winter roof trouble</p>
+    <h2 class="sec-title" id="home-winter-h">Ice, wind or a drip? <span>Start here.</span></h2>
+    <ul class="hw-list">
+      <li><a href="/services/emergency-roof-tarping"><b>Water coming in now</b><span>Emergency roof tarping, same-day when daylight and weather allow.</span></a></li>
+      <li><a href="/services/roof-leak-repair"><b>A stain or a slow drip</b><span>Roof leak repair: where roofs usually leak and how I find it.</span></a></li>
+      <li><a href="/blog/ice-dams-why-your-eaves-freeze"><b>Ice along the gutters</b><span>The ice dam guide: why eaves freeze and what to check after the melt.</span></a></li>
+    </ul>
+    <div class="hw-call">
+      <a class="btn-primary" href="tel:+18594207382">Call or text Joe: (859) 420-7382</a>
+      <p>I answer leaks 24/7.</p>
+    </div>
+  </div>
+</section>
+<!-- /WINTER CALLOUT -->
 
 <!-- RECENT JOBS — generated from assets/data/projects.json (HOME_PICKS in
      scripts/build-projects.mjs). Edit the data or the picks, then run
@@ -1178,9 +1238,10 @@ footer.foot a,.review-footer a{color:#bd5728!important}
 <script defer  src="/assets/js/inline/7cd8e505ab.js"></script>
 <script defer src="/assets/js/public-lead-submit.js"></script>
 <script defer src="/assets/js/quick-lead-form.js"></script>
-<script defer src="/assets/js/intake-extras.js?v=4"></script>
+<script defer src="/assets/js/intake-extras.js?v=6"></script>
 <script defer  src="/assets/js/inline/0214ed5eea.js"></script>
-<script defer  src="/assets/js/inline/72f02d79d0.js?v=5"></script>
+<script defer  src="/assets/js/inline/72f02d79d0.js?v=6"></script>
+<script defer src="/assets/js/ann-bar.js"></script>
 
 <!-- STORM BANNER LOGIC (seasonal messaging) -->
 <script defer  src="/assets/js/inline/20fa0c9b91.js"></script>

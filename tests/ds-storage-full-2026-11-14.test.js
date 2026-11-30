@@ -43,7 +43,7 @@ function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); pa
       const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-11-14' });
       h.sandbox.pages = [{ id: 1, dk: '2026-11-14', data: {}, exercises: [] }]; h.sandbox.cur = 0;
       h.sandbox.collectPage = () => true; h.sandbox.savePages = () => saveOk; h.sandbox.renderPage = () => {};
-      h.click('start'); h.click('done', { i: 0, s: 0 }); h.click('finish');
+      h.click('start'); h.click('done', { i: 0, s: 0 }); h.finish();
       return h.html();
     };
     ok('control: a saved day page says it was logged', /Logged to today/.test(run(true)));

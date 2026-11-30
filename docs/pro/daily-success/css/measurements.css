@@ -18,3 +18,12 @@
 .ms-th { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
 .ms-img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; }
 .ms-th .pg-chip { min-height: 44px; padding: 6px 4px; }
+/* Save all photos (2026-11-29): copies out of the browser. Same 44px targets as the rest of the card. */
+.ms-saveall { min-height: 44px; margin-top: 10px; padding: 6px 14px; }
+.ms-save-list { margin-top: 8px; }
+.ms-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule, #d4c9b0); }
+.ms-save-info { flex: 1 1 100%; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ms-save-info .wc-meta { margin-top: 0; }
+.ms-save-btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; cursor: pointer; }
+.ms-save-go { border: 1px solid var(--ac, #BD5728); border-radius: 8px; background: var(--ac, #BD5728); color: #fff; font: inherit; font-weight: 700; }
+.ms-cap { font-weight: 700; }

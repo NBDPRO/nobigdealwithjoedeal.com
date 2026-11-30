@@ -84,9 +84,12 @@
     stack().appendChild(el);
     return el;
   }
-  function hideUndo() { clearTimeout(undoTimer); undoTimer = null; const el = document.getElementById('dsUndo'); if (el) { el.hidden = true; delete el.dataset.id; } }
+  // undoFn: what Undo runs for an action other than a page delete (actionToast below); null for the page-delete toast.
+  let undoFn = null;
+  function hideUndo() { clearTimeout(undoTimer); undoTimer = null; undoFn = null; const el = document.getElementById('dsUndo'); if (el) { el.hidden = true; delete el.dataset.id; } }
   function undoToast(message, pageId) {
     const el = undoEl();
+    undoFn = null;
     el.querySelector('.ds-undo-msg').textContent = String(message || 'Deleted.');
     el.dataset.id = String(pageId);
     el.dataset.ms = String(UNDO_MS);
@@ -94,11 +97,26 @@
     clearTimeout(undoTimer);
     undoTimer = setTimeout(hideUndo, UNDO_MS);
   }
+  // The same 8-second toast for any other undoable action (2026-11-29: the Quick Start reset). onUndo runs once if Undo is tapped in time.
+  function actionToast(message, onUndo) {
+    const el = undoEl();
+    el.querySelector('.ds-undo-msg').textContent = String(message || 'Done.');
+    delete el.dataset.id;
+    el.dataset.ms = String(UNDO_MS);
+    el.hidden = false;
+    clearTimeout(undoTimer);
+    undoFn = typeof onUndo === 'function' ? onUndo : null;
+    undoTimer = setTimeout(hideUndo, UNDO_MS);
+  }
   document.addEventListener('click', (ev) => {
     const t = ev.target && ev.target.closest ? ev.target.closest('[data-undo]') : null;
     if (!t) return;
     const el = document.getElementById('dsUndo');
-    if (t.dataset.undo === 'restore' && el && el.dataset.id) {
+    if (t.dataset.undo === 'restore' && undoFn) {
+      const fn = undoFn;
+      hideUndo();
+      try { fn(); } catch (_) { if (typeof window.toastErr === 'function') window.toastErr('That could not be undone.'); }
+    } else if (t.dataset.undo === 'restore' && el && el.dataset.id) {
       const id = el.dataset.id;
       hideUndo();
       if (typeof window.restoreDeleted === 'function' && window.restoreDeleted(id)) { if (typeof window.toast === 'function') window.toast('Page restored'); }
@@ -113,5 +131,5 @@
     if (a && typeof d.signedIn === 'boolean') a.hidden = d.signedIn;
   });
 
-  window.NBDMenuUI = { open, close, isOpen, undoToast, hideUndo, UNDO_MS };
+  window.NBDMenuUI = { open, close, isOpen, undoToast, actionToast, hideUndo, UNDO_MS };
 })();

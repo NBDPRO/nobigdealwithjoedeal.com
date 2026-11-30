@@ -1,8 +1,8 @@
 /**
  * tests/ds-dash-week-strip-2026-11-04.test.js
  *
- * The "This week at a glance" strip at the top of the Daily Success dashboard (js/weekstrip-ui.js): it wraps renderDash, puts the strip
- * app.js already draws on the day page above the dashboard, once, and never breaks the dashboard if the strip fails. Runs the real
+ * The "This week at a glance" strip near the top of the Daily Success dashboard (js/weekstrip-ui.js): one card in the Dashboard
+ * registry (2026-11-29; it used to wrap renderDash), the strip app.js already draws on the day page, and never breaks the dashboard. Runs the real
  * script against a minimal fake page, and pins the wiring (script order, version, stylesheet) and that it uses no inline style/handler.
  *
  * Run: node tests/ds-dash-week-strip-2026-11-04.test.js
@@ -22,58 +22,53 @@ function ok(label, cond, detail) {
   else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; }
 }
 
-// A tiny page: #main with insertBefore/firstChild, getElementById that finds what was inserted, and the globals app.js provides.
+// A tiny page: the Dashboard registry's two calls (register, refresh) recorded, and the globals app.js provides.
 function page(opts) {
   const o = opts || {};
-  const inserted = [];
-  const main = { firstChild: { tag: 'first' }, insertBefore(node, ref) { node.ref = ref; inserted.unshift(node); if (node.id) byId[node.id] = node; } };
-  const byId = { main };
-  if (o.fitPb) byId['fit-pb'] = {};
-  const document = {
-    readyState: 'complete',
-    getElementById: (id) => byId[id] || null,
-    createElement: () => ({ className: '', id: '', innerHTML: '' }),
-    addEventListener() {},
-  };
-  const calls = { dash: 0 };
+  const document = { readyState: 'complete', getElementById: () => null, createElement: () => ({}), addEventListener() {} };
+  const calls = { dash: 0 }, reg = [], refreshed = [];
   const window = { document };
   window.renderDash = function renderDash() { calls.dash++; return 'dash-result'; };
   window.renderDash.extra = 'kept';
+  if (o.registry !== false) window.NBDDash = { register(id, order, mount, opt) { reg.push({ id, order, mount, opt }); return true; }, refresh(id) { refreshed.push(id); return true; } };
   if (o.glance !== null) window.buildWeekGlance = o.glance || (() => '<div>STRIP</div>');
+  const dash = window.renderDash;
   vm.runInNewContext(SRC, { window, document, console }, { filename: 'weekstrip-ui.js' });
-  return { window, inserted, byId, calls, main };
+  return { window, reg, refreshed, calls, dash };
 }
 
 console.log('\n1. what it does to the dashboard');
 {
   const p = page();
-  ok('boot draws the dashboard once and inserts one strip card at the top', p.calls.dash === 1 && p.inserted.length === 1 && p.inserted[0].ref === p.main.firstChild, JSON.stringify(p.inserted.map((n) => n.id)));
-  const n = p.inserted[0];
-  ok('the card is wsDash with the title and the strip inside a panel', n.id === 'wsDash' && n.className === 'ws-dash' && n.innerHTML === '<div class="ws-panel"><div class="ws-h">This week at a glance</div><div>STRIP</div></div>', n.innerHTML);
-  ok('renderDash still returns what it returned and keeps its own properties', p.window.renderDash() === 'dash-result' && p.window.renderDash.extra === 'kept');
-  ok('a second render does not add a second strip', (p.window.renderDash(), p.inserted.length === 1));
-  // Run the script again on the same window (a second include): it must not wrap renderDash a second time.
+  const r = p.reg[0] || {};
+  ok('registers one Dashboard card, weekstrip at order 20 (under the Today card), WITHOUT drawing the dashboard', p.reg.length === 1 && r.id === 'weekstrip' && r.order === 20 && p.calls.dash === 0, JSON.stringify(p.reg.map((x) => [x.id, x.order])));
+  ok('the card is wsDash / ws-dash with the title and the strip inside a panel', r.opt && r.opt.id === 'wsDash' && r.opt.className === 'ws-dash' && r.mount() === '<div class="ws-panel"><div class="ws-h">This week at a glance</div><div>STRIP</div></div>', r.mount && r.mount());
+  ok('renderDash is left alone (no wrapper): same function, still returns what it returned, keeps its own properties', p.window.renderDash === p.dash && p.window.renderDash() === 'dash-result' && p.window.renderDash.extra === 'kept');
+  // Run the script again on the same window (a second include): it must not register a second strip.
   const again = page();
-  const wrappedOnce = again.window.renderDash;
   again.window.NBDWeekStripUI = undefined;
   vm.runInNewContext(SRC, { window: again.window, document: again.window.document, console }, { filename: 'weekstrip-ui.js' });
-  ok('a second include does not wrap renderDash twice', again.window.renderDash === wrappedOnce && again.inserted.length === 1);
+  ok('a second include registers the same id again (the registry keeps one card per id), never a new one', again.reg.length === 2 && again.reg.every((x) => x.id === 'weekstrip'));
   ok('exposes stripHtml', typeof p.window.NBDWeekStripUI.stripHtml === 'function' && p.window.NBDWeekStripUI.stripHtml() === '<div>STRIP</div>');
+  const draws = p.calls.dash;
+  p.window.NBDWeekStripUI.mountDash();
+  ok('mountDash() asks the registry to redraw just this card (no full Dashboard draw)', p.refreshed.length === 1 && p.refreshed[0] === 'weekstrip' && p.calls.dash === draws);
 }
 
 console.log('\n2. it never breaks the dashboard');
 {
   const noFn = page({ glance: null });
-  ok('no buildWeekGlance: no strip, dashboard still renders', noFn.inserted.length === 0 && noFn.calls.dash === 1);
+  ok('no buildWeekGlance: the card mounts nothing, and a dashboard render still goes through', noFn.reg[0].mount() === '' && noFn.window.renderDash() === 'dash-result' && noFn.calls.dash === 1);
   ok('...and stripHtml() itself says nothing rather than throwing', noFn.window.NBDWeekStripUI.stripHtml() === '');
   const throwing = page({ glance: () => { throw new Error('boom'); } });
-  let threw = false, again = null;
-  try { again = throwing.window.renderDash(); } catch (_) { threw = true; }   // a later render, outside boot's own guard
-  ok('buildWeekGlance throwing: no strip, no throw, dashboard still renders', throwing.inserted.length === 0 && throwing.calls.dash === 2 && !threw && again === 'dash-result');
+  let threw = false;
+  try { throwing.reg[0].mount(); } catch (_) { threw = true; }
+  ok('buildWeekGlance throwing: the error reaches the registry\'s per-card boundary (a note in its place) instead of a silent gap', threw && throwing.window.renderDash() === 'dash-result');
   const empty = page({ glance: () => '' });
-  ok('an empty strip adds no empty card', empty.inserted.length === 0);
-  const dayPage = page({ fitPb: true });
-  ok('on a day page (fit-pb present) boot does not redraw the dashboard', dayPage.calls.dash === 0 && dayPage.inserted.length === 0);
+  ok('an empty strip adds no empty card', empty.reg[0].mount() === '');
+  let loadThrew = false;
+  try { page({ registry: false }); } catch (_) { loadThrew = true; }
+  ok('without the registry the script loads quietly and registers nothing', !loadThrew);
 }
 
 console.log('\n3. wired in, CSP-safe');

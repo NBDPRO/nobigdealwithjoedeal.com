@@ -1,0 +1,31 @@
+/* "Bring in weights" (js/weight-import-ui.js, 2026-11-29): the link on the Weight card and the import sheet.
+   Builds on workout-coach.css (.wc-card, .wc-ov, .wc-in, .wc-sum ...) and review.css (.rv-row). The link follows the
+   active skin through its tokens; the sheet is the same dark sheet as the coach, the review and money. */
+.wi-link { display: flex; align-items: center; width: 100%; min-height: 44px; margin-top: 10px; padding: 0 12px; border: 1px dashed var(--rule, #d4c9b0); border-radius: 8px; background: transparent; font: inherit; font-size: 13px; text-align: left; color: var(--ac-text, var(--ac, #BD5728)); cursor: pointer; }
+.wi-link:hover { border-color: var(--ac, #BD5728); }
+
+#wiOverlay { background: #0a0c0f; }
+#wiOverlay .wc-lbl { display: block; margin-top: 18px; }
+#wiOverlay .wc-meta { font-size: 13px; color: #c7d0dc; }
+#wiOverlay .wc-meta b { color: #fff; }
+.wi-hint { margin-top: 8px; font-size: 13px; color: #c7d0dc; }
+.wi-ta { height: auto; min-height: 120px; margin-top: 6px; padding: 10px; text-align: left; resize: vertical; font-family: 'DM Mono', ui-monospace, monospace; font-size: 16px; line-height: 1.35; white-space: pre; overflow: auto; }
+.wi-row { display: flex; gap: 10px; margin-top: 10px; }
+.wi-row > * { flex: 1 1 0; min-width: 0; height: 48px; justify-content: center; }
+/* the label is the button; the file input covers it (so it takes the tap and the keyboard focus) but is not drawn */
+.wi-pick { position: relative; cursor: pointer; }
+.wi-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wi-pick:focus-within { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+.wi-err { margin-top: 14px; padding: 12px; border-radius: 10px; background: rgba(248, 113, 113, .12); color: #fecaca; font-size: 14px; }
+.wi-segs { display: flex; gap: 8px; margin-top: 10px; }
+.wi-seg { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 8px; background: transparent; color: #cfd8e3; font: inherit; font-size: 14px; cursor: pointer; }
+.wi-seg.on { background: var(--ac, #BD5728); border-color: var(--ac, #BD5728); color: #fff; font-weight: 700; }
+#wiOverlay .wi-warn { color: #fbbf24; }
+.wi-gap { text-align: center; }
+#wiOverlay .rv-row small { font-weight: 400; font-size: 12px; color: #8b9bb4; }
+.wi-sk { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.wi-sk-h { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.wi-sk-s { margin-top: 4px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 12px; color: #8b9bb4; overflow-wrap: anywhere; }
+#wiOverlay .wc-foot .btn:disabled { opacity: .5; cursor: default; }
+.wi-remove { margin-top: 26px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 13px; color: #c7d0dc; }
+.wi-remove .btn { min-height: 44px; margin-top: 8px; }

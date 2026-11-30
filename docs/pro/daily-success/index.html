@@ -21,9 +21,11 @@
 <title>Daily Success — NBD Pro</title>
 <!-- Primary: Barlow family (matches NBD Pro dashboard). Secondary fonts kept for theme engine compatibility. -->
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
-<!-- Auth gate — free tier, no login required, just exposes NBDAuth for optional cloud sync -->
-<script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
-<script type="module" src="/pro/daily-success/js/auth-init.js"></script>
+<!-- Optional cloud (sign-in state + backup / sync): js/cloud-loader.js imports js/auth-init.js and ds-firebase-sync.js only when
+     this device has a signed-in session (2026-11-29, faster start-up). The App Check key still loads first, deferred. -->
+<script src="/pro/js/dashboard-appcheck-config.js?v=1" defer></script>
+<script src="/pro/daily-success/js/cloud-loader-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/cloud-loader.js?v=2" defer></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 /* DESIGN.md foundation tokens (audit M15), mirrored from docs/pro/css/ui-primitives.css so new cards use the same space, type and radius
@@ -185,7 +187,7 @@ button,input,select,textarea{font-family:inherit;}
 .dsc-bar-fill{height:100%;background:linear-gradient(90deg,var(--ac),var(--gold));border-radius:2px;transition:width .4s ease;}
 
 /* SECTION CARDS */
-.collapse-ico{margin-left:auto;font-size:13px;color:var(--muted);opacity:.45;transition:transform .22s;flex-shrink:0;}
+.collapse-ico{margin-left:auto;font-size:13px;color:var(--muted);transition:transform .22s;flex-shrink:0;}
 .pc.collapsed .collapse-ico{transform:rotate(-90deg);}
 .pc{background:var(--paper);width:100%;max-width:760px;border-radius:8px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.04);transition:box-shadow .2s;}
 .pc:hover{box-shadow:0 8px 32px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.06);}
@@ -328,7 +330,7 @@ button,input,select,textarea{font-family:inherit;}
 .prd{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--rule);cursor:pointer;transition:opacity .15s;}
 .prd:hover{opacity:.7;}.prd-l{display:flex;flex-direction:column;gap:2px;min-width:0;}
 .prd-d{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--gold);letter-spacing:.07em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.de{font-family:'Barlow Condensed',sans-serif;font-size:11px;color:#8fa1b8;text-align:center;padding:18px;}
+.de{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);text-align:center;padding:18px;}
 canvas{max-width:100%;display:block;}
 
 /* PR HISTORY MODAL CONTENT */
@@ -521,21 +523,28 @@ canvas{max-width:100%;display:block;}
 
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
-<link rel="stylesheet" href="/pro/daily-success/css/workout-coach.css?v=25">
-<link rel="stylesheet" href="/pro/daily-success/css/layouts.css?v=14">
+<link rel="stylesheet" href="/pro/daily-success/css/workout-coach.css?v=36">
+<link rel="stylesheet" href="/pro/daily-success/css/layouts.css?v=15">
 <link rel="stylesheet" href="/pro/daily-success/css/week-strip.css?v=2">
-<link rel="stylesheet" href="/pro/daily-success/css/review.css?v=2">
+<link rel="stylesheet" href="/pro/daily-success/css/review.css?v=3">
+<link rel="stylesheet" href="/pro/daily-success/css/trends.css?v=1">
 <link rel="stylesheet" href="/pro/daily-success/css/stats.css?v=1">
-<link rel="stylesheet" href="/pro/daily-success/css/measurements.css?v=1">
+<link rel="stylesheet" href="/pro/daily-success/css/measurements.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/heatmap.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/business-tile.css?v=1">
 <link rel="stylesheet" href="/pro/daily-success/css/checkin.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/eod.css?v=1">
-<link rel="stylesheet" href="/pro/daily-success/css/money.css?v=1">
+<link rel="stylesheet" href="/pro/daily-success/css/money.css?v=2">
+<link rel="stylesheet" href="/pro/daily-success/css/goals.css?v=1">
+<link rel="stylesheet" href="/pro/daily-success/css/weight-import.css?v=1">
 <link rel="stylesheet" href="/pro/daily-success/css/health-shortcut.css?v=1">
-<link rel="stylesheet" href="/pro/daily-success/css/export.css?v=1">
+<link rel="stylesheet" href="/pro/daily-success/css/export.css?v=3">
 <link rel="stylesheet" href="/pro/daily-success/css/notebook.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/flow-batch-3.css?v=3">
+<link rel="stylesheet" href="/pro/daily-success/css/settings.css?v=4">
+<link rel="stylesheet" href="/pro/daily-success/css/dashboard.css?v=2">
+<link rel="stylesheet" href="/pro/daily-success/css/focus.css?v=2">
+<link rel="stylesheet" href="/pro/daily-success/css/food-log.css?v=1">
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -1048,7 +1057,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
     ">
       Let's Get After It →
     </button>
-    <div style="text-align:center;margin-top:10px;font-size:.72rem;color:rgba(255,255,255,.62);">This intro only appears once. Access it again via Settings → Welcome Guide.</div>
+    <div style="text-align:center;margin-top:10px;font-size:.72rem;color:rgba(255,255,255,.62);">This intro only appears once. Open it again from the ⋯ menu at the top right → Guide.</div>
   </div>
 </div>
 <script src="/pro/daily-success/js/welcome-gate.js"></script>
@@ -1082,6 +1091,8 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <button type="button" class="ds-mi" role="menuitem" id="themeBtn" data-action="nbd-picker-open">Appearance</button>
   <button type="button" class="ds-mi" role="menuitem" data-action="open-onboard">Customize</button>
   <button type="button" class="ds-mi" role="menuitem" data-action="open-welcome-guide">Guide</button>
+  <button type="button" class="ds-mi" role="menuitem" data-action="open-settings">Settings</button>
+  <button type="button" class="ds-mi" role="menuitem" data-action="errlog-open">Error log</button>
   <button type="button" class="ds-mi danger" role="menuitem" data-action="trigger-del">Delete this page</button>
 </div>
 
@@ -1110,6 +1121,19 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 <div class="mbg" id="mRen"><div class="mbox"><h3>Rename Tab</h3><p>Custom name up to 22 chars.</p><input class="minp" id="renInp" maxlength="22" placeholder="e.g. Blitz Day, Week 1…"><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mRen">Cancel</button><button class="btn btn-red" data-action="apply-ren">Save</button></div></div></div>
 <div class="mbg" id="mPRH"><div class="mbox"><h3 id="prh-title">Lift History</h3><p id="prh-sub"></p><div id="prh-list"></div><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mPRH">Close</button></div></div></div>
 
+<!-- SETTINGS (2026-11-29): "Open on". The Dashboard stays the default; the choice is kept on this device (app.js dsOpenTo). -->
+<div class="mbg" id="mSettings"><div class="mbox">
+  <h3>Settings</h3>
+  <p>Kept on this phone or computer.</p>
+  <div class="set-l" id="setOpenL">Open on</div>
+  <div class="set-seg" role="radiogroup" aria-labelledby="setOpenL">
+    <button type="button" class="set-opt on" role="radio" aria-checked="true" data-action="set-open-to" data-arg="dash">Dashboard</button>
+    <button type="button" class="set-opt" role="radio" aria-checked="false" data-action="set-open-to" data-arg="today">Today</button>
+  </div>
+  <div class="set-h">Where the app lands when you open it. With Today, a day that has no page yet still opens on the Dashboard, where one tap starts it.</div>
+  <div class="mbtns"><button class="btn btn-red" data-action="close-m" data-arg="mSettings">Done</button></div>
+</div></div>
+
 <!-- ONBOARD MODAL -->
 
 <div class="mbg" id="mOnboard">
@@ -1137,7 +1161,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <label class="ob-label">Specific Target + Deadline</label>
   <input class="ob-inp" id="ob-target" placeholder="e.g. $20,000/month by Aug 1…">
   <label class="ob-label">Deadline Date (optional)</label>
-  <input class="ob-inp" id="ob-deadline" placeholder="e.g. August 1, 2025" type="text">
+  <input class="ob-inp" id="ob-deadline" placeholder="e.g. August 1" type="text">
   <label class="ob-label">Your bodyweight (lbs) — sets your protein floor target</label>
   <input class="ob-inp" id="ob-bodyweight" type="number" placeholder="e.g. 185" min="50" max="500">
 </div>
@@ -1184,82 +1208,107 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <button class="btn btn-ghost" data-action="close-m" data-arg="mOnboard">Cancel</button>
   <button class="btn btn-red" id="ob-next" data-action="onboard-next">Next →</button>
 </div>
+<!-- Reset to Quick Start (audit 2026-11-29): moved here from a one-tap Dashboard button; it asks first (#mReset below) and leaves an Undo. -->
+<button type="button" class="ob-reset" data-action="quick-start-defaults">Reset to Quick Start defaults…</button>
 
   </div>
 </div>
+<!-- Asked before a reset replaces existing floors, North Star and reward. After #mOnboard in the page so it sits on top of Customize. -->
+<div class="mbg" id="mReset"><div class="mbox"><h3>Reset to Quick Start defaults?</h3><p id="mResetMsg">This replaces your floors, your North Star and your reward with the starter set. You can undo it for 8 seconds.</p><div class="mbtns"><button class="btn btn-ghost" data-action="close-m" data-arg="mReset">Cancel</button><button class="btn btn-red" data-action="quick-start-confirm">Reset</button></div></div></div>
 
+<!-- The on-device error log (2026-11-29). First and not deferred on purpose: it must be listening before the scripts below run, or a
+     startup failure in any of them would never be recorded. It makes no request; the log stays in this browser's storage. -->
+<script src="/pro/daily-success/js/error-log-logic.js?v=1"></script>
+<script src="/pro/daily-success/js/error-log-ui.js?v=1"></script>
 <script src="/pro/js/toast.js?v=1"></script>
-<script src="/pro/daily-success/js/ds-sync-logic.js?v=4"></script>
+<script src="/pro/daily-success/js/ds-sync-logic.js?v=5"></script>
 <script src="/pro/daily-success/js/weekly-targets-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/review-logic.js?v=7"></script>
+<script src="/pro/daily-success/js/review-logic.js?v=8"></script>
 <script src="/pro/daily-success/js/day-layout-logic.js?v=5"></script>
 <script src="/pro/daily-success/js/a11y-logic.js?v=1"></script>
 <script src="/pro/daily-success/js/notebook-logic.js?v=2"></script>
 <script src="/pro/daily-success/js/sync-chip-logic.js?v=1"></script>
 <script src="/pro/daily-success/js/sync-chip-ui.js?v=1"></script>
+<script src="/pro/daily-success/js/ds-tab-guard.js?v=1" defer></script>
 <script src="/pro/daily-success/js/nav-router.js?v=2"></script>
 <script src="/pro/daily-success/js/custom-theme-logic.js?v=2"></script>
+<script src="/pro/daily-success/js/numeric-fields-logic.js?v=1"></script>
+<script src="/pro/daily-success/js/dash-registry.js?v=3"></script>
+<script src="/pro/daily-success/js/streaks-logic.js?v=2"></script>
 <script src="/pro/daily-success/js/app.js"></script>
 <script src="/pro/daily-success/js/notebook-ui.js?v=2"></script>
 <script src="/pro/daily-success/js/exercise-notes-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/workout-coach-logic.js?v=20"></script>
+<script src="/pro/daily-success/js/workout-coach-logic.js?v=24"></script>
 <script src="/pro/daily-success/js/volume-range-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/workout-coach.js?v=33"></script>
-<script src="/pro/daily-success/js/tracker-history-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/tracker-history-ui.js?v=3"></script>
+<script src="/pro/daily-success/js/coach-edit-logic.js?v=1"></script>
+<script src="/pro/daily-success/js/coach-progress-logic.js?v=1"></script>
+<script src="/pro/daily-success/js/coach-restore-logic.js?v=3"></script>
+<script src="/pro/daily-success/js/workout-coach.js?v=49"></script>
+<script src="/pro/daily-success/js/tracker-history-logic.js?v=2"></script>
+<script src="/pro/daily-success/js/tracker-history-ui.js?v=5"></script>
 <script src="/pro/daily-success/js/business-tile-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/business-tile-ui.js?v=1" defer></script>
-<script src="/pro/daily-success/js/checkin-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/checkin-logic.js?v=2" defer></script>
 <script src="/pro/daily-success/js/checkin-ui.js?v=4" defer></script>
 <script src="/pro/daily-success/js/eod-logic.js?v=2" defer></script>
 <script src="/pro/daily-success/js/eod-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/measurements-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/photos-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/measurements-ui.js?v=5" defer></script>
+<script src="/pro/daily-success/js/photos-logic.js?v=2" defer></script>
+<script src="/pro/daily-success/js/measurements-ui.js?v=8" defer></script>
 <script src="/pro/daily-success/js/heatmap-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/heatmap-ui.js?v=2" defer></script>
 <script src="/pro/daily-success/js/progress-charts-logic.js?v=2" defer></script>
-<script src="/pro/daily-success/js/progress-charts-ui.js?v=2" defer></script>
-<script src="/pro/daily-success/js/health-shortcut-ui.js?v=1" defer></script>
+<script src="/pro/daily-success/js/progress-charts-ui.js?v=4" defer></script>
+<script src="/pro/daily-success/js/health-shortcut-ui.js?v=3" defer></script>
 <script src="/pro/js/pages/sw-register.js" defer></script>
 <script src="/pro/daily-success/js/offline-shell.js?v=1" defer></script>
-<script src="/pro/daily-success/js/layout-logic.js?v=4" defer></script>
+<script src="/pro/daily-success/js/layout-logic.js?v=5" defer></script>
 <script src="/pro/daily-success/js/layout-ui.js?v=4" defer></script>
+<script src="/pro/daily-success/js/focus-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/focus-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/xp-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/cockpit-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/cockpit-ui.js?v=2" defer></script>
 <script src="/pro/daily-success/js/quest-logic.js?v=2" defer></script>
 <script src="/pro/daily-success/js/quest-ui.js?v=3" defer></script>
-<script src="/pro/daily-success/js/onething-logic.js?v=2" defer></script>
+<script src="/pro/daily-success/js/onething-logic.js?v=4" defer></script>
 <script src="/pro/daily-success/js/onething-ui.js?v=1" defer></script>
 <script src="/pro/daily-success/js/journal-ui.js?v=2" defer></script>
-<script src="/pro/daily-success/js/weekstrip-ui.js?v=1" defer></script>
+<script src="/pro/daily-success/js/weekstrip-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/arcade-logic.js?v=2" defer></script>
 <script src="/pro/daily-success/js/arcade-ui.js?v=1" defer></script>
-<script src="/pro/daily-success/js/food-log-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/food-log.js?v=3"></script>
-<script src="/pro/daily-success/js/food-search-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/food-search-ui.js?v=1" defer></script>
+<script src="/pro/daily-success/js/food-log-logic.js?v=2"></script>
+<script src="/pro/daily-success/js/food-log.js?v=5"></script>
+<script src="/pro/daily-success/js/food-search-logic.js?v=2" defer></script>
+<script src="/pro/daily-success/js/food-search-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/adaptive-calories-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/adaptive-calories-ui.js?v=2" defer></script>
-<script src="/pro/daily-success/js/review-ui.js?v=11"></script>
+<script src="/pro/daily-success/js/adaptive-calories-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/review-ui.js?v=15"></script>
 <script src="/pro/daily-success/js/week-training-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/money-logic.js?v=1"></script>
-<script src="/pro/daily-success/js/money-ui.js?v=3"></script>
-<script src="/pro/daily-success/js/export-logic.js?v=2" defer></script>
-<script src="/pro/daily-success/js/export-ui.js?v=2" defer></script>
+<script src="/pro/daily-success/js/trends-logic.js?v=3" defer></script>
+<script src="/pro/daily-success/js/trends-ui.js?v=2" defer></script>
+<script src="/pro/daily-success/js/money-logic.js?v=6"></script>
+<script src="/pro/daily-success/js/money-ui.js?v=8"></script>
+<script src="/pro/daily-success/js/export-logic.js?v=4" defer></script>
+<script src="/pro/daily-success/js/restore-logic.js?v=2" defer></script>
+<script src="/pro/daily-success/js/export-ui.js?v=5" defer></script>
+<script src="/pro/daily-success/js/restore-ui.js?v=1" defer></script>
+<script src="/pro/daily-success/js/goals-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/goals-ui.js?v=2" defer></script>
+<script src="/pro/daily-success/js/weight-import-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/weight-import-ui.js?v=1" defer></script>
 <script src="/pro/daily-success/js/accent-logic.js?v=1" defer></script>
 <script src="/pro/daily-success/js/accent-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/look-sync.js?v=3" defer></script>
 <script src="/pro/daily-success/js/stats-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/stats-ui.js?v=1" defer></script>
-<script src="/pro/daily-success/js/a11y-ui.js?v=2" defer></script>
-<script src="/pro/daily-success/js/quickjump-logic.js?v=1" defer></script>
+<script src="/pro/daily-success/js/stats-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/a11y-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/quickjump-logic.js?v=3" defer></script>
 <script src="/pro/daily-success/js/floor-tick-logic.js?v=1" defer></script>
-<script src="/pro/daily-success/js/menu-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/menu-ui.js?v=4" defer></script>
 <script src="/pro/daily-success/js/floor-tick-ui.js?v=3" defer></script>
-<script src="/pro/daily-success/js/nextup-ui.js?v=1" defer></script>
-<script src="/pro/daily-success/js/quickjump-ui.js?v=1" defer></script>
+<script src="/pro/daily-success/js/nextup-ui.js?v=3" defer></script>
+<script src="/pro/daily-success/js/quickjump-ui.js?v=2" defer></script>
 
 
 <!-- NBD UNIFIED APPEARANCE ENGINE MODALS -->
@@ -1270,13 +1319,13 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
         <div class="npm-title">🎨 Appearance</div>
         <div class="npm-subtitle" id="npm-active-sub">NBD Default · NBD Default font</div>
       </div>
-      <button class="npm-close" data-action="nbd-picker-close">✕</button>
+      <button class="npm-close" data-action="nbd-picker-close" aria-label="Close">✕</button>
     </div>
     <div class="npm-tabs">
-      <button class="npm-tab on" data-action="nbd-picker-tab" data-arg="themes">Themes</button>
-      <button class="npm-tab" data-action="nbd-picker-tab" data-arg="fonts">Fonts</button>
-      <button class="npm-tab" data-action="nbd-picker-tab" data-arg="layouts">Layouts</button>
-      <button class="npm-tab" data-action="nbd-picker-tab" data-arg="custom">Custom Builder</button>
+      <button class="npm-tab on" aria-pressed="true" data-action="nbd-picker-tab" data-arg="themes">Themes</button>
+      <button class="npm-tab" aria-pressed="false" data-action="nbd-picker-tab" data-arg="fonts">Fonts</button>
+      <button class="npm-tab" aria-pressed="false" data-action="nbd-picker-tab" data-arg="layouts">Layouts</button>
+      <button class="npm-tab" aria-pressed="false" data-action="nbd-picker-tab" data-arg="custom">Custom Builder</button>
     </div>
     <div class="npm-body">
       <div class="npm-panel on" id="npm-panel-themes">
@@ -1308,8 +1357,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
             <button class="npm-btn-save"  data-action="nbd-save-custom">Save as Custom Theme</button>
           </div>
           <div style="font-size:12px;color:#5a6478;line-height:1.7;margin-top:4px;">
-            Custom themes saved to your device.<br>
-            Requires <strong style="color:var(--orange,#BD5728)">NBD Command</strong> plan to save.
+            Custom themes are saved on this device.
           </div>
         </div>
       </div>
@@ -1327,12 +1375,12 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   <div class="nhm-inner">
     <div class="nhm-head">
       <div><div class="nhm-title">📖 Theme Guide</div><div class="nhm-sub">NBD PRO — APPEARANCE SYSTEM</div></div>
-      <button class="nhm-close" data-action="nbd-howto-close">✕</button>
+      <button class="nhm-close" data-action="nbd-howto-close" aria-label="Close">✕</button>
     </div>
     <div class="nhm-section">
       <div class="nhm-section-title">Changing Your Theme</div>
-      <div class="nhm-step"><div class="nhm-num">1</div><div class="nhm-step-text">Tap the <strong>🎨 palette icon</strong> in the topbar to open Appearance.</div></div>
-      <div class="nhm-step"><div class="nhm-num">2</div><div class="nhm-step-text">Browse by category or <strong>search by name</strong> (e.g. "batman", "matrix", "lofi").</div></div>
+      <div class="nhm-step"><div class="nhm-num">1</div><div class="nhm-step-text">Tap <strong>⋯</strong> at the top right, then <strong>Appearance</strong>.</div></div>
+      <div class="nhm-step"><div class="nhm-num">2</div><div class="nhm-step-text">Browse by category or <strong>search by name</strong> (e.g. "midnight", "paper", "forest").</div></div>
       <div class="nhm-step"><div class="nhm-num">3</div><div class="nhm-step-text">Tap any bubble to <strong>apply instantly</strong>. Saved automatically across both CRM and Daily Success.</div></div>
       <div class="nhm-step"><div class="nhm-num">4</div><div class="nhm-step-text">All themes and fonts are unlocked — pick any style you like.</div></div>
     </div>
@@ -1345,7 +1393,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
       <div class="nhm-section-title">Custom Theme Builder</div>
       <div class="nhm-step"><div class="nhm-num">1</div><div class="nhm-step-text">Open Appearance → tap <strong>Custom Builder</strong>.</div></div>
       <div class="nhm-step"><div class="nhm-num">2</div><div class="nhm-step-text">Pick Background, Surface, Accent, Text, and Muted colors.</div></div>
-      <div class="nhm-step"><div class="nhm-num">3</div><div class="nhm-step-text"><strong>Apply Preview</strong> to see live. <strong>Save</strong> to keep it (Command plan).</div></div>
+      <div class="nhm-step"><div class="nhm-num">3</div><div class="nhm-step-text"><strong>Apply Preview</strong> to see live. <strong>Save</strong> to keep it on this device.</div></div>
     </div>
     <div class="nhm-tip">💡 Your theme and font follow you between the CRM and Daily Success — same localStorage keys.</div>
   </div>
@@ -1354,5 +1402,4 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 <div class="nbd-toast" id="nbd-toast"></div>
 
 </body>
-  <script type="module" src="/pro/daily-success/ds-firebase-sync.js?v=13"></script>
 </html>

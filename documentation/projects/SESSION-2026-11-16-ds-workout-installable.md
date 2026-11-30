@@ -144,6 +144,8 @@ version of this suite had 22). The suite was rewritten to ask structural questio
      built-in skins unchanged; a synced custom theme arriving on each real page is drawn, listed, and survives a reload.
    - Not covered: inside the coach's full-screen logger the muted / rule colours of a LIGHT theme sit on its fixed dark background (true
      of the built-in light skins in Daily Success too); only its accent-filled buttons were made safe.
+     **Update 2026-11-29: fixed.** Inside `.wc-ov` those tokens now resolve to the skin's on-dark colours
+     ([SESSION-2026-11-29-workout-coach-quick-wins](SESSION-2026-11-29-workout-coach-quick-wins.md), item 4).
    **Daily Success fixed too (same day; Jo: "Yes, fix it"), and both apps now draw a custom theme from ONE function.**
    - `docs/pro/daily-success/js/custom-theme-logic.js` (`NBDCustomTheme`): what counts as a custom theme, and `derive()`, the full token
      row from the five colours. The Workout app's own copy of this (above) was removed; `workout-theme.js` (`?v=4`) and `look-sync.js`
@@ -209,3 +211,28 @@ version of this suite had 22). The suite was rewritten to ask structural questio
 2. iPhone: the same two addresses in Safari, Share, Add to Home Screen.
 3. Open Workout, start a workout, tick a set, close the app, reopen: the live workout is still there.
 4. Airplane mode, reopen Workout (after one online visit): it opens.
+
+## Update 2026-11-29 (coach bigger upgrades, branch claude/small-apps-upgrade)
+
+- Offline open after one online visit: until now the stored shell was HTML only, and the first visit loads before the service worker controls the page, so its scripts were never cached and an offline open got 503s until a second online launch. `sw.js` cacheAppShells now also stores every same-origin script and stylesheet the tracker / Workout shell names (exact ?v= URL) and the static imports of its module scripts. Checked by running sw.js in a vm over the real page and files (tests/coach-big-upgrades-2026-11-29.test.js section 5). Still NOT checked on a real iPhone: step 4 above is still the check to do.
+- The Workout page no longer loads Google Fonts; it uses the self-hosted /assets/css/nbd-fonts-pro.css.
+- The Workout app no longer pulls or pushes day pages or the streaks doc, and after the first sync per page load it reads only workouts changed since the newest _updatedAt it has seen (section 4 of the same suite, fake Firestore only).
+
+## Update 2026-11-29, review fixes (same branch)
+
+- The first-run coach setup is offered only when nothing is known for Joe: no `nbd_ds_coach` on the device and the sync says he is signed out, or signed in with his settings already read from the cloud. Before that read lands (a new home-screen install, poor signal) the workout is built as before. During the setup a write is stamped only when the cloud was read and held nothing; signed out it is stored unstamped, so his cloud copy wins on sign-in. Skip stores only `setupDone`.
+- The service worker now stores all 93 scripts and stylesheets the Daily Success page names (the cap was 80) plus the Firebase imports, six at a time. Still not checked on a real iPhone.
+
+### Merge notes: hunks in the shared `docs/pro/daily-success/ds-firebase-sync.js`
+
+The Daily Success sync lane edits this file too. When the branches meet, keep every hunk below; dropping one brings back full reads or skips needed pushes.
+
+1. Imports: one added line, `import { query, where } ...` (needed by syncWorkouts).
+2. `retrySync`: the `pushToFirestore` line became `drawsPages() ? await pushToFirestore(...) : true` (the Workout app has no day pages to send).
+3. `pushToFirestore`: `let _streaksSent` above it; the streaks write is pushed only when `_uid + numbers` changed, and `_streaksSent = streaksKey` after the batches commit.
+4. `syncWorkouts` (rewritten in place, the biggest hunk): `_wFor / _wMark / _wLedger` and `tsMs` above it; the read is `where('_updatedAt', '>', _wMark)` after the first full read per account and page load; the ledger (id to the mt the cloud holds) decides what is pushed; the local history is written only when the merge changed it. A hand-resolve must keep the watermark, the ledger reset on a full read and the ledger update after each committed batch.
+5. `pushWorkout`: one added line updating `_wLedger` after a successful write.
+6. `onAuth`: the `if (!drawsPages()) { ... return; }` block after syncSettings (the Workout app syncs settings and workouts only); `_authSeen = true` as its first line; `if (!settingsFailed) _settingsFor = user.uid` after syncSettings.
+7. After `window.NBDDsCloud = {...}`: `_authSeen / _settingsFor` and `NBDDsCloud.settingsState()`, read by the coach's first-run setup.
+
+Two test files outside the coach scope were touched: `tests/helpers/ds-sync-harness.js` (o.stamps in `apply`, `served`, `query` / `where` stubs, and a wrapper around `getDocsFromServer` that leaves the original line as it was) and `tests/ds-flow-batch-2-2026-11-09.test.js` (its rest-timer check stores `setupDone` so it starts past the setup).

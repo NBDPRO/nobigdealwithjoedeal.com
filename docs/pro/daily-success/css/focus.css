@@ -1,0 +1,62 @@
+/* Focus layout (data-ui="focus", js/focus-ui.js). Every rule is scoped to the day-page column focus-ui.js marks .fc-on, so nothing
+   here touches any other layout, the Dashboard or a page drawn before Focus arranged it. The blocks are CSS order on that flex
+   column, so a card another script mounts again later still lands in its slot. Follows the active skin (tokens only). */
+
+/* Slots: Morning 10-13, Log the day 20-23, Evening 30-31, the toggle last; anything else on the page goes after the blocks.
+   focus-ui.js (SLOTS) puts the DOM in this same order, so focus and reading order follow the screen; keep the two tables alike. */
+[data-ui="focus"] .fc-on > * { order: 100; }
+[data-ui="focus"] .fc-on > #today-bar { order: 0; }
+[data-ui="focus"] .fc-on > #nextup,
+[data-ui="focus"] .fc-on > .qj-chips,
+[data-ui="focus"] .fc-on > .bt-wrap { order: 1; }
+[data-ui="focus"] .fc-on > .fc-h-am { order: 10; }
+[data-ui="focus"] .fc-on > .ck-wrap { order: 11; }
+[data-ui="focus"] .fc-on > .fc-am { order: 12; }
+[data-ui="focus"] .fc-on > #day-score-wrap { order: 13; }
+[data-ui="focus"] .fc-on > .fc-h-log { order: 20; }
+[data-ui="focus"] .fc-on > .pc[data-sec="diet"] { order: 21; }
+[data-ui="focus"] .fc-on > .pc[data-sec="fitness"] { order: 22; }
+[data-ui="focus"] .fc-on > .fc-money { order: 23; }
+[data-ui="focus"] .fc-on > .fc-h-pm { order: 30; }
+[data-ui="focus"] .fc-on > .eod-wrap { order: 31; }
+[data-ui="focus"] .fc-on > .fc-more { order: 200; }
+
+/* Hidden until "Show the full page": everything that is not one of the three blocks. Hidden, never removed: the fields stay on
+   the page and save as they always do. */
+[data-ui="focus"] .fc-on:not(.fc-all) > #nextup,
+[data-ui="focus"] .fc-on:not(.fc-all) > .qj-chips,
+[data-ui="focus"] .fc-on:not(.fc-all) > .bt-wrap,
+[data-ui="focus"] .fc-on:not(.fc-all) > .cover,
+[data-ui="focus"] .fc-on:not(.fc-all) > #week-glance-wrap,
+[data-ui="focus"] .fc-on:not(.fc-all) > .pc:not([data-sec="diet"]):not([data-sec="fitness"]),
+[data-ui="focus"] .fc-on:not(.fc-all) > .footer { display: none; }
+/* Training in Focus is the Workout Coach and the weigh-in; the charts, heatmap, measurements, photos and the typed exercise log
+   are under "Show the full page". */
+[data-ui="focus"] .fc-on:not(.fc-all) > .pc[data-sec="fitness"] > .pb > :not(#wcCard):not(#wtCard) { display: none; }
+
+[data-ui="focus"] .fc-on .fc-h { margin: 8px 0 -8px; padding-left: 10px; border-left: 3px solid var(--ac, #BD5728); font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted, #8a9ab0); line-height: 1.3; }
+[data-ui="focus"] .fc-on .fc-am { margin: 0; }
+[data-ui="focus"] .fc-on .fc-am .rl { margin-top: 2px; }
+[data-ui="focus"] .fc-on .fc-am .fc-top { margin-top: 14px; }
+[data-ui="focus"] .fc-on .fc-am textarea.ed { font-size: 16px; min-height: 44px; }   /* 16px: iOS does not zoom into the field */
+
+[data-ui="focus"] .fc-on .fc-plan { margin-top: 14px; border-top: 1px solid var(--rule, #d4c9b0); }
+[data-ui="focus"] .fc-on .fc-plan-s { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted, #6b7280); }
+[data-ui="focus"] .fc-on .fc-plan-s:focus-visible,
+[data-ui="focus"] .fc-on .fc-more-b:focus-visible,
+[data-ui="focus"] .fc-on .fc-money-b:focus-visible,
+[data-ui="focus"] .fc-on .fc-plan-edit:focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: 2px; }
+[data-ui="focus"] .fc-on .fc-plan-l { list-style: none; margin: 0; padding: 0; }
+[data-ui="focus"] .fc-on .fc-plan-r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 0; border-bottom: 1px solid var(--rule, #d4c9b0); font-size: 15px; line-height: 1.4; }
+[data-ui="focus"] .fc-on .fc-plan-k { flex: 0 0 104px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #6b7280); }
+[data-ui="focus"] .fc-on .fc-plan-t { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; color: var(--ink, #1a1a1a); }
+[data-ui="focus"] .fc-on .fc-plan-d { flex: none; font-size: 12px; color: var(--muted, #6b7280); }
+[data-ui="focus"] .fc-on .fc-plan-none { margin: 4px 0 0; font-size: 14px; color: var(--muted, #6b7280); }
+[data-ui="focus"] .fc-on .fc-plan-edit { color: var(--ac-text, var(--ac, #BD5728)); font-size: 14px; }
+
+[data-ui="focus"] .fc-on .fc-money { display: flex; }
+[data-ui="focus"] .fc-on .fc-money-b,
+[data-ui="focus"] .fc-on .fc-more-b { min-height: 44px; padding: 0 18px; font-size: 15px; border: 1px solid var(--rule, #d4c9b0); border-radius: 8px; }
+[data-ui="focus"] .fc-on .fc-more { display: flex; justify-content: center; padding: 4px 0 12px; }

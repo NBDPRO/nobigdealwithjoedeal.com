@@ -32,3 +32,33 @@
 .rv-act { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
 .rv-act > div { min-width: 0; overflow-wrap: anywhere; }
 .rv-accept { min-height: 44px; padding: 0 16px; flex: 0 0 auto; }
+
+/* Past reviews (2026-11-29): every saved week, newest first, on the same solid dark sheet as the weekly review. The card's
+   button and line follow the skin (they sit on .wc-card); everything inside the sheet uses the sheet's own fixed colours. */
+.rv-past-btn { margin-top: 8px; }
+.rv-past-line { margin-top: 8px; font-size: 12px; }
+#rvPastOverlay { background: #0a0c0f; }
+.rv-past-sum small { display: block; font-size: 12px; margin-top: 2px; color: #a9b4c6; }
+.rv-past-note { font-size: 13px; line-height: 1.5; color: #a9b4c6; margin: 4px 0 14px; }
+.rv-pw { border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; margin: 10px 0; background: rgba(255, 255, 255, .03); }
+.rv-pw-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto 14px; gap: 2px 10px; align-items: center; min-height: 56px; padding: 8px 12px;
+  cursor: pointer; list-style: none; }
+.rv-pw-sum::-webkit-details-marker { display: none; }
+.rv-pw-sum::after { content: ''; grid-column: 3; grid-row: 1 / span 2; width: 8px; height: 8px; border-right: 2px solid #a9b4c6; border-bottom: 2px solid #a9b4c6;
+  transform: rotate(45deg); justify-self: center; margin-top: -4px; }
+.rv-pw[open] > .rv-pw-sum::after { transform: rotate(-135deg); margin-top: 4px; }
+.rv-pw[open] > .rv-pw-sum { border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.rv-pw-sum:focus-visible { outline: 2px solid #E4783F; outline-offset: 2px; border-radius: 10px; }
+.rv-pw-date { grid-column: 1; font-size: 16px; font-weight: 700; color: #eef2f7; }
+.rv-pw-meta { grid-column: 1; font-size: 13px; color: #a9b4c6; }
+.rv-pw-tag { grid-column: 2; grid-row: 1 / span 2; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 14px; border: 1px solid currentColor; text-align: center; }
+.rv-pw-done { color: #4ade80; }
+.rv-pw-missed { color: #f87171; }
+.rv-pw-unmarked { color: #a9b4c6; }
+.rv-pw-open { color: #fbbf24; }
+.rv-pw-body { padding: 4px 12px 12px; }
+.rv-pw-body .rv-row small { font-size: 12px; font-weight: 400; color: #a9b4c6; }
+.rv-pw-out { font-size: 14px; font-weight: 700; margin-top: 6px; }
+.rv-pw-out small, .rv-pw-body .rv-quote small { font-size: 12px; font-weight: 400; color: #a9b4c6; }
+.rv-pw-text { font-size: 14px; line-height: 1.45; margin-top: 4px; color: #dfe6ef; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 380px) { .rv-pw-tag { max-width: 124px; } }

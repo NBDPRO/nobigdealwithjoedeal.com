@@ -25,3 +25,46 @@
 #mnPlan .rv-row.mn-fund b, #mnPlan .rv-row.mn-savings b { color: #4ade80; }
 #mnPlan .rv-row.mn-extra b { color: #fbbf24; }
 #mnPlan .wc-meta { margin-top: 10px; font-size: 13px; color: #c7d0dc; }
+
+/* 2026-11-29: dated balances, due days and the payday tick list (the card, the plan sheet's new fields, the
+   "Payday & balances" sheet). The card follows the active skin through its tokens; the sheet is the same dark sheet. */
+.mn-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mn-btns .mn-open { flex: 1 1 200px; width: auto; margin-top: 0; height: auto; padding-top: 8px; padding-bottom: 8px; white-space: normal; text-align: center; line-height: 1.25; border: 1px solid var(--rule, #d4c9b0); }
+.mn-card .mn-good { color: var(--grn, #16a34a); font-weight: 700; }
+.mn-card .mn-warn { color: var(--ac-text, #b45309); font-weight: 700; }
+.mn-due { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule, #d4c9b0); }
+.mn-due-h { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #6b7280); }
+.mn-due-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 14px; color: var(--ink, #1a1a1a); }
+.mn-due-row span { min-width: 0; overflow-wrap: anywhere; }
+.mn-due-row small { margin-left: 4px; font-size: 12px; color: var(--muted, #6b7280); white-space: nowrap; }
+.mn-due-row b { flex: 0 0 auto; }
+
+.mn-row .mn-in.mn-day { flex: 0 0 56px; padding: 0 4px; }
+.mn-due-l { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c7d0dc; }
+.mn-due-l .mn-day { flex: 0 0 64px; }
+.mn-was { flex-basis: 100%; font-size: 12px; color: #8b9bb4; }
+
+#mnTrackOverlay { background: #0a0c0f; }
+#mnTrackOverlay .wc-lbl { margin-top: 22px; }
+#mnTrackOverlay .wc-lbl small { text-transform: none; letter-spacing: 0; }
+#mnTrackOverlay .wc-meta { font-size: 13px; color: #c7d0dc; }
+#mnTrackOverlay .rv-row { gap: 12px; }
+#mnTrackOverlay .rv-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mn-n { display: block; font-size: 15px; }
+.mn-when { display: block; font-size: 12px; color: #8b9bb4; }
+.mn-delta { flex: 0 0 auto; text-align: right; font-size: 13px; }
+#mnTrackOverlay .mn-good { color: #4ade80; font-weight: 700; }
+#mnTrackOverlay .mn-warn { color: #fbbf24; font-weight: 700; }
+.mn-count { float: right; letter-spacing: .04em; color: #eef2f7; }
+.mn-tick { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: 15px; cursor: pointer; }
+.mn-tick input { flex: 0 0 auto; width: 24px; height: 24px; accent-color: var(--ac, #BD5728); }
+.mn-tick span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mn-tick b { flex: 0 0 auto; }
+.mn-tick.done span, .mn-tick.done b { opacity: .55; text-decoration: line-through; }
+.mn-new { width: 100%; min-height: 44px; margin-top: 12px; justify-content: center; }
+.mn-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.mn-big { font-size: 26px; font-weight: 700; color: #fff; }
+.mn-big small { font-size: 12px; font-weight: 400; color: #8b9bb4; }
+.mn-chart { flex: 0 0 auto; color: #8b9bb4; }
+.mn-spark { display: block; }
+.mn-foot-hint { margin-top: 16px; font-size: 12px; }

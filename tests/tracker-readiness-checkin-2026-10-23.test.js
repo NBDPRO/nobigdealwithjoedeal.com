@@ -49,7 +49,7 @@ console.log('\n2. bad input changes nothing (negative controls)');
   ok('reset forgets only that day', (() => { const r = K.reset({ [T]: { sleep: 1, sore: 1, energy: 1 }, '2026-10-22': { sleep: 2, sore: 2, energy: 2 } }, T); return !r[T] && !!r['2026-10-22']; })());
   let big = {};
   for (let i = 0; i < 40; i++) big = K.tap(big, new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10), 'sleep', 2);
-  ok('only the last 30 days are kept, oldest dropped', Object.keys(big).length === 30 && !big['2026-09-01'] && !!big['2026-10-10']);
+  ok('check-ins are kept: 40 days in, 40 days still there (they were cut to the last 30 until 2026-11-29)', Object.keys(big).length === 40 && !!big['2026-09-01'] && !!big['2026-10-10']);
 }
 
 console.log('\n3. when it shows (never nags)');

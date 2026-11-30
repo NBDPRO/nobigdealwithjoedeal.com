@@ -1,0 +1,57 @@
+/* Goals: the read-only view on a day page, the Dashboard card and the two sheets (js/goals-ui.js, 2026-11-29).
+   Builds on workout-coach.css (.wc-card, .wc-ov, .wc-in ...) and review.css (.rv-row, .rv-check). The day view and the card
+   follow the active skin through its tokens; the sheets are the same dark sheet as the coach, the review and money. */
+.gl-dash { margin-bottom: 12px; }
+.gl-day { display: flex; flex-direction: column; gap: 6px; }
+.gl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.gl-top .rl { margin-bottom: 0; }
+.gl-note { font-size: 12px; color: var(--muted, #6b7280); margin-top: 2px; }
+.gl-edit { flex: 0 0 auto; min-height: 44px; }
+.gl-line { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--rule, #d4c9b0); }
+.gl-line .gtag { padding-top: 2px; }
+.gl-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.5; color: var(--ink, #1a1a1a); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gl-none { color: var(--muted, #6b7280); font-style: italic; }
+.gl-sub { margin-top: 12px; }
+.gl-clock { letter-spacing: .06em; color: var(--ac-text, var(--ac, #BD5728)); white-space: nowrap; }
+.gl-sub .gl-clock { margin-left: 6px; }
+.gl-clock.over { font-weight: 700; }
+
+.gl-card .gl-month { float: right; letter-spacing: .08em; color: var(--muted, #6b7280); }
+.gl-vis { margin-top: 10px; }
+.gl-k { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #6b7280); }
+.gl-clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gl-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gl-btns .btn { flex: 1 1 160px; min-height: 44px; justify-content: center; }
+.gl-start { width: 100%; min-height: 44px; justify-content: center; margin-top: 12px; background: var(--ac, #BD5728); color: #fff; border-color: var(--ac, #BD5728); }
+/* the review button names two months: it gets the whole row and may wrap instead of clipping on a narrow phone */
+.gl-btns .gl-start { flex: 1 1 100%; width: auto; margin-top: 0; }
+.gl-start, .gl-btns .btn { height: auto; padding-top: 8px; padding-bottom: 8px; white-space: normal; text-align: center; line-height: 1.25; }
+/* a ghost button's own border is white at 10%: invisible on a light skin's paper */
+.gl-day .gl-edit, .gl-card .gl-open { border: 1px solid var(--rule, #d4c9b0); }
+
+/* Solid, like the review and money sheets: the busy dashboard bled through the coach's veil. */
+#glOverlay { background: #0a0c0f; }
+#glOverlay .wc-lbl { display: block; margin-top: 16px; }
+#glOverlay .gl-lbl { margin-top: 24px; }
+#glOverlay .gl-lbl2 { margin-top: 14px; }
+#glOverlay .gl-text { color: #eef2f7; }
+#glOverlay .gl-k { color: #8b9bb4; }
+.gl-f { display: block; }
+.gl-ta { height: auto; min-height: 64px; padding: 10px; margin-top: 6px; text-align: left; resize: vertical; font: inherit; font-size: 16px; line-height: 1.4; }
+.gl-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.gl-nav-m { flex: 1; min-width: 0; text-align: center; font-family: 'Barlow Condensed', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.gl-step { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .15); background: transparent; color: #eef2f7; font-size: 22px; line-height: 1; cursor: pointer; }
+.gl-step:disabled { opacity: .35; cursor: default; }
+.gl-hint { font-size: 13px; color: #c7d0dc; margin-top: 8px; }
+.gl-rule { height: 1px; background: rgba(255, 255, 255, .1); margin: 22px 0 4px; }
+.gl-check { margin-top: 4px; color: #eef2f7; }
+.gl-old { margin-top: 18px; font-size: 13px; color: #c7d0dc; }
+.gl-old summary { padding: 13px 0; cursor: pointer; }
+.gl-old-row { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.gl-rv { padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.gl-marks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.gl-mark { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 22px; font-size: 14px; color: #eef2f7; cursor: pointer; }
+.gl-mark input { width: 20px; height: 20px; accent-color: var(--ac, #BD5728); }
+.gl-mark:has(input:checked) { border-color: var(--ac, #BD5728); background: rgba(189, 87, 40, .2); }
+.gl-wk { min-width: 0; max-width: 64%; text-align: right; overflow-wrap: anywhere; }
+#glOverlay .rv-row { gap: 12px; align-items: flex-start; }

@@ -114,7 +114,7 @@ console.log('\n5. wired into the page, safely');
   const code = ui.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   ok('no inline handlers or eval in the ui', !/\bon[a-z]+\s*=\s*["']/.test(code) && !/\beval\(|new Function/.test(code));
   ok('lift names (user data) are escaped into the chips', /esc\(l\.name\)/.test(code) && /esc\(l\.exId\)/.test(code));
-  ok('it re-wraps the weight card\'s hooks without dropping their flags', /Object\.keys\(origFit\)\.forEach/.test(code) && /Object\.keys\(origDash\)\.forEach/.test(code));
+  ok('it re-wraps the weight card\'s fitness hook without dropping its flags, and puts its Dashboard card in the Dashboard registry (2026-11-29)', /Object\.keys\(origFit\)\.forEach/.test(code) && /NBDDash\.register\('progress', 70,/.test(code));
   const css = fs.readFileSync(path.join(DS, 'css', 'workout-coach.css'), 'utf8');
   ok('the chip is a 44px tap target like the other chips (was 36px until the 2026-10-21 phone audit)', /\.pg-chip \{[^}]*min-height: 44px/.test(css));
 }
