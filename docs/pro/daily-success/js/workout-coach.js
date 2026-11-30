@@ -715,8 +715,8 @@
       ${lastTimeHtml(x)}
       ${stallHtml(x, i)}
       ${platesHtml(x, ex)}
-      ${rpeAltHtml(x)}
       ${noteHtml(x)}
+      ${rpeAltHtml(x)}
       ${swaps}${rows ? SET_HEAD : ''}${rows}
       ${role ? '' : `<button class="wc-add" data-coach-action="add-set" data-i="${i}">+ set</button>${pairBtn}`}
     </div>`;
