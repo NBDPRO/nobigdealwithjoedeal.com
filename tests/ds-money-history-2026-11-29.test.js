@@ -501,6 +501,32 @@ console.log('\nJ2. Next-Up warns about a payment due today or tomorrow (onething
   ok('two due, one paid: the other is offered alone', O.nextUp(Object.assign({}, plain, { due: [{ name: 'Chase', kind: 'card', amount: '$90', inDays: 0, paid: true }, { name: 'Rent', kind: 'bill', amount: '$1,200', inDays: 1, paid: false }] })).thing.title === 'Due tomorrow: Rent $1,200');
 }
 
+console.log('\nJ3. join 2026-11-29: the real nextup-ui.js passes the due payments to Next-Up and its Go opens Payday & balances');
+{
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date(), TK = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  const boot = (money) => {
+    const store = new Map([['nbd_ds_money', JSON.stringify(money)]]);
+    const opened = [];
+    const doc = { readyState: 'complete', addEventListener() {}, querySelector: () => null, getElementById: () => null };
+    const win = { document: doc, localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
+      todayKey: () => TK, getFloors: () => [], addEventListener() {}, NBDMoneyUI: { openTrack: () => opened.push('track') } };
+    win.window = win;
+    const ctx = vm.createContext(Object.assign(win, { console, setTimeout, clearTimeout, pages: [], cur: -1 }));
+    ['money-logic.js', 'onething-logic.js', 'nextup-ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(DS, 'js', f), 'utf8'), ctx, { filename: f }));
+    return { win, opened };
+  };
+  const dueToday = M.normalize(Object.assign(base(), { bills: [], cards: [{ name: 'Chase', balanceCents: 300000, aprPct: 27.5, minCents: 9000, dueDay: now.getDate() }] }));
+  const a = boot(dueToday);
+  const r = a.win.NBDNextUp._compute(TK);
+  ok('context() reads the money plan: a card minimum due today is in the list', !!r && r.items.some((t) => t.kind === 'due' && /^Due today: Chase minimum \$90/.test(t.title)), r && r.items.map((t) => t.kind + ':' + t.title).join(' | '));
+  a.win.NBDNextUp.go('due');
+  ok('its Go opens Payday & balances (openTrack), with no day page open first', a.opened.join() === 'track', a.opened.join());
+  const paid = M.markPaid(dueToday, M.dueSoon(dueToday, TK, 1)[0].key, true, TK);
+  const b = boot(paid).win.NBDNextUp._compute(TK);
+  ok('ticked paid: Next-Up no longer offers it', !!b && !b.items.some((t) => t.kind === 'due'), b && b.items.map((t) => t.kind).join());
+}
+
 console.log('\nK. wiring');
 {
   const html = fs.readFileSync(path.join(DS, 'index.html'), 'utf8');
