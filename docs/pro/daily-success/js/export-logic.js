@@ -76,7 +76,7 @@
     { id: 'measurements', key: 'nbd_ds_measurements', label: 'Body measurements', shape: 'array', merge: 'dateSite', synced: true },
     { id: 'routines', key: 'nbd_ds_coach_routines', label: 'Saved routines', shape: 'array', merge: 'byId', synced: true },
     { id: 'customLifts', key: 'nbd_ds_coach_custom', label: 'Custom lifts', shape: 'array', merge: 'byId', synced: true },
-    { id: 'checkins', key: 'nbd_ds_coach_ready', label: 'Morning check-ins', shape: 'object', merge: 'byDay', synced: true, keeps: 30 },
+    { id: 'checkins', key: 'nbd_ds_coach_ready', label: 'Morning check-ins', shape: 'object', merge: 'byDay', synced: true, keeps: 3660 },
     { id: 'exerciseNotes', key: 'nbd_ds_coach_notes', label: 'Lift notes', shape: 'object', merge: 'byLiftDay', synced: true, keeps: 6 },
     { id: 'liveWorkout', key: 'nbd_ds_coach_live', label: 'A workout in progress', shape: 'object', merge: 'none', empty: null },
     // 2026-11-29: stored by the tool but missing from the download until now
@@ -101,6 +101,8 @@
     nbd_ds_coach_rest: 'the running rest timer',
     nbd_ds_vol_range: 'which range the volume map shows',
     nbd_collapsed: 'which sections are folded on this screen',
+    nbd_ds_open_to: 'which view this device opens on (kept on the device, not synced)',
+    nbd_ds_errlog: 'the on-device error log (diagnostics for this device only)',
     nbd_ds_accent: 'the accent on this device (the Theme and accent record carries it)',
     'nbd-theme': 'the theme on this device (the Theme and accent record carries it)',
     nbd_pro_theme: 'the same theme, as the CRM names it',

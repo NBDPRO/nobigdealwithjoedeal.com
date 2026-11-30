@@ -273,7 +273,9 @@ console.log('D2. history the app will prune at its next save is said on the row,
   ok('the sentence is on the row in the summary AND in the result', /300 notes to add · The app keeps only the newest 120 notes/.test(R.lines(p, false).rows[0].text) && /300 notes added · The app keeps only the newest 120 notes/.test(R.lines(p, true).rows[0].text), R.lines(p, true).rows[0].text);
 
   const ci = (from, n) => days(from, n, () => ({ sleep: 3, sore: 2, energy: 3 }));
-  ok('morning check-ins: 31 says the newest 30 are kept, 30 says nothing', /newest 30 check-ins/.test(noteOf('checkins', ci(0, 31))) && noteOf('checkins', ci(0, 30)) === '', noteOf('checkins', ci(0, 31)));
+  // the check-in cap is checkin-logic's KEEP (3660 days since the MAIN lane's 2026-11-29 quick wins, it was 30)
+  const ciCap = CHECKIN.KEEP;
+  ok('morning check-ins: one over the cap says the newest ' + ciCap + ' are kept, the cap itself says nothing', new RegExp('newest ' + ciCap + ' check-ins').test(noteOf('checkins', ci(0, ciCap + 1))) && noteOf('checkins', ci(0, ciCap)) === '' && noteOf('checkins', ci(0, 31)) === '', noteOf('checkins', ci(0, ciCap + 1)));
   const wk = (n) => ({ goal: { start: 210, goal: 195 }, weeks: days(0, n, (k) => ({ scary: 'week ' + k })) });
   ok('Sunday reviews: 61 weeks says the newest 60 are kept, 60 says nothing (the goal weight is not a week)', /newest 60 weekly reviews/.test(noteOf('reviews', wk(61))) && /there are 61./.test(noteOf('reviews', wk(61))) && noteOf('reviews', wk(60)) === '', noteOf('reviews', wk(61)));
   const lift = (n) => days(0, n, (k) => 'cue ' + k);
