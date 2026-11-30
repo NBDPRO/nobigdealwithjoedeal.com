@@ -62,7 +62,7 @@ function dsPage(sessions, pageOver, opts) {
 console.log('\n1. Finish in the Workout app (no day page on screen)');
 {
   const h = makeHarness({ storage: { nbd_ds_workouts: [] }, today: TODAY });
-  h.click('start'); h.click('done', { i: 0, s: 0 }); h.click('finish');
+  h.click('start'); h.click('done', { i: 0, s: 0 }); h.finish();
   const saved = h.saved();
   ok('the workout is saved, flagged as not yet in an Exercise Log', saved.length === 1 && saved[0].inLog === false, JSON.stringify(saved.map((x) => x.inLog)));
   ok('and it does not claim to be logged to a day page', h.html().indexOf('Logged to today') === -1);
@@ -72,7 +72,7 @@ console.log('\n1. Finish in the Workout app (no day page on screen)');
 console.log('\n2. Finish in Daily Success with today\'s page on screen');
 {
   const d = dsPage([]);
-  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.click('finish');
+  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.finish();
   const saved = d.h.saved();
   ok('the lifts are on the page at once', d.page.exercises.length > 0 && d.log.saves === 1);
   ok('and the session is marked as in the log, with the mark sent to the cloud', saved.length === 1 && saved[0].inLog === true && d.log.pushed.some((x) => x.inLog === true));
@@ -170,7 +170,7 @@ console.log('\n8. The floor prompt for a workout finished elsewhere');
 }
 {
   const d = dsPage([]);
-  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.click('finish');
+  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.finish();
   ok('Finish on today\'s page still asks exactly once (the copy path adds no second question)', d.log.did.join(',') === 'workout ' + TODAY, d.log.did.join(','));
 }
 
@@ -183,7 +183,7 @@ function withTicker(d, answer) {
 }
 {
   const d = dsPage([]);
-  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.click('finish');
+  d.h.click('start'); d.h.click('done', { i: 0, s: 0 }); d.h.finish();
   ok('Finish names the workout it finished in its event', d.log.ids.length === 1 && d.log.ids[0] != null && String(d.log.ids[0]) === String(d.h.saved()[0].id));
 }
 {

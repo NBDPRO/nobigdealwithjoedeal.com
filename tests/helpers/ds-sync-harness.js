@@ -42,6 +42,7 @@ function boot(opts) {
   const cloud = o.sharedCloud || new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
   const badges = [], chipEvents = [], queued = [];
   const commits = { now: 0, max: 0, total: 0 };
+  const served = [];   // served: every server collection read, { path, n docs, since }
   let offline = !!o.offline;
   let authCb = null, now = o.now || 1763100000000, nextId = 1;
   const timers = new Map();
@@ -84,7 +85,9 @@ function boot(opts) {
   const docsUnder = (p) => [...cloud.entries()].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([, v]) => v);
   const qsnap = (docs, fromCache) => ({ size: docs.length, metadata: { fromCache: !!fromCache }, forEach: (fn) => docs.forEach((d) => fn({ data: () => JSON.parse(JSON.stringify(d)) })) });
   const dsnap = (d, fromCache) => ({ metadata: { fromCache: !!fromCache }, exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : undefined) });
-  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
+  // o.stamps: a server timestamp lands as a number that only goes up (the time of the write), so a query on _updatedAt can be tested
+  let stampN = 0;
+  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); if (o.stamps) Object.keys(clean).forEach((k) => { if (clean[k] === 'ts') clean[k] = now + (++stampN); }); cloud.set(p, merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
   // offline writes queue (the SDK's pending writes) and land when the network returns
   const write = (p, data, merge) => new Promise((resolve) => {
     const go = () => {
@@ -102,16 +105,27 @@ function boot(opts) {
     getDocFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return dsnap(cloud.get(ref.path), false); },
     getDocs: async (ref) => (offline ? qsnap([], true) : qsnap(docsUnder(ref.path), false)),
     getDocsFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return qsnap(docsUnder(ref.path), false); },
+    // query(collection, where(field, '>', value)): only '>' is used (the workouts changed since the last pull)
+    query: (ref, w) => ({ path: ref.path, where: w }), where: (f, op, v) => ({ f, op, v }),
     setDoc: (ref, data, opt) => write(ref.path, data, !!(opt && opt.merge)),
     writeBatch: () => { const ops = []; return { set: (ref, data, opt) => { ops.push([ref.path, data, !!(opt && opt.merge)]); }, commit: () => { commits.total++; commits.max = Math.max(commits.max, ++commits.now); const done = Promise.all(ops.map(([p, d, m]) => write(p, d, m))); const end = () => { commits.now--; }; done.then(end, end); return done; } }; },
     serverTimestamp: () => 'ts', connectEmulatorsIfLocal: async () => {},
+  };
+  // Wrapped, not rewritten (2026-11-29 review: the shared harness stays append-only): the read above still decides offline / held /
+  // failed; this applies a query's where('_updatedAt', '>', v) to what it found and records each server collection read (h.served).
+  const readCollection = stubs.getDocsFromServer;
+  stubs.getDocsFromServer = async (ref) => {
+    await readCollection(ref);
+    const w = ref.where, docs = docsUnder(ref.path).filter((d) => !w || (w.op === '>' && Number(d[w.f]) > Number(w.v)));
+    served.push({ path: ref.path, n: docs.length, since: w ? w.v : null });
+    return qsnap(docs, false);
   };
   const body = SRC.replace(/^import [\s\S]*?from '[^']+';\n/gm, '');
   const ctx = vm.createContext(Object.assign({ window, document, localStorage, navigator, CustomEvent: class { constructor(n, i) { this.type = n; this.detail = i && i.detail; } }, console: { log() {}, warn() {}, error() {} }, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout, JSON, Date: FakeDate, Math, Promise, Map, Set, Object, Array, String, Number, Error }, stubs));
   vm.runInContext('(async () => {\n' + body + '\n})();', ctx, { filename: 'ds-firebase-sync.js' });
   const fire = async (key, ev) => { (listeners[key] || []).forEach((fn) => fn(ev || {})); await flush(); };
   return {
-    store, cloud, queued, badges, chipEvents, commits, window, document, advance, flush, counts: () => ({ loads, refreshes }),
+    store, cloud, queued, badges, chipEvents, commits, served, window, document, advance, flush, counts: () => ({ loads, refreshes }),
     read: (k) => { const v = store.get(k); return v == null ? null : JSON.parse(v); },
     now: () => now, setNow: (t) => { now = t; },
     signIn: async (uid) => { while (!authCb) await new Promise((r) => setImmediate(r)); // not awaited: offline, onAuth waits on queued writes exactly as the real SDK does

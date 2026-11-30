@@ -29,7 +29,7 @@ function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); pa
     h.sandbox.todayKey = () => '2026-11-14';          // next morning
     h.sandbox.NBDCoachUI.open();
     h.click('done', { i: 0, s: 0 });
-    h.click('finish');
+    h.finish();
     const saved = h.saved();
     ok('it is filed under the morning it was lifted', saved.length === 1 && saved[0].date === '2026-11-14', JSON.stringify(saved.map((s) => s.date)));
   }
@@ -39,7 +39,7 @@ function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); pa
     h.click('done', { i: 0, s: 0 });                   // 11:40 pm: lifting starts
     h.sandbox.todayKey = () => '2026-11-14';          // past midnight
     h.click('done', { i: 0, s: 1 });
-    h.click('finish');
+    h.finish();
     ok('control: a workout that runs past midnight stays on the day lifting began', h.saved()[0] && h.saved()[0].date === '2026-11-13', JSON.stringify(h.saved().map((s) => s.date)));
   }
   {
@@ -47,7 +47,7 @@ function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); pa
     h.click('start');
     h.sandbox.todayKey = () => '2026-11-14';
     h.field('reps', 0, 0, '8');                        // typed reps count as a logged set too
-    h.click('finish');
+    h.finish();
     ok('typing reps (no ✓) next morning also files it under the morning', h.saved()[0] && h.saved()[0].date === '2026-11-14', JSON.stringify(h.saved().map((s) => s.date)));
   }
 
@@ -57,7 +57,7 @@ function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); pa
     h.click('start');
     const live = h.live(); live.exercises[0].sets[0].reps = '8'; h.store.set('nbd_ds_coach_live', JSON.stringify(live));
     const h2 = makeHarness({ storage: { nbd_ds_workouts: [], nbd_ds_coach_live: live }, today: '2026-11-14' });
-    h2.click('finish');
+    h2.finish();
     ok('Finish the next morning with only pre-filled reps files it under that morning', h2.saved()[0] && h2.saved()[0].date === '2026-11-14', JSON.stringify(h2.saved().map((s) => s.date)) + ' ' + JSON.stringify(h2.toasts));
     ok('...without a start time from the night before (no hours-long duration): the duration is left unknown', h2.saved()[0] && !h2.saved()[0].startedAt && !/null min|\d{3,} min/.test(h2.html()), String(h2.saved()[0] && h2.saved()[0].startedAt) + ' ' + (h2.html().match(/<b>[^<]*<\/b> min/) || [''])[0]);
   }

@@ -103,7 +103,7 @@ console.log('\n2. the real screen');
   ok('every repeated lift carries a target with reps, weight and a note', tl.exercises.every((e) => e.target && e.target.reps && e.target.weight > 0 && /Repeat of/.test(e.target.note)), JSON.stringify(tl.exercises[0].target));
   t.click('done', { i: 0, s: wi });
   ok('ticking a set without typing reps fills the target reps (it used to store 0 and vanish from history)', String(t.live().exercises[0].sets[wi].reps) === String(tl.exercises[0].target.reps) && Number(t.live().exercises[0].sets[wi].reps) > 0, JSON.stringify(t.live().exercises[0].sets[wi]));
-  t.click('finish');
+  t.finish();
   ok('...and that set is in the saved history', t.saved().some((s) => s.exercises.some((e) => e.sets.some((x) => x.done && Number(x.reps) > 0 && Number(x.weight) === Number(tl.exercises[0].sets[wi].weight)))));
 
   const eq = makeHarness({ storage: { nbd_ds_workouts: hist, nbd_ds_coach: { equip: ['dumbbell'] } }, today: '2026-10-21', fitness: true });

@@ -63,7 +63,7 @@ function run(opts) {
   step('pull ex0 reps', () => h.field('reps', 0, 0, '7'));
   step('pull ex0 done', () => h.click('done', { i: 0, s: 0 }));
   step('skip rest', () => h.click('skip-rest'));
-  step('finish', () => h.click('finish'));
+  step('finish', () => h.finish());   // sets are still open here: Finish asks for a second tap (2026-11-29), and the digest did not move
   snaps.push(JSON.stringify(['saved', h.saved()[0]]));
   snaps.push(JSON.stringify(['toasts', h.toasts]));
   return { digest: crypto.createHash('sha1').update(snaps.join('\n')).digest('hex'), steps: snaps.length };

@@ -15,6 +15,7 @@ import {
   getFirestore, doc, getDocFromServer, setDoc, getDocsFromServer,
   collection, writeBatch, serverTimestamp
 } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
+import { query, where } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';   // the workouts changed since the last pull (2026-11-29)
 import { connectEmulatorsIfLocal } from '/pro/js/nbd-emulator-connect.js';
 
 const FIREBASE_CONFIG = {
@@ -156,7 +157,7 @@ async function retrySync() {
     if (!_synced || _pullOwed) { _quiet = true; try { await onAuth(_user); } finally { _quiet = false; } return; }
     emit('syncing');
     try {
-      const sent = await pushToFirestore(readJson(STORE, []));
+      const sent = drawsPages() ? await pushToFirestore(readJson(STORE, [])) : true;   // no day pages here: nothing of theirs to send
       if (sent === false) { chipFailed(); return; }
       await pushSettingsOrThrow();
       await syncWorkouts();   // also sends a finished workout whose first push failed
@@ -176,6 +177,28 @@ function editingNow() {
     const a = typeof document !== 'undefined' ? document.activeElement : null;
     return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable));
   } catch (_) { return false; }
+}
+
+// Does this page draw day pages? Daily Success does (app.js loadPages / dsRefreshView). The standalone Workout app does not: a page
+// merge there only rewrites a storage key nothing on screen reads, so it has no reason to wait for a field to lose focus (and the
+// fields there are the logger's weight / reps boxes, in focus for much of a workout).
+const drawsPages = () => typeof window.loadPages === 'function' || typeof window.dsRefreshView === 'function';
+
+// A merge put off because a field had focus is tried again once the field is let go. The wait is a local check, not a pull: the old
+// retry re-read the settings doc and every day page every 3 s for as long as the keyboard stayed up. Each further put-off also
+// waits longer (3 s, 6 s, 12 s ... 60 s), so typing that keeps starting again cannot become a read loop either.
+// The wait has its OWN timer. It used to share _retryT, which chipOk() clears: the field has focus because Joe is typing, typing
+// saves, the save's push ends in chipOk(), and that cancelled the wait with the merge still owed (it then only arrived on the
+// next return to the app). Only a pull that really merges, or signing out, ends the wait.
+let _deferN = 0, _idleT = null;
+function retryWhenIdle() {
+  clearTimeout(_idleT);
+  const wait = () => {
+    if (!_pullOwed || !_uid) return;
+    if (editingNow() || _retrying) { _idleT = setTimeout(wait, 3000); return; }   // _retrying: a push is in flight, it would swallow this retry
+    retrySync();
+  };
+  _idleT = setTimeout(wait, Math.min(60000, 3000 * Math.pow(2, _deferN++)));
 }
 
 const readJson = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (_) { return fallback; } };
@@ -213,6 +236,7 @@ function computeStreaks(pages) {
 
 // Push the pages the cloud hasn't seen at their current `mt`, the pending
 // tombstones, and the streaks doc — chunked, so no batch passes 400 writes.
+let _streaksSent = '';   // the streaks this page last wrote (uid + numbers)
 async function pushToFirestore(pages) {
   if (!_uid || !L()) return false;   // nothing was sent: the caller must not report synced
   while (_pushing) { try { await _pushing; } catch (_) {} }   // while, not if: two callers waiting on the same push used to start together when it ended
@@ -237,8 +261,10 @@ async function pushToFirestore(pages) {
     // sync fail wholesale ("Sync failed" badge, cloud copy never written).
     // The streaks doc is the authoritative owner-side source a future Cloud
     // Function aggregator can fan into /leaderboard.
-    writes.push({ ref: doc(db, 'users', _uid, 'ds_meta', 'streaks'),
-      data: { ...computeStreaks(pages), _updatedAt: serverTimestamp() }, merge: false });
+    // Written only when the numbers changed since this page last sent them (2026-11-29): it was rewritten on every sync.
+    const streaks = computeStreaks(pages), streaksKey = _uid + '|' + JSON.stringify(streaks);
+    if (streaksKey !== _streaksSent) writes.push({ ref: doc(db, 'users', _uid, 'ds_meta', 'streaks'),
+      data: { ...streaks, _updatedAt: serverTimestamp() }, merge: false });
 
     for (const group of L().chunk(writes, L().CHUNK)) {
       const batch = writeBatch(db);
@@ -250,6 +276,7 @@ async function pushToFirestore(pages) {
     }
     for (const p of changed) _ledger.set(String(p.id), L().mtOf(p));
     for (const p of changed) { const k = String(p.id), s = _seen.get(k); _seen.set(k, s && L().mergePage ? L().mergePage(p, s).page : p); }   // what the cloud holds now
+    _streaksSent = streaksKey;
     if (changed.length) {
       const pushed = changed.map(p => String(p.id));
       const rest = readJson(RESTORED, []).map(String).filter(id => !pushed.includes(id));
@@ -345,22 +372,37 @@ async function syncSettings() {
 // ── Workout Coach sessions (users/{uid}/ds_workouts) ─────────────────────
 // Same newer-mt-wins merge as the pages (NBDCoach.mergeSessions). A session
 // finished offline lives in localStorage and is pushed on the next sync.
+// Sync diet (2026-11-29): the first sync after a page load reads every workout; after that (a return to the app between sets) it
+// reads only the ones written since the newest _updatedAt it has seen, and _wLedger (id -> the mt the cloud holds) decides what to
+// push. The phone's history is rewritten only when the merge changed it.
+let _wFor = null, _wMark = null, _wLedger = new Map();
+const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (typeof t === 'number' ? t : 0));
 async function syncWorkouts() {
   if (!_uid || !window.NBDCoach || !L()) return;
+  if (_wFor !== _uid) { _wFor = _uid; _wMark = null; _wLedger = new Map(); }
   const cloud = [];
+  const since = _wMark;
+  const col = collection(db, 'users', _uid, 'ds_workouts');
   // A failed read propagates (no silent skip): the chip must not say synced over a workout sync that did not happen.
-  const snap = await getDocsFromServer(collection(db, 'users', _uid, 'ds_workouts'));   // server only, same reason as the pages pull
-  snap.forEach(d => { const x = d.data(); delete x._uid; delete x._updatedAt; cloud.push(x); });
-  const merged = window.NBDCoach.mergeSessions(readJson(WKEY, []), cloud);
+  const snap = await getDocsFromServer(since ? query(col, where('_updatedAt', '>', since)) : col);   // server only, same reason as the pages pull
+  if (!since) _wLedger = new Map();
+  let mark = since;
+  snap.forEach(d => { const x = d.data(); if (tsMs(x._updatedAt) > tsMs(mark)) mark = x._updatedAt; delete x._uid; delete x._updatedAt; cloud.push(x); });
+  if (mark && tsMs(mark) > 0) _wMark = mark;
+  for (const x of cloud) { const had = _wLedger.get(String(x.id)); if (had == null || (Number(x.mt) || 0) >= had) _wLedger.set(String(x.id), Number(x.mt) || 0); }
+  let raw = null;
+  try { raw = localStorage.getItem(WKEY); } catch (_) { raw = null; }
+  const merged = window.NBDCoach.mergeSessions(L().parseJson(raw) || [], cloud);
   // A full / private-mode localStorage must not abort the cloud pushes below; the failure is rethrown at the end so the caller shows it.
   let cacheErr = null;
-  try { localStorage.setItem(WKEY, JSON.stringify(merged)); } catch (e) { cacheErr = e; }
-  const inCloud = new Map(cloud.map(x => [String(x.id), x]));
-  const push = merged.filter(x => { const c = inCloud.get(String(x.id)); return !c || (Number(x.mt) || 0) > (Number(c.mt) || 0); });
+  const out = JSON.stringify(merged);
+  if (out !== raw) { try { localStorage.setItem(WKEY, out); } catch (e) { cacheErr = e; } }
+  const push = merged.filter(x => { const c = _wLedger.get(String(x.id)); return c == null || (Number(x.mt) || 0) > c; });
   for (const group of L().chunk(push, L().CHUNK)) {
     const batch = writeBatch(db);
     for (const x of group) batch.set(doc(db, 'users', _uid, 'ds_workouts', String(x.id)), { ...x, _uid, _updatedAt: serverTimestamp() }, { merge: true });
     await answered(batch.commit(), group.length);
+    for (const x of group) _wLedger.set(String(x.id), Number(x.mt) || 0);
   }
   if (window.NBDCoachUI && typeof window.NBDCoachUI.refresh === 'function') window.NBDCoachUI.refresh();
   if (cacheErr) throw cacheErr;
@@ -370,11 +412,16 @@ async function pushWorkout(session) {
   if (!_uid || !session || !session.id) return false;
   try {
     await answered(setDoc(doc(db, 'users', _uid, 'ds_workouts', String(session.id)), { ...session, _uid, _updatedAt: serverTimestamp() }, { merge: true }));
+    if (_wFor === _uid) _wLedger.set(String(session.id), Number(session.mt) || 0);
     return true;
   } catch (e) { console.warn('[ds-sync] workout push failed', e && e.code); chipFailed(); return false; }
 }
 
 window.NBDDsCloud = { pushSettings, pushWorkout, retry: retrySync };
+// The coach offers its first-run setup only when the cloud is known to hold no coach settings for him (2026-11-29 review): known once
+// onAuth has run, synced once syncSettings has read this account's settings from the server.
+let _authSeen = false, _settingsFor = null;
+window.NBDDsCloud.settingsState = () => ({ known: _authSeen, signedIn: !!_uid, synced: !!_uid && _settingsFor === _uid });
 
 let _intercepted = false;
 function installInterceptor() {
@@ -421,11 +468,12 @@ injectBadge();
 
 async function onAuth(user) {
   _authRuns++;
+  _authSeen = true;
   try { return await authSync(user); } finally { _authRuns--; }
 }
 async function authSync(user) {
   _paused = false;
-  if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
+  if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); clearTimeout(_idleT); _pullOwed = false; _deferN = 0; announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
   if (!_user || _user.uid !== user.uid) { _synced = false; _pulled = false; }
   _user = user;
   _uid = user.uid;
@@ -453,6 +501,16 @@ async function authSync(user) {
     announceAccount();
     let settingsFailed = false, restored = false;
     try { restored = await syncSettings(); } catch (e) { settingsFailed = true; console.warn('[ds-sync] settings push failed', e && e.code); }
+    if (!settingsFailed) _settingsFor = user.uid;
+    // A page that draws no day pages (the Workout app) neither pulls nor pushes them, nor the streaks doc: one read per day page on
+    // every return to the app, for pages it never shows. Daily Success syncs them when it is opened (2026-11-29).
+    if (!drawsPages()) {
+      let failed = settingsFailed;
+      try { await syncWorkouts(); } catch (e) { failed = true; console.warn('[ds-sync] workout sync failed', e && e.code); }
+      _lastPull = Date.now(); _pullOwed = false; _deferN = 0; clearTimeout(_idleT);
+      if (failed) showError('Sync error'); else { _synced = true; showBadge('Synced', '#2ECC8A'); chipOk(); }
+      return;
+    }
     const cloud = await pullFromFirestore();
     if (cloud === null) { showError('Sync error'); return; }
     _ledger.clear();
@@ -469,14 +527,18 @@ async function authSync(user) {
       || merged.pages.some((p, i) => p !== local[i] && JSON.stringify(p) !== JSON.stringify(local[i]));
     // Typing in a field (or an edit not yet collected) must not be redrawn away by a merge, least of all by a background retry:
     // leave the phone copy alone and try again in a few seconds.
-    if (changedLocal && editingNow()) {
+    if (changedLocal && drawsPages() && editingNow()) {
       _pullOwed = true;
+      // The ledger above now holds the cloud's stamps. For a page the cloud wins (newer there, or deleted there) the phone still
+      // holds its older copy, and a save made during the wait would push that copy over the cloud's (the stamps differ, so it
+      // reads as changed). Record the phone's own stamp for those: only a page really edited here is sent before the merge lands.
+      const kept = new Set(merged.pages);
+      for (const lp of local) if (lp && !kept.has(lp)) _ledger.set(String(lp.id), L().mtOf(lp));
       emit('syncing');
-      clearTimeout(_retryT);
-      _retryT = setTimeout(retrySync, 3000);
+      retryWhenIdle();
       return;
     }
-    _lastPull = Date.now(); _pullOwed = false;   // cleared only once a pull really merged (a failed one stays owed)
+    _lastPull = Date.now(); _pullOwed = false; _deferN = 0; clearTimeout(_idleT);   // cleared only once a pull really merged (a failed one stays owed)
     if (changedLocal) {
       localStorage.setItem(STORE, JSON.stringify(merged.pages));
       if (typeof window.loadPages === 'function') window.loadPages();

@@ -87,9 +87,11 @@ console.log('\n4. the real screen');
   ok('...and says so', h.toasts.some((t) => /Saved as/.test(t)));
   h.click('settings');
   ok('the settings list it with a rename box and Remove', /data-coach-field="rt-name" data-id="/.test(h.html()) && /data-coach-action="routine-del"/.test(h.html()));
-  h.field('rt-name', 0, 0, '  My   Push  ', { id: saved[0].id });
+  // 2026-11-29: saved when the box is left (the change event), not on every keystroke (each one pushed the whole settings document).
+  const leave = (value) => h.fire('change', { type: 'change', target: { value, dataset: { coachField: 'rt-name', id: saved[0].id } } });
+  leave('  My   Push  ');
   ok('typing a new name renames it (trimmed), without re-rendering', JSON.parse(h.store.get('nbd_ds_coach_routines'))[0].name === 'My Push');
-  h.field('rt-name', 0, 0, '   ', { id: saved[0].id });
+  leave('   ');
   ok('a blank name is ignored (the old name stays)', JSON.parse(h.store.get('nbd_ds_coach_routines'))[0].name === 'My Push');
   h.click('discard'); h.click('discard');
 

@@ -105,7 +105,7 @@ console.log('\n4. the real screen');
   ok('its tooltip names the number to beat', /Most reps you have done at 135 lb or heavier \(was 18\)/.test(h.html()));
   h.field('reps', bi, wi, '5'); h.click('done', { i: bi, s: wi }); h.click('done', { i: bi, s: wi });
   ok('a 5-rep set at 135 is no PR (badge gone)', !/class="wc-pr"/.test(h.html()));
-  h.field('reps', bi, wi, '20'); h.click('finish');
+  h.field('reps', bi, wi, '20'); h.finish();
   const summary = h.html();
   ok('the summary lists the rep PR', /20 reps at 135 lb <small>\(was 18\)<\/small>/.test(summary), (summary.match(/wc-prs[\s\S]{0,200}/) || [''])[0]);
 }

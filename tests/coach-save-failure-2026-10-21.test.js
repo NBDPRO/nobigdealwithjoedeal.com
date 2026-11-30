@@ -42,13 +42,13 @@ console.log('\n1. A failed save keeps the workout open');
   const h = started();
   const real = h.sandbox.localStorage.setItem;
   h.sandbox.localStorage.setItem = (k, v) => { if (k === 'nbd_ds_workouts') throw new Error('QuotaExceededError'); return real(k, v); };
-  h.click('finish');
+  h.finish();
   ok('the live session is still there', !!h.live());
   ok('nothing was recorded as saved', h.saved().length === 0);
   ok('Jo is told, in plain words', h.toasts.some((t) => /couldn't save this workout/i.test(t)), h.toasts.join('|'));
   ok('the summary screen was not shown', !/wc-prs|Workout done|wc-summary/.test(h.html()) || h.live() !== null);
   h.sandbox.localStorage.setItem = real;
-  h.click('finish');
+  h.finish();
   ok('once storage works again, finishing saves it', h.saved().length === 1 && h.live() === null);
 }
 
@@ -56,11 +56,11 @@ console.log('\n2. A rejected or throwing cloud push does not break finishing');
 {
   const h = started();
   h.sandbox.NBDDsCloud = { pushWorkout: () => Promise.reject(new Error('offline')) };
-  h.click('finish');
+  h.finish();
   ok('saved on the device despite a rejected push', h.saved().length === 1 && h.live() === null);
   const h2 = started();
   h2.sandbox.NBDDsCloud = { pushWorkout: () => { throw new Error('boom'); } };
-  h2.click('finish');
+  h2.finish();
   ok('saved on the device despite a throwing push', h2.saved().length === 1 && h2.live() === null);
   setImmediate(() => {
     ok('no unhandled rejection escaped', unhandled.length === 0, String(unhandled[0]));
