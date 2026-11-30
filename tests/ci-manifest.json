@@ -789,6 +789,7 @@
     "coach-cardio-2026-11-30.test.js",
     "coach-4-screens-2026-11-30.test.js",
     "coach-5-screens-2026-11-30.test.js",
+    "coach-visual-2026-11-30.test.js",
     "settings-3-2026-11-06.test.js",
     "pricing-signed-out-redirect-2026-11-08.test.js",
     "team-activity-query-2026-11-08.test.js",

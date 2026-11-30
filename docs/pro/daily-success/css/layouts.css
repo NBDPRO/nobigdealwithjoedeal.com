@@ -139,7 +139,7 @@
 [data-ui="logbook"] .wc-in, [data-ui="logbook"] .wc-rpe { height: 48px; font-size: 18px; font-weight: 700; border-radius: 6px; }
 [data-ui="logbook"] .wc-lbrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
 [data-ui="logbook"] .wc-lb-c { display: block; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, .05); min-width: 0; }
-[data-ui="logbook"] .wc-lb-l { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+[data-ui="logbook"] .wc-lb-l { display: block; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
 [data-ui="logbook"] .wc-lb-v { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* ── Rings: the Today bar as four rings (floors, calories, protein, workout). Not sticky: the rings are a home, not a ribbon. ── */
