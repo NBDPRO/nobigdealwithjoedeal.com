@@ -12,7 +12,7 @@ done his iPhone pass yet, so nothing here was checked on a real iPhone (section 
 | coach-5: his own split days, rotations and gym profiles | `claude/coach-5` | #3377 |
 | The four Daily Success join gaps | `claude/ds-join-gaps` | #3378 |
 | ds-visual: surface tokens, Light / Warm Paper panels | `claude/ds-visual` | #3376 |
-| coach-visual: the coach's token sheet (with this note) | `claude/coach-visual` | PR_CV |
+| coach-visual: the coach's token sheet (with this note) | `claude/coach-visual` | #3379 |
 
 `main` moved under the batches: #3374 (another session's coach work: stall volume, RPE-gated sets, "by feel" line) landed
 first. Each branch then merged `main`; the history was never rewritten (the repo blocks force pushes).
@@ -79,7 +79,7 @@ Joe was asked about the scope (the audit called this a large job). He chose the 
   - The full primitives pass (card, button, input and chip across all 12 skins) is still open.
 - **Screenshots**: `documentation/qa/ds-visual-2026-11-30/`.
 
-## 5. coach-visual (this PR)
+## 5. coach-visual (#3379, with this note)
 
 - **A five-step type scale** on `:root` (`--wc-fs-1..5` = 12/13/14/16/22px) that every font size in `workout-coach.css` reads.
   - Nothing is under 12px, and the logbook layout's label meets the floor too.
