@@ -338,3 +338,26 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-restore-plan .wc-foot { margin-top: 10px; }
 .wc-chip { min-width: 44px; }
 .wc-rest .wc-rest-add, .wc-restbar .wc-restbar-add { text-transform: none; }
+/* coach-4 (2026-11-30): "Take a lighter week?" and the running lighter week on the card. The card follows the page's skin, so the
+   text keeps the card's own colour; only the edge and the tint are amber. */
+.wc-fat { border: 1px solid rgba(245, 158, 11, .55); background: rgba(245, 158, 11, .08); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; line-height: 1.5; }
+.wc-fat.on { border-color: rgba(96, 165, 250, .55); background: rgba(96, 165, 250, .08); }
+.wc-fat-list { margin: 6px 0; padding-left: 18px; }
+.wc-fat-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.wc-fat-t { font-size: 13px; opacity: .85; margin: 4px 0 8px; }
+.wc-fat-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.wc-fat-btn { min-height: 44px; height: auto; padding: 0 14px; font-size: 14px; }
+.wc-cardio-btn { width: 100%; }
+/* the cardio form, the import's pickers and the share text (in the dark logger) */
+.wc-cardio-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 4px 0 8px; }
+.wc-cardio-f { display: flex; flex-direction: column; gap: 4px; flex: 1 1 120px; min-width: 0; font-size: 13px; color: #cfd8e3; }
+.wc-cardio-f .wc-in, .wc-cardio-f .wc-rpe { width: 100%; font-size: 16px; }
+.wc-cardio-day { width: 100%; max-width: 220px; font-size: 16px; text-align: left; }
+.wc-cardio .wc-lbl { display: block; }
+.wc-imp-q { display: block; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.wc-imp-cols { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.wc-imp-name { margin: 10px 0; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.wc-imp-name .wc-rpe { width: 100%; margin-top: 6px; font-size: 16px; text-align: left; }
+.wc-imp .wc-chip { margin: 6px 6px 0 0; }
+.wc-share { width: 100%; margin: 10px 0 4px; min-height: 44px; }
+#wcShareOut { width: 100%; }

@@ -31,6 +31,14 @@
   // holds the tombstone, a sync would bring its copy back, so every refresh takes them out again and tries the push.
   const TOMB = 'nbd_ds_workouts_tomb';
   const E = () => window.NBDCoachEdit;   // coach-edit-logic.js: edit / delete a finished workout
+  // coach-4 (2026-11-30): the whole-program fatigue check and deload week, cardio and bodyweight volume, sharing and deep links,
+  // and the CSV import. Each screen part shows only when its logic file loaded.
+  const F = () => window.NBDCoachFatigue;   // coach-fatigue-logic.js
+  const K = () => window.NBDCoachCardio;    // coach-cardio-logic.js
+  const S = () => window.NBDWorkoutShare;   // workout-share-logic.js
+  const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
+  const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
+  const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   // Joe's wording (2026-11-14): shown once at first use, always in the coach settings.
   const SAFETY = 'Not medical advice. Stop if something hurts.';
   const RPES = ['6', '7', '7.5', '8', '8.5', '9', '9.5', '10'];
@@ -59,10 +67,15 @@
       readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
       setupDone: s.setupDone === true,   // the three-step first-run setup was finished or skipped (2026-11-29)
       workoutsPerWeek: window.NBDWeeklyTargets ? window.NBDWeeklyTargets.normWeekly(s.workoutsPerWeek) : (s.workoutsPerWeek == null ? null : s.workoutsPerWeek),
+      // the lighter weeks he started (coach-fatigue-logic.js normDeloadWeeks) and the day he last said "Not now" to the suggestion
+      deloadWeeks: F() ? F().normDeloadWeeks(s.deloadWeeks) : (Array.isArray(s.deloadWeeks) ? s.deloadWeeks : []),
+      fatigueSnooze: isDkStr(s.fatigueSnooze) ? s.fatigueSnooze : '',
     };
   }
   function saveSettings(s) {
-    writeJson(CFG, s);
+    // Keys this screen does not know (a newer copy of the app wrote them, e.g. his own days and gyms) are kept, not dropped by the save.
+    const was = readJson(CFG, {});
+    writeJson(CFG, Object.assign({}, was && typeof was === 'object' && !Array.isArray(was) ? was : {}, s));
     // During the first-run setup, unless the cloud has been read for this account (and held no coach settings), the write is not
     // stamped: an unstamped copy never beats a cloud copy, so a setup done signed out cannot replace his real settings on sign-in.
     if (setupStep && !cloudSynced()) return;
@@ -178,9 +191,37 @@
     const built = C().buildSession(split, sessions(), { today: today(), equip: s.equip, avoid: s.avoid, warmups: s.warmups, plates: s.plates, freshness: s.freshness, seed, reroll: opts && opts.reroll, bias: opts && opts.bias });
     const sess = Object.assign(built, { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seed, startedAt: Date.now() });
     // Already checked in today? Carry it over (and apply it) instead of asking again.
+    applyDeloadTo(sess);
     const rec = readJson(READY, {})[today()];
     if (rec) { sess.ready = Object.assign({}, rec); applyReadyTo(sess); }
     return sess;
+  }
+
+  // ── the lighter week (coach-4, 2026-11-30) ───────────────────────────
+  // While a deload week he started is running, every workout built is lowered by its stated rule (coach-fatigue-logic.js DELOAD:
+  // 10% off the last full-weight session, one set fewer on lifts with 3+). Once it has ended, each lift's target is built again from
+  // its last full-weight session, not from the easy week. Before the rough-day check-in (that may trim one more set), never after.
+  function applyDeloadTo(sess) {
+    if (!F() || !sess || !Array.isArray(sess.exercises)) return;
+    const s = settings();
+    if (!s.deloadWeeks.length) return;
+    if (F().deloadStatus(s.deloadWeeks, today()).active) {
+      const r = F().applyDeload(sess.exercises, sessions(), { coach: C(), plates: s.plates });
+      sess.exercises = r.exercises;
+      if (r.changed) sess.deloadWeek = { lowered: r.lowered, trimmed: r.trimmed };
+      return;
+    }
+    const slots = (C().SPLITS[sess.split] || { slots: [] }).slots;
+    sess.exercises = sess.exercises.map((x) => {
+      if (!x || doneCount(x) || !x.target) return x;
+      // only a lift whose newest session was done light in a lighter week (otherwise "Repeat last" and the usual target stand)
+      const h0 = C().historyOf(x.exId, sessions())[0], h1 = C().historyOf(x.exId, F().withoutDeloadWeeks(sessions(), s.deloadWeeks))[0];
+      if (!h0 || (h1 && h1.date === h0.date && h1.ex === h0.ex)) return x;
+      const t = F().targetAfterDeload(x.exId, x.repRange, sessions(), { coach: C(), plates: s.plates, deloadWeeks: s.deloadWeeks });
+      if (!t || String(t.weight) === String(x.target.weight)) return x;
+      const planned = (x.sets || []).filter((st) => !st.warm).length;
+      return Object.assign({}, x, { target: t, sets: C().setsFor(slots[x.slot] || null, x.exId, t, planned, { warmups: s.warmups, plates: s.plates }) });
+    });
   }
 
   // ── readiness check-in ───────────────────────────────────────────────
@@ -263,20 +304,54 @@
         <button class="btn wc-go" data-coach-action="start">Start today's workout</button>${C().repeatSession(next, all, repeatOpts()) ? `<button class="btn btn-ghost wc-repeat" data-coach-action="repeat">Repeat last ${esc(C().SPLITS[next].label)}</button>` : ''}`;
     }
     if (!live && routines.length) body += `<div class="wc-routines"><div class="wc-lbl">My routines</div>${routines.map((r) => `<button class="btn btn-ghost wc-routine" data-coach-action="routine-start" data-id="${esc(r.id)}">▶ ${esc(r.name)} <small>${esc(r.lifts.length)} lifts</small></button>`).join('')}</div>`;
+    if (!live && K()) body += '<button class="btn btn-ghost wc-repeat wc-cardio-btn" data-coach-action="cardio-open">+ Log cardio or a timed hold</button>';
+    if (!live) body = fatigueHtml(s, all) + body;
     const meta = [];
+    const d7 = new Date(), from = new Date(d7.getFullYear(), d7.getMonth(), d7.getDate() - 6);
+    const fk = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
     if (s.workoutsPerWeek && window.NBDWeeklyTargets) {
-      const WT = window.NBDWeeklyTargets, d7 = new Date();
-      const from = new Date(d7.getFullYear(), d7.getMonth(), d7.getDate() - 6);
-      const fk = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
+      const WT = window.NBDWeeklyTargets;
       meta.push('Week: ' + WT.countWorkouts(all, fk, today()) + '/' + s.workoutsPerWeek + ' workouts');
     }
-    if (last) meta.push('Last: ' + esc(C().SPLITS[last.split] ? C().SPLITS[last.split].label : last.split) + ' · ' + esc(fmtDay(last.date)));
+    const cw = K() ? K().cardioWeek(all, fk, today()) : null;
+    if (cw && cw.count) meta.push('Cardio: ' + cw.count + ' · ' + Math.round(cw.sec / 60) + ' min');
+    if (last) meta.push('Last: ' + esc(splitLabel(last.split)) + ' · ' + esc(fmtDay(last.date)));
     // A variety score over one or two workouts is noise — show it once there's a pattern to read.
     if (v.total >= 12) meta.push('Variety (4 wks): ' + v.pct + '%');
     return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}<div class="wc-card-links">${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}${last && P() ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="prog-open">Progress</button>' : ''}<button class="btn btn-ghost wc-hist-btn wc-set-btn" data-coach-action="settings-open">Coach settings</button></div>
       ${meta.length ? `<div class="wc-meta">${meta.join(' · ')}</div>` : ''}${balanceHtml()}</div>`;
   }
   function refreshCard() { const el = document.getElementById('wcCard'); if (el) el.outerHTML = cardHtml(); }
+  // A day's name: a built-in day, a cardio entry, or what the session says.
+  const splitLabel = (k) => (C().SPLITS[k] ? C().SPLITS[k].label : K() && k === K().SPLIT ? K().LABEL : String(k || 'Workout'));
+
+  // "Take a lighter week?" (coach-4): two or more of the coach's own signals at once (lifts stalled, the same weight feeling harder,
+  // muscles over the weekly band, rough check-ins). It only asks, with the evidence; nothing changes until he starts the week.
+  // While a week runs the card says so, with a way to end it early. It ends on its own after 7 days.
+  function fatigueHtml(s, all) {
+    if (!F()) return '';
+    const st = F().deloadStatus(s.deloadWeeks, today());
+    if (st.active) {
+      const end = fmtDay(st.lastDay);
+      return `<div class="wc-fat on" role="note"><b>Lighter week: day ${esc(st.day)} of ${esc(F().DELOAD.days)}</b>
+        <div class="wc-fat-t">Each workout is built 10% under your last full-weight session, with one set fewer on lifts that have 3 or more. Ends after ${esc(end)}.</div>
+        <button class="btn btn-ghost wc-fat-btn" data-coach-action="deload-end">${armed === 'deload-end' ? 'Tap again to end it today' : 'End it early'}</button></div>`;
+    }
+    const f = F().fatigueCheck(all, today(), { coach: C(), equip: s.equip, avoid: s.avoid, plates: s.plates, readyByDay: readJson(READY, {}) || {}, deloadWeeks: s.deloadWeeks, dismissedOn: s.fatigueSnooze });
+    if (!f.suggestDeload) return '';
+    return `<div class="wc-fat" role="note"><b>Take a lighter week?</b>
+      <ul class="wc-fat-list">${f.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      <div class="wc-fat-t">A lighter week runs 7 days: weights 10% under your last full-weight session, one set fewer on lifts with 3 or more, then back to normal on its own. Nothing changes unless you start it.</div>
+      <div class="wc-fat-btns"><button class="btn wc-fat-btn" data-coach-action="deload-start">Start a lighter week</button><button class="btn btn-ghost wc-fat-btn" data-coach-action="deload-snooze">Not now</button></div></div>`;
+  }
+  // In the logger: what the lighter week changed today, with a way back to full weights for this one workout.
+  function deloadLiveHtml() {
+    const d = live && live.deloadWeek;
+    if (!d) return '';
+    if (d.undone) return '<div class="wc-ready done"><span>Lighter week: full weights today, as you chose.</span></div>';
+    const bits = [d.lowered ? d.lowered + ' lift' + (d.lowered === 1 ? '' : 's') + ' 10% lighter' : '', d.trimmed ? d.trimmed + ' with a set fewer' : ''].filter(Boolean).join(', ');
+    return `<div class="wc-ready done"><span>Lighter week: ${esc(bits)}.</span><button class="btn btn-ghost wc-ready-btn" data-coach-action="deload-live-undo">Full weights today</button></div>`;
+  }
 
   // Wrap the day page's Fitness section so the card sits on top of it.
   function hookFitness() {
@@ -321,7 +396,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -407,6 +482,7 @@
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
+    if (cardioView && K()) { el.innerHTML = cardioHtml(); return; }
     if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
@@ -445,7 +521,7 @@
         <div class="wc-top-prog">${progressSvg(progPct())}</div>
       </div>`;
   }
-  const readyBlock = () => '<div data-wc-block="ready">' + readyHtml() + '</div>';
+  const readyBlock = () => '<div data-wc-block="ready">' + deloadLiveHtml() + readyHtml() + '</div>';
   function tailHtml() {
     return `<div data-wc-block="tail"><div class="wc-foot">
         <button class="btn wc-finish" data-coach-action="finish">${armed === 'finish' ? 'Tap again to finish · ' + openSets(live) + ' set' + (openSets(live) === 1 ? '' : 's') + ' not done' : 'Finish workout'}</button>
@@ -771,6 +847,7 @@
     const built = r && C().buildFromRoutine(r, sessions(), repeatOpts());
     if (!built) { toast('Nothing left to build from that routine - check your avoid list and equipment'); return; }
     live = Object.assign(built, { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seed: Date.now() % 1000000007, startedAt: Date.now() });
+    applyDeloadTo(live);
     const rec = readJson(READY, {})[today()];
     if (rec) { live.ready = Object.assign({}, rec); applyReadyTo(live); }
     persistLive();
@@ -819,7 +896,7 @@
       <div class="wc-hint">${RPE_HINT}</div>
       ${customHtml()}
       ${routinesHtml()}
-      ${where === 'view' ? restoreHtml() : ''}
+      ${where === 'view' ? restoreHtml() + importHtml() : ''}
       <div class="wc-hint">${where === 'live' ? 'Changes apply to the next workout you build (or tap 🔀 now).' : live ? 'The workout in progress keeps its plan. Changes apply to the next workout you build.' : 'Changes apply to your next workout.'}</div>
     </div>`;
   }
@@ -930,12 +1007,13 @@
 
   // ── workout history ──────────────────────────────────────────────────
   // The list (and the PRs of every row in it) is worked out once per stored history, not again each time a row is opened or closed.
-  let histFor = null, histList = null;
+  let histFor = null, histList = null, histById = null, histBw = [];
   // Every finished workout (2026-11-29: the list stopped at the newest 60), drawn a page at a time, with a split and a lift filter.
   // Each row keeps its place in the whole list as its block id, so opening one patches that row whatever the filter.
   function historyHtml() {
     const all = sessions();
-    if (histFor !== all) { histList = C().historyList(all, all.length); histFor = all; }
+    if (histFor !== all) { histList = C().historyList(all, all.length); histFor = all; histById = new Map(all.filter(Boolean).map((x) => [String(x.id), x])); }
+    histBw = bodySeries();   // once per draw: the rows below read it
     const pick = histList.map((h, n) => ({ h, n })).filter((r) => (!histF.split || r.h.split === histF.split) && (!histF.exId || r.h.exercises.some((e) => e.exId === histF.exId)));
     const rows = pick.slice(0, histLimit).map((r) => histRowHtml(r.h, r.n)).join('');
     const more = pick.length > histLimit ? `<button class="wc-add wc-hist-more" data-coach-action="hist-more">Show older (${esc(pick.length - histLimit)} more)</button>` : '';
@@ -948,11 +1026,11 @@
       <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
   }
   function histFilterHtml() {
-    const splits = [...new Set(histList.map((h) => h.split).filter((k) => C().SPLITS[k]))];
+    const splits = [...new Set(histList.map((h) => h.split).filter((k) => C().SPLITS[k] || (K() && k === K().SPLIT)))];
     const chip = (val, label) => `<button class="wc-chip${histF.split === val ? ' on' : ''}" aria-pressed="${histF.split === val ? 'true' : 'false'}" data-coach-action="hist-split" data-val="${esc(val)}">${esc(label)}</button>`;
     const lifts = P() ? P().liftsDone(sessions(), C()) : [];
     const opts = lifts.map((l) => `<option value="${esc(l.exId)}"${histF.exId === l.exId ? ' selected' : ''}>${esc(l.name)} (${esc(l.count)})</option>`).join('');
-    return `<div class="wc-hist-filter">${splits.length > 1 ? `<div class="wc-chips" role="group" aria-label="Show workouts of one day">${chip('', 'All')}${splits.map((k) => chip(k, C().SPLITS[k].label)).join('')}</div>` : ''}
+    return `<div class="wc-hist-filter">${splits.length > 1 ? `<div class="wc-chips" role="group" aria-label="Show workouts of one day">${chip('', 'All')}${splits.map((k) => chip(k, splitLabel(k))).join('')}</div>` : ''}
       ${lifts.length ? `<select class="wc-rpe wc-hist-lift" aria-label="Show workouts with this lift" data-coach-field="hist-lift"><option value="">Every lift</option>${opts}</select>` : ''}</div>`;
   }
 
@@ -998,18 +1076,25 @@
   }
   function histRowHtml(h, n) {
       const open = histId === String(h.id);
-      const bits = [h.sets + (h.sets === 1 ? ' set' : ' sets'), h.lbs.toLocaleString() + ' lb'];
-      if (h.minutes) bits.push(h.minutes + ' min');
+      // coach-4: the stored session (for a cardio line, body weight, the note), from a map made once per stored history
+      const raw = histById && histById.get(String(h.id));
+      const cardio = !!(K() && raw && K().isCardio(raw));
+      const bv = !cardio && raw ? bodyVol(raw, histBw) : null;
+      const bits = cardio ? [K().cardioLine(raw)] : [h.sets + (h.sets === 1 ? ' set' : ' sets'), (bv && bv.bwSets && bv.bw ? bv.lbs : h.lbs).toLocaleString() + ' lb'];
+      if (h.minutes && !cardio) bits.push(h.minutes + ' min');
       const pr = h.prCount ? `<span class="wc-hist-pr" title="${esc(h.prs.map((p) => p.name).join(', '))}">\u{1F3C6} ${esc(h.prCount)}</span>` : '';
       // Edit and a two-tap Delete (2026-11-29): a mistyped weight used to skew every best, target and PR for good.
-      const acts = E() ? `<div class="wc-hist-acts"><button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(h.id)}">Edit</button><button class="btn btn-ghost wc-swap wc-danger" data-coach-action="hist-del" data-id="${esc(h.id)}">${armed === 'hdel:' + h.id ? 'Tap again to delete' : 'Delete'}</button></div>` : '';
-      const own = open ? (sessions().find((x) => x && String(x.id) === String(h.id)) || {}) : {};
-      const extra = (own.notes ? `<div class="wc-hist-note">\u{1F4DD} ${esc(own.notes)}</div>` : '') + (own.ready ? `<div class="wc-hist-ready">${esc(readyLine(own.ready))}</div>` : '');
+      // A cardio entry has no sets to edit: Share and Delete only.
+      const shareBtn = S() ? `<button class="btn btn-ghost wc-swap" data-coach-action="share" data-id="${esc(h.id)}">Share</button>` : '';
+      const acts = E() ? `<div class="wc-hist-acts">${cardio ? '' : `<button class="btn btn-ghost wc-swap" data-coach-action="hist-edit" data-id="${esc(h.id)}">Edit</button>`}${shareBtn}<button class="btn btn-ghost wc-swap wc-danger" data-coach-action="hist-del" data-id="${esc(h.id)}">${armed === 'hdel:' + h.id ? 'Tap again to delete' : 'Delete'}</button></div>${shareOutHtml(h.id)}` : '';
+      const own = open ? (raw || sessions().find((x) => x && String(x.id) === String(h.id)) || {}) : {};
+      const extra = (own.notes ? `<div class="wc-hist-note">\u{1F4DD} ${esc(own.notes)}</div>` : '') + (own.ready ? `<div class="wc-hist-ready">${esc(readyLine(own.ready))}</div>` : '') + (bv && bv.bwSets ? `<div class="wc-hint">${esc(K().bodyNote(bv))}</div>` : '');
+      const lifts = cardio ? `<div class="wc-hist-ex"><b>${esc(K().cardioLine(raw))}</b></div>` : h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>';
       const detail = open
-        ? `<div class="wc-hist-detail">${extra}${h.exercises.map((e) => `<div class="wc-hist-ex"><b>${esc(e.name)}</b><span>${esc(e.sets.join(', '))}</span></div>`).join('') || '<div class="wc-hint">No working sets logged.</div>'}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}${acts}</div>`
+        ? `<div class="wc-hist-detail">${extra}${lifts}${h.prs.length ? `<div class="wc-hist-prs">${h.prs.map((p) => '\u{1F3C6} ' + esc(p.name) + (p.kind === 'reps' ? ': ' + esc(p.reps) + ' reps' + (p.weight > 0 ? ' at ' + esc(p.weight) + ' lb' : '') : ': est. 1RM ' + esc(Math.round(p.e1rm)) + ' lb')).join('<br>')}</div>` : ''}${acts}</div>`
         : '';
       return `<div class="wc-hist-item${open ? ' open' : ''}" data-wc-block="h${n}"><button type="button" class="wc-hist-row" data-coach-action="hist-toggle" data-id="${esc(h.id)}" aria-expanded="${open ? 'true' : 'false'}">
-        <span class="wc-hist-main"><b>${esc(fmtDay(h.date))}</b> · ${esc(h.label)}</span><span class="wc-hist-sub">${esc(bits.join(' · '))}</span>${pr}</button>${detail}</div>`;
+        <span class="wc-hist-main"><b>${esc(fmtDay(h.date))}</b> · ${esc(cardio ? K().LABEL : h.label)}</span><span class="wc-hist-sub">${esc(bits.join(' · '))}</span>${pr}</button>${detail}</div>`;
   }
   // Opening or closing a history row redraws that row and the one it closed, not the list.
   function patchHist(ids) {
@@ -1171,7 +1256,8 @@
       : '<div class="wc-hint">No new PRs this time — the targets are set for next time.</div>';
     return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">✕</button>
       <div class="wc-title">${esc(r.label)} day done ✓</div><span></span></div>
-      <div class="wc-sum"><div><b>${r.vol.sets}</b> sets</div><div><b>${r.vol.lbs.toLocaleString()}</b> lb moved</div>${r.minutes ? `<div><b>${r.minutes}</b> min</div>` : ''}</div>
+      <div class="wc-sum"><div><b>${r.vol.sets}</b> sets</div><div><b>${(r.bodyV && r.bodyV.bwSets ? r.bodyV.lbs : r.vol.lbs).toLocaleString()}</b> lb moved</div>${r.minutes ? `<div><b>${r.minutes}</b> min</div>` : ''}</div>
+      ${r.bodyV && r.bodyV.bwSets ? `<div class="wc-hint">${esc(K().bodyNote(r.bodyV))}</div>` : ''}
       ${oddHtml(r)}
       ${recapHtml(r.recap)}
       ${prs}
@@ -1179,6 +1265,7 @@
       ${r.variety.total >= 12 ? `<div class="wc-hint">Variety over the last 4 weeks: ${r.variety.pct}% — ${r.variety.distinct} different lifts across ${r.variety.total} exercise slots</div>` : ''}
       ${r.wrotePage ? '<div class="wc-hint">Logged to today\'s Exercise Log.</div>' : ''}
       ${workoutNoteHtml(r)}
+      ${S() ? `<button class="btn btn-ghost wc-share" data-coach-action="share" data-id="${esc(r.id)}">Share workout</button>${shareOutHtml(r.id)}` : ''}
       ${nextHtml}
       <div class="wc-foot"><button class="btn wc-finish${nextHtml ? ' wc-secondary' : ''}" data-coach-action="close">Close</button></div></div>`;
   }
@@ -1315,6 +1402,194 @@
     if (plan.sound) beep();
   }
 
+  // ── cardio and timed holds (coach-4, 2026-11-30) ─────────────────────
+  // One short form: what, how long, how far (when it has a distance), which day, a note. Saved as a finished workout of its own
+  // (coach-cardio-logic.js), so the weekly count, the heatmap, the streak and the review see it; no lift's targets change.
+  let cardioView = false, cardioErr = '';
+  let cardioDraft = { kind: 'run', min: '', sec: '', dist: '', unit: 'mi', note: '', date: '' };
+  function cardioHtml() {
+    const d = cardioDraft, kinds = K().KINDS, k = kinds.find((x) => x.id === d.kind) || kinds[0];
+    const chip = (act, val, label, on) => `<button class="wc-chip${on ? ' on' : ''}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="${act}" data-val="${esc(val)}">${esc(label)}</button>`;
+    const box = (key, label, mode, v) => `<label class="wc-cardio-f"><span>${esc(label)}</span><input class="wc-in" inputmode="${mode}" autocomplete="off" value="${esc(v)}" data-coach-field="cardio" data-k="${key}"></label>`;
+    return `<div class="wc-box wc-cardio"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close. Nothing is saved">✕</button>
+      <div class="wc-title">Log cardio</div><span></span></div>
+      <div class="wc-lbl" id="wcCxKind">What did you do?</div>
+      <div class="wc-chips" role="group" aria-labelledby="wcCxKind">${kinds.map((x) => chip('cardio-kind', x.id, x.name, x.id === k.id)).join('')}</div>
+      <div class="wc-lbl">${k.hold ? 'How long did you hold it?' : 'How long?'}</div>
+      <div class="wc-cardio-row">${box('min', 'Minutes', 'numeric', d.min)}${box('sec', 'Seconds', 'numeric', d.sec)}</div>
+      ${k.dist ? `<div class="wc-lbl">How far? <small>(optional)</small></div><div class="wc-cardio-row">${box('dist', 'Distance', 'decimal', d.dist)}<div class="wc-chips" role="group" aria-label="Distance unit">${chip('cardio-unit', 'mi', 'mi', d.unit !== 'km')}${chip('cardio-unit', 'km', 'km', d.unit === 'km')}</div></div>` : ''}
+      <label class="wc-lbl" for="wcCxDay">Day</label>
+      <input class="wc-in wc-cardio-day" type="date" id="wcCxDay" max="${esc(today())}" value="${esc(isDkStr(d.date) ? d.date : today())}" data-coach-field="cardio" data-k="date">
+      <label class="wc-lbl" for="wcCxNote">Note <small>(optional)</small></label>
+      <textarea class="wc-in wc-wnote" id="wcCxNote" rows="2" maxlength="${esc(K().LIMITS.note)}" placeholder="Easy pace, hills, treadmill..." data-coach-field="cardio" data-k="note">${esc(d.note)}</textarea>
+      ${cardioErr ? `<div class="wc-odd" role="alert">${esc(cardioErr)}</div>` : ''}
+      <div class="wc-hint">Counts as a workout for the week, the heatmap and the Sunday review. It does not change any lift's targets.</div>
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="cardio-save">Save</button><button class="btn btn-ghost" data-coach-action="close">Cancel</button></div></div>`;
+  }
+  function cardioSave() {
+    const e = K().normEntry(cardioDraft);
+    if (!e.ok) { cardioErr = e.error; render(); say(e.error); return; }
+    const day = isDkStr(cardioDraft.date) && cardioDraft.date <= today() ? cardioDraft.date : today();
+    const now = Date.now();
+    const sess = K().cardioSession(e, { id: 'c' + now.toString(36) + Math.random().toString(36).slice(2, 6), date: day, now });
+    if (!sess) { cardioErr = 'That could not be saved. Check the time.'; render(); return; }
+    if (!writeJson(SESS, C().mergeSessions([sess].concat(sessions()), []))) { toastErr(SAVE_FAILED); return; }
+    pushSessions([sess]);
+    cardioDraft = { kind: e.kind, min: '', sec: '', dist: '', unit: e.unit, note: '', date: '' }; cardioErr = '';
+    close();
+    toast('Saved: ' + K().cardioLine(sess));
+    // the same "a workout is done" signal Finish sends: Daily Success asks about the floor, the Workout app asks and stores the answer
+    try { window.dispatchEvent(new CustomEvent('nbd-ds-did', { detail: { kind: 'workout', dk: sess.date, id: sess.id } })); } catch (_) { /* saved either way */ }
+  }
+
+  // ── body weight for bodyweight lifts (coach-4) ──────────────────────
+  // The typed weigh-ins on the day pages win over imported ones for the same day (tracker-history-logic.js weightSeries does the
+  // same). Read only when a summary or the history is drawn, and kept while the two stored strings are unchanged.
+  let bwRaw = null, bwList = [];
+  function bodySeries() {
+    let raw = '';
+    try { raw = String(localStorage.getItem(WEIGHTS)) + '\u0001' + String(localStorage.getItem('nbd_dsp_v1')); } catch (_) { return bwList; }
+    if (raw === bwRaw) return bwList;
+    bwRaw = raw;
+    const imp = readJson(WEIGHTS, {}), pages = readJson('nbd_dsp_v1', []), H = window.NBDTrackerHistory;
+    if (H && typeof H.weightSeries === 'function') { try { bwList = H.weightSeries(Array.isArray(pages) ? pages : [], imp); return bwList; } catch (_) { /* read it here instead */ } }
+    const typed = (Array.isArray(pages) ? pages : []).filter((p) => p && p.data).map((p) => ({ dk: p.dk, lbs: parseFloat(p.data['bm-wt']) }));
+    const days = new Set(typed.filter((p) => p.lbs > 0).map((p) => p.dk));
+    const fromImp = imp && typeof imp === 'object' && !Array.isArray(imp) ? Object.keys(imp).filter((dk) => !days.has(dk)).map((dk) => ({ dk, lbs: parseFloat(imp[dk]) })) : [];
+    bwList = typed.concat(fromImp);
+    return bwList;
+  }
+  const bodyVol = (s, series) => (K() && s ? K().bodyVolume(s, K().bodyWeightOn(series || bodySeries(), s.date), { coach: C() }) : null);
+
+  // ── share a workout (coach-4) ───────────────────────────────────────
+  // The share sheet where the phone has one, else the clipboard; when neither works the text is shown to copy by hand.
+  let shareOut = null;   // { id, text } shown under the summary or the history row
+  function shareTextOf(s) {
+    if (!s) return null;
+    if (K() && K().isCardio(s)) return { title: K().LABEL, text: K().LABEL + ', ' + fmtDay(s.date) + ': ' + K().cardioLine(s) + (s.notes ? '\n' + s.notes : '') };
+    const t = S() && S().shareText(s, sessions(), { coach: C(), label: splitLabel(s.split) + ' day' });
+    return t && t.ok ? { title: t.title, text: t.full } : null;
+  }
+  function shareWorkout(id) {
+    const s = sessions().find((x) => x && !x.deleted && String(x.id) === String(id));
+    const t = shareTextOf(s);
+    if (!t) { toast('Nothing to share in that workout yet'); return; }
+    const shown = () => { shareOut = { id: String(id), text: t.text }; render(); say('The workout text is on the screen to copy.'); };
+    const copy = () => {
+      const cb = typeof navigator !== 'undefined' && navigator.clipboard;
+      if (!cb || typeof cb.writeText !== 'function') { shown(); return; }
+      Promise.resolve(cb.writeText(t.text)).then(() => toast('Workout copied. Paste it in a message.'), shown);
+    };
+    const sh = typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? navigator : null;
+    if (!sh) { copy(); return; }
+    Promise.resolve(sh.share({ title: t.title, text: t.text })).catch((err) => { if (!err || err.name !== 'AbortError') copy(); });
+  }
+  const shareOutHtml = (id) => (shareOut && shareOut.id === String(id) ? `<label class="wc-lbl" for="wcShareOut">Copy this</label><textarea class="wc-in wc-wnote" id="wcShareOut" rows="6" readonly>${esc(shareOut.text)}</textarea>` : '');
+
+  // ── import from another app or a spreadsheet (coach-4) ───────────────
+  // Choosing a .csv only plans it (workout-import-logic.js planImport, a dry run in plain words). Lift names it cannot place, and its
+  // best guesses, wait for his answer; nothing is written until he taps Import. It goes through the history merge: importing the same
+  // file twice adds nothing, and a workout already in the history is never overwritten.
+  let impText = '', impName = '', impPlan = null, impOpts = {};
+  const impPlanNow = () => { impPlan = I().planImport(impText, sessions().concat((readJson(TOMB, []) || []).filter((x) => x && x.id != null).map((x) => ({ id: x.id, deleted: true, mt: x.mt }))), Object.assign({ coach: C(), today: today(), custom: readJson(CUSTOM, []), rotation: settings().rotation }, impOpts)); };
+  function importFile(el) {
+    const file = el && el.files && el.files[0];
+    try { el.value = ''; } catch (_) { /* the same file can still be chosen again on most browsers */ }
+    if (!file || !I()) return;
+    impName = String(file.name || ''); impOpts = { names: {}, columns: null };
+    if (file.size > I().LIMITS.chars * 4) { impText = ''; impPlan = { ok: false, error: 'That file is too big to import here. Export a shorter date range.' }; render(); return; }
+    const read = typeof file.text === 'function' ? file.text() : new Promise((ok, no) => { try { const fr = new FileReader(); fr.addEventListener('load', () => ok(String(fr.result || ''))); fr.addEventListener('error', no); fr.readAsText(file); } catch (e) { no(e); } });
+    Promise.resolve(read).then((text) => {
+      impText = String(text || ''); impPlanNow(); render();
+      say(impPlan.ok ? I().summaryLines(impPlan).join(' ') : impPlan.error);
+    }, () => { impPlan = { ok: false, error: 'That file could not be read. Try again, or save it to Files first.' }; render(); });
+  }
+  const liftChoices = (sel) => C().EXERCISES.slice().sort((a, b) => a.name.localeCompare(b.name)).map((e) => `<option value="${esc(e.id)}"${sel === e.id ? ' selected' : ''}>${esc(e.name)}</option>`).join('');
+  // A spreadsheet of its own layout: which column is which (with the dry run, and with the error when the guess found none).
+  function colPicker(p) {
+    if (!p || p.format !== 'generic' || !Array.isArray(p.headers) || !p.headers.length) return '';
+    const cols = Object.assign({}, p.columns || {}, impOpts.columns || {});
+    const col = (k, label) => `<label class="wc-cardio-f"><span>${esc(label)}</span><select class="wc-rpe" data-coach-field="imp-col" data-k="${k}"><option value="-1">(none)</option>${p.headers.map((h, n) => `<option value="${n}"${cols[k] === n ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select></label>`;
+    return `<div class="wc-lbl">Which column is which?</div><div class="wc-imp-cols">${col('date', 'Date')}${col('exercise', 'Exercise')}${col('weight', 'Weight')}${col('reps', 'Reps')}${col('rpe', 'RPE')}${col('notes', 'Notes')}</div>`;
+  }
+  function importHtml() {
+    if (!I()) return '';
+    const p = impPlan;
+    let box = '';
+    if (p && !p.ok) box = `<div class="wc-restore-plan" role="status"><div>${esc(p.error)}</div>${colPicker(p)}<div class="wc-foot"><button class="btn btn-ghost" data-coach-action="imp-cancel">${colPicker(p) ? 'Cancel' : 'OK'}</button></div></div>`;
+    else if (p) {
+      const chip = (act, val, label, on) => `<button class="wc-chip${on ? ' on' : ''}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="${act}" data-val="${esc(val)}">${esc(label)}</button>`;
+      const parts = [];
+      if (p.unitAssumed) parts.push(`<div class="wc-lbl">The file does not say. Its weights are in</div><div class="wc-chips">${chip('imp-unit', 'lb', 'lb', p.unit !== 'kg')}${chip('imp-unit', 'kg', 'kg', p.unit === 'kg')}</div>`);
+      if (p.dateOrderAssumed) parts.push(`<div class="wc-lbl">Its dates like 3/4 mean</div><div class="wc-chips">${chip('imp-order', 'mdy', 'March 4', p.dateOrder !== 'dmy')}${chip('imp-order', 'dmy', '3 April', p.dateOrder === 'dmy')}</div>`);
+      if (colPicker(p)) parts.push(colPicker(p));
+      (p.unknown || []).forEach((n, k) => {
+        const sug = (n.suggest || []).map((x) => `<option value="${esc(x.exId)}">${esc(x.name)}</option>`).join('');
+        parts.push(`<div class="wc-imp-name"><label class="wc-imp-q" for="wcImpN${k}">“${esc(n.name)}” <small>(${esc(n.rows)} row${n.rows === 1 ? '' : 's'})</small> is</label>
+          <select class="wc-rpe" id="wcImpN${k}" data-coach-field="imp-name" data-name="${esc(n.name)}"><option value="">Choose...</option>${n.guess && n.guess.pattern && n.guess.equip ? `<option value="__custom">My own lift: ${esc(n.name)}</option>` : ''}<option value="__skip">Leave it out</option>${sug ? `<optgroup label="Closest">${sug}</optgroup>` : ''}<optgroup label="Every lift">${liftChoices('')}</optgroup></select></div>`);
+      });
+      (p.needsConfirm || []).forEach((n) => {
+        parts.push(`<div class="wc-imp-name"><div>Is “${esc(n.name)}” your <b>${esc(n.liftName)}</b>?</div><div class="wc-chips"><button class="wc-chip" data-coach-action="imp-yes" aria-pressed="false" data-name="${esc(n.name)}">Yes</button></div>
+          <select class="wc-rpe" aria-label="Or pick the lift for ${esc(n.name)}" data-coach-field="imp-name" data-name="${esc(n.name)}"><option value="">Or pick another...</option><option value="__skip">Leave it out</option>${liftChoices('')}</select></div>`);
+      });
+      const dup = p.duplicates || [];
+      if (dup.some((d) => d.canReplace)) parts.push(chip('imp-redo', 'replaceImported', 'Replace what I imported before', !!impOpts.replaceImported));
+      if (dup.some((d) => d.canRestore)) parts.push(chip('imp-redo', 'restoreDeleted', 'Bring deleted workouts back', !!impOpts.restoreDeleted));
+      const n = (p.sessions || []).length + (p.replace || []).length;
+      box = `<div class="wc-restore-plan wc-imp" role="status">${I().summaryLines(p).map((l) => `<div>${esc(l)}</div>`).join('')}${parts.join('')}
+        <div class="wc-foot">${p.canApply ? `<button class="btn wc-finish" data-coach-action="imp-apply">Import ${esc(n)} workout${n === 1 ? '' : 's'}</button>` : ''}<button class="btn btn-ghost" data-coach-action="imp-cancel">${p.canApply ? 'Cancel' : 'Close'}</button></div></div>`;
+    }
+    return `<div class="wc-lbl">Import from another app</div>
+      <div class="wc-hint">A CSV export from Strong or Hevy, or any spreadsheet with a date, exercise, weight and reps. You see what it would add first. Nothing in your history is changed.</div>
+      <label class="btn btn-ghost wc-restore-pick">Choose a CSV file<input type="file" class="wc-file" accept=".csv,text/csv,text/plain" data-coach-field="import-file"></label>
+      ${impName && p ? `<div class="wc-hint">${esc(impName)}</div>` : ''}${box}`;
+  }
+  function importApply() {
+    if (!I() || !impPlan || !impPlan.canApply) return;
+    impPlanNow();   // planned against the history as it was: plan again now (a sync may have landed since)
+    const p = impPlan;
+    if (!p.ok || !p.canApply) { render(); return; }
+    // his new lifts join the library first (the import reads them), but are stored only once the import itself is sound
+    const newLifts = !!(p.customLifts && p.customLifts.length);
+    if (newLifts) reloadLists();
+    const before = custom, next = newLifts ? C().setCustomExercises(custom.concat(p.customLifts)) : custom;
+    const r = I().applyImport(sessions(), p, { coach: C() });
+    if (!r.ok) { if (newLifts) C().setCustomExercises(before); toast(r.reason); return; }
+    if (newLifts) {
+      if (!writeJson(CUSTOM, next)) { C().setCustomExercises(before); toastErr(SAVE_FAILED); return; }
+      custom = next; stamp(CUSTOM);
+    }
+    if (!writeJson(SESS, r.sessions)) { toastErr(SAVE_FAILED); return; }
+    pushSessions(r.addedSessions.concat(r.replacedSessions));
+    // the files' lift notes, only where that lift has no note for that day
+    const N = window.NBDExNotes, notes = p.exerciseNotes || {};
+    if (N && Object.keys(notes).length) {
+      let map = readJson(NOTES, {}), changed = false;
+      Object.keys(notes).forEach((ex) => Object.keys(notes[ex] || {}).forEach((dk) => { if (!N.on(map, ex, dk)) { map = N.set(map, ex, dk, notes[ex][dk]); changed = true; } }));
+      if (changed && writeJson(NOTES, map)) stamp(NOTES);
+    }
+    impPlan = null; impText = ''; impName = ''; impOpts = {};
+    toast('Imported ' + r.added + ' workout' + (r.added === 1 ? '' : 's') + (r.replaced ? ', replaced ' + r.replaced : ''));
+    render(); focusFirst();
+  }
+
+  // ── deep links (coach-4) ─────────────────────────────────────────────
+  // #log, #history, #progress and #workout=<id> (workout-share-logic.js parseRoute; anything else is refused). The Workout app calls
+  // this on load and on a hash change; the manifest's shortcuts use the first three. true = it opened something.
+  function go(hash) {
+    if (!S() || !C()) return false;
+    const r = S().openTarget(hash, sessions());
+    if (!r) return false;
+    summary = null; editDraft = null; setView = false; setupStep = 0; cardioView = false; shareOut = null;
+    if (r.name === 'log') { histView = false; progView = false; openOrStart(); return true; }
+    if (r.name === 'progress' && P()) { progView = true; histView = false; open(); return true; }
+    histView = true; progView = false; histId = r.name === 'workout' ? String(r.id) : null;
+    histF = { split: '', exId: '' }; histLimit = Math.max(HIST_PAGE, sessions().length);
+    open();
+    if (r.missing) toast('That workout is not on this phone: deleted, or not synced here yet.');
+    return true;
+  }
+
   // ── actions ──────────────────────────────────────────────────────────
   const repeatOpts = () => { const so = settings(); return { today: today(), avoid: so.avoid, equip: so.equip, warmups: so.warmups, plates: so.plates }; };
   // Same lifts and weights as the last time this split was done, reps blank (Previous shows what to beat).
@@ -1324,6 +1599,7 @@
     const built = C().repeatSession(C().nextSplit(sessions(), so.rotation), sessions(), repeatOpts());
     if (!built) { toast('Nothing to repeat yet - do this workout once first'); return; }
     live = Object.assign(built, { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seed: Date.now() % 1000000007, startedAt: Date.now() });
+    applyDeloadTo(live);
     // Already checked in today? Carry it over (and apply it) like a fresh workout does.
     const rec = readJson(READY, {})[today()];
     if (rec) { live.ready = Object.assign({}, rec); applyReadyTo(live); }
@@ -1341,7 +1617,7 @@
   // "Resume" tap land here: with no live workout, summary or history to show, open() would draw
   // an empty (black) overlay, so start today's workout instead (audit 2026-11-14 #1).
   function openOrStart() {
-    if (!live && !summary && !histView && !progView && !setView && !setupStep && C()) { start(); return; }
+    if (!live && !summary && !histView && !progView && !setView && !setupStep && !cardioView && C()) { start(); return; }
     open();
   }
 
@@ -1395,6 +1671,7 @@
       label: live.label, prs, vol: C().volume(session), rest: C().restStats ? C().restStats(session) : null,
       minutes: startedAt ? Math.max(1, Math.round((now - startedAt) / 60000)) : null,
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
+      bodyV: bodyVol(session),   // coach-4: bodyweight lifts at body weight when a weigh-in is known
     };
     live = null; persistLive(); stopRest(); swapOpen = -1; armed = ''; resetLayout();
     // Flow batch 3 (D3): tell the page a workout is done, so it can ASK whether to tick the floor (floor-tick-ui.js; it never ticks by itself).
@@ -1525,7 +1802,7 @@
     // A two-tap label elsewhere on the screen ("Sure? Tap again" on a chip or a swap) is cleared below: only a full redraw removes it.
     const armedBefore = armed;
     const patchOr = (list) => { if (armedBefore && armedBefore !== 'finish' && armedBefore !== 'discard') render(); else patch(list); };
-    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del' && a !== 'ex-remove') armed = '';
+    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del' && a !== 'ex-remove' && a !== 'deload-end') armed = '';
     switch (a) {
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
@@ -1807,6 +2084,44 @@
         persistLive(); patchOr([i]); return;
       }
       case 'skip-rest': stopRest(); if (live && isOpen()) patchOr([]); else render(); return;
+      // ── coach-4 (2026-11-30) ──
+      case 'deload-start': {
+        if (!F()) return;
+        const s = settings(); s.deloadWeeks = F().startDeload(s.deloadWeeks, today()); saveSettings(s);
+        toast('Lighter week started: 7 days, then back to normal on its own'); refreshCard(); return;
+      }
+      case 'deload-snooze': { const s = settings(); s.fatigueSnooze = today(); saveSettings(s); refreshCard(); return; }
+      case 'deload-end': {
+        if (!F()) return;
+        if (armed !== 'deload-end') { armed = 'deload-end'; refreshCard(); const b = document.querySelector('[data-coach-action="deload-end"]'); if (b) b.focus(); return; }
+        armed = '';
+        const s = settings(); s.deloadWeeks = F().endDeload(s.deloadWeeks, today()); saveSettings(s);
+        toast('Lighter week ended. The next workout is built at full weight.'); refreshCard(); return;
+      }
+      case 'deload-live-undo': {
+        if (!live || !live.deloadWeek || !F()) return;
+        // undoDeload puts each untouched lift back as it was before the week lowered it (that is before the check-in too); a lift with
+        // logged sets stays as it is. The check-in is then applied again to the lifts it put back (applyReadiness skips started ones).
+        live.exercises = F().undoDeload(live.exercises);
+        live.deloadWeek = Object.assign({}, live.deloadWeek, { undone: true });
+        applyReadyTo(live); persistLive(); render(); return;
+      }
+      case 'cardio-open': if (!K()) return; cardioView = true; cardioErr = ''; histView = false; progView = false; setView = false; setupStep = 0; summary = null; open(); return;
+      case 'cardio-kind': {
+        cardioDraft.kind = String(t.dataset.val || 'run'); cardioErr = '';
+        const kd = K() && K().KINDS.find((x) => x.id === cardioDraft.kind);
+        if (kd && !kd.dist) cardioDraft.dist = '';   // its distance box is hidden, so a leftover distance could never be cleared
+        render(); return;
+      }
+      case 'cardio-unit': cardioDraft.unit = t.dataset.val === 'km' ? 'km' : 'mi'; render(); return;
+      case 'cardio-save': if (K()) cardioSave(); return;
+      case 'share': shareWorkout(String(t.dataset.id || '')); return;
+      case 'imp-unit': impOpts.unit = t.dataset.val === 'kg' ? 'kg' : 'lb'; impPlanNow(); render(); return;
+      case 'imp-order': impOpts.dateOrder = t.dataset.val === 'dmy' ? 'dmy' : 'mdy'; impPlanNow(); render(); return;
+      case 'imp-yes': impOpts.names = Object.assign({}, impOpts.names, { [String(t.dataset.name || '')]: true }); impPlanNow(); render(); return;
+      case 'imp-redo': { const k = t.dataset.val; if (k !== 'replaceImported' && k !== 'restoreDeleted') return; impOpts[k] = !impOpts[k]; impPlanNow(); render(); return; }
+      case 'imp-apply': importApply(); return;
+      case 'imp-cancel': impPlan = null; impText = ''; impName = ''; impOpts = {}; render(); return;
       case 'finish': finish(); return;
       case 'discard':
         if (armed !== 'discard') { armAndRefocus('discard'); return; }
@@ -1840,6 +2155,24 @@
       render(); return;
     }
     if (el && el.dataset && el.dataset.coachField === 'restore-file') { if (ev.type === 'change') restoreFile(el); return; }
+    // coach-4: the cardio form types into its draft (no redraw, the caret stays); the import's pickers plan again once chosen
+    if (el && el.dataset && el.dataset.coachField === 'cardio') { if (el.dataset.k in cardioDraft) cardioDraft[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'import-file') { if (ev.type === 'change') importFile(el); return; }
+    if (el && el.dataset && (el.dataset.coachField === 'imp-name' || el.dataset.coachField === 'imp-col')) {
+      if (ev.type !== 'change' || !impPlan || !I() || !impText) return;
+      const v = String(el.value || '');
+      if (el.dataset.coachField === 'imp-col') {
+        const n = parseInt(v, 10);
+        impOpts.columns = Object.assign({}, impPlan.columns || {}, impOpts.columns || {}, { [el.dataset.k]: n >= 0 ? n : -1 });
+        Object.keys(impOpts.columns).forEach((c) => { if (!(impOpts.columns[c] >= 0)) delete impOpts.columns[c]; });
+      } else {
+        const name = String(el.dataset.name || ''), entry = (impPlan.names || []).find((x) => x.name === name) || {};
+        const g = entry.guess || {};
+        if (!v || (v === '__custom' && !(g.pattern && g.equip))) return;
+        impOpts.names = Object.assign({}, impOpts.names, { [name]: v === '__skip' ? false : v === '__custom' ? { custom: { name, pattern: g.pattern, equip: g.equip } } : v });
+      }
+      impPlanNow(); render(); return;
+    }
     if (el && el.dataset && el.dataset.coachField === 'wnote') { if (ev.type === 'change') saveWorkoutNote(String(el.dataset.id || ''), el.value); return; }
     if (el && el.dataset && el.dataset.coachField === 'ed-note') { if (editDraft) editDraft.notes = String(el.value == null ? '' : el.value); return; }
     // The edit screen types into its draft only (no redraw, so the caret stays); Save writes it.
@@ -1891,5 +2224,5 @@
 
   // refresh() is what ds-firebase-sync.js calls after it merges the cloud's workouts: the card, then any workout that came in for the day on screen.
   // A workout deleted here that the merge brought back from the cloud copy is taken out again first.
-  window.NBDCoachUI = { refresh: () => { dropDead(); refreshCard(); catchUp(); }, open: openOrStart, close, start, answerFloor, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
+  window.NBDCoachUI = { refresh: () => { dropDead(); refreshCard(); catchUp(); }, open: openOrStart, close, start, answerFloor, go, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
 })();

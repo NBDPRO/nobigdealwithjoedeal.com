@@ -8,6 +8,11 @@
   "display": "standalone",
   "background_color": "#0A0C0F",
   "theme_color": "#BD5728",
+  "shortcuts": [
+    { "name": "Log a workout", "short_name": "Log", "url": "/pro/workout#log", "icons": [{ "src": "/pro/img/workout-icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Workout history", "short_name": "History", "url": "/pro/workout#history", "icons": [{ "src": "/pro/img/workout-icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Progress", "short_name": "Progress", "url": "/pro/workout#progress", "icons": [{ "src": "/pro/img/workout-icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
   "icons": [
     { "src": "/pro/img/workout-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/pro/img/workout-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
