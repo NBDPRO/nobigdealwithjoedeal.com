@@ -126,7 +126,12 @@ function decl(selector) {
   COACH_CSS.filter((r) => !r.media && r.selectors.includes(selector)).forEach((r) => Object.assign(out, r.decls));
   return out;
 }
-const px = (v) => (/^(\d+(?:\.\d+)?)px$/.exec(String(v || '')) || [])[1];
+// a size may be one of the coach's type-scale tokens (2026-11-30: :root { --wc-fs-N: ...px }): read it through the :root rule
+const px = (v) => {
+  const t = /^var\((--wc-fs-\d)\)$/.exec(String(v || '').trim());
+  if (t) v = decl(':root')[t[1]];
+  return (/^(\d+(?:\.\d+)?)px$/.exec(String(v || '')) || [])[1];
+};
 {
   // selector -> what it is. Each must set a height or min-height of at least 44px (the page's .btn alone is 32px).
   const controls = {
