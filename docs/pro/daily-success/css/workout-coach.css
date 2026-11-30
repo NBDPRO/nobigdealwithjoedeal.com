@@ -15,9 +15,11 @@
 .wc-go, .wc-finish { background: var(--ac, #BD5728); color: #fff; height: 44px; padding: 0 18px; font-size: var(--wc-fs-2); justify-content: center; }
 /* Ghost buttons on a card: the page draws .btn-ghost in white-alpha, which has no shape on a light skin, and its hover turns the
    label white on a white card. On a card the outline is the skin's rule colour and the label keeps its colour. */
-/* One button base for the coach: the page's .btn (the CRM's, 32px tall, 11px capitals) is a 44px target at 13px on the card and
-   in the logger. The per-button height rules further down predate this and now only restate it. */
-.wc-card .btn, .wc-ov .btn { min-height: 44px; font-size: var(--wc-fs-2); }
+/* One button base for the coach: the page's .btn (the CRM's, 32px tall, 11px capitals) is a 44px target at 13px on the coach's
+   card and in its logger. Only those two: .wc-card and .wc-ov are also the shells of the other Daily Success cards and sheets.
+   :where() keeps this at the page .btn's own weight (it wins by coming later), so a one-class rule further down (.wc-fat-btn's
+   14px, .wc-restore-pick's) still wins over it. */
+:where(#wcCard, #wcOverlay) .btn { min-height: 44px; font-size: var(--wc-fs-2); }
 .wc-card .btn-ghost { border-color: var(--rule, #d4c9b0); }
 .wc-card .btn-ghost:hover { color: var(--ghost, var(--ink, #1a1a1a)); border-color: var(--ac, #BD5728); }
 

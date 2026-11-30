@@ -22,8 +22,15 @@ function ok(label, cond, detail) {
   else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; }
 }
 
-// a small rule reader: [{ selectors: [...], decls: { prop: value } }], comments and @media blocks left out
-const CSS = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'css', 'workout-coach.css'), 'utf8')
+// a small rule reader: [{ selectors: [...], decls: { prop: value } }], comments and @media blocks left out; a comma inside
+// :where(...) does not split a selector
+const splitSel = (sel) => {
+  const out = []; let depth = 0, cur = '';
+  for (const ch of sel) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; }
+  out.push(cur.trim()); return out;
+};
+function readRules(file) {
+const CSS = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'css', file), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 const rules = [];
 {
@@ -36,13 +43,16 @@ const rules = [];
         if (!sel.startsWith('@')) {
           const decls = {};
           buf.split(';').forEach((d) => { const i = d.indexOf(':'); if (i > 0) decls[d.slice(0, i).trim()] = d.slice(i + 1).trim(); });
-          rules.push({ selectors: sel.split(',').map((x) => x.trim()), decls });
+          rules.push({ selectors: splitSel(sel), decls });
         }
         buf = '';
       } else buf += ch;
     } else buf += ch;
   }
 }
+return rules;
+}
+const rules = readRules('workout-coach.css');
 const decl = (s) => Object.assign({}, ...rules.filter((r) => r.selectors.includes(s)).map((r) => r.decls));
 const root = decl(':root');
 const size = (v) => { const t = /^var\((--wc-fs-\d)\)$/.exec(String(v || '')); const px = /^(\d+)px$/.exec(t ? root[t[1]] : String(v || '')); return px ? Number(px[1]) : NaN; };
@@ -63,9 +73,21 @@ for (const [s, what] of [['.wc-target', 'target'], ['.wc-last', 'last time'], ['
 }
 
 console.log('\n3. one button base');
-for (const s of ['.wc-card .btn', '.wc-ov .btn']) {
-  const d = decl(s);
-  ok(s + ': a 44px target at 13px', /^44px$/.test(d['min-height'] || '') && size(d['font-size']) >= 13, JSON.stringify(d));
+{
+  const BASE = ':where(#wcCard, #wcOverlay) .btn';
+  const d = decl(BASE);
+  ok('every .btn on the coach card (#wcCard) and in its logger (#wcOverlay) is a 44px target at 13px', /^44px$/.test(d['min-height'] || '') && size(d['font-size']) >= 13, JSON.stringify(d));
+  // .wc-card and .wc-ov are also the shells of the other Daily Success cards and sheets: the base is not put on those
+  ok('...and only there, not on every card and sheet of the page', !rules.some((r) => r.selectors.some((x) => /^\.wc-(card|ov) \.btn$/.test(x))));
+  // :where() adds no weight, so the base beats the page .btn only by coming later, and a one-class rule further down wins over it
+  ok('the base adds no weight of its own', BASE.replace(/:where\([^)]*\)/, '').trim() === '.btn');
+  const i = rules.findIndex((r) => r.selectors.includes(BASE));
+  for (const sel of ['.wc-fat-btn', '.wc-restore-pick']) {
+    const j = rules.findIndex((r) => r.selectors.includes(sel) && r.decls['font-size']);
+    ok(sel + ' keeps its own 14px (a one-class rule after the base)', i >= 0 && j > i && size(rules[j].decls['font-size']) === 14, j + ' vs ' + i);
+  }
+  const lb = Object.assign({}, ...readRules('layouts.css').filter((r) => r.selectors.includes('[data-ui="logbook"] .wc-lb-l')).map((r) => r.decls));
+  ok('the coach\'s logbook layout keeps the 12px floor too (layouts.css .wc-lb-l)', size(lb['font-size']) >= 12, lb['font-size']);
 }
 
 console.log('\n4. one chip on the light cards');
