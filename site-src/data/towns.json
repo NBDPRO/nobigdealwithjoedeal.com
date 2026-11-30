@@ -834,6 +834,37 @@
    ]
   },
   {
+   "slug": "fort-thomas-ky",
+   "town": "Fort Thomas",
+   "state": "KY",
+   "county": "Campbell County",
+   "region": "nky",
+   "zips": ["41075"],
+   "housing": {"medianYearBuilt":1955,"ownerOccupiedPct":71.2,"population":17169,"source":"https://censusreporter.org/profiles/16000US2128594/"},
+   "depth": {
+    "built": {"units":6764,"pre1940":2169,"y1940s":622,"y1950s":1231,"y1960s":536,"y1970s":794,"y1980s":363,"y1990s":470,"y2000s":352,"y2010s":221,"since2020":6,"detachedPct":69,"source":"https://censusreporter.org/data/table/?table=B25034&geo_ids=16000US2128594"},
+    "areas": [
+     {"name":"Midway","text":"The Midway business district grew up in the late 1800s to serve the army post next door. It is one of the two business districts where the city’s Design Review Board reviews exterior work.","url":"https://fortthomasky.org/wp-content/uploads/2015/05/DESIGNGUIDELINES.pdf"},
+     {"name":"Tower Park and the old army post","text":"The Fort Thomas Military Reservation District, around today’s Tower Park and the former officers’ homes, went on the National Register in 1986.","url":"https://en.wikipedia.org/wiki/National_Register_of_Historic_Places_listings_in_Campbell_County,_Kentucky"},
+     {"name":"The Highlands","text":"Fort Thomas began as the District of the Highlands. It became the City of Fort Thomas in 1914, in a merger with Guyville and Dale.","url":"https://web.sos.ky.gov/land/cities.aspx?CTR=138"}
+    ]
+   },
+   "geo": {"lat":39.082436,"lng":-84.457113,"geoid":"2128594"},
+   "storms": {"radiusKm": 6.2, "nearbyCount": 30, "hailReports": 6, "hailDays": 5, "maxHailIn": 1.25, "maxHail": {"in":1.25,"date":"2023-07-02","place":"Cincinnati’s East End","noaa":1114124}, "lastHail": {"in":1,"date":"2024-04-02","place":"Covington","noaa":1168930}, "tornadoes": 0, "events": [
+    {"date":"2023-07-02","kind":"hail","hailIn":1.25,"place":"Cincinnati’s East End","county":"Hamilton","km":5.5,"noaa":1114124},
+    {"date":"2025-04-02","kind":"wind","kt":63,"basis":"measured","place":"Lunken Airport","county":"Hamilton","km":4.4,"noaa":1243042},
+    {"date":"2020-04-08","kind":"hail","hailIn":1,"place":"Bellevue","km":0.7,"noaa":878267},
+    {"date":"2024-04-02","kind":"hail","hailIn":1,"place":"Covington","county":"Kenton","km":4,"noaa":1168930}
+   ]},
+   "permit": {"status":"no","authority":"City of Fort Thomas General Services","url":"https://fortthomasky.org/faqs/","summary":"Fort Thomas issues its own building permits through General Services, and the city's FAQ says you do not need a permit to replace or repair a roof. Its permit FAQ makes an exception for the business districts and what it calls regulated residential areas."},
+   "historic": {"review":true,"url":"https://fortthomasky.org/government/boards-and-commissions/design-review-board/","text":"In the Midway and Town Center business districts, the Design Review Board issues a Certificate of Appropriateness for exterior work, including roof replacement, on every building there, houses included. Like-for-like repair and maintenance in the same material needs no approval."},
+   "siding": {"status":"no","authority":"City of Fort Thomas General Services","url":"https://fortthomasky.org/wp-content/uploads/2023/09/FAQS-When-is-a-permit-needed.docx","summary":"The city's permit FAQ says no permit is needed for replacing siding or windows, unless the house is in a business district or a regulated residential area.","review":"In the Midway and Town Center business districts, the Design Review Board reviews exterior changes to every building, houses included, and issues a Certificate of Appropriateness.","reviewUrl":"https://fortthomasky.org/wp-content/uploads/2015/05/DESIGNGUIDELINES.pdf"},
+   "facts": [
+    {"cat":"history","text":"Congress established the army post here in 1887, and it was named Fort Thomas in 1890 for Gen. George Henry Thomas. The city later took its name.","url":"https://history.ky.gov/markers/ft-thomas-army-post"},
+    {"cat":"historic","text":"The city's design guidelines, written in 2002, counted about 160 Fort Thomas homes over 100 years old, among them the Samuel Shaw House on Audubon Place, built in 1859.","url":"https://fortthomasky.org/wp-content/uploads/2015/05/DESIGNGUIDELINES.pdf"}
+   ]
+  },
+  {
    "slug": "union-ky",
    "town": "Union",
    "state": "KY",
