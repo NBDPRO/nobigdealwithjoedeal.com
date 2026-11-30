@@ -7,6 +7,11 @@
  *   - offline getDocs(query)        → resolves an EMPTY snapshot, metadata.fromCache = true
  *   - offline getDocsFromServer / getDocFromServer → rejects { code: 'unavailable' }
  *   - offline writes (batch.commit / setDoc) are QUEUED and land when back online
+ * set(merge) is modelled as Firestore does it: maps are merged key by key at every depth (a key that is not sent keeps its
+ * value), arrays and plain values are replaced, and an EMPTY map replaces the field. opts.sharedCloud (a Map) lets two booted
+ * devices share one cloud.
+ * A write can also be held while "online" (opts.holdWrites = a promise; one that never resolves is a dead connection the phone
+ * still calls online), and h.commits counts batch commits in flight ({ now, max }) so a test can see two pushes overlap.
  * Not a test itself (no .test.js suffix).
  *
  *   const h = boot({ storage: { nbd_dsp_v1: [...] }, cloud: { 'users/U1/ds_pages/1': {...} }, offline: true });
@@ -21,13 +26,22 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const DS = path.join(ROOT, 'docs', 'pro', 'daily-success');
 
+// Firestore set(ref, sent, { merge: true }) on a document that holds `have`.
+const isMap = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+function setMerge(have, sent) {
+  const out = Object.assign({}, have);
+  for (const k of Object.keys(sent)) out[k] = isMap(sent[k]) && Object.keys(sent[k]).length && isMap(have[k]) ? setMerge(have[k], sent[k]) : sent[k];
+  return out;
+}
+
 function boot(opts) {
   const o = opts || {};
   const SRC = fs.readFileSync(path.join(DS, 'ds-firebase-sync.js'), 'utf8').replace(/\r\n/g, '\n');
   const L = require(path.join(DS, 'js', 'ds-sync-logic.js'));
   const store = new Map(Object.entries(o.storage || {}).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
-  const cloud = new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
+  const cloud = o.sharedCloud || new Map(Object.entries(o.cloud || {}).map(([k, v]) => [k, Object.assign({}, v)]));
   const badges = [], chipEvents = [], queued = [];
+  const commits = { now: 0, max: 0, total: 0 };
   let offline = !!o.offline;
   let authCb = null, now = o.now || 1763100000000, nextId = 1;
   const timers = new Map();
@@ -70,11 +84,14 @@ function boot(opts) {
   const docsUnder = (p) => [...cloud.entries()].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([, v]) => v);
   const qsnap = (docs, fromCache) => ({ size: docs.length, metadata: { fromCache: !!fromCache }, forEach: (fn) => docs.forEach((d) => fn({ data: () => JSON.parse(JSON.stringify(d)) })) });
   const dsnap = (d, fromCache) => ({ metadata: { fromCache: !!fromCache }, exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : undefined) });
-  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? Object.assign({}, cloud.get(p) || {}, clean) : clean); };
+  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); cloud.set(p, merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
   // offline writes queue (the SDK's pending writes) and land when the network returns
   const write = (p, data, merge) => new Promise((resolve) => {
-    if (!offline) { apply(p, data, merge); resolve(); return; }
-    queued.push({ p, data: JSON.parse(JSON.stringify(data)), merge, resolve });
+    const go = () => {
+      if (!offline) { apply(p, data, merge); resolve(); return; }
+      queued.push({ p, data: JSON.parse(JSON.stringify(data)), merge, resolve });
+    };
+    if (o.holdWrites) o.holdWrites.then(go); else go();
   });
   const stubs = {
     initializeApp: () => ({}), getApps: () => [], getAuth: () => ({}),
@@ -86,7 +103,7 @@ function boot(opts) {
     getDocs: async (ref) => (offline ? qsnap([], true) : qsnap(docsUnder(ref.path), false)),
     getDocsFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return qsnap(docsUnder(ref.path), false); },
     setDoc: (ref, data, opt) => write(ref.path, data, !!(opt && opt.merge)),
-    writeBatch: () => { const ops = []; return { set: (ref, data, opt) => { ops.push([ref.path, data, !!(opt && opt.merge)]); }, commit: () => Promise.all(ops.map(([p, d, m]) => write(p, d, m))) }; },
+    writeBatch: () => { const ops = []; return { set: (ref, data, opt) => { ops.push([ref.path, data, !!(opt && opt.merge)]); }, commit: () => { commits.total++; commits.max = Math.max(commits.max, ++commits.now); const done = Promise.all(ops.map(([p, d, m]) => write(p, d, m))); const end = () => { commits.now--; }; done.then(end, end); return done; } }; },
     serverTimestamp: () => 'ts', connectEmulatorsIfLocal: async () => {},
   };
   const body = SRC.replace(/^import [\s\S]*?from '[^']+';\n/gm, '');
@@ -94,16 +111,17 @@ function boot(opts) {
   vm.runInContext('(async () => {\n' + body + '\n})();', ctx, { filename: 'ds-firebase-sync.js' });
   const fire = async (key, ev) => { (listeners[key] || []).forEach((fn) => fn(ev || {})); await flush(); };
   return {
-    store, cloud, queued, badges, chipEvents, window, document, advance, flush, counts: () => ({ loads, refreshes }),
+    store, cloud, queued, badges, chipEvents, commits, window, document, advance, flush, counts: () => ({ loads, refreshes }),
     read: (k) => { const v = store.get(k); return v == null ? null : JSON.parse(v); },
     now: () => now, setNow: (t) => { now = t; },
     signIn: async (uid) => { while (!authCb) await new Promise((r) => setImmediate(r)); // not awaited: offline, onAuth waits on queued writes exactly as the real SDK does
       const run = authCb(uid ? { uid } : null); if (run && run.catch) run.catch(() => {}); await flush(); },
     goOffline: () => { offline = true; },
-    goOnline: async () => { offline = false; const q = queued.splice(0); q.forEach((w) => { apply(w.p, w.data, w.merge); w.resolve(); }); await flush(); await fire('w:online'); },
+    // quiet: the network is back but the page never hears 'online' (a frozen background page can miss it)
+    goOnline: async (quiet) => { offline = false; const q = queued.splice(0); q.forEach((w) => { apply(w.p, w.data, w.merge); w.resolve(); }); await flush(); if (!quiet) await fire('w:online'); },
     fireWindow: (t, ev) => fire('w:' + t, ev),
     fireDocument: (t, ev) => fire('d:' + t, ev),
   };
 }
 
-module.exports = { boot };
+module.exports = { boot, setMerge };
