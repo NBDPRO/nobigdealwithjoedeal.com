@@ -117,6 +117,14 @@
   // .dsSnapshot, where Jo's personal Coach / Finance Board key reads it.
   // Unchanged → not re-written (the signature skips the timestamp).
   const SNAP = 'nbd_ds_snapshot';
+  // The Workout Coach's cut for the NBD OS Coach; null when the coach is not loaded or anything throws.
+  function trainSignal() {
+    try {
+      if (!window.NBDCoach || !window.NBDCoach.trainingSignal) return null;
+      const dk = today();
+      return window.NBDCoach.trainingSignal(readJson('nbd_ds_workouts', []), (readJson('nbd_ds_coach_ready', {}) || {})[dk], dk);
+    } catch (_) { return null; }
+  }
   function publish() {
     try {
       const x = snapshot();
@@ -128,7 +136,7 @@
         kept: saved.kept, bailed: saved.bailed, scary: saved.scary, scaryDue: saved.scaryDue, eodLines: eodLines().concat(trainingLines(x.week)),
       });
       const doc = R().snapshotDoc({ floors: x.fl, byDayToday: R().metByDay(allPages(), x.fl).get(today()), todayDk: today(),
-        streak: x.streak, week: x.week, trend: x.t, rule: x.weight, goal: x.goal, scorecard: card,
+        streak: x.streak, week: x.week, trend: x.t, rule: x.weight, goal: x.goal, scorecard: card, train: trainSignal(),
         money: window.NBDMoney ? window.NBDMoney.boardView(readJson('nbd_ds_money', {})) : null }, Date.now());
       const prev = readJson(SNAP, null);
       if (prev && prev.sig === doc.sig) return false;

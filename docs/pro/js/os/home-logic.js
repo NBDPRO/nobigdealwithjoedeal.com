@@ -832,8 +832,17 @@
     if (!isObj(s) || !isObj(s.today)) return null;
     var f = Array.isArray(s.today.floors) ? s.today.floors : [];
     var st = isObj(s.streak) ? s.streak : {};
-    return { dk: s.today.dk, asOf: s.asOf, met: f.filter(function (x) { return x && x.met === true; }).length, of: f.length,
+    var out = { dk: s.today.dk, asOf: s.asOf, met: f.filter(function (x) { return x && x.met === true; }).length, of: f.length,
       warned: st.warned === true, broken: st.broken === true, pct: isObj(s.week) ? s.week.pct : null };
+    if (isObj(s.train)) out.train = s.train;   // only when the snapshot has one, so older snapshots keep their exact cut
+    return out;
+  }
+  /** The Workout Coach's cut (review-logic cleanTrain), kept only when it is today's and whole; else null (the rest of the line still shows). */
+  function dsTrain(t, dk) {
+    if (!isObj(t) || t.dk !== dk || !isCount(t.week, 99)) return null;
+    if (t.idle !== null && !isCount(t.idle, 365)) return null;
+    if (t.level !== null && t.level !== 'low' && t.level !== 'ok' && t.level !== 'good') return null;
+    return { level: t.level, week: t.week, idle: t.idle };
   }
   function isCount(n, max) { return typeof n === 'number' && Math.floor(n) === n && n >= 0 && n <= max; }
   var DS_MAX_AGE = 12 * 3600000;
@@ -845,7 +854,10 @@
     if (!isCount(x.of, 99) || x.of < 1 || !isCount(x.met, x.of)) return null;
     if (x.pct != null && !isCount(x.pct, 100)) return null;
     if (typeof x.warned !== 'boolean' || typeof x.broken !== 'boolean') return null;
-    return { dk: x.dk, asOf: x.asOf, met: x.met, of: x.of, warned: x.warned, broken: x.broken, pct: x.pct == null ? null : x.pct };
+    var out = { dk: x.dk, asOf: x.asOf, met: x.met, of: x.of, warned: x.warned, broken: x.broken, pct: x.pct == null ? null : x.pct };
+    var train = dsTrain(x.train, dk);
+    if (train) out.train = train;
+    return out;
   }
   /**
    * The business half: the counts-only localStorage nbd_today_summary that

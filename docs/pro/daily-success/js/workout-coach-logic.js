@@ -366,16 +366,39 @@
   // as another stall. Reads through historyOf(), so warm-ups never count.
   const STALL_SESSIONS = 3;
   const DELOAD_PCT = 0.10;
+  // A flat run longer than the 3-session window is stronger evidence, so the deload goes deeper (still only a suggestion).
+  const DELOAD_DEEP = [{ run: 5, pct: 0.20 }, { run: 4, pct: 0.15 }];
   const setScore = (s) => (num(s.weight) > 0 ? e1rm(s.weight, s.reps) : Math.round(num(s.reps)));
   function bestSetOf(ex) {
     let best = null, score = 0;
     for (const s of workingSets(ex)) { const v = setScore(s); if (v > score) { score = v; best = s; } }
     return best ? { score, weight: num(best.weight), reps: Math.round(num(best.reps)) } : null;
   }
-  function deloadWeightFor(exId, top, platesCfg) {
+  /**
+   * Load moved at the working weight: weight x reps of the working sets at `floor` or heavier (reps alone for bodyweight).
+   * Extra sets or reps at the same weight are progress even when the best set is flat; a lighter, higher-rep session is not.
+   */
+  function setVolume(ex, floor) {
+    return workingSets(ex).filter((s) => num(s.weight) >= floor)
+      .reduce((a, s) => a + (num(s.weight) > 0 ? num(s.weight) * num(s.reps) : num(s.reps)), 0);
+  }
+  /** Are the newest `n` sessions flat: no newer best set (e1RM / reps) AND no newer volume at the working weight above the oldest of them? */
+  function stalledOver(hist, n) {
+    if (hist.length < n) return false;
+    const win = hist.slice(0, n);
+    const recent = win.map((h) => bestSetOf(h.ex));
+    if (recent.some((r) => !r)) return false;
+    const oldest = recent[n - 1];
+    if (!(oldest.score > 0)) return false;
+    const floor = oldest.weight * 0.95;     // the oldest session's working weight, give or take a plate
+    const base = setVolume(win[n - 1].ex, floor);
+    return recent.slice(0, n - 1).every((r, k) => r.score <= oldest.score && setVolume(win[k].ex, floor) <= base);
+  }
+  const deloadPctFor = (run) => { const d = DELOAD_DEEP.find((x) => run >= x.run); return d ? d.pct : DELOAD_PCT; };
+  function deloadWeightFor(exId, top, platesCfg, pct) {
     const ex = BY_ID[exId];
     if (!ex || !(top > 0)) return null;
-    const raw = top * (1 - DELOAD_PCT);
+    const raw = top * (1 - (pct || DELOAD_PCT));
     let w;
     if (ex.equip === 'barbell') w = platesPerSide(raw, platesCfg).achieved;   // rounds down to a loadable weight
     else { const step = ex.inc >= 5 ? 5 : 2.5; w = roundTo(raw, step); if (w >= top) w -= step; }
@@ -385,17 +408,19 @@
     let hist = historyOf(exId, sessions);                       // newest first, working sets only
     const cut = hist.findIndex((h) => h.ex.deload);
     if (cut >= 0) hist = hist.slice(0, cut);
-    if (hist.length < STALL_SESSIONS) return null;
+    if (!stalledOver(hist, STALL_SESSIONS)) return null;
+    let run = STALL_SESSIONS;
+    while (run < hist.length && stalledOver(hist, run + 1)) run++;
     const recent = hist.slice(0, STALL_SESSIONS).map((h) => bestSetOf(h.ex));
-    if (recent.some((r) => !r)) return null;
-    const oldest = recent[STALL_SESSIONS - 1].score;
-    if (!(oldest > 0) || !recent.slice(0, STALL_SESSIONS - 1).every((r) => r.score <= oldest)) return null;
     const best = recent.reduce((a, b) => (b.score > a.score ? b : a));
+    const pct = deloadPctFor(run);
     return {
       sessions: STALL_SESSIONS,
+      run,                                  // how many sessions in a row have been flat (3 or more)
+      depth: Math.round(pct * 100),         // the suggested deload, in percent
       best: { weight: best.weight, reps: best.reps },
       label: best.weight > 0 ? best.weight + ' × ' + best.reps : best.reps + ' reps',
-      deloadWeight: deloadWeightFor(exId, topWeight(hist[0].ex), platesCfg),
+      deloadWeight: deloadWeightFor(exId, topWeight(hist[0].ex), platesCfg, pct),
     };
   }
   const topWeight = (ex) => Math.max.apply(null, workingSets(ex).map((s) => num(s.weight)).concat([0]));
@@ -425,12 +450,64 @@
     return 'RPE ' + trend.map((t) => t.rpe).join(' → ') + ' (' + (d >= 1 ? 'getting harder' : d <= -1 ? 'getting easier' : 'steady') + ')';
   }
 
+  // ── RPE-to-load ───────────────────────────────────────────────────────
+  // A second opinion beside the double-progression target, for lifts whose last session logged an RPE: how heavy
+  // did the last top set really feel? Reps in reserve (10 - RPE) turn it into an estimated max (same Epley as
+  // e1rm()), and the load that puts the bottom of the rep range at RPE 8 is read back off it, then rounded to a
+  // loadable weight. A jump past two increments is capped; a lift where one increment is over 5% of the weight
+  // (small dumbbells) adds a rep instead; a top set past 12 reps is too far to trust, so it offers one increment
+  // and says it is a guess. No RPE logged, no suggestion. Informational: nothing changes until Jo taps it.
+  const GOAL_RPE = 8;
+  const RPE_MAX_JUMP = 2;       // increments
+  const RPE_BIG_INC = 0.05;     // one increment over this share of the weight: add reps, not load
+  const RPE_TRUST_REPS = 12;
+  function rpeLoadFor(exId, repRange, sessions, opts) {
+    const ex = BY_ID[exId];
+    const h = historyOf(exId, sessions)[0];
+    if (!ex || !h) return null;
+    const lo = (repRange || [8, 12])[0];
+    // The heaviest working set with a logged RPE (the "top set"); a bodyweight lift has no load to suggest.
+    let top = null;
+    for (const s of workingSets(h.ex)) {
+      if (num(s.weight) > 0 && num(s.rpe) > 0 && (!top || num(s.weight) > num(top.weight))) top = s;
+    }
+    if (!top) return null;
+    const w = num(top.weight), reps = Math.round(num(top.reps)), rpe = num(top.rpe);
+    const inc = ex.inc;
+    const from = w + ' × ' + reps + ' at RPE ' + (Math.round(rpe * 10) / 10);
+    const step = inc >= 5 ? 5 : 2.5;
+    const round = (x) => (ex.equip === 'barbell' ? platesPerSide(x, opts && opts.plates).achieved : roundTo(x, step));
+    if (reps > RPE_TRUST_REPS) {          // checked first: past 12 reps the lift wants more load, never more reps
+      const next = round(w + inc);
+      return { weight: next, reps: lo, goalRpe: GOAL_RPE, confidence: 'low', from,
+        note: 'Last top set was ' + reps + ' reps, too many to size from — ' + next + ' lb is a guess (last ' + from + ')' };
+    }
+    if (inc > 0 && inc / w > RPE_BIG_INC) {
+      return { weight: w, reps: reps + 1, goalRpe: GOAL_RPE, confidence: 'ok', from,
+        note: 'One ' + inc + ' lb jump is too big at ' + w + ' lb — same weight, ' + (reps + 1) + ' reps (last ' + from + ')' };
+    }
+    const reserve = Math.min(Math.max(10 - rpe, 0), 4);           // sets logged at RPE < 6 are not trusted past 4 in reserve
+    const est = w * (1 + (reps + reserve) / 30);
+    let raw = est / (1 + (lo + (10 - GOAL_RPE)) / 30);
+    let capped = false;
+    if (inc > 0 && raw > w + RPE_MAX_JUMP * inc) { raw = w + RPE_MAX_JUMP * inc; capped = true; }
+    const weight = round(raw);
+    if (!(weight > 0)) return null;
+    return { weight, reps: lo, goalRpe: GOAL_RPE, confidence: capped ? 'capped' : 'ok', from,
+      note: weight + ' lb × ' + lo + ' should land at RPE ' + GOAL_RPE + (capped ? ' (capped at two jumps)' : '') + ' (last ' + from + ')' };
+  }
+
   /** The target, plus target.stall when the lift has stalled (informational only). opts: { plates }. */
   function targetFor(exId, repRange, sessions, opts) {
     const t = baseTarget(exId, repRange, sessions);
     const st = stallFor(exId, sessions, opts && opts.plates);
     if (st) t.stall = st;
     return t;
+  }
+  /** The RPE read of a target, only when it says something different from it (the target is saved with the session; this is not). */
+  function rpeAlt(target, exId, repRange, sessions, opts) {
+    const r = rpeLoadFor(exId, repRange, sessions, opts);
+    return r && target && (r.weight !== target.weight || r.reps !== target.reps) ? r : null;
   }
 
   /** Next day in the rotation after the last finished session. */
@@ -723,6 +800,10 @@
   // last 7 days, plus push : pull. It only speaks up once there is something to
   // read (a session this week and at least 6 sets) — no data, no nagging.
   const LOW_SETS = 4;
+  // A "hard" set is a working set that is not an easy one: a logged RPE under 6 is a junk set and is left out of the
+  // weekly counts. A set with no RPE logged counts (we never guess it was easy).
+  const HARD_RPE = 6;
+  const hardSets = (ex) => workingSets(ex).filter((s) => !(num(s.rpe) > 0 && num(s.rpe) < HARD_RPE));
   const PUSH_PATTERNS = ['h_push', 'incline_push', 'v_push', 'chest_iso', 'triceps'];
   const PULL_PATTERNS = ['v_pull', 'h_pull', 'rear_delt', 'biceps'];
   const ageDays = (ymd, todayYmd) => {
@@ -742,7 +823,7 @@
       for (const ex of s.exercises || []) {
         const lib = BY_ID[ex.exId];
         if (!lib) continue;
-        const n = workingSets(ex).length;
+        const n = hardSets(ex).length;
         by[lib.muscle] += n; total += n;
         if (PUSH_PATTERNS.includes(lib.pattern)) push += n; else if (PULL_PATTERNS.includes(lib.pattern)) pull += n;
       }
@@ -786,6 +867,42 @@
       });
     return { band: VOLUME_BAND, rows, nowTotal: now.total, prevTotal: prev.total, nowSessions: now.sessions, prevSessions: prev.sessions,
       enough: now.sessions > 0 && now.total >= 6 };
+  }
+
+  // ── the contract with the NBD OS Coach ─────────────────────────────────
+  // Two plain exchanges, and neither coach imports the other.
+  //   OUT  trainingSignal(): a three-field cut of the training that Daily Success publishes in its snapshot so the OS
+  //        Coach's personal half can speak: today's check-in level (low / ok / good, or null until all three
+  //        questions are answered), finished workouts in the last 7 days, and whole days since the last one (null
+  //        when there is none). No lifts, weights or names leave.
+  //   IN   busyFrom(): how many jobs the business has today, read from the counts-only summary the CRM already
+  //        leaves in localStorage (nbd_today_summary), under the same rule the Daily Success business tile uses:
+  //        this user's, today's, under 12 h old, whole. Anything else reads as nothing.
+  function trainingSignal(sessions, rec, todayYmd) {
+    const q = readiness(rec);
+    let week = 0, idle = null;
+    for (const s of finished(sessions)) {
+      const age = ageDays(s.date, todayYmd);
+      if (!(age >= 0)) continue;                       // a session dated ahead of today is not "last"
+      if (idle === null) idle = Math.min(age, 365);
+      if (age < 7) week++;
+    }
+    return { dk: todayYmd, level: q.complete ? q.level : null, week, idle };
+  }
+
+  const BUSY_JOBS = 3;
+  const BUSY_MAX_AGE = 12 * 3600000;
+  function busyFrom(raw, uid, nowMs) {
+    if (typeof uid !== 'string' || !uid || typeof raw !== 'string' || !raw) return null;
+    let s;
+    try { s = JSON.parse(raw); } catch (_) { return null; }
+    const whole = (n) => typeof n === 'number' && Math.floor(n) === n && n >= 0 && n <= 9999;
+    if (!s || typeof s !== 'object' || Array.isArray(s) || s.v !== 1 || s.uid !== uid) return null;
+    if (!whole(s.jobs) || typeof s.asOf !== 'number' || !(s.asOf > 0) || s.asOf > nowMs + 5 * 60000 || nowMs - s.asOf >= BUSY_MAX_AGE) return null;
+    const a = new Date(s.asOf), b = new Date(nowMs);
+    if (a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth() || a.getDate() !== b.getDate()) return null;
+    return { jobs: s.jobs, busy: s.jobs >= BUSY_JOBS,
+      text: s.jobs >= BUSY_JOBS ? s.jobs + ' jobs today. A short session still counts: your first three lifts, then go.' : '' };
   }
 
   /** Split days that train a muscle group (for "Legs day covers that"). */
@@ -1087,7 +1204,7 @@
   const api = {
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
-    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
+    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, rpeLoadFor, rpeAlt, HARD_RPE, hardSets, trainingSignal, busyFrom, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
     nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
