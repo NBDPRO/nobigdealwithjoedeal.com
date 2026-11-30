@@ -447,6 +447,11 @@ function threeWeeks() {
     ok('a workout deleted on this device stays deleted', Rst.planRestore(JSON.stringify([older]), here, { coach: C, tomb: [{ id: 'z', mt: 1 }] }).add.length === 0);
     ok('a Daily Success "Download my data" file works the same (it has sessions too)', Rst.planRestore(JSON.stringify({ format: 1, pages: [], sessions: [older] }), here, { coach: C }).add.length === 1);
     ok('not JSON, or no workouts: a plain reason, nothing planned', /not JSON/.test(Rst.planRestore('hello', here, { coach: C }).error) && /no workouts/.test(Rst.planRestore('{"pages":[]}', here, { coach: C }).error));
+    // 2026-11-29 review: a backup taken before Daily Success copied the workout into its day page still says inLog false. Restored, it
+    // must not be copied into that day's Exercise Log a second time.
+    const notYet = Object.assign({}, older, { inLog: false }), inLogP = Rst.planRestore(JSON.stringify([notYet]), here, { coach: C });
+    ok('a restored workout that the backup says is not in the log yet is never copied into a day page again', inLogP.add.length === 1 && !('inLog' in inLogP.add[0]) && !('inLog' in Rst.applyRestore(here, inLogP, { coach: C }).sessions.find((s) => s.id === 'z')));
+    ok('control: one already in the log keeps saying so', Rst.planRestore(JSON.stringify([Object.assign({}, older, { inLog: true })]), here, { coach: C }).add[0].inLog === true);
   }
   {
     const pushed = [];

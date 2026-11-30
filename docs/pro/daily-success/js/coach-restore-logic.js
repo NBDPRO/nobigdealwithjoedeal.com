@@ -15,6 +15,8 @@
  *   - The merge decides: a workout not here is added; the same workout here is left alone; a copy in the file with a NEWER mt
  *     (edited on another device after this one last saw it) replaces the older copy here; an older copy in the file never wins.
  *   - A workout deleted on this device stays deleted (its tombstone may not be in the cloud yet; it would be taken out again).
+ *   - A restored workout is never copied into a day page's Exercise Log again: "not in the log yet" (inLog false) is dropped,
+ *     because the backup may be older than the copy (2026-11-29 review).
  *   - Anything that is not a workout the coach can read is skipped and counted: no id, no date, no lifts, or a set that is not a
  *     number. Nothing is made up or repaired. Sizes are capped (10 MB, 5000 workouts).
  *   - The PR list a workout keeps (session.prs) is worked out against the workouts before it, so a restored older workout can change
@@ -44,6 +46,9 @@
     }
     const out = Object.assign({}, s);
     delete out._uid; delete out._updatedAt; delete out.deletedAt;
+    // inLog false in a backup may be stale: the lifts can be on the day page since (a delete leaves those rows). Without the field a
+    // workout is never copied into a day page again, the rule for the sessions saved before the field existed (workout-coach.js).
+    if (out.inLog === false) delete out.inLog;
     if (!isNum(out.mt)) out.mt = s.finishedAt;
     return out;
   }
