@@ -87,11 +87,11 @@ console.log('\n4. the real screen');
 
   h.click('kind', { i: 0, s: wi });
   h.field('weight', 0, wi, '115'); h.field('reps', 0, wi, '10'); h.click('done', { i: 0, s: wi });
-  h.click('finish');
+  h.finish();
   const saved = h.saved()[0];
   const set = saved.exercises[0].sets.find((s) => !s.warm);
   ok('finishing keeps the tag on the saved set', set && set.kind === 'drop', JSON.stringify(set));
-  ok('control: an untagged set saves no kind key', (() => { const g = makeHarness({ storage: { nbd_ds_workouts: hist }, today: '2026-10-21' }); g.click('set-freshness', { val: 'steady' }); g.click('start'); const k = g.live().exercises[0].sets.findIndex((s) => !s.warm); g.field('reps', 0, k, '8'); g.click('done', { i: 0, s: k }); g.click('finish'); return !('kind' in g.saved()[0].exercises[0].sets.find((s) => !s.warm)); })());
+  ok('control: an untagged set saves no kind key', (() => { const g = makeHarness({ storage: { nbd_ds_workouts: hist }, today: '2026-10-21' }); g.click('set-freshness', { val: 'steady' }); g.click('start'); const k = g.live().exercises[0].sets.findIndex((s) => !s.warm); g.field('reps', 0, k, '8'); g.click('done', { i: 0, s: k }); g.finish(); return !('kind' in g.saved()[0].exercises[0].sets.find((s) => !s.warm)); })());
   ok('wired through the delegated switch, no inline handler', /case 'kind': \{/.test(UI) && !/onclick=/.test(UI));
   ok('the number button is a 44px target with D / F colours', /button\.wc-kind \{[^}]*min-height: 44px/.test(CSS) && /k-drop/.test(CSS) && /k-fail/.test(CSS));
 }

@@ -154,11 +154,11 @@ function mkPage(dk){const suf=pages.filter(p=>p.dk===dk).length+1;return{id:Date
 // the newer copy by `mt`, and the push sends only stamped pages).
 const _dsSnap=new Map();
 const DS_TOMB='nbd_dsp_tomb';
-function loadPages(){try{pages=JSON.parse(localStorage.getItem(STORE))||[];}catch{pages=[];}if(window.NBDDsSync)window.NBDDsSync.seedSnapshots(pages,_dsSnap);if(!pages.length){pages=[mkPage(todayKey())];savePages();}}
+function loadPages(){try{pages=JSON.parse(localStorage.getItem(STORE))||[];}catch{pages=[];}if(window.NBDDsSync)window.NBDDsSync.seedSnapshots(pages,_dsSnap);_dashFresh=false;if(!pages.length){pages=[mkPage(todayKey())];savePages();}}
 // Returns true when the phone took the write. A full or blocked storage (private mode, quota) used to throw out of every caller; now it
 // says so once in the red toast and returns false (audit M9).
 let _saveErrAt=0;
-function savePages(){try{if(window.NBDDsSync)window.NBDDsSync.stampChanged(pages,_dsSnap,Date.now());localStorage.setItem(STORE,JSON.stringify(pages));return true;}catch(e){if(Date.now()-_saveErrAt>5000){_saveErrAt=Date.now();toastErr('Could not save on this device. Free some space or leave private mode.');}return false;}}
+function savePages(){_dashFresh=false;try{if(window.NBDDsSync)window.NBDDsSync.stampChanged(pages,_dsSnap,Date.now());localStorage.setItem(STORE,JSON.stringify(pages));return true;}catch(e){if(Date.now()-_saveErrAt>5000){_saveErrAt=Date.now();toastErr('Could not save on this device. Free some space or leave private mode.');}return false;}}
 // A deleted page is remembered until the cloud has been told, or the next
 // sign-in's merge would bring it straight back.
 function dsTombstone(id){try{const t=JSON.parse(localStorage.getItem(DS_TOMB)||'[]');if(!t.includes(String(id)))t.push(String(id));localStorage.setItem(DS_TOMB,JSON.stringify(t));}catch(e){}dsRestoredMark(id,false);}
@@ -168,7 +168,7 @@ const DS_RESTORED='nbd_dsp_restored';
 function dsRestoredMark(id,on){try{const r=JSON.parse(localStorage.getItem(DS_RESTORED)||'[]').map(String).filter(x=>x!==String(id));if(on)r.push(String(id));if(r.length)localStorage.setItem(DS_RESTORED,JSON.stringify(r));else localStorage.removeItem(DS_RESTORED);}catch(e){}}
 // Settings + goal targets sync to userSettings/{uid} (ds-firebase-sync.js);
 // the *_at stamp lets the newer copy win across devices.
-function dsSettingsChanged(key){try{localStorage.setItem(key+'_at',String(Date.now()));}catch(e){}if(window.NBDDsCloud&&typeof window.NBDDsCloud.pushSettings==='function')window.NBDDsCloud.pushSettings();}
+function dsSettingsChanged(key){_dashFresh=false;try{localStorage.setItem(key+'_at',String(Date.now()));}catch(e){}if(window.NBDDsCloud&&typeof window.NBDDsCloud.pushSettings==='function')window.NBDDsCloud.pushSettings();}
 function smartNewPage(){const tk=todayKey(),idx=pages.findIndex(p=>p.dk===tk&&!p.name);if(idx>=0){const w=collectPage(true);cur=idx;renderTabs();renderPage();if(w!==false)markSaved();toast('Jumped to today');return;}const w=collectPage(true);pages.push(mkPage(todayKey()));const w2=savePages();cur=pages.length-1;renderTabs();renderPage();if(w!==false&&w2!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();toast('New page created');}
 // Delete with undo (flow batch 3, D6 / audit M10): a delete happens at once and an 8-second Undo toast restores the page (menu-ui.js shows it).
 // The page is also kept in "Recently deleted" (Notebook, this device, 30 days). Flip DS_CONFIRM_DELETE to true to ask "Delete page?" first.
@@ -235,8 +235,8 @@ function restoreScroll(){
 const key=_shownKey=viewKey(),top=_scrollMemo[key]||0;_userMoved=false;window.scrollTo({top:top,behavior:'auto'});
 [0,250].forEach(ms=>setTimeout(()=>{if(_shownKey===key&&!_userMoved&&Math.abs((window.scrollY||0)-top)>2)window.scrollTo({top:top,behavior:'auto'});},ms));
 }
-function dsRefreshView(){if(cur>=pages.length)cur=pages.length-1;renderTabs();if(cur===-1)renderDash();else renderPage();}
-function switchTo(idx){const w=collectPage(true);cur=idx;renderTabs();killCharts();if(cur===-1)renderDash();else renderPage();if(w!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();}
+function dsRefreshView(){_dashFresh=false;if(cur>=pages.length)cur=pages.length-1;renderTabs();if(cur===-1)renderDash();else renderPage();}
+function switchTo(idx){_dashFresh=false;const w=collectPage(true);cur=idx;renderTabs();killCharts();if(cur===-1)renderDash();else renderPage();if(w!==false)markSaved();if(window.NBDNav)window.NBDNav.viewChanged();}
 
 function renderTabs(){
 // Notebook (2026-10-25): the row is Dash · Today · the open page · Notebook (n) · +, never one tab per page. Every page is filed
@@ -389,17 +389,21 @@ bar.innerHTML='<button type="button" data-action="tb-go" data-go="floors" class=
 // A layout switch redraws the bar at once.
 window.addEventListener('nbd-layout',updateTodayBar);
 
+// Number fields open the number pad (audit 2026-11-29, quick win 2). The kind comes from the field's data-k (numeric-fields-logic.js) and is set
+// after the markup is built, so a section another module rebuilds keeps it. Only the keyboard changes: nothing is validated or rewritten.
+function dsNumericFields(root){const N=window.NBDNumericFields;if(!N||!root)return;root.querySelectorAll('input[data-k]').forEach(el=>{const a=N.attrsFor(el.dataset.k);if(a)Object.keys(a).forEach(k=>el.setAttribute(k,a[k]));});}
+
 function addExercise(data,isDynamic){
 data=data||{};const i=exCount++;const tb=document.getElementById('ex-tbody');if(!tb)return;
 const tr=document.createElement('tr');
 const mk=(f,ph,v)=>`<input data-k="ex-${i}-${f}" placeholder="${ph}" value="${(v||'').replace(/"/g,'&quot;')}" data-input-action="mark-dirty">`;
 tr.innerHTML=`<td>${mk('name','Exercise name',data.name)}</td><td>${mk('sets','3',data.sets)}</td><td>${mk('reps','10',data.reps)}</td><td>${mk('weight','lbs',data.weight)}</td><td>${mk('notes','PR? notes',data.notes)}</td><td><button class="ex-del" data-action="delete-exercise">×</button></td>`;
-tb.appendChild(tr);if(isDynamic)markDirty();
+tb.appendChild(tr);dsNumericFields(tr);if(isDynamic)markDirty();
 }
 
 function buildFitnessSection(p){
 const d=p.data||{};
-return `<div class="g2"><div><div class="rl">Training Focus</div><div class="rln"><input class="ed" data-k="fit-focus" placeholder="Push / Pull / Legs / Full Body…" value="${E(d['fit-focus'])}"></div></div><div><div class="rl">Pre-Workout Stack</div><div class="rln"><input class="ed" data-k="fit-pre" placeholder="HWMF / Intake / Hydraulic 2…" value="${E(d['fit-pre'])}"></div></div></div> <div><div class="rl">Exercise Log</div><div class="tbl-wrap"><table class="dt"><thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Weight</th><th>Notes</th><th></th></tr></thead><tbody id="ex-tbody"></tbody></table></div><button class="addbtn" data-action="add-exercise">+ ADD EXERCISE</button></div> <div class="rating-row"><div class="rbox"><span class="rbox-lbl">Duration</span><input data-k="fit-dur" placeholder="45 min" value="${E(d['fit-dur'])}"></div><div class="rbox"><span class="rbox-lbl">Intensity (1–10)</span><input data-k="fit-int" placeholder="8" value="${E(d['fit-int'])}"></div><div class="rbox"><span class="rbox-lbl">Session Rating</span><input data-k="fit-rate" placeholder="_/10" value="${E(d['fit-rate'])}"></div></div> <div><div class="rl">Session notes</div><div class="rln"><textarea class="ed" data-k="fit-notes" placeholder="What felt strong, what lagged, any PR…" rows="2">${E(d['fit-notes'])}</textarea></div></div>`;
+return `<div class="g2"><div><div class="rl">Training Focus</div><div class="rln"><input class="ed" data-k="fit-focus" placeholder="Push / Pull / Legs / Full Body…" value="${E(d['fit-focus'])}"></div></div><div><div class="rl">Pre-Workout Stack</div><div class="rln"><input class="ed" data-k="fit-pre" placeholder="HWMF / Intake / Hydraulic 2…" value="${E(d['fit-pre'])}"></div></div></div> <div><div class="rl">Exercise Log</div><div class="tbl-wrap"><table class="dt"><thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Weight</th><th>Notes</th><th></th></tr></thead><tbody id="ex-tbody"></tbody></table></div><button class="addbtn" data-action="add-exercise">+ ADD EXERCISE</button></div> <div class="rating-row"><div class="rbox"><span class="rbox-lbl">Duration (min)</span><input data-k="fit-dur" placeholder="45" value="${E(d['fit-dur'])}"></div><div class="rbox"><span class="rbox-lbl">Intensity (1–10)</span><input data-k="fit-int" placeholder="8" value="${E(d['fit-int'])}"></div><div class="rbox"><span class="rbox-lbl">Session Rating</span><input data-k="fit-rate" placeholder="_/10" value="${E(d['fit-rate'])}"></div></div> <div><div class="rl">Session notes</div><div class="rln"><textarea class="ed" data-k="fit-notes" placeholder="What felt strong, what lagged, any PR…" rows="2">${E(d['fit-notes'])}</textarea></div></div>`;
 }
 
 function buildPRSection(p){
@@ -479,14 +483,11 @@ function buildIntelligenceBrief(p){
     }
   }
 
-  // Workout streak
-  let workoutStreak = 0;
-  for(let i = idx; i >= 0; i--){
-    const pd = sorted[i].data || {};
-    const hasWorkout = sorted[i].exercises && sorted[i].exercises.some(ex => ex.name && ex.name.trim());
-    if(hasWorkout) workoutStreak++;
-    else break;
-  }
+  // Training streak (its name since 2026-11-09, Q13): the Dashboard Workout Streak's one rule (streaks-logic.js), as of this page's day:
+  // weeks in a row that hit the coach's weekly goal.
+  // It used to count pages in a row with named exercise rows, a third rule that disagreed with the Dashboard and the Stats tile.
+  const ws = dsWorkoutStreak(p.dk);
+  const workoutStreak = ws ? ws.count : 0;
 
   // Habit compliance this week (last 7 entries)
   const recent = sorted.slice(Math.max(0, idx - 6), idx + 1);
@@ -542,6 +543,7 @@ function buildIntelligenceBrief(p){
   html += `<div style="background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;padding:12px;text-align:center;">
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:36px;color:${workoutStreak >= 3 ? 'var(--grn)' : 'var(--muted)'};line-height:1;">${workoutStreak}</div>
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.15em;color:var(--muted);margin-top:2px;">TRAINING STREAK</div>
+    ${ws ? `<div class="ib-ws-sub" style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35;">${workoutStreak === 1 ? 'week' : 'weeks'} in a row with ${ws.goal}+ coach workout${ws.goal === 1 ? '' : 's'} · ${ws.thisWeek}/${ws.goal} this week</div>` : ''}
   </div>`;
 
   html += `<div style="background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;padding:12px;text-align:center;">
@@ -569,40 +571,9 @@ function buildIntelligenceBrief(p){
   return html;
 }
 
-function buildCRMContext(){
-  const cache = localStorage.getItem('nbd_pipeline_cache');
-  if(!cache) return '<div style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--muted);text-align:center;padding:16px;">Connect your CRM to see pipeline data here. <br><a href="/pro/dashboard.html" style="color:var(--ac-text,var(--ac));">Open CRM →</a></div>';
-
-  try {
-    const data = JSON.parse(cache);
-    const total = data.total || 0;
-    const stages = data.stages || {};
-    const value = data.totalValue || 0;
-    const hot = data.hotLeads || 0;
-
-    let html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px;">';
-    html += `<div style="text-align:center;padding:10px;background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;"><div style="font-family:'Barlow Condensed',sans-serif;font-size:28px;color:var(--ac-text,var(--ac));line-height:1;">${total}</div><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.12em;color:var(--muted);margin-top:2px;">ACTIVE LEADS</div></div>`;
-    html += `<div style="text-align:center;padding:10px;background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;"><div style="font-family:'Barlow Condensed',sans-serif;font-size:28px;color:var(--grn);line-height:1;">$${Math.round(value).toLocaleString()}</div><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.12em;color:var(--muted);margin-top:2px;">PIPELINE VALUE</div></div>`;
-    html += `<div style="text-align:center;padding:10px;background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:6px;"><div style="font-family:'Barlow Condensed',sans-serif;font-size:28px;color:var(--gold);line-height:1;">${hot}</div><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.12em;color:var(--muted);margin-top:2px;">HOT LEADS</div></div>`;
-    html += '</div>';
-
-    if(Object.keys(stages).length){
-      html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
-      const stageColors = {new:'#3b82f6',contacted:'#f59e0b',inspected:'#8b5cf6',quoted:'#ec4899',sold:'#22c55e',completed:'#06b6d4'};
-      Object.entries(stages).forEach(([name, count]) => {
-        const color = stageColors[name] || 'var(--muted)';
-        html += `<div style="display:flex;align-items:center;gap:5px;padding:4px 10px;background:rgba(0,0,0,.03);border:1px solid var(--rule);border-radius:4px;font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.05em;"><span style="width:7px;height:7px;border-radius:50%;background:${color};flex-shrink:0;"></span><span style="color:var(--ink);text-transform:capitalize;">${E(name)}</span><span style="color:var(--muted);">${count}</span></div>`;
-      });
-      html += '</div>';
-    }
-
-    html += `<div style="margin-top:8px;text-align:right;"><a href="/pro/dashboard.html" style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.1em;color:var(--ac-text,var(--ac));text-decoration:none;">OPEN FULL CRM →</a></div>`;
-    return html;
-  } catch(e){
-    return '<div style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--muted);text-align:center;padding:16px;">Pipeline data unavailable</div>';
-  }
-}
-
+// The "CRM Pipeline Snapshot" card that sat here is gone (audit 2026-11-29, quick win 8). It read localStorage nbd_pipeline_cache, and nothing
+// anywhere in the repo writes that key (checked: docs/, docs/pro/js, functions/), so on every day page it could only say "Connect your CRM".
+// The day page's link to the business is the Today's business tile (business-tile-ui.js).
 function renderPage(){
 rememberScroll();killCharts();exCount=0;
 const main=document.getElementById('main');main.innerHTML='';
@@ -611,12 +582,11 @@ main.dataset.dsPage=String(p&&p.id);
 
 const wrap=document.createElement('div');
 wrap.style.cssText='width:100%;max-width:760px;display:flex;flex-direction:column;gap:18px;';
-wrap.innerHTML=`<div class="today-bar" id="today-bar"></div> ${buildCover(p,cur%QUOTES.length)} <div id="week-glance-wrap" style="background:#0a1018;width:100%;max-width:760px;border-radius:8px;padding:12px 18px;border:1px solid #1e2d40;"><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#8fa1b8;margin-bottom:8px;text-align:center;">THIS WEEK AT A GLANCE</div>${buildWeekGlance()}</div> <div id="day-score-wrap">${buildDayScore(p)}</div> <div class="pc" data-sec="intel"><div class="ph" data-action="toggle-section"><span class="badge" style="background:linear-gradient(135deg,#1A3057,#5a2a7e);">INTEL</span><div class="pt">Intelligence Brief</div><span class="collapse-ico">▾</span></div><div class="pb" id="intel-pb"></div></div> <div class="pc" data-sec="pipeline"><div class="ph" data-action="toggle-section"><span class="badge" style="background:linear-gradient(135deg,#0d4a3a,#1e6a4e);">PIPELINE</span><div class="pt">CRM Pipeline Snapshot</div><span class="collapse-ico">▾</span></div><div class="pb" id="pipeline-pb"></div></div> <div class="pc" data-sec="mindset"><div class="ph" data-action="toggle-section"><span class="badge b-mindset">01 · MINDSET</span><div class="pt">Morning Mindset & Non-Negotiables</div><span class="collapse-ico">▾</span></div><div class="pb" id="mindset-pb"></div></div> <div class="pc" data-sec="regiment"><div class="ph" data-action="toggle-section"><span class="badge b-daily">02 · REGIMENT</span><div class="pt">Optimal Daily Regiment</div><span class="collapse-ico">▾</span></div><div class="pb" id="regiment-pb"></div></div> <div class="pc" data-sec="diet"><div class="ph" data-action="toggle-section"><span class="badge b-diet">03 · DIET</span><div class="pt">Diet Protocol & Macro Tracker</div><span class="collapse-ico">▾</span></div><div class="pb" id="diet-pb"></div></div> <div class="pc" data-sec="fitness"><div class="ph" data-action="toggle-section"><span class="badge b-fitness">04 · FITNESS</span><div class="pt">Fitness Log</div><span class="collapse-ico">▾</span></div><div class="pb" id="fit-pb"></div></div> <div class="pc" data-sec="pr"><div class="ph" data-action="toggle-section"><span class="badge b-pr">05 · PR TRACKER</span><div class="pt">Personal Records & Body Metrics</div><span class="collapse-ico">▾</span></div><div class="pb" id="pr-pb"></div></div> <div class="pc" data-sec="log"><div class="ph" data-action="toggle-section"><span class="badge b-log">06 · LOG</span><div class="pt">Daily Log & Reflection</div><span class="collapse-ico">▾</span></div><div class="pb" id="log-pb"></div></div> <div class="pc" data-sec="goals"><div class="ph" data-action="toggle-section"><span class="badge b-goals">07 · GOALS</span><div class="pt">Goals & Vision</div><span class="collapse-ico">▾</span></div><div class="pb" id="goals-pb"></div></div> <div class="pc" data-sec="habits"><div class="ph" data-action="toggle-section"><span class="badge b-habits">08 · HABITS</span><div class="pt">Weekly Habit Tracker & Monthly Scorecard</div><span class="collapse-ico">▾</span></div><div class="pb"><div class="rl">Check each habit for each day of the week</div><div style="overflow-x:auto;" id="habits-table-wrap"></div><div class="dv"><span class="dvt">Monthly Scorecard</span></div><div class="rl">Rate each month 1–10 or log a key result</div><div id="scorecard-wrap"></div></div></div> <div class="footer">NO BIG DEAL WITH JOE DEAL · DAILY SUCCESS PROGRAM · ${p.dk}</div>`;
+wrap.innerHTML=`<div class="today-bar" id="today-bar"></div> ${buildCover(p,cur%QUOTES.length)} <div id="week-glance-wrap" style="background:#0a1018;width:100%;max-width:760px;border-radius:8px;padding:12px 18px;border:1px solid #1e2d40;"><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#8fa1b8;margin-bottom:8px;text-align:center;">THIS WEEK AT A GLANCE</div>${buildWeekGlance()}</div> <div id="day-score-wrap">${buildDayScore(p)}</div> <div class="pc" data-sec="intel"><div class="ph" data-action="toggle-section"><span class="badge" style="background:linear-gradient(135deg,#1A3057,#5a2a7e);">INTEL</span><div class="pt">Intelligence Brief</div><span class="collapse-ico">▾</span></div><div class="pb" id="intel-pb"></div></div> <div class="pc" data-sec="mindset"><div class="ph" data-action="toggle-section"><span class="badge b-mindset">01 · MINDSET</span><div class="pt">Morning Mindset & Non-Negotiables</div><span class="collapse-ico">▾</span></div><div class="pb" id="mindset-pb"></div></div> <div class="pc" data-sec="regiment"><div class="ph" data-action="toggle-section"><span class="badge b-daily">02 · REGIMENT</span><div class="pt">Optimal Daily Regiment</div><span class="collapse-ico">▾</span></div><div class="pb" id="regiment-pb"></div></div> <div class="pc" data-sec="diet"><div class="ph" data-action="toggle-section"><span class="badge b-diet">03 · DIET</span><div class="pt">Diet Protocol & Macro Tracker</div><span class="collapse-ico">▾</span></div><div class="pb" id="diet-pb"></div></div> <div class="pc" data-sec="fitness"><div class="ph" data-action="toggle-section"><span class="badge b-fitness">04 · FITNESS</span><div class="pt">Fitness Log</div><span class="collapse-ico">▾</span></div><div class="pb" id="fit-pb"></div></div> <div class="pc" data-sec="pr"><div class="ph" data-action="toggle-section"><span class="badge b-pr">05 · PR TRACKER</span><div class="pt">Personal Records & Body Metrics</div><span class="collapse-ico">▾</span></div><div class="pb" id="pr-pb"></div></div> <div class="pc" data-sec="log"><div class="ph" data-action="toggle-section"><span class="badge b-log">06 · LOG</span><div class="pt">Daily Log & Reflection</div><span class="collapse-ico">▾</span></div><div class="pb" id="log-pb"></div></div> <div class="pc" data-sec="goals"><div class="ph" data-action="toggle-section"><span class="badge b-goals">07 · GOALS</span><div class="pt">Goals & Vision</div><span class="collapse-ico">▾</span></div><div class="pb" id="goals-pb"></div></div> <div class="pc" data-sec="habits"><div class="ph" data-action="toggle-section"><span class="badge b-habits">08 · HABITS</span><div class="pt">Weekly Habit Tracker & Monthly Scorecard</div><span class="collapse-ico">▾</span></div><div class="pb"><div class="rl">Check each habit for each day of the week</div><div style="overflow-x:auto;" id="habits-table-wrap"></div><div class="dv"><span class="dvt">Monthly Scorecard</span></div><div class="rl">Rate each month 1–10 or log a key result</div><div id="scorecard-wrap"></div></div></div> <div class="footer">NO BIG DEAL WITH JOE DEAL · DAILY SUCCESS PROGRAM · ${p.dk}</div>`;
 
 main.appendChild(wrap);
 
 document.getElementById('intel-pb').innerHTML=buildIntelligenceBrief(p);
-document.getElementById('pipeline-pb').innerHTML=buildCRMContext();
 document.getElementById('mindset-pb').innerHTML=buildMindsetSection(p);
 document.getElementById('regiment-pb').innerHTML=buildRegimentSection(p);
 document.getElementById('diet-pb').innerHTML=buildDietSection(p);
@@ -635,9 +605,13 @@ const d=p.data||{};
 // that can be older (the Workout Coach writes the list). Don't let the copy
 // overwrite a list that has content.
 const _exList=(p.exercises||[]).some(r=>r&&Object.values(r).some(v=>String(v||'').trim()));document.querySelectorAll('[data-k]').forEach(el=>{if(d[el.dataset.k]!==undefined&&!el.dataset.k.startsWith('diet-m')&&!(_exList&&el.dataset.k.startsWith('ex-')))el.value=d[el.dataset.k];});
+// Focus layout (data-ui="focus", opt-in): groups this same page into a morning, a logging and an evening block (focus-ui.js). It moves
+// nodes, never copies a field, so every key still saves from one place; in any other layout it returns without touching the page.
+if(window.NBDFocusUI){try{NBDFocusUI.arrange(wrap,p);}catch(e){}}
 
 document.querySelectorAll('textarea.ed').forEach(ta=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';markDirty();});});
 document.querySelectorAll('input.ed,.bm-inp,.rbox input,.pr-inp,.scinp').forEach(e=>e.addEventListener('input',markDirty));
+dsNumericFields(main);
 
 document.querySelectorAll('.pc[data-sec]').forEach(card=>{let st={};try{st=JSON.parse(localStorage.getItem('nbd_collapsed')||'{}');}catch(e){}const phone=!!(window.matchMedia&&window.matchMedia('(max-width:768px)').matches);if(window.NBDDayLayout?NBDDayLayout.sectionCollapsed(st,card.dataset.sec,phone):st[card.dataset.sec])card.classList.add('collapsed');});
 
@@ -655,6 +629,8 @@ try{localStorage.setItem('nbd_collapsed',JSON.stringify(st));}catch(e){}
 // Open the section a field lives in (search hits, Today-bar taps). Same saved state as tapping its header; the notes boxes are
 // sized again, because a box measured while its section was closed has no height.
 function openSection(card){
+// Focus layout: a section Focus keeps under "Show the full page" is shown first, so a Quick Jump, a ?go= shortcut or Next Up never lands on a hidden field.
+if(card&&window.NBDFocusUI)NBDFocusUI.reveal(card);
 if(!card||!card.classList.contains('collapsed'))return;card.classList.remove('collapsed');
 let st={};try{st=JSON.parse(localStorage.getItem('nbd_collapsed')||'{}')||{};}catch(e){}
 st[card.dataset.sec]=false;
@@ -666,7 +642,7 @@ function scrollToEl(el){_userMoved=true;if(el){const far=Math.abs(el.getBounding
 // A search hit lands on the match (audit Q10): open its section, bring it on screen, flash it.
 function jumpToField(key){
 if(!key)return;const el=document.querySelector('[data-k="'+String(key).replace(/["\\]/g,'\\$&')+'"]');if(!el)return;
-openSection(el.closest('.pc'));scrollToEl(el);
+openSection(el.closest('.pc'));if(window.NBDFocusUI)NBDFocusUI.reveal(el);scrollToEl(el);
 el.classList.remove('srch-flash');void el.offsetWidth;el.classList.add('srch-flash');setTimeout(()=>el.classList.remove('srch-flash'),2200);
 }
 // The Today bar and the Rings / Cockpit numbers are buttons (audit Q9): each goes to the thing it shows.
@@ -683,47 +659,97 @@ if(q){scrollToEl(q);q.focus({preventScroll:true});}else scrollToEl(card);
 
 function killCharts(){charts.forEach(c=>{try{c.destroy();}catch{}});charts=[];}
 
+// The Dashboard is drawn once at startup (audit 2026-11-29, quick win 7). Card modules wrap renderDash, and some of them then called the whole
+// render again only to mount their own card: five extra full redraws on every launch. Three now mount just their card; the two left (weight,
+// measurements) still call renderDash. So, only while the page is still loading: a repeat call that comes through a wrapper added since the
+// last draw, with nothing saved or refreshed in between, keeps the Dashboard that is on screen. The wrappers still run after this returns and
+// each mounts its card only if it is missing, so the page ends up exactly as a full redraw would leave it. Anything that changes what the
+// Dashboard shows (savePages, dsSettingsChanged, a cloud refresh, a view switch, a new day) clears _dashFresh, so a real redraw is never skipped.
+let _dashFresh=false,_dashTop=null,_dashBoot=true;
+window.addEventListener('DOMContentLoaded',()=>{_dashBoot=false;});
 function renderDash(){
-rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
-// The door / close / revenue tiles are gone (Joe, 2026-11-14: the CRM tracks those; nothing here could enter them). Stored pages
-// keep their kpi / s-revenue fields and the CSV export still carries them.
-let runW=0,runWin=0;
-const habTot=HABITS.map(()=>0);
-pages.forEach((p)=>{
-const d=p.data||{};
-HABITS.forEach((_,hi)=>{for(let di=0;di<7;di++)if(d[`habit-${hi}-${di}`]==='1')habTot[hi]++;});
-runW=d['habit-1-0']==='1'?runW+1:0;
-const floors=getFloors();const metCount=floors.filter(f=>d['floormet-'+f.id]==='1').length;
-const floorPct=floors.length?metCount/floors.length:0;
-runWin=floorPct>=0.67?runWin+1:0;
-});
-const pc=pages.length;
-
-const cfg=getUserConfig();
-const todayPage=pages.find(p=>isToday(p.dk));
-const floors=getFloors();
-
-let northStarHtml='';
-if(cfg&&cfg.northStar){
-const ns=cfg.northStar;
-northStarHtml=`<div class="dc wide"><div class="dct">⭐ North Star <small>YOUR PRIMARY GOAL</small></div> <div style="margin-bottom:10px;padding:10px 0;border-bottom:1px solid var(--rule);"> <div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;color:var(--ac-text,var(--ac));letter-spacing:.05em;">${E(ns.category)}</div> <div style="font-size:13px;color:var(--ink);margin-top:3px;">${ns.target?E(ns.target):'No specific target set — click ⚙️ to update'}</div> ${ns.deadline?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1em;">DEADLINE: ${E(ns.deadline)}</div>`:''} </div> </div>`;
+if(_dashBoot&&_dashFresh&&window.renderDash!==_dashTop){const m=document.getElementById('main');if(m&&m.dataset.dsPage===''&&m.querySelector('.dw')){_dashTop=window.renderDash;return;}}
+// A text field on the Dashboard that had focus (the Measurements box) gets it back after the redraw, caret and all (NBDDash.keepFocus).
+const draw=()=>{rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
+// Every card, core and module, comes from one ordered list (dash-registry.js lists the orders; the core cards register just below), each
+// in its own try / catch, so one card that throws cannot blank the others. If dash-registry.js did not load (a new file the service
+// worker has no copy of yet, on a weak signal), the core cards still draw in their order, each in its own try / catch.
+if(window.NBDDash)window.NBDDash.render(main);else dashFallback(main);
+restoreScroll();};
+if(window.NBDDash&&typeof window.NBDDash.keepFocus==='function')window.NBDDash.keepFocus(draw);else draw();
+_dashFresh=true;_dashTop=window.renderDash;
 }
 
-let floorsStatusHtml='';
-{
+// The core Dashboard cards. The door / close / revenue tiles are gone (Joe, 2026-11-14: the CRM tracks those; nothing here could enter them).
+// Stored pages keep their kpi / s-revenue fields and the CSV export still carries them.
+function dashFloorsCard(){
+const floors=getFloors(),todayPage=pages.find(p=>isToday(p.dk));
 const todayD=todayPage?todayPage.data||{}:{};
 const floorRows=floors.map(f=>{
 const met=todayD['floormet-'+f.id]==='1';
-return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rule);"> <div style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${met?'var(--grn)':'transparent'};border:1.5px solid ${met?'var(--grn)':'#8fa1b8'};"></div> <span style="flex:1;font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${met?'#4caf82':'var(--muted)'};">${E(f.label)}</span> <span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);">≥${E(f.targetValue)} ${E(f.unit)}</span> </div>`;
+return `<div style="display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--rule);"> <div style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${met?'var(--grn)':'transparent'};border:1.5px solid ${met?'var(--grn)':'var(--muted)'};"></div> <span style="flex:1;font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${met?'var(--grn)':'var(--muted)'};">${E(f.label)}</span> <span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);">≥${E(f.targetValue)} ${E(f.unit)}</span> </div>`;
 }).join('');
 const metToday=todayPage?floors.filter(f=>todayD['floormet-'+f.id]==='1').length:0;
-floorsStatusHtml=`<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'#4caf82':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} <button class="btn btn-ghost" style="margin-top:12px;width:100%;justify-content:center;font-size:12px;" data-action="quick-start-defaults">↺ Reset to Quick Start Defaults</button> </div>`;
+return `<div class="dc"><div class="dct">Daily Floors <small>TODAY'S STATUS</small></div> ${todayPage?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${metToday===floors.length?'var(--grn)':'var(--ac-text,var(--gold))'};margin-bottom:8px;letter-spacing:.1em;">${metToday}/${floors.length} FLOORS MET</div>`:`<div class="de">No entry for today yet</div>`} ${floorRows} </div>`;
 }
-
-const wrap=document.createElement('div');wrap.className='dw';
-wrap.innerHTML=` <div class="dhero"><div><div class="dhero-t">Program Dashboard</div><div class="dhero-s">${pc} PAGE${pc!==1?'S':''} · ALL-TIME AGGREGATES</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-action="export-csv">CSV</button><button class="btn btn-gold" data-action="do-print">PDF</button><button class="btn btn-ghost" data-action="open-onboard">⚙️ CUSTOMIZE</button></div></div> <div class="dgrid"> ${northStarHtml} ${floorsStatusHtml} <div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row"><div class="sk ${runW>=3?'gold':''}"><div class="sk-icon">💪</div><div class="sk-val">${runW}</div><div class="sk-lbl">Workout Streak</div></div><div class="sk ${runWin>=3?'gold':''}"><div class="sk-icon">⭐</div><div class="sk-val">${runWin}</div><div class="sk-lbl">Win Streak</div></div></div></div> <div class="dc wide"><div class="dct">Habit Compliance <small>CUMULATIVE</small></div>${HABITS.map((h,i)=>{const tot=habTot[i],max=pc*7,pct=max?Math.round(tot/max*100):0;return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)"><span style="flex:1;font-size:12px;color:var(--ink)">${h}</span><div style="width:80px;height:5px;background:var(--rule);border-radius:3px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${pct}%;background:var(--grn);border-radius:3px"></div></div><span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);min-width:24px;text-align:right">${tot}</span></div>`;}).join('')}</div> <div class="dc wide"><div class="dct">All Pages <small>FILED BY MONTH · NEWEST FIRST</small><button class="btn btn-ghost dct-act" data-action="notebook-open">📓 Open notebook</button></div>${!pages.length?`<div class="de">No pages yet</div>`:NBDNotebook.groupByMonth(pages,todayKey()).map(sec=>`<div class="prd-month">${E(sec.label)} <small>${sec.count}</small></div>`+sec.entries.map(en=>{const i=en.idx,p=pages[i];const td=isToday(p.dk)?'<span class="today-dot" style="margin-left:4px"></span>':'';return `<div class="prd" data-action="switch-to" data-page-idx="${i}"><div class="prd-l"><span class="prd-d">${E(tlbl(p))}${td} · ${dkFull(p.dk).split(',')[0]}</span></div><span style="color:var(--muted);flex-shrink:0">→</span></div>`;}).join('')).join('')}</div> </div>`;
-main.appendChild(wrap);
-restoreScroll();
+// The two streaks, each defined once in streaks-logic.js and stated on the card (audit 2026-11-29, big upgrade 6). Workout Streak: weeks
+// that hit the coach's weekly goal, from the finished coach workouts (the Stats tile's Week streak, same count). It used to count pages
+// whose habit grid had row 1's Monday cell ticked. Win Streak: days at 67% of the floors, Mon-Sat (a Sunday short of it is skipped); today never breaks it before midnight.
+// The Workout Streak as of day dk, from the finished coach workouts and the coach's weekly goal (null when streaks-logic.js is missing).
+// The Dashboard card and the day page's brief both read it, so the two always agree.
+function dsWorkoutStreak(dk){
+if(!window.NBDStreaks)return null;
+let sess=[],goal;
+try{sess=JSON.parse(localStorage.getItem('nbd_ds_workouts')||'[]');}catch(e){}
+try{goal=(JSON.parse(localStorage.getItem('nbd_ds_coach')||'{}')||{}).workoutsPerWeek;}catch(e){}
+return window.NBDStreaks.workoutStreak(Array.isArray(sess)?sess:[],dk,goal);
+}
+function dashStreaksCard(){
+const S=window.NBDStreaks,tk=todayKey();
+const w=dsWorkoutStreak(tk),win=S.winStreak(pages,getFloors().map(f=>f.id),tk);
+const tile=(icon,n,lbl,sub,id)=>`<div class="sk ${n>=3?'gold':''}" aria-describedby="${id}"><div class="sk-icon" aria-hidden="true">${icon}</div><div class="sk-val">${n}</div><div class="sk-lbl">${lbl}</div><div class="sk-sub">${E(sub)}</div></div>`;
+return `<div class="dc"><div class="dct">Streaks & Records</div><div class="sk-row">${tile('💪',w.count,'Workout Streak',(w.count===1?'week':'weeks')+' · best '+w.best+' · '+w.thisWeek+'/'+w.goal+' this week','skRuleW')}${tile('⭐',win.count,'Win Streak',(win.count===1?'day':'days')+' · best '+win.best+(win.todayWin?' · today counts':''),'skRuleWin')}</div><ul class="sk-rules"><li id="skRuleW"><b>Workout Streak:</b> ${E(w.rule)}</li><li id="skRuleWin"><b>Win Streak:</b> ${E(win.rule)}</li></ul></div>`;
+}
+function dashNorthStarCard(){
+const cfg=getUserConfig();
+if(!cfg||!cfg.northStar)return '';
+const ns=cfg.northStar;
+return `<div class="dc"><div class="dct">⭐ North Star <small>YOUR PRIMARY GOAL</small></div> <div style="margin-bottom:10px;padding:10px 0;border-bottom:1px solid var(--rule);"> <div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;color:var(--ac-text,var(--ac));letter-spacing:.05em;">${E(ns.category)}</div> <div style="font-size:13px;color:var(--ink);margin-top:3px;">${ns.target?E(ns.target):'No specific target set — click ⚙️ to update'}</div> ${ns.deadline?`<div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1em;">DEADLINE: ${E(ns.deadline)}</div>`:''} </div> </div>`;
+}
+function dashProgramCard(){
+const pc=pages.length;
+return `<div class="dhero"><div><div class="dhero-t">Program Dashboard</div><div class="dhero-s">${pc} PAGE${pc!==1?'S':''} · ALL-TIME AGGREGATES</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-action="export-csv">CSV</button><button class="btn btn-ghost" data-action="open-onboard">⚙️ CUSTOMIZE</button></div></div>`;
+}
+function dashHabitsCard(){
+const pc=pages.length,habTot=HABITS.map(()=>0);
+pages.forEach((p)=>{const d=p.data||{};HABITS.forEach((_,hi)=>{for(let di=0;di<7;di++)if(d[`habit-${hi}-${di}`]==='1')habTot[hi]++;});});
+return `<div class="dc"><div class="dct">Habit Compliance <small>CUMULATIVE</small></div>${HABITS.map((h,i)=>{const tot=habTot[i],max=pc*7,pct=max?Math.round(tot/max*100):0;return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)"><span style="flex:1;font-size:12px;color:var(--ink)">${h}</span><div style="width:80px;height:5px;background:var(--rule);border-radius:3px;overflow:hidden;flex-shrink:0"><div style="height:100%;width:${pct}%;background:var(--grn);border-radius:3px"></div></div><span style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:var(--muted);min-width:24px;text-align:right">${tot}</span></div>`;}).join('')}</div>`;
+}
+function dashPagesCard(){
+return `<div class="dc"><div class="dct">All Pages <small>FILED BY MONTH · NEWEST FIRST</small><button class="btn btn-ghost dct-act" data-action="notebook-open">📓 Open notebook</button></div>${!pages.length?`<div class="de">No pages yet</div>`:NBDNotebook.groupByMonth(pages,todayKey()).map(sec=>`<div class="prd-month">${E(sec.label)} <small>${sec.count}</small></div>`+sec.entries.map(en=>{const i=en.idx,p=pages[i];const td=isToday(p.dk)?'<span class="today-dot" style="margin-left:4px"></span>':'';return `<div class="prd" data-action="switch-to" data-page-idx="${i}"><div class="prd-l"><span class="prd-d">${E(tlbl(p))}${td} · ${dkFull(p.dk).split(',')[0]}</span></div><span style="color:var(--muted);flex-shrink:0">→</span></div>`;}).join('')).join('')}</div>`;
+}
+// One line per card; dash-registry.js lists every order number, the module cards' too. The program header keeps the one .dw block per
+// draw that the startup draw-once check (renderDash, above) and its test look for.
+function dashCoreCards(){return [
+['floors',30,dashFloorsCard,{className:'dk-card',label:'Daily Floors'}],
+['streaks',32,dashStreaksCard,{className:'dk-card',label:'Streaks'}],
+['northstar',60,dashNorthStarCard,{className:'dk-card',label:'North Star'}],
+['program',80,dashProgramCard,{className:'dw',label:'Program header'}],
+['habits',82,dashHabitsCard,{className:'dk-card',label:'Habit Compliance'}],
+['pages',86,dashPagesCard,{className:'dk-card',label:'All Pages'}],
+];}
+// No registry (dash-registry.js failed to load): the core cards in order, each in its own boundary. Module cards that insert themselves
+// still do; the ones that register need the registry and are simply absent until it loads.
+function dashFallback(main){
+dashCoreCards().forEach(([id,,mount,opt])=>{
+try{const out=mount();if(!out)return;const box=document.createElement('div');box.className=opt.className;box.dataset.dashCard=id;box.innerHTML=out;main.appendChild(box);}
+catch(e){try{if(window.NBDErrLog)window.NBDErrLog.note(opt.label+' card',e);}catch(_){}}
+});
+}
+if(window.NBDDash){
+dashCoreCards().forEach(([id,order,mount,opt])=>NBDDash.register(id,order,mount,opt));
+// Every other card registers itself in its own module (join 2026-11-29): review 50, goals 55, trends 71, weight 72, measurements 74,
+// money 90, export 92. None of them wraps renderDash any more while the registry is loaded.
 }
 
 function exportCSV(){
@@ -734,7 +760,10 @@ const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encode
 }
 
 function toggleSearch(){searchOpen=!searchOpen;document.getElementById('sbar').classList.toggle('open',searchOpen);document.getElementById('tabrow').classList.toggle('sp',searchOpen);document.getElementById('main').classList.toggle('sp',searchOpen);if(searchOpen)setTimeout(()=>document.getElementById('sinp').focus(),80);else{document.getElementById('sdrop').classList.remove('open');document.getElementById('sinp').value='';}}
-function doSearch(q){const drop=document.getElementById('sdrop');if(!q.trim()){drop.classList.remove('open');return;}const ql=q.toLowerCase(),hits=[];pages.forEach((p,pi)=>{const fields=Object.values(p.data||{}).join(' ').toLowerCase();if(fields.includes(ql)){const preview=Object.values(p.data||{}).find(v=>v.toLowerCase().includes(ql))||'';const key=Object.keys(p.data||{}).find(k=>String(p.data[k]).toLowerCase().includes(ql))||'';hits.push({pi,label:tlbl(p),preview,key});}});if(!hits.length){drop.innerHTML=`<div class="sr0">No results for "${E(q)}"</div>`;drop.classList.add('open');return;}const re=new RegExp(q.replace(/[.*+?^${}()|[]\]/g,'\$&'),'gi');drop.innerHTML=hits.map(h=>`<div class="sri" data-action="search-jump" data-page-idx="${h.pi}" data-hit-key="${E(h.key)}"><div class="srd">${E(h.label)}</div><div class="srt">${E(h.preview).replace(re,m=>`<mark>${m}</mark>`)}</div></div>`).join('');drop.classList.add('open');}
+// The food card keeps each meal's item list as a JSON string (diet-m{i}-items, food-log-logic.js). Its names are already in
+// diet-m{i}-name, so the raw JSON is never searched or shown as a hit.
+const SEARCH_SKIP=/^diet-m\d+-items$/;
+function doSearch(q){const drop=document.getElementById('sdrop');if(!q.trim()){drop.classList.remove('open');return;}const ql=q.toLowerCase(),hits=[];pages.forEach((p,pi)=>{const ent=Object.entries(p.data||{}).filter(([k])=>!SEARCH_SKIP.test(k));const fields=ent.map(e=>e[1]).join(' ').toLowerCase();if(fields.includes(ql)){const hit=ent.find(e=>String(e[1]).toLowerCase().includes(ql))||['',''];const preview=String(hit[1]);const key=hit[0];hits.push({pi,label:tlbl(p),preview,key});}});if(!hits.length){drop.innerHTML=`<div class="sr0">No results for "${E(q)}"</div>`;drop.classList.add('open');return;}const re=new RegExp(q.replace(/[.*+?^${}()|[]\]/g,'\$&'),'gi');drop.innerHTML=hits.map(h=>`<div class="sri" data-action="search-jump" data-page-idx="${h.pi}" data-hit-key="${E(h.key)}"><div class="srd">${E(h.label)}</div><div class="srt">${E(h.preview).replace(re,m=>`<mark>${m}</mark>`)}</div></div>`).join('');drop.classList.add('open');}
 
 function doPrint(){if(cur<0){toast('Open a page first');return;}saveNow();window.print();}
 function openM(id){document.getElementById(id).classList.add('open');}
@@ -1055,7 +1084,19 @@ toast('Your Daily OS is live ✓');
 if(cur===-1)renderDash();else renderPage();
 }
 
+// Reset to Quick Start (audit 2026-11-29, quick win 1). It replaces the floors, the North Star and the reward, so it is no longer a one-tap
+// button on the Dashboard: it lives at the bottom of Customize, asks first whenever there are settings to replace, and leaves an 8-second Undo.
+// Undo puts the earlier settings back AND stamps them as the newest copy (dsSettingsChanged), so the cloud and the other devices take them
+// back too; restoring the old stamp would let the already-pushed defaults win the next sync.
 function quickStartDefaults(){
+const cfg=getUserConfig();
+if(!cfg){applyQuickStart();return;}
+const n=(cfg.floors||[]).length;
+document.getElementById('mResetMsg').textContent='This replaces your '+(n?n+' floor'+(n!==1?'s':''):'floors')+', your North Star and your reward with the starter set. You can undo it for 8 seconds.';
+openM('mReset');
+}
+function applyQuickStart(){
+let prev=null;try{prev=localStorage.getItem(NBD_CFG);}catch(e){}
 const bw=getBodyweight();
 const config={
 northStar:{category:'Other',target:'',deadline:''},
@@ -1064,16 +1105,27 @@ floors:getDefaultFloors(),
 goose:'30 min of guilt-free screen time',
 showGoose:true
 };
-localStorage.setItem(NBD_CFG,JSON.stringify(config));dsSettingsChanged(NBD_CFG);
-hideBanner();
-toast('Quick Start applied ✓');
+try{localStorage.setItem(NBD_CFG,JSON.stringify(config));dsSettingsChanged(NBD_CFG);}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
+closeM('mReset');closeM('mOnboard');hideBanner();
 if(cur===-1)renderDash();else renderPage();
+if(prev&&window.NBDMenuUI&&window.NBDMenuUI.actionToast)window.NBDMenuUI.actionToast('Reset to the Quick Start defaults.',()=>undoQuickStart(prev));
+else toast('Quick Start applied ✓');
+}
+function undoQuickStart(prev){
+try{localStorage.setItem(NBD_CFG,prev);}catch(e){toastErr('Could not put your settings back on this device.');return false;}
+dsSettingsChanged(NBD_CFG);
+if(cur===-1)renderDash();else renderPage();
+toast('Your floors, North Star and reward are back');return true;
 }
 
 document.addEventListener('keydown',e=>{
 if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveNow();}
 // Ctrl/Cmd+F is the browser's again (flow batch 3, D4): search is Ctrl/Cmd+K and the header icon, and both open the jump sheet (quickjump-ui.js).
-if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');if(searchOpen)toggleSearch();}
+// Appearance (quick win 10): Escape closes the Theme Guide if it is open, else the picker; nothing under them is touched.
+if(e.key==='Escape'){const hm=document.getElementById('nbd-howto-modal'),pm=document.getElementById('nbd-picker-modal');if(hm&&hm.classList.contains('open')){nbdHowtoClose();return;}if(pm&&pm.classList.contains('open')){nbdPickerClose();return;}}
+// The reset question sits on top of Customize: Escape answers "no" to it and leaves Customize open.
+if(e.key==='Escape'&&document.getElementById('mReset').classList.contains('open')){closeM('mReset');return;}
+if(e.key==='Escape'){closeM('mDel');closeM('mRen');closeM('mPRH');closeM('mOnboard');closeM('mSettings');if(searchOpen)toggleSearch();}
 });
 window.addEventListener('beforeunload',()=>{if(dirty)collectPage(true);});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushDirty();else dsDayCheck();});
@@ -1082,7 +1134,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // "Open today" card. No page is made here: the cloud pull on return may bring the one another device already started.
 // An older day Jo was reading is left where it is.
 let _dsDay=todayKey();
-function dsDayCheck(){const tk=todayKey();if(tk===_dsDay)return;const was=_dsDay;
+function dsDayCheck(){const tk=todayKey();if(tk===_dsDay)return;_dashFresh=false;const was=_dsDay;
 if(cur>=0&&pages[cur]&&pages[cur].dk===was){const ti=pages.findIndex(p=>p.dk===tk&&(Number(p.suf)||1)===1);switchTo(ti);}
 else{renderTabs();if(cur===-1)renderDash();else updateTodayBar();}
 _dsDay=tk;}
@@ -1091,8 +1143,19 @@ window.addEventListener('pagehide',flushDirty);
 
 // Open-to (flow batch 3, D1). 'dash' (the default, Jo's usual landing view) or 'today': open on today's page when one exists. Nothing is created at boot.
 const DS_OPEN_TO='dash';
+// "Open on" (2026-11-29): the same choice as a setting Joe can flip himself (the ⋯ menu, Settings). It is kept on this device under
+// nbd_ds_open_to; with nothing chosen the line above decides, so the Dashboard stays the landing view until he picks Today.
+const DS_OPEN_KEY='nbd_ds_open_to';
+function dsOpenTo(){let v='';try{v=localStorage.getItem(DS_OPEN_KEY)||'';}catch(e){}return v==='today'||v==='dash'?v:DS_OPEN_TO;}
+function dsSetOpenTo(v){
+if(v!=='today'&&v!=='dash')return;
+try{localStorage.setItem(DS_OPEN_KEY,v);}catch(e){toastErr('Could not save on this device. Free some space or leave private mode.');return;}
+paintOpenTo();toast(v==='today'?"Opens on today's page from now on":'Opens on the Dashboard from now on');
+}
+function paintOpenTo(){const on=dsOpenTo();document.querySelectorAll('#mSettings [data-action="set-open-to"]').forEach(b=>{const sel=b.dataset.arg===on;b.classList.toggle('on',sel);b.setAttribute('aria-checked',sel?'true':'false');});}
+function openSettings(){paintOpenTo();openM('mSettings');}
 initTheme();loadPages();cur=-1;
-if(DS_OPEN_TO==='today'){const ti=pages.findIndex(p=>p.dk===todayKey()&&(Number(p.suf)||1)===1);if(ti>=0)cur=ti;}
+if(dsOpenTo()==='today'){const ti=pages.findIndex(p=>p.dk===todayKey()&&(Number(p.suf)||1)===1);if(ti>=0)cur=ti;}
 renderTabs();if(cur===-1)renderDash();else renderPage();markSaved();checkOnboardBanner();syncToWidgetKeys();startAutoSave();
 
 // ── DAILY SUCCESS THEME SYSTEM ──────────────────
@@ -1267,8 +1330,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function nbdPickerTab(tab, el) {
-  document.querySelectorAll('.npm-tab').forEach(t => t.classList.remove('on'));
-  el.classList.add('on');
+  document.querySelectorAll('.npm-tab').forEach(t => { t.classList.remove('on'); t.setAttribute('aria-pressed', 'false'); });
+  el.classList.add('on'); el.setAttribute('aria-pressed', 'true');
   document.querySelectorAll('.npm-panel').forEach(p => p.classList.remove('on'));
   document.getElementById('npm-panel-' + tab).classList.add('on');
 }
@@ -1288,12 +1351,18 @@ function nbdRenderThemes() {
     const isAct = t.id === _nbd_activeTheme;
     const hexLum = h => { const n=parseInt((h||'#000').replace('#',''),16); const r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255; const tl=c=>c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4); return 0.2126*tl(r)+0.7152*tl(g)+0.0722*tl(b); };
     const textCol = hexLum(t.s||'#13171d') > 0.12 ? '#1a1208' : '#e8eaf0';
-    const d = document.createElement('div');
+    // A real button (audit 2026-11-29, quick win 10): the bubbles were plain divs with onclick, so a keyboard could not reach or press them.
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.id = 'npm-b-' + t.id;
     d.className = 'npm-bubble' + (isAct ? ' active' : '') + (ok ? '' : ' locked');
-    d.onclick = () => { if (ok) nbdApplyTheme(t.id); else nbdToast('🔒 ' + t.plan + ' required'); };
+    d.dataset.action = 'nbd-theme-pick';
+    d.dataset.themeId = t.id;
+    d.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    d.setAttribute('aria-label', t.name + ' theme');
     d.style.cssText = `background:${t.s||'#13171d'};border-color:${t.accent};box-shadow:inset 0 0 0 1px ${t.accent}33;`;
     if (isAct) d.style.boxShadow = `0 0 0 2.5px #fff, 0 4px 22px rgba(0,0,0,0.6)`;
-    d.innerHTML = `<div class="npm-dot" style="background:${t.accent};box-shadow:0 0 5px ${t.accent}88"></div><span class="npm-lbl" style="color:${textCol}">${t.name}</span>${t.jp?`<span class="npm-star" style="color:${t.accent}">★</span>`:''}<div class="npm-activedot"></div>${!ok?'<div class="npm-lock-overlay">🔒</div>':''}`;
+    d.innerHTML = `<span class="npm-dot" style="background:${E(t.accent)};box-shadow:0 0 5px ${E(t.accent)}88"></span><span class="npm-lbl" style="color:${textCol}">${E(t.name)}</span>${t.jp?`<span class="npm-star" style="color:${E(t.accent)}">★</span>`:''}<span class="npm-activedot"></span>${!ok?'<span class="npm-lock-overlay">🔒</span>':''}`;
     grid.appendChild(d);
   });
 }
@@ -1326,12 +1395,17 @@ function nbdRenderFonts() {
   NBD_FONTS.forEach(f => {
     const isAct = f.id === _nbd_activeFont;
     const ok = _nbdUnlocked(f.plan);
-    const d = document.createElement('div');
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.id = 'npm-f-' + f.id;
     d.className = 'npm-font-card' + (isAct ? ' active' : '');
+    d.dataset.action = 'nbd-font-pick';
+    d.dataset.fontId = f.id;
+    d.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    d.setAttribute('aria-label', f.name + ' font pairing');
     d.style.opacity = ok ? '1' : '0.45';
     d.style.cursor = ok ? 'pointer' : 'default';
-    d.onclick = () => nbdApplyFont(f.id);
-    d.innerHTML = `<div class="npm-font-head">${f.name} ${!ok?'🔒':''}<div class="npm-font-check"></div></div><div class="npm-font-display" style="font-family:${f.css.fd}">${f.preview.d}</div><div class="npm-font-body" style="font-family:${f.css.fb}">${f.preview.b}</div><div class="npm-font-mono" style="font-family:${f.css.fm}">const lead = { name: 'Dave Pruitt' }</div>`;
+    d.innerHTML = `<span class="npm-font-head">${f.name} ${!ok?'🔒':''}<span class="npm-font-check"></span></span><span class="npm-font-display" style="font-family:${f.css.fd}">${f.preview.d}</span><span class="npm-font-body" style="font-family:${f.css.fb}">${f.preview.b}</span><span class="npm-font-mono" style="font-family:${f.css.fm}">const lead = { name: 'Dave Pruitt' }</span>`;
     el.appendChild(d);
   });
 }
@@ -1432,6 +1506,8 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'nbd-picker-tab':      (el) => nbdPickerTab(el.dataset.arg, el),
     'open-onboard':        () => openOnboard(),
     'open-welcome-guide':  () => openWelcomeGuide(),
+    'open-settings':       () => openSettings(),
+    'set-open-to':         (el) => dsSetOpenTo(el.dataset.arg),
     'smart-new-page':      () => smartNewPage(),
     'open-rename':         () => openRename(),
     'trigger-del':         () => triggerDel(),
@@ -1440,6 +1516,7 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'do-print':            () => doPrint(),
     'save-now':            () => saveNow(),
     'quick-start-defaults':() => quickStartDefaults(),
+    'quick-start-confirm': () => applyQuickStart(),
     'hide-banner':         () => hideBanner(),
     'close-m':             (el) => closeM(el.dataset.arg),
     'do-delete':           () => doDelete(),
@@ -1454,6 +1531,8 @@ window.buildWelcomeThemePicker = () => {};  // DS welcome modal — no-op, full 
     'nbd-howto-open':      () => nbdHowtoOpen(),
     'nbd-howto-close':     () => nbdHowtoClose(),
     'nbd-set-cat':         (el) => nbdSetCat(el.dataset.cat, el),
+    'nbd-theme-pick':      (el) => { const t = _nbdGetTheme(el.dataset.themeId); if (!t) return; if (_nbdUnlocked(t.plan) || t.cat === 'custom') nbdApplyTheme(t.id); else nbdToast('🔒 ' + t.plan + ' required'); const again = document.getElementById('npm-b-' + t.id); if (again) again.focus({ preventScroll: true }); },
+    'nbd-font-pick':       (el) => { const id = el.dataset.fontId; nbdApplyFont(id); const again = document.getElementById('npm-f-' + id); if (again) again.focus({ preventScroll: true }); },
     'switch-to':           (el) => switchTo(+el.dataset.pageIdx),
     'search-jump':         (el) => { const k = el.dataset.hitKey; switchTo(+el.dataset.pageIdx); toggleSearch(); jumpToField(k); },
     'tb-go':               (el) => tbGo(el.dataset.go),

@@ -1,0 +1,43 @@
+/* settings.css - the small settings surfaces added 2026-11-29 (audit quick wins): the reset link at the bottom of Customize, the Settings
+   sheet ("Open on") and the on-device error log. Theme variables only, 44 px targets, 12 px+ type. Loaded after flow-batch-3.css. */
+
+/* Reset to Quick Start: a quiet link under the Customize buttons, never a primary action. */
+:root .ob-reset{display:block;width:100%;min-height:44px;margin-top:14px;padding:0 8px;background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;color:var(--muted);font:inherit;font-size:13px;text-align:center;text-decoration:underline;cursor:pointer;}
+:root .ob-reset:hover{color:var(--ink);}
+
+/* Settings sheet: "Open on" is a two-button choice, each a 44 px target; the chosen one is filled with the accent. */
+:root .set-l{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+:root .set-seg{display:flex;gap:8px;}
+:root .set-opt{flex:1 1 0;min-height:44px;padding:0 10px;border:1.5px solid var(--rule);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;}
+:root .set-opt.on{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700;}
+:root .set-h{margin-top:8px;font-size:13px;line-height:1.5;color:var(--muted);}
+:root #mSettings .mbtns .btn{min-height:44px;height:auto;padding-left:18px;padding-right:18px;}
+
+/* Appearance picker (quick win 10): the theme bubbles and font cards are real buttons now. These keep the look they had as divs; on a
+   phone a bubble is a 44 px target; and the focus ring inside the always-dark panel uses the on-dark accent so it shows in every skin. */
+:root button.npm-bubble{margin:0;font:inherit;color:inherit;-webkit-appearance:none;appearance:none;}
+:root button.npm-font-card{display:block;width:100%;margin:0;font:inherit;color:inherit;text-align:left;-webkit-appearance:none;appearance:none;}
+:root button.npm-font-card>span{display:block;}
+:root button.npm-font-card>.npm-font-head{display:flex;}
+@media (max-width:768px),(pointer:coarse){:root .npm-bubble{min-height:44px;padding:0 14px 0 11px;}}
+#nbd-picker-inner :focus-visible,#nbd-howto-modal :focus-visible{outline-color:var(--ac-on-dark,#E4783F)!important;}
+
+/* Error log sheet (quick win 12): the list scrolls inside the sheet, its text can be selected, long lines wrap instead of running off.
+   System monospace fonts only: a web font here would make the browser fetch it the first time the log opens, and the log must also
+   read fine offline. */
+:root .el-box{max-width:560px;}
+:root .el-list{max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rule);border-radius:8px;padding:4px 10px;background:var(--input-bg,transparent);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;-webkit-user-select:text;user-select:text;}
+:root .el-e{padding:8px 0;border-bottom:1px solid var(--rule);}
+:root .el-e:last-child{border-bottom:0;}
+:root .el-t,:root .el-w{color:var(--muted);overflow-wrap:anywhere;}
+:root .el-m{white-space:pre-wrap;overflow-wrap:anywhere;}
+:root .el-none{padding:18px 4px;text-align:center;color:var(--muted);}
+:root .el-box .mbtns{flex-wrap:wrap;}
+:root .el-box .mbtns .btn{min-height:44px;height:auto;padding-left:16px;padding-right:16px;}
+:root .el-box .mbtns .btn[disabled]{opacity:.5;cursor:default;}
+:root .el-copy{position:fixed;left:-9999px;top:0;}
+
+/* Header menu on a short screen (a phone on its side, a small window): with Settings and Error log added it is 13 rows, taller than the
+   screen there, and it had no way to scroll. It now stops above the bottom edge and scrolls inside itself; rows keep their 44 px. */
+:root .ds-menu{max-height:calc(100vh - 58px - var(--sat,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 58px - var(--sat,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+:root .ds-menu .ds-mi{flex:0 0 auto;}

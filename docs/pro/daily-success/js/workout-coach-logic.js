@@ -606,6 +606,15 @@
     return prs;
   }
 
+  /** detectPRs() output in the shape kept on a finished session (session.prs): no set objects, only valid entries. */
+  function storedPRs(list) {
+    return (Array.isArray(list) ? list : []).filter((p) => p && typeof p.name === 'string' && typeof p.exId === 'string'
+      && ((p.kind === 'e1rm' && num(p.e1rm) > 0) || (p.kind === 'reps' && num(p.reps) > 0)))
+      .map((p) => (p.kind === 'e1rm'
+        ? { kind: 'e1rm', exId: p.exId, name: p.name, e1rm: num(p.e1rm), prev: num(p.prev) }
+        : { kind: 'reps', exId: p.exId, name: p.name, reps: Math.round(num(p.reps)), weight: num(p.weight), prev: num(p.prev) }));
+  }
+
   /**
    * Share of distinct exercises across the last `days` of training — 100%
    * means nothing repeated. Jo's "am I getting repetitive?" number.
@@ -926,16 +935,18 @@
    * The workout history list, newest first: one row per finished session with its totals and the PRs it set (each
    * session is compared only with the sessions BEFORE it, so an old PR stays an old PR), plus its working sets as text
    * for the expanded view. limit caps the list (default 60).
-   * -> [{ id, date, label, sets, lbs, minutes|null, prCount, prs, exercises:[{ exId, name, sets:['185\u00d75', ...] }] }]
+   * -> [{ id, date, split, label, sets, lbs, minutes|null, prCount, prs, exercises:[{ exId, name, sets:['185\u00d75', ...] }] }]
    */
   function historyList(sessions, limit) {
     const fin = finished(sessions);
     return fin.slice(0, limit > 0 ? limit : 60).map((s, i) => {
       const v = volume(s);
-      const prs = detectPRs(s, fin.slice(i + 1));
+      // Finish keeps the PRs on the session (storedPRs): read them instead of comparing with every workout before it.
+      const kept = Array.isArray(s.prs) ? storedPRs(s.prs) : null;
+      const prs = kept && kept.length === s.prs.length ? kept : detectPRs(s, fin.slice(i + 1));
       const mins = num(s.startedAt) > 1e11 && num(s.finishedAt) > num(s.startedAt) ? Math.max(1, Math.round((num(s.finishedAt) - num(s.startedAt)) / 60000)) : null;
       return {
-        id: s.id, date: s.date, label: SPLITS[s.split] ? SPLITS[s.split].label : String(s.split || 'Workout'),
+        id: s.id, date: s.date, split: String(s.split || ''), label: SPLITS[s.split] ? SPLITS[s.split].label : String(s.split || 'Workout'),
         sets: v.sets, lbs: v.lbs, minutes: mins, prCount: prs.length, prs,
         exercises: (s.exercises || []).map((ex) => ({ exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, sets: workingSets(ex).map((st) => prevText({ weight: num(st.weight), reps: Math.round(num(st.reps)) }) + (setKindLabel(st.kind) ? ' ' + setKindLabel(st.kind) : '')) })).filter((e) => e.sets.length),
       };
@@ -985,7 +996,8 @@
       const lifts = (Array.isArray(r.lifts) ? r.lifts : []).map((l) => {
         if (!l || typeof l !== 'object' || !l.exId) return null;
         const n = Math.round(num(l.sets));
-        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= 0 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        // slot -1: a lift added mid-workout (2026-11-29), in no slot of the day: it keeps no anchor and gets no warm-ups.
+        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
       }).filter(Boolean).slice(0, 20);
       if (!lifts.length) return;
       seen.add(id);
@@ -1043,13 +1055,40 @@
   function restAlertPlan(mode) { const m = normRestAlert(mode); return { sound: m === 'both' || m === 'sound', vibrate: m === 'both' || m === 'vibrate' }; }
 
   /** A timer length (s) after a set: compounds rest longer. */
-  function restFor(exId) { const e = BY_ID[exId]; return e && e.compound ? 150 : 75; }
+  // Rest lengths are his to set (2026-11-29): one for main (compound) lifts, one for the rest, one after a warm-up. Only these
+  // steps are offered; anything else stored reads as the default.
+  const REST_DEFAULT = { compound: 150, other: 75, warm: 60 };
+  const REST_CHOICES = { compound: [90, 120, 150, 180, 240, 300], other: [45, 60, 75, 90, 120], warm: [30, 45, 60, 90] };
+  function normRestLen(v) {
+    const out = {};
+    Object.keys(REST_DEFAULT).forEach((k) => { const n = Math.round(num(v && v[k])); out[k] = REST_CHOICES[k].indexOf(n) > -1 ? n : REST_DEFAULT[k]; });
+    return out;
+  }
+  function restFor(exId, lens) { const e = BY_ID[exId], l = normRestLen(lens); return e && e.compound ? l.compound : l.other; }
+  /**
+   * The rest he really took (2026-11-29): each ticked set carries `at` (ms), and the rest before a working set is the time since the
+   * set ticked before it. A gap over 20 minutes is a break, not rest, and is left out. -> { count, avg, longest } in seconds, or null.
+   */
+  const REST_BREAK = 20 * 60;
+  function restStats(session) {
+    const ticks = [];
+    for (const ex of (session && session.exercises) || []) for (const st of (ex && ex.sets) || []) if (st && st.done !== false && num(st.at) > 0) ticks.push({ at: num(st.at), warm: !!st.warm });
+    ticks.sort((a, b) => a.at - b.at);
+    const gaps = [];
+    for (let k = 1; k < ticks.length; k++) {
+      if (ticks[k].warm) continue;
+      const g = Math.round((ticks[k].at - ticks[k - 1].at) / 1000);
+      if (g > 0 && g <= REST_BREAK) gaps.push(g);
+    }
+    if (!gaps.length) return null;
+    return { count: gaps.length, avg: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length), longest: Math.max.apply(null, gaps) };
+  }
 
   const api = {
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
-    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
-    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions,
+    DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
+    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoach = api;

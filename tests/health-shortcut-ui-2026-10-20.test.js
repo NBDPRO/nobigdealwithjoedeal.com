@@ -105,7 +105,7 @@ console.log('\nCSP + WIRING');
   ok('the tracker page initialises App Check the way the callable needs (NBDAuth.init + key config)', HTML.includes('/pro/js/dashboard-appcheck-config.js') && /NBDAuth\.init/.test(AUTH) && /initializeAppCheck/.test(NBDAUTH));
   ok('one delegated document click listener, no per-element listeners', (code.match(/addEventListener\('click'/g) || []).length === 1 && !/\.onclick\s*=/.test(code));
   ok('the key is never written to storage', !/localStorage|sessionStorage|indexedDB/.test(code));
-  ok('index.html loads the script (external, deferred) and the stylesheet', /<script src="\/pro\/daily-success\/js\/health-shortcut-ui\.js\?v=1" defer><\/script>/.test(HTML) && HTML.includes('/pro/daily-success/css/health-shortcut.css'));
+  ok('index.html loads the script (external, deferred) and the stylesheet', /<script src="\/pro\/daily-success\/js\/health-shortcut-ui\.js\?v=\d+" defer><\/script>/.test(HTML) && HTML.includes('/pro/daily-success/css/health-shortcut.css'));
   // The callable must be pointed at the emulator BEFORE it fires (a bare getFunctions() raced the
   // page-wide connect and could POST to production in the local rig).
   const connectsFirst = (src) => { const c = src.indexOf('connectEmulatorsIfLocal({ functions'); const h = src.indexOf('httpsCallable('); return c >= 0 && h >= 0 && c < h; };

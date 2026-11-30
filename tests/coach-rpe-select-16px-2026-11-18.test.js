@@ -22,7 +22,7 @@ async function coachFieldSizes(browser, srv, url) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(30000);
-  await page.addInitScript(() => { localStorage.setItem('nbd-welcome-seen', '1'); localStorage.setItem('welcomeModal', 'none'); localStorage.setItem('nbd_ds_layout', 'classic'); });
+  await page.addInitScript(() => { localStorage.setItem('nbd-welcome-seen', '1'); localStorage.setItem('welcomeModal', 'none'); localStorage.setItem('nbd_ds_layout', 'classic'); localStorage.setItem('nbd_ds_coach', JSON.stringify({ setupDone: true })); });   // past the first-run setup (2026-11-29), straight to a workout
   await page.goto(srv.origin + url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.NBDCoachUI && typeof window.NBDCoachUI.start === 'function');
   await page.evaluate(() => window.NBDCoachUI.start());

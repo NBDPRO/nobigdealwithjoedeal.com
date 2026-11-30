@@ -153,7 +153,17 @@
     const cta = x.due.due ? '<button type="button" class="btn rv-start" data-rv-action="open">📋 Start your Sunday review</button>'
       : '<button type="button" class="btn btn-ghost rv-open" data-rv-action="open">' + (x.due.done ? '📋 This week\'s review (done)' : '📋 Weekly review') + '</button>';
     return '<div class="wc-card rv-card" id="rvCard"><div class="wc-card-h">🔥 Floor streak <span class="rv-count">' + esc(st.count) + '</span></div>' +
-      '<div class="wc-meta' + (st.warned ? ' rv-warn' : '') + '">' + esc(streakLine) + '</div>' + goal + cta + '</div>';
+      '<div class="wc-meta' + (st.warned ? ' rv-warn' : '') + '">' + esc(streakLine) + '</div>' + goal + cta + pastLineHtml(x.s.weeks) + '</div>';
+  }
+  // Under the review button once a review is saved: the run, the hard-thing follow-through and the way into the list.
+  function pastLineHtml(weeks) {
+    const run = R().reviewRun(weeks, today());
+    if (!run.total) return '';
+    const ft = R().followThrough(weeks);
+    const bits = [run.count + (run.count === 1 ? ' review' : ' reviews') + ' in a row' + (run.open && run.count ? ' (this week\'s is still open)' : '')];
+    if (ft.judged) bits.push('hard things ' + ft.done + ' of ' + ft.judged + ' done (' + ft.rate + '%)');
+    return '<button type="button" class="btn btn-ghost rv-open rv-past-btn" data-rv-action="past">🗂️ Past reviews (' + run.total + ')</button>' +
+      '<div class="wc-meta rv-past-line">' + esc(bits.join(' · ')) + '</div>';
   }
   function paintGoalBars(root) {
     (root || document).querySelectorAll('.rv-goal-fill[data-pct]').forEach((el) => { el.style.width = Math.max(0, Math.min(100, Number(el.dataset.pct) || 0)) + '%'; });
@@ -201,7 +211,8 @@
       '<input class="wc-in" id="rvScary" maxlength="200" placeholder="The thing you\'ve been avoiding" value="' + esc(saved.scary || '') + '">' +
       '<label class="rv-due">Deadline <input class="wc-in" type="date" id="rvScaryDue" value="' + esc(saved.scaryDue || R().addDays(today(), 6)) + '"></label>' +
       '<div class="wc-foot"><button class="btn wc-finish" data-rv-action="save">Save review</button>' +
-      '<button class="btn btn-ghost" data-rv-action="copy">Copy scorecard</button></div></div>';
+      '<button class="btn btn-ghost" data-rv-action="copy">Copy scorecard</button>' +
+      (Object.keys(x.s.weeks).length ? '<button type="button" class="btn btn-ghost" data-rv-action="past">Past reviews</button>' : '') + '</div></div>';
     el.classList.add('open'); document.body.classList.add('wc-lock');
     if (window.NBDNav) window.NBDNav.opened('review', close);
   }
@@ -268,6 +279,80 @@
     catch (_) { window.nbdPrompt('Copy your scorecard:', text); }
   }
 
+  // ── past reviews (2026-11-29) ───────────────────────────────────────────
+  // Every saved week, newest first, with two numbers on top: how often the week's hard thing got done, and how many reviews
+  // in a row. A read of what is already stored (review-logic pastReviews / followThrough / reviewRun); nothing is written here.
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const md = (dk) => { const p = String(dk || '').split('-').map(Number); return p.length === 3 && MON[p[1] - 1] ? MON[p[1] - 1] + ' ' + p[2] : String(dk || ''); };
+  const dmd = (dk) => { const p = String(dk || '').split('-').map(Number); return p.length === 3 && MON[p[1] - 1] ? DOW[new Date(p[0], p[1] - 1, p[2], 12).getDay()] + ', ' + md(dk) : String(dk || ''); };
+  const OUTCOME = {
+    done: { cls: 'rv-pw-done', tag: '✓ Hard thing done', text: 'Done' },
+    missed: { cls: 'rv-pw-missed', tag: '✗ Hard thing not done', text: 'Not done' },
+    unmarked: { cls: 'rv-pw-unmarked', tag: 'Hard thing not marked', text: 'Not marked in the next review' },
+    open: { cls: 'rv-pw-open', tag: 'Hard thing open', text: 'Still open: it gets marked in the next review' },
+  };
+  function pastWeekHtml(r, first) {
+    const o = r.outcome ? OUTCOME[r.outcome] : null;
+    const row = (l, v) => '<div class="rv-row"><span>' + l + '</span><b>' + v + '</b></div>';
+    const meta = [r.pct != null ? 'Floors ' + r.pct + '%' : '', r.fullDays != null ? r.fullDays + '/7 full days' : ''].filter(Boolean).join(' · ');
+    const wt = r.weightChange == null ? '' : r.weightChange === 0 ? 'No change' : (r.weightChange < 0 ? 'Down ' : 'Up ') + Math.abs(r.weightChange).toFixed(1) + ' lb';
+    const tax = r.missTaxCents == null ? '' : r.missTaxCents === 0 ? 'Nothing owed' : '$' + (r.missTaxCents / 100).toFixed(0) + (r.taxMoved ? ' · moved to savings' : ' · not moved');
+    return '<details class="rv-pw" data-rv-week="' + esc(r.dk) + '"' + (first ? ' open' : '') + '><summary class="rv-pw-sum"><span class="rv-pw-date">' + esc(dmd(r.dk)) + '</span>' +
+      '<span class="rv-pw-meta">' + esc(meta || 'No floor numbers saved') + '</span>' +
+      '<span class="rv-pw-tag ' + (o ? o.cls : 'rv-pw-unmarked') + '">' + esc(o ? o.tag : 'No hard thing set') + '</span></summary>' +
+      '<div class="rv-pw-body">' + row('Week reviewed', esc(md(r.from)) + ' → ' + esc(md(r.to))) +
+      (r.pct != null ? row('Floors', esc(r.pct) + '%' + (r.hit != null && r.possible != null ? ' <small>(' + esc(r.hit) + '/' + esc(r.possible) + ')</small>' : '')) : '') +
+      (r.fullDays != null ? row('Full days', esc(r.fullDays) + '/7') : '') +
+      (r.streak != null ? row('Floor streak', esc(r.streak)) : '') +
+      (tax ? row('Miss tax', esc(tax)) : '') + (wt ? row('Weight on the week', esc(wt)) : '') +
+      (r.scary ? '<div class="wc-lbl">Hard thing</div><div class="rv-quote">"' + esc(r.scary) + '"' + (r.scaryDue ? ' <small>by ' + esc(md(r.scaryDue)) + '</small>' : '') + '</div>' +
+        '<div class="rv-pw-out ' + o.cls + '">' + esc(o.text) + (r.markedOn && (r.outcome === 'done' || r.outcome === 'missed') ? ' <small>(marked ' + esc(md(r.markedOn)) + ')</small>' : '') + '</div>' : '') +
+      (r.kept ? '<div class="wc-lbl">Kept</div><div class="rv-pw-text">' + esc(r.kept) + '</div>' : '') +
+      (r.bailed ? '<div class="wc-lbl">Bailed</div><div class="rv-pw-text">' + esc(r.bailed) + '</div>' : '') + '</div></details>';
+  }
+  function pastHtml() {
+    const weeks = store().weeks;
+    const list = R().pastReviews(weeks), ft = R().followThrough(weeks), run = R().reviewRun(weeks, today());
+    const top = '<div class="wc-top"><button type="button" class="wc-x" data-rv-action="past-close" aria-label="Close">✕</button>' +
+      '<div class="wc-title">Past reviews <small>' + list.length + ' saved</small></div><span></span></div>';
+    if (!list.length) return '<div class="wc-box">' + top + '<div class="rv-past-note">No reviews saved yet. Save your first Sunday review and it is listed here.</div></div>';
+    const parts = [ft.done + ' done', ft.missed + ' not done'].concat(ft.unmarked ? [ft.unmarked + ' not marked'] : []).concat(ft.open ? [ft.open + ' still open'] : []);
+    return '<div class="wc-box">' + top +
+      '<div class="wc-sum rv-past-sum"><div><b>' + (ft.rate != null ? ft.rate + '%' : '–') + '</b>hard things done<small>' + (ft.judged ? ft.done + ' of ' + ft.judged + ' marked' : 'none marked yet') + '</small></div>' +
+      '<div><b>' + run.count + '</b>' + (run.count === 1 ? 'review' : 'reviews') + ' in a row<small>' + (run.open ? 'this week\'s is still open' : 'this week\'s is done') + '</small></div></div>' +
+      '<div class="rv-past-note">' + (ft.set ? 'Hard things set: ' + ft.set + ' (' + esc(parts.join(', ')) + '). ' : 'No hard thing has been set yet. ') +
+      'A hard thing is marked done or not done in the following review. A review counts for its nearest Sunday, so one caught up by Wednesday keeps the run.</div>' +
+      list.map((r, i) => pastWeekHtml(r, i === 0)).join('') +
+      '<div class="wc-foot"><button type="button" class="btn wc-finish" data-rv-action="past-close">Close</button></div></div>';
+  }
+  // A .wc-ov sheet like the review itself, so a11y-ui.js treats it the same way: it moves focus in, keeps Tab inside, makes the
+  // page behind it inert and hands focus back to the button that opened it. Nothing here moves focus (that would race it).
+  // weekDk (optional): unfold that saved week and bring it on screen (a search hit on a review lands on its week).
+  function openPast(weekDk) {
+    if (!R()) return;
+    let el = document.getElementById('rvPastOverlay');
+    if (!el) { el = document.createElement('div'); el.id = 'rvPastOverlay'; el.className = 'wc-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Past reviews'); }
+    // Always moved to the end of the body: the weekly review is a .wc-ov with the same z-index (later in the page wins), so a
+    // review sheet created after this one would otherwise paint over the list while the dialog layer made the review inert.
+    if (el.parentNode !== document.body || document.body.lastElementChild !== el) document.body.appendChild(el);
+    el.innerHTML = pastHtml();
+    el.classList.add('open'); document.body.classList.add('wc-lock');
+    el.scrollTop = 0;
+    if (typeof weekDk === 'string' && weekDk) {
+      const fold = [...el.querySelectorAll('details[data-rv-week]')].find((d) => d.getAttribute('data-rv-week') === weekDk);
+      if (fold) { fold.setAttribute('open', ''); if (typeof fold.scrollIntoView === 'function') fold.scrollIntoView({ block: 'start' }); }
+    }
+    if (window.NBDNav) window.NBDNav.opened('reviews', closePast);
+  }
+  function closePast() {
+    const el = document.getElementById('rvPastOverlay');
+    if (!el || !el.classList.contains('open')) return;
+    if (window.NBDNav) window.NBDNav.closed('reviews');
+    el.classList.remove('open');
+    if (!document.querySelector('#rvOverlay.open')) document.body.classList.remove('wc-lock');   // the review sheet may still be open underneath
+  }
+
   // ── hooks ──────────────────────────────────────────────────────────────
   function mountDash() {
     const main = document.getElementById('main');
@@ -288,7 +373,17 @@
       window.renderDash = wrapped;
     }
   }
+  // The Dashboard card registry's mount (dash-registry.js, order 50): the same box mountDash() inserts, returned instead.
+  function dashCard() {
+    const box = document.createElement('div');
+    box.className = 'rv-dash';
+    box.innerHTML = cardHtml();
+    paintGoalBars(box);
+    publish();
+    return box;
+  }
   function refresh() {
+    if (window.NBDDash && window.NBDDash.refresh('review')) return;
     const old = document.querySelector('.rv-dash');
     if (old) old.remove();
     try { mountDash(); } catch (_) {}
@@ -296,22 +391,32 @@
 
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('[data-rv-action]');
-    if (!t) { if (ev.target && ev.target.id === 'rvOverlay') close(); return; }
+    if (!t) { if (ev.target && ev.target.id === 'rvOverlay') close(); else if (ev.target && ev.target.id === 'rvPastOverlay') closePast(); return; }
     const a = t.dataset.rvAction;
     if (a === 'open') open();
     else if (a === 'close') close();
     else if (a === 'save') doSave();
     else if (a === 'accept') doAccept(t.dataset.id);
     else if (a === 'copy') doCopy();
+    else if (a === 'past') openPast();
+    else if (a === 'past-close') closePast();
   });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.querySelector('#rvOverlay.open')) close(); });
+  // Escape closes the top sheet only: the past-reviews list first, then the review under it.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (document.querySelector('#rvPastOverlay.open')) closePast();
+    else if (document.querySelector('#rvOverlay.open')) close();
+  });
 
   function boot() {
     if (!R()) return;
+    // With the registry the card is one register() line; the renderDash wrap below is only for a page where dash-registry.js did not load.
+    if (window.NBDDash) { window.NBDDash.register('review', 50, dashCard, { label: 'Weekly review' }); return; }
     hook();
     try { if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash(); } catch (_) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDReviewUI = { cardHtml, open, close, scorecard, refresh, publish };
+  // weeks(): the saved reviews as stored, for read-only callers (the search sheet).
+  window.NBDReviewUI = { cardHtml, open, close, scorecard, refresh, publish, pastHtml, openPast, closePast, weeks: () => store().weeks };
 })();

@@ -44,7 +44,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Re-blessed 2026-11-17 for the Exercise Log copy (a workout finished with no day page on screen is copied in later): the saved
 // session now carries inLog. Proven: with that one field left out of Finish, this run hashes to the previous digest
 // 29d41e27a47327295fed1ed9e1ac606a3d8ca62e, so nothing else moved.
-const GOLDEN_DIGEST = '444aafcb18df83c6163fc2ac1afd3add21158b45';
+// Re-blessed 2026-11-29 for the coach's bigger upgrades: Finish keeps the workout's PRs on the saved session (session.prs), so the
+// history no longer works them out again. Proven: with that one line left out of Finish, this run hashes to the previous digest
+// 444aafcb18df83c6163fc2ac1afd3add21158b45, so nothing else moved.
+// Re-blessed 2026-11-29 for adjustable rest: a ticked set records when it was ticked (st.at, for the real rest between sets) and
+// the rest line has a +30 s button. Proven: with those two left out, this run hashes to the previous digest
+// 6727d9b1443d7f443599436a5165992fb8a4a0db, so nothing else moved.
+const GOLDEN_DIGEST = '6345271a111d2ed02070c3e57ce3cf8ab918f7e0';
 
 console.log('\n1. the plain logger is unchanged (nothing paired)');
 {
@@ -182,7 +188,7 @@ console.log('\n5. saving + the rest of the logger');
     const h = fresh();
     if (pair) h.click('pair-next', { i: 0 });
     tick(h, 0, 0, '8'); tick(h, 1, 0, '10'); tick(h, 0, 1, '7'); tick(h, 1, 1, '9');
-    h.click('finish');
+    h.finish();
     return h.saved()[0];
   };
   const p = run(true), n = run(false);
@@ -194,7 +200,7 @@ console.log('\n5. saving + the rest of the logger');
   const lone = fresh();
   lone.click('pair-next', { i: 0 });
   tick(lone, 0, 0, '8');
-  lone.click('finish');
+  lone.finish();
   const sv = lone.saved()[0];
   ok('only A was logged: B is dropped and A is not marked as paired', sv.exercises.length === 1 && sv.exercises[0].pair === undefined);
 
@@ -217,7 +223,7 @@ console.log('\n6. wiring');
   ok('no inline handlers', !/\son[a-z]+=/i.test(UI.replace(/data-coach-[a-z-]+=/g, '')));
   ok('exercise names in the superset heads are escaped', /esc\(x\.name\)/.test(UI));
   ok('the rest rule is only entered for working sets of a pair', /const pr = st\.warm \? null : pairOf\(i\);/.test(UI));
-  ok('the plain path keeps its original rest call', /startRest\(st\.warm \? 60 : C\(\)\.restFor\(x\.exId\), nextSet > -1/.test(UI));
+  ok('the plain path keeps its own rest call (his rest lengths since 2026-11-29)', /startRest\(st\.warm \? lens\.warm : C\(\)\.restFor\(x\.exId, lens\), nextSet > -1/.test(UI));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

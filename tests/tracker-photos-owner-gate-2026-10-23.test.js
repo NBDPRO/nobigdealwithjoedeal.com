@@ -145,7 +145,7 @@ function load(o) {
     const sync = read('..', 'daily-success', 'ds-firebase-sync.js');
     ok('ds-firebase-sync exposes who is signed in', /window\.NBDDsAuth = \{ uid: \(\) => _acct \}/.test(sync));
     ok('...announces account changes so the photos re-check', (sync.match(/announceAccount\(\)/g) || []).length >= 3);
-    ok('...and deletes the photo database in both "cannot purge" branches', (sync.match(/dropPhotosDb\(\); showBadge\('Sync paused'\)/g) || []).length === 2);
+    ok('...and deletes the photo database in both "cannot purge" branches', (sync.match(/dropPhotosDb\(\); (?:_paused = true; )?showBadge\('Sync paused'\)/g) || []).length === 2);   // join 2026-11-29: the sync lane sets _paused there too
     const ui = read('js', 'measurements-ui.js');
     ok('the UI re-checks on that event', /addEventListener\('nbd-ds-account'/.test(ui));
   }

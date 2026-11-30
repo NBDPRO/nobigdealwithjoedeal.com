@@ -149,6 +149,8 @@ console.log('\n7. the real screen');
   ok('the original fitness section is still there after the card', /fit-orig/.test(card));
 
   h.click('start');
+  // 2026-11-29: the line sits with Switch it up, behind the logger's "Change workout" button.
+  h.click('change');
   ok('the logger says what is behind', /class="wc-hint wc-behind">Behind this week:/.test(h.html()));
 
   // reroll leans toward the neglected group

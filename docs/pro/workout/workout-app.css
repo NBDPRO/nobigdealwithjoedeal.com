@@ -37,10 +37,10 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
 .wa-title{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1;}
 .wa-date{font-size:13px;color:var(--on-dark,#a9b8cc);margin-top:3px;}
 .wa-status{font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--on-dark,#a9b8cc);text-align:right;}
-.wa-status.ok{color:#4caf82;}.wa-status.err{color:#ff8a80;}
+.wa-status.ok{color:#4caf82;}.wa-status.err{color:#ff8a80;}.wa-status.warn{color:#f5c27a;}
 .wa-status button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 8px;}
 .wa-main{max-width:640px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(var(--sab) + 96px) max(16px,env(safe-area-inset-left,0px));}
-.wa-loading{color:var(--muted);font-size:14px;}
+.wc-card.wa-loading{color:var(--muted);font-size:14px;}
 .wa-link{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;padding:10px 14px;border:1px solid var(--page-rule,var(--rule));border-radius:10px;color:var(--page-ac,var(--ac-text));font-size:14px;font-weight:600;text-align:center;text-decoration:none;}
 .wa-link[hidden]{display:none;}
 .wa-link-quiet{border-color:transparent;color:var(--page-muted,var(--muted));font-weight:500;}
@@ -49,6 +49,19 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
 .wa-theme + .wa-theme{margin-top:10px;padding-top:0;border-top:0;}
 .wa-theme select{flex:0 1 230px;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px;}
 .wa-noscript{padding:24px 16px;color:var(--muted);text-align:center;}
+
+/* "Keep a copy" (js/workout-export.js). The text sits straight on the page, so it uses the page hooks like .wa-link and .wa-theme. */
+.wa-export{margin-top:20px;padding-top:16px;border-top:1px solid var(--page-rule,var(--rule));color:var(--page-ink,var(--ink));}
+.wa-export-h{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--page-muted,var(--muted));}
+.wa-export-note{margin:6px 0 12px;font-size:14px;line-height:1.45;color:var(--page-muted,var(--muted));}
+.wa-export-note.warn{color:var(--page-ink,var(--ink));font-weight:500;}
+.wa-export button{min-height:48px;padding:0 16px;border-radius:10px;border:1px solid var(--page-rule,var(--rule));background:transparent;color:var(--page-ac,var(--ac-text));font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.wa-export button.primary{background:var(--ac);border-color:var(--ac);color:#fff;}
+.wa-export-btn{width:100%;}
+.wa-export-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--page-rule,var(--rule));}
+.wa-export-info{flex:1 1 100%;display:flex;flex-direction:column;gap:2px;font-size:14px;}
+.wa-export-info small{font-size:13px;line-height:1.4;color:var(--page-muted,var(--muted));}
+.wa-export button:focus-visible{outline:2px solid var(--ac-text);outline-offset:2px;}
 
 /* "Workout done. Tick the floor?" (workout-app.js): above the coach's full-screen logger (z-index 10000), which is showing the summary. */
 .wa-tick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--sab));z-index:10001;width:min(520px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 8px 8px 16px;background:var(--bar);color:#f2f4f8;border:1px solid var(--ac);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.55);font-size:14px;}
@@ -60,4 +73,4 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
 .wa-tick button[data-wa-action="tick-yes"]{background:var(--ac);border-color:var(--ac);color:#fff;}
 .wa-tick button:focus-visible{outline:2px solid var(--ac-text);outline-offset:2px;}
 
-.ds-sync-badge{position:fixed;top:calc(var(--sat) + 68px);right:max(16px,env(safe-area-inset-right,0px));z-index:9999;font-family:Montserrat,sans-serif;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:rgba(189,87,40,.12);border:1px solid rgba(189,87,40,.3);color:var(--ac-text,#E4783F);transition:opacity .4s;opacity:0;pointer-events:none;}
+.ds-sync-badge{position:fixed;top:calc(var(--sat) + 68px);right:max(16px,env(safe-area-inset-right,0px));z-index:9999;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:rgba(189,87,40,.12);border:1px solid rgba(189,87,40,.3);color:var(--ac-text,#E4783F);transition:opacity .4s;opacity:0;pointer-events:none;}

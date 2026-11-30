@@ -1,0 +1,45 @@
+/* "How I felt" trends card (js/trends-ui.js, 2026-11-29). Sits on .wc-card (workout-coach.css). Every colour is one of the
+   tracker's own theme variables, so the card follows all ten skins; nothing here is under 12px and the buttons are 44px tall. */
+.tr-dash { margin-bottom: 12px; }
+.tr-dash .tr-card { margin: 0; }
+.tr-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tr-head .wc-card-h { margin: 0; font-size: 12px; }
+
+.tr-seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--rule, #d4c9b0); border-radius: 22px; overflow: hidden; }
+.tr-seg-b { font: inherit; font-size: 13px; min-height: 44px; min-width: 78px; padding: 0 14px; border: 0; background: transparent;
+  color: var(--ink, #1a1a1a); cursor: pointer; }
+.tr-seg-b.on { background: var(--ac, #BD5728); color: #fff; font-weight: 700; }
+.tr-seg-b:focus-visible { outline: 2px solid var(--ac-text, var(--ac, #BD5728)); outline-offset: -4px; border-radius: 22px; }
+.tr-seg-b.on:focus-visible { outline-color: #fff; }
+
+.tr-sub, .tr-note, .tr-none { font-size: 12px; line-height: 1.45; color: var(--muted, #6b7280); }
+.tr-sub { margin-top: 8px; }
+.tr-note { margin-top: 10px; }
+.tr-none { margin-top: 8px; font-size: 13px; }
+
+.tr-group { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted, #6b7280); margin: 16px 0 2px; }
+.tr-group small { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: none; margin-left: 6px; }
+
+/* One row per rating; the three columns line up down the card so the small charts share one time axis. */
+.tr-row, .tr-axis { display: grid; grid-template-columns: minmax(96px, .8fr) minmax(0, 2.4fr) 52px; column-gap: 10px; align-items: center; }
+.tr-row { min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--rule, #d4c9b0); }
+.tr-name b { display: block; font-size: 14px; font-weight: 600; color: var(--ink, #1a1a1a); overflow-wrap: anywhere; }
+.tr-name small, .tr-avg small { display: block; font-size: 12px; color: var(--muted, #6b7280); white-space: nowrap; }
+.tr-avg { text-align: right; }
+.tr-avg b { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 22px; line-height: 1.1; color: var(--ink, #1a1a1a); }
+.tr-avg .tr-dash-mark { color: var(--muted, #6b7280); }
+.tr-need { display: block; font-size: 12px; color: var(--muted, #6b7280); }
+
+.tr-svg { display: block; width: 100%; height: 40px; overflow: visible; }
+.tr-grid { stroke: var(--rule, #d4c9b0); stroke-width: 1; }
+.tr-dots { stroke: var(--muted, #6b7280); stroke-width: 4; stroke-linecap: round; opacity: .55; }
+.tr-r90 .tr-dots { stroke-width: 2.5; }   /* three times the days in the same width */
+.tr-line { stroke: var(--ac-text, var(--ac, #BD5728)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tr-last { stroke: var(--ac-text, var(--ac, #BD5728)); stroke-width: 8; stroke-linecap: round; }
+
+.tr-axis { padding-top: 4px; font-size: 12px; color: var(--muted, #6b7280); }
+.tr-axis-in { display: flex; justify-content: space-between; }
+
+.tr-obs { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; color: var(--ink, #1a1a1a); }
+.tr-obs li { margin: 6px 0; }

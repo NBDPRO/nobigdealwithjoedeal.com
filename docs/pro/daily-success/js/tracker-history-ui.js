@@ -29,6 +29,21 @@
   const allPages = () => (typeof pages !== 'undefined' && Array.isArray(pages) ? pages : []);
   const today = () => (typeof window.todayKey === 'function' ? window.todayKey() : new Date().toISOString().slice(0, 10));
 
+  // Weights brought in from a file (weight-import-ui.js, 2026-11-29) live in nbd_ds_weights, never on a page. Registering
+  // the store here makes every reader of weightSeries(pages) see them (the trend, the goal bar, the Sunday rule, the calorie
+  // estimate); a weight typed on a page still wins for its day. Parsed again only when the stored text changes.
+  const WEIGHTS = 'nbd_ds_weights';
+  let _wRaw = null, _wVal = null;
+  function importedWeights() {
+    let raw = null;
+    try { raw = localStorage.getItem(WEIGHTS); } catch (_) { raw = null; }
+    if (raw !== _wRaw) { _wRaw = raw; try { _wVal = raw ? JSON.parse(raw) : null; } catch (_) { _wVal = null; } }
+    return _wVal;
+  }
+  if (H() && typeof H().setImported === 'function') H().setImported(importedWeights);
+  // The sheet itself is weight-import-ui.js (deferred): it answers the click.
+  const WEIGHT_FILE_LINK = '<button type="button" class="wi-link" data-wi-action="open">📥 Bring in weights from a file</button>';
+
   function delta(v, label) {
     if (v == null) return '';
     if (v === 0) return ' · <span class="wt-flat">±0 ' + label + '</span>';
@@ -40,13 +55,13 @@
     const t = H().weightTrend(H().weightSeries(allPages()), today());
     if (!t.count) {
       return '<div class="wc-card wt-card" id="wtCard"><div class="wc-card-h">⚖️ Weight</div>' +
-        '<div class="wc-meta">Put your Hume reading in Body Metrics → Weight on a day page, and your trend shows up here.</div></div>';
+        '<div class="wc-meta">Put your Hume reading in Body Metrics → Weight on a day page, and your trend shows up here.</div>' + WEIGHT_FILE_LINK + '</div>';
     }
     const when = t.latestDk === today() ? 'today' : 'on ' + esc(t.latestDk);
     return '<div class="wc-card wt-card" id="wtCard"><div class="wc-card-h">⚖️ Weight</div>' +
       '<div class="wt-row"><div><div class="wt-big">' + esc(t.latest.toFixed(1)) + ' <small>lb ' + when + '</small></div>' +
       '<div class="wc-meta">7-day avg ' + (t.avg7 != null ? esc(t.avg7.toFixed(1)) : '—') + delta(t.change7, 'this week') + delta(t.change30, 'in 30 days') + '</div></div>' +
-      '<div class="wt-chart">' + H().sparkline(t.points) + '</div></div></div>';
+      '<div class="wt-chart">' + H().sparkline(t.points) + '</div></div>' + WEIGHT_FILE_LINK + '</div>';
   }
 
   function importLinkHtml() {
@@ -65,7 +80,8 @@
       window.buildFitnessSection = wrapped;
     }
     const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__weight) {
+    // With the Dashboard card registry the card is one register() line (boot); this wrap is only for a page where dash-registry.js did not load.
+    if (!window.NBDDash && typeof origDash === 'function' && !origDash.__weight) {
       const wrappedDash = function () {
         const r = origDash.apply(this, arguments);
         try {
@@ -137,9 +153,10 @@
   function boot() {
     if (!H()) return;
     hook();
+    if (window.NBDDash) window.NBDDash.register('weight', 72, () => weightCardHtml(), { className: 'wt-dash', label: 'Weight' });   // the registry's mount (order 72)
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
+      else if (!window.NBDDash && typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

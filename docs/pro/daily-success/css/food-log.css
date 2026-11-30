@@ -1,0 +1,97 @@
+/* The food log as a list of items (js/food-log.js + js/food-search-ui.js, 2026-11-29).
+   Builds on the Food card rules in workout-coach.css (.wc-card, .fl-btn, .fl-chip, .fl-meal, .fl-in, .fl-track, .fs-*).
+   Phone first: nothing scrolls sideways at 320 px, every control is 44 px or more, every field is 16 px (iOS does not zoom).
+   Colours are the skin's own tokens, so the card reads in all ten themes. */
+
+/* app.js's five-column meal table and its four macro pills stay in the page (they hold the stored meal totals; the save, the
+   Today bar and the Rings read them) but the list above replaces them on screen. No card, no hiding: the table is the fallback. */
+.fl-host ~ .tbl-wrap,
+.fl-host ~ .macro-summary { display: none; }
+
+.fli-card { overflow-wrap: anywhere; }
+
+/* the day against its targets: four numbers; two across on a phone */
+.fli-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 2px 0 8px; }
+.fli-stat { min-width: 0; padding: 8px 10px; border: 1px solid var(--rule, #d4c9b0); border-radius: 10px; }
+.fli-stat-l { font-family: 'Barlow Condensed', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #6b7280); }
+.fli-stat-v { font-family: 'Barlow Condensed', sans-serif; font-size: 26px; font-weight: 700; line-height: 1.15; color: var(--ink, #1a1a1a); font-variant-numeric: tabular-nums; }
+.fli-stat-v small { font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 400; color: var(--muted, #6b7280); letter-spacing: 0; }
+.fli-stat-n { font-size: 12px; color: var(--muted, #6b7280); margin-top: 4px; }
+.fli-card .fl-track { height: 8px; margin-top: 6px; background: rgba(128, 128, 128, .28); }
+.fli-card .fl-fill { background: var(--grn, #16a34a); }
+.fli-card .fl-fill.fl-over { background: var(--gold, #d97706); }
+.fli-card .fl-note { font-size: 12px; }
+
+/* the one Add button */
+.fli-card .fli-add { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin: 4px 0 0; border-radius: 10px; font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+.fli-quick { margin-top: 8px; }
+.fli-card .fl-chip { max-width: 100%; text-align: left; white-space: normal; font-size: 13px; }
+.fli-card .fl-meal, .fli-card .fl-btn { font-size: 13px; }
+.fli-card .fl-meal.on, .fli-card .fl-primary { font-weight: 700; }
+
+/* the add panel */
+.fli-addp { margin: 10px 0 2px; padding: 4px 12px 12px; border: 1px solid var(--rule, #d4c9b0); border-radius: 10px; }
+.fli-addp > .fl-row { margin-top: 4px; }
+.fli-addp .fl-meals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fli-addp .fl-meal { padding-inline: 4px; text-align: center; }
+.fs-block .fs-row { flex-wrap: nowrap; }
+.fs-block .fs-q { flex: 1 1 auto; min-width: 0; }
+.fs-block .fl-btn { flex: 0 0 auto; }
+.fli-card .fs-qty { width: 84px; }
+.fli-card .fs-item .fl-row { align-items: flex-end; }
+
+/* fields: 16 px so iOS never zooms, 44 px tall, as wide as their cell */
+.fli-card .fl-in { width: 100%; max-width: none; min-height: 44px; box-sizing: border-box; padding: 6px 10px; border-radius: 8px; font-size: 16px; }
+.fli-card .fl-field .fl-in { width: 110px; }
+.fli-card .fl-field, .fli-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted, #6b7280); }
+.fli-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.fli-f-name { grid-column: 1 / 4; }
+.fli-f-meal { grid-column: 1 / 3; }
+
+/* a meal: its name, its subtotal, its items */
+.fli-meal { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule, #d4c9b0); }
+.fli-meal-h { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+.fli-meal-n { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink, #1a1a1a); }
+.fli-sub, .fli-mac { font-size: 13px; color: var(--muted, #6b7280); font-variant-numeric: tabular-nums; }
+.fli-sub b, .fli-mac b { color: var(--ink, #1a1a1a); font-weight: 700; }
+.fli-items { list-style: none; margin: 4px 0 0; padding: 0; }
+.fli-item { display: flex; align-items: stretch; gap: 2px; border-top: 1px dashed var(--rule, #d4c9b0); }
+.fli-item:first-child { border-top: 0; }
+.fli-main { flex: 1 1 auto; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fli-name { font-size: 15px; font-weight: 600; line-height: 1.25; color: var(--ink, #1a1a1a); }
+.fli-amt { display: inline-block; max-width: 100%; font-size: 13px; font-weight: 400; color: var(--muted, #6b7280); }   /* the amount wraps as one piece ("2 × 150 g"), not mid-way */
+.fli-del { flex: 0 0 44px; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: transparent; color: var(--muted, #6b7280); font: inherit; font-size: 15px; cursor: pointer; }
+/* hover only where there is a real pointer: on a touch screen a hover tint sticks to the last thing tapped */
+@media (hover: hover) {
+  .fli-main:hover, .fli-del:hover, .fli-card .fl-x:hover { background: rgba(128, 128, 128, .12); }
+  .fli-del:hover, .fli-card .fl-x:hover { color: var(--ink, #1a1a1a); }
+}
+.fli-editing { display: block; padding: 6px 0 10px; }
+.fli-card .fli-remove { margin-left: auto; }
+.fli-undo { align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 2px 4px; font-size: 13px; color: var(--muted, #6b7280); }
+.fli-card .fl-actions { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule, #d4c9b0); }
+.fli-tgtp select.fl-in { width: 150px; }
+.fli-tgtp .fl-row { align-items: flex-end; }
+/* the favorites list x was dark red (#b91c1c): under 3:1 on the eight dark skins. The skin's own muted ink reads on all ten. */
+.fli-card .fl-x { color: var(--muted, #6b7280); font-size: 15px; border-radius: 6px; }
+
+@media (max-width: 560px) {
+  .fli-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fli-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fli-f-name, .fli-f-amt, .fli-f-meal { grid-column: 1 / -1; }
+  .fli-addp { padding-inline: 10px; }
+  .fli-addp .fl-meals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* recent and favorite chips two across, so the panel is half as tall and typing a food in is not a long scroll away */
+  .fli-addp .fl-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .fli-addp .fl-chip { border-radius: 12px; padding: 6px 10px; line-height: 1.25; }
+  .fs-block .fs-row { flex-wrap: wrap; }
+  .fs-block .fs-q { flex: 1 1 100%; }
+  .fs-block .fs-row .fl-btn { flex: 1 1 0; }
+  .fli-edit-btns .fl-btn { flex: 1 1 calc(50% - 6px); }
+  .fli-card .fli-remove { margin-left: 0; }
+}
+
+/* the header's PDF / print: the list and its totals, without the buttons */
+@media print {
+  .fli-add, .fli-quick, .fli-addp, .fli-tgtp, .fli-del, .fli-undo, .fli-card .fl-actions { display: none !important; }
+}

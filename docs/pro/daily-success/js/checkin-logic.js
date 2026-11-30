@@ -10,7 +10,10 @@
 (function () {
   'use strict';
   const ASK_UNTIL = 17; // from 5 pm the day-wrap-up takes the slot; an unanswered check-in just goes quiet
-  const KEEP = 30;      // same cap the coach uses
+  // Check-ins are kept (audit 2026-11-29). They used to be cut to the last 30 here, which also cut the cloud copy and the export, so a
+  // trend or a year view had nothing to read. One day is about 48 bytes of JSON (a year is under 20 KB), so there is no storage reason
+  // to drop them. KEEP is only a far backstop, ten years of days, so the synced settings document can never grow without limit.
+  const KEEP = 3660;
   const ROWS = [
     { k: 'sleep', label: 'Sleep', opts: ['Rough', 'OK', 'Good'] },
     { k: 'sore', label: 'Soreness', opts: ['Very sore', 'Some', 'Fresh'] },

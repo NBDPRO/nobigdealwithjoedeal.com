@@ -2,7 +2,8 @@
  * workout-app.js - the standalone Workout app's own screen (/pro/workout). Loaded AFTER workout-coach.js.
  *
  *   - draws the Workout Coach card into the page (the coach re-draws #wcCard in place; on Daily Success the Fitness section holds it)
- *   - the header line: today's date, and whether the workouts are backed up (the 'nbd-ds-sync' event from ds-firebase-sync.js)
+ *   - the header line: today's date, and whether the workouts are backed up (the 'nbd-ds-sync' event from ds-firebase-sync.js);
+ *     signed out it says "Not backed up", and the same status words the note over Export workouts (workout-export.js)
  *   - signed out: shows the sign-in link. An installed iPhone app keeps its own storage, so signing in here is how it gets
  *     the workouts logged in Daily Success or on another device
  *   - asks the service worker to keep an offline copy of this page (same request Daily Success makes for itself)
@@ -34,14 +35,19 @@
 
   // { cloud: 'idle' | 'syncing' | 'synced' | 'failed' | 'paused', signedIn: true | false | null (not known yet) }
   const st = { cloud: 'idle', signedIn: null, online: typeof navigator === 'undefined' || navigator.onLine !== false };
+  // text / cls: the header line. note: the sentence over Export workouts (index.html #waExportNote); warn = it is the only copy.
+  const NOTE_LOCAL = 'Your workouts are saved on this phone. Export a copy any time.';
   function statusOf(s) {
-    if (s.signedIn === false) return { text: 'Saved on this phone', cls: '', signIn: true };
-    if (s.signedIn !== true) return { text: '', cls: '' };
-    if (!s.online) return { text: 'Offline · saved on this phone', cls: '' };
-    if (s.cloud === 'failed') return { text: 'Not backed up', cls: 'err', retry: true };
-    if (s.cloud === 'paused') return { text: 'Backup paused', cls: 'err' };
-    if (s.cloud === 'synced') return { text: 'Backed up', cls: 'ok' };
-    return { text: 'Syncing…', cls: '' };
+    // Signed out: say plainly that nothing is backed up. An installed iPhone app keeps its own storage, so this phone holds the only copy.
+    if (s.signedIn === false) return { text: 'Not backed up · this phone only', cls: 'warn', signIn: true, warn: true,
+      note: 'Your workouts are only on this phone and are not backed up. Sign in to back them up, or export a copy to keep.' };
+    // Not known yet (the sign-in code is still loading, or never loaded with no signal): never blank when offline.
+    if (s.signedIn !== true) return { text: s.online ? '' : 'Offline · saved on this phone', cls: '', note: NOTE_LOCAL };
+    if (!s.online) return { text: 'Offline · saved on this phone', cls: '', note: 'Offline: new workouts are saved on this phone and back up when you are online again.' };
+    if (s.cloud === 'failed') return { text: 'Not backed up', cls: 'err', retry: true, warn: true, note: 'The backup is not going through right now. Export a copy to be safe.' };
+    if (s.cloud === 'paused') return { text: 'Backup paused', cls: 'err', warn: true, note: 'The backup is paused. Export a copy to be safe.' };
+    if (s.cloud === 'synced') return { text: 'Backed up', cls: 'ok', note: 'Backed up to your account. You can also export a copy to keep.' };
+    return { text: 'Syncing…', cls: '', note: NOTE_LOCAL };
   }
   function drawStatus() {
     const el = $('waStatus'), link = $('waSignIn');
@@ -56,6 +62,8 @@
       }
     }
     if (link) link.hidden = !v.signIn;
+    const note = $('waExportNote');
+    if (note) { note.textContent = v.note; note.className = 'wa-export-note' + (v.warn ? ' warn' : ''); }
   }
 
   window.addEventListener('nbd-ds-sync', (ev) => {
@@ -197,7 +205,9 @@
   }
 
   function boot() { drawDate(); drawCard(); drawStatus(); drawTheme(); keepOffline(); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // Run now, not at DOMContentLoaded: that event waits for the two module scripts and every Firebase file they import, and the card
+  // only needs what is already on the phone. This script is the last classic one in <body>, so #wcCard, the controls and the coach exist.
+  boot();
 
   window.NBDWorkoutApp = { statusOf, drawCard, hasWorkoutFloor, askFloor };
 })();

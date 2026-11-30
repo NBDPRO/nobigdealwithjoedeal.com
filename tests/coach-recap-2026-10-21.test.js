@@ -67,20 +67,20 @@ console.log('\n2. the real screen');
   const wi2 = live.exercises[0].sets.findIndex((s, j) => !s.warm && j > wi);
   h.field('weight', 0, wi, '135'); h.field('reps', 0, wi, '10'); h.click('done', { i: 0, s: wi });
   h.field('weight', 0, wi2, '135'); h.field('reps', 0, wi2, '10'); h.click('done', { i: 0, s: wi2 });
-  h.click('finish');
+  h.finish();
   const html = h.html();
   ok('the summary shows volume vs last time with an up arrow and the previous total', /class="wc-vs up">▲ \d+% volume vs [^<]*<small>\(1,600 lb\)/.test(html), (html.match(/wc-vs[^]{0,160}/) || [''])[0]);
   ok('...and one line per lift with its sets and best set', /class="wc-lifts"><div><span>[^<]+<\/span><b>2 sets · top 135×10<\/b>/.test(html), (html.match(/wc-lifts[^]{0,200}/) || [''])[0]);
   const dn = makeHarness({ storage: { nbd_ds_workouts: everySplit }, today: '2026-10-21', fitness: true });
   dn.click('repeat');
   const dj = dn.live().exercises[0].sets.findIndex((s) => !s.warm);
-  dn.field('weight', 0, dj, '100'); dn.field('reps', 0, dj, '8'); dn.click('done', { i: 0, s: dj }); dn.click('finish');
+  dn.field('weight', 0, dj, '100'); dn.field('reps', 0, dj, '8'); dn.click('done', { i: 0, s: dj }); dn.finish();
   ok('a lighter day shows a down arrow in the down colour class (800 vs 1,600 lb = 50%)', /class="wc-vs down">▼ 50% volume vs/.test(dn.html()), (dn.html().match(/wc-vs[^]{0,60}/) || [''])[0]);
 
   const fresh = makeHarness({ storage: { nbd_ds_workouts: [] }, today: '2026-10-21' });
   fresh.click('set-freshness', { val: 'steady' }); fresh.click('start');
   const k = fresh.live().exercises[0].sets.findIndex((s) => !s.warm);
-  fresh.field('weight', 0, k, '100'); fresh.field('reps', 0, k, '8'); fresh.click('done', { i: 0, s: k }); fresh.click('finish');
+  fresh.field('weight', 0, k, '100'); fresh.field('reps', 0, k, '8'); fresh.click('done', { i: 0, s: k }); fresh.finish();
   ok('control: a first-ever workout has no vs line but still lists the lift', !/wc-vs/.test(fresh.html()) && /wc-lifts/.test(fresh.html()));
   ok('the rendering helper escapes names (no raw interpolation of stored text)', /esc\(l\.name\)/.test(UI) && /esc\(l\.top\)/.test(UI));
 }

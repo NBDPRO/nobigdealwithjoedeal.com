@@ -135,7 +135,9 @@ const stored = (page, id) => page.evaluate((id) => { const l = JSON.parse(localS
     ok('the sync pill is not positioned in JS (no top:10px in ds-firebase-sync.js); it carries a class', !/top:\s*10px/.test(sync) && /ds-sync-badge/.test(sync) && /\.ds-sync-badge\s*\{/.test(html));
     ok('the content has side/bottom inset padding too (env(safe-area-inset-bottom) on .main)', /\.main\{[^}]*safe-area-inset-bottom/.test(html));
     const measure = async (w, sat) => {
-      const { ctx, page, errs } = await open(browser, srv, { w });
+      // The pill is drawn by ds-firebase-sync.js, which since 2026-11-29 loads only with a sign-in session on the device
+      // (js/cloud-loader.js): a stand-in session record makes it load, as it does for a signed-in phone.
+      const { ctx, page, errs } = await open(browser, srv, { w, extra: { 'firebase:authUser:test:[DEFAULT]': '{}' } });
       await page.evaluate((sat) => { document.documentElement.style.setProperty('--sat', sat); }, sat);
       await page.evaluate(() => switchTo(0));
       await page.waitForTimeout(250);

@@ -54,6 +54,8 @@
       if (isToday && p && blank && window.NBDEod && window.NBDEod.carryForward) o.carry = window.NBDEod.carryForward(readJson('nbd_ds_eod', {}), tk);
     } catch (_) { /* optional */ }
     try { if (isToday && window.NBDReview) { const rv = readJson('nbd_ds_reviews', {}); o.reviewDue = window.NBDReview.reviewDue(tk, (rv && rv.weeks) || {}).due; } } catch (_) { /* optional */ }
+    // A bill or card minimum due today or tomorrow (PLAN lane, joined 2026-11-29; the rule is onething-logic.js nextUp's opt.due).
+    try { if (isToday && window.NBDMoney) o.due = window.NBDMoney.dueSoon(readJson('nbd_ds_money', {}), tk, 1).map((d) => ({ name: d.name, kind: d.kind, amount: window.NBDMoney.fmt(d.cents), inDays: d.inDays, paid: d.paid })); } catch (_) { /* optional */ }
     return o;
   }
   function compute(dk, exclude) {
@@ -129,15 +131,11 @@
     card.innerHTML = html;
     return card;
   }
-  function mountDash() {
-    if (!DASH_TODAY_CARD || curIdx() !== -1) return;
-    // a direct child of #main, first in the DOM and first by `order` (css), because the other Dash cards (streak, money, weight, data) mount
-    // themselves into #main too, some a beat later: the Today card stays above all of them.
-    const main = document.getElementById('main');
-    if (!main) return;
-    main.querySelectorAll(':scope > .nu-today').forEach((n) => n.remove());
-    main.insertBefore(dashCard(), main.firstChild);
-  }
+  // The Dashboard card is one line in the Dashboard registry (dash-registry.js, order 10: first, above every other card). The registry
+  // mounts it on every Dashboard draw, as a direct child of #main; mountDash() (floors changed, the app came back) redraws just this card.
+  // It used to wrap renderDash and insert itself at the top of #main (audit 2026-11-29, big upgrade 4).
+  const todayCard = () => (DASH_TODAY_CARD ? dashCard() : '');
+  function mountDash() { if (DASH_TODAY_CARD && window.NBDDash) window.NBDDash.refresh('today'); }
 
   // ── going somewhere ──
   function ensureToday() {
@@ -163,12 +161,13 @@
     if (kind === 'carry') { const b = document.querySelector('.eod-carry [data-carry="use"]'); if (b) b.click(); else scrollSel('[data-k="ms-nonneg"]'); return; }
     if (kind === 'eod') { const b = document.querySelector('.eod-card [data-eod-action="edit"]'); if (b) b.click(); const c = scrollSel('.eod-card'); const i = document.getElementById('eodWin'); if (c && i) i.focus({ preventScroll: true }); return; }
     if (kind === 'review') { if (window.NBDReviewUI && window.NBDReviewUI.open) window.NBDReviewUI.open(); return; }
+    if (kind === 'due') { if (window.NBDMoneyUI && window.NBDMoneyUI.openTrack) window.NBDMoneyUI.openTrack(); return; }
   }
   function go(kind, floorId) {
     // a hand-off from inside the coach: close it first, then go
     const ov = document.querySelector('#wcOverlay.open');
     if (ov && window.NBDCoachUI && window.NBDCoachUI.close) { window.NBDCoachUI.close(); setTimeout(() => run(kind, floorId), 320); return; }
-    if (kind !== 'today' && kind !== 'review' && kind !== 'workout' && curIdx() < 0) { ensureToday(); setTimeout(() => run(kind, floorId), 60); return; }
+    if (kind !== 'today' && kind !== 'review' && kind !== 'workout' && kind !== 'due' && curIdx() < 0) { ensureToday(); setTimeout(() => run(kind, floorId), 60); return; }
     run(kind, floorId);
   }
 
@@ -204,11 +203,11 @@
   function boot() {
     wrap('renderPage', () => { renderStrip(); place(); });
     wrap('updateTodayBar', renderStrip);
-    wrap('renderDash', mountDash);
+    if (window.NBDDash) window.NBDDash.register('today', 10, todayCard, { label: 'Today' });
     window.addEventListener('nbd-floors-changed', () => { renderStrip(); mountDash(); });
     window.addEventListener('nbd-layout', renderStrip);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderStrip(); mountDash(); } });
-    try { if (curIdx() === -1) mountDash(); else renderStrip(); } catch (_) { /* optional */ }
+    try { if (curIdx() !== -1) renderStrip(); } catch (_) { /* optional */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
