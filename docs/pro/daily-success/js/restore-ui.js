@@ -28,7 +28,7 @@
     R().localKeys().forEach((key) => { try { raw[key] = localStorage.getItem(key); } catch (_) { raw[key] = null; } });
     return raw;
   }
-  const opts = () => ({ now: Date.now(), coach: window.NBDCoach, customTheme: window.NBDCustomTheme, useBackup });
+  const opts = () => ({ now: Date.now(), coach: window.NBDCoach, coachRestore: window.NBDCoachRestore, edit: window.NBDCoachEdit, customTheme: window.NBDCustomTheme, useBackup });
   function when(ms) {
     if (!ms) return 'date unknown';
     try { return new Date(ms).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date(ms).toISOString().slice(0, 16).replace('T', ' '); }

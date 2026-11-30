@@ -42,6 +42,8 @@
   function save(store) {
     if (!write(store)) return false;
     if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(KEY);
+    // the Focus plan line (focus-ui.js) draws the new goals at once instead of on the next page draw (2026-11-30)
+    try { window.dispatchEvent(new CustomEvent('nbd-ds-goals')); } catch (_) { /* shown on the next draw */ }
     return true;
   }
   // Old page values → the store (never over a hand edit). The first copy made from pages is left unstamped, so on the first

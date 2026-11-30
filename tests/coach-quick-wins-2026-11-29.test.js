@@ -521,7 +521,8 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
     ok('the backup carries no journal pages, money plan, reviews, measurements, food, weight, settings or goals',
       ['pages', 'money', 'reviews', 'measurements', 'food', 'weight', 'userConfig', 'goalTargets', 'streak'].every((k) => !(k in fb)) && !/SECRET|4200|201\.4|34\.5/.test(fullJson),
       Object.keys(fb).join());
-    ok('its fields are exactly the workout ones', Object.keys(fb).sort().join() === 'app,checkins,coachSettings,counts,customLifts,exerciseNotes,exportedAt,format,liveWorkout,routines,sessions', Object.keys(fb).sort().join());
+    // 2026-11-30: plus `stamps` (when each workout store last changed), so a restore does not read its settings as unstamped
+    ok('its fields are exactly the workout ones', Object.keys(fb).sort().join() === 'app,checkins,coachSettings,counts,customLifts,exerciseNotes,exportedAt,format,liveWorkout,routines,sessions,stamps', Object.keys(fb).sort().join());
     ok('and it still holds every workout store, in the format the Daily Success backup writes (NBDExport.FORMAT, 2 since the restore lane; "sessions")', fb.format === a.win.NBDExport.FORMAT && fb.format === 2 && fb.sessions.length === 3 && fb.routines.length === 1 && fb.coachSettings.unit === 'lb' && fb.customLifts[0].name === 'Sled push'
       && fb.checkins['2026-11-22'].sleep === 3 && fb.exerciseNotes.bb_row === 'elbows in' && fb.liveWorkout.id === 'live' && fb.counts.sessions === 3 && !('pages' in fb.counts) && /Workout/.test(fb.app), JSON.stringify(fb.counts));
     ok('the spreadsheet is unchanged by the other stores', fullFiles.find((f) => f.id === 'sessions').text === csv.text);
@@ -529,7 +530,8 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
       const asked = [];
       const st2 = app(false, (k) => { asked.push(k); });
       st2.tap(st2.byId.waExportBtn);
-      ok('opening Export reads the workout stores only (never the journal or money keys)', asked.length === 7 && asked.indexOf(K.sessions) > -1 && [K.pages, K.money, K.reviews, K.measurements, K.food, K.tomb, K.config, K.goals, K.streak].every((k) => asked.indexOf(k) === -1), asked.join());
+      // 2026-11-30: each of the 7 workout stores and its own sync stamp (<key>_at); still nothing else
+      ok('opening Export reads the workout stores only (never the journal or money keys)', asked.length === 14 && asked.indexOf(K.sessions) > -1 && asked.every((k) => /_at$/.test(k) ? asked.indexOf(k.slice(0, -3)) > -1 : true) && [K.pages, K.money, K.reviews, K.measurements, K.food, K.tomb, K.config, K.goals, K.streak].every((k) => asked.indexOf(k) === -1 && asked.indexOf(k + '_at') === -1), asked.join());
     }
 
     a.tap(a.byId.waExportBtn);

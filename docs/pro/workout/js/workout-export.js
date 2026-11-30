@@ -41,11 +41,13 @@
   function files(raw, now) {
     const E = X();
     const only = {};
-    Object.keys(BACKUP_FIELDS).forEach((k) => { only[E.KEYS[k]] = raw ? raw[E.KEYS[k]] : null; });
+    // each store and its sync stamp (<key>_at): a restore compares the stamps, so settings from this file are not read as unstamped (2026-11-30)
+    Object.keys(BACKUP_FIELDS).forEach((k) => { const key = E.KEYS[k]; only[key] = raw ? raw[key] : null; only[E.stampKey(key)] = raw ? raw[E.stampKey(key)] : null; });
     const built = E.buildFiles(only, now);
     const data = E.buildExport(only, now);
     const backup = { app: 'No Big Deal Workout', format: data.format, exportedAt: data.exportedAt, counts: { sessions: data.sessions.length } };
     Object.keys(BACKUP_FIELDS).forEach((k) => { backup[BACKUP_FIELDS[k]] = data[BACKUP_FIELDS[k]]; });
+    backup.stamps = data.stamps || {};
     const workouts = data.sessions.filter((s) => s && !s.deleted).length;
     const sets = E.setRows(data.sessions).length;
     const day = E.ymd(now);
@@ -61,8 +63,8 @@
   function readStores() {
     const raw = {};
     Object.keys(BACKUP_FIELDS).forEach((k) => {   // the workout stores only: the journal and money keys are never read here
-      const key = X().KEYS[k];
-      try { raw[key] = localStorage.getItem(key); } catch (_) { raw[key] = null; }
+      const key = X().KEYS[k], at = X().stampKey(key);
+      try { raw[key] = localStorage.getItem(key); raw[at] = localStorage.getItem(at); } catch (_) { raw[key] = null; raw[at] = null; }
     });
     return raw;
   }

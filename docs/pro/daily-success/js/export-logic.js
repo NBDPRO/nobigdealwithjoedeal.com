@@ -167,13 +167,24 @@
   const dayOf = (p) => (DAY_RE.test(p.dk || '') ? p.dk : '');
   const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
-  /** [{date, lbs}] every weigh-in typed on a day page (raw: no range filter). */
-  function weightReadings(pages) {
-    const out = [];
+  /**
+   * [{date, lbs}] every weigh-in typed on a day page, plus the imported ones (nbd_ds_weights, { 'YYYY-MM-DD': lbs }) for days with
+   * no typed weight: the typed one wins a day, as in the weight trend (tracker-history-logic.js weightSeries). Raw: no range filter.
+   */
+  function weightReadings(pages, imported) {
+    const out = [], typed = new Set();
     for (const p of pages) {
       const lbs = num(p.data && p.data['bm-wt']);
-      if (lbs == null || lbs <= 0 || !dayOf(p)) continue;
+      if (lbs == null || !(lbs >= 60 && lbs <= 700) || !dayOf(p)) continue;   // a typo is not a weigh-in (the weight trend's own range)
       out.push({ date: p.dk, lbs: Math.round(lbs * 10) / 10 });
+      typed.add(p.dk);
+    }
+    if (isObj(imported)) {
+      Object.keys(imported).forEach((dk) => {
+        const lbs = imported[dk];
+        if (!DAY_RE.test(dk) || typed.has(dk) || typeof lbs !== 'number' || !(lbs >= 60 && lbs <= 700)) return;   // the importer stores numbers in this range
+        out.push({ date: dk, lbs: Math.round(lbs * 10) / 10 });
+      });
     }
     return out.sort(byDate);
   }
@@ -255,7 +266,7 @@
       if (at > 0 && isFinite(at)) stamps[d.key] = at;
     });
     out.counts = { pages: pages.length, sessions: out.sessions.length };
-    out.weight = weightReadings(pages);   // worked out from the pages, for the reader of the file
+    out.weight = weightReadings(pages, out.importedWeights);   // worked out from the pages and the imported weigh-ins, for the reader of the file
     // When each synced data set last changed on this device: a restore compares these with the device it lands on.
     out.stamps = stamps;
     return out;

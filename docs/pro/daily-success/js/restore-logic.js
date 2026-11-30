@@ -14,8 +14,10 @@
  *   snapshot(plan, raw)          what the written keys held before, for Undo
  *   undo(snapshot, raw, opts)    the writes that put it back; a data set that changed since the restore is left alone.
  *                                Signed in (opts.cloud) the undo is written so the cloud sync carries it too
- *   routeSessions(...)           THE one place workout sessions are merged: the Workout Coach's own mergeSessions when
- *                                it is loaded, otherwise they are left untouched with a note
+ *   routeSessions(...)           THE one place workout sessions are merged: the Workout Coach's own restore (coach-restore-logic.js,
+ *                                opts.coachRestore) when it is loaded, which also keeps out workouts deleted on this device whose
+ *                                delete has not reached the cloud yet (nbd_ds_workouts_tomb); else the coach's mergeSessions; when
+ *                                neither is loaded they are left untouched with a note
  *
  * The rules, per data set, are the `merge` column of NBDExport.DATASETS. What they have in common: nothing on this
  * device is ever replaced unless the backup's copy is provably newer (a page's or session's `mt`, a note's `at`, a
@@ -31,6 +33,8 @@
   const syncLogic = () => need('NBDDsSync', './ds-sync-logic.js');
 
   const APP = 'No Big Deal Daily Success';
+  // The Workout app's Full backup (workout/js/workout-export.js): the same data set names, workout stores only, no day pages (2026-11-30)
+  const WORKOUT_APP = 'No Big Deal Workout';
   const MAX_CHARS = 40 * 1024 * 1024;
   const RESTORED_KEY = 'nbd_dsp_restored';   // pages brought back, until a push has told the cloud (app.js dsRestoredMark)
   const TRASH_KEY = 'nbd_ds_deleted';        // Recently deleted (notebook-logic.js)
@@ -76,11 +80,11 @@
       if (/^\s*"?date"?\s*,/.test(body)) return no('That is one of the CSV files, not the backup. ' + FILE_HINT);
       return no('That file is damaged or is not a backup: it could not be read. ' + FILE_HINT);
     }
-    if (!isObj(data) || data.app !== APP) return no('That file is not a Daily Success backup. ' + FILE_HINT);
+    if (!isObj(data) || (data.app !== APP && data.app !== WORKOUT_APP)) return no('That file is not a Daily Success backup. ' + FILE_HINT);
     const format = data.format;
     if (typeof format !== 'number' || !(format >= 1) || Math.floor(format) !== format) return no('That backup is damaged: it does not say which version made it.');
     if (format > X.FORMAT) return no('That backup was made by a newer version of Daily Success. Close the app, open it again to update it, then restore.');
-    if (!Array.isArray(data.pages)) return no('That backup is damaged: its day pages are missing.');
+    if (data.app === APP && !Array.isArray(data.pages)) return no('That backup is damaged: its day pages are missing.');
     for (const d of X.DATASETS) {
       const v = data[d.id];
       if (v == null) continue;   // an older file has no such data set, or nothing was stored
@@ -288,20 +292,35 @@
    * with the device's copy as the side that wins a tie. When it is not loaded the sessions are left exactly as they
    * are and the note says so. A "Restore workouts" inside the Workout app replaces nothing here: point this at it.
    */
-  function routeSessions(local, incoming, coach) {
+  function routeSessions(local, incoming, coach, o) {
     if (!coach || typeof coach.mergeSessions !== 'function') {
       return { handled: false, sessions: local, note: 'Workouts in this backup were left alone: the Workout Coach is not loaded on this screen. Restore them from the Workout app.' };
     }
-    const fromFile = incoming.filter((s) => isObj(s) && s.id != null && !s.deleted);
+    // 2026-11-30: the Workout Coach's own restore, the same one its settings screen uses (a deleted-here workout stays deleted,
+    // a restored one is never copied into a day page's Exercise Log again, later workouts' PRs are redone without a new mt)
+    const CR = o && o.coachRestore;
+    const dead = new Set(asArray(o && o.tomb).map((t) => String(isObj(t) ? t.id : t)));
+    if (CR && typeof CR.planRestore === 'function' && typeof CR.applyRestore === 'function') {
+      const p = CR.planRestore(JSON.stringify(asArray(incoming)), local, { coach, tomb: asArray(o.tomb), now: o.now });
+      if (p && p.ok) {
+        const r = CR.applyRestore(local, p, { coach, edit: o.edit, now: o.now });
+        const deleted = local.filter((x) => isObj(x) && x.deleted);
+        const ids = (list) => new Set(asArray(list).filter(isObj).map((x) => String(x.id)));
+        return { handled: true, sessions: asArray(r && r.sessions).concat(deleted), deletedHere: p.deletedHere || 0, added: ids(p.add), newer: ids(p.newer), dead };
+      }
+    }
+    // the coach's merge (its restore is not loaded, or the file is over its size limits): this device's deletes are still kept out
+    const fromFile = incoming.filter((s) => isObj(s) && s.id != null && !s.deleted && !dead.has(String(s.id)));
     const merged = coach.mergeSessions(fromFile, local);
     const deleted = local.filter((s) => isObj(s) && s.deleted);   // the coach's merge drops delete markers; this device keeps its own
-    return { handled: true, sessions: asArray(merged).concat(deleted) };
+    return { handled: true, sessions: asArray(merged).concat(deleted), dead, deletedHere: incoming.filter((x) => isObj(x) && x.id != null && !x.deleted && dead.has(String(x.id)) && !local.some((l) => isObj(l) && String(l.id) === String(x.id))).length };
   }
 
-  function planSessions(d, incoming, raw, coach) {
+  function planSessions(d, incoming, raw, coach, opts) {
     const local = asArray(parse(raw[d.key], []));
     const c = zero();
-    const routed = routeSessions(local, incoming, coach);
+    const o = opts || {};
+    const routed = routeSessions(local, incoming, coach, { coachRestore: o.coachRestore, edit: o.edit, now: o.now, tomb: asArray(parse(raw[WORKOUT_TOMB], [])) });
     if (!routed.handled) return { value: local, c, notes: incoming.length ? [routed.note] : [] };
     const mine = new Map(), now = new Map();
     local.forEach((s) => { if (isObj(s) && s.id != null) mine.set(String(s.id), s); });
@@ -311,6 +330,8 @@
       if (!isObj(s) || s.id == null || s.deleted || seen.has(String(s.id))) { c.skipped++; continue; }
       const k = String(s.id), was = mine.get(k), is = now.get(k);
       seen.add(k);
+      if (routed.dead && routed.dead.has(k) && !was) continue;   // deleted on this device: said once in the note below
+      if (routed.added) { if (routed.added.has(k)) { c.add++; continue; } if (routed.newer.has(k)) { c.replace++; continue; } }
       if (!was) { if (is) c.add++; else c.skipped++; }
       else if (canon(was) === canon(s)) c.same++;
       else if (is && canon(is) === canon(s)) c.replace++;
@@ -318,7 +339,8 @@
       else if (num(was.mt) > num(s.mt)) c.newer++;
       else c.kept++;
     }
-    return { value: c.add || c.replace ? routed.sessions : local, c, notes: [] };
+    const notes = routed.deletedHere ? [routed.deletedHere === 1 ? '1 workout you deleted on this device stays deleted.' : routed.deletedHere + ' workouts you deleted on this device stay deleted.'] : [];
+    return { value: c.add || c.replace ? routed.sessions : local, c, notes };
   }
 
   // ── the dry run ────────────────────────────────────────────────────────
@@ -372,7 +394,7 @@
       const local = X.valueOf(d, localRaw);
       let r, extra = [];
       if (d.merge === 'pages') { r = planPages(d, incoming, raw); extra = r.extra || []; }
-      else if (d.merge === 'sessions') r = planSessions(d, incoming, raw, opts.coach);
+      else if (d.merge === 'sessions') r = planSessions(d, incoming, raw, opts.coach, opts);
       else {
         if (d.id === 'customThemes') {
           // A theme's colours are drawn into the page: only a definition custom-theme-logic.js accepts is restored, in the shape app.js stores.
@@ -410,7 +432,8 @@
   }
 
   /** Every raw localStorage key plan() reads. */
-  function localKeys() { return X.rawKeys().concat([RESTORED_KEY, TRASH_KEY]); }
+  const WORKOUT_TOMB = 'nbd_ds_workouts_tomb';   // the Workout Coach's not-yet-synced deletes (workout-coach.js TOMB); read only
+  function localKeys() { return X.rawKeys().concat([RESTORED_KEY, TRASH_KEY, WORKOUT_TOMB]); }
 
   // ── the summary, as sentences ──────────────────────────────────────────
   const count = (n, unit) => n + ' ' + unit[n === 1 ? 0 : 1];
