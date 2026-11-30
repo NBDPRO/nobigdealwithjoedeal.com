@@ -82,7 +82,8 @@ console.log('D. scope and wiring');
 const ui = read('docs/pro/daily-success/js/export-ui.js');
 ok('no network, no inline handlers, never writes a store',
   !/fetch\(|XMLHttpRequest|sendBeacon|\bon(click|input|change)\s*=/.test(ui) && !/localStorage\.(setItem|removeItem|clear)/.test(ui));
-ok('keys list is exactly the tracker stores', Object.values(K).every((k) => /^nbd_(dsp_|ds_|user_config|gt|streak)/.test(k)));
+// 2026-11-29: KEYS is derived from the DATASETS table, which now also holds the look record, custom themes and font.
+ok('keys list is exactly the tracker stores', Object.values(K).every((k) => /^(nbd_dsp_|nbd_ds_|nbd_wk_look$|nbd_user_config$|nbd_gt$|nbd_streak$|nbd-customs$|nbd-font$)/.test(k)));
 const idx = read('docs/pro/daily-success/index.html');
 ok('index.html loads both scripts (deferred, versioned) and the css',
   /export-logic\.js\?v=\d+" defer/.test(idx) && /export-ui\.js\?v=\d+" defer/.test(idx) && /css\/export\.css\?v=\d+/.test(idx));

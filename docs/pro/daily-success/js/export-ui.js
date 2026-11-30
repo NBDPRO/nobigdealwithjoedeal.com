@@ -24,8 +24,7 @@
 
   function readStores() {
     const raw = {};
-    Object.keys(X().KEYS).forEach((k) => {
-      const key = X().KEYS[k];
+    X().rawKeys().forEach((key) => {
       try { raw[key] = localStorage.getItem(key); } catch (_) { raw[key] = null; }
     });
     return raw;
@@ -40,7 +39,12 @@
     return '<div class="wc-card ex-card" id="exCard"><div class="wc-card-h">💾 Your data</div>' +
       '<div class="wc-meta">Everything you have logged, saved to this device. Nothing leaves your phone.</div>' +
       '<div id="exPanel"></div>' +
-      '<button type="button" class="btn btn-ghost ex-open" data-ex-action="open">Download my data</button></div>';
+      '<button type="button" class="btn btn-ghost ex-open" data-ex-action="open">Download my data</button>' +
+      // Restore from a backup file (restore-ui.js fills #rsPanel; the button opens the hidden file input, so it keeps a real focus ring).
+      (window.NBDRestore ? '<button type="button" class="btn btn-ghost ex-open" data-rs-action="pick">Restore from a backup file</button>' +
+        '<input class="ex-file" id="rsFile" type="file" accept="application/json,.json" tabindex="-1" aria-hidden="true">' +
+        '<div id="rsPanel"></div>' : '') +
+      '</div>';
   }
   function panelHtml(files) {
     const share = canShareFiles();
@@ -49,7 +53,7 @@
       '<button type="button" class="btn ex-dl" data-ex-action="download" data-ex-i="' + i + '">Download</button>' +
       (share ? '<button type="button" class="btn btn-ghost ex-sh" data-ex-action="share" data-ex-i="' + i + '">Share / Save to Files</button>' : '') +
       '</div>').join('') + '</div>' +
-      '<div class="wc-meta ex-note">Open the CSV files in Excel or Numbers. The JSON is the complete backup.</div>';
+      '<div class="wc-meta ex-note">Open the CSV files in Excel or Numbers. The JSON is the complete backup, and the file "Restore from a backup file" reads. Progress photos are not in it: save those with "Save all photos" on the Progress photos card.</div>';
   }
 
   function open() {
@@ -80,6 +84,14 @@
     try { await navigator.share({ files: [fileOf(f)], title: f.label }); }
     catch (e) { if (!e || e.name !== 'AbortError') toastErr('Could not open the share sheet'); }
   }
+  /** The complete backup of this device as it is right now, in one tap (restore-ui.js offers it before a restore). */
+  function saveBackup() {
+    if (!X()) return;
+    try { _files = X().buildFiles(readStores(), Date.now()); } catch (e) { toastErr('Could not read your data'); return; }
+    const p = document.getElementById('exPanel');
+    if (p) p.innerHTML = panelHtml(_files);
+    if (canShareFiles()) share(0); else download(0);
+  }
 
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('[data-ex-action]');
@@ -100,6 +112,7 @@
     const after = document.querySelector('.mn-dash') || document.querySelector('.rv-dash');
     if (after && after.parentNode === main) main.insertBefore(box, after.nextSibling); else main.insertBefore(box, main.firstChild);
     _files = null;
+    if (window.NBDRestoreUI) window.NBDRestoreUI.render();   // a restore in progress survives the dashboard being redrawn
   }
   function hook() {
     const orig = window.renderDash;
@@ -117,5 +130,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDExportUI = { cardHtml, open };
+  window.NBDExportUI = { cardHtml, open, saveBackup, mountDash };   // mountDash: the one call a Dashboard registry needs
 })();

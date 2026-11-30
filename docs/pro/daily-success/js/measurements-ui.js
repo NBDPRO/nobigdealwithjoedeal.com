@@ -122,9 +122,88 @@
       await putPhoto(rec);
       const drop = PH().prune(await allPhotos());
       for (const id of drop) await delPhoto(id);
-      toast('Photo saved on this phone');
+      // The cap is no longer silent: say what went, and that the first photo of each pose is never one of them.
+      toast(drop.length ? 'Photo saved. The phone keeps ' + PH().MAX_PHOTOS + ': ' + drop.length + ' older one' + (drop.length === 1 ? ' was' : 's were') + ' removed (never your first of a pose).' : 'Photo saved on this phone');
     } catch (_) { toastErr('Could not save that photo'); }
+    saveOut = null;   // the prepared files no longer match what is stored
     refreshPhotos();
+  }
+
+  /* ---------- Save all photos (out of the browser, onto the phone or computer) ---------- */
+  // null = closed. Otherwise { busy } while the files are prepared, { error }, or the prepared files:
+  // { count, bytes, zip, zipName, batches: [{ files, from, to, dates }], canZip, canImgs }. Prepared on the first tap so the
+  // Share / Download taps that follow can act at once (a share sheet only opens straight from a tap).
+  let saveOut = null;
+  function canShare(files) {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files })); } catch (_) { return false; }
+  }
+  function saveHtml() {
+    if (!saveOut) return '';
+    if (saveOut.busy) return '<div class="wc-meta" role="status">Getting your photos ready...</div>';
+    if (saveOut.error) return '<div class="wc-meta" role="status">' + esc(saveOut.error) + '</div>';
+    if (!saveOut.count) return '<div class="wc-meta" role="status">No photos to save yet.</div>';
+    const n = saveOut.count + ' photo' + (saveOut.count === 1 ? '' : 's');
+    return '<div class="ms-save-list" role="group" aria-label="Save all photos">' +
+      '<div class="ms-save-row"><div class="ms-save-info"><b>All ' + esc(n) + ' in one zip file</b><span class="wc-meta">' + esc(saveOut.zipName) + ' · ' + esc(saveOut.bytes < 1048576 ? Math.max(1, Math.round(saveOut.bytes / 1024)) + ' KB' : (saveOut.bytes / 1048576).toFixed(1) + ' MB') + '</span></div>' +
+      '<button type="button" class="wc-btn ms-save-btn ms-save-go" data-ms-action="zip-dl">Download</button>' +
+      (saveOut.canZip ? '<button type="button" class="pg-chip ms-save-btn" data-ms-action="zip-sh">Share / Save to Files</button>' : '') + '</div>' +
+      (saveOut.canImgs ? saveOut.batches.map((b, i) => '<div class="ms-save-row"><div class="ms-save-info"><b>Photos ' + b.from + ' to ' + b.to + '</b><span class="wc-meta">' + esc(b.dates) + '</span></div>' +
+        '<button type="button" class="pg-chip ms-save-btn" data-ms-action="batch-sh" data-i="' + i + '">Share / Save to Photos</button></div>').join('') : '') +
+      '<div class="pg-note">The copies are yours to keep anywhere. The photos also stay on this phone.</div></div>';
+  }
+  function drawSave() { const el = document.getElementById('phSave'); if (el) el.innerHTML = saveHtml(); }
+  async function prepareSave() {
+    saveOut = { busy: true };
+    drawSave();
+    let next;
+    try {
+      const vis = PH().visible(await allPhotos(), acctUid(), lastUid());
+      const items = PH().exportList(vis.show);
+      const meta = [];
+      let bytes = 0;
+      for (const it of items) {   // one photo in memory at a time: only its checksum is kept
+        const buf = new Uint8Array(await it.photo.blob.arrayBuffer());
+        meta.push({ name: it.name, size: buf.length, crc: PH().crc32(buf) });
+        bytes += buf.length;
+      }
+      const frame = PH().zipFrame(meta, new Date());
+      const parts = [];
+      items.forEach((it, i) => { parts.push(frame.headers[i], it.photo.blob); });
+      parts.push(frame.tail);
+      const zipName = 'daily-success-photos-' + today() + '.zip';
+      const zip = new File(parts, zipName, { type: 'application/zip' });
+      const imgs = items.map((it) => new File([it.photo.blob], it.name, { type: 'image/jpeg' }));
+      let from = 1;
+      const batches = PH().chunk(imgs).map((files, i) => {
+        const group = items.slice(i * PH().SHARE_BATCH, i * PH().SHARE_BATCH + files.length);
+        const b = { files, from, to: from + files.length - 1, dates: group[0].photo.date + (files.length > 1 ? ' to ' + group[group.length - 1].photo.date : '') };
+        from += files.length;
+        return b;
+      });
+      // No photos: nothing is prepared, so a stray Download tap has no file to hand over.
+      next = items.length ? { count: items.length, bytes, zip, zipName, batches, canZip: canShare([zip]), canImgs: canShare([imgs[0]]) } : { count: 0 };
+    } catch (_) { next = { error: 'Photos are not available in this browser.' }; }
+    if (!saveOut || !saveOut.busy) return;   // closed, or a photo was added, while the files were being prepared
+    saveOut = next;
+    drawSave();
+  }
+  function downloadZip() {
+    if (!saveOut || !saveOut.zip) return;
+    try {
+      const url = URL.createObjectURL(saveOut.zip);
+      const a = document.createElement('a');
+      a.href = url; a.download = saveOut.zipName; a.rel = 'noopener'; a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);   // iOS reads the blob late
+      toast('Saving ' + saveOut.zipName);
+    } catch (_) { toastErr('Download did not start - try Share / Save to Files'); }
+  }
+  async function shareOut(files, title) {
+    if (!files || !files.length) return;
+    try { await navigator.share({ files, title }); }
+    catch (e) { if (!e || e.name !== 'AbortError') toastErr('Could not open the share sheet'); }
   }
 
   function phHtml() {
@@ -135,7 +214,9 @@
       '<label class="wc-btn ms-add" for="phFile">Add ' + esc(pose) + ' photo</label>' +
       '<input class="ms-file" id="phFile" type="file" accept="image/*" aria-label="Add a ' + esc(pose) + ' progress photo">' +
       '<div id="phBody" class="wc-meta">Loading…</div>' +
-      '<div class="pg-note">Stays on this phone. Location and camera details are removed before saving; nothing is uploaded.</div></div>';
+      '<button type="button" class="pg-chip ms-saveall" data-ms-action="saveall" aria-expanded="' + !!saveOut + '" aria-controls="phSave">Save all photos</button>' +
+      '<div id="phSave">' + saveHtml() + '</div>' +
+      '<div class="pg-note">Stays on this phone. Location and camera details are removed before saving; nothing is uploaded. This phone holds the only copy: use Save all photos to keep your own.</div></div>';
   }
 
   async function fillPhotos() {
@@ -149,14 +230,16 @@
     photos = vis.show;
     if (!photos.length && vis.hidden) { body.textContent = 'Photos on this phone belong to another account.'; return; }
     const mine = photos.filter((p) => p.pose === pose).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-    if (!mine.length) { body.textContent = 'No ' + pose + ' photos yet.'; return; }
+    // Close to the cap: say so before anything is removed, and how to keep copies.
+    const near = photos.length >= PH().MAX_PHOTOS - 5 ? '<div class="pg-note ms-cap" role="status">' + photos.length + ' of ' + PH().MAX_PHOTOS + ' photos. When it is full, adding one removes the oldest (never your first of each pose). Save all photos first to keep copies.</div>' : '';
+    if (!mine.length) { if (near) body.innerHTML = esc('No ' + pose + ' photos yet.') + near; else body.textContent = 'No ' + pose + ' photos yet.'; return; }
     const img = (p, cls) => { const u = URL.createObjectURL(p.blob); urls.push(u); return '<img class="' + cls + '" src="' + u + '" alt="' + esc(pose) + ' photo from ' + esc(p.date) + '" loading="lazy">'; };
     const pair = PH().firstAndLatest(photos, pose);
     let html = '';
     if (pair) html += '<div class="wc-lbl">Then and now</div><div class="ms-cmp"><figure>' + img(pair.first, 'ms-big') + '<figcaption>' + esc(pair.first.date) + '</figcaption></figure><figure>' + img(pair.latest, 'ms-big') + '<figcaption>' + esc(pair.latest.date) + '</figcaption></figure></div>';
     html += '<div class="wc-lbl">All ' + esc(pose) + ' photos</div><div class="ms-grid">' + mine.map((p) =>
       '<div class="ms-th">' + img(p, 'ms-img') + '<span>' + esc(p.date) + '</span><button type="button" class="pg-chip" aria-label="Delete ' + esc(pose) + ' photo from ' + esc(p.date) + '" data-ms-action="del" data-id="' + esc(p.id) + '">' + (armed === p.id ? 'Tap again to delete' : 'Delete') + '</button></div>').join('') + '</div>';
-    body.className = ''; body.innerHTML = html;
+    body.className = ''; body.innerHTML = html + near;
   }
 
   function refreshPhotos() { const el = document.getElementById('phCard'); if (el) { el.outerHTML = phHtml(); fillPhotos(); } }
@@ -193,8 +276,12 @@
     else if (a === 'del') {
       const id = t.dataset.id;
       if (armed !== id) { armed = id; fillPhotos(); return; }
-      armed = null; delPhoto(id).then(refreshPhotos, refreshPhotos);
+      armed = null; saveOut = null; delPhoto(id).then(refreshPhotos, refreshPhotos);
     }
+    else if (a === 'saveall') { if (saveOut) { saveOut = null; refreshPhotos(); } else { saveOut = { busy: true }; refreshPhotos(); prepareSave(); } }
+    else if (a === 'zip-dl') downloadZip();
+    else if (a === 'zip-sh') { if (saveOut && saveOut.zip) shareOut([saveOut.zip], 'Progress photos'); }
+    else if (a === 'batch-sh') { const b = saveOut && saveOut.batches && saveOut.batches[Number(t.dataset.i)]; if (b) shareOut(b.files, 'Progress photos ' + b.from + ' to ' + b.to); }
   });
   // ds-firebase-sync learned who is signed in (or settled the account switch): re-check what may be shown.
   window.addEventListener('nbd-ds-account', () => { refreshPhotos(); });
@@ -203,6 +290,19 @@
     const f = ev.target;
     if (f && f.id === 'phFile' && f.files && f.files[0]) { const file = f.files[0]; f.value = ''; addPhoto(file); }
   });
+
+  /** The Measurements and Progress photos cards on the Dashboard, after the weight card. The one call a Dashboard registry needs. */
+  function mountDash() {
+    const main = document.getElementById('main');
+    if (!main || document.getElementById('msCard')) return;
+    const box = document.createElement('div');
+    box.className = 'ms-dash';
+    box.innerHTML = cardsHtml();
+    const weight = document.getElementById('wtCard');
+    const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
+    main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
+    fillPhotos();
+  }
 
   function hook() {
     const origFit = window.buildFitnessSection;
@@ -218,18 +318,7 @@
         const args = arguments;
         return keepMsFocus(() => {
           const r = origDash.apply(this, args);
-          try {
-            const main = document.getElementById('main');
-            if (main && !document.getElementById('msCard')) {
-              const box = document.createElement('div');
-              box.className = 'ms-dash';
-              box.innerHTML = cardsHtml();
-              const weight = document.getElementById('wtCard');
-              const anchor = weight && weight.parentNode && weight.parentNode.parentNode === main ? weight.parentNode : null;
-              main.insertBefore(box, anchor ? anchor.nextSibling : main.firstChild);
-              fillPhotos();
-            }
-          } catch (_) { /* the dashboard renders without it */ }
+          try { mountDash(); } catch (_) { /* the dashboard renders without it */ }
           return r;
         });
       };
@@ -249,5 +338,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDMeasureUI = { cardsHtml, refreshMs, refreshPhotos };
+  window.NBDMeasureUI = { cardsHtml, refreshMs, refreshPhotos, mountDash };
 })();
