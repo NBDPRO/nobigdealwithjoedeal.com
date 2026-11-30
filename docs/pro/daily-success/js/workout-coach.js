@@ -39,6 +39,20 @@
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  // coach-5 (2026-11-30): his own rotations, split days and gym profiles (coach-program-logic.js). settings.program inside nbd_ds_coach
+  // is the source of truth once that file is loaded; rotation / equip / plates are kept in step with it for an older copy of the app.
+  const Pg = () => window.NBDCoachProgram;
+  // His own days and rotations are registered in the coach's tables (labels, swaps, Repeat last and routines read them there).
+  let progKey = null;
+  function registerProgram(prog) {
+    const key = JSON.stringify([prog.days, prog.rotations]);
+    if (key === progKey) return;
+    progKey = key;
+    const t = Pg().coachTables(prog, { coach: C() });
+    Object.keys(C().SPLITS).forEach((k) => { if (/^day_/.test(k)) delete C().SPLITS[k]; });
+    Object.keys(C().ROTATIONS).forEach((k) => { if (/^rot_/.test(k)) delete C().ROTATIONS[k]; });
+    Object.assign(C().SPLITS, t.SPLITS); Object.assign(C().ROTATIONS, t.ROTATIONS);
+  }
   // Joe's wording (2026-11-14): shown once at first use, always in the coach settings.
   const SAFETY = 'Not medical advice. Stop if something hurts.';
   const RPES = ['6', '7', '7.5', '8', '8.5', '9', '9.5', '10'];
@@ -52,14 +66,27 @@
   const toastErr = (m) => { if (typeof window.toastErr === 'function') window.toastErr(m); else toast(m); };
   const fmtDay = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 
-  function settings() {
+  const fromSettings = new WeakSet();
+  function settings() { const out = settingsOf(); fromSettings.add(out); return out; }
+  // While one of his own rotations is in use, the rotation an older copy of the app reads stays the built-in stored (else Push / Pull / Legs).
+  function legacyRotation(r) {
+    if (!/^rot_/.test(String(r))) return r;
+    const was = (readJson(CFG, {}) || {}).rotation;
+    return C().ROTATIONS[was] && !/^rot_/.test(String(was)) ? was : 'ppl';
+  }
+  function settingsOf() {
     const s = readJson(CFG, {}) || {};
+    // a settings object from before coach-5 gets its program here, in memory (migrate is lossless); it is stored with the next save
+    const prog = Pg() ? Pg().migrate(s, { coach: C() }).program : null;
+    let gym = null;
+    if (prog) { registerProgram(prog); gym = Pg().profileOpts(prog, { coach: C() }); }
     return {
-      rotation: C().ROTATIONS[s.rotation] ? s.rotation : 'ppl',
+      rotation: prog ? prog.rotation : C().ROTATIONS[s.rotation] ? s.rotation : 'ppl',
       freshness: C().FRESHNESS[s.freshness] ? s.freshness : 'mixed',
-      equip: Array.isArray(s.equip) && s.equip.length ? s.equip.filter((e) => C().EQUIP.includes(e)) : C().EQUIP.slice(),
+      equip: gym && gym.equip.length ? gym.equip : Array.isArray(s.equip) && s.equip.length ? s.equip.filter((e) => C().EQUIP.includes(e)) : C().EQUIP.slice(),
       avoid: C().normAvoid(s.avoid),
-      plates: C().normPlates(s.plates),
+      plates: gym && gym.plates ? C().normPlates(gym.plates) : C().normPlates(s.plates),
+      ...(prog ? { program: prog } : {}),
       warmups: s.warmups !== false,
       restAlert: C().normRestAlert(s.restAlert),
       restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
@@ -73,6 +100,16 @@
     };
   }
   function saveSettings(s) {
+    // The gym in use takes the equipment and plates just chosen; the rotation chosen is put in use. Then the old fields follow it.
+    // Only for an object settings() made: a raw stored object (the setup's flag) carries the legacy rotation, not a choice of his.
+    if (Pg() && s && s.program && fromSettings.has(s)) {
+      const o = { coach: C() };
+      let prog = s.program;
+      const gym = prog.profiles.find((g) => g.id === prog.profile);
+      if (gym) prog = Pg().upsertProfile(prog, { id: gym.id, name: gym.name, equip: s.equip, plates: s.plates }, o);
+      prog = Pg().choose(prog, { rotation: s.rotation }, o);
+      s = Pg().withProgram(Object.assign({}, s, { rotation: legacyRotation(s.rotation) }), prog, o);
+    }
     // Keys this screen does not know (a newer copy of the app wrote them, e.g. his own days and gyms) are kept, not dropped by the save.
     const was = readJson(CFG, {});
     writeJson(CFG, Object.assign({}, was && typeof was === 'object' && !Array.isArray(was) ? was : {}, s));
@@ -94,6 +131,7 @@
     sessRaw = raw; sessList = v || [];
     return sessList;
   }
+  const nextDayOf = (s) => (Pg() && s.program ? Pg().nextDay(sessions(), s.program, { coach: C() }) : C().nextSplit(sessions(), s.rotation));
   // Hard sets per muscle group over the last 7 days (warm-ups excluded), for the nudge.
   function weekBalance() { const s = settings(); return C().balance(sessions(), today(), { equip: s.equip, avoid: s.avoid }); }
   // Weekly volume map: a bar per muscle (this week), a tick for last week, the 10-20 band shaded.
@@ -146,6 +184,8 @@
   }
   let live = readJson(LIVE, null);
   let routines = [];           // saved routines (device-local)
+  // his own lifts, then his own days (settings() registers them), before the routines are cleaned: a routine on his own day is kept
+  try { if (C()) { C().setCustomExercises(readJson(CUSTOM, [])); settings(); } } catch (_) { /* the built-ins still work */ }
   try { if (C()) routines = C().normRoutines(readJson(ROUTINES, [])); } catch (_) { routines = []; }
   let custom = [];             // Jo's own lifts, loaded into the library below
   let cxDraft = { name: '', pattern: 'h_push', equip: 'barbell' };   // the add-a-lift form (typing never re-renders)
@@ -188,7 +228,9 @@
   function newSession(split, opts) {
     const s = settings();
     const seed = (opts && opts.seed) || (Date.now() % 1000000007);
-    const built = C().buildSession(split, sessions(), { today: today(), equip: s.equip, avoid: s.avoid, warmups: s.warmups, plates: s.plates, freshness: s.freshness, seed, reroll: opts && opts.reroll, bias: opts && opts.bias });
+    const bo = { today: today(), equip: s.equip, avoid: s.avoid, warmups: s.warmups, plates: s.plates, freshness: s.freshness, seed, reroll: opts && opts.reroll, bias: opts && opts.bias };
+    const day = Pg() && s.program ? Pg().dayById(s.program, split, { coach: C() }) : null;
+    const built = day ? Pg().buildDay(day, sessions(), Object.assign({ coach: C() }, bo)) : C().buildSession(split, sessions(), bo);
     const sess = Object.assign(built, { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seed, startedAt: Date.now() });
     // Already checked in today? Carry it over (and apply it) instead of asking again.
     applyDeloadTo(sess);
@@ -285,7 +327,7 @@
     if (!C()) return '';
     const s = settings();
     const all = sessions();
-    const next = C().nextSplit(all, s.rotation);
+    const next = nextDayOf(s);
     const v = C().variety(all, today(), 28);
     const last = all.find((x) => x.finishedAt);
     let body;
@@ -298,6 +340,7 @@
     }
     if (!live && routines.length) body += `<div class="wc-routines"><div class="wc-lbl">My routines</div>${routines.map((r) => `<button class="btn btn-ghost wc-routine" data-coach-action="routine-start" data-id="${esc(r.id)}">▶ ${esc(r.name)} <small>${esc(r.lifts.length)} lifts</small></button>`).join('')}</div>`;
     if (!live && K()) body += '<button class="btn btn-ghost wc-repeat wc-cardio-btn" data-coach-action="cardio-open">+ Log cardio or a timed hold</button>';
+    if (!live && s.program && s.program.profiles.length > 1) body = gymChipsHtml(s, 'Gym') + body;
     if (!live) body = fatigueHtml(s, all) + body;
     const meta = [];
     const d7 = new Date(), from = new Date(d7.getFullYear(), d7.getMonth(), d7.getDate() - 6);
@@ -389,7 +432,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -476,14 +519,16 @@
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
     if (cardioView && K()) { el.innerHTML = cardioHtml(); return; }
+    if (planEdit && Pg()) { el.innerHTML = planEditHtml(); return; }
     if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
     const s = settings();
     const rot = C().ROTATIONS[s.rotation];
-    const chips = Object.keys(C().SPLITS).map((k) => {
+    const dayIds = Pg() && s.program ? Pg().model(s.program, { coach: C() }).days.map((d) => d.id) : Object.keys(C().SPLITS);
+    const chips = dayIds.map((k) => {
       const on = k === live.split;
-      const inRot = rot.includes(k);
+      const inRot = !!rot && rot.includes(k);
       return `<button class="wc-chip${on ? ' on' : ''}${inRot ? '' : ' off-rot'}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="split" data-split="${k}">${esc(C().SPLITS[k].label)}${armed === 'split:' + k ? ' — tap again' : ''}</button>`;
     }).join('');
     const cards = cardsHtml();
@@ -865,9 +910,11 @@
     const radio = (name, val, label, cur) => `<button class="wc-chip${cur === val ? ' on' : ''}" aria-pressed="${cur === val ? 'true' : 'false'}" data-coach-action="set-${name}" data-val="${val}">${label}</button>`;
     return `<div class="wc-settings">
       <div class="wc-hint wc-safety">${SAFETY}</div>
-      <div class="wc-lbl">Rotation</div><div class="wc-chips">${radio('rotation', 'ppl', 'Push / Pull / Legs', s.rotation)}${radio('rotation', 'ul', 'Upper / Lower', s.rotation)}${radio('rotation', 'full', 'Full Body', s.rotation)}</div>
+      <div class="wc-lbl">Rotation</div><div class="wc-chips">${radio('rotation', 'ppl', 'Push / Pull / Legs', s.rotation)}${radio('rotation', 'ul', 'Upper / Lower', s.rotation)}${radio('rotation', 'full', 'Full Body', s.rotation)}${s.program ? s.program.rotations.map((r) => radio('rotation', r.id, esc(r.name), s.rotation)).join('') : ''}</div>
+      ${where === 'view' && s.program ? programHtml(s) : ''}
       <div class="wc-lbl">Main lift changes</div><div class="wc-chips">${radio('freshness', 'steady', 'Every 6 sessions', s.freshness)}${radio('freshness', 'mixed', 'Every 3', s.freshness)}${radio('freshness', 'fresh', 'Every session', s.freshness)}</div>
-      <div class="wc-lbl">Equipment I have</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
+      ${s.program ? gymChipsHtml(s, 'Gym in use') : ''}
+      <div class="wc-lbl">Equipment I have${s.program ? ' (' + esc((s.program.profiles.find((g) => g.id === s.program.profile) || {}).name || '') + ')' : ''}</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
       <div class="wc-lbl">Warm-up sets (first lift of the day)</div><div class="wc-chips">${radio('warmups', 'on', 'On', s.warmups ? 'on' : 'off')}${radio('warmups', 'off', 'Off', s.warmups ? 'on' : 'off')}</div>
       <div class="wc-lbl">"How are you today?" check-in</div><div class="wc-chips">${radio('readycheck', 'on', 'Ask each workout', s.readyCheck ? 'on' : 'off')}${radio('readycheck', 'off', 'Off', s.readyCheck ? 'on' : 'off')}</div>
       <div class="wc-lbl">When the rest timer ends</div><div class="wc-chips">${radio('restalert', 'both', 'Sound + vibrate', s.restAlert)}${radio('restalert', 'sound', 'Sound', s.restAlert)}${radio('restalert', 'vibrate', 'Vibrate', s.restAlert)}${radio('restalert', 'off', 'Off', s.restAlert)}</div>
@@ -1385,6 +1432,118 @@
     if (plan.sound) beep();
   }
 
+  // ── his own rotations, days and gyms (coach-5, 2026-11-30) ───────────
+  const PO = () => ({ coach: C() });
+  function gymChipsHtml(s, label) {
+    const p = s.program;
+    return `<div class="wc-lbl">${esc(label)}</div><div class="wc-chips wc-gyms" role="group" aria-label="${esc(label)}">${p.profiles.map((g) => `<button class="wc-chip${g.id === p.profile ? ' on' : ''}" aria-pressed="${g.id === p.profile ? 'true' : 'false'}" data-coach-action="gym-pick" data-val="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>`;
+  }
+  // Saves a changed program: the old fields follow it (withProgram), the rest of the settings stay as they are.
+  function saveProgram(prog) {
+    const raw = readJson(CFG, {}) || {};
+    const now = settings();
+    const next = Pg().withProgram(Object.assign({}, raw, now, { program: prog, rotation: legacyRotation(now.rotation) }), prog, PO());
+    writeJson(CFG, next);
+    if (!(setupStep && !cloudSynced()) && typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(CFG);
+    settings();   // registers his days and rotations again
+  }
+  let gymName = '';
+  function programHtml(s) {
+    const p = s.program, gym = p.profiles.find((g) => g.id === p.profile) || {};
+    const days = p.days.filter((d) => !d.hidden);
+    const row = (name, sub, edit, del, id, lost) => `<div class="wc-cx"><span><b>${esc(name)}</b>${sub ? ' · ' + esc(sub) : ''}</span><span class="wc-cx-acts"><button class="btn btn-ghost wc-cx-del" data-coach-action="${edit}" data-id="${esc(id)}" aria-label="Edit ${esc(name)}">Edit</button><button class="btn btn-ghost wc-cx-del" data-coach-action="${del}" data-id="${esc(id)}" aria-label="Remove ${esc(name)}">${armed === del + ':' + id ? 'Tap again' + (lost && lost.length ? ': rotation ' + esc(lost.join(', ')) + ' goes too' : '') : 'Remove'}</button></span></div>`;
+    return `<div class="wc-lbl">Gyms</div>
+      <div class="wc-hint">Each gym keeps its own equipment and plates. Switch with one tap, here or on the card.</div>
+      <div class="wc-cx-add"><input class="wc-in wc-cx-name" maxlength="${esc(Pg().LIMITS.name)}" placeholder="New gym, e.g. Home" aria-label="New gym name" value="${esc(gymName)}" data-coach-field="gym-name">
+        <button class="btn wc-go" data-coach-action="gym-add">Add gym</button></div>
+      ${p.profiles.length > 1 ? `<button class="btn btn-ghost wc-cx-del" data-coach-action="gym-del" data-id="${esc(gym.id)}">${armed === 'gym-del:' + gym.id ? 'Tap again to remove ' + esc(gym.name) : 'Remove ' + esc(gym.name)}</button>` : ''}
+      <div class="wc-lbl">My days</div>
+      ${days.map((d) => row(d.name, d.slots.length + ' slot' + (d.slots.length === 1 ? '' : 's'), 'day-edit', 'day-del', d.id, p.rotations.filter((r) => r.days.every((x) => x === d.id)).map((r) => r.name))).join('') || '<div class="wc-hint">None yet. Build your own day, an arms day for example, from movements or lifts you choose.</div>'}
+      <button class="btn btn-ghost wc-repeat" data-coach-action="day-new">+ New day</button>
+      <div class="wc-lbl">My rotations</div>
+      ${p.rotations.map((r) => row(r.name, r.days.map((id) => Pg().dayName(p, id, PO())).join(' / '), 'rot-edit', 'rot-del', r.id)).join('') || '<div class="wc-hint">None yet. Put any days in your own order; a day can come up twice.</div>'}
+      <button class="btn btn-ghost wc-repeat" data-coach-action="rot-new">+ New rotation</button>`;
+  }
+  // The editors: a draft that typing changes without a redraw; Save cleans it (normProgram) and puts it in the settings.
+  let planEdit = null, planErr = '';   // { kind: 'day' | 'rot', id?, name, slots? | days? }
+  const REP_CHOICES = [[3, 5], [5, 8], [6, 10], [8, 12], [10, 15], [12, 20], [15, 30]];
+  function planEditHtml() {
+    const s = settings(), d = planEdit, p = s.program;
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="plan-cancel" aria-label="Close. Nothing is saved">\u2715</button><div class="wc-title">${d.kind === 'day' ? (d.id ? 'Edit day' : 'New day') : (d.id ? 'Edit rotation' : 'New rotation')}</div><span></span></div>`;
+    const name = `<label class="wc-lbl" for="wcPlanName">Name</label><input class="wc-in wc-cx-name wc-plan-name" id="wcPlanName" maxlength="${esc(Pg().LIMITS.name)}" value="${esc(d.name)}" placeholder="${d.kind === 'day' ? 'Arms' : 'My week'}" data-coach-field="plan" data-k="name">`;
+    let body;
+    if (d.kind === 'day') {
+      const lifts = C().EXERCISES.slice().sort((a, b) => a.name.localeCompare(b.name));
+      const pats = Object.keys(C().PATTERN_LABELS);
+      const check = Pg().dayCheck({ id: 'x', name: 'x', slots: d.slots.map(slotOut) }, { coach: C(), equip: s.equip, avoid: s.avoid });
+      body = d.slots.map((sl, i) => {
+        const what = sl.lift ? 'l:' + sl.lift : 'p:' + sl.pattern;
+        const cs = check.slots && check.slots[i];
+        const warn = cs && sl.lift && !cs.liftOk ? '<div class="wc-hint">Not possible at this gym: the coach picks another lift of the same movement.</div>' : cs && !(cs.options > 0) ? '<div class="wc-hint">Nothing at this gym fits this movement.</div>' : '';
+        return `<div class="wc-plan-slot"><div class="wc-plan-h"><b>Slot ${i + 1}</b><span class="wc-cx-acts">
+            <button class="wc-swap-opt" data-coach-action="slot-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move slot ${i + 1} up">\u2191</button>
+            <button class="wc-swap-opt" data-coach-action="slot-down" data-i="${i}"${i === d.slots.length - 1 ? ' disabled' : ''} aria-label="Move slot ${i + 1} down">\u2193</button>
+            <button class="wc-swap-opt wc-danger" data-coach-action="slot-del" data-i="${i}" aria-label="Remove slot ${i + 1}">\u2715</button></span></div>
+          <select class="wc-rpe wc-plan-sel" aria-label="Slot ${i + 1}: movement or lift" data-coach-field="plan-slot" data-i="${i}" data-k="what">
+            <optgroup label="Any lift of a movement (the coach rotates them)">${pats.map((pt) => `<option value="p:${esc(pt)}"${what === 'p:' + pt ? ' selected' : ''}>${esc(C().PATTERN_LABELS[pt])}</option>`).join('')}</optgroup>
+            <optgroup label="Always this lift">${lifts.map((e) => `<option value="l:${esc(e.id)}"${what === 'l:' + e.id ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup></select>
+          <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Reps</span><select class="wc-rpe" data-coach-field="plan-slot" data-i="${i}" data-k="reps">${REP_CHOICES.map((r) => `<option value="${r[0]}-${r[1]}"${sl.reps[0] === r[0] && sl.reps[1] === r[1] ? ' selected' : ''}>${r[0]}-${r[1]}</option>`).join('')}</select></label>
+            <label class="wc-cardio-f"><span>Sets</span><select class="wc-rpe" data-coach-field="plan-slot" data-i="${i}" data-k="sets">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${sl.sets === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+          <button class="wc-chip${sl.anchor ? ' on' : ''}" aria-pressed="${sl.anchor ? 'true' : 'false'}" data-coach-action="slot-anchor" data-i="${i}">Main lift: keep it a few sessions</button>${warn}</div>`;
+      }).join('');
+      body += d.slots.length < Pg().LIMITS.slots ? '<button class="wc-add" data-coach-action="slot-add">+ Add a slot</button>' : '';
+    } else {
+      const all = Pg().model(p, PO()).days;
+      body = (d.days.map((id, i) => `<div class="wc-cx"><span><b>${i + 1}.</b> ${esc(Pg().dayName(p, id, PO()))}</span><span class="wc-cx-acts">
+          <button class="wc-swap-opt" data-coach-action="rd-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move day ${i + 1} up">\u2191</button>
+          <button class="wc-swap-opt" data-coach-action="rd-down" data-i="${i}"${i === d.days.length - 1 ? ' disabled' : ''} aria-label="Move day ${i + 1} down">\u2193</button>
+          <button class="wc-swap-opt wc-danger" data-coach-action="rd-del" data-i="${i}" aria-label="Take day ${i + 1} out">\u2715</button></span></div>`).join('') || '<div class="wc-hint">No days yet.</div>')
+        + (d.days.length < Pg().LIMITS.rotationDays ? `<label class="wc-lbl" for="wcRotAdd">Add a day</label><select class="wc-rpe wc-plan-sel" id="wcRotAdd" data-coach-field="rot-add"><option value="">Choose a day...</option>${all.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>` : '');
+    }
+    return `<div class="wc-box wc-plan">${top}${name}${d.kind === 'day' ? '<div class="wc-hint">Each slot is a movement (the coach rotates the lifts in it, least recent first) or one lift you always want.</div>' : ''}${body}
+      ${planErr ? `<div class="wc-odd" role="alert">${esc(planErr)}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="plan-save">Save</button><button class="btn btn-ghost" data-coach-action="plan-cancel">Cancel</button></div></div>`;
+  }
+  const slotOut = (sl) => Object.assign({ pattern: sl.pattern, reps: sl.reps.slice(), sets: sl.sets, anchor: !!sl.anchor }, sl.lift ? { lift: sl.lift } : {});
+  function planOpen(kind, id) {
+    const p = settings().program;
+    if (kind === 'day') {
+      const d = id ? p.days.find((x) => x.id === id) : null;
+      planEdit = { kind, id: d ? d.id : '', name: d ? d.name : '', slots: d ? d.slots.map((sl) => ({ pattern: Array.isArray(sl.pattern) ? sl.pattern[0] : sl.pattern, lift: sl.lift || '', reps: sl.reps.slice(), sets: sl.sets, anchor: !!sl.anchor })) : [{ pattern: 'biceps', lift: '', reps: [8, 12], sets: 3, anchor: false }] };
+    } else {
+      const r = id ? p.rotations.find((x) => x.id === id) : null;
+      planEdit = { kind, id: r ? r.id : '', name: r ? r.name : '', days: r ? r.days.slice() : [] };
+    }
+    planErr = ''; render(); focusFirst();
+  }
+  function planSave() {
+    const s = settings(), d = planEdit, o = PO();
+    const name = String(d.name || '').replace(/\s+/g, ' ').trim();
+    if (!name) { planErr = 'Give it a name.'; render(); say(planErr); return; }
+    let next;
+    if (d.kind === 'day') {
+      if (!d.slots.length) { planErr = 'Add at least one slot.'; render(); say(planErr); return; }
+      const taken = Pg().model(s.program, o).days.some((x) => x.id !== d.id && x.name.toLowerCase() === name.toLowerCase());
+      if (taken) { planErr = 'There is already a day called ' + name + '.'; render(); say(planErr); return; }
+      if (!d.id && s.program.days.filter((x) => !x.hidden).length >= Pg().LIMITS.days) { planErr = 'That is plenty of days. Remove one first.'; render(); return; }
+      next = Pg().upsertDay(s.program, Object.assign({ name, slots: d.slots.map(slotOut) }, d.id ? { id: d.id } : {}), o);
+    } else {
+      if (!d.days.length) { planErr = 'Add at least one day.'; render(); say(planErr); return; }
+      if (Pg().model(s.program, o).rotations.some((x) => x.id !== d.id && x.name.toLowerCase() === name.toLowerCase())) { planErr = 'There is already a rotation called ' + name + '.'; render(); say(planErr); return; }
+      if (!d.id && s.program.rotations.length >= Pg().LIMITS.rotations) { planErr = 'That is plenty of rotations. Remove one first.'; render(); return; }
+      next = Pg().upsertRotation(s.program, Object.assign({ name, days: d.days.slice() }, d.id ? { id: d.id } : {}), o);
+      // a new or edited rotation is the one he wants next: put it in use
+      const made = next.rotations.find((r) => (d.id ? r.id === d.id : r.name === name));
+      if (made) next = Pg().choose(next, { rotation: made.id }, o);
+    }
+    const saved = d.kind === 'day' ? next.days.some((x) => !x.hidden && x.name === name) : next.rotations.some((x) => x.name === name && JSON.stringify(x.days) === JSON.stringify(d.days));
+    if (!saved) { planErr = 'That could not be saved. Check the name and the ' + (d.kind === 'day' ? 'slots' : 'days') + '.'; render(); return; }
+    saveProgram(next);
+    planEdit = null; planErr = '';
+    toast('Saved ' + name + (d.kind === 'rot' ? ' - it is your rotation now' : ''));
+    render(); focusFirst();
+  }
+
   // ── cardio and timed holds (coach-4, 2026-11-30) ─────────────────────
   // One short form: what, how long, how far (when it has a distance), which day, a note. Saved as a finished workout of its own
   // (coach-cardio-logic.js), so the weekly count, the heatmap, the streak and the review see it; no lift's targets change.
@@ -1579,7 +1738,7 @@
   function repeatLast() {
     if (live) { open(); return; }
     const so = settings();
-    const built = C().repeatSession(C().nextSplit(sessions(), so.rotation), sessions(), repeatOpts());
+    const built = C().repeatSession(nextDayOf(so), sessions(), repeatOpts());
     if (!built) { toast('Nothing to repeat yet - do this workout once first'); return; }
     live = Object.assign(built, { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seed: Date.now() % 1000000007, startedAt: Date.now() });
     applyDeloadTo(live);
@@ -1593,7 +1752,10 @@
 
   function start() {
     if (needsSetup()) { setupBegan = true; setupStep = 1; setView = false; histView = false; summary = null; open(); return; }
-    if (!live) { live = newSession(C().nextSplit(sessions(), settings().rotation)); persistLive(); }
+    if (!live) {
+      live = newSession(nextDayOf(settings())); persistLive();
+      if (live.swapped) toast(live.swapped + ' of your fixed lift' + (live.swapped === 1 ? '' : 's') + " can't be done at this gym: the coach picked another lift of the same movement");
+    }
     open();
   }
   // Every "Workout" button outside the card (Today bar, Next Up, Jump, layouts) and a stale
@@ -1785,7 +1947,7 @@
     // A two-tap label elsewhere on the screen ("Sure? Tap again" on a chip or a swap) is cleared below: only a full redraw removes it.
     const armedBefore = armed;
     const patchOr = (list) => { if (armedBefore && armedBefore !== 'finish' && armedBefore !== 'discard') render(); else patch(list); };
-    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del' && a !== 'ex-remove' && a !== 'deload-end') armed = '';
+    if (a !== 'discard' && a !== 'finish' && !String(a).startsWith('split') && a !== 'swap-to' && a !== 'avoid-ex' && a !== 'hist-del' && a !== 'ex-remove' && a !== 'deload-end' && !/^(day|rot|gym)-del$/.test(a)) armed = '';
     switch (a) {
       case 'start': start(); return;
       case 'vol-range': try { localStorage.setItem(VOL_RANGE, String(t.dataset.range || 'week')); } catch (_) { /* the choice just is not remembered */ } refreshCard(); return;
@@ -2067,6 +2229,56 @@
         persistLive(); patchOr([i]); return;
       }
       case 'skip-rest': stopRest(); if (live && isOpen()) patchOr([]); else render(); return;
+      // ── coach-5 (2026-11-30) ──
+      case 'gym-pick': {
+        const s = settings(); if (!s.program) return;
+        saveProgram(Pg().choose(s.program, { profile: String(t.dataset.val || '') }, PO()));
+        const g = settings().program.profiles.find((x) => x.id === settings().program.profile);
+        toast('Gym: ' + (g ? g.name : '')); refreshCard(); if (isOpen()) render(); return;
+      }
+      case 'gym-add': {
+        const s = settings(), nm = String(gymName || '').replace(/\s+/g, ' ').trim();
+        if (!s.program) return;
+        if (!nm) { toast('Type a name for the gym first'); return; }
+        if (s.program.profiles.length >= Pg().LIMITS.profiles) { toast('That is plenty of gyms - remove one first'); return; }
+        if (s.program.profiles.some((g) => g.name.toLowerCase() === nm.toLowerCase())) { toast('You already have a gym called ' + nm); return; }
+        // a new gym starts as a copy of the one in use; switch to it and turn off what it does not have
+        let next = Pg().upsertProfile(s.program, { name: nm, equip: s.equip, plates: s.plates }, PO());
+        const made = next.profiles.find((g) => g.name === nm);
+        if (made) next = Pg().choose(next, { profile: made.id }, PO());
+        saveProgram(next); gymName = '';
+        toast('Added ' + nm + ' - set its equipment and plates below'); render(); return;
+      }
+      case 'gym-del': {
+        const s = settings(), id = String(t.dataset.id || '');
+        if (!s.program || s.program.profiles.length < 2) return;
+        if (armed !== 'gym-del:' + id) { armed = 'gym-del:' + id; render(); return; }
+        armed = ''; saveProgram(Pg().removeProfile(s.program, id, PO())); render(); return;
+      }
+      case 'day-new': planOpen('day'); return;
+      case 'day-edit': planOpen('day', String(t.dataset.id || '')); return;
+      case 'rot-new': planOpen('rot'); return;
+      case 'rot-edit': planOpen('rot', String(t.dataset.id || '')); return;
+      case 'day-del': case 'rot-del': {
+        const s = settings(), id = String(t.dataset.id || '');
+        if (!s.program) return;
+        if (armed !== a + ':' + id) { armed = a + ':' + id; render(); return; }
+        armed = '';
+        // a removed day stays known (hidden), so the workouts logged on it keep their name; rotations that used it drop it
+        saveProgram(a === 'day-del' ? Pg().removeDay(s.program, id, PO()) : Pg().removeRotation(s.program, id, PO()));
+        render(); return;
+      }
+      case 'plan-cancel': planEdit = null; planErr = ''; render(); focusFirst(); return;
+      case 'plan-save': if (planEdit && Pg()) planSave(); return;
+      case 'slot-add': if (planEdit && planEdit.slots) { planEdit.slots.push({ pattern: 'biceps', lift: '', reps: [8, 12], sets: 3, anchor: false }); render(); } return;
+      case 'slot-del': if (planEdit && planEdit.slots && planEdit.slots[i]) { planEdit.slots.splice(i, 1); render(); } return;
+      case 'slot-anchor': if (planEdit && planEdit.slots && planEdit.slots[i]) { planEdit.slots[i].anchor = !planEdit.slots[i].anchor; render(); } return;
+      case 'slot-up': case 'slot-down': case 'rd-up': case 'rd-down': {
+        const list = planEdit && (a.startsWith('slot') ? planEdit.slots : planEdit.days), k = i + (a.endsWith('up') ? -1 : 1);
+        if (!list || !(i in list) || !(k in list)) return;
+        const tmp = list[i]; list[i] = list[k]; list[k] = tmp; render(); return;
+      }
+      case 'rd-del': if (planEdit && planEdit.days && i in planEdit.days) { planEdit.days.splice(i, 1); render(); } return;
       // ── coach-4 (2026-11-30) ──
       case 'deload-start': {
         if (!F()) return;
@@ -2138,6 +2350,24 @@
       render(); return;
     }
     if (el && el.dataset && el.dataset.coachField === 'restore-file') { if (ev.type === 'change') restoreFile(el); return; }
+    // coach-5: the editors' drafts (no redraw while typing; a picker redraws once chosen)
+    if (el && el.dataset && el.dataset.coachField === 'gym-name') { gymName = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'plan') { if (planEdit) planEdit.name = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'rot-add') {
+      if (ev.type !== 'change' || !planEdit || !planEdit.days || !el.value) return;
+      planEdit.days.push(String(el.value)); render(); return;
+    }
+    if (el && el.dataset && el.dataset.coachField === 'plan-slot') {
+      const sl = planEdit && planEdit.slots && planEdit.slots[+el.dataset.i];
+      if (ev.type !== 'change' || !sl) return;
+      const v = String(el.value || ''), k = el.dataset.k;
+      if (k === 'what') {
+        if (v.startsWith('l:') && C().BY_ID[v.slice(2)]) { sl.lift = v.slice(2); sl.pattern = C().BY_ID[sl.lift].pattern; }
+        else if (v.startsWith('p:') && C().PATTERN_LABELS[v.slice(2)]) { sl.lift = ''; sl.pattern = v.slice(2); }
+      } else if (k === 'reps') { const r = v.split('-').map(Number); if (r[0] > 0 && r[1] >= r[0]) sl.reps = r; }
+      else if (k === 'sets') { const n = parseInt(v, 10); if (n >= 1 && n <= 10) sl.sets = n; }
+      render(); return;
+    }
     // coach-4: the cardio form types into its draft (no redraw, the caret stays); the import's pickers plan again once chosen
     if (el && el.dataset && el.dataset.coachField === 'cardio') { if (el.dataset.k in cardioDraft) cardioDraft[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
     if (el && el.dataset && el.dataset.coachField === 'import-file') { if (ev.type === 'change') importFile(el); return; }

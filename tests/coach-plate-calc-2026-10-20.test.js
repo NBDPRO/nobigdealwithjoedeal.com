@@ -67,7 +67,8 @@ console.log('\n3. remainder is reported, never silently rounded (negative contro
 
 console.log('\n4. the screen wires it through');
 {
-  ok('settings() normalises plates', /plates:\s*C\(\)\.normPlates\(s\.plates\)/.test(UI));
+  // coach-5 (2026-11-30): the plates come from the gym in use when there is one, else the stored ones; both go through normPlates
+  ok('settings() normalises plates', /plates: gym && gym\.plates \? C\(\)\.normPlates\(gym\.plates\) : C\(\)\.normPlates\(s\.plates\)/.test(UI));
   ok('shown only for barbell lifts with a target weight', /ex\.equip !== 'barbell'[\s\S]{0,80}target\.weight/.test(UI));
   ok('rendered under the target line', /wc-target[\s\S]{0,120}platesHtml\(x, ex\)/.test(UI));
   ok('text is escaped', /esc\(p\.text\)/.test(UI));
