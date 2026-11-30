@@ -1512,7 +1512,7 @@
           <select class="wc-rpe" id="wcImpN${k}" data-coach-field="imp-name" data-name="${esc(n.name)}"><option value="">Choose...</option>${n.guess && n.guess.pattern && n.guess.equip ? `<option value="__custom">My own lift: ${esc(n.name)}</option>` : ''}<option value="__skip">Leave it out</option>${sug ? `<optgroup label="Closest">${sug}</optgroup>` : ''}<optgroup label="Every lift">${liftChoices('')}</optgroup></select></div>`);
       });
       (p.needsConfirm || []).forEach((n) => {
-        parts.push(`<div class="wc-imp-name"><div>Is “${esc(n.name)}” your <b>${esc(n.liftName)}</b>?</div><div class="wc-chips"><button class="wc-chip" data-coach-action="imp-yes" data-name="${esc(n.name)}">Yes</button></div>
+        parts.push(`<div class="wc-imp-name"><div>Is “${esc(n.name)}” your <b>${esc(n.liftName)}</b>?</div><div class="wc-chips"><button class="wc-chip" data-coach-action="imp-yes" aria-pressed="false" data-name="${esc(n.name)}">Yes</button></div>
           <select class="wc-rpe" aria-label="Or pick the lift for ${esc(n.name)}" data-coach-field="imp-name" data-name="${esc(n.name)}"><option value="">Or pick another...</option><option value="__skip">Leave it out</option>${liftChoices('')}</select></div>`);
       });
       const dup = p.duplicates || [];
