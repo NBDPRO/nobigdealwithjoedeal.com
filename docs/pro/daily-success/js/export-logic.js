@@ -103,6 +103,8 @@
     nbd_collapsed: 'which sections are folded on this screen',
     nbd_ds_open_to: 'which view this device opens on (kept on the device, not synced)',
     nbd_ds_errlog: 'the on-device error log (diagnostics for this device only)',
+    nbd_dsp_gone: 'ids of pages deleted in another window of this device, so a second window cannot bring them back',
+    nbd_ds_trends_range: 'which range (30 or 90 days) the trends card shows',
     nbd_ds_accent: 'the accent on this device (the Theme and accent record carries it)',
     'nbd-theme': 'the theme on this device (the Theme and accent record carries it)',
     nbd_pro_theme: 'the same theme, as the CRM names it',
