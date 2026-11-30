@@ -20,11 +20,26 @@
   const on = () => !!F() && F().isFocus(document.documentElement.getAttribute('data-ui'));
 
   /**
-   * THE one place Focus reads the plan (Big 3, 90-day vision, why). Today it comes from the day pages' own Goals fields.
-   * Join step: when the persistent goals land (PLAN lane), point this one function at them; nothing else in Focus reads the plan.
-   * -> { rows: [{ id, label, text, dk }], any }
+   * THE one place Focus reads the plan (Big 3, 90-day vision, why). Since the 2026-11-29 join it reads the PLAN lane's persistent
+   * goals store (nbd_ds_goals through goals-logic.js: the month's Big 3, carried from an earlier month when this one has none, the
+   * vision and the why). goals-ui.js takes old page values into that store and removes the five fields from the page, so the
+   * pages are read only when goals-logic.js is not loaded.
+   * -> { rows: [{ id, label, text, dk, from }], any }   from: "from October" for a carried Big 3 (planBox shows it)
    */
   function readPlan(dk) {
+    const G = window.NBDGoals;
+    if (G && typeof G.big3For === 'function' && typeof G.normalize === 'function') {
+      let raw = null;
+      try { raw = JSON.parse(localStorage.getItem('nbd_ds_goals')); } catch (_) { raw = null; }
+      const s = G.normalize(raw), b = G.big3For(s, G.ymOf(dk));
+      const from = b.carriedFrom ? 'from ' + G.monthLabel(b.carriedFrom, true) : '';
+      const rows = [];
+      G.KEYS.forEach((k) => { const t = String(b.big3[k] || '').trim(); if (t) rows.push({ id: k, label: G.LABEL[k], text: t, dk, from }); });
+      const vis = String((s.vision && s.vision.text) || '').trim(), why = String((s.why && s.why.text) || '').trim();
+      if (vis) rows.push({ id: 'vision', label: '90-day vision', text: vis, dk, from: '' });
+      if (why) rows.push({ id: 'why', label: 'Why', text: why, dk, from: '' });
+      return { rows, any: rows.length > 0 };
+    }
     let list = [];
     try { list = typeof pages !== 'undefined' ? pages : []; } catch (_) { list = []; }
     return F().planFromPages(list, dk);
@@ -59,7 +74,8 @@
         const li = el('li', 'fc-plan-r');
         li.appendChild(el('span', 'fc-plan-k', r.label));
         li.appendChild(el('span', 'fc-plan-t', r.text));
-        if (r.dk !== dk) li.appendChild(el('span', 'fc-plan-d', 'from ' + F().shortDate(r.dk)));
+        if (r.from) li.appendChild(el('span', 'fc-plan-d', r.from));
+        else if (r.dk !== dk) li.appendChild(el('span', 'fc-plan-d', 'from ' + F().shortDate(r.dk)));
         ul.appendChild(li);
       });
       d.appendChild(ul);
@@ -186,6 +202,14 @@
     if (a === 'all') setAll(w, !(w && w.classList.contains('fc-all')));
     else if (a === 'money') { if (window.NBDMoneyUI && window.NBDMoneyUI.open) window.NBDMoneyUI.open(); }
     else if (a === 'plan') {
+      // The plan lives in the goals store (join 2026-11-29): edit it in the Goals sheet, at this page's month.
+      const GU = window.NBDGoalsUI, G = window.NBDGoals;
+      if (GU && typeof GU.openEdit === 'function' && G) {
+        let dk = '';
+        try { dk = (pages[cur] && pages[cur].dk) || ''; } catch (_) { dk = ''; }
+        GU.openEdit(G.ymOf(dk) || undefined);
+        return;
+      }
       setAll(w, true);
       const card = document.querySelector('#main .pc[data-sec="goals"]');
       if (card) {

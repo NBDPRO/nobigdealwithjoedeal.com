@@ -106,8 +106,12 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
       await page.evaluate(() => ['ms-nonneg', 'l-p1', 'l-p2', 'l-p3'].every((k) => !!document.querySelector('#main .fc-am [data-k="' + k + '"]'))), JSON.stringify(n));
     ok('they hold the page\'s own values', (await valOf(page, 'ms-nonneg')) === 'Call the bank' && (await valOf(page, 'l-p3')) === 'Read 20 min');
     const plan = await page.evaluate(() => { const d = document.querySelector('#main .fc-plan'); return d ? { text: d.textContent, inputs: d.querySelectorAll('input,textarea').length } : null; });
-    ok('the plan reads this page and older pages, says which day, and has no field of its own', plan && /For the kids/.test(plan.text) && /\$20k a month/.test(plan.text) && /from [A-Z][a-z]{2} \d+/.test(plan.text) && plan.inputs === 0, JSON.stringify(plan));
-    ok('the other sections are hidden, not removed', !(await shown(page, '#main .pc[data-sec="goals"]')) && !(await shown(page, '#main .pc[data-sec="habits"]')) && n['g-why'] === 1 && n['ms-mantra'] === 1);
+    // join 2026-11-29: the plan is the PLAN lane's goals store, which took these pages' Goals fields in (goals-ui.js absorbPages);
+    // a Big 3 carried from an earlier month says which month
+    const sameMonth = OLD.slice(0, 7) === TODAY.slice(0, 7);
+    ok('the plan reads the goals store (this page\'s and older pages\' goals taken in), says where a carried Big 3 is from, and has no field of its own', plan && /For the kids/.test(plan.text) && /\$20k a month/.test(plan.text) && /Debt free by June/.test(plan.text) && (sameMonth ? !/from /.test(plan.text) : /from [A-Z][a-z]+/.test(plan.text)) && plan.inputs === 0, JSON.stringify(plan));
+    ok('...and that store is where it comes from', await page.evaluate(() => /For the kids/.test(localStorage.getItem('nbd_ds_goals') || '')));
+    ok('the other sections are hidden, not removed', !(await shown(page, '#main .pc[data-sec="goals"]')) && !(await shown(page, '#main .pc[data-sec="habits"]')) && await page.evaluate(() => !!document.querySelector('#main .pc[data-sec="goals"] .gl-day')) && n['ms-mantra'] === 1);
     await page.fill('#main .fc-am [data-k="ms-nonneg"]', 'Call the bank at 9');
     await page.waitForTimeout(1200);   // markDirty saves after 800 ms
     ok('typing in the morning card saves under ms-nonneg', (await storedOf(page, 'ms-nonneg')) === 'Call the bank at 9', String(await storedOf(page, 'ms-nonneg')));
@@ -190,9 +194,11 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
   console.log('\n3. no dead ends in Focus');
   await block(async () => {
     const { ctx, page, errs } = await open(browser, srv);
-    await page.evaluate(() => jumpToField('g-why'));
+    // (the goals fields left the page with the goals store, join 2026-11-29: the hit is the mantra, in another hidden section)
+    ok('control: the mantra field is hidden in Focus', !(await shown(page, '#main [data-k="ms-mantra"]')));
+    await page.evaluate(() => jumpToField('ms-mantra'));
     await page.waitForTimeout(300);
-    ok('a search hit in a hidden section is shown', await shown(page, '#main [data-k="g-why"]'));
+    ok('a search hit in a hidden section is shown', await shown(page, '#main [data-k="ms-mantra"]'));
     await ctx.close();
     // Quick Jump's weigh destination opens the PR section (hidden in Focus) and focuses its weight field.
     const w = await open(browser, srv, { day: false });
@@ -210,8 +216,7 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
     await e.page.click('#main .fc-plan > summary');
     await e.page.click('#main [data-fc="plan"]');
     await e.page.waitForTimeout(400);
-    ok('"Edit the plan" opens the Goals section on screen, on its first field', (await shown(e.page, '#main [data-k="g-fin"]')) &&
-      await e.page.evaluate(() => document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k === 'g-fin'));
+    ok('"Edit the plan" opens the Goals sheet, the goals store\'s editor', await e.page.evaluate(() => { const o = document.querySelector('#glOverlay.open'); return !!o && o.getClientRects().length > 0 && /Goals/.test(o.textContent); }));
     ok('no page errors', errs.length === 0 && e.errs.length === 0, errs.concat(e.errs).join(' | '));
     await e.ctx.close();
   });
