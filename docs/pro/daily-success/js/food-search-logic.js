@@ -8,7 +8,8 @@
  *   parseSearch(json)                 → up to 12 normalized foods
  *   parseProduct(json)                → one normalized food (barcode hit) or null
  *   normalizeProduct(p)               → { code, name, brand, label, p, c, f, cal } per serving, or null
- *   scaleFood / toFav                 servings multiplier → the row the food log adds to a meal
+ *   scaleFood / toItem                servings multiplier → the item the food log adds to a meal
+ *   toFav                             the same as a favorite-shaped row (how a copy from before the item list added it)
  *   validBarcode(code)                EAN-8 / UPC-A / EAN-13 / GTIN-14 check digit
  *
  * Macros are per SERVING when the label gives one (or a gram weight to scale
@@ -120,7 +121,21 @@
     return { name: (label + qty).slice(0, 100), p: sc.p, c: sc.c, f: sc.f, cal: sc.cal };
   }
 
-  const api = { BASE, searchUrl, barcodeUrl, validBarcode, normalizeProduct, parseSearch, parseProduct, scaleFood, toFav };
+  /**
+   * The item the food log's list takes (NBDFoodLog.makeItem): the name stays
+   * the food's own, the servings go in the amount ("2 × 150 g"), the numbers
+   * are scaled. A nutrient the label does not list comes back as 0 from
+   * normalizeProduct, so 0 is blank here, not a typed zero.
+   */
+  function toItem(food, servings) {
+    const sc = scaleFood(food, servings);
+    const label = clean(food.label);
+    const amount = sc.servings === 1 ? label : sc.servings + ' × ' + (label || 'serving');
+    const blankZero = (v) => (v > 0 ? v : null);
+    return { name: clean((food.brand ? food.brand + ' ' : '') + food.name), amount, p: blankZero(sc.p), c: blankZero(sc.c), f: blankZero(sc.f), cal: blankZero(sc.cal) };
+  }
+
+  const api = { BASE, searchUrl, barcodeUrl, validBarcode, normalizeProduct, parseSearch, parseProduct, scaleFood, toFav, toItem };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDFoodSearch = api;
 })(typeof window !== 'undefined' ? window : null);
