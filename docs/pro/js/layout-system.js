@@ -656,8 +656,10 @@
   function liteDs(s) {
     if (!s || !s.today) return null;
     var f = Array.isArray(s.today.floors) ? s.today.floors : [], st = s.streak || {};
-    return { dk: s.today.dk, asOf: s.asOf, met: f.filter(function (x) { return x && x.met === true; }).length, of: f.length,
+    var out = { dk: s.today.dk, asOf: s.asOf, met: f.filter(function (x) { return x && x.met === true; }).length, of: f.length,
       warned: st.warned === true, broken: st.broken === true, pct: s.week ? s.week.pct : null };
+    if (s.train && typeof s.train === 'object') out.train = s.train;
+    return out;
   }
   function hydrateOnce() {
     uid = window._user.uid;
