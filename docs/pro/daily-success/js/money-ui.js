@@ -304,7 +304,12 @@
     if (after && after.parentNode === main) main.insertBefore(box, after.nextSibling); else main.insertBefore(box, main.firstChild);
     paintBars(box);
   }
-  function refresh() { const old = document.querySelector('.mn-dash'); if (old) old.remove(); try { mountDash(); } catch (_) {} }
+  // The Dashboard card registry's mount (dash-registry.js, order 90): the same box mountDash() inserts, returned instead.
+  function dashCard() { const box = document.createElement('div'); box.className = 'mn-dash'; box.innerHTML = cardHtml(); paintBars(box); return box; }
+  function refresh() {
+    if (window.NBDDash && window.NBDDash.refresh('money')) return;
+    const old = document.querySelector('.mn-dash'); if (old) old.remove(); try { mountDash(); } catch (_) {}
+  }
   function hook() {
     const orig = window.renderDash;
     if (typeof orig === 'function' && !orig.__money) {
@@ -316,6 +321,8 @@
   }
   function boot() {
     if (!M()) return;
+    // With the registry the card is one register() line; the renderDash wrap below is only for a page where dash-registry.js did not load.
+    if (window.NBDDash) { window.NBDDash.register('money', 90, dashCard, { label: 'Money' }); return; }
     hook();
     try { if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash(); } catch (_) {}
   }

@@ -15,12 +15,13 @@
  * The order (gaps on purpose, so a new card slots in without renumbering). Today, then streaks and the week, the review, the goals and
  * progress, the all-time records, then the tools:
  *     10 today (Next up)       20 weekstrip            30 floors (today)       32 streaks             40 stats
- *     50 review                60 northstar            70 progress + heatmap   72 weight              74 measurements
- *     80 program (header)      82 habits               86 pages                90 money               92 export     94 health
+ *     50 review (+ past)       55 goals (PLAN lane)    60 northstar            70 progress + heatmap  71 trends ("How I felt")
+ *     72 weight                74 measurements         80 program (header)     82 habits              86 pages
+ *     90 money                 92 export (+ restore)   94 health
  *
- * Cards whose module still inserts itself (review, weight, measurements, money, export: other work owns those files) are adopted:
- * NBDDash.adopt(id, order, '.rv-dash') moves the module's own box to its place in the order whenever it lands in #main, at startup, after
- * a redraw or after the module refreshes itself. Moving it to a register() call later is one line in that module.
+ * A card whose module inserts its own box can be adopted: NBDDash.adopt(id, order, '.rv-dash') moves that box to its place in the order
+ * whenever it lands in #main. Since the 2026-11-29 join no Daily Success card needs it: review, weight, measurements, money and export
+ * each call register() from their own module, and keep their old renderDash wrap only for a page where this file did not load.
  *
  * Every card element the registry places is a direct child of #main carrying data-dash-card / data-dash-order. Classic script, loaded
  * before app.js (not deferred: app.js registers its own cards and draws the Dashboard while the page is still parsing). No inline style

@@ -373,7 +373,17 @@
       window.renderDash = wrapped;
     }
   }
+  // The Dashboard card registry's mount (dash-registry.js, order 50): the same box mountDash() inserts, returned instead.
+  function dashCard() {
+    const box = document.createElement('div');
+    box.className = 'rv-dash';
+    box.innerHTML = cardHtml();
+    paintGoalBars(box);
+    publish();
+    return box;
+  }
   function refresh() {
+    if (window.NBDDash && window.NBDDash.refresh('review')) return;
     const old = document.querySelector('.rv-dash');
     if (old) old.remove();
     try { mountDash(); } catch (_) {}
@@ -400,6 +410,8 @@
 
   function boot() {
     if (!R()) return;
+    // With the registry the card is one register() line; the renderDash wrap below is only for a page where dash-registry.js did not load.
+    if (window.NBDDash) { window.NBDDash.register('review', 50, dashCard, { label: 'Weekly review' }); return; }
     hook();
     try { if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash(); } catch (_) {}
   }

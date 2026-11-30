@@ -104,6 +104,7 @@
 
   // ── hooks (same shape as money-ui) ─────────────────────────────────────
   function mountDash() {
+    if (window.NBDDash) { window.NBDDash.refresh('export'); return; }   // the registry draws it in its place
     const main = document.getElementById('main');
     if (!main || document.getElementById('fit-pb') || document.getElementById('exCard')) return;
     const box = document.createElement('div');
@@ -113,6 +114,14 @@
     if (after && after.parentNode === main) main.insertBefore(box, after.nextSibling); else main.insertBefore(box, main.firstChild);
     _files = null;
     if (window.NBDRestoreUI) window.NBDRestoreUI.render();   // a restore in progress survives the dashboard being redrawn
+  }
+  // The Dashboard card registry's mount (dash-registry.js, order 92): the same box mountDash() inserts, returned instead.
+  function dashCard() {
+    const box = document.createElement('div');
+    box.className = 'ex-dash';
+    box.innerHTML = cardHtml();
+    _files = null;
+    return box;
   }
   function hook() {
     const orig = window.renderDash;
@@ -125,6 +134,12 @@
   }
   function boot() {
     if (!X()) return;
+    // With the registry the card is one register() line (a restore in progress is drawn again once the box is in place); the
+    // renderDash wrap below is only for a page where dash-registry.js did not load.
+    if (window.NBDDash) {
+      window.NBDDash.register('export', 92, dashCard, { label: 'Your data', after: () => { if (window.NBDRestoreUI) window.NBDRestoreUI.render(); } });
+      return;
+    }
     hook();
     try { if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) mountDash(); } catch (_) {}
   }

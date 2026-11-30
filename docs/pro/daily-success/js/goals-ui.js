@@ -112,6 +112,7 @@
       '<div class="gl-btns">' + review + '<button type="button" class="btn btn-ghost gl-open" data-gl-action="edit" data-ym="' + esc(ym) + '">Edit goals</button></div></div>';
   }
   function mountDash() {
+    if (window.NBDDash) { window.NBDDash.refresh('goals'); return; }   // the registry draws it in its place
     const main = el('main');
     if (!main || !G() || el('goals-pb') || !main.querySelector(':scope > .dw')) return;
     let box = main.querySelector(':scope > .gl-dash');
@@ -124,6 +125,9 @@
     if (box._glSig !== html) { box.innerHTML = html; box._glSig = html; }
   }
   function mount() { try { if (el('goals-pb')) mountDay(); else mountDash(); } catch (_) { /* the page works without the goals view */ } }
+  // The #main observer: the day page's goals view always; the Dashboard card only without the registry (with it, the registry draws
+  // the card, and a refresh from here would answer the registry's own move and loop).
+  function onMain() { try { if (el('goals-pb')) mountDay(); else if (!window.NBDDash) mountDash(); } catch (_) { /* the page works without the goals view */ } }
 
   // ── sheets ─────────────────────────────────────────────────────────────
   let _ed = null;   // Goals sheet: { ym, months: { ym: { fin, phys, pers } } typed but not saved, vision, why }
@@ -283,9 +287,11 @@
   function boot() {
     if (!G()) return;
     absorbPages();
-    mount();
+    // The registry's mount (order 55: under the weekly review and its floor streak, above the North Star).
+    if (window.NBDDash) window.NBDDash.register('goals', 55, () => (G() ? cardHtml() : ''), { className: 'gl-dash', label: 'Goals' });
+    onMain();
     const main = el('main');
-    if (main && typeof MutationObserver === 'function') new MutationObserver(mount).observe(main, { childList: true });
+    if (main && typeof MutationObserver === 'function') new MutationObserver(onMain).observe(main, { childList: true });
     // pages can arrive later (the cloud merge): take their goals in, then redraw
     window.addEventListener('nbd-pages-changed', () => { if (absorbPages()) mount(); });
     // another device's copy was restored into localStorage

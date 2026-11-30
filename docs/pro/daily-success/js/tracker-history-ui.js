@@ -80,7 +80,8 @@
       window.buildFitnessSection = wrapped;
     }
     const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__weight) {
+    // With the Dashboard card registry the card is one register() line (boot); this wrap is only for a page where dash-registry.js did not load.
+    if (!window.NBDDash && typeof origDash === 'function' && !origDash.__weight) {
       const wrappedDash = function () {
         const r = origDash.apply(this, arguments);
         try {
@@ -152,9 +153,10 @@
   function boot() {
     if (!H()) return;
     hook();
+    if (window.NBDDash) window.NBDDash.register('weight', 72, () => weightCardHtml(), { className: 'wt-dash', label: 'Weight' });   // the registry's mount (order 72)
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
+      else if (!window.NBDDash && typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
     } catch (_) { /* the page renders without the card */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

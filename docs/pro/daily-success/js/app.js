@@ -746,12 +746,8 @@ catch(e){try{if(window.NBDErrLog)window.NBDErrLog.note(opt.label+' card',e);}cat
 }
 if(window.NBDDash){
 dashCoreCards().forEach(([id,order,mount,opt])=>NBDDash.register(id,order,mount,opt));
-// Cards whose own module still inserts them into #main (those files belong to other work): kept in their place in the order.
-NBDDash.adopt('review',50,'.rv-dash',{label:'Weekly review'});
-NBDDash.adopt('weight',72,'.wt-dash',{label:'Weight'});
-NBDDash.adopt('measurements',74,'.ms-dash',{label:'Measurements'});
-NBDDash.adopt('money',90,'.mn-dash',{label:'Money'});
-NBDDash.adopt('export',92,'.ex-dash',{label:'Your data'});
+// Every other card registers itself in its own module (join 2026-11-29): review 50, goals 55, trends 71, weight 72, measurements 74,
+// money 90, export 92. None of them wraps renderDash any more while the registry is loaded.
 }
 
 function exportCSV(){

@@ -114,6 +114,7 @@
   // The ONE mount function: it puts the card on a freshly drawn Dashboard and does nothing anywhere else. It never wraps or re-runs
   // renderDash (a Dashboard card registry can call it as is).
   function mountDash() {
+    if (window.NBDDash) { window.NBDDash.refresh('trends'); return; }   // the registry draws it in its place
     const main = document.getElementById('main');
     if (!main || !T() || document.getElementById('fit-pb') || document.getElementById('trCard') || !main.querySelector(':scope > .dw')) return;
     const box = document.createElement('div');
@@ -137,6 +138,8 @@
 
   function boot() {
     if (!T()) return;
+    // The registry's mount (order 71, after the Progress cards). The observer below is only for a page where dash-registry.js did not load.
+    if (window.NBDDash) { window.NBDDash.register('trends', 71, () => cardHtml(), { className: 'tr-dash', label: 'How I felt' }); return; }
     const main = document.getElementById('main');
     // A Dashboard is drawn by replacing #main's children: watch for that and mount, instead of patching the function that draws it.
     if (main && typeof MutationObserver === 'function') new MutationObserver(() => { try { mountDash(); } catch (_) { /* the Dashboard renders without it */ } }).observe(main, { childList: true });

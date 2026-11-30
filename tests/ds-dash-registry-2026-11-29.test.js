@@ -85,7 +85,8 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
 (async () => {
   const srv = await start({ port: 0 });
   const browser = await chromium.launch();
-  const EXPECT = ['today', 'weekstrip', 'floors', 'streaks', 'stats', 'review', 'northstar', 'progress', 'weight', 'measurements', 'program', 'habits', 'pages', 'money', 'export'];
+  // join 2026-11-29: the PLAN lane's goals card (55) and the INSIGHTS lane's trends card (71) register too
+  const EXPECT = ['today', 'weekstrip', 'floors', 'streaks', 'stats', 'review', 'goals', 'northstar', 'progress', 'trends', 'weight', 'measurements', 'program', 'habits', 'pages', 'money', 'export'];
   const full = { extra: { nbd_user_config: JSON.stringify(CFG), nbd_ds_workouts: JSON.stringify([sess(YDAY), sess(ago(3))]) } };
 
   // ── 1 ───────────────────────────────────────────────────────────────────────────────────────────
@@ -100,6 +101,7 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     await page.waitForTimeout(150);
     ok('a full redraw gives the same cards in the same order, each once', JSON.stringify(await cardIds(page)) === JSON.stringify(EXPECT), (await cardIds(page)).join(' '));
     ok('no card module wraps renderDash any more for its own card (week strip, stats, progress, health, Today)', await page.evaluate(() => { const f = window.renderDash; return !f.__weekstrip && !f.__stats && !f.__progress && !f.__hs && !f.__nu_renderDash; }));
+    ok('...nor the other lanes\' cards (review, weight, measurements, money, export): each registers its card instead', await page.evaluate(() => { const f = window.renderDash; return !f.__review && !f.__weight && !f.__meas && !f.__money && !f.__export; }), await page.evaluate(() => Object.keys(window.renderDash).join()));
     await page.evaluate(() => switchTo(0));
     await page.waitForTimeout(150);
     ok('a day page carries none of the Dashboard cards', await page.evaluate(() => !document.querySelector('#main > [data-dash-card]')));

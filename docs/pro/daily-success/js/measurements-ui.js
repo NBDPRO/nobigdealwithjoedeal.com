@@ -293,6 +293,7 @@
 
   /** The Measurements and Progress photos cards on the Dashboard, after the weight card. The one call a Dashboard registry needs. */
   function mountDash() {
+    if (window.NBDDash) { window.NBDDash.refresh('measurements'); return; }   // the registry draws it in its place
     const main = document.getElementById('main');
     if (!main || document.getElementById('msCard')) return;
     const box = document.createElement('div');
@@ -313,7 +314,8 @@
       window.buildFitnessSection = wrapped;
     }
     const origDash = window.renderDash;
-    if (typeof origDash === 'function' && !origDash.__meas) {
+    // With the Dashboard card registry the cards are one register() line (boot); this wrap is only for a page where dash-registry.js did not load.
+    if (!window.NBDDash && typeof origDash === 'function' && !origDash.__meas) {
       const wrappedDash = function () {
         const args = arguments;
         return keepMsFocus(() => {
@@ -331,9 +333,11 @@
   function boot() {
     if (!M()) return;
     hook();
+    // The registry's mount (order 74): the two cards in one box; the photos fill in once the box is on the page.
+    if (window.NBDDash) window.NBDDash.register('measurements', 74, () => cardsHtml(), { className: 'ms-dash', label: 'Measurements', after: () => fillPhotos() });
     try {
       if (document.getElementById('fit-pb') && typeof window.renderPage === 'function') window.renderPage();
-      else if (typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
+      else if (!window.NBDDash && typeof window.renderDash === 'function' && document.getElementById('main') && !document.getElementById('fit-pb')) window.renderDash();
     } catch (_) { /* the page renders without the cards */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
