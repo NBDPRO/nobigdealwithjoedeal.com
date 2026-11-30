@@ -170,6 +170,13 @@
     if (q.level !== 'low') return;
     sess.exercises = C().applyReadiness(sess.exercises, q.level, sessions(), { plates: settings().plates }).exercises;
   }
+  // A big business day (the CRM's counts-only nbd_today_summary, validated by busyFrom): say so, never change the plan.
+  function busyHtml() {
+    try {
+      const b = C().busyFrom(localStorage.getItem('nbd_today_summary'), localStorage.getItem('nbd_last_uid') || '', Date.now());
+      return b && b.busy ? `<div class="wc-hint wc-busy">🛠 ${esc(b.text)}</div>` : '';
+    } catch (_) { return ''; }
+  }
   function readyHtml() {
     const r = live && live.ready;
     if (r && r.skipped) return '';
@@ -326,6 +333,7 @@
         <span class="wc-hint">RPE = effort: 10 nothing left · 8 two reps in the tank</span>
       </div>
       ${behindHint()}
+      ${busyHtml()}
       ${readyHtml()}
       ${cards}
       <div class="wc-foot">
@@ -344,13 +352,21 @@
     return p ? `<div class="wc-plates">🏋 ${esc(p.text)}</div>` : '';
   }
 
+  // "By feel" line: what the last top set's RPE says the load should be, when that differs from the target above.
+  // Display only (the target is untouched), and gone once a set is logged.
+  function rpeAltHtml(x) {
+    if (!x.target || x.deload || doneCount(x)) return '';
+    const r = C().rpeAlt(x.target, x.exId, x.repRange, sessions(), { plates: settings().plates });
+    return r ? `<div class="wc-rpe-alt">🧭 By feel: ${esc(r.note)}</div>` : '';
+  }
+
   // "Stuck 3 sessions" note with two choices. Shows only until a set is logged; never changes a number by itself.
   function stallHtml(x, i) {
     const st = x.target && x.target.stall;
     if (!st || x.deload || doneCount(x)) return '';
     const dl = st.deloadWeight != null
-      ? `<button class="btn wc-stall-btn" data-coach-action="deload" data-i="${i}">Deload to ${esc(st.deloadWeight)} lb (−10%)</button>` : '';
-    return `<div class="wc-stall">⚠ Same best (${esc(st.label)}) for ${esc(st.sessions)} sessions. Take a lighter week, or try a different lift.
+      ? `<button class="btn wc-stall-btn" data-coach-action="deload" data-i="${i}">Deload to ${esc(st.deloadWeight)} lb (−${esc(st.depth || 10)}%)</button>` : '';
+    return `<div class="wc-stall">⚠ Same best (${esc(st.label)}) for ${esc(st.run || st.sessions)} sessions. Take a lighter week, or try a different lift.
       <div class="wc-stall-btns">${dl}<button class="btn btn-ghost wc-stall-btn" data-coach-action="swap" data-i="${i}">Swap it</button></div></div>`;
   }
 
@@ -496,6 +512,7 @@
       ${lastTimeHtml(x)}
       ${stallHtml(x, i)}
       ${platesHtml(x, ex)}
+      ${rpeAltHtml(x)}
       ${noteHtml(x)}
       ${swaps}${rows}
       ${role ? '' : `<button class="wc-add" data-coach-action="add-set" data-i="${i}">+ set</button>${pairBtn}`}
@@ -1011,7 +1028,7 @@
         const x = live && live.exercises[i];
         const st = x && x.target && x.target.stall;
         if (!st || st.deloadWeight == null || doneCount(x)) return;
-        const target = { weight: st.deloadWeight, reps: x.target.reps, note: 'Deload: ' + st.deloadWeight + ' lb (10% off) — easy, crisp reps, then build back up' };
+        const target = { weight: st.deloadWeight, reps: x.target.reps, note: 'Deload: ' + st.deloadWeight + ' lb (' + (st.depth || 10) + '% off) — easy, crisp reps, then build back up' };
         live.exercises[i] = Object.assign({}, x, { target, deload: true, sets: rebuildSets(x, x.exId, target), ready: undefined });
         applyReadyTo(live);
         persistLive(); toast('Deload set: ' + st.deloadWeight + ' lb'); render(); return;

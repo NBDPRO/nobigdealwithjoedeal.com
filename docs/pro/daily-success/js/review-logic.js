@@ -164,6 +164,14 @@
    * signature (everything but the timestamp) so an unchanged day isn't
    * re-written on every paint.
    */
+  function cleanTrain(t) {
+    if (!t || typeof t !== 'object') return null;
+    const cnt = (n, max) => typeof n === 'number' && Math.floor(n) === n && n >= 0 && n <= max;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(t.dk)) || !cnt(t.week, 99)) return null;
+    if (t.idle !== null && !cnt(t.idle, 365)) return null;
+    if (t.level !== null && ['low', 'ok', 'good'].indexOf(t.level) === -1) return null;
+    return { dk: t.dk, level: t.level, week: t.week, idle: t.idle };
+  }
   function snapshotDoc(p, nowMs) {
     const x = p || {};
     const todaySet = x.byDayToday || new Set();
@@ -176,6 +184,9 @@
       weight: x.trend ? { latest: x.trend.latest, avg7: x.trend.avg7, change7: x.trend.change7, verdict: x.rule ? x.rule.verdict : null, text: x.rule ? x.rule.text : '' } : null,
       goal: x.goal ? { now: x.goal.now, goal: x.goal.goal, left: x.goal.left } : null,
       scorecard: String(x.scorecard || '').slice(0, 2500),
+      // The Workout Coach's three-field cut for the NBD OS Coach (workout-coach-logic trainingSignal): today's
+      // check-in level, finished workouts in 7 days, days since the last. Anything out of shape is dropped.
+      train: cleanTrain(x.train),
       // Build 2: the Finance Board's view of the money plan (money-logic
       // boardView — totals, plan lines, payoff; nicknames only).
       money: x.money || null,
