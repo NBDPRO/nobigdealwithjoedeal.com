@@ -519,4 +519,53 @@ function threeWeeks() {
     ok('and the phone ends up with Wednesday\'s copy too', lw.mt === 700 && lw.notes === 'edited on wednesday', JSON.stringify({ mt: lw.mt, notes: lw.notes }));
     ok('the workout only in the backup reaches the cloud', sh.cloud.has('users/U1/ds_workouts/w2'));
   }
+  {
+    // 2026-11-29 second review (blocking): the same, when the backup copy's stored PR list differs from a recompute (an older, lighter
+    // workout in the same file makes Monday's 250 a PR). Redoing that PR list must not give the old copy a fresh mt.
+    const { boot } = require('./helpers/ds-sync-harness.js');
+    const w0 = { id: 'w0', date: '2026-10-20', split: 'push', startedAt: 1, finishedAt: 40, mt: 40, exercises: [bench(200, 8)], prs: [] };
+    const monday = Object.assign({}, heavyOld, { id: 'w1', mt: 50, notes: 'monday', prs: [] });
+    const wednesday = Object.assign({}, monday, { mt: 700, notes: 'edited on wednesday', exercises: [bench(255, 8)] });
+    const pure = Rst.applyRestore([], Rst.planRestore(JSON.stringify([w0, monday]), [], { coach: C }), { coach: C, edit: E, now: 1795998042799 });
+    const pw1 = pure.sessions.find((s) => s.id === 'w1');
+    ok('a restored copy whose PRs are redone gets its PR list redone (250 over 200 is a PR)', pw1.prs.length > 0, JSON.stringify(pw1.prs));
+    ok('but keeps the mt it had in the file', pw1.mt === 50 && pure.changed.find((s) => s.id === 'w1').mt === 50, String(pw1.mt));
+    const sh = boot({ offline: true, window: { loadPages: undefined, dsRefreshView: undefined }, storage: { nbd_last_uid: 'U1', nbd_ds_workouts: [] },
+      cloud: { 'users/U1/ds_workouts/w1': Object.assign({}, wednesday, { _updatedAt: 1 }) } });
+    await sh.flush();
+    const coach = makeHarness({ store: sh.store, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: sh.window.NBDDsCloud });
+    await sh.signIn('U1');
+    coach.click('settings-open');
+    coach.fire('change', { type: 'change', target: { value: 'x', files: [{ name: 'monday.json', size: 900, text: () => Promise.resolve(JSON.stringify({ sessions: [w0, monday] })) }], dataset: { coachField: 'restore-file' } } });
+    await tick();
+    coach.click('restore-apply'); await sh.flush();
+    ok('offline: the restored Monday copy has its PRs redone and its own mt', coach.saved().some((s) => s.id === 'w1' && s.mt === 50 && s.prs.length > 0), JSON.stringify(coach.saved().map((s) => [s.id, s.mt])));
+    await sh.goOnline(); await sh.advance(60000);
+    const cw = sh.cloud.get('users/U1/ds_workouts/w1') || {};
+    ok('back online: the cloud keeps Wednesday\'s copy even when the backup copy\'s PRs were redone', cw.mt === 700 && cw.notes === 'edited on wednesday', JSON.stringify({ mt: cw.mt, notes: cw.notes }));
+    const lw = (sh.read('nbd_ds_workouts') || []).find((s) => s.id === 'w1') || {};
+    ok('and the phone ends up with Wednesday\'s copy', lw.mt === 700 && lw.notes === 'edited on wednesday', JSON.stringify({ mt: lw.mt, notes: lw.notes }));
+    ok('the lighter workout only in the backup still reaches the cloud', sh.cloud.has('users/U1/ds_workouts/w0'));
+  }
+  {
+    // ...and for a later workout already on this phone, when this phone's history lags the cloud: restoring an older heavy workout
+    // redoes the PRs of 'c', but the cloud holds a newer edit of 'c' this phone has not seen. That edit must survive.
+    const { boot } = require('./helpers/ds-sync-harness.js');
+    const local = twoWeeks();                                    // c (mt 300, a PR over a), a
+    const cNewer = Object.assign({}, local[0], { mt: 800, notes: 'edited on the other phone' });
+    const sh = boot({ offline: true, window: { loadPages: undefined, dsRefreshView: undefined }, storage: { nbd_last_uid: 'U1', nbd_ds_workouts: local },
+      cloud: { 'users/U1/ds_workouts/c': Object.assign({}, cNewer, { _updatedAt: 1 }), 'users/U1/ds_workouts/a': Object.assign({}, local[1], { _updatedAt: 1 }) } });
+    await sh.flush();
+    const coach = makeHarness({ store: sh.store, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: sh.window.NBDDsCloud });
+    await sh.signIn('U1');
+    coach.click('settings-open');
+    coach.fire('change', { type: 'change', target: { value: 'x', files: [{ name: 'old.json', size: 400, text: () => Promise.resolve(JSON.stringify({ sessions: [heavyOld] })) }], dataset: { coachField: 'restore-file' } } });
+    await tick();
+    coach.click('restore-apply'); await sh.flush();
+    ok('offline: the later workout gets its PRs redone and keeps its mt', coach.saved().some((s) => s.id === 'c' && s.prs.length === 0 && s.mt === 300), JSON.stringify(coach.saved().map((s) => [s.id, s.mt, (s.prs || []).length])));
+    await sh.goOnline(); await sh.advance(60000);
+    const cc = sh.cloud.get('users/U1/ds_workouts/c') || {};
+    ok('back online: the cloud keeps the other phone\'s newer edit of the later workout', cc.mt === 800 && cc.notes === 'edited on the other phone', JSON.stringify({ mt: cc.mt, notes: cc.notes }));
+    ok('the restored workout reaches the cloud', sh.cloud.has('users/U1/ds_workouts/z'));
+  }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

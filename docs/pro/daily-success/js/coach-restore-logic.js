@@ -21,7 +21,8 @@
  *   - Anything that is not a workout the coach can read is skipped and counted: no id, no date, no lifts, or a set that is not a
  *     number. Nothing is made up or repaired. Sizes are capped (10 MB, 5000 workouts).
  *   - The PR list a workout keeps (session.prs) is worked out against the workouts before it, so a restored older workout can change
- *     the PRs of later ones: when NBDCoachEdit is on the page they are redone (only the ones that change are returned).
+ *     the PRs of later ones: when NBDCoachEdit is on the page they are redone (only the ones that change are returned). Redoing a PR
+ *     list never changes a workout's mt: a fresh mt would let an old backup copy beat a newer copy in the cloud (2026-11-29 review).
  *
  * Exposed as window.NBDCoachRestore and module.exports (tests).
  */
@@ -114,7 +115,14 @@
       const from = changed.map((s) => s.date).sort()[0];
       const lifts = [...new Set(changed.flatMap((s) => (s.exercises || []).map((x) => x && x.exId).filter(Boolean)))];
       const r = E.recomputePRs(sessions, lifts, from, C, opt.now || 0);
-      sessions = r.sessions;
+      // recomputePRs stamps each redone workout with a fresh mt. Here that would make an old backup copy (or a later workout on a
+      // phone whose history lags the cloud) look newer than the cloud's copy, and the sync would push it over a real edit made
+      // elsewhere (2026-11-29 review). A PR list is derived data: the redone list is kept, with the mt the workout already had.
+      const mtWas = new Map(sessions.filter((s) => s && s.id != null).map((s) => [String(s.id), s.mt]));
+      const keepMt = (s) => (s && mtWas.has(String(s.id)) ? Object.assign({}, s, { mt: mtWas.get(String(s.id)) }) : s);
+      const redone = new Set(r.changed.map((s) => String(s.id)));
+      sessions = r.sessions.map((s) => (s && redone.has(String(s.id)) ? keepMt(s) : s));
+      r.changed = r.changed.map(keepMt);
       const byId = new Map(changed.map((s) => [String(s.id), s]));
       r.changed.forEach((s) => byId.set(String(s.id), s));
       changed = [...byId.values()].map((s) => sessions.find((x) => x && String(x.id) === String(s.id)) || s);
