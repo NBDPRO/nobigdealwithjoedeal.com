@@ -243,7 +243,12 @@ console.log('\n6. the card reads the ratings through the modules that own them')
   const noOwners = boot({ pages, noOwners: true }).win.NBDTrendsUI.cardHtml();
   ok('without the wrap-up and check-in modules the day ratings still chart', /data-tr-metric="overall"[\s\S]*?<svg class="tr-svg"/.test(noOwners));
   const r90 = boot({ pages, eod, checkin, storage: { nbd_ds_trends_range: '90' } }).win.NBDTrendsUI.cardHtml();
-  ok('the remembered range is used, and a 90-day view says the check-in only keeps 30 days', /data-tr-range="90"[^>]*aria-pressed="true"/.test(r90) && /kept for 30 days/.test(r90) && !/kept for 30 days/.test(card));
+  // Since the MAIN lane's 2026-11-29 quick wins the check-in keeps 3660 days (it was 30), so the real 90-day view has no cap note;
+  // the rule is still held with a check-in module that keeps 30.
+  ok('the remembered range is used, and with the real 3660-day check-in cap a 90-day view adds no "kept for" note', /data-tr-range="90"[^>]*aria-pressed="true"/.test(r90) && b.win.NBDCheckin.KEEP === 3660 && !/kept for/.test(r90) && !/kept for/.test(card), r90.slice(-300));
+  const b30 = boot({ pages, eod, checkin, storage: { nbd_ds_trends_range: '90' } });
+  b30.win.NBDCheckin = Object.assign({}, b30.win.NBDCheckin, { KEEP: 30 });
+  ok('control: a check-in module that keeps 30 days makes the 90-day view say so', /kept for 30 days/.test(b30.win.NBDTrendsUI.cardHtml()));
   // The floors comparison leaves a sleep floor out: a rough night misses "Sleep 7+ hrs" by definition.
   const wdays = []; for (let i = 1; wdays.length < 8; i++) { if (new Date(back(i) + 'T12:00:00').getDay() !== 0) wdays.push(back(i)); }
   const goodDays = wdays.slice(0, 4), roughDays = wdays.slice(4);
