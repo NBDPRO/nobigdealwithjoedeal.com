@@ -14,6 +14,8 @@
  *      and the page stays responsive (they used to swap places forever until the tab crashed)
  *   6  with dash-registry.js failing to load (a new file the service worker has no copy of yet), the core cards still draw
  *   7  the day page's brief shows the same Workout Streak as the Dashboard (it had a third rule: pages in a row with exercise rows)
+ *   8  a Dashboard redraw (renderDash, refresh) gives the Measurements box its focus and caret back (lost when the registry took
+ *      over the card from its renderDash wrap)
  * Pure rules are in ds-streaks-logic-2026-11-29.test.js.
  *
  * Run: cd tests && node ds-dash-registry-2026-11-29.test.js
@@ -297,6 +299,34 @@ const text = (page, sel) => page.evaluate((sel) => { const e = document.querySel
     });
     ok('the day page Training streak tile (its name since Q13) counts the Workout Streak, the same number as the Dashboard: 3 (it read 0: it counted pages with exercise rows)', !!tile && tile.l === 'TRAINING STREAK' && tile.v === '3' && dash === '3', JSON.stringify({ tile, dash }));
     ok('...and it says what it counts, at 12 px or more (the old tile had no line)', !!tile && /weeks in a row with 1\+ coach workout · 0\/1 this week/.test(tile.sub) && tile.fs >= 12, JSON.stringify(tile));
+    ok('control: no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  });
+
+  // ── 8 ───────────────────────────────────────────────────────────────────────────────────────────
+  console.log('\n8. a Dashboard redraw keeps the Measurements box\'s focus and caret (registry path)');
+  await block(async () => {
+    const { ctx, page, errs } = await open(browser, srv, full);
+    ok('control: the registry drew the Measurements card', await page.evaluate(() => !!window.NBDDash && !!document.querySelector('#main > [data-dash-card="measurements"] #msInput')));
+    const typeIn = async () => {
+      await page.focus('#msInput');
+      await page.evaluate(() => { const i = document.getElementById('msInput'); i.value = ''; });
+      await page.keyboard.type('34.5');
+      await page.evaluate(() => document.getElementById('msInput').setSelectionRange(2, 2));
+    };
+    const state = () => page.evaluate(() => { const a = document.activeElement; return { id: a && a.id, v: a && a.value, s: a && [a.selectionStart, a.selectionEnd] }; });
+    await typeIn();
+    await page.evaluate(() => { window.__oldMs = document.getElementById('msInput'); renderDash(); });
+    let st = await state();
+    ok('control: renderDash really replaced the box', await page.evaluate(() => document.getElementById('msInput') !== window.__oldMs));
+    ok('after a full renderDash (a sync\'s settings restore, the second-window guard) the box has focus back, text kept', st.id === 'msInput' && st.v === '34.5', JSON.stringify(st));
+    ok('...with the caret where it was', JSON.stringify(st.s) === '[2,2]', JSON.stringify(st.s));
+    await typeIn();
+    await page.evaluate(() => window.NBDDash.refresh('measurements'));
+    st = await state();
+    ok('NBDDash.refresh(\'measurements\') keeps focus and caret too', st.id === 'msInput' && st.v === '34.5' && JSON.stringify(st.s) === '[2,2]', JSON.stringify(st));
+    await page.evaluate(() => { document.getElementById('msInput').blur(); renderDash(); });
+    ok('a redraw the box did not have focus for does not grab focus', (await state()).id !== 'msInput', JSON.stringify(await state()));
     ok('control: no page errors', errs.length === 0, errs.join(' | '));
     await ctx.close();
   });

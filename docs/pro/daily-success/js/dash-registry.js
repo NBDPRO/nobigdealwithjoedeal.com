@@ -152,11 +152,32 @@
     return true;
   }
 
+  /**
+   * Run fn (a redraw that may replace the card holding the focused field); if a text field with an id inside #main had focus, give it
+   * back with the caret where it was. Without this a sync's settings restore, the second-window guard or a weight import redrawing the
+   * Dashboard closed the phone keyboard mid-entry (the Measurements box; its old renderDash wrap did this for it before the registry).
+   */
+  function keepFocus(fn) {
+    const a = document.activeElement, m = mainEl();
+    const id = a && a.id && m && m !== a && m.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') ? a.id : '';
+    let sel = null;
+    if (id) { try { sel = [a.selectionStart, a.selectionEnd]; } catch (_) { sel = null; } }
+    const r = fn();
+    if (id) {
+      const n = document.getElementById(id);
+      if (n && n !== a && typeof n.focus === 'function') {
+        try { n.focus({ preventScroll: true }); } catch (_) { n.focus(); }
+        if (sel && sel[0] != null) { try { n.setSelectionRange(sel[0], sel[1]); } catch (_) { /* not a text field */ } }
+      }
+    }
+    return r;
+  }
+
   /** Redraw one card in place (only while the Dashboard is on screen). */
   function refresh(id) {
     const m = mainEl(), c = cards.get(String(id));
     if (!c || !shown(m)) return false;
-    mountOne(m, c);
+    keepFocus(() => mountOne(m, c));
     return true;
   }
 
@@ -164,5 +185,5 @@
   function list() { return sorted().map((c) => c.id); }
   function orderOf(id) { const c = cards.get(String(id)); return c ? c.order : null; }
 
-  window.NBDDash = { register, adopt, refresh, render, list, orderOf };
+  window.NBDDash = { register, adopt, refresh, render, list, orderOf, keepFocus };
 })();

@@ -669,12 +669,14 @@ let _dashFresh=false,_dashTop=null,_dashBoot=true;
 window.addEventListener('DOMContentLoaded',()=>{_dashBoot=false;});
 function renderDash(){
 if(_dashBoot&&_dashFresh&&window.renderDash!==_dashTop){const m=document.getElementById('main');if(m&&m.dataset.dsPage===''&&m.querySelector('.dw')){_dashTop=window.renderDash;return;}}
-rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
+// A text field on the Dashboard that had focus (the Measurements box) gets it back after the redraw, caret and all (NBDDash.keepFocus).
+const draw=()=>{rememberScroll();killCharts();const main=document.getElementById('main');main.innerHTML='';main.dataset.dsPage='';
 // Every card, core and module, comes from one ordered list (dash-registry.js lists the orders; the core cards register just below), each
 // in its own try / catch, so one card that throws cannot blank the others. If dash-registry.js did not load (a new file the service
 // worker has no copy of yet, on a weak signal), the core cards still draw in their order, each in its own try / catch.
 if(window.NBDDash)window.NBDDash.render(main);else dashFallback(main);
-restoreScroll();
+restoreScroll();};
+if(window.NBDDash&&typeof window.NBDDash.keepFocus==='function')window.NBDDash.keepFocus(draw);else draw();
 _dashFresh=true;_dashTop=window.renderDash;
 }
 
