@@ -71,6 +71,8 @@ const SAMPLE = {
   layout: 'rings',
   font: 'nbd-default',
   measureUnit: 'cm',
+  plannedGoals: { v: 1, vision: { text: 'Lean 195 and two crews', dk: '2026-11-01', at: 9 }, why: { text: 'The kids', at: 9 }, months: { '2026-11': { big3: { fin: 'Pay off Chase', phys: '195', pers: 'Read 2 books' }, at: 9, review: null } } },
+  importedWeights: { '2026-11-20': 203.2, '2026-11-21': 202.8 },
 };
 const deviceA = () => Object.assign({}, ...Object.keys(SAMPLE).map((id) => store(id, SAMPLE[id])));
 
@@ -168,6 +170,20 @@ console.log('C. the newer copy on this device is never replaced');
   ok('a check-in for the same day is kept', stored(gm, 'checkins')['2026-11-27'].sleep === 1);
   ok('a lift note for the same day is kept', stored(gm, 'exerciseNotes').bb_bench['2026-11-27'] === 'my newer note');
   ok('a custom theme renamed here is kept', stored(gm, 'customThemes')[0].name === 'Renamed here');
+
+  // join 2026-11-29: imported weigh-ins ({ day: lbs }, the 'dayValue' rule)
+  {
+    const wFile = { '2026-11-20': 203.2, '2026-11-21': 202.8, '2026-11-22': 202.0, 'not-a-day': 200, '2026-11-23': '201' };
+    const wDev = { '2026-11-21': 199.9, '2026-11-20': 203.2 };
+    const pw = R.plan(backupOf(fileOf(store('importedWeights', wFile))), store('importedWeights', wDev), OPTS);
+    const wAfter = stored(applyTo(store('importedWeights', wDev), pw.writes), 'importedWeights');
+    ok('imported weights: a missing day is added, a day here keeps its number, a broken entry is skipped',
+      wAfter['2026-11-22'] === 202 && wAfter['2026-11-21'] === 199.9 && wAfter['2026-11-20'] === 203.2 && !('not-a-day' in wAfter) && !('2026-11-23' in wAfter), JSON.stringify(wAfter));
+    ok('imported weights counts: 1 add, 1 kept, 1 same, 2 skipped', JSON.stringify(row(pw, 'importedWeights').c) === JSON.stringify({ add: 1, replace: 0, newer: 0, kept: 1, same: 1, back: 0, skipped: 2 }), JSON.stringify(row(pw, 'importedWeights').c));
+    const pf = R.plan(backupOf(fileOf(store('importedWeights', wFile))), store('importedWeights', wDev), Object.assign({}, OPTS, { useBackup: { importedWeights: true } }));
+    ok('imported weights: "Use the backup\'s copy" takes the file\'s number for a day on both sides', stored(applyTo(store('importedWeights', wDev), pf.writes), 'importedWeights')['2026-11-21'] === 202.8);
+    ok('imported weights: the summary counts weigh-ins', /weigh-in/.test(R.lines(pw, false).rows.map((x) => x.text).join(' ')), R.lines(pw, false).rows.map((x) => x.text).join(' | '));
+  }
 
   // settings: one value, compared by its sync stamp
   const setting = (localV, localAt, fileV, fileAt) => {

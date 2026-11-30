@@ -47,6 +47,8 @@ const SAMPLE = {
   layout: 'rings',
   font: 'nbd-default',
   measureUnit: 'cm',
+  plannedGoals: { v: 1, vision: { text: 'Lean 195 and two crews', dk: '2026-11-01', at: 9 }, why: { text: 'The kids', at: 9 }, months: { '2026-11': { big3: { fin: 'Pay off Chase', phys: '195', pers: 'Read 2 books' }, at: 9, review: null } } },
+  importedWeights: { '2026-11-20': 203.2, '2026-11-21': 202.8 },
 };
 const rawOf = (sample) => {
   const raw = {};
@@ -58,7 +60,7 @@ console.log('A. the table');
 ok('there is one table and every row is complete', Array.isArray(E.DATASETS) && E.DATASETS.length >= 20 &&
   E.DATASETS.every((d) => d.id && d.key && d.label && ['array', 'object', 'text', 'number'].includes(d.shape) && typeof d.merge === 'string'));
 ok('ids and keys are unique', new Set(E.DATASETS.map((d) => d.id)).size === E.DATASETS.length && new Set(E.DATASETS.map((d) => d.key)).size === E.DATASETS.length);
-ok('every merge rule is one restore-logic knows', E.DATASETS.every((d) => ['pages', 'sessions', 'byId', 'dateSite', 'byDay', 'byLiftDay', 'parts', 'whole', 'fill', 'none'].includes(d.merge)), E.DATASETS.map((d) => d.merge).join());
+ok('every merge rule is one restore-logic knows', E.DATASETS.every((d) => ['pages', 'sessions', 'byId', 'dateSite', 'byDay', 'byLiftDay', 'dayValue', 'parts', 'whole', 'fill', 'none'].includes(d.merge)), E.DATASETS.map((d) => d.merge).join());
 ok('a "parts" row names its parts', E.DATASETS.filter((d) => d.merge === 'parts').every((d) => d.parts && Object.keys(d.parts).length > 0));
 ok('this test has a sample for every row (add one when you add a row)', E.DATASETS.every((d) => SAMPLE[d.id] !== undefined), E.DATASETS.filter((d) => SAMPLE[d.id] === undefined).map((d) => d.id).join());
 ok('KEYS is derived from the table (old names still resolve)', E.KEYS.pages === 'nbd_dsp_v1' && E.KEYS.tomb === 'nbd_dsp_tomb' && E.KEYS.config === 'nbd_user_config' &&

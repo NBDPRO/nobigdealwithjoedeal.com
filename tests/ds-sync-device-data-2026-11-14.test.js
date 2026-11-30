@@ -58,6 +58,29 @@ const ready = { '2026-11-13': { sleep: 2, sore: 1, energy: 2 } };
     ok('...and the merged copy goes back to the cloud', (h.cloud.get('userSettings/U1').dsCoachRoutines || []).length === 2);
   }
 
+  console.log('\n3b. join 2026-11-29: the PLAN lane\'s goals and imported weights sync too (they were wiped at sign-out before)');
+  {
+    const goals = { v: 1, vision: { text: 'Lean 195', dk: '2026-11-01', at: 9 }, why: { text: 'The kids', at: 9 }, months: { '2026-11': { big3: { fin: 'Pay off Chase', phys: '195', pers: 'Read' }, at: 9, review: null } } };
+    const weights = { '2026-11-20': 203.2 };
+    const h = boot({ storage: { nbd_last_uid: 'U1', nbd_ds_goals: goals, nbd_ds_goals_at: '40', nbd_ds_weights: weights, nbd_ds_weights_at: '40' } });
+    await h.signIn('U1');
+    const us = h.cloud.get('userSettings/U1') || {};
+    ok('goals and imported weights reach userSettings', JSON.stringify(us.dsGoals) === JSON.stringify(goals) && JSON.stringify(us.dsWeights) === JSON.stringify(weights), JSON.stringify(Object.keys(us)));
+    const h2 = boot({ storage: { nbd_last_uid: 'U1' }, cloud: { 'userSettings/U1': { dsGoals: goals, dsGoalsAt: 50, dsWeights: weights, dsWeightsAt: 50 } } });
+    await h2.signIn('U1');
+    ok('a new phone gets both back', JSON.stringify(h2.read('nbd_ds_goals')) === JSON.stringify(goals) && JSON.stringify(h2.read('nbd_ds_weights')) === JSON.stringify(weights));
+    const h3 = boot({ storage: { nbd_last_uid: 'U1', nbd_ds_weights: { '2026-11-25': 201.0 } }, cloud: { 'userSettings/U1': { dsWeights: weights, dsWeightsAt: 50 } } });
+    await h3.signIn('U1');
+    ok('a phone with its own never-synced imported weights merges them by day on the first sync', Object.keys(h3.read('nbd_ds_weights') || {}).sort().join() === '2026-11-20,2026-11-25', JSON.stringify(h3.read('nbd_ds_weights')));
+    const fromPages = { v: 1, vision: { text: 'old page wording', dk: '2026-10-01', at: 0 }, why: { text: '', at: 0 }, months: {} };
+    const h4 = boot({ storage: { nbd_last_uid: 'U1', nbd_ds_goals: fromPages }, cloud: { 'userSettings/U1': { dsGoals: goals, dsGoalsAt: 50 } } });
+    await h4.signIn('U1');
+    ok('goals taken from old day pages (unstamped) give way to the cloud copy on a first sync', JSON.stringify(h4.read('nbd_ds_goals')) === JSON.stringify(goals), JSON.stringify(h4.read('nbd_ds_goals')));
+    const SYNC_SRC = require('fs').readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'ds-firebase-sync.js'), 'utf8');
+    const notSynced = E.DATASETS.filter((d) => d.synced && !SYNC_SRC.includes("key: '" + d.key + "'")).map((d) => d.key);
+    ok('every backup row marked synced has a SETTINGS line in ds-firebase-sync.js', notSynced.length === 0, notSynced.join());
+  }
+
   console.log('\n4. after that, a delete travels (newest wins, the merge is first-sync only)');
   {
     const cloud = { 'userSettings/U1': { dsCoachRoutines: routines.concat([{ id: 'rB', name: 'Legs B', split: 'legs', lifts: [] }]), dsCoachRoutinesAt: 50 } };

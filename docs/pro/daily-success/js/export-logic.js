@@ -47,6 +47,7 @@
    *             'dateSite'   the same, keyed by day + body site
    *             'byDay'      { 'YYYY-MM-DD': record }: missing days are added; a day on both sides keeps the newer `at`
    *             'byLiftDay'  { liftId: { 'YYYY-MM-DD': text } }: missing notes are added
+   *             'dayValue'   { 'YYYY-MM-DD': number }: missing days are added, a day already here keeps this device's value
    *             'parts'      an object merged field by field (`parts`: { field: rule })
    *             'whole'      one value: added when this device has none, replaced only when the backup's stamp is newer
    *             'fill'       added when this device has none, never replaced
@@ -87,6 +88,9 @@
     { id: 'layout', key: 'nbd_ds_layout', label: 'Layout', shape: 'text', merge: 'fill' },
     { id: 'font', key: 'nbd-font', label: 'Font', shape: 'text', merge: 'fill' },
     { id: 'measureUnit', key: 'nbd_ds_meas_unit', label: 'Measurement unit', shape: 'text', merge: 'fill' },
+    // 2026-11-29 join: the PLAN lane's two stores (goals-ui.js, weight-import-ui.js)
+    { id: 'plannedGoals', key: 'nbd_ds_goals', label: 'Goals (Big 3, vision, why, month reviews)', shape: 'object', merge: 'whole', synced: true, empty: null },
+    { id: 'importedWeights', key: 'nbd_ds_weights', label: 'Imported weights', shape: 'object', merge: 'dayValue', synced: true },
   ];
   const TOMB_KEY = 'nbd_dsp_tomb';
   /** Keys the tool writes that are left out of the backup on purpose, each with the reason. */
@@ -103,7 +107,8 @@
     nbd_collapsed: 'which sections are folded on this screen',
     nbd_ds_open_to: 'which view this device opens on (kept on the device, not synced)',
     nbd_ds_errlog: 'the on-device error log (diagnostics for this device only)',
-    nbd_dsp_gone: 'ids of pages deleted in another window of this device, so a second window cannot bring them back',
+    nbd_ds_workouts_tomb: 'ids of workouts deleted on this device until the cloud has the delete (like the deleted pages list)',
+    nbd_dsp_gone:'ids of pages deleted in another window of this device, so a second window cannot bring them back',
     nbd_ds_trends_range: 'which range (30 or 90 days) the trends card shows',
     nbd_ds_accent: 'the accent on this device (the Theme and accent record carries it)',
     'nbd-theme': 'the theme on this device (the Theme and accent record carries it)',

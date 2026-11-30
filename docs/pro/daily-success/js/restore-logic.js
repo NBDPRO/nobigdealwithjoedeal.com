@@ -126,6 +126,23 @@
     return { value: out, c };
   }
 
+  /**
+   * { 'YYYY-MM-DD': number } (imported weigh-ins, weight-import-logic.js): missing days are added; a day on both sides keeps
+   * this device's number (there is no per-day time to compare) unless the person chose the backup's copy.
+   */
+  function mergeDayValues(local, incoming, force) {
+    const out = copyOf(local), c = zero();
+    for (const day of safeKeys(incoming)) {
+      const b = incoming[day];
+      if (!DAY_RE.test(day) || typeof b !== 'number' || !isFinite(b)) { c.skipped++; continue; }
+      if (!(day in out) || out[day] == null) { out[day] = b; c.add++; continue; }
+      if (out[day] === b) { c.same++; continue; }
+      if (force) { out[day] = b; c.replace++; }
+      else c.kept++;
+    }
+    return { value: out, c };
+  }
+
   /** { liftId: { 'YYYY-MM-DD': text } }: missing notes are added; a note already here is kept. */
   function mergeLiftDays(local, incoming, force) {
     const out = copyOf(local), c = zero();
@@ -179,6 +196,7 @@
     if (rule === 'dateSite') return mergeList(asArray(local), asArray(incoming), dateSiteKey, force);
     if (rule === 'byDay') return mergeDays(isObj(local) ? local : {}, isObj(incoming) ? incoming : {}, force);
     if (rule === 'byLiftDay') return mergeLiftDays(isObj(local) ? local : {}, isObj(incoming) ? incoming : {}, force);
+    if (rule === 'dayValue') return mergeDayValues(isObj(local) ? local : {}, isObj(incoming) ? incoming : {}, force);
     if (rule === 'fill') return mergeFill(local, incoming, force);
     return mergeWhole(local, incoming, ctx, force);
   }
@@ -308,6 +326,7 @@
     pages: ['day page', 'day pages'], sessions: ['workout', 'workouts'], measurements: ['reading', 'readings'], routines: ['routine', 'routines'],
     customLifts: ['lift', 'lifts'], checkins: ['check-in', 'check-ins'], exerciseNotes: ['note', 'notes'], eod: ['note', 'notes'],
     customThemes: ['theme', 'themes'], reviews: ['entry', 'entries'],   // a week's review, or the goal weight
+    importedWeights: ['weigh-in', 'weigh-ins'],
   };
   const KEPT_AS = { reviews: 'weekly reviews', checkins: 'check-ins', eod: 'notes' };
   /**

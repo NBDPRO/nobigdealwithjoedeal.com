@@ -57,6 +57,10 @@ const SETTINGS = [
   { key: 'nbd_ds_coach_routines', field: 'dsCoachRoutines', firstMerge: 'id' },       // Workout Coach saved routines
   { key: 'nbd_ds_coach_custom',   field: 'dsCoachCustom',   firstMerge: 'id' },       // Workout Coach custom lifts
   { key: 'nbd_ds_coach_ready',    field: 'dsCoachReady',    firstMerge: 'map' },      // morning check-ins (sleep / soreness / energy)
+  // 2026-11-29 join (PLAN lane): goals-ui.js leaves the copy it first takes from old day pages unstamped, so on a first sync the
+  // cloud's copy wins over it; imported weigh-ins (weight-import-ui.js) are a { day: lbs } map, merged by day on the first sync.
+  { key: 'nbd_ds_goals',   field: 'dsGoals' },                         // persistent goals: Big 3 per month, 90-day vision, why, reviews
+  { key: 'nbd_ds_weights', field: 'dsWeights', firstMerge: 'map' },    // imported weigh-ins
 ];
 const WKEY = 'nbd_ds_workouts'; // Workout Coach sessions (users/{uid}/ds_workouts)
 
