@@ -906,10 +906,10 @@ let sessions=[];try{sessions=JSON.parse(localStorage.getItem('nbd_ds_workouts')|
 const cells=NBDDayLayout.weekStrip(pages,getFloors(),sessions,todayKey());
 let html='<div style="display:flex;gap:5px;align-items:center;justify-content:center;">';
 cells.forEach(c=>{
-let bg='transparent',border='#334455',color='var(--ui-muted-on-panel,#8fa1b8)';
+let bg='transparent',border='var(--ui-panel-ring,#334455)',color='var(--ui-muted-on-panel,#8fa1b8)';
 if(c.level==='full'){bg='var(--grn)';border='var(--grn)';color='#fff';}
 else if(c.level==='half'){bg='var(--gold)';border='var(--gold)';color='#fff';}
-else if(c.level==='some'){bg='rgba(249,115,22,.3)';border='var(--ac)';color='var(--ac)';}
+else if(c.level==='some'){bg='rgba(249,115,22,.3)';border='var(--ac-on-dark,var(--ac))';color='var(--ac-on-dark,var(--ac))';}   // on the dark panel: the on-dark orange (--ac was 1.4:1 on Warm Paper's bar)
 const ring=c.isToday?'box-shadow:0 0 0 2px var(--ac);':'';
 const pg=c.pageIdx>=0;
 html+=`<div style="display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;" ${pg?`data-action="switch-to" data-page-idx="${c.pageIdx}"`:''}><div style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${c.isToday?'var(--ac-on-dark,var(--ac-text))':'var(--on-dark,var(--muted))'};letter-spacing:.1em;font-weight:${c.isToday?'700':'400'}">${c.label}</div><div style="width:28px;height:28px;border-radius:50%;background:${bg};border:1.5px solid ${border};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:12px;color:${color};${ring}">${pg&&c.total>0?c.met:c.day}</div><span class="wg-dot${c.trained?' on':''}" role="img" aria-label="${c.trained?'Workout done':'No workout'}"></span></div>`;

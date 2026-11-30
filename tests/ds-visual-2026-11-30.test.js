@@ -56,7 +56,7 @@ const root = vars(':root');
 const lum = (h) => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map((c) => c + c).join(''); const c = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
-const OLD = { '--ui-panel': '#0a1018', '--ui-panel-2': '#0d1928', '--ui-panel-line': '#1e2d40', '--ui-muted-on-panel': '#8fa1b8', '--ui-ok': '#4caf82', '--ui-banner': '#151e2b' };
+const OLD = { '--ui-panel': '#0a1018', '--ui-panel-2': '#0d1928', '--ui-panel-line': '#1e2d40', '--ui-muted-on-panel': '#8fa1b8', '--ui-ok': '#4caf82', '--ui-banner': '#151e2b', '--ui-panel-ring': '#334455' };
 
 console.log('\n1. the surface tokens keep the old values (dark skins unchanged)');
 Object.keys(OLD).forEach((k) => ok(k + ' is ' + OLD[k], String(root[k] || '').toLowerCase() === OLD[k], root[k]));
@@ -67,6 +67,9 @@ console.log('\n2. Light and Warm Paper: panels on their own bar, every on-dark i
   ok('one rule for the two light skins', !!both, rules.filter((r) => r.decls['--ui-panel']).map((r) => r.sels.join()).join(' | '));
   const d = (both && both.decls) || {};
   ok('the panel is the bar, the banner the tab bar', d['--ui-panel'] === 'var(--bar)' && d['--ui-panel-2'] === 'var(--bar)' && d['--ui-banner'] === 'var(--tabbar)', JSON.stringify(d));
+  // the empty day circles: the fixed #334455 was under 2:1 on those bars; a white ring of at least .2 alpha shows on them
+  const ring = /^rgba\(255, ?255, ?255, ?(0?\.\d+)\)$/.exec(d['--ui-panel-ring'] || '');
+  ok('the empty-circle ring is a light ring on those bars', !!ring && Number(ring[1]) >= 0.2, d['--ui-panel-ring']);
   ok('the other skins keep the fixed panel (no other skin sets it)', rules.filter((r) => r.decls['--ui-panel']).length === 2);
   for (const id of ['light', 'paper']) {
     const s = skin(id);
@@ -98,6 +101,13 @@ console.log('\n4. the week-at-a-glance panel is classes');
   const heads = APP.match(/<div[^>]*>THIS WEEK AT A GLANCE<\/div>/g) || [];
   ok('the first draw and the redraw after a floor tap use the same heading (' + heads.length + ')', heads.length === 2 && heads.every((h) => h === '<div class="wg-h">THIS WEEK AT A GLANCE</div>'), heads.join(' | '));
   ok('the heading is 12px Barlow Condensed in the panel grey', /\.wg-h \{[^}]*font-family: 'Barlow Condensed'[^}]*font-size: 12px[^}]*color: var\(--ui-muted-on-panel/.test(WS));
+}
+
+console.log('\n5. the week glance on the panel');
+{
+  const some = (APP.match(/c\.level==='some'\)\{[^}]*\}/) || [''])[0];
+  ok('a part-met day is drawn in the on-dark orange (--ac was 1.4:1 on Warm Paper\'s bar)', /color='var\(--ac-on-dark,var\(--ac\)\)'/.test(some) && !/color='var\(--ac\)'/.test(some), some);
+  ok('the empty circles (glance cells, their dots, the Floor Score dots) use the ring token', /\.wg-dot \{[^}]*var\(--ui-panel-ring/.test(WS) && vars('.dsc-dot').border === '1.5px solid var(--ui-panel-ring)' && /border='var\(--ui-panel-ring,#334455\)'/.test(APP));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

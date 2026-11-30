@@ -36,12 +36,12 @@
   --ui-radius-xs:4px;--ui-radius-sm:6px;--ui-radius-md:8px;--ui-radius-lg:12px;--ui-radius-pill:999px;
 }
 /* Surface tokens (ds-visual, 2026-11-30): the day page's dark panels (cover, Floor Score, week at a glance) and the dashboard's
-   week strip and the onboarding banner, with the grey and green that sit on them. These are the old fixed values, so the dark skins look the same; Light
+   week strip and the onboarding banner, with the grey, green and empty-circle ring that sit on them. These are the old fixed values, so the dark skins look the same; Light
    and Warm Paper set the panel to their own bar colour below, so those panels match the top bar and the dashboard hero instead
    of being near-black islands on a light page. Every on-dark ink of both skins reads >= 4.5:1 on their bar
    (tests/ds-visual-2026-11-30.test.js). */
-:root{--ui-panel:#0a1018;--ui-panel-2:#0d1928;--ui-panel-line:#1e2d40;--ui-muted-on-panel:#8fa1b8;--ui-ok:#4caf82;--ui-banner:#151e2b;}
-[data-theme="light"],[data-theme="paper"]{--ui-panel:var(--bar);--ui-panel-2:var(--bar);--ui-panel-line:rgba(255,255,255,.14);--ui-banner:var(--tabbar);}
+:root{--ui-panel:#0a1018;--ui-panel-2:#0d1928;--ui-panel-line:#1e2d40;--ui-muted-on-panel:#8fa1b8;--ui-ok:#4caf82;--ui-banner:#151e2b;--ui-panel-ring:#334455;}
+[data-theme="light"],[data-theme="paper"]{--ui-panel:var(--bar);--ui-panel-2:var(--bar);--ui-panel-line:rgba(255,255,255,.14);--ui-banner:var(--tabbar);--ui-panel-ring:rgba(255,255,255,.26);}
 [data-theme="dark"], [data-theme="nbd-original"], [data-theme="default"]{
   --bg:#0A0C0F;--bar:#111418;--tabbar:#181C22;--taboff:#1a2a45;
   --paper:#f5f3ef;--ink:#1a1a1a;--rule:#d4c9b0;--muted:#8a9ab0;
@@ -183,7 +183,7 @@ button,input,select,textarea{font-family:inherit;}
 .dsc-checks{display:flex;gap:8px;flex-wrap:wrap;}
 .dsc-item{display:flex;align-items:center;gap:5px;font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.05em;cursor:pointer;padding:4px 6px;border-radius:3px;transition:background .15s;-webkit-user-select:none;user-select:none;}
 .dsc-item:hover{background:rgba(255,255,255,.04);}
-.dsc-dot{width:11px;height:11px;border-radius:50%;border:1.5px solid #334455;flex-shrink:0;transition:all .2s;}
+.dsc-dot{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ui-panel-ring);flex-shrink:0;transition:all .2s;}
 .dsc-dot.hit{background:var(--grn);border-color:var(--grn);}
 .dsc-lbl{color:var(--ui-muted-on-panel);transition:color .2s;}.dsc-lbl.hit{color:var(--ui-ok);}
 .dsc-score-wrap{text-align:center;flex-shrink:0;}
