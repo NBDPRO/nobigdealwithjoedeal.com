@@ -9,6 +9,7 @@
  *   - asks the service worker to keep an offline copy of this page (same request Daily Success makes for itself)
  *   - the Theme and Accent controls: this app's own, or "Same as Daily Success" (workout-theme.js setOwn / setOwnAccent; the choice
  *     syncs with the account)
+ *   - opens a deep link (#log, #history, #progress, #workout=<id>; workout-share-logic.js) on load and on a hash change
  *   - at Finish asks "Workout done. Tick the floor?" and stores the answer on the workout (NBDCoachUI.answerFloor). There are no floors
  *     or day pages here, so nothing is ticked on this screen: Daily Success applies a yes the next time it opens, and never asks again
  *
@@ -204,7 +205,18 @@
     try { navigator.serviceWorker.addEventListener('controllerchange', () => { if (!asked) later(); }); } catch (_) { /* ignore */ }
   }
 
-  function boot() { drawDate(); drawCard(); drawStatus(); drawTheme(); keepOffline(); }
+  // Deep links (coach-4, 2026-11-30): #log, #history, #progress, #workout=<id>, from a home-screen shortcut, a shared link or Daily
+  // Success. The hash is taken off the address first, so a reload opens the app as usual and the back button's own entries
+  // (nav-router.js #ov-coach) start clean. Anything that is not one of those routes is left alone (NBDCoachUI.go refuses it).
+  function openRoute() {
+    const loc = window.location, ui = window.NBDCoachUI, h = String((loc && loc.hash) || '');
+    if (!h || !ui || typeof ui.go !== 'function' || !window.NBDWorkoutShare || !window.NBDWorkoutShare.parseRoute(h)) return false;
+    try { window.history.replaceState(window.history.state, '', loc.pathname + loc.search); } catch (_) { /* the route still opens */ }
+    return ui.go(h);
+  }
+  if (typeof window.addEventListener === 'function') window.addEventListener('hashchange', openRoute);
+
+  function boot() { drawDate(); drawCard(); drawStatus(); drawTheme(); keepOffline(); openRoute(); }
   // Run now, not at DOMContentLoaded: that event waits for the two module scripts and every Firebase file they import, and the card
   // only needs what is already on the phone. This script is the last classic one in <body>, so #wcCard, the controls and the coach exist.
   boot();
