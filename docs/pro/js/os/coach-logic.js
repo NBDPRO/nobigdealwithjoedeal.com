@@ -138,6 +138,21 @@
     return rule('ds-warned', 'personal', 60, 'You missed your floors ' + (mon ? 'on Saturday' : 'yesterday') + '. Don\'t miss twice.', { warned: true },
       { label: 'Open Daily Success', href: '/pro/daily-success/?go=floors' });
   }
+  // The Workout Coach's cut of today (ds.train: level / week / idle, home-logic dsTrain). It speaks only on real data:
+  // no check-in today or no workout ever logged and these rules say nothing.
+  var IDLE_DAYS = 5;
+  function dsRecovery(ds) {
+    if (!isObj(ds) || !isObj(ds.train) || ds.train.level !== 'low') return null;
+    return rule('ds-low-recovery', 'personal', 55, 'Your recovery check-in was rough today. Keep training light, or take the day.', { low: true },
+      { label: 'Open Workout', href: '/pro/workout' });
+  }
+  function dsIdle(ds) {
+    if (!isObj(ds) || !isObj(ds.train)) return null;
+    var n = whole(ds.train.idle);
+    if (n < IDLE_DAYS || whole(ds.train.week) > 0) return null;
+    return rule('ds-idle', 'personal', 50, 'No workout in {days} days. A short session still counts.', { days: n },
+      { label: 'Open Workout', href: '/pro/workout' });
+  }
   function roleFor(l, roleOf) {
     if (typeof l._stageRole === 'string' && l._stageRole) return l._stageRole;
     if (typeof roleOf !== 'function') return '';
@@ -174,7 +189,7 @@
     var x = isObj(input) ? input : {};
     var now = whole(x.nowMs);
     var show = HALVES.indexOf(x.show) !== -1 ? x.show : 'both';
-    var out = [missedCalls(x.plan, now), overdue(x.plan), estimates(x.plan), dsWarned(x.ds), stuckNew(x.leads, x.roleOf, now, x.labelOf)]
+    var out = [missedCalls(x.plan, now), overdue(x.plan), estimates(x.plan), dsWarned(x.ds), dsRecovery(x.ds), dsIdle(x.ds), stuckNew(x.leads, x.roleOf, now, x.labelOf)]
       .filter(function (r) { return r && (show === 'both' || r.half === show); });
     return out.sort(function (a, b) { return b.priority - a.priority || (a.id < b.id ? -1 : 1); });
   }
