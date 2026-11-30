@@ -450,7 +450,8 @@ function threeWeeks() {
   }
   {
     const pushed = [];
-    const h = makeHarness({ storage: { nbd_ds_workouts: twoWeeks() }, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: { pushWorkout: (s) => { pushed.push(s); return Promise.resolve(true); } } });
+    let syncs = 0;
+    const h = makeHarness({ storage: { nbd_ds_workouts: twoWeeks() }, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: { pushWorkout: (s) => { pushed.push(s); return Promise.resolve(true); }, retry: () => { syncs++; return Promise.resolve(); } } });
     h.click('settings-open');
     ok('Coach settings has "Restore from a backup" with a file picker for .json', /Restore from a backup/.test(h.html()) && /<input type="file" class="wc-file" accept="\.json,application\/json" data-coach-field="restore-file">/.test(h.html()));
     const el = { value: 'C:\\fakepath\\workout-backup.json', files: [{ name: 'workout-backup.json', size: 400, text: () => Promise.resolve(JSON.stringify({ sessions: [heavyOld] })) }], dataset: { coachField: 'restore-file' } };
@@ -462,8 +463,11 @@ function threeWeeks() {
     ok('Cancel changes nothing', h.saved().length === 2 && !/restore-apply/.test(h.html()));
     h.fire('change', { type: 'change', target: el }); await tick();
     h.click('restore-apply');
-    ok('Restore adds it through the merge and pushes it', h.saved().length === 3 && h.saved().some((s) => s.id === 'z') && pushed.some((s) => s.id === 'z'));
-    ok('and the later workout whose PR it changes is pushed too', pushed.some((s) => s.id === 'c' && s.prs.length === 0));
+    ok('Restore adds it through the merge', h.saved().length === 3 && h.saved().some((s) => s.id === 'z'));
+    ok('and the later workout whose PR it changes is updated too', h.saved().some((s) => s.id === 'c' && s.prs.length === 0));
+    // 2026-11-29 review: never a blind push from the file (it would overwrite a newer cloud copy); the ledger-aware sync sends them, in batches
+    ok('nothing from the file is pushed one by one', pushed.length === 0, JSON.stringify(pushed.map((s) => s.id)));
+    ok('the sync is started once instead, to send what the cloud lacks', syncs === 1, String(syncs));
     ok('the screen says how many', h.toasts.indexOf('Restored 1 workout') > -1);
     h.fire('change', { type: 'change', target: el }); await tick();
     ok('the same file a second time: nothing to restore, no Restore button', /Nothing to restore/.test(h.html()) && !/restore-apply/.test(h.html()));
@@ -481,5 +485,30 @@ function threeWeeks() {
     h.fire('change', { type: 'change', target: { value: 'x', files: [{ name: 'b.json', size: 300 }], dataset: { coachField: 'restore-file' } } });
     await tick(); await tick();
     ok('a phone without Blob.text() reads the file with a FileReader', /1 workout is not on this device and will be added/.test(h.html()));
+  }
+  {
+    // 2026-11-29 review (blocking): the real sync module on a fake cloud (tests/helpers/ds-sync-harness.js). A new phone with no signal
+    // restores Monday's backup while the cloud holds Wednesday's edit of one of its workouts. When the signal is back, Wednesday's copy
+    // must win in the cloud and on the phone; the workout only in the backup still reaches the cloud.
+    const { boot } = require('./helpers/ds-sync-harness.js');
+    const monday = Object.assign({}, heavyOld, { id: 'w1', mt: 50, notes: 'monday' });
+    const wednesday = Object.assign({}, heavyOld, { id: 'w1', mt: 700, notes: 'edited on wednesday', exercises: [bench(255, 8)] });
+    const other = Object.assign({}, heavyOld, { id: 'w2', date: '2026-10-26', finishedAt: 60, mt: 60 });
+    const sh = boot({ offline: true, window: { loadPages: undefined, dsRefreshView: undefined }, storage: { nbd_last_uid: 'U1', nbd_ds_workouts: [] },
+      cloud: { 'users/U1/ds_workouts/w1': Object.assign({}, wednesday, { _updatedAt: 1 }) } });
+    await sh.flush();   // the module body has run: NBDDsCloud is on the page
+    const coach = makeHarness({ store: sh.store, today: '2026-11-29', load: ['coach-edit-logic.js', 'coach-restore-logic.js'], cloud: sh.window.NBDDsCloud });
+    await sh.signIn('U1');
+    coach.click('settings-open');
+    coach.fire('change', { type: 'change', target: { value: 'x', files: [{ name: 'monday.json', size: 900, text: () => Promise.resolve(JSON.stringify({ sessions: [monday, other] })) }], dataset: { coachField: 'restore-file' } } });
+    await tick();
+    coach.click('restore-apply'); await sh.flush();
+    ok('offline on a new phone: both workouts from the backup are restored here', coach.saved().length === 2 && coach.saved().some((s) => s.id === 'w1' && s.notes === 'monday'));
+    await sh.goOnline(); await sh.advance(60000);
+    const cw = sh.cloud.get('users/U1/ds_workouts/w1') || {};
+    ok('back online: the cloud keeps Wednesday\'s newer copy (the older backup copy never overwrites it)', cw.mt === 700 && cw.notes === 'edited on wednesday', JSON.stringify({ mt: cw.mt, notes: cw.notes }));
+    const lw = (sh.read('nbd_ds_workouts') || []).find((s) => s.id === 'w1') || {};
+    ok('and the phone ends up with Wednesday\'s copy too', lw.mt === 700 && lw.notes === 'edited on wednesday', JSON.stringify({ mt: lw.mt, notes: lw.notes }));
+    ok('the workout only in the backup reaches the cloud', sh.cloud.has('users/U1/ds_workouts/w2'));
   }
 })().catch((e) => { ok('the checks ran', false, e && e.stack); }).then(() => T.done());

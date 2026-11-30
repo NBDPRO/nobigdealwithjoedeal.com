@@ -850,7 +850,12 @@
     const again = R().planRestore(JSON.stringify(p.add.concat(p.newer)), sessions(), { coach: C(), tomb: readJson(TOMB, []) });
     const r = R().applyRestore(sessions(), again, { coach: C(), edit: E(), now: Date.now() });
     if (!writeJson(SESS, r.sessions)) { toastErr(SAVE_FAILED); return; }
-    pushSessions(r.changed);
+    // Not pushed one by one (2026-11-29 review): a blind push of a copy from the file would overwrite a newer copy the cloud holds
+    // and this phone has not seen yet (a new phone, or a restore with no signal). The sync (ds-firebase-sync.js syncWorkouts) reads
+    // the cloud first, keeps the newer copy of each workout and sends only what the cloud lacks, in batches. Signed out, offline or
+    // mid-sync: the next sync does the same.
+    const cloud = window.NBDDsCloud;
+    if (cloud && typeof cloud.retry === 'function') { try { const p = cloud.retry(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (_) { /* the next sync sends them */ } }
     const n = again.add.length + again.newer.length;
     restorePlan = null; restoreName = '';
     toast(n ? 'Restored ' + n + ' workout' + (n === 1 ? '' : 's') : 'Nothing to restore: it is all here already');
