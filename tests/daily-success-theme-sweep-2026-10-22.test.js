@@ -46,13 +46,20 @@ console.log('\n1. the maths');
 
 console.log('\n2. fixed-dark surfaces: on-dark ink, per skin');
 {
-  // surfaces that stay dark in every skin (workout-coach.css .wc-ov, the week-glance panel's inline background) or follow --bar
+  // surfaces that stay dark in every skin (workout-coach.css .wc-ov), the week-glance panel (class wg-panel: index.html's
+  // --ui-panel, a fixed dark or the skin's own --bar, ds-visual 2026-11-30), and --bar itself
   const WC = fs.readFileSync(path.join(DIR, 'css', 'workout-coach.css'), 'utf8');
   const overlay = ((WC.match(/\.wc-ov\s*\{[^}]*?background:\s*(#[0-9a-fA-F]{3,6})/) || [])[1]) || '';
-  const glance = ((APP.match(/id="week-glance-wrap" style="background:(#[0-9a-fA-F]{3,6})/) || [])[1]) || '';
-  ok('the overlay and week-glance surfaces are read from source', /^#/.test(overlay) && /^#/.test(glance), overlay + ' ' + glance);
+  // the panel and which skins put it on their bar, from the parsed style rules (the class on the panel: ds-visual-2026-11-30)
+  const KIT = require('./lib/src-kit.js');
+  const RULES = KIT.cssRules(KIT.parseTags(fs.readFileSync(path.join(DIR, 'index.html'), 'utf8')).$$('style').map((t) => t.text).join('\n'));
+  const panel = (KIT.cssRule(RULES, ':root') || {})['--ui-panel'] || '';
+  const barSkins = IDS.filter((id) => (KIT.cssRule(RULES, '[data-theme="' + id + '"]') || {})['--ui-panel'] === 'var(--bar)');
+  const glanceBg = (KIT.cssRule(fs.readFileSync(path.join(DIR, 'css', 'week-strip.css'), 'utf8'), '.wg-panel') || {}).background || '';
+  ok('the overlay and week-glance surfaces are read from source', /^#/.test(overlay) && panel.length === 7 && panel[0] === '#' && glanceBg.startsWith('var(--ui-panel') && barSkins.length === 2, overlay + ' ' + panel + ' ' + glanceBg + ' ' + barSkins.join());
   IDS.forEach((id) => {
     const s = skins[id];
+    const glance = barSkins.includes(id) ? s['--bar'] : panel;
     const surfaces = { 'overlay': overlay, 'week-glance': glance, '--bar (hero band)': s['--bar'] };
     Object.keys(surfaces).forEach((name) => {
       const bg = surfaces[name];
