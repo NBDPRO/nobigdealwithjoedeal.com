@@ -517,7 +517,7 @@ const pageReads = (o) => { const seen = { n: 0 }; o.failReads = { test: (p) => {
       ['pages', 'money', 'reviews', 'measurements', 'food', 'weight', 'userConfig', 'goalTargets', 'streak'].every((k) => !(k in fb)) && !/SECRET|4200|201\.4|34\.5/.test(fullJson),
       Object.keys(fb).join());
     ok('its fields are exactly the workout ones', Object.keys(fb).sort().join() === 'app,checkins,coachSettings,counts,customLifts,exerciseNotes,exportedAt,format,liveWorkout,routines,sessions', Object.keys(fb).sort().join());
-    ok('and it still holds every workout store, in the format a restore reads (format 1, "sessions")', fb.format === 1 && fb.sessions.length === 3 && fb.routines.length === 1 && fb.coachSettings.unit === 'lb' && fb.customLifts[0].name === 'Sled push'
+    ok('and it still holds every workout store, in the format the Daily Success backup writes (NBDExport.FORMAT, 2 since the restore lane; "sessions")', fb.format === a.win.NBDExport.FORMAT && fb.format === 2 && fb.sessions.length === 3 && fb.routines.length === 1 && fb.coachSettings.unit === 'lb' && fb.customLifts[0].name === 'Sled push'
       && fb.checkins['2026-11-22'].sleep === 3 && fb.exerciseNotes.bb_row === 'elbows in' && fb.liveWorkout.id === 'live' && fb.counts.sessions === 3 && !('pages' in fb.counts) && /Workout/.test(fb.app), JSON.stringify(fb.counts));
     ok('the spreadsheet is unchanged by the other stores', fullFiles.find((f) => f.id === 'sessions').text === csv.text);
     {
