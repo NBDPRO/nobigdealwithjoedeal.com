@@ -157,6 +157,73 @@
     return keys.length ? Object.assign({ dk: keys[keys.length - 1] }, reviews[keys[keys.length - 1]]) : null;
   }
 
+  // ── past reviews (2026-11-29): every saved week was kept (60 of them) and only the newest was ever read ──────────────
+  const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const savedKeys = (reviews) => Object.keys(reviews || {}).filter((k) => isDk(k) && reviews[k] && typeof reviews[k] === 'object').sort();
+
+  /**
+   * The Sunday a saved review counts for: the nearest one, three days either side. A review caught up on Monday to Wednesday
+   * is for the Sunday just gone; one done early, Thursday to Saturday, is for the Sunday coming.
+   */
+  function reviewSunday(dk) { const g = new Date(dkMs(dk)).getDay(); return addDays(dk, g <= 3 ? -g : 7 - g); }
+
+  /**
+   * The saved reviews, newest first, each with what became of the hard thing it set. The only place a hard thing is ever marked
+   * is the NEXT saved review ("last week's hard thing: done / not done"), so:
+   *   outcome  'done' | 'missed' | 'unmarked' (the next review left it blank) | 'open' (no later review yet) | null (none was set)
+   *   markedOn the day that next review was saved, or null
+   * Numbers that were not stored come back null; nothing is filled in.
+   */
+  function pastReviews(reviews) {
+    const keys = savedKeys(reviews);
+    return keys.map((dk, i) => {
+      const w = reviews[dk], nextDk = keys[i + 1] || null, next = nextDk ? reviews[nextDk] : null;
+      const scary = String(w.scary == null ? '' : w.scary).trim();
+      const win = weekWindow(dk);
+      return {
+        dk, sunday: reviewSunday(dk), from: win.from, to: win.to,
+        pct: finite(w.pct), hit: finite(w.hit), possible: finite(w.possible), fullDays: finite(w.fullDays),
+        missTaxCents: finite(w.missTaxCents), taxMoved: w.taxMoved === true,
+        weightChange: finite(w.weightChange), weightVerdict: typeof w.weightVerdict === 'string' ? w.weightVerdict : null, streak: finite(w.streak),
+        kept: String(w.kept == null ? '' : w.kept).trim(), bailed: String(w.bailed == null ? '' : w.bailed).trim(),
+        scary, scaryDue: isDk(w.scaryDue) ? w.scaryDue : null,
+        outcome: !scary ? null : !next ? 'open' : next.lastDone === true ? 'done' : next.lastDone === false ? 'missed' : 'unmarked',
+        markedOn: scary && next ? nextDk : null,
+      };
+    }).reverse();
+  }
+
+  /**
+   * Hard-thing follow-through across the saved reviews.
+   * -> { set, done, missed, unmarked, open, judged, rate }
+   *   judged = done + missed; rate = done out of judged as a whole percent, null until at least one has been marked either way.
+   * An unmarked or still-open hard thing is counted and shown, and is never treated as done or as missed.
+   */
+  function followThrough(reviews) {
+    const out = { set: 0, done: 0, missed: 0, unmarked: 0, open: 0, judged: 0, rate: null };
+    pastReviews(reviews).forEach((r) => { if (r.outcome) { out.set++; out[r.outcome]++; } });
+    out.judged = out.done + out.missed;
+    out.rate = out.judged ? Math.round(out.done / out.judged * 100) : null;
+    return out;
+  }
+
+  /**
+   * Reviews in a row. Each saved review counts for its nearest Sunday (reviewSunday); the run is the unbroken chain of Sundays
+   * that have one, counted back from the newest Sunday that can still be on time. A Sunday's review is not late until its
+   * Wednesday is over, so an unsaved current week does not break the run: it shows as `open`.
+   * -> { count, open, total (reviews saved), last (day the newest was saved, or null) }
+   */
+  function reviewRun(reviews, todayDk) {
+    const keys = savedKeys(reviews).filter((k) => !isDk(todayDk) || k <= todayDk);
+    const res = { count: 0, open: false, total: keys.length, last: keys.length ? keys[keys.length - 1] : null };
+    if (!isDk(todayDk)) return res;
+    const have = new Set(keys.map(reviewSunday));
+    let s = reviewSunday(todayDk);
+    if (!have.has(s)) { res.open = true; s = addDays(s, -7); }
+    while (have.has(s)) { res.count++; s = addDays(s, -7); }
+    return res;
+  }
+
   /**
    * The snapshot the tracker publishes for Jo's personal bots (Build 3):
    * userSettings.dsSnapshot. Only what the screen already shows — floors,
@@ -184,7 +251,7 @@
     return Object.assign({ asOf: nowMs, sig }, body);
   }
 
-  const api = { snapshotDoc, addDays, metByDay, dayStatus, floorStreak, weekWindow, weekFloors, weightRule, goalProgress, scorecardText, reviewDue, lastReview };
+  const api = { snapshotDoc, addDays, metByDay, dayStatus, floorStreak, weekWindow, weekFloors, weightRule, goalProgress, scorecardText, reviewDue, lastReview, reviewSunday, pastReviews, followThrough, reviewRun };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.NBDReview = api;
 })();
