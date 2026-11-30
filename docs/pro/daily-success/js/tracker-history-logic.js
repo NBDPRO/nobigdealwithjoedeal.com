@@ -23,15 +23,37 @@
   const dkMs = (dk) => { const [y, m, d] = String(dk).split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
   const DAY = 86400000;
 
-  /** [{dk, lbs}] one per day (the last page of a day wins), sane scale range only. */
-  function weightSeries(pages) {
-    const byDay = new Map();
+  // Weights brought in from a file (weight-import-logic.js, 2026-11-29) live in their own store, a plain map
+  // { 'YYYY-MM-DD': lbs }, never on a day page. The screen registers where to read it (setImported), so every caller of
+  // weightSeries(pages) sees them; tests and pure callers pass the map as the second argument (null = none).
+  let _importedSrc = null;
+  function setImported(fn) { _importedSrc = typeof fn === 'function' ? fn : null; }
+  function importedDays(src) {
+    let raw = src;
+    if (raw === undefined && _importedSrc) { try { raw = _importedSrc(); } catch (_) { raw = null; } }
+    const out = new Map();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const dk of Object.keys(raw)) {
+      const lbs = typeof raw[dk] === 'number' ? raw[dk] : NaN;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dk) && lbs >= 60 && lbs <= 700) out.set(dk, Math.round(lbs * 10) / 10);
+    }
+    return out;
+  }
+
+  /**
+   * [{dk, lbs}] one per day (the last page of a day wins), sane scale range only.
+   * A weight typed on a day page always wins over an imported one for that day; an imported one only fills a day that has none.
+   */
+  function weightSeries(pages, imported) {
+    const byDay = importedDays(imported);
+    const typed = new Map();
     for (const p of pages || []) {
       if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.dk || '')) continue;
       const lbs = num(p.data && p.data['bm-wt']);
       if (!(lbs >= 60 && lbs <= 700)) continue;         // a typo is not a weigh-in
-      byDay.set(p.dk, Math.round(lbs * 10) / 10);
+      typed.set(p.dk, Math.round(lbs * 10) / 10);
     }
+    typed.forEach((lbs, dk) => byDay.set(dk, lbs));
     return [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([dk, lbs]) => ({ dk, lbs }));
   }
 
@@ -179,7 +201,7 @@
     };
   }
 
-  const api = { weightSeries, weightTrend, sparkline, matchExercise, parseReps, planImport, ALIASES };
+  const api = { weightSeries, setImported, weightTrend, sparkline, matchExercise, parseReps, planImport, ALIASES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDTrackerHistory = api;
 })(typeof window !== 'undefined' ? window : null);
