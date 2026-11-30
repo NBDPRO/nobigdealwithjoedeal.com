@@ -134,9 +134,10 @@ const emit = (cloud, extra) => {
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('nbd-ds-sync', { detail: Object.assign({ cloud, signedIn: !!_uid }, extra || {}) }));
   } catch (_) { /* the chip is best-effort */ }
 };
-// A merge that is waiting for a field to be let go keeps its retry: a save's own push ending here used to cancel it, and the other
-// device's edit then stayed off this screen until the app was next left and reopened.
-const chipOk = () => { _attempt = 0; clearTimeout(_retryT); if (_pullOwed) _retryT = setTimeout(retrySync, 3000); emit('synced', { at: Date.now() }); };
+// A merge that is waiting for a field to be let go keeps its retry: a save's own push ending here used to cancel it. That wait has
+// its own timer now (retryWhenIdle, below), so clearing _retryT here no longer touches it, and nothing is re-read while the field
+// still has focus (join 2026-11-29: the SYNC lane's re-arm here and the coach lane's own timer fixed the same bug; one is kept).
+const chipOk = () => { _attempt = 0; clearTimeout(_retryT); emit('synced', { at: Date.now() }); };
 function chipFailed() {
   emit('failed');
   clearTimeout(_retryT);
