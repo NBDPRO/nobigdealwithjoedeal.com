@@ -58,7 +58,14 @@ const liveUrls = posts.filter((p) => p.url && p.audience !== 'contractor' && mid
   .map((p) => p.url).sort();
 const listed = urlsIn(body);
 ok('POSITIVE CONTROL: the POSTS array parses and has live posts', liveUrls.length >= 25, String(liveUrls.length));
-ok('lists every live homeowner post, and nothing else', JSON.stringify([...listed].sort()) === JSON.stringify(liveUrls),
+// Lag (2026-12-01): a post that went live AFTER every listed post's date is the deploy's job (it rewrites the region
+// and never commits), not drift. Anything else missing, or anything extra, still fails.
+const dateOf = (u) => String((posts.find((p) => p.url === u) || {}).published || '').slice(0, 10);
+const newestListed = listed.map(dateOf).sort().at(-1) || '';
+const liveSet = new Set(liveUrls), listedSet = new Set(listed);
+const missingNow = liveUrls.filter((u) => !listedSet.has(u));
+ok('lists every live homeowner post, and nothing else (posts newer than the last restamp may lag)',
+  listed.every((u) => liveSet.has(u)) && missingNow.every((u) => dateOf(u) > newestListed),
   'missing: ' + liveUrls.filter((u) => !listed.includes(u)).join(', ') + ' | extra: ' + listed.filter((u) => !liveUrls.includes(u)).join(', '));
 ok('includes the post the hand-kept list missed (color-matching-paint-why-it-takes-so-long)',
   listed.includes('/blog/color-matching-paint-why-it-takes-so-long'));
@@ -90,7 +97,7 @@ try {
     if (fs.existsSync(path.join(ROOT, 'scripts', f))) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tmp, 'scripts', f));
   }
   const postsFile = path.join(tmp, POSTS_REL);
-  const postsSrc = fs.readFileSync(postsFile, 'utf8');
+  let postsSrc = fs.readFileSync(postsFile, 'utf8');
   const llmsFile = path.join(tmp, 'docs', 'llms.txt');
   const withPost = (published, slug, extra = '') => postsSrc.replace('const POSTS = [', `const POSTS = [
   {
@@ -112,6 +119,17 @@ try {
 
   let r = run(tmp, '--check-regions');
   ok('POSITIVE CONTROL: the copy is clean before any edit', r.status === 0, out(r));
+
+  // REVIEW 2026-12-01: the "went live today" case below assumes no REAL post goes live today. On a publish day the
+  // scratch post collided with the real one (no earlier day's render explains the region), so the suite went red on
+  // every PR each publish day. Normalize the scratch copy: move real posts dated today back one day, then restamp.
+  // The generators' own day (scripts/lib/date-gate.mjs dayStart: new Date(v), then local midnight), not the raw string: west of UTC
+  // a date string turns live a day early there, the fixture's own "today" post included, so match on its day, not on TODAY.
+  const genDay = (v) => { const g = new Date(v); g.setHours(0, 0, 0, 0); return `${g.getFullYear()}-${String(g.getMonth() + 1).padStart(2, '0')}-${String(g.getDate()).padStart(2, '0')}`; };
+  postsSrc = postsSrc.replace(/published: "([\d-]+)"/g,
+    (m, d) => (genDay(d) === genDay(TODAY) ? `published: "${addDays(d.slice(0, 10), -1)}"` : m));
+  fs.writeFileSync(postsFile, postsSrc);
+  ok('scratch regions restamped for today (fixture baseline)', run(tmp, '--write-regions').status === 0);
 
   fs.writeFileSync(postsFile, withPost(addDays(TODAY, 21), 'zz-future'));
   r = run(tmp, '--check-regions');
