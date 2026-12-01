@@ -571,9 +571,17 @@
       '<div class="pc-actions">' + actions + '</div>' +
       '<div class="cc-attach" data-cc-attach="' + esc(c.id) + '" hidden></div>' +
       '<div class="pc-audio" data-cc-audio="' + esc(c.id) + '"></div>' +
-      (c.transcript ? '<details class="pc-transcript"><summary>Transcript</summary><div class="pc-transcript-body">' + esc(c.transcript) + '</div></details>' : '') +
+      transcriptBlock(c) +
       '<div class="pc-meta pc-status" data-cc-status="' + esc(c.id) + '"></div>' +
       '</div>';
+  }
+
+  // The "Transcript" expander, shared by the single-call card and each call
+  // in a grouped card (a native <details>: no handler, CSP-safe). Text days
+  // have no transcript and never show one.
+  function transcriptBlock(c) {
+    if (!c || c.channel === 'text' || !c.transcript) return '';
+    return '<details class="pc-transcript"><summary>Transcript</summary><div class="pc-transcript-body">' + esc(c.transcript) + '</div></details>';
   }
 
   // One person's open calls and text days in one card, newest first, with
@@ -602,6 +610,8 @@
         (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') + mergeRow(c) +
         (c.storagePath ? '<div class="pc-actions"><button type="button" class="btn btn-ghost pc-play" data-cc="play" data-id="' + esc(c.id) + '">▶ Play</button></div>' +
           '<div class="pc-audio" data-cc-audio="' + esc(c.id) + '"></div><div class="pc-meta pc-status" data-cc-status="' + esc(c.id) + '"></div>' : '') +
+        // 2026-12-01: each call in a group gets its own transcript, as a single-call card has (left out when groups were added in #2049).
+        transcriptBlock(c) +
         '</li>';
     }).join('');
     var actions = reachButtons(latest, lead);
