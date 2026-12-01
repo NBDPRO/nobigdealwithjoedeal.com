@@ -1041,6 +1041,7 @@
     "ds-push-on-hide-2026-11-29.test.js",
     "ds-tab-guard-2026-11-29.test.js",
     "ds-field-merge-2026-11-29.test.js",
+    "ds-settings-replace-fields-2026-12-01.test.js",
     "sign-image-url-allowlist-2026-09-14.test.js",
     "nav-logo-size-2026-09-14.test.js",
     "security-docs-and-hosts-2026-09-14.test.js",
