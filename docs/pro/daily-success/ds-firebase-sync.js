@@ -317,8 +317,12 @@ function localSetting(s) {
 }
 
 // Throws when the write fails (the sync paths report it); pushSettings below is the fire-and-forget form app.js calls.
-async function pushSettingsOrThrow() {
+async function pushSettingsOrThrow(fromSync) {
   if (!_uid || !L()) return;
+  // Each field now replaces the cloud's whole (mergeFields below), so a device that has not compared its copies with the cloud for
+  // this account yet (sign-in sync not run, or it failed) must not push: a stale list would wipe another device's newer entries.
+  // A save made meanwhile keeps its newer stamp, and the sync (syncSettings, re-run by the retry until it succeeds) sends it then.
+  if (!fromSync && _settingsFor !== _uid) return;
   const patch = {};
   for (const s of SETTINGS) {
     const loc = localSetting(s);
@@ -329,7 +333,10 @@ async function pushSettingsOrThrow() {
     patch[s.field + 'At'] = loc.at;
   }
   if (!Object.keys(patch).length) return;
-  await answered(setDoc(doc(db, 'userSettings', _uid), patch, { merge: true }));
+  // mergeFields, not merge (2026-12-01): merge:true deep-merges maps, so a key pruning dropped here (an old end-of-day date, a lift's
+  // notes, a weekly review) stayed in the cloud for ever, the document only grew (1 MiB cap, shared by every field), and a first sync
+  // on another device pulled the dropped entries back. mergeFields replaces each field sent whole and leaves the rest of the page alone.
+  await answered(setDoc(doc(db, 'userSettings', _uid), patch, { mergeFields: Object.keys(patch) }));
 }
 // Resolves true when the settings reached the cloud (or there was nothing to send), false when the write failed; a failure also tells the chip.
 async function pushSettings() {
@@ -368,7 +375,7 @@ async function syncSettings() {
       needPush = true;
     }
   }
-  if (needPush) await pushSettingsOrThrow();
+  if (needPush) await pushSettingsOrThrow(true);
   // The coach keeps its routines and custom lifts in memory: reload them after a restore (custom lifts join the library).
   if (restored) { try { window.dispatchEvent(new CustomEvent('nbd-ds-settings-restored')); } catch (_) { /* the next coach action reloads them */ } }
   return restored;
@@ -478,7 +485,7 @@ async function onAuth(user) {
 }
 async function authSync(user) {
   _paused = false;
-  if (!user) { _acct = null; _uid = null; _user = null; clearTimeout(_retryT); clearTimeout(_idleT); _pullOwed = false; _deferN = 0; announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
+  if (!user) { _acct = null; _uid = null; _settingsFor = null; _user = null; clearTimeout(_retryT); clearTimeout(_idleT); _pullOwed = false; _deferN = 0; announceAccount(); showBadge('Offline mode'); emit('idle', { signedIn: false }); return; }
   if (!_user || _user.uid !== user.uid) { _synced = false; _pulled = false; }
   _user = user;
   _uid = user.uid;
