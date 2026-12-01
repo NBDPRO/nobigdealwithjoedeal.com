@@ -73,7 +73,7 @@ try {
   fs.copyFileSync(path.join(ROOT, POSTS_REL), path.join(tmp, POSTS_REL));
   fs.copyFileSync(path.join(ROOT, 'docs', 'feed.xml'), path.join(tmp, 'docs', 'feed.xml'));
   const postsFile = path.join(tmp, POSTS_REL);
-  const postsSrc = fs.readFileSync(postsFile, 'utf8');
+  let postsSrc = fs.readFileSync(postsFile, 'utf8');
   const withPost = (published, slug) => postsSrc.replace('const POSTS = [', `const POSTS = [
   {
     url: "/blog/${slug}",
@@ -85,6 +85,18 @@ try {
   },`);
 
   ok('POSITIVE CONTROL: the copied feed is current today', node(tmp, 'build-feed.mjs').status === 0, out(node(tmp, 'build-feed.mjs')));
+
+  // REVIEW 2026-12-01: the cases below assume no REAL post goes live today and that the scratch feed is exact for
+  // today. On a publish day neither holds (a feed not yet restamped fails the --strict cases; a restamped one makes
+  // the fixture's "went live today" post collide with the real one), so the suite went red on every PR each publish
+  // day. Normalize the scratch copy: move real posts dated today back one day, then restamp the scratch feed.
+  // The generators' own day (scripts/lib/date-gate.mjs dayStart: new Date(v), then local midnight), not the raw string: west of UTC
+  // a date string turns live a day early there, the fixture's own "today" post included, so match on its day, not on TODAY.
+  const genDay = (v) => { const g = new Date(v); g.setHours(0, 0, 0, 0); return `${g.getFullYear()}-${String(g.getMonth() + 1).padStart(2, '0')}-${String(g.getDate()).padStart(2, '0')}`; };
+  postsSrc = postsSrc.replace(/published: "([\d-]+)"/g,
+    (m, d) => (genDay(d) === genDay(TODAY) ? `published: "${addDays(d.slice(0, 10), -1)}"` : m));
+  fs.writeFileSync(postsFile, postsSrc);
+  ok('scratch feed restamped exact for today (fixture baseline)', node(tmp, 'build-feed.mjs', '--write').status === 0);
 
   // A post dated TODAY added without a restamp = "stamped yesterday, went live today".
   fs.writeFileSync(postsFile, withPost(TODAY, 'went-live-today'));
@@ -120,7 +132,7 @@ try {
   ok(`scratch feed restamped as of ${longLagCut} (13 go-live dates behind)`, r.status === 0, out(r));
   r = node(tmp, 'build-feed.mjs');
   ok('a feed 13 go-live dates behind still passes the default check as lag (no 12-date cap)', r.status === 0 && /lag/i.test(out(r)), out(r));
-  fs.copyFileSync(path.join(ROOT, 'docs', 'feed.xml'), path.join(tmp, 'docs', 'feed.xml'));
+  ok('scratch feed restamped exact for today again', node(tmp, 'build-feed.mjs', '--write').status === 0);
 
   // A retitled live post is real drift whatever the date. Retitle the first LIVE entry: the top of POSTS can be a
   // queued future post (BLOG-SCHEDULE runbook), and retitling that one changes nothing the feed renders today.
