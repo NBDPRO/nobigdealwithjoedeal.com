@@ -27,15 +27,15 @@ const TX_SOLO = 'Caller: Can you look at my roof Thursday?';
 const rowsDb = {
   phone_calls: [
     // Two open calls from the same number -> one grouped card.
-    { id: 'c_pm_late', userId: 'U', bucket: 'unknown', phoneDigits: '2397777932', direction: 'inbound', status: 'noted', startedAtMs: Date.now() - 2 * H, summary: 'Property manager about the unpaid invoice', durationSec: 114, storagePath: 'calls/U/c_pm_late.m4a', transcript: TX_LATE, promises: [{ who: 'jo', text: 'resend the invoice', due: 'today' }] },
-    { id: 'c_pm_early', userId: 'U', bucket: 'unknown', phoneDigits: '2397777932', direction: 'inbound', status: 'noted', startedAtMs: Date.now() - 50 * H, summary: 'Earlier call about the invoice', durationSec: 60, storagePath: 'calls/U/c_pm_early.m4a', transcript: TX_EARLY, promises: [{ who: 'jo', text: 'check the invoice' }] },
-    { id: 'c_pm_short', userId: 'U', bucket: 'unknown', phoneDigits: '2397777932', direction: 'inbound', status: 'short', startedAtMs: Date.now() - 60 * H, durationSec: 8, storagePath: 'calls/U/c_pm_short.m4a', urgent: true },
+    { id: 'c_pm_late', userId: 'U', bucket: 'unknown', phoneDigits: '5135550142', direction: 'inbound', status: 'noted', startedAtMs: Date.now() - 2 * H, summary: 'Property manager about the unpaid invoice', durationSec: 114, storagePath: 'calls/U/c_pm_late.m4a', transcript: TX_LATE, promises: [{ who: 'jo', text: 'resend the invoice', due: 'today' }] },
+    { id: 'c_pm_early', userId: 'U', bucket: 'unknown', phoneDigits: '5135550142', direction: 'inbound', status: 'noted', startedAtMs: Date.now() - 50 * H, summary: 'Earlier call about the invoice', durationSec: 60, storagePath: 'calls/U/c_pm_early.m4a', transcript: TX_EARLY, promises: [{ who: 'jo', text: 'check the invoice' }] },
+    { id: 'c_pm_short', userId: 'U', bucket: 'unknown', phoneDigits: '5135550142', direction: 'inbound', status: 'short', startedAtMs: Date.now() - 60 * H, durationSec: 8, storagePath: 'calls/U/c_pm_short.m4a', urgent: true },
     // A single open call -> the ordinary card.
     { id: 'c_solo', userId: 'U', bucket: 'unknown', phoneDigits: '5135550199', contactName: 'Solo Caller', direction: 'inbound', status: 'noted', startedAtMs: Date.now() - 5 * H, summary: 'Wants a roof look', durationSec: 90, storagePath: 'calls/U/c_solo.m4a', transcript: TX_SOLO, urgent: true },
   ],
   phone_text_days: [
     // A text day from the same number joins the group; texts never show a transcript.
-    { id: 't_pm', userId: 'U', bucket: 'unknown', phoneDigits: '2397777932', startedAtMs: Date.now() - 3 * H, messageCount: 2, summary: 'Texted about the invoice', transcript: 'should never render', urgent: true },
+    { id: 't_pm', userId: 'U', bucket: 'unknown', phoneDigits: '5135550142', startedAtMs: Date.now() - 3 * H, messageCount: 2, summary: 'Texted about the invoice', transcript: 'should never render', urgent: true },
   ],
 };
 
@@ -78,7 +78,7 @@ const card = (h, id) => { const i = h.indexOf('<div class="panel pc-card cc-card
   const h = v.view.innerHTML;
 
   console.log('grouped card');
-  ok('the (239) 777-7932 calls render as one grouped card', /class="panel pc-card cc-card cc-group"/.test(h) && /4 open · latest/.test(h), (h.match(/\d+ open · latest[^<]*/) || [''])[0]);
+  ok('the same-number calls render as one grouped card', /class="panel pc-card cc-card cc-group"/.test(h) && /4 open · latest/.test(h), (h.match(/\d+ open · latest[^<]*/) || [''])[0]);
   const late = groupItem(h, 'c_pm_late');
   const early = groupItem(h, 'c_pm_early');
   const short = groupItem(h, 'c_pm_short');
