@@ -380,9 +380,39 @@ function dynamicImports(js) {
   while ((m = DYN.exec(String(js || '')))) out.push(m[1]);
   return out;
 }
+// The font files a stored stylesheet names (2026-12-01). The Workout app's fonts are self-hosted (/assets/css/nbd-fonts-pro.css,
+// /assets/fonts/*.woff2), and like the scripts above they reached the cache only when a page fetched them through this worker: the
+// first offline open had every font 503 and fell back to system fonts. url(...) inside @font-face, .woff2 / .woff only. A face
+// whose unicode-range leaves out basic Latin (the latin-ext subsets: accented letters only) is skipped: the browser fetches it only
+// for such a letter, and offline that letter falls back on its own (the Workout app's sheet: 11 files, 224 KB, instead of 370 KB).
+function cssFontRefs(css) {
+  const out = [], FACE = /@font-face\s*\{([^{}]*)\}/gi, URL_RE = /url\(\s*(["']?)([^"')\s]+)\1\s*\)/gi;
+  let f;
+  while ((f = FACE.exec(String(css || '')))) {
+    const range = /unicode-range\s*:\s*([^;]+)/i.exec(f[1]);
+    if (range && !coversBasicLatin(range[1])) continue;
+    let m;
+    URL_RE.lastIndex = 0;
+    while ((m = URL_RE.exec(f[1]))) out.push(m[2]);
+  }
+  return out;
+}
+// Does a unicode-range include any of A-Z / a-z (U+0041-007A)? 'U+0000-00FF', 'U+0-FF', 'U+00??' and 'U+0041-005A, U+0061-007A'
+// all do; the latin-ext subsets ('U+0100-02BA, ...') do not. A ? is the lowest digit at the start of a range, the highest at its end.
+function coversBasicLatin(list) {
+  return String(list || '').split(',').some((part) => {
+    const m = /^\s*U\+([0-9a-f?]{1,6})(?:-([0-9a-f]{1,6}))?\s*$/i.exec(part);
+    if (!m) return false;
+    const lo = parseInt(m[1].replace(/\?/g, '0'), 16);
+    const hi = parseInt(m[2] || m[1].replace(/\?/g, 'f'), 16);
+    return lo <= 0x7a && hi >= 0x41;
+  });
+}
+const SHELL_FONT_MAX = 40;
 async function cacheShellAssets(html) {
   const cache = await caches.open(CACHE_VERSIONS.cdn);
-  const seen = new Set();
+  const seen = new Set(), fonts = new Map();
+  let fontJob = Promise.resolve();
   let queue = shellAssetRefs(html).map((r) => ({ src: r.src, base: self.location.origin + '/', module: r.module }));
   for (let depth = 0; depth < 4 && queue.length; depth++) {
     const next = [], todo = [];
@@ -406,6 +436,12 @@ async function cacheShellAssets(html) {
         if (/\.m?js$/i.test(u.pathname)) {
           const js = await res.text();
           (r.module ? moduleImports(js) : []).concat(dynamicImports(js)).forEach((src) => next.push({ src, base: u.href, module: true }));
+        } else if (/\.css$/i.test(u.pathname)) {
+          cssFontRefs(await res.text()).forEach((src) => {
+            let f;
+            try { f = new URL(src, u.href); } catch (_) { return; }
+            if (f.origin === self.location.origin && /\.woff2?$/i.test(f.pathname) && fonts.size < SHELL_FONT_MAX) fonts.set(f.href, f);
+          });
         }
       } catch (_) { /* offline or quota: this file comes in on a later visit */ }
     };
@@ -413,7 +449,33 @@ async function cacheShellAssets(html) {
     const lane = async () => { while (at < todo.length) await one(todo[at++]); };
     await Promise.all(Array.from({ length: Math.min(SHELL_ASSET_POOL, todo.length) }, lane));
     queue = next;
+    // The stylesheets are all read at the first level (the deeper levels are module imports): the fonts start now, alongside
+    // the rest of the walk, not after it, so a worker stopped early on a slow line has them too.
+    if (depth === 0) fontJob = cacheShellFonts([...fonts.keys()]);
   }
+  await fontJob;
+}
+// Font files go where a font request looks offline: the fetch handler sends anything that is not JS, CSS, an image or the API to
+// handleAssetRequest(…, CACHE_VERSIONS.shell). Only a font response is kept (a captive portal's HTML page is not), and a file
+// already there is not fetched again.
+async function cacheShellFonts(hrefs) {
+  if (!hrefs.length) return;
+  const cache = await caches.open(CACHE_VERSIONS.shell);
+  let at = 0;
+  const lane = async () => {
+    while (at < hrefs.length) {
+      const href = hrefs[at++];
+      try {
+        if (await cache.match(href)) continue;
+        const net = await fetch(href, { cache: 'no-cache', credentials: 'same-origin' });
+        const type = (net.headers && net.headers.get && net.headers.get('Content-Type')) || '';
+        // a font type, or the generic binary type some hosts send for .woff2; never a page (a captive portal answers with HTML)
+        if (!net.ok || net.redirected || !/font|woff|application\/octet-stream/i.test(type)) continue;
+        await cache.put(href, net);
+      } catch (_) { /* offline or quota: the font comes in on a later visit */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SHELL_ASSET_POOL, hrefs.length) }, lane));
 }
 
 async function handleOfflineNavigation(url) {
