@@ -86,36 +86,19 @@ function selectTier(tier) {
   checkReady();
 }
 
-// Financing (2026-10-03, Reg Z): ONE row, the estimated payment RANGE at the
-// shared Acorn band (/assets/js/financing-band.js, baked into the page's data
-// island by close-board.js as CONFIG.band) — the same math and whole-dollar
-// rounding as the public financing estimator. Pages generated before this
-// carried CONFIG.rates (0%–11.99% plans that understated every payment);
-// those rates are ignored, so an old page offers Pay in Full only.
-// TILA / Reg Z (2026-10-15): every "$X/mo" carries this label; no APR or
-// specific rate is printed (the APRs here are only the math's inputs).
-const EST_PAYMENT_LABEL = 'Estimated payment; actual rate, APR and term are set by the lender after approval';
-function bandPayment(P, apr, n) { const r = apr / 12; return r === 0 ? P / n : P * r / (1 - Math.pow(1 + r, -n)); }
-function wholeDollars(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
-function financingRow(price) {
-  const b = CONFIG.band;
-  const P = Number(price);
-  if (!b || !(P > 0) || !(b.months > 0) || !(b.aprLo > 0) || !(b.aprHi >= b.aprLo)) return '';
-  const lo = wholeDollars(bandPayment(P, b.aprLo, b.months));
-  const hi = wholeDollars(bandPayment(P, b.aprHi, b.months));
-  const years = Math.round(b.months / 12);
-  return '<div class="finance-opt" data-idx="0"><span class="finance-label">🏦 Finance' + (b.lender ? ' through ' + String(b.lender).replace(/[<>&"']/g, '') : '') +
-    ' — ' + years + ' yr example*</span><span class="finance-payment">' + lo + '–' + hi + '/mo</span></div>' +
-    '<div class="tier-monthly-note">' + EST_PAYMENT_LABEL + '</div>';
-}
-
+// Financing (2026-12-02, Reg Z 12 CFR 1026.24(d), Joe: "drop it for now"): the
+// deal room prints NO monthly payment. A payment figure needs the APR, term and
+// down payment beside it and this page cannot show the APR, so the "$X/mo"
+// row and its label are gone. Pay in Full is the only row; financing is the
+// "Check my rate" link the page already carries (no amount). tests/deal-room-no-monthly-payment-2026-12-02.test.js
+// fails if a "/mo" payment string renders again.
 function updateFinancing() {
   const container = document.getElementById('financeOpts');
   if (!container || !selectedTier) return;
   const price = CONFIG.prices[selectedTier];
   container.innerHTML =
     '<div class="finance-opt selected" data-idx="-1"><span class="finance-label">💰 Pay in Full</span><span class="finance-payment">' + formatCurrency(price) + '</span></div>' +
-    financingRow(price);
+    '';
   selectedFinance = -1;
 }
 
