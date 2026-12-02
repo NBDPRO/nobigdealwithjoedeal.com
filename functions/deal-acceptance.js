@@ -139,10 +139,15 @@ const DEAL_ROOM_SANDBOX = 'sandbox allow-scripts allow-same-origin allow-modals 
 // open redirect, a page-level CSP/Set-Cookie/etc.) and every <base> (rewrites
 // where relative links and the ACCEPT POST go) before it is served. Our own
 // injected tags are <meta name=…> and are added after this runs.
+// 2026-12-02 (Reg Z 12 CFR 1026.24(d), Joe: drop the monthly payment): deal pages
+// uploaded before that day carry a baked-in "Estimated payment: $X-$Y/mo"
+// line under each tier (the client no longer writes it); it is cut here so
+// deal links already sent stop showing a payment figure too.
 function stripDealRoomHtml(html) {
   return String(html || '')
     .replace(/<meta\b[^>]*?\bhttp-equiv\b[^>]*>/gi, '')
-    .replace(/<base\b[^>]*>/gi, '');
+    .replace(/<base\b[^>]*>/gi, '')
+    .replace(/<div class="tier-monthly">[^<]*<\/div>\s*<div class="tier-monthly-note">[^<]*<\/div>/g, '');
 }
 const DEAL_ROOM_CSP = dealRoomCsp(false);
 // Shown on the deal page beside the signature (deal-room.js prints the same

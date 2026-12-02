@@ -6,10 +6,10 @@
  *   B. /api/deal-prequal on a fake Firestore: the activity row, the move, the
  *      24 h dedupe, done deals, expired tokens, another tenant's lead
  *   C. the deal page (close-board.js): the button opens the Acorn dealer link,
- *      no amount prefill, Acorn-sourced credit wording, every "$X/mo" labelled,
- *      no APR or specific rate printed
- *   D. the homeowner script (deal-room.js): the finance row is labelled and the
- *      tap pings /api/deal-prequal without blocking the link
+ *      no amount prefill, Acorn-sourced credit wording, no monthly payment
+ *      (dropped 2026-12-02), no APR or specific rate printed
+ *   D. the homeowner script (deal-room.js): no payment row, and the tap pings
+ *      /api/deal-prequal without blocking the link
  *   E. wiring (meta tag, rewrite, export)
  *
  * Run: node tests/deal-check-rate-2026-10-15.test.js
@@ -31,7 +31,7 @@ function ok(label, cond, detail) {
   if (cond) { console.log('  ✓ ' + label); passed++; }
   else { console.log('  ✗ ' + label + (detail ? ' — ' + String(detail).slice(0, 400) : '')); failed++; }
 }
-const LABEL = 'Estimated payment; actual rate, APR and term are set by the lender after approval';
+const OLD_LABEL = 'Estimated payment; actual rate, APR and term are set by the lender after approval';
 const NOW = Date.parse('2026-10-15T18:00:00Z');
 const DAY = 86400000;
 
@@ -150,16 +150,9 @@ const acts = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1/a
   ok('it opens the existing Acorn dealer link exactly, with no amount prefill', btn && btn[1] === BAND.preQualUrl && btn[1] === 'https://www.acornfinance.com/pre-qualify/?d=QU6WZ');
   ok('credit wording is Acorn\'s: soft check, no score impact, hard check only on choosing an offer',
     /soft credit check through Acorn Finance and does not affect your credit score/.test(visible) && /hard credit check only if you choose an offer and proceed/.test(visible));
-  const mos = visible.match(/\$[\d,]+–\$[\d,]+\/mo/g) || [];
-  ok('a monthly estimate per priced tier', mos.length === 3, mos.join(' | '));
-  const tierChunks = visible.split('data-deal-tier="').slice(1);
-  ok('EVERY "$X/mo" is followed by the TILA label', tierChunks.length === 3 && tierChunks.every((ch) => {
-    const i = ch.indexOf('/mo'); return i > -1 && ch.indexOf(LABEL) > i;
-  }));
-  ok('the footnote carries the label too', new RegExp('\\*' + LABEL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.').test(visible));
+  ok('no monthly payment under any tier (Reg Z, dropped 2026-12-02)', !/\/mo\b/.test(visible) && visible.indexOf('Estimated payment') === -1 && visible.indexOf(OLD_LABEL) === -1);
   ok('no APR and no specific rate printed anywhere on the page', !/\d+(\.\d+)?\s*%/.test(visible) && !/11\.49|19\.99/.test(visible));
-  ok('the payment math is unchanged (the band\'s range over its default term)', mos[0] === BAND.fmtWhole(BAND.range(11000, BAND.defaultTermYears * 12).lo) + '–' + BAND.fmtWhole(BAND.range(11000, BAND.defaultTermYears * 12).hi) + '/mo');
-  ok('the page loads deal-room.js?v=6', /deal-room\.js\?v=6/.test(html));
+  ok('the page loads deal-room.js?v=7', /deal-room\.js\?v=7/.test(html));
 
   console.log('\nD. the homeowner script');
   {
@@ -181,7 +174,7 @@ const acts = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1/a
     vm.runInContext(read('docs/pro/deal-room.js'), c);
     clickH({ target: { closest: (sel) => (sel === '[data-deal-tier]' ? { dataset: { dealTier: 'better' } } : null) } });
     const row = els.financeOpts.innerHTML;
-    ok('the picked tier\'s finance row shows "$X–$Y/mo" with the label right under it', /\/mo<\/span><\/div><div class="tier-monthly-note">/.test(row) && row.indexOf(LABEL) > row.indexOf('/mo'), row);
+    ok('the picked tier\'s finance row is Pay in Full only — no "/mo", no label', /Pay in Full/.test(row) && !/\/mo\b/.test(row) && row.indexOf('Estimated payment') === -1, row);
     ok('…and no APR or rate in it', !/%/.test(row));
     let prevented = false;
     clickH({ preventDefault() { prevented = true; }, target: { closest: (sel) => (sel === '[data-deal-action]' ? { dataset: { dealAction: 'checkRate' } } : null) } });
