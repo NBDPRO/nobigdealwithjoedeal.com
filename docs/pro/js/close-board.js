@@ -19,23 +19,16 @@
   // these keys on NBDAuth.purgeAccountStorage()'s sign-out / account-switch
   // purge (tests/close-board-per-uid-storage-2026-09-18.test.js runs it).
   const DEAL_STORAGE_KEY = 'nbd_deal_rooms';
-  // Financing (2026-10-03, Reg Z): the deal page used to offer 0% / 5.99% /
-  // 7.99% / 9.99% / 11.99% plans and print "~$X/mo" at 7.99% for 60 months —
-  // rates nobody offers, all at or under the low end of the Acorn band the
-  // public financing page uses, so every payment was understated. Payments now
-  // come only from the shared band (/assets/js/financing-band.js →
-  // window.NBD_FINANCING_BAND), shown as the same low–high range the public
-  // estimator prints, over its default term. No band loaded → no payment line.
+  // Financing (2026-12-02, Reg Z 12 CFR 1026.24(d), Joe: "drop it for now"): the
+  // deal page prints NO monthly payment. It once printed the shared Acorn
+  // band's low–high range as "$X–$Y/mo" (2026-10-03), then labelled it
+  // (2026-10-15); a payment figure needs the APR, term and down payment shown
+  // with it and this page cannot show the APR. The band is now only the source
+  // of the lender name, disclaimer and the "Check my rate" link.
   function financingBand() {
     const b = window.NBD_FINANCING_BAND;
     return (b && typeof b.range === 'function' && typeof b.fmtWhole === 'function') ? b : null;
   }
-  // "$218–$299" for this price over the band's default term, or '' when the
-  // band is missing or the price is not a positive number.
-  // TILA / Reg Z (2026-10-15, Joe): EVERY "$X/mo" on the deal page carries
-  // this label, and the page prints no APR and no specific rate (the band's
-  // APRs stay in the data island only, as the math's inputs).
-  const EST_PAYMENT_LABEL = 'Estimated payment; actual rate, APR and term are set by the lender after approval';
   // "Check my rate" (Acorn's own words: customers "check personalized rates
   // with no credit score impact"; "Prequalification is a soft credit check
   // and will not impact their score"; a hard inquiry only when they choose
@@ -43,13 +36,6 @@
   // public pages document no amount parameter, so the link is the dealer
   // link as-is (no prefill).
   const CHECK_RATE_NOTE = 'Checking your rate is a soft credit check through Acorn Finance and does not affect your credit score. A lender runs a hard credit check only if you choose an offer and proceed.';
-  function financingRangeText(price) {
-    const b = financingBand();
-    const p = Number(price);
-    if (!b || !(p > 0)) return '';
-    const r = b.range(p, b.defaultTermYears * 12);
-    return b.fmtWhole(r.lo) + '–' + b.fmtWhole(r.hi);
-  }
 
   const DEAL_STATUS = {
     DRAFT: 'draft',
@@ -914,11 +900,7 @@
     // saved before 2026-10-02 renders exactly as before.
     const _dt = deal.tiers || {};
     const pricedTiers = dealTiers().filter(t => _dt[t] && Number(_dt[t].price) > 0);
-    // Monthly-payment RANGE per tier from the shared Acorn band, over the
-    // public estimator's default term ('' with no band → no line printed).
     const _band = financingBand();
-    const _payFor = {};
-    pricedTiers.forEach(t => { _payFor[t] = financingRangeText(_dt[t].price); });
     const _recommended = pricedTiers.indexOf('better') !== -1 ? 'better' : null;
     const _stars = { economy: '○', good: '☆', better: '★★', best: '★★★', beyond: '★★★★' };
     const BRAND = _dealBrand();
@@ -1076,8 +1058,6 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 .tier.recommended::before{content:'RECOMMENDED';position:absolute;top:10px;right:-28px;background:var(--orange);color:white;font-size:9px;font-weight:700;padding:2px 30px;transform:rotate(45deg);letter-spacing:.08em;}
 .tier-name{font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;}
 .tier-price{font-size:28px;font-weight:700;color:var(--orange);margin:8px 0;}
-.tier-monthly{font-size:12px;color:#8b8e96;}
-.tier-monthly-note{font-size:10px;color:#8b8e96;line-height:1.4;margin-top:2px;}
 .check-rate-btn{display:block;text-align:center;margin-top:12px;padding:13px;border-radius:10px;background:var(--orange);color:#fff;font-weight:700;font-size:15px;text-decoration:none;}
 .check-rate-note{font-size:11px;color:#8b8e96;line-height:1.5;margin-top:6px;text-align:center;}
 .tier-desc{font-size:13px;color:#8b8e96;margin-top:8px;line-height:1.5;}
@@ -1145,7 +1125,6 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     <div class="tier${t === _recommended ? ' recommended' : ''}" id="tier-${t}" data-deal-tier="${t}">
       <div class="tier-name">${_stars[t] || ''} ${esc(tierDisplayLabel(t))}</div>
       <div class="tier-price">${fmtCurrency(_dt[t].price)}</div>
-      ${_payFor[t] ? `<div class="tier-monthly">Estimated payment: ${_payFor[t]}/mo with financing*</div><div class="tier-monthly-note">${esc(EST_PAYMENT_LABEL)}</div>` : ''}
       <div class="tier-desc">${esc(_dt[t].description || TIER_DESCRIPTIONS[t] || '')}</div>
       ${dealWarrantyText(deal, t) ? `<div class="tier-warranty">🛡️ ${esc(dealWarrantyText(deal, t))}</div>` : ''}
       ${depositLine(_dt[t].price)}
@@ -1165,7 +1144,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 
   <div class="section-title">Financing Options</div>
   <div class="finance-section" id="financeOpts"></div>
-  ${_band ? `<div class="finance-disc">*${esc(EST_PAYMENT_LABEL)}. Example over ${_band.defaultTermYears} years through the ${esc(_band.lender)} marketplace. ${esc(_band.disclaimer)} Not an offer of credit.</div>
+  ${_band ? `<div class="finance-disc">Financing is through the ${esc(_band.lender)} marketplace, subject to credit approval. The lender sets the rate and terms. Not an offer of credit.</div>
   <a class="check-rate-btn" href="${esc(_band.preQualUrl)}" target="_blank" rel="noopener noreferrer" data-deal-action="checkRate">Check my rate</a>
   <div class="check-rate-note">${esc(CHECK_RATE_NOTE)}</div>` : ''}
 
@@ -1204,12 +1183,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     // Escape < so lead-sourced strings can never close the tag early.
     JSON.stringify({
       prices: Object.fromEntries(pricedTiers.map(t => [t, _dt[t].price])),
-      // The shared Acorn band (deal-room.js prints the same range). null →
-      // the page offers Pay in Full only, never a guessed rate.
-      band: _band ? { aprLo: _band.aprLo, aprHi: _band.aprHi, months: _band.defaultTermYears * 12, lender: _band.lender } : null,
     }).replace(/</g, '\\u003c')
   }</script>
-<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=6"><\/script>
+<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=7"><\/script>
 </body></html>`;
   }
 

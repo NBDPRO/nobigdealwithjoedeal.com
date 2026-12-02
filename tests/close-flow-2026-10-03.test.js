@@ -387,35 +387,28 @@ section('B. Warranty — each tier its own; Economy is 1-year labor, no lifetime
   ok('tier prices unchanged on the page', /\$9,000\.00/.test(html) && /\$17,000\.00/.test(html));
 });
 
-section('C. Financing — one shared band; the deal page prints its range', () => {
-  // The band's own math (the public estimator that used to print it was
-  // removed 2026-10-16: public pages show no monthly payment).
-  function publicRange(amount, years) {
-    const r = BAND.range(amount, years * 12);
-    return BAND.fmtWhole(r.lo) + '–' + BAND.fmtWhole(r.hi);
-  }
+section('C. Financing — the deal page prints NO monthly payment (2026-12-02)', () => {
+  // 2026-10-03 it printed the shared band's range; 2026-12-02 (Reg Z
+  // 12 CFR 1026.24(d), Joe: "drop it for now") every "/mo" figure came out
+  // because the page cannot show the APR. tests/deal-room-no-monthly-payment-2026-12-02.test.js
+  // is the dedicated guard; this section keeps the shared-band wiring honest.
   const { CB } = loadCB(true, true);
   const html = CB.generatePageHTML(DEAL5);
-  for (const [t, p] of [['economy', 9000], ['better', 13000], ['beyond', 17000]]) {
-    const pub = publicRange(p, BAND.defaultTermYears);
-    const m = /Estimated payment: (\$[\d,]+–\$[\d,]+)\/mo/.exec(tierBlock(html, t));
-    ok(t + ' $' + p + ': deal page range = the shared band (' + pub + ')', m && m[1] === pub, m && m[1]);
+  for (const t of ['economy', 'better', 'beyond']) {
+    ok(t + ': no monthly payment under the tier', !/\/mo\b|Estimated payment/.test(tierBlock(html, t)), tierBlock(html, t).slice(0, 300));
   }
   const fin = read('docs/services/financing.html');
   ok('the public financing page loads no payment estimator (removed 2026-10-16)',
     !fs.existsSync(path.join(ROOT, 'docs/assets/js/financing-estimator.js')) && fin.indexOf('financing-estimator.js') === -1);
   ok('no 7.99% / 5.99% / same-as-cash plans on the deal page', !/(^|[^\d.])(7\.99|5\.99|9\.99|11\.99)%|Same-as-Cash/.test(html));
-  ok('disclaimer: "Estimate only. Subject to credit approval. Rates and terms vary."', html.indexOf('Estimate only. Subject to credit approval. Rates and terms vary.') !== -1);
+  ok('the financing note names the lender, credit approval and that the lender sets the rate',
+    /Financing is through the Acorn Finance marketplace, subject to credit approval\. The lender sets the rate and terms\. Not an offer of credit\./.test(html));
   ok('the site\'s Acorn pre-qualification link', html.indexOf('https://www.acornfinance.com/pre-qualify/?d=QU6WZ') !== -1);
-  // 2026-10-15 (TILA / Reg Z, Joe): no APR or specific rate on the page; every
-  // "$X/mo" says the lender sets the rate, APR and term after approval
-  // (tests/deal-check-rate-2026-10-15.test.js has the full check).
-  ok('no APR band printed (the label says the lender sets rate, APR and term)', html.indexOf('11.49%–19.99% APR') === -1
-    && html.indexOf('Estimated payment; actual rate, APR and term are set by the lender after approval') !== -1);
+  ok('no APR band printed', html.indexOf('11.49%–19.99% APR') === -1);
   const island = JSON.parse(/<script type="application\/json" id="nbd-deal-data">([\s\S]*?)<\/script>/.exec(html)[1]);
-  ok('data island carries the band (not rates)', island.band && island.band.aprLo === BAND.aprLo && island.band.aprHi === BAND.aprHi && !island.rates);
+  ok('the data island carries no APR band and no rates', !island.band && !island.rates && island.prices && island.prices.better === 13000);
 
-  // deal-room.js (the homeowner page) prints the same range when a tier is picked.
+  // deal-room.js (the homeowner page): picking a tier offers Pay in Full only.
   function dealRoomRow(islandObj, tier) {
     const els = { financeOpts: { innerHTML: '' }, submitBtn: { disabled: true } };
     let clickH = null;
@@ -430,14 +423,14 @@ section('C. Financing — one shared band; the deal page prints its range', () =
     clickH({ target: { closest: (sel) => (sel === '[data-deal-tier]' ? { dataset: { dealTier: tier } } : null) } });
     return els.financeOpts.innerHTML;
   }
-  const row = dealRoomRow(island, 'better');
-  ok('deal-room.js prints the same range for the picked tier', row.indexOf(publicRange(13000, 5)) !== -1, row);
+  const row = dealRoomRow({ prices: { better: 13000 }, band: { aprLo: 0.1149, aprHi: 0.1999, months: 60, lender: 'Acorn Finance' } }, 'better');
+  ok('deal-room.js: an old page that still carries the band prints Pay in Full only, no "/mo"', !/\/mo\b/.test(row) && /Pay in Full/.test(row), row);
   const legacy = dealRoomRow({ prices: { better: 13000 }, rates: [{ term: 60, rate: 7.99, label: '60 mo @ 7.99%' }] }, 'better');
   ok('an OLD page (rates, no band) offers Pay in Full only — never 7.99%', !/7\.99|\/mo/.test(legacy) && /Pay in Full/.test(legacy), legacy);
 
   const { CB: CBnb } = loadCB(true, false);
   const nb = CBnb.generatePageHTML(DEAL5);
-  ok('band not loaded → no monthly payment printed at all', !/\/mo with financing/.test(nb));
+  ok('band not loaded → no monthly payment printed at all', !/\/mo\b/.test(nb));
 });
 
 section('E. Deal page contact — Call + Text buttons', () => {
