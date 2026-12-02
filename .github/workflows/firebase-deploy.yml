@@ -818,7 +818,7 @@ jobs:
       # silently broke EVERY deploy after #551 merged. Pin Temurin 21 here.
       - name: Set up JDK 21 (firebase-tools 15 emulator requirement)
         if: ${{ github.event_name == 'push' || github.event.inputs.scope == 'all' || github.event.inputs.scope == 'rules' }}
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '21'
