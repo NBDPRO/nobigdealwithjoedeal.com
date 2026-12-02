@@ -645,6 +645,20 @@
     const last = isFinite(pw) && pw !== cur ? `<button type="button" class="wc-step-b" data-coach-action="wt-last" ${a} aria-label="${who}Use the weight from last time, ${esc(pw)} pounds">Last ${esc(pw)}</button>` : '';
     return `<div class="wc-step" role="group" aria-label="${who}Change the weight"><button type="button" class="wc-step-b" data-coach-action="wt-step" ${a} data-d="-1" aria-label="${who}Weight down ${fmtStep} pounds">\u2212${fmtStep}</button><button type="button" class="wc-step-b" data-coach-action="wt-step" ${a} data-d="1" aria-label="${who}Weight up ${fmtStep} pounds">+${fmtStep}</button>${last}</div>`;
   }
+  // The weight on a set after a minus / plus tap ('wt-step', d = '-1' or '1') or "Last" ('wt-last'): the lift's own plate step (5 lb when
+  // it has none). From what is typed, else the target, else last time; never below 0. Stored as text like a typed weight. NaN = no change.
+  function stepWeight(a, d, x, st, prevSet) {
+    const lib = C().BY_ID[x.exId] || {}, step = lib.inc > 0 ? lib.inc : 5;
+    const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
+    let nw;
+    if (a === 'wt-last') nw = prevSet ? num(prevSet.weight) : NaN;
+    else {
+      const base = [st.weight, x.target && x.target.weight, prevSet && prevSet.weight].map(num).find((v) => !isNaN(v)) || 0;
+      nw = Math.max(0, Math.round((base + (d === '-1' ? -step : step)) * 100) / 100);
+    }
+    if (!isNaN(nw)) st.weight = String(nw);
+    return nw;
+  }
   const liftCtx = (x) => ({ lp: C().livePR(x, sessions()), prev: C().previousSets(x.exId, sessions()) });
   // One set row. Inside a superset, who = 'A ' / 'B ' (for screen readers) and tag = the A1 / B1 label. ctx = liftCtx(x).
   function setRowHtml(x, i, st, j, n, who, tag, next, ctx) {
@@ -2145,17 +2159,9 @@
       case 'wt-step': case 'wt-last': {
         const x = live.exercises[i], st = x && x.sets[j];
         if (!st || st.warm) return;
-        const lib = C().BY_ID[x.exId] || {}, step = lib.inc > 0 ? lib.inc : 5;
         const prev = C().previousSets(x.exId, sessions()), prevSet = prev[x.sets.slice(0, j).filter((q) => !q.warm).length] || null;
-        const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
-        let nw;
-        if (a === 'wt-last') nw = prevSet ? num(prevSet.weight) : NaN;
-        else {
-          const base = [st.weight, x.target && x.target.weight, prevSet && prevSet.weight].map(num).find((v) => !isNaN(v)) || 0;
-          nw = Math.max(0, Math.round((base + (t.dataset.d === '-1' ? -step : step)) * 100) / 100);
-        }
+        const nw = stepWeight(a, t.dataset.d, x, st, prevSet);
         if (isNaN(nw)) return;
-        st.weight = String(nw);
         persistLive(); patch([i]);
         const again = overlay().querySelector('[data-coach-action="' + a + '"][data-i="' + i + '"][data-s="' + j + '"]' + (a === 'wt-step' ? '[data-d="' + (t.dataset.d || '1') + '"]' : ''));
         if (again && typeof again.focus === 'function' && focusKey() != null) again.focus();
