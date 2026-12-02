@@ -87,7 +87,7 @@ function boot(opts) {
   const dsnap = (d, fromCache) => ({ metadata: { fromCache: !!fromCache }, exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : undefined) });
   // o.stamps: a server timestamp lands as a number that only goes up (the time of the write), so a query on _updatedAt can be tested
   let stampN = 0;
-  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); if (o.stamps) Object.keys(clean).forEach((k) => { if (clean[k] === 'ts') clean[k] = now + (++stampN); }); cloud.set(p, merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
+  const apply = (p, data, merge) => { const clean = JSON.parse(JSON.stringify(data)); if (o.stamps) Object.keys(clean).forEach((k) => { if (clean[k] === 'ts') clean[k] = now + (++stampN); }); cloud.set(p, merge && merge.fields ? Object.assign({}, cloud.get(p) || {}, ...merge.fields.map((f) => ({ [f]: clean[f] }))) : merge ? setMerge(cloud.get(p) || {}, clean) : clean); };
   // offline writes queue (the SDK's pending writes) and land when the network returns
   const write = (p, data, merge) => new Promise((resolve) => {
     const go = () => {
@@ -107,7 +107,8 @@ function boot(opts) {
     getDocsFromServer: async (ref) => { if (o.holdReads) await o.holdReads; if (offline) throw unavailable(); if (o.failReads && o.failReads.test(ref.path)) { const e = new Error('read failed'); e.code = 'internal'; throw e; } return qsnap(docsUnder(ref.path), false); },
     // query(collection, where(field, '>', value)): only '>' is used (the workouts changed since the last pull)
     query: (ref, w) => ({ path: ref.path, where: w }), where: (f, op, v) => ({ f, op, v }),
-    setDoc: (ref, data, opt) => write(ref.path, data, !!(opt && opt.merge)),
+    // { mergeFields: [top-level names] } (2026-12-01): each named field is replaced whole; fields not named keep their value.
+    setDoc: (ref, data, opt) => write(ref.path, data, opt && Array.isArray(opt.mergeFields) ? { fields: opt.mergeFields.slice() } : !!(opt && opt.merge)),
     writeBatch: () => { const ops = []; return { set: (ref, data, opt) => { ops.push([ref.path, data, !!(opt && opt.merge)]); }, commit: () => { commits.total++; commits.max = Math.max(commits.max, ++commits.now); const done = Promise.all(ops.map(([p, d, m]) => write(p, d, m))); const end = () => { commits.now--; }; done.then(end, end); return done; } }; },
     serverTimestamp: () => 'ts', connectEmulatorsIfLocal: async () => {},
   };

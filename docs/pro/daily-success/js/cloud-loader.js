@@ -77,7 +77,7 @@
     try {
       await import('/pro/daily-success/js/auth-init.js');   // literal paths, so the repo's script-graph scans (App Check) follow them
       await domReady();   // the sync's events reach listeners that the page's deferred scripts add
-      await import('/pro/daily-success/ds-firebase-sync.js?v=18');
+      await import('/pro/daily-success/ds-firebase-sync.js?v=19');
       state = 'loaded';
     } catch (e) {
       state = 'failed';
