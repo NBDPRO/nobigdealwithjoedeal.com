@@ -93,6 +93,27 @@ const run = async (db, auth, data) => { try { return { r: await callAction({ db,
   await run(db, owner, { id: 'cube_AAAAA1', action: 'unhandled' });
   ok('unhandled clears it', db.docs.get(COLLECTION + '/cube_AAAAA1').handledAtMs === null);
 
+  console.log('\n3a. a missed call the Twilio line filed (twilio_<CallSid>, 2026-12-01)');
+  {
+    const TW = 'twilio_CA' + 'a1b2c3d4'.repeat(4);
+    const twRow = { userId: OWN, companyId: 'co1', source: 'twilio_line', direction: 'inbound', answered: false, status: 'short', durationSec: 0, phoneDigits: '5135550100', bucket: 'customer', leadId: 'L1', startedAtMs: NOW - 60000 };
+    const dT = fakeDb(Object.assign(seed(), { [COLLECTION + '/' + TW]: twRow }));
+    const r1 = await run(dT, owner, { id: TW, action: 'handled' });
+    ok('handled works on a twilio_ row (a missed call can be cleared)', !r1.e && dT.docs.get(COLLECTION + '/' + TW).handledAtMs === NOW && dT.docs.get(COLLECTION + '/' + TW).handledBy === OWN, r1.e && r1.e.message);
+    await run(dT, owner, { id: TW, action: 'unhandled' });
+    ok('unhandled reopens it', dT.docs.get(COLLECTION + '/' + TW).handledAtMs === null);
+    const r2 = await run(dT, owner, { id: TW, action: 'snooze', days: 3 });
+    ok('snooze parks the row itself (no follow-up task on a missed call)', !r2.e && r2.r.on === 'call' && dT.docs.get(COLLECTION + '/' + TW).snoozeUntilYmd === '2026-10-04', r2.e && r2.e.message);
+    for (const act of ['attach', 'promise', 'move', 'notpersonal', 'merge', 'taskDone']) {
+      const rr = await run(dT, owner, { id: TW, action: act, leadId: 'L2' });
+      ok('"' + act + '" on a twilio_ row is refused (failed-precondition), nothing written', rr.e && rr.e.code === 'failed-precondition' && dT.docs.get(COLLECTION + '/' + TW).leadId === 'L1', rr.e ? rr.e.code : 'no error');
+    }
+    ok('a viewer is still refused on a twilio_ row', (await run(dT, { uid: 'v', token: { role: 'viewer', companyId: 'co1' } }, { id: TW, action: 'handled' })).e.code === 'permission-denied');
+    ok('another tenant\'s manager is still refused on a twilio_ row', (await run(dT, { uid: 'm2', token: { role: 'manager', companyId: 'co2' } }, { id: TW, action: 'handled' })).e.code === 'permission-denied');
+    ok('a malformed twilio_ id (31 hex) is a bad id', (await run(dT, owner, { id: 'twilio_CA' + 'a'.repeat(31), action: 'handled' })).e.code === 'invalid-argument');
+    ok('a twilio_ id with a slash is a bad id', (await run(dT, owner, { id: 'twilio_CA' + 'a'.repeat(32) + '/x', action: 'handled' })).e.code === 'invalid-argument');
+  }
+
   console.log('\n3b. clearing a person updates the away-mode hand-back row (2026-10-13)');
   {
     // Real loadOpenItems + callNeedsYou, in-memory Firestore. An urgent noted

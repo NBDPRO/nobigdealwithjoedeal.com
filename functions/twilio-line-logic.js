@@ -379,6 +379,42 @@ function callNote({ leadId, userId, outcome, durationSec, callSid, ts }) {
   };
 }
 
+/**
+ * The Call Center row for a call Jo's cell did not answer (2026-12-01). A call
+ * nobody picked up has no Cube ACR recording, so without this it never reaches
+ * the Call Center. Shaped to read as an unanswered inbound short call under both
+ * isMissed (call-center-filters-logic.js) and Home's isMissedCall. No audio, so
+ * nothing to transcribe. Answered calls are NOT written: Cube records those.
+ * startedAtMs is when Twilio reported the dial result, not the first ring.
+ */
+function missedCallRow({ ownerUid, digits10, callSid, leadId, nowMs }) {
+  const t = Number(nowMs) || Date.now();
+  return {
+    userId: ownerUid,
+    companyId: ownerUid,
+    source: 'twilio_line',
+    twilioCallSid: callSid,
+    direction: 'inbound',
+    phoneDigits: digits10,
+    contactName: null,
+    savedContact: false,
+    tags: [],
+    bucket: leadId ? 'customer' : 'unknown',
+    leadId: leadId || null,
+    alternateLeadIds: [],
+    storagePath: null,
+    durationSec: 0,
+    answered: false,
+    status: 'short',
+    startedAtMs: t,
+    ymd: new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
+    transcript: null,
+    summary: null,
+    actionItems: [],
+    createdAtMs: t,
+  };
+}
+
 function unknownMissedCallInboxItem({ ownerUid, from, callSid, ts }) {
   return {
     companyId: ownerUid,
@@ -404,6 +440,6 @@ module.exports = {
   keywordOf, inboundIntent, cleanBody, isSid, nbdLeads, heldOnlyByOtherTenant,
   inboundSmsLogRow, smsNoteText, leadNote, unknownTextInboxItem, bellForText,
   deliveryUpdate,
-  xmlEsc, darkVoiceTwiml, forwardCallerId, forwardTwiml, callOutcome, afterDialTwiml, fmtDuration, callNote,
+  xmlEsc, darkVoiceTwiml, forwardCallerId, forwardTwiml, callOutcome, afterDialTwiml, fmtDuration, callNote, missedCallRow,
   unknownMissedCallInboxItem,
 };

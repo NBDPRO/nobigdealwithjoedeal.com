@@ -1600,6 +1600,7 @@ async function settleAway(db, call, auth, nowMs) {
   } catch (_) { /* the clearing action already succeeded */ }
 }
 
+const TWILIO_ROW_ACTIONS = ['handled', 'unhandled', 'snooze', 'unsnooze'];
 const THURSDAY_ROW_ACTIONS = ['handled', 'unhandled', 'rescueDismiss', 'rescueUndismiss', 'taskDone', 'taskUndone', 'snooze', 'unsnooze', 'unmerge'];
 // Handled on a Thursday call's projection is the Thursday inbox's "reviewed"
 // too (review 2026-11-25): callWatch and away mode judge the call by
@@ -1621,7 +1622,9 @@ async function callAction({ db, auth, data, nowMs }) {
   const isText = /^txt_[0-9_]{10,40}$/.test(id);
   // thursday_… = a Thursday call's phone_calls projection (roadmap step 17C).
   const isThursday = /^thursday_[A-Za-z0-9_-]{6,128}$/.test(id);
-  if (!isText && !isThursday && !/^cube_[A-Za-z0-9_-]{5,120}$/.test(id)) throw new HttpsError('invalid-argument', 'Bad call id.');
+  // twilio_CA… = a missed call the NBD Twilio line filed (twilio-line.js, 2026-12-01): no recording, so row-only actions.
+  const isTwilio = /^twilio_CA[0-9a-fA-F]{32}$/.test(id);
+  if (!isText && !isThursday && !isTwilio && !/^cube_[A-Za-z0-9_-]{5,120}$/.test(id)) throw new HttpsError('invalid-argument', 'Bad call id.');
   const ref = db.collection(isText ? 'phone_text_days' : COLLECTION).doc(id);
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'Call not found.');
@@ -1638,6 +1641,9 @@ async function callAction({ db, auth, data, nowMs }) {
   // (thursdayCallAction); here it takes only what touches the row itself or
   // its follow-up task, so its projection never drifts from thursday_calls.
   if (isThursday && !THURSDAY_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'File or change a Thursday call from the Thursday inbox.');
+  // A missed NBD-line call can be cleared or parked here; filing it, moving it or merging it
+  // reads recording fields it does not have, so those stay on the customer page.
+  if (isTwilio && !TWILIO_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'A missed call from the NBD line can be marked handled or snoozed here.');
   if (action === 'handled' || action === 'unhandled') {
     await ref.set({ handledAtMs: action === 'handled' ? nowMs : null, handledBy: auth.uid }, { merge: true });
     if (isThursday) await syncThursdayReviewed(db, call, auth, action === 'handled', nowMs);
@@ -1666,7 +1672,7 @@ async function callAction({ db, auth, data, nowMs }) {
   // parks the call itself (snoozeUntilYmd, read by collectSweepItems).
   // Each has an undo. Applies to calls and texts alike.
   if (action === 'taskDone' || action === 'taskUndone' || action === 'snooze' || action === 'unsnooze') {
-    const taskRef = call.leadId ? db.doc('leads/' + call.leadId + '/tasks/' + (isText ? 'sms-' + id : require('./thursday-projection-logic').followUpTaskId(call))) : null;
+    const taskRef = call.leadId && !isTwilio ? db.doc('leads/' + call.leadId + '/tasks/' + (isText ? 'sms-' + id : require('./thursday-projection-logic').followUpTaskId(call))) : null;
     const tSnap = taskRef ? await taskRef.get() : null;
     const task = tSnap && tSnap.exists ? tSnap.data() : null;
     const today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });

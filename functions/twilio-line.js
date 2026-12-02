@@ -378,6 +378,13 @@ async function handleVoiceDialStatus(req, res, deps) {
   } else if (outcome === 'missed') {
     batch.create(db.doc('agent_inbox/twcall_' + callSid), L.unknownMissedCallInboxItem({ ownerUid: NBD_OWNER_UID, from, callSid, ts }));
   }
+  // A missed call has no Cube recording, so it also gets a Call Center row.
+  // Same batch and the same CallSid claim as the note above: a retry writes nothing twice.
+  if (outcome === 'missed') {
+    batch.create(db.doc('phone_calls/twilio_' + callSid), L.missedCallRow({
+      ownerUid: NBD_OWNER_UID, digits10: phoneDigits10(from), callSid, leadId: lead ? lead.id : null, nowMs: Date.now(),
+    }));
+  }
   try {
     await batch.commit();
   } catch (e) {

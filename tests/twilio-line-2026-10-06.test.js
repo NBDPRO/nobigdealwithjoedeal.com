@@ -502,6 +502,50 @@ const docsIn = (db, col) => [...db.store.keys()].filter((k) => k.startsWith(col 
     const e2 = makeRes();
     await X.wrap(async () => { throw new Error('boom'); }, 'smsTest')({}, e2);
     ok('a crash on the sms path answers 500 so Twilio retries (idempotent)', e2.statusCode === 500);
+
+    // ── 8b. a missed call also becomes a phone_calls row (2026-12-01) ──────
+    console.log('\n— missed call → phone_calls row (Call Center)');
+    const TP = require(path.join(FN, 'thursday-projection-logic.js'));
+    const rowId = (n) => 'phone_calls/twilio_' + sid(n, 'CA');
+    const mdb = makeDb(seed());
+    await call(X.handleVoiceDialStatus, dial(90, '+15135550100', 'no-answer'), mdb);
+    const m1 = mdb.store.get(rowId(90));
+    ok('missed call from a customer → one phone_calls row', !!m1);
+    ok('row is owner-scoped like a Cube row (userId = companyId = owner)', m1 && m1.userId === 'OWNER' && m1.companyId === 'OWNER');
+    ok('row reads as an unanswered inbound short call (both Call Center and Home rules)', m1 && m1.direction === 'inbound' && m1.answered === false && m1.status === 'short' && m1.durationSec === 0);
+    ok('row is filed on the matching lead, bucket customer', m1 && m1.leadId === 'A' && m1.bucket === 'customer');
+    ok('row carries the 10-digit number and source twilio_line, no audio', m1 && m1.phoneDigits === '5135550100' && m1.source === 'twilio_line' && m1.storagePath === null && m1.twilioCallSid === sid(90, 'CA'));
+    ok('row has a start time and an Eastern calendar day', m1 && Number.isFinite(m1.startedAtMs) && /^\d{4}-\d{2}-\d{2}$/.test(m1.ymd));
+    ok('row never carries the transcript / notes fields as truthy (nothing to transcribe)', m1 && !m1.transcript && !m1.summary);
+    await call(X.handleVoiceDialStatus, dial(91, '+15135550188', 'no-answer'), mdb);
+    const m2 = mdb.store.get(rowId(91));
+    ok('missed call from an unknown number → row, bucket unknown, no lead', m2 && m2.leadId === null && m2.bucket === 'unknown' && m2.phoneDigits === '5135550188');
+    ok('the unknown row keeps the full number only as digits on the owner-only doc (inbox item still last-4)', !/5135550188/.test(JSON.stringify(mdb.store.get('agent_inbox/twcall_' + sid(91, 'CA')))));
+    const snap2 = JSON.stringify([...mdb.store.entries()]);
+    await call(X.handleVoiceDialStatus, dial(90, '+15135550100', 'no-answer'), mdb);
+    ok('same CallSid twice → still one row, nothing rewritten', JSON.stringify([...mdb.store.entries()]) === snap2);
+    await call(X.handleVoiceDialStatus, dial(92, '+15135550100', 'completed', '40'), mdb);
+    ok('an ANSWERED call writes no phone_calls row (Cube ACR records those)', !mdb.store.has(rowId(92)));
+    await call(X.handleVoiceDialStatus, dial(93, 'Anonymous', 'no-answer'), mdb);
+    ok('no usable caller number → no row', !mdb.store.has(rowId(93)));
+    const mdbOT = makeDb({ 'leads/OT': LEAD_OTHER_TENANT });
+    await call(X.handleVoiceDialStatus, dial(94, '+15135550100', 'no-answer'), mdbOT);
+    const m3 = mdbOT.store.get(rowId(94));
+    ok('a number held only by another tenant\'s lead is never filed on it', !m3 || m3.leadId === null);
+    const W = require(path.join(FN, 'call-watch-logic.js'));
+    const nowT = m1 ? m1.startedAtMs + 60000 : Date.now();
+    ok('an unhandled missed-call row needs you (an unknown caller, no later answer)', m2 && W.callNeedsYou(m2, nowT) === true);
+    ok('...and stops needing you once handled', m2 && W.callNeedsYou(Object.assign({}, m2, { handledAtMs: nowT }), nowT) === false);
+    // A Twilio row is not a Cube recording: it must not hide a dead Cube ingest
+    // (pipeline-health / deadman) and must not be linked to a Thursday call.
+    const rows = [Object.assign({ id: 'twilio_x' }, m1), { id: 'cube_old', source: 'cube-acr', startedAtMs: 1000, phoneDigits: '5135550100', userId: 'OWNER' }];
+    rows[0].startedAtMs = 9999999;
+    ok('newestCubeStartMs ignores a twilio_line row (Cube freshness stays honest)', TP.newestCubeStartMs(rows) === 1000);
+    const proj = { id: 'thursday_t1', source: 'thursday', userId: 'OWNER', companyId: 'OWNER', phoneDigits: '5135550100', startedAtMs: rows[0].startedAtMs, direction: 'inbound' };
+    const asCube = Object.assign({}, rows[0], { source: 'cube-acr' });
+    ok('control: the same row as a Cube recording DOES match that Thursday call', TP.cubeMatches(asCube, proj, 'thursday_t1') === true && TP.pickProjection([proj], asCube) === proj);
+    ok('a twilio_line row is never matched as the Cube side of a Thursday call', TP.cubeMatches(rows[0], proj, 'thursday_t1') === false);
+    ok('a twilio_line row is never offered a Thursday projection', TP.pickProjection([proj], rows[0]) === null);
   }
   OFF();
 

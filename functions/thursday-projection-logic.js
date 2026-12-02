@@ -118,6 +118,9 @@ function projectionId(blandCallId) {
 }
 
 const isProjection = (row) => !!row && row.source === SOURCE;
+// A missed call the Twilio line filed (twilio-line.js, 2026-12-01): a phone_calls
+// row with no recording. It is neither a Thursday projection nor a Cube recording.
+const isTwilioRow = (row) => !!row && row.source === 'twilio_line';
 
 /** May this thursday_calls doc be projected right now? */
 function projectable(d) {
@@ -220,7 +223,7 @@ function distance(cube, projection) {
 
 /** Is this Cube ACR row the same phone call as this Thursday projection? */
 function cubeMatches(cube, projection, projId) {
-  if (!cube || !projection || isProjection(cube) || !isProjection(projection)) return false;
+  if (!cube || !projection || isProjection(cube) || isTwilioRow(cube) || !isProjection(projection)) return false;
   if (cube.channel === 'text' || cube.direction === 'outbound') return false;
   const digits = phoneDigits10(cube.phoneDigits);
   if (digits.length !== 10 || digits !== phoneDigits10(projection.phoneDigits)) return false;
@@ -300,7 +303,7 @@ function followUpTaskId(row) {
 function newestCubeStartMs(rows) {
   let best = 0;
   for (const r of rows || []) {
-    if (!r || isProjection(r)) continue;
+    if (!r || isProjection(r) || isTwilioRow(r)) continue;
     const ms = toMs(r.startedAtMs) || 0;
     if (ms > best) best = ms;
   }
