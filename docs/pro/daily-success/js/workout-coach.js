@@ -38,6 +38,7 @@
   const S = () => window.NBDWorkoutShare;   // workout-share-logic.js
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
   const M = () => window.NBDCoachMedia;     // coach-media-logic.js: demo photos, steps, the body map (absent: no pictures)
+  const Z = () => window.NBDCoachViz;       // coach-viz-logic.js: consistency map, streak, PR line (absent: none of them)
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   // coach-5 (2026-11-30): his own rotations, split days and gym profiles (coach-program-logic.js). settings.program inside nbd_ds_coach
@@ -361,6 +362,8 @@
     const cw = K() ? K().cardioWeek(all, fk, today()) : null;
     if (cw && cw.count) meta.push('Cardio: ' + cw.count + ' · ' + Math.round(cw.sec / 60) + ' min');
     if (last) meta.push('Last: ' + esc(splitLabel(last.split)) + ' · ' + esc(fmtDay(last.date)));
+    const cons = Z() ? Z().consistency(all, today(), { goal: s.workoutsPerWeek || 2 }) : null;
+    if (cons && cons.streak >= 2) meta.push('🔥 ' + cons.streak + '-week streak');
     // A variety score over one or two workouts is noise — show it once there's a pattern to read.
     if (v.total >= 12) meta.push('Variety (4 wks): ' + v.pct + '%');
     return `<div class="wc-card" id="wcCard"><div class="wc-card-h">🏋️ Workout Coach</div>${body}<div class="wc-card-links">${last ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="hist-open">Workout history</button>' : ""}${last && P() ? '<button class="btn btn-ghost wc-hist-btn" data-coach-action="prog-open">Progress</button>' : ''}<button class="btn btn-ghost wc-hist-btn wc-set-btn" data-coach-action="settings-open">Coach settings</button></div>
@@ -1105,6 +1108,16 @@
   // One lift at a time: its best estimated 1RM per workout as a line, the last few workouts as text, then the all-time bests of
   // every lift. The chart is SVG attributes only (CSP) and carries a text summary for screen readers.
   const CH = { w: 320, h: 140, pad: 12 };
+  // The last 12 weeks, one cell a day shaded by hard sets (coach-7). Classes only: no inline style.
+  function consistencyHtml(all) {
+    if (!Z()) return '';
+    const c = Z().consistency(all, today(), { weeks: 12, goal: settings().workoutsPerWeek || 2 });
+    if (!c.weeks.length || !c.total) return '';
+    const S = 12, G = 3, cells = c.weeks.map((w, wi) => w.days.map((d, di) => (d.future ? '' : `<rect class="wcz-c l${d.level}" x="${wi * (S + G)}" y="${di * (S + G)}" width="${S}" height="${S}" rx="3"><title>${esc(fmtDay(d.date))}: ${d.sets ? d.sets + ' hard sets' : 'rest'}</title></rect>`)).join('')).join('');
+    const said = c.total + ' workout' + (c.total === 1 ? '' : 's') + ' in the last 12 weeks. ' + (c.streak ? c.streak + ' week' + (c.streak === 1 ? '' : 's') + ' in a row with ' + c.goal + ' or more.' : 'No streak running yet.');
+    return `<div class="wc-cons"><div class="wc-lbl">Last 12 weeks</div><svg class="wcz" viewBox="0 0 ${12 * (S + G) - G} ${7 * (S + G) - G}" role="img" aria-label="${esc(said)}" focusable="false">${cells}</svg>
+      <div class="wc-cons-n"><span><b>${esc(c.total)}</b> workouts</span><span><b>${esc(c.thisWeek)}/${esc(c.goal)}</b> this week</span><span>${c.streak ? '🔥 <b>' + esc(c.streak) + '</b>-week streak' : 'Streak: ' + esc(c.goal) + '+ workouts a week'}</span></div></div>`;
+  }
   function progressHtml() {
     const all = sessions(), lifts = P().liftsDone(all, C());
     if (!lifts.some((l) => l.exId === progLift)) progLift = lifts.length ? lifts[0].exId : '';
@@ -1112,6 +1125,7 @@
     if (!lifts.length) return `<div class="wc-box">${top}<div class="wc-hint">Finish a workout and your lifts show up here.</div></div>`;
     const lift = lifts.find((l) => l.exId === progLift);
     const pts = P().series(progLift, all, C());
+    const recs = Z() ? Z().records(pts) : [];
     const fw = (w) => String(Math.round(w * 10) / 10);
     let chart;
     if (!pts.length) chart = '<div class="wc-hint">Only sets of more than ' + esc(C().HIGH_REP) + ' reps so far: an estimated 1RM is not worked out from those. Your most reps are on the board below.</div>';
@@ -1122,7 +1136,8 @@
       chart = `<div class="wc-prog-nums"><span>Best <b>${esc(Math.round(best.e1rm))} lb</b> <small>${esc(fmtDay(best.date))}</small></span><span>Latest <b>${esc(Math.round(last.e1rm))} lb</b> <small>${esc(fmtDay(last.date))}</small></span></div>
         <svg class="wc-prog-chart" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="${esc(said)}" focusable="false">
           <line class="wc-prog-axis" x1="0" y1="${CH.h - 1}" x2="${CH.w}" y2="${CH.h - 1}"/>
-          ${pts.length > 1 ? `<polyline class="wc-prog-line" points="${g.line}"/>` : ''}${g.dots.map((d) => `<circle class="wc-prog-dot" cx="${d.x}" cy="${d.y}" r="3.5"/>`).join('')}</svg>
+          ${pts.length > 1 && Z() ? `<polygon class="wc-prog-area" points="${Z().areaPath(g.dots, CH.h - 1)}"/>` : ''}${pts.length > 1 ? `<polyline class="wc-prog-line" points="${g.line}"/>` : ''}${g.dots.map((d, n) => (recs.includes(n) ? `<circle class="wc-prog-dot pr" cx="${d.x}" cy="${d.y}" r="5"/>` : `<circle class="wc-prog-dot" cx="${d.x}" cy="${d.y}" r="3.5"/>`)).join('')}</svg>
+        ${recs.length ? `<div class="wc-hint wc-prog-key"><span class="wc-prog-keydot" aria-hidden="true"></span> ${recs.length} new best${recs.length === 1 ? '' : 's'} on this curve</div>` : ''}
         <div class="wc-prog-range"><span>${esc(fmtDay(first.date))} \u00B7 low ${esc(Math.round(g.min))} lb</span><span>high ${esc(Math.round(g.max))} lb</span></div>
         <div class="wc-lbl">Last workouts</div><div class="wc-lifts">${pts.slice(-5).reverse().map((p) => `<div><span>${esc(fmtDay(p.date))}</span><b>${esc(fw(p.weight))}\u00D7${esc(p.reps)} \u00B7 est. ${esc(Math.round(p.e1rm))} lb</b></div>`).join('')}</div>`;
     }
@@ -1135,6 +1150,7 @@
       return `<div class="wc-board-row"><b>${esc(b.name)}</b><span>${esc(bits.join(' \u00B7 '))}</span></div>`;
     }).join('');
     return `<div class="wc-box wc-prog">${top}
+      ${consistencyHtml(all)}
       <label class="wc-lbl" for="wcProgLift">Lift</label>
       <select class="wc-rpe wc-prog-sel" id="wcProgLift" data-coach-field="prog-lift">${opts}</select>
       ${chart}
@@ -1462,6 +1478,38 @@
         o.start(t); o.stop(t + 0.2);
       });
     } catch (_) {}
+  }
+  // A set that beats a best (coach-7): confetti and a line over the logger, said aloud for screen readers, a chime and a buzz when the
+  // rest alert allows them. Each piece is placed and moved by CSS alone (no inline style). Reduced motion keeps the line only.
+  let celebrateTimer = null;
+  function chime() {
+    try {
+      if (!audioCtx) return;
+      [660, 880, 1175].forEach((f, n) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + n * 0.11;
+        o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.start(t); o.stop(t + 0.32);
+      });
+    } catch (_) {}
+  }
+  function celebrate(lp, x) {
+    if (!Z() || !lp) return;
+    const msg = Z().prMessage(lp, x.name);
+    const host = overlay();
+    const old = host.querySelector('.wc-celebrate');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'wc-celebrate';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<div class="wc-confetti">' + '<i></i>'.repeat(16) + '</div><div class="wc-celebrate-msg"><b>🏆 ' + (lp.kind === 'reps' ? 'Rep PR' : 'New PR') + '</b><span>' + esc(x.name) + '</span></div>';
+    host.appendChild(el);
+    clearTimeout(celebrateTimer);
+    celebrateTimer = setTimeout(() => { el.remove(); }, 2800);
+    say(msg);
+    const plan = C().restAlertPlan(settings().restAlert);
+    if (plan.vibrate) { try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch (_) {} }
+    if (plan.sound) chime();
   }
   function alertRestDone() {
     const plan = C().restAlertPlan(settings().restAlert);
@@ -2254,6 +2302,7 @@
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
         if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
+        if (st.done && !st.warm) { const lpNow = C().livePR(live.exercises[i], sessions()); if (lpNow && lpNow.index === j) celebrate(lpNow, live.exercises[i]); }
         if (st.done) {
           const x = live.exercises[i];
           const pr = st.warm ? null : pairOf(i);
