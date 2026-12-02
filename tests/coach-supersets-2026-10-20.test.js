@@ -50,7 +50,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Re-blessed 2026-11-29 for adjustable rest: a ticked set records when it was ticked (st.at, for the real rest between sets) and
 // the rest line has a +30 s button. Proven: with those two left out, this run hashes to the previous digest
 // 6727d9b1443d7f443599436a5165992fb8a4a0db, so nothing else moved.
-const GOLDEN_DIGEST = '6345271a111d2ed02070c3e57ce3cf8ab918f7e0';
+// Re-blessed 2026-12-02 for coach-8: the rest line gains a ring (an svg before the timer text) and the set he is on gains a row of
+// weight steppers. Proven: with those two returns switched off, this run hashes to the previous digest
+// 6345271a111d2ed02070c3e57ce3cf8ab918f7e0, so nothing else moved.
+const GOLDEN_DIGEST = '72553928baaecb944392ee28c03b66f152143c2a';
 
 console.log('\n1. the plain logger is unchanged (nothing paired)');
 {

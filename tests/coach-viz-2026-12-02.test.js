@@ -81,7 +81,7 @@ const pages = [path.join(DS, 'index.html'), path.join(DS, '..', 'workout', 'inde
 ok('both pages load the viz logic before the coach', pages.every((h) => h.indexOf('coach-viz-logic.js') > -1 && h.indexOf('coach-viz-logic.js') < h.indexOf('workout-coach.js?v=')));
 const ver = (h, f) => (h.match(new RegExp(f.replace(/[.]/g, '\\.') + '\\?v=(\\d+)')) || [])[1];
 ok('both pages carry the same versions', ['coach-viz-logic.js', 'workout-coach.js', 'workout-coach.css'].every((f) => ver(pages[0], f) && ver(pages[0], f) === ver(pages[1], f)));
-ok('a PR tick celebrates, and only a working set that is the PR', /if \(st\.done && !st\.warm\) \{ const lpNow = C\(\)\.livePR\(/.test(src) && /lpNow\.index === j\) celebrate\(/.test(src));
+ok('a PR tick celebrates, and only a working set that is the PR', /if \(st\.done && !st\.warm\) \{ const lpNow = C\(\)\.livePR\(/.test(src) && /lpNow\.index === j\) (\{ wasPR = true; )?celebrate\(/.test(src));
 ok('the celebration is said aloud and is not read twice (aria-hidden on the burst)', /say\(msg\)/.test(src) && /el\.setAttribute\('aria-hidden', 'true'\)/.test(src));
 ok('it follows the rest-alert setting for sound and buzz', /const plan = C\(\)\.restAlertPlan\(settings\(\)\.restAlert\);\s*if \(plan\.vibrate\)[^\n]*navigator\.vibrate\(\[60/.test(src) && /if \(plan\.sound\) chime\(\)/.test(src));
 ok('the coach draws the map and the curve markers only when the module is there', /const recs = Z\(\) \? Z\(\)\.records\(pts\) : \[\]/.test(src) && /function consistencyHtml\(all\) \{\s*if \(!Z\(\)\) return ''/.test(src));

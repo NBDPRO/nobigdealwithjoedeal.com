@@ -7,7 +7,7 @@ lanes, public-domain exercise photos, and one pull request per batch (the coach-
 |---|---|---|
 | coach-6 | `claude/coach-6-exercise-visuals` | demo photos, how-to steps, muscle maps (this note's section 1) |
 | coach-7 | `claude/coach-7-charts-pr` | progress charts and PR moments |
-| coach-8 | to come | live-workout feel (rest ring, haptics, sounds, voice) |
+| coach-8 | `claude/coach-8-live-feel` | live-workout feel (rest ring, haptics, sounds, voice) |
 | coach-9 | to come | AI coach through `claudeProxy` |
 
 ## Free resources researched (verified 2026-12-02)
@@ -55,3 +55,19 @@ Kept here so the next batch does not repeat the search. Marked **V** if the page
   reduced motion keeps the line only.
 - **Code and tests.** `coach-viz-logic.js` (pure), `workout-coach.js` 54, `workout-coach.css` 41;
   `tests/coach-viz-2026-12-02.test.js` (30 checks, in the manifest). Looked at in a local browser with seeded history; not on an iPhone.
+
+## 3. coach-8: live-workout feel
+
+The coach already had a rest timer with +30 s, a rest bar, a sound and buzz alert, a screen wake lock and a readiness check-in, so this
+batch adds only what was missing at the rack:
+
+- **Rest ring.** A ring beside the rest line drains as the rest runs and turns green at "Go". Drawn by SVG attributes (pathLength 100),
+  so no inline style; reduced motion stops the animation. Every rest keeps its total, including a restored one and +30 s.
+- **Weight steppers.** On the set he is on (the first unticked working set of the first lift that still has one): minus and plus the
+  lift's own plate step (5 lb when it has none) and "Last 160" to copy last time's weight. The weight starts from what is typed, then
+  the target, then last time. Never below 0.
+- **Voice cues (off until turned on).** Coach settings, "Voice cues". Speaks "Rest over" with the next lift, and the PR line, using the
+  browser's own voice; nothing is sent anywhere. Best effort: iPhone needs a tap earlier in the session.
+- **Left out on purpose.** A buzz on every tick: `coach-previous-rest` pins the exact vibrate calls, and iPhone has no vibration anyway.
+- **Code and tests.** All in `workout-coach.js` 55 and `workout-coach.css` 42; `tests/coach-live-2026-12-02.test.js` (22 checks,
+  three deliberate breaks each failed it). Looked at in a local browser; not on an iPhone, and the voice was not heard.
