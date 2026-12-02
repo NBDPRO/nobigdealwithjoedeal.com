@@ -8,7 +8,7 @@ lanes, public-domain exercise photos, and one pull request per batch (the coach-
 | coach-6 | `claude/coach-6-exercise-visuals` | demo photos, how-to steps, muscle maps (this note's section 1) |
 | coach-7 | `claude/coach-7-charts-pr` | progress charts and PR moments |
 | coach-8 | `claude/coach-8-live-feel` | live-workout feel (rest ring, haptics, sounds, voice) |
-| coach-9 | to come | AI coach through `claudeProxy` |
+| coach-9 | `claude/coach-9-ai-coach` | AI coach: a tap-to-ask read of your own log (this note's section 4) |
 
 ## Free resources researched (verified 2026-12-02)
 
@@ -71,3 +71,37 @@ batch adds only what was missing at the rack:
 - **Left out on purpose.** A buzz on every tick: `coach-previous-rest` pins the exact vibrate calls, and iPhone has no vibration anyway.
 - **Code and tests.** All in `workout-coach.js` 55 and `workout-coach.css` 42; `tests/coach-live-2026-12-02.test.js` (22 checks,
   three deliberate breaks each failed it). Looked at in a local browser; not on an iPhone, and the voice was not heard.
+
+## 4. coach-9: the AI coach
+
+**Choice made without asking, so say if it is wrong.** The ask was "an AI coach through the existing `claudeProxy`". The proxy needs the
+browser to hold an ID token and send a prompt, and the workout page has neither `claude-proxy.js` nor a registered prompt. The repo's
+own pattern for "AI on counted facts" is the `coachLine` callable (server-built prompt, number post-check, caps), so this batch is a
+sibling callable, **`workoutCoachRead`**, not a change to `claudeProxy`. The other reading (a chat box on `claudeProxy`) was left out:
+free text from the lifter into a billed model is the bigger risk, and a read on a tap is the part that reads the real history.
+
+- **What he sees.** Progress screen, under the 12-week map: "Coach's read" with an "Ask the coach" button (from 3 finished workouts).
+  Two or three plain sentences on what is going well and the one thing to change, in a panel with the brand bar. "Ask again" for a new one.
+  The card says what leaves the phone. A no is a plain line (paid plan and a confirmed email needed, today's 5 used, offline, signed out).
+- **What leaves the phone.** Counts only (`coach-ai-logic.js factsFrom`): workouts in 12 weeks, this week, goal, streak, days idle; up to six
+  lifts as name, workouts, best and latest estimated max in whole pounds, workouts flat; hard sets per muscle group, this week and the week
+  before. No notes, dates, body weight or photos.
+- **Server (`functions/workout-coach-read.js`, `-logic.js`).** App Check and not-ghost; the AI kill switch, then the one gate (`aiGate`: verified
+  email, paid plan, daily spend breaker); then **5 reads a user and 40 a company a day** (`workout_coach_read_quota`, 7-day TTL, Admin SDK
+  only). The prompt is written on the server. Lift names are plain characters only and ride inside an `<untrusted_lifts>` fence; a name with a
+  newline or a tag is dropped. The model is Haiku 4.5 at temperature 0.3, 260 tokens. **The answer is post-checked** with the same check as
+  the OS Coach's focus line: every digit and number word must be a number the facts hold (the 10 to 20 weekly-set range included), or no
+  read is shown ("checked"). Spend is recorded as `workout-coach-read`. No cache: each tap is a fresh read, which is what the cap is for.
+- **Registered in.** `index.js`, `function-map.json`, `FUNCTIONS_INDEX.md`, `ai-models.js` (a raw-fetch row, which `ai-client-registry` demands of
+  every Anthropic call site), `firestore.rules` (quota collection closed to clients), `firestore.indexes.json` (TTL on `expireAt`), and
+  `viewer-callables` as `read-paid`.
+- **Tests.** `tests/workout-coach-read-2026-12-02.test.js` (41 checks: clean-up, prompt, parse and number check, the callable with a fake model
+  and fake Firestore, wiring) and `tests/coach-ai-2026-12-02.test.js` (28 checks: the counts against the real coach logic, the server's own
+  clean-up accepting them, the wiring). Both in the manifest. `ai-client-registry`, `ai-gate-entry-points`, `ai-disabled-coverage` and
+  `viewer-callables` pass with the new callable. `workout-coach.js` 56, `workout-coach.css` 43, `coach-ai-logic.js?v=1` on both pages.
+- **Not done or not seen.** No real model answer was read: the card was driven offline in a local browser (the failure line, the busy
+  state) and the answer panel styled with sample text. `firestore-rules.os-coach-ai` needs the emulator and was not run. Not deployed, so the
+  callable does not exist in production until this merges and Functions deploy. Not on an iPhone. A free-plan account sees the button and
+  gets the "paid plans" line; hiding it needs a plan check on the client that does not exist yet.
+- **Left out on purpose.** A free-text chat (cost and injection surface), a stored history of reads (nothing to read it back), and a plan
+  builder (the coach's own program logic already builds sessions; asking a model to write sets would need the same number check per set).

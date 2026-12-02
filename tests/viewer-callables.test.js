@@ -603,6 +603,9 @@ const VERDICTS = {
   // counts the caller sends; writes only the server's own cache and daily caps.
   // A viewer sees the same Coach, so may ask for its line.
   coachLine: 'read-paid',
+  // Workout Coach AI read (workout-coach-read.js, 2026-12-02): two or three sentences on counts the caller sends
+  // about their OWN lifting; writes only the server's own daily caps. Nothing of a customer's is read.
+  workoutCoachRead: 'read-paid',
   // Real drive times (route-drive.js, 2026-10-16): minutes and miles between
   // points the caller sends; writes only the server's own route_cache (a hash,
   // no coordinates). A viewer looking at the day route may see road times.

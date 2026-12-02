@@ -968,6 +968,9 @@ exports.callBriefDecide = require('./call-brief').callBriefDecide;
 // coachAiEnabled), digit / number-word post-check, 3 a day per user
 // (functions/coach-line.js).
 exports.coachLine = require('./coach-line').coachLine;
+// Workout Coach's AI read (2026-12-02, coach-9): two or three sentences on the lifter's own counted history, on a tap;
+// server-built prompt, fenced lift names, number post-check, 5 a day per user (functions/workout-coach-read.js).
+exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill

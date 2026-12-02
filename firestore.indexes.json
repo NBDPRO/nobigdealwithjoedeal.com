@@ -1429,6 +1429,13 @@
       "indexes": []
     },
     {
+      "_comment": "Workout Coach AI read (2026-12-02, coach-9): workout_coach_read_quota/{day}__u__{uid} and {day}__c__{companyId} day counters (workout-coach-read.js takeQuota) carry expireAt = write time + 7 days; only today's count is read. TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
+      "collectionGroup": "workout_coach_read_quota",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "_comment": "GDPR erasure/export (2026-07-17): confirmAccountErasure + exportMyData sweep collectionGroup('recordings').where('userId','==') (equality-only, no orderBy → ordered by __name__). The composite [userId, recordedAt] does NOT serve this; a single-field COLLECTION_GROUP index on userId does. Without it the sweep throws FAILED_PRECONDITION, compliance.js swallows it, and a user's Voice-Intelligence recordings survive right-to-be-forgotten. COLLECTION asc/desc kept so the default single-parent indexing is preserved.",
       "collectionGroup": "recordings",
       "fieldPath": "userId",

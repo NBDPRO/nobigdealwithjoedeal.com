@@ -38,6 +38,7 @@
   const S = () => window.NBDWorkoutShare;   // workout-share-logic.js
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
   const M = () => window.NBDCoachMedia;     // coach-media-logic.js: demo photos, steps, the body map (absent: no pictures)
+  const A = () => window.NBDCoachAI;        // coach-ai-logic.js: the counts sent for the AI read, and its no-answer lines (absent: no AI card)
   const Z = () => window.NBDCoachViz;       // coach-viz-logic.js: consistency map, streak, PR line (absent: none of them)
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -1122,6 +1123,37 @@
   // One lift at a time: its best estimated 1RM per workout as a line, the last few workouts as text, then the all-time bests of
   // every lift. The chart is SVG attributes only (CSP) and carries a text summary for screen readers.
   const CH = { w: 320, h: 140, pad: 12 };
+  // The coach's AI read (coach-9): on a tap, two or three sentences on the counted log (workoutCoachRead, functions/workout-coach-read.js).
+  // Counts only leave the phone; the server checks every number in the answer against them. Kept in memory for this visit.
+  const FUNCTIONS_SDK = '/assets/vendor/firebase/10.12.2/firebase-functions.js';
+  let aiSt = { busy: false, read: '', err: '' };
+  async function callRead(facts) {
+    const mod = await import(FUNCTIONS_SDK);
+    const fns = mod.getFunctions();
+    // Localhost only: point this instance at the Functions emulator before the call (a no-op off localhost).
+    try { await (await import('/pro/js/nbd-emulator-connect.js')).connectEmulatorsIfLocal({ functions: fns }); } catch (_) { /* prod path */ }
+    const res = await mod.httpsCallable(fns, 'workoutCoachRead')(facts);
+    return (res && res.data) || null;
+  }
+  async function askCoach() {
+    if (aiSt.busy || !A() || !P() || !Z() || !C()) return;
+    const f = A().factsFrom(sessions(), today(), { C: C(), P: P(), Z: Z() }, { goal: settings().workoutsPerWeek || 2 });
+    if (!A().ready(f)) { aiSt = { busy: false, read: aiSt.read, err: A().whyNot('no-facts') }; render(); return; }
+    aiSt = { busy: true, read: aiSt.read, err: '' }; render(); say('Reading your log.');
+    let out = null, fail = null;
+    try { out = await callRead(f); } catch (e) { fail = e; }
+    const read = out && typeof out.read === 'string' ? out.read : '';
+    aiSt = { busy: false, read: read || aiSt.read, err: read ? '' : A().whyNot(out && out.reason, fail || (out ? null : new Error('empty'))) };
+    if (progView) render();
+    say(read ? 'Coach says: ' + read : aiSt.err);
+  }
+  function aiHtml(all) {
+    if (!A() || !Z()) return '';
+    const n = Z().consistency(all, today(), { weeks: 12 }).total, ok = n >= A().MIN_WORKOUTS;
+    const btn = ok ? `<button type="button" class="btn wc-ai-btn" data-coach-action="ai-read"${aiSt.busy ? ' disabled aria-busy="true"' : ''}>${aiSt.busy ? 'Reading your log\u2026' : aiSt.read ? 'Ask again' : 'Ask the coach'}</button>` : `<div class="wc-hint">Finish ${esc(A().MIN_WORKOUTS)} workouts and the coach can read your log.</div>`;
+    return `<div class="wc-ai"><div class="wc-lbl">Coach\u2019s read</div>${aiSt.read ? `<p class="wc-ai-read">${esc(aiSt.read)}</p>` : ''}${aiSt.err ? `<div class="wc-ai-err" role="alert">${esc(aiSt.err)}</div>` : ''}${btn}
+      <div class="wc-hint wc-ai-note">Sends counts only: workouts, your lifts and best weights, sets per muscle. Never notes or photos. Part of the paid plans, 5 reads a day.</div></div>`;
+  }
   // The last 12 weeks, one cell a day shaded by hard sets (coach-7). Classes only: no inline style.
   function consistencyHtml(all) {
     if (!Z()) return '';
@@ -1165,6 +1197,7 @@
     }).join('');
     return `<div class="wc-box wc-prog">${top}
       ${consistencyHtml(all)}
+      ${aiHtml(all)}
       <label class="wc-lbl" for="wcProgLift">Lift</label>
       <select class="wc-rpe wc-prog-sel" id="wcProgLift" data-coach-field="prog-lift">${opts}</select>
       ${chart}
@@ -2107,6 +2140,7 @@
         x.sets.splice(j, 1); render(); return;
       }
       case 'ed-del-ex': if (editDraft && editDraft.exercises[i]) { editDraft.exercises.splice(i, 1); render(); } return;
+      case 'ai-read': askCoach(); return;
       case 'close': close(); return;
       case 'settings': showSettings = !showSettings; render(); return;
       case 'change': changeOpen = !changeOpen; render(); return;
