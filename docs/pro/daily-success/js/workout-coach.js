@@ -37,6 +37,7 @@
   const K = () => window.NBDCoachCardio;    // coach-cardio-logic.js
   const S = () => window.NBDWorkoutShare;   // workout-share-logic.js
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
+  const M = () => window.NBDCoachMedia;     // coach-media-logic.js: demo photos, steps, the body map (absent: no pictures)
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   // coach-5 (2026-11-30): his own rotations, split days and gym profiles (coach-program-logic.js). settings.program inside nbd_ds_coach
@@ -180,7 +181,8 @@
     if (needs.length) lines.push('Behind this week: ' + needs.join(', ') + '.');
     if (b.tilt === 'push') lines.push('Pushing ' + b.push + ' sets vs pulling ' + b.pull + ' — add some pulling.');
     if (b.tilt === 'pull') lines.push('Pulling ' + b.pull + ' sets vs pushing ' + b.push + ' — add some pressing.');
-    return `<div class="wc-bal"><div class="wc-bal-h">Hard sets, last 7 days</div><div class="wc-bal-chips">${chips}</div>${lines.length ? `<div class="wc-bal-note">${lines.join(' ')}</div>` : ''}${volumeHtml()}</div>`;
+    const map = M() ? `<div class="wc-bal-map">${M().bodySvg({ heat: M().heatLevels(b) })}<div class="wc-bal-key" aria-hidden="true"><span class="k0">none</span><span class="k1">low</span><span class="k2">building</span><span class="k3">plenty</span></div></div>` : '';
+    return `<div class="wc-bal"><div class="wc-bal-h">Hard sets, last 7 days</div>${map}<div class="wc-bal-chips">${chips}</div>${lines.length ? `<div class="wc-bal-note">${lines.join(' ')}</div>` : ''}${volumeHtml()}</div>`;
   }
   let live = readJson(LIVE, null);
   let routines = [];           // saved routines (device-local)
@@ -206,8 +208,8 @@
   // Logger layout (2026-11-29): the day chips, Switch it up and the RPE line sit behind one "Change workout" button; a finished lift
   // folds to one line (except the one just finished) until it is opened again; a lift's note box opens from "+ Add note".
   let changeOpen = false, justDone = -1;
-  let exOpen = new Set(), noteOpen = new Set();
-  const resetLayout = () => { changeOpen = false; justDone = -1; exOpen = new Set(); noteOpen = new Set(); addOpen = false; addPat = ''; };
+  let exOpen = new Set(), noteOpen = new Set(), howOpen = new Set();   // howOpen: lifts whose photos and steps are showing (by exId)
+  const resetLayout = () => { changeOpen = false; justDone = -1; exOpen = new Set(); noteOpen = new Set(); howOpen = new Set(); addOpen = false; addPat = ''; };
   let armed = '';              // two-tap confirms ('discard' | 'split:legs')
   let rest = null;             // { until, label }
   let restTimer = null;
@@ -797,6 +799,24 @@
     return true;
   }
 
+  // Demo photos (2026-12-02): a small start/end flip beside the lift's name; a tap opens both photos, the muscles it trains and the steps.
+  // A lift with no photo (his own, or no honest match in the public-domain set) shows the header as before.
+  function thumbHtml(x) {
+    const md = M() && M().mediaFor(x.exId);
+    if (!md) return '';
+    const on = howOpen.has(x.exId);
+    return `<button type="button" class="wc-thumb${md.imgs.length > 1 ? ' flip' : ''}" data-coach-action="how" data-i="${esc(live.exercises.indexOf(x))}" data-ex="${esc(x.exId)}" aria-expanded="${on ? 'true' : 'false'}" aria-label="${on ? 'Hide' : 'Show'} how to do ${esc(x.name)}">${md.imgs.map((u) => `<img src="${esc(u)}" alt="" width="64" height="43" loading="lazy" decoding="async">`).join('')}</button>`;
+  }
+  function howHtml(x) {
+    const md = howOpen.has(x.exId) && M() && M().mediaFor(x.exId);
+    if (!md) return '';
+    const cap = ['Start', 'Finish'];
+    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${cap[n] ? cap[n].toLowerCase() : 'position'} position" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
+    const steps = md.steps.length ? `<ol class="wc-how-steps">${md.steps.slice(0, 8).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '';
+    const lvl = md.level ? `<span class="wc-how-lvl">${esc(md.level)}</span>` : '';
+    return `<div class="wc-how"><div class="wc-how-pics">${pics}</div><div class="wc-how-body"><div class="wc-how-map">${M().bodySvg({ primary: md.primary, secondary: md.secondary })}${lvl}</div>${steps}</div></div>`;
+  }
+
   function exerciseHtml(x, i, role) {
     if (!role && swapOpen !== i && i !== justDone && !exOpen.has(i) && liftDone(x)) return foldedHtml(x, i);
     const ex = C().BY_ID[x.exId] || {};
@@ -828,11 +848,11 @@
       }
     }
     return `<div class="wc-ex${role ? ' wc-ss-ex' : ''}"${role ? '' : ' data-wc-block="' + i + '"'}>
-      <div class="wc-ex-h"><div><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
+      <div class="wc-ex-h">${thumbHtml(x)}<div class="wc-ex-t"><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
         <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div></div>
         <div class="wc-ex-btns">${!role && liftDone(x) ? `<button class="btn btn-ghost wc-swap" data-coach-action="ex-fold" data-i="${i}" aria-label="Fold ${esc(x.name)} to one line">Fold</button>` : ''}
         <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}" aria-label="${swapOpen === i ? 'Close the options for ' + esc(x.name) : 'Options for ' + esc(x.name) + ': swap, move or remove'}">${swapOpen === i ? 'Close' : 'Swap ⋯'}</button></div></div>
-      ${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
+      ${howHtml(x)}${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
       ${lastTimeHtml(x)}
       ${stallHtml(x, i)}
       ${platesHtml(x, ex)}
@@ -2011,6 +2031,13 @@
       case 'settings': showSettings = !showSettings; render(); return;
       case 'change': changeOpen = !changeOpen; render(); return;
       case 'ex-open': exOpen.add(i); if (justDone === i) justDone = -1; patchLift(i, '[data-coach-action="ex-fold"][data-i="' + i + '"]'); return;
+      case 'how': {
+        const id = String(t.dataset.ex || '');
+        if (!/^[\w-]+$/.test(id)) return;
+        if (howOpen.has(id)) howOpen.delete(id); else howOpen.add(id);
+        patchLift(i, '[data-coach-action="how"][data-ex="' + id + '"]');
+        return;
+      }
       case 'ex-fold': exOpen.delete(i); if (justDone === i) justDone = -1; patchLift(i, '[data-coach-action="ex-open"][data-i="' + i + '"]'); return;
       case 'note-open': {
         const id = String(t.dataset.ex || ''); noteOpen.add(id); render();
