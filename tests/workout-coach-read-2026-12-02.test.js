@@ -7,7 +7,8 @@
  *   3. parseRead / checkRead: two or three short sentences, and every number must be one the facts hold
  *   4. the callable, with a FAKE model and a fake Firestore (never a real API): auth, facts, the AI gate and kill switch,
  *      the 5-a-user and 40-a-company caps, a rejected read is not shown, a model failure is no read, spend recorded
- *   5. wiring: index.js, function-map, FUNCTIONS_INDEX, viewer-callables, firestore.rules, App Check, not-ghost
+ *   5. wiring: the onCall options and handler (App Check, ghost refused first, the order gate, quota, model), quota expiry,
+ *      function-map, index.js and firestore.rules (viewer-callables and FUNCTIONS_INDEX are checked by their own suites)
  *
  * Run: node tests/workout-coach-read-2026-12-02.test.js
  */
@@ -167,16 +168,42 @@ const GOOD = 'Your bench has been flat for 3 workouts at 245, so run a lighter w
     ok('the model is called with the server-built request', spy.req && spy.req.model === L.MODEL && /Training facts the app counted/.test(spy.req.messages[0].content));
   }
 
-  console.log('\n5. wiring');
+  console.log('\n5. wiring (the callable as the platform sees it, and the registries)');
   {
-    const idx = read('functions/index.js'), map = read('functions/function-map.json'), fi = read('functions/FUNCTIONS_INDEX.md');
-    const src = read('functions/workout-coach-read.js');
-    ok('index.js exports workoutCoachRead from its file', /exports\.workoutCoachRead = require\('\.\/workout-coach-read'\)\.workoutCoachRead;/.test(idx));
-    ok('function-map.json and FUNCTIONS_INDEX.md list it', /"workoutCoachRead": "\.\/workout-coach-read"/.test(map) && /\| `workoutCoachRead` \| onCall \|/.test(fi));
-    ok('it is a read-paid callable in the viewer-callables test', /workoutCoachRead: 'read-paid'/.test(read('tests/viewer-callables.test.js')));
-    ok('the quota collection is Admin-SDK only in firestore.rules', /match \/workout_coach_read_quota\/\{docId\} \{ allow read, write: if false; \}/.test(read('firestore.rules')));
-    ok('App Check enforced, not-ghost, and the AI gate is called before any spend', /enforceAppCheck: true/.test(src) && /assertNotGhost\(request\)/.test(src) && src.indexOf('aiAllowed(db, auth)') < src.indexOf('takeQuota(db, auth.uid') && src.indexOf('takeQuota(db, auth.uid') < src.indexOf('callModel || anthropicCall'));
-    ok('quota docs expire after a week (Firestore TTL on expireAt)', /expireAt/.test(src) && /7 \* 86400000/.test(src));
+    const K = require('./lib/src-kit');
+    const NOW = Date.UTC(2026, 11, 2, 15, 0, 0);
+    const call = W.workoutCoachRead;
+    ok('it is an onCall with App Check enforced, a function timeout and an instance cap', !!call && call.__opts.enforceAppCheck === true && call.__opts.timeoutSeconds <= 30 && call.__opts.maxInstances > 0 && typeof call.__handler === 'function');
+    ok('the Anthropic key is a secret on the function, never a literal', Array.isArray(call.__opts.secrets) && call.__opts.secrets.length === 1 && call.__opts.secrets[0].name === 'ANTHROPIC_API_KEY');
+    // the handler: a ghost account is refused BEFORE anything is read or spent
+    currentDb = makeDb(); flags.aiDisabled = false; flags.gate = { ok: true };
+    let refused = null;
+    const savedGhost = STUBS['./tenant-guard'].assertNotGhost;
+    STUBS['./tenant-guard'].assertNotGhost = async (r) => { if (r.auth && r.auth.uid === 'ghost') throw new Error('ghost'); };
+    try { await call.__handler({ auth: { uid: 'ghost', token: {} }, data: FACTS }); } catch (e) { refused = e; }
+    STUBS['./tenant-guard'].assertNotGhost = savedGhost;
+    ok('a ghost account is refused before any counter is touched', !!refused && refused.message === 'ghost' && currentDb.store.size === 0);
+    // the quota docs expire after a week (Firestore TTL on expireAt)
+    currentDb = makeDb();
+    await W._test.takeQuota(currentDb, 'u1', 'co1', NOW);
+    const quota = [...currentDb.store.entries()].filter(([k]) => k.startsWith('workout_coach_read_quota/'));
+    ok('each day counter carries expireAt a week after the write', quota.length === 2 && quota.every(([, v]) => new Date(v.expireAt).getTime() === NOW + 7 * 86400000));
+    // order: the gate, then the quota, then the model. A refused caller never reaches the model.
+    let modelCalls = 0;
+    const countModel = async () => { modelCalls++; return msg(GOOD); };
+    currentDb = makeDb(); flags.gate = { ok: false };
+    await W._test.workoutCoachReadCallable({ db: currentDb, auth: { uid: 'u1', token: {} }, data: FACTS, nowMs: NOW, callModel: countModel, log: silent });
+    flags.gate = { ok: true };
+    for (let i = 0; i < W._test.USER_DAILY_CAP; i++) await W._test.workoutCoachReadCallable({ db: currentDb, auth: { uid: 'u1', token: {} }, data: FACTS, nowMs: NOW, callModel: countModel, log: silent });
+    const before = modelCalls;
+    await W._test.workoutCoachReadCallable({ db: currentDb, auth: { uid: 'u1', token: {} }, data: FACTS, nowMs: NOW, callModel: countModel, log: silent });
+    ok('the model is called only for an allowed caller under the cap (the gate said no once, the 6th read was capped)', before === W._test.USER_DAILY_CAP && modelCalls === before);
+    // the registries
+    const map = JSON.parse(K.read('functions/function-map.json'));
+    ok('function-map.json maps it to its file, and that file exports it', map.workoutCoachRead === './workout-coach-read' && typeof require(path.join(FN, map.workoutCoachRead)).workoutCoachRead === 'object');
+    const idx = K.read('functions/index.js');
+    ok('index.js exports it (text pin: index.js loads every function and cannot be required here)', /exports\.workoutCoachRead = require\('\.\/workout-coach-read'\)\.workoutCoachRead;/.test(idx));
+    ok('the quota collection is closed to clients in firestore.rules (text pin: the rules emulator suite is not run here)', /match \/workout_coach_read_quota\/\{docId\} \{ allow read, write: if false; \}/.test(K.read('firestore.rules')));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

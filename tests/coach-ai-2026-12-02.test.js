@@ -8,7 +8,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const DS = path.join(__dirname, '..', 'docs', 'pro', 'daily-success');
 const C = require(path.join(DS, 'js', 'workout-coach-logic.js'));
@@ -80,24 +79,85 @@ ok('each reason the server gives has its own plain line', ['unavailable', 'cap',
 ok('a signed-out call and a network failure read differently', /Sign in/.test(A.whyNot(null, { code: 'functions/unauthenticated' })) && /connection/.test(A.whyNot(null, new Error('network'))));
 ok('an unknown reason still says something', A.whyNot('zzz').length > 5 && A.whyNot().length > 5);
 
-console.log('wiring');
-const src = fs.readFileSync(path.join(DS, 'js', 'workout-coach.js'), 'utf8').replace(/\r\n/g, '\n');
-const css = fs.readFileSync(path.join(DS, 'css', 'workout-coach.css'), 'utf8').replace(/\r\n/g, '\n');
-const pages = [path.join(DS, 'index.html'), path.join(DS, '..', 'workout', 'index.html')].map((p) => fs.readFileSync(p, 'utf8'));
-const between = (a, b) => { const i = src.indexOf(a); const j = src.indexOf(b, i + a.length); return i > -1 && j > i ? src.slice(i, j) : ''; };
-ok('both pages load the AI logic before the coach', pages.every((h) => h.indexOf('coach-ai-logic.js') > -1 && h.indexOf('coach-ai-logic.js') < h.indexOf('workout-coach.js?v=')));
-const ver = (h, f2) => (h.match(new RegExp(f2.replace(/[.]/g, '\\.') + '\\?v=(\\d+)')) || [])[1];
-ok('both pages carry the same versions', ['coach-ai-logic.js', 'workout-coach.js', 'workout-coach.css'].every((f2) => ver(pages[0], f2) && ver(pages[0], f2) === ver(pages[1], f2)));
-const ask = between('async function askCoach()', 'function aiHtml(');
-ok('the call goes to the one callable, through the vendored Functions SDK (no CDN)', /httpsCallable\(fns, 'workoutCoachRead'\)/.test(src) && /'\/assets\/vendor\/firebase\/10\.12\.2\/firebase-functions\.js'/.test(src));
-ok('nothing is sent until the tap: the only caller of the callable is askCoach, from the ai-read action', (src.match(/callRead\(/g) || []).length === 2 && /case 'ai-read': askCoach\(\); return;/.test(src));
-ok('a second tap while one is running does nothing', /if \(aiSt\.busy \|\| !A\(\)/.test(ask));
-ok('under 3 workouts nothing is sent', /if \(!A\(\)\.ready\(f\)\) \{/.test(ask) && ask.indexOf('A().ready(f)') < ask.indexOf('callRead(f)'));
-ok('a failure is a line, never a throw out of the click', /try \{ out = await callRead\(f\); \} catch \(e\) \{ fail = e; \}/.test(ask) && /A\(\)\.whyNot\(out && out\.reason, fail/.test(ask));
-ok('the answer is escaped, and said aloud for a screen reader', /<p class="wc-ai-read">\$\{esc\(aiSt\.read\)\}<\/p>/.test(src) && /say\(read \? 'Coach says: '/.test(ask));
-ok('the card sits on the Progress screen, below the consistency map', /\$\{consistencyHtml\(all\)\}\n\s*\$\{aiHtml\(all\)\}/.test(src));
-ok('the card tells him what leaves and what it costs him', /Sends counts only/.test(src) && /Never notes or photos/.test(src) && /paid plans/.test(src));
-ok('the button is 44px, the error is an alert, and no inline style is written', /\.wc-ai-btn \{ min-height: 44px/.test(css) && /class=\\?"wc-ai-err\\?" role=\\?"alert/.test(src) && !/style=/.test(between('function aiHtml(', 'function consistencyHtml') + ask));
+console.log('wiring (the real coach functions, sliced out and run)');
+const K = require('./lib/src-kit');
+const SRC = K.read('docs/pro/daily-success/js/workout-coach.js');
+const CSS = K.cssRules(K.read('docs/pro/daily-success/css/workout-coach.css'));
+const pageDocs = ['docs/pro/daily-success/index.html', 'docs/pro/workout/index.html'].map((p) => K.parseTags(K.read(p)));
+const defs = (re) => (SRC.match(re) || [''])[0];
+const fn = (...names) => names.map((nm) => { const t = K.sliceFn(SRC, nm, { unique: true }); if (!t) throw new Error('not found in workout-coach.js: ' + nm); return /^(function|async function)/.test(t) ? t : 'const ' + t + ';'; }).join('\n');
+const names = (d) => d.$$('script[src]').map((s) => s.attrs.src.split('?')[0].split('/').pop());
+ok('both pages load the AI logic before the coach', pageDocs.every((d) => { const n = names(d); return n.includes('coach-ai-logic.js') && n.indexOf('coach-ai-logic.js') < n.indexOf('workout-coach.js'); }));
+// (one ?v= per asset on every page is asset-version-consistency-2026-11-14's job)
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+const GOOD = 'Your bench has been flat for 3 workouts at 245, so run a lighter week and rebuild.';
+// askCoach / aiHtml with the callable replaced by a stand-in; the page's own state (aiSt) lives in the sliced code
+function mk(opts) {
+  const o = Object.assign({ sessions: LOG, reply: { read: GOOD }, fail: null, gate: null, ai: true }, opts || {});
+  const calls = [], said = [], renders = [];
+  const g = { A: () => (o.ai ? A : undefined), P: () => P, Z: () => Z, C: () => C, sessions: () => o.sessions, today: () => TODAY, settings: () => ({ workoutsPerWeek: 2 }),
+    render: () => renders.push(1), say: (m) => said.push(m), progView: true,
+    callRead: async (f) => { calls.push(f); if (o.gate) await o.gate; if (o.fail) throw o.fail; return o.reply; } };
+  const ctx = K.loadInVm(['virtual.js'], g, { src: { 'virtual.js': defs(/const esc = [^\n]*\n/) + defs(/let aiSt = [^\n]*\n/) + '\n' + fn('askCoach', 'aiHtml') + '\nfunction __st() { return aiSt; }\nfunction __set(s) { aiSt = s; }' } });
+  return { ctx, calls, said, renders, o };
+}
+(async () => {
+  let m = mk(); await m.ctx.askCoach();
+  ok('a tap sends exactly the counts the logic builds, once', m.calls.length === 1 && JSON.stringify(m.calls[0]) === JSON.stringify(A.factsFrom(LOG, TODAY, deps, { goal: 2 })));
+  ok('the answer is kept, no error is shown, and it is said aloud after "Reading your log"', m.ctx.__st().read === GOOD && m.ctx.__st().err === '' && m.said.join('|') === 'Reading your log.|Coach says: ' + GOOD);
+  ok('the screen is redrawn once for the wait and once for the answer', m.renders.length === 2);
+
+  let release; const hold = new Promise((r) => { release = r; });
+  m = mk({ gate: hold });
+  const first = m.ctx.askCoach(); await Promise.resolve();
+  const second = m.ctx.askCoach();
+  ok('a second tap while one is running sends nothing and shows the wait', m.calls.length === 1 && m.ctx.__st().busy === true && K.parseTags(m.ctx.aiHtml(LOG)).$('.wc-ai-btn').has('disabled'));
+  release(); await first; await second;
+  ok('(when it lands) the wait ends and the button is back', m.ctx.__st().busy === false && !K.parseTags(m.ctx.aiHtml(LOG)).$('.wc-ai-btn').has('disabled'));
+
+  m = mk({ sessions: LOG.slice(0, 2) }); await m.ctx.askCoach();
+  ok('under 3 workouts nothing is sent, and he is told what to do', m.calls.length === 0 && m.ctx.__st().err === A.whyNot('no-facts') && m.renders.length === 1);
+
+  m = mk({ fail: new Error('network') }); await m.ctx.askCoach();
+  ok('a failed call is a line on the card, never an exception out of the tap', m.ctx.__st().err === A.whyNot(null, new Error('network')) && m.ctx.__st().read === '' && m.said[m.said.length - 1] === m.ctx.__st().err);
+  m = mk({ reply: { read: null, reason: 'cap' } }); await m.ctx.askCoach();
+  ok('a "no" from the server says why, in the coach\'s words', m.ctx.__st().err === A.whyNot('cap') && m.ctx.__st().read === '');
+  m = mk({ reply: null }); await m.ctx.askCoach();
+  ok('an empty reply is a line too', m.ctx.__st().err.length > 5 && m.ctx.__st().read === '');
+  m = mk(); await m.ctx.askCoach(); m.o.fail = new Error('offline'); await m.ctx.askCoach();
+  ok('a failure after a good read keeps the read on screen and adds the line', m.ctx.__st().read === GOOD && m.ctx.__st().err.length > 5);
+  m = mk({ ai: false }); await m.ctx.askCoach();
+  ok('without the AI logic module nothing is asked and no card is drawn', m.calls.length === 0 && m.ctx.aiHtml(LOG) === '');
+
+  // the card
+  m = mk(); m.ctx.__set({ busy: false, read: GOOD, err: '' });
+  const card = K.parseTags(m.ctx.aiHtml(LOG));
+  ok('the read sits in its own paragraph, the button says Ask again, and the note says what leaves', card.$('.wc-ai-read').text === GOOD && card.$('.wc-ai-btn').text === 'Ask again' && /counts only/i.test(card.$('.wc-ai-note').text) && /notes or photos/i.test(card.$('.wc-ai-note').text) && /paid plans/i.test(card.$('.wc-ai-note').text));
+  m.ctx.__set({ busy: false, read: '<img src=x onerror=alert(1)> <b>hi</b>', err: '' });
+  const hostile = K.parseTags(m.ctx.aiHtml(LOG));
+  ok('a read is escaped: markup in it is shown as text, never parsed', hostile.$$('img').length === 0 && hostile.$$('.wc-ai-read b').length === 0 && hostile.$('.wc-ai-read').text.includes('<img src=x'));
+  ok('(control) the parser would see an injected element', K.parseTags('<p><img src=x></p>').$$('img').length === 1);
+  m.ctx.__set({ busy: false, read: '', err: 'Could not reach the coach.' });
+  const bad = K.parseTags(m.ctx.aiHtml(LOG));
+  ok('an error is an alert, and the button still says Ask the coach', bad.$('.wc-ai-err').attrs.role === 'alert' && bad.$('.wc-ai-btn').text === 'Ask the coach');
+  m.ctx.__set({ busy: true, read: '', err: '' });
+  ok('while waiting the button is disabled and marked busy', (() => { const b = K.parseTags(m.ctx.aiHtml(LOG)).$('.wc-ai-btn'); return b.has('disabled') && b.attrs['aria-busy'] === 'true' && /Reading/.test(b.text); })());
+  const few = K.parseTags(m.ctx.aiHtml(LOG.slice(0, 2)));
+  ok('under 3 workouts there is no button, only what to do', few.$$('.wc-ai-btn').length === 0 && /3 workouts/.test(few.$('.wc-hint').text));
+  ok('no inline style on any state of the card', [card, hostile, bad, few].every((d) => d.all.every((e) => !e.has('style'))));
+  ok('the button is 44px tall', parseFloat(K.cssRule(CSS, '.wc-ai-btn')['min-height']) >= 44);
+
+  // the Progress screen puts the card under the consistency map, above the lift picker
+  const prog = K.loadInVm(['virtual.js'], { A: () => A, P: () => P, Z: () => Z, C: () => C, sessions: () => LOG, today: () => TODAY, fmtDay: String, settings: () => ({ workoutsPerWeek: 2 }) },
+    { src: { 'virtual.js': defs(/const esc = [^\n]*\n/) + defs(/const CH = \{[^}]*\};/) + '\nlet progLift = "bb_bench", progView = true;\nlet aiSt = { busy: false, read: "", err: "" };\n' + fn('consistencyHtml', 'aiHtml', 'progressHtml') } });
+  const page = K.parseTags(prog.progressHtml());
+  ok('on the Progress screen: the map, then the coach\'s read, then the lift picker', page.$('.wc-cons') && page.$('.wc-ai') && page.$('.wc-cons').start < page.$('.wc-ai').start && page.$('.wc-ai').start < page.$('#wcProgLift').start);
+})().then(() => {
+  // the one thing that cannot run here: the click handler and the network (a dynamic import of the Functions SDK)
+  const m = /'(\/assets\/vendor\/firebase\/[\d.]+\/firebase-functions\.js)';[\s\S]*?httpsCallable\(fns, 'workoutCoachRead'\)/.exec(SRC);
+  ok('the call is to the one callable, through a vendored Functions SDK that exists (text pin: a dynamic import cannot run in this harness)', !!m && K.exists('docs' + m[1]));
+  ok('the ai-read tap is the only way in (text pin: click handler)', /case 'ai-read': askCoach\(\); return;/.test(SRC) && (SRC.match(/callRead\(/g) || []).length === 2);
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+}).catch((e) => { console.error(e); process.exit(1); });
