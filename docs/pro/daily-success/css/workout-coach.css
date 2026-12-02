@@ -378,3 +378,40 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-plan-h .wc-swap-opt, .wc-plan .wc-cx .wc-swap-opt { min-width: 44px; min-height: 44px; }
 .wc-plan-sel { width: 100%; font-size: var(--wc-fs-4); text-align: left; }
 .wc-gyms .wc-chip { min-height: 44px; }
+
+/* Pictures (2026-12-02): the demo photo beside a lift, the how-to panel and the body maps. Photos: free-exercise-db (public domain). */
+.wc-ex-t { flex: 1; min-width: 0; }
+.wc-thumb { position: relative; flex: 0 0 64px; width: 64px; height: 44px; padding: 0; margin: 0 10px 0 0; border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer; align-self: flex-start; }
+.wc-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wc-thumb:focus-visible { outline: 2px solid var(--ac, #BD5728); outline-offset: 2px; }
+.wc-thumb[aria-expanded="true"] { border-color: var(--ac, #BD5728); }
+.wc-thumb.flip img + img { animation: wcFlip 2.4s steps(1, end) infinite; }
+@keyframes wcFlip { 0%, 50% { opacity: 0; } 50.01%, 100% { opacity: 1; } }
+.wc-how { margin: 10px 0 4px; padding: 10px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
+.wc-how-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wc-how-fig { margin: 0; }
+.wc-how-fig img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: #fff; }
+.wc-how-fig figcaption { font-size: var(--wc-fs-1); letter-spacing: .12em; text-transform: uppercase; color: #8b9bb4; margin-top: 4px; }
+.wc-how-body { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.wc-how-map { flex: 0 0 120px; text-align: center; }
+.wc-how-lvl { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px; font-size: var(--wc-fs-1); text-transform: capitalize;
+  border: 1px solid rgba(255, 255, 255, .2); color: #cfd8e3; }
+.wc-how-steps { margin: 0; padding-left: 18px; font-size: var(--wc-fs-2); line-height: 1.45; color: #cfd8e3; flex: 1; min-width: 0; }
+.wc-how-steps li { margin-bottom: 4px; }
+.wcm { display: block; width: 100%; height: auto; color: #8b9bb4; }
+.wcm-base { fill: currentColor; fill-opacity: .12; }
+.wcm-r { fill: currentColor; fill-opacity: .2; transition: fill-opacity .25s ease; }
+.wcm-r.s { fill: var(--ac, #BD5728); fill-opacity: .45; }
+.wcm-r.p { fill: var(--ac, #BD5728); fill-opacity: 1; }
+.wcm-r.h0 { fill: currentColor; fill-opacity: .2; }
+.wcm-r.h1 { fill: var(--ac, #BD5728); fill-opacity: .35; }
+.wcm-r.h2 { fill: var(--ac, #BD5728); fill-opacity: .65; }
+.wcm-r.h3 { fill: var(--ac, #BD5728); fill-opacity: 1; }
+.wc-bal-map { max-width: 260px; margin: 6px auto 8px; color: var(--muted, #6b7280); }
+.wc-bal-key { display: flex; justify-content: center; gap: 10px; font-size: var(--wc-fs-1); color: var(--muted, #6b7280); margin-top: 2px; }
+.wc-bal-key span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--ac, #BD5728); }
+.wc-bal-key .k0::before { background: currentColor; opacity: .3; }
+.wc-bal-key .k1::before { opacity: .35; }
+.wc-bal-key .k2::before { opacity: .65; }
+@media (prefers-reduced-motion: reduce) { .wc-thumb.flip img + img { animation: none; opacity: 0; } .wcm-r { transition: none; } }
