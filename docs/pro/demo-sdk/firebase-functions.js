@@ -210,6 +210,7 @@ function agentDraftAction(p) {
 // money: answered with an explanation, never a fake success.
 const WOULD = {
   stormTipsAdmin: 'send storm-season tips email to guide subscribers',
+  workoutCoachRead: 'ask the AI coach for a read of your workout log',
   sendEstimateEnvelope: 'email the estimate to the homeowner',
   sendEsignEnvelope: 'send the contract for e-signature',
   createEsignEnvelope: 'create an e-signature envelope',
