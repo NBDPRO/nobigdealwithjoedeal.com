@@ -145,7 +145,7 @@ const stored = (page, id) => page.evaluate((id) => { const l = JSON.parse(localS
         const top = (s) => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; };
         const tb = document.querySelector('.topbar');
         const pill = document.querySelector('.ds-sync-badge') || document.getElementById('ds-sync-badge');
-        return { topbarH: Math.round(tb.getBoundingClientRect().height), tabrow: top('.tabrow'), main: top('.main > div'), logo: top('.nbd-logo'), pill: pill ? Math.round(pill.getBoundingClientRect().top * 10) / 10 : null, pillClass: !!pill && pill.classList.contains('ds-sync-badge'), pillInlineTop: !!pill && /(^|;)\s*top\s*:/.test(pill.getAttribute('style') || ''), todayTop: getComputedStyle(document.getElementById('today-bar')).top };
+        return { topbarH: Math.round(tb.getBoundingClientRect().height), tabrow: top('.tabrow'), nav: top('#dsNav'), main: top('.main > div'), logo: top('.nbd-logo'), pill: pill ? Math.round(pill.getBoundingClientRect().top * 10) / 10 : null, pillClass: !!pill && pill.classList.contains('ds-sync-badge'), pillInlineTop: !!pill && /(^|;)\s*top\s*:/.test(pill.getAttribute('style') || ''), todayTop: getComputedStyle(document.getElementById('today-bar')).top };
       });
       await ctx.close();
       return Object.assign(m, { errs });
@@ -153,7 +153,8 @@ const stored = (page, id) => page.evaluate((id) => { const l = JSON.parse(localS
     for (const w of [390, 1024]) {
       const a = await measure(w, '0px'), b = await measure(w, '40px');
       ok(w + ' px: a 40 px inset pushes the title down with the header growing by 40', b.logo - a.logo === 40 && b.topbarH - a.topbarH === 40, JSON.stringify({ a, b }));
-      ok(w + ' px: the tab row and the content move down by the same 40 (nothing slides under the header)', b.tabrow - a.tabrow === 40 && b.main - a.main === 40, JSON.stringify({ a: [a.tabrow, a.main], b: [b.tabrow, b.main] }));
+      // The app shell (2026-12-03) hides the tab row: the content, and from 1024px the sidebar under the header, take the inset instead.
+      ok(w + ' px: the content (and the sidebar on a wide screen) move down by the same 40 (nothing slides under the header)', b.main - a.main === 40 && (w < 1024 || b.nav - a.nav === 40), JSON.stringify({ a: [a.nav, a.main], b: [b.nav, b.main] }));
       ok(w + ' px: the sync pill follows the inset and has no inline top', b.pill != null && b.pill - a.pill === 40 && b.pillClass && !b.pillInlineTop, JSON.stringify({ a: a.pill, b: b.pill, c: b.pillClass, i: b.pillInlineTop }));
       ok(w + ' px: the sticky Today bar offset follows the inset', parseFloat(b.todayTop) - parseFloat(a.todayTop) === 40, a.todayTop + ' -> ' + b.todayTop);
       ok(w + ' px: control: no page errors', a.errs.length + b.errs.length === 0);
