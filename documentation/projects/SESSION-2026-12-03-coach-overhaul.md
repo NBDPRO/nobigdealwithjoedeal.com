@@ -58,7 +58,10 @@ The batches are stacked PRs, each based on the one before. They sit on top of co
 - **Duplicate function names in the coach closure are silent.**
   - What happened: a new `cardHtml` (the share card) replaced the dashboard's `cardHtml` and broke 10 suites.
   - The fix: it is now `shareCardHtml`, and `coach-summary-card` guards every top-level function name in `workout-coach.js` against duplicates.
-- **`.wc-card` is the dashboard card class.** The share card uses `figure.wc-card` / `.wc-card-img`, so never style a bare `.wc-card` for the overlay.
+- **`.wc-card` is the dashboard card class.**
+  - What happened: coach-17 first styled the share card with a bare `.wc-card` rule (a centred flex column). That also restyled the dashboard card, and CI's phone-fit check caught every Daily Success layout scrolling sideways (473 px at 320).
+  - The fix: the share card is now `figure.wc-share-card`, and `coach-summary-card` checks that `.wc-card` keeps its one rule.
+- **The pro demo needs words for every new callable.** coach-9's `workoutCoachRead` failed `pro-demo-callable-words` until it got a WOULD line in `docs/pro/demo-sdk/firebase-functions.js`.
 - **A theme can't be fully judged from tests alone.** The contrast maths passed while the page's own ghost-button rule still painted pale text. Render it and look.
 - **The Write tool turns `\uXXXX` in a file's text into the literal character.**
   - This affects block-edit FIND text that copies escaped source.
