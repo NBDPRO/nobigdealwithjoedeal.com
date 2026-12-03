@@ -112,11 +112,66 @@
 
   /**
    * Rules over the lead, for a customer with no open call step. Each rule reads only fields the lead already has and
-   * says why in plain words. Returns a step or null. (Filled in by the lead-rules step; empty list = no rule fires.)
+   * says why in plain words; the first that fires wins (the order below is the priority). A lost or snoozed lead gets
+   * none, and neither does a lead with a follow-up date still ahead (Jo already has a plan).
    */
-  const LEAD_RULES = [];
+  const JOB_STAGES = ['contract_signed', 'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
+  const PAY_STAGES = ['final_payment', 'deductible_collected', 'collections'];
+  const ESTIMATE_STAGES = ['estimate_sent_cash', 'estimate_submitted', 'negotiating'];
+  const DONE_STAGES = ['install_complete', 'final_photos', 'closed'];
+  const HAIL_MIN_IN = 0.75;
+  function stageKey(l) { return String((l && (l._stageKey || l.stage)) || '').trim().toLowerCase().replace(/[\s-]+/g, '_'); }
+  function md(t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' }); }
+  function daysSince(t, nowMs) { return Math.floor((nowMs - t) / DAY); }
+  const LEAD_RULES = [
+    // A hail report on this customer (hail-cron's lead.hailHit) in the last 14 days, unless the job is mid-build.
+    function storm(l, nowMs) {
+      const h = l.hailHit;
+      if (!h || typeof h !== 'object' || JOB_STAGES.includes(stageKey(l))) return null;
+      const at = ms(h.at) || ms(h.foundAt), size = Number(h.sizeInches) || 0;
+      if (size < HAIL_MIN_IN || !at || at < nowMs - 14 * DAY || at > nowMs + DAY) return null;
+      return { action: 'schedule_inspection', why: 'Hail (' + size + ' in) was reported near them on ' + md(at) + '.' };
+    },
+    // Speed to lead: a new lead from the last 30 days nobody has reached yet.
+    function newLead(l, nowMs, todayYmd) {
+      if (stageKey(l) !== 'new' || ms(l.lastContactedAt)) return null;
+      const at = ms(l.createdAt);
+      if (at && at < nowMs - 30 * DAY) return null;
+      return { action: 'call_back', why: 'New lead' + (at ? ' from ' + md(at) : '') + ', not contacted yet.', by: todayYmd };
+    },
+    function payment(l) {
+      const st = stageKey(l);
+      if (!PAY_STAGES.includes(st)) return null;
+      return { action: 'collect_payment', why: 'The job is at ' + st.replace(/_/g, ' ') + '; check what is still owed.' };
+    },
+    // An estimate out 5+ days with no contact since it went out.
+    function estimate(l, nowMs) {
+      if (!ESTIMATE_STAGES.includes(stageKey(l))) return null;
+      const since = Math.max(ms(l.stageStartedAt), ms(l.lastContactedAt));
+      if (!since || since > nowMs - 5 * DAY) return null;
+      return { action: 'follow_up_estimate', why: 'Estimate out ' + daysSince(since, nowMs) + ' days with no contact since.' };
+    },
+    // A job finished in the last 60 days with no review asked (paid in full is checked on the tap).
+    function review(l, nowMs) {
+      if (!DONE_STAGES.includes(stageKey(l)) || l.reviewRequested || l.reviewAskDeclined) return null;
+      const at = ms(l.stageStartedAt);
+      if (!at || at < nowMs - 60 * DAY) return null;
+      return { action: 'ask_review', why: 'Job finished ' + md(at) + '; no review asked yet.' };
+    },
+    // Win-back: a past customer closed 90+ days ago, not reached (call, text or win-back note) in 90 days.
+    function winback(l, nowMs) {
+      if (stageKey(l) !== 'closed') return null;
+      const done = ms(l.stageStartedAt), last = Math.max(ms(l.lastContactedAt), ms(l.lastWinbackAt));
+      if (!done || done > nowMs - 90 * DAY || (last && last > nowMs - 90 * DAY)) return null;
+      const months = Math.max(3, Math.floor(daysSince(last || done, nowMs) / 30));
+      return { action: 'call_back', why: 'Past customer, last reached about ' + months + ' months ago: a quick check-in.' };
+    },
+  ];
   function fromLead(lead, nowMs, todayYmd) {
-    if (!lead || lead.deleted === true) return null;
+    if (!lead || lead.deleted === true || lead.e2eTestData || stageKey(lead) === 'lost') return null;
+    if (ms(lead.snoozedUntil) > nowMs) return null;
+    // A follow-up date still ahead: Jo already has a plan for this customer (the Next steps tab sets one when he books).
+    if (ymd(lead.followUp) && ymd(lead.followUp) > todayYmd) return null;
     for (let i = 0; i < LEAD_RULES.length; i++) {
       const r = LEAD_RULES[i](lead, nowMs, todayYmd);
       if (r && ACTIONS[r.action]) {

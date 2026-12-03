@@ -39,6 +39,9 @@ function boot(opts) {
   const leads = [
     { id: 'PAT', firstName: 'Pat', lastName: 'Lee', phone: '(513) 555-0201' },
     { id: 'DONE', firstName: 'Dee', lastName: 'Done', phone: '(513) 555-0202', reviewRequested: false },
+    // Next steps tab: a lead rule (hail 2 days ago), and one quieted by a follow-up date ahead.
+    { id: 'STORM', firstName: 'Sam', lastName: 'Storm', phone: '(513) 555-0203', stage: 'inspected', hailHit: { at: NOW - 48 * H, sizeInches: 1.25 } },
+    { id: 'QUIET', firstName: 'Quinn', lastName: 'Quiet', stage: 'inspected', followUp: '2026-12-20', hailHit: { at: NOW - 48 * H, sizeInches: 1.25 } },
   ];
   const noted = (id, extra) => Object.assign({ id, userId: 'U', companyId: 'U', bucket: 'customer', direction: 'inbound', status: 'noted', startedAtMs: NOW - 2 * H, durationSec: 100, promises: [], summary: 'sum' }, extra);
   const rowsDb = { phone_text_days: [], phone_calls: [
@@ -74,9 +77,13 @@ function boot(opts) {
     NBDPhoneShare: { share: async (a) => { log.push(['share', a]); return { shared: true }; } },
     NBDMaterials: { open: (est, l) => log.push(['materials', est.id, l.id]) },
     NBDLeadEvents: { add: async (id, ev) => { log.push(['event', id, ev]); return 'ev1'; } },
+    NBDFollowUpDeck: { setFollowUp: async (l, v) => { log.push(['followUp', l.id, v]); l.followUp = v; return {}; } },
+    showToast: (m) => log.push(['toast', m]),
     _estimates: [{ id: 'E_old', leadId: 'PAT', rows: [{}], updatedAt: NOW - 9 * H }, { id: 'E_new', leadId: 'PAT', rows: [{}], updatedAt: NOW - H }, { id: 'E_other', leadId: 'X', rows: [{}] }],
   };
   if (o.isViewer) win._userClaims = { role: 'viewer' };
+  // The installed app (PWA): native confirm() would say YES by itself; nbdConfirm is the real ask.
+  if (o.pwa) { win.confirm = () => { log.push('native-confirm'); return true; }; win.nbdConfirm = async () => { log.push('nbdConfirm'); return o.confirm !== false; }; }
   const sandbox = { window: win, document, console, setTimeout, Promise, URLSearchParams, Date: FakeDate, Object, Array, String, Number, JSON, Math, RegExp, isFinite, CSS: { escape: (s) => String(s) }, history: { replaceState() {} } };
   win.history = sandbox.history; vm.createContext(sandbox);
   const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js'], ['call-center-view.js']);
@@ -179,6 +186,12 @@ function boot(opts) {
     ok('paid, but the user says No at the confirm: nothing sent', t.log.includes('confirm') && !t.log.some((x) => x[0] === 'reviewSMS'));
   }
   {
+    const t = boot({ paid: true, pwa: true, confirm: false });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_rev', 'ask_review');
+    ok('installed app: the ask goes through nbdConfirm (never the auto-YES native confirm); No sends nothing', t.log.includes('nbdConfirm') && !t.log.includes('native-confirm') && !t.log.some((x) => x[0] === 'reviewSMS'), JSON.stringify(t.log));
+  }
+  {
     const t = boot({ paid: true });
     await t.CC.reload(); t.CC.setFilter('all');
     await t.tap('nextstep', 'c_rev', 'ask_review');
@@ -189,7 +202,32 @@ function boot(opts) {
     ok('...and the text names no dollar amount (Kentucky insurance-job cap)', sh.length === 1 && !/\$|\d+\s*dollars/i.test(sh[0][1].text));
   }
 
-  console.log('\n5. wiring');
+  console.log('\n5. the Next steps tab: everyone, ranked, one tap each');
+  {
+    const t = boot();
+    await t.CC.reload(); t.CC.setFilter('nextsteps');
+    const h = t.html();
+    ok('the tab is there with a count of people (Pat by call, Dee by call, Sam by rule)', /data-arg="nextsteps"[^>]*>Next steps <span class="cc-count">3</s.test(h), (h.match(/data-arg="nextsteps"[^<]*<[^<]*/) || [''])[0]);
+    ok('a person with open calls gets ONE row, from their best call (the late call back)', (h.match(/customer\.html\?id=PAT"/g) || []).length === 1 && /data-cc-next="c_cb"/.test(h), h.slice(0, 300));
+    ok('a lead rule gets a row with a stand-in id and its own why', /data-cc-next="L:STORM"/.test(h) && /Hail \(1\.25 in\)/.test(h));
+    ok('control: a follow-up date ahead keeps a lead off the list', !/QUIET/.test(h));
+    ok('call steps rank above rule steps', h.indexOf('id=PAT"') > -1 && h.indexOf('id=PAT"') < h.indexOf('id=STORM"'));
+    await t.tap('nextstep', 'L:STORM', 'schedule_inspection');
+    ok('a rule row opens the same date box', /data-cc-next-when="L:STORM"/.test(t.html()) && t.log.length === 0);
+    t.inputs['L:STORM'] = '2026-12-06T09:00';
+    await t.tap('nextsave', 'L:STORM', 'schedule_inspection');
+    const ev = t.log.filter((x) => x[0] === 'event');
+    ok('Save writes ONE event on that lead', ev.length === 1 && ev[0][1] === 'STORM' && ev[0][2].title === 'Inspection · Sam Storm' && /Hail/.test(ev[0][2].notes), JSON.stringify(ev));
+    ok('...sets their follow-up to that day (so the rule goes quiet) and marks no call handled', JSON.stringify(t.log.find((x) => x[0] === 'followUp')) === JSON.stringify(['followUp', 'STORM', '2026-12-06']) && t.calls.length === 0, JSON.stringify(t.log));
+    ok('...and the row leaves the list', !/L:STORM/.test(t.html()) && /Next steps <span class="cc-count">2</.test(t.html()));
+  }
+  {
+    const t = boot({ isViewer: true });
+    await t.CC.reload();
+    ok('control: a viewer has no Next steps tab', !/data-arg="nextsteps"/.test(t.html()));
+  }
+
+  console.log('\n6. wiring');
   {
     const view = read('docs/pro/js/call-center-view.js'), css = read('docs/pro/css/phone-calls.css'), loader = read('docs/pro/js/script-loader.js');
     ok('the view fetches next-step-logic.js itself on open (the callcenter bundle is unchanged)', /next-step-logic\.js\?v=\d+/.test(view) && /loadNextStep\(\)/.test(view) && !/next-step-logic/.test(loader));

@@ -65,5 +65,42 @@ ok('no open step and no rule → null', NS.forPerson({ id: 'L1' }, [call({ handl
 ok('a deleted lead gets no rule step', NS.fromLead({ id: 'x', deleted: true }, NOW, TODAY) === null);
 ok('describe gives words', NS.describe(NS.fromCall(call(), null, NOW, TODAY), TODAY).label === 'Schedule inspection');
 
+console.log('lead rules');
+{
+  const R = (l) => NS.fromLead(Object.assign({ id: 'L' }, l), NOW, TODAY);
+  const ago = (d) => NOW - d * DAY;
+  let r = R({ stage: 'inspected', hailHit: { at: ago(2), sizeInches: 1.25 } });
+  ok('storm: hail 1.25 in, 2 days ago → schedule inspection, says size and day', r && r.action === 'schedule_inspection' && /Hail \(1\.25 in\)/.test(r.why) && /Dec 1/.test(r.why) && r.source === 'lead', r);
+  ok('storm control: pea hail (0.5 in) → nothing', R({ stage: 'inspected', hailHit: { at: ago(2), sizeInches: 0.5 } }) === null);
+  ok('storm control: 20 days ago → nothing', R({ stage: 'inspected', hailHit: { at: ago(20), sizeInches: 2 } }) === null);
+  ok('storm control: mid-build job → nothing', R({ stage: 'crew_scheduled', hailHit: { at: ago(1), sizeInches: 2 } }) === null);
+  ok('storm reads foundAt too', !!R({ stage: 'new', lastContactedAt: ago(1), hailHit: { foundAt: { seconds: ago(1) / 1000 }, sizeInches: 1 } }));
+  r = R({ stage: 'new', createdAt: ago(1) });
+  ok('new lead, never contacted → call back today', r && r.action === 'call_back' && r.by === TODAY && /New lead from Dec 2, not contacted/.test(r.why), r);
+  ok('new lead control: already contacted → nothing', R({ stage: 'new', createdAt: ago(1), lastContactedAt: ago(0.5) }) === null);
+  ok('new lead control: created 40 days ago → nothing', R({ stage: 'new', createdAt: ago(40) }) === null);
+  ok('a stage label with spaces normalizes ("Final Payment")', R({ stage: 'Final Payment' }).action === 'collect_payment');
+  ok('payment stage → collect payment', R({ stage: 'collections' }).action === 'collect_payment');
+  r = R({ stage: 'estimate_sent_cash', stageStartedAt: ago(8) });
+  ok('estimate out 8 days, no contact → follow up, says how long', r && r.action === 'follow_up_estimate' && /out 8 days/.test(r.why), r);
+  ok('estimate control: called 2 days ago → nothing', R({ stage: 'estimate_sent_cash', stageStartedAt: ago(8), lastContactedAt: ago(2) }) === null);
+  ok('estimate control: sent 3 days ago → nothing', R({ stage: 'negotiating', stageStartedAt: ago(3) }) === null);
+  r = R({ stage: 'install_complete', stageStartedAt: ago(10) });
+  ok('job done 10 days ago, no review asked → ask for a review', r && r.action === 'ask_review' && /Job finished Nov 23/.test(r.why), r);
+  ok('review control: already asked / declined → nothing', R({ stage: 'closed', stageStartedAt: ago(10), reviewRequested: true }) === null && R({ stage: 'closed', stageStartedAt: ago(10), reviewAskDeclined: true }) === null);
+  r = R({ stage: 'closed', stageStartedAt: ago(200), lastContactedAt: ago(150) });
+  ok('closed 200 days ago, last reached 150 days ago → win-back check-in, says months', r && r.action === 'call_back' && /about 5 months ago/.test(r.why), r);
+  ok('win-back control: a win-back note 30 days ago → nothing', R({ stage: 'closed', stageStartedAt: ago(200), lastWinbackAt: ago(30) }) === null);
+  ok('win-back control: closed 70 days ago → past the review window, win-back not due → nothing', R({ stage: 'closed', stageStartedAt: ago(70) }) === null);
+  ok('lost → nothing, even with hail', R({ stage: 'lost', hailHit: { at: ago(1), sizeInches: 2 } }) === null);
+  ok('snoozed → nothing', R({ stage: 'collections', snoozedUntil: ago(-3) }) === null);
+  ok('a follow-up date ahead (Jo has a plan) → no rule speaks, storm included', R({ stage: 'collections', followUp: '2026-12-10' }) === null && R({ stage: 'collections', followUp: '2026-12-10', hailHit: { at: ago(1), sizeInches: 1 } }) === null);
+  ok('a follow-up date in the past does not silence the rules', R({ stage: 'collections', followUp: '2026-11-01' }).action === 'collect_payment');
+  ok('storm outranks payment (first rule wins)', R({ stage: 'collections', hailHit: { at: ago(1), sizeInches: 1 } }).action === 'schedule_inspection');
+  ok('test data never shows', R({ stage: 'new', e2eTestData: true }) === null);
+  ok('forPerson: an open call step beats every rule', NS.forPerson({ id: 'L1', stage: 'collections' }, [call()], NOW, TODAY).source === 'call');
+  ok('forPerson: no call → the rule', NS.forPerson({ id: 'L1', stage: 'collections' }, [], NOW, TODAY).action === 'collect_payment');
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }
