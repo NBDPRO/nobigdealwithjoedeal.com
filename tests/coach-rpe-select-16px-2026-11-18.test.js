@@ -26,7 +26,8 @@ async function coachFieldSizes(browser, srv, url) {
   await page.goto(srv.origin + url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.NBDCoachUI && typeof window.NBDCoachUI.start === 'function');
   await page.evaluate(() => window.NBDCoachUI.start());
-  await page.waitForSelector('#wcOverlay .wc-rpe');
+  // a set row's RPE dropdown: the warm-up's 'Add a move' select (coach-14) is also .wc-rpe, comes first and sits in a closed panel
+  await page.waitForSelector('#wcOverlay .wc-rpe[data-coach-field="rpe"]');
   const sizes = await page.evaluate(() => [...document.querySelectorAll('#wcOverlay input, #wcOverlay select, #wcOverlay textarea')]
     .map((e) => ({ tag: e.tagName.toLowerCase(), cls: String(e.className).split(' ')[0], px: parseFloat(getComputedStyle(e).fontSize) })));
   await ctx.close();
