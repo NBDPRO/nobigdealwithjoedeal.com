@@ -39,6 +39,7 @@
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
   const M = () => window.NBDCoachMedia;     // coach-media-logic.js: demo photos, steps, the body map (absent: no pictures)
   const A = () => window.NBDCoachAI;        // coach-ai-logic.js: the counts sent for the AI read, and its no-answer lines (absent: no AI card)
+  const RX = () => window.NBDCoachRx;        // coach-rx-logic.js: a lift's own prescription (absent: the coach decides everything)
   const Z = () => window.NBDCoachViz;       // coach-viz-logic.js: consistency map, streak, PR line (absent: none of them)
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -598,6 +599,17 @@
       <span class="wc-ex-tick" aria-hidden="true">\u2713</span><span class="wc-ex-name">${esc(x.name)}</span><span class="wc-ex-sum">${w.length} set${w.length === 1 ? '' : 's'}${topTxt ? ' \u00B7 top ' + esc(topTxt) : ''}</span></button></div>`;
   }
 
+  // The lift's own prescription (coach-10): tempo, target effort, its rest and its pinned cue, as chips under the name.
+  function rxChipsHtml(x) {
+    const c = RX() && x.rx ? RX().chips(x.rx) : [];
+    return c.length ? `<ul class="wc-rx-chips" aria-label="Your plan for this lift">${c.map((k) => `<li class="wc-rx-chip k-${esc(k.k)}" aria-label="${esc(k.label)}">${esc(k.text)}</li>`).join('')}</ul>` : '';
+  }
+  // Seconds of rest after set j of lift x: the set's own, the lift's own, else the coach's lengths (Settings).
+  function restAfterSet(x, j) {
+    const lens = settings().restLen, dflt = { work: C().restFor(x.exId, lens), warm: lens.warm };
+    return RX() ? RX().restAfter(x, j, dflt) : (x.sets[j] && x.sets[j].warm ? dflt.warm : dflt.work);
+  }
+
   // "45 / 25 / 10 per side" under the target — barbell lifts with a target weight only.
   function platesHtml(x, ex) {
     if (ex.equip !== 'barbell' || !(x.target && parseFloat(x.target.weight) > 0)) return '';
@@ -672,10 +684,10 @@
         : `<span class="wc-pr" title="Beats your best estimated 1RM (${esc(Math.round(lp.prev))} lb)">\u{1F3C6} PR</span>`)
       : '';
     return `<div class="wc-set${st.done ? ' done' : ''}${st.warm ? ' warm' : ''}${next ? ' next' : ''}">
-        ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
+        ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : st.kind === 'amrap' ? ', as many reps as possible' : ''}${!st.warm && st.plan && x.target && String(st.plan) !== String(x.target.reps) ? ', plan ' + esc(st.plan) + ' reps' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
         <input class="wc-in" inputmode="decimal" enterkeyhint="next" placeholder="lb" aria-label="Weight, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.weight)}" data-coach-field="weight" data-i="${i}" data-s="${j}">
         <span class="wc-x-sep">×</span>
-        <input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : x.target && x.target.reps)}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
+        <input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : (st.plan || (x.target && x.target.reps)))}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
         <select class="wc-rpe" aria-label="RPE, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" data-coach-field="rpe" data-i="${i}" data-s="${j}">
           <option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}
         </select>
@@ -880,7 +892,7 @@
     }
     return `<div class="wc-ex${role ? ' wc-ss-ex' : ''}"${role ? '' : ' data-wc-block="' + i + '"'}>
       <div class="wc-ex-h">${thumbHtml(x)}<div class="wc-ex-t"><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
-        <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div></div>
+        <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div>${rxChipsHtml(x)}</div>
         <div class="wc-ex-btns">${!role && liftDone(x) ? `<button class="btn btn-ghost wc-swap" data-coach-action="ex-fold" data-i="${i}" aria-label="Fold ${esc(x.name)} to one line">Fold</button>` : ''}
         <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}" aria-label="${swapOpen === i ? 'Close the options for ' + esc(x.name) : 'Options for ' + esc(x.name) + ': swap, move or remove'}">${swapOpen === i ? 'Close' : 'Swap ⋯'}</button></div></div>
       ${howHtml(x)}${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
@@ -1960,7 +1972,7 @@
     const session = {
       id: live.id, date: day, split: live.split, startedAt, finishedAt: now, mt: now, inLog: false,
       exercises: live.exercises.map((x, k) => Object.assign({ exId: x.exId, name: x.name, slot: x.slot, repRange: x.repRange,
-        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
+        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && C().SET_KINDS.indexOf(st.kind) > 0 ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.rx && RX() && RX().packRx(x.rx) ? { rx: RX().packRx(x.rx) } : {}, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
     // The check-in answers, kept on the workout (2026-11-29): they were used for one decision and dropped. Only a complete check-in.
@@ -2397,7 +2409,7 @@
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
         const wasJust = justDone;
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
-        if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (live.exercises[i].target ? live.exercises[i].target.reps : '');
+        if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (st.plan && RX() ? RX().defaultReps(st.plan) : '') || (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
         if (st.done && !st.warm) { const lpNow = C().livePR(live.exercises[i], sessions()); if (lpNow && lpNow.index === j) celebrate(lpNow, live.exercises[i]); }
         if (st.done) {
@@ -2406,8 +2418,7 @@
           if (pr) pairRest(pr, i, j);
           else {
             const nextSet = x.sets.findIndex((s2) => !s2.done);
-            const lens = settings().restLen;
-            startRest(st.warm ? lens.warm : C().restFor(x.exId, lens), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
+            startRest(restAfterSet(x, j), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
           }
         }
         patchOr([i, wasJust]); return;
