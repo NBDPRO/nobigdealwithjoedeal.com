@@ -23,7 +23,8 @@
 <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/home-icon-512.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="No Big Deal">
-<link rel="preload" href="/assets/images/drone-hero-crew-800.webp" as="image" type="image/webp" fetchpriority="high" media="(max-width:600px)">
+<link rel="preload" href="/assets/images/drone-hero-crew-portrait.webp" as="image" type="image/webp" fetchpriority="high" media="(max-width:600px) and (orientation:portrait)">
+<link rel="preload" href="/assets/images/drone-hero-crew-800.webp" as="image" type="image/webp" fetchpriority="high" media="(max-width:600px) and (orientation:landscape)">
 <link rel="preload" href="/assets/images/drone-hero-crew.webp" as="image" type="image/webp" fetchpriority="high" media="(min-width:601px)">
 <link rel="preload" href="/assets/fonts/bebas-neue-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/montserrat-400-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -786,7 +787,7 @@ footer.foot a,.review-footer a{color:#bd5728!important}
      words are. The old Barlow Condensed kicker (a face this page never
      loaded, so it rendered as Arial) is gone with the rest of the stack. -->
 <section class="hx-hero" id="home">
-  <picture><source media="(max-width:600px)" srcset="/assets/images/drone-hero-crew-800.webp" type="image/webp"><source srcset="/assets/images/drone-hero-crew.webp" type="image/webp"><img class="hx-hero-img" src="/assets/images/drone-hero-crew.jpg" alt="Joe's crew mid tear-off on a brick ranch, drone view" width="1600" height="1200" fetchpriority="high" decoding="async"></picture>
+  <picture><source media="(max-width:600px) and (orientation:portrait)" srcset="/assets/images/drone-hero-crew-portrait.webp" type="image/webp"><source media="(max-width:600px)" srcset="/assets/images/drone-hero-crew-800.webp" type="image/webp"><source srcset="/assets/images/drone-hero-crew.webp" type="image/webp"><img class="hx-hero-img" src="/assets/images/drone-hero-crew.jpg" alt="Joe's crew mid tear-off on a brick ranch, drone view" width="1600" height="1200" fetchpriority="high" decoding="async"></picture>
   <!-- nbd:partial hero-video-topdown-install-spin look="home" -->
 <div class="hv hv--home" data-clip="topdown-install-spin">
 <video class="hx-bg" muted playsinline loop preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback data-hero-video
