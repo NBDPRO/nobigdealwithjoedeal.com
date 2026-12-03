@@ -446,6 +446,10 @@ const CALL_TYPES = ['customer', 'insurance', 'supplier', 'sub', 'lead', 'persona
 // number. These four optional facts let suggestLeadForCall match by name +
 // town / street instead. Untrusted model output: sanitizeCallerFacts.
 const SERVICES = ['roof', 'siding', 'gutters', 'repair', 'insurance'];
+// The one thing to do next after a call (call next step, 2026-12-03). A
+// fixed list so every screen can map it to a one-tap action; the model's
+// free text is only the short "why". 'none' is stored as no next step.
+const NEXT_ACTIONS = ['call_back', 'text_back', 'schedule_inspection', 'send_estimate', 'follow_up_estimate', 'schedule_job', 'meet_adjuster', 'collect_payment', 'ask_review', 'ask_referral', 'order_materials', 'none'];
 // `us` names the contractor's side: 'Jo' for NBD's own feed (byte-identical
 // to before the multi-tenant feed), 'the contractor' for a tenant feed.
 const callerFactRules = (us) => [
@@ -503,6 +507,7 @@ const notesSystemText = (intro, us, extra) => [
   ' "promises": [{"who": "jo" | "them", "text": "a concrete thing someone said they would do, imperative, under 120 chars", "due": "YYYY-MM-DD" or null}],',
   ' "follow_up_date": "YYYY-MM-DD" or null (when ' + us + ' should next reach out, if the call implies one),',
   ' "urgent": true | false (an active leak, safety issue, or a hard deadline within 48 hours),',
+  ' "next_step": {"action": one of ' + JSON.stringify(NEXT_ACTIONS) + ', "why": "one plain sentence, under 140 chars, saying what on the call makes this the next step", "by": "YYYY-MM-DD" or null} (the single most useful thing ' + us + ' should do next to move this job forward; "none" when nothing is needed),',
   ' "caller_name": ..., "street": ..., "town": ..., "service": ... (see below)}',
 ].concat(extra || [], [
   'Rules: only promises actually made on the call, at most 6. Resolve relative dates ("Thursday", "next week") against the call date given. ',
@@ -614,6 +619,16 @@ function clip(s, n) {
  * caller keeps the CRM audio and holds the call for review instead of
  * deleting it. Nothing private is kept either way (same shape as personal).
  */
+/** The model's next_step → { action, why, by } or null. Never trusted: an
+ * action off the list, 'none', or a personal call gives null. */
+function sanitizeNextStep(raw) {
+  const r = raw && typeof raw === 'object' ? raw : null;
+  if (!r || typeof r.action !== 'string') return null;
+  const action = r.action.trim().toLowerCase();
+  if (action === 'none' || !NEXT_ACTIONS.includes(action)) return null;
+  return { action, why: typeof r.why === 'string' ? clip(r.why, 160) : '', by: ymdOrNull(r.by) };
+}
+
 function sanitizeNotes(raw, opts) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const callType = CALL_TYPES.includes(r.call_type) ? r.call_type : 'other';
@@ -629,6 +644,8 @@ function sanitizeNotes(raw, opts) {
     promises,
     followUpDate: personal ? null : ymdOrNull(r.follow_up_date),
     urgent: !personal && r.urgent === true,
+    // Optional; an older prompt or a missing / bad next_step → null.
+    nextStep: personal ? null : sanitizeNextStep(r.next_step),
     // Optional; a reply without them (older prompt, drift) → all null.
     callerFacts: personal ? sanitizeCallerFacts(null) : sanitizeCallerFacts(r),
   };
@@ -1185,6 +1202,8 @@ module.exports = {
   NOTES_SYSTEM,
   buildNotesPrompt,
   sanitizeNotes,
+  sanitizeNextStep,
+  NEXT_ACTIONS,
   buildCallActivity,
   buildFollowUpTask,
   scrubTaskSummary,
