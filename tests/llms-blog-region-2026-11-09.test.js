@@ -88,7 +88,7 @@ try {
       else if (/\.(html|txt|xml|json)$/.test(e.name)) { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(s, d); }
     }
   };
-  for (const d of ['areas', 'services', 'blog', 'our-work', 'assets/data']) copy(path.join(ROOT, 'docs', d), path.join(tmp, 'docs', d));
+  for (const d of ['areas', 'services', 'blog', 'guides', 'our-work', 'assets/data']) copy(path.join(ROOT, 'docs', d), path.join(tmp, 'docs', d));
   for (const f of ['llms.txt', 'sitemap.xml']) fs.copyFileSync(path.join(ROOT, 'docs', f), path.join(tmp, 'docs', f));
   fs.mkdirSync(path.join(tmp, path.dirname(POSTS_REL)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, POSTS_REL), path.join(tmp, POSTS_REL));
