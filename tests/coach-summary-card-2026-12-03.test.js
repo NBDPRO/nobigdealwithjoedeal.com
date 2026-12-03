@@ -164,9 +164,9 @@ const tick = () => new Promise((r) => setImmediate(r));
   await tick(); await tick();
   const texts = calls.filter((c) => c[0] === 'fillText').map((c) => c[1]);
   const fills = calls.filter((c) => c[0] === 'set' && c[1] === 'fillStyle').map((c) => c[2]);
-  ok('the real drawing writes the title, the stats and the footer', texts.some((t) => /DAY$/.test(t)) && texts.some((t) => /^Daily Success/.test(t)) && texts.indexOf('1') > -1, J(texts));
+  ok('the real drawing writes the title, the stats and the footer', texts.some((x) => /DAY$/.test(x)) && texts.some((x) => /^Daily Success/.test(x)) && texts.indexOf('1') > -1, J(texts));
   ok('in the brand colours (navy wash, orange bar), never the old orange', fills.indexOf('#BD5728') > -1 && fills.indexOf('#E8720C') === -1 && fills.indexOf('#F08030') === -1);
-  ok('long text is fitted to the card\'s width', texts.every((t) => String(t).length * 60 <= 1080 - 160) && texts.some((t) => /…$/.test(t)), J(texts));
+  ok('long text is fitted to the card\'s width', texts.every((x) => String(x).length * 60 <= 1080 - 160) && texts.some((x) => /…$/.test(x)), J(texts));
   ok('the card it made is on the screen', K.parseTags(h6.html()).$('.wc-card-img').attrs.src === 'data:image/png;base64,QUJD');
 
   console.log('7. no name used twice in the coach');
