@@ -190,11 +190,32 @@
     let best = null;
     (calls || []).forEach((c) => {
       const s = fromCall(c, lead, nowMs, todayYmd);
-      if (!s) return;
+      if (!s || held(lead, s.action, nowMs)) return;
       if (!best || s.score > best.score || (s.score === best.score && ms(c.startedAtMs) > best._at)) best = Object.assign(s, { _at: ms(c.startedAtMs) });
     });
     if (best) { delete best._at; return best; }
-    return fromLeadCopy(lead, nowMs, todayYmd) || fromLead(lead, nowMs, todayYmd);
+    const copy = fromLeadCopy(lead, nowMs, todayYmd);
+    if (copy && !held(lead, copy.action, nowMs)) return copy;
+    const rule = fromLead(lead, nowMs, todayYmd);
+    return rule && !held(lead, rule.action, nowMs) ? rule : null;
+  }
+
+  /**
+   * A hold Jo put on a step from its row (2026-12-03): lead.nextStepHold = { action, untilMs, kind }. kind is 'done'
+   * (✓ Done, 7 days), 'skip' (Not this, 30 days) or 'snooze' (until the date he picked; action '*' holds every step for
+   * the person). A held step is not shown; a hold past untilMs is ignored.
+   */
+  const HOLD_DAYS = { done: 7, skip: 30 };
+  function held(lead, action, nowMs) {
+    const h = lead && lead.nextStepHold;
+    if (!h || typeof h !== 'object' || !(ms(h.untilMs) > nowMs)) return false;
+    return h.action === '*' || h.action === action;
+  }
+  /** The hold to write: kind 'done' / 'skip' (HOLD_DAYS from nowMs) or 'snooze' (untilMs given, every step). → object or null. */
+  function holdFor(kind, action, nowMs, untilMs) {
+    if (kind === 'snooze') return ms(untilMs) > nowMs ? { action: '*', untilMs: ms(untilMs), kind: 'snooze' } : null;
+    if (!HOLD_DAYS[kind] || !ACTIONS[action]) return null;
+    return { action: action, untilMs: nowMs + HOLD_DAYS[kind] * 86400000, kind: kind };
   }
 
   /** The words for a step: { icon, label, why, due } with due from dueState. */
@@ -204,7 +225,7 @@
     return { icon: a.icon, label: a.label, why: step.why || '', due: dueState(step.by, todayYmd) };
   }
 
-  const api = { ACTIONS, ACTION_KEYS, CALL_STEP_MAX_AGE_MS, LEAD_RULES, dueState, scoreOf, fromCall, fromLeadCopy, fromLead, forPerson, describe };
+  const api = { ACTIONS, ACTION_KEYS, CALL_STEP_MAX_AGE_MS, LEAD_RULES, dueState, scoreOf, fromCall, fromLeadCopy, fromLead, forPerson, describe, held, holdFor, HOLD_DAYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDNextStep = api;
 })(typeof window !== 'undefined' ? window : null);

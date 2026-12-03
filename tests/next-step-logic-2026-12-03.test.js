@@ -102,5 +102,19 @@ console.log('lead rules');
   ok('forPerson: no call → the rule', NS.forPerson({ id: 'L1', stage: 'collections' }, [], NOW, TODAY).action === 'collect_payment');
 }
 
+
+console.log('\nholds: ✓ Done / Not this / Snooze on a row (2026-12-03)');
+{
+  const c = call();  // an open schedule_inspection step
+  const lead = (hold) => ({ id: 'L1', stage: 'collections', nextStepHold: hold });
+  ok('holdFor done = that action, 7 days', JSON.stringify(NS.holdFor('done', 'call_back', NOW)) === JSON.stringify({ action: 'call_back', untilMs: NOW + 7 * DAY, kind: 'done' }));
+  ok('holdFor skip = 30 days; an unknown action or kind gives no hold', NS.holdFor('skip', 'call_back', NOW).untilMs === NOW + 30 * DAY && NS.holdFor('skip', 'hack', NOW) === null && NS.holdFor('later', 'call_back', NOW) === null);
+  ok('holdFor snooze = every step until the date; a past date gives none', NS.holdFor('snooze', null, NOW, NOW + 3 * DAY).action === '*' && NS.holdFor('snooze', null, NOW, NOW - 1) === null);
+  ok('a held call step is skipped and the rule speaks instead', NS.forPerson(lead(NS.holdFor('done', 'schedule_inspection', NOW)), [c], NOW, TODAY).action === 'collect_payment');
+  ok('control: a hold on a different action leaves the call step', NS.forPerson(lead(NS.holdFor('done', 'send_estimate', NOW)), [c], NOW, TODAY).source === 'call');
+  ok('a held rule step gives no step (no other rule is promoted)', NS.forPerson(lead(NS.holdFor('skip', 'collect_payment', NOW)), [], NOW, TODAY) === null);
+  ok('a snooze holds every step for the person', NS.forPerson(lead(NS.holdFor('snooze', null, NOW, NOW + DAY)), [c], NOW, TODAY) === null);
+  ok('an expired hold is ignored', NS.forPerson(lead({ action: '*', untilMs: NOW - 1, kind: 'snooze' }), [c], NOW, TODAY).source === 'call');
+}
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

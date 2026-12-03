@@ -371,7 +371,7 @@ function fakeDb(seed) {
         ],
         thursday_calls: [],
       };
-      const win = {
+      const win = { NBDFlags: { get: (n) => (n === 'callCenterCompact' ? false : undefined), enabled: () => false }, 
         db: {}, auth: { currentUser: { uid: 'jo' } }, _userClaims: {}, _leadDoc: { phoneDigits: '5135550100' },
         where: (f, op, v) => ({ f, v }), limit: () => null, collection: (d, n) => n,
         query: (n, ...w) => ({ n, w: w.filter(Boolean) }),
@@ -400,7 +400,7 @@ function fakeDb(seed) {
       const sent = [];
       const rowsDb = { phone_calls: calls, phone_text_days: [] };
       const document = { readyState: 'complete', addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }, querySelector: (sel) => (sel === '#view-calls .view-scroll' ? view : null), querySelectorAll: () => [], getElementById: (id) => (id === 'callsNavBadge' ? badge : null), activeElement: null };
-      const win = { document, _userClaims: claims, _user: { uid }, auth: { currentUser: { uid } }, _leads: [{ id: 'L1', firstName: 'Pat', lastName: 'Example' }], db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
+      const win = { NBDFlags: { get: (n) => (n === 'callCenterCompact' ? false : undefined), enabled: () => false },  document, _userClaims: claims, _user: { uid }, auth: { currentUser: { uid } }, _leads: [{ id: 'L1', firstName: 'Pat', lastName: 'Example' }], db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
         getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => strip(r) })) }), location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls' }, _functions: {},
         _httpsCallable: (fns, name) => async (data) => { sent.push([name, data]); if (name === 'callCenterAction' && data.action === 'merge') { rowsDb.phone_calls = rowsDb.phone_calls.map((r) => (r.id === P.id ? Object.assign({}, r, { mergedFrom: S.id }) : r.id === S.id ? Object.assign({}, r, { mergedInto: P.id }) : r)); return { data: { ok: true, merged: true, primaryId: P.id, secondaryId: S.id } }; } return { data: { items: [] } }; },
         showToast: (o) => sent.push(['toast', o.message]),
