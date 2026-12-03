@@ -415,3 +415,42 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-bal-key .k1::before { opacity: .35; }
 .wc-bal-key .k2::before { opacity: .65; }
 @media (prefers-reduced-motion: reduce) { .wc-thumb.flip img + img { animation: none; opacity: 0; } .wcm-r { transition: none; } }
+
+/* Charts and PR moments (coach-7, 2026-12-02): the consistency map, a filled strength curve with its new bests marked, and the PR burst. */
+.wc-prog-area { fill: var(--ac, #BD5728); fill-opacity: .14; stroke: none; }
+.wc-prog-dot.pr { fill: var(--ac, #BD5728); stroke: #eef2f7; stroke-width: 2; }
+.wc-prog-key { display: flex; align-items: center; gap: 6px; }
+.wc-prog-keydot { width: 10px; height: 10px; border-radius: 50%; background: var(--ac, #BD5728); border: 2px solid #eef2f7; box-sizing: border-box; }
+.wc-cons { margin: 8px 0 12px; }
+.wcz { display: block; width: 100%; max-width: 380px; height: auto; margin: 4px 0; }
+.wcz-c { fill: #8b9bb4; fill-opacity: .16; }
+.wcz-c.l1 { fill: var(--ac, #BD5728); fill-opacity: .35; }
+.wcz-c.l2 { fill: var(--ac, #BD5728); fill-opacity: .65; }
+.wcz-c.l3 { fill: var(--ac, #BD5728); fill-opacity: 1; }
+.wc-cons-n { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--wc-fs-2); color: #cfd8e3; }
+.wc-cons-n b { color: #fff; }
+.wc-celebrate { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+.wc-celebrate-msg { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 10px 20px; border-radius: 14px; background: var(--ac, #BD5728); color: #fff; text-align: center; box-shadow: 0 8px 28px rgba(0, 0, 0, .45);
+  animation: wcPop 2.8s ease both; }
+.wc-celebrate-msg b { font-family: 'Barlow Condensed', sans-serif; font-size: var(--wc-fs-5); letter-spacing: .06em; text-transform: uppercase; }
+.wc-celebrate-msg span { font-size: var(--wc-fs-2); }
+@keyframes wcPop { 0% { opacity: 0; transform: translate(-50%, -16px) scale(.8); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  16%, 84% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -10px) scale(.96); } }
+.wc-confetti { position: absolute; left: 50%; top: 110px; width: 0; height: 0; }
+.wc-confetti i { position: absolute; left: 0; top: 0; width: 8px; height: 14px; border-radius: 2px; background: var(--ac, #BD5728); opacity: 0;
+  animation: wcConf 1.7s cubic-bezier(.2, .7, .3, 1) both; }
+.wc-confetti i:nth-child(3n) { background: #eef2f7; }
+.wc-confetti i:nth-child(3n+1) { background: #f1c04a; }
+.wc-confetti i:nth-child(1) { --dx: -150px; --dy: 120px; --r: 220deg; } .wc-confetti i:nth-child(2) { --dx: -110px; --dy: 200px; --r: -160deg; animation-delay: .04s; }
+.wc-confetti i:nth-child(3) { --dx: -70px; --dy: 90px; --r: 300deg; animation-delay: .02s; } .wc-confetti i:nth-child(4) { --dx: -40px; --dy: 240px; --r: -240deg; animation-delay: .06s; }
+.wc-confetti i:nth-child(5) { --dx: -10px; --dy: 130px; --r: 180deg; animation-delay: .01s; } .wc-confetti i:nth-child(6) { --dx: 20px; --dy: 220px; --r: -300deg; animation-delay: .05s; }
+.wc-confetti i:nth-child(7) { --dx: 50px; --dy: 100px; --r: 260deg; animation-delay: .03s; } .wc-confetti i:nth-child(8) { --dx: 80px; --dy: 250px; --r: -200deg; animation-delay: .07s; }
+.wc-confetti i:nth-child(9) { --dx: 115px; --dy: 140px; --r: 340deg; animation-delay: .02s; } .wc-confetti i:nth-child(10) { --dx: 150px; --dy: 210px; --r: -120deg; animation-delay: .06s; }
+.wc-confetti i:nth-child(11) { --dx: -130px; --dy: 60px; --r: 140deg; animation-delay: .04s; } .wc-confetti i:nth-child(12) { --dx: 130px; --dy: 70px; --r: -180deg; animation-delay: .05s; }
+.wc-confetti i:nth-child(13) { --dx: -90px; --dy: 170px; --r: 260deg; animation-delay: .08s; } .wc-confetti i:nth-child(14) { --dx: 95px; --dy: 180px; --r: -260deg; animation-delay: .01s; }
+.wc-confetti i:nth-child(15) { --dx: -25px; --dy: 60px; --r: 200deg; animation-delay: .09s; } .wc-confetti i:nth-child(16) { --dx: 30px; --dy: 270px; --r: -340deg; animation-delay: .03s; }
+@keyframes wcConf { 0% { opacity: 1; transform: translate(0, -30px) rotate(0); } 70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce) { .wc-confetti { display: none; } .wc-celebrate-msg { animation: wcFade 2.8s ease both; }
+  @keyframes wcFade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }

@@ -6,7 +6,7 @@ lanes, public-domain exercise photos, and one pull request per batch (the coach-
 | Batch | Branch | What |
 |---|---|---|
 | coach-6 | `claude/coach-6-exercise-visuals` | demo photos, how-to steps, muscle maps (this note's section 1) |
-| coach-7 | to come | progress charts and PR moments |
+| coach-7 | `claude/coach-7-charts-pr` | progress charts and PR moments |
 | coach-8 | to come | live-workout feel (rest ring, haptics, sounds, voice) |
 | coach-9 | to come | AI coach through `claudeProxy` |
 
@@ -41,3 +41,17 @@ Kept here so the next batch does not repeat the search. Marked **V** if the page
 - **Tests.** `tests/coach-media-2026-12-02.test.js` (29 checks; in `ci-manifest.json`).
 - **Not done.** Not checked on a real iPhone. The photos are not in the service worker's offline cache yet, so a lift's photo needs
   a connection the first time. Credit to free-exercise-db is in the script header; consider a line on the settings screen.
+
+## 2. coach-7: charts and PR moments
+
+- **No chart library.** The coach already draws its strength curve as plain SVG; uPlot and the others were researched (above) and not
+  needed. Native SVG and CSS keep to the CSP and the "native before a library" rule.
+- **Progress screen.** A 12-week consistency map (one cell a day shaded by hard sets), workouts, this week against the goal, and a
+  streak. The curve gains a fill under the line and a ringed dot on every point that set a new best.
+- **Streak.** Weeks in a row with at least the goal's lifting workouts (Coach settings' workouts a week, else 2). A week still in
+  progress never breaks it. The card shows it from 2 weeks.
+- **PR moment.** Ticking a working set that beats a best (`NBDCoach.livePR`, the same rule as the PR badge) shows a burst and a line,
+  says it aloud for screen readers, and chimes and buzzes if the rest alert allows. CSS places every piece (no inline style);
+  reduced motion keeps the line only.
+- **Code and tests.** `coach-viz-logic.js` (pure), `workout-coach.js` 54, `workout-coach.css` 41;
+  `tests/coach-viz-2026-12-02.test.js` (30 checks, in the manifest). Looked at in a local browser with seeded history; not on an iPhone.
