@@ -87,6 +87,44 @@
     const full  = (first + ' ' + last).trim();
     return full || l.address || 'this lead';
   }
+  // ─── The call's next step (call next step, 2026-12-03) ──────────
+  // The AI next step from the customer's newest open call, as the server
+  // keeps it on the lead: callNextStep { action, by, callId, atMs } (no call
+  // text: a viewer can read a lead). Same gates as next-step-logic.js
+  // fromLeadCopy, pinned equal by tests/next-step-wiring-2026-12-03.test.js.
+  // It becomes a CALL suggestion: Act dials them and never sends a text; the
+  // headline names the real step and sug.nextStep carries it for screens
+  // that offer the exact action.
+  const CALL_STEP_LABELS = {
+    call_back: 'Call back', text_back: 'Text back', schedule_inspection: 'Schedule inspection',
+    send_estimate: 'Start estimate', follow_up_estimate: 'Follow up on estimate', schedule_job: 'Schedule the job',
+    meet_adjuster: 'Set adjuster meeting', collect_payment: 'Collect payment', ask_review: 'Ask for a review',
+    ask_referral: 'Ask for a referral', order_materials: 'Order materials',
+  };
+  const CALL_STEP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+  function callStepOf(lead, now) {
+    const s = lead && lead.callNextStep;
+    if (!s || typeof s !== 'object' || !Object.prototype.hasOwnProperty.call(CALL_STEP_LABELS, s.action)) return null;
+    const at = Number(s.atMs) || 0;
+    const st = lead.stageStartedAt;
+    const stageMs = toMillis(st) || (st && typeof st.seconds === 'number' ? st.seconds * 1000 : 0);
+    if (!at || at < now - CALL_STEP_MAX_AGE_MS || stageMs > at) return null;
+    const by = /^\d{4}-\d{2}-\d{2}$/.test(String(s.by || '')) ? s.by : null;
+    const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const due = !!by && by <= today;
+    const fresh = now - at < 2 * FRESH_24H_MS;
+    const when = new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+    return {
+      leadId: lead.id, computedAt: now,
+      priority: due || fresh ? 'today' : 'this-week',
+      action: 'call', channel: 'call',
+      headline: CALL_STEP_LABELS[s.action] + ' — ' + leadName(lead),
+      reasoning: 'The next step from your call on ' + when + (by ? (due ? ', due ' : ', by ') + by : '') + '.',
+      draft: null, confidence: 85, signals: ['call-next-step'],
+      nextStep: { action: s.action, by: by, callId: String(s.callId || '') },
+    };
+  }
+
   function preferredChannel(l) {
     const phone = String(l && l.phone || '').replace(/\D+/g, '');
     const email = String(l && l.email || '').trim();
@@ -198,6 +236,10 @@
         signals: ['snoozed'],
       };
     }
+
+    // ── What the last call said to do next beats every guess below ──
+    const callStep = callStepOf(lead, now);
+    if (callStep) return callStep;
 
     // ── Engagement signals ──
     const sharedMs = toMillis(lead.lastSharedAt);
@@ -920,6 +962,8 @@ Rules:
     getRepStats,                // W116
     clearRepStats,              // W116
     priorityRank,
+    _callStepOf: callStepOf,
+    CALL_STEP_LABELS,
     score,
     PRIORITY_ORDER,
   };
