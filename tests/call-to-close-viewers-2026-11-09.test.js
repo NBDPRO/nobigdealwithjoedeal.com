@@ -115,6 +115,7 @@ const cols = (qs) => qs.map((q) => q.col);
         esc: (s) => String(s), promises: { items: [], loaded: false }, readProblems: () => [], capBanner: () => '', readBanner: () => '',
         focusKeyOf: () => '', focusedCard() {}, a11yPass() {}, restoreFocus() {}, renderCall: () => '<div class="cc-card"></div>',
         groupPromises: () => [], isViewer: () => role === 'viewer', filterBar: () => '<div class="cc-fbar"></div>',
+        nextOn: () => false, nextList: () => [], // the Next steps tab (2026-12-03): off in this harness
         state: { loaded: true, error: '', calls, filter: 'all', q: '', busy: {}, cappedBefore: 0, refocus: '' } };
       vm.createContext(sb);
       vm.runInContext(RENDER + '\nglobalThis.__r = renderList;', sb);
