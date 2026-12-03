@@ -1,0 +1,79 @@
+/* app-shell.css - the Daily Success app shell (js/app-shell-ui.js; Joe 2026-12-03: an app feel, not a website).
+   Loaded LAST, after the page's final <style>, so these layers win over the base rules of equal specificity; the :root prefix
+   outranks the base offsets (body.has-banner .main ...) it replaces.
+
+   Under 1024px: #dsNav is a bottom tab bar in the thumb's reach. It replaces the sideways tab row (still in the page, hidden, so
+   app.js and the Notebook keep using it) and the floating Go button (Jump is in the bar). Nothing sits under the bar: the content,
+   the toasts and the rest bar end above it.
+   From 1024px: #dsNav is a sidebar under the header and the content sits beside it; from 1360px the Dashboard is two columns. */
+
+.ds-nav{position:fixed;z-index:255;display:flex;background:var(--bar);-webkit-user-select:none;user-select:none;}
+.ds-nav-b{position:relative;display:flex;align-items:center;justify-content:center;border:0;background:transparent;
+  color:var(--ui-muted-on-panel,#8fa1b8);font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:color .15s,background-color .15s;}
+.ds-nav-i{font-size:20px;line-height:1;}
+.ds-nav-b:hover{color:var(--on-dark,#c3cfdf);}
+.ds-nav-b[aria-current]{color:var(--ac-on-dark,var(--ac-text,#E4783F));}
+.ds-nav-b:focus-visible{outline:2px solid var(--ac-on-dark,var(--ac-text,#E4783F));outline-offset:-4px;border-radius:8px;}
+@media (prefers-reduced-motion:reduce){.ds-nav-b{transition:none;}}
+:root[data-motion="reduce"] .ds-nav-b{transition:none;}
+
+/* ── phones and tablets: the bottom tab bar ── */
+@media (max-width:1023px){
+  .ds-nav{left:0;right:0;bottom:0;border-top:1px solid var(--ui-panel-line,rgba(255,255,255,.14));
+    padding:0 env(safe-area-inset-right,0px) var(--sab,0px) env(safe-area-inset-left,0px);box-shadow:0 -6px 24px rgba(0,0,0,.25);}
+  .ds-nav-b{flex:1 1 0;min-width:0;min-height:58px;flex-direction:column;gap:3px;font-size:12px;padding:6px 2px;}
+  .ds-nav-b[aria-current]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--ac);}
+  :root .tabrow{display:none;}
+  :root .qj-go{display:none;}
+  /* the tab row's height comes out of every offset under the header */
+  :root .main{margin-top:calc(52px + var(--sat));padding-bottom:calc(96px + var(--sab));}
+  :root .main.sp{margin-top:calc(100px + var(--sat));}
+  :root body.has-banner .main{margin-top:calc(96px + var(--sat));}
+  :root body.has-banner .main.sp{margin-top:calc(144px + var(--sat));}
+  :root .today-bar{top:calc(56px + var(--sat));}
+  :root body.has-banner .today-bar{top:calc(100px + var(--sat));}
+  /* end above the bar */
+  :root .ds-toasts{bottom:calc(76px + var(--sab));}
+  :root body:not(.wc-lock):has(.wc-restbar:not([hidden])) .ds-toasts{bottom:calc(134px + var(--sab));}
+  :root .nbd-toast{bottom:calc(84px + var(--sab));}
+  :root body:not(.wc-lock) .wc-restbar{bottom:calc(70px + var(--sab));}
+  /* /pro/js/toast.js sets its container's place inline (bottom 20px), so this has to be !important, as workout-coach.css does */
+  :root body:not(.wc-lock) #toastContainer{bottom:calc(78px + var(--sab)) !important;}
+  :root body:not(.wc-lock):has(.wc-restbar:not([hidden])) #toastContainer{bottom:calc(132px + var(--sab)) !important;}
+  /* an open sheet or dialog covers the bar (they sit higher; the bar must not peek over a full-screen logger) */
+  body.wc-lock .ds-nav,body.nbk-open .ds-nav{visibility:hidden;}
+}
+/* the onboarding banner is two lines (96px) on a narrow phone */
+@media (max-width:560px){
+  :root body.has-banner .main{margin-top:calc(148px + var(--sat));}
+  :root body.has-banner .main.sp{margin-top:calc(196px + var(--sat));}
+  :root body.has-banner .today-bar{top:calc(152px + var(--sat));}
+}
+
+/* ── wide screens: the sidebar ── */
+@media (min-width:1024px){
+  .ds-nav{top:calc(52px + var(--sat));bottom:0;left:0;width:208px;flex-direction:column;gap:4px;padding:16px 12px calc(16px + var(--sab));
+    border-right:1px solid var(--ui-panel-line,rgba(255,255,255,.14));overflow-y:auto;}
+  body.has-banner .ds-nav{top:calc(96px + var(--sat));}
+  .ds-nav-b{justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:8px;font-size:15px;text-align:left;}
+  .ds-nav-b:hover{background:rgba(255,255,255,.05);}
+  .ds-nav-b[aria-current]{background:rgba(189,87,40,.16);}
+  .ds-nav-b[aria-current]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--ac);}
+  :root .tabrow{display:none;}
+  :root .qj-go{display:none;}
+  :root .main{margin-left:208px;margin-top:calc(52px + var(--sat));}
+  :root .main.sp{margin-top:calc(100px + var(--sat));}
+  :root body.has-banner .main{margin-top:calc(96px + var(--sat));}
+  :root body.has-banner .main.sp{margin-top:calc(144px + var(--sat));}
+  :root .today-bar{top:calc(56px + var(--sat));}
+  :root body.has-banner .today-bar{top:calc(100px + var(--sat));}
+  :root .sdrop{left:222px;}
+}
+/* very wide: the Dashboard's cards in two columns, still in their registry order (left to right, then down) */
+@media (min-width:1360px){
+  :root body.ds-on-dash .main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;justify-items:center;
+    column-gap:20px;row-gap:18px;max-width:1640px;}
+  :root body.ds-on-dash .main > *{max-width:none;}
+}
+@media print{.ds-nav{display:none;}}
