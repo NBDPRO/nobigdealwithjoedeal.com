@@ -248,7 +248,8 @@
   }
 
   function workingSets(ex) {
-    return ((ex && ex.sets) || []).filter((s) => s && !s.warm && s.done !== false && num(s.reps) > 0);
+    // a timed set (coach-12: a plank held 45 s) is work too: reps 0, hold = seconds. Cardio's one set (reps 0, sec) is still not.
+    return ((ex && ex.sets) || []).filter((s) => s && !s.warm && s.done !== false && (num(s.reps) > 0 || num(s.hold) > 0));
   }
 
   /** Every logged appearance of an exercise, newest first. */
@@ -1050,10 +1051,10 @@
   function previousSets(exId, sessions) {
     const h = historyOf(exId, sessions)[0];
     if (!h) return [];
-    return workingSets(h.ex).map((s) => ({ weight: num(s.weight), reps: Math.round(num(s.reps)) }));
+    return workingSets(h.ex).map((s) => Object.assign({ weight: num(s.weight), reps: Math.round(num(s.reps)) }, num(s.hold) > 0 ? { hold: Math.round(num(s.hold)) } : {}));
   }
   /** "185 × 5" (bodyweight: "8 reps"). */
-  function prevText(p) { return p ? (p.weight > 0 ? fmtW(p.weight) + '\u00d7' + p.reps : p.reps + ' reps') : ''; }
+  function prevText(p) { return p ? (p.hold > 0 ? (p.weight > 0 ? fmtW(p.weight) + ' lb, ' : '') + p.hold + 's' : p.weight > 0 ? fmtW(p.weight) + '\u00d7' + p.reps : p.reps + ' reps') : ''; }
 
   /**
    * The workout history list, newest first: one row per finished session with its totals and the PRs it set (each

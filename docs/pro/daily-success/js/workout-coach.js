@@ -581,8 +581,99 @@
         <button class="btn wc-finish" data-coach-action="finish">${armed === 'finish' ? 'Tap again to finish · ' + openSets(live) + ' set' + (openSets(live) === 1 ? '' : 's') + ' not done' : 'Finish workout'}</button>
         <button class="btn btn-ghost" data-coach-action="discard">${armed === 'discard' ? 'Tap again to discard' : 'Discard'}</button>
         <button class="btn btn-ghost wc-save-routine" data-coach-action="routine-save">Save as routine</button>
+        ${TM() && !clk && !clkSetup ? '<button class="btn btn-ghost wc-clk-open" data-coach-action="clk-open">\u23F1 Timer</button>' : ''}
       </div>
+      ${clockHtml()}
       ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}</div>`;
+  }
+
+  // ── workout clocks (coach-12, overhaul batch 3): a hold on a timed set, or an EMOM / AMRAP / interval / Tabata block ─────────────
+  // clk = the running clock: { c (NBDCoachTimer clock), t0 (ms it started), pausedAt (ms, 0 = running), pausedMs, last (s already
+  // cued), i, j (a hold: the set it fills), rounds (AMRAP rounds he counted) }. clkSetup = the picker's draft before Start.
+  // The clock is not kept over a reload (a page that slept mid-clock reads its time from t0 when it wakes, so nothing drifts).
+  const TM = () => window.NBDCoachTimer;    // coach-timer-logic.js (absent: no timers)
+  let clk = null, clkSetup = null, clkTimer = null;
+  const CLK_CHOICES = { minutes: [5, 8, 10, 12, 15, 20, 25, 30], rounds: [3, 4, 5, 6, 8, 10, 12, 15, 20], every: [30, 45, 60, 90, 120, 180], work: [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300], rest: [0, 10, 15, 20, 30, 45, 60, 90, 120] };
+  const clkSec = () => (clk ? Math.max(0, ((clk.pausedAt || Date.now()) - clk.t0 - clk.pausedMs) / 1000) : 0);
+  function clockHtml() {
+    if (!TM()) return '';
+    if (clkSetup) {
+      const d = clkSetup, T = TM();
+      const pick = (k, label, fmt) => `<label class="wc-cardio-f"><span>${label}</span><select class="wc-rpe" data-coach-field="clk" data-k="${k}">${CLK_CHOICES[k].map((v) => `<option value="${v}"${Number(d[k]) === v ? ' selected' : ''}>${esc(fmt ? fmt(v) : v)}</option>`).join('')}</select></label>`;
+      const secs = (v) => T.mmss(v);
+      const fields = d.kind === 'emom' ? pick('every', 'Every', secs) + pick('rounds', 'Rounds')
+        : d.kind === 'amrap' ? pick('minutes', 'Minutes')
+          : d.kind === 'interval' ? pick('work', 'Work', secs) + pick('rest', 'Rest', secs) + pick('rounds', 'Rounds')
+            : d.kind === 'hold' ? pick('work', 'Hold', secs) : '<div class="wc-hint">20 s all-out, 10 s rest, 8 rounds.</div>';
+      return `<div class="wc-clk wc-clk-setup" role="group" aria-label="Set up a timer"><div class="wc-lbl">Timer</div>
+        <div class="wc-chips">${T.KINDS.map((k) => `<button class="wc-chip${d.kind === k ? ' on' : ''}" aria-pressed="${d.kind === k ? 'true' : 'false'}" data-coach-action="clk-kind" data-val="${k}">${esc(T.KIND_LABELS[k])}</button>`).join('')}</div>
+        <div class="wc-cardio-row">${fields}</div><div class="wc-hint">${esc(T.label(d))} \u00b7 ${esc(T.mmss(T.totalSecs(d)))} with a 10 s get-ready</div>
+        <div class="wc-foot"><button class="btn wc-finish" data-coach-action="clk-start">Start</button><button class="btn btn-ghost" data-coach-action="clk-cancel">Cancel</button></div></div>`;
+    }
+    if (!clk) return '';
+    const T = TM(), p = T.phaseAt(clk.c, clkSec());
+    const word = p.phase === 'prep' ? 'Get ready' : p.phase === 'rest' ? 'Rest' : p.phase === 'done' ? 'Done' : clk.c.kind === 'hold' ? 'Hold' : 'Work';
+    const what = clk.i != null && live && live.exercises[clk.i] ? live.exercises[clk.i].name + ', set ' + (clk.j + 1) : T.label(clk.c);
+    const round = p.rounds > 1 ? `Round ${Math.max(1, p.round)} of ${p.rounds}` : clk.c.kind === 'amrap' ? `${clk.rounds} round${clk.rounds === 1 ? '' : 's'} counted` : '';
+    return `<div class="wc-clk wc-clk-run k-${esc(p.phase)}" role="timer" aria-label="${esc(what)}"><div class="wc-clk-what">${esc(what)}</div>
+      <div class="wc-clk-phase" data-wc-clk="phase">${esc(word)}</div><div class="wc-clk-time" data-wc-clk="time" aria-live="off">${esc(T.mmss(p.left))}</div>
+      <div class="wc-clk-round" data-wc-clk="round">${esc(round)}</div><progress class="wc-clk-bar" max="1000" value="${Math.round(p.progress * 1000)}" data-wc-clk="bar" aria-hidden="true"></progress>
+      <div class="wc-foot">${clk.c.kind === 'amrap' ? '<button class="btn wc-finish" data-coach-action="clk-round">+1 round</button>' : ''}<button class="btn btn-ghost" data-coach-action="clk-pause">${clk.pausedAt ? 'Resume' : 'Pause'}</button><button class="btn btn-ghost" data-coach-action="clk-stop">${clk.i != null ? 'Stop and log it' : 'Stop'}</button></div></div>`;
+  }
+  function clkPaint() {
+    if (!clk || !TM()) return;
+    const p = TM().phaseAt(clk.c, clkSec()), el = overlay();
+    const t = el.querySelector('[data-wc-clk="time"]'), b = el.querySelector('[data-wc-clk="bar"]');
+    if (t) t.textContent = TM().mmss(p.left);
+    if (b && typeof b.setAttribute === 'function') b.setAttribute('value', String(Math.round(p.progress * 1000)));
+  }
+  function clkTick() {
+    if (!clk || clk.pausedAt || !TM()) return;
+    const now = clkSec(), cues = TM().cuesBetween(clk.c, clk.last, now);
+    clk.last = now;
+    let redraw = false, done = false;
+    for (const cue of cues) {
+      if (cue.kind === 'tick') { speak(String(cue.n)); continue; }
+      chime(); redraw = true;
+      if (cue.kind === 'done') done = true;
+      const words = TM().cueText(cue, clk.c);
+      speak(words); say(words);
+      try { if (C().restAlertPlan(settings().restAlert).vibrate && navigator.vibrate) navigator.vibrate(cue.kind === 'done' ? [200, 100, 200] : 120); } catch (_) { /* no vibration */ }
+    }
+    if (done) { clkFinish(); return; }
+    if (redraw) patch([]); else clkPaint();
+  }
+  function clkStart(c, i, j) {
+    const n = TM() && TM().normClock(c);
+    if (!n) return;
+    unlockAudio();
+    clearInterval(clkTimer);
+    clk = { c: n, t0: Date.now(), pausedAt: 0, pausedMs: 0, last: -0.001, i: i == null ? null : i, j: j == null ? null : j, rounds: 0 };
+    clkSetup = null;
+    holdAwake(true);
+    clkTimer = setInterval(clkTick, 250);
+    clkTick();
+    patch(clk.i != null ? [clk.i] : []);   // a hold: its lift redraws too (no other hold button while one runs)
+  }
+  // Ends the clock and logs it: a hold fills its set (the seconds really held, ticked done when there are any), a block goes on the
+  // workout's list of clocks. A clock stopped before any work leaves nothing.
+  function clkFinish() {
+    if (!clk) return;
+    const c = clk, e = TM().logEntry(c.c, clkSec(), Date.now(), c.rounds);
+    clearInterval(clkTimer); clkTimer = null; clk = null; holdAwake(false);
+    let idx = [];
+    if (c.i != null) {
+      const x = live && live.exercises[c.i], st = x && x.sets[c.j];
+      if (st && e.secs > 0) {
+        st.hold = String(e.secs); st.done = true; st.at = Date.now(); markFirstSet();
+        const nextSet = x.sets.findIndex((s2) => !s2.done);
+        startRest(restAfterSet(x, c.j), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
+      }
+      idx = [c.i];
+    } else if (live && e.secs > 0) live.clocks = (live.clocks || []).concat([e]).slice(-20);
+    if (live) persistLive();
+    if (e.secs > 0) toast(e.label + ' logged' + (e.rounds != null ? ' \u00b7 ' + e.rounds + ' round' + (e.rounds === 1 ? '' : 's') : ''));
+    patch(idx);
   }
 
   const RPE_HINT = 'RPE = effort: 10 nothing left · 8 two reps in the tank';
@@ -688,11 +779,11 @@
         ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : st.kind === 'amrap' ? ', as many reps as possible' : ''}${!st.warm && st.plan && x.target && String(st.plan) !== String(x.target.reps) ? ', plan ' + esc(st.plan) + ' reps' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
         <input class="wc-in" inputmode="decimal" enterkeyhint="next" placeholder="lb" aria-label="Weight, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.weight)}" data-coach-field="weight" data-i="${i}" data-s="${j}">
         <span class="wc-x-sep">×</span>
-        <input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : (st.plan || (x.target && x.target.reps)))}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
+        ${st.holdPlan != null ? `<input class="wc-in wc-hold-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.holdPlan)}s" aria-label="Seconds held, ${who}set ${n}" value="${esc(st.hold)}" data-coach-field="hold" data-i="${i}" data-s="${j}">` : `<input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : (st.plan || (x.target && x.target.reps)))}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">`}
         <select class="wc-rpe" aria-label="RPE, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" data-coach-field="rpe" data-i="${i}" data-s="${j}">
           <option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}
         </select>
-        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${stepHtml(x, i, st, j, who, prevSet)}${prevHtml}${pr}
+        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${st.holdPlan != null && !st.done && TM() && !clk ? `<button type="button" class="wc-hold-go" data-coach-action="hold-go" data-i="${i}" data-s="${j}" aria-label="${who}Start a ${esc(st.holdPlan)} second hold timer for set ${n}">\u25B6 ${esc(TM().mmss(st.holdPlan))}</button>` : ''}${stepHtml(x, i, st, j, who, prevSet)}${prevHtml}${pr}
       </div>`;
   }
 
@@ -903,7 +994,7 @@
       ${platesHtml(x, ex)}
       ${noteHtml(x)}
       ${rpeAltHtml(x)}
-      ${swaps}${rows ? SET_HEAD : ''}${rows}
+      ${swaps}${rows ? (x.rx && x.rx.mode === 'time' ? SET_HEAD.replace('<span>Reps</span>', '<span>Secs</span>') : SET_HEAD) : ''}${rows}
       ${role ? '' : `<button class="wc-add" data-coach-action="add-set" data-i="${i}">+ set</button>${pairBtn}`}
     </div>`;
   }
@@ -1663,7 +1754,11 @@
       <div class="wc-cardio-row">${sel('rpe', R0.RPE_STEPS, 'Target RPE', 'None')}${sel('rir', R0.RIR_STEPS, 'Reps in reserve', 'None')}</div>
       <label class="wc-lbl" for="wcRxNote">Note (a cue you see every set)</label><input class="wc-in wc-cx-name" id="wcRxNote" maxlength="${R0.LIMITS.note}" placeholder="Drive through the heels" value="${esc(d.note)}" data-coach-field="rx" data-k="note">
       <div class="wc-hint">Tempo is seconds down, pause, up (and pause at the top), X = explosive.</div>`;
-    const own = `<div class="wc-lbl">Sets</div><div class="wc-chips" role="group" aria-label="Who decides the sets">
+    const timed = d.mode === 'time';
+    const mode = `<div class="wc-lbl">Each set is</div><div class="wc-chips" role="group" aria-label="Each set is reps or a timed hold">
+      <button class="wc-chip${timed ? '' : ' on'}" aria-pressed="${timed ? 'false' : 'true'}" data-coach-action="rx-mode" data-val="">Reps</button>
+      <button class="wc-chip${timed ? ' on' : ''}" aria-pressed="${timed ? 'true' : 'false'}" data-coach-action="rx-mode" data-val="time">Timed hold</button></div>`;
+    const own = `${mode}<div class="wc-lbl">Sets</div><div class="wc-chips" role="group" aria-label="Who decides the sets">
       <button class="wc-chip${d.own ? '' : ' on'}" aria-pressed="${d.own ? 'false' : 'true'}" data-coach-action="rx-own" data-val="0">The coach decides</button>
       <button class="wc-chip${d.own ? ' on' : ''}" aria-pressed="${d.own ? 'true' : 'false'}" data-coach-action="rx-own" data-val="1">I set each one</button></div>`;
     let rows = '';
@@ -1675,12 +1770,12 @@
             <button class="wc-swap-opt" data-coach-action="rx-set-down" data-s="${k}"${k === d.sets.length - 1 ? ' disabled' : ''} aria-label="Move set ${n} down">\u2193</button>
             <button class="wc-swap-opt wc-danger" data-coach-action="rx-set-del" data-s="${k}"${d.sets.length < 2 ? ' disabled' : ''} aria-label="Remove set ${n}">\u2715</button></span></div>
           <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Type</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="kind"${f('kind')}>${R0.KINDS.map((kd) => `<option value="${esc(kd)}"${s.kind === kd ? ' selected' : ''}>${esc(R0.kindLabel(kd))}</option>`).join('')}</select></label>
-            <label class="wc-cardio-f"><span>Reps</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} reps, like 8 or 8-12" value="${esc(s.reps)}" data-coach-field="rx-set" data-s="${k}" data-k="reps"${f('reps')}></label></div>
+            ${timed ? `<label class="wc-cardio-f"><span>Hold (seconds)</span><input class="wc-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${R0.HOLD_DEFAULT}" aria-label="Set ${n} hold in seconds" value="${esc(s.hold)}" data-coach-field="rx-set" data-s="${k}" data-k="hold"${f('hold')}></label>` : `<label class="wc-cardio-f"><span>Reps</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} reps, like 8 or 8-12" value="${esc(s.reps)}" data-coach-field="rx-set" data-s="${k}" data-k="reps"${f('reps')}></label>`}</div>
           <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Weight (lb)</span><input class="wc-in" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} weight in pounds" value="${esc(s.weight)}" data-coach-field="rx-set" data-s="${k}" data-k="weight"${f('weight')}></label>
             <label class="wc-cardio-f"><span>Rest after</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="rest"${f('rest')}>${rxRestOptions(s.rest, 'Lift rest')}</select></label></div></div>`;
       }).join('') + (d.sets.length < R0.LIMITS.sets ? '<button class="wc-add" data-coach-action="rx-set-add">+ Add a set (a copy of the last)</button>' : '')
         + '<div class="wc-hint">Leave reps or weight blank and the coach fills in its target, so progression keeps working.</div>';
-    } else rows = '<div class="wc-hint">The coach picks how many sets, the reps and the weight from your history.</div>';
+    } else rows = timed ? `<div class="wc-hint">Each set is a ${R0.HOLD_DEFAULT} s hold; set each one yourself to change it.</div>` : '<div class="wc-hint">The coach picks how many sets, the reps and the weight from your history.</div>';
     const where = e.where === 'live' ? 'This workout' + (live && live.routineId ? ' (save it as a routine to keep it)' : '') : 'Every time you start this routine';
     return `<div class="wc-box wc-plan wc-rx-ed">${top}<div class="wc-hint">${esc(where)}.</div>${lift}${own}${rows}
       ${e.err ? `<div class="wc-odd" role="alert">${esc(e.err)}</div>` : ''}
@@ -2057,9 +2152,10 @@
     const session = {
       id: live.id, date: day, split: live.split, startedAt, finishedAt: now, mt: now, inLog: false,
       exercises: live.exercises.map((x, k) => Object.assign({ exId: x.exId, name: x.name, slot: x.slot, repRange: x.repRange,
-        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && C().SET_KINDS.indexOf(st.kind) > 0 ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.rx && RX() && RX().packRx(x.rx) ? { rx: RX().packRx(x.rx) } : {}, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
+        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && C().SET_KINDS.indexOf(st.kind) > 0 ? { kind: st.kind } : {}, parseFloat(st.hold) > 0 ? { hold: Math.round(parseFloat(st.hold)) } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.rx && RX() && RX().packRx(x.rx) ? { rx: RX().packRx(x.rx) } : {}, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
+    if (live.clocks && live.clocks.length) session.clocks = live.clocks.slice(-20);   // coach-12: EMOM / AMRAP / interval blocks done
     // The check-in answers, kept on the workout (2026-11-29): they were used for one decision and dropped. Only a complete check-in.
     const rq = live.ready && !live.ready.skipped ? C().readiness(live.ready) : null;
     if (rq && rq.complete) session.ready = Object.assign({ sleep: live.ready.sleep, sore: live.ready.sore, energy: live.ready.energy, total: rq.total, level: rq.level }, live.ready.undone ? { undone: true } : {});
@@ -2274,9 +2370,18 @@
       case 'routine-save': saveRoutine(); return;
       case 'routine-start': startRoutine(String(t.dataset.id || '')); return;
       case 'rx-open': rxOpen(t); return;
+      case 'clk-open': if (TM()) { clkSetup = Object.assign({ kind: 'emom' }, { every: 60, rounds: 10, minutes: 12, work: 40, rest: 20 }); patch([]); } return;
+      case 'clk-kind': if (clkSetup && TM().KINDS.indexOf(t.dataset.val) > -1) { clkSetup.kind = t.dataset.val; if (clkSetup.kind === 'hold') clkSetup.work = 60; patch([]); } return;
+      case 'clk-cancel': clkSetup = null; patch([]); return;
+      case 'clk-start': if (clkSetup) clkStart(clkSetup); return;
+      case 'clk-pause': if (clk) { if (clk.pausedAt) { clk.pausedMs += Date.now() - clk.pausedAt; clk.pausedAt = 0; holdAwake(true); } else { clk.pausedAt = Date.now(); holdAwake(false); } patch([]); } return;
+      case 'clk-stop': clkFinish(); return;
+      case 'clk-round': if (clk) { clk.rounds++; patch([]); } return;
+      case 'hold-go': { const x = live && live.exercises[i], st = x && x.sets[j]; if (st && st.holdPlan != null && !st.done && !clk) clkStart({ kind: 'hold', work: st.holdPlan }, i, j); return; }
       case 'rx-cancel': rxEdit = null; render(); return;
       case 'rx-save': if (rxEdit) rxSave(); return;
       case 'rx-clear': if (rxEdit) { rxEdit.d = RX().draftOf(null, rxEdit.d.sets.map((s) => ({ kind: s.kind, warm: s.kind === 'warm' }))); rxEdit.d.sets.forEach((s) => { s.reps = ''; s.weight = ''; s.rest = ''; }); rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-mode': if (rxEdit) { rxEdit.d.mode = t.dataset.val === 'time' ? 'time' : ''; rxEdit.err = ''; rxEdit.field = ''; render(); } return;
       case 'rx-own': if (rxEdit) { rxEdit.d.own = t.dataset.val === '1'; rxEdit.err = ''; rxEdit.field = ''; render(); } return;
       case 'rx-set-add': if (rxEdit && rxEdit.d.sets.length < RX().LIMITS.sets) { const L = rxEdit.d.sets; L.push(Object.assign({ kind: '', reps: '', weight: '', rest: '' }, L[L.length - 1] || {})); render(); } return;
       case 'rx-set-del': if (rxEdit && rxEdit.d.sets.length > 1) { rxEdit.d.sets.splice(parseInt(t.dataset.s, 10), 1); rxEdit.field = ''; render(); } return;
@@ -2502,7 +2607,8 @@
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
         const wasJust = justDone;
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
-        if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (st.plan && RX() ? RX().defaultReps(st.plan) : '') || (live.exercises[i].target ? live.exercises[i].target.reps : '');
+        if (st.done && st.holdPlan != null) { if (!(parseFloat(st.hold) > 0)) st.hold = String(st.holdPlan); }
+        else if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (st.plan && RX() ? RX().defaultReps(st.plan) : '') || (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
         if (st.done && !st.warm) { const lpNow = C().livePR(live.exercises[i], sessions()); if (lpNow && lpNow.index === j) celebrate(lpNow, live.exercises[i]); }
         if (st.done) {
@@ -2614,7 +2720,7 @@
       case 'finish': finish(); return;
       case 'discard':
         if (armed !== 'discard') { armAndRefocus('discard'); return; }
-        armed = ''; live = null; persistLive(); stopRest(); resetLayout(); close(); toast('Workout discarded'); return;
+        armed = ''; clearInterval(clkTimer); clk = null; clkSetup = null; holdAwake(false); live = null; persistLive(); stopRest(); resetLayout(); close(); toast('Workout discarded'); return;
       default:
     }
   }
@@ -2635,10 +2741,11 @@
       if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(NOTES);
       return;
     }
+    if (el && el.dataset && el.dataset.coachField === 'clk') { if (clkSetup && el.dataset.k in CLK_CHOICES) clkSetup[el.dataset.k] = Number(el.value); if (ev.type === 'change') patch([]); return; }
     if (el && el.dataset && el.dataset.coachField === 'rx') { if (rxEdit && ['rest', 'tempo', 'rpe', 'rir', 'note'].indexOf(el.dataset.k) > -1) rxEdit.d[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
     if (el && el.dataset && el.dataset.coachField === 'rx-set') {
       const st = rxEdit && rxEdit.d.sets[parseInt(el.dataset.s, 10)];
-      if (st && ['kind', 'reps', 'weight', 'rest'].indexOf(el.dataset.k) > -1) st[el.dataset.k] = String(el.value == null ? '' : el.value);
+      if (st && ['kind', 'reps', 'weight', 'rest', 'hold'].indexOf(el.dataset.k) > -1) st[el.dataset.k] = String(el.value == null ? '' : el.value);
       return;
     }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
