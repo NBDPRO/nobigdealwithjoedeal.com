@@ -665,6 +665,7 @@
   // cued), i, j (a hold: the set it fills), rounds (AMRAP rounds he counted) }. clkSetup = the picker's draft before Start.
   // The clock is not kept over a reload (a page that slept mid-clock reads its time from t0 when it wakes, so nothing drifts).
   const TM = () => window.NBDCoachTimer;    // coach-timer-logic.js (absent: no timers)
+  const SM = () => window.NBDCoachSummary;  // coach-summary-logic.js: the finish screen's extras and the share card (absent: neither)
   const XP = () => window.NBDCoachExercise; // coach-exercise-logic.js: a lift's own page (absent: no page)
   const GD = () => window.NBDCoachGuide;    // coach-guide-logic.js: the guided mode, one set at a time (absent: no Guide me)
   const FL = () => window.NBDCoachFlow;     // coach-flow-logic.js: the warm-up and cool-down (absent: neither block)
@@ -1861,10 +1862,11 @@
   }
 
   // Volume vs last time + each lift's best set. Hidden when there is nothing to compare / list.
-  function recapHtml(rc) {
+  // vsl (coach-17): one { dir, text } per recap lift - today's top set against the last time (NBDCoachSummary.vsLast)
+  function recapHtml(rc, vsl) {
     if (!rc) return '';
     const vs = rc.vs ? `<div class="wc-vs ${rc.vs.pct >= 0 ? 'up' : 'down'}">${rc.vs.pct >= 0 ? '▲' : '▼'} ${Math.abs(rc.vs.pct)}% volume vs ${esc(fmtDay(rc.vs.date))} <small>(${esc(rc.vs.prevLbs.toLocaleString())} lb)</small></div>` : '';
-    const lifts = rc.lifts.length ? `<div class="wc-lifts">${rc.lifts.map((l) => `<div><span>${esc(l.name)}</span><b>${esc(l.sets)} set${l.sets === 1 ? '' : 's'} · top ${esc(l.top)}</b></div>`).join('')}</div>` : '';
+    const lifts = rc.lifts.length ? `<div class="wc-lifts">${rc.lifts.map((l, k) => `<div><span>${esc(l.name)}</span><b>${esc(l.sets)} set${l.sets === 1 ? '' : 's'} · top ${esc(l.top)}</b>${vsl && vsl[k] && vsl[k].text ? `<small class="wc-vs-last ${esc(vsl[k].dir)}">${vsl[k].dir === 'up' ? '▲ ' : vsl[k].dir === 'down' ? '▼ ' : ''}${esc(vsl[k].text)}</small>` : ''}</div>`).join('')}</div>` : '';
     return vs + lifts;
   }
   // "Is this right?" (2026-11-29): a set far above anything the lift has done (2250 typed for 225) is only asked about, with a way
@@ -1913,18 +1915,110 @@
       : '<div class="wc-hint">No new PRs this time — the targets are set for next time.</div>';
     return `<div class="wc-box"><div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">✕</button>
       <div class="wc-title">${esc(r.label)} day done ✓</div><span></span></div>
-      <div class="wc-sum"><div><b>${r.vol.sets}</b> sets</div><div><b>${(r.bodyV && r.bodyV.bwSets ? r.bodyV.lbs : r.vol.lbs).toLocaleString()}</b> lb moved</div>${r.minutes ? `<div><b>${r.minutes}</b> min</div>` : ''}</div>
+      <div class="wc-sum"><div><b>${r.vol.sets}</b> sets</div><div><b>${(r.bodyV && r.bodyV.bwSets ? r.bodyV.lbs : r.vol.lbs).toLocaleString()}</b> lb moved</div>${r.minutes ? `<div><b>${r.minutes}</b> min</div>` : ''}${r.sm && r.prs.length ? `<div><b>${r.prs.length}</b> PR${r.prs.length === 1 ? '' : 's'}</div>` : ''}</div>
       ${r.bodyV && r.bodyV.bwSets ? `<div class="wc-hint">${esc(K().bodyNote(r.bodyV))}</div>` : ''}
       ${oddHtml(r)}
-      ${recapHtml(r.recap)}
+      ${recapHtml(r.recap, r.sm && r.sm.vs)}
+      ${r.sm ? musclesHtml(r.sm.muscles) + (r.sm.flow ? `<div class="wc-hint wc-sum-flow">${esc(r.sm.flow)}</div>` : '') : ''}
       ${prs}
       ${r.rest ? `<div class="wc-hint wc-rest-stat">Rest between sets: ${esc(mmss(r.rest.avg))} on average, longest ${esc(mmss(r.rest.longest))}</div>` : ''}
       ${r.variety.total >= 12 ? `<div class="wc-hint">Variety over the last 4 weeks: ${r.variety.pct}% — ${r.variety.distinct} different lifts across ${r.variety.total} exercise slots</div>` : ''}
       ${r.wrotePage ? '<div class="wc-hint">Logged to today\'s Exercise Log.</div>' : ''}
       ${workoutNoteHtml(r)}
+      ${shareCardHtml(r)}
       ${S() ? `<button class="btn btn-ghost wc-share" data-coach-action="share" data-id="${esc(r.id)}">Share workout</button>${shareOutHtml(r.id)}` : ''}
       ${nextHtml}
       <div class="wc-foot"><button class="btn wc-finish${nextHtml ? ' wc-secondary' : ''}" data-coach-action="close">Close</button></div></div>`;
+  }
+
+  // ── the finish screen's extras and the share card (coach-17) ────────
+  // Hard sets per muscle group as bars (SVG attributes only: the CSP allows no inline style), and a picture of the workout to share or
+  // save: drawn on a canvas (1080 x 1350, the brand navy and orange), shown as a PNG, shared as a file where the phone can, saved
+  // with a download link everywhere. Nothing leaves the phone unless he shares it. window.NBDCoachDrawCard can stand in (tests).
+  function musclesHtml(m) {
+    if (!m || !m.length) return '';
+    const max = Math.max(1, m[0].sets);
+    return `<div class="wc-lbl">Hard sets by muscle</div><div class="wc-mus">${m.map((x) => `<div class="wc-mus-row"><span>${esc(x.label)}</span><svg class="wc-mus-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wc-mus-t" width="100" height="8" rx="4"/><rect class="wc-mus-f" width="${Math.max(4, Math.round(x.sets / max * 100))}" height="8" rx="4"/></svg><b>${esc(x.sets)}<span class="wc-sr"> set${x.sets === 1 ? '' : 's'}</span></b></div>`).join('')}</div>`;
+  }
+  const prText = (p) => (p.kind === 'reps' ? p.name + ': ' + p.reps + ' reps' + (p.weight > 0 ? ' at ' + p.weight + ' lb' : '') : p.name + ': est. 1RM ' + Math.round(p.e1rm) + ' lb');
+  function shareCardHtml(r) {
+    if (!SM() || !r.card) return '';
+    const c = r.cardOut;
+    if (!c) return '<button class="btn btn-ghost wc-card-make" data-coach-action="card-make">🖼 Make a share card</button>';
+    if (c.busy) return '<button class="btn btn-ghost wc-card-make" disabled>Drawing your card…</button>';
+    if (c.err) return `<div class="wc-hint" role="alert">${esc(c.err)}</div><button class="btn btn-ghost wc-card-make" data-coach-action="card-make">Try again</button>`;
+    const m = r.card, alt = 'Share card: ' + m.title + ', ' + m.date + '. ' + m.stats.map((s) => s.v + ' ' + s.l).join(', ') + '.';
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    let files = false;
+    try { files = !!(c.file && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [c.file] })); } catch (_) { files = false; }
+    return `<figure class="wc-card"><img class="wc-card-img" src="${esc(c.url)}" alt="${esc(alt)}" width="270" height="338">
+      <figcaption class="wc-card-acts">${files ? '<button class="btn" data-coach-action="card-share">Share card</button>' : ''}<a class="btn btn-ghost" href="${esc(c.url)}" download="${esc(c.name)}">Save image</a></figcaption></figure>`;
+  }
+  function drawCard(m) {
+    if (typeof window.NBDCoachDrawCard === 'function') return Promise.resolve(window.NBDCoachDrawCard(m));
+    return new Promise((ok, no) => {
+      const cv = document.createElement('canvas');
+      cv.width = m.w; cv.height = m.h;
+      const g = cv.getContext && cv.getContext('2d');
+      if (!g) { no(new Error('no canvas')); return; }
+      const DEEP = '#12223D', NAVY = '#1A3057', ORANGE = '#BD5728', LIGHT = '#DD875F', WHITE = '#FFFFFF', MUTED = '#AEB8C8';
+      const DISP = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', BODY = 'Lato, "Helvetica Neue", Arial, sans-serif';
+      const fit = (t, max) => { let s = String(t); while (s.length > 1 && g.measureText(s).width > max) s = s.slice(0, -2) + '…'; return s; };
+      const bg = g.createLinearGradient(0, 0, 0, m.h);
+      bg.addColorStop(0, DEEP); bg.addColorStop(1, NAVY);
+      g.fillStyle = bg; g.fillRect(0, 0, m.w, m.h);
+      g.fillStyle = ORANGE; g.fillRect(0, 0, m.w, 18);
+      const X = 80, W = m.w - 160;
+      g.fillStyle = WHITE; g.font = '700 104px ' + DISP; g.fillText(fit(m.title.toUpperCase(), W), X, 190);
+      g.fillStyle = MUTED; g.font = '400 40px ' + BODY; g.fillText(fit(m.date, W), X, 250);
+      const cw = W / Math.max(1, m.stats.length);
+      m.stats.forEach((s, k) => {
+        const x = X + k * cw;
+        g.fillStyle = LIGHT; g.font = '700 92px ' + DISP; g.fillText(fit(s.v, cw - 24), x, 400);
+        g.fillStyle = MUTED; g.font = '400 34px ' + BODY; g.fillText(fit(s.l, cw - 24), x, 448);
+      });
+      g.fillStyle = 'rgba(255, 255, 255, 0.14)'; g.fillRect(X, 500, W, 2);
+      let y = 575;
+      m.lifts.forEach((l) => {
+        g.fillStyle = WHITE; g.font = '700 50px ' + DISP; g.fillText(fit(l.name, W), X, y);
+        if (l.line) { g.fillStyle = l.dir === 'up' ? LIGHT : MUTED; g.font = '400 34px ' + BODY; g.fillText(fit(l.line, W), X, y + 44); }
+        y += 100;
+      });
+      if (m.more) { g.fillStyle = MUTED; g.font = '400 32px ' + BODY; g.fillText('+ ' + m.more + ' more lift' + (m.more === 1 ? '' : 's'), X, y - 22); y += 28; }
+      m.prs.forEach((p) => {
+        if (y > m.h - 120) return;
+        g.fillStyle = ORANGE; g.font = '700 34px ' + BODY; g.fillText('PR', X, y);
+        g.fillStyle = WHITE; g.font = '400 34px ' + BODY; g.fillText(fit(p, W - 80), X + 72, y);
+        y += 54;
+      });
+      g.fillStyle = MUTED; g.font = '400 30px ' + BODY; g.fillText(fit(m.foot, W), X, m.h - 56);
+      let url = '';
+      try { url = cv.toDataURL('image/png'); } catch (e) { no(e); return; }
+      if (typeof cv.toBlob === 'function') cv.toBlob((b) => ok({ url, blob: b }), 'image/png'); else ok({ url, blob: null });
+    });
+  }
+  function cardMake() {
+    if (!summary || !summary.card || !SM()) return;
+    const id = summary.id, m = summary.card;
+    summary.cardOut = { busy: true }; render();
+    Promise.resolve().then(() => drawCard(m)).then((res) => {
+      if (!summary || summary.id !== id) return;
+      if (!res || !/^data:image\/png;base64,/.test(String(res.url || ''))) throw new Error('no picture');
+      const name = 'workout-' + (summary.date || today()) + '.png';
+      let file = null;
+      try { if (res.blob && typeof File === 'function') file = new File([res.blob], name, { type: 'image/png' }); } catch (_) { file = null; }
+      summary.cardOut = { url: res.url, name, file };
+      render(); say('Your share card is ready.');
+    }).catch(() => {
+      if (!summary || summary.id !== id) return;
+      summary.cardOut = { err: "Couldn't draw the card on this phone. Share workout still sends it as text." };
+      render();
+    });
+  }
+  function cardShare() {
+    const c = summary && summary.cardOut, nav = typeof navigator !== 'undefined' ? navigator : null;
+    if (!c || !c.file || !nav || typeof nav.share !== 'function') return;
+    Promise.resolve(nav.share({ files: [c.file], title: summary.card.title })).catch((err) => { if (!err || err.name !== 'AbortError') toast("Couldn't share it - use Save image instead"); });
   }
 
   // ── rest timer ───────────────────────────────────────────────────────
@@ -2590,6 +2684,15 @@
       variety: C().variety(all, today(), 28), wrotePage, recap: C().sessionRecap(session, prior),
       bodyV: bodyVol(session),   // coach-4: bodyweight lifts at body weight when a weigh-in is known
     };
+    // coach-17: how each lift went against last time, sets per muscle, the warm-up / cool-down line, and the share card's contents
+    if (SM()) {
+      const vs = session.exercises.map((ex) => SM().vsLast(ex, prior, C())).filter(Boolean);
+      const lbs = summary.bodyV && summary.bodyV.bwSets ? summary.bodyV.lbs : summary.vol.lbs;
+      summary.date = session.date;
+      summary.sm = { vs, muscles: SM().muscleSets(session, C()), flow: SM().flowLine(session) };
+      summary.card = SM().card(session, { label: live.label + ' day', date: fmtDay(session.date), minutes: summary.minutes, lbs, sets: summary.vol.sets, prs: prs.map(prText),
+        lifts: summary.recap.lifts.map((l, k) => ({ name: l.name, top: l.top, vs: vs[k] })) });
+    }
     live = null; persistLive(); stopRest(); swapOpen = -1; armed = ''; resetLayout();
     // Flow batch 3 (D3): tell the page a workout is done, so it can ASK whether to tick the floor (floor-tick-ui.js; it never ticks by itself).
     try { window.dispatchEvent(new CustomEvent('nbd-ds-did', { detail: { kind: 'workout', dk: session.date, id: session.id } })); } catch (_) { /* the summary still shows */ }
@@ -2812,6 +2915,8 @@
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
       case 'cx-open': cxOpen(String(t.dataset.id || '')); return;
       case 'ex-page': if (XP()) exPageOpen(t); return;
+      case 'card-make': cardMake(); return;
+      case 'card-share': cardShare(); return;
       case 'guide-on': case 'guide-off': {
         if (!GD() || !live) return;
         live.guided = a === 'guide-on'; delete live.gd; swapOpen = -1;

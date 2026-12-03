@@ -564,3 +564,19 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-gd-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .wc-gd-nav .btn { flex: 1 1 auto; min-height: 44px; }
 .wc-gd-all { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); font-size: var(--wc-fs-4); }
+
+/* The finish screen (coach-17, 2026-12-03): each lift against last time, hard sets by muscle, the share card. */
+.wc-lifts small.wc-vs-last { display: block; font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); }
+.wc-lifts small.wc-vs-last.up { color: #6ee7a0; }
+.wc-mus { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.wc-mus-row { display: grid; grid-template-columns: 110px 1fr 32px; align-items: center; gap: 8px; font-size: var(--wc-fs-3); }
+.wc-mus-row b { text-align: right; }
+.wc-mus-bar { width: 100%; height: 8px; }
+.wc-mus-t { fill: rgba(255, 255, 255, .1); }
+.wc-mus-f { fill: var(--ac, #BD5728); }
+.wc-sum-flow { margin-bottom: 8px; }
+.wc-card-make { width: 100%; margin-top: 8px; }
+.wc-card { margin: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wc-card-img { width: 270px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.wc-card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.wc-card-acts .btn { min-height: 44px; display: inline-flex; align-items: center; }
