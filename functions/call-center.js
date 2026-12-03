@@ -998,6 +998,7 @@ async function runTranscribe({ db, bucket, live, nowMs, only, feed }) {
         promises: notes.promises,
         followUpDate: notes.followUpDate,
         urgent: notes.urgent,
+        nextStep: notes.nextStep,
         callerFacts: notes.callerFacts,
         factsV: L.FACTS_VERSION,
         notedAtMs: nowMs,
