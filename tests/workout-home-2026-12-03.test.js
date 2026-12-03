@@ -87,6 +87,9 @@ console.log('\n3. PR watch and recent PRs');
   ok('a plan that already beats it shows with no extra reps', already.length === 1 && already[0].extra === 0 && already[0].reps === 6, already);   // 190 × 5 = 221.7, short of 222; 190 × 6 = 228
   const far = H.prWatch({ exercises: [{ exId: 'bb_bench', target: { weight: 135, reps: 8 } }] }, log, C);
   ok('more than two reps over the plan is not "in reach"', far.length === 0, far);
+  const three = H.prWatch({ exercises: [{ exId: 'bb_bench', target: { weight: 185, reps: 4 } }] }, log, C);
+  ok('three reps over the plan (185 × 7 for a plan of 4) is left out', three.length === 0, three);
+  ok('two reps over the plan (a plan of 5) is shown', H.prWatch({ exercises: [{ exId: 'bb_bench', target: { weight: 185, reps: 5 } }] }, log, C).length === 1);
   ok('a lift never done has no PR to chase', H.prWatch({ exercises: [{ exId: 'ohp', target: { weight: 95, reps: 8 } }] }, log, C).length === 0);
 }
 
@@ -103,6 +106,7 @@ console.log('\n4. Last workout, week, strength, month, milestones');
   ok('minutes unknown without a start time', last.minutes === null);
   ok('the PR it set is named', last.prs.length === 1 && /Bench/.test(last.prs[0]), last.prs);
   ok('a 50-minute workout says 50', H.lastSession([sess('2026-12-01', [ex('ohp', [set(95, 8)])])], C).minutes === 50);
+  ok('a workout left open for 6 hours has no minutes', H.lastSession([sess('2026-12-01', [ex('ohp', [set(95, 8)])], { finishedAt: 1000 + 6 * 3600000 })], C).minutes === null);
 
   // weeks: Monday 2026-11-30 is this week's start (2026-12-03 is a Thursday)
   ok('the week starts on Monday', H._internal.monday('2026-12-03') === '2026-11-30' && H._internal.monday('2026-11-30') === '2026-11-30' && H._internal.monday('2026-12-06') === '2026-11-30');
@@ -134,6 +138,9 @@ console.log('\n4. Last workout, week, strength, month, milestones');
   ok('the first workout is a passed mark; the next is the nearest', k.passed.some((p) => p.kind === 'workouts' && p.value === 1) && k.next && k.next.pct >= 0 && k.next.pct < 100, k);
   const many = Array.from({ length: 10 }, (_, i) => sess('2026-10-' + String(i + 10), [ex('bb_bench', [set(1000, 10)])]));
   const k2 = H.marks(many);
+  const nine = Array.from({ length: 9 }, (_, i) => sess('2026-10-0' + (i + 1), [ex('ohp', [set(10, 5)])]));
+  const k3 = H.marks(nine);
+  ok('the next mark is the nearer one (9 of 10 workouts, not 450 of 10,000 lb)', k3.next && k3.next.kind === 'workouts' && k3.next.value === 10 && k3.next.pct === 90, k3.next);
   ok('100,000 lb and 10 workouts passed', k2.passed.some((p) => p.kind === 'lbs' && p.value === 100000) && k2.passed.some((p) => p.kind === 'workouts' && p.value === 10), k2.passed);
 }
 
