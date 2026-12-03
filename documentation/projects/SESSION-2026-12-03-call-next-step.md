@@ -1,0 +1,82 @@
+# Call center: AI next step on every call, one shared brain (2026-12-03)
+
+Branch `feat/call-next-step` (worktree `nbd-wt-callnext`). Jo's ask was an overhaul of the call center: AI-suggested best
+steps, actions, call-to-actions, nudges and reminders, all wired into the rest of the CRM.
+
+## Jo's decisions
+
+- **One shared brain.** Each customer gets one next step, and the same step shows on the call card, Home / Smart
+  Follow-up and the Call Center's Next steps tab.
+- **Every call, automatically.** The step comes from the existing `call-center-notes` AI pass (Haiku 4.5). There is no
+  new AI call and no new cost line.
+- **Actions:** schedule inspection or adjuster meeting, start estimate, follow up on estimate, schedule the job, collect
+  payment, review ask, referral ask, order materials, call back, text back.
+- **Agent inbox: not yet.**
+- **Dashboard boot budget raised 2 KB** (2620 → 2622 KB) for the Smart Follow-up wiring. Jo approved this in chat.
+
+## How it works
+
+- **Server** (`functions/call-center-logic.js`, `call-center.js`):
+  - The notes prompt asks for one `next_step`. `sanitizeNextStep` keeps it only if the action is in `NEXT_ACTIONS`.
+    `why` is capped at 160 characters, and a `by` date that is not a real date is dropped.
+  - Personal calls get none.
+  - The step is stored on the `phone_calls` doc as `nextStep`.
+  - The lead gets a copy, `callNextStep` (`{action, by, callId, atMs}`, **no why**, because of Q11: viewers read leads,
+    not call content). The copy is written only when it is newer than the lead's current copy and the call is not
+    handled.
+  - Marking the call handled clears the copy; un-handling puts it back. This sync is best-effort and logs
+    `call_center_lead_step_sync_failed` on failure.
+- **Shared module** `docs/pro/js/next-step-logic.js` (`window.NBDNextStep`):
+  - `fromCall`: an open, noted call under 30 days old, whose lead has not moved stage since the call.
+  - `fromLeadCopy`: reads the lead's `callNextStep`.
+  - `fromLead`: the lead rules, first match wins.
+    - Storm: hail of 0.75 in or more within 14 days, and not mid-job → schedule inspection.
+    - New lead, never contacted, under 30 days old → call back today.
+    - Payment stages → collect payment.
+    - Estimate out 5+ days with no contact → follow up.
+    - Job done within 60 days and no review asked → ask for a review.
+    - Closed 90+ days ago and not reached in 90 days → win-back call.
+  - `fromLead` skips leads that are deleted, test data, lost or snoozed. It also skips any lead with a **follow-up date
+    still ahead**: Jo already has a plan, so no rule speaks, storm included.
+  - `forPerson`: call steps first, then the lead copy, then the rules. Rule steps score 10 lower.
+- **Call card**:
+  - A "Next step" box shows the why, a due line (late / today / Due Sat) and one button.
+  - Call back and Follow up are `tel:` links. Text back is `sms:`, using the drafted reply when there is one.
+  - Every other button opens the CRM's own flow: estimate builder, invoice reminder, lead editor, materials list.
+  - Schedule inspection and Set adjuster meeting open a date box. Saving writes one `NBDLeadEvents.add` event, then
+    marks the call handled.
+  - The review ask needs paid in full, not already asked, and a confirm. The referral ask goes through `NBDPhoneShare`
+    (consent-checked) and names **no dollar amount** (the Kentucky insurance-job cap).
+  - Viewers see none of it.
+- **Next steps tab** (Call Center):
+  - Lists every customer with a step, most pressing first, top 60, searchable by name or address.
+  - Rows backed by a loaded call reuse that call. A rule-only row uses a stand-in id `L:<leadId>`.
+  - Saving an appointment from a rule row sets the lead's follow-up to that day (`NBDFollowUpDeck.setFollowUp`), which
+    quiets the rules. It does not mark any call handled.
+- **Smart Follow-up** (`smart-followup.js`): reads `lead.callNextStep` and shows it as a **call** suggestion.
+  `executeSuggestion` auto-sends SMS for non-call actions, so the suggestion is never one.
+
+## Files
+
+- Server: `functions/call-center-logic.js`, `functions/call-center.js`.
+- Client: `docs/pro/js/next-step-logic.js` (lazy-loaded by the view, not in a bundle), `call-center-view.js`,
+  `smart-followup.js`, `docs/pro/css/phone-calls.css`.
+- Version bumps: `dashboard.html`, `customer.html`, `script-loader.js`.
+- Tests:
+  - `call-next-step-2026-12-03` (server)
+  - `next-step-logic-2026-12-03` (rules)
+  - `call-next-step-card-2026-12-03` (vm screen test: card, buttons, gates, tab)
+  - `next-step-wiring-2026-12-03` (Smart Follow-up parity)
+  - golden fixture `call-feed-nbd-golden-2026-11-09` regenerated for the new prompt line
+  - AI eval `tests/ai-evals/evals.js`
+  - boot budget
+
+## Before it ships
+
+- Deploy functions. Nothing happens until the notes pass runs on new calls. Old calls have no `nextStep`, so the rules
+  carry the tab until then.
+- Watch the first day of `next_step` output in the notes pass. If the model picks `none` too often, or the wrong
+  action, the prompt line is in `notesSystemText`.
+- Not done, by Jo's call: the agent inbox.
+- Not done: the step on the customer page. That page has its own next-action panel, and the shared module is ready for
+  it.
