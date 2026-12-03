@@ -88,6 +88,10 @@
      position:sticky nav, so at scroll top the nav bottom is ~110-129px and
      once scrolled it is ~70px. Publishing the measured value beats any
      constant, and the CSS fallback covers the case where this never runs. */
+  // Written only when it changes: a custom property set on <html> restyles
+  // the whole page, and the scroll handler below runs this every frame
+  // (site power session 2026-12-03, Lighthouse forced-reflow finding).
+  var lastHeaderH = '';
   function syncHeaderHeight() {
     var nav = document.getElementById('mainNav') || $('nav.nav') || $('nav');
     if (!nav) return;
@@ -96,7 +100,15 @@
     // screen, and must not tuck the first link under the header.
     if (!isFinite(bottom) || bottom < 40) bottom = 70;
     if (bottom > 240) bottom = 240;
-    document.documentElement.style.setProperty('--nbd-header-h', Math.round(bottom) + 'px');
+    var h = Math.round(bottom) + 'px';
+    if (h === lastHeaderH) return;
+    lastHeaderH = h;
+    document.documentElement.style.setProperty('--nbd-header-h', h);
+  }
+  // Next frame, after the browser's own layout, instead of forcing one now.
+  function nextFrame(fn) {
+    if (window.requestAnimationFrame) window.requestAnimationFrame(fn);
+    else setTimeout(fn, 16);
   }
 
   /* ── Body scroll lock ───────────────────────────────────────────────────
@@ -320,8 +332,15 @@
 
     // The announcement bar rotates and the nav sticks, so the header's bottom
     // edge changes as the page scrolls.
+    // One measurement per frame, however many scroll events arrive.
+    var scrollSyncQueued = false;
     window.addEventListener('scroll', function () {
-      if (!isOpen()) syncHeaderHeight();
+      if (scrollSyncQueued) return;
+      scrollSyncQueued = true;
+      nextFrame(function () {
+        scrollSyncQueued = false;
+        if (!isOpen()) syncHeaderHeight();
+      });
     }, supportsPassive() ? { passive: true } : false);
     if (window.__NBD_NAV_TRACE) {
       window.addEventListener('scroll', function () { trace('scroll'); }, supportsPassive() ? { passive: true } : false);
@@ -511,7 +530,7 @@
 
   function init() {
     addSearchEntry();
-    syncHeaderHeight();
+    nextFrame(syncHeaderHeight);
     initDrawer();
     initDropdowns();
   }
