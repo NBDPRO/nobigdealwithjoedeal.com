@@ -7,6 +7,8 @@
  *   amrap     as many rounds as possible in M minutes: { kind:'amrap', minutes }
  *   interval  work W s / rest R s, N rounds: { kind:'interval', work, rest, rounds }
  *   tabata    the classic 20 s on / 10 s off x 8 (an interval with fixed numbers)
+ *   flow      a run of named steps, each its own length, a short changeover between (coach-14: the warm-up and cool-down,
+ *             "Guide me"): { kind:'flow', title, steps:[{ name, work }], rest }. Not offered in the Timer picker (KINDS).
  * Every clock starts with a short "get ready" count (prep, 0-15 s; a hold 3 s, the rest 10 s by default).
  *
  * The clock is a pure function of elapsed time: phaseAt(clock, seconds) says what is happening now, cuesBetween says which beeps
@@ -27,9 +29,17 @@
   ];
 
   const int = (v, lo, hi, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : dflt; };
+  const FLOW = { steps: 30, name: 60, title: 30, rest: [0, 30] };
+  const words = (v, cap) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, cap);
 
   /** A clean clock, or null for an unknown kind. Out-of-range numbers fall back to the kind's default, never to a silly clock. */
   function normClock(c) {
+    if (c && c.kind === 'flow') {
+      const steps = (Array.isArray(c.steps) ? c.steps : []).map((s) => ({ name: words(s && s.name, FLOW.name), work: int(s && s.work, LIMITS.work[0], 600, null) }))
+        .filter((s) => s.name && s.work != null).slice(0, FLOW.steps);
+      if (!steps.length) return null;
+      return { kind: 'flow', title: words(c.title, FLOW.title) || 'Flow', steps, rest: int(c.rest, FLOW.rest[0], FLOW.rest[1], 5), prep: int(c.prep, LIMITS.prep[0], LIMITS.prep[1], 5) };
+    }
     if (!c || KINDS.indexOf(c.kind) === -1) return null;
     const L = LIMITS, prep = int(c.prep, L.prep[0], L.prep[1], c.kind === 'hold' ? 3 : 10);
     switch (c.kind) {
@@ -52,6 +62,7 @@
     if (c.kind === 'hold') add('work', 1, c.work);
     else if (c.kind === 'amrap') add('work', 1, c.minutes * 60);
     else if (c.kind === 'emom') for (let r = 1; r <= c.rounds; r++) add('work', r, c.every);
+    else if (c.kind === 'flow') c.steps.forEach((s, k) => { add('work', k + 1, s.work); if (k < c.steps.length - 1) add('rest', k + 1, c.rest); });
     else for (let r = 1; r <= c.rounds; r++) { add('work', r, c.work); if (r < c.rounds) add('rest', r, c.rest); }   // no rest after the last round
     return out;
   }
@@ -59,7 +70,9 @@
   function totalSecs(clock) { const s = segments(clock); return s.length ? s[s.length - 1].to : 0; }
   /** Seconds of work (what a finished clock logs as done; the get-ready count and the rests are not work). */
   function workSecs(clock) { return segments(clock).filter((s) => s.phase === 'work').reduce((a, s) => a + s.to - s.from, 0); }
-  function rounds(c) { return c.kind === 'emom' || c.kind === 'interval' || c.kind === 'tabata' ? c.rounds : 1; }
+  function rounds(c) { return c.kind === 'flow' ? c.steps.length : c.kind === 'emom' || c.kind === 'interval' || c.kind === 'tabata' ? c.rounds : 1; }
+  /** A flow's step name for round r (1-based), '' for any other clock or a round out of range. */
+  function stepName(clock, r) { const c = normClock(clock); return c && c.kind === 'flow' && c.steps[r - 1] ? c.steps[r - 1].name : ''; }
 
   /**
    * What is happening `sec` seconds in: { phase:'prep'|'work'|'rest'|'done', round, rounds, left (s in this phase), elapsed, total,
@@ -102,6 +115,7 @@
     const c = normClock(clock);
     if (!c) return '';
     if (c.kind === 'hold') return 'Hold ' + mmss(c.work);
+    if (c.kind === 'flow') return c.title + ' ' + mmss(workSecs(c));
     if (c.kind === 'amrap') return 'AMRAP ' + c.minutes + ' min';
     if (c.kind === 'emom') return c.every === 60 ? 'EMOM ' + c.rounds + ' min' : 'Every ' + mmss(c.every) + ' x ' + c.rounds;
     return KIND_LABELS[c.kind] + ' ' + c.work + '/' + c.rest + ' × ' + c.rounds;
@@ -113,7 +127,8 @@
     if (!cue || !c) return '';
     if (cue.kind === 'tick') return String(cue.n || '');
     if (cue.kind === 'done') return 'Done';
-    if (cue.kind === 'rest') return 'Rest';
+    if (cue.kind === 'rest') return c.kind === 'flow' && c.steps[cue.round] ? 'Next: ' + c.steps[cue.round].name : 'Rest';
+    if (c.kind === 'flow') return stepName(c, cue.round) || 'Go';
     return rounds(c) > 1 ? 'Round ' + cue.round + ' of ' + rounds(c) : 'Go';
   }
 
@@ -133,7 +148,7 @@
     return out;
   }
 
-  const api = { KINDS, KIND_LABELS, LIMITS, PRESETS, normClock, segments, totalSecs, workSecs, phaseAt, cuesBetween, mmss, label, cueText, logEntry };
+  const api = { KINDS, KIND_LABELS, LIMITS, PRESETS, normClock, segments, totalSecs, workSecs, phaseAt, cuesBetween, mmss, label, cueText, logEntry, stepName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoachTimer = api;
 })(typeof window !== 'undefined' ? window : null);
