@@ -81,6 +81,8 @@
     const was = (readJson(CFG, {}) || {}).rotation;
     return C().ROTATIONS[was] && !/^rot_/.test(String(was)) ? was : 'ppl';
   }
+  // coach-18: Dark unless he picked Light. Read straight from storage on every draw (cheap: no program migration).
+  const themeOf = (s) => (s && s.theme === 'light' ? 'light' : 'dark');
   function settingsOf() {
     const s = readJson(CFG, {}) || {};
     // a settings object from before coach-5 gets its program here, in memory (migrate is lossless); it is stored with the next save
@@ -103,6 +105,7 @@
       coolList: FL() ? FL().normList(s.coolList) : [],
       restAlert: C().normRestAlert(s.restAlert),
       voice: s.voice === true,   // spoken cues (rest over, PR): off until he turns it on (coach-8, 2026-12-02)
+      theme: themeOf(s),   // coach-18: the logger's look, 'dark' (default) or 'light'
       guided: s.guided === true,   // coach-16: a new workout opens in "Guide me" (one set at a time) - the way he left the last one
       restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
@@ -549,6 +552,7 @@
   }
   function draw() {
     const el = overlay();
+    el.classList.toggle('wc-light', themeOf(readJson(CFG, {})) === 'light');
     if (!C()) { el.innerHTML = ''; return; }
     if (rxEdit && RX()) { el.innerHTML = rxEditHtml(); return; }
     if (cxEdit && C().customHow) { el.innerHTML = cxEditHtml(); return; }
@@ -1418,6 +1422,7 @@
       <div class="wc-hint wc-safety">${SAFETY}</div>
       <div class="wc-lbl">Rotation</div><div class="wc-chips">${radio('rotation', 'ppl', 'Push / Pull / Legs', s.rotation)}${radio('rotation', 'ul', 'Upper / Lower', s.rotation)}${radio('rotation', 'full', 'Full Body', s.rotation)}${s.program ? s.program.rotations.map((r) => radio('rotation', r.id, esc(r.name), s.rotation)).join('') : ''}</div>
       ${where === 'view' && s.program ? programHtml(s) : ''}
+      <div class="wc-lbl">Look</div><div class="wc-chips wc-theme">${radio('theme', 'dark', '☾ Dark', s.theme)}${radio('theme', 'light', '☀ Light', s.theme)}</div>
       <div class="wc-lbl">Main lift changes</div><div class="wc-chips">${radio('freshness', 'steady', 'Every 6 sessions', s.freshness)}${radio('freshness', 'mixed', 'Every 3', s.freshness)}${radio('freshness', 'fresh', 'Every session', s.freshness)}</div>
       ${s.program ? gymChipsHtml(s, 'Gym in use') : ''}
       <div class="wc-lbl">Equipment I have${s.program ? ' (' + esc((s.program.profiles.find((g) => g.id === s.program.profile) || {}).name || '') + ')' : ''}</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
@@ -2947,6 +2952,11 @@
       case 'cx-compound': if (cxEdit) { cxEdit.d.compound = t.dataset.val === '1'; render(); } return;
       case 'cx-photo-del': if (cxEdit) { cxEdit.photo = ''; cxEdit.err = ''; cxEdit.field = ''; render(); } return;
       case 'cx-remove': if (cxEdit) { const id = cxEdit.id; cxEdit = null; removeCustom(id); } return;
+      case 'set-theme': {
+        const s = settings(); s.theme = t.dataset.val === 'light' ? 'light' : 'dark'; saveSettings(s); render();
+        say(s.theme === 'light' ? 'Light look on.' : 'Dark look on.');
+        return;
+      }
       case 'set-voice': {
         const s = settings(); s.voice = t.dataset.val === 'on'; saveSettings(s); render();
         if (s.voice) speak('Voice cues on.');
