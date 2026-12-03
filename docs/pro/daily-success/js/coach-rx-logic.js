@@ -5,7 +5,8 @@
  * carried one rep range and a set count, and rest came from three global lengths. A prescription (rx) is everything he can set
  * on one exercise:
  *
- *   rx = { rest, tempo, rpe, rir, note, sets: [{ kind, reps, weight, rest }] }
+ *   rx = { mode, rest, tempo, rpe, rir, note, sets: [{ kind, reps, weight, rest, hold }] }
+ *     mode   '' = sets of reps;  'time' = timed sets (a plank, a wall sit): each set is held for `hold` seconds (coach-12)
  *     rest   seconds after each set of this lift (0-600, 5 s steps), or null = the coach's own length (Settings)
  *     tempo  '3-1-1' or '3-1-1-0' (eccentric-pause-concentric[-pause]; a digit or X each), or '' = none
  *     rpe    target effort 5-10 in half steps, or null;  rir  reps in reserve 0-5, or null
@@ -15,6 +16,7 @@
  *       reps   { lo, hi } (hi === lo for a single number) or null = the coach's target
  *       weight pounds, or null = the coach's target (progression keeps working)
  *       rest   seconds after THIS set, or null = the lift's rest
+ *       hold   timed mode: seconds to hold (5-3600), or null = 30 s
  *
  * Where it lives: on a saved routine's lift (routine.lifts[k].rx) and on a live/finished exercise (ex.rx). A live set carries what
  * it was planned as (st.plan = '8-12', st.kind, st.rest), so the screen never needs the rx to draw a row. Old routines and
@@ -25,7 +27,8 @@
 (function (root) {
   'use strict';
 
-  const LIMITS = { sets: 12, note: 140, rest: 600, reps: 100, weight: 2000 };
+  const LIMITS = { sets: 12, note: 140, rest: 600, reps: 100, weight: 2000, hold: [5, 3600] };
+  const HOLD_DEFAULT = 30;
   const KINDS = ['warm', '', 'drop', 'fail', 'amrap'];
   const KIND_LABELS = { warm: 'Warm-up', '': 'Working', drop: 'Drop set', fail: 'To failure', amrap: 'AMRAP' };
   const KIND_MARKS = { warm: 'W', '': '', drop: 'D', fail: 'F', amrap: 'A' };
@@ -78,29 +81,38 @@
   /** Pounds: > 0 and at most 2000, to the 0.25 lb; null otherwise (0 = bodyweight is written as null weight + a bodyweight lift). */
   function normWeight(v) { const n = numOf(v); return n > 0 && n <= LIMITS.weight ? Math.round(n * 4) / 4 : null; }
   function normKind(k) { return KINDS.indexOf(k) > -1 ? k : ''; }
+  /** Seconds to hold a timed set: a whole 5-3600 (m:ss accepted), or null. */
+  function normHold(v) {
+    let n;
+    if (typeof v === 'string' && /^\s*\d{1,2}\s*:\s*\d{1,2}\s*$/.test(v)) { const [m, s] = v.split(':').map(Number); n = m * 60 + s; }
+    else n = numOf(v);
+    return Number.isInteger(n) && n >= LIMITS.hold[0] && n <= LIMITS.hold[1] ? n : null;
+  }
+  const normMode = (m) => (m === 'time' ? 'time' : '');
 
   function normSet(s) {
     if (!s || typeof s !== 'object') return null;
-    return { kind: normKind(s.kind), reps: normReps(s.reps), weight: normWeight(s.weight), rest: normRest(s.rest) };
+    return { kind: normKind(s.kind), reps: normReps(s.reps), weight: normWeight(s.weight), rest: normRest(s.rest), hold: normHold(s.hold) };
   }
 
   /** A clean prescription (every field present), never null. Junk sets are dropped; at most 12 sets. */
   function normRx(rx) {
     const r = rx && typeof rx === 'object' ? rx : {};
     return {
-      rest: normRest(r.rest), tempo: normTempo(r.tempo), rpe: normRpe(r.rpe), rir: normRir(r.rir), note: normNote(r.note),
+      mode: normMode(r.mode), rest: normRest(r.rest), tempo: normTempo(r.tempo), rpe: normRpe(r.rpe), rir: normRir(r.rir), note: normNote(r.note),
       sets: (Array.isArray(r.sets) ? r.sets : []).map(normSet).filter(Boolean).slice(0, LIMITS.sets),
     };
   }
   /** True when the prescription leaves everything to the coach. */
   function isEmpty(rx) {
     const r = normRx(rx);
-    return r.rest == null && !r.tempo && r.rpe == null && r.rir == null && !r.note && !r.sets.length;
+    return !r.mode && r.rest == null && !r.tempo && r.rpe == null && r.rir == null && !r.note && !r.sets.length;
   }
   /** The prescription as stored: only the fields that say something, or null when it says nothing (so old shapes stay small). */
   function packRx(rx) {
     if (isEmpty(rx)) return null;
     const r = normRx(rx), out = {};
+    if (r.mode) out.mode = r.mode;
     ['rest', 'rpe', 'rir'].forEach((k) => { if (r[k] != null) out[k] = r[k]; });
     if (r.tempo) out.tempo = r.tempo;
     if (r.note) out.note = r.note;
@@ -110,6 +122,7 @@
       if (s.reps) o.reps = repsText(s.reps);
       if (s.weight != null) o.weight = s.weight;
       if (s.rest != null) o.rest = s.rest;
+      if (s.hold != null) o.hold = s.hold;
       return o;
     });
     return out;
@@ -125,7 +138,9 @@
     const r = normRx(rx);
     const tw = target && target.weight != null && target.weight !== '' ? target.weight : '';
     const tr = target && target.reps != null ? String(target.reps) : '';
+    const timed = r.mode === 'time';
     if (!r.sets.length) {
+      if (timed) return Array.from({ length: Math.max(1, Math.min(LIMITS.sets, Math.round(Number(count)) || 3)) }, () => ({ reps: '', weight: tw, rpe: '', done: false, plan: '', hold: '', holdPlan: HOLD_DEFAULT }));
       const warm = (coachWarm || []).map((w) => Object.assign({}, w));
       const n = Math.max(1, Math.min(LIMITS.sets, Math.round(Number(count)) || 3));
       const work = Array.from({ length: n }, () => ({ reps: '', weight: tw, rpe: '', done: false, plan: tr }));
@@ -135,6 +150,7 @@
       const row = { reps: '', weight: s.weight != null ? s.weight : (s.kind === 'warm' ? '' : tw), rpe: '', done: false, plan: s.reps ? repsText(s.reps) : (s.kind === 'warm' ? '' : tr) };
       if (s.kind === 'warm') row.warm = true; else if (s.kind) row.kind = s.kind;
       if (s.rest != null) row.rest = s.rest;
+      if (timed) { row.plan = ''; row.hold = ''; row.holdPlan = s.hold != null ? s.hold : HOLD_DEFAULT; }
       return row;
     });
   }
@@ -161,6 +177,7 @@
   /** The short chips shown under a lift's name: [{ k, text, label }] in a fixed order (tempo, effort, rest, note). */
   function chips(rx) {
     const r = normRx(rx), out = [];
+    if (r.mode === 'time') out.push({ k: 'time', text: 'Timed', label: 'Timed sets: each set is held for a number of seconds' });
     if (r.tempo) out.push({ k: 'tempo', text: 'Tempo ' + r.tempo, label: 'Tempo ' + r.tempo.split('-').join(', ') + ' seconds' });
     if (r.rpe != null) out.push({ k: 'rpe', text: 'RPE ' + r.rpe, label: 'Target effort RPE ' + r.rpe });
     if (r.rir != null) out.push({ k: 'rir', text: r.rir + ' RIR', label: r.rir + ' reps in reserve' });
@@ -183,7 +200,7 @@
   const RIR_STEPS = ['0', '1', '2', '3', '4', '5'];
 
   const str = (v) => (v == null ? '' : String(v));
-  const setDraft = (s) => ({ kind: normKind(s && s.kind), reps: s && s.reps ? repsText(normReps(s.reps)) : '', weight: s && normWeight(s.weight) != null ? String(normWeight(s.weight)) : '', rest: s && normRest(s.rest) != null ? String(normRest(s.rest)) : '' });
+  const setDraft = (s) => ({ kind: normKind(s && s.kind), reps: s && s.reps ? repsText(normReps(s.reps)) : '', weight: s && normWeight(s.weight) != null ? String(normWeight(s.weight)) : '', rest: s && normRest(s.rest) != null ? String(normRest(s.rest)) : '', hold: s && normHold(s.hold) != null ? String(normHold(s.hold)) : '' });
 
   /**
    * The draft for a lift. rx = its prescription (or null); rows = its live set rows (optional): when the prescription lists no sets,
@@ -191,9 +208,9 @@
    */
   function draftOf(rx, rows) {
     const r = normRx(rx);
-    const seed = (rows || []).filter((s) => s && typeof s === 'object').slice(0, LIMITS.sets).map((s) => setDraft({ kind: s.warm ? 'warm' : s.kind, reps: s.plan, weight: s.weight, rest: s.rest }));
+    const seed = (rows || []).filter((s) => s && typeof s === 'object').slice(0, LIMITS.sets).map((s) => setDraft({ kind: s.warm ? 'warm' : s.kind, reps: s.plan, weight: s.weight, rest: s.rest, hold: s.holdPlan }));
     return {
-      rest: r.rest == null ? '' : String(r.rest), tempo: r.tempo, rpe: r.rpe == null ? '' : String(r.rpe), rir: r.rir == null ? '' : String(r.rir), note: r.note,
+      mode: r.mode, rest: r.rest == null ? '' : String(r.rest), tempo: r.tempo, rpe: r.rpe == null ? '' : String(r.rpe), rir: r.rir == null ? '' : String(r.rir), note: r.note,
       own: r.sets.length > 0, sets: r.sets.length ? r.sets.map(setDraft) : (seed.length ? seed : [setDraft({}), setDraft({}), setDraft({})]),
     };
   }
@@ -208,6 +225,7 @@
     if (rpe && normRpe(rpe) == null) return fail('Target RPE is 5 to 10, in half steps.', 'rpe');
     if (rir && normRir(rir) == null) return fail('Reps in reserve is a whole number, 0 to 5.', 'rir');
     if (rpe && rir) return fail('Pick a target RPE or reps in reserve, not both (they say the same thing).', 'rir');
+    const mode = normMode(d.mode);
     const sets = [];
     if (d.own) {
       const list = Array.isArray(d.sets) ? d.sets : [];
@@ -215,15 +233,16 @@
       if (list.length > LIMITS.sets) return fail('At most ' + LIMITS.sets + ' sets on one lift.', 'sets');
       for (let k = 0; k < list.length; k++) {
         const s = list[k] || {}, n = 'Set ' + (k + 1) + ': ';
-        const reps = str(s.reps).trim(), weight = str(s.weight).trim(), srest = str(s.rest).trim();
+        const reps = mode ? '' : str(s.reps).trim(), weight = str(s.weight).trim(), srest = str(s.rest).trim(), hold = mode ? str(s.hold).trim() : '';
+        if (hold && normHold(hold) == null) return fail(n + 'hold is seconds, 5 to 3600 (or m:ss, like 1:30).', 'set:' + k + ':hold');
         if (reps && !normReps(reps)) return fail(n + 'reps are a number like 8, or a range like 8-12 (up to 100).', 'set:' + k + ':reps');
         if (weight && normWeight(weight) == null) return fail(n + 'weight is pounds above 0 (leave it blank for the coach\'s target).', 'set:' + k + ':weight');
         if (srest && normRest(srest) == null) return fail(n + 'rest has to be seconds, like 90.', 'set:' + k + ':rest');
-        sets.push({ kind: normKind(s.kind), reps, weight, rest: srest });
+        sets.push({ kind: normKind(s.kind), reps, weight, rest: srest, hold });
       }
       if (!sets.some((s) => s.kind !== 'warm')) return fail('Every set is a warm-up: make at least one a working set.', 'set:0:kind');
     }
-    return { ok: true, rx: packRx({ rest, tempo, rpe, rir, note: d.note, sets }) };
+    return { ok: true, rx: packRx({ mode, rest, tempo, rpe, rir, note: d.note, sets }) };
   }
 
   /**
@@ -241,7 +260,7 @@
       sets.forEach((s, k) => { if (k >= plan.length && s.done) next.push(s); });   // logged sets past the plan are never lost
       out.sets = next;
     } else {
-      out.sets = sets.map((s) => { if (s.done) return s; const c = Object.assign({}, s); delete c.rest; if (!c.warm) delete c.plan; return c; });
+      out.sets = sets.map((s) => { if (s.done) return s; const c = Object.assign({}, s); delete c.rest; if (!c.warm) delete c.plan; delete c.holdPlan; delete c.hold; return c; });
     }
     return out;
   }
@@ -249,7 +268,7 @@
   const api = {
     LIMITS, KINDS, KIND_LABELS, normReps, repsText, normTempo, normRpe, normRir, normRest, normNote, normWeight, normKind, normSet,
     normRx, isEmpty, packRx, liveSets, defaultReps, restAfter, fmtRest, chips, kindLabel, kindMark,
-    REST_STEPS, RPE_STEPS, RIR_STEPS, draftOf, fromDraft, applyToLive,
+    REST_STEPS, RPE_STEPS, RIR_STEPS, draftOf, fromDraft, applyToLive, HOLD_DEFAULT, normHold, normMode,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoachRx = api;

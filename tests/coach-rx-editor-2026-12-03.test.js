@@ -27,7 +27,7 @@ console.log('1. the draft');
 const rx = { rest: 120, tempo: '3-1-1', rpe: 8, note: 'brace', sets: [{ kind: 'warm', reps: '5', weight: 95 }, { reps: '8-12' }] };
 const d = RX.draftOf(rx);
 ok('a prescription becomes strings, its sets listed and "I set each one" on', d.rest === '120' && d.tempo === '3-1-1' && d.rpe === '8' && d.rir === '' && d.note === 'brace' && d.own === true
-  && J(d.sets) === J([{ kind: 'warm', reps: '5', weight: '95', rest: '' }, { kind: '', reps: '8-12', weight: '', rest: '' }]), J(d));
+  && J(d.sets) === J([{ kind: 'warm', reps: '5', weight: '95', rest: '', hold: '' }, { kind: '', reps: '8-12', weight: '', rest: '', hold: '' }]), J(d));
 const seeded = RX.draftOf(null, [{ warm: true, weight: 45, plan: '8' }, { weight: '135', plan: '8', kind: 'drop' }, { weight: '', plan: '' }]);
 ok('no prescription: the coach decides, but switching to "each one" starts from the lift\'s rows as they are', seeded.own === false && seeded.sets.length === 3
   && seeded.sets[0].kind === 'warm' && seeded.sets[1].kind === 'drop' && seeded.sets[1].weight === '135' && seeded.sets[2].weight === '', J(seeded.sets));
