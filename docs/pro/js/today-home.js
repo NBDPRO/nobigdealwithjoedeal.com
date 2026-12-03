@@ -572,7 +572,10 @@
     }
     var p = compute();
     last = p;
-    el.innerHTML = html(p);
+    // An opened card (today-card-detail.js) moves across the repaint, so a playing recording keeps playing.
+    var keep = openKey && el.querySelector ? el.querySelector('[data-tdd-root]') : null;
+    el.innerHTML = html(p).replace(/<div class="tp-main">/g, '<div class="tp-main" role="button" tabindex="0" aria-expanded="false">');
+    if (openKey && w.NBDTodayDetail) openKey = w.NBDTodayDetail.paint(el, keep, openKey, rowNode(openKey), last);
     el.hidden = false;
     el.setAttribute('data-tp-state', 'ready');
     // Phone chrome (today-home.css): welcome block shrinks; strip drops duplicates.
@@ -794,9 +797,27 @@
     });
   }
 
+  // Tap a card to open it in place (Jo, 2026-12-03): the panel is the lazy
+  // 'todaydetail' bundle (today-card-detail.js paints it and loads the next-step
+  // files itself); one card open at a time; tap again to close.
+  var openKey = '';
+  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=1'];
+  function toggleOpen(k) {
+    openKey = openKey === k ? '' : k;
+    if (openKey && !w.NBDTodayDetail && w.ScriptLoader) w.ScriptLoader.loadBundle('todaydetail').then(render, render); else render();
+  }
+  // A tap (or Enter / Space) on a card's text, not on one of its buttons or links.
+  function openTap(ev) {
+    var m = ev.target.closest('[data-tp-row]>.tp-main');
+    if (!m || ev.target.closest('a,button,input,select,label,summary')) return false;
+    toggleOpen(m.parentNode.getAttribute('data-tp-row'));
+    return true;
+  }
+  doc.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && openTap(ev)) ev.preventDefault(); });
+
   doc.addEventListener('click', function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest('[data-tp-act]') : null;
-    if (!t) return;
+    if (!t) { if (ev.target && ev.target.closest) openTap(ev); return; }
     var a = t.getAttribute('data-tp-act'), key = t.getAttribute('data-tp-key') || '';
     if (a === 'more') { expanded[key] = true; render(); return; }
     if (a === 'goto') { if (typeof w.goTo === 'function') w.goTo(key); return; }

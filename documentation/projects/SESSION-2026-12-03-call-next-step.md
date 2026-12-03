@@ -56,6 +56,40 @@ steps, actions, call-to-actions, nudges and reminders, all wired into the rest o
 - **Smart Follow-up** (`smart-followup.js`): reads `lead.callNextStep` and shows it as a **call** suggestion.
   `executeSuggestion` auto-sends SMS for non-call actions, so the suggestion is never one.
 
+## Home: tap a Today card to open it (same day, branch `feat/today-card-open`)
+
+Jo's ask: tap a card on Home's Today list and see everything about it right there. Jo's choices:
+
+- **Every card** opens, not just Calls owed.
+- **Grow in place**: the card expands in the list; tap it again to close. One card is open at a time.
+- **All four kinds of detail** are shown.
+
+What an opened card shows:
+
+- The next step with its one-tap button.
+- The customer: stage, address as a Maps link, phone, last contact, follow-up, newest estimate, money owed, notes cut
+  at 280 characters, and a link to their page.
+- Up to 5 calls, the card's own open calls first. Each shows the way, the time, the length, the **whole** AI summary,
+  every promise, Play and the transcript. Any further calls are one link away.
+
+How it is built:
+
+- `today-card-detail.js` and `.css` are a lazy bundle (`todaydetail`) loaded on the first tap. The panel fetches
+  `next-step-logic.js` and `next-step-actions.js` itself.
+- `today-home.js` keeps only the hook:
+  - the open/close state
+  - the tap and Enter/Space listeners
+  - the `role="button"`, `tabindex` and `aria-expanded` attributes on each card's text
+  - the lazy bundle registration
+  - carrying the open panel across each repaint; the panel is moved into the new row, so a playing recording keeps
+    playing
+- `next-step-actions.js` now holds the button code (and its gates) for both the Call Center and Home. Before, it
+  lived in `call-center-view.js`.
+- Scheduling from Home writes the event and sets the lead's follow-up date. It does not mark the call handled: the
+  card's own ✓ Handled does that, and the panel says so.
+- The dashboard boot budget went up another 1 KB (2622 → 2623 KB) for the hook, with Jo's OK in chat.
+- Test: `tests/today-card-detail-2026-12-03.test.js`. Its new checks were break-tested.
+
 ## Files
 
 - Server: `functions/call-center-logic.js`, `functions/call-center.js`.
