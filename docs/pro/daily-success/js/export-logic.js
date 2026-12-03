@@ -103,6 +103,7 @@
     nbd_floor_progress_: 'worked out from today\'s page for the Home widgets',
     nbd_ds_xp_high: 'worked out from the pages (highest level reached)',
     nbd_ds_coach_rest: 'the running rest timer',
+    nbd_ds_coach_custom_photo: 'photos of his own lifts: this phone only and far bigger than the rest of a backup (like the progress photos); the lifts themselves are backed up',
     nbd_ds_vol_range: 'which range the volume map shows',
     nbd_collapsed: 'which sections are folded on this screen',
     nbd_ds_open_to: 'which view this device opens on (kept on the device, not synced)',
