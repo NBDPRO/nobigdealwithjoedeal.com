@@ -1,0 +1,203 @@
+/**
+ * tests/call-next-step-card-2026-12-03.test.js - the AI next step on a Call Center card (docs/pro/js/call-center-view.js
+ * nextStepRow / runNextStep / saveNextSched, reading docs/pro/js/next-step-logic.js).
+ *
+ *   - an open noted call with nextStep shows a "Next step" row: the why, a due line, one button
+ *   - a handled call, a viewer, or a missing logic module shows no row (the card still works)
+ *   - Call back / Follow up on estimate are tel: links; Text back starts from the drafted reply
+ *   - each other button opens the CRM's own flow (estimate builder, invoice reminder, lead editor, materials list)
+ *   - Schedule inspection: a date box first, then ONE NBDLeadEvents.add, then the call is marked handled
+ *   - a review text asks first and only when paid in full; a referral goes through NBDPhoneShare with no dollar amount
+ *   - a lead-only action on an unfiled call asks to file it first
+ * The screen runs on a FAKED clock (noon New York, 2026-12-03).
+ *
+ * Run: node tests/call-next-step-card-2026-12-03.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+let passed = 0, failed = 0; const fails = [];
+function ok(label, cond, detail) {
+  if (cond) { console.log('  ✓ ' + label); passed++; }
+  else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; fails.push(label); }
+}
+const NOW = Date.parse('2026-12-03T17:00:00Z'); // noon EST
+const H = 3600e3;
+const ns = (action, extra) => Object.assign({ action, why: 'Because of ' + action + ' on the call.', by: '2026-12-05' }, extra || {});
+
+function boot(opts) {
+  const o = opts || {};
+  class FakeDate extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(NOW); }
+    static now() { return NOW; }
+  }
+  const leads = [
+    { id: 'PAT', firstName: 'Pat', lastName: 'Lee', phone: '(513) 555-0201' },
+    { id: 'DONE', firstName: 'Dee', lastName: 'Done', phone: '(513) 555-0202', reviewRequested: false },
+  ];
+  const noted = (id, extra) => Object.assign({ id, userId: 'U', companyId: 'U', bucket: 'customer', direction: 'inbound', status: 'noted', startedAtMs: NOW - 2 * H, durationSec: 100, promises: [], summary: 'sum' }, extra);
+  const rowsDb = { phone_text_days: [], phone_calls: [
+    noted('c_insp', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('schedule_inspection') }),
+    noted('c_done', { leadId: 'PAT', phoneDigits: '5135550201', handledAtMs: NOW - H, nextStep: ns('send_estimate') }),
+    noted('c_cb', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('call_back', { by: '2026-12-01' }) }),
+    noted('c_fu', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('follow_up_estimate', { by: null }) }),
+    noted('c_tb', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('text_back'), replyDraft: { smsHref: 'sms:+15135550201?body=Hi%20Pat' } }),
+    noted('c_est', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('send_estimate') }),
+    noted('c_est_nolead', { leadId: null, bucket: 'unknown', phoneDigits: '5135550999', nextStep: ns('send_estimate') }),
+    noted('c_pay', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('collect_payment') }),
+    noted('c_rev', { leadId: 'DONE', phoneDigits: '5135550202', nextStep: ns('ask_review') }),
+    noted('c_ref', { leadId: 'DONE', phoneDigits: '5135550202', nextStep: ns('ask_referral') }),
+    noted('c_job', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('schedule_job') }),
+    noted('c_mat', { leadId: 'PAT', phoneDigits: '5135550201', nextStep: ns('order_materials') }),
+    noted('c_none', { leadId: 'PAT', phoneDigits: '5135550201' }),
+  ] };
+  const calls = [], log = [];
+  const listeners = {}; const view = { innerHTML: '' }; const slots = {}; const inputs = {};
+  const document = { readyState: 'complete', addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }, getElementById: () => null, activeElement: null,
+    querySelector: (sel) => { if (sel === '#view-calls .view-scroll') return view; const m = /data-cc-next-when="([^"]+)"/.exec(sel); return m ? { value: inputs[m[1]] || '' } : null; },
+    querySelectorAll: (sel) => { const m = /status="([^"]+)"/.exec(sel); if (!m) return []; const id = m[1]; return [{ set textContent(v) { slots[id] = v; }, get textContent() { return slots[id]; } }]; } };
+  const win = { document, NBDTriageDeck: { open() {} }, _userClaims: o.viewer ? { role: 'viewer' } : {}, _user: { uid: 'U' }, _leads: leads, db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
+    getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => Object.assign({}, r) })) }), location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls' },
+    _functions: {}, _httpsCallable: (_f, name) => async (data) => { calls.push({ name, data }); return { data: { ok: true } }; },
+    localStorage: { getItem: () => null, setItem() {} },
+    confirm: () => { log.push('confirm'); return o.confirm !== false; },
+    openEstimateV2Builder: (a) => log.push(['estimate', a]),
+    editLead: (id) => log.push(['editLead', id]),
+    InvoicePipeline: { loadLeadInvoices: async () => (o.invoices || []), isOwedInvoice: (v) => v.status !== 'paid' },
+    NBDInvoiceReminder: { open: async (id) => log.push(['reminder', id]) },
+    ReviewEngine: { paidInFullFor: (l) => !!o.paid, sendReviewSMS: async (id) => { log.push(['reviewSMS', id]); return true; }, referralLinkFor: async (id) => 'https://example.test/refer?code=' + id },
+    NBDPhoneShare: { share: async (a) => { log.push(['share', a]); return { shared: true }; } },
+    NBDMaterials: { open: (est, l) => log.push(['materials', est.id, l.id]) },
+    NBDLeadEvents: { add: async (id, ev) => { log.push(['event', id, ev]); return 'ev1'; } },
+    _estimates: [{ id: 'E_old', leadId: 'PAT', rows: [{}], updatedAt: NOW - 9 * H }, { id: 'E_new', leadId: 'PAT', rows: [{}], updatedAt: NOW - H }, { id: 'E_other', leadId: 'X', rows: [{}] }],
+  };
+  if (o.isViewer) win._userClaims = { role: 'viewer' };
+  const sandbox = { window: win, document, console, setTimeout, Promise, URLSearchParams, Date: FakeDate, Object, Array, String, Number, JSON, Math, RegExp, isFinite, CSS: { escape: (s) => String(s) }, history: { replaceState() {} } };
+  win.history = sandbox.history; vm.createContext(sandbox);
+  const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js'], ['call-center-view.js']);
+  files.forEach((f) => vm.runInContext(read('docs/pro/js/' + f), sandbox));
+  const button = (attrs) => { const a = Object.assign({}, attrs); const b = { disabled: false, getAttribute: (k) => (k in a ? a[k] : null), setAttribute: (k, v) => { a[k] = String(v); },
+    closest: (sel) => { if (sel === '#view-calls') return {}; const keys = (sel.match(/\[([a-z-]+)(?:="([^"]+)")?\]/g) || []).map((x) => /\[([a-z-]+)(?:="([^"]+)")?\]/.exec(x)); return keys.some((k) => k[1] in a && (k[2] == null || a[k[1]] === k[2])) ? b : null; } }; return b; };
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const tap = async (cc, id, arg) => { await Promise.all((listeners.click || []).map((f) => f({ target: button(Object.assign({ 'data-cc': cc, 'data-id': id }, arg ? { 'data-arg': arg } : {})) }))); await flush(); await flush(); };
+  const html = () => view.innerHTML;
+  const card = (id) => { const i = html().indexOf('data-call-id="' + id + '"'); if (i < 0) return ''; const n = html().indexOf('data-call-id="', i + 10); return html().slice(i, n < 0 ? undefined : n); };
+  return { win, CC: win.NBDCallCenter, calls, log, slots, inputs, tap, card, html };
+}
+
+(async () => {
+  console.log('\n1. the row');
+  {
+    const t = boot();
+    await t.CC.reload(); t.CC.setFilter('all');
+    const c = t.card('c_insp');
+    ok('an open call shows the Next step row with the why and the due line', /cc-next/.test(c) && />Next step</.test(c) && /Because of schedule_inspection on the call\./.test(c) && /Due Sat/.test(c), c.slice(0, 500));
+    ok('...and one button for the action', /data-cc="nextstep" data-id="c_insp" data-arg="schedule_inspection"/.test(c) && /📅 Schedule inspection/.test(c));
+    ok('a late step is marked late', /cc-next-late/.test(t.card('c_cb')) && /2 days late/.test(t.card('c_cb')));
+    ok('control: a handled call shows no next step', !/cc-next/.test(t.card('c_done')) && /data-call-id="c_done"/.test(t.html()));
+    ok('control: a call with no nextStep shows no row', !/cc-next/.test(t.card('c_none')));
+    ok('Call back is a tel: link to their number', /<a class="btn btn-orange cc-next-btn cc-reach" href="tel:\+15135550201"[^>]*>📞 Call back</.test(t.card('c_cb')));
+    ok('Follow up on estimate is a tel: link too', /href="tel:\+15135550201"[^>]*>🔁 Follow up on estimate</.test(t.card('c_fu')));
+    ok('Text back starts from the drafted reply', /href="sms:\+15135550201\?&amp;body=Hi%20Pat"[^>]*>💬 Text back</.test(t.card('c_tb')), t.card('c_tb').slice(0, 600));
+  }
+  {
+    const t = boot({ noLogic: true });
+    await t.CC.reload(); t.CC.setFilter('all');
+    ok('control: without next-step-logic.js the cards render with no row (guarded)', /data-call-id="c_insp"/.test(t.html()) && !/cc-next/.test(t.html()));
+  }
+  {
+    const t = boot({ isViewer: true });
+    await t.CC.reload(); t.CC.setFilter('all');
+    ok('control: a viewer never sees a next step', !/cc-next/.test(t.html()));
+  }
+
+  console.log('\n2. the buttons open the CRM\'s own flows');
+  {
+    const t = boot({ invoices: [{ id: 'INV1', status: 'sent' }, { id: 'INV0', status: 'paid' }] });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_est', 'send_estimate');
+    ok('Start estimate opens the builder for that customer', JSON.stringify(t.log.pop()) === JSON.stringify(['estimate', { leadId: 'PAT' }]));
+    await t.tap('nextstep', 'c_est_nolead', 'send_estimate');
+    ok('...on a call filed on nobody it asks to file first and opens nothing', /File this call on a customer first/.test(t.slots.c_est_nolead || '') && t.log.length === 0, t.slots.c_est_nolead);
+    await t.tap('nextstep', 'c_pay', 'collect_payment');
+    ok('Collect payment opens the reminder for the unpaid invoice (not the paid one)', JSON.stringify(t.log.pop()) === JSON.stringify(['reminder', 'INV1']));
+    await t.tap('nextstep', 'c_job', 'schedule_job');
+    ok('Schedule the job opens the customer editor (job date + window)', JSON.stringify(t.log.pop()) === JSON.stringify(['editLead', 'PAT']));
+    await t.tap('nextstep', 'c_mat', 'order_materials');
+    ok('Order materials opens the list from the NEWEST saved estimate of that customer', JSON.stringify(t.log.pop()) === JSON.stringify(['materials', 'E_new', 'PAT']));
+    ok('none of these called the server', t.calls.length === 0, JSON.stringify(t.calls));
+  }
+  {
+    const t = boot({ invoices: [] });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_pay', 'collect_payment');
+    ok('Collect payment with nothing owed says so and opens nothing', /No unpaid invoice on Pat Lee/.test(t.slots.c_pay || '') && t.log.length === 0, t.slots.c_pay);
+  }
+
+  console.log('\n3. schedule: a time first, then one calendar write, then handled');
+  {
+    const t = boot();
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_insp', 'schedule_inspection');
+    const c = t.card('c_insp');
+    ok('the tap shows a date box prefilled from the by-date, and writes nothing yet', /type="datetime-local" data-cc-next-when="c_insp" value="2026-12-05T10:00"/.test(c) && t.log.length === 0 && t.calls.length === 0, c.slice(0, 700));
+    t.inputs.c_insp = '';
+    await t.tap('nextsave', 'c_insp', 'schedule_inspection');
+    ok('Save with no time says so and writes nothing', /Pick a date and time first/.test(t.slots.c_insp || '') && t.log.length === 0);
+    t.inputs.c_insp = '2026-12-05T14:30';
+    await t.tap('nextsave', 'c_insp', 'schedule_inspection');
+    const ev = t.log.filter((x) => x[0] === 'event');
+    ok('Save writes ONE event on the lead with the time, a titled name and the why', ev.length === 1 && ev[0][1] === 'PAT' && ev[0][2].when === '2026-12-05T14:30' && ev[0][2].title === 'Inspection · Pat Lee' && /schedule_inspection/.test(ev[0][2].notes) && ev[0][2].source === 'call-next-step', JSON.stringify(ev));
+    ok('...then marks the call handled (one callCenterAction)', t.calls.length === 1 && t.calls[0].data.action === 'handled' && t.calls[0].data.id === 'c_insp', JSON.stringify(t.calls));
+    ok('...and says it is on the calendar; the row is gone', /Inspection is on the calendar/.test(t.slots.c_insp || '') && !/cc-next/.test(t.card('c_insp')), t.slots.c_insp);
+  }
+  {
+    const t = boot();
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_insp', 'schedule_inspection');
+    const open = /data-cc-next-when="c_insp"/.test(t.card('c_insp'));
+    await t.tap('nextcancel', 'c_insp');
+    ok('Cancel closes the box, brings the button back, and writes nothing', open && !/data-cc-next-when/.test(t.card('c_insp')) && /data-cc="nextstep" data-id="c_insp"/.test(t.card('c_insp')) && t.log.length === 0 && t.calls.length === 0);
+  }
+
+  console.log('\n4. review and referral asks keep their gates');
+  {
+    const t = boot({ paid: false });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_rev', 'ask_review');
+    ok('not paid in full: no text, and it says why', !t.log.some((x) => x[0] === 'reviewSMS') && /has not paid in full/.test(t.slots.c_rev || ''), t.slots.c_rev);
+  }
+  {
+    const t = boot({ paid: true, confirm: false });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_rev', 'ask_review');
+    ok('paid, but the user says No at the confirm: nothing sent', t.log.includes('confirm') && !t.log.some((x) => x[0] === 'reviewSMS'));
+  }
+  {
+    const t = boot({ paid: true });
+    await t.CC.reload(); t.CC.setFilter('all');
+    await t.tap('nextstep', 'c_rev', 'ask_review');
+    ok('paid and confirmed: ONE review text to that customer', t.log.includes('confirm') && t.log.filter((x) => x[0] === 'reviewSMS').length === 1 && t.log.find((x) => x[0] === 'reviewSMS')[1] === 'DONE' && /Review link texted to Dee Done/.test(t.slots.c_rev || ''));
+    await t.tap('nextstep', 'c_ref', 'ask_referral');
+    const sh = t.log.filter((x) => x[0] === 'share');
+    ok('referral goes through NBDPhoneShare (consent-checked, the user sends it)', sh.length === 1 && sh[0][1].leadId === 'DONE' && sh[0][1].phone === '+15135550202' && /refer\?code=DONE/.test(sh[0][1].url), JSON.stringify(sh));
+    ok('...and the text names no dollar amount (Kentucky insurance-job cap)', sh.length === 1 && !/\$|\d+\s*dollars/i.test(sh[0][1].text));
+  }
+
+  console.log('\n5. wiring');
+  {
+    const view = read('docs/pro/js/call-center-view.js'), css = read('docs/pro/css/phone-calls.css'), loader = read('docs/pro/js/script-loader.js');
+    ok('the view fetches next-step-logic.js itself on open (the callcenter bundle is unchanged)', /next-step-logic\.js\?v=1/.test(view) && /loadNextStep\(\)/.test(view) && !/next-step-logic/.test(loader));
+    ok('the stylesheet has the row and 44px buttons', /\.cc-next \{/.test(css) && /\.cc-next-btn \{[^}]*min-height: 44px/.test(css));
+    ok('no inline handlers in the new markup', !/nextStep[\s\S]{0,4000}on(click|change)=/.test(view));
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
