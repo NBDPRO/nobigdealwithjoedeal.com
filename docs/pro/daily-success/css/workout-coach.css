@@ -509,4 +509,21 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-cx-photo { max-width: 180px; margin: 6px 0; }
 .wc-cx-ed .wc-chips { flex-wrap: wrap; }
 .wc-cx-ed .wc-restore-pick[aria-invalid="true"] { outline: 2px solid #f87171; outline-offset: 2px; }
+
+/* Warm-up and cool-down (coach-14, 2026-12-03): a block above the lifts and one below, each move ticked off or guided. */
+.wc-flow { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); }
+.wc-flow.wc-flow-fold { padding: 0; }
+.wc-flow-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.wc-flow-t { font-family: 'Barlow Condensed', sans-serif; font-size: var(--wc-fs-4); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.wc-flow-h .wc-cx-acts { margin-left: auto; }
+.wc-flow-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.wc-flow-it { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, .06); }
+.wc-flow-it:first-child { border-top: 0; }
+.wc-flow-it.on .wc-flow-txt b { text-decoration: line-through; opacity: .7; }
+.wc-flow-it.now { background: rgba(189, 87, 40, .12); border-radius: 8px; }
+.wc-flow-txt { min-width: 0; font-size: var(--wc-fs-3); }
+.wc-flow-txt .wc-hint { display: block; }
+.wc-flow-dose { color: var(--ac-text, var(--ac, #BD5728)); font-weight: 700; white-space: nowrap; }
+.wc-flow-more { margin-top: 8px; }
+.wc-flow-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--wc-fs-2); color: #8b9bb4; }
 @media (prefers-reduced-motion: reduce) { .wc-clk-bar { transition: none; } }
