@@ -22,8 +22,11 @@ function ok(label, cond, detail) {
 }
 const J = JSON.stringify;
 const ROOT = path.join(__dirname, '..');
-const CSS = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'daily-success', 'css', 'workout-coach.css'), 'utf8').replace(/\r\n/g, '\n');
-const noComments = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+// The sheet as parsed rules (selectors -> declarations), not text: a reflow or a comment does not move these checks.
+const RULES = K.cssRules(fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'daily-success', 'css', 'workout-coach.css'), 'utf8'));
+const DECLS = RULES.flatMap((r) => Object.keys(r.decls).map((k) => ({ sel: r.selectors.join(', '), k, v: r.decls[k] })));
+const rule = (sel) => K.cssRule(RULES, sel) || {};
+const count = (re) => DECLS.reduce((n, d) => n + (d.v.match(re) || []).length, 0);
 
 // ── colour maths (WCAG 2) ─────────────────────────────────────────────
 const hex = (h) => { const s = h.replace('#', ''); const f = s.length === 3 ? s.split('').map((c) => c + c).join('') : s; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)); };
@@ -36,45 +39,42 @@ console.log('1. every overlay colour reads a token');
 // The logger's dark-only text colours: each may appear only as a token's fallback, never bare.
 const DARK_TEXT = ['#eef2f7', '#cfd8e3', '#8b9bb4', '#9fb0c3', '#86efac', '#6ee7a0', '#fda4af', '#fca5a5', '#fcd9a0', '#7dd3fc', '#fcd34d', '#fde7c2', '#d9c49d', '#f2b8a2', '#b9a37a'];
 const bare = [];
-DARK_TEXT.forEach((h) => {
+DECLS.forEach((d) => DARK_TEXT.forEach((h) => {
   const re = new RegExp(h, 'gi');
   let m;
-  while ((m = re.exec(noComments))) {
-    const before = noComments.slice(Math.max(0, m.index - 40), m.index);
-    if (!/var\(--wc-[a-z0-9-]+, $/.test(before)) bare.push(h + ' at …' + before.slice(-30));
-  }
-});
+  while ((m = re.exec(d.v))) { if (!/var\(--wc-[a-z0-9-]+, $/.test(d.v.slice(0, m.index))) bare.push(h + ' in ' + d.sel + ' { ' + d.k + ' }'); }
+}));
 ok('no dark-only text colour is left bare (each is a --wc-* fallback)', bare.length === 0, J(bare.slice(0, 5)));
-const white = noComments.match(/rgba\(255, ?255, ?255,[^)]*\)/g) || [];
+const white = DECLS.filter((d) => /rgba\(255, ?255, ?255,/.test(d.v)).map((d) => d.sel + ' { ' + d.k + ' }');
 ok('no white-alpha surface or line is left bare (each reads --wc-ink)', white.length === 0, J(white.slice(0, 5)));
-ok('...and they do read it', (noComments.match(/rgba\(var\(--wc-ink, 255, 255, 255\), \.\d+\)/g) || []).length >= 40);
-ok('the yellow target text reads --wc-warn (its pill background stays yellow)', !/color: #f5c27a/i.test(noComments) && /background: #f5c27a/i.test(noComments));
+ok('...and they do read it', count(/rgba\(var\(--wc-ink, 255, 255, 255\), \.\d+\)/g) >= 40);
+ok('the yellow target text reads --wc-warn (its pill background stays yellow)', !DECLS.some((d) => d.k === 'color' && /^#f5c27a$/i.test(d.v)) && DECLS.some((d) => d.k === 'background' && /#f5c27a/i.test(d.v)));
 // The overlay keeps its literal dark background (the skin sweeps read it as a plain hex); the light block sets its own.
-ok('the overlay background stays #0A0C0F in dark, the light block sets --wc-bg; the sticky top reads --wc-top-bg', /\.wc-ov \{[^}]*background: #0A0C0F;/.test(noComments) && /\.wc-ov\.wc-light \{[^}]*background: var\(--wc-bg\); \}/.test(noComments) && /\.wc-top \{[^}]*background: var\(--wc-top-bg, rgba\(10, 12, 15, \.98\)\)/.test(noComments));
-ok('set inputs read --wc-field and --wc-strong', /\.wc-in, \.wc-rpe \{[^}]*background: var\(--wc-field, rgba\(0, 0, 0, \.35\)\); color: var\(--wc-strong, #fff\)/.test(noComments));
-ok('the big numbers read --wc-strong', ['.wc-sum b', '.wc-prog-nums b', '.wc-cons-n b'].every((s) => new RegExp(s.replace(/[.]/g, '\\.') + ' \\{[^}]*color: var\\(--wc-strong, #fff\\)').test(noComments)));
+ok('the overlay background stays #0A0C0F in dark, the light block sets --wc-bg; the sticky top reads --wc-top-bg', rule('.wc-ov').background === '#0A0C0F' && rule('.wc-ov.wc-light').background === 'var(--wc-bg)' && rule('.wc-top').background === 'var(--wc-top-bg, rgba(10, 12, 15, .98))', J([rule('.wc-ov').background, rule('.wc-ov.wc-light').background, rule('.wc-top').background]));
+ok('set inputs read --wc-field and --wc-strong', ['.wc-in', '.wc-rpe'].every((s) => rule(s).background === 'var(--wc-field, rgba(0, 0, 0, .35))' && rule(s).color === 'var(--wc-strong, #fff)'), J([rule('.wc-in'), rule('.wc-rpe')]));
+ok('the big numbers read --wc-strong', ['.wc-sum b', '.wc-prog-nums b', '.wc-cons-n b'].every((s) => rule(s).color === 'var(--wc-strong, #fff)'));
 // The rest bars are navy in both looks: their pale-blue text stays literal (it would vanish if it turned navy on navy).
-ok('the rest bars keep their own light text', /\.wc-restbar-b \{[^}]*color: #9fc3ff/.test(noComments) && /\.wc-restbar \.wc-restbar-add \{[^}]*color: #cfe3ff/.test(noComments));
+ok('the rest bars keep their own light text', rule('.wc-restbar-b').color === '#9fc3ff' && rule('.wc-restbar .wc-restbar-add').color === '#cfe3ff');
 // Dark is exactly what it was: every fallback is the old literal.
 const fb = {};
-(noComments.match(/var\(--wc-(?!fs-)[a-z0-9-]+, [^()]*?(?:\([^)]*\))?\)/g) || []).forEach((v) => { const m = v.match(/var\((--wc-[a-z0-9-]+), (.*)\)$/); (fb[m[1]] = fb[m[1]] || new Set()).add(m[2]); });
+DECLS.forEach((d) => (d.v.match(/var\(--wc-(?!fs-)[a-z0-9-]+, [^()]*?(?:\([^)]*\))?\)/g) || []).forEach((v) => { const m = v.match(/var\((--wc-[a-z0-9-]+), (.*)\)$/); (fb[m[1]] = fb[m[1]] || new Set()).add(m[2]); }));
 ok('the dark text token keeps #eef2f7, the dim one the old greys', [...fb['--wc-text']].includes('#eef2f7') && [...fb['--wc-dim']].every((v) => ['#8b9bb4', '#9fb0c3', '#b9a37a', '#d9c49d'].includes(v)), J({ text: [...(fb['--wc-text'] || [])], dim: [...(fb['--wc-dim'] || [])] }));
 
 console.log('2. the light set');
-const lightM = noComments.match(/\.wc-ov\.wc-light \{([^}]*)\}/);
-ok('there is one .wc-ov.wc-light block', !!lightM && noComments.split('.wc-ov.wc-light {').length === 2);
+const lightRules = RULES.filter((r) => r.media === null && r.selectors.length === 1 && r.selectors[0] === '.wc-ov.wc-light');
+ok('there is one .wc-ov.wc-light block', lightRules.length === 1, String(lightRules.length));
 const L = {};
-((lightM && lightM[1]) || '').replace(/(--[a-z0-9-]+):\s*([^;]+);/g, (_, k, v) => { L[k] = v.trim(); return ''; });
-const used = [...new Set((noComments.match(/var\((--wc-(?!fs-)[a-z0-9-]+)/g) || []).map((s) => s.slice(4)))];
+lightRules.forEach((r) => Object.keys(r.decls).filter((k) => k.startsWith('--')).forEach((k) => { L[k] = r.decls[k]; }));
+const used = [...new Set(DECLS.flatMap((d) => (d.v.match(/var\((--wc-(?!fs-)[a-z0-9-]+)/g) || []).map((x) => x.slice(4))))];
 const missing = used.filter((k) => !(k in L));
 ok('every --wc-* token the sheet reads has a light value', missing.length === 0, J(missing));
 ok('the page tokens the overlay remaps are remapped for light too', ['--muted', '--ac-text', '--rule', '--ph'].every((k) => k in L), J(Object.keys(L)));
 ok('brand: navy ink and navy strong text, the brand hover orange for accents', L['--wc-ink'] === '26, 48, 87' && L['--wc-strong'] === '#1A3057' && L['--ac-text'] === '#A14A22');
 // The pages paint ghost buttons in the overlay with their on-dark ink (:root .wc-ov .btn-ghost, 0-3-0, later in the page): the light
 // look needs a stronger selector, or Change workout / Guide me / Skip / Swap are pale grey on the wash.
-const ghost = (noComments.match(/:root \.wc-ov\.wc-light \.btn-ghost \{([^}]*)\}/) || [])[1] || '';
-ok('ghost buttons turn navy in the light look, above the pages\' own overlay rule', /color: var\(--wc-text-2\)/.test(ghost) && /:root \.wc-ov\.wc-light \.btn-ghost:hover \{ color: var\(--wc-strong\); \}/.test(noComments), ghost);
-ok('no retired orange anywhere in the sheet', !/#E8720C|#F08030/i.test(CSS));
+const ghost = rule(':root .wc-ov.wc-light .btn-ghost');
+ok('ghost buttons turn navy in the light look, above the pages\' own overlay rule', ghost.color === 'var(--wc-text-2)' && rule(':root .wc-ov.wc-light .btn-ghost:hover').color === 'var(--wc-strong)', J(ghost));
+ok('no retired orange anywhere in the sheet', !DECLS.some((d) => /#E8720C|#F08030/i.test(d.v)));
 const BG = hex(L['--wc-bg'] || '#000');
 const TEXT = ['--wc-text', '--wc-text-2', '--wc-dim', '--wc-strong', '--wc-up', '--wc-down', '--wc-warn', '--wc-cool', '--wc-link', '--muted', '--ac-text'];
 // The worst surface he reads text on: a card (ink at .06 at most) on the wash, and the amber notes (amber at .1).
@@ -120,9 +120,10 @@ h3.click('start');
 ok('a stored value that is not exactly "light" opens dark', !ov(h3).classList.contains('wc-light'));
 
 console.log('4. the pages load this sheet and script together');
-const ver = (file, re) => { const m = fs.readFileSync(path.join(ROOT, file), 'utf8').match(re); return m ? +m[1] : 0; };
+// The pages' <link>/<script> tags, parsed: the ?v= of the coach sheet and script on each.
+const ver = (file, name) => { const doc = K.parseTags(fs.readFileSync(path.join(ROOT, file), 'utf8')); const el = doc.$$('link, script').find((e) => String(e.attrs.href || e.attrs.src || '').split('?')[0].endsWith('/' + name)); return el ? +(String(el.attrs.href || el.attrs.src).split('?v=')[1] || 0) : 0; };
 const pages = ['docs/pro/daily-success/index.html', 'docs/pro/workout/index.html'];
-const cssV = pages.map((p) => ver(p, /workout-coach\.css\?v=(\d+)/)), jsV = pages.map((p) => ver(p, /workout-coach\.js\?v=(\d+)/));
+const cssV = pages.map((p) => ver(p, 'workout-coach.css')), jsV = pages.map((p) => ver(p, 'workout-coach.js'));
 ok('both pages load the same sheet and script versions, new enough for the looks', cssV[0] === cssV[1] && jsV[0] === jsV[1] && cssV[0] >= 52 && jsV[0] >= 65, J({ cssV, jsV }));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
