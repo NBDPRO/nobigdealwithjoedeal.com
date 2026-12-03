@@ -355,5 +355,6 @@
   "voiceConsumer": "./voice-consumer",
   "voidEsignEnvelope": "./esign-envelope",
   "weeklyDigest": "./weekly-digest",
-  "weeklyVendorConfigExport": "./vendor-config-export"
+  "weeklyVendorConfigExport": "./vendor-config-export",
+  "workoutCoachRead": "./workout-coach-read"
 }

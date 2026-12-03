@@ -466,3 +466,10 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
   color: #eef2f7; font: inherit; font-size: var(--wc-fs-3); font-weight: 700; cursor: pointer; }
 .wc-step-b:focus-visible { outline: 2px solid var(--ac, #BD5728); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .wc-ring-f { transition: none; } }
+.wc-ai { margin: 4px 0 14px; }
+.wc-ai-read { margin: 6px 0 10px; padding: 10px 12px; border-left: 3px solid var(--ac, #BD5728); background: rgba(255, 255, 255, .05); border-radius: 0 8px 8px 0;
+  font-size: var(--wc-fs-3); line-height: 1.45; color: #eef2f7; }
+.wc-ai-err { margin: 6px 0 8px; font-size: var(--wc-fs-2); color: #f2b8a2; }
+.wc-ai-btn { min-height: 44px; width: 100%; }
+.wc-ai-btn[disabled] { opacity: .6; cursor: progress; }
+.wc-ai-note { margin-top: 6px; }

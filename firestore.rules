@@ -3093,6 +3093,10 @@ service cloud.firestore {
     // The rep reads their line through the callable, never straight from Firestore.
     match /coach_lines/{docId}      { allow read, write: if false; }
     match /coach_line_quota/{docId} { allow read, write: if false; }
+    // workout_coach_read_quota/{day}__u__{uid} and {day}__c__{companyId} -> { n }: the 5-a-user / 40-a-company daily
+    // caps on the Workout Coach's AI read (workoutCoachRead, 2026-12-02). Admin SDK only: a client that could write
+    // it could lift the caps.
+    match /workout_coach_read_quota/{docId} { allow read, write: if false; }
     match /_rate_limits_ip/{docId}  { allow read, write: if false; }
 
     // ── PER-TENANT CATALOG COST BOOK ──────────────────
