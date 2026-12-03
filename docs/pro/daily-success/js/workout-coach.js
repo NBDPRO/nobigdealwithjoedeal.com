@@ -2613,10 +2613,18 @@
     if (built.skipped) toast('Skipped ' + built.skipped + ' lift' + (built.skipped === 1 ? '' : 's') + ' you avoid, can\'t do with your equipment, or have removed');
   }
 
+  // The Workout app's home shows today's plan before Start (workout-home.js). It is built from one seed kept until Start uses it, so
+  // the lifts on the plan card are the lifts Start opens. null while a workout runs, before setup, or if it cannot be built.
+  let previewSeed = 0;
+  function preview() {
+    if (live || !C() || needsSetup()) return null;
+    if (!previewSeed) previewSeed = (Date.now() % 1000000007) || 1;
+    try { return newSession(nextDayOf(settings()), { seed: previewSeed }); } catch (_) { return null; }
+  }
   function start() {
     if (needsSetup()) { setupBegan = true; setupStep = 1; setView = false; histView = false; summary = null; open(); return; }
     if (!live) {
-      live = newSession(nextDayOf(settings())); persistLive();
+      live = newSession(nextDayOf(settings()), previewSeed ? { seed: previewSeed } : undefined); previewSeed = 0; persistLive();
       if (live.swapped) toast(live.swapped + ' of your fixed lift' + (live.swapped === 1 ? '' : 's') + " can't be done at this gym: the coach picked another lift of the same movement");
     }
     open();
@@ -3417,5 +3425,5 @@
 
   // refresh() is what ds-firebase-sync.js calls after it merges the cloud's workouts: the card, then any workout that came in for the day on screen.
   // A workout deleted here that the merge brought back from the cloud copy is taken out again first.
-  window.NBDCoachUI = { refresh: () => { dropDead(); refreshCard(); catchUp(); }, open: openOrStart, close, start, answerFloor, go, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
+  window.NBDCoachUI = { refresh: () => { dropDead(); refreshCard(); catchUp(); }, open: openOrStart, close, start, preview, answerFloor, go, _render: render, _logPending: logPending, _applyFloorAnswers: applyFloorAnswers };
 })();
