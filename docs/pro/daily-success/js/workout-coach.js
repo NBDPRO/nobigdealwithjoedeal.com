@@ -1956,7 +1956,7 @@
     const nav = typeof navigator !== 'undefined' ? navigator : null;
     let files = false;
     try { files = !!(c.file && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [c.file] })); } catch (_) { files = false; }
-    return `<figure class="wc-card"><img class="wc-card-img" src="${esc(c.url)}" alt="${esc(alt)}" width="270" height="338">
+    return `<figure class="wc-share-card"><img class="wc-card-img" src="${esc(c.url)}" alt="${esc(alt)}" width="270" height="338">
       <figcaption class="wc-card-acts">${files ? '<button class="btn" data-coach-action="card-share">Share card</button>' : ''}<a class="btn btn-ghost" href="${esc(c.url)}" download="${esc(c.name)}">Save image</a></figcaption></figure>`;
   }
   function drawCard(m) {
