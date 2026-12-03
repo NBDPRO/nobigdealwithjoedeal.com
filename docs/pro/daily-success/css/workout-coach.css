@@ -374,7 +374,7 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 /* coach-5 (2026-11-30): his own days and rotations (the editors) and the gym switch */
 .wc-cx-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
 .wc-plan-name { width: 100%; text-align: left; font-size: var(--wc-fs-4); }
-.wc-plan-slot { border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.wc-plan-slot, .wc-rx-set { border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
 .wc-plan-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: var(--wc-fs-4); }
 .wc-plan-h .wc-swap-opt, .wc-plan .wc-cx .wc-swap-opt { min-width: 44px; min-height: 44px; }
 .wc-plan-sel { width: 100%; font-size: var(--wc-fs-4); text-align: left; }
@@ -479,3 +479,8 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-rx-chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .wc-rx-chip { font-size: var(--wc-fs-1); line-height: 1.3; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .06); }
 .wc-rx-chip.k-note { border-radius: 6px; font-style: italic; flex-basis: 100%; }
+
+/* coach-11: the lift plan editor - a refused box is marked, and the routine lifts sit under their routine */
+.wc-rx-ed [aria-invalid="true"] { outline: 2px solid #fda4af; outline-offset: 1px; }
+.wc-rt-lifts { margin: 4px 0 12px; }
+.wc-rt-lifts .wc-swap-opt { min-height: 44px; }

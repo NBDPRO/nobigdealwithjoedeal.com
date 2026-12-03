@@ -447,7 +447,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -530,6 +530,7 @@
   function draw() {
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
+    if (rxEdit && RX()) { el.innerHTML = rxEditHtml(); return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
@@ -880,6 +881,7 @@
       const move = `<div class="wc-swaps wc-move" role="group" aria-label="Move or remove ${esc(x.name)}">${role ? '' : `
         <button class="wc-swap-opt" data-coach-action="ex-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} up">↑ Up</button>
         <button class="wc-swap-opt" data-coach-action="ex-down" data-i="${i}"${i === n - 1 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} down">↓ Down</button>`}
+        ${RX() ? `<button class="wc-swap-opt" data-coach-action="rx-open" data-i="${i}" aria-label="Plan ${esc(x.name)}: sets, reps, rest, tempo and a note">\u270E Sets &amp; rest</button>` : ''}
         <button class="wc-swap-opt wc-danger" data-coach-action="ex-remove" data-i="${i}">${armed === 'rmex:' + i ? 'Tap again: ' + logged + ' logged set' + (logged === 1 ? '' : 's') + ' go' : 'Remove lift'}</button></div>`;
       swaps = `${move}<div class="wc-lbl">Swap to</div><div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
         .map((o) => `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${i}" data-ex="${esc(o.id)}">${esc(o.name)}</button>`).join('') || '<span class="wc-hint">No other options with your equipment</span>'}</div>`;
@@ -921,7 +923,7 @@
   // "My routines" in the settings: rename (type, then leave the box) and remove. Saving happens from a workout.
   function routinesHtml() {
     if (!routines.length) return '<div class="wc-lbl">My routines</div><div class="wc-hint">None yet - open a workout and tap Save as routine.</div>';
-    return `<div class="wc-lbl">My routines</div>${routines.map((r) => `<div class="wc-cx"><input class="wc-in wc-cx-name" maxlength="40" aria-label="Routine name" value="${esc(r.name)}" data-coach-field="rt-name" data-id="${esc(r.id)}"><button class="btn btn-ghost wc-cx-del" data-coach-action="routine-del" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">Remove</button></div>`).join('')}`;
+    return `<div class="wc-lbl">My routines</div>${routines.map((r) => `<div class="wc-cx"><input class="wc-in wc-cx-name" maxlength="40" aria-label="Routine name" value="${esc(r.name)}" data-coach-field="rt-name" data-id="${esc(r.id)}"><button class="btn btn-ghost wc-cx-del" data-coach-action="routine-del" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">Remove</button></div>${RX() ? `<div class="wc-swaps wc-rt-lifts" role="group" aria-label="Plan each lift of ${esc(r.name)}">${r.lifts.map((l, k) => `<button class="wc-swap-opt" data-coach-action="rx-open" data-id="${esc(r.id)}" data-k="${k}" aria-label="Plan ${esc(l.name || (C().BY_ID[l.exId] || {}).name || l.exId)} in ${esc(r.name)}${l.rx ? ' (has a plan)' : ''}">${l.rx ? '\u270E ' : ''}${esc(l.name || (C().BY_ID[l.exId] || {}).name || l.exId)}</button>`).join('')}</div>` : ''}`).join('')}`;
   }
   // The lists live on this device only; another tab or the installed app may have changed them since this page loaded, so every
   // mutator re-reads storage first (otherwise its save would silently overwrite the other copy's changes).
@@ -1641,6 +1643,89 @@
       <button class="btn btn-ghost wc-repeat" data-coach-action="rot-new">+ New rotation</button>`;
   }
   // The editors: a draft that typing changes without a redraw; Save cleans it (normProgram) and puts it in the settings.
+  // ── a lift's own plan: the editor (coach-11, overhaul batch 2) ──────────────────────────────────────────────────────────────────
+  // rxEdit = { where: 'live', i } or { where: 'routine', id, k }, plus name (the lift), d (the draft: strings, as the boxes hold them),
+  // err and field (what fromDraft refused, and which box). Nothing is saved until Save; the X and Cancel drop the draft.
+  let rxEdit = null;
+  function rxRestOptions(cur, coachTxt) {
+    const steps = RX().REST_STEPS.map(String);
+    if (cur && steps.indexOf(cur) === -1) steps.push(cur);
+    return `<option value="">${esc(coachTxt)}</option>` + steps.map((v) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(RX().fmtRest(v))}</option>`).join('');
+  }
+  function rxEditHtml() {
+    const e = rxEdit, d = e.d, R0 = RX();
+    const bad = (f) => (e.field === f ? ' aria-invalid="true"' : '');
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="rx-cancel" aria-label="Close. Nothing is saved">\u2715</button><div class="wc-title">Plan: ${esc(e.name)}</div><span></span></div>`;
+    const sel = (k, opts, label, blankTxt) => `<label class="wc-cardio-f"><span>${label}</span><select class="wc-rpe" data-coach-field="rx" data-k="${k}"${bad(k)}><option value="">${esc(blankTxt)}</option>${opts.map((v) => `<option value="${esc(v)}"${d[k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+    const lift = `<div class="wc-lbl">The whole lift</div>
+      <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Rest between sets</span><select class="wc-rpe" data-coach-field="rx" data-k="rest"${bad('rest')}>${rxRestOptions(d.rest, "Coach's length")}</select></label>
+        <label class="wc-cardio-f"><span>Tempo</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="9" placeholder="3-1-1-0" value="${esc(d.tempo)}" data-coach-field="rx" data-k="tempo"${bad('tempo')}></label></div>
+      <div class="wc-cardio-row">${sel('rpe', R0.RPE_STEPS, 'Target RPE', 'None')}${sel('rir', R0.RIR_STEPS, 'Reps in reserve', 'None')}</div>
+      <label class="wc-lbl" for="wcRxNote">Note (a cue you see every set)</label><input class="wc-in wc-cx-name" id="wcRxNote" maxlength="${R0.LIMITS.note}" placeholder="Drive through the heels" value="${esc(d.note)}" data-coach-field="rx" data-k="note">
+      <div class="wc-hint">Tempo is seconds down, pause, up (and pause at the top), X = explosive.</div>`;
+    const own = `<div class="wc-lbl">Sets</div><div class="wc-chips" role="group" aria-label="Who decides the sets">
+      <button class="wc-chip${d.own ? '' : ' on'}" aria-pressed="${d.own ? 'false' : 'true'}" data-coach-action="rx-own" data-val="0">The coach decides</button>
+      <button class="wc-chip${d.own ? ' on' : ''}" aria-pressed="${d.own ? 'true' : 'false'}" data-coach-action="rx-own" data-val="1">I set each one</button></div>`;
+    let rows = '';
+    if (d.own) {
+      rows = d.sets.map((s, k) => {
+        const n = k + 1, f = (x) => bad('set:' + k + ':' + x);
+        return `<div class="wc-rx-set"><div class="wc-plan-h"><b>Set ${n}</b><span class="wc-cx-acts">
+            <button class="wc-swap-opt" data-coach-action="rx-set-up" data-s="${k}"${k === 0 ? ' disabled' : ''} aria-label="Move set ${n} up">\u2191</button>
+            <button class="wc-swap-opt" data-coach-action="rx-set-down" data-s="${k}"${k === d.sets.length - 1 ? ' disabled' : ''} aria-label="Move set ${n} down">\u2193</button>
+            <button class="wc-swap-opt wc-danger" data-coach-action="rx-set-del" data-s="${k}"${d.sets.length < 2 ? ' disabled' : ''} aria-label="Remove set ${n}">\u2715</button></span></div>
+          <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Type</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="kind"${f('kind')}>${R0.KINDS.map((kd) => `<option value="${esc(kd)}"${s.kind === kd ? ' selected' : ''}>${esc(R0.kindLabel(kd))}</option>`).join('')}</select></label>
+            <label class="wc-cardio-f"><span>Reps</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} reps, like 8 or 8-12" value="${esc(s.reps)}" data-coach-field="rx-set" data-s="${k}" data-k="reps"${f('reps')}></label></div>
+          <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Weight (lb)</span><input class="wc-in" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} weight in pounds" value="${esc(s.weight)}" data-coach-field="rx-set" data-s="${k}" data-k="weight"${f('weight')}></label>
+            <label class="wc-cardio-f"><span>Rest after</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="rest"${f('rest')}>${rxRestOptions(s.rest, 'Lift rest')}</select></label></div></div>`;
+      }).join('') + (d.sets.length < R0.LIMITS.sets ? '<button class="wc-add" data-coach-action="rx-set-add">+ Add a set (a copy of the last)</button>' : '')
+        + '<div class="wc-hint">Leave reps or weight blank and the coach fills in its target, so progression keeps working.</div>';
+    } else rows = '<div class="wc-hint">The coach picks how many sets, the reps and the weight from your history.</div>';
+    const where = e.where === 'live' ? 'This workout' + (live && live.routineId ? ' (save it as a routine to keep it)' : '') : 'Every time you start this routine';
+    return `<div class="wc-box wc-plan wc-rx-ed">${top}<div class="wc-hint">${esc(where)}.</div>${lift}${own}${rows}
+      ${e.err ? `<div class="wc-odd" role="alert">${esc(e.err)}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="rx-save">Save</button><button class="btn btn-ghost" data-coach-action="rx-clear">Reset to the coach</button><button class="btn btn-ghost" data-coach-action="rx-cancel">Cancel</button></div></div>`;
+  }
+  function rxOpen(t) {
+    if (!RX()) return;
+    if (t.dataset.id && t.dataset.k != null) {   // a lift of a saved routine (Settings); otherwise a lift of the live workout
+      reloadLists();
+      const r = routines.find((x) => x.id === String(t.dataset.id)), k = parseInt(t.dataset.k, 10), l = r && r.lifts[k];
+      if (!l) return;
+      rxEdit = { where: 'routine', id: r.id, k, name: l.name || (C().BY_ID[l.exId] || {}).name || l.exId, d: RX().draftOf(l.rx, RX().liveSets(l.rx, null, l.sets)), err: '', field: '' };
+    } else {
+      const i = parseInt(t.dataset.i, 10), x = live && live.exercises[i];
+      if (!x) return;
+      rxEdit = { where: 'live', i, name: x.name, d: RX().draftOf(x.rx, x.sets), err: '', field: '' };
+    }
+    swapOpen = -1; render();
+  }
+  function rxSave() {
+    const e = rxEdit, res = RX().fromDraft(e.d);
+    if (!res.ok) { e.err = res.error; e.field = res.field; render(); return; }
+    if (e.where === 'live') {
+      const x = live && live.exercises[e.i];
+      if (!x) { rxEdit = null; render(); return; }
+      live.exercises[e.i] = RX().applyToLive(x, res.rx, x.target);
+      persistLive();
+    } else {
+      reloadLists();
+      const r = routines.find((q) => q.id === e.id), l = r && r.lifts[e.k];
+      if (!l) { rxEdit = null; render(); return; }
+      const before = routines;
+      if (res.rx) l.rx = res.rx; else delete l.rx;
+      routines = C().normRoutines(routines);
+      if (!writeJson(ROUTINES, routines)) { routines = before; toastErr(SAVE_FAILED); return; }
+      stamp(ROUTINES);
+    }
+    toast(res.rx ? 'Plan saved for ' + e.name : e.name + ' is back to the coach');
+    rxEdit = null; render();
+  }
+  function rxSetMove(s, by) {
+    const L = rxEdit.d.sets, k = s + by;
+    if (!(s >= 0 && s < L.length && k >= 0 && k < L.length)) return;
+    const t = L[s]; L[s] = L[k]; L[k] = t;
+  }
   let planEdit = null, planErr = '';   // { kind: 'day' | 'rot', id?, name, slots? | days? }
   const REP_CHOICES = [[3, 5], [5, 8], [6, 10], [8, 12], [10, 15], [12, 20], [15, 30]];
   function planEditHtml() {
@@ -2188,6 +2273,14 @@
       case 'note-ok': { const so = settings(); so.noteSeen = true; saveSettings(so); render(); return; }
       case 'routine-save': saveRoutine(); return;
       case 'routine-start': startRoutine(String(t.dataset.id || '')); return;
+      case 'rx-open': rxOpen(t); return;
+      case 'rx-cancel': rxEdit = null; render(); return;
+      case 'rx-save': if (rxEdit) rxSave(); return;
+      case 'rx-clear': if (rxEdit) { rxEdit.d = RX().draftOf(null, rxEdit.d.sets.map((s) => ({ kind: s.kind, warm: s.kind === 'warm' }))); rxEdit.d.sets.forEach((s) => { s.reps = ''; s.weight = ''; s.rest = ''; }); rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-own': if (rxEdit) { rxEdit.d.own = t.dataset.val === '1'; rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-set-add': if (rxEdit && rxEdit.d.sets.length < RX().LIMITS.sets) { const L = rxEdit.d.sets; L.push(Object.assign({ kind: '', reps: '', weight: '', rest: '' }, L[L.length - 1] || {})); render(); } return;
+      case 'rx-set-del': if (rxEdit && rxEdit.d.sets.length > 1) { rxEdit.d.sets.splice(parseInt(t.dataset.s, 10), 1); rxEdit.field = ''; render(); } return;
+      case 'rx-set-up': case 'rx-set-down': if (rxEdit) { rxSetMove(parseInt(t.dataset.s, 10), a === 'rx-set-up' ? -1 : 1); render(); } return;
       case 'routine-del': {
         reloadLists();
         const before = routines;
@@ -2540,6 +2633,12 @@
       if (ev.type !== 'change' || !window.NBDExNotes) return;
       if (!writeJson(NOTES, window.NBDExNotes.set(readJson(NOTES, {}), el.dataset.ex, today(), el.value))) { toastErr(SAVE_FAILED); return; }
       if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(NOTES);
+      return;
+    }
+    if (el && el.dataset && el.dataset.coachField === 'rx') { if (rxEdit && ['rest', 'tempo', 'rpe', 'rir', 'note'].indexOf(el.dataset.k) > -1) rxEdit.d[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'rx-set') {
+      const st = rxEdit && rxEdit.d.sets[parseInt(el.dataset.s, 10)];
+      if (st && ['kind', 'reps', 'weight', 'rest'].indexOf(el.dataset.k) > -1) st[el.dataset.k] = String(el.value == null ? '' : el.value);
       return;
     }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
