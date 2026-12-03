@@ -230,3 +230,7 @@
 }
 .cc-row-next { display: block; margin-top: 4px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-row-next b { color: var(--orange, #BD5728); font-weight: 700; }
+/* inside an opened Next steps row the step is already on the row: the call cards drop their own copy */
+.cc-ndetail .cc-next { display: none; }
+.cc-nrow .cc-row-acts .cc-next-btn { flex: 1.7 1 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1.15; }
+.cc-nrow .cc-row-acts .btn-ghost { white-space: nowrap; padding: 0 4px; }
