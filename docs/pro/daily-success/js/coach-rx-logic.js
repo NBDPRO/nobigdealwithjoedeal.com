@@ -173,9 +173,83 @@
   const kindLabel = (k) => KIND_LABELS[normKind(k)];
   const kindMark = (k) => KIND_MARKS[normKind(k)];
 
+  // ── the editor (batch 2, coach-11) ──────────────────────────────────────────────────────────────────────────────────────────────
+  // The screen types into a DRAFT: every value a string, exactly as the boxes hold it, so a half-typed '8-' is not lost on a redraw.
+  // fromDraft turns it back into a prescription, or a plain-words reason it cannot be saved (nothing is ever silently dropped).
+
+  /** The rest lengths the pickers offer, in seconds. A stored length outside the list is still shown (as its own option). */
+  const REST_STEPS = [0, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600];
+  const RPE_STEPS = ['6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10'];
+  const RIR_STEPS = ['0', '1', '2', '3', '4', '5'];
+
+  const str = (v) => (v == null ? '' : String(v));
+  const setDraft = (s) => ({ kind: normKind(s && s.kind), reps: s && s.reps ? repsText(normReps(s.reps)) : '', weight: s && normWeight(s.weight) != null ? String(normWeight(s.weight)) : '', rest: s && normRest(s.rest) != null ? String(normRest(s.rest)) : '' });
+
+  /**
+   * The draft for a lift. rx = its prescription (or null); rows = its live set rows (optional): when the prescription lists no sets,
+   * "set each one myself" starts from what the lift has now, so nothing he sees moves when he switches it on.
+   */
+  function draftOf(rx, rows) {
+    const r = normRx(rx);
+    const seed = (rows || []).filter((s) => s && typeof s === 'object').slice(0, LIMITS.sets).map((s) => setDraft({ kind: s.warm ? 'warm' : s.kind, reps: s.plan, weight: s.weight, rest: s.rest }));
+    return {
+      rest: r.rest == null ? '' : String(r.rest), tempo: r.tempo, rpe: r.rpe == null ? '' : String(r.rpe), rir: r.rir == null ? '' : String(r.rir), note: r.note,
+      own: r.sets.length > 0, sets: r.sets.length ? r.sets.map(setDraft) : (seed.length ? seed : [setDraft({}), setDraft({}), setDraft({})]),
+    };
+  }
+
+  /** Draft -> { ok:true, rx } (rx packed: null = the coach decides everything) or { ok:false, error, field }. */
+  function fromDraft(d) {
+    const fail = (error, field) => ({ ok: false, error, field });
+    if (!d || typeof d !== 'object') return fail('Nothing to save.', '');
+    const rest = str(d.rest).trim(), tempo = str(d.tempo).trim(), rpe = str(d.rpe).trim(), rir = str(d.rir).trim();
+    if (rest && normRest(rest) == null) return fail('Rest has to be seconds, like 90, or minutes like 1:30.', 'rest');
+    if (tempo && !normTempo(tempo)) return fail('Tempo is 3 or 4 single digits, like 3-1-1 or 3-1-1-0 (X = explosive).', 'tempo');
+    if (rpe && normRpe(rpe) == null) return fail('Target RPE is 5 to 10, in half steps.', 'rpe');
+    if (rir && normRir(rir) == null) return fail('Reps in reserve is a whole number, 0 to 5.', 'rir');
+    if (rpe && rir) return fail('Pick a target RPE or reps in reserve, not both (they say the same thing).', 'rir');
+    const sets = [];
+    if (d.own) {
+      const list = Array.isArray(d.sets) ? d.sets : [];
+      if (!list.length) return fail('Add at least one set, or let the coach decide the sets.', 'sets');
+      if (list.length > LIMITS.sets) return fail('At most ' + LIMITS.sets + ' sets on one lift.', 'sets');
+      for (let k = 0; k < list.length; k++) {
+        const s = list[k] || {}, n = 'Set ' + (k + 1) + ': ';
+        const reps = str(s.reps).trim(), weight = str(s.weight).trim(), srest = str(s.rest).trim();
+        if (reps && !normReps(reps)) return fail(n + 'reps are a number like 8, or a range like 8-12 (up to 100).', 'set:' + k + ':reps');
+        if (weight && normWeight(weight) == null) return fail(n + 'weight is pounds above 0 (leave it blank for the coach\'s target).', 'set:' + k + ':weight');
+        if (srest && normRest(srest) == null) return fail(n + 'rest has to be seconds, like 90.', 'set:' + k + ':rest');
+        sets.push({ kind: normKind(s.kind), reps, weight, rest: srest });
+      }
+      if (!sets.some((s) => s.kind !== 'warm')) return fail('Every set is a warm-up: make at least one a working set.', 'set:0:kind');
+    }
+    return { ok: true, rx: packRx({ rest, tempo, rpe, rir, note: d.note, sets }) };
+  }
+
+  /**
+   * A live lift with a new prescription. Done sets stay exactly as logged; when the prescription lists its sets, every set not yet
+   * done is replaced by the planned rows (one per planned set after the done ones' places). rx null = back to the coach: the rows stay
+   * as they are, only the plan marks go. Returns a NEW exercise; the one given is not changed.
+   */
+  function applyToLive(ex, rx, target) {
+    const out = Object.assign({}, ex), packed = packRx(rx);
+    const sets = (ex && ex.sets ? ex.sets : []).map((s) => Object.assign({}, s));
+    if (packed) out.rx = packed; else delete out.rx;
+    if (packed && packed.sets) {
+      const plan = liveSets(packed, target, 0);
+      const next = plan.map((row, k) => (sets[k] && sets[k].done ? sets[k] : row));
+      sets.forEach((s, k) => { if (k >= plan.length && s.done) next.push(s); });   // logged sets past the plan are never lost
+      out.sets = next;
+    } else {
+      out.sets = sets.map((s) => { if (s.done) return s; const c = Object.assign({}, s); delete c.rest; if (!c.warm) delete c.plan; return c; });
+    }
+    return out;
+  }
+
   const api = {
     LIMITS, KINDS, KIND_LABELS, normReps, repsText, normTempo, normRpe, normRir, normRest, normNote, normWeight, normKind, normSet,
     normRx, isEmpty, packRx, liveSets, defaultReps, restAfter, fmtRest, chips, kindLabel, kindMark,
+    REST_STEPS, RPE_STEPS, RIR_STEPS, draftOf, fromDraft, applyToLive,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoachRx = api;
