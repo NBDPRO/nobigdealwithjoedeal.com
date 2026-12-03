@@ -576,7 +576,7 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-mus-f { fill: var(--ac, #BD5728); }
 .wc-sum-flow { margin-bottom: 8px; }
 .wc-card-make { width: 100%; margin-top: 8px; }
-.wc-card { margin: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wc-share-card { margin: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .wc-card-img { width: 270px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .wc-card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .wc-card-acts .btn { min-height: 44px; display: inline-flex; align-items: center; }

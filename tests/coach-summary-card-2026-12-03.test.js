@@ -88,6 +88,10 @@ const tick = () => new Promise((r) => setImmediate(r));
   html = h.html(); page = K.parseTags(html);
   ok('the card is drawn from the workout: title, date, stats, the lift against last time', !!drawn && (/day$/.test(drawn.title) && drawn.date.length > 0 && drawn.stats[0].v === '1' && drawn.stats.some((s) => s.l === 'PR') && drawn.lifts[0].line.indexOf('+10 lb on the top set') > -1), J(drawn));
   const img = page.$('.wc-card-img');
+  // .wc-card is the dashboard card's own class: the share card is .wc-share-card, and the sheet styles .wc-card in one place only.
+  // (A bare .wc-card rule for the share card once centred the dashboard's contents and made every Daily Success layout scroll sideways.)
+  const wcCss = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'daily-success', 'css', 'workout-coach.css'), 'utf8');
+  ok('the share card is its own class, and .wc-card keeps one rule (the dashboard card)', !!page.$('figure.wc-share-card') && !page.$('figure.wc-card') && (wcCss.match(/^\.wc-card \{/gm) || []).length === 1 && /^\.wc-share-card \{/m.test(wcCss));
   ok('the picture shows, described for a screen reader', !!img && img.attrs.src === 'data:image/png;base64,iVBORw0KGgo=' && /^Share card: .+day, .+\. 1 set/.test(img.attrs.alt), img && img.attrs.alt);
   const save = page.$('a[download]');
   ok('Save image downloads it, named by the date', !!save && save.attrs.download === 'workout-2026-12-03.png' && save.attrs.href === img.attrs.src);
