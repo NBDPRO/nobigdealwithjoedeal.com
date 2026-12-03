@@ -244,7 +244,7 @@
   // The next step's brain and its buttons are the Call Center's own files,
   // fetched here (not at boot). When they arrive, the open panel's next-step
   // box fills in; the calls below it are left alone.
-  var NEXT_FILES = ['/pro/js/next-step-logic.js?v=3', '/pro/js/next-step-actions.js?v=1'];
+  var NEXT_FILES = ['/pro/js/next-step-logic.js?v=4', '/pro/js/next-step-actions.js?v=1'];
   (function loadNext() {
     var SL = w.ScriptLoader;
     if (isViewer() || (w.NBDNextStep && w.NBDNextStepActions) || !SL || typeof SL.load !== 'function') return;

@@ -801,7 +801,7 @@
   // 'todaydetail' bundle (today-card-detail.js paints it and loads the next-step
   // files itself); one card open at a time; tap again to close.
   var openKey = '';
-  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=1'];
+  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=2'];
   function toggleOpen(k) {
     openKey = openKey === k ? '' : k;
     if (openKey && !w.NBDTodayDetail && w.ScriptLoader) w.ScriptLoader.loadBundle('todaydetail').then(render, render); else render();
