@@ -148,8 +148,8 @@ function mk(opts) {
   ok('the button is 44px tall', parseFloat(K.cssRule(CSS, '.wc-ai-btn')['min-height']) >= 44);
 
   // the Progress screen puts the card under the consistency map, above the lift picker
-  const prog = K.loadInVm(['virtual.js'], { A: () => A, P: () => P, Z: () => Z, C: () => C, sessions: () => LOG, today: () => TODAY, fmtDay: String, settings: () => ({ workoutsPerWeek: 2 }) },
-    { src: { 'virtual.js': defs(/const esc = [^\n]*\n/) + defs(/const CH = \{[^}]*\};/) + '\nlet progLift = "bb_bench", progView = true;\nlet aiSt = { busy: false, read: "", err: "" };\n' + fn('consistencyHtml', 'aiHtml', 'progressHtml') } });
+  const prog = K.loadInVm(['virtual.js'], { A: () => A, P: () => P, Z: () => Z, C: () => C, XP: () => undefined, sessions: () => LOG, today: () => TODAY, fmtDay: String, settings: () => ({ workoutsPerWeek: 2 }) },
+    { src: { 'virtual.js': defs(/const esc = [^\n]*\n/) + defs(/const CH = \{[^}]*\};/) + '\nlet progLift = "bb_bench", progView = true;\nlet aiSt = { busy: false, read: "", err: "" };\n' + fn('consistencyHtml', 'aiHtml', 'progressHtml', 'curveHtml') } });
   const page = K.parseTags(prog.progressHtml());
   ok('on the Progress screen: the map, then the coach\'s read, then the lift picker', page.$('.wc-cons') && page.$('.wc-ai') && page.$('.wc-cons').start < page.$('.wc-ai').start && page.$('.wc-ai').start < page.$('#wcProgLift').start);
 })().then(() => {

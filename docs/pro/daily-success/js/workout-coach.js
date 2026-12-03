@@ -210,6 +210,8 @@
   // The full editor for one of his own lifts (coach-13): { id ('' for a new one), d: { name, pattern, equip, compound, primary,
   // secondary, steps (text, a step a line), link }, photo (dataURL or ''), err, field }. Nothing is saved until Save.
   let cxEdit = null;
+  // A lift's own page (coach-15): { exId, i (the live lift it was opened from, or -1), of (that lift's exId), back (the page before) }.
+  let exPage = null;
   let summary = null;          // the just-finished session's report
   let histView = false, histId = null;   // the history screen and which row is expanded
   let editDraft = null;        // a finished workout being edited (NBDCoachEdit.draftOf), shown in place of the history list
@@ -461,7 +463,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; cxEdit = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; cxEdit = null; exPage = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -546,6 +548,7 @@
     if (!C()) { el.innerHTML = ''; return; }
     if (rxEdit && RX()) { el.innerHTML = rxEditHtml(); return; }
     if (cxEdit && C().customHow) { el.innerHTML = cxEditHtml(); return; }
+    if (exPage && XP()) { if (C().BY_ID[exPage.exId]) { el.innerHTML = exPageHtml(); return; } exPage = null; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
@@ -610,6 +613,7 @@
   // cued), i, j (a hold: the set it fills), rounds (AMRAP rounds he counted) }. clkSetup = the picker's draft before Start.
   // The clock is not kept over a reload (a page that slept mid-clock reads its time from t0 when it wakes, so nothing drifts).
   const TM = () => window.NBDCoachTimer;    // coach-timer-logic.js (absent: no timers)
+  const XP = () => window.NBDCoachExercise; // coach-exercise-logic.js: a lift's own page (absent: no page)
   const FL = () => window.NBDCoachFlow;     // coach-flow-logic.js: the warm-up and cool-down (absent: neither block)
   let clk = null, clkSetup = null, clkTimer = null;
   const CLK_CHOICES = { minutes: [5, 8, 10, 12, 15, 20, 25, 30], rounds: [3, 4, 5, 6, 8, 10, 12, 15, 20], every: [30, 45, 60, 90, 120, 180], work: [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300], rest: [0, 10, 15, 20, 30, 45, 60, 90, 120] };
@@ -1092,8 +1096,12 @@
   function howHtml(x) {
     const md = howOpen.has(x.exId) && mediaOf(x.exId);
     if (!md) return '';
-    const own = String(x.exId).indexOf('my_') === 0, cap = own ? ['Your photo'] : ['Start', 'Finish'];
-    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${own ? 'your photo' : (cap[n] ? cap[n].toLowerCase() : 'position') + ' position'}" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
+    return mediaBlock(x.exId, x.name, md);
+  }
+  // The photos, body map, steps and link of a lift: the how panel on a live lift, and the top of the lift's own page (coach-15).
+  function mediaBlock(exId, name, md) {
+    const own = String(exId).indexOf('my_') === 0, cap = own ? ['Your photo'] : ['Start', 'Finish'];
+    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(name)}, ${own ? 'your photo' : (cap[n] ? cap[n].toLowerCase() : 'position') + ' position'}" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
     const steps = md.steps.length ? `<ol class="wc-how-steps">${md.steps.slice(0, 8).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '';
     const lvl = md.level ? `<span class="wc-how-lvl">${esc(md.level)}</span>` : '';
     const link = md.link ? `<a class="wc-how-link" href="${esc(md.link)}" target="_blank" rel="noopener noreferrer">How-to link ↗<span class="wc-sr"> (opens outside the app)</span></a>` : '';
@@ -1122,6 +1130,7 @@
         <button class="wc-swap-opt" data-coach-action="ex-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} up">↑ Up</button>
         <button class="wc-swap-opt" data-coach-action="ex-down" data-i="${i}"${i === n - 1 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} down">↓ Down</button>`}
         ${RX() ? `<button class="wc-swap-opt" data-coach-action="rx-open" data-i="${i}" aria-label="Plan ${esc(x.name)}: sets, reps, rest, tempo and a note">\u270E Sets &amp; rest</button>` : ''}
+        ${XP() ? `<button class="wc-swap-opt" data-coach-action="ex-page" data-i="${i}" data-ex="${esc(x.exId)}" aria-label="Everything about ${esc(x.name)}: how to do it, your numbers and other options">\u24D8 About this lift</button>` : ''}
         <button class="wc-swap-opt wc-danger" data-coach-action="ex-remove" data-i="${i}">${armed === 'rmex:' + i ? 'Tap again: ' + logged + ' logged set' + (logged === 1 ? '' : 's') + ' go' : 'Remove lift'}</button></div>`;
       swaps = `${move}<div class="wc-lbl">Swap to</div><div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
         .map((o) => `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${i}" data-ex="${esc(o.id)}">${esc(o.name)}</button>`).join('') || '<span class="wc-hint">No other options with your equipment</span>'}</div>`;
@@ -1563,30 +1572,17 @@
     const top = `<div class="wc-top"><button class="wc-x" data-coach-action="close" aria-label="Close">\u2715</button><div class="wc-title">Progress</div><span></span></div>`;
     if (!lifts.length) return `<div class="wc-box">${top}<div class="wc-hint">Finish a workout and your lifts show up here.</div></div>`;
     const lift = lifts.find((l) => l.exId === progLift);
-    const pts = P().series(progLift, all, C());
-    const recs = Z() ? Z().records(pts) : [];
     const fw = (w) => String(Math.round(w * 10) / 10);
-    let chart;
-    if (!pts.length) chart = '<div class="wc-hint">Only sets of more than ' + esc(C().HIGH_REP) + ' reps so far: an estimated 1RM is not worked out from those. Your most reps are on the board below.</div>';
-    else {
-      const g = P().chart(pts, CH.w, CH.h, CH.pad), first = pts[0], last = pts[pts.length - 1];
-      const best = pts.reduce((b, p) => (p.e1rm > b.e1rm ? p : b), pts[0]);
-      const said = 'Estimated 1RM for ' + lift.name + ': ' + Math.round(first.e1rm) + ' lb on ' + fmtDay(first.date) + (pts.length > 1 ? ', ' + Math.round(last.e1rm) + ' lb on ' + fmtDay(last.date) + ', best ' + Math.round(best.e1rm) + ' lb on ' + fmtDay(best.date) : '') + '. ' + pts.length + ' workout' + (pts.length === 1 ? '' : 's') + '.';
-      chart = `<div class="wc-prog-nums"><span>Best <b>${esc(Math.round(best.e1rm))} lb</b> <small>${esc(fmtDay(best.date))}</small></span><span>Latest <b>${esc(Math.round(last.e1rm))} lb</b> <small>${esc(fmtDay(last.date))}</small></span></div>
-        <svg class="wc-prog-chart" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="${esc(said)}" focusable="false">
-          <line class="wc-prog-axis" x1="0" y1="${CH.h - 1}" x2="${CH.w}" y2="${CH.h - 1}"/>
-          ${pts.length > 1 && Z() ? `<polygon class="wc-prog-area" points="${Z().areaPath(g.dots, CH.h - 1)}"/>` : ''}${pts.length > 1 ? `<polyline class="wc-prog-line" points="${g.line}"/>` : ''}${g.dots.map((d, n) => (recs.includes(n) ? `<circle class="wc-prog-dot pr" cx="${d.x}" cy="${d.y}" r="5"/>` : `<circle class="wc-prog-dot" cx="${d.x}" cy="${d.y}" r="3.5"/>`)).join('')}</svg>
-        ${recs.length ? `<div class="wc-hint wc-prog-key"><span class="wc-prog-keydot" aria-hidden="true"></span> ${recs.length} new best${recs.length === 1 ? '' : 's'} on this curve</div>` : ''}
-        <div class="wc-prog-range"><span>${esc(fmtDay(first.date))} \u00B7 low ${esc(Math.round(g.min))} lb</span><span>high ${esc(Math.round(g.max))} lb</span></div>
-        <div class="wc-lbl">Last workouts</div><div class="wc-lifts">${pts.slice(-5).reverse().map((p) => `<div><span>${esc(fmtDay(p.date))}</span><b>${esc(fw(p.weight))}\u00D7${esc(p.reps)} \u00B7 est. ${esc(Math.round(p.e1rm))} lb</b></div>`).join('')}</div>`;
-    }
+    const chart = curveHtml(lift.name, P().series(progLift, all, C()), 'Your most reps are on the board below.') +
+      (XP() ? `<button class="wc-link wc-xp-open" data-coach-action="ex-page" data-ex="${esc(progLift)}">Everything about ${esc(lift.name)} \u203A</button>` : '');
     const opts = lifts.map((l) => `<option value="${esc(l.exId)}"${l.exId === progLift ? ' selected' : ''}>${esc(l.name)} (${esc(l.count)})</option>`).join('');
     const rows = P().board(all, C()).map((b) => {
       const bits = [];
       if (b.best) bits.push('est. 1RM ' + Math.round(b.best.e1rm) + ' lb (' + fw(b.best.weight) + '\u00D7' + b.best.reps + ', ' + fmtDay(b.best.date) + ')');
       if (b.heaviest) bits.push('heaviest ' + fw(b.heaviest.weight) + ' lb \u00D7 ' + b.heaviest.reps);
       if (b.mostReps) bits.push('most reps ' + b.mostReps.reps + (b.mostReps.weight > 0 ? ' at ' + fw(b.mostReps.weight) + ' lb' : ''));
-      return `<div class="wc-board-row"><b>${esc(b.name)}</b><span>${esc(bits.join(' \u00B7 '))}</span></div>`;
+      const nm = XP() ? `<button class="wc-link wc-board-name" data-coach-action="ex-page" data-ex="${esc(b.exId)}">${esc(b.name)}</button>` : esc(b.name);
+      return `<div class="wc-board-row"><b>${nm}</b><span>${esc(bits.join(' \u00B7 '))}</span></div>`;
     }).join('');
     return `<div class="wc-box wc-prog">${top}
       ${consistencyHtml(all)}
@@ -1596,6 +1592,91 @@
       ${chart}
       <div class="wc-lbl">All-time bests</div><div class="wc-board">${rows}</div>
       <div class="wc-foot"><button class="btn wc-finish" data-coach-action="close">Close</button></div></div>`;
+  }
+  // The estimated-1RM curve of one lift (Progress, and the lift's own page). none = what to say when no set counts toward it.
+  function curveHtml(name, pts, none) {
+    const recs = Z() ? Z().records(pts) : [];
+    const fw = (w) => String(Math.round(w * 10) / 10);
+    let chart;
+    if (!pts.length) chart = '<div class="wc-hint">Only sets of more than ' + esc(C().HIGH_REP) + ' reps so far: an estimated 1RM is not worked out from those. ' + esc(none || '') + '</div>';
+    else {
+      const g = P().chart(pts, CH.w, CH.h, CH.pad), first = pts[0], last = pts[pts.length - 1];
+      const best = pts.reduce((b, p) => (p.e1rm > b.e1rm ? p : b), pts[0]);
+      const said = 'Estimated 1RM for ' + name + ': ' + Math.round(first.e1rm) + ' lb on ' + fmtDay(first.date) + (pts.length > 1 ? ', ' + Math.round(last.e1rm) + ' lb on ' + fmtDay(last.date) + ', best ' + Math.round(best.e1rm) + ' lb on ' + fmtDay(best.date) : '') + '. ' + pts.length + ' workout' + (pts.length === 1 ? '' : 's') + '.';
+      chart = `<div class="wc-prog-nums"><span>Best <b>${esc(Math.round(best.e1rm))} lb</b> <small>${esc(fmtDay(best.date))}</small></span><span>Latest <b>${esc(Math.round(last.e1rm))} lb</b> <small>${esc(fmtDay(last.date))}</small></span></div>
+        <svg class="wc-prog-chart" viewBox="0 0 ${CH.w} ${CH.h}" role="img" aria-label="${esc(said)}" focusable="false">
+          <line class="wc-prog-axis" x1="0" y1="${CH.h - 1}" x2="${CH.w}" y2="${CH.h - 1}"/>
+          ${pts.length > 1 && Z() ? `<polygon class="wc-prog-area" points="${Z().areaPath(g.dots, CH.h - 1)}"/>` : ''}${pts.length > 1 ? `<polyline class="wc-prog-line" points="${g.line}"/>` : ''}${g.dots.map((d, n) => (recs.includes(n) ? `<circle class="wc-prog-dot pr" cx="${d.x}" cy="${d.y}" r="5"/>` : `<circle class="wc-prog-dot" cx="${d.x}" cy="${d.y}" r="3.5"/>`)).join('')}</svg>
+        ${recs.length ? `<div class="wc-hint wc-prog-key"><span class="wc-prog-keydot" aria-hidden="true"></span> ${recs.length} new best${recs.length === 1 ? '' : 's'} on this curve</div>` : ''}
+        <div class="wc-prog-range"><span>${esc(fmtDay(first.date))} \u00B7 low ${esc(Math.round(g.min))} lb</span><span>high ${esc(Math.round(g.max))} lb</span></div>
+        <div class="wc-lbl">Last workouts</div><div class="wc-lifts">${pts.slice(-5).reverse().map((p) => `<div><span>${esc(fmtDay(p.date))}</span><b>${esc(fw(p.weight))}\u00D7${esc(p.reps)} \u00B7 est. ${esc(Math.round(p.e1rm))} lb</b></div>`).join('')}</div>`;
+    }
+    return chart;
+  }
+
+  // \u2500\u2500 a lift's own page (coach-15) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+  // Everything about one lift on one screen: how to do it (photos, body map, steps, his link), what it works, his numbers with it
+  // (NBDCoachExercise.facts), the curve, his last workouts and notes, and other lifts for the same movement. Opened from a live lift
+  // (its options), from Progress (the curve and the bests board) or from another lift's page; the arrow goes back one page.
+  // From a live lift it can also plan that lift's sets, edit his own lift, or swap one of the others in (not once sets are logged).
+  function exPageOpen(t) {
+    const id = String(t.dataset.ex || '');
+    if (!C().BY_ID[id]) return;
+    if (exPage) exPage = { exId: id, i: exPage.i, of: exPage.of, back: exPage };
+    else {
+      const n = t.dataset.i != null ? parseInt(t.dataset.i, 10) : -1, lx = live && n > -1 ? live.exercises[n] : null;
+      exPage = { exId: id, i: lx ? n : -1, of: lx ? lx.exId : '', back: null };
+    }
+    render();
+    const el = overlay();
+    if (el && typeof el.scrollTop === 'number') el.scrollTop = 0;
+  }
+  function exPageHtml() {
+    const K = C(), ex = K.BY_ID[exPage.exId], s = settings(), all = sessions();
+    const lx = live && exPage.i > -1 && live.exercises[exPage.i] && live.exercises[exPage.i].exId === exPage.of ? live.exercises[exPage.i] : null;
+    const own = String(ex.id).indexOf('my_') === 0, c = own ? custom.find((k) => k.id === ex.id) : null;
+    const f = XP().facts(ex.id, all, K), md = mediaOf(ex.id);
+    const lab = (g) => (K.MUSCLE_LABELS && K.MUSCLE_LABELS[g]) || g;
+    const fw = (w) => String(Math.round(w * 10) / 10);
+    const tags = [K.PATTERN_LABELS && K.PATTERN_LABELS[ex.pattern], ex.equip, ex.compound ? 'Big lift' : 'Small lift', own ? 'Your own lift' : '']
+      .filter(Boolean).map((x) => `<span class="wc-xp-tag">${esc(x)}</span>`).join('');
+    const prim = c && c.primary && c.primary.length ? c.primary : (ex.muscle ? [ex.muscle] : []), sec = (c && c.secondary) || [];
+    const mus = prim.length ? `<div class="wc-xp-mus"><b>Works</b> ${esc(prim.map(lab).join(', '))}${sec.length ? ` <span>\u00B7 also ${esc(sec.map(lab).join(', '))}</span>` : ''}</div>` : '';
+    const cells = [];
+    if (f.count) {
+      cells.push(['Workouts', String(f.count), f.first === f.last ? fmtDay(f.last) : 'since ' + fmtDay(f.first)]);
+      cells.push(['Working sets', String(f.sets), 'last ' + fmtDay(f.last)]);
+      if (f.best) cells.push(['Best est. 1RM', Math.round(f.best.e1rm) + ' lb', fw(f.best.weight) + '\u00D7' + f.best.reps + ', ' + fmtDay(f.best.date)]);
+      if (f.heaviest) cells.push(['Heaviest', fw(f.heaviest.weight) + ' lb', '\u00D7 ' + f.heaviest.reps + ', ' + fmtDay(f.heaviest.date)]);
+      if (f.mostReps) cells.push(['Most reps', String(f.mostReps.reps), (f.mostReps.weight > 0 ? 'at ' + fw(f.mostReps.weight) + ' lb, ' : '') + fmtDay(f.mostReps.date)]);
+      if (f.longestHold) cells.push(['Longest hold', f.longestHold.secs + ' s', fmtDay(f.longestHold.date)]);
+      if (f.bestVolume) cells.push(['Best workout', f.bestVolume.lbs.toLocaleString() + ' lb', 'weight \u00D7 reps, ' + fmtDay(f.bestVolume.date)]);
+    }
+    const nums = cells.length
+      ? `<div class="wc-lbl">Your numbers</div><div class="wc-xp-nums">${cells.map((x) => `<div class="wc-xp-num"><span>${esc(x[0])}</span><b>${esc(x[1])}</b><small>${esc(x[2])}</small></div>`).join('')}</div>`
+      : `<div class="wc-hint wc-xp-none">You haven't logged ${esc(ex.name)} yet. Your numbers, the curve and your last workouts show up here after the first one.</div>`;
+    const curve = f.count && P() ? `<div class="wc-lbl">Estimated 1RM</div>${curveHtml(ex.name, P().series(ex.id, all, K), '')}` : '';
+    const recent = f.recent.length ? `<div class="wc-lbl">Every set, last ${esc(f.recent.length)} workout${f.recent.length === 1 ? '' : 's'}</div><div class="wc-lifts wc-xp-recent">${f.recent.map((r) => `<div><span>${esc(fmtDay(r.date))}</span><b>${esc(r.sets.join(', '))}</b></div>`).join('')}</div>` : '';
+    const nts = XP().notes(readJson(NOTES, {}), ex.id, 3);
+    const notes = nts.length ? `<div class="wc-lbl">Your notes</div>${nts.map((n) => `<div class="wc-hist-note">\u{1F4DD} <b>${esc(fmtDay(n.dk))}</b> ${esc(n.text)}</div>`).join('')}` : '';
+    const doneIds = P() ? P().liftsDone(all, K).map((l) => l.exId) : [];
+    const canSwap = !!lx && !doneCount(lx);
+    const alts = XP().alternatives(ex.id, K, { equip: s.equip, avoid: s.avoid, doneIds, limit: 6 }).map((o) => `<div class="wc-xp-alt">
+        <button class="wc-link" data-coach-action="ex-page" data-ex="${esc(o.id)}">${esc(o.name)}</button><span>${esc(o.equip)}${o.done ? ' \u00B7 done before' : ''}</span>
+        ${canSwap && o.id !== lx.exId ? `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${esc(exPage.i)}" data-ex="${esc(o.id)}" aria-label="Swap ${esc(o.name)} in for ${esc(lx.name)}">Swap in</button>` : ''}</div>`).join('');
+    const acts = [];
+    if (lx && ex.id === lx.exId && RX()) acts.push(`<button class="btn btn-ghost" data-coach-action="rx-open" data-i="${esc(exPage.i)}">\u270E Sets &amp; rest</button>`);
+    if (canSwap && ex.id !== lx.exId) acts.push(`<button class="btn btn-ghost" data-coach-action="swap-to" data-i="${esc(exPage.i)}" data-ex="${esc(ex.id)}">Swap this in for ${esc(lx.name)}</button>`);
+    if (own && c && K.customHow) acts.push(`<button class="btn btn-ghost" data-coach-action="cx-open" data-id="${esc(c.id)}">Edit your lift</button>`);
+    return `<div class="wc-box wc-xp"><div class="wc-top"><button class="wc-x" data-coach-action="ex-back" aria-label="Back">\u2190</button>
+      <div class="wc-title">${esc(ex.name)}</div><span></span></div>
+      <div class="wc-xp-tags">${tags}</div>
+      ${md ? mediaBlock(ex.id, ex.name, md) : '<div class="wc-hint">No photos or steps for this one yet.</div>'}
+      ${mus}
+      ${acts.length ? `<div class="wc-actions wc-xp-acts">${acts.join('')}</div>` : ''}
+      ${nums}${curve}${recent}${notes}
+      ${alts ? `<div class="wc-lbl">Other lifts for this movement</div><div class="wc-xp-alts">${alts}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="ex-back">Back</button></div></div>`;
   }
   function histRowHtml(h, n) {
       const open = histId === String(h.id);
@@ -2677,6 +2758,8 @@
       case 'custom-add': addCustom(); return;
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
       case 'cx-open': cxOpen(String(t.dataset.id || '')); return;
+      case 'ex-page': if (XP()) exPageOpen(t); return;
+      case 'ex-back': exPage = exPage ? exPage.back : null; render(); return;
       case 'flow-done': case 'flow-del': case 'flow-skip': case 'flow-open': case 'flow-fold': case 'flow-go': case 'flow-own-add': case 'flow-keep': case 'flow-forget':
         flowAction(a, t); return;
       case 'set-warmblock': case 'set-coolblock': case 'set-flowlen': {
@@ -2884,7 +2967,7 @@
         const target = C().targetFor(exId, x.repRange, sessions(), { plates: settings().plates });
         live.exercises[i] = Object.assign({}, x, { exId, name: ex.name, target, sets: rebuildSets(x, exId, target), ready: undefined });
         applyReadyTo(live);
-        swapOpen = -1; swapShowAvoided = false; persistLive(); render(); return;
+        swapOpen = -1; swapShowAvoided = false; exPage = null; persistLive(); render(); return;
       }
       case 'kind': {
         const st = live.exercises[i] && live.exercises[i].sets[j];
