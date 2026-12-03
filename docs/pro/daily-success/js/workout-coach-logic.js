@@ -1078,9 +1078,56 @@
     });
   }
 
+  // His own lifts' details (coach-13, 2026-12-03): the muscles, how-to steps and a link. Each is optional and kept only when set,
+  // so a lift with none of them stores exactly the old { id, name, pattern, equip, compound } shape.
+  const CUSTOM_LIMITS = { primary: 3, secondary: 4, steps: 8, step: 160, link: 300, photo: 120000 };
+  const muscleList = (v, cap) => {
+    const out = [];
+    (Array.isArray(v) ? v : []).forEach((m) => { if (MUSCLES.indexOf(m) > -1 && out.indexOf(m) === -1 && out.length < cap) out.push(m); });
+    return out;
+  };
+  /** How-to steps: an array or text with one step a line -> up to 8 trimmed lines of up to 160 characters (blank lines and "1." / "-" bullets dropped). */
+  function normSteps(v) {
+    const lines = Array.isArray(v) ? v : String(v == null ? '' : v).split(/\r?\n/);
+    return lines.map((s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^(\d+[.)]|[-*•])\s*/, '').slice(0, CUSTOM_LIMITS.step)).filter(Boolean).slice(0, CUSTOM_LIMITS.steps);
+  }
   /**
-   * Jo's own lifts: { id, name, pattern, equip, compound }. Unknown patterns / equipment, blank names and duplicates are dropped;
-   * ids are forced into the my_ namespace so a stored list can never overwrite a built-in lift.
+   * A how-to link: https://, a dotted host name (no user:password@, no bare "localhost"), an optional port and path, no spaces or
+   * quotes, at most 300 characters -> the link as typed (trimmed), or '' (anything else).
+   */
+  const LINK_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s<>"'`]*)?$/i;
+  function normLink(v) {
+    const s = String(v == null ? '' : v).trim();
+    return s && s.length <= CUSTOM_LIMITS.link && LINK_RE.test(s) ? s : '';
+  }
+  /** A lift's photo as stored on this phone: a base64 JPEG / PNG / WebP data URL under ~90 KB, or '' (anything else). */
+  function normPhoto(v) {
+    const s = String(v == null ? '' : v);
+    return s.length <= CUSTOM_LIMITS.photo && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : '';
+  }
+  /** The photos map ({ id: dataURL }) kept to the lifts that still exist, bad entries dropped. */
+  function normPhotos(map, list) {
+    const out = {};
+    const ids = new Set((Array.isArray(list) ? list : []).map((c) => c && c.id));
+    if (map && typeof map === 'object') Object.keys(map).forEach((id) => { const p = normPhoto(map[id]); if (p && ids.has(id)) out[id] = p; });
+    return out;
+  }
+  /**
+   * What the "how to" panel shows for one of his lifts: { imgs, steps, primary, secondary, link, level:'' } in the shape of
+   * NBDCoachMedia.mediaFor, or null when he has given it nothing to show (no photo, steps, link or muscles of his own).
+   */
+  function customHow(c, photo) {
+    if (!c || String(c.id || '').indexOf('my_') !== 0) return null;
+    const img = normPhoto(photo), steps = normSteps(c.steps), link = normLink(c.link);
+    const primary = muscleList(c.primary, CUSTOM_LIMITS.primary), secondary = muscleList(c.secondary, CUSTOM_LIMITS.secondary).filter((m) => primary.indexOf(m) === -1);
+    if (!img && !steps.length && !link && !primary.length && !secondary.length) return null;
+    return { imgs: img ? [img] : [], steps, link, level: '', primary: primary.length ? primary : [MUSCLE_OF_PATTERN[c.pattern]].filter(Boolean), secondary };
+  }
+
+  /**
+   * Jo's own lifts: { id, name, pattern, equip, compound, primary?, secondary?, steps?, link? }. Unknown patterns / equipment,
+   * blank names and duplicates are dropped; ids are forced into the my_ namespace so a stored list can never overwrite a built-in
+   * lift. The details are cleaned by the rules above and left off when empty.
    */
   function normCustom(list) {
     const out = [], seen = new Set(), names = new Set();
@@ -1094,7 +1141,14 @@
       let uid = id, k = 2;
       while (seen.has(uid) || (BY_ID[uid] && !BY_ID[uid].custom)) uid = id + '_' + (k++);
       names.add(name.toLowerCase()); seen.add(uid);
-      out.push({ id: uid, name, pattern: c.pattern, equip: c.equip, compound: !!c.compound });
+      const item = { id: uid, name, pattern: c.pattern, equip: c.equip, compound: !!c.compound };
+      const primary = muscleList(c.primary, CUSTOM_LIMITS.primary), secondary = muscleList(c.secondary, CUSTOM_LIMITS.secondary).filter((m) => primary.indexOf(m) === -1);
+      const steps = normSteps(c.steps), link = normLink(c.link);
+      if (primary.length) item.primary = primary;
+      if (secondary.length) item.secondary = secondary;
+      if (steps.length) item.steps = steps;
+      if (link) item.link = link;
+      out.push(item);
     });
     return out;
   }
@@ -1102,7 +1156,7 @@
   function setCustomExercises(list) {
     for (let k = EXERCISES.length - 1; k >= 0; k--) if (EXERCISES[k].custom) { delete BY_ID[EXERCISES[k].id]; EXERCISES.splice(k, 1); }
     const clean = normCustom(list);
-    clean.forEach((c) => { const e = X(c.id, c.name, c.pattern, c.equip, c.compound); e.custom = true; e.muscle = MUSCLE_OF_PATTERN[e.pattern]; EXERCISES.push(e); BY_ID[e.id] = e; });
+    clean.forEach((c) => { const e = X(c.id, c.name, c.pattern, c.equip, c.compound); e.custom = true; e.muscle = (c.primary && c.primary[0]) || MUSCLE_OF_PATTERN[e.pattern]; EXERCISES.push(e); BY_ID[e.id] = e; });
     return clean;
   }
 
@@ -1221,7 +1275,7 @@
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
     DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, rpeLoadFor, rpeAlt, HARD_RPE, hardSets, trainingSignal, busyFrom, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
-    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
+    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, CUSTOM_LIMITS, normSteps, normLink, normPhoto, normPhotos, customHow, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoach = api;

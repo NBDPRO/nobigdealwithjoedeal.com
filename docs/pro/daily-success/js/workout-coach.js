@@ -22,7 +22,10 @@
   const SESS = 'nbd_ds_workouts';
   const LIVE = 'nbd_ds_coach_live';
   const CFG = 'nbd_ds_coach';
-  const CUSTOM = 'nbd_ds_coach_custom';   // [{ id, name, pattern, equip, compound }] - Jo's own lifts, this device
+  const CUSTOM = 'nbd_ds_coach_custom';   // [{ id, name, pattern, equip, compound, primary?, secondary?, steps?, link? }] - Jo's own lifts, synced
+  // { id: dataURL } - photos of his own lifts (coach-13). This phone only, never synced: a photo is far bigger than the rest of
+  // his settings together. Shrunk to 360 px and re-encoded on the phone, which also drops the camera's EXIF (GPS) data.
+  const CXPHOTO = 'nbd_ds_coach_custom_photo';
   const ROUTINES = 'nbd_ds_coach_routines';   // [{ id, name, split, lifts: [{ exId, name, slot, sets }] }] - this device
   const READY = 'nbd_ds_coach_ready';   // { 'YYYY-MM-DD': { sleep, sore, energy } } — one per day, this device only
   const NOTES = 'nbd_ds_coach_notes';   // { exId: { 'YYYY-MM-DD': 'note' } } - synced like the other coach settings
@@ -196,6 +199,11 @@
   let custom = [];             // Jo's own lifts, loaded into the library below
   let cxDraft = { name: '', pattern: 'h_push', equip: 'barbell' };   // the add-a-lift form (typing never re-renders)
   try { if (C()) custom = C().setCustomExercises(readJson(CUSTOM, [])); } catch (_) { custom = []; }
+  let photos = {};             // { id: dataURL } - his own lifts' photos (this phone)
+  try { if (C() && C().normPhotos) photos = C().normPhotos(readJson(CXPHOTO, {}), custom); } catch (_) { photos = {}; }
+  // The full editor for one of his own lifts (coach-13): { id ('' for a new one), d: { name, pattern, equip, compound, primary,
+  // secondary, steps (text, a step a line), link }, photo (dataURL or ''), err, field }. Nothing is saved until Save.
+  let cxEdit = null;
   let summary = null;          // the just-finished session's report
   let histView = false, histId = null;   // the history screen and which row is expanded
   let editDraft = null;        // a finished workout being edited (NBDCoachEdit.draftOf), shown in place of the history list
@@ -447,7 +455,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; cxEdit = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -531,6 +539,7 @@
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
     if (rxEdit && RX()) { el.innerHTML = rxEditHtml(); return; }
+    if (cxEdit && C().customHow) { el.innerHTML = cxEditHtml(); return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
@@ -936,20 +945,30 @@
 
   // Demo photos (2026-12-02): a small start/end flip beside the lift's name; a tap opens both photos, the muscles it trains and the steps.
   // A lift with no photo (his own, or no honest match in the public-domain set) shows the header as before.
+  // His own lifts (coach-13) show his photo, steps, muscles and link in the same panel; a built-in lift's photos come first.
+  function mediaOf(exId) {
+    const md = M() && M().mediaFor(exId);
+    if (md) return md;
+    const c = C().customHow && String(exId || '').indexOf('my_') === 0 ? custom.find((k) => k.id === exId) : null;
+    return c ? C().customHow(c, photos[exId]) : null;
+  }
   function thumbHtml(x) {
-    const md = M() && M().mediaFor(x.exId);
+    const md = mediaOf(x.exId);
     if (!md) return '';
     const on = howOpen.has(x.exId);
+    if (!md.imgs.length) return `<button type="button" class="wc-thumb wc-thumb-txt" data-coach-action="how" data-i="${esc(live.exercises.indexOf(x))}" data-ex="${esc(x.exId)}" aria-expanded="${on ? 'true' : 'false'}" aria-label="${on ? 'Hide' : 'Show'} how to do ${esc(x.name)}">How</button>`;
     return `<button type="button" class="wc-thumb${md.imgs.length > 1 ? ' flip' : ''}" data-coach-action="how" data-i="${esc(live.exercises.indexOf(x))}" data-ex="${esc(x.exId)}" aria-expanded="${on ? 'true' : 'false'}" aria-label="${on ? 'Hide' : 'Show'} how to do ${esc(x.name)}">${md.imgs.map((u) => `<img src="${esc(u)}" alt="" width="64" height="43" loading="lazy" decoding="async">`).join('')}</button>`;
   }
   function howHtml(x) {
-    const md = howOpen.has(x.exId) && M() && M().mediaFor(x.exId);
+    const md = howOpen.has(x.exId) && mediaOf(x.exId);
     if (!md) return '';
-    const cap = ['Start', 'Finish'];
-    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${cap[n] ? cap[n].toLowerCase() : 'position'} position" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
+    const own = String(x.exId).indexOf('my_') === 0, cap = own ? ['Your photo'] : ['Start', 'Finish'];
+    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${own ? 'your photo' : (cap[n] ? cap[n].toLowerCase() : 'position') + ' position'}" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
     const steps = md.steps.length ? `<ol class="wc-how-steps">${md.steps.slice(0, 8).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '';
     const lvl = md.level ? `<span class="wc-how-lvl">${esc(md.level)}</span>` : '';
-    return `<div class="wc-how"><div class="wc-how-pics">${pics}</div><div class="wc-how-body"><div class="wc-how-map">${M().bodySvg({ primary: md.primary, secondary: md.secondary })}${lvl}</div>${steps}</div></div>`;
+    const link = md.link ? `<a class="wc-how-link" href="${esc(md.link)}" target="_blank" rel="noopener noreferrer">How-to link ↗<span class="wc-sr"> (opens outside the app)</span></a>` : '';
+    const map = M() ? `<div class="wc-how-map">${M().bodySvg({ primary: md.primary, secondary: md.secondary })}${lvl}</div>` : '';
+    return `<div class="wc-how">${pics ? `<div class="wc-how-pics">${pics}</div>` : ''}<div class="wc-how-body">${map}${steps}</div>${link}</div>`;
   }
 
   function exerciseHtml(x, i, role) {
@@ -1001,7 +1020,7 @@
 
   // "My exercises": lifts the built-in library does not have. They join the rotation and the swap list like any other lift.
   function customHtml() {
-    const rows = custom.map((c) => `<div class="wc-cx"><span><b>${esc(c.name)}</b> · ${esc(C().PATTERN_LABELS[c.pattern])} · ${esc(c.equip)}</span><button class="btn btn-ghost wc-cx-del" data-coach-action="custom-del" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`).join('');
+    const rows = custom.map((c) => `<div class="wc-cx"><span><b>${esc(c.name)}</b> · ${esc(C().PATTERN_LABELS[c.pattern])} · ${esc(c.equip)}${photos[c.id] || c.steps || c.link ? ' · has a how-to' : ''}</span><span class="wc-cx-acts">${C().customHow ? `<button class="btn btn-ghost wc-cx-del" data-coach-action="cx-open" data-id="${esc(c.id)}" aria-label="Edit ${esc(c.name)}: muscles, steps, link and photo">Edit</button>` : ''}<button class="btn btn-ghost wc-cx-del" data-coach-action="custom-del" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></span></div>`).join('');
     const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
     return `<div class="wc-lbl">My exercises</div>${rows || '<div class="wc-hint">None yet.</div>'}
       <div class="wc-cx-add">
@@ -1009,7 +1028,7 @@
         <select class="wc-rpe" aria-label="Movement" data-coach-field="cx" data-k="pattern">${Object.keys(C().PATTERN_LABELS).map((p) => opt(p, C().PATTERN_LABELS[p], cxDraft.pattern)).join('')}</select>
         <select class="wc-rpe" aria-label="Equipment" data-coach-field="cx" data-k="equip">${C().EQUIP.map((e) => opt(e, e, cxDraft.equip)).join('')}</select>
         <button class="btn wc-go" data-coach-action="custom-add">Add</button>
-      </div>`;
+      </div>${C().customHow ? '<button class="wc-add" data-coach-action="cx-open" data-id="">+ Add one with muscles, steps, a link or a photo</button>' : ''}`;
   }
   // "My routines" in the settings: rename (type, then leave the box) and remove. Saving happens from a workout.
   function routinesHtml() {
@@ -1023,6 +1042,7 @@
   function stamp(key) { if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(key); }
   function reloadLists() {
     try { routines = C().normRoutines(readJson(ROUTINES, [])); custom = C().setCustomExercises(readJson(CUSTOM, [])); } catch (_) { /* keep what we have */ }
+    try { if (C().normPhotos) photos = C().normPhotos(readJson(CXPHOTO, {}), custom); } catch (_) { /* keep what we have */ }
   }
   // The sync restored routines / custom lifts from the cloud (ds-firebase-sync.js): reload them (custom lifts join the library).
   if (typeof window.addEventListener === 'function') window.addEventListener('nbd-ds-settings-restored', () => { reloadLists(); refreshCard(); });
@@ -1075,7 +1095,127 @@
     custom = C().setCustomExercises(custom.filter((c) => c.id !== id));
     if (!writeJson(CUSTOM, custom)) { custom = C().setCustomExercises(before); toastErr(SAVE_FAILED); return; }
     stamp(CUSTOM);
+    if (photos[id]) { const ph = Object.assign({}, photos); delete ph[id]; if (writeJson(CXPHOTO, ph)) photos = ph; }
     render();
+  }
+
+  // ── his own lift, in full (coach-13) ─────────────────────────────────
+  function cxOpen(id) {
+    if (!C().customHow) return;
+    reloadLists();
+    const c = id ? custom.find((k) => k.id === id) : null;
+    if (id && !c) { toast('That lift is gone - it was removed on another screen'); render(); return; }
+    const base = c || { name: String(cxDraft.name || '').trim(), pattern: cxDraft.pattern, equip: cxDraft.equip, compound: false };
+    cxEdit = { id: c ? c.id : '', d: { name: base.name, pattern: base.pattern, equip: base.equip, compound: !!base.compound, primary: (base.primary || []).slice(), secondary: (base.secondary || []).slice(), steps: (base.steps || []).join('\n'), link: base.link || '' }, photo: c ? photos[c.id] || '' : '', err: '', field: '' };
+    render();
+  }
+  function cxEditHtml() {
+    const e = cxEdit, d = e.d, K = C();
+    const bad = (f) => (e.field === f ? ' aria-invalid="true"' : '');
+    const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="cx-cancel" aria-label="Close. Nothing is saved">✕</button><div class="wc-title">${e.id ? 'My lift' : 'New lift'}${d.name ? ': ' + esc(d.name) : ''}</div><span></span></div>`;
+    const chips = (tier, label, cap) => `<div class="wc-lbl" id="wcCx-${tier}">${label} <span class="wc-hint">(up to ${cap})</span></div><div class="wc-chips" role="group" aria-labelledby="wcCx-${tier}">${K.MUSCLES.map((g) => { const on = d[tier].indexOf(g) > -1; return `<button class="wc-chip${on ? ' on' : ''}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="cx-mus" data-tier="${tier}" data-g="${esc(g)}">${esc(K.MUSCLE_LABELS[g])}</button>`; }).join('')}</div>`;
+    const map = M() && (d.primary.length || d.secondary.length) ? `<div class="wc-how-map wc-cx-map" aria-hidden="true">${M().bodySvg({ primary: d.primary, secondary: d.secondary })}</div>` : '';
+    const photo = `<div class="wc-lbl">Photo <span class="wc-hint">(kept on this phone only)</span></div>
+      ${e.photo ? `<figure class="wc-how-fig wc-cx-photo"><img src="${esc(e.photo)}" alt="Your photo of ${esc(d.name || 'this lift')}" width="180" height="120"></figure>` : ''}
+      <div class="wc-cx-acts"><label class="btn btn-ghost wc-restore-pick"${bad('photo')}>${e.photo ? 'Change the photo' : 'Add a photo'}<input type="file" class="wc-file" accept="image/*" data-coach-field="cx-photo"></label>${e.photo ? '<button class="btn btn-ghost" data-coach-action="cx-photo-del">Remove the photo</button>' : ''}</div>`;
+    return `<div class="wc-box wc-plan wc-cx-ed">${top}
+      <label class="wc-lbl" for="wcCxName">Name</label><input class="wc-in wc-cx-name" id="wcCxName" maxlength="40" autocomplete="off" value="${esc(d.name)}" data-coach-field="cxe" data-k="name"${bad('name')}>
+      <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Movement</span><select class="wc-rpe" data-coach-field="cxe" data-k="pattern">${Object.keys(K.PATTERN_LABELS).map((p) => opt(p, K.PATTERN_LABELS[p], d.pattern)).join('')}</select></label>
+        <label class="wc-cardio-f"><span>Equipment</span><select class="wc-rpe" data-coach-field="cxe" data-k="equip">${K.EQUIP.map((q) => opt(q, q, d.equip)).join('')}</select></label></div>
+      <div class="wc-lbl">Kind of lift</div><div class="wc-chips" role="group" aria-label="Kind of lift">
+        <button class="wc-chip${d.compound ? ' on' : ''}" aria-pressed="${d.compound ? 'true' : 'false'}" data-coach-action="cx-compound" data-val="1">Big lift (many joints)</button>
+        <button class="wc-chip${d.compound ? '' : ' on'}" aria-pressed="${d.compound ? 'false' : 'true'}" data-coach-action="cx-compound" data-val="0">Small lift (one joint)</button></div>
+      ${chips('primary', 'Works mainly', K.CUSTOM_LIMITS.primary)}${chips('secondary', 'Also works', K.CUSTOM_LIMITS.secondary)}${map}
+      <label class="wc-lbl" for="wcCxSteps">How to do it <span class="wc-hint">(a step a line, up to ${K.CUSTOM_LIMITS.steps})</span></label>
+      <textarea class="wc-in wc-cx-steps" id="wcCxSteps" rows="5" maxlength="1400" placeholder="Set the cable at chest height&#10;Step forward, a slight bend in the elbows&#10;Squeeze the hands together" data-coach-field="cxe" data-k="steps"${bad('steps')}>${esc(d.steps)}</textarea>
+      <label class="wc-lbl" for="wcCxLink">A how-to link <span class="wc-hint">(a video or a page, https://)</span></label>
+      <input class="wc-in wc-cx-name" id="wcCxLink" type="url" inputmode="url" autocomplete="off" maxlength="${K.CUSTOM_LIMITS.link}" placeholder="https://" value="${esc(d.link)}" data-coach-field="cxe" data-k="link"${bad('link')}>
+      ${photo}
+      ${e.err ? `<div class="wc-odd" role="alert">${esc(e.err)}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="cx-save">Save</button>${e.id ? `<button class="btn btn-ghost" data-coach-action="cx-remove" data-id="${esc(e.id)}">Remove this lift</button>` : ''}<button class="btn btn-ghost" data-coach-action="cx-cancel">Cancel</button></div></div>`;
+  }
+  function cxMuscle(tier, g) {
+    const d = cxEdit && cxEdit.d, K = C();
+    if (!d || (tier !== 'primary' && tier !== 'secondary') || K.MUSCLES.indexOf(g) === -1) return;
+    const other = tier === 'primary' ? 'secondary' : 'primary', L = d[tier], k = L.indexOf(g);
+    if (k > -1) L.splice(k, 1);
+    else {
+      if (L.length >= K.CUSTOM_LIMITS[tier]) { toast('Up to ' + K.CUSTOM_LIMITS[tier] + ' there - take one off first'); return; }
+      L.push(g);
+      const o = d[other].indexOf(g); if (o > -1) d[other].splice(o, 1);   // a muscle is either "mainly" or "also", not both
+    }
+    render();
+  }
+  function cxSave() {
+    const e = cxEdit;
+    if (!e) return;
+    reloadLists();
+    const d = e.d, K = C(), name = String(d.name || '').replace(/\s+/g, ' ').trim();
+    const fail = (field, err) => { e.field = field; e.err = err; render(); say(err); };
+    if (!name) return fail('name', 'Give it a name.');
+    const mine = !!e.id && custom.some((c) => c.id === e.id);
+    if (!mine && custom.length >= 30) return fail('name', 'That is plenty of your own lifts - remove one first.');
+    if (custom.some((c) => c.id !== e.id && c.name.toLowerCase() === name.toLowerCase())) return fail('name', 'You already have a lift called ' + name + '.');
+    if (String(d.steps || '').split(/\r?\n/).filter((s) => s.trim()).length > K.CUSTOM_LIMITS.steps) return fail('steps', 'Up to ' + K.CUSTOM_LIMITS.steps + ' steps, one a line.');
+    if (String(d.link || '').trim() && !K.normLink(d.link)) return fail('link', 'The link has to be a full web address starting with https://');
+    const item = { name, pattern: d.pattern, equip: d.equip, compound: !!d.compound, primary: d.primary, secondary: d.secondary, steps: d.steps, link: d.link };
+    if (mine) item.id = e.id;
+    const before = custom, list = mine ? custom.map((c) => (c.id === e.id ? item : c)) : custom.concat([item]);
+    const next = K.setCustomExercises(list), saved = next.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (!saved) { K.setCustomExercises(before); return fail('name', 'That lift could not be saved - check the movement and equipment.'); }
+    if (!writeJson(CUSTOM, next)) { K.setCustomExercises(before); toastErr(SAVE_FAILED); return; }
+    stamp(CUSTOM);
+    custom = next;
+    const ph = Object.assign({}, photos);
+    if (e.photo) ph[saved.id] = e.photo; else delete ph[saved.id];
+    const clean = K.normPhotos(ph, custom);
+    if (JSON.stringify(clean) !== JSON.stringify(photos)) {
+      if (writeJson(CXPHOTO, clean)) photos = clean;
+      else toastErr('Saved ' + name + ', but the photo did not fit on this phone - try a smaller one');
+    }
+    if (!mine) cxDraft = { name: '', pattern: cxDraft.pattern, equip: cxDraft.equip };
+    cxEdit = null;
+    toast('Saved ' + name);
+    render();
+  }
+  // A picked photo is drawn onto a canvas at 360 px at most and kept as a JPEG: small enough for the phone's storage, and the
+  // re-encode drops the camera's EXIF (GPS) data. Nothing leaves the phone.
+  function shrinkPhoto(file) {
+    return new Promise((ok, no) => {
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (err) { no(err); return; }
+      const img = new Image();
+      img.addEventListener('load', () => {
+        try {
+          const MAX = 360, w = img.naturalWidth || 1, h = img.naturalHeight || 1, k = Math.min(1, MAX / Math.max(w, h));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          let q = 0.82, out = cv.toDataURL('image/jpeg', q);
+          while (out.length > C().CUSTOM_LIMITS.photo && q > 0.4) { q -= 0.14; out = cv.toDataURL('image/jpeg', q); }
+          ok(out);
+        } catch (err) { no(err); } finally { try { URL.revokeObjectURL(url); } catch (_) { /* freed on unload */ } }
+      });
+      img.addEventListener('error', () => { try { URL.revokeObjectURL(url); } catch (_) { /* freed on unload */ } no(new Error('decode')); });
+      img.src = url;
+    });
+  }
+  function cxPhotoPick(el) {
+    const file = el && el.files && el.files[0];
+    try { el.value = ''; } catch (_) { /* the same photo can still be picked again on most browsers */ }
+    if (!file || !cxEdit) return;
+    const fail = (err) => { if (!cxEdit) return; cxEdit.err = err; cxEdit.field = 'photo'; render(); say(err); };
+    if (!/^image\//.test(String(file.type || ''))) { fail('That file is not a picture.'); return; }
+    if (file.size > 25 * 1024 * 1024) { fail('That picture is too big - pick a smaller one.'); return; }
+    const shrink = window.NBDCoachShrinkPhoto || shrinkPhoto;   // tests stand in for the canvas here
+    shrink(file).then((url) => {
+      if (!cxEdit) return;
+      const p = C().normPhoto(url);
+      if (!p) { fail('That picture could not be made small enough - try another one.'); return; }
+      cxEdit.photo = p; cxEdit.err = ''; cxEdit.field = '';
+      render();
+    }, () => fail('That picture could not be read - try another one.'));
   }
 
   // where: 'live' (the gear inside a workout) or 'view' (its own screen, from the card).
@@ -2395,6 +2535,13 @@
       }
       case 'custom-add': addCustom(); return;
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
+      case 'cx-open': cxOpen(String(t.dataset.id || '')); return;
+      case 'cx-cancel': cxEdit = null; render(); return;
+      case 'cx-save': cxSave(); return;
+      case 'cx-mus': cxMuscle(String(t.dataset.tier || ''), String(t.dataset.g || '')); return;
+      case 'cx-compound': if (cxEdit) { cxEdit.d.compound = t.dataset.val === '1'; render(); } return;
+      case 'cx-photo-del': if (cxEdit) { cxEdit.photo = ''; cxEdit.err = ''; cxEdit.field = ''; render(); } return;
+      case 'cx-remove': if (cxEdit) { const id = cxEdit.id; cxEdit = null; removeCustom(id); } return;
       case 'set-voice': {
         const s = settings(); s.voice = t.dataset.val === 'on'; saveSettings(s); render();
         if (s.voice) speak('Voice cues on.');
@@ -2749,6 +2896,8 @@
       return;
     }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
+    if (el && el.dataset && el.dataset.coachField === 'cxe') { if (cxEdit && ['name', 'pattern', 'equip', 'steps', 'link'].indexOf(el.dataset.k) > -1) cxEdit.d[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'cx-photo') { if (ev.type === 'change') cxPhotoPick(el); return; }
     // The Progress lift picker and the history's lift filter redraw once a choice is made.
     if (el && el.dataset && (el.dataset.coachField === 'prog-lift' || el.dataset.coachField === 'hist-lift')) {
       if (ev.type !== 'change') return;
