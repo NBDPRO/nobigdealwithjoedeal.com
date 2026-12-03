@@ -96,6 +96,21 @@
   }
 
   /**
+   * The lead's copy of its newest open call's step (server: leadContactPatch → lead.callNextStep { action, by, callId,
+   * atMs }, cleared when that call is handled). For screens that have the lead but not the calls. No why text is kept
+   * on a lead (a viewer can read one), so the why says only when the call was.
+   */
+  function fromLeadCopy(lead, nowMs, todayYmd) {
+    const s = lead && lead.callNextStep;
+    if (!s || typeof s !== 'object' || !ACTIONS[s.action] || lead.deleted === true) return null;
+    const at = Number(s.atMs) || 0;
+    if (!at || (Number.isFinite(nowMs) && at < nowMs - CALL_STEP_MAX_AGE_MS) || ms(lead.stageStartedAt) > at) return null;
+    const by = ymd(s.by);
+    const when = new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+    return { action: s.action, why: 'From your call on ' + when + '.', by: by, source: 'call', callId: s.callId ? String(s.callId) : null, leadId: lead.id || null, urgent: false, score: scoreOf(s.action, by, todayYmd, false) };
+  }
+
+  /**
    * Rules over the lead, for a customer with no open call step. Each rule reads only fields the lead already has and
    * says why in plain words. Returns a step or null. (Filled in by the lead-rules step; empty list = no rule fires.)
    */
@@ -114,7 +129,7 @@
 
   /**
    * The ONE next step for a person: the best open call step among their calls (urgent, then late, then the action's
-   * weight; ties go to the newer call), else the lead rules. calls: that person's calls (any order). → step or null.
+   * weight; ties go to the newer call), else the lead's copy of its call step, else the lead rules. calls: that person's calls (any order). → step or null.
    */
   function forPerson(lead, calls, nowMs, todayYmd) {
     let best = null;
@@ -124,7 +139,7 @@
       if (!best || s.score > best.score || (s.score === best.score && ms(c.startedAtMs) > best._at)) best = Object.assign(s, { _at: ms(c.startedAtMs) });
     });
     if (best) { delete best._at; return best; }
-    return fromLead(lead, nowMs, todayYmd);
+    return fromLeadCopy(lead, nowMs, todayYmd) || fromLead(lead, nowMs, todayYmd);
   }
 
   /** The words for a step: { icon, label, why, due } with due from dueState. */
@@ -134,7 +149,7 @@
     return { icon: a.icon, label: a.label, why: step.why || '', due: dueState(step.by, todayYmd) };
   }
 
-  const api = { ACTIONS, ACTION_KEYS, CALL_STEP_MAX_AGE_MS, LEAD_RULES, dueState, scoreOf, fromCall, fromLead, forPerson, describe };
+  const api = { ACTIONS, ACTION_KEYS, CALL_STEP_MAX_AGE_MS, LEAD_RULES, dueState, scoreOf, fromCall, fromLeadCopy, fromLead, forPerson, describe };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDNextStep = api;
 })(typeof window !== 'undefined' ? window : null);

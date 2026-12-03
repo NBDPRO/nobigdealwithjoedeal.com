@@ -1125,7 +1125,13 @@ function phonePatchForLead(lead, phoneDigits) {
  *     AI follow-up date, ONLY when the lead has none or its date has passed,
  *     and only for a recent call (TASK_WINDOW_MS, as tasks). A date Jo set
  *     that is still ahead is never touched.
- * Returns { lastContactedAtMs?, lastContactType?, followUp? } or null; the
+ *   callNextStep { action, by, callId, atMs } (2026-12-03) — the AI next step
+ *     of the NEWEST open, recent (30 days) call, so every screen that has the
+ *     lead (board, Smart Follow-up, customer page, Home) shows the same next
+ *     step without reading calls. No "why" text: a lead is readable by a
+ *     viewer, and call content never reaches one (Q11); the why stays on the
+ *     call. callNextStepAfterHandled clears / restores it.
+ * Returns { lastContactedAtMs?, lastContactType?, followUp?, callNextStep? } or null; the
  * caller turns lastContactedAtMs into a Firestore Timestamp.
  */
 function leadContactPatch({ lead, call, notes, todayYmd, nowMs }) {
@@ -1143,7 +1149,35 @@ function leadContactPatch({ lead, call, notes, todayYmd, nowMs }) {
   const haveRaw = String(lead.followUp == null ? '' : lead.followUp).trim();
   // An unparseable non-empty followUp is something Jo typed: leave it.
   if (fu && recent && !haveIsOpen && (have || !haveRaw) && fu !== have) out.followUp = fu;
+  const step = leadStepOf(call, notes && notes.nextStep, nowMs);
+  const curAt = Number(lead.callNextStep && lead.callNextStep.atMs) || 0;
+  if (step && step.atMs >= curAt && !call.handledAtMs) out.callNextStep = step;
   return Object.keys(out).length ? out : null;
+}
+
+const LEAD_STEP_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+/** A call's next step as the lead carries it ({ action, by, callId, atMs }), or null (no / bad step, too old, no id). */
+function leadStepOf(call, nextStep, nowMs) {
+  const n = sanitizeNextStep(nextStep);
+  const at = Number(call && call.startedAtMs) || 0;
+  if (!n || !call || !call.id || at <= 0) return null;
+  if (Number.isFinite(nowMs) && at < nowMs - LEAD_STEP_MAX_AGE_MS) return null;
+  return { action: n.action, by: n.by, callId: String(call.id), atMs: at };
+}
+
+/**
+ * Handled / Not handled on a call → what happens to the lead's callNextStep:
+ * 'clear' when this call's step is the one on the lead and it was handled;
+ * { set } when it was un-handled and its step is at least as new as the
+ * lead's; null otherwise (another call's step is never touched).
+ */
+function callNextStepAfterHandled({ lead, call, handled, nowMs }) {
+  if (!lead || !call) return null;
+  const cur = lead.callNextStep && typeof lead.callNextStep === 'object' ? lead.callNextStep : null;
+  if (handled) return cur && cur.callId === call.id ? 'clear' : null;
+  const step = leadStepOf(call, call.nextStep, nowMs);
+  if (!step || (cur && (Number(cur.atMs) || 0) > step.atMs)) return null;
+  return { set: step };
 }
 
 /** The immediate push for an urgent call: { title, body } (plain text, Jo only). */
@@ -1155,6 +1189,8 @@ function urgentPushText({ call, notes, leadName }) {
 
 module.exports = {
   leadContactPatch,
+  leadStepOf,
+  callNextStepAfterHandled,
   urgentPushText,
   TASK_WINDOW_MS,
   SHORT_CALL_SEC,

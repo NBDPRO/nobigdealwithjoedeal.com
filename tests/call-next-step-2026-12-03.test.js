@@ -69,5 +69,34 @@ console.log('stored');
 const src = fs.readFileSync(path.join(__dirname, '..', 'functions', 'call-center.js'), 'utf8');
 ok('runTranscribe writes nextStep with the notes', /nextStep:\s*notes\.nextStep/.test(src));
 
+console.log('lead copy');
+{
+  const NOW = Date.parse('2026-12-03T17:00:00Z'), DAY = 86400000, TODAY = '2026-12-03';
+  const step = { action: 'schedule_inspection', why: 'They asked for an inspection.', by: '2026-12-05' };
+  const call = (o) => Object.assign({ id: 'c1', startedAtMs: NOW - DAY }, o || {});
+  let p = L.leadContactPatch({ lead: {}, call: call(), notes: { nextStep: step }, todayYmd: TODAY, nowMs: NOW });
+  ok('a noted call with a step puts it on the lead: action, by, callId, atMs', p && JSON.stringify(p.callNextStep) === JSON.stringify({ action: 'schedule_inspection', by: '2026-12-05', callId: 'c1', atMs: NOW - DAY }), p);
+  ok('...with NO why text (a viewer can read a lead; call content never reaches one)', p && !('why' in p.callNextStep) && !JSON.stringify(p).includes('inspection.'));
+  p = L.leadContactPatch({ lead: { callNextStep: { action: 'call_back', callId: 'newer', atMs: NOW - 1000 } }, call: call(), notes: { nextStep: step }, todayYmd: TODAY, nowMs: NOW });
+  ok("an OLDER call never replaces a newer call's step on the lead", !p || !p.callNextStep, p);
+  p = L.leadContactPatch({ lead: {}, call: call({ startedAtMs: NOW - 31 * DAY }), notes: { nextStep: step }, todayYmd: TODAY, nowMs: NOW });
+  ok('a call older than 30 days puts no step on the lead', !p || !p.callNextStep);
+  p = L.leadContactPatch({ lead: {}, call: call({ handledAtMs: NOW }), notes: { nextStep: step }, todayYmd: TODAY, nowMs: NOW });
+  ok('an already-handled call puts no step on the lead', !p || !p.callNextStep);
+  p = L.leadContactPatch({ lead: {}, call: call(), notes: { nextStep: { action: 'hack' } }, todayYmd: TODAY, nowMs: NOW });
+  ok('a bad step is not copied', !p || !p.callNextStep);
+  p = L.leadContactPatch({ lead: {}, call: call(), notes: {}, todayYmd: TODAY, nowMs: NOW });
+  ok('control: no step → the patch has no callNextStep (older calls unchanged)', !p || !('callNextStep' in p));
+  const lead = { callNextStep: { action: 'schedule_inspection', callId: 'c1', atMs: NOW - DAY } };
+  ok("handled on the step's own call → clear", L.callNextStepAfterHandled({ lead, call: call({ nextStep: step }), handled: true, nowMs: NOW }) === 'clear');
+  ok("handled on ANOTHER call → the lead's step is left alone", L.callNextStepAfterHandled({ lead, call: call({ id: 'c2', nextStep: step }), handled: true, nowMs: NOW }) === null);
+  const back = L.callNextStepAfterHandled({ lead: {}, call: call({ nextStep: step }), handled: false, nowMs: NOW });
+  ok('un-handled → the step comes back', back && back.set && back.set.callId === 'c1' && back.set.action === 'schedule_inspection');
+  ok('un-handled an older call while a newer step sits on the lead → no change', L.callNextStepAfterHandled({ lead: { callNextStep: { callId: 'x', atMs: NOW } }, call: call({ nextStep: step }), handled: false, nowMs: NOW }) === null);
+  ok('un-handled a call with no step → no change', L.callNextStepAfterHandled({ lead: {}, call: call(), handled: false, nowMs: NOW }) === null);
+  const srcCC = fs.readFileSync(path.join(__dirname, '..', 'functions', 'call-center.js'), 'utf8');
+  ok('applyLeadContact writes callNextStep; Handled syncs it; the attach path carries the step', /patch\.callNextStep = p\.callNextStep/.test(srcCC) && /callNextStepAfterHandled\(/.test(srcCC) && /nextStep: c\.nextStep \|\| null/.test(srcCC));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

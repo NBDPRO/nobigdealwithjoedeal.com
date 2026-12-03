@@ -459,7 +459,13 @@
           "_nanoseconds": 0
         },
         "lastContactType": "call",
-        "followUp": "2026-10-02"
+        "followUp": "2026-10-02",
+        "callNextStep": {
+          "action": "send_estimate",
+          "by": "2026-10-03",
+          "callId": "cube_f1",
+          "atMs": 1790776800000
+        }
       }
     },
     {

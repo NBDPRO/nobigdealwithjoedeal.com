@@ -1754,7 +1754,7 @@
 
   // The AI next step reads next-step-logic.js, fetched once when the Call
   // Center opens (never at boot; no next-step row until it has arrived).
-  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=1';
+  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=2';
   function loadNextStep() {
     if (window.NBDNextStep || isViewer() || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
     Promise.resolve(window.ScriptLoader.load(NEXT_STEP_JS)).then(function () { if (state.loaded) render(); }, function () { /* no next-step rows */ });

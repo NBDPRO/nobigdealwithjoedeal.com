@@ -59,6 +59,10 @@
  * gains nextStep. Every Drive request, Storage call, push, task, timeline
  * entry and lead write is byte-identical.
  *
+ * Regenerated 2026-12-03 (same change, step 3): the matched lead's contact write
+ * (lastContactedAt / followUp) also carries callNextStep { action, by, callId,
+ * atMs } (no why text). Nothing else changed.
+ *
  * Run: node tests/call-to-close-tenantfeed-golden-2026-11-09.test.js
  */
 'use strict';

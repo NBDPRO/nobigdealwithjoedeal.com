@@ -585,6 +585,7 @@ async function applyLeadContact({ db, leadId, lead, call, notes, todayYmd, nowMs
   const patch = {};
   if (p.lastContactedAtMs) { patch.lastContactedAt = Timestamp.fromMillis(p.lastContactedAtMs); patch.lastContactType = p.lastContactType; }
   if (p.followUp) patch.followUp = p.followUp;
+  if (p.callNextStep) patch.callNextStep = p.callNextStep;
   await db.doc('leads/' + leadId).set(patch, { merge: true });
   return true;
 }
@@ -1351,7 +1352,7 @@ let deps_ = {};
 const TEXT_DAYS = 'phone_text_days';
 const TEXTS = 'phone_texts';
 const etToday = (nowMs) => new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-const noteOf = (c) => ({ summary: c.summary || '', promises: Array.isArray(c.promises) ? c.promises : [], followUpDate: c.followUpDate || null, urgent: !!c.urgent });
+const noteOf = (c) => ({ summary: c.summary || '', promises: Array.isArray(c.promises) ? c.promises : [], followUpDate: c.followUpDate || null, urgent: !!c.urgent, nextStep: c.nextStep || null });
 
 // A tenant call's own company (Call to Close P2): NBD's calls keep the
 // shape they always had (companyId = the owner uid, no companyId on a task).
@@ -1655,6 +1656,20 @@ async function callAction({ db, auth, data, nowMs }) {
       if (proj && proj.cubeCallId === id) await syncThursdayReviewed(db, proj, auth, action === 'handled', nowMs);
     }
     await settleAway(db, call, auth, nowMs);
+    // The lead's copy of this call's next step (callNextStep) follows Handled.
+    if (call.leadId && !isThursday) {
+      try {
+        const ls = await db.doc('leads/' + call.leadId).get();
+        const lead = ls.exists ? ls.data() : null;
+        const ch = lead && lead.deleted !== true ? L.callNextStepAfterHandled({ lead, call: Object.assign({}, call, { id }), handled: action === 'handled', nowMs }) : null;
+        if (ch === 'clear') await db.doc('leads/' + call.leadId).set({ callNextStep: FieldValue.delete() }, { merge: true });
+        else if (ch && ch.set) await db.doc('leads/' + call.leadId).set({ callNextStep: ch.set }, { merge: true });
+      } catch (e) {
+        // Best effort: the call itself is handled either way; the board's copy
+        // ages out after 30 days (next-step-logic.js) if this write failed.
+        logger.warn('call_center_lead_step_sync_failed', { id, err: e && e.message });
+      }
+    }
     return { ok: true };
   }
   // Call to Close P1 (2026-11-09): "Needs a next step" (the lost-lead rescue

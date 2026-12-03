@@ -192,7 +192,7 @@ function boot(opts) {
   console.log('\n5. wiring');
   {
     const view = read('docs/pro/js/call-center-view.js'), css = read('docs/pro/css/phone-calls.css'), loader = read('docs/pro/js/script-loader.js');
-    ok('the view fetches next-step-logic.js itself on open (the callcenter bundle is unchanged)', /next-step-logic\.js\?v=1/.test(view) && /loadNextStep\(\)/.test(view) && !/next-step-logic/.test(loader));
+    ok('the view fetches next-step-logic.js itself on open (the callcenter bundle is unchanged)', /next-step-logic\.js\?v=\d+/.test(view) && /loadNextStep\(\)/.test(view) && !/next-step-logic/.test(loader));
     ok('the stylesheet has the row and 44px buttons', /\.cc-next \{/.test(css) && /\.cc-next-btn \{[^}]*min-height: 44px/.test(css));
     ok('no inline handlers in the new markup', !/nextStep[\s\S]{0,4000}on(click|change)=/.test(view));
   }
