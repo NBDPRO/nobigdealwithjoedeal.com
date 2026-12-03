@@ -2023,7 +2023,7 @@
   function cardShare() {
     const c = summary && summary.cardOut, nav = typeof navigator !== 'undefined' ? navigator : null;
     if (!c || !c.file || !nav || typeof nav.share !== 'function') return;
-    Promise.resolve(nav.share({ files: [c.file], title: summary.card.title })).catch((err) => { if (!err || err.name !== 'AbortError') toast("Couldn't share it - use Save image instead"); });
+    Promise.resolve(nav.share({ files: [c.file], title: summary.card.title })).catch((err) => { if (!err || err.name !== 'AbortError') toastErr("Couldn't share it - use Save image instead"); });
   }
 
   // ── rest timer ───────────────────────────────────────────────────────
