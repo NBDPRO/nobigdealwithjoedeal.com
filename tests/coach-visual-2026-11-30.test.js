@@ -3,7 +3,7 @@
  *
  * The coach's one small token sheet (audit 2026-11-29, coach big upgrade 6), in docs/pro/daily-success/css/workout-coach.css:
  *   1. a five-step type scale on :root with a 12px floor, and every font size in the sheet reads it (the 18px / 28px glyphs and
- *      big number excepted)
+ *      big number excepted, and the workout clock's face, .wc-clk-time, read across the gym: coach-12)
  *   2. the lines a lifter reads mid-set (target, last time, previous set, plates) are on the 13px step
  *   3. one button base: every .btn on the card and in the logger is a 44px target at 13px
  *   4. one chip on the light cards: the food and progress chips share a rule
@@ -62,7 +62,7 @@ console.log('\n1. the scale');
   const steps = [1, 2, 3, 4, 5].map((n) => size(root['--wc-fs-' + n]));
   ok('five steps on :root, 12px and up, rising', steps.every((x) => x >= 12) && steps.every((x, i) => i === 0 || x > steps[i - 1]), JSON.stringify(steps));
   const all = rules.flatMap((r) => r.decls['font-size'] ? [{ sel: r.selectors.join(','), v: r.decls['font-size'] }] : []);
-  const loose = all.filter((x) => !/^var\(--wc-fs-[1-5]\)$/.test(x.v) && !['18px', '28px'].includes(x.v));
+  const loose = all.filter((x) => !/^var\(--wc-fs-[1-5]\)$/.test(x.v) && !['18px', '28px'].includes(x.v) && x.sel !== '.wc-clk-time');
   ok('every font size reads the scale (' + all.length + ' rules)', all.length > 50 && loose.length === 0, JSON.stringify(loose.slice(0, 5)));
   ok('nothing in the sheet is under 12px', all.every((x) => size(x.v) >= 12), JSON.stringify(all.filter((x) => !(size(x.v) >= 12)).slice(0, 5)));
 }

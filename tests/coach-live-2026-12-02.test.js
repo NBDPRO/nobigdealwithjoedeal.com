@@ -160,7 +160,7 @@ console.log('voice cues');
   ok('"Rest over" is spoken with the next lift, or "Next set" with none; the alert setting still decides sound and buzz', heard.join('|') === 'Rest over. Row, set 2|Rest over. Next set.' && buzz.length === 0 && beeps.length === 0);
 
   // the setting: off until turned on, stored true only
-  const cfg = (s) => load({ readJson: () => s, CFG: 'c', Pg: () => null, F: () => undefined, isDkStr: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v), registerProgram() {} }, fn('settingsOf')).settingsOf();
+  const cfg = (s) => load({ readJson: () => s, CFG: 'c', Pg: () => null, F: () => undefined, FL: () => undefined, isDkStr: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v), registerProgram() {} }, fn('settingsOf')).settingsOf();
   ok('voice is off unless the stored value is exactly true', cfg({}).voice === false && cfg({ voice: 'yes' }).voice === false && cfg({ voice: 1 }).voice === false && cfg({ voice: true }).voice === true);
 
   // a PR is spoken as well as shown: the same celebrate the viz suite runs, with speak watched

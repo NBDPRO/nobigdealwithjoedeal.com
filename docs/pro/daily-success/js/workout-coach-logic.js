@@ -227,6 +227,13 @@
     };
   }
   const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  // coach-rx-logic.js (window.NBDCoachRx): a lift's own prescription. Absent (an old page, a bare test): routines keep none.
+  let rxMod;
+  const rxApi = () => {
+    if (root && root.NBDCoachRx) return root.NBDCoachRx;
+    if (rxMod === undefined) { try { rxMod = typeof module !== 'undefined' && module.exports ? require('./coach-rx-logic.js') : null; } catch (_) { rxMod = null; } }
+    return rxMod;
+  };
   const patternsOf = (slot) => [].concat(slot.pattern);
   const byDateDesc = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (num(b.finishedAt) - num(a.finishedAt)));
   const finished = (sessions) => (sessions || []).filter((s) => s && !s.deleted && s.finishedAt).sort(byDateDesc);
@@ -241,7 +248,8 @@
   }
 
   function workingSets(ex) {
-    return ((ex && ex.sets) || []).filter((s) => s && !s.warm && s.done !== false && num(s.reps) > 0);
+    // a timed set (coach-12: a plank held 45 s) is work too: reps 0, hold = seconds. Cardio's one set (reps 0, sec) is still not.
+    return ((ex && ex.sets) || []).filter((s) => s && !s.warm && s.done !== false && (num(s.reps) > 0 || num(s.hold) > 0));
   }
 
   /** Every logged appearance of an exercise, newest first. */
@@ -1043,10 +1051,10 @@
   function previousSets(exId, sessions) {
     const h = historyOf(exId, sessions)[0];
     if (!h) return [];
-    return workingSets(h.ex).map((s) => ({ weight: num(s.weight), reps: Math.round(num(s.reps)) }));
+    return workingSets(h.ex).map((s) => Object.assign({ weight: num(s.weight), reps: Math.round(num(s.reps)) }, num(s.hold) > 0 ? { hold: Math.round(num(s.hold)) } : {}));
   }
   /** "185 × 5" (bodyweight: "8 reps"). */
-  function prevText(p) { return p ? (p.weight > 0 ? fmtW(p.weight) + '\u00d7' + p.reps : p.reps + ' reps') : ''; }
+  function prevText(p) { return p ? (p.hold > 0 ? (p.weight > 0 ? fmtW(p.weight) + ' lb, ' : '') + p.hold + 's' : p.weight > 0 ? fmtW(p.weight) + '\u00d7' + p.reps : p.reps + ' reps') : ''; }
 
   /**
    * The workout history list, newest first: one row per finished session with its totals and the PRs it set (each
@@ -1070,9 +1078,56 @@
     });
   }
 
+  // His own lifts' details (coach-13, 2026-12-03): the muscles, how-to steps and a link. Each is optional and kept only when set,
+  // so a lift with none of them stores exactly the old { id, name, pattern, equip, compound } shape.
+  const CUSTOM_LIMITS = { primary: 3, secondary: 4, steps: 8, step: 160, link: 300, photo: 120000 };
+  const muscleList = (v, cap) => {
+    const out = [];
+    (Array.isArray(v) ? v : []).forEach((m) => { if (MUSCLES.indexOf(m) > -1 && out.indexOf(m) === -1 && out.length < cap) out.push(m); });
+    return out;
+  };
+  /** How-to steps: an array or text with one step a line -> up to 8 trimmed lines of up to 160 characters (blank lines and "1." / "-" bullets dropped). */
+  function normSteps(v) {
+    const lines = Array.isArray(v) ? v : String(v == null ? '' : v).split(/\r?\n/);
+    return lines.map((s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^(\d+[.)]|[-*•])\s*/, '').slice(0, CUSTOM_LIMITS.step)).filter(Boolean).slice(0, CUSTOM_LIMITS.steps);
+  }
   /**
-   * Jo's own lifts: { id, name, pattern, equip, compound }. Unknown patterns / equipment, blank names and duplicates are dropped;
-   * ids are forced into the my_ namespace so a stored list can never overwrite a built-in lift.
+   * A how-to link: https://, a dotted host name (no user:password@, no bare "localhost"), an optional port and path, no spaces or
+   * quotes, at most 300 characters -> the link as typed (trimmed), or '' (anything else).
+   */
+  const LINK_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s<>"'`]*)?$/i;
+  function normLink(v) {
+    const s = String(v == null ? '' : v).trim();
+    return s && s.length <= CUSTOM_LIMITS.link && LINK_RE.test(s) ? s : '';
+  }
+  /** A lift's photo as stored on this phone: a base64 JPEG / PNG / WebP data URL under ~90 KB, or '' (anything else). */
+  function normPhoto(v) {
+    const s = String(v == null ? '' : v);
+    return s.length <= CUSTOM_LIMITS.photo && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : '';
+  }
+  /** The photos map ({ id: dataURL }) kept to the lifts that still exist, bad entries dropped. */
+  function normPhotos(map, list) {
+    const out = {};
+    const ids = new Set((Array.isArray(list) ? list : []).map((c) => c && c.id));
+    if (map && typeof map === 'object') Object.keys(map).forEach((id) => { const p = normPhoto(map[id]); if (p && ids.has(id)) out[id] = p; });
+    return out;
+  }
+  /**
+   * What the "how to" panel shows for one of his lifts: { imgs, steps, primary, secondary, link, level:'' } in the shape of
+   * NBDCoachMedia.mediaFor, or null when he has given it nothing to show (no photo, steps, link or muscles of his own).
+   */
+  function customHow(c, photo) {
+    if (!c || String(c.id || '').indexOf('my_') !== 0) return null;
+    const img = normPhoto(photo), steps = normSteps(c.steps), link = normLink(c.link);
+    const primary = muscleList(c.primary, CUSTOM_LIMITS.primary), secondary = muscleList(c.secondary, CUSTOM_LIMITS.secondary).filter((m) => primary.indexOf(m) === -1);
+    if (!img && !steps.length && !link && !primary.length && !secondary.length) return null;
+    return { imgs: img ? [img] : [], steps, link, level: '', primary: primary.length ? primary : [MUSCLE_OF_PATTERN[c.pattern]].filter(Boolean), secondary };
+  }
+
+  /**
+   * Jo's own lifts: { id, name, pattern, equip, compound, primary?, secondary?, steps?, link? }. Unknown patterns / equipment,
+   * blank names and duplicates are dropped; ids are forced into the my_ namespace so a stored list can never overwrite a built-in
+   * lift. The details are cleaned by the rules above and left off when empty.
    */
   function normCustom(list) {
     const out = [], seen = new Set(), names = new Set();
@@ -1086,7 +1141,14 @@
       let uid = id, k = 2;
       while (seen.has(uid) || (BY_ID[uid] && !BY_ID[uid].custom)) uid = id + '_' + (k++);
       names.add(name.toLowerCase()); seen.add(uid);
-      out.push({ id: uid, name, pattern: c.pattern, equip: c.equip, compound: !!c.compound });
+      const item = { id: uid, name, pattern: c.pattern, equip: c.equip, compound: !!c.compound };
+      const primary = muscleList(c.primary, CUSTOM_LIMITS.primary), secondary = muscleList(c.secondary, CUSTOM_LIMITS.secondary).filter((m) => primary.indexOf(m) === -1);
+      const steps = normSteps(c.steps), link = normLink(c.link);
+      if (primary.length) item.primary = primary;
+      if (secondary.length) item.secondary = secondary;
+      if (steps.length) item.steps = steps;
+      if (link) item.link = link;
+      out.push(item);
     });
     return out;
   }
@@ -1094,7 +1156,7 @@
   function setCustomExercises(list) {
     for (let k = EXERCISES.length - 1; k >= 0; k--) if (EXERCISES[k].custom) { delete BY_ID[EXERCISES[k].id]; EXERCISES.splice(k, 1); }
     const clean = normCustom(list);
-    clean.forEach((c) => { const e = X(c.id, c.name, c.pattern, c.equip, c.compound); e.custom = true; e.muscle = MUSCLE_OF_PATTERN[e.pattern]; EXERCISES.push(e); BY_ID[e.id] = e; });
+    clean.forEach((c) => { const e = X(c.id, c.name, c.pattern, c.equip, c.compound); e.custom = true; e.muscle = (c.primary && c.primary[0]) || MUSCLE_OF_PATTERN[e.pattern]; EXERCISES.push(e); BY_ID[e.id] = e; });
     return clean;
   }
 
@@ -1114,7 +1176,10 @@
         if (!l || typeof l !== 'object' || !l.exId) return null;
         const n = Math.round(num(l.sets));
         // slot -1: a lift added mid-workout (2026-11-29), in no slot of the day: it keeps no anchor and gets no warm-ups.
-        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        const out = { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        const rx = rxApi() && rxApi().packRx(l.rx);   // coach-10: the lift's own prescription (sets, rest, tempo, effort, note)
+        if (rx) out.rx = rx;
+        return out;
       }).filter(Boolean).slice(0, 20);
       if (!lifts.length) return;
       seen.add(id);
@@ -1126,7 +1191,7 @@
   function routineFromSession(session, name, id) {
     const lifts = ((session && session.exercises) || []).map((ex) => {
       const n = (ex.sets || []).filter((st) => st && !st.warm).length;   // planned sets count too: a live workout has blank reps
-      return n ? { exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, slot: ex.slot, sets: n } : null;
+      return n ? Object.assign({ exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, slot: ex.slot, sets: n }, ex.rx ? { rx: ex.rx } : {}) : null;
     }).filter(Boolean);
     return normRoutines([{ id, name, split: session && session.split, lifts }])[0] || null;
   }
@@ -1155,16 +1220,21 @@
       const slot = def.slots[l.slot] || null;
       const repRange = slot ? slot.reps.slice() : [8, 12];
       const target = targetFor(l.exId, repRange, sessions, { plates: o.plates });
-      exercises.push({ exId: l.exId, name: l.name || lib.name, slot: l.slot, repRange, target, sets: setsFor(slot, l.exId, target, l.sets, o) });
+      const rx = l.rx && rxApi() && rxApi().packRx(l.rx);
+      // A prescription that lists its own sets is used as written (the coach's target fills any weight / reps it leaves blank);
+      // one that does not keeps the coach's own sets and warm-ups.
+      const sets = rx && rx.sets ? rxApi().liveSets(rx, target, l.sets, []) : setsFor(slot, l.exId, target, l.sets, o);
+      exercises.push(Object.assign({ exId: l.exId, name: l.name || lib.name, slot: l.slot, repRange, target, sets }, rx ? { rx } : {}));
     });
     return exercises.length ? { split: routine.split, label: routine.name, date: o.today, exercises, routineId: routine.id, skipped } : null;
   }
 
-  /** Set tags (tap the set number to cycle): normal -> drop set -> to failure -> normal. Warm-ups are their own thing and never cycle. */
-  const SET_KINDS = ['', 'drop', 'fail'];
+  /** Set tags (tap the set number to cycle): normal -> drop set -> to failure -> AMRAP -> normal. Warm-ups are their own thing and never cycle. */
+  // AMRAP (as many reps as possible) joined the cycle with the overhaul (coach-10, 2026-12-03): it counts like a working set.
+  const SET_KINDS = ['', 'drop', 'fail', 'amrap'];
   const nextSetKind = (k) => SET_KINDS[(Math.max(0, SET_KINDS.indexOf(k)) + 1) % SET_KINDS.length];   // unknown / missing counts as normal
-  /** 'D' / 'F' / '' - the short mark shown next to the set number and in history. */
-  const setKindLabel = (k) => (k === 'drop' ? 'D' : k === 'fail' ? 'F' : '');
+  /** 'D' / 'F' / 'A' / '' - the short mark shown next to the set number and in history. */
+  const setKindLabel = (k) => (k === 'drop' ? 'D' : k === 'fail' ? 'F' : k === 'amrap' ? 'A' : '');
 
   /** What the rest timer does when it hits zero. iPhone Safari has no navigator.vibrate, so sound is the default. */
   const REST_ALERTS = ['both', 'sound', 'vibrate', 'off'];
@@ -1205,7 +1275,7 @@
     EXERCISES, BY_ID, EQUIP, SPLITS, ROTATIONS, FRESHNESS, PATTERN_LABELS,
     MUSCLES, MUSCLE_LABELS, LOW_SETS, balance, volumeMap, VOLUME_BAND, splitsFor, READY_LOW, READY_GOOD, readiness, applyReadiness, undoReadiness,
     DEFAULT_PLATES, PLATE_SIZES, normPlates, platesPerSide, warmupSets, setsFor, stallFor, STALL_SESSIONS, rpeLoadFor, rpeAlt, HARD_RPE, hardSets, trainingSignal, busyFrom, normAvoid, isAvoided, avoidedOptions, rngFrom, e1rm, historyOf, bestE1rm, lastTime, livePR, repPRCheck, HIGH_REP, previousSets, prevText, historyList, storedPRs, REST_ALERTS, normRestAlert, restAlertPlan, daysSince, candidatesFor, pickForSlot, targetFor,
-    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
+    nextSplit, buildSession, repeatSession, snapshotRow, SET_KINDS, nextSetKind, setKindLabel, topRpe, rpeTrend, rpeTrendText, normRoutines, routineFromSession, nextRoutineName, buildFromRoutine, normCustom, setCustomExercises, CUSTOM_LIMITS, normSteps, normLink, normPhoto, normPhotos, customHow, swapOptions, detectPRs, variety, volume, sessionRecap, toPageRows, restFor, mergeSessions, REST_DEFAULT, REST_CHOICES, normRestLen, restStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCoach = api;

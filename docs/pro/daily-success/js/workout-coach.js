@@ -22,7 +22,10 @@
   const SESS = 'nbd_ds_workouts';
   const LIVE = 'nbd_ds_coach_live';
   const CFG = 'nbd_ds_coach';
-  const CUSTOM = 'nbd_ds_coach_custom';   // [{ id, name, pattern, equip, compound }] - Jo's own lifts, this device
+  const CUSTOM = 'nbd_ds_coach_custom';   // [{ id, name, pattern, equip, compound, primary?, secondary?, steps?, link? }] - Jo's own lifts, synced
+  // { id: dataURL } - photos of his own lifts (coach-13). This phone only, never synced: a photo is far bigger than the rest of
+  // his settings together. Shrunk to 360 px and re-encoded on the phone, which also drops the camera's EXIF (GPS) data.
+  const CXPHOTO = 'nbd_ds_coach_custom_photo';
   const ROUTINES = 'nbd_ds_coach_routines';   // [{ id, name, split, lifts: [{ exId, name, slot, sets }] }] - this device
   const READY = 'nbd_ds_coach_ready';   // { 'YYYY-MM-DD': { sleep, sore, energy } } — one per day, this device only
   const NOTES = 'nbd_ds_coach_notes';   // { exId: { 'YYYY-MM-DD': 'note' } } - synced like the other coach settings
@@ -39,6 +42,7 @@
   const I = () => window.NBDWorkoutImport;  // workout-import-logic.js
   const M = () => window.NBDCoachMedia;     // coach-media-logic.js: demo photos, steps, the body map (absent: no pictures)
   const A = () => window.NBDCoachAI;        // coach-ai-logic.js: the counts sent for the AI read, and its no-answer lines (absent: no AI card)
+  const RX = () => window.NBDCoachRx;        // coach-rx-logic.js: a lift's own prescription (absent: the coach decides everything)
   const Z = () => window.NBDCoachViz;       // coach-viz-logic.js: consistency map, streak, PR line (absent: none of them)
   const WEIGHTS = 'nbd_ds_weights';   // imported weigh-ins { 'YYYY-MM-DD': lb } (weight-import-ui.js); day pages hold the typed ones
   const isDkStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -91,6 +95,12 @@
       plates: gym && gym.plates ? C().normPlates(gym.plates) : C().normPlates(s.plates),
       ...(prog ? { program: prog } : {}),
       warmups: s.warmups !== false,
+      // coach-14: the warm-up and cool-down blocks (on unless turned off), their length, and his usual lists ([] = the coach picks)
+      warmBlock: s.warmBlock !== false,
+      coolBlock: s.coolBlock !== false,
+      flowLen: ['short', 'std', 'long'].indexOf(s.flowLen) > -1 ? s.flowLen : 'std',
+      warmList: FL() ? FL().normList(s.warmList) : [],
+      coolList: FL() ? FL().normList(s.coolList) : [],
       restAlert: C().normRestAlert(s.restAlert),
       voice: s.voice === true,   // spoken cues (rest over, PR): off until he turns it on (coach-8, 2026-12-02)
       restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
@@ -195,6 +205,11 @@
   let custom = [];             // Jo's own lifts, loaded into the library below
   let cxDraft = { name: '', pattern: 'h_push', equip: 'barbell' };   // the add-a-lift form (typing never re-renders)
   try { if (C()) custom = C().setCustomExercises(readJson(CUSTOM, [])); } catch (_) { custom = []; }
+  let photos = {};             // { id: dataURL } - his own lifts' photos (this phone)
+  try { if (C() && C().normPhotos) photos = C().normPhotos(readJson(CXPHOTO, {}), custom); } catch (_) { photos = {}; }
+  // The full editor for one of his own lifts (coach-13): { id ('' for a new one), d: { name, pattern, equip, compound, primary,
+  // secondary, steps (text, a step a line), link }, photo (dataURL or ''), err, field }. Nothing is saved until Save.
+  let cxEdit = null;
   let summary = null;          // the just-finished session's report
   let histView = false, histId = null;   // the history screen and which row is expanded
   let editDraft = null;        // a finished workout being edited (NBDCoachEdit.draftOf), shown in place of the history list
@@ -446,7 +461,7 @@
   }
   function close() {
     if (window.NBDNav) window.NBDNav.closed('coach');
-    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
+    overlay().classList.remove('open'); document.body.classList.remove('wc-lock'); summary = null; histView = false; histId = null; editDraft = null; progView = false; histF = { split: '', exId: '' }; histLimit = HIST_PAGE; restorePlan = null; restoreName = ''; setView = false; setupStep = 0; cardioView = false; cardioErr = ''; planEdit = null; planErr = ''; rxEdit = null; cxEdit = null; gymName = ''; shareOut = null; impPlan = null; impText = ''; impName = ''; refreshCard(); updateRestBar();
     const o = opener; opener = null;
     let back = o && document.contains(o) ? o : null;
     // The card is re-drawn on close, so the opener may be gone: use the new button with the same action.
@@ -501,7 +516,7 @@
     const el = overlay();
     if (!live || summary || histView || progView || setView || setupStep || !C()) { render(); return; }
     const keep = focusKey();
-    const parts = [['top', topHtml(settings())], ['ready', readyBlock()], ['tail', tailHtml()]], seen = {};
+    const parts = [['top', topHtml(settings())], ['ready', readyBlock()], ['warm', flowHtml('warm')], ['cool', flowHtml('cool')], ['tail', tailHtml()]], seen = {};
     (idxs || []).forEach((i) => {
       if (!(i >= 0 && i < live.exercises.length)) return;
       const pr = pairOf(i), k = pr ? pr.a : i;
@@ -529,6 +544,8 @@
   function draw() {
     const el = overlay();
     if (!C()) { el.innerHTML = ''; return; }
+    if (rxEdit && RX()) { el.innerHTML = rxEditHtml(); return; }
+    if (cxEdit && C().customHow) { el.innerHTML = cxEditHtml(); return; }
     if (summary) { el.innerHTML = summaryHtml(summary); return; }
     if (histView) { el.innerHTML = editDraft && E() ? editHtml() : historyHtml(); return; }
     if (progView && P()) { el.innerHTML = progressHtml(); return; }
@@ -537,6 +554,7 @@
     if (setupStep) { el.innerHTML = setupHtml(settings()); return; }
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
+    ensureFlow();
     const s = settings();
     const rot = C().ROTATIONS[s.rotation];
     const dayIds = Pg() && s.program ? Pg().model(s.program, { coach: C() }).days.map((d) => d.id) : Object.keys(C().SPLITS);
@@ -560,8 +578,10 @@
       ${change}
       ${busyHtml()}
       ${readyBlock()}
+      ${flowHtml('warm')}
       ${cards}
       ${addLiftHtml()}
+      ${flowHtml('cool')}
       ${tailHtml()}
     </div>`;
   }
@@ -579,8 +599,220 @@
         <button class="btn wc-finish" data-coach-action="finish">${armed === 'finish' ? 'Tap again to finish · ' + openSets(live) + ' set' + (openSets(live) === 1 ? '' : 's') + ' not done' : 'Finish workout'}</button>
         <button class="btn btn-ghost" data-coach-action="discard">${armed === 'discard' ? 'Tap again to discard' : 'Discard'}</button>
         <button class="btn btn-ghost wc-save-routine" data-coach-action="routine-save">Save as routine</button>
+        ${TM() && !clk && !clkSetup ? '<button class="btn btn-ghost wc-clk-open" data-coach-action="clk-open">\u23F1 Timer</button>' : ''}
       </div>
+      ${clockHtml()}
       ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}</div>`;
+  }
+
+  // ── workout clocks (coach-12, overhaul batch 3): a hold on a timed set, or an EMOM / AMRAP / interval / Tabata block ─────────────
+  // clk = the running clock: { c (NBDCoachTimer clock), t0 (ms it started), pausedAt (ms, 0 = running), pausedMs, last (s already
+  // cued), i, j (a hold: the set it fills), rounds (AMRAP rounds he counted) }. clkSetup = the picker's draft before Start.
+  // The clock is not kept over a reload (a page that slept mid-clock reads its time from t0 when it wakes, so nothing drifts).
+  const TM = () => window.NBDCoachTimer;    // coach-timer-logic.js (absent: no timers)
+  const FL = () => window.NBDCoachFlow;     // coach-flow-logic.js: the warm-up and cool-down (absent: neither block)
+  let clk = null, clkSetup = null, clkTimer = null;
+  const CLK_CHOICES = { minutes: [5, 8, 10, 12, 15, 20, 25, 30], rounds: [3, 4, 5, 6, 8, 10, 12, 15, 20], every: [30, 45, 60, 90, 120, 180], work: [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300], rest: [0, 10, 15, 20, 30, 45, 60, 90, 120] };
+  const clkSec = () => (clk ? Math.max(0, ((clk.pausedAt || Date.now()) - clk.t0 - clk.pausedMs) / 1000) : 0);
+  function clockHtml() {
+    if (!TM()) return '';
+    if (clkSetup) {
+      const d = clkSetup, T = TM();
+      const pick = (k, label, fmt) => `<label class="wc-cardio-f"><span>${label}</span><select class="wc-rpe" data-coach-field="clk" data-k="${k}">${CLK_CHOICES[k].map((v) => `<option value="${v}"${Number(d[k]) === v ? ' selected' : ''}>${esc(fmt ? fmt(v) : v)}</option>`).join('')}</select></label>`;
+      const secs = (v) => T.mmss(v);
+      const fields = d.kind === 'emom' ? pick('every', 'Every', secs) + pick('rounds', 'Rounds')
+        : d.kind === 'amrap' ? pick('minutes', 'Minutes')
+          : d.kind === 'interval' ? pick('work', 'Work', secs) + pick('rest', 'Rest', secs) + pick('rounds', 'Rounds')
+            : d.kind === 'hold' ? pick('work', 'Hold', secs) : '<div class="wc-hint">20 s all-out, 10 s rest, 8 rounds.</div>';
+      return `<div class="wc-clk wc-clk-setup" role="group" aria-label="Set up a timer"><div class="wc-lbl">Timer</div>
+        <div class="wc-chips">${T.KINDS.map((k) => `<button class="wc-chip${d.kind === k ? ' on' : ''}" aria-pressed="${d.kind === k ? 'true' : 'false'}" data-coach-action="clk-kind" data-val="${k}">${esc(T.KIND_LABELS[k])}</button>`).join('')}</div>
+        <div class="wc-cardio-row">${fields}</div><div class="wc-hint">${esc(T.label(d))} \u00b7 ${esc(T.mmss(T.totalSecs(d)))} with a 10 s get-ready</div>
+        <div class="wc-foot"><button class="btn wc-finish" data-coach-action="clk-start">Start</button><button class="btn btn-ghost" data-coach-action="clk-cancel">Cancel</button></div></div>`;
+    }
+    if (!clk) return '';
+    const T = TM(), p = T.phaseAt(clk.c, clkSec());
+    const flow = clk.c.kind === 'flow';
+    const word = p.phase === 'prep' ? 'Get ready' : p.phase === 'rest' ? (flow ? 'Switch' : 'Rest') : p.phase === 'done' ? 'Done' : clk.c.kind === 'hold' ? 'Hold' : flow ? 'Now' : 'Work';
+    const what = clk.i != null && live && live.exercises[clk.i] ? live.exercises[clk.i].name + ', set ' + (clk.j + 1) : T.label(clk.c);
+    // a guided warm-up / cool-down names the move now (or next, in a changeover) and how far through it is
+    const round = flow ? (p.phase === 'prep' ? 'First: ' + T.stepName(clk.c, 1) : p.phase === 'rest' ? 'Next: ' + T.stepName(clk.c, p.round + 1) : T.stepName(clk.c, Math.max(1, p.round))) + ` · ${Math.max(1, Math.min(p.rounds, p.round + (p.phase === 'rest' ? 1 : 0)))} of ${p.rounds}`
+      : p.rounds > 1 ? `Round ${Math.max(1, p.round)} of ${p.rounds}` : clk.c.kind === 'amrap' ? `${clk.rounds} round${clk.rounds === 1 ? '' : 's'} counted` : '';
+    return `<div class="wc-clk wc-clk-run k-${esc(p.phase)}" role="timer" aria-label="${esc(what)}"><div class="wc-clk-what">${esc(what)}</div>
+      <div class="wc-clk-phase" data-wc-clk="phase">${esc(word)}</div><div class="wc-clk-time" data-wc-clk="time" aria-live="off">${esc(T.mmss(p.left))}</div>
+      <div class="wc-clk-round" data-wc-clk="round">${esc(round)}</div><progress class="wc-clk-bar" max="1000" value="${Math.round(p.progress * 1000)}" data-wc-clk="bar" aria-hidden="true"></progress>
+      <div class="wc-foot">${clk.c.kind === 'amrap' ? '<button class="btn wc-finish" data-coach-action="clk-round">+1 round</button>' : ''}<button class="btn btn-ghost" data-coach-action="clk-pause">${clk.pausedAt ? 'Resume' : 'Pause'}</button><button class="btn btn-ghost" data-coach-action="clk-stop">${clk.i != null ? 'Stop and log it' : 'Stop'}</button></div></div>`;
+  }
+  function clkPaint() {
+    if (!clk || !TM()) return;
+    const p = TM().phaseAt(clk.c, clkSec()), el = overlay();
+    const t = el.querySelector('[data-wc-clk="time"]'), b = el.querySelector('[data-wc-clk="bar"]');
+    if (t) t.textContent = TM().mmss(p.left);
+    if (b && typeof b.setAttribute === 'function') b.setAttribute('value', String(Math.round(p.progress * 1000)));
+  }
+  function clkTick() {
+    if (!clk || clk.pausedAt || !TM()) return;
+    const now = clkSec(), cues = TM().cuesBetween(clk.c, clk.last, now);
+    clk.last = now;
+    let redraw = false, done = false;
+    for (const cue of cues) {
+      if (cue.kind === 'tick') { speak(String(cue.n)); continue; }
+      chime(); redraw = true;
+      if (cue.kind === 'done') done = true;
+      const words = TM().cueText(cue, clk.c);
+      speak(words); say(words);
+      try { if (C().restAlertPlan(settings().restAlert).vibrate && navigator.vibrate) navigator.vibrate(cue.kind === 'done' ? [200, 100, 200] : 120); } catch (_) { /* no vibration */ }
+    }
+    if (done) { clkFinish(); return; }
+    if (redraw) patch([]); else clkPaint();
+  }
+  function clkStart(c, i, j, extra) {
+    const n = TM() && TM().normClock(c);
+    if (!n) return;
+    unlockAudio();
+    clearInterval(clkTimer);
+    clk = Object.assign({ c: n, t0: Date.now(), pausedAt: 0, pausedMs: 0, last: -0.001, i: i == null ? null : i, j: j == null ? null : j, rounds: 0 }, extra || {});
+    clkSetup = null;
+    holdAwake(true);
+    clkTimer = setInterval(clkTick, 250);
+    clkTick();
+    patch(clk.i != null ? [clk.i] : []);   // a hold: its lift redraws too (no other hold button while one runs)
+  }
+  // Ends the clock and logs it: a hold fills its set (the seconds really held, ticked done when there are any), a block goes on the
+  // workout's list of clocks. A clock stopped before any work leaves nothing.
+  function clkFinish() {
+    if (!clk) return;
+    const c = clk, e = TM().logEntry(c.c, clkSec(), Date.now(), c.rounds), at = TM().phaseAt(c.c, clkSec());
+    clearInterval(clkTimer); clkTimer = null; clk = null; holdAwake(false);
+    if (c.flow) { flowFromClock(c, at); return; }
+    let idx = [];
+    if (c.i != null) {
+      const x = live && live.exercises[c.i], st = x && x.sets[c.j];
+      if (st && e.secs > 0) {
+        st.hold = String(e.secs); st.done = true; st.at = Date.now(); markFirstSet();
+        const nextSet = x.sets.findIndex((s2) => !s2.done);
+        startRest(restAfterSet(x, c.j), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
+      }
+      idx = [c.i];
+    } else if (live && e.secs > 0) live.clocks = (live.clocks || []).concat([e]).slice(-20);
+    if (live) persistLive();
+    if (e.secs > 0) toast(e.label + ' logged' + (e.rounds != null ? ' \u00b7 ' + e.rounds + ' round' + (e.rounds === 1 ? '' : 's') : ''));
+    patch(idx);
+  }
+
+  // ── warm-up and cool-down (coach-14, overhaul batch 5) ──────────────────────────────────────────────────────────────────────
+  // live.flow = { warm: { items, skipped } | null, cool: ... }: made the first time a live workout is drawn (a warm-up only before
+  // the first set is logged), from the muscles the day's lifts work, or from his usual list. Every change is saved on the workout.
+  const flowOpen = { warm: false, cool: false };   // a finished or skipped block opened again to look at it
+  const flowOwn = { warm: { name: '', secs: '30' }, cool: { name: '', secs: '30' } };   // the "your own move" boxes (typing never redraws)
+  const FLOW_TITLE = { warm: 'Warm-up', cool: 'Cool-down' };
+  const isFlowB = (b) => b === 'warm' || b === 'cool';
+  function musclesToday() {
+    const out = [];
+    (live && live.exercises || []).forEach((x) => {
+      const mine = custom.find((k) => k.id === x.exId), e = C().BY_ID[x.exId] || {};
+      ((mine && mine.primary) || (e.muscle ? [e.muscle] : [])).forEach((m) => { if (out.indexOf(m) === -1) out.push(m); });
+    });
+    return out;
+  }
+  function flowBlock(b, s) {
+    const on = b === 'warm' ? s.warmBlock && !setsDone(live) : s.coolBlock;
+    return on ? { items: FL().build(b, musclesToday(), { len: s.flowLen, list: b === 'warm' ? s.warmList : s.coolList }), skipped: false } : null;
+  }
+  function ensureFlow() {
+    if (!live || !FL() || live.flow) return;
+    const s = settings();
+    live.flow = { warm: flowBlock('warm', s), cool: flowBlock('cool', s) };
+    persistLive();
+  }
+  // A setting changed mid-workout: a block nothing has been ticked in follows it (made, re-made or taken away); one he has started stays.
+  function refreshFlow() {
+    if (!live || !live.flow || !FL()) return;
+    const s = settings();
+    ['warm', 'cool'].forEach((b) => { const f = live.flow[b]; if (!f || !f.items.some((it) => it.done)) live.flow[b] = flowBlock(b, s); });
+    persistLive();
+  }
+  function flowHtml(b) {
+    const f = live && live.flow && live.flow[b], F0 = FL();
+    if (!f || !F0) return `<div data-wc-block="${b}"></div>`;
+    const title = FLOW_TITLE[b], all = f.items.length, done = f.items.filter((it) => it.done).length, finished = all > 0 && done === all;
+    if ((finished || f.skipped) && !flowOpen[b]) {
+      return `<div class="wc-flow wc-flow-fold" data-wc-block="${b}"><button type="button" class="wc-ex-line" data-coach-action="flow-open" data-b="${b}" aria-expanded="false" aria-label="${title}, ${f.skipped ? 'skipped. Do it after all' : 'done. Show it'}">
+        <span class="wc-ex-tick" aria-hidden="true">${f.skipped ? '–' : '✓'}</span><span class="wc-ex-name">${title}</span><span class="wc-ex-sum">${f.skipped ? 'skipped' : all + ' move' + (all === 1 ? '' : 's')}</span></button></div>`;
+    }
+    let now = -1;
+    if (clk && clk.flow === b && TM()) { const p = TM().phaseAt(clk.c, clkSec()); now = clk.stepOf[Math.max(0, Math.min(clk.stepOf.length - 1, p.round - 1 + (p.phase === 'rest' ? 1 : 0)))]; }
+    const rows = f.items.map((it, k) => `<li class="wc-flow-it${it.done ? ' on' : ''}${k === now ? ' now' : ''}"${k === now ? ' aria-current="step"' : ''}>
+        <button class="wc-check${it.done ? ' on' : ''}" aria-pressed="${it.done ? 'true' : 'false'}" data-coach-action="flow-done" data-b="${b}" data-k="${k}" aria-label="${esc(it.name)}, ${esc(F0.dose(it))}, done">✓</button>
+        <span class="wc-flow-txt"><b>${esc(it.name)}</b> <span class="wc-flow-dose">${esc(F0.dose(it))}</span>${it.cue ? `<span class="wc-hint">${esc(it.cue)}</span>` : ''}</span>
+        <button class="wc-swap-opt wc-danger" data-coach-action="flow-del" data-b="${b}" data-k="${k}" aria-label="Take ${esc(it.name)} out of the ${title.toLowerCase()}">✕</button></li>`).join('');
+    const have = new Set(f.items.map((it) => it.id)), room = all < F0.LIMITS.items;
+    const opts = F0.MOVES.filter((m) => m.kind === b && !have.has(m.id)).map((m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${esc(F0.dose(m))}</option>`).join('');
+    const o = flowOwn[b], kept = (b === 'warm' ? settings().warmList : settings().coolList).length > 0;
+    const secsOpt = [15, 20, 30, 45, 60, 90, 120].map((v) => `<option value="${v}"${String(v) === o.secs ? ' selected' : ''}>${v} s</option>`).join('');
+    const go = TM() && !clk && !clkSetup && done < all ? `<button class="btn wc-go" data-coach-action="flow-go" data-b="${b}">▶ Guide me</button>` : '';
+    const fold = finished || f.skipped ? `<button class="btn btn-ghost" data-coach-action="flow-fold" data-b="${b}">Fold</button>` : `<button class="btn btn-ghost" data-coach-action="flow-skip" data-b="${b}">Skip</button>`;
+    return `<div class="wc-flow" data-wc-block="${b}" role="group" aria-label="${title}">
+      <div class="wc-flow-h"><span class="wc-flow-t">${title}</span><span class="wc-hint">${done} of ${all} · about ${esc(Math.max(1, Math.round(F0.totalSecs(f.items) / 60)))} min</span><span class="wc-cx-acts">${go}${fold}</span></div>
+      ${all ? `<ol class="wc-flow-list">${rows}</ol>` : '<div class="wc-hint">No moves left - add one below, or skip it.</div>'}
+      <details class="wc-flow-more"><summary>Change the ${title.toLowerCase()}</summary>
+        ${opts && room ? `<label class="wc-cardio-f"><span>Add a move</span><select class="wc-rpe" data-coach-field="flow-add" data-b="${b}"><option value="">Choose...</option>${opts}</select></label>` : ''}
+        ${room ? `<div class="wc-cardio-row"><label class="wc-cardio-f"><span>Or your own move</span><input class="wc-in" maxlength="${F0.LIMITS.name}" autocomplete="off" placeholder="e.g. Hip airplanes" value="${esc(o.name)}" data-coach-field="flow-own" data-b="${b}" data-k="name"></label>
+          <label class="wc-cardio-f"><span>For</span><select class="wc-rpe" data-coach-field="flow-own" data-b="${b}" data-k="secs">${secsOpt}</select></label></div>
+          <button class="btn btn-ghost" data-coach-action="flow-own-add" data-b="${b}">Add my move</button>` : '<div class="wc-hint">That is the most moves a block holds.</div>'}
+        <div class="wc-cx-acts"><button class="btn btn-ghost" data-coach-action="flow-keep" data-b="${b}">Make this my usual ${title.toLowerCase()}</button>${kept ? `<button class="btn btn-ghost" data-coach-action="flow-forget" data-b="${b}">Back to the coach's picks</button>` : ''}</div>
+      </details></div>`;
+  }
+  // A guided block stopped or finished: every move whose steps all ran is ticked (a side move needs both sides).
+  function flowFromClock(c, at) {
+    const f = live && live.flow && live.flow[c.flow];
+    if (f && at) {
+      const ran = at.phase === 'done' ? c.stepOf.length : Math.max(0, at.round - (at.phase === 'work' ? 1 : 0));
+      const open = new Set(c.stepOf.slice(ran));
+      c.stepOf.slice(0, ran).forEach((k) => { if (!open.has(k) && f.items[k]) f.items[k].done = true; });
+      if (f.items.length && f.items.every((it) => it.done)) { flowOpen[c.flow] = false; toast(FLOW_TITLE[c.flow] + ' done'); }
+    }
+    if (live) persistLive();
+    patch([]);
+  }
+  function flowAction(a, t) {
+    const b = String(t.dataset.b || ''), f = isFlowB(b) && live && live.flow && live.flow[b];
+    if (!f || !FL()) return;
+    const k = parseInt(t.dataset.k, 10), it = f.items[k];
+    switch (a) {
+      case 'flow-done': if (!it) return; it.done = !it.done; if (f.items.every((x) => x.done)) { flowOpen[b] = false; toast(FLOW_TITLE[b] + ' done'); } break;
+      case 'flow-del': if (!it) return; f.items.splice(k, 1); break;
+      case 'flow-skip': f.skipped = true; flowOpen[b] = false; break;
+      case 'flow-open': f.skipped = false; flowOpen[b] = true; break;
+      case 'flow-fold': flowOpen[b] = false; break;
+      case 'flow-go': {
+        if (!TM() || clk) return;
+        const g = FL().clockOf(f.items, FLOW_TITLE[b]);
+        if (!g) return;
+        flowOpen[b] = true;
+        clkStart(g.clock, null, null, { flow: b, stepOf: g.stepOf });
+        return;
+      }
+      case 'flow-own-add': {
+        const own = FL().ownItem(flowOwn[b].name, flowOwn[b].secs);
+        if (!own) { toast('Type a name for your move first'); return; }
+        if (f.items.some((x) => x.id === own.id)) { toast('That one is in already'); return; }
+        if (f.items.length >= FL().LIMITS.items) return;
+        f.items.push(Object.assign(own, { done: false }));
+        flowOwn[b].name = '';
+        break;
+      }
+      case 'flow-keep': case 'flow-forget': {
+        const s = settings();
+        s[b === 'warm' ? 'warmList' : 'coolList'] = a === 'flow-keep' ? FL().normList(f.items) : [];
+        saveSettings(s);
+        toast(a === 'flow-keep' ? 'Every workout now starts from this ' + FLOW_TITLE[b].toLowerCase() : 'Back to the coach picking your ' + FLOW_TITLE[b].toLowerCase());
+        patch([]);
+        return;
+      }
+      default: return;
+    }
+    persistLive();
+    patch([]);
   }
 
   const RPE_HINT = 'RPE = effort: 10 nothing left · 8 two reps in the tank';
@@ -596,6 +828,17 @@
     const topTxt = top ? (top.wt > 0 ? top.wt + '\u00D7' + top.r : top.r + ' reps') : '';
     return `<div class="wc-ex wc-ex-fold" data-wc-block="${i}"><button type="button" class="wc-ex-line" data-coach-action="ex-open" data-i="${i}" aria-expanded="false" aria-label="${esc(x.name)}, done: ${w.length} set${w.length === 1 ? '' : 's'}${topTxt ? ', top ' + esc(topTxt) : ''}. Open to change it">
       <span class="wc-ex-tick" aria-hidden="true">\u2713</span><span class="wc-ex-name">${esc(x.name)}</span><span class="wc-ex-sum">${w.length} set${w.length === 1 ? '' : 's'}${topTxt ? ' \u00B7 top ' + esc(topTxt) : ''}</span></button></div>`;
+  }
+
+  // The lift's own prescription (coach-10): tempo, target effort, its rest and its pinned cue, as chips under the name.
+  function rxChipsHtml(x) {
+    const c = RX() && x.rx ? RX().chips(x.rx) : [];
+    return c.length ? `<ul class="wc-rx-chips" aria-label="Your plan for this lift">${c.map((k) => `<li class="wc-rx-chip k-${esc(k.k)}" aria-label="${esc(k.label)}">${esc(k.text)}</li>`).join('')}</ul>` : '';
+  }
+  // Seconds of rest after set j of lift x: the set's own, the lift's own, else the coach's lengths (Settings).
+  function restAfterSet(x, j) {
+    const lens = settings().restLen, dflt = { work: C().restFor(x.exId, lens), warm: lens.warm };
+    return RX() ? RX().restAfter(x, j, dflt) : (x.sets[j] && x.sets[j].warm ? dflt.warm : dflt.work);
   }
 
   // "45 / 25 / 10 per side" under the target — barbell lifts with a target weight only.
@@ -672,14 +915,14 @@
         : `<span class="wc-pr" title="Beats your best estimated 1RM (${esc(Math.round(lp.prev))} lb)">\u{1F3C6} PR</span>`)
       : '';
     return `<div class="wc-set${st.done ? ' done' : ''}${st.warm ? ' warm' : ''}${next ? ' next' : ''}">
-        ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
+        ${st.warm ? '<span class="wc-n">W</span>' : `<button class="wc-n wc-kind${st.kind ? ' k-' + esc(st.kind) : ''}" data-coach-action="kind" data-i="${i}" data-s="${j}" aria-label="${who}Set ${n}${st.kind === 'drop' ? ', drop set' : st.kind === 'fail' ? ', to failure' : st.kind === 'amrap' ? ', as many reps as possible' : ''}${!st.warm && st.plan && x.target && String(st.plan) !== String(x.target.reps) ? ', plan ' + esc(st.plan) + ' reps' : ''}. Tap to change the set type">${esc(tag || n)}${esc(C().setKindLabel(st.kind))}</button>`}
         <input class="wc-in" inputmode="decimal" enterkeyhint="next" placeholder="lb" aria-label="Weight, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.weight)}" data-coach-field="weight" data-i="${i}" data-s="${j}">
         <span class="wc-x-sep">×</span>
-        <input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : x.target && x.target.reps)}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">
+        ${st.holdPlan != null ? `<input class="wc-in wc-hold-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.holdPlan)}s" aria-label="Seconds held, ${who}set ${n}" value="${esc(st.hold)}" data-coach-field="hold" data-i="${i}" data-s="${j}">` : `<input class="wc-in" inputmode="numeric" enterkeyhint="done" placeholder="${esc(st.warm ? st.plan : (st.plan || (x.target && x.target.reps)))}" aria-label="Reps, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" value="${esc(st.reps)}" data-coach-field="reps" data-i="${i}" data-s="${j}">`}
         <select class="wc-rpe" aria-label="RPE, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" data-coach-field="rpe" data-i="${i}" data-s="${j}">
           <option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}
         </select>
-        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${stepHtml(x, i, st, j, who, prevSet)}${prevHtml}${pr}
+        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${st.holdPlan != null && !st.done && TM() && !clk ? `<button type="button" class="wc-hold-go" data-coach-action="hold-go" data-i="${i}" data-s="${j}" aria-label="${who}Start a ${esc(st.holdPlan)} second hold timer for set ${n}">\u25B6 ${esc(TM().mmss(st.holdPlan))}</button>` : ''}${stepHtml(x, i, st, j, who, prevSet)}${prevHtml}${pr}
       </div>`;
   }
 
@@ -832,20 +1075,30 @@
 
   // Demo photos (2026-12-02): a small start/end flip beside the lift's name; a tap opens both photos, the muscles it trains and the steps.
   // A lift with no photo (his own, or no honest match in the public-domain set) shows the header as before.
+  // His own lifts (coach-13) show his photo, steps, muscles and link in the same panel; a built-in lift's photos come first.
+  function mediaOf(exId) {
+    const md = M() && M().mediaFor(exId);
+    if (md) return md;
+    const c = C().customHow && String(exId || '').indexOf('my_') === 0 ? custom.find((k) => k.id === exId) : null;
+    return c ? C().customHow(c, photos[exId]) : null;
+  }
   function thumbHtml(x) {
-    const md = M() && M().mediaFor(x.exId);
+    const md = mediaOf(x.exId);
     if (!md) return '';
     const on = howOpen.has(x.exId);
+    if (!md.imgs.length) return `<button type="button" class="wc-thumb wc-thumb-txt" data-coach-action="how" data-i="${esc(live.exercises.indexOf(x))}" data-ex="${esc(x.exId)}" aria-expanded="${on ? 'true' : 'false'}" aria-label="${on ? 'Hide' : 'Show'} how to do ${esc(x.name)}">How</button>`;
     return `<button type="button" class="wc-thumb${md.imgs.length > 1 ? ' flip' : ''}" data-coach-action="how" data-i="${esc(live.exercises.indexOf(x))}" data-ex="${esc(x.exId)}" aria-expanded="${on ? 'true' : 'false'}" aria-label="${on ? 'Hide' : 'Show'} how to do ${esc(x.name)}">${md.imgs.map((u) => `<img src="${esc(u)}" alt="" width="64" height="43" loading="lazy" decoding="async">`).join('')}</button>`;
   }
   function howHtml(x) {
-    const md = howOpen.has(x.exId) && M() && M().mediaFor(x.exId);
+    const md = howOpen.has(x.exId) && mediaOf(x.exId);
     if (!md) return '';
-    const cap = ['Start', 'Finish'];
-    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${cap[n] ? cap[n].toLowerCase() : 'position'} position" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
+    const own = String(x.exId).indexOf('my_') === 0, cap = own ? ['Your photo'] : ['Start', 'Finish'];
+    const pics = md.imgs.map((u, n) => `<figure class="wc-how-fig"><img src="${esc(u)}" alt="${esc(x.name)}, ${own ? 'your photo' : (cap[n] ? cap[n].toLowerCase() : 'position') + ' position'}" width="280" height="187" loading="lazy" decoding="async"><figcaption>${cap[n] || ''}</figcaption></figure>`).join('');
     const steps = md.steps.length ? `<ol class="wc-how-steps">${md.steps.slice(0, 8).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '';
     const lvl = md.level ? `<span class="wc-how-lvl">${esc(md.level)}</span>` : '';
-    return `<div class="wc-how"><div class="wc-how-pics">${pics}</div><div class="wc-how-body"><div class="wc-how-map">${M().bodySvg({ primary: md.primary, secondary: md.secondary })}${lvl}</div>${steps}</div></div>`;
+    const link = md.link ? `<a class="wc-how-link" href="${esc(md.link)}" target="_blank" rel="noopener noreferrer">How-to link ↗<span class="wc-sr"> (opens outside the app)</span></a>` : '';
+    const map = M() ? `<div class="wc-how-map">${M().bodySvg({ primary: md.primary, secondary: md.secondary })}${lvl}</div>` : '';
+    return `<div class="wc-how">${pics ? `<div class="wc-how-pics">${pics}</div>` : ''}<div class="wc-how-body">${map}${steps}</div>${link}</div>`;
   }
 
   function exerciseHtml(x, i, role) {
@@ -868,6 +1121,7 @@
       const move = `<div class="wc-swaps wc-move" role="group" aria-label="Move or remove ${esc(x.name)}">${role ? '' : `
         <button class="wc-swap-opt" data-coach-action="ex-up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} up">↑ Up</button>
         <button class="wc-swap-opt" data-coach-action="ex-down" data-i="${i}"${i === n - 1 ? ' disabled' : ''} aria-label="Move ${esc(x.name)} down">↓ Down</button>`}
+        ${RX() ? `<button class="wc-swap-opt" data-coach-action="rx-open" data-i="${i}" aria-label="Plan ${esc(x.name)}: sets, reps, rest, tempo and a note">\u270E Sets &amp; rest</button>` : ''}
         <button class="wc-swap-opt wc-danger" data-coach-action="ex-remove" data-i="${i}">${armed === 'rmex:' + i ? 'Tap again: ' + logged + ' logged set' + (logged === 1 ? '' : 's') + ' go' : 'Remove lift'}</button></div>`;
       swaps = `${move}<div class="wc-lbl">Swap to</div><div class="wc-swaps"><button class="wc-swap-opt wc-avoid-btn" data-coach-action="avoid-ex" data-i="${i}" title="Stop offering this one">${armed === 'avoidx:' + i ? 'Sure? Tap again' : 'Avoid this lift'}</button></div><div class="wc-swaps">${opts
         .map((o) => `<button class="wc-swap-opt" data-coach-action="swap-to" data-i="${i}" data-ex="${esc(o.id)}">${esc(o.name)}</button>`).join('') || '<span class="wc-hint">No other options with your equipment</span>'}</div>`;
@@ -880,7 +1134,7 @@
     }
     return `<div class="wc-ex${role ? ' wc-ss-ex' : ''}"${role ? '' : ' data-wc-block="' + i + '"'}>
       <div class="wc-ex-h">${thumbHtml(x)}<div class="wc-ex-t"><div class="wc-ex-name">${role ? `<span class="wc-ss-tag">${role}</span> ` : ''}${esc(x.name)}</div>
-        <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div></div>
+        <div class="wc-ex-sub">${esc(x.repRange[0])}–${esc(x.repRange[1])} reps · ${esc(ex.equip || '')}</div>${rxChipsHtml(x)}</div>
         <div class="wc-ex-btns">${!role && liftDone(x) ? `<button class="btn btn-ghost wc-swap" data-coach-action="ex-fold" data-i="${i}" aria-label="Fold ${esc(x.name)} to one line">Fold</button>` : ''}
         <button class="btn btn-ghost wc-swap" data-coach-action="swap" data-i="${i}" aria-expanded="${swapOpen === i ? 'true' : 'false'}" aria-label="${swapOpen === i ? 'Close the options for ' + esc(x.name) : 'Options for ' + esc(x.name) + ': swap, move or remove'}">${swapOpen === i ? 'Close' : 'Swap ⋯'}</button></div></div>
       ${howHtml(x)}${logbookRowHtml(x)}<div class="wc-target">🎯 ${esc(x.target && x.target.note)}</div>
@@ -889,14 +1143,14 @@
       ${platesHtml(x, ex)}
       ${noteHtml(x)}
       ${rpeAltHtml(x)}
-      ${swaps}${rows ? SET_HEAD : ''}${rows}
+      ${swaps}${rows ? (x.rx && x.rx.mode === 'time' ? SET_HEAD.replace('<span>Reps</span>', '<span>Secs</span>') : SET_HEAD) : ''}${rows}
       ${role ? '' : `<button class="wc-add" data-coach-action="add-set" data-i="${i}">+ set</button>${pairBtn}`}
     </div>`;
   }
 
   // "My exercises": lifts the built-in library does not have. They join the rotation and the swap list like any other lift.
   function customHtml() {
-    const rows = custom.map((c) => `<div class="wc-cx"><span><b>${esc(c.name)}</b> · ${esc(C().PATTERN_LABELS[c.pattern])} · ${esc(c.equip)}</span><button class="btn btn-ghost wc-cx-del" data-coach-action="custom-del" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`).join('');
+    const rows = custom.map((c) => `<div class="wc-cx"><span><b>${esc(c.name)}</b> · ${esc(C().PATTERN_LABELS[c.pattern])} · ${esc(c.equip)}${photos[c.id] || c.steps || c.link ? ' · has a how-to' : ''}</span><span class="wc-cx-acts">${C().customHow ? `<button class="btn btn-ghost wc-cx-del" data-coach-action="cx-open" data-id="${esc(c.id)}" aria-label="Edit ${esc(c.name)}: muscles, steps, link and photo">Edit</button>` : ''}<button class="btn btn-ghost wc-cx-del" data-coach-action="custom-del" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></span></div>`).join('');
     const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
     return `<div class="wc-lbl">My exercises</div>${rows || '<div class="wc-hint">None yet.</div>'}
       <div class="wc-cx-add">
@@ -904,12 +1158,12 @@
         <select class="wc-rpe" aria-label="Movement" data-coach-field="cx" data-k="pattern">${Object.keys(C().PATTERN_LABELS).map((p) => opt(p, C().PATTERN_LABELS[p], cxDraft.pattern)).join('')}</select>
         <select class="wc-rpe" aria-label="Equipment" data-coach-field="cx" data-k="equip">${C().EQUIP.map((e) => opt(e, e, cxDraft.equip)).join('')}</select>
         <button class="btn wc-go" data-coach-action="custom-add">Add</button>
-      </div>`;
+      </div>${C().customHow ? '<button class="wc-add" data-coach-action="cx-open" data-id="">+ Add one with muscles, steps, a link or a photo</button>' : ''}`;
   }
   // "My routines" in the settings: rename (type, then leave the box) and remove. Saving happens from a workout.
   function routinesHtml() {
     if (!routines.length) return '<div class="wc-lbl">My routines</div><div class="wc-hint">None yet - open a workout and tap Save as routine.</div>';
-    return `<div class="wc-lbl">My routines</div>${routines.map((r) => `<div class="wc-cx"><input class="wc-in wc-cx-name" maxlength="40" aria-label="Routine name" value="${esc(r.name)}" data-coach-field="rt-name" data-id="${esc(r.id)}"><button class="btn btn-ghost wc-cx-del" data-coach-action="routine-del" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">Remove</button></div>`).join('')}`;
+    return `<div class="wc-lbl">My routines</div>${routines.map((r) => `<div class="wc-cx"><input class="wc-in wc-cx-name" maxlength="40" aria-label="Routine name" value="${esc(r.name)}" data-coach-field="rt-name" data-id="${esc(r.id)}"><button class="btn btn-ghost wc-cx-del" data-coach-action="routine-del" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name)}">Remove</button></div>${RX() ? `<div class="wc-swaps wc-rt-lifts" role="group" aria-label="Plan each lift of ${esc(r.name)}">${r.lifts.map((l, k) => `<button class="wc-swap-opt" data-coach-action="rx-open" data-id="${esc(r.id)}" data-k="${k}" aria-label="Plan ${esc(l.name || (C().BY_ID[l.exId] || {}).name || l.exId)} in ${esc(r.name)}${l.rx ? ' (has a plan)' : ''}">${l.rx ? '\u270E ' : ''}${esc(l.name || (C().BY_ID[l.exId] || {}).name || l.exId)}</button>`).join('')}</div>` : ''}`).join('')}`;
   }
   // The lists live on this device only; another tab or the installed app may have changed them since this page loaded, so every
   // mutator re-reads storage first (otherwise its save would silently overwrite the other copy's changes).
@@ -918,6 +1172,7 @@
   function stamp(key) { if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(key); }
   function reloadLists() {
     try { routines = C().normRoutines(readJson(ROUTINES, [])); custom = C().setCustomExercises(readJson(CUSTOM, [])); } catch (_) { /* keep what we have */ }
+    try { if (C().normPhotos) photos = C().normPhotos(readJson(CXPHOTO, {}), custom); } catch (_) { /* keep what we have */ }
   }
   // The sync restored routines / custom lifts from the cloud (ds-firebase-sync.js): reload them (custom lifts join the library).
   if (typeof window.addEventListener === 'function') window.addEventListener('nbd-ds-settings-restored', () => { reloadLists(); refreshCard(); });
@@ -970,7 +1225,127 @@
     custom = C().setCustomExercises(custom.filter((c) => c.id !== id));
     if (!writeJson(CUSTOM, custom)) { custom = C().setCustomExercises(before); toastErr(SAVE_FAILED); return; }
     stamp(CUSTOM);
+    if (photos[id]) { const ph = Object.assign({}, photos); delete ph[id]; if (writeJson(CXPHOTO, ph)) photos = ph; }
     render();
+  }
+
+  // ── his own lift, in full (coach-13) ─────────────────────────────────
+  function cxOpen(id) {
+    if (!C().customHow) return;
+    reloadLists();
+    const c = id ? custom.find((k) => k.id === id) : null;
+    if (id && !c) { toast('That lift is gone - it was removed on another screen'); render(); return; }
+    const base = c || { name: String(cxDraft.name || '').trim(), pattern: cxDraft.pattern, equip: cxDraft.equip, compound: false };
+    cxEdit = { id: c ? c.id : '', d: { name: base.name, pattern: base.pattern, equip: base.equip, compound: !!base.compound, primary: (base.primary || []).slice(), secondary: (base.secondary || []).slice(), steps: (base.steps || []).join('\n'), link: base.link || '' }, photo: c ? photos[c.id] || '' : '', err: '', field: '' };
+    render();
+  }
+  function cxEditHtml() {
+    const e = cxEdit, d = e.d, K = C();
+    const bad = (f) => (e.field === f ? ' aria-invalid="true"' : '');
+    const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="cx-cancel" aria-label="Close. Nothing is saved">✕</button><div class="wc-title">${e.id ? 'My lift' : 'New lift'}${d.name ? ': ' + esc(d.name) : ''}</div><span></span></div>`;
+    const chips = (tier, label, cap) => `<div class="wc-lbl" id="wcCx-${tier}">${label} <span class="wc-hint">(up to ${cap})</span></div><div class="wc-chips" role="group" aria-labelledby="wcCx-${tier}">${K.MUSCLES.map((g) => { const on = d[tier].indexOf(g) > -1; return `<button class="wc-chip${on ? ' on' : ''}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="cx-mus" data-tier="${tier}" data-g="${esc(g)}">${esc(K.MUSCLE_LABELS[g])}</button>`; }).join('')}</div>`;
+    const map = M() && (d.primary.length || d.secondary.length) ? `<div class="wc-how-map wc-cx-map" aria-hidden="true">${M().bodySvg({ primary: d.primary, secondary: d.secondary })}</div>` : '';
+    const photo = `<div class="wc-lbl">Photo <span class="wc-hint">(kept on this phone only)</span></div>
+      ${e.photo ? `<figure class="wc-how-fig wc-cx-photo"><img src="${esc(e.photo)}" alt="Your photo of ${esc(d.name || 'this lift')}" width="180" height="120"></figure>` : ''}
+      <div class="wc-cx-acts"><label class="btn btn-ghost wc-restore-pick"${bad('photo')}>${e.photo ? 'Change the photo' : 'Add a photo'}<input type="file" class="wc-file" accept="image/*" data-coach-field="cx-photo"></label>${e.photo ? '<button class="btn btn-ghost" data-coach-action="cx-photo-del">Remove the photo</button>' : ''}</div>`;
+    return `<div class="wc-box wc-plan wc-cx-ed">${top}
+      <label class="wc-lbl" for="wcCxName">Name</label><input class="wc-in wc-cx-name" id="wcCxName" maxlength="40" autocomplete="off" value="${esc(d.name)}" data-coach-field="cxe" data-k="name"${bad('name')}>
+      <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Movement</span><select class="wc-rpe" data-coach-field="cxe" data-k="pattern">${Object.keys(K.PATTERN_LABELS).map((p) => opt(p, K.PATTERN_LABELS[p], d.pattern)).join('')}</select></label>
+        <label class="wc-cardio-f"><span>Equipment</span><select class="wc-rpe" data-coach-field="cxe" data-k="equip">${K.EQUIP.map((q) => opt(q, q, d.equip)).join('')}</select></label></div>
+      <div class="wc-lbl">Kind of lift</div><div class="wc-chips" role="group" aria-label="Kind of lift">
+        <button class="wc-chip${d.compound ? ' on' : ''}" aria-pressed="${d.compound ? 'true' : 'false'}" data-coach-action="cx-compound" data-val="1">Big lift (many joints)</button>
+        <button class="wc-chip${d.compound ? '' : ' on'}" aria-pressed="${d.compound ? 'false' : 'true'}" data-coach-action="cx-compound" data-val="0">Small lift (one joint)</button></div>
+      ${chips('primary', 'Works mainly', K.CUSTOM_LIMITS.primary)}${chips('secondary', 'Also works', K.CUSTOM_LIMITS.secondary)}${map}
+      <label class="wc-lbl" for="wcCxSteps">How to do it <span class="wc-hint">(a step a line, up to ${K.CUSTOM_LIMITS.steps})</span></label>
+      <textarea class="wc-in wc-cx-steps" id="wcCxSteps" rows="5" maxlength="1400" placeholder="Set the cable at chest height&#10;Step forward, a slight bend in the elbows&#10;Squeeze the hands together" data-coach-field="cxe" data-k="steps"${bad('steps')}>${esc(d.steps)}</textarea>
+      <label class="wc-lbl" for="wcCxLink">A how-to link <span class="wc-hint">(a video or a page, https://)</span></label>
+      <input class="wc-in wc-cx-name" id="wcCxLink" type="url" inputmode="url" autocomplete="off" maxlength="${K.CUSTOM_LIMITS.link}" placeholder="https://" value="${esc(d.link)}" data-coach-field="cxe" data-k="link"${bad('link')}>
+      ${photo}
+      ${e.err ? `<div class="wc-odd" role="alert">${esc(e.err)}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="cx-save">Save</button>${e.id ? `<button class="btn btn-ghost" data-coach-action="cx-remove" data-id="${esc(e.id)}">Remove this lift</button>` : ''}<button class="btn btn-ghost" data-coach-action="cx-cancel">Cancel</button></div></div>`;
+  }
+  function cxMuscle(tier, g) {
+    const d = cxEdit && cxEdit.d, K = C();
+    if (!d || (tier !== 'primary' && tier !== 'secondary') || K.MUSCLES.indexOf(g) === -1) return;
+    const other = tier === 'primary' ? 'secondary' : 'primary', L = d[tier], k = L.indexOf(g);
+    if (k > -1) L.splice(k, 1);
+    else {
+      if (L.length >= K.CUSTOM_LIMITS[tier]) { toast('Up to ' + K.CUSTOM_LIMITS[tier] + ' there - take one off first'); return; }
+      L.push(g);
+      const o = d[other].indexOf(g); if (o > -1) d[other].splice(o, 1);   // a muscle is either "mainly" or "also", not both
+    }
+    render();
+  }
+  function cxSave() {
+    const e = cxEdit;
+    if (!e) return;
+    reloadLists();
+    const d = e.d, K = C(), name = String(d.name || '').replace(/\s+/g, ' ').trim();
+    const fail = (field, err) => { e.field = field; e.err = err; render(); say(err); };
+    if (!name) return fail('name', 'Give it a name.');
+    const mine = !!e.id && custom.some((c) => c.id === e.id);
+    if (!mine && custom.length >= 30) return fail('name', 'That is plenty of your own lifts - remove one first.');
+    if (custom.some((c) => c.id !== e.id && c.name.toLowerCase() === name.toLowerCase())) return fail('name', 'You already have a lift called ' + name + '.');
+    if (String(d.steps || '').split(/\r?\n/).filter((s) => s.trim()).length > K.CUSTOM_LIMITS.steps) return fail('steps', 'Up to ' + K.CUSTOM_LIMITS.steps + ' steps, one a line.');
+    if (String(d.link || '').trim() && !K.normLink(d.link)) return fail('link', 'The link has to be a full web address starting with https://');
+    const item = { name, pattern: d.pattern, equip: d.equip, compound: !!d.compound, primary: d.primary, secondary: d.secondary, steps: d.steps, link: d.link };
+    if (mine) item.id = e.id;
+    const before = custom, list = mine ? custom.map((c) => (c.id === e.id ? item : c)) : custom.concat([item]);
+    const next = K.setCustomExercises(list), saved = next.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (!saved) { K.setCustomExercises(before); return fail('name', 'That lift could not be saved - check the movement and equipment.'); }
+    if (!writeJson(CUSTOM, next)) { K.setCustomExercises(before); toastErr(SAVE_FAILED); return; }
+    stamp(CUSTOM);
+    custom = next;
+    const ph = Object.assign({}, photos);
+    if (e.photo) ph[saved.id] = e.photo; else delete ph[saved.id];
+    const clean = K.normPhotos(ph, custom);
+    if (JSON.stringify(clean) !== JSON.stringify(photos)) {
+      if (writeJson(CXPHOTO, clean)) photos = clean;
+      else toastErr('Saved ' + name + ', but the photo did not fit on this phone - try a smaller one');
+    }
+    if (!mine) cxDraft = { name: '', pattern: cxDraft.pattern, equip: cxDraft.equip };
+    cxEdit = null;
+    toast('Saved ' + name);
+    render();
+  }
+  // A picked photo is drawn onto a canvas at 360 px at most and kept as a JPEG: small enough for the phone's storage, and the
+  // re-encode drops the camera's EXIF (GPS) data. Nothing leaves the phone.
+  function shrinkPhoto(file) {
+    return new Promise((ok, no) => {
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (err) { no(err); return; }
+      const img = new Image();
+      img.addEventListener('load', () => {
+        try {
+          const MAX = 360, w = img.naturalWidth || 1, h = img.naturalHeight || 1, k = Math.min(1, MAX / Math.max(w, h));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          let q = 0.82, out = cv.toDataURL('image/jpeg', q);
+          while (out.length > C().CUSTOM_LIMITS.photo && q > 0.4) { q -= 0.14; out = cv.toDataURL('image/jpeg', q); }
+          ok(out);
+        } catch (err) { no(err); } finally { try { URL.revokeObjectURL(url); } catch (_) { /* freed on unload */ } }
+      });
+      img.addEventListener('error', () => { try { URL.revokeObjectURL(url); } catch (_) { /* freed on unload */ } no(new Error('decode')); });
+      img.src = url;
+    });
+  }
+  function cxPhotoPick(el) {
+    const file = el && el.files && el.files[0];
+    try { el.value = ''; } catch (_) { /* the same photo can still be picked again on most browsers */ }
+    if (!file || !cxEdit) return;
+    const fail = (err) => { if (!cxEdit) return; cxEdit.err = err; cxEdit.field = 'photo'; render(); say(err); };
+    if (!/^image\//.test(String(file.type || ''))) { fail('That file is not a picture.'); return; }
+    if (file.size > 25 * 1024 * 1024) { fail('That picture is too big - pick a smaller one.'); return; }
+    const shrink = window.NBDCoachShrinkPhoto || shrinkPhoto;   // tests stand in for the canvas here
+    shrink(file).then((url) => {
+      if (!cxEdit) return;
+      const p = C().normPhoto(url);
+      if (!p) { fail('That picture could not be made small enough - try another one.'); return; }
+      cxEdit.photo = p; cxEdit.err = ''; cxEdit.field = '';
+      render();
+    }, () => fail('That picture could not be read - try another one.'));
   }
 
   // where: 'live' (the gear inside a workout) or 'view' (its own screen, from the card).
@@ -984,6 +1359,10 @@
       ${s.program ? gymChipsHtml(s, 'Gym in use') : ''}
       <div class="wc-lbl">Equipment I have${s.program ? ' (' + esc((s.program.profiles.find((g) => g.id === s.program.profile) || {}).name || '') + ')' : ''}</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
       <div class="wc-lbl">Warm-up sets (first lift of the day)</div><div class="wc-chips">${radio('warmups', 'on', 'On', s.warmups ? 'on' : 'off')}${radio('warmups', 'off', 'Off', s.warmups ? 'on' : 'off')}</div>
+      ${FL() ? `<div class="wc-lbl">Warm-up before each workout</div><div class="wc-chips">${radio('warmblock', 'on', 'On', s.warmBlock ? 'on' : 'off')}${radio('warmblock', 'off', 'Off', s.warmBlock ? 'on' : 'off')}</div>
+      <div class="wc-lbl">Cool-down after</div><div class="wc-chips">${radio('coolblock', 'on', 'On', s.coolBlock ? 'on' : 'off')}${radio('coolblock', 'off', 'Off', s.coolBlock ? 'on' : 'off')}</div>
+      <div class="wc-lbl">Their length</div><div class="wc-chips">${radio('flowlen', 'short', 'Short', s.flowLen)}${radio('flowlen', 'std', 'Standard', s.flowLen)}${radio('flowlen', 'long', 'Long', s.flowLen)}</div>
+      ${s.warmList.length || s.coolList.length ? `<div class="wc-hint">Your usual ${[s.warmList.length ? 'warm-up' : '', s.coolList.length ? 'cool-down' : ''].filter(Boolean).join(' and ')} is used every workout (the length is the coach's picks only).</div>` : ''}` : ''}
       <div class="wc-lbl">"How are you today?" check-in</div><div class="wc-chips">${radio('readycheck', 'on', 'Ask each workout', s.readyCheck ? 'on' : 'off')}${radio('readycheck', 'off', 'Off', s.readyCheck ? 'on' : 'off')}</div>
       <div class="wc-lbl">Voice cues (rest over, PR)</div><div class="wc-chips">${radio('voice', 'on', 'On', s.voice ? 'on' : 'off')}${radio('voice', 'off', 'Off', s.voice ? 'on' : 'off')}</div>
       <div class="wc-lbl">When the rest timer ends</div><div class="wc-chips">${radio('restalert', 'both', 'Sound + vibrate', s.restAlert)}${radio('restalert', 'sound', 'Sound', s.restAlert)}${radio('restalert', 'vibrate', 'Vibrate', s.restAlert)}${radio('restalert', 'off', 'Off', s.restAlert)}</div>
@@ -1629,6 +2008,93 @@
       <button class="btn btn-ghost wc-repeat" data-coach-action="rot-new">+ New rotation</button>`;
   }
   // The editors: a draft that typing changes without a redraw; Save cleans it (normProgram) and puts it in the settings.
+  // ── a lift's own plan: the editor (coach-11, overhaul batch 2) ──────────────────────────────────────────────────────────────────
+  // rxEdit = { where: 'live', i } or { where: 'routine', id, k }, plus name (the lift), d (the draft: strings, as the boxes hold them),
+  // err and field (what fromDraft refused, and which box). Nothing is saved until Save; the X and Cancel drop the draft.
+  let rxEdit = null;
+  function rxRestOptions(cur, coachTxt) {
+    const steps = RX().REST_STEPS.map(String);
+    if (cur && steps.indexOf(cur) === -1) steps.push(cur);
+    return `<option value="">${esc(coachTxt)}</option>` + steps.map((v) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(RX().fmtRest(v))}</option>`).join('');
+  }
+  function rxEditHtml() {
+    const e = rxEdit, d = e.d, R0 = RX();
+    const bad = (f) => (e.field === f ? ' aria-invalid="true"' : '');
+    const top = `<div class="wc-top"><button class="wc-x" data-coach-action="rx-cancel" aria-label="Close. Nothing is saved">\u2715</button><div class="wc-title">Plan: ${esc(e.name)}</div><span></span></div>`;
+    const sel = (k, opts, label, blankTxt) => `<label class="wc-cardio-f"><span>${label}</span><select class="wc-rpe" data-coach-field="rx" data-k="${k}"${bad(k)}><option value="">${esc(blankTxt)}</option>${opts.map((v) => `<option value="${esc(v)}"${d[k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+    const lift = `<div class="wc-lbl">The whole lift</div>
+      <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Rest between sets</span><select class="wc-rpe" data-coach-field="rx" data-k="rest"${bad('rest')}>${rxRestOptions(d.rest, "Coach's length")}</select></label>
+        <label class="wc-cardio-f"><span>Tempo</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="9" placeholder="3-1-1-0" value="${esc(d.tempo)}" data-coach-field="rx" data-k="tempo"${bad('tempo')}></label></div>
+      <div class="wc-cardio-row">${sel('rpe', R0.RPE_STEPS, 'Target RPE', 'None')}${sel('rir', R0.RIR_STEPS, 'Reps in reserve', 'None')}</div>
+      <label class="wc-lbl" for="wcRxNote">Note (a cue you see every set)</label><input class="wc-in wc-cx-name" id="wcRxNote" maxlength="${R0.LIMITS.note}" placeholder="Drive through the heels" value="${esc(d.note)}" data-coach-field="rx" data-k="note">
+      <div class="wc-hint">Tempo is seconds down, pause, up (and pause at the top), X = explosive.</div>`;
+    const timed = d.mode === 'time';
+    const mode = `<div class="wc-lbl">Each set is</div><div class="wc-chips" role="group" aria-label="Each set is reps or a timed hold">
+      <button class="wc-chip${timed ? '' : ' on'}" aria-pressed="${timed ? 'false' : 'true'}" data-coach-action="rx-mode" data-val="">Reps</button>
+      <button class="wc-chip${timed ? ' on' : ''}" aria-pressed="${timed ? 'true' : 'false'}" data-coach-action="rx-mode" data-val="time">Timed hold</button></div>`;
+    const own = `${mode}<div class="wc-lbl">Sets</div><div class="wc-chips" role="group" aria-label="Who decides the sets">
+      <button class="wc-chip${d.own ? '' : ' on'}" aria-pressed="${d.own ? 'false' : 'true'}" data-coach-action="rx-own" data-val="0">The coach decides</button>
+      <button class="wc-chip${d.own ? ' on' : ''}" aria-pressed="${d.own ? 'true' : 'false'}" data-coach-action="rx-own" data-val="1">I set each one</button></div>`;
+    let rows = '';
+    if (d.own) {
+      rows = d.sets.map((s, k) => {
+        const n = k + 1, f = (x) => bad('set:' + k + ':' + x);
+        return `<div class="wc-rx-set"><div class="wc-plan-h"><b>Set ${n}</b><span class="wc-cx-acts">
+            <button class="wc-swap-opt" data-coach-action="rx-set-up" data-s="${k}"${k === 0 ? ' disabled' : ''} aria-label="Move set ${n} up">\u2191</button>
+            <button class="wc-swap-opt" data-coach-action="rx-set-down" data-s="${k}"${k === d.sets.length - 1 ? ' disabled' : ''} aria-label="Move set ${n} down">\u2193</button>
+            <button class="wc-swap-opt wc-danger" data-coach-action="rx-set-del" data-s="${k}"${d.sets.length < 2 ? ' disabled' : ''} aria-label="Remove set ${n}">\u2715</button></span></div>
+          <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Type</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="kind"${f('kind')}>${R0.KINDS.map((kd) => `<option value="${esc(kd)}"${s.kind === kd ? ' selected' : ''}>${esc(R0.kindLabel(kd))}</option>`).join('')}</select></label>
+            ${timed ? `<label class="wc-cardio-f"><span>Hold (seconds)</span><input class="wc-in" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${R0.HOLD_DEFAULT}" aria-label="Set ${n} hold in seconds" value="${esc(s.hold)}" data-coach-field="rx-set" data-s="${k}" data-k="hold"${f('hold')}></label>` : `<label class="wc-cardio-f"><span>Reps</span><input class="wc-in" inputmode="text" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} reps, like 8 or 8-12" value="${esc(s.reps)}" data-coach-field="rx-set" data-s="${k}" data-k="reps"${f('reps')}></label>`}</div>
+          <div class="wc-cardio-row"><label class="wc-cardio-f"><span>Weight (lb)</span><input class="wc-in" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="coach" aria-label="Set ${n} weight in pounds" value="${esc(s.weight)}" data-coach-field="rx-set" data-s="${k}" data-k="weight"${f('weight')}></label>
+            <label class="wc-cardio-f"><span>Rest after</span><select class="wc-rpe" data-coach-field="rx-set" data-s="${k}" data-k="rest"${f('rest')}>${rxRestOptions(s.rest, 'Lift rest')}</select></label></div></div>`;
+      }).join('') + (d.sets.length < R0.LIMITS.sets ? '<button class="wc-add" data-coach-action="rx-set-add">+ Add a set (a copy of the last)</button>' : '')
+        + '<div class="wc-hint">Leave reps or weight blank and the coach fills in its target, so progression keeps working.</div>';
+    } else rows = timed ? `<div class="wc-hint">Each set is a ${R0.HOLD_DEFAULT} s hold; set each one yourself to change it.</div>` : '<div class="wc-hint">The coach picks how many sets, the reps and the weight from your history.</div>';
+    const where = e.where === 'live' ? 'This workout' + (live && live.routineId ? ' (save it as a routine to keep it)' : '') : 'Every time you start this routine';
+    return `<div class="wc-box wc-plan wc-rx-ed">${top}<div class="wc-hint">${esc(where)}.</div>${lift}${own}${rows}
+      ${e.err ? `<div class="wc-odd" role="alert">${esc(e.err)}</div>` : ''}
+      <div class="wc-foot"><button class="btn wc-finish" data-coach-action="rx-save">Save</button><button class="btn btn-ghost" data-coach-action="rx-clear">Reset to the coach</button><button class="btn btn-ghost" data-coach-action="rx-cancel">Cancel</button></div></div>`;
+  }
+  function rxOpen(t) {
+    if (!RX()) return;
+    if (t.dataset.id && t.dataset.k != null) {   // a lift of a saved routine (Settings); otherwise a lift of the live workout
+      reloadLists();
+      const r = routines.find((x) => x.id === String(t.dataset.id)), k = parseInt(t.dataset.k, 10), l = r && r.lifts[k];
+      if (!l) return;
+      rxEdit = { where: 'routine', id: r.id, k, name: l.name || (C().BY_ID[l.exId] || {}).name || l.exId, d: RX().draftOf(l.rx, RX().liveSets(l.rx, null, l.sets)), err: '', field: '' };
+    } else {
+      const i = parseInt(t.dataset.i, 10), x = live && live.exercises[i];
+      if (!x) return;
+      rxEdit = { where: 'live', i, name: x.name, d: RX().draftOf(x.rx, x.sets), err: '', field: '' };
+    }
+    swapOpen = -1; render();
+  }
+  function rxSave() {
+    const e = rxEdit, res = RX().fromDraft(e.d);
+    if (!res.ok) { e.err = res.error; e.field = res.field; render(); return; }
+    if (e.where === 'live') {
+      const x = live && live.exercises[e.i];
+      if (!x) { rxEdit = null; render(); return; }
+      live.exercises[e.i] = RX().applyToLive(x, res.rx, x.target);
+      persistLive();
+    } else {
+      reloadLists();
+      const r = routines.find((q) => q.id === e.id), l = r && r.lifts[e.k];
+      if (!l) { rxEdit = null; render(); return; }
+      const before = routines;
+      if (res.rx) l.rx = res.rx; else delete l.rx;
+      routines = C().normRoutines(routines);
+      if (!writeJson(ROUTINES, routines)) { routines = before; toastErr(SAVE_FAILED); return; }
+      stamp(ROUTINES);
+    }
+    toast(res.rx ? 'Plan saved for ' + e.name : e.name + ' is back to the coach');
+    rxEdit = null; render();
+  }
+  function rxSetMove(s, by) {
+    const L = rxEdit.d.sets, k = s + by;
+    if (!(s >= 0 && s < L.length && k >= 0 && k < L.length)) return;
+    const t = L[s]; L[s] = L[k]; L[k] = t;
+  }
   let planEdit = null, planErr = '';   // { kind: 'day' | 'rot', id?, name, slots? | days? }
   const REP_CHOICES = [[3, 5], [5, 8], [6, 10], [8, 12], [10, 15], [12, 20], [15, 30]];
   function planEditHtml() {
@@ -1960,9 +2426,17 @@
     const session = {
       id: live.id, date: day, split: live.split, startedAt, finishedAt: now, mt: now, inLog: false,
       exercises: live.exercises.map((x, k) => Object.assign({ exId: x.exId, name: x.name, slot: x.slot, repRange: x.repRange,
-        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && (st.kind === 'drop' || st.kind === 'fail') ? { kind: st.kind } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
+        sets: (x.sets || []).filter((st) => st.done).map((st) => Object.assign({ reps: parseFloat(st.reps) || 0, weight: st.weight === '' ? '' : (parseFloat(st.weight) || 0), rpe: parseFloat(st.rpe) || '', done: true }, st.warm ? { warm: true } : {}, !st.warm && C().SET_KINDS.indexOf(st.kind) > 0 ? { kind: st.kind } : {}, parseFloat(st.hold) > 0 ? { hold: Math.round(parseFloat(st.hold)) } : {}, Number(st.at) > 0 ? { at: Number(st.at) } : {})) }, x.rx && RX() && RX().packRx(x.rx) ? { rx: RX().packRx(x.rx) } : {}, x.deload ? { deload: true } : {}, x.pair && pairStarts(live.exercises).includes(k) && ((live.exercises[k + 1] || {}).sets || []).some((st) => st.done) ? { pair: true } : {}))
         .filter((x) => x.sets.length),
     };
+    if (live.clocks && live.clocks.length) session.clocks = live.clocks.slice(-20);   // coach-12: EMOM / AMRAP / interval blocks done
+    // coach-14: how much of the warm-up and cool-down he did, and which moves (the finish summary and the history read these)
+    if (live.flow) ['warm', 'cool'].forEach((b) => {
+      const f = live.flow[b];
+      if (!f || !f.items.length) return;
+      const did = f.items.filter((it) => it.done);
+      session[b === 'warm' ? 'warmup' : 'cooldown'] = Object.assign({ done: did.length, of: f.items.length, moves: did.map((it) => it.name) }, f.skipped && !did.length ? { skipped: true } : {});
+    });
     // The check-in answers, kept on the workout (2026-11-29): they were used for one decision and dropped. Only a complete check-in.
     const rq = live.ready && !live.ready.skipped ? C().readiness(live.ready) : null;
     if (rq && rq.complete) session.ready = Object.assign({ sleep: live.ready.sleep, sore: live.ready.sore, energy: live.ready.energy, total: rq.total, level: rq.level }, live.ready.undone ? { undone: true } : {});
@@ -2176,6 +2650,23 @@
       case 'note-ok': { const so = settings(); so.noteSeen = true; saveSettings(so); render(); return; }
       case 'routine-save': saveRoutine(); return;
       case 'routine-start': startRoutine(String(t.dataset.id || '')); return;
+      case 'rx-open': rxOpen(t); return;
+      case 'clk-open': if (TM()) { clkSetup = Object.assign({ kind: 'emom' }, { every: 60, rounds: 10, minutes: 12, work: 40, rest: 20 }); patch([]); } return;
+      case 'clk-kind': if (clkSetup && TM().KINDS.indexOf(t.dataset.val) > -1) { clkSetup.kind = t.dataset.val; if (clkSetup.kind === 'hold') clkSetup.work = 60; patch([]); } return;
+      case 'clk-cancel': clkSetup = null; patch([]); return;
+      case 'clk-start': if (clkSetup) clkStart(clkSetup); return;
+      case 'clk-pause': if (clk) { if (clk.pausedAt) { clk.pausedMs += Date.now() - clk.pausedAt; clk.pausedAt = 0; holdAwake(true); } else { clk.pausedAt = Date.now(); holdAwake(false); } patch([]); } return;
+      case 'clk-stop': clkFinish(); return;
+      case 'clk-round': if (clk) { clk.rounds++; patch([]); } return;
+      case 'hold-go': { const x = live && live.exercises[i], st = x && x.sets[j]; if (st && st.holdPlan != null && !st.done && !clk) clkStart({ kind: 'hold', work: st.holdPlan }, i, j); return; }
+      case 'rx-cancel': rxEdit = null; render(); return;
+      case 'rx-save': if (rxEdit) rxSave(); return;
+      case 'rx-clear': if (rxEdit) { rxEdit.d = RX().draftOf(null, rxEdit.d.sets.map((s) => ({ kind: s.kind, warm: s.kind === 'warm' }))); rxEdit.d.sets.forEach((s) => { s.reps = ''; s.weight = ''; s.rest = ''; }); rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-mode': if (rxEdit) { rxEdit.d.mode = t.dataset.val === 'time' ? 'time' : ''; rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-own': if (rxEdit) { rxEdit.d.own = t.dataset.val === '1'; rxEdit.err = ''; rxEdit.field = ''; render(); } return;
+      case 'rx-set-add': if (rxEdit && rxEdit.d.sets.length < RX().LIMITS.sets) { const L = rxEdit.d.sets; L.push(Object.assign({ kind: '', reps: '', weight: '', rest: '' }, L[L.length - 1] || {})); render(); } return;
+      case 'rx-set-del': if (rxEdit && rxEdit.d.sets.length > 1) { rxEdit.d.sets.splice(parseInt(t.dataset.s, 10), 1); rxEdit.field = ''; render(); } return;
+      case 'rx-set-up': case 'rx-set-down': if (rxEdit) { rxSetMove(parseInt(t.dataset.s, 10), a === 'rx-set-up' ? -1 : 1); render(); } return;
       case 'routine-del': {
         reloadLists();
         const before = routines;
@@ -2185,6 +2676,21 @@
       }
       case 'custom-add': addCustom(); return;
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
+      case 'cx-open': cxOpen(String(t.dataset.id || '')); return;
+      case 'flow-done': case 'flow-del': case 'flow-skip': case 'flow-open': case 'flow-fold': case 'flow-go': case 'flow-own-add': case 'flow-keep': case 'flow-forget':
+        flowAction(a, t); return;
+      case 'set-warmblock': case 'set-coolblock': case 'set-flowlen': {
+        const s = settings();
+        if (a === 'set-flowlen') { if (['short', 'std', 'long'].indexOf(t.dataset.val) === -1) return; s.flowLen = t.dataset.val; }
+        else s[a === 'set-warmblock' ? 'warmBlock' : 'coolBlock'] = t.dataset.val === 'on';
+        saveSettings(s); refreshFlow(); render(); return;
+      }
+      case 'cx-cancel': cxEdit = null; render(); return;
+      case 'cx-save': cxSave(); return;
+      case 'cx-mus': cxMuscle(String(t.dataset.tier || ''), String(t.dataset.g || '')); return;
+      case 'cx-compound': if (cxEdit) { cxEdit.d.compound = t.dataset.val === '1'; render(); } return;
+      case 'cx-photo-del': if (cxEdit) { cxEdit.photo = ''; cxEdit.err = ''; cxEdit.field = ''; render(); } return;
+      case 'cx-remove': if (cxEdit) { const id = cxEdit.id; cxEdit = null; removeCustom(id); } return;
       case 'set-voice': {
         const s = settings(); s.voice = t.dataset.val === 'on'; saveSettings(s); render();
         if (s.voice) speak('Voice cues on.');
@@ -2397,7 +2903,8 @@
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.
         const wasJust = justDone;
         justDone = st.done && liftDone(live.exercises[i]) ? i : -1;
-        if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (live.exercises[i].target ? live.exercises[i].target.reps : '');
+        if (st.done && st.holdPlan != null) { if (!(parseFloat(st.hold) > 0)) st.hold = String(st.holdPlan); }
+        else if (st.done && !(parseFloat(st.reps) > 0)) st.reps = st.warm ? (st.plan || '') : (st.plan && RX() ? RX().defaultReps(st.plan) : '') || (live.exercises[i].target ? live.exercises[i].target.reps : '');
         persistLive();
         if (st.done && !st.warm) { const lpNow = C().livePR(live.exercises[i], sessions()); if (lpNow && lpNow.index === j) celebrate(lpNow, live.exercises[i]); }
         if (st.done) {
@@ -2406,8 +2913,7 @@
           if (pr) pairRest(pr, i, j);
           else {
             const nextSet = x.sets.findIndex((s2) => !s2.done);
-            const lens = settings().restLen;
-            startRest(st.warm ? lens.warm : C().restFor(x.exId, lens), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
+            startRest(restAfterSet(x, j), nextSet > -1 ? 'next: ' + x.name + ' set ' + (nextSet + 1) : 'next exercise');
           }
         }
         patchOr([i, wasJust]); return;
@@ -2510,7 +3016,7 @@
       case 'finish': finish(); return;
       case 'discard':
         if (armed !== 'discard') { armAndRefocus('discard'); return; }
-        armed = ''; live = null; persistLive(); stopRest(); resetLayout(); close(); toast('Workout discarded'); return;
+        armed = ''; clearInterval(clkTimer); clk = null; clkSetup = null; holdAwake(false); live = null; persistLive(); stopRest(); resetLayout(); close(); toast('Workout discarded'); return;
       default:
     }
   }
@@ -2531,7 +3037,24 @@
       if (typeof window.dsSettingsChanged === 'function') window.dsSettingsChanged(NOTES);
       return;
     }
+    if (el && el.dataset && el.dataset.coachField === 'clk') { if (clkSetup && el.dataset.k in CLK_CHOICES) clkSetup[el.dataset.k] = Number(el.value); if (ev.type === 'change') patch([]); return; }
+    if (el && el.dataset && el.dataset.coachField === 'rx') { if (rxEdit && ['rest', 'tempo', 'rpe', 'rir', 'note'].indexOf(el.dataset.k) > -1) rxEdit.d[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'rx-set') {
+      const st = rxEdit && rxEdit.d.sets[parseInt(el.dataset.s, 10)];
+      if (st && ['kind', 'reps', 'weight', 'rest', 'hold'].indexOf(el.dataset.k) > -1) st[el.dataset.k] = String(el.value == null ? '' : el.value);
+      return;
+    }
     if (el && el.dataset && el.dataset.coachField === 'cx') { if (el.dataset.k in cxDraft) cxDraft[el.dataset.k] = el.value; return; }
+    if (el && el.dataset && el.dataset.coachField === 'cxe') { if (cxEdit && ['name', 'pattern', 'equip', 'steps', 'link'].indexOf(el.dataset.k) > -1) cxEdit.d[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'cx-photo') { if (ev.type === 'change') cxPhotoPick(el); return; }
+    if (el && el.dataset && el.dataset.coachField === 'flow-own') { const o = flowOwn[el.dataset.b]; if (o && (el.dataset.k === 'name' || el.dataset.k === 'secs')) o[el.dataset.k] = String(el.value == null ? '' : el.value); return; }
+    if (el && el.dataset && el.dataset.coachField === 'flow-add') {
+      if (ev.type !== 'change') return;
+      const b = el.dataset.b, f = isFlowB(b) && live && live.flow && live.flow[b], m = FL() && FL().BY_ID[el.value];
+      if (!f || !m || m.kind !== b || f.items.some((x) => x.id === m.id) || f.items.length >= FL().LIMITS.items) return;
+      f.items.push(Object.assign(FL().normItem(m), { done: false }));
+      persistLive(); patch([]); return;
+    }
     // The Progress lift picker and the history's lift filter redraw once a choice is made.
     if (el && el.dataset && (el.dataset.coachField === 'prog-lift' || el.dataset.coachField === 'hist-lift')) {
       if (ev.type !== 'change') return;
