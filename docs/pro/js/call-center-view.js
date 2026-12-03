@@ -1815,75 +1815,27 @@
   }
 
   // ── AI next step: one tap → the CRM's existing flow ──────────────────
-  // Each branch opens a sheet / builder the user finishes, or (calendar) writes
-  // only after the user picked a time. Sends keep their own gates: a review
-  // text asks first; a referral goes through NBDPhoneShare (consent check, the
-  // user sends it) and names no dollar amount (Kentucky caps insurance-job
-  // referral bonuses).
-  // A Firestore Timestamp, {seconds}, a number or a date string → ms (0 when none).
-  function tsMs(v) { if (!v) return 0; if (typeof v === 'number') return v; if (typeof v.toMillis === 'function') return v.toMillis(); if (typeof v.seconds === 'number') return v.seconds * 1000; var t = Date.parse(v); return isFinite(t) ? t : 0; }
+  // What each button does, with its gates (review confirm, consent-checked
+  // referral with no dollar amount), lives in next-step-actions.js, shared with
+  // Home's opened Today card. This view keeps only its own parts: "file this
+  // call first", the date box, and what a saved appointment does to the call.
+  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=1';
+  function nextActions() {
+    if (window.NBDNextStepActions) return Promise.resolve(window.NBDNextStepActions);
+    if (!window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return Promise.resolve(null);
+    return Promise.resolve(window.ScriptLoader.load(NEXT_ACTIONS_JS)).then(function () { return window.NBDNextStepActions || null; }, function () { return null; });
+  }
   var NEEDS_LEAD = { schedule_inspection: 1, meet_adjuster: 1, schedule_job: 1, send_estimate: 1, collect_payment: 1, ask_review: 1, ask_referral: 1, order_materials: 1 };
   async function runNextStep(id, action) {
     var c = byId(id);
     if (!c) return;
     var lead = c.leadId ? leadsById()[c.leadId] : null;
     if (NEEDS_LEAD[action] && !lead) { status(id, 'File this call on a customer first, then tap again.'); openAttach(id); return; }
-    var name = leadName(lead);
-    try {
-      if (action === 'schedule_inspection' || action === 'meet_adjuster') { state.nextSched = id; render(); return; }
-      if (action === 'schedule_job') {
-        if (typeof window.editLead !== 'function') throw new Error('The customer editor is not loaded. Reload the page and try again.');
-        window.editLead(c.leadId); status(id, 'Set the job date in ' + name + '\'s details, then Save.'); return;
-      }
-      if (action === 'send_estimate') {
-        if (typeof window.openEstimateV2Builder !== 'function') throw new Error('The estimate builder could not load. Try again in a moment.');
-        window.openEstimateV2Builder({ leadId: c.leadId }); return;
-      }
-      if (action === 'collect_payment') {
-        var IP = window.InvoicePipeline;
-        if (!IP || typeof IP.loadLeadInvoices !== 'function') throw new Error('Invoices could not load. Try again in a moment.');
-        status(id, 'Looking for an unpaid invoice…');
-        var invs = (await IP.loadLeadInvoices(c.leadId) || []).filter(function (v) { return IP.isOwedInvoice(v); });
-        if (!invs.length) { status(id, 'No unpaid invoice on ' + name + '. Create one from their page.'); return; }
-        if (!window.NBDInvoiceReminder && window.ScriptLoader) await window.ScriptLoader.loadBundle('money');
-        if (!window.NBDInvoiceReminder) throw new Error('The payment reminder could not load. Try again in a moment.');
-        status(id, invs.length > 1 ? name + ' owes on ' + invs.length + ' invoices; this is the first.' : '');
-        await window.NBDInvoiceReminder.open(invs[0].id); return;
-      }
-      if (action === 'ask_review') {
-        var RE = window.ReviewEngine;
-        if (!RE || typeof RE.sendReviewSMS !== 'function') throw new Error('Reviews could not load. Try again in a moment.');
-        if (typeof RE.paidInFullFor === 'function' && !RE.paidInFullFor(lead)) { status(id, name + ' has not paid in full yet. Ask for the review after the final payment.'); return; }
-        if (lead.reviewRequested) { status(id, 'A review was already requested from ' + name + '.'); return; }
-        // nbdConfirm: the installed app answers a native confirm() YES by itself.
-        var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-        if (!(await ask('Text ' + name + ' your review link now?'))) return;
-        status(id, 'Sending…');
-        var sent = await RE.sendReviewSMS(c.leadId);
-        status(id, sent ? 'Review link texted to ' + name + '.' : 'The review text did not go out. Check their phone number and texting permission.');
-        return;
-      }
-      if (action === 'ask_referral') {
-        var RE2 = window.ReviewEngine, PS = window.NBDPhoneShare;
-        if (!RE2 || typeof RE2.referralLinkFor !== 'function' || !PS || typeof PS.share !== 'function') throw new Error('Referrals could not load. Try again in a moment.');
-        var url = await RE2.referralLinkFor(c.leadId);
-        if (!url) { status(id, 'Could not make a referral link for ' + name + '.'); return; }
-        var r = await PS.share({ text: 'Thanks again for trusting us with your home. If a friend or neighbor needs help, this link gets them straight to me:', url: url, phone: telOf(c, lead), leadId: c.leadId, source: 'call-next-step-referral', preferSms: true });
-        if (r && r.blocked) status(id, 'Not sent: ' + name + ' has not agreed to texts, or asked us to stop.');
-        return;
-      }
-      if (action === 'order_materials') {
-        var ests = (window._estimates || []).filter(function (e) { return e && e.leadId === c.leadId && Array.isArray(e.rows) && e.rows.length; });
-        ests.sort(function (a, b) { return tsMs(b.updatedAt || b.createdAt) - tsMs(a.updatedAt || a.createdAt); });
-        if (!ests.length) { status(id, 'No saved estimate for ' + name + ' to build a materials list from.'); return; }
-        if (!window.NBDMaterials || typeof window.NBDMaterials.open !== 'function') throw new Error('The materials list could not load. Try again in a moment.');
-        window.NBDMaterials.open(ests[0], lead); return;
-      }
-    } catch (e) {
-      status(id, (e && e.message) || 'That did not work. Try again.');
-    }
+    if (SCHED_TITLE[action]) { state.nextSched = id; render(); return; }
+    var NA = await nextActions();
+    if (!NA) { status(id, 'That could not load. Try again in a moment.'); return; }
+    await NA.run({ action: action, leadId: c.leadId, lead: lead, phone: telOf(c, lead), say: function (t) { status(id, t); } });
   }
-  var LEAD_EVENTS_JS = '/pro/js/lead-events.js?v=1';
   async function saveNextSched(id, action) {
     var c = byId(id);
     var box = document.querySelector('[data-cc-next-when="' + CSS.escape(id) + '"]');
@@ -1894,13 +1846,11 @@
     state.busy[id] = true;
     status(id, 'Saving…');
     try {
-      if (!window.NBDLeadEvents && window.ScriptLoader) await window.ScriptLoader.load(LEAD_EVENTS_JS);
-      if (!window.NBDLeadEvents) throw new Error('The calendar could not load. Try again in a moment.');
-      var why = c.nextStep && c.nextStep.why ? String(c.nextStep.why) : '';
-      await window.NBDLeadEvents.add(c.leadId, { title: (SCHED_TITLE[action] || 'Appointment') + ' · ' + leadName(lead), when: when, notes: why, source: 'call-next-step' });
+      var NA = await nextActions();
+      if (!NA) throw new Error('The calendar could not load. Try again in a moment.');
+      var done = await NA.addEvent({ leadId: c.leadId, lead: lead, why: c.nextStep && c.nextStep.why }, when, action);
       state.nextSched = null;
       state.busy[id] = false;
-      var done = (SCHED_TITLE[action] || 'Appointment') + ' is on the calendar.';
       if (String(id).indexOf('L:') === 0) {
         // A lead row has no call to mark handled: the follow-up date quiets the
         // rules until the appointment, and the row leaves this session's list.

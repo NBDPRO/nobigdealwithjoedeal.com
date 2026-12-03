@@ -86,7 +86,7 @@ function boot(opts) {
   if (o.pwa) { win.confirm = () => { log.push('native-confirm'); return true; }; win.nbdConfirm = async () => { log.push('nbdConfirm'); return o.confirm !== false; }; }
   const sandbox = { window: win, document, console, setTimeout, Promise, URLSearchParams, Date: FakeDate, Object, Array, String, Number, JSON, Math, RegExp, isFinite, CSS: { escape: (s) => String(s) }, history: { replaceState() {} } };
   win.history = sandbox.history; vm.createContext(sandbox);
-  const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js'], ['call-center-view.js']);
+  const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js', 'next-step-actions.js'], ['call-center-view.js']);
   files.forEach((f) => vm.runInContext(read('docs/pro/js/' + f), sandbox));
   const button = (attrs) => { const a = Object.assign({}, attrs); const b = { disabled: false, getAttribute: (k) => (k in a ? a[k] : null), setAttribute: (k, v) => { a[k] = String(v); },
     closest: (sel) => { if (sel === '#view-calls') return {}; const keys = (sel.match(/\[([a-z-]+)(?:="([^"]+)")?\]/g) || []).map((x) => /\[([a-z-]+)(?:="([^"]+)")?\]/.exec(x)); return keys.some((k) => k[1] in a && (k[2] == null || a[k[1]] === k[2])) ? b : null; } }; return b; };
