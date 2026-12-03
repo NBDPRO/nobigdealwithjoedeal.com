@@ -454,3 +454,15 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) { .wc-confetti { display: none; } .wc-celebrate-msg { animation: wcFade 2.8s ease both; }
   @keyframes wcFade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }
+
+/* Live-workout feel (coach-8, 2026-12-02): the rest ring and the weight steppers on the next set. */
+.wc-ring { width: 34px; height: 34px; flex: 0 0 34px; margin-right: 8px; vertical-align: middle; transform: rotate(-90deg); }
+.wc-ring-t, .wc-ring-f { fill: none; stroke-width: 3.4; }
+.wc-ring-t { stroke: currentColor; stroke-opacity: .18; }
+.wc-ring-f { stroke: var(--ac, #BD5728); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.wc-ring-f.go { stroke: #3ecf8e; }
+.wc-step { grid-column: 1 / -1; display: flex; gap: 8px; margin: 0 0 2px; }
+.wc-step-b { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .06);
+  color: #eef2f7; font: inherit; font-size: var(--wc-fs-3); font-weight: 700; cursor: pointer; }
+.wc-step-b:focus-visible { outline: 2px solid var(--ac, #BD5728); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wc-ring-f { transition: none; } }

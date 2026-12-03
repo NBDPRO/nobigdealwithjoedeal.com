@@ -91,6 +91,7 @@
       ...(prog ? { program: prog } : {}),
       warmups: s.warmups !== false,
       restAlert: C().normRestAlert(s.restAlert),
+      voice: s.voice === true,   // spoken cues (rest over, PR): off until he turns it on (coach-8, 2026-12-02)
       restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
       readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
@@ -632,6 +633,32 @@
   // screen readers because every field already carries its own label.
   const SET_HEAD = '<div class="wc-cols" aria-hidden="true"><span>Set</span><span>Weight</span><span></span><span>Reps</span><span>RPE</span><span>Done</span></div>';
   // What every working-set row of one lift reads from history (its live PR, last time's sets): worked out once per lift, not per row.
+  // The weight steppers (coach-8): on the set that is next, one tap moves the weight by the lift's own jump (its plate step), so a
+  // chalky hand does not need the keyboard. "Last" copies the previous session's weight for this set.
+  function stepHtml(x, i, st, j, who, prevSet) {
+    // Only the set he is on: the first unticked working set of the first lift that still has one.
+    const open = (e) => (e.sets || []).findIndex((q) => !q.warm && !q.done);
+    if (st.warm || st.done || !live || open(x) !== j || live.exercises.find((e) => open(e) > -1) !== x) return '';
+    const lib = C().BY_ID[x.exId] || {}, step = lib.inc > 0 ? lib.inc : 5, a = `data-i="${i}" data-s="${j}"`;
+    const fmtStep = String(step);
+    const pw = prevSet ? parseFloat(prevSet.weight) : NaN, cur = parseFloat(st.weight);
+    const last = isFinite(pw) && pw !== cur ? `<button type="button" class="wc-step-b" data-coach-action="wt-last" ${a} aria-label="${who}Use the weight from last time, ${esc(pw)} pounds">Last ${esc(pw)}</button>` : '';
+    return `<div class="wc-step" role="group" aria-label="${who}Change the weight"><button type="button" class="wc-step-b" data-coach-action="wt-step" ${a} data-d="-1" aria-label="${who}Weight down ${fmtStep} pounds">\u2212${fmtStep}</button><button type="button" class="wc-step-b" data-coach-action="wt-step" ${a} data-d="1" aria-label="${who}Weight up ${fmtStep} pounds">+${fmtStep}</button>${last}</div>`;
+  }
+  // The weight on a set after a minus / plus tap ('wt-step', d = '-1' or '1') or "Last" ('wt-last'): the lift's own plate step (5 lb when
+  // it has none). From what is typed, else the target, else last time; never below 0. Stored as text like a typed weight. NaN = no change.
+  function stepWeight(a, d, x, st, prevSet) {
+    const lib = C().BY_ID[x.exId] || {}, step = lib.inc > 0 ? lib.inc : 5;
+    const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
+    let nw;
+    if (a === 'wt-last') nw = prevSet ? num(prevSet.weight) : NaN;
+    else {
+      const base = [st.weight, x.target && x.target.weight, prevSet && prevSet.weight].map(num).find((v) => !isNaN(v)) || 0;
+      nw = Math.max(0, Math.round((base + (d === '-1' ? -step : step)) * 100) / 100);
+    }
+    if (!isNaN(nw)) st.weight = String(nw);
+    return nw;
+  }
   const liftCtx = (x) => ({ lp: C().livePR(x, sessions()), prev: C().previousSets(x.exId, sessions()) });
   // One set row. Inside a superset, who = 'A ' / 'B ' (for screen readers) and tag = the A1 / B1 label. ctx = liftCtx(x).
   function setRowHtml(x, i, st, j, n, who, tag, next, ctx) {
@@ -651,7 +678,7 @@
         <select class="wc-rpe" aria-label="RPE, ${who}${st.warm ? 'warm-up' : 'set'} ${st.warm ? j + 1 : n}" data-coach-field="rpe" data-i="${i}" data-s="${j}">
           <option value="">RPE</option>${RPES.map((r) => `<option value="${r}"${String(st.rpe) === r ? ' selected' : ''}>${r}</option>`).join('')}
         </select>
-        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${prevHtml}${pr}
+        <button class="wc-check${st.done ? ' on' : ''}" aria-pressed="${st.done ? 'true' : 'false'}" data-coach-action="done" data-i="${i}" data-s="${j}" aria-label="${who}${st.warm ? 'Warm-up' : 'Set'} ${st.warm ? j + 1 : n} done">✓</button>${stepHtml(x, i, st, j, who, prevSet)}${prevHtml}${pr}
       </div>`;
   }
 
@@ -957,6 +984,7 @@
       <div class="wc-lbl">Equipment I have${s.program ? ' (' + esc((s.program.profiles.find((g) => g.id === s.program.profile) || {}).name || '') + ')' : ''}</div><div class="wc-chips">${C().EQUIP.map((e) => `<button class="wc-chip${s.equip.includes(e) ? ' on' : ''}" aria-pressed="${s.equip.includes(e) ? 'true' : 'false'}" data-coach-action="toggle-equip" data-val="${e}">${e}</button>`).join('')}</div>
       <div class="wc-lbl">Warm-up sets (first lift of the day)</div><div class="wc-chips">${radio('warmups', 'on', 'On', s.warmups ? 'on' : 'off')}${radio('warmups', 'off', 'Off', s.warmups ? 'on' : 'off')}</div>
       <div class="wc-lbl">"How are you today?" check-in</div><div class="wc-chips">${radio('readycheck', 'on', 'Ask each workout', s.readyCheck ? 'on' : 'off')}${radio('readycheck', 'off', 'Off', s.readyCheck ? 'on' : 'off')}</div>
+      <div class="wc-lbl">Voice cues (rest over, PR)</div><div class="wc-chips">${radio('voice', 'on', 'On', s.voice ? 'on' : 'off')}${radio('voice', 'off', 'Off', s.voice ? 'on' : 'off')}</div>
       <div class="wc-lbl">When the rest timer ends</div><div class="wc-chips">${radio('restalert', 'both', 'Sound + vibrate', s.restAlert)}${radio('restalert', 'sound', 'Sound', s.restAlert)}${radio('restalert', 'vibrate', 'Vibrate', s.restAlert)}${radio('restalert', 'off', 'Off', s.restAlert)}</div>
       <div class="wc-hint">iPhone Safari cannot vibrate a web page, so Sound is the one that works there (and your ringer switch must be on).</div>
       ${restLenHtml(s)}
@@ -1362,8 +1390,11 @@
   }
   // The timer text is its own element (role=timer, never announced per tick) next to a button that is built once, so a
   // keyboard / VoiceOver user sitting on Skip is not thrown off it every second.
+  // The rest ring (coach-8): drains as the rest runs. Attributes only, so no inline style; pathLength=100 makes the offset a percentage.
+  const ringOffset = () => { const total = Math.max(1, (rest && rest.total) || 1), left = rest ? restLeft() : 0; return Math.round(100 - Math.min(1, left / total) * 100); };
+  const ringHtml = () => `<svg class="wc-ring" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle class="wc-ring-t" cx="18" cy="18" r="15.9" pathLength="100"/><circle class="wc-ring-f" id="wcRestRing" cx="18" cy="18" r="15.9" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="${ringOffset()}"/></svg>`;
   function restText() {
-    return `<span class="wc-rest-t" id="wcRestT" role="timer" aria-live="off">${restLine()}</span> <button class="btn btn-ghost" id="wcRestBtn" data-coach-action="skip-rest">${restLeft() > 0 ? 'Skip' : 'OK'}</button><button class="btn btn-ghost wc-rest-add" data-coach-action="rest-add" aria-label="Add 30 seconds of rest">+30 s</button>`;
+    return `${ringHtml()}<span class="wc-rest-t" id="wcRestT" role="timer" aria-live="off">${restLine()}</span> <button class="btn btn-ghost" id="wcRestBtn" data-coach-action="skip-rest">${restLeft() > 0 ? 'Skip' : 'OK'}</button><button class="btn btn-ghost wc-rest-add" data-coach-action="rest-add" aria-label="Add 30 seconds of rest">+30 s</button>`;
   }
   // One persistent polite live region (the sheet itself is redrawn, a region inside it would be re-created and missed).
   function say(text) {
@@ -1377,6 +1408,8 @@
     if (!rest) return;
     const t = document.getElementById('wcRestT'), b = document.getElementById('wcRestBtn');
     if (t) t.innerHTML = restLine();
+    const ring = document.getElementById('wcRestRing');
+    if (ring) { ring.setAttribute('stroke-dashoffset', String(ringOffset())); ring.classList.toggle('go', restLeft() <= 0); }
     if (b) b.textContent = restLeft() > 0 ? 'Skip' : 'OK';
     updateRestBar();
     const A = window.NBDA11yLogic;
@@ -1398,7 +1431,7 @@
   function addRest(sec) {
     if (!rest) return;
     const base = rest.buzzed || rest.until <= Date.now() ? Date.now() : rest.until;
-    rest = { until: base + sec * 1000, label: rest.label, buzzed: false, said: '' };
+    rest = { until: base + sec * 1000, label: rest.label, buzzed: false, said: '', total: Math.max(rest.total || 0, Math.round((base + sec * 1000 - Date.now()) / 1000)) };
     persistRest(); runRest(); holdAwake(true);
     say('Rest extended: ' + mmss(restLeft()) + ' left.');
   }
@@ -1419,7 +1452,7 @@
     } catch (_) { /* the rest still runs */ }
   }
   function startRest(seconds, label) {
-    rest = { until: Date.now() + seconds * 1000, label, buzzed: false, said: '' };
+    rest = { until: Date.now() + seconds * 1000, label, buzzed: false, said: '', total: seconds };
     persistRest();
     runRest();
     holdAwake(true);
@@ -1431,6 +1464,7 @@
     const r = readJson(REST, null);
     if (!r || !(Number(r.until) > Date.now())) { if (r) persistRest(); return; }
     rest = { until: Number(r.until), label: String(r.label || ''), buzzed: false, said: '' };
+    rest.total = Math.max(1, Math.round((rest.until - Date.now()) / 1000));
     runRest();
     // The beep needs an audio context a tap unlocked; after a reload no set has been ticked yet, so a restored rest ended silent
     // on iPhone (no vibration there). The first tap anywhere unlocks it (audit 2026-11-14 #11).
@@ -1507,11 +1541,23 @@
     clearTimeout(celebrateTimer);
     celebrateTimer = setTimeout(() => { el.remove(); }, 2800);
     say(msg);
+    speak(msg);
     const plan = C().restAlertPlan(settings().restAlert);
     if (plan.vibrate) { try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch (_) {} }
     if (plan.sound) chime();
   }
+  // Spoken cues (coach-8): only when he turned Voice cues on. The browser's own voice; nothing is sent anywhere.
+  function speak(text) {
+    try {
+      if (!text || !settings().voice || typeof window.speechSynthesis === 'undefined' || typeof window.SpeechSynthesisUtterance === 'undefined') return;
+      window.speechSynthesis.cancel();
+      const u = new window.SpeechSynthesisUtterance(String(text));
+      u.lang = 'en-US'; u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (_) { /* silent: the screen still says it */ }
+  }
   function alertRestDone() {
+    speak('Rest over. ' + (rest && rest.label ? rest.label : 'Next set.'));
     const plan = C().restAlertPlan(settings().restAlert);
     if (plan.vibrate) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {} }
     if (plan.sound) beep();
@@ -2105,6 +2151,23 @@
       }
       case 'custom-add': addCustom(); return;
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
+      case 'set-voice': {
+        const s = settings(); s.voice = t.dataset.val === 'on'; saveSettings(s); render();
+        if (s.voice) speak('Voice cues on.');
+        return;
+      }
+      case 'wt-step': case 'wt-last': {
+        const x = live.exercises[i], st = x && x.sets[j];
+        if (!st || st.warm) return;
+        const prev = C().previousSets(x.exId, sessions()), prevSet = prev[x.sets.slice(0, j).filter((q) => !q.warm).length] || null;
+        const nw = stepWeight(a, t.dataset.d, x, st, prevSet);
+        if (isNaN(nw)) return;
+        persistLive(); patch([i]);
+        const again = overlay().querySelector('[data-coach-action="' + a + '"][data-i="' + i + '"][data-s="' + j + '"]' + (a === 'wt-step' ? '[data-d="' + (t.dataset.d || '1') + '"]' : ''));
+        if (again && typeof again.focus === 'function' && focusKey() != null) again.focus();
+        say('Weight ' + nw + ' pounds.');
+        return;
+      }
       case 'set-restalert': {
         const s = settings(); s.restAlert = C().normRestAlert(t.dataset.val); saveSettings(s); render(); return;
       }

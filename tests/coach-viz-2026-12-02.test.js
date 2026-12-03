@@ -100,7 +100,7 @@ function celebrateWith(opts) {
   const o = Object.assign({ z: true, alert: 'both' }, opts || {});
   const said = [], vib = [], chimes = [], host = { kids: [], querySelector: () => null, appendChild(e) { this.kids.push(e); } };
   const made = mkEl();
-  const ctx = run({ Z: () => (o.z ? Z : undefined), overlay: () => host, document: { createElement: () => made }, say: (m) => said.push(m), chime: () => chimes.push(1),
+  const ctx = run({ Z: () => (o.z ? Z : undefined), overlay: () => host, document: { createElement: () => made }, say: (m) => said.push(m), speak() {}, chime: () => chimes.push(1),
     settings: () => ({ restAlert: o.alert }), navigator: { vibrate: (p) => { vib.push(p); } }, clearTimeout() {}, setTimeout: () => 1, celebrateTimer: 0 },
   'let celebrateTimer = 0;\n' + slice('celebrate'));
   ctx.celebrate({ kind: 'e1rm', e1rm: 255.4, prev: 245, index: 0 }, { name: 'Barbell Bench Press' });
