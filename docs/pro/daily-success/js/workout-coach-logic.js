@@ -227,6 +227,13 @@
     };
   }
   const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  // coach-rx-logic.js (window.NBDCoachRx): a lift's own prescription. Absent (an old page, a bare test): routines keep none.
+  let rxMod;
+  const rxApi = () => {
+    if (root && root.NBDCoachRx) return root.NBDCoachRx;
+    if (rxMod === undefined) { try { rxMod = typeof module !== 'undefined' && module.exports ? require('./coach-rx-logic.js') : null; } catch (_) { rxMod = null; } }
+    return rxMod;
+  };
   const patternsOf = (slot) => [].concat(slot.pattern);
   const byDateDesc = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (num(b.finishedAt) - num(a.finishedAt)));
   const finished = (sessions) => (sessions || []).filter((s) => s && !s.deleted && s.finishedAt).sort(byDateDesc);
@@ -1114,7 +1121,10 @@
         if (!l || typeof l !== 'object' || !l.exId) return null;
         const n = Math.round(num(l.sets));
         // slot -1: a lift added mid-workout (2026-11-29), in no slot of the day: it keeps no anchor and gets no warm-ups.
-        return { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        const out = { exId: String(l.exId), name: String(l.name == null ? '' : l.name).slice(0, 60), slot: Number.isInteger(l.slot) && l.slot >= -1 ? l.slot : 0, sets: n >= 1 ? Math.min(10, n) : 3 };
+        const rx = rxApi() && rxApi().packRx(l.rx);   // coach-10: the lift's own prescription (sets, rest, tempo, effort, note)
+        if (rx) out.rx = rx;
+        return out;
       }).filter(Boolean).slice(0, 20);
       if (!lifts.length) return;
       seen.add(id);
@@ -1126,7 +1136,7 @@
   function routineFromSession(session, name, id) {
     const lifts = ((session && session.exercises) || []).map((ex) => {
       const n = (ex.sets || []).filter((st) => st && !st.warm).length;   // planned sets count too: a live workout has blank reps
-      return n ? { exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, slot: ex.slot, sets: n } : null;
+      return n ? Object.assign({ exId: ex.exId, name: ex.name || (BY_ID[ex.exId] || {}).name || ex.exId, slot: ex.slot, sets: n }, ex.rx ? { rx: ex.rx } : {}) : null;
     }).filter(Boolean);
     return normRoutines([{ id, name, split: session && session.split, lifts }])[0] || null;
   }
@@ -1155,16 +1165,21 @@
       const slot = def.slots[l.slot] || null;
       const repRange = slot ? slot.reps.slice() : [8, 12];
       const target = targetFor(l.exId, repRange, sessions, { plates: o.plates });
-      exercises.push({ exId: l.exId, name: l.name || lib.name, slot: l.slot, repRange, target, sets: setsFor(slot, l.exId, target, l.sets, o) });
+      const rx = l.rx && rxApi() && rxApi().packRx(l.rx);
+      // A prescription that lists its own sets is used as written (the coach's target fills any weight / reps it leaves blank);
+      // one that does not keeps the coach's own sets and warm-ups.
+      const sets = rx && rx.sets ? rxApi().liveSets(rx, target, l.sets, []) : setsFor(slot, l.exId, target, l.sets, o);
+      exercises.push(Object.assign({ exId: l.exId, name: l.name || lib.name, slot: l.slot, repRange, target, sets }, rx ? { rx } : {}));
     });
     return exercises.length ? { split: routine.split, label: routine.name, date: o.today, exercises, routineId: routine.id, skipped } : null;
   }
 
-  /** Set tags (tap the set number to cycle): normal -> drop set -> to failure -> normal. Warm-ups are their own thing and never cycle. */
-  const SET_KINDS = ['', 'drop', 'fail'];
+  /** Set tags (tap the set number to cycle): normal -> drop set -> to failure -> AMRAP -> normal. Warm-ups are their own thing and never cycle. */
+  // AMRAP (as many reps as possible) joined the cycle with the overhaul (coach-10, 2026-12-03): it counts like a working set.
+  const SET_KINDS = ['', 'drop', 'fail', 'amrap'];
   const nextSetKind = (k) => SET_KINDS[(Math.max(0, SET_KINDS.indexOf(k)) + 1) % SET_KINDS.length];   // unknown / missing counts as normal
-  /** 'D' / 'F' / '' - the short mark shown next to the set number and in history. */
-  const setKindLabel = (k) => (k === 'drop' ? 'D' : k === 'fail' ? 'F' : '');
+  /** 'D' / 'F' / 'A' / '' - the short mark shown next to the set number and in history. */
+  const setKindLabel = (k) => (k === 'drop' ? 'D' : k === 'fail' ? 'F' : k === 'amrap' ? 'A' : '');
 
   /** What the rest timer does when it hits zero. iPhone Safari has no navigator.vibrate, so sound is the default. */
   const REST_ALERTS = ['both', 'sound', 'vibrate', 'off'];

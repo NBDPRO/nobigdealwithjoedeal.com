@@ -226,7 +226,7 @@ console.log('\n6. wiring');
   ok('no inline handlers', !/\son[a-z]+=/i.test(UI.replace(/data-coach-[a-z-]+=/g, '')));
   ok('exercise names in the superset heads are escaped', /esc\(x\.name\)/.test(UI));
   ok('the rest rule is only entered for working sets of a pair', /const pr = st\.warm \? null : pairOf\(i\);/.test(UI));
-  ok('the plain path keeps its own rest call (his rest lengths since 2026-11-29)', /startRest\(st\.warm \? lens\.warm : C\(\)\.restFor\(x\.exId, lens\), nextSet > -1/.test(UI));
+  ok('the plain path keeps its own rest call (his rest lengths since 2026-11-29)', /startRest\(restAfterSet\(x, j\), nextSet > -1/.test(UI));   // a lift's own rest since coach-10 (2026-12-03)
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
