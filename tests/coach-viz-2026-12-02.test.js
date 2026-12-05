@@ -119,8 +119,8 @@ const noZ = celebrateWith({ z: false });
 ok('without the viz module nothing is drawn, said or buzzed', noZ.said.length === 0 && noZ.host.kids.length === 0 && noZ.vib.length === 0);
 
 // consistencyHtml() and progressHtml(): drawn only when the module is there, classes only
-const progCtx = (withZ) => run({ Z: () => (withZ ? Z : undefined), today: () => TODAY, fmtDay: (d) => String(d), settings: () => ({ workoutsPerWeek: 2 }), sessions: () => LOG_FOR_CHART },
-  'let progLift = "bb_bench";\nconst aiHtml = () => ""; // the AI card has its own suite (coach-ai-2026-12-02)\n' + slice('consistencyHtml', 'progressHtml'));
+const progCtx = (withZ) => run({ Z: () => (withZ ? Z : undefined), XP: () => undefined, today: () => TODAY, fmtDay: (d) => String(d), settings: () => ({ workoutsPerWeek: 2 }), sessions: () => LOG_FOR_CHART },
+  'let progLift = "bb_bench";\nconst aiHtml = () => ""; // the AI card has its own suite (coach-ai-2026-12-02)\n' + slice('consistencyHtml', 'progressHtml', 'curveHtml'));
 const rise = (d, wt) => ({ id: 'r' + d, date: d, split: 'push', finishedAt: 1e12, exercises: [{ exId: 'bb_bench', sets: [{ weight: String(wt), reps: '8', done: true }] }] });
 const LOG_FOR_CHART = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'].map((d, i) => rise(d, 135 + i * 10));
 ok('the map draws only when the module is there', progCtx(false).consistencyHtml(LOG_FOR_CHART) === '' && K.parseTags(progCtx(true).consistencyHtml(LOG_FOR_CHART)).$$('rect.wcz-c').length > 0);
