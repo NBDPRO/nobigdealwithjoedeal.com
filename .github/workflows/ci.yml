@@ -1511,6 +1511,11 @@ jobs:
         run: |
           cd tests
           node ds-phone-fit-2026-11-14.test.js
+      # The Daily Success app shell (Joe, 2026-12-03): bottom tab bar on a phone, sidebar on a desktop, where-you-are marks, every button works. Same server, same Chromium.
+      - name: Run the Daily Success app shell check
+        run: |
+          cd tests
+          node ds-app-shell-2026-12-03.test.js
       # Coach field size (phone pass 2026-11-18): every field in the open coach, on Daily Success and the Workout app, is 16 px so iOS does not zoom. Same server, same Chromium.
       - name: Run the coach field-size check
         run: |

@@ -355,11 +355,12 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
     const { ctx, page, errs } = await open(browser, srv);
     await page.evaluate((ti) => switchTo(ti), await todayIdx(page));
     await page.waitForTimeout(300);
-    const go = await page.evaluate(() => { const b = document.querySelector('.qj-go'); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, right: window.innerWidth - r.right, bottom: window.innerHeight - r.bottom, label: b.getAttribute('aria-label') || b.textContent }; });
-    ok('a Go button sits in the thumb zone: bottom-right, 44px or more', !!go && go.w >= 44 && go.h >= 44 && go.right < 40 && go.bottom < 140 && go.bottom >= 0, JSON.stringify(go));
-    ok('...the header search icon and the Go button open the SAME sheet', await page.evaluate(() => {
+    // The floating Go button became the Jump button of the app shell's bottom bar (2026-12-03): same action, same thumb zone.
+    const go = await page.evaluate(() => { const b = document.querySelector('#dsNav [data-nav="jump"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, right: window.innerWidth - r.right, bottom: window.innerHeight - r.bottom, label: b.getAttribute('aria-label') || b.textContent }; });
+    ok('the Jump button sits in the thumb zone: bottom-right, 44px or more', !!go && go.w >= 44 && go.h >= 44 && go.right < 40 && go.bottom < 140 && go.bottom >= 0, JSON.stringify(go));
+    ok('...the header search icon and the Jump button open the SAME sheet', await page.evaluate(() => {
       const ids = [];
-      document.querySelector('.qj-go').click(); ids.push(!!document.querySelector('#qjSheet:not([hidden])')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.querySelector('#dsNav [data-nav="jump"]').click(); ids.push(!!document.querySelector('#qjSheet:not([hidden])')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return ids[0];
     }));
     await page.waitForTimeout(250);
@@ -396,7 +397,7 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
     await page.waitForTimeout(500);
     ok('choosing a hit closes the sheet and lands on the matching field, flashed', !(await vis(page, '#qjSheet')) && await page.evaluate(() => { const f = document.querySelector('.srch-flash'); if (!f) return false; const r = f.getBoundingClientRect(); return r.top >= 0 && r.top < window.innerHeight; }));
     ok('...on the right day (the newest hit: yesterday)', await page.evaluate(([yd]) => pages[cur].dk === yd, [YDAY]));
-    await page.click('.qj-go');
+    await page.click('#dsNav [data-nav="jump"]');
     await page.waitForTimeout(150);
     await page.fill('#qjInput', 'money');
     await page.waitForTimeout(150);
@@ -492,7 +493,7 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
     await page.click('#dsMenu [data-action="trigger-del"]');
     await page.waitForTimeout(8600);
     ok('after 8 seconds the toast is gone', !(await vis(page, '#dsUndo')));
-    await page.click('#tabrow [data-action="notebook-open"]');
+    await page.click('#dsNav [data-nav="notebook"]');
     await page.waitForTimeout(250);
     const rd = await page.evaluate(() => { const s = document.querySelector('#nbd-notebook .nbk-trash'); return s ? { txt: s.textContent.replace(/\s+/g, ' ').trim(), btn: !!s.querySelector('[data-nbk="restore"]') } : null; });
     ok('the Notebook has a Recently deleted list with a Restore button', !!rd && rd.btn && /Recently deleted/i.test(rd.txt) && rd.txt.includes(gone.dk.slice(5).replace('-', '')) || (!!rd && rd.btn && /Recently deleted/i.test(rd.txt)), JSON.stringify(rd));
@@ -506,7 +507,8 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
   {
     const { ctx, page } = await open(browser, srv, { w: 1100 });
     ok('on desktop the header is still one row and holds the menu button', (await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height)) <= 60 && await vis(page, '#dsMenuBtn'));
-    ok('...the row-two offsets are gone: tabs sit right under the header (and under the onboarding banner when it is up)', await page.evaluate(() => { const h = document.querySelector('.topbar').getBoundingClientRect().height; const ban = document.body.classList.contains('has-banner') ? 44 : 0; return Math.abs(document.getElementById('tabrow').getBoundingClientRect().top - h - ban) < 2; }), String(await page.evaluate(() => [document.querySelector('.topbar').getBoundingClientRect().height, document.getElementById('tabrow').getBoundingClientRect().top, document.body.className].join())));
+    // The app shell (2026-12-03) hides the tab row; the sidebar takes its place, and the content starts right under the header.
+    ok('...the row-two offsets are gone: the content sits right under the header (and under the onboarding banner when it is up), beside the sidebar', await page.evaluate(() => { const h = document.querySelector('.topbar').getBoundingClientRect().height; const ban = document.body.classList.contains('has-banner') ? 44 : 0; const m = document.getElementById('main').getBoundingClientRect(); const nav = document.getElementById('dsNav').getBoundingClientRect(); return getComputedStyle(document.getElementById('tabrow')).display === 'none' && Math.abs(m.top - h - ban) < 2 && nav.width > 0 && m.left >= nav.right - 1; }), String(await page.evaluate(() => [document.querySelector('.topbar').getBoundingClientRect().height, document.getElementById('tabrow').getBoundingClientRect().top, document.body.className].join())));
     await ctx.close();
   }
   {
@@ -782,7 +784,7 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
     await ctx.close();
   }
   for (const w of [320, 360]) {
-    // 5. the toasts, the Go button and a running rest bar stay clear of each other
+    // 5. the toasts, the app shell's bottom bar and a running rest bar stay clear of each other
     const { ctx, page } = await open(browser, srv, { w });
     await page.evaluate((ti) => switchTo(ti), await todayIdx(page));
     await page.waitForTimeout(300);
@@ -793,10 +795,10 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
       window.NBDFloorTickUI.ask('workout', pages[cur].dk);
       const r = (s) => { const e = document.querySelector(s); if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
       const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-      const u = r('#dsUndo'), t = r('#dsTick'), go = r('.qj-go'), rest = r('#dsRestBar');
+      const u = r('#dsUndo'), t = r('#dsTick'), go = r('#dsNav'), rest = r('#dsRestBar');
       return { shown: !!u && !!t && !!go && !!rest, undoTick: hit(u, t), undoRest: hit(u, rest), tickRest: hit(t, rest), undoGo: hit(u, go), tickGo: hit(t, go), goRest: hit(go, rest), goTop: go && go.t, restTop: rest && rest.t, vh: window.innerHeight };
     });
-    ok('at ' + w + 'px the undo toast, the tick prompt and a running rest bar do not cover one another or the Go button', g.shown && !g.undoTick && !g.undoRest && !g.tickRest && !g.undoGo && !g.tickGo && !g.goRest, JSON.stringify(g));
+    ok('at ' + w + 'px the undo toast, the tick prompt and a running rest bar do not cover one another or the bottom bar', g.shown && !g.undoTick && !g.undoRest && !g.tickRest && !g.undoGo && !g.tickGo && !g.goRest, JSON.stringify(g));
     await ctx.close();
   }
 
