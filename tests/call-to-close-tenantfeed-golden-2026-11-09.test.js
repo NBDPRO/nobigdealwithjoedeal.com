@@ -53,6 +53,16 @@
  * CALL_CENTER_MULTI_TENANT_ENABLED=true and an enabled tenant config sitting
  * in Firestore; NBD's own pass must write exactly the same either way.
  *
+ * Regenerated 2026-12-03 for the AI next step on every call (Jo chose "every
+ * call, automatically" in session): model[*].system gains the next_step line,
+ * the stub model replies carry a next_step, and each noted call doc write
+ * gains nextStep. Every Drive request, Storage call, push, task, timeline
+ * entry and lead write is byte-identical.
+ *
+ * Regenerated 2026-12-03 (same change, step 3): the matched lead's contact write
+ * (lastContactedAt / followUp) also carries callNextStep { action, by, callId,
+ * atMs } (no why text). Nothing else changed.
+ *
  * Run: node tests/call-to-close-tenantfeed-golden-2026-11-09.test.js
  */
 'use strict';
@@ -134,8 +144,8 @@ async function nbdPass({ multiTenant }) {
     notes: async ({ system, prompt, feature, maxTokens }) => {
       model.push({ system, prompt, feature, maxTokens: maxTokens || null });
       if (feature === 'call-center-facts') return { caller_name: 'Sam Lee', street: 'Elm Street', town: 'Erlanger', service: 'siding' };
-      if (/ceiling/.test(prompt)) return { call_type: 'customer', summary: 'Active leak; Jo will come today and send a quote by Friday.', promises: [{ who: 'jo', text: 'Send the quote', due: '2026-10-03' }], follow_up_date: '2026-10-02', urgent: true };
-      if (/Dana Rivers/.test(prompt)) return { call_type: 'lead', summary: 'Dana wants a roof inspection.', promises: [], follow_up_date: null, urgent: false, caller_name: 'Dana Rivers', street: 'Oak Hill Drive', town: 'Florence', service: 'roof' };
+      if (/ceiling/.test(prompt)) return { call_type: 'customer', summary: 'Active leak; Jo will come today and send a quote by Friday.', promises: [{ who: 'jo', text: 'Send the quote', due: '2026-10-03' }], follow_up_date: '2026-10-02', urgent: true, next_step: { action: 'send_estimate', why: 'Jo said he would send the quote by Friday.', by: '2026-10-03' } };
+      if (/Dana Rivers/.test(prompt)) return { call_type: 'lead', summary: 'Dana wants a roof inspection.', promises: [], follow_up_date: null, urgent: false, caller_name: 'Dana Rivers', street: 'Oak Hill Drive', town: 'Florence', service: 'roof', next_step: { action: 'schedule_inspection', why: 'Dana asked for a roof inspection.', by: null } };
       return { call_type: 'personal', summary: 'x', promises: [], follow_up_date: null, urgent: false };
     },
     push: async (uid, title, body, data) => { pushes.push({ uid, title, body, data }); return { sent: 1 }; },
