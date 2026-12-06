@@ -103,6 +103,7 @@
       coolList: FL() ? FL().normList(s.coolList) : [],
       restAlert: C().normRestAlert(s.restAlert),
       voice: s.voice === true,   // spoken cues (rest over, PR): off until he turns it on (coach-8, 2026-12-02)
+      guided: s.guided === true,   // coach-16: a new workout opens in "Guide me" (one set at a time) - the way he left the last one
       restLen: C().normRestLen ? C().normRestLen(s.restLen) : { compound: 150, other: 75, warm: 60 },   // rest lengths, seconds (2026-11-29)
       noteSeen: s.noteSeen === true,   // the safety line was dismissed (first use only; always in settings)
       readyCheck: s.readyCheck !== false,   // ask "How are you today?" at the top of a new workout (off: never asked)
@@ -497,7 +498,7 @@
   // ── redraws (2026-11-29) ─────────────────────────────────────────────
   // A full redraw replaced every node, so keyboard / VoiceOver focus fell out of the dialog after each tap. Both redraws now put focus
   // back on the control with the same action and indexes, or on the dialog itself when that control is gone.
-  const FOCUS_KEYS = ['coachAction', 'coachField', 'i', 's', 'ex', 'k', 'v', 'val', 'id', 'split'];
+  const FOCUS_KEYS = ['coachAction', 'coachField', 'i', 's', 'ex', 'k', 'v', 'val', 'id', 'split', 'd'];
   function focusKey() {
     const a = document.activeElement, el = document.getElementById('wcOverlay');
     if (!a || !el || a === el || !el.contains(a) || !a.dataset) return null;
@@ -519,7 +520,10 @@
     if (!live || summary || histView || progView || setView || setupStep || !C()) { render(); return; }
     const keep = focusKey();
     const parts = [['top', topHtml(settings())], ['ready', readyBlock()], ['warm', flowHtml('warm')], ['cool', flowHtml('cool')], ['tail', tailHtml()]], seen = {};
-    (idxs || []).forEach((i) => {
+    // guided (coach-16): the one set on screen is its own block; there are no lift cards to patch
+    const guided = live.guided && GD();
+    if (guided) parts.push(['guide', guideHtml()]);
+    (guided ? [] : idxs || []).forEach((i) => {
       if (!(i >= 0 && i < live.exercises.length)) return;
       const pr = pairOf(i), k = pr ? pr.a : i;
       if (seen[k]) return;
@@ -558,6 +562,7 @@
     if (setView) { el.innerHTML = settingsViewHtml(settings()); return; }
     if (!live) { el.innerHTML = ''; return; }
     ensureFlow();
+    ensureGuide();
     const s = settings();
     const rot = C().ROTATIONS[s.rotation];
     const dayIds = Pg() && s.program ? Pg().model(s.program, { coach: C() }).days.map((d) => d.id) : Object.keys(C().SPLITS);
@@ -566,7 +571,7 @@
       const inRot = !!rot && rot.includes(k);
       return `<button class="wc-chip${on ? ' on' : ''}${inRot ? '' : ' off-rot'}" aria-pressed="${on ? 'true' : 'false'}" data-coach-action="split" data-split="${k}">${esc(C().SPLITS[k].label)}${armed === 'split:' + k ? ' — tap again' : ''}</button>`;
     }).join('');
-    const cards = cardsHtml();
+    const cards = live.guided && GD() ? guideHtml() : cardsHtml() + addLiftHtml();
     const change = changeOpen ? `<div class="wc-change-panel" id="wcChange">
         <div class="wc-lbl">Workout day</div><div class="wc-chips">${chips}</div>
         <div class="wc-actions"><button class="btn btn-ghost" data-coach-action="reroll">🔀 Switch it up</button><span class="wc-hint">New lifts for everything not started yet.</span></div>
@@ -577,13 +582,12 @@
       ${topHtml(s)}
       ${showSettings ? settingsHtml(s, 'live') : ''}
       ${s.noteSeen ? '' : `<div class="wc-safety-note" role="note">${SAFETY} <button class="wc-link" data-coach-action="note-ok">Got it</button></div>`}
-      <div class="wc-change"><button class="btn btn-ghost wc-change-btn" data-coach-action="change" aria-expanded="${changeOpen ? 'true' : 'false'}" aria-controls="wcChange">Change workout <span aria-hidden="true">${changeOpen ? '\u25B4' : '\u25BE'}</span></button></div>
+      <div class="wc-change"><button class="btn btn-ghost wc-change-btn" data-coach-action="change" aria-expanded="${changeOpen ? 'true' : 'false'}" aria-controls="wcChange">Change workout <span aria-hidden="true">${changeOpen ? '\u25B4' : '\u25BE'}</span></button>${GD() ? `<button class="btn btn-ghost wc-gd-on" data-coach-action="${live.guided ? 'guide-off' : 'guide-on'}" aria-pressed="${live.guided ? 'true' : 'false'}" aria-label="${live.guided ? 'Show all sets' : 'Guide me: one set at a time'}">${live.guided ? '\u2630 All sets' : '\u25B6 Guide me'}</button>` : ''}</div>
       ${change}
       ${busyHtml()}
       ${readyBlock()}
       ${flowHtml('warm')}
       ${cards}
-      ${addLiftHtml()}
       ${flowHtml('cool')}
       ${tailHtml()}
     </div>`;
@@ -605,7 +609,55 @@
         ${TM() && !clk && !clkSetup ? '<button class="btn btn-ghost wc-clk-open" data-coach-action="clk-open">\u23F1 Timer</button>' : ''}
       </div>
       ${clockHtml()}
-      ${rest ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}</div>`;
+      ${rest && !(live && live.guided && GD()) ? `<div class="wc-rest" id="wcRest">${restText()}</div>` : ''}</div>`;
+  }
+
+  // \u2500\u2500 guided mode (coach-16) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+  // "Guide me": one set at a time. Now (the set he is on, big: its weight and reps to fill in, one Done button), the rest after it,
+  // and what comes next. Back / Skip move about without logging anything; "All sets" goes back to the list. live.guided turns it on
+  // (a new workout starts the way he left the last one: settings.guided); live.gd = { i, j } is where he moved to, dropped when a
+  // set is ticked so the next open set comes up by itself. The order is NBDCoachGuide (supersets A1 B1 A2 B2, as on the cards).
+  function ensureGuide() {
+    if (live && live.guided === undefined && GD()) { live.guided = !!settings().guided; if (live.guided) persistLive(); }
+  }
+  function guideTarget(x, st) {
+    if (!st) return '';
+    const w = st.weight !== '' && st.weight != null ? st.weight + ' lb \u00D7 ' : '';
+    if (st.holdPlan != null) return w + st.holdPlan + ' s';
+    const reps = st.warm ? st.plan : (st.plan || (x.target && x.target.reps));
+    return reps ? w + reps + ' reps' : w.replace(/ \u00D7 $/, '');
+  }
+  const guideSetName = (s) => (s.warm ? 'Warm-up ' + s.n + ' of ' + s.of : (s.tag ? s.tag + ' \u00B7 ' : '') + 'Set ' + s.n + ' of ' + s.of);
+  function guideHtml() {
+    const G = GD(), exs = live.exercises, st = G.steps(exs), k = G.current(exs, live.gd), cnt = G.count(exs);
+    const nav = (back, fwd) => `<div class="wc-gd-nav" role="group" aria-label="Move between sets">
+        <button class="btn btn-ghost" data-coach-action="guide-go" data-d="-1"${back ? '' : ' disabled'} aria-label="Back one set">\u2039 Back</button>
+        <button class="btn btn-ghost" data-coach-action="guide-go" data-d="1"${fwd ? '' : ' disabled'} aria-label="Skip to the next set without logging this one">Skip \u203A</button>
+        <button class="btn btn-ghost" data-coach-action="guide-off" aria-label="Show all sets">All sets</button></div>`;
+    const restBox = rest ? `<div class="wc-rest wc-gd-rest" id="wcRest">${restText()}</div>` : '';
+    if (k < 0) {
+      return `<div class="wc-gd" data-wc-block="guide"><div class="wc-gd-all"><b>\u{1F389} Every set done</b><span>${esc(cnt.done)} working set${cnt.done === 1 ? '' : 's'}. ${live.flow && live.flow.cool ? 'Cool down below, then Finish.' : 'Tap Finish to save it.'}</span></div>${restBox}${nav(st.length > 0, false)}</div>`;
+    }
+    const s = st[k], x = exs[s.i], set = x.sets[s.j];
+    const nk = G.nextOpen(exs, k), ns = nk > -1 ? st[nk] : null, nx = ns ? exs[ns.i] : null, nt = ns ? guideTarget(nx, nx.sets[ns.j]) : '';
+    const next = ns ? `<div class="wc-gd-next"><span>Up next</span><b>${esc(nx.name)}</b> <small>${esc(guideSetName(ns))}${nt ? ' \u00B7 ' + esc(nt) : ''}</small></div>`
+      : `<div class="wc-gd-next"><span>Up next</span><b>${live.flow && live.flow.cool ? 'Cool-down, then Finish' : 'Finish'}</b></div>`;
+    const tgt = guideTarget(x, set);
+    return `<div class="wc-gd" data-wc-block="guide">
+      <div class="wc-gd-meta"><span>Lift ${esc(s.i + 1)} of ${esc(exs.length)}</span><span>${esc(cnt.done)}/${esc(cnt.total)} sets done</span></div>
+      <div class="wc-gd-now${set.done ? ' done' : ''}" role="group" aria-label="${set.done ? 'Done' : 'Now'}: ${esc(x.name)}, ${esc(guideSetName(s))}">
+        <div class="wc-ex-h">${thumbHtml(x)}<div class="wc-ex-t"><div class="wc-gd-kicker">${set.done ? 'Done' : 'Now'} \u00B7 ${esc(guideSetName(s))}</div><div class="wc-gd-name">${esc(x.name)}</div>${rxChipsHtml(x)}</div></div>
+        ${howHtml(x)}
+        ${tgt ? `<div class="wc-gd-target">${esc(tgt)}</div>` : ''}
+        ${!s.warm && x.target && x.target.note ? `<div class="wc-target">\u{1F3AF} ${esc(x.target.note)}</div>` : ''}
+        ${lastTimeHtml(x)}
+        ${x.rx && x.rx.mode === 'time' ? SET_HEAD.replace('<span>Reps</span>', '<span>Secs</span>') : SET_HEAD}${setRowHtml(x, s.i, set, s.j, s.n, '', s.tag, true, liftCtx(x))}
+        <button class="btn wc-gd-done${set.done ? ' on' : ''}" data-coach-action="done" data-i="${s.i}" data-s="${s.j}" aria-pressed="${set.done ? 'true' : 'false'}" aria-label="${set.done ? 'Logged. Tap to undo ' : 'Log '}${esc(x.name)}, ${esc(guideSetName(s))}">${set.done ? 'Logged \u00B7 tap to undo' : '\u2713 Done \u00B7 start rest'}</button>
+      </div>
+      ${restBox}
+      ${next}
+      ${nav(k > 0, k < st.length - 1)}
+    </div>`;
   }
 
   // ── workout clocks (coach-12, overhaul batch 3): a hold on a timed set, or an EMOM / AMRAP / interval / Tabata block ─────────────
@@ -614,6 +666,7 @@
   // The clock is not kept over a reload (a page that slept mid-clock reads its time from t0 when it wakes, so nothing drifts).
   const TM = () => window.NBDCoachTimer;    // coach-timer-logic.js (absent: no timers)
   const XP = () => window.NBDCoachExercise; // coach-exercise-logic.js: a lift's own page (absent: no page)
+  const GD = () => window.NBDCoachGuide;    // coach-guide-logic.js: the guided mode, one set at a time (absent: no Guide me)
   const FL = () => window.NBDCoachFlow;     // coach-flow-logic.js: the warm-up and cool-down (absent: neither block)
   let clk = null, clkSetup = null, clkTimer = null;
   const CLK_CHOICES = { minutes: [5, 8, 10, 12, 15, 20, 25, 30], rounds: [3, 4, 5, 6, 8, 10, 12, 15, 20], every: [30, 45, 60, 90, 120, 180], work: [10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240, 300], rest: [0, 10, 15, 20, 30, 45, 60, 90, 120] };
@@ -2759,6 +2812,21 @@
       case 'custom-del': removeCustom(String(t.dataset.id || '')); return;
       case 'cx-open': cxOpen(String(t.dataset.id || '')); return;
       case 'ex-page': if (XP()) exPageOpen(t); return;
+      case 'guide-on': case 'guide-off': {
+        if (!GD() || !live) return;
+        live.guided = a === 'guide-on'; delete live.gd; swapOpen = -1;
+        const so = settings(); so.guided = live.guided; saveSettings(so);
+        persistLive(); render();
+        const el = overlay();
+        if (el && typeof el.scrollTop === 'number') el.scrollTop = 0;
+        return;
+      }
+      case 'guide-go': {
+        if (!GD() || !live || !live.guided) return;
+        const at = GD().move(live.exercises, live.gd, t.dataset.d === '-1' ? -1 : 1);
+        if (!at) return;
+        live.gd = at; persistLive(); patch([]); return;
+      }
       case 'ex-back': exPage = exPage ? exPage.back : null; render(); return;
       case 'flow-done': case 'flow-del': case 'flow-skip': case 'flow-open': case 'flow-fold': case 'flow-go': case 'flow-own-add': case 'flow-keep': case 'flow-forget':
         flowAction(a, t); return;
@@ -2981,6 +3049,7 @@
         const st = live.exercises[i] && live.exercises[i].sets[j];
         if (!st) return;
         st.done = !st.done;
+        if (live.guided) delete live.gd;   // guided: the next open set comes up by itself
         // when it was ticked: the real rest between sets is worked out from these (NBDCoach.restStats)
         if (st.done) { markFirstSet(); st.at = Date.now(); } else delete st.at;
         // The lift this tick finished stays open (its last set may still want an RPE); any other lift that is done folds.

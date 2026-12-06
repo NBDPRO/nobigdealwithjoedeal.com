@@ -545,3 +545,22 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-xp-alt > span { font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); }
 .wc-xp-alt .wc-swap-opt { margin-left: auto; }
 .wc-xp-open, .wc-board-name { min-height: 44px; text-align: left; }
+
+/* Guide me (coach-16, 2026-12-03): one set at a time - now, the rest after it, what comes next. */
+.wc-gd-on { margin-left: 8px; }
+.wc-gd { margin: 10px 0; }
+.wc-gd-meta { display: flex; justify-content: space-between; font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); margin-bottom: 6px; }
+.wc-gd-now { padding: 14px; border-radius: 14px; border: 2px solid var(--ac, #BD5728); background: rgba(189, 87, 40, .08); }
+.wc-gd-now.done { border-color: rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .03); }
+.wc-gd-kicker { font-size: var(--wc-fs-2); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ac-text, var(--ac, #BD5728)); }
+.wc-gd-name { font-family: 'Barlow Condensed', sans-serif; font-size: var(--wc-fs-5); font-weight: 700; line-height: 1.15; }
+.wc-gd-target { margin: 10px 0 6px; font-family: 'Barlow Condensed', sans-serif; font-size: 40px; font-weight: 700; line-height: 1.05; }
+.wc-gd-done { width: 100%; min-height: 56px; margin-top: 12px; font-size: var(--wc-fs-4); font-weight: 700; }
+.wc-gd-done.on { opacity: .8; }
+.wc-gd-rest { margin-top: 10px; }
+.wc-gd-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); font-size: var(--wc-fs-3); }
+.wc-gd-next span { font-size: var(--wc-fs-2); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #9aa6b6); }
+.wc-gd-next small { color: var(--muted, #9aa6b6); }
+.wc-gd-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.wc-gd-nav .btn { flex: 1 1 auto; min-height: 44px; }
+.wc-gd-all { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); font-size: var(--wc-fs-4); }
