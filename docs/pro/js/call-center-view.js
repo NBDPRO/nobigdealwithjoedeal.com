@@ -332,10 +332,50 @@
     out.sort(function (a, b) { return b.s.score - a.s.score; });
     return out;
   }
+  // One Next steps row (UI upgrade 2026-12-03, Jo): name, due line, stage / town / phone, the step and why, then one
+  // row of buttons: the step's own action, ✓ Done, Snooze ▾, Not this. Tapping the row opens the customer and their
+  // calls in place. Done / Snooze / Not this write lead.nextStepHold (next-step-logic.js held / holdFor).
   function nextRowHtml(r, today) {
-    return '<div class="cc-card cc-next-person"><div class="pc-who"><a href="/pro/customer.html?id=' + encodeURIComponent(r.lead.id) + '">' + esc(leadName(r.lead)) + '</a></div>' +
-      nextStepBlock(r.c, r.lead, r.s, today) +
-      '<div class="pc-meta pc-status" data-cc-status="' + esc(r.c.id) + '"></div></div>';
+    var c = r.c, lead = r.lead, NS = window.NBDNextStep, d = NS && NS.describe(r.s, today);
+    if (!d) return '';
+    var id = c.id, open = state.nextOpen === id, busy = !!state.busy[id];
+    var M = window.STAGE_META || {}, st = lead.stage ? ((M[lead.stage] && M[lead.stage].label) || lead.stage) : '';
+    var town = lead.city || (String(lead.address || '').split(',')[1] || '').trim();
+    var meta = [st, town, fmtPhone(String(lead.phone || '').replace(/\D/g, '').slice(-10))].filter(Boolean).join(' · ');
+    var acts = nextStepButton(c, lead, r.s.action, d) +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="ndone" data-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>✓ Done</button>' +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnooze" data-id="' + esc(id) + '" aria-expanded="' + (state.nextSnooze === id) + '"' + (busy ? ' disabled' : '') + '>Snooze ▾</button>' +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nskip" data-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + ' title="Hide this step for 30 days">Not this</button>';
+    var snooze = state.nextSnooze === id ? '<div class="cc-nsnooze" role="group" aria-label="Snooze until">' +
+      [[1, 'Tomorrow'], [3, '3 days'], [7, '1 week']].map(function (o) { return '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnoozeset" data-id="' + esc(id) + '" data-arg="' + o[0] + '">' + o[1] + '</button>'; }).join('') +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnooze" data-id="' + esc(id) + '">Cancel</button></div>' : '';
+    return '<div class="panel cc-card cc-nrow' + (open ? ' is-open' : '') + (d.due.state ? ' cc-next-' + d.due.state : '') + '" data-cc-nrow="' + esc(id) + '">' +
+      '<button type="button" class="cc-row-main" data-cc="nopen" data-id="' + esc(id) + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Close ' : 'Open ') + esc(leadName(lead)) + '">' +
+      '<span class="cc-row-top"><span class="pc-who">' + esc(leadName(lead)) + '</span>' + (d.due.text ? '<span class="cc-next-due">' + esc(d.due.text) + '</span>' : '') + '</span>' +
+      (meta ? '<span class="cc-nrow-meta">' + esc(meta) + '</span>' : '') +
+      '<span class="cc-row-sum"><b>' + esc(d.icon + ' ' + d.label) + '</b>' + (d.why ? ' · ' + esc(d.why) : '') + '</span></button>' +
+      (state.nextSched === id ? nextSchedForm(c, r.s) : '<div class="cc-row-acts pc-actions">' + acts + '</div>') + snooze +
+      '<div class="pc-meta pc-status" data-cc-status="' + esc(id) + '"></div>' +
+      (open ? nextDetail(lead, id) : '') + '</div>';
+  }
+  // The opened row: the customer's facts, then their newest calls as the Call Center's own full cards.
+  var MAPS = 'https://www.google.com/maps/search/?api=1&query=';
+  function tsMs(v) { if (!v) return 0; if (typeof v === 'number') return v; if (typeof v.toMillis === 'function') return v.toMillis(); if (typeof v.seconds === 'number') return v.seconds * 1000; var t = Date.parse(v); return isFinite(t) ? t : 0; }
+  function nextDetail(lead, ownId) {
+    var facts = [], ph = String(lead.phone || '').replace(/\D/g, '').slice(-10);
+    if (lead.address) facts.push(['Address', '<a href="' + MAPS + encodeURIComponent(lead.address) + '" target="_blank" rel="noopener">' + esc(lead.address) + '</a>']);
+    if (ph.length === 10) facts.push(['Phone', '<a href="tel:+1' + ph + '">' + esc(fmtPhone(ph)) + '</a>']);
+    var lc = tsMs(lead.lastContactedAt);
+    if (lc) facts.push(['Last contact', esc(new Date(lc).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))]);
+    if (lead.followUp) facts.push(['Follow-up', esc(lead.followUp)]);
+    var notes = typeof lead.notes === 'string' ? lead.notes.trim() : '';
+    var L = leadsById();
+    var calls = state.calls.filter(function (x) { return x.leadId === lead.id; }).sort(function (a, b) { return (b.id === ownId) - (a.id === ownId) || (b.startedAtMs || 0) - (a.startedAtMs || 0); });
+    return '<div class="cc-ndetail">' + (facts.length ? '<dl class="cc-nfacts">' + facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl>' : '') +
+      (notes ? '<div class="cc-nnotes">' + esc(notes.slice(0, 280)) + (notes.length > 280 ? '…' : '') + '</div>' : '') +
+      '<a class="btn btn-ghost pc-play cc-nopen-page" href="/pro/customer.html?id=' + encodeURIComponent(lead.id) + '">Open customer page</a>' +
+      (calls.length ? '<div class="cc-ncalls-h">Calls (' + calls.length + ')</div>' + calls.slice(0, 3).map(function (x) { return renderCall(x, L); }).join('') +
+        (calls.length > 3 ? '<div class="cc-empty">' + (calls.length - 3) + ' more on their customer page.</div>' : '') : '<div class="cc-empty">No calls on file with them.</div>') + '</div>';
   }
   function filtersNow() { return FILTERS.filter(function (f) { return !f[3] || f[3](); }); }
 
@@ -795,14 +835,16 @@
   // ONE "Sort / Filter" row that opens a bottom sheet, and each call is a collapsed row (name, time, chips, a two-line summary,
   // Call / Text / Handled / More). "More" opens the same full card as before. With the flag off none of this runs.
   function compactOn() {
+    // 2026-12-03 (Jo): compact is the default on phone and desktop. callCenterCompact: false brings the full layout back.
     var F = window.NBDFlags;
-    return !!(F && typeof F.enabled === 'function' && F.enabled('callCenterCompact') && FX && FX.sortListBy);
+    var off = !!(F && typeof F.get === 'function' && F.get('callCenterCompact') === false);
+    return !off && !!(FX && FX.sortListBy);
   }
   var sortSel = FX && FX.loadSort ? FX.loadSort(lsStore()) : { list: 'new', people: 'smart' };
   function sortSave() { if (FX && FX.saveSort) FX.saveSort(lsStore(), sortSel); }
   function nameOfCall(c) { var lead = c.leadId ? leadsById()[c.leadId] : null; return c.contactName || leadName(lead) || ''; }
   function nameOfGroup(g) { var c = g.calls[0], lead = c.leadId ? leadsById()[c.leadId] : null; return leadName(lead) || c.contactName || ''; }
-  var PRIMARY_TABS = ['attention', 'all', 'rescue', 'oldpromises'];
+  var PRIMARY_TABS = ['attention', 'nextsteps', 'all', 'rescue'];
 
   function compactPanels(html) {
     if (!html) return '';
@@ -865,6 +907,11 @@
     var why = state.filter === 'attention' && sortSel.people === 'smart' && FX.smartReason ? FX.smartReason(g || { calls: calls }, Date.now()) : '';
     if (why && why !== 'Urgent') chips += chip(why, 'cc-chip-why');
     var sum = c.summary || (c.status === 'short' ? 'Short call, not transcribed.' : '');
+    // The person's AI next step as one line (2026-12-03): compact rows hid it; its button is in the opened card.
+    var NS = window.NBDNextStep, tdy = todayYmd();
+    var st = NS && !isViewer() ? (lead ? NS.forPerson(lead, calls, Date.now(), tdy) : NS.fromCall(c, null, Date.now(), tdy)) : null;
+    var sd = st && NS.describe(st, tdy);
+    var nextLine = sd ? '<span class="cc-row-next' + (sd.due.state ? ' cc-next-' + sd.due.state : '') + '"><b>' + esc(sd.icon + ' ' + sd.label) + '</b>' + (sd.due.text ? ' · <span class="cc-next-due">' + esc(sd.due.text) + '</span>' : '') + '</span>' : '';
     var busy = calls.some(function (x) { return state.busy[x.id]; });
     var ids = calls.map(function (x) { return x.id; });
     var acts = reachButtons(c, lead);
@@ -876,7 +923,7 @@
     return '<div class="panel pc-card cc-card cc-row' + (!g && c.handledAtMs ? ' is-handled' : '') + '" data-call-id="' + esc(c.id) + '"' + (g ? ' data-group="' + esc(g.key) + '"' : '') + '>' +
       '<button type="button" class="cc-row-main" data-cc="expand" data-id="' + esc(key) + '" aria-expanded="false" aria-label="Show everything for ' + esc(who) + '">' +
       '<span class="cc-row-top"><span class="pc-who">' + esc(who) + '</span><span class="pc-meta">' + esc(dir + when) + (!g && c.durationSec ? ' · ' + esc(fmtDur(c.durationSec)) : '') + '</span></span>' +
-      (chips ? '<span class="pc-chips">' + chips + '</span>' : '') + (sum ? '<span class="cc-row-sum">' + esc(sum) + '</span>' : '') + '</button>' +
+      (chips ? '<span class="pc-chips">' + chips + '</span>' : '') + (sum ? '<span class="cc-row-sum">' + esc(sum) + '</span>' : '') + nextLine + '</button>' +
       '<div class="cc-row-acts pc-actions">' + acts + '</div></div>';
   }
   function compactCall(c, L) {
@@ -934,7 +981,9 @@
       '<div class="cc-filters" role="tablist" aria-label="Call categories">' + (CX ? compactTabs(active, counts) : filtersNow().map(function (f) {
         return '<button type="button" role="tab" id="ccTab-' + f[0] + '" aria-controls="ccPanel" tabindex="' + (active[0] === f[0] ? '0' : '-1') + '" class="cc-tab' + (state.filter === f[0] ? ' is-on' : '') + '" aria-selected="' + (state.filter === f[0]) + '" data-cc="filter" data-arg="' + f[0] + '">' +
           esc(f[1]) + ' <span class="cc-count">' + counts[f[0]] + '</span></button>';
-      }).join('')) + '</div>' + (CX ? compactMoreTabs(active, counts) + compactBar(shownN, state.filter === 'attention') : filterBar(shownN, state.filter === 'attention')) + '</div>';
+      }).join('')) + '</div>' + (CX ? compactMoreTabs(active, counts) : '') +
+      // Next steps lists people by their step: the date / direction / status filters and the sort do not apply there.
+      (state.filter === 'nextsteps' && nextOn() ? '' : CX ? compactBar(shownN, state.filter === 'attention') : filterBar(shownN, state.filter === 'attention')) + '</div>';
     var body;
     if (!state.loaded) body = '<div class="cc-empty">Loading calls…</div>';
     else if (state.filter === 'nextsteps' && nextOn()) {
@@ -1808,82 +1857,73 @@
 
   // The AI next step reads next-step-logic.js, fetched once when the Call
   // Center opens (never at boot; no next-step row until it has arrived).
-  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=3';
+  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=4';
   function loadNextStep() {
     if (window.NBDNextStep || isViewer() || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
     Promise.resolve(window.ScriptLoader.load(NEXT_STEP_JS)).then(function () { if (state.loaded) render(); }, function () { /* no next-step rows */ });
   }
 
   // ── AI next step: one tap → the CRM's existing flow ──────────────────
-  // Each branch opens a sheet / builder the user finishes, or (calendar) writes
-  // only after the user picked a time. Sends keep their own gates: a review
-  // text asks first; a referral goes through NBDPhoneShare (consent check, the
-  // user sends it) and names no dollar amount (Kentucky caps insurance-job
-  // referral bonuses).
-  // A Firestore Timestamp, {seconds}, a number or a date string → ms (0 when none).
-  function tsMs(v) { if (!v) return 0; if (typeof v === 'number') return v; if (typeof v.toMillis === 'function') return v.toMillis(); if (typeof v.seconds === 'number') return v.seconds * 1000; var t = Date.parse(v); return isFinite(t) ? t : 0; }
+  // What each button does, with its gates (review confirm, consent-checked
+  // referral with no dollar amount), lives in next-step-actions.js, shared with
+  // Home's opened Today card. This view keeps only its own parts: "file this
+  // call first", the date box, and what a saved appointment does to the call.
+  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=1';
+  function nextActions() {
+    if (window.NBDNextStepActions) return Promise.resolve(window.NBDNextStepActions);
+    if (!window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return Promise.resolve(null);
+    return Promise.resolve(window.ScriptLoader.load(NEXT_ACTIONS_JS)).then(function () { return window.NBDNextStepActions || null; }, function () { return null; });
+  }
   var NEEDS_LEAD = { schedule_inspection: 1, meet_adjuster: 1, schedule_job: 1, send_estimate: 1, collect_payment: 1, ask_review: 1, ask_referral: 1, order_materials: 1 };
   async function runNextStep(id, action) {
     var c = byId(id);
     if (!c) return;
     var lead = c.leadId ? leadsById()[c.leadId] : null;
     if (NEEDS_LEAD[action] && !lead) { status(id, 'File this call on a customer first, then tap again.'); openAttach(id); return; }
-    var name = leadName(lead);
+    if (SCHED_TITLE[action]) { state.nextSched = id; render(); return; }
+    var NA = await nextActions();
+    if (!NA) { status(id, 'That could not load. Try again in a moment.'); return; }
+    await NA.run({ action: action, leadId: c.leadId, lead: lead, phone: telOf(c, lead), say: function (t) { status(id, t); } });
+  }
+  // ✓ Done / Snooze / Not this on a Next steps row (2026-12-03): one write to the lead. Done also stamps today's
+  // contact and marks an open call behind the row handled; Snooze sets the follow-up date too. Each has Undo.
+  function ymdIn(days) { return new Date(Date.now() + days * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+  async function holdStep(id, kind, days) {
+    var c = byId(id), NS = window.NBDNextStep;
+    var lead = c && c.leadId ? leadsById()[c.leadId] : null;
+    if (!lead || !NS || !NS.holdFor || !window.updateDoc || !window.db || !window.doc) { status(id, 'That could not save. Refresh and try again.'); return; }
+    var now = Date.now();
+    var s = NS.forPerson(lead, state.calls.filter(function (x) { return x.leadId === lead.id; }), now, todayYmd());
+    var until = kind === 'snooze' ? ymdIn(days) : '';
+    var hold = NS.holdFor(kind, s && s.action, now, until ? Date.parse(until + 'T00:00:00') : 0);
+    if (!hold) return;
+    var prior = { nextStepHold: lead.nextStepHold || null, lastContactedAt: lead.lastContactedAt || null, followUp: lead.followUp == null ? '' : lead.followUp };
+    var patch = { nextStepHold: hold };
+    if (kind === 'done') patch.lastContactedAt = typeof window.serverTimestamp === 'function' ? window.serverTimestamp() : now;
+    if (kind === 'snooze') patch.followUp = until;
+    var ref = window.doc(window.db, 'leads', lead.id);
+    state.busy[id] = true;
+    status(id, 'Saving…');
     try {
-      if (action === 'schedule_inspection' || action === 'meet_adjuster') { state.nextSched = id; render(); return; }
-      if (action === 'schedule_job') {
-        if (typeof window.editLead !== 'function') throw new Error('The customer editor is not loaded. Reload the page and try again.');
-        window.editLead(c.leadId); status(id, 'Set the job date in ' + name + '\'s details, then Save.'); return;
-      }
-      if (action === 'send_estimate') {
-        if (typeof window.openEstimateV2Builder !== 'function') throw new Error('The estimate builder could not load. Try again in a moment.');
-        window.openEstimateV2Builder({ leadId: c.leadId }); return;
-      }
-      if (action === 'collect_payment') {
-        var IP = window.InvoicePipeline;
-        if (!IP || typeof IP.loadLeadInvoices !== 'function') throw new Error('Invoices could not load. Try again in a moment.');
-        status(id, 'Looking for an unpaid invoice…');
-        var invs = (await IP.loadLeadInvoices(c.leadId) || []).filter(function (v) { return IP.isOwedInvoice(v); });
-        if (!invs.length) { status(id, 'No unpaid invoice on ' + name + '. Create one from their page.'); return; }
-        if (!window.NBDInvoiceReminder && window.ScriptLoader) await window.ScriptLoader.loadBundle('money');
-        if (!window.NBDInvoiceReminder) throw new Error('The payment reminder could not load. Try again in a moment.');
-        status(id, invs.length > 1 ? name + ' owes on ' + invs.length + ' invoices; this is the first.' : '');
-        await window.NBDInvoiceReminder.open(invs[0].id); return;
-      }
-      if (action === 'ask_review') {
-        var RE = window.ReviewEngine;
-        if (!RE || typeof RE.sendReviewSMS !== 'function') throw new Error('Reviews could not load. Try again in a moment.');
-        if (typeof RE.paidInFullFor === 'function' && !RE.paidInFullFor(lead)) { status(id, name + ' has not paid in full yet. Ask for the review after the final payment.'); return; }
-        if (lead.reviewRequested) { status(id, 'A review was already requested from ' + name + '.'); return; }
-        // nbdConfirm: the installed app answers a native confirm() YES by itself.
-        var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-        if (!(await ask('Text ' + name + ' your review link now?'))) return;
-        status(id, 'Sending…');
-        var sent = await RE.sendReviewSMS(c.leadId);
-        status(id, sent ? 'Review link texted to ' + name + '.' : 'The review text did not go out. Check their phone number and texting permission.');
-        return;
-      }
-      if (action === 'ask_referral') {
-        var RE2 = window.ReviewEngine, PS = window.NBDPhoneShare;
-        if (!RE2 || typeof RE2.referralLinkFor !== 'function' || !PS || typeof PS.share !== 'function') throw new Error('Referrals could not load. Try again in a moment.');
-        var url = await RE2.referralLinkFor(c.leadId);
-        if (!url) { status(id, 'Could not make a referral link for ' + name + '.'); return; }
-        var r = await PS.share({ text: 'Thanks again for trusting us with your home. If a friend or neighbor needs help, this link gets them straight to me:', url: url, phone: telOf(c, lead), leadId: c.leadId, source: 'call-next-step-referral', preferSms: true });
-        if (r && r.blocked) status(id, 'Not sent: ' + name + ' has not agreed to texts, or asked us to stop.');
-        return;
-      }
-      if (action === 'order_materials') {
-        var ests = (window._estimates || []).filter(function (e) { return e && e.leadId === c.leadId && Array.isArray(e.rows) && e.rows.length; });
-        ests.sort(function (a, b) { return tsMs(b.updatedAt || b.createdAt) - tsMs(a.updatedAt || a.createdAt); });
-        if (!ests.length) { status(id, 'No saved estimate for ' + name + ' to build a materials list from.'); return; }
-        if (!window.NBDMaterials || typeof window.NBDMaterials.open !== 'function') throw new Error('The materials list could not load. Try again in a moment.');
-        window.NBDMaterials.open(ests[0], lead); return;
-      }
+      await window.updateDoc(ref, patch);
+      lead.nextStepHold = hold;
+      if (kind === 'done') lead.lastContactedAt = now;
+      if (kind === 'snooze') lead.followUp = until;
+      delete state.busy[id];
+      state.nextSnooze = null;
+      if (state.nextOpen === id) state.nextOpen = null;
+      render();
+      undoToast(kind === 'done' ? 'Done: ' + leadName(lead) : kind === 'snooze' ? 'Snoozed ' + leadName(lead) + ' to ' + until : 'Hidden for 30 days', async function () {
+        await window.updateDoc(ref, prior);
+        Object.assign(lead, prior);
+        render();
+      });
+      if (kind === 'done' && String(id).indexOf('L:') !== 0 && !c.handledAtMs) await act(id, 'handled');
     } catch (e) {
-      status(id, (e && e.message) || 'That did not work. Try again.');
+      delete state.busy[id];
+      status(id, 'Could not save it. Try again.');
     }
   }
-  var LEAD_EVENTS_JS = '/pro/js/lead-events.js?v=1';
   async function saveNextSched(id, action) {
     var c = byId(id);
     var box = document.querySelector('[data-cc-next-when="' + CSS.escape(id) + '"]');
@@ -1894,13 +1934,11 @@
     state.busy[id] = true;
     status(id, 'Saving…');
     try {
-      if (!window.NBDLeadEvents && window.ScriptLoader) await window.ScriptLoader.load(LEAD_EVENTS_JS);
-      if (!window.NBDLeadEvents) throw new Error('The calendar could not load. Try again in a moment.');
-      var why = c.nextStep && c.nextStep.why ? String(c.nextStep.why) : '';
-      await window.NBDLeadEvents.add(c.leadId, { title: (SCHED_TITLE[action] || 'Appointment') + ' · ' + leadName(lead), when: when, notes: why, source: 'call-next-step' });
+      var NA = await nextActions();
+      if (!NA) throw new Error('The calendar could not load. Try again in a moment.');
+      var done = await NA.addEvent({ leadId: c.leadId, lead: lead, why: c.nextStep && c.nextStep.why }, when, action);
       state.nextSched = null;
       state.busy[id] = false;
-      var done = (SCHED_TITLE[action] || 'Appointment') + ' is on the calendar.';
       if (String(id).indexOf('L:') === 0) {
         // A lead row has no call to mark handled: the follow-up date quiets the
         // rules until the appointment, and the row leaves this session's list.
@@ -1959,6 +1997,11 @@
     else if (a === 'nextstep') runNextStep(id, b.getAttribute('data-arg'));
     else if (a === 'nextsave') saveNextSched(id, b.getAttribute('data-arg'));
     else if (a === 'nextcancel') { state.nextSched = null; render(); }
+    else if (a === 'nopen') { state.nextOpen = state.nextOpen === id ? null : id; render(); }
+    else if (a === 'nsnooze') { state.nextSnooze = state.nextSnooze === id ? null : id; render(); }
+    else if (a === 'nsnoozeset') holdStep(id, 'snooze', Number(b.getAttribute('data-arg')) || 1);
+    else if (a === 'ndone') holdStep(id, 'done');
+    else if (a === 'nskip') holdStep(id, 'skip');
     else if (a === 'tx') openBrief(id, 1);
     else if (a === 'rescuedismiss') act(id, 'rescueDismiss');
     else if (a === 'merge') act(id, 'merge', { withId: b.getAttribute('data-arg') });

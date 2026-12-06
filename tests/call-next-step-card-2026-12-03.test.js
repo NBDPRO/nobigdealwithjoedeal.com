@@ -64,7 +64,8 @@ function boot(opts) {
   const document = { readyState: 'complete', addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }, getElementById: () => null, activeElement: null,
     querySelector: (sel) => { if (sel === '#view-calls .view-scroll') return view; const m = /data-cc-next-when="([^"]+)"/.exec(sel); return m ? { value: inputs[m[1]] || '' } : null; },
     querySelectorAll: (sel) => { const m = /status="([^"]+)"/.exec(sel); if (!m) return []; const id = m[1]; return [{ set textContent(v) { slots[id] = v; }, get textContent() { return slots[id]; } }]; } };
-  const win = { document, NBDTriageDeck: { open() {} }, _userClaims: o.viewer ? { role: 'viewer' } : {}, _user: { uid: 'U' }, _leads: leads, db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
+  // Compact is the default since 2026-12-03; these checks read the full call card, so the flag is set off (o.compact turns it on).
+  const win = { document, NBDTriageDeck: { open() {} }, NBDFlags: { get: (n) => (n === 'callCenterCompact' ? !!o.compact : undefined), enabled: (n) => !!o.compact && n === 'callCenterCompact' }, _userClaims: o.viewer ? { role: 'viewer' } : {}, _user: { uid: 'U' }, _leads: leads, db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
     getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => Object.assign({}, r) })) }), location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls' },
     _functions: {}, _httpsCallable: (_f, name) => async (data) => { calls.push({ name, data }); return { data: { ok: true } }; },
     localStorage: { getItem: () => null, setItem() {} },
@@ -79,6 +80,8 @@ function boot(opts) {
     NBDLeadEvents: { add: async (id, ev) => { log.push(['event', id, ev]); return 'ev1'; } },
     NBDFollowUpDeck: { setFollowUp: async (l, v) => { log.push(['followUp', l.id, v]); l.followUp = v; return {}; } },
     showToast: (m) => log.push(['toast', m]),
+    // the lead write behind ✓ Done / Snooze / Not this (2026-12-03)
+    doc: (_db, col, id) => col + '/' + id, updateDoc: async (ref, patch) => { log.push(['update', ref, patch]); }, serverTimestamp: () => 'SERVER_TS',
     _estimates: [{ id: 'E_old', leadId: 'PAT', rows: [{}], updatedAt: NOW - 9 * H }, { id: 'E_new', leadId: 'PAT', rows: [{}], updatedAt: NOW - H }, { id: 'E_other', leadId: 'X', rows: [{}] }],
   };
   if (o.isViewer) win._userClaims = { role: 'viewer' };
@@ -86,7 +89,7 @@ function boot(opts) {
   if (o.pwa) { win.confirm = () => { log.push('native-confirm'); return true; }; win.nbdConfirm = async () => { log.push('nbdConfirm'); return o.confirm !== false; }; }
   const sandbox = { window: win, document, console, setTimeout, Promise, URLSearchParams, Date: FakeDate, Object, Array, String, Number, JSON, Math, RegExp, isFinite, CSS: { escape: (s) => String(s) }, history: { replaceState() {} } };
   win.history = sandbox.history; vm.createContext(sandbox);
-  const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js'], ['call-center-view.js']);
+  const files = ['call-center-filters-logic.js', 'call-center-loop-logic.js'].concat(o.noLogic ? [] : ['next-step-logic.js', 'next-step-actions.js'], ['call-center-view.js']);
   files.forEach((f) => vm.runInContext(read('docs/pro/js/' + f), sandbox));
   const button = (attrs) => { const a = Object.assign({}, attrs); const b = { disabled: false, getAttribute: (k) => (k in a ? a[k] : null), setAttribute: (k, v) => { a[k] = String(v); },
     closest: (sel) => { if (sel === '#view-calls') return {}; const keys = (sel.match(/\[([a-z-]+)(?:="([^"]+)")?\]/g) || []).map((x) => /\[([a-z-]+)(?:="([^"]+)")?\]/.exec(x)); return keys.some((k) => k[1] in a && (k[2] == null || a[k[1]] === k[2])) ? b : null; } }; return b; };
@@ -208,10 +211,10 @@ function boot(opts) {
     await t.CC.reload(); t.CC.setFilter('nextsteps');
     const h = t.html();
     ok('the tab is there with a count of people (Pat by call, Dee by call, Sam by rule)', /data-arg="nextsteps"[^>]*>Next steps <span class="cc-count">3</s.test(h), (h.match(/data-arg="nextsteps"[^<]*<[^<]*/) || [''])[0]);
-    ok('a person with open calls gets ONE row, from their best call (the late call back)', (h.match(/customer\.html\?id=PAT"/g) || []).length === 1 && /data-cc-next="c_cb"/.test(h), h.slice(0, 300));
-    ok('a lead rule gets a row with a stand-in id and its own why', /data-cc-next="L:STORM"/.test(h) && /Hail \(1\.25 in\)/.test(h));
+    ok('a person with open calls gets ONE row, from their best call (the late call back)', /data-cc-nrow="c_cb"/.test(h) && !/data-cc-nrow="c_(insp|fu|tb|est|pay|job|mat)"/.test(h), h.slice(0, 300));
+    ok('a lead rule gets a row with a stand-in id and its own why', /data-cc-nrow="L:STORM"/.test(h) && /Hail \(1\.25 in\)/.test(h));
     ok('control: a follow-up date ahead keeps a lead off the list', !/QUIET/.test(h));
-    ok('call steps rank above rule steps', h.indexOf('id=PAT"') > -1 && h.indexOf('id=PAT"') < h.indexOf('id=STORM"'));
+    ok('call steps rank above rule steps', h.indexOf('data-cc-nrow="c_cb"') > -1 && h.indexOf('data-cc-nrow="c_cb"') < h.indexOf('data-cc-nrow="L:STORM"'));
     await t.tap('nextstep', 'L:STORM', 'schedule_inspection');
     ok('a rule row opens the same date box', /data-cc-next-when="L:STORM"/.test(t.html()) && t.log.length === 0);
     t.inputs['L:STORM'] = '2026-12-06T09:00';
@@ -225,6 +228,52 @@ function boot(opts) {
     const t = boot({ isViewer: true });
     await t.CC.reload();
     ok('control: a viewer has no Next steps tab', !/data-arg="nextsteps"/.test(t.html()));
+  }
+
+  console.log('\n5b. the Next steps row: Done, Snooze, Not this, open in place (2026-12-03)');
+  {
+    const t = boot();
+    await t.CC.reload(); t.CC.setFilter('nextsteps');
+    const row = (id) => { const h = t.html(), i = h.indexOf('data-cc-nrow="' + id + '"'); if (i < 0) return ''; const n = h.indexOf('data-cc-nrow="', i + 10); return h.slice(i, n < 0 ? undefined : n); };
+    const r = row('L:STORM');
+    ok('a row has its action, ✓ Done, Snooze and Not this', /data-cc="nextstep" data-id="L:STORM"/.test(r) && /data-cc="ndone" data-id="L:STORM"/.test(r) && /data-cc="nsnooze" data-id="L:STORM"/.test(r) && /data-cc="nskip" data-id="L:STORM"/.test(r), r.slice(0, 400));
+    ok('...the name is plain text inside the row button, not a link', /<span class="pc-who">Sam Storm<\/span>/.test(r) && !/customer\.html/.test(r));
+    ok('...and the stage and phone are on the row', /cc-nrow-meta[^<]*\(513\) 555-0203/.test(r));
+    await t.tap('nopen', 'c_cb');
+    const o = row('c_cb');
+    ok('tapping a row opens the customer in place: page link and their calls as full cards', /customer\.html\?id=PAT"/.test(o) && /Calls \(\d+\)/.test(o) && o.indexOf('data-call-id="c_cb"') > -1 && o.indexOf('data-call-id="c_cb"') === o.indexOf('data-call-id=') && /data-cc="nopen" data-id="c_cb" aria-expanded="true"/.test(o));
+    await t.tap('nopen', 'c_cb');
+    ok('...and tapping again closes it', !/customer\.html\?id=PAT"/.test(row('c_cb')));
+    await t.tap('nskip', 'L:STORM');
+    let up = t.log.filter((x) => x[0] === 'update');
+    ok('Not this: ONE lead write, a 30-day hold on that action only', up.length === 1 && up[0][1] === 'leads/STORM' && up[0][2].nextStepHold.action === 'schedule_inspection' && up[0][2].nextStepHold.kind === 'skip' && up[0][2].nextStepHold.untilMs === NOW + 30 * 24 * H && !('lastContactedAt' in up[0][2]), JSON.stringify(up));
+    ok('...and the row leaves the list, with Undo offered', !/data-cc-nrow="L:STORM"/.test(t.html()) && t.log.some((x) => x[0] === 'toast' && x[1] && typeof x[1].undoAction === 'function'));
+    t.log.length = 0;
+    await t.tap('ndone', 'c_cb');
+    up = t.log.filter((x) => x[0] === 'update');
+    ok('Done: holds that step 7 days and stamps the contact', up.length === 1 && up[0][1] === 'leads/PAT' && up[0][2].nextStepHold.action === 'call_back' && up[0][2].nextStepHold.kind === 'done' && up[0][2].lastContactedAt === 'SERVER_TS', JSON.stringify(up));
+    ok('...and marks the open call behind the row handled', t.calls.some((c) => c.name === 'callCenterAction' && c.data.id === 'c_cb' && c.data.action === 'handled'), JSON.stringify(t.calls));
+    t.log.length = 0;
+    const dee = /data-cc-nrow="(c_rev|c_ref)"/.exec(t.html());
+    await t.tap('nsnooze', dee && dee[1]);
+    ok('Snooze opens Tomorrow / 3 days / 1 week and writes nothing yet', /data-cc="nsnoozeset"[^>]*data-arg="3">3 days/.test(t.html()) && !t.log.some((x) => x[0] === 'update'));
+    await t.tap('nsnoozeset', dee && dee[1], '3');
+    up = t.log.filter((x) => x[0] === 'update');
+    ok('...picking 3 days sets the follow-up date and holds every step until then', up.length === 1 && up[0][1] === 'leads/DONE' && up[0][2].followUp === '2026-12-06' && up[0][2].nextStepHold.action === '*' && up[0][2].nextStepHold.kind === 'snooze', JSON.stringify(up));
+    ok('...and Dee leaves the list', !/data-cc-nrow="c_re[vf]"/.test(t.html()));
+  }
+  {
+    const t = boot({ compact: true });
+    await t.CC.reload(); t.CC.setFilter('all');
+    ok('compact rows show the person\'s next step as one line', /class="cc-row-next[^"]*"><b>[^<]*Call back<\/b>/.test(t.html()), t.html().slice(0, 600));
+    t.CC.setFilter('nextsteps');
+    ok('on Next steps the Sort / Filter bar is not shown (it does not apply)', !/data-cc="sheet" data-arg="filter"/.test(t.html()));
+  }
+  {
+    const t = boot({ compact: true });
+    t.win.NBDFlags = undefined;
+    await t.CC.reload();
+    ok('with no flag set at all the Call Center opens compact (the default since 2026-12-03)', /cc-wrap cc-compact/.test(t.html()));
   }
 
   console.log('\n6. wiring');
