@@ -28,9 +28,10 @@ function ok(name, cond, detail) {
 // ── 1. ga-loader.js ─────────────────────────────────────────────────────────
 console.log('\n1. ga-loader.js');
 const GA = read('docs/assets/js/ga-loader.js');
-function runLoader(dataGtag, readyState) {
+function runLoader(dataGtag, readyState, hostname = 'nobigdealwithjoedeal.com') {
   const listeners = {}, appended = [], timers = [];
   const ctx = {
+    location: { hostname },
     document: {
       readyState,
       currentScript: { getAttribute: (k) => (k === 'data-gtag' ? dataGtag : null) },
@@ -47,6 +48,17 @@ function runLoader(dataGtag, readyState) {
   return { appended, timers, fire, listeners };
 }
 const URL_OK = 'https://www.googletagmanager.com/gtag/js?id=G-8PG7N9Q3DL';
+// 2026-12-03: local dev and test hosts never fetch gtag.js (a local speed audit sent real page_views).
+for (const h of ['localhost', '127.0.0.1', '[::1]', 'nbd.localhost']) {
+  const l = runLoader(URL_OK, 'complete', h);
+  l.fire('scroll'); l.fire('load'); l.timers.forEach(([fn]) => fn());
+  ok('a local host (' + h + ') never fetches gtag.js', l.appended.length === 0 && Object.keys(l.listeners).every((k) => !l.listeners[k].length));
+}
+{
+  const p = runLoader(URL_OK, 'complete', 'nobigdeal-pro.web.app');
+  p.fire('scroll');
+  ok('…while the Firebase mirror host still does', p.appended.length === 1);
+}
 {
   const a = runLoader(URL_OK, 'loading');
   ok('nothing is fetched while the page loads', a.appended.length === 0);

@@ -191,3 +191,46 @@
 .cc-sheet-opt.is-on { border-color: var(--orange, #BD5728); font-weight: 700; }
 .cc-sheet-done { width: 100%; min-height: 48px; margin-top: 10px; }
 .cc-sheet .cc-fbar { margin-bottom: 8px; }
+/* AI next step (2026-12-03, next-step-logic.js): the one thing to do after a call, and its one-tap button. */
+.cc-next { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--orange, #BD5728) 45%, transparent); background: color-mix(in srgb, var(--orange, #BD5728) 9%, transparent); display: flex; flex-direction: column; gap: 6px; }
+.cc-next-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cc-next-tag { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--orange, #BD5728); }
+.cc-next-due { font-size: 12px; font-weight: 700; color: var(--m); }
+.cc-next-late .cc-next-due { color: #fca5a5; }
+.cc-next-today .cc-next-due { color: var(--orange, #BD5728); }
+.cc-next-why { font-size: 13px; overflow-wrap: anywhere; }
+.cc-next-btn { align-self: flex-start; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.cc-next-sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.cc-next-when { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--m); }
+.cc-next-when input { min-height: 44px; font: inherit; }
+/* Next steps rows + compact by default (UI upgrade 2026-12-03, Jo): one row per person, tap to open in place. */
+.cc-nrow { padding: 10px 12px; margin: 0 0 8px; border-left: 3px solid color-mix(in srgb, var(--orange, #BD5728) 55%, transparent); }
+.cc-nrow.cc-next-late { border-left-color: #fca5a5; }
+.cc-nrow .pc-who { color: var(--t, inherit); }
+.cc-nrow-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-nrow .cc-row-sum b { color: var(--orange, #BD5728); font-weight: 700; }
+.cc-nrow .cc-row-acts .btn { text-transform: none; letter-spacing: normal; }
+.cc-nrow .cc-next-sched { margin-top: 6px; }
+.cc-nsnooze { display: flex; gap: 6px; margin-top: 6px; }
+.cc-nsnooze .btn { flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; padding: 0 6px; font-size: 13px; }
+.cc-ndetail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--br, rgba(255,255,255,.15)); }
+.cc-nfacts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; font-size: 14px; }
+.cc-nfacts dt { color: var(--m); font-weight: 700; }
+.cc-nfacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cc-nfacts a, .cc-wrap .pc-who a { color: inherit; text-decoration-color: var(--orange, #BD5728); }
+.cc-nnotes { margin: 0 0 8px; font-size: 13px; color: var(--m); overflow-wrap: anywhere; }
+.cc-nopen-page { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 8px; }
+.cc-ncalls-h { margin: 6px 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--m); }
+/* desktop: the compact layout uses the width (two columns of rows); anything that is not a row spans both */
+@media (min-width: 1024px) {
+  .cc-wrap.cc-compact { max-width: 1240px; }
+  .cc-compact .cc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .cc-compact .cc-list > * { margin: 0; }
+  .cc-compact .cc-list > :not(.cc-row):not(.cc-nrow), .cc-compact .cc-list > .cc-nrow.is-open { grid-column: 1 / -1; }
+}
+.cc-row-next { display: block; margin-top: 4px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-row-next b { color: var(--orange, #BD5728); font-weight: 700; }
+/* inside an opened Next steps row the step is already on the row: the call cards drop their own copy */
+.cc-ndetail .cc-next { display: none; }
+.cc-nrow .cc-row-acts .cc-next-btn { flex: 1.7 1 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1.15; }
+.cc-nrow .cc-row-acts .btn-ghost { white-space: nowrap; padding: 0 4px; }

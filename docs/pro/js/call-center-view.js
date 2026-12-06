@@ -281,6 +281,8 @@
     ['attention', 'Needs attention', needsAttention],
     // Call to Close P1 (2026-11-09): customers whose last call led nowhere (call-rescue-logic.js).
     ['rescue', 'Needs a next step', function (c) { return !!rescueIdx()[c.id]; }, rescueOn],
+    // AI next step (2026-12-03): every customer ranked by their one next step (nextList). Lists people, not calls.
+    ['nextsteps', 'Next steps', function () { return false; }, nextOn],
     ['all', 'All', function () { return true; }],
     // Promises of Jo's past the 45-day window: one review list, never a silent drop (2026-10-12).
     ['oldpromises', 'Old promises', function (c) { var HA = window.NBDHomeAttention; return !!(HA && HA.isOldPromise && HA.isOldPromise(c, Date.now())); }],
@@ -299,6 +301,82 @@
     ['blocklist', 'Block list', function (c) { var T = window.NBDThursdayHandled; return !!(T && T.isBlocked(c.phoneDigits)); }, thEnabled],
   ];
   function thEnabled() { var T = window.NBDThursdayHandled; return !!(T && T.enabled()); }
+  function nextOn() { return !isViewer() && !!window.NBDNextStep; }
+
+  // The Next steps tab: one row per customer, their best step (an open call's,
+  // the lead's copy of one, or a lead rule), highest score first. A row with
+  // no loaded call behind it gets a stand-in { id: 'L:<leadId>' } that byId
+  // resolves, so the same buttons and handlers serve both kinds of row.
+  var NEXT_MAX = 60;
+  function nextList(L) {
+    var NS = window.NBDNextStep;
+    if (!NS) return [];
+    var now = Date.now(), today = todayYmd();
+    var callsBy = {};
+    state.calls.forEach(function (c) { if (c.leadId) (callsBy[c.leadId] = callsBy[c.leadId] || []).push(c); });
+    var out = [];
+    state.nextRows = {};
+    Object.keys(L).forEach(function (id) {
+      var lead = L[id];
+      var s = NS.forPerson(lead, callsBy[id] || [], now, today);
+      if (!s) return;
+      var call = s.callId && s.source === 'call' ? byId(s.callId) : null;
+      if (call && call.leadId !== id) call = null;
+      var c = call || { id: 'L:' + id, leadId: id, nextStep: { action: s.action, why: s.why, by: s.by } };
+      if (state.nextDone && state.nextDone[c.id]) return;
+      if (!call) state.nextRows[c.id] = c;
+      out.push({ c: c, lead: lead, s: s });
+    });
+    var q = state.q.trim().toLowerCase();
+    if (q) out = out.filter(function (r) { return leadName(r.lead).toLowerCase().indexOf(q) !== -1 || String(r.lead.address || '').toLowerCase().indexOf(q) !== -1; });
+    out.sort(function (a, b) { return b.s.score - a.s.score; });
+    return out;
+  }
+  // One Next steps row (UI upgrade 2026-12-03, Jo): name, due line, stage / town / phone, the step and why, then one
+  // row of buttons: the step's own action, ✓ Done, Snooze ▾, Not this. Tapping the row opens the customer and their
+  // calls in place. Done / Snooze / Not this write lead.nextStepHold (next-step-logic.js held / holdFor).
+  function nextRowHtml(r, today) {
+    var c = r.c, lead = r.lead, NS = window.NBDNextStep, d = NS && NS.describe(r.s, today);
+    if (!d) return '';
+    var id = c.id, open = state.nextOpen === id, busy = !!state.busy[id];
+    var M = window.STAGE_META || {}, st = lead.stage ? ((M[lead.stage] && M[lead.stage].label) || lead.stage) : '';
+    var town = lead.city || (String(lead.address || '').split(',')[1] || '').trim();
+    var meta = [st, town, fmtPhone(String(lead.phone || '').replace(/\D/g, '').slice(-10))].filter(Boolean).join(' · ');
+    var acts = nextStepButton(c, lead, r.s.action, d) +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="ndone" data-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>✓ Done</button>' +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnooze" data-id="' + esc(id) + '" aria-expanded="' + (state.nextSnooze === id) + '"' + (busy ? ' disabled' : '') + '>Snooze ▾</button>' +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nskip" data-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + ' title="Hide this step for 30 days">Not this</button>';
+    var snooze = state.nextSnooze === id ? '<div class="cc-nsnooze" role="group" aria-label="Snooze until">' +
+      [[1, 'Tomorrow'], [3, '3 days'], [7, '1 week']].map(function (o) { return '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnoozeset" data-id="' + esc(id) + '" data-arg="' + o[0] + '">' + o[1] + '</button>'; }).join('') +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nsnooze" data-id="' + esc(id) + '">Cancel</button></div>' : '';
+    return '<div class="panel cc-card cc-nrow' + (open ? ' is-open' : '') + (d.due.state ? ' cc-next-' + d.due.state : '') + '" data-cc-nrow="' + esc(id) + '">' +
+      '<button type="button" class="cc-row-main" data-cc="nopen" data-id="' + esc(id) + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Close ' : 'Open ') + esc(leadName(lead)) + '">' +
+      '<span class="cc-row-top"><span class="pc-who">' + esc(leadName(lead)) + '</span>' + (d.due.text ? '<span class="cc-next-due">' + esc(d.due.text) + '</span>' : '') + '</span>' +
+      (meta ? '<span class="cc-nrow-meta">' + esc(meta) + '</span>' : '') +
+      '<span class="cc-row-sum"><b>' + esc(d.icon + ' ' + d.label) + '</b>' + (d.why ? ' · ' + esc(d.why) : '') + '</span></button>' +
+      (state.nextSched === id ? nextSchedForm(c, r.s) : '<div class="cc-row-acts pc-actions">' + acts + '</div>') + snooze +
+      '<div class="pc-meta pc-status" data-cc-status="' + esc(id) + '"></div>' +
+      (open ? nextDetail(lead, id) : '') + '</div>';
+  }
+  // The opened row: the customer's facts, then their newest calls as the Call Center's own full cards.
+  var MAPS = 'https://www.google.com/maps/search/?api=1&query=';
+  function tsMs(v) { if (!v) return 0; if (typeof v === 'number') return v; if (typeof v.toMillis === 'function') return v.toMillis(); if (typeof v.seconds === 'number') return v.seconds * 1000; var t = Date.parse(v); return isFinite(t) ? t : 0; }
+  function nextDetail(lead, ownId) {
+    var facts = [], ph = String(lead.phone || '').replace(/\D/g, '').slice(-10);
+    if (lead.address) facts.push(['Address', '<a href="' + MAPS + encodeURIComponent(lead.address) + '" target="_blank" rel="noopener">' + esc(lead.address) + '</a>']);
+    if (ph.length === 10) facts.push(['Phone', '<a href="tel:+1' + ph + '">' + esc(fmtPhone(ph)) + '</a>']);
+    var lc = tsMs(lead.lastContactedAt);
+    if (lc) facts.push(['Last contact', esc(new Date(lc).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))]);
+    if (lead.followUp) facts.push(['Follow-up', esc(lead.followUp)]);
+    var notes = typeof lead.notes === 'string' ? lead.notes.trim() : '';
+    var L = leadsById();
+    var calls = state.calls.filter(function (x) { return x.leadId === lead.id; }).sort(function (a, b) { return (b.id === ownId) - (a.id === ownId) || (b.startedAtMs || 0) - (a.startedAtMs || 0); });
+    return '<div class="cc-ndetail">' + (facts.length ? '<dl class="cc-nfacts">' + facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl>' : '') +
+      (notes ? '<div class="cc-nnotes">' + esc(notes.slice(0, 280)) + (notes.length > 280 ? '…' : '') + '</div>' : '') +
+      '<a class="btn btn-ghost pc-play cc-nopen-page" href="/pro/customer.html?id=' + encodeURIComponent(lead.id) + '">Open customer page</a>' +
+      (calls.length ? '<div class="cc-ncalls-h">Calls (' + calls.length + ')</div>' + calls.slice(0, 3).map(function (x) { return renderCall(x, L); }).join('') +
+        (calls.length > 3 ? '<div class="cc-empty">' + (calls.length - 3) + ' more on their customer page.</div>' : '') : '<div class="cc-empty">No calls on file with them.</div>') + '</div>';
+  }
   function filtersNow() { return FILTERS.filter(function (f) { return !f[3] || f[3](); }); }
 
   // "Needs a next step" (Call to Close P1, design §6 #7): counted from the
@@ -511,6 +589,52 @@
       '<button type="button" class="btn btn-ghost pc-play cc-suggest-btn" data-cc="merge" data-id="' + esc(c.id) + '" data-arg="' + esc(o.id) + '"' + (state.busy[c.id] ? ' disabled' : '') + '>Merge into one call</button></div>';
   }
 
+  // AI next step (2026-12-03): the one thing to do next after this call, from
+  // the shared brain (next-step-logic.js, the same rule Home and the customer
+  // page read). The button opens the CRM's own flow; nothing is sent from here.
+  function nextStepRow(c, lead) {
+    var NS = window.NBDNextStep;
+    if (!NS || isViewer()) return '';
+    var today = todayYmd();
+    return nextStepBlock(c, lead, NS.fromCall(c, lead, Date.now(), today), today);
+  }
+  // The box itself, for a call card and for a Next steps row. c may be a lead
+  // row's stand-in ({ id: 'L:<leadId>', leadId, nextStep }): no call behind it.
+  function nextStepBlock(c, lead, s, today) {
+    var NS = window.NBDNextStep;
+    var d = s && NS && NS.describe(s, today);
+    if (!d) return '';
+    return '<div class="cc-next' + (d.due.state ? ' cc-next-' + d.due.state : '') + '" data-cc-next="' + esc(c.id) + '">' +
+      '<div class="cc-next-head"><span class="cc-next-tag">Next step</span>' + (d.due.text ? '<span class="cc-next-due">' + esc(d.due.text) + '</span>' : '') + '</div>' +
+      (d.why ? '<div class="cc-next-why">' + esc(d.why) + '</div>' : '') +
+      (state.nextSched === c.id ? nextSchedForm(c, s) : nextStepButton(c, lead, s.action, d)) +
+      '</div>';
+  }
+
+  // Call back / Text back are plain phone links (the phone dials or texts;
+  // the CRM sends nothing). Text back starts from the drafted reply when the
+  // server wrote one. Every other action is a button the click handler maps.
+  function nextStepButton(c, lead, action, d) {
+    var label = esc(d.icon + ' ' + d.label), t = telOf(c, lead);
+    if ((action === 'call_back' || action === 'follow_up_estimate') && t) return '<a class="btn btn-orange cc-next-btn cc-reach" href="tel:' + t + '" data-cc-reach="call">' + label + '</a>';
+    if (action === 'text_back' && t) {
+      var href = c.replyDraft && SMS_HREF_RE.test(String(c.replyDraft.smsHref || '')) ? iosSafeSms(c.replyDraft.smsHref) : 'sms:' + t;
+      return '<a class="btn btn-orange cc-next-btn cc-reach" href="' + esc(href) + '" data-cc-reach="text">' + label + '</a>';
+    }
+    return '<button type="button" class="btn btn-orange cc-next-btn" data-cc="nextstep" data-id="' + esc(c.id) + '" data-arg="' + esc(action) + '"' + (state.busy[c.id] ? ' disabled' : '') + '>' + label + '</button>';
+  }
+
+  // Schedule inspection / Set adjuster meeting: one date-and-time box, then
+  // the CRM's one appointment writer (lead-events.js NBDLeadEvents.add: a
+  // leads/{id}/tasks event the Schedule view, calendar and timeline all show).
+  var SCHED_TITLE = { schedule_inspection: 'Inspection', meet_adjuster: 'Adjuster meeting' };
+  function nextSchedForm(c, s) {
+    var v = s.by ? s.by + 'T10:00' : '';
+    return '<div class="cc-next-sched"><label class="cc-next-when">When <input type="datetime-local" data-cc-next-when="' + esc(c.id) + '" value="' + esc(v) + '"></label>' +
+      '<button type="button" class="btn btn-orange cc-next-btn" data-cc="nextsave" data-id="' + esc(c.id) + '" data-arg="' + esc(s.action) + '"' + (state.busy[c.id] ? ' disabled' : '') + '>Save to calendar</button>' +
+      '<button type="button" class="btn btn-ghost pc-play" data-cc="nextcancel" data-id="' + esc(c.id) + '">Cancel</button></div>';
+  }
+
   function renderCall(c, L) {
     if (c.channel === 'text') return renderTextDay(c, L);
     var lead = c.leadId ? L[c.leadId] : null;
@@ -564,7 +688,7 @@
       '<div class="pc-head"><div class="pc-who">' + esc(who) + (c.contactName && c.phoneDigits ? ' <span class="pc-meta">' + esc(fmtPhone(c.phoneDigits)) + '</span>' : '') + '</div>' +
       '<div class="pc-meta">' + esc(when) + (c.durationSec ? ' · ' + esc(fmtDur(c.durationSec)) : '') + '</div></div>' +
       '<div class="pc-chips">' + chips + '</div>' +
-      (c.summary ? '<div class="pc-summary">' + esc(c.summary) + '</div>' : '') + promises +
+      (c.summary ? '<div class="pc-summary">' + esc(c.summary) + '</div>' : '') + nextStepRow(c, lead) + promises +
       (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') +
       (status ? '<div class="pc-meta">' + esc(status) + '</div>' : '') + (thu && !isViewer() ? THU_NOTE : '') +
       fileRow(c) + suggestRow(c) + mergeRow(c) +
@@ -711,14 +835,16 @@
   // ONE "Sort / Filter" row that opens a bottom sheet, and each call is a collapsed row (name, time, chips, a two-line summary,
   // Call / Text / Handled / More). "More" opens the same full card as before. With the flag off none of this runs.
   function compactOn() {
+    // 2026-12-03 (Jo): compact is the default on phone and desktop. callCenterCompact: false brings the full layout back.
     var F = window.NBDFlags;
-    return !!(F && typeof F.enabled === 'function' && F.enabled('callCenterCompact') && FX && FX.sortListBy);
+    var off = !!(F && typeof F.get === 'function' && F.get('callCenterCompact') === false);
+    return !off && !!(FX && FX.sortListBy);
   }
   var sortSel = FX && FX.loadSort ? FX.loadSort(lsStore()) : { list: 'new', people: 'smart' };
   function sortSave() { if (FX && FX.saveSort) FX.saveSort(lsStore(), sortSel); }
   function nameOfCall(c) { var lead = c.leadId ? leadsById()[c.leadId] : null; return c.contactName || leadName(lead) || ''; }
   function nameOfGroup(g) { var c = g.calls[0], lead = c.leadId ? leadsById()[c.leadId] : null; return leadName(lead) || c.contactName || ''; }
-  var PRIMARY_TABS = ['attention', 'all', 'rescue', 'oldpromises'];
+  var PRIMARY_TABS = ['attention', 'nextsteps', 'all', 'rescue'];
 
   function compactPanels(html) {
     if (!html) return '';
@@ -781,6 +907,11 @@
     var why = state.filter === 'attention' && sortSel.people === 'smart' && FX.smartReason ? FX.smartReason(g || { calls: calls }, Date.now()) : '';
     if (why && why !== 'Urgent') chips += chip(why, 'cc-chip-why');
     var sum = c.summary || (c.status === 'short' ? 'Short call, not transcribed.' : '');
+    // The person's AI next step as one line (2026-12-03): compact rows hid it; its button is in the opened card.
+    var NS = window.NBDNextStep, tdy = todayYmd();
+    var st = NS && !isViewer() ? (lead ? NS.forPerson(lead, calls, Date.now(), tdy) : NS.fromCall(c, null, Date.now(), tdy)) : null;
+    var sd = st && NS.describe(st, tdy);
+    var nextLine = sd ? '<span class="cc-row-next' + (sd.due.state ? ' cc-next-' + sd.due.state : '') + '"><b>' + esc(sd.icon + ' ' + sd.label) + '</b>' + (sd.due.text ? ' · <span class="cc-next-due">' + esc(sd.due.text) + '</span>' : '') + '</span>' : '';
     var busy = calls.some(function (x) { return state.busy[x.id]; });
     var ids = calls.map(function (x) { return x.id; });
     var acts = reachButtons(c, lead);
@@ -792,7 +923,7 @@
     return '<div class="panel pc-card cc-card cc-row' + (!g && c.handledAtMs ? ' is-handled' : '') + '" data-call-id="' + esc(c.id) + '"' + (g ? ' data-group="' + esc(g.key) + '"' : '') + '>' +
       '<button type="button" class="cc-row-main" data-cc="expand" data-id="' + esc(key) + '" aria-expanded="false" aria-label="Show everything for ' + esc(who) + '">' +
       '<span class="cc-row-top"><span class="pc-who">' + esc(who) + '</span><span class="pc-meta">' + esc(dir + when) + (!g && c.durationSec ? ' · ' + esc(fmtDur(c.durationSec)) : '') + '</span></span>' +
-      (chips ? '<span class="pc-chips">' + chips + '</span>' : '') + (sum ? '<span class="cc-row-sum">' + esc(sum) + '</span>' : '') + '</button>' +
+      (chips ? '<span class="pc-chips">' + chips + '</span>' : '') + (sum ? '<span class="cc-row-sum">' + esc(sum) + '</span>' : '') + nextLine + '</button>' +
       '<div class="cc-row-acts pc-actions">' + acts + '</div></div>';
   }
   function compactCall(c, L) {
@@ -818,6 +949,8 @@
     filtersNow().forEach(function (f) { counts[f[0]] = (f[0] === 'oldpromises' ? promiseBase : base).filter(f[2]).length; });
     // Needs attention counts PEOPLE (Jo, 2026-10-02), like Home and the alert.
     counts.attention = groupNeeds(promiseBase).length;
+    var nextRows = nextOn() ? nextList(L) : [];
+    counts.nextsteps = nextRows.length;
     // The sidebar badge and the "One at a time" deck are never narrowed by the filters: they are the real open list.
     var navCount = base === state.calls ? counts.attention : groupNeeds(withAway(state.calls)).length;
     var badge = document.getElementById('callsNavBadge');
@@ -848,9 +981,19 @@
       '<div class="cc-filters" role="tablist" aria-label="Call categories">' + (CX ? compactTabs(active, counts) : filtersNow().map(function (f) {
         return '<button type="button" role="tab" id="ccTab-' + f[0] + '" aria-controls="ccPanel" tabindex="' + (active[0] === f[0] ? '0' : '-1') + '" class="cc-tab' + (state.filter === f[0] ? ' is-on' : '') + '" aria-selected="' + (state.filter === f[0]) + '" data-cc="filter" data-arg="' + f[0] + '">' +
           esc(f[1]) + ' <span class="cc-count">' + counts[f[0]] + '</span></button>';
-      }).join('')) + '</div>' + (CX ? compactMoreTabs(active, counts) + compactBar(shownN, state.filter === 'attention') : filterBar(shownN, state.filter === 'attention')) + '</div>';
+      }).join('')) + '</div>' + (CX ? compactMoreTabs(active, counts) : '') +
+      // Next steps lists people by their step: the date / direction / status filters and the sort do not apply there.
+      (state.filter === 'nextsteps' && nextOn() ? '' : CX ? compactBar(shownN, state.filter === 'attention') : filterBar(shownN, state.filter === 'attention')) + '</div>';
     var body;
     if (!state.loaded) body = '<div class="cc-empty">Loading calls…</div>';
+    else if (state.filter === 'nextsteps' && nextOn()) {
+      var tdy = todayYmd();
+      body = nextRows.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
+        nextRows.slice(0, NEXT_MAX).map(function (r) { return nextRowHtml(r, tdy); }).join('') +
+        (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '')
+        : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>';
+      shownN = Math.min(nextRows.length, NEXT_MAX);
+    }
     else if (state.error && !state.calls.length) body = '<div class="cc-empty">' + esc(state.error) + '</div>';
     else if (!state.calls.length && isViewer()) body = '<div class="cc-empty cc-hidden-note" role="status">Calls and texts are hidden for your role.</div>';
     else if (!state.calls.length) body = '<div class="cc-empty">No calls yet. Recordings from your phone (Cube ACR) show up here within about 30 minutes of the call.</div>';
@@ -955,6 +1098,7 @@
   }
 
   function byId(id) {
+    if (String(id).indexOf('L:') === 0) return (state.nextRows || {})[id];
     var c = state.calls.filter(function (x) { return x.id === id; })[0];
     if (c) return c;
     // A merged redial is off every list but still plays from its first call's card.
@@ -1711,6 +1855,111 @@
     Promise.resolve(window.ScriptLoader.load('/pro/js/call-merge-logic.js?v=1')).then(function () { if (state.loaded) render(); }, function () { /* no suggestions */ });
   }
 
+  // The AI next step reads next-step-logic.js, fetched once when the Call
+  // Center opens (never at boot; no next-step row until it has arrived).
+  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=4';
+  function loadNextStep() {
+    if (window.NBDNextStep || isViewer() || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
+    Promise.resolve(window.ScriptLoader.load(NEXT_STEP_JS)).then(function () { if (state.loaded) render(); }, function () { /* no next-step rows */ });
+  }
+
+  // ── AI next step: one tap → the CRM's existing flow ──────────────────
+  // What each button does, with its gates (review confirm, consent-checked
+  // referral with no dollar amount), lives in next-step-actions.js, shared with
+  // Home's opened Today card. This view keeps only its own parts: "file this
+  // call first", the date box, and what a saved appointment does to the call.
+  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=1';
+  function nextActions() {
+    if (window.NBDNextStepActions) return Promise.resolve(window.NBDNextStepActions);
+    if (!window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return Promise.resolve(null);
+    return Promise.resolve(window.ScriptLoader.load(NEXT_ACTIONS_JS)).then(function () { return window.NBDNextStepActions || null; }, function () { return null; });
+  }
+  var NEEDS_LEAD = { schedule_inspection: 1, meet_adjuster: 1, schedule_job: 1, send_estimate: 1, collect_payment: 1, ask_review: 1, ask_referral: 1, order_materials: 1 };
+  async function runNextStep(id, action) {
+    var c = byId(id);
+    if (!c) return;
+    var lead = c.leadId ? leadsById()[c.leadId] : null;
+    if (NEEDS_LEAD[action] && !lead) { status(id, 'File this call on a customer first, then tap again.'); openAttach(id); return; }
+    if (SCHED_TITLE[action]) { state.nextSched = id; render(); return; }
+    var NA = await nextActions();
+    if (!NA) { status(id, 'That could not load. Try again in a moment.'); return; }
+    await NA.run({ action: action, leadId: c.leadId, lead: lead, phone: telOf(c, lead), say: function (t) { status(id, t); } });
+  }
+  // ✓ Done / Snooze / Not this on a Next steps row (2026-12-03): one write to the lead. Done also stamps today's
+  // contact and marks an open call behind the row handled; Snooze sets the follow-up date too. Each has Undo.
+  function ymdIn(days) { return new Date(Date.now() + days * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+  async function holdStep(id, kind, days) {
+    var c = byId(id), NS = window.NBDNextStep;
+    var lead = c && c.leadId ? leadsById()[c.leadId] : null;
+    if (!lead || !NS || !NS.holdFor || !window.updateDoc || !window.db || !window.doc) { status(id, 'That could not save. Refresh and try again.'); return; }
+    var now = Date.now();
+    var s = NS.forPerson(lead, state.calls.filter(function (x) { return x.leadId === lead.id; }), now, todayYmd());
+    var until = kind === 'snooze' ? ymdIn(days) : '';
+    var hold = NS.holdFor(kind, s && s.action, now, until ? Date.parse(until + 'T00:00:00') : 0);
+    if (!hold) return;
+    var prior = { nextStepHold: lead.nextStepHold || null, lastContactedAt: lead.lastContactedAt || null, followUp: lead.followUp == null ? '' : lead.followUp };
+    var patch = { nextStepHold: hold };
+    if (kind === 'done') patch.lastContactedAt = typeof window.serverTimestamp === 'function' ? window.serverTimestamp() : now;
+    if (kind === 'snooze') patch.followUp = until;
+    var ref = window.doc(window.db, 'leads', lead.id);
+    state.busy[id] = true;
+    status(id, 'Saving…');
+    try {
+      await window.updateDoc(ref, patch);
+      lead.nextStepHold = hold;
+      if (kind === 'done') lead.lastContactedAt = now;
+      if (kind === 'snooze') lead.followUp = until;
+      delete state.busy[id];
+      state.nextSnooze = null;
+      if (state.nextOpen === id) state.nextOpen = null;
+      render();
+      undoToast(kind === 'done' ? 'Done: ' + leadName(lead) : kind === 'snooze' ? 'Snoozed ' + leadName(lead) + ' to ' + until : 'Hidden for 30 days', async function () {
+        await window.updateDoc(ref, prior);
+        Object.assign(lead, prior);
+        render();
+      });
+      if (kind === 'done' && String(id).indexOf('L:') !== 0 && !c.handledAtMs) await act(id, 'handled');
+    } catch (e) {
+      delete state.busy[id];
+      status(id, 'Could not save it. Try again.');
+    }
+  }
+  async function saveNextSched(id, action) {
+    var c = byId(id);
+    var box = document.querySelector('[data-cc-next-when="' + CSS.escape(id) + '"]');
+    var when = box && box.value ? String(box.value) : '';
+    if (!c || !c.leadId) return;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(when)) { status(id, 'Pick a date and time first.'); return; }
+    var lead = leadsById()[c.leadId];
+    state.busy[id] = true;
+    status(id, 'Saving…');
+    try {
+      var NA = await nextActions();
+      if (!NA) throw new Error('The calendar could not load. Try again in a moment.');
+      var done = await NA.addEvent({ leadId: c.leadId, lead: lead, why: c.nextStep && c.nextStep.why }, when, action);
+      state.nextSched = null;
+      state.busy[id] = false;
+      if (String(id).indexOf('L:') === 0) {
+        // A lead row has no call to mark handled: the follow-up date quiets the
+        // rules until the appointment, and the row leaves this session's list.
+        if (window.NBDFollowUpDeck && typeof window.NBDFollowUpDeck.setFollowUp === 'function' && lead) {
+          try { await window.NBDFollowUpDeck.setFollowUp(lead, when.slice(0, 10)); } catch (_) { done += ' The follow-up date did not save; set it on their page.'; }
+        }
+        state.nextDone = state.nextDone || {};
+        state.nextDone[id] = true;
+        render();
+        if (typeof window.showToast === 'function') window.showToast(done, 'success');
+        return;
+      }
+      // The next step is done: the call is handled (Home and the badge follow).
+      await act(id, 'handled');
+      status(id, done);
+    } catch (e) {
+      state.busy[id] = false;
+      status(id, (e && e.message) || 'Could not save it. Try again.');
+    }
+  }
+
   // The Call Brief sheet (call-brief-ui.js) loads on the first tap only.
   async function openBrief(id, tx) {
     var c = byId(id);
@@ -1745,6 +1994,14 @@
     else if (a === 'handledgroup') actMany(idsOf(b), 'handled');
     else if (a === 'promise') openPromise(idsOf(b).length ? idsOf(b) : [id], id);
     else if (a === 'brief') openBrief(id);
+    else if (a === 'nextstep') runNextStep(id, b.getAttribute('data-arg'));
+    else if (a === 'nextsave') saveNextSched(id, b.getAttribute('data-arg'));
+    else if (a === 'nextcancel') { state.nextSched = null; render(); }
+    else if (a === 'nopen') { state.nextOpen = state.nextOpen === id ? null : id; render(); }
+    else if (a === 'nsnooze') { state.nextSnooze = state.nextSnooze === id ? null : id; render(); }
+    else if (a === 'nsnoozeset') holdStep(id, 'snooze', Number(b.getAttribute('data-arg')) || 1);
+    else if (a === 'ndone') holdStep(id, 'done');
+    else if (a === 'nskip') holdStep(id, 'skip');
     else if (a === 'tx') openBrief(id, 1);
     else if (a === 'rescuedismiss') act(id, 'rescueDismiss');
     else if (a === 'merge') act(id, 'merge', { withId: b.getAttribute('data-arg') });
@@ -1807,7 +2064,7 @@
   });
 
   window.NBDCallCenter = {
-    init: function () { load(); loadPromises(); loadHealth(); loadRescue(); loadMerge(); loadAutoBrief(); deepLink(); },
+    init: function () { load(); loadPromises(); loadHealth(); loadRescue(); loadMerge(); loadNextStep(); loadAutoBrief(); deepLink(); },
     reload: load,
     openPromises: openPromiseDeck,
     _groupPromises: groupPromises,
