@@ -527,3 +527,21 @@ button.wc-kind { border: 1px dashed rgba(255, 255, 255, .28); border-radius: 6px
 .wc-flow-more { margin-top: 8px; }
 .wc-flow-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--wc-fs-2); color: #8b9bb4; }
 @media (prefers-reduced-motion: reduce) { .wc-clk-bar { transition: none; } }
+
+/* A lift's own page (coach-15, 2026-12-03): how to do it, what it works, his numbers, the curve, his sets and notes, other options. */
+.wc-xp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.wc-xp-tag { padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); text-transform: capitalize; }
+.wc-xp-mus { margin: 8px 0; font-size: var(--wc-fs-4); }
+.wc-xp-mus span { color: var(--muted, #9aa6b6); }
+.wc-xp-acts { flex-wrap: wrap; }
+.wc-xp-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.wc-xp-num { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); min-width: 0; }
+.wc-xp-num span { font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); }
+.wc-xp-num b { font-size: var(--wc-fs-5); color: var(--ac-text, var(--ac, #BD5728)); }
+.wc-xp-num small { font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); overflow-wrap: anywhere; }
+.wc-xp-recent b { overflow-wrap: anywhere; }
+.wc-xp-alts { display: flex; flex-direction: column; }
+.wc-xp-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.wc-xp-alt > span { font-size: var(--wc-fs-2); color: var(--muted, #9aa6b6); }
+.wc-xp-alt .wc-swap-opt { margin-left: auto; }
+.wc-xp-open, .wc-board-name { min-height: 44px; text-align: left; }
