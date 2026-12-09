@@ -820,6 +820,14 @@
       // "Configure & Preview (N)" action was unreachable (QA 2026-09-27).
       '.jt-stickybar{margin-bottom:var(--nbd-bottom-chrome,0px);}',
       '@media (max-width:768px){.jt-stickybar{bottom:calc(62px + 12px + env(safe-area-inset-bottom,0px));z-index:1950;}}',
+      // Inside the full-screen modal (z 10500) the 62px #mobile-nav is covered,
+      // so that offset only made the bar float mid-screen over the filter chips.
+      // Dock it to the real bottom edge; on phones span the width (no
+      // left:50% + translate, which centred on a shrink-wrapped, wrapping box)
+      // with the primary action full-width and 44px+ touch targets.
+      '#jtModal .jt-stickybar{bottom:calc(12px + env(safe-area-inset-bottom,0px));margin-bottom:0;}',
+      '.jt-stickybar .jt-btn{min-height:44px;}',
+      '@media (max-width:640px){.jt-stickybar,#jtModal .jt-stickybar{left:12px;right:12px;transform:none;max-width:none;display:grid;grid-template-columns:1fr auto;gap:10px 12px;padding:12px;}.jt-stickybar .n{align-self:center;}.jt-stickybar .jt-btn-primary{grid-column:1 / -1;min-height:48px;font-size:14px;}}',
       // ── Modal shell ──
       // Phone audit 2026-09-25 (estimate#12): the body had no background, so
       // the full-screen modal was the .96 overlay over the live dashboard —
@@ -876,31 +884,32 @@
       '.jt-meas{border:1px dashed var(--br,#2a2f35);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--s,#111418);}',
       '.jt-meas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px;}',
       // ── Proposal (customer-facing paper — deliberately light-on-white) ──
-      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
-      '.jt-prop-co{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
+      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
+      '.jt-prop-co{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
       // Compact legal-name line shown UNDER the logo (letterhead), so the name
       // doesn\'t read as a second giant wordmark beside the logo mark.
-      '.jt-prop-co-sm{font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:7px;line-height:1.1;}',
-      '.jt-prop-kind{font-size:11px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
-      '.jt-prop-meta{font-size:12px;color:#64748b;margin-top:6px;}',
-      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:16px 0;}',
-      '.jt-prop-scope h3{margin:14px 0 3px;font-size:14px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-scope p{margin:0;font-size:12.5px;color:#475569;line-height:1.55;}',
-      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;}',
-      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#334155;}',
-      '.jt-prop td{padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}',
+      '.jt-prop-co-sm{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:10px;line-height:1.2;}',
+      '.jt-prop-kind{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
+      '.jt-prop-meta{font-size:12px;line-height:1.5;color:#4b5a6e;margin-top:6px;white-space:nowrap;}',
+      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:18px 0 20px;}',
+      '.jt-prop-scope h3{margin:0 0 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#12223D;}',
+      '.jt-prop-scope p{margin:0 0 4px;font-size:13px;color:#3b4a5e;line-height:1.6;}',
+      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;}',
+      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#334155;}',
+      '.jt-prop td{padding:10px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35;}',
       '.jt-prop .num{text-align:right;white-space:nowrap;}',
-      '.jt-prop-grp td{background:#f8fafc;font-weight:800;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#475569;}',
-      '.jt-prop-tots{margin-top:14px;margin-left:auto;max-width:300px;font-size:13.5px;}',
+      '.jt-prop-grp td{background:#f1f4f8;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#12223D;padding:8px 6px;border-bottom:1px solid #dfe2e7;}',
+      '.jt-prop-tots{margin-top:18px;margin-left:auto;max-width:320px;font-size:14px;}',
       '.jt-prop-tots .r{display:flex;justify-content:space-between;padding:5px 0;color:#334155;}',
-      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:5px;padding-top:9px;font-size:17px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-note{margin-top:20px;font-size:11px;color:#94a3b8;line-height:1.5;}',
+      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:6px;padding-top:10px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:18px;font-weight:800;color:#12223D;}',
+      '.jt-prop-note{margin-top:22px;font-size:11px;color:#5b6b80;line-height:1.5;}',
       '.jt-prop-warranty{margin-top:16px;font-size:12.5px;color:#334155;line-height:1.5;}',
       // Repair-job "1-year workmanship warranty" box: the whole label is the
       // tap target, 44px tall on touch.
       '.jt-warr{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--t,#e8eaf0);cursor:pointer;-webkit-tap-highlight-color:transparent;}',
       '@media (pointer:coarse){.jt-warr{min-height:44px;}}',
-      '@media (max-width:640px){.jt-prop{padding:20px 14px;}}',
+      '@media (max-width:640px){.jt-prop{padding:20px 14px;}.jt-prop table{font-size:12.5px;}.jt-prop th,.jt-prop td{padding-left:4px;padding-right:4px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){width:1%;white-space:nowrap;padding-left:0;padding-right:8px;}.jt-prop td:nth-child(3){color:#5b6b80;font-size:11px;}.jt-prop th:nth-child(2),.jt-prop td:nth-child(2){padding-right:3px;}.jt-prop td:first-child{padding-right:8px;}.jt-prop-scope h3{font-size:16px;}}',
+      '.jt-prop-logo{display:block;max-height:56px;max-width:240px;width:auto;height:auto;object-fit:contain;}',
       '.jt-createbar{max-width:820px;margin:16px auto 0;background:var(--s,#111418);border:1px solid var(--br,#2a2f35);border-radius:10px;padding:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}',
       '.jt-createbar .fld{flex:1;min-width:200px;}',
       '.jt-create-err{flex-basis:100%;font-size:13px;font-weight:700;color:var(--red,#ef4444);line-height:1.4;}',
@@ -2281,6 +2290,18 @@
     return 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png';
   }
 
+  // The proposal is white paper. The site-wide NBD logo (and its inlined data
+  // URI) has WHITE lettering for dark surfaces, so on paper "NO BIG" vanished and
+  // only "DEAL" showed. NBD gets the navy-lettered light-background file (same
+  // asset the portal and document generator use); a tenant's own uploaded logo
+  // is used as supplied.
+  function paperLogo() {
+    var b = brandCtx();
+    if (b && b.logoUrl) return String(b.logoUrl);
+    var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    return isNbd ? '/assets/images/nbd-logo-light-bg.png' : '';
+  }
+
   // Brand colors for the customer-facing proposal — primary (navy) titles the
   // company, accent (orange) tags the proposal kind. Falls back to the
   // canonical NBD palette so the paper is never unstyled.
@@ -2454,7 +2475,7 @@
       '</div>';
 
     var colors = brandColors();
-    var logo = brandLogo();
+    var logo = paperLogo();
     var coName = companyName();
     var kind = (state.jobMode === 'insurance' ? 'Insurance Proposal' : 'Project Proposal');
     // Letterhead. When a logo is present it is the hero brand mark and the
@@ -2466,7 +2487,7 @@
     // same-origin (docs/assets/images/nbd-logo.png) so it resolves under img-src 'self'.
     var brandBlock = logo
       ? '<img src="' + esc(logo) + '" alt="' + esc(coName) + '" ' +
-          'style="max-height:52px;max-width:240px;display:block;object-fit:contain;">' +
+          'class="jt-prop-logo">' +
         '<div class="jt-prop-co-sm" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>'
       : '<div class="jt-prop-co" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>';
 
