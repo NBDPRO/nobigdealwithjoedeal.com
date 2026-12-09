@@ -94,6 +94,36 @@
   const SHORT_CHANGE_ORDER_TEXT =
     'Some conditions can only be confirmed once the work begins. If we find one, we will show you the condition with photos, explain the work and the cost, and agree to a written change order with you before we go ahead.';
 
+  // ── Estimated monthly payment (Joe, 2026-12-09) ───────────────────────
+  // Uses the tenant's own financingTiers (Settings > Company Profile: months and APR). A tier whose APR is 0 means
+  // "rate set by the lender" (no fabricated rate), so a company with no real APR entered prints NOTHING. Of the tiers
+  // with a real APR, the longest term gives the "as low as" payment. Standard amortization, whole cents.
+  const FINANCE_DISCLAIMER = 'Estimated payment, subject to credit approval. Not an offer of credit.';
+  function financeOffer(profile) {
+    const tiers = profile && Array.isArray(profile.financingTiers) ? profile.financingTiers : [];
+    let best = null;
+    tiers.forEach(function (t) {
+      const apr = Number(t && t.apr), months = Number(t && t.months);
+      if (!(apr > 0 && apr <= 40) || !(Number.isInteger(months) && months >= 1 && months <= 360)) return;
+      if (!best || months > best.months) best = { apr: apr, months: months };
+    });
+    return best;
+  }
+  function monthlyPaymentCents(principalCents, aprPct, months) {
+    const p = Math.round(Number(principalCents));
+    const apr = Number(aprPct), n = Number(months);
+    if (!(p > 0) || !(apr > 0) || !(n >= 1)) return null;
+    const r = apr / 1200;
+    return Math.round(p * r / (1 - Math.pow(1 + r, -n)));
+  }
+  /** "As low as $182 a month for 60 months at 9.99% APR" or '' when nothing real is set up. */
+  function financeLine(profile, totalDollars) {
+    const o = financeOffer(profile);
+    const cents = o ? monthlyPaymentCents(Math.round((Number(totalDollars) || 0) * 100), o.apr, o.months) : null;
+    if (cents === null) return '';
+    return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + ' months at ' + (Math.round(o.apr * 100) / 100) + '% APR';
+  }
+
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
   // Positive whole number or null. 0, negatives, NaN, '' and junk are null so a
@@ -282,6 +312,10 @@
     DEFAULT_SCOPE_LINES: DEFAULT_SCOPE_LINES,
     SUBJECT_TO_CONFIRMATION_TEXT: SUBJECT_TO_CONFIRMATION_TEXT,
     SHORT_NOT_INCLUDED: SHORT_NOT_INCLUDED,
+    FINANCE_DISCLAIMER: FINANCE_DISCLAIMER,
+    financeOffer: financeOffer,
+    monthlyPaymentCents: monthlyPaymentCents,
+    financeLine: financeLine,
     SHORT_SUBJECT_TO_CONFIRMATION_TEXT: SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
     SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,

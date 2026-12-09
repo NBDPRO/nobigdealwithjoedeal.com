@@ -326,10 +326,10 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=3',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=3',
+      'js/estimate-scope-standard.js?v=4',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=1',
-      'js/estimate-finalization.js?v=17',
+      'js/estimate-finalization.js?v=18',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=53',

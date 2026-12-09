@@ -252,5 +252,34 @@ section('job-template estimates: roof replacement gets the full block, everythin
   ok('short-block wording is grade 10 or lower (' + grade2.toFixed(1) + ')', grade2 <= 10, grade2.toFixed(1));
 }
 
+
+section('estimated monthly payment (financingTiers: real APR only, whole cents)');
+{
+  ok('no tiers / apr 0 (lender sets the rate) -> nothing offered', S.financeOffer({}) === null && S.financeOffer({ financingTiers: [{ months: 60, apr: 0 }] }) === null && S.financeLine({ financingTiers: [{ months: 60, apr: 0 }] }, 18250) === '');
+  ok('amortization: $18,250 at 9.99% for 60 months', S.monthlyPaymentCents(1825000, 9.99, 60) === 38767, S.monthlyPaymentCents(1825000, 9.99, 60));
+  ok('whole-cent integer result', Number.isInteger(S.monthlyPaymentCents(1825000, 9.99, 60)));
+  ok('longest real-APR tier wins; zero-APR tiers ignored', S.financeOffer({ financingTiers: [{ months: 12, apr: 7 }, { months: 60, apr: 0 }, { months: 36, apr: 8 }] }).months === 36);
+  ok('out-of-range apr/months refused', S.financeOffer({ financingTiers: [{ months: 600, apr: 9 }, { months: 12, apr: 99 }, { months: 12.5, apr: 9 }] }) === null);
+  ok('line text', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250) === 'As low as $387.67 a month for 60 months at 9.99% APR', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250));
+  ok('zero or negative total -> nothing', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 0) === '');
+  ok('disclaimer wording is the approved text', S.FINANCE_DISCLAIMER === 'Estimated payment, subject to credit approval. Not an offer of credit.');
+  function loadFin(profile) {
+    const win = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => profile, _brand: () => ({}), _isNbdBrandProfile: () => true };
+    win.window = win;
+    const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
+    ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js', f), 'utf8'), ctx));
+    return ctx.window.EstimateFinalization;
+  }
+  const est = { lines: [{ name: 'Tear-off', category: 'tearoff', qty: 1, unit: 'SQ', matCost: 0, labCost: 100 }], total: 18250 };
+  const fm = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
+    tiers: { good: { total: 15000 }, better: { total: 18250 }, best: { total: 22000 } } };
+  const ren = (h) => typeof h === 'string' && h.length > 500 && /Pat Homeowner/.test(h);
+  const on = loadFin({ financingTiers: [{ months: 60, apr: 9.99 }] }).formatRetailQuote(est, fm).html;
+  ok('tier cards render (gate)', ren(on) && /As low as/.test(on));
+  ok('every tier card shows its own payment and the disclaimer prints once', (text(on).match(/As low as/g) || []).length === 3 && (text(on).match(/Not an offer of credit/g) || []).length === 1);
+  const off = loadFin({ financingTiers: [{ months: 60, apr: 0 }] }).formatRetailQuote(est, fm).html;
+  ok('lender-set rate (apr 0): tier cards render but print no payment or disclaimer', ren(off) && !/As low as|Not an offer of credit/.test(text(off)));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

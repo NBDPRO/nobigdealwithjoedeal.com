@@ -88,4 +88,4 @@ Wording is in `estimate-scope-standard.js` (`SHORT_*`), readability-tested like 
 Mockup renders were reviewed in chat. Open: the same wording is not yet carried into the server PDF path.
 Also found by audit: the estimate has no monthly-payment line. Decided: per-tier "estimated payment" line, off until a
 financing setting is on, lender rate and term entered in Settings, wording "Estimated payment, subject to credit approval. Not an offer of
-credit." (Not built yet.)
+credit." **Built:** reuses the existing Settings `financingTiers` (months, APR); a tier with APR 0 means "rate set by the lender", so nothing prints. The line shows only when a tier has a real APR (0 < APR <= 40) and months (1-360): "As low as $X a month for N months at A% APR" on each tier card, plus the disclaimer once under the grid. NBD ships with APR 0, so nothing prints for NBD until real rates are entered. Math: standard amortization in cents (`monthlyPaymentCents`). Open: not yet in the server PDF path.

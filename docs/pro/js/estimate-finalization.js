@@ -1024,6 +1024,7 @@ ${footer}
       // carries gets a card; Economy says 1-year labor, Beyond says HailGuard.
       // The grid wraps (auto-fit) so five cards print 3 + 2 on a letter page
       // instead of squeezing five big prices into one row.
+      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.financeLine === 'function' ? window.NBDEstimateScope : null;
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
       const tierDefs = _tierOrder().map(key => ({
         key,
@@ -1067,6 +1068,7 @@ ${footer}
                   ${fmtMoneyBig(tierEst.total)}
                 </div>
                 ${tierDep}
+                ${_fin ? (() => { const fl = _fin.financeLine(_scopeProfile(), tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
                 ${selected ? `<div style="font-size:9px;font-weight:700;letter-spacing:.15em;
                                           text-transform:uppercase;color:${t.color};margin-top:8px;">
                               ✓ Selected</div>` : ''}
@@ -1074,6 +1076,7 @@ ${footer}
             `;
           }).join('')}
         </div>
+        ${(_fin && _fin.financeOffer(_scopeProfile())) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.FINANCE_DISCLAIMER)}</p>` : ''}
       `;
     }
 
