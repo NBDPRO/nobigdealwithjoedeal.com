@@ -787,6 +787,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-clausev1-test 'node firestore-rules.clause-set-v1-review-2026-11-18.test.js'
+      # Estimate scope (2026-12-09): companyProfile.estimateScope bounds (sweeps, cents rates, 20 lines). Own file (positive controls inside).
+      - name: Run estimate-scope rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-scope-test 'node firestore-rules.estimate-scope-2026-12-09.test.js'
       # Paper certification (2026-11-18): wetSignedAttestation / wetSignedEvidence server-owned, the wet_signed_uploaded status is not client-movable. Own file (positive controls inside).
       - name: Run paper-cert rules tests under emulator
         run: |
