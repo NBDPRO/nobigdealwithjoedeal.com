@@ -46,3 +46,21 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 - Sources to add to the existing `lead-source-fixer.js` list (today: Yelp, Thumbtack paid/direct, Referral, Repeat, Door knock, Google, Manufacturer locator, Other): Angi/HomeAdvisor, Facebook/Instagram, Nextdoor, Google Local Services vs Business Profile, yard sign/truck, storm canvassing, insurance/adjuster referral partner, direct mail; Door-to-door and Referral carry a referrer name.
 - Measurement: research unlimited-report plans first (SquaresForSales, RoofV, Google Solar) before building.
 - Hover colour `#ff8420` becomes palette `#A14A22` in its own commit.
+
+## Task 2 plan: weekly dashboard, Phase 1 (audit of what exists, 2026-12-09)
+
+Reused, not rebuilt (all in `docs/pro/js/lead-source-fixer.js` unless noted; `analytics-kpi.js` stays untouched):
+
+- **Source of truth for "where money came from":** `leads/{id}.confirmedSource` (owner-answered, never inferred), with `collectedCents` (invoice payments minus refunds, dated by arrival, `NBDRevenue.paymentsOf`) and `buildReport`. The Weekly tab reads the same confirmed source and falls back to the intake `source` only to label an unconfirmed row, never to copy it into the answer.
+- **Funnel stage rules:** `wpStageKey`, `wpInspectedStage`, `wpReachedInspection` (stage, stage history, or an inspection date in the past). "Booked" for the weekly numbers is Jo's rule: an inspection appointment scheduled in the CRM.
+- **Spend:** `lead_spend` owner doc, `{ months: { 'YYYY-MM': { spendKey: cents } } }`, read with `NBDNumbersData.loadSpend` (owner only). Only `yelp` and `thumbtack` have spend keys today. The Weekly tab splits a month across its Monday-to-Sunday weeks by days in the month, in integer cents with the remainder on the last week; a source with nothing entered shows "Not connected" and a manual box, never 0.
+- **Windows:** the existing helpers are month-based (`wpWindows`, `rangeFor`); weeks are new (Monday to Sunday, Eastern, via the company time zone the way `wpDay` does).
+
+New work (own module, loaded lazily so the dashboard script-tag cap of 200 holds):
+
+1. `weekly-logic.js` (pure, UMD, node-testable): week windows, funnel by source, spend split by week, cost per lead / per booked inspection, alerts (zero-lead spend, cost ceiling, 30% volume drop against the prior four-week average; thresholds blank until the owner sets them).
+2. Sources: add Angi/HomeAdvisor, Facebook/Instagram, Nextdoor, Google Local Services, Google Business Profile, yard sign/truck, storm canvassing, insurance/adjuster partner, direct mail to `SOURCES`, to the `confirmedSourceShapeOk` list in `firestore.rules` (today a fixed nine-value whitelist, so a new key is refused until the rule changes), and a referrer name for door-to-door and referral.
+3. Spend keys for the new paid sources in `lead_spend` and the manual weekly entry box.
+4. A "Weekly" tab beside the existing analytics; tenant-isolation test (another company's leads, spend and alerts never appear); a dated note and INDEX link.
+
+Branch note: Task 2 gets its own branch and draft PR after #3422; the session's push branch is `claude/ecstatic-planck-6a0adl`, so a second branch needs Jo's say-so.
