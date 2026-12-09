@@ -86,6 +86,10 @@ const sheet = mounted[mounted.length - 1];
 ok('opening a tile mounts a dialog with the customers and the button', !!sheet && /Unpaid invoices/.test(sheet.innerHTML) && /Ann Ames/.test(sheet.innerHTML) && /data-ak-target="money"/.test(sheet.innerHTML), sheet && sheet.innerHTML.slice(0, 200));
 ok('a paid invoice is not on the unpaid sheet', !!sheet && !/Done Deal/.test(sheet.innerHTML));
 
+win.AnalyticsKPI.openDrillData('rep:u1', { title: 'Sam · won jobs', go: 'crm', goLabel: 'Open CRM', rows: [{ t: 'Zed Zane', s: '1 Main St', a: 5000 }] });
+const repSheet = mounted[mounted.length - 1];
+ok('a Leaderboard rep opens the same sheet with that rep\'s won jobs', !!repSheet && /Sam/.test(repSheet.innerHTML) && /Zed Zane/.test(repSheet.innerHTML) && /data-ak-target="crm"/.test(repSheet.innerHTML));
+
 console.log('\n──────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(', ')); process.exit(1); }

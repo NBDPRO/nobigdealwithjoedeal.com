@@ -1425,6 +1425,8 @@
       renderAnalyticsDashboard(containerId || 'analyticsContainer');
     },
     openDrill: openDrill,
+    // Open the same sheet for a list another screen built (the Leaderboard's rep rows).
+    openDrillData: function (key, d) { if (!d || !d.rows) return; _lastDrill[key] = d; openDrill(key); },
     closeDrill: closeDrill,
     // Exposed for unit testing the (pure) metric computation.
     _test: { computeFullAnalytics: computeFullAnalytics }

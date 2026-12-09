@@ -75,7 +75,7 @@ async function renderLeaderboard(){
     return WON.includes(l._stageKey || l.stage || '');
   };
   const reps = {};
-  const rep = (owner) => reps[owner] || (reps[owner] = { owner, name: '', leads: 0, won: 0, revenue: 0, knocks: 0 });
+  const rep = (owner) => reps[owner] || (reps[owner] = { owner, name: '', leads: 0, won: 0, revenue: 0, knocks: 0, wonRows: [] });
   // Customers counted once each; wins and revenue per JOB (multi-job,
   // 2026-09-30: a customer's second won job is its own deal).
   leads.filter(l => !l.deleted).forEach(l => {
@@ -89,6 +89,7 @@ async function renderLeaderboard(){
     const r = rep(l.userId || '(unknown)');
     r.won++;
     r.revenue += parseFloat(l.jobValue) || 0;
+    r.wonRows.push({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 });
   });
   // Teammate names from the company roster (team-names.js). Without it a rep
   // whose leads carry no repName showed as "Teammate Y6HCf6" — a uid fragment
@@ -132,6 +133,8 @@ async function renderLeaderboard(){
   const sorted = Object.values(reps).sort((a, b) => b.won - a.won || b.revenue - a.revenue);
   const medals = ['🥇', '🥈', '🥉'];
   const maxWon = sorted[0]?.won || 1;
+  window._lbDrill = {};
+  sorted.forEach(r => { window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: r.wonRows }; });
 
   const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
   lbEl.innerHTML = sorted.map((r, i) => {
@@ -144,7 +147,7 @@ async function renderLeaderboard(){
     const face = (look && window.NBDChibi)
       ? '<canvas class="lb-face" data-lb-face="' + esc(r.owner) + '" width="72" height="72" role="img" aria-label="' + esc(r.name) + '"></canvas>'
       : '<div class="lb-initials" aria-hidden="true">' + esc(initials) + '</div>';
-    return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);">' +
+    return '<div data-lb-rep="' + esc(r.owner) + '" role="button" tabindex="0" aria-label="' + esc(r.name) + ': show won jobs" style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);cursor:pointer;">' +
       '<div style="font-size:20px;width:28px;text-align:center;">' + (medals[i] || '#' + (i + 1)) + '</div>' +
       face +
       '<div style="flex:1;">' +
@@ -158,6 +161,18 @@ async function renderLeaderboard(){
       '</div>' +
     '</div>';
   }).join('');
+  if (!lbEl._lbBound) {
+    lbEl._lbBound = true;
+    const open = (ev) => {
+      const row = ev.target.closest && ev.target.closest('[data-lb-rep]');
+      if (!row || !window.AnalyticsKPI || !window.AnalyticsKPI.openDrillData) return;
+      const k = 'rep:' + row.getAttribute('data-lb-rep');
+      const d = window._lbDrill && window._lbDrill[k];
+      if (d) { ev.preventDefault(); window.AnalyticsKPI.openDrillData(k, d); }
+    };
+    lbEl.addEventListener('click', open);
+    lbEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') open(ev); });
+  }
   // The looks breathe (idle, blink, a fidget every 9 s); a hidden view paints nothing (chibi v6).
   // The faces arrive one after another down the list, 90 ms apart (chibi wave 19).
   if (window.NBDChibi) lbEl.querySelectorAll('canvas[data-lb-face]').forEach((cv, i) => {
