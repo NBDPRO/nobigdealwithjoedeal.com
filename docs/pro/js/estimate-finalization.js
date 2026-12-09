@@ -561,7 +561,24 @@
   // own scope and warranty. Roofing estimates only.
   function scopeData(estimate, meta) {
     const S = window.NBDEstimateScope;
-    if (!S || jobWarrantyText(estimate) !== null) return null;
+    if (!S) return null;
+    // A job-template or repair estimate (it carries a job warranty): a roof-replacement template gets the full
+    // standard; any other (repair, gutters, vents, inspection) gets the short block. Joe's decision 2026-12-09.
+    if (jobWarrantyText(estimate) !== null) {
+      const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
+      const roofing = !!(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
+      if (!roofing) {
+        const c = (meta && meta.customer) || {};
+        const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
+        return {
+          oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
+          subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
+          included: [],
+          notIncluded: S.SHORT_NOT_INCLUDED.slice(),
+          changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
+        };
+      }
+    }
     const cp = _scopeProfile();
     const squares = S.squaresFromMeasurements(meta && meta.measurements);
     const customer = (meta && meta.customer) || {};
@@ -586,10 +603,10 @@
         <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
     const included = (lines.length || notIncluded.length) ? `
-      <h2>What Is Included</h2>
+      ${lines.length ? `<h2>What Is Included</h2>
       <ul class="scope-list">
         ${lines.map(l => `<li><strong>${escapeHtml(l.label)}:</strong> ${escapeHtml(l.text)}</li>`).join('')}
-      </ul>
+      </ul>` : ''}
       ${notIncluded.length ? `<h2>What Is Not Included</h2>
       <ul class="scope-list">
         ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}

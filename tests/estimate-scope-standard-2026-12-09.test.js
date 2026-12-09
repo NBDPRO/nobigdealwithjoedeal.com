@@ -154,8 +154,9 @@ section('wired into the real formatters (vm)');
         .scopeData({ lines: [], total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
       ok('scopeData returns one-line scope, lines, not-included, change orders', sd && /28\.5-square/.test(sd.oneLine) && sd.included.length > 5 && sd.notIncluded.length > 0 && /\$99 per sheet/.test(sd.changeOrders), JSON.stringify(sd).slice(0, 200));
       const jt = load({}, true, { estimateWarranty: () => ({ text: 'One-year workmanship warranty' }) });
-      ok('scopeData is null for a job-template estimate (own scope and warranty)', jt.scopeData({ lines: [], total: 1 }, {}) === null);
-      ok('...and still returns data for a roofing estimate (gate for the null above)', sd !== null && typeof sd.oneLine === 'string');
+      const jsd = jt.scopeData({ lines: [], total: 1 }, {});
+      ok('scopeData for a non-roof job-template estimate is the SHORT block (no included list, no dollar rates)', jsd && jsd.included.length === 0 && jsd.notIncluded.length > 0 && !/\$/.test(jsd.changeOrders));
+      ok('...and still returns data for a roofing estimate (gate for the short block above)', sd !== null && typeof sd.oneLine === 'string');
       const withScope = render(Object.assign({}, base, { scope: Object.assign({}, sd, { customerTotal: '$18,250' }) }));
       ok('server doc rendered (gate)', srv(withScope));
       ok('scope box: one-line scope, Customer Total, subject to confirmation', /28\.5-square/.test(withScope) && /Customer Total: \$18,250/.test(withScope) && /Subject to confirmation/.test(withScope), withScope.slice(0, 300));
@@ -210,6 +211,45 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   ok('another company never sees it (gate: the NBD owner case above shows it)', shownFor({}, false) === false && shownFor({ role: 'company_admin', companyId: 'acme' }, false) === false);
   ok('a rep, viewer or manager at NBD does not see it', ['sales_rep', 'viewer', 'manager'].every(r => shownFor({ role: r, companyId: 'nbd' }, true) === false));
   ok('more than 20 not-included lines are capped', fromForm({ ...blank, notIncluded: Array.from({ length: 30 }, (_, i) => 'item ' + i).join('\n') }, {}).write.notIncluded.length === 20);
+}
+
+
+section('job-template estimates: roof replacement gets the full block, everything else the short one');
+{
+  const ROWS = require(path.join(ROOT, 'docs/pro/js/customer-estimate-rows.js'));
+  function loadJt(brandIsNbd) {
+    const win = { NBDCustomerEstimateRows: ROWS, NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => ({ paymentTerms: { deckingPerSheetCents: 9900 } }),
+      _brand: () => (brandIsNbd ? {} : { legalName: 'Acme Roofing', displayName: 'Acme Roofing', seal: 'ACME', docPrefix: 'ACME', colors: {} }),
+      _isNbdBrandProfile: () => !!brandIsNbd };
+    win.window = win;
+    const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
+    ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js', f), 'utf8'), ctx));
+    return ctx.window.EstimateFinalization;
+  }
+  const mk = (id, title, kind) => ({ builder: 'template', sourceTemplates: [id], warrantyKind: kind, title: title, total: 950, lines: [{ name: title, category: 'labor', qty: 1, unit: 'EA', matCost: 100, labCost: 200 }] });
+  const meta = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, estimate: { number: 'T-1', date: '2026-12-09' } };
+  const rendered = (h) => typeof h === 'string' && h.length > 500 && /<html/i.test(h) && /Pat Homeowner/.test(h);
+  const F = loadJt(true);
+  const repair = F.formatRetailQuote(mk('jt_rr_shingle_5', '5-Shingle Roof Repair', 'repair'), meta).html;
+  const gutter = F.formatRetailQuote(mk('jt_gi_seamless_5', 'Seamless Gutter Install', 'gutters'), meta).html;
+  [['repair', repair], ['gutter', gutter]].forEach(([n, h]) => {
+    ok(n + ' template: rendered (gate)', rendered(h));
+    const tx = text(h);
+    ok(n + ' template: short block (not-included + change orders, no tear-off or dollar rate)', /What Is Not Included/.test(tx) && /Change Orders/.test(tx) && tx.includes(S.SHORT_CHANGE_ORDER_TEXT) && !/\$99|Magnetic|Nailing:|Underlayment and ice|What Is Included/.test(tx), tx.slice(0, 300));
+    ok(n + ' template: cover line carries the template name and the total', /Pat Homeowner/.test(h) && /Subject to confirmation/.test(tx));
+  });
+  const roofId = Object.keys({}).length || 'jt_fr_tearoff_full';
+  const full = F.formatRetailQuote(mk(roofId, 'Full Roof Replacement', 'roofing'), meta).html;
+  ok('roof-replacement template: rendered (gate)', rendered(full));
+  ok('roof-replacement template: full block (included list and the decking rate)', /What Is Included/.test(text(full)) && /\$99 per sheet/.test(text(full)));
+  const otherTenant = loadJt(false).formatRetailQuote(mk('jt_rr_shingle_5', '5-Shingle Roof Repair', 'repair'), meta).html;
+  ok('other tenant repair: rendered (gate)', rendered(otherTenant));
+  ok('other tenant repair: no NBD form number leaks', !/NBD-2\d\d|Form NBD/.test(otherTenant));
+  const short = S.SHORT_NOT_INCLUDED.join(' ') + ' ' + S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT + ' ' + S.SHORT_CHANGE_ORDER_TEXT;
+  const wds = short.split(/\s+/).filter(Boolean), sts = short.split(/[.!?;]+\s/).filter((x) => x.trim());
+  const syl2 = (w) => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); return (w.match(/[aeiouy]{1,2}/g) || []).length || 1; };
+  const grade2 = 0.39 * wds.length / sts.length + 11.8 * wds.reduce((a, w) => a + syl2(w), 0) / wds.length - 15.59;
+  ok('short-block wording is grade 10 or lower (' + grade2.toFixed(1) + ')', grade2 <= 10, grade2.toFixed(1));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

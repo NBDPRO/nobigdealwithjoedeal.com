@@ -81,6 +81,19 @@
 
   // ── helpers ────────────────────────────────────────────────────────────
 
+  // Short scope block for a job-template estimate that is not a roof replacement (a repair, gutters, vents, an
+  // inspection): the not-included list and the change-order promise, in words that fit any job. No tear-off or
+  // shingle talk, no dollar rates (those are for a roof replacement). Joe's decision 2026-12-09.
+  const SHORT_NOT_INCLUDED = Object.freeze([
+    'Any condition we cannot see before the work starts. If we find one, it is priced by written change order.',
+    'Interior repairs, painting and drywall.',
+    'Any work not listed in this estimate.'
+  ]);
+  const SHORT_SUBJECT_TO_CONFIRMATION_TEXT =
+    'Subject to confirmation: final measurements and any condition found once the work begins. Anything that changes the scope or the price is documented as a written change order that you approve before we continue.';
+  const SHORT_CHANGE_ORDER_TEXT =
+    'Some conditions can only be confirmed once the work begins. If we find one, we will show you the condition with photos, explain the work and the cost, and agree to a written change order with you before we go ahead.';
+
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
   // Positive whole number or null. 0, negatives, NaN, '' and junk are null so a
@@ -268,6 +281,9 @@
     DEFAULT_SWEEP_PASSES: DEFAULT_SWEEP_PASSES,
     DEFAULT_SCOPE_LINES: DEFAULT_SCOPE_LINES,
     SUBJECT_TO_CONFIRMATION_TEXT: SUBJECT_TO_CONFIRMATION_TEXT,
+    SHORT_NOT_INCLUDED: SHORT_NOT_INCLUDED,
+    SHORT_SUBJECT_TO_CONFIRMATION_TEXT: SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
+    SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,
     resolveNotIncluded: resolveNotIncluded,
     roofQuantityText: roofQuantityText,

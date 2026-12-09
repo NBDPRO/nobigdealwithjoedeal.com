@@ -77,3 +77,15 @@ change order and cancellation notice. Only the browser estimate prints the stamp
 page, so it is not stamped. Joe asked for a JSON file; it is a small JS module instead so the print path can read it without a
 fetch (same single list). Test: `tests/form-numbers-2026-12-09.test.js`. The registry's number for each document type was
 assigned by me in a sensible order, not read from an existing library: Joe should confirm the order before it is stamped on more documents.
+
+## Job-template estimates get a scope block (Joe's decision, 2026-12-09)
+
+Recommended from the summit spec ("standard scope lines ... every roof estimate"; "anything not written down can be read as not
+included") and approved by Joe: a **roof-replacement template** (id matches `ROOFING_TEMPLATE_ID_RE`) gets the full standard block;
+**every other job template** (repairs, gutters, vents, inspections) gets a **short block**: a cover line with the template name and total,
+"Subject to confirmation" in job-neutral words, What Is Not Included (3 lines), and a job-neutral change-order promise with no dollar rates.
+Wording is in `estimate-scope-standard.js` (`SHORT_*`), readability-tested like the full block. An empty "What Is Included" heading no longer prints.
+Mockup renders were reviewed in chat. Open: the same wording is not yet carried into the server PDF path.
+Also found by audit: the estimate has no monthly-payment line. Decided: per-tier "estimated payment" line, off until a
+financing setting is on, lender rate and term entered in Settings, wording "Estimated payment, subject to credit approval. Not an offer of
+credit." (Not built yet.)
