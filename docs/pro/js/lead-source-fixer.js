@@ -9,7 +9,10 @@
  *   leads/{id}.confirmedSource      yelp | thumbtack_paid | thumbtack_direct |
  *                                   referral | repeat | door_knock | google |
  *                                   manufacturer_locator | other
+ *   (2026-12-09 adds: angi_homeadvisor | meta_ads | nextdoor | google_lsa | google_business |
+ *    yard_sign | storm_canvass | insurance_partner | direct_mail)
  *   leads/{id}.confirmedSourceNote  optional free text (<= 300 chars)
+ *   leads/{id}.confirmedSourceReferrer  who referred it (door_knock / referral only, <= 100 chars)
  *   leads/{id}.confirmedSourceBy    uid of the owner who answered
  *   leads/{id}.confirmedSourceAt    server timestamp
  *
@@ -51,14 +54,27 @@
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
     { key: 'referral', label: 'Referral' },
     { key: 'repeat', label: 'Repeat customer' },
-    { key: 'door_knock', label: 'Door knock' },
+    { key: 'door_knock', label: 'Door-to-door' },
     { key: 'google', label: 'Google' },
     { key: 'manufacturer_locator', label: 'Manufacturer locator' },
+    { key: 'angi_homeadvisor', label: 'Angi / HomeAdvisor' },
+    { key: 'meta_ads', label: 'Facebook / Instagram' },
+    { key: 'nextdoor', label: 'Nextdoor' },
+    { key: 'google_lsa', label: 'Google Local Services' },
+    { key: 'google_business', label: 'Google Business Profile' },
+    { key: 'yard_sign', label: 'Yard sign / truck' },
+    { key: 'storm_canvass', label: 'Storm canvassing' },
+    { key: 'insurance_partner', label: 'Insurance agent / adjuster' },
+    { key: 'direct_mail', label: 'Direct mail' },
     { key: 'other', label: 'Other' },
   ];
+  var REFERRER_SOURCES = ['door_knock', 'referral'];
+  var REFERRER_MAX = 100;
   var SOURCE_KEYS = SOURCES.map(function (s) { return s.key; });
   // confirmedSource -> the key its ad spend is entered under (numbers-logic spendKey).
-  var SPEND_KEY = { yelp: 'yelp', thumbtack_paid: 'thumbtack' };
+  // A value may be a list (Angi and HomeAdvisor are entered as two spend lines but are one source here).
+  var SPEND_KEY = { yelp: 'yelp', thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'],
+    meta_ads: 'facebook', nextdoor: 'nextdoor', google_lsa: 'google_lsa', direct_mail: 'direct_mail' };
   var RANGES = [
     { key: 'all', label: 'All time' },
     { key: 'l12', label: 'Last 12 months' },
@@ -211,18 +227,28 @@
     list.forEach(function (r) {
       r.sharePct = total > 0 ? Math.round(r.collectedCents / total * 100) : null;
       var sk = SPEND_KEY[r.key];
-      r.spendCents = sk ? spendCentsFor(spendMonths, sk, range.fromMonth, range.toMonth) : null;
+      r.spendCents = null;
+      [].concat(sk || []).forEach(function (one) {
+        var c = spendCentsFor(spendMonths, one, range.fromMonth, range.toMonth);
+        if (c != null) r.spendCents = (r.spendCents || 0) + c;
+      });
       r.perAdDollar = r.spendCents > 0 ? Math.round(r.collectedCents / r.spendCents * 100) / 100 : null;
     });
     return { rows: list, totalCents: total, customers: list.reduce(function (s, r) { return s + r.customers; }, 0) };
   }
 
   /** Firestore patch for an answer. `ts` is serverTimestamp() in the browser. null source clears it. */
-  function answerPatch(sourceKey, note, uid, ts) {
+  function cleanReferrer(r) {
+    var s = String(r == null ? '' : r).replace(/\s+/g, ' ').trim();
+    return s.length > REFERRER_MAX ? s.slice(0, REFERRER_MAX) : s;
+  }
+  function answerPatch(sourceKey, note, uid, ts, referrer) {
     if (sourceKey !== null && !isValidSource(sourceKey)) return null;
     if (!uid) return null;
-    var n = cleanNote(note);
-    return { confirmedSource: sourceKey, confirmedSourceNote: sourceKey && n ? n : null, confirmedSourceBy: uid, confirmedSourceAt: ts };
+    var n = cleanNote(note), ref = cleanReferrer(referrer);
+    var keepRef = sourceKey && REFERRER_SOURCES.indexOf(sourceKey) >= 0 && ref;
+    return { confirmedSource: sourceKey, confirmedSourceNote: sourceKey && n ? n : null,
+      confirmedSourceReferrer: keepRef ? ref : null, confirmedSourceBy: uid, confirmedSourceAt: ts };
   }
 
   function fmtMoney(cents) {
@@ -367,7 +393,7 @@
   var pure = {
     isValidSource: isValidSource, labelOf: labelOf, cleanNote: cleanNote, canConfirm: canConfirm, rangeFor: rangeFor,
     collectedCents: collectedCents, reviewQueue: reviewQueue, coverage: coverage, spendCentsFor: spendCentsFor,
-    buildReport: buildReport, answerPatch: answerPatch, fmtMoney: fmtMoney,
+    buildReport: buildReport, answerPatch: answerPatch, cleanReferrer: cleanReferrer, fmtMoney: fmtMoney,
     wpPageKey: wpPageKey, wpStageKey: wpStageKey, wpReachedInspection: wpReachedInspection, wpWindows: wpWindows, wpBuild: wpBuild, WP_ALIAS: WP_ALIAS,
     SOURCES: SOURCES, SOURCE_KEYS: SOURCE_KEYS, SPEND_KEY: SPEND_KEY, RANGES: RANGES, NOTE_MAX: NOTE_MAX, FLAG: FLAG,
   };
@@ -379,7 +405,7 @@
   if (w.NBDLeadSourceFixer) return;
 
   var overlay = null;
-  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '' };
+  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '' };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -432,6 +458,7 @@
       '<div class="lsf-opts">' + SOURCES.map(function (s) {
         return '<button type="button" class="lsf-opt" data-lsf-pick="' + esc(s.key) + '"' + dis + '>' + esc(s.label) + '</button>';
       }).join('') + '</div>' +
+      '<label class="lsf-f">Referred by (door-to-door and referral only, optional)<input type="text" class="lsf-note" maxlength="' + REFERRER_MAX + '" value="' + esc(st.referrer) + '" data-lsf-referrer="1"' + dis + '></label>' +
       '<label class="lsf-f">Note (optional, saved with your tap)<input type="text" class="lsf-note" maxlength="' + NOTE_MAX + '" value="' + esc(st.note) + '" data-lsf-note="1"' + dis + '></label>' +
       '<div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="skip"' + dis + '>Skip for now</button></div></div>';
     return h;
@@ -453,7 +480,7 @@
           '<td data-label="Ad spend">' + (r.spendCents == null ? '—' : esc(fmtMoney(r.spendCents))) + '</td>' +
           '<td data-label="Per ad $">' + (r.perAdDollar == null ? '—' : esc(fmtMoney(Math.round(r.perAdDollar * 100)))) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for Yelp and Thumbtack (paid leads); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
+      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for each paid source (Yelp, Thumbtack, Angi / HomeAdvisor, Facebook, Nextdoor, Google Local Services, direct mail); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
     return h;
   }
 
@@ -504,7 +531,7 @@
   function open() {
     if (!available()) return false;
     if (overlay) { paint(); return true; }
-    st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.skipped = new Set();
+    st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.referrer = ''; st.skipped = new Set();
     overlay = doc.createElement('div');
     overlay.className = 'lsf-overlay';
     overlay.setAttribute('data-lsf-overlay', '1');
@@ -520,18 +547,18 @@
   }
 
   // ── the write ────────────────────────────────────────────────────────
-  async function write(id, key, note) {
+  async function write(id, key, note, referrer) {
     if (!available()) return false;
     var db = w.db || w._db;
     if (!db || typeof w.updateDoc !== 'function' || typeof w.doc !== 'function') { toast('Could not save: the CRM is not ready, reload and try again', 'error'); return false; }
-    var patch = answerPatch(key, note, uid(), typeof w.serverTimestamp === 'function' ? w.serverTimestamp() : new Date());
+    var patch = answerPatch(key, note, uid(), typeof w.serverTimestamp === 'function' ? w.serverTimestamp() : new Date(), referrer);
     if (!patch) return false;
     try { await w.updateDoc(w.doc(db, 'leads', id), patch); } catch (e) {
       toast('Could not save: ' + ((e && e.code) || (e && e.message) || 'unknown error'), 'error');
       return false;
     }
     var l = leadById(id);                                  // keep the in-memory board and the report in step
-    if (l) { l.confirmedSource = patch.confirmedSource; l.confirmedSourceNote = patch.confirmedSourceNote; l.confirmedSourceBy = patch.confirmedSourceBy; }
+    if (l) { l.confirmedSource = patch.confirmedSource; l.confirmedSourceNote = patch.confirmedSourceNote; l.confirmedSourceReferrer = patch.confirmedSourceReferrer; l.confirmedSourceBy = patch.confirmedSourceBy; }
     return true;
   }
 
@@ -540,9 +567,9 @@
     var q = queue(); if (!q.length) return;
     var c = q[0];
     st.saving = true; paint();
-    var ok = await write(c.id, key, st.note);
+    var ok = await write(c.id, key, st.note, st.referrer);
     st.saving = false;
-    if (ok) { st.last = { id: c.id, name: c.name, key: key }; st.note = ''; }
+    if (ok) { st.last = { id: c.id, name: c.name, key: key }; st.note = ''; st.referrer = ''; }
     paint();
   }
   async function undo() {
@@ -566,12 +593,13 @@
     if (tab) { st.tab = tab === 'report' || tab === 'pages' ? tab : 'review'; paint(); return; }
     if (act === 'close') close();
     else if (act === 'retry') loadData();
-    else if (act === 'skip') { var q = queue(); if (q.length) { st.skipped.add(q[0].id); st.note = ''; paint(); } }
+    else if (act === 'skip') { var q = queue(); if (q.length) { st.skipped.add(q[0].id); st.note = ''; st.referrer = ''; paint(); } }
     else if (act === 'undo') undo().catch(function (e) { st.saving = false; toast('Undo failed: ' + (e && e.message || 'unknown error'), 'error'); paint(); });
   });
   doc.addEventListener('input', function (ev) {
     var el = ev.target;
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-note')) st.note = String(el.value || '').slice(0, NOTE_MAX);
+    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-referrer')) st.referrer = String(el.value || '').slice(0, REFERRER_MAX);
   });
   doc.addEventListener('change', function (ev) {
     var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-lsf-f');

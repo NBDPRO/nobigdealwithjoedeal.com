@@ -84,6 +84,16 @@ async function run() {
 
   // shape
   await check('owner CANNOT use a source outside the list', 'deny', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'tiktok' })));
+  // 2026-12-09: nine new sources and a referrer name (door-to-door and referral only).
+  for (const k of ['angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail']) {
+    await check('owner CAN confirm the new source ' + k, 'allow', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: k })));
+  }
+  await check('owner CAN save a referrer on a referral', 'allow', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'referral', confirmedSourceReferrer: 'Dana Whitfield' })));
+  await check('owner CAN save a referrer on door-to-door', 'allow', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'door_knock', confirmedSourceReferrer: 'Pat' })));
+  await check('owner CANNOT save a referrer against any other source', 'deny', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'yelp', confirmedSourceReferrer: 'Pat' })));
+  await check('owner CANNOT save a referrer over 100 chars', 'deny', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'referral', confirmedSourceReferrer: 'n'.repeat(101) })));
+  await check('owner CANNOT save a non-string referrer', 'deny', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 'referral', confirmedSourceReferrer: 7 })));
+  await check('a rep CANNOT write the referrer alone', 'deny', updateDoc(lead(rep, 'L_rep'), { confirmedSourceReferrer: 'Pat' }));
   await check('owner CANNOT use a non-string source', 'deny', updateDoc(lead(solo, 'L6'), ans('co-a', { confirmedSource: 7 })));
   await check('owner CANNOT write a note over 300 chars', 'deny', updateDoc(lead(solo, 'L7'), ans('co-a', { confirmedSourceNote: 'n'.repeat(301) })));
   await check('owner CAN write a note of exactly 300 chars', 'allow', updateDoc(lead(solo, 'L7'), ans('co-a', { confirmedSourceNote: 'n'.repeat(300) })));

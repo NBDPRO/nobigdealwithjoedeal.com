@@ -1,0 +1,22 @@
+# Weekly dashboard, Phase 1 (2026-12-09)
+
+Task 2 of the TAMKO summit build. Spec: the "NBD Pro Weekly Dashboard: Build Brief" doc. This branch is separate from the estimate-scope work (a draft PR of its own); `analytics-kpi.js` is untouched.
+
+## Decisions (Jo, 2026-12-09)
+
+- New "Weekly" tab beside analytics. Week = Monday to Sunday, Eastern. "Booked" = an inspection appointment scheduled in the CRM.
+- Alerts, each with its own blank-until-set threshold: cost per booked inspection above a ceiling, spend with zero leads in the week, lead volume down 30% or more against the prior four-week average.
+- Runs beside the Drive P&L for a month before anything replaces it. Monday-morning text digest.
+- Lead cost stays a monthly per-platform spend entry (the owner-only `lead_spend` doc), split across weeks in whole cents. A source with nothing entered shows "Not connected" with a manual box, never 0.
+- Door-to-door and Referral carry a referrer name.
+
+## Built so far (step 1: sources)
+
+- `lead-source-fixer.js`: nine new confirmed sources (Angi / HomeAdvisor, Facebook / Instagram, Nextdoor, Google Local Services, Google Business Profile, yard sign / truck, storm canvassing, insurance agent / adjuster, direct mail), "Door knock" now reads "Door-to-door", a `confirmedSourceReferrer` field (door-to-door and referral only, 100 characters, dropped for any other source), and spend keys for the paid ones. Angi and HomeAdvisor are two spend lines but one source, so their spend adds.
+- `numbers-logic.js`: Facebook, Nextdoor, Google LSA and Direct Mail join the paid sources the owner can enter spend against.
+- `firestore.rules`: `confirmedSourceShapeOk` accepts the new values and the referrer (the old list was a fixed nine-value whitelist, so a new key was refused until the rule changed); `confirmedSourceReferrer` is in the server-owned field list for creates.
+- Tests: `lead-source-fixer-2026-10-19` (108), `firestore-rules.confirmed-source` (45 in the emulator).
+
+## Next
+
+Pure `weekly-logic.js` (week windows, funnel by source, spend by week, cost per lead and per booked inspection, alerts), then the Weekly tab loaded lazily (the dashboard script-tag cap is 200), the weekly spend box, the tenant-isolation test, and the text digest.

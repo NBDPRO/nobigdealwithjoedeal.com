@@ -56,7 +56,7 @@ const inv = (leadId, pays, over) => Object.assign({ id: 'inv_' + leadId, leadId,
 // ── 1. list, permissions, patch ─────────────────────────────────────────
 console.log('sources, permissions, patch');
 {
-  ok('the nine fixed values, in order', P.SOURCE_KEYS.join() === 'yelp,thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,other');
+  ok('the eighteen fixed values, in order', P.SOURCE_KEYS.join() === 'yelp,thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,angi_homeadvisor,meta_ads,nextdoor,google_lsa,google_business,yard_sign,storm_canvass,insurance_partner,direct_mail,other');
   ok('every value has a label', P.SOURCES.every((s) => s.label && P.labelOf(s.key) === s.label));
   ok('isValidSource rejects free text, case variants and non-strings', !P.isValidSource('Yelp') && !P.isValidSource('tiktok') && !P.isValidSource(null) && !P.isValidSource(3) && P.isValidSource('other'));
   ok('solo operator (no role, own uid) can confirm', P.canConfirm({}, 'u1') && P.canConfirm({ companyId: 'u1' }, 'u1'));
@@ -69,6 +69,20 @@ console.log('sources, permissions, patch');
   ok('the note is capped at 300 chars', P.answerPatch('other', 'x'.repeat(900), 'u1', 'TS').confirmedSourceNote.length === 300);
   ok('an invalid source, or no user, gives no patch', P.answerPatch('tiktok', '', 'u1', 'TS') === null && P.answerPatch('yelp', '', null, 'TS') === null);
   const c = P.answerPatch(null, 'left over', 'u1', 'TS');
+  // 2026-12-09: referrer name for door-to-door and referral, the new sources, and multi-key spend.
+  const r1 = P.answerPatch('referral', '', 'u1', 'TS', '  Dana   Whitfield ');
+  ok('referral keeps a tidy referrer name', r1.confirmedSourceReferrer === 'Dana Whitfield');
+  ok('door-to-door keeps one too', P.answerPatch('door_knock', '', 'u1', 'TS', 'Pat').confirmedSourceReferrer === 'Pat');
+  ok('any other source drops the referrer (never stored against Yelp)', P.answerPatch('yelp', '', 'u1', 'TS', 'Pat').confirmedSourceReferrer === null);
+  ok('blank referrer is null; clearing nulls it; capped at 100', P.answerPatch('referral', '', 'u1', 'TS', '  ').confirmedSourceReferrer === null && P.answerPatch(null, '', 'u1', 'TS', 'Pat').confirmedSourceReferrer === null && P.answerPatch('referral', '', 'u1', 'TS', 'x'.repeat(300)).confirmedSourceReferrer.length === 100);
+  ok('the nine new sources are valid answers', ['angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail'].every(P.isValidSource) && !P.isValidSource('tiktok'));
+  ok('door knock reads as Door-to-door', P.labelOf('door_knock') === 'Door-to-door');
+  const spend = { '2026-11': { angi: 10000, homeadvisor: 5000, facebook: 20000 } };
+  const rep = P.buildReport([{ id: 'a', confirmedSource: 'angi_homeadvisor' }, { id: 'b', confirmedSource: 'meta_ads' }, { id: 'c', confirmedSource: 'yard_sign' }], { byLead: { a: 30000, b: 40000, c: 5000 }, unlinkedCents: 0 }, spend, { fromMonth: '2026-11', toMonth: '2026-11' });
+  const row = (k) => rep.rows.find((x) => x.key === k);
+  ok('Angi and HomeAdvisor spend add into one source', row('angi_homeadvisor').spendCents === 15000 && row('angi_homeadvisor').perAdDollar === 2);
+  ok('Facebook spend maps to meta_ads', row('meta_ads').spendCents === 20000 && row('meta_ads').perAdDollar === 2);
+  ok('a source with no spend entered shows no spend, never zero (gate: the rows above have spend)', row('yard_sign').spendCents === null && row('yard_sign').perAdDollar === null);
   ok('clearing sets the source and the note to null but still stamps who and when', c.confirmedSource === null && c.confirmedSourceNote === null && c.confirmedSourceBy === 'u1');
 }
 
@@ -292,7 +306,7 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       const h = e.overlay().innerHTML;
       ok('loads payments only now, once, and spend for the report', e.reads.invoices === 1 && e.reads.spend === 1);
       ok('shows ONE customer - the biggest payer - with collected dollars', (h.match(/lsf-card/g) || []).length === 1 && /Big Payer/.test(h) && !/Small Payer/.test(h) && /\$400\.00 collected/.test(h));
-      ok('nine big answer buttons, one per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 9);
+      ok('one big answer button per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 18);
       ok('the intake source is labelled a hint', /Intake said: Thumbtack \(a hint only/.test(h));
       ok('progress counts paying customers confirmed', /1 of 3 paying customers confirmed/.test(h));
       ok('nothing written before a tap', e.writes.length === 0);
@@ -300,7 +314,7 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       e.pick('referral');
       await until(() => e.writes.length === 1, 'write');
       const w0 = e.writes[0];
-      ok('one tap writes exactly the answer for that customer', w0.ref.c === 'leads' && w0.ref.id === 'ZZ_QA_1' && Object.keys(w0.patch).sort().join() === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote');
+      ok('one tap writes exactly the answer for that customer', w0.ref.c === 'leads' && w0.ref.id === 'ZZ_QA_1' && Object.keys(w0.patch).sort().join() === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,confirmedSourceReferrer');
       ok('value, note, who and server time', w0.patch.confirmedSource === 'referral' && w0.patch.confirmedSourceNote === 'came from a yard sign' && w0.patch.confirmedSourceBy === 'u1' && w0.patch.confirmedSourceAt === 'SERVER_TS');
       await until(() => e.win._leads[0].confirmedSource === 'referral', 'local update');
       ok('the in-memory lead is updated', true);
