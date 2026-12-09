@@ -29,3 +29,13 @@ Eastern weeks; booked = `inspectionDate` set; monthly spend split by calendar da
 ("Not connected"), never 0; three alerts, each off while its threshold is blank. Test:
 `tests/weekly-logic-2026-12-09.test.js` (13 checks, in `ci-manifest.json`). Node bucket: only the
 two known-red-on-main suites fail.
+
+## Step 3: the Weekly tab (placed inside the "Where customers came from" modal)
+
+Mounted as a fourth tab ("Weekly") in `lead-source-fixer.js` (owner-only, behind the `leadSourceFixer` flag), not as a new
+`dashboard.html` script tag (cap is 200). `weekly-logic.js` loads first in the same lazy bundle (`dark-features.js`).
+Week navigation (earlier/later), per-source table, "Not connected" + a one-source month-spend box (writes
+`lead_spend` through `NBDNumbersData.saveSpendMonth`, owner-only by rules), and the three alerts.
+**Known limits:** alert thresholds are saved per device (localStorage), not per company; the tab sits inside the
+modal rather than beside the Analytics view, because the modal is already flag-gated and owner-only. Both are
+Joe's call to move later. The Monday text digest is not built.

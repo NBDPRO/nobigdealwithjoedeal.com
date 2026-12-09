@@ -405,7 +405,7 @@
   if (w.NBDLeadSourceFixer) return;
 
   var overlay = null;
-  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '' };
+  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0, th: null };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -509,16 +509,60 @@
       '<p class="lsf-foot-note">Leads, inspected and sold count website leads that came in during the period, by the page they were sent from (old addresses that now redirect count as their new page). Collected is money actually received in the period, payments minus refunds, from any customer who came off that page, whenever they first came in. Estimates, contracts and pipeline are never counted as collected.</p>';
   }
 
+  // ── Weekly (2026-12-09): math lives in weekly-logic.js (loaded beside this file) ──
+  var TH_KEY = 'nbd_weekly_thresholds_v1';
+  function thresholds() {
+    if (st.th) return st.th;
+    var t = { costPerBookedMaxCents: '', zeroLeadSpend: false, volumeDropPct: '' };
+    try { var raw = JSON.parse(w.localStorage.getItem(TH_KEY) || 'null'); if (raw && typeof raw === 'object') { t.costPerBookedMaxCents = raw.costPerBookedMaxCents || ''; t.zeroLeadSpend = raw.zeroLeadSpend === true; t.volumeDropPct = raw.volumeDropPct || ''; } } catch (e) {}
+    return (st.th = t);
+  }
+  function saveThresholds() { try { w.localStorage.setItem(TH_KEY, JSON.stringify(st.th)); } catch (e) {} }
+  function spendInputKey(srcKey) { var k = SPEND_KEY[srcKey]; return Array.isArray(k) ? k[0] : (k || null); }
+  function weeklyHtml() {
+    var W = w.NBDWeeklyLogic;
+    if (!W) return '<p class="lsf-empty" role="alert">The weekly math did not load. Reload and try again.</p>';
+    var tz = companyTz(), now = Date.now();
+    var weekStart = W.addDays(W.mondayOf(W.dayOf(now, tz)), 7 * st.weekOffset);
+    var o = { leads: leads(), spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; }, sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: now, tz: tz, weekStart: weekStart };
+    var rep = W.weekReport(o), th = thresholds();
+    var al = W.alerts({ report: rep, priorCounts: W.priorLeadCounts(o, rep.week.from), thresholds: {
+      costPerBookedMaxCents: Math.round((parseFloat(th.costPerBookedMaxCents) || 0) * 100), zeroLeadSpend: th.zeroLeadSpend, volumeDropPct: parseFloat(th.volumeDropPct) || 0 } });
+    var mo = rep.week.from.slice(0, 7);
+    var h = '<div class="lsf-filters"><button type="button" class="lsf-btn" data-lsf-act="wk-prev">‹ Earlier</button> ' +
+      '<strong class="lsf-prog">' + esc(rep.week.from) + ' to ' + esc(rep.week.to) + ' (Mon to Sun)</strong> ' +
+      '<button type="button" class="lsf-btn" data-lsf-act="wk-next"' + (st.weekOffset >= 0 ? ' disabled' : '') + '>Later ›</button></div>';
+    if (al.length) h += '<ul class="lsf-alerts" role="status">' + al.map(function (a) { return '<li>' + esc(a.message) + '</li>'; }).join('') + '</ul>';
+    h += '<table class="lsf-table"><thead><tr><th>Source</th><th>Leads</th><th>Booked</th><th>Spend</th><th>Per lead</th><th>Per booked</th></tr></thead><tbody>' +
+      rep.rows.map(function (r) {
+        var key = spendInputKey(r.source), money = function (c) { return c == null ? '—' : esc(fmtMoney(c)); };
+        var spend = r.spendCents != null ? esc(fmtMoney(r.spendCents))
+          : key ? 'Not connected <input type="number" min="0" step="0.01" class="lsf-note" aria-label="Spend for ' + esc(labelOf(r.source)) + ' in ' + esc(mo) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '"> <button type="button" class="lsf-btn" data-lsf-act="spend-save" data-lsf-src="' + esc(r.source) + '">Save ' + esc(mo) + '</button>'
+          : '—';
+        return '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source">' + esc(labelOf(r.source)) + '</td><td data-label="Leads">' + r.leads + '</td><td data-label="Booked">' + r.booked + '</td><td data-label="Spend">' + spend +
+          '</td><td data-label="Per lead">' + money(r.costPerLeadCents) + '</td><td data-label="Per booked">' + money(r.costPerBookedCents) + '</td></tr>';
+      }).join('') +
+      '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source"><strong>All sources</strong></td><td data-label="Leads">' + rep.total.leads + '</td><td data-label="Booked">' + rep.total.booked + '</td><td data-label="Spend">' + (rep.total.spendCents == null ? 'Not connected' : esc(fmtMoney(rep.total.spendCents))) +
+      '</td><td data-label="Per lead">' + (rep.total.costPerLeadCents == null ? '—' : esc(fmtMoney(rep.total.costPerLeadCents))) + '</td><td data-label="Per booked">' + (rep.total.costPerBookedCents == null ? '—' : esc(fmtMoney(rep.total.costPerBookedCents))) + '</td></tr></tbody></table>';
+    h += '<h3 class="lsf-q">Alerts (blank = off, saved on this device)</h3><div class="lsf-filters">' +
+      '<label class="lsf-f">Cost per booked inspection above ($)<input type="number" min="0" step="1" class="lsf-note" data-lsf-th="costPerBookedMaxCents" value="' + esc(th.costPerBookedMaxCents) + '"></label>' +
+      '<label class="lsf-f">Leads down by (%) vs prior 4 weeks<input type="number" min="0" max="100" step="1" class="lsf-note" data-lsf-th="volumeDropPct" value="' + esc(th.volumeDropPct) + '"></label>' +
+      '<label class="lsf-f"><input type="checkbox" data-lsf-th="zeroLeadSpend"' + (th.zeroLeadSpend ? ' checked' : '') + '> Flag spend with zero leads</label></div>' +
+      '<p class="lsf-foot-note">Leads are counted by the day they came in. Booked = an inspection appointment is scheduled. Spend is the monthly amount you enter per platform, split across days in whole cents. Sources with no spend entered show "Not connected", never $0. Source is the one you confirmed, otherwise unconfirmed.</p>';
+    return h;
+  }
+
   function bodyHtml() {
     var h = '<div class="lsf-head"><h2 class="lsf-title" id="lsfTitle">Where customers came from</h2>' +
       '<button type="button" class="lsf-x" data-lsf-act="close" aria-label="Close">×</button></div>' +
       '<div class="lsf-tabs" role="tablist">' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'review' ? ' on' : '') + '" aria-selected="' + (st.tab === 'review') + '" data-lsf-tab="review">Review</button>' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'report' ? ' on' : '') + '" aria-selected="' + (st.tab === 'report') + '" data-lsf-tab="report">Report</button>' +
-      '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'pages' ? ' on' : '') + '" aria-selected="' + (st.tab === 'pages') + '" data-lsf-tab="pages">Website pages</button></div>';
+      '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'pages' ? ' on' : '') + '" aria-selected="' + (st.tab === 'pages') + '" data-lsf-tab="pages">Website pages</button>' +
+      '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'weekly' ? ' on' : '') + '" aria-selected="' + (st.tab === 'weekly') + '" data-lsf-tab="weekly">Weekly</button></div>';
     if (st.loading) return h + '<p class="lsf-empty" role="status">Loading payments…</p>';
     if (st.error) return h + '<p class="lsf-empty" role="alert">' + esc(st.error) + '</p><div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="retry">Try again</button></div>';
-    return h + (st.tab === 'report' ? reportHtml() : st.tab === 'pages' ? pagesHtml() : reviewHtml());
+    return h + (st.tab === 'report' ? reportHtml() : st.tab === 'pages' ? pagesHtml() : st.tab === 'weekly' ? weeklyHtml() : reviewHtml());
   }
 
   function paint() {
@@ -582,6 +626,20 @@
     paint();
   }
 
+  async function saveSpend(src) {
+    var W = w.NBDWeeklyLogic, key = spendInputKey(src), D = w.NBDNumbersData;
+    var inp = overlay && overlay.querySelector('[data-lsf-spendinp="' + src + '"]');
+    if (!W || !key || !D || !inp || !available()) return;
+    var cents = Math.round((parseFloat(inp.value) || 0) * 100);
+    if (cents <= 0) { toast('Enter the month\'s spend in dollars first', 'info'); return; }
+    var tz = companyTz(), mo = W.addDays(W.mondayOf(W.dayOf(Date.now(), tz)), 7 * st.weekOffset).slice(0, 7);
+    var ok = await D.saveSpendMonth(mo, key, cents);
+    if (!ok) { toast('Could not save spend. Only the owner can enter it.', 'error'); return; }
+    st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents;
+    toast('Saved ' + mo + ' spend', 'success');
+    paint();
+  }
+
   // ── events ───────────────────────────────────────────────────────────
   doc.addEventListener('click', function (ev) {
     var t = ev.target && ev.target.closest && ev.target.closest('[data-lsf-act],[data-lsf-pick],[data-lsf-tab],#leadSourceFixerBtn');
@@ -590,7 +648,10 @@
     if (!overlay || !available()) return;
     var act = t.getAttribute('data-lsf-act'), p = t.getAttribute('data-lsf-pick'), tab = t.getAttribute('data-lsf-tab');
     if (p) { pick(p).catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); }); return; }
-    if (tab) { st.tab = tab === 'report' || tab === 'pages' ? tab : 'review'; paint(); return; }
+    if (tab) { st.tab = tab === 'report' || tab === 'pages' || tab === 'weekly' ? tab : 'review'; paint(); return; }
+    if (act === 'wk-prev') { st.weekOffset--; paint(); return; }
+    if (act === 'wk-next') { if (st.weekOffset < 0) st.weekOffset++; paint(); return; }
+    if (act === 'spend-save') { saveSpend(t.getAttribute('data-lsf-src')).catch(function (e) { toast('Could not save spend: ' + (e && e.message || 'unknown error'), 'error'); }); return; }
     if (act === 'close') close();
     else if (act === 'retry') loadData();
     else if (act === 'skip') { var q = queue(); if (q.length) { st.skipped.add(q[0].id); st.note = ''; st.referrer = ''; paint(); } }
@@ -599,6 +660,11 @@
   doc.addEventListener('input', function (ev) {
     var el = ev.target;
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-note')) st.note = String(el.value || '').slice(0, NOTE_MAX);
+    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) {
+      var tk = el.getAttribute('data-lsf-th'), tt = thresholds();
+      tt[tk] = tk === 'zeroLeadSpend' ? !!el.checked : String(el.value || '').slice(0, 8);
+      saveThresholds(); if (tk === 'zeroLeadSpend') paint();
+    }
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-referrer')) st.referrer = String(el.value || '').slice(0, REFERRER_MAX);
   });
   doc.addEventListener('change', function (ev) {
