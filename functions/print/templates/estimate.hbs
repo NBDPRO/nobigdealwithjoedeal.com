@@ -47,6 +47,16 @@
     {{#if summary.body}}<p class="hero-sub">{{summary.body}}</p>{{/if}}
   </div>
 
+  {{!-- Scope standard: the one-line scope and the Customer Total lead the
+       document; the "subject to confirmation" line sits under them. --}}
+  {{#if scope}}
+  <div class="scope-box avoid-break">
+    <div class="scope-box-line">{{scope.oneLine}}</div>
+    <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
+  </div>
+  {{/if}}
+
   {{#if stats}}
   <div class="stat-grid">
     {{#each stats}}
@@ -156,6 +166,26 @@
   {{/if}}
 </section>
 
+{{!-- ─────────── 5b. WHAT IS / IS NOT INCLUDED ─────────── --}}
+{{#if scope}}
+{{#if scope.included.length}}
+<section class="avoid-break" style="margin-top: var(--s-6);">
+  <h2>What Is Included</h2>
+  <ul class="scope-list">
+    {{#each scope.included}}<li><strong>{{this.label}}:</strong> {{this.text}}</li>{{/each}}
+  </ul>
+</section>
+{{/if}}
+{{#if scope.notIncluded.length}}
+<section class="avoid-break" style="margin-top: var(--s-4);">
+  <h2>What Is Not Included</h2>
+  <ul class="scope-list">
+    {{#each scope.notIncluded}}<li>{{this}}</li>{{/each}}
+  </ul>
+</section>
+{{/if}}
+{{/if}}
+
 {{!-- ─────────── 6. TERMS ─────────── --}}
 {{#if terms}}
 <section class="avoid-break" style="margin-top: var(--s-6);">
@@ -189,6 +219,13 @@
   {{#if terms.deposit.summary}}
   <p class="deposit-terms" style="margin-top: var(--s-3); line-height:1.6;"><strong>Payment terms:</strong> {{terms.deposit.summary}}</p>
   {{/if}}
+</section>
+{{/if}}
+
+{{#if scope.changeOrders}}
+<section class="avoid-break" style="margin-top: var(--s-4);">
+  <h2>Change Orders</h2>
+  <p class="scope-change-orders">{{scope.changeOrders}}</p>
 </section>
 {{/if}}
 

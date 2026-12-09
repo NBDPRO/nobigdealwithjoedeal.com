@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { parseTags } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const S = require(path.join(ROOT, 'docs/pro/js/estimate-scope-standard.js'));
@@ -70,8 +71,9 @@ section('insurance additions');
 
 section('wired into the real formatters (vm)');
 {
-  function load(profile, withScope) {
+  function load(profile, withScope, rows) {
     const win = {
+      NBDCustomerEstimateRows: rows,
       NBD_COMPANY_PROFILE_DEFAULTS: {},
       _legal: () => profile,
       _brand: () => ({ legalName: 'Acme Roofing', displayName: 'Acme Roofing', seal: 'ACME', docPrefix: 'ACME', colors: {} }),
@@ -112,6 +114,41 @@ section('wired into the real formatters (vm)');
   const bare = load({}, false).formatRetailQuote(estimate, meta);
   ok('without the module the quote still renders (gate)', rendered(bare.html));
   ok('without the module no new blocks print', !/What Is Included|Subject to confirmation/.test(text(bare.html)));
+
+  section('server PDF: estimate.hbs prints the same scope data');
+  {
+    let Handlebars = null, RENDER = null;
+    try {
+      try { Handlebars = require(path.join(ROOT, 'functions/node_modules/handlebars')); } catch (_) { Handlebars = require('handlebars'); }
+      RENDER = require(path.join(ROOT, 'functions/render-pdf.js'));
+    } catch (e) { ok('functions/ deps load (handlebars, render-pdf.js)', false, e && e.message); }
+    if (Handlebars && RENDER) {
+      RENDER._registerPartialsOnce();
+      RENDER._registerHelpersOnce();
+      const EST = Handlebars.compile(fs.readFileSync(path.join(ROOT, 'functions/print/templates/estimate.hbs'), 'utf8'));
+      const co = { footerName: 'Test Co', name: 'Test Co' };
+      const base = { company: co, preparedFor: { name: 'Pat Homeowner' }, preparedBy: {}, projectMeta: [], summary: { headline: 'H' }, lines: [], total: 18250 };
+      // Assertions run on the PARSED rendered document (visible text, real elements),
+      // not on regexes over HTML: this is behaviour, not a source pin.
+      const render = (payload) => parseTags('<div>' + EST(payload) + '</div>').$('div').text.replace(/\s+/g, ' ');
+      const srv = (t) => /Pat Homeowner/.test(t);
+      const sd = load({ estimateScope: { changeOrderRates: { deckingPerSheetCents: 9900 } } }, true)
+        .scopeData({ lines: [], total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
+      ok('scopeData returns one-line scope, lines, not-included, change orders', sd && /28\.5-square/.test(sd.oneLine) && sd.included.length > 5 && sd.notIncluded.length > 0 && /\$99 per sheet/.test(sd.changeOrders), JSON.stringify(sd).slice(0, 200));
+      const jt = load({}, true, { estimateWarranty: () => ({ text: 'One-year workmanship warranty' }) });
+      ok('scopeData is null for a job-template estimate (own scope and warranty)', jt.scopeData({ lines: [], total: 1 }, {}) === null);
+      ok('...and still returns data for a roofing estimate (gate for the null above)', sd !== null && typeof sd.oneLine === 'string');
+      const withScope = render(Object.assign({}, base, { scope: Object.assign({}, sd, { customerTotal: '$18,250' }) }));
+      ok('server doc rendered (gate)', srv(withScope));
+      ok('scope box: one-line scope, Customer Total, subject to confirmation', /28\.5-square/.test(withScope) && /Customer Total: \$18,250/.test(withScope) && /Subject to confirmation/.test(withScope), withScope.slice(0, 300));
+      ok('included, not-included and change orders sections print', /What Is Included/.test(withScope) && /What Is Not Included/.test(withScope) && /Change Orders/.test(withScope) && /\$99 per sheet/.test(withScope));
+      ok('sweeps line states the number', /2 times/.test(withScope));
+      const without = render(base);
+      ok('no scope in the payload: the PDF is as before (gate: rendered)', srv(without) && !/What Is Included|Change Orders|Customer Total:|Subject to confirmation/.test(without));
+      const escapedDoc = parseTags('<div>' + EST(Object.assign({}, base, { scope: { oneLine: '<b>x</b>', subjectToConfirmation: 's', customerTotal: '$1', included: [], notIncluded: [], changeOrders: '' } })) + '</div>');
+      ok('payload text is escaped, never raw HTML', escapedDoc.$$('b').length === 0 && /<b>x<\/b>/.test(escapedDoc.$('div').text));
+    }
+  }
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

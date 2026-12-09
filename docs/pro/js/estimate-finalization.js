@@ -542,8 +542,6 @@
     } catch (_) { return {}; }
   }
 
-  // Roofing estimates only: a Job Template estimate (gutters, repair,
-  // inspection) has its own scope and warranty and gets none of this.
   // Classes for the scope-standard blocks, emitted with the blocks themselves (not
   // in buildBaseCss) so documents without them stay byte-identical, and with no
   // inline style attributes (the inline-style ratchet only goes down).
@@ -556,20 +554,36 @@
       '.scope-note{font-size:12px;color:#4C4C4D;}</style>';
   }
 
-  function _scopeBlocks(estimate, meta, acc) {
+  // The scope-standard CONTENT, as data. One source for the client HTML below and
+  // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
+  // two cannot drift. null when it does not apply: the module is not loaded, or
+  // this is a Job Template estimate (gutters, repair, inspection), which has its
+  // own scope and warranty. Roofing estimates only.
+  function scopeData(estimate, meta) {
     const S = window.NBDEstimateScope;
-    const none = { cover: '', included: '', changeOrders: '', formNumber: '' };
-    if (!S || jobWarrantyText(estimate) !== null) return none;
+    if (!S || jobWarrantyText(estimate) !== null) return null;
     const cp = _scopeProfile();
     const squares = S.squaresFromMeasurements(meta && meta.measurements);
     const customer = (meta && meta.customer) || {};
-    const lines = S.resolveScopeLines(cp, { squares: squares });
-    const notIncluded = S.resolveNotIncluded(cp);
+    return {
+      oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
+      subjectToConfirmation: S.SUBJECT_TO_CONFIRMATION_TEXT,
+      included: S.resolveScopeLines(cp, { squares: squares }).map(l => ({ label: l.label, text: l.text })),
+      notIncluded: S.resolveNotIncluded(cp),
+      changeOrders: S.changeOrderClause(cp),
+    };
+  }
+
+  function _scopeBlocks(estimate, meta, acc) {
+    const none = { cover: '', included: '', changeOrders: '', formNumber: '' };
+    const D = scopeData(estimate, meta);
+    if (!D) return none;
+    const lines = D.included, notIncluded = D.notIncluded;
     const cover = _scopeCss(acc) + `
       <div class="scope-cover">
-        <div class="sc-line">${escapeHtml(S.oneLineScope({ squares: squares, address: customer.address }))}</div>
+        <div class="sc-line">${escapeHtml(D.oneLine)}</div>
         <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
-        <div class="sc-fine">${escapeHtml(S.SUBJECT_TO_CONFIRMATION_TEXT)}</div>
+        <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
     const included = (lines.length || notIncluded.length) ? `
       <h2>What Is Included</h2>
@@ -582,7 +596,7 @@
       </ul>` : ''}` : '';
     const changeOrders = `
       <h2>Change Orders</h2>
-      <p class="scope-note">${escapeHtml(S.changeOrderClause(cp))}</p>`;
+      <p class="scope-note">${escapeHtml(D.changeOrders)}</p>`;
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
@@ -1465,6 +1479,7 @@ ${orderLines}
   window.EstimateFinalization = {
     formatEstimate,
     formatEstimatePair,
+    scopeData,
     formatInsuranceScope,
     formatRetailQuote,
     formatSingleQuote,
