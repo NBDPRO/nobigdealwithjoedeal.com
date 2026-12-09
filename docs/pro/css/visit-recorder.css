@@ -35,6 +35,9 @@ html[data-layout="crew"] .nbd-vr-fab{ display:none; }
 html.nbd-kb-open .nbd-vr-fab,
 body:has(.nbd-vr-live) .nbd-vr-fab,
 body:has(.nbd-vr-scrim) .nbd-vr-fab{ display:none; }
+/* Catch up my numbers is a one-card-at-a-time task screen: the round button sat over
+   its left-aligned cards on a phone (Joe, 2026-12-09). Recording stays one tap away in the menu. */
+body:has(#view-catchup.active) .nbd-vr-fab{ display:none; }
 /* 56px button + 18px gap above it, on top of the nav room body already has */
 html.nbd-vr-bar-on #view-home .view-scroll{ padding-bottom:calc(74px + env(safe-area-inset-bottom, 0px)); }
 /* Phone (2026-10-21): dashboard-app.css forces `.view-scroll{ padding-bottom:calc(80px + safe-area) !important }`
