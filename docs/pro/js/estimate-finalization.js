@@ -544,6 +544,18 @@
 
   // Roofing estimates only: a Job Template estimate (gutters, repair,
   // inspection) has its own scope and warranty and gets none of this.
+  // Classes for the scope-standard blocks, emitted with the blocks themselves (not
+  // in buildBaseCss) so documents without them stay byte-identical, and with no
+  // inline style attributes (the inline-style ratchet only goes down).
+  function _scopeCss(acc) {
+    return '<style>.scope-cover{margin:14px 0 6px;padding:12px 14px;background:#F6F7F8;border-left:4px solid ' + acc + ';}' +
+      '.scope-cover .sc-line{font-size:14px;font-weight:700;}' +
+      '.scope-cover .sc-total{font-size:12px;color:#4C4C4D;margin-top:2px;}' +
+      '.scope-cover .sc-fine{font-size:10px;color:#4C4C4D;margin-top:8px;border-top:1px solid #DFE2E7;padding-top:6px;}' +
+      '.scope-list{padding-left:18px;font-size:12px;line-height:1.5;}' +
+      '.scope-note{font-size:12px;color:#4C4C4D;}</style>';
+  }
+
   function _scopeBlocks(estimate, meta, acc) {
     const S = window.NBDEstimateScope;
     const none = { cover: '', included: '', changeOrders: '', formNumber: '' };
@@ -553,25 +565,24 @@
     const customer = (meta && meta.customer) || {};
     const lines = S.resolveScopeLines(cp, { squares: squares });
     const notIncluded = S.resolveNotIncluded(cp);
-    const rule = '#DFE2E7', wash = '#F6F7F8', grey = '#4C4C4D';
-    const cover = `
-      <div class="scope-cover" style="margin:14px 0 6px;padding:12px 14px;background:${wash};border-left:4px solid ${acc};">
-        <div style="font-size:14px;font-weight:700;">${escapeHtml(S.oneLineScope({ squares: squares, address: customer.address }))}</div>
-        <div style="font-size:12px;color:${grey};margin-top:2px;">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
-        <div style="font-size:10px;color:${grey};margin-top:8px;border-top:1px solid ${rule};padding-top:6px;">${escapeHtml(S.SUBJECT_TO_CONFIRMATION_TEXT)}</div>
+    const cover = _scopeCss(acc) + `
+      <div class="scope-cover">
+        <div class="sc-line">${escapeHtml(S.oneLineScope({ squares: squares, address: customer.address }))}</div>
+        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
+        <div class="sc-fine">${escapeHtml(S.SUBJECT_TO_CONFIRMATION_TEXT)}</div>
       </div>`;
     const included = (lines.length || notIncluded.length) ? `
       <h2>What Is Included</h2>
-      <ul style="padding-left:18px;font-size:12px;line-height:1.5;">
+      <ul class="scope-list">
         ${lines.map(l => `<li><strong>${escapeHtml(l.label)}:</strong> ${escapeHtml(l.text)}</li>`).join('')}
       </ul>
       ${notIncluded.length ? `<h2>What Is Not Included</h2>
-      <ul style="padding-left:18px;font-size:12px;line-height:1.5;">
+      <ul class="scope-list">
         ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
       </ul>` : ''}` : '';
     const changeOrders = `
       <h2>Change Orders</h2>
-      <p style="font-size:12px;color:${grey};">${escapeHtml(S.changeOrderClause(cp))}</p>`;
+      <p class="scope-note">${escapeHtml(S.changeOrderClause(cp))}</p>`;
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
@@ -583,9 +594,9 @@
     if (!add) return '';
     // Date of loss already prints in Claim Information.
     const rows = add.rows.filter(r => r.label !== 'Date of loss');
-    return `
+    return _scopeCss(NBD_ACCENT) + `
       <h2>${escapeHtml(add.title)}</h2>
-      <p style="font-size:12px;color:#4C4C4D;">${escapeHtml(add.intro)}</p>
+      <p class="scope-note">${escapeHtml(add.intro)}</p>
       <div class="field-grid">
         ${rows.map(r => `<div class="field"><label>${escapeHtml(r.label)}</label><div class="v">${escapeHtml(r.value)}</div></div>`).join('')}
       </div>`;
