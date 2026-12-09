@@ -167,6 +167,8 @@
       return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
     } catch (e) { return []; }
   }
+  /** Cal.com bookings the signed-in owner can read (appointments/{id}: leadId, status booked|rescheduled|cancelled). */
+  async function loadAppointments() { return isOwner() ? _query('appointments', 'userId', uid()) : []; }
   /** Expenses: the company's (staff) or the user's own — same scoping as expenses.js. */
   async function loadExpenses() {
     var c = claims();
@@ -201,6 +203,6 @@
     isOwner: isOwner, companyId: companyId,
     loadSpend: loadSpend, cachedSpend: cachedSpend, saveSpendMonth: saveSpendMonth, mergeSpendMonths: mergeSpendMonths,
     loadWeekNote: loadWeekNote, saveWeekNote: saveWeekNote, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts,
-    loadClicks: loadClicks, loadExpenses: loadExpenses, loadReviewAsks: loadReviewAsks, loadReviews: loadReviews, reviewsOk: reviewsOk,
+    loadClicks: loadClicks, loadAppointments: loadAppointments, loadExpenses: loadExpenses, loadReviewAsks: loadReviewAsks, loadReviews: loadReviews, reviewsOk: reviewsOk,
   };
 })();

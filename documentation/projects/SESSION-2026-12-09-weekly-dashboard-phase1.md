@@ -49,3 +49,13 @@ Joe's call to move later. The Monday text digest is not built.
   for thresholds the owner set. No text message is sent. `functions/weekly-logic.js` is a byte copy of the browser file (pinned by
   test); `SPEND_KEY` is mirrored and pinned against `lead-source-fixer.js`.
 - `field-wrap-review-velocity` pinned `numbers-data.js?v=2` exactly; loosened to "v=2 or later" since this change bumped it to v=3.
+
+## Step 5: "booked" corrected to the Cal.com booking (found by reading the code, Joe's answer)
+
+`lead.inspectionDate` is barely used as a lead field, so "date is set" was a weak test for "inspection booked". Real bookings are
+`appointments/{id}` (written by `integrations/calcom.js`: `leadId`, `userId` = the rep, `status` booked | rescheduled | cancelled;
+rules: readable by that `userId`, never client-written). **Booked** is now: the lead has a booking that is not cancelled; a lead whose
+bookings are all cancelled is not booked; a lead with no booking doc falls back to `inspectionDate` being set. The browser reads
+the signed-in owner's own bookings; the Monday digest reads the owner's plus each rep's. Limit: a team owner's browser tab only
+sees bookings under their own uid (rules), so rep bookings show in the digest, not the tab.
+**Form number:** no NBD-2xx registry exists in the repo; Joe asked to build the system now (not done yet).

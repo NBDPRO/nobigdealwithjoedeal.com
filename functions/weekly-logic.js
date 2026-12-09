@@ -3,8 +3,10 @@
  *
  * Week = Monday through Sunday in the tenant's time zone (default US Eastern).
  * Per lead-source row: leads created that week, BOOKED (an inspection
- * appointment is scheduled in the CRM: lead.inspectionDate is set), spend,
- * cost per lead, cost per booked inspection. Source = the owner-confirmed
+ * appointment is scheduled in the CRM), spend,
+ * cost per lead, cost per booked inspection. Booked = a Cal.com booking (appointments/{id} with leadId and a
+ * status that is not 'cancelled') for the lead; if every booking for it is cancelled it is NOT booked; a lead with
+ * no booking doc falls back to lead.inspectionDate being set. Source = the owner-confirmed
  * source, else "unconfirmed" (never inferred from the intake hint).
  *
  * Spend is a monthly per-platform number (lead_spend). A month is split by
@@ -77,6 +79,13 @@
     var tz = o.tz || 'America/New_York', now = o.nowMs || Date.now();
     var monday = mondayOf(o.weekStart || dayOf(now, tz)), sunday = addDays(monday, 6);
     var rows = {};
+    var appt = {};                                           // leadId -> true (a live booking) / false (only cancelled ones)
+    (o.appointments || []).forEach(function (a) {
+      if (!a || !a.leadId) return;
+      var id = String(a.leadId), live = String(a.status || '') !== 'cancelled';
+      appt[id] = appt[id] === true || live;
+    });
+    function isBooked(l) { return l.id != null && appt[String(l.id)] !== undefined ? appt[String(l.id)] : toMs(l.inspectionDate) > 0; }
     function row(k) { return rows[k] || (rows[k] = { source: k, leads: 0, booked: 0, spendCents: null, costPerLeadCents: null, costPerBookedCents: null }); }
     (o.leads || []).forEach(function (l) {
       if (!l || l.deleted === true || l.e2eTestData || l.isProspect) return;
@@ -87,7 +96,7 @@
       var k = o.isSourceKey && o.isSourceKey(l.confirmedSource) ? l.confirmedSource : 'unconfirmed';
       var r = row(k);
       r.leads++;
-      if (toMs(l.inspectionDate) > 0) r.booked++;
+      if (isBooked(l)) r.booked++;
     });
     // sources with spend but no leads still get a row (the zero-lead alert needs them)
     var spendSeen = {};

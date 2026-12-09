@@ -405,7 +405,7 @@
   if (w.NBDLeadSourceFixer) return;
 
   var overlay = null;
-  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0, th: null };
+  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0, th: null, appts: [] };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -438,6 +438,7 @@
         var sp = await w.NBDNumbersData.loadSpend();
         st.spend = sp && sp.months ? sp.months : null;
       }
+      st.appts = (w.NBDNumbersData && typeof w.NBDNumbersData.loadAppointments === 'function') ? await w.NBDNumbersData.loadAppointments() : [];
       if (w.NBDNumbersData && typeof w.NBDNumbersData.loadWeeklyAlerts === 'function') fromDoc(await w.NBDNumbersData.loadWeeklyAlerts());
     } catch (e) {
       st.invoices = null; st.error = (e && e.message) || 'Could not load payments';
@@ -535,7 +536,7 @@
     if (!W) return '<p class="lsf-empty" role="alert">The weekly math did not load. Reload and try again.</p>';
     var tz = companyTz(), now = Date.now();
     var weekStart = W.addDays(W.mondayOf(W.dayOf(now, tz)), 7 * st.weekOffset);
-    var o = { leads: leads(), spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; }, sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: now, tz: tz, weekStart: weekStart };
+    var o = { leads: leads(), appointments: st.appts || [], spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; }, sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: now, tz: tz, weekStart: weekStart };
     var rep = W.weekReport(o), th = thresholds();
     var al = W.alerts({ report: rep, priorCounts: W.priorLeadCounts(o, rep.week.from), thresholds: {
       costPerBookedMaxCents: Math.round((parseFloat(th.costPerBookedMaxCents) || 0) * 100), zeroLeadSpend: th.zeroLeadSpend, volumeDropPct: parseFloat(th.volumeDropPct) || 0 } });

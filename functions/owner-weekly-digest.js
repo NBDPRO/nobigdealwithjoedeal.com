@@ -78,12 +78,17 @@ async function tzFor(db, companyId) {
 }
 
 // Owner-only numbers docs (admin read). A failed read leaves the weekly lines out: never "0 leads" for "could not read".
-async function weeklyInputs(db, companyId) {
+async function weeklyInputs(db, companyId, uids) {
   try {
+    // Cal.com bookings carry the rep's uid (userId): the owner's own, plus each rep that owns one of the company's leads.
+    const apptSnaps = await Promise.all(Array.from(new Set([String(companyId)].concat(uids || []))).slice(0, 51)
+      .map((u) => db.collection('appointments').where('userId', '==', u).limit(5000).get()));
+    const appts = [];
+    apptSnaps.forEach((s) => s.docs.forEach((d) => appts.push(Object.assign({ id: d.id }, d.data()))));
     const [sp, al] = await Promise.all(['lead_spend', 'weekly_alerts'].map((id) => db.doc('companies/' + companyId + '/owner_numbers/' + id).get()));
     const spend = sp.exists ? (sp.data() || {}).months : null;
     const a = al.exists ? (al.data() || {}) : {};
-    return { spendMonths: spend && typeof spend === 'object' ? spend : {},
+    return { appointments: appts, spendMonths: spend && typeof spend === 'object' ? spend : {},
       alerts: { costPerBookedMaxCents: a.costPerBookedMaxCents, volumeDropPct: a.volumeDropPct, zeroLeadSpend: a.zeroLeadSpend === true } };
   } catch (e) {
     logger.warn('[ownerWeeklyDigest] weekly inputs read failed', { companyId, msg: e && e.message });
@@ -120,7 +125,7 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
       if (owner === NBD_OWNER && gatherCalls) {
         try { callItems = (await gatherCalls({ db, nowMs })).items; } catch (e) { logger.warn('[ownerWeeklyDigest] calls read failed', { msg: e && e.message }); }
       }
-      const weekly = await weeklyInputs(db, companyId);
+      const weekly = await weeklyInputs(db, companyId, repUids(leads, companyId).concat([owner]));
       const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, todayYmd, tz });
       if (!live) continue;
       const r = D.render(digest);

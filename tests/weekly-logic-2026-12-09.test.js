@@ -155,4 +155,20 @@ t('Monday digest: last week lead section, spend not entered, alerts only when se
   assert.ok(/per booked inspection/.test(withSpend) && /Lead alerts:/.test(withSpend));
   assert.ok(!/Leads 2026-12/.test(D.render(D.buildDigest(Object.assign({ weekly: null }, base))).text));
 });
+t('booked = a live Cal.com booking; only-cancelled is not booked; no booking doc falls back to inspectionDate', () => {
+  const leads = [
+    { id: 'L1', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
+    { id: 'L2', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
+    { id: 'L3', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
+    { id: 'L4', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
+  ];
+  const appointments = [
+    { leadId: 'L1', status: 'booked' },
+    { leadId: 'L2', status: 'cancelled' },                // cancelled: not booked even though a date is set
+    { leadId: 'L3', status: 'cancelled' }, { leadId: 'L3', status: 'rescheduled' },   // rebooked: counts once
+  ];
+  const r = W.weekReport({ leads, appointments, tz: TZ, weekStart: '2026-12-07', isSourceKey: isKey });
+  assert.strictEqual(r.rows[0].leads, 4);
+  assert.strictEqual(r.rows[0].booked, 3);                // L1, L3 live; L4 falls back to inspectionDate; L2 cancelled
+});
 console.log('weekly-logic: ' + n + ' passed');

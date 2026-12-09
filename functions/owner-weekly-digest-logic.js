@@ -92,7 +92,7 @@ function buildDigest(inp) {
   // spend per platform), never job cost. Alerts follow the owner's own thresholds; blank = silent.
   let weekly = null;
   if (inp.weekly) {
-    const o = { leads, spendMonths: (inp.weekly.spendMonths) || {}, spendKeyOf, sourceKeys: Object.keys(SPEND_KEY), isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from };
+    const o = { leads, appointments: inp.weekly.appointments || [], spendMonths: (inp.weekly.spendMonths) || {}, spendKeyOf, sourceKeys: Object.keys(SPEND_KEY), isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from };
     const report = WL.weekReport(o);
     weekly = { report, alerts: WL.alerts({ report, priorCounts: WL.priorLeadCounts(o, report.week.from), thresholds: inp.weekly.alerts || {} }) };
   }
