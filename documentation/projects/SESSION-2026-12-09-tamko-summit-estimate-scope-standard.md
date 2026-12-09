@@ -19,6 +19,7 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 
 ## Not done yet (slice 2)
 
+- **Slice 2b (Settings fields).** Company Profile > Estimate scope: magnetic-sweep passes, extra-layer rate, fascia rate and the not-included list, saved to `companyProfile.estimateScope` in cents. Helpers live in `estimate-scope-settings.js`, lazy-loaded from `tenant-account-ui.js` (the `dashboard.html` script-tag cap is 200 and was already full); if they have not loaded, saving writes nothing for these fields. Decking stays under Payment Terms.
 - **A real PDF look.** Slice 2a wired the data into the server template; render one through the `renderPdf` callable with a real estimate and look at the pages before calling the rebuild shipped.
 - Company Profile settings fields for the scope lines, sweep count, rates and not-included list (the data model reads `companyProfile.estimateScope`; nothing writes it from the UI yet). The Settings form follows a diff-against-defaults save in `dashboard-bootstrap.module.js` (`_cpReadFormToProfile`).
 - The form number in the NBD-2xx band is not stamped yet; the numbering decision is not written in the repo.

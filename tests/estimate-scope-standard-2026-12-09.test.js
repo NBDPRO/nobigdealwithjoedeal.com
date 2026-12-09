@@ -152,5 +152,31 @@ section('wired into the real formatters (vm)');
   }
 }
 
+section('Settings mapping (estimate-scope-settings.js): what the form writes');
+{
+  const win = { console: { log() {}, warn() {}, error() {} }, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }, setTimeout, clearTimeout,
+    addEventListener() {}, document: { addEventListener() {}, getElementById() { return null; } }, location: { hostname: 'x' } };
+  win.window = win;
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-settings.js'), 'utf8'), vm.createContext(win));
+  const fromForm = win._estimateScopeFromForm, toForm = win._estimateScopeToForm;
+  const blank = { sweepPasses: '', extraLayer: '', fascia: '', notIncluded: '' };
+  ok('mapping helpers loaded (gate)', typeof fromForm === 'function' && typeof toForm === 'function');
+  ok('an untouched form writes nothing (a company that never opens it stores nothing)', fromForm(blank, {}).write === null && fromForm(blank, undefined).write === null);
+  const filled = fromForm({ sweepPasses: '3', extraLayer: '$42.50', fascia: '9.75', notIncluded: 'Interior drywall\n\n  Paint   touch-ups \n' }, {});
+  ok('filled boxes become integer cents, a sweep count and a clean list',
+    filled.write && filled.write.magneticSweepPasses === 3 && filled.write.changeOrderRates.extraLayerPerSquareCents === 4250
+    && filled.write.changeOrderRates.fasciaPerLinearFootCents === 975 && filled.write.notIncluded.join('|') === 'Interior drywall|Paint touch-ups', JSON.stringify(filled));
+  ok('what it writes is what the estimate prints', /\$42\.50 per square/.test(S.changeOrderClause({ estimateScope: filled.write })) && /3 times/.test(S.resolveScopeLines({ estimateScope: filled.write }, {}).find(l => l.key === 'sweeps').text));
+  ok('junk is an error and writes nothing, never a silent clear', /Extra layer/.test(fromForm({ ...blank, extraLayer: 'abc' }, { magneticSweepPasses: 3 }).error) && fromForm({ ...blank, extraLayer: 'abc' }, { magneticSweepPasses: 3 }).write === null);
+  ok('zero, negative and out-of-range are errors', ['0', '-5', '1e3'].every(v => fromForm({ ...blank, fascia: v }, {}).error) && fromForm({ ...blank, sweepPasses: '11' }, {}).error && fromForm({ ...blank, sweepPasses: '2.5' }, {}).error);
+  const cleared = fromForm(blank, { magneticSweepPasses: 3, changeOrderRates: { extraLayerPerSquareCents: 4250 }, notIncluded: ['x'] });
+  ok('emptying a stored value writes explicit nulls so it is cleared', cleared.write && cleared.write.magneticSweepPasses === null && cleared.write.changeOrderRates.extraLayerPerSquareCents === null && cleared.write.notIncluded === null, JSON.stringify(cleared));
+  ok('...and a cleared sweep count falls back to the default, never "0"', /2 times/.test(S.resolveScopeLines({ estimateScope: cleared.write }, {}).find(l => l.key === 'sweeps').text));
+  const back = toForm({ estimateScope: filled.write });
+  ok('round trip: the form shows what was saved', back.sweepPasses === '3' && back.extraLayer === '42.50' && back.fascia === '9.75' && back.notIncluded === 'Interior drywall\nPaint touch-ups', JSON.stringify(back));
+  ok('no estimateScope in the profile: every box is blank', JSON.stringify(toForm({})) === JSON.stringify(blank) && JSON.stringify(toForm(null)) === JSON.stringify(blank));
+  ok('more than 20 not-included lines are capped', fromForm({ ...blank, notIncluded: Array.from({ length: 30 }, (_, i) => 'item ' + i).join('\n') }, {}).write.notIncluded.length === 20);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

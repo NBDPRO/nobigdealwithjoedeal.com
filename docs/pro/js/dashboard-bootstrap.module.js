@@ -6486,6 +6486,14 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // Estimate scope (2026-12-09): pure mapping lives in company-profile.js.
+    if (typeof window._estimateScopeToForm === 'function') {
+      const sf = window._estimateScopeToForm(p);
+      [['cp_scope_sweepPasses', sf.sweepPasses], ['cp_scope_extraLayer', sf.extraLayer], ['cp_scope_fascia', sf.fascia], ['cp_scope_notIncluded', sf.notIncluded]].forEach(pair => {
+        const el = document.getElementById(pair[0]);
+        if (el) el.value = pair[1];
+      });
+    }
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6798,8 +6806,24 @@
     }
   };
 
+  // Estimate scope boxes -> { error, write }. Only when the boxes are on the page
+  // and the mapping helper is loaded, so a host without them never clears a stored value.
+  function _cpEstimateScope() {
+    const ids = { sweepPasses: 'cp_scope_sweepPasses', extraLayer: 'cp_scope_extraLayer', fascia: 'cp_scope_fascia', notIncluded: 'cp_scope_notIncluded' };
+    if (typeof window._estimateScopeFromForm !== 'function' || !document.getElementById(ids.sweepPasses)) return { error: null, write: null };
+    const form = {};
+    Object.keys(ids).forEach(k => { const el = document.getElementById(ids[k]); form[k] = el ? el.value : ''; });
+    return window._estimateScopeFromForm(form, window._companyProfile && window._companyProfile.estimateScope);
+  }
+
   const _saveCompanyProfileSettings = async function () {
+    const scopeRes = _cpEstimateScope();
+    if (scopeRes.error) {
+      if (typeof showToast === 'function') showToast(scopeRes.error, 'error');
+      return;
+    }
     const overrides = _cpReadFormToProfile();
+    if (scopeRes.write) overrides.estimateScope = scopeRes.write;
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');
