@@ -111,6 +111,23 @@ section('wired into the real formatters (vm)');
   ok('other tenant: no NBD name or rate leaks', !/No Big Deal|NBD|\$99/.test(oc));
   ok('other tenant: no invented change-order dollar figure', !/Standard rates:/.test(oc));
 
+  // Plain language: what the homeowner reads must be readable by a homeowner (spec: AI-readability check, run as a
+  // measured reading level instead of an AI call). Rate figures filled so the change-order text is the longest version.
+  {
+    const sd = load({ paymentTerms: { deckingPerSheetCents: 9900 }, estimateScope: { changeOrderRates: { extraLayerPerSquareCents: 8500, fasciaPerLinearFootCents: 1400 } } }, true)
+      .scopeData({ lines: [], total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
+    const strip = (x) => String(x).replace(/<[^>]+>/g, '');
+    const full = [sd.oneLine, sd.subjectToConfirmation].concat(sd.included.map((i) => (i.label ? i.label + ': ' : '') + (i.text || ''))).concat(sd.notIncluded, [sd.changeOrders]).map(strip).join(' ');
+    const syl = (w) => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return m ? m.length : 1; };
+    const words = full.split(/\s+/).filter(Boolean);
+    const sents = full.split(/[.!?;]+\s/).filter((x) => x.trim());
+    const grade = 0.39 * words.length / sents.length + 11.8 * words.reduce((a, w) => a + syl(w), 0) / words.length - 15.59;
+    ok('readability gate: the scope text has real content (not an empty pass)', words.length > 200 && sents.length > 10, words.length + ' words');
+    ok('reading level is grade 10 or lower (Flesch-Kincaid ' + grade.toFixed(1) + ')', grade <= 10, grade.toFixed(1));
+    ok('no sentence runs past 35 words', Math.max.apply(null, sents.map((x) => x.split(/\s+/).length)) <= 35);
+    ok('no insider shorthand or leaked placeholder text', !/\b(SQ|LF|RCV|ACV|O&P|R&R|Xactimate|TODO|undefined|NaN|null)\b|\[object/.test(full));
+  }
+
   // The scope file not loaded: the retail quote still renders, minus the new blocks.
   const bare = load({}, false).formatRetailQuote(estimate, meta);
   ok('without the module the quote still renders (gate)', rendered(bare.html));
