@@ -49,6 +49,27 @@ ok('a credit bigger than the job is refused', L.addChangeOrder({ jobValue: 100 }
 ok('cents stay exact (no float drift)', L.addChangeOrder({ jobValue: 100.1 }, 'x', 0.2).patch.jobValue === 100.3);
 ok('booked cents follow the new job value', N.bookedCents({ jobValue: b.patch.jobValue }) === 1065000);
 
+console.log('\nSOLD BY, SOURCE, DATES, REVIEWS');
+const fs = require('fs');
+const LSF = require(path.join('..', 'docs/pro/js/lead-source-fixer.js'));
+ok('the nine source keys match the Lead Source Fixer', JSON.stringify(L.SOURCES.map((x) => x.key)) === JSON.stringify(LSF.SOURCE_KEYS));
+const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
+const ruleKeys = (rules.match(/src in \[([^\]]+)\]/) || [, ''])[1].match(/'[a-z_]+'/g).map((x) => x.slice(1, -1));
+ok('...and the firestore.rules confirmedSource list', JSON.stringify(ruleKeys) === JSON.stringify(L.SOURCES.map((x) => x.key)), JSON.stringify(ruleKeys));
+const allOpen = L.extrasFor({});
+ok('a bare job has every optional question open', Object.keys(allOpen).every((k) => allOpen[k]) && L.extrasOpenCount({}) === 7);
+const allDone = { workCategory: 'siding', jobType: 'cash', soldByUid: 'u1', confirmedSource: 'referral', installStartedOn: '2026-09-01', installFinishedOn: '2026-09-03', reviewRequested: true, reviewRating: 5 };
+ok('a fully answered job has none open', L.extrasOpenCount(allDone) === 0);
+ok('a review asked (older field) closes "asked"', !L.extrasFor({ reviewRequestedAt: 1 }).reviewAsked);
+ok('install dates: ordered, past, valid', L.installDatesPatch('2026-09-01', '2026-09-03', '2026-12-09').ok
+  && L.installDatesPatch('2026-09-05', '2026-09-03', '2026-12-09').reason === 'order'
+  && L.installDatesPatch('2026-09-01', '2027-01-01', '2026-12-09').reason === 'future'
+  && L.installDatesPatch('', '', '2026-12-09').reason === 'empty'
+  && L.installDatesPatch('9/1/26', '', '2026-12-09').reason === 'start');
+ok('one install date alone is saved, and the other stays open', JSON.stringify(L.installDatesPatch('2026-09-01', '', '2026-12-09').patch) === '{"installStartedOn":"2026-09-01"}' && L.extrasFor({ installStartedOn: '2026-09-01' }).installDates);
+ok('review received: a 1-5 rating or just "got one"; nothing else', L.reviewPatch(5).reviewRating === 5 && L.reviewPatch('yes').reviewReceived === true && L.reviewPatch(9) === null && L.reviewPatch('x') === null);
+ok('an install write never touches completedAt (winback and anniversary read that)', !('completedAt' in L.installDatesPatch('2026-09-01', '2026-09-03', '2026-12-09').patch));
+
 console.log('\n──────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(', ')); process.exit(1); }

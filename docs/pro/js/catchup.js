@@ -264,6 +264,11 @@
       if (e.kind === 'lead') {
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
+      } else if (e.kind === 'source') {
+        // The rule needs By == you and At == now on every write to these fields, so Undo re-answers with the earlier value.
+        const back = { confirmedSource: e.prev || null, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
+        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, back, { updatedAt: ts() }));
+        const l = leadById(e.leadId); if (l) l.confirmedSource = e.prev || null;
       } else if (e.kind === 'stage') {
         const sw = await import('./stage-write.js');
         await sw.commitStageChange(e.leadId, e.from, 'lost', {});
@@ -352,16 +357,47 @@
     if (!secs) secs = '<div class="cu-allset">Nothing missing on this job ✓</div>';
     // Optional questions: only while empty, never counted toward "jobs done".
     const ex = Ln.extrasFor(l);
+    const optOpen = Ln.extrasOpenCount(l);
+    let opt = '';
     if (ex.workCategory) {
-      secs += '<section class="cu-sec"><div class="cu-sec-t">Kind of work</div><div class="cu-tiers" role="group" aria-label="Kind of work">' +
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Kind of work</div><div class="cu-tiers" role="group" aria-label="Kind of work">' +
         Ln.WORK_CATEGORIES.map((w) => '<button type="button" class="cu-btn cu-tier" data-cu="work-cat" data-key="' + w.key + '" data-id="' + esc(l.id) + '">' + esc(w.label) + '</button>').join('') +
         '</div><div class="cu-dim cu-small">Optional. Only roof replacements ask for a package.</div></section>';
     }
     if (ex.paidBy) {
-      secs += '<section class="cu-sec"><div class="cu-sec-t">Paid by</div><div class="cu-row" role="group" aria-label="Paid by">' +
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Paid by</div><div class="cu-row" role="group" aria-label="Paid by">' +
         Ln.PAID_BY.map((p) => '<button type="button" class="cu-btn" data-cu="paid-by" data-key="' + p.key + '" data-id="' + esc(l.id) + '">' + esc(p.label) + '</button>').join('') +
         '</div></section>';
     }
+    if (ex.soldBy) {
+      const reps = repChoices();
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Sold by</div><div class="cu-row" role="group" aria-label="Sold by">' +
+        reps.map((r) => '<button type="button" class="cu-btn" data-cu="sold-by" data-uid="' + esc(r.uid) + '" data-id="' + esc(l.id) + '">' + esc(r.name) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Shown on the job. Does not change leaderboard credit.</div></section>';
+    }
+    if (ex.source) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Where the lead came from</div><div class="cu-tiers" role="group" aria-label="Lead source">' +
+        Ln.SOURCES.map((o) => '<button type="button" class="cu-btn cu-tier" data-cu="source" data-key="' + o.key + '" data-id="' + esc(l.id) + '">' + esc(o.label) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Your confirmed source, the same one the Weekly tab uses.</div></section>';
+    }
+    if (ex.installDates) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Install dates</div><div class="cu-row">' +
+        '<input type="date" class="cu-date" data-cu="inst-start" aria-label="Install start" value="' + esc(l.installStartedOn || '') + '" max="' + Nn.ymd(Date.now()) + '">' +
+        '<input type="date" class="cu-date" data-cu="inst-finish" aria-label="Install finish" value="' + esc(l.installFinishedOn || '') + '" max="' + Nn.ymd(Date.now()) + '">' +
+        '<button type="button" class="cu-btn" data-cu="save-inst" data-id="' + esc(l.id) + '">Save</button></div>' +
+        '<div class="cu-dim cu-small">Start, then finish. Saved on the job only; no customer message goes out.</div></section>';
+    }
+    if (ex.reviewAsked) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Review asked?</div><div class="cu-row">' +
+        '<button type="button" class="cu-btn" data-cu="review-asked" data-id="' + esc(l.id) + '">Yes, I asked</button></div>' +
+        '<div class="cu-dim cu-small">Marks it asked. Nothing is sent.</div></section>';
+    }
+    if (ex.reviewReceived) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Review received?</div><div class="cu-row" role="group" aria-label="Review received">' +
+        [1, 2, 3, 4, 5].map((n) => '<button type="button" class="cu-btn" data-cu="review-got" data-rating="' + n + '" data-id="' + esc(l.id) + '">' + n + '★</button>').join('') +
+        '<button type="button" class="cu-btn" data-cu="review-got" data-rating="yes" data-id="' + esc(l.id) + '">Got one</button></div></section>';
+    }
+    if (opt) secs += '<details class="cu-more"><summary>More details (' + optOpen + ')</summary>' + opt + '</details>';
     // Change orders: the sold price stays on record; each change order is a dated line on top of it.
     const cos = Ln.changeOrdersOf(l);
     secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
@@ -381,6 +417,17 @@
         '<button type="button" class="cu-btn cu-btn-done" data-cu="done-job" data-id="' + esc(l.id) + '">Done ✓</button></div>' +
       '<div class="cu-dim cu-small cu-pos">' + pos + ' of ' + left + ' left · swipe left to skip</div>' +
     '</article>';
+  }
+
+  // Sold-by choices: you, plus any teammate names the dashboard already loaded.
+  function repChoices() {
+    const me = uid();
+    const out = me ? [{ uid: me, name: 'Me' }] : [];
+    [window._repNames, window._teamNames].forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach((k) => { if (k !== me && m[k] && !out.some((o) => o.uid === k)) out.push({ uid: k, name: String(m[k]).slice(0, 40) }); });
+    });
+    return out;
   }
 
   function renderJobs() {
@@ -586,6 +633,43 @@
         const k = b.dataset.key;
         if (!L().PAID_BY.some((p) => p.key === k)) return;
         if (await writeLead(id, { jobType: k }, 'Paid by ' + k + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'sold-by') {
+        const u = b.dataset.uid;
+        const pick = repChoices().filter((r) => r.uid === u)[0];
+        if (!pick) return;
+        if (await writeLead(id, { soldByUid: pick.uid, soldByName: pick.name === 'Me' ? ((window._user && window._user.displayName) || 'Me') : pick.name }, 'Sold by ' + pick.name + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'source') {
+        const k = b.dataset.key;
+        if (!L().SOURCES.some((o) => o.key === k)) return;
+        const prev = (leadById(id) || {}).confirmedSource || null;
+        const patch = { confirmedSource: k, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
+        try { await window.updateDoc(window.doc(db(), 'leads', id), Object.assign({}, patch, { updatedAt: ts() })); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        const l = leadById(id); if (l) l.confirmedSource = k;
+        await logAction({ kind: 'source', leadId: id, prev, label: 'Source ' + k + ' — ' + leadName(l || {}) });
+        toast('Saved ✓', 'success'); render();
+        return;
+      }
+      if (a === 'save-inst') {
+        const sec = b.parentNode;
+        const st = sec.querySelector('[data-cu="inst-start"]'), fi = sec.querySelector('[data-cu="inst-finish"]');
+        const r = L().installDatesPatch(st && st.value, fi && fi.value, N().ymd(Date.now()));
+        if (!r.ok) { toast(r.reason === 'order' ? 'Start can\'t be after finish' : r.reason === 'future' ? 'Dates can\'t be in the future' : 'Pick at least one date', 'error'); return; }
+        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'review-asked') {
+        if (await writeLead(id, { reviewRequested: true }, 'Review asked — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'review-got') {
+        const p = L().reviewPatch(b.dataset.rating);
+        if (!p) return;
+        if (await writeLead(id, p, 'Review received — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'add-co') {
