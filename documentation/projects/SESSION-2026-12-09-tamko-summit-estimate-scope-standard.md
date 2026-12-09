@@ -64,3 +64,5 @@ New work (own module, loaded lazily so the dashboard script-tag cap of 200 holds
 4. A "Weekly" tab beside the existing analytics; tenant-isolation test (another company's leads, spend and alerts never appear); a dated note and INDEX link.
 
 Branch note: Task 2 gets its own branch and draft PR after #3422; the session's push branch is `claude/ecstatic-planck-6a0adl`, so a second branch needs Jo's say-so.
+
+- **Pair (Jo chose option 1, 2026-12-09):** the two existing export buttons are renamed "Customer Total copy" (was Retail Quote) and "Itemized copy" (was Insurance Scope), each with a one-line tooltip. They already produce the pair from one estimate, so the total cannot differ. A one-tap "both" needs a viewer change and stays a later option.
