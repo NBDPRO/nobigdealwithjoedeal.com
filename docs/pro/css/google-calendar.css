@@ -78,3 +78,12 @@
   #view-schedule .sp-toggle input { width: 22px; height: 22px; margin: 0; flex: none; }
   #view-schedule .sp-name { display: inline-flex; align-items: center; min-height: 44px; }
 }
+/* Phone: the date row was a wrapping strip; the empty date boxes shrank to ~100px and clipped "mm/dd" under their calendar icon, and Start sat higher than its neighbours (2026-12-09, Jo's screenshot). A two-column grid with 16px fields: Week of full width, "or day", then Date | Start, Days | Save. */
+@media (max-width: 600px) {
+  #view-schedule .sp-in { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  #view-schedule .sp-in > label { min-width: 0; font-size: 12px; }
+  #view-schedule .sp-in > label:first-child, #view-schedule .sp-in > .sp-or, #view-schedule .sp-in > .sp-clear { grid-column: 1 / -1; }
+  #view-schedule .sp-in > .sp-or { padding: 0; text-align: center; }
+  #view-schedule .sp-in input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; min-height: 44px; }
+  #view-schedule .sp-in .sp-days { width: 100%; }
+}
