@@ -510,14 +510,14 @@
   }
 
   // ── Weekly (2026-12-09): math lives in weekly-logic.js (loaded beside this file) ──
-  var TH_KEY = 'nbd_weekly_thresholds_v1';
+  var TH_STORE = 'nbd_weekly_thresholds_v1';
   function thresholds() {
     if (st.th) return st.th;
     var t = { costPerBookedMaxCents: '', zeroLeadSpend: false, volumeDropPct: '' };
-    try { var raw = JSON.parse(w.localStorage.getItem(TH_KEY) || 'null'); if (raw && typeof raw === 'object') { t.costPerBookedMaxCents = raw.costPerBookedMaxCents || ''; t.zeroLeadSpend = raw.zeroLeadSpend === true; t.volumeDropPct = raw.volumeDropPct || ''; } } catch (e) {}
+    try { var raw = JSON.parse(w.localStorage.getItem(TH_STORE) || 'null'); if (raw && typeof raw === 'object') { t.costPerBookedMaxCents = raw.costPerBookedMaxCents || ''; t.zeroLeadSpend = raw.zeroLeadSpend === true; t.volumeDropPct = raw.volumeDropPct || ''; } } catch (e) {}
     return (st.th = t);
   }
-  function saveThresholds() { try { w.localStorage.setItem(TH_KEY, JSON.stringify(st.th)); } catch (e) {} }
+  function saveThresholds() { try { w.localStorage.setItem(TH_STORE, JSON.stringify(st.th)); } catch (e) {} }
   function spendInputKey(srcKey) { var k = SPEND_KEY[srcKey]; return Array.isArray(k) ? k[0] : (k || null); }
   function weeklyHtml() {
     var W = w.NBDWeeklyLogic;
