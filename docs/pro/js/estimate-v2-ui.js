@@ -5317,6 +5317,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // Measured roof area (rawSqft) for the scope standard's quantity line.
+      measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),

@@ -1,0 +1,118 @@
+/**
+ * tests/estimate-scope-standard-2026-12-09.test.js
+ *
+ * The estimate scope standard (docs/pro/js/estimate-scope-standard.js) and its
+ * wiring into the real estimate-finalization.js formatters (run in a vm).
+ * Covers: standard lines + a stated sweep number, measured (not order)
+ * quantities, cents-only change-order rates that are never invented, the
+ * insurance additions, and tenant isolation (another tenant never inherits
+ * NBD's rates, wording or brand). Every negative assertion is gated by
+ * rendered() so a blank page cannot pass for "nothing leaked".
+ *
+ * Run: node tests/estimate-scope-standard-2026-12-09.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const S = require(path.join(ROOT, 'docs/pro/js/estimate-scope-standard.js'));
+
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail ? '\n      ' + String(detail).slice(0, 300) : '')); }
+}
+function section(t) { console.log('\n' + t); }
+const text = (h) => String(h || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+
+section('standard scope lines');
+{
+  const lines = S.resolveScopeLines({}, { squares: 28.5 });
+  const keys = lines.map(l => l.key);
+  ['quantity', 'preparation', 'tearoff', 'underlayment', 'flashings', 'nailing', 'sweeps', 'ventilation', 'permit', 'cleanup', 'gutters']
+    .forEach(k => ok('has line: ' + k, keys.includes(k)));
+  ok('quantity line states the measured squares', /28\.5-square roof replacement/.test(lines[0].text), lines[0].text);
+  ok('sweeps line states a number (default 2)', /2 times/.test(lines.find(l => l.key === 'sweeps').text));
+  ok('tenant sweep count wins', /3 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 3 } }, {}).find(l => l.key === 'sweeps').text));
+  ok('junk sweep count falls back, never "0"', /2 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 0 } }, {}).find(l => l.key === 'sweeps').text));
+  ok('no squares known: no quantity line is invented', !S.resolveScopeLines({}, {}).some(l => l.key === 'quantity'));
+  const edited = S.resolveScopeLines({ estimateScope: { lines: { cleanup: 'We haul it all away.', gutters: '' } } }, {});
+  ok('tenant can reword a line', edited.find(l => l.key === 'cleanup').text === 'We haul it all away.');
+  ok('tenant can remove a line with an empty string', !edited.some(l => l.key === 'gutters'));
+  ok('defaults name no company, state or price', !lines.some(l => /NBD|No Big Deal|Kentucky|Ohio|\$\d/.test(l.text)));
+  ok('measured squares come from rawSqft, not the waste-padded figure', S.squaresFromMeasurements({ rawSqft: 2850, waste: 1.17 }) === 28.5);
+  ok('no measurement -> null', S.squaresFromMeasurements({}) === null);
+}
+
+section('change-order rates (cents, never invented)');
+{
+  ok('no rates set: no dollar figure and still a written-change-order promise',
+    !/\$/.test(S.changeOrderClause({})) && /written change order/.test(S.changeOrderClause({})));
+  const c = S.changeOrderClause({ estimateScope: { changeOrderRates: { deckingPerSheetCents: 8500, extraLayerPerSquareCents: 4250, fasciaPerLinearFootCents: null } } });
+  ok('prints the rates that are set, in dollars', /\$85 per sheet/.test(c) && /\$42\.50 per square/.test(c), c);
+  ok('does not print the rate that is not set', !/fascia: \$/.test(c));
+  ok('dollars -> cents at the settings boundary', S.dollarsToCents('$1,200.5') === 120050 && S.dollarsToCents('85') === 8500);
+  ok('blank / junk / zero -> null', S.dollarsToCents('') === null && S.dollarsToCents('abc') === null && S.dollarsToCents('0') === null);
+  ok('cents -> text has no float drift', S.centsToText(1999) === '$19.99' && S.centsToText(100000) === '$1,000');
+}
+
+section('insurance additions');
+{
+  ok('retail job (no claim fields) -> nothing', S.insuranceAdditions({}) === null && S.insuranceAdditions(null) === null);
+  const a = S.insuranceAdditions({ dateOfLoss: '2026-05-01', causeOfLoss: 'Hail', claimedAmount: 18250, roofAge: 14 });
+  ok('uses "Repair Estimate" wording', a.title === 'Repair Estimate');
+  const get = (l) => (a.rows.find(r => r.label === l) || {}).value;
+  ok('cause, claimed amount (dollars in, text out) and roof age', get('Cause of loss') === 'Hail' && get('Claimed amount') === '$18,250' && get('Roof age') === '14 years');
+}
+
+section('wired into the real formatters (vm)');
+{
+  function load(profile, withScope) {
+    const win = {
+      NBD_COMPANY_PROFILE_DEFAULTS: {},
+      _legal: () => profile,
+      _brand: () => ({ legalName: 'Acme Roofing', displayName: 'Acme Roofing', seal: 'ACME', docPrefix: 'ACME', colors: {} }),
+      _isNbdBrandProfile: () => false
+    };
+    win.window = win;
+    const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
+    if (withScope) vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-standard.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-finalization.js'), 'utf8'), ctx);
+    return ctx.window.EstimateFinalization;
+  }
+  const estimate = { lines: [{ name: 'Tear-off', category: 'tearoff', qty: 1, unit: 'SQ', matCost: 0, labCost: 100 }], total: 18250 };
+  const meta = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
+                 claim: { dateOfLoss: '2026-05-01', causeOfLoss: 'Hail', claimedAmount: 18250, roofAge: 14 } };
+  const rendered = (h) => typeof h === 'string' && h.length > 500 && /<html/i.test(h) && /Pat Homeowner/.test(h);
+
+  // Tenant with its own rate and no NBD anything.
+  const tenant = { estimateScope: { changeOrderRates: { deckingPerSheetCents: 9900 } } };
+  const pair = load(tenant, true).formatEstimatePair(estimate, meta);
+  const cust = text(pair.customerTotal.html), item = text(pair.itemized.html);
+  ok('customer copy rendered', rendered(pair.customerTotal.html));
+  ok('itemized copy rendered', rendered(pair.itemized.html));
+  ok('cover states scope and total near the front', cust.indexOf('28.5-square roof replacement') > -1 && cust.indexOf('28.5-square') < cust.indexOf('What Is Included'));
+  ok('subject-to-confirmation box present', /Subject to confirmation/.test(cust));
+  ok('included AND not-included sections', /What Is Included/.test(cust) && /What Is Not Included/.test(cust));
+  ok('change order prints the tenant rate', /\$99 per sheet/.test(cust));
+  ok('both copies carry the same total', /\$18,250/.test(cust) && /\$18,250/.test(item));
+  ok('insurance block on the itemized copy only', /Repair Estimate/.test(item) && !/Repair Estimate/.test(cust));
+
+  // Another tenant with nothing set: never NBD's wording, rates or brand.
+  const other = load({}, true).formatEstimatePair(estimate, meta);
+  const oc = text(other.customerTotal.html);
+  ok('other tenant copy rendered (gate for the negatives below)', rendered(other.customerTotal.html));
+  ok('other tenant: no NBD name or rate leaks', !/No Big Deal|NBD|\$99/.test(oc));
+  ok('other tenant: no invented change-order dollar figure', !/Standard rates:/.test(oc));
+
+  // The scope file not loaded: the retail quote still renders, minus the new blocks.
+  const bare = load({}, false).formatRetailQuote(estimate, meta);
+  ok('without the module the quote still renders (gate)', rendered(bare.html));
+  ok('without the module no new blocks print', !/What Is Included|Subject to confirmation/.test(text(bare.html)));
+}
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

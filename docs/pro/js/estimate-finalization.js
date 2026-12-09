@@ -530,6 +530,68 @@
   const BASE_CSS = buildBaseCss(NBD_ACCENT);
 
   // ═════════════════════════════════════════════════════════
+  // Scope standard blocks (Dec 9, 2026 — estimate template rebuild).
+  // Pure data comes from estimate-scope-standard.js (window.NBDEstimateScope);
+  // when that file is not loaded every block is '' and the documents print
+  // exactly what they did before.
+  // ═════════════════════════════════════════════════════════
+
+  function _scopeProfile() {
+    try {
+      return (typeof window._legal === 'function' ? window._legal() : window.NBD_COMPANY_PROFILE_DEFAULTS) || {};
+    } catch (_) { return {}; }
+  }
+
+  // Roofing estimates only: a Job Template estimate (gutters, repair,
+  // inspection) has its own scope and warranty and gets none of this.
+  function _scopeBlocks(estimate, meta, acc) {
+    const S = window.NBDEstimateScope;
+    const none = { cover: '', included: '', changeOrders: '', formNumber: '' };
+    if (!S || jobWarrantyText(estimate) !== null) return none;
+    const cp = _scopeProfile();
+    const squares = S.squaresFromMeasurements(meta && meta.measurements);
+    const customer = (meta && meta.customer) || {};
+    const lines = S.resolveScopeLines(cp, { squares: squares });
+    const notIncluded = S.resolveNotIncluded(cp);
+    const rule = '#DFE2E7', wash = '#F6F7F8', grey = '#4C4C4D';
+    const cover = `
+      <div class="scope-cover" style="margin:14px 0 6px;padding:12px 14px;background:${wash};border-left:4px solid ${acc};">
+        <div style="font-size:14px;font-weight:700;">${escapeHtml(S.oneLineScope({ squares: squares, address: customer.address }))}</div>
+        <div style="font-size:12px;color:${grey};margin-top:2px;">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
+        <div style="font-size:10px;color:${grey};margin-top:8px;border-top:1px solid ${rule};padding-top:6px;">${escapeHtml(S.SUBJECT_TO_CONFIRMATION_TEXT)}</div>
+      </div>`;
+    const included = (lines.length || notIncluded.length) ? `
+      <h2>What Is Included</h2>
+      <ul style="padding-left:18px;font-size:12px;line-height:1.5;">
+        ${lines.map(l => `<li><strong>${escapeHtml(l.label)}:</strong> ${escapeHtml(l.text)}</li>`).join('')}
+      </ul>
+      ${notIncluded.length ? `<h2>What Is Not Included</h2>
+      <ul style="padding-left:18px;font-size:12px;line-height:1.5;">
+        ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
+      </ul>` : ''}` : '';
+    const changeOrders = `
+      <h2>Change Orders</h2>
+      <p style="font-size:12px;color:${grey};">${escapeHtml(S.changeOrderClause(cp))}</p>`;
+    return { cover: cover, included: included, changeOrders: changeOrders };
+  }
+
+  // Insurance additions for the itemized copy: cause of loss, claimed amount,
+  // roof age, policy notes, "repair estimate" wording. '' for a retail job.
+  function _insuranceAdditionsBlock(claim) {
+    const S = window.NBDEstimateScope;
+    const add = S ? S.insuranceAdditions(claim) : null;
+    if (!add) return '';
+    // Date of loss already prints in Claim Information.
+    const rows = add.rows.filter(r => r.label !== 'Date of loss');
+    return `
+      <h2>${escapeHtml(add.title)}</h2>
+      <p style="font-size:12px;color:#4C4C4D;">${escapeHtml(add.intro)}</p>
+      <div class="field-grid">
+        ${rows.map(r => `<div class="field"><label>${escapeHtml(r.label)}</label><div class="v">${escapeHtml(r.value)}</div></div>`).join('')}
+      </div>`;
+  }
+
+  // ═════════════════════════════════════════════════════════
   // 1. INSURANCE SCOPE FORMATTER
   // ═════════════════════════════════════════════════════════
 
@@ -834,6 +896,7 @@
 </head><body>
 ${header}
 ${claimBlock}
+${_insuranceAdditionsBlock(claim)}
 <h2>Scope of Work</h2>
 ${scopeTables}
 ${summaryTable}
@@ -882,6 +945,7 @@ ${footer}
       address: _b.address
     });
     const tiers = meta.tiers || null;  // Optional: { good, better, best } per-tier totals
+    const _scope = _scopeBlocks(estimate, meta, _acc);
 
     // Bullet-style scope summary (by category, no prices)
     const groups = groupByCategory(estimate.lines || []);
@@ -1098,12 +1162,15 @@ ${footer}
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
 ${header}
+${_scope.cover}
 ${propertyBlock}
 ${tierCards}
 ${scopeBlock}
+${_scope.included}
 ${photoBlock(meta.photos, _acc)}
-${depositTerms}
 ${warranty}
+${depositTerms}
+${_scope.changeOrders}
 ${footer}
 </body></html>`;
 
@@ -1373,8 +1440,20 @@ ${orderLines}
   // ═════════════════════════════════════════════════════════
   // Public API
   // ═════════════════════════════════════════════════════════
+  // One estimate, two documents (Dec 9, 2026): the Customer Total copy (scope,
+  // total and packages, no minor line pricing) and the full itemized copy (every
+  // line with measured quantities, for the insurer and the file). Same estimate
+  // and meta in, so the two can never disagree on the total.
+  function formatEstimatePair(estimate, meta) {
+    return {
+      customerTotal: formatRetailQuote(estimate, meta),
+      itemized: formatInsuranceScope(estimate, meta)
+    };
+  }
+
   window.EstimateFinalization = {
     formatEstimate,
+    formatEstimatePair,
     formatInsuranceScope,
     formatRetailQuote,
     formatSingleQuote,
