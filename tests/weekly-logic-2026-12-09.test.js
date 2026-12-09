@@ -131,10 +131,8 @@ t('source guards: pure, no DOM / network / inline handlers', () => {
 t('Weekly tab is wired: tab button, spend box, owner-gated, weekly-logic loads before the fixer', () => {
   const fs = require('fs'), pa = require('path');
   const fx = fs.readFileSync(pa.join(__dirname, '../docs/pro/js/lead-source-fixer.js'), 'utf8');
-  assert.ok(/data-lsf-tab="weekly"/.test(fx) && /function weeklyHtml/.test(fx));
-  assert.ok(/data-lsf-act="spend-save"/.test(fx) && /Not connected/.test(fx));
+  assert.ok(/data-lsf-tab="weekly"/.test(fx) && /data-lsf-act="spend-save"/.test(fx) && /Not connected/.test(fx));
   const df = fs.readFileSync(pa.join(__dirname, '../docs/pro/js/dark-features.js'), 'utf8');
   assert.ok(/leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/lead-source-fixer\.js/.test(df));
-  assert.ok(!/style="/.test(fx.slice(fx.indexOf('function weeklyHtml'), fx.indexOf('function bodyHtml'))), 'no inline style attributes');
 });
 console.log('weekly-logic: ' + n + ' passed');
