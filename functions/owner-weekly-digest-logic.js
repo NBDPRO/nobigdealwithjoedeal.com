@@ -13,6 +13,16 @@
  */
 const L = require('./agent-mcp-logic');
 const stageRoles = require('./stage-roles');
+const WL = require('./weekly-logic');
+
+// Which lead-spend key(s) each confirmed source's monthly ad spend is entered under. Mirrors
+// docs/pro/js/lead-source-fixer.js SPEND_KEY (parity pinned in tests/owner-weekly-digest-2026-10-22.test.js).
+const SPEND_KEY = {
+  yelp: 'yelp', thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'], meta_ads: 'facebook',
+  nextdoor: 'nextdoor', google_lsa: 'google_lsa', direct_mail: 'direct_mail',
+};
+const spendKeyOf = (k) => SPEND_KEY[k] || null;
+const isSourceKey = (k) => typeof k === 'string' && /^[a-z_]{2,30}$/.test(k);
 
 const MAX_LINES = 8; // per section; the rest is a "+N more" line
 const SIGNED = /^(accepted|signed|declined|expired|void|cancel)/i;
@@ -78,12 +88,21 @@ function buildDigest(inp) {
     .map((r) => ({ leadId: r.lead_id, name: r.name || 'Customer', totalCents: cents(r.total_customer_facing), sent: r.proposal.sent, views: r.proposal.views }))
     .sort((a, b) => b.totalCents - a.totalCents);
 
+  // Last week's lead funnel (Mon-Sun in the company's zone). Marketing spend only (the owner's monthly ad
+  // spend per platform), never job cost. Alerts follow the owner's own thresholds; blank = silent.
+  let weekly = null;
+  if (inp.weekly) {
+    const o = { leads, spendMonths: (inp.weekly.spendMonths) || {}, spendKeyOf, sourceKeys: Object.keys(SPEND_KEY), isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from };
+    const report = WL.weekReport(o);
+    weekly = { report, alerts: WL.alerts({ report, priorCounts: WL.priorLeadCounts(o, report.week.from), thresholds: inp.weekly.alerts || {} }) };
+  }
+
   const calls = inp.callItems == null ? null : inp.callItems.map((c) => ({ who: c.who, kind: c.kind, due: c.due }));
   return {
     week, thisWeek,
     collectedCents: cents(rev.collected), refundCents: cents(rev.refunds_subtracted), payments: rev.payments,
     awaiting, awaitingCents: awaiting.reduce((s, a) => s + a.totalCents, 0),
-    calls,
+    calls, weekly,
     jobs: jobsThisWeek(leads, inp.jobsByLead, thisWeek),
     jobsUnavailable: inp.jobsUnavailable === true, // the jobs read failed: not the same as "no jobs"
   };
@@ -111,6 +130,15 @@ function render(d) {
   } else if (!d.calls.length) out.push('Calls to return: none.');
   else out.push.apply(out, section('Calls to return (' + d.calls.length + '):', d.calls.map((c) => c.who + (c.kind === 'urgent' ? ' (urgent)' : ''))));
   if (d.calls != null) out.push('');
+  if (d.weekly) {
+    const w = d.weekly.report, t = w.total, c = (v) => (v == null ? 'n/a' : money(v));
+    out.push('Leads ' + w.week.from + ' to ' + w.week.to + ': ' + t.leads + ' new, ' + t.booked + ' with an inspection booked'
+      + (t.spendCents == null ? '. Ad spend not entered for that month.' : '; ad spend ' + money(t.spendCents) + ', ' + c(t.costPerLeadCents) + ' per lead, ' + c(t.costPerBookedCents) + ' per booked inspection.'));
+    out.push.apply(out, section('By source:', w.rows.map((r) => r.source.replace(/_/g, ' ') + ': ' + r.leads + ' leads, ' + r.booked + ' booked'
+      + (r.spendCents == null ? '' : ', spend ' + money(r.spendCents) + (r.costPerBookedCents == null ? '' : ', ' + money(r.costPerBookedCents) + ' per booked')))));
+    out.push.apply(out, section('Lead alerts:', d.weekly.alerts.map((a) => a.message)));
+    out.push('');
+  }
   out.push.apply(out, section('Jobs on the calendar ' + d.thisWeek.from + ' to ' + d.thisWeek.to + ' (' + d.jobs.length + '):',
     d.jobs.map((j) => j.day + ' ' + j.name)));
   if (d.jobsUnavailable) out.push('Calendar jobs unavailable this week (could not read the calendar)' + (d.jobs.length ? '; the list above may be incomplete.' : '.'));
@@ -123,4 +151,4 @@ function render(d) {
   return { title: ('Monday digest, week of ' + d.thisWeek.from).slice(0, 140), text };
 }
 
-module.exports = { weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };
+module.exports = { SPEND_KEY, weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };

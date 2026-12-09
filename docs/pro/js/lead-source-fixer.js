@@ -438,6 +438,7 @@
         var sp = await w.NBDNumbersData.loadSpend();
         st.spend = sp && sp.months ? sp.months : null;
       }
+      if (w.NBDNumbersData && typeof w.NBDNumbersData.loadWeeklyAlerts === 'function') fromDoc(await w.NBDNumbersData.loadWeeklyAlerts());
     } catch (e) {
       st.invoices = null; st.error = (e && e.message) || 'Could not load payments';
     }
@@ -510,14 +511,24 @@
   }
 
   // ── Weekly (2026-12-09): math lives in weekly-logic.js (loaded beside this file) ──
-  var TH_STORE = 'nbd_weekly_thresholds_v1';
+  // Alert settings live in the owner-only owner_numbers/weekly_alerts doc (NBDNumbersData), so every device and the
+  // Monday digest see the same numbers. The form keeps dollars; the doc keeps cents.
   function thresholds() {
     if (st.th) return st.th;
-    var t = { costPerBookedMaxCents: '', zeroLeadSpend: false, volumeDropPct: '' };
-    try { var raw = JSON.parse(w.localStorage.getItem(TH_STORE) || 'null'); if (raw && typeof raw === 'object') { t.costPerBookedMaxCents = raw.costPerBookedMaxCents || ''; t.zeroLeadSpend = raw.zeroLeadSpend === true; t.volumeDropPct = raw.volumeDropPct || ''; } } catch (e) {}
-    return (st.th = t);
+    return (st.th = { costPerBookedMaxCents: '', zeroLeadSpend: false, volumeDropPct: '' });
   }
-  function saveThresholds() { try { w.localStorage.setItem(TH_STORE, JSON.stringify(st.th)); } catch (e) {} }
+  function fromDoc(d) {
+    var t = thresholds();
+    t.costPerBookedMaxCents = d && d.costPerBookedMaxCents ? String(d.costPerBookedMaxCents / 100) : '';
+    t.volumeDropPct = d && d.volumeDropPct ? String(d.volumeDropPct) : '';
+    t.zeroLeadSpend = !!(d && d.zeroLeadSpend);
+  }
+  function saveThresholds() {
+    var D = w.NBDNumbersData, t = thresholds();
+    if (!D || typeof D.saveWeeklyAlerts !== 'function') return;
+    D.saveWeeklyAlerts({ costPerBookedMaxCents: Math.round((parseFloat(t.costPerBookedMaxCents) || 0) * 100), volumeDropPct: parseFloat(t.volumeDropPct) || 0, zeroLeadSpend: t.zeroLeadSpend })
+      .then(function (ok) { if (!ok) toast('Could not save the alert settings. Only the owner can change them.', 'error'); });
+  }
   function spendInputKey(srcKey) { var k = SPEND_KEY[srcKey]; return Array.isArray(k) ? k[0] : (k || null); }
   function weeklyHtml() {
     var W = w.NBDWeeklyLogic;
@@ -544,7 +555,7 @@
       }).join('') +
       '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source"><strong>All sources</strong></td><td data-label="Leads">' + rep.total.leads + '</td><td data-label="Booked">' + rep.total.booked + '</td><td data-label="Spend">' + (rep.total.spendCents == null ? 'Not connected' : esc(fmtMoney(rep.total.spendCents))) +
       '</td><td data-label="Per lead">' + (rep.total.costPerLeadCents == null ? '—' : esc(fmtMoney(rep.total.costPerLeadCents))) + '</td><td data-label="Per booked">' + (rep.total.costPerBookedCents == null ? '—' : esc(fmtMoney(rep.total.costPerBookedCents))) + '</td></tr></tbody></table>';
-    h += '<h3 class="lsf-q">Alerts (blank = off, saved on this device)</h3><div class="lsf-filters">' +
+    h += '<h3 class="lsf-q">Alerts (blank = off, saved for your company)</h3><div class="lsf-filters">' +
       '<label class="lsf-f">Cost per booked inspection above ($)<input type="number" min="0" step="1" class="lsf-note" data-lsf-th="costPerBookedMaxCents" value="' + esc(th.costPerBookedMaxCents) + '"></label>' +
       '<label class="lsf-f">Leads down by (%) vs prior 4 weeks<input type="number" min="0" max="100" step="1" class="lsf-note" data-lsf-th="volumeDropPct" value="' + esc(th.volumeDropPct) + '"></label>' +
       '<label class="lsf-f"><input type="checkbox" data-lsf-th="zeroLeadSpend"' + (th.zeroLeadSpend ? ' checked' : '') + '> Flag spend with zero leads</label></div>' +
@@ -663,12 +674,12 @@
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) {
       var tk = el.getAttribute('data-lsf-th'), tt = thresholds();
       tt[tk] = tk === 'zeroLeadSpend' ? !!el.checked : String(el.value || '').slice(0, 8);
-      saveThresholds(); if (tk === 'zeroLeadSpend') paint();
     }
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-referrer')) st.referrer = String(el.value || '').slice(0, REFERRER_MAX);
   });
   doc.addEventListener('change', function (ev) {
     var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-lsf-f');
+    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) { saveThresholds(); paint(); return; }
     if (overlay && f === 'range') { st.range = RANGES.some(function (r) { return r.key === el.value; }) ? el.value : 'all'; paint(); }
   });
   doc.addEventListener('keydown', function (ev) { if (overlay && ev.key === 'Escape') close(); });

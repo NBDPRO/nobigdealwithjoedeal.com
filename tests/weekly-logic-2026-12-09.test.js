@@ -135,4 +135,24 @@ t('Weekly tab is wired: tab button, spend box, owner-gated, weekly-logic loads b
   const df = fs.readFileSync(pa.join(__dirname, '../docs/pro/js/dark-features.js'), 'utf8');
   assert.ok(/leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/lead-source-fixer\.js/.test(df));
 });
+t('server copy and digest wiring stay in step with the browser files', () => {
+  const fs = require('fs'), pa = require('path');
+  const rd = (f) => fs.readFileSync(pa.join(__dirname, f), 'utf8');
+  assert.strictEqual(rd('../functions/weekly-logic.js'), rd('../docs/pro/js/weekly-logic.js'));
+  assert.deepStrictEqual(require('../functions/owner-weekly-digest-logic.js').SPEND_KEY, require('../docs/pro/js/lead-source-fixer.js').SPEND_KEY);
+});
+t('Monday digest: last week lead section, spend not entered, alerts only when set, absent when unread', () => {
+  const D = require('../functions/owner-weekly-digest-logic.js');
+  const base = { invoices: [], estimates: [], deals: [], jobsByLead: {}, todayYmd: '2026-12-14', tz: TZ,
+    leads: [
+      { id: 'a', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
+      { id: 'b', confirmedSource: 'yelp', createdAt: ms('2026-12-09T15:00:00Z') },
+    ] };
+  const noSpend = D.render(D.buildDigest(Object.assign({ weekly: { spendMonths: {}, alerts: {} } }, base))).text;
+  assert.ok(/Leads 2026-12-07 to 2026-12-13: 2 new, 1 with an inspection booked\. Ad spend not entered/.test(noSpend));
+  assert.ok(!/Lead alerts:/.test(noSpend));
+  const withSpend = D.render(D.buildDigest(Object.assign({ weekly: { spendMonths: { '2026-12': { yelp: 31000 } }, alerts: { costPerBookedMaxCents: 5000 } } }, base))).text;
+  assert.ok(/per booked inspection/.test(withSpend) && /Lead alerts:/.test(withSpend));
+  assert.ok(!/Leads 2026-12/.test(D.render(D.buildDigest(Object.assign({ weekly: null }, base))).text));
+});
 console.log('weekly-logic: ' + n + ' passed');

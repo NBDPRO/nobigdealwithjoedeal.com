@@ -109,6 +109,39 @@
     }
   }
 
+  // Weekly tab alert settings (owner-only doc owner_numbers/weekly_alerts). Blank/0 = that alert is off.
+  function cleanAlerts(a) {
+    a = a || {};
+    var cap = Math.round(Number(a.costPerBookedMaxCents));
+    var drop = Math.round(Number(a.volumeDropPct));
+    return {
+      costPerBookedMaxCents: cap > 0 && cap <= 100000000 ? cap : null,
+      volumeDropPct: drop > 0 && drop <= 100 ? drop : null,
+      zeroLeadSpend: a.zeroLeadSpend === true,
+    };
+  }
+  async function loadWeeklyAlerts() {
+    if (!ready() || !isOwner()) return null;
+    try {
+      var snap = await window.getDoc(ownerDoc('weekly_alerts'));
+      return cleanAlerts(snap && snap.exists() ? snap.data() : {});
+    } catch (e) { return null; }
+  }
+  async function saveWeeklyAlerts(a) {
+    if (!ready() || !isOwner() || !window.setDoc) return false;
+    try {
+      var c = cleanAlerts(a);
+      await window.setDoc(ownerDoc('weekly_alerts'), Object.assign(c, {
+        updatedAt: typeof window.serverTimestamp === 'function' ? window.serverTimestamp() : new Date(),
+        updatedBy: uid(),
+      }), { merge: true });
+      return true;
+    } catch (e) {
+      console.warn('[numbers] weekly alerts save failed', e && (e.code || e.message));
+      return false;
+    }
+  }
+
   async function loadClicks() {
     var out = {};
     if (!ready() || !isOwner()) return out;
@@ -167,7 +200,7 @@
   window.NBDNumbersData = {
     isOwner: isOwner, companyId: companyId,
     loadSpend: loadSpend, cachedSpend: cachedSpend, saveSpendMonth: saveSpendMonth, mergeSpendMonths: mergeSpendMonths,
-    loadWeekNote: loadWeekNote, saveWeekNote: saveWeekNote,
+    loadWeekNote: loadWeekNote, saveWeekNote: saveWeekNote, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts,
     loadClicks: loadClicks, loadExpenses: loadExpenses, loadReviewAsks: loadReviewAsks, loadReviews: loadReviews, reviewsOk: reviewsOk,
   };
 })();

@@ -77,6 +77,20 @@ async function tzFor(db, companyId) {
   return 'America/New_York';
 }
 
+// Owner-only numbers docs (admin read). A failed read leaves the weekly lines out: never "0 leads" for "could not read".
+async function weeklyInputs(db, companyId) {
+  try {
+    const [sp, al] = await Promise.all(['lead_spend', 'weekly_alerts'].map((id) => db.doc('companies/' + companyId + '/owner_numbers/' + id).get()));
+    const spend = sp.exists ? (sp.data() || {}).months : null;
+    const a = al.exists ? (al.data() || {}) : {};
+    return { spendMonths: spend && typeof spend === 'object' ? spend : {},
+      alerts: { costPerBookedMaxCents: a.costPerBookedMaxCents, volumeDropPct: a.volumeDropPct, zeroLeadSpend: a.zeroLeadSpend === true } };
+  } catch (e) {
+    logger.warn('[ownerWeeklyDigest] weekly inputs read failed', { companyId, msg: e && e.message });
+    return null;
+  }
+}
+
 async function runDigest({ db, nowMs, live, gatherCalls }) {
   const out = { companies: 0, filed: 0, alreadyFiled: 0, failed: 0 };
   // Page the companies by document id: a single limit(500) read would skip company 501+ (pass-2 item 2, 2026-10-25).
@@ -106,7 +120,8 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
       if (owner === NBD_OWNER && gatherCalls) {
         try { callItems = (await gatherCalls({ db, nowMs })).items; } catch (e) { logger.warn('[ownerWeeklyDigest] calls read failed', { msg: e && e.message }); }
       }
-      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, todayYmd, tz });
+      const weekly = await weeklyInputs(db, companyId);
+      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, todayYmd, tz });
       if (!live) continue;
       const r = D.render(digest);
       try {

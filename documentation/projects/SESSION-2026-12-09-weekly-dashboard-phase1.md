@@ -39,3 +39,13 @@ Week navigation (earlier/later), per-source table, "Not connected" + a one-sourc
 **Known limits:** alert thresholds are saved per device (localStorage), not per company; the tab sits inside the
 modal rather than beside the Analytics view, because the modal is already flag-gated and owner-only. Both are
 Joe's call to move later. The Monday text digest is not built.
+
+## Step 4 (Joe's answers): alert settings on the company, and Weekly leads in the Monday digest
+
+- Alert settings now live in the owner-only `owner_numbers/weekly_alerts` doc (cents / whole percent / flag; no rules change,
+  the existing owner_numbers rule already limits it to the owner). The old per-device note above no longer applies.
+- The existing Monday 07:30 `ownerWeeklyDigest` (Agent inbox report + bell, no text by design) gets a "Leads last week"
+  section: new leads, booked, spend and cost per lead / per booked when spend was entered, a by-source list, and lead alerts only
+  for thresholds the owner set. No text message is sent. `functions/weekly-logic.js` is a byte copy of the browser file (pinned by
+  test); `SPEND_KEY` is mirrored and pinned against `lead-source-fixer.js`.
+- `field-wrap-review-velocity` pinned `numbers-data.js?v=2` exactly; loosened to "v=2 or later" since this change bumped it to v=3.
