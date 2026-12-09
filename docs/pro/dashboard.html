@@ -25,7 +25,7 @@
 <!-- Rock 4 Phase 2: theme system extracted to css/theme-system.css.
      Same content (80 themes + trial-banner CSS) the inline <style id="theme-system">
      used to carry. Customer/vault/login already loaded the file; dashboard now joins. -->
-<link rel="stylesheet" href="css/theme-system.css?v=12">
+<link rel="stylesheet" href="css/theme-system.css?v=13">
 <link rel="stylesheet" href="css/theme-art.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/agent-inbox.css?v=5">
 <link rel="stylesheet" media="print" data-late-css href="css/agent-bots.css?v=1">
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=286"></script>
+<script src="js/script-loader.js?v=287"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -7365,7 +7365,7 @@
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=12"></script>
+<script defer src="js/nbd-doc-viewer.js?v=13"></script>
 <!-- Talk Tank: unified voice-capture inbox under #/talk-tank. Reads
      users/<uid>/captures (written by quick-capture.js). REC button on
      the page invokes window.NBDQuickCapture.open() — no duplicate

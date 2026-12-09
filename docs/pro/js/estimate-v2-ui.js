@@ -443,7 +443,7 @@
         -webkit-tap-highlight-color:transparent;
         touch-action:manipulation;
       }
-      .v2-close:hover { background:var(--ob,#ff8420); border-color:var(--ob,#ff8420); }
+      .v2-close:hover { background:var(--ob,#A14A22); border-color:var(--ob,#A14A22); }
       .v2-close:active { transform:scale(.95); }
       .v2-body {
         flex:1; display:grid;
