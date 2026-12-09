@@ -52,9 +52,10 @@ section('change-order rates (cents, never invented)');
 {
   ok('no rates set: no dollar figure and still a written-change-order promise',
     !/\$/.test(S.changeOrderClause({})) && /written change order/.test(S.changeOrderClause({})));
-  const c = S.changeOrderClause({ estimateScope: { changeOrderRates: { deckingPerSheetCents: 8500, extraLayerPerSquareCents: 4250, fasciaPerLinearFootCents: null } } });
+  const c = S.changeOrderClause({ paymentTerms: { deckingPerSheetCents: 8500 }, estimateScope: { changeOrderRates: { extraLayerPerSquareCents: 4250, fasciaPerLinearFootCents: null } } });
   ok('prints the rates that are set, in dollars', /\$85 per sheet/.test(c) && /\$42\.50 per square/.test(c), c);
   ok('does not print the rate that is not set', !/fascia: \$/.test(c));
+  ok('decking has ONE home: paymentTerms. A decking rate under estimateScope is ignored', !/decking: \$/.test(S.changeOrderClause({ estimateScope: { changeOrderRates: { deckingPerSheetCents: 7700 } } })));
   ok('dollars -> cents at the settings boundary', S.dollarsToCents('$1,200.5') === 120050 && S.dollarsToCents('85') === 8500);
   ok('blank / junk / zero -> null', S.dollarsToCents('') === null && S.dollarsToCents('abc') === null && S.dollarsToCents('0') === null);
   ok('cents -> text has no float drift', S.centsToText(1999) === '$19.99' && S.centsToText(100000) === '$1,000');
@@ -91,7 +92,7 @@ section('wired into the real formatters (vm)');
   const rendered = (h) => typeof h === 'string' && h.length > 500 && /<html/i.test(h) && /Pat Homeowner/.test(h);
 
   // Tenant with its own rate and no NBD anything.
-  const tenant = { estimateScope: { changeOrderRates: { deckingPerSheetCents: 9900 } } };
+  const tenant = { paymentTerms: { deckingPerSheetCents: 9900 } };
   const pair = load(tenant, true).formatEstimatePair(estimate, meta);
   const cust = text(pair.customerTotal.html), item = text(pair.itemized.html);
   ok('customer copy rendered', rendered(pair.customerTotal.html));
@@ -132,7 +133,7 @@ section('wired into the real formatters (vm)');
       // not on regexes over HTML: this is behaviour, not a source pin.
       const render = (payload) => parseTags('<div>' + EST(payload) + '</div>').$('div').text.replace(/\s+/g, ' ');
       const srv = (t) => /Pat Homeowner/.test(t);
-      const sd = load({ estimateScope: { changeOrderRates: { deckingPerSheetCents: 9900 } } }, true)
+      const sd = load({ paymentTerms: { deckingPerSheetCents: 9900 } }, true)
         .scopeData({ lines: [], total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
       ok('scopeData returns one-line scope, lines, not-included, change orders', sd && /28\.5-square/.test(sd.oneLine) && sd.included.length > 5 && sd.notIncluded.length > 0 && /\$99 per sheet/.test(sd.changeOrders), JSON.stringify(sd).slice(0, 200));
       const jt = load({}, true, { estimateWarranty: () => ({ text: 'One-year workmanship warranty' }) });

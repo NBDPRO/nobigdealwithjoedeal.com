@@ -12,7 +12,10 @@
 //     tenant words its own. Defaults are tenant-neutral: no company name, no
 //     jurisdiction, no price.
 //   - CHANGE-ORDER CLAUSE: decking / extra layer / fascia rates are the
-//     tenant's own numbers, stored in CENTS (estimateScope.changeOrderRates).
+//     tenant's own numbers, stored in CENTS. Decking is the ONE existing
+//     paymentTerms.deckingPerSheetCents (Settings > Payment Terms; the contract's
+//     CO-2 clause and the attic acknowledgement read it too, so a rate is entered
+//     once). Extra layer and fascia are new: estimateScope.changeOrderRates.
 //     A blank rate is never invented: the clause prints only the rates that are
 //     set and otherwise promises a written change order first.
 //   - "SUBJECT TO CONFIRMATION" box and the INSURANCE additions (date and cause
@@ -207,8 +210,9 @@
   function changeOrderRates(profile) {
     const r = scopeSettings(profile).changeOrderRates;
     const src = _isObj(r) ? r : {};
+    const pt = profile && _isObj(profile.paymentTerms) ? profile.paymentTerms : {};
     return {
-      deckingPerSheetCents: _posInt(src.deckingPerSheetCents),
+      deckingPerSheetCents: _posInt(pt.deckingPerSheetCents),
       extraLayerPerSquareCents: _posInt(src.extraLayerPerSquareCents),
       fasciaPerLinearFootCents: _posInt(src.fasciaPerLinearFootCents)
     };

@@ -5,7 +5,7 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 ## Decisions (Jo, 2026-12-09)
 
 - The full itemized copy is generated for **every** estimate; the insurance additions print only on insurance jobs.
-- Change-order rates (decking per sheet, extra layer per square, fascia per foot) are **tenant-editable and blank by default**, stored in cents. A blank rate is never invented: the clause then promises a written change order first.
+- Change-order rates (decking per sheet, extra layer per square, fascia per foot) are **tenant-editable and blank by default**, stored in cents. **Correction (same day):** decking per sheet already exists as `paymentTerms.deckingPerSheetCents` (Settings > Payment Terms, `payment-terms-settings.js`; the contract's CO-2 clause and the attic acknowledgement read it, and `firestore.rules` bounds it). The estimate now reads that one setting, so a decking rate is entered once. Only extra layer and fascia live under `estimateScope.changeOrderRates`; `firestore.rules` does not validate that map yet (the client treats anything but a positive integer as unset). A blank rate is never invented: the clause then promises a written change order first.
 - The weekly dashboard will be a **new module that reuses** the existing source helpers (`analytics-kpi.js`, `lead-source-fixer.js` stay untouched).
 - Delivery: the estimate rebuild first as its own draft PR, then the branch is restarted from main for dashboard Phase 1.
 
@@ -14,7 +14,7 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 - `docs/pro/js/estimate-scope-standard.js` (new, pure, no DOM): the standard scope lines (preparation, tear-off, underlayment, flashings, nailing, magnetic sweeps with a stated number, ventilation, permit, cleanup, gutters, measured quantity), the not-included list, the change-order clause, the "subject to confirmation" box, and the insurance additions. Defaults are tenant-neutral. Squares come from `rawSqft / 100` (measured, not the waste-padded order quantity).
 - `estimate-finalization.js`: the retail quote now opens with one line of scope and the Customer Total, then property, packages, scope, included / not included, photos, warranty, payment terms, change orders, and the signature. The itemized insurance scope gains a "Repair Estimate" block. `formatEstimatePair()` returns both copies from one estimate.
 - `estimate-v2-ui.js` passes `state.measurements` through; `script-loader.js` loads the new file (asset versions bumped).
-- `tests/estimate-scope-standard-2026-12-09.test.js` (52 checks), including that another tenant never inherits NBD's rates or wording.
+- `tests/estimate-scope-standard-2026-12-09.test.js` (53 checks), including that another tenant never inherits NBD's rates or wording.
 - **Slice 2a (the server PDF), same PR.** `EstimateFinalization.scopeData()` is the one source of the scope content; the client HTML and `_buildEstimatePayload` (new `scope` field) both read it. `estimate.hbs` prints the scope box (one-line scope, Customer Total, subject to confirmation), What Is Included / Not Included, and Change Orders; `design-system.css` gains the `.scope-*` classes. A payload without `scope` renders exactly as before. Not yet seen as a real rendered PDF: the checks run the template through Handlebars, not Chromium.
 
 ## Not done yet (slice 2)

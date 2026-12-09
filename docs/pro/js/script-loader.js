@@ -326,7 +326,7 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=3',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=1',
+      'js/estimate-scope-standard.js?v=2',
       'js/estimate-finalization.js?v=14',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
