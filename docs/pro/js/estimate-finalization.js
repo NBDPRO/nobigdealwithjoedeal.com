@@ -1166,8 +1166,8 @@ ${_scope.cover}
 ${propertyBlock}
 ${tierCards}
 ${scopeBlock}
-${_scope.included}
 ${photoBlock(meta.photos, _acc)}
+${_scope.included}
 ${warranty}
 ${depositTerms}
 ${_scope.changeOrders}
