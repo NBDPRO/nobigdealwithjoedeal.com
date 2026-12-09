@@ -39,6 +39,59 @@
   var MISSING_KEYS = ['payment', 'closeDate', 'package', 'costs'];
   var MISSING_LABELS = { payment: 'Payments', closeDate: 'Close date', package: 'Package', costs: 'Job costs' };
   var LOG_MAX = 40;
+
+  // Kind of work (lead.workCategory) is its own field. lead.jobType already
+  // means HOW IT IS PAID (insurance / cash / finance), so the two never share.
+  var WORK_CATEGORIES = [
+    { key: 'roof_replacement', label: 'Roof replacement' },
+    { key: 'roof_repair', label: 'Roof repair' },
+    { key: 'gutters', label: 'Gutters' },
+    { key: 'siding', label: 'Siding' },
+    { key: 'windows', label: 'Windows' },
+    { key: 'other', label: 'Other' }
+  ];
+  var PAID_BY = [
+    { key: 'insurance', label: 'Insurance' },
+    { key: 'cash', label: 'Cash / retail' },
+    { key: 'finance', label: 'Finance' }
+  ];
+  function keyIn(list, k) { return list.some(function (x) { return x.key === k; }); }
+  /** The package question is for roof replacements: unknown kind of work still asks (as before). */
+  function needsPackage(lead) {
+    var w = lead && lead.workCategory;
+    return !keyIn(WORK_CATEGORIES, w) || w === 'roof_replacement';
+  }
+  /** Optional questions: shown only while empty; never counted toward "jobs done". */
+  function extrasFor(lead) {
+    return {
+      workCategory: !keyIn(WORK_CATEGORIES, lead && lead.workCategory),
+      paidBy: !keyIn(PAID_BY, lead && lead.jobType)
+    };
+  }
+  function centsOf(v) { var n = Number(v); return isFinite(n) ? Math.round(n * 100) : 0; }
+  function changeOrdersOf(lead) {
+    var a = lead && lead.changeOrders;
+    return Array.isArray(a) ? a.filter(function (c) { return c && isFinite(Number(c.cents)); }) : [];
+  }
+  function changeOrdersCents(lead) { return changeOrdersOf(lead).reduce(function (s, c) { return s + Math.round(Number(c.cents)); }, 0); }
+  /**
+   * Add one change order. The sold price stays on record (originalJobValue, set once);
+   * jobValue becomes original + every change order, so booked revenue everywhere follows.
+   * → { ok, patch } where patch = { changeOrders, originalJobValue, jobValue } (dollars), or { ok:false, reason }.
+   */
+  function addChangeOrder(lead, label, dollars, nowMs) {
+    var cents = centsOf(dollars);
+    var text = String(label || '').trim().slice(0, 80);
+    if (!text) return { ok: false, reason: 'label' };
+    if (!cents) return { ok: false, reason: 'amount' };
+    var list = changeOrdersOf(lead);
+    var origCents = (lead && lead.originalJobValue != null && isFinite(Number(lead.originalJobValue)))
+      ? centsOf(lead.originalJobValue) : centsOf(lead && lead.jobValue) - changeOrdersCents(lead);
+    var next = list.concat([{ label: text, cents: cents, at: nowMs || Date.now() }]);
+    var total = origCents + next.reduce(function (s, c) { return s + c.cents; }, 0);
+    if (total < 0) return { ok: false, reason: 'negative' };
+    return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
+  }
   var DAY = 86400000;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -63,7 +116,7 @@
     return {
       payment: !(Number(paid) > 0),
       closeDate: N1.needsCloseDate(lead, c.roleFn),
-      package: !N1.soldTierOf(lead),
+      package: needsPackage(lead) && !N1.soldTierOf(lead),
       costs: !(c.costed || {})[lead.id],
     };
   }
@@ -361,6 +414,8 @@
   function popLog(log) { return Array.isArray(log) && log.length ? log.slice(0, -1) : []; }
 
   var api = {
+    WORK_CATEGORIES: WORK_CATEGORIES, PAID_BY: PAID_BY, needsPackage: needsPackage, extrasFor: extrasFor,
+    changeOrdersOf: changeOrdersOf, changeOrdersCents: changeOrdersCents, addChangeOrder: addChangeOrder,
     MISSING_KEYS: MISSING_KEYS, MISSING_LABELS: MISSING_LABELS, LOG_MAX: LOG_MAX, PAYMENT_FIELDS: PAYMENT_FIELDS,
     PLAN_BASIS_LABELS: PLAN_BASIS_LABELS, DAY: DAY,
     costedIds: costedIds, missingFor: missingFor, missingCount: missingCount,

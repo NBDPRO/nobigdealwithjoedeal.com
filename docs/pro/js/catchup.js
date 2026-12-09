@@ -234,6 +234,28 @@
   }
 
   /** Undo the last logged action. */
+  // Won -> Lost goes through stage-write.js commitStageChange (history, tasks, closedAt, lost fields),
+  // the same path as the board; a bare field write would skip all of that.
+  async function moveToLost(id, choice) {
+    if (!canWrite()) return false;
+    const lead = leadById(id);
+    if (!lead) return false;
+    const from = lead.stage;
+    try {
+      const sw = await import('./stage-write.js');
+      await sw.commitStageChange(id, 'lost', from, {
+        isLostMove: true, lostFields: choice.fields, jobType: lead.jobType || null, actorLabel: (window._currentUser && window._currentUser.email) || undefined,
+      });
+    } catch (e) {
+      const m = e && e.message;
+      toast(m === 'STAGE_RACE_LOST' ? 'Someone else moved this job first. Reload to see it.' : 'Could not move it: ' + (m || 'error'), 'error');
+      return false;
+    }
+    Object.assign(lead, { stage: 'lost', _stageKey: 'lost' }, choice.fields);
+    await logAction({ kind: 'stage', leadId: id, from, label: 'Not a win: ' + leadName(lead) });
+    return true;
+  }
+
   async function undoLast() {
     const e = L().lastEntry(_progress.log);
     if (!e) { toast('Nothing to undo', 'info'); return false; }
@@ -242,6 +264,12 @@
       if (e.kind === 'lead') {
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
+      } else if (e.kind === 'stage') {
+        const sw = await import('./stage-write.js');
+        await sw.commitStageChange(e.leadId, e.from, 'lost', {});
+        const clear = { lostReasonKey: null, lostReason: null, lostReasonNote: null };
+        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, clear, { updatedAt: ts() }));
+        const l = leadById(e.leadId); if (l) Object.assign(l, { stage: e.from, _stageKey: e.from }, clear);
       } else if (e.kind === 'leads') {
         for (const it of (e.items || [])) {
           await window.updateDoc(window.doc(db(), 'leads', it.leadId), Object.assign({}, it.undo, { updatedAt: ts() }));
@@ -322,13 +350,34 @@
         '<div class="cu-dim cu-small">Sub invoice, materials, dump fees — one at a time.</div></section>';
     }
     if (!secs) secs = '<div class="cu-allset">Nothing missing on this job ✓</div>';
+    // Optional questions: only while empty, never counted toward "jobs done".
+    const ex = Ln.extrasFor(l);
+    if (ex.workCategory) {
+      secs += '<section class="cu-sec"><div class="cu-sec-t">Kind of work</div><div class="cu-tiers" role="group" aria-label="Kind of work">' +
+        Ln.WORK_CATEGORIES.map((w) => '<button type="button" class="cu-btn cu-tier" data-cu="work-cat" data-key="' + w.key + '" data-id="' + esc(l.id) + '">' + esc(w.label) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Optional. Only roof replacements ask for a package.</div></section>';
+    }
+    if (ex.paidBy) {
+      secs += '<section class="cu-sec"><div class="cu-sec-t">Paid by</div><div class="cu-row" role="group" aria-label="Paid by">' +
+        Ln.PAID_BY.map((p) => '<button type="button" class="cu-btn" data-cu="paid-by" data-key="' + p.key + '" data-id="' + esc(l.id) + '">' + esc(p.label) + '</button>').join('') +
+        '</div></section>';
+    }
+    // Change orders: the sold price stays on record; each change order is a dated line on top of it.
+    const cos = Ln.changeOrdersOf(l);
+    secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
+      (cos.length ? '<ul class="cu-list">' + cos.map((c) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + '</li>').join('') + '</ul>' : '') +
+      '<div class="cu-row"><input type="text" class="cu-date" data-cu="co-label" maxlength="80" placeholder="What changed" aria-label="Change order description">' +
+      '<input type="number" inputmode="decimal" step="0.01" class="cu-date" data-cu="co-amt" placeholder="$ amount (− for a credit)" aria-label="Change order amount in dollars">' +
+      '<button type="button" class="cu-btn" data-cu="add-co" data-id="' + esc(l.id) + '">Add</button></div>' +
+      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record.</div></section>';
     return '<article class="cu-card" data-cu-card="job" data-id="' + esc(l.id) + '">' +
       '<div class="cu-card-h"><a class="cu-name" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(leadName(l)) + '</a>' +
         '<span class="cu-booked">' + (item.bookedCents ? money(item.bookedCents) + ' booked <span class="cu-proj">projected</span>' : 'no job value') + '</span></div>' +
       (l.address ? '<div class="cu-dim cu-addr">' + esc(l.address) + '</div>' : '') +
       '<ul class="cu-chips" aria-label="What this job is missing">' + chips + '</ul>' +
       secs +
-      '<div class="cu-foot"><button type="button" class="cu-btn cu-btn-ghost" data-cu="skip-job" data-id="' + esc(l.id) + '">Skip</button>' +
+      '<div class="cu-foot"><button type="button" class="cu-btn cu-btn-ghost" data-cu="not-win" data-id="' + esc(l.id) + '">Not a win</button>' +
+        '<button type="button" class="cu-btn cu-btn-ghost" data-cu="skip-job" data-id="' + esc(l.id) + '">Skip</button>' +
         '<button type="button" class="cu-btn cu-btn-done" data-cu="done-job" data-id="' + esc(l.id) + '">Done ✓</button></div>' +
       '<div class="cu-dim cu-small cu-pos">' + pos + ' of ' + left + ' left · swipe left to skip</div>' +
     '</article>';
@@ -525,6 +574,37 @@
         const at = L().dateFromYmd(inp && inp.value, Date.now());
         if (!at) { toast('Pick the date the contract was signed (not a future date)', 'error'); return; }
         if (await writeLead(id, { closedAt: at, closedAtSource: 'manual' }, 'Close date ' + inp.value + ' — ' + leadName(leadById(id)))) { toast('Close date saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'work-cat') {
+        const k = b.dataset.key;
+        if (!L().WORK_CATEGORIES.some((w) => w.key === k)) return;
+        if (await writeLead(id, { workCategory: k }, 'Kind of work: ' + k.replace(/_/g, ' ') + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'paid-by') {
+        const k = b.dataset.key;
+        if (!L().PAID_BY.some((p) => p.key === k)) return;
+        if (await writeLead(id, { jobType: k }, 'Paid by ' + k + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'add-co') {
+        const row = b.parentNode;
+        const lab = row.querySelector('[data-cu="co-label"]');
+        const amt = row.querySelector('[data-cu="co-amt"]');
+        const r = L().addChangeOrder(leadById(id) || {}, lab && lab.value, amt && amt.value, Date.now());
+        if (!r.ok) { toast(r.reason === 'label' ? 'Say what changed' : r.reason === 'negative' ? 'That credit is bigger than the job price' : 'Type the dollar amount', 'error'); return; }
+        if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)))) { toast('Change order added ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'not-win') {
+        if (!window.NBDLostReason) { toast('Reload the page and try again', 'error'); return; }
+        _busy = false;
+        const lead = leadById(id);
+        const choice = lead ? await window.NBDLostReason.prompt(lead) : null;
+        if (!choice) return;
+        _busy = true;
+        if (await moveToLost(id, choice)) { toast('Moved to Lost ✓ (Undo is at the top)', 'success'); render(); }
         return;
       }
       if (a === 'tier') {
