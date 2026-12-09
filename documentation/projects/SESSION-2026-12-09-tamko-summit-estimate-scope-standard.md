@@ -37,3 +37,12 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 ## Test notes
 
 `five-tier-paperwork` and `deposit-rule` fail in this sandbox on a clean tree too (`functions/node_modules/handlebars` is not installed); they were not changed by this work.
+
+## Decisions from Jo's question waves (2026-12-09)
+
+- Change-order rates for NBD: extra layer $85 per square, fascia $14 per foot (research-based, mid-range). Entered through a one-click "NBD defaults" button in Settings that only fills the fields (NBD owner/admin only); no production write by an agent. Blank rates print the process with no dollar figures. Sweep passes default 2.
+- `estimateScope` gets a `firestore.rules` whitelist with bounds (rates $0.01 to $9,999.99, sweeps 1 to 10, at most 20 not-included lines). Readability is an automated CI test. Job-template estimates: Jo reviews a mockup before they get the scope block. Form number: next free NBD-2xx in the document library.
+- Weekly dashboard (Task 2): new "Weekly" tab beside analytics; Monday to Sunday, Eastern; "booked" = an inspection appointment scheduled in the CRM; alerts on cost per booked inspection, spend with zero leads, and volume drop, each with its own blank-until-set threshold; runs beside the Drive P&L for a month; Monday-morning text digest; spend stays a monthly per-platform entry (existing owner-only spend) split by week, with "Not connected" plus a manual box where none exists.
+- Sources to add to the existing `lead-source-fixer.js` list (today: Yelp, Thumbtack paid/direct, Referral, Repeat, Door knock, Google, Manufacturer locator, Other): Angi/HomeAdvisor, Facebook/Instagram, Nextdoor, Google Local Services vs Business Profile, yard sign/truck, storm canvassing, insurance/adjuster referral partner, direct mail; Door-to-door and Referral carry a referrer name.
+- Measurement: research unlimited-report plans first (SquaresForSales, RoofV, Google Solar) before building.
+- Hover colour `#ff8420` becomes palette `#A14A22` in its own commit.
