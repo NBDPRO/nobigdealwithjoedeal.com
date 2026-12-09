@@ -806,10 +806,13 @@
       '.jt-card-use{width:100%;}',
       '.jt-card-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;}',
       '.jt-btn{padding:8px 14px;border-radius:8px;border:1px solid var(--br,#2a2f35);background:var(--s2,#181c22);color:var(--t,#e8eaf0);cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-btn:hover{border-color:var(--orange,#BD5728);}',
+      // Hover only where a pointer can hover: on iOS a :hover rule makes the first
+      // tap "stick" as hover and the second one click (the double tap on Configure
+      // & Preview). touch-action keeps the 300ms double-tap-zoom delay off buttons.
+      '@media (hover:hover){.jt-btn:hover{border-color:var(--orange,#BD5728);}}',
       '.jt-btn-sm{padding:5px 10px;font-size:11px;border-radius:6px;}',
       '.jt-btn-primary{background:var(--orange,#BD5728);border-color:var(--orange,#BD5728);color:#fff;font-weight:700;}',
-      '.jt-btn-primary:hover{background:#ff8420;border-color:#ff8420;}',
+      '@media (hover:hover){.jt-btn-primary:hover{background:#ff8420;border-color:#ff8420;}}',
       '.jt-btn-primary:disabled{opacity:.55;cursor:default;}',
       '.jt-btn-danger{color:#ef4444;border-color:#7f1d1d;background:transparent;}',
       '.jt-empty{text-align:center;padding:56px 20px;color:var(--m,#9aa3ad);font-size:14px;}',
@@ -826,6 +829,7 @@
       // left:50% + translate, which centred on a shrink-wrapped, wrapping box)
       // with the primary action full-width and 44px+ touch targets.
       '#jtModal .jt-stickybar{bottom:calc(12px + env(safe-area-inset-bottom,0px));margin-bottom:0;}',
+      '.jt-stickybar,.jt-stickybar .jt-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent;}',
       '.jt-stickybar .jt-btn{min-height:44px;}',
       '@media (max-width:640px){.jt-stickybar,#jtModal .jt-stickybar{left:12px;right:12px;transform:none;max-width:none;display:grid;grid-template-columns:1fr auto;gap:10px 12px;padding:12px;}.jt-stickybar .n{align-self:center;}.jt-stickybar .jt-btn-primary{grid-column:1 / -1;min-height:48px;font-size:14px;}}',
       // ── Modal shell ──
@@ -844,7 +848,7 @@
       '.jt-m-step{font-size:11px;color:var(--m,#9aa3ad);letter-spacing:.12em;text-transform:uppercase;font-weight:700;}',
       '.jt-m-step b{color:var(--ui-accent-text,var(--orange,#BD5728));}',
       '.jt-m-close{background:var(--orange,#BD5728);border:1px solid var(--orange,#BD5728);color:#fff;padding:10px 18px;cursor:pointer;font-weight:700;border-radius:6px;font-size:13px;min-height:44px;min-width:44px;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-m-close:hover{background:#ff8420;}',
+      '@media (hover:hover){.jt-m-close:hover{background:#ff8420;}}',
       '.jt-m-body{flex:1;overflow-y:auto;min-height:0;padding:18px;color:var(--t,#e8eaf0);background:var(--bg,#0a0c0f);}',
       '.jt-m-body>.jt-col{max-width:960px;margin:0 auto;}',
       '.jt-m-foot{flex-shrink:0;background:var(--s,#111418);border-top:1px solid var(--br,#2a2f35);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}',
