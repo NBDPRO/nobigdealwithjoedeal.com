@@ -20,3 +20,12 @@ Task 2 of the TAMKO summit build. Spec: the "NBD Pro Weekly Dashboard: Build Bri
 ## Next
 
 Pure `weekly-logic.js` (week windows, funnel by source, spend by week, cost per lead and per booked inspection, alerts), then the Weekly tab loaded lazily (the dashboard script-tag cap is 200), the weekly spend box, the tenant-isolation test, and the text digest.
+
+## Step 2: weekly-logic.js (pure math)
+
+`docs/pro/js/weekly-logic.js` (not loaded by any page yet; the tab comes next). Monday–Sunday
+Eastern weeks; booked = `inspectionDate` set; monthly spend split by calendar day in whole cents
+(remainder on the month's last day, so weeks add back to the month); no spend = `null`
+("Not connected"), never 0; three alerts, each off while its threshold is blank. Test:
+`tests/weekly-logic-2026-12-09.test.js` (13 checks, in `ci-manifest.json`). Node bucket: only the
+two known-red-on-main suites fail.
