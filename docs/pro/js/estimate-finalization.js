@@ -594,9 +594,12 @@
       <ul class="scope-list">
         ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
       </ul>` : ''}` : '';
+    // Form number: No Big Deal's own documents only (the registry is NBD's).
+    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd) ? FN.labelFor('estimate_scope') : '';
     const changeOrders = `
       <h2>Change Orders</h2>
-      <p class="scope-note">${escapeHtml(D.changeOrders)}</p>`;
+      <p class="scope-note">${escapeHtml(D.changeOrders)}</p>${fmLabel ? `
+      <p class="scope-note">${escapeHtml(fmLabel)}</p>` : ''}`;
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
@@ -971,6 +974,7 @@ ${footer}
     });
     const tiers = meta.tiers || null;  // Optional: { good, better, best } per-tier totals
     const _scope = _scopeBlocks(estimate, meta, _acc);
+    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd) ? window.NBDFormNumbers.labelFor('proposal') : '';
 
     // Bullet-style scope summary (by category, no prices)
     const groups = groupByCategory(estimate.lines || []);
@@ -1176,7 +1180,8 @@ ${footer}
         <div style="display:flex;justify-content:space-between;">
           <span>${escapeHtml(company.name)} · ${escapeHtml(company.phone)}</span>
           <span>${escapeHtml(company.email)}${company.address ? ' · ' + escapeHtml(company.address) : ''}</span>
-        </div>
+        </div>${_fmEstimate ? `
+        <div>${escapeHtml(_fmEstimate)}</div>` : ''}
       </div>
     `;
 

@@ -66,3 +66,14 @@ New work (own module, loaded lazily so the dashboard script-tag cap of 200 holds
 Branch note: Task 2 gets its own branch and draft PR after #3422; the session's push branch is `claude/ecstatic-planck-6a0adl`, so a second branch needs Jo's say-so.
 
 - **Pair (Jo chose option 1, 2026-12-09):** the two existing export buttons are renamed "Customer Total copy" (was Retail Quote) and "Itemized copy" (was Insurance Scope), each with a one-line tooltip. They already produce the pair from one estimate, so the total cannot differ. A one-tap "both" needs a viewer change and stays a later option.
+
+## Form-number registry (Joe's answers, later in the same session)
+
+`docs/pro/js/form-numbers.js` is the numbered list of every customer document type: NBD-201 upward, assigned in sequence,
+never reused (a new type adds one line at the bottom). Joe's rules: format NBD-2xx; printed small in the footer area; **NBD's own
+documents only** (another tenant prints no number); registry covers every type now, but only the **estimate (NBD-201)** and the
+**estimate scope page (NBD-202)** are stamped. The rest are stamped in a later PR once the attorney has reviewed the lien waiver,
+change order and cancellation notice. Only the browser estimate prints the stamp; the server PDF path does not carry the scope
+page, so it is not stamped. Joe asked for a JSON file; it is a small JS module instead so the print path can read it without a
+fetch (same single list). Test: `tests/form-numbers-2026-12-09.test.js`. The registry's number for each document type was
+assigned by me in a sensible order, not read from an existing library: Joe should confirm the order before it is stamped on more documents.
