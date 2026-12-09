@@ -61,4 +61,42 @@
     };
   };
 
+  // "NBD defaults" (Jo, 2026-12-09): fills the two change-order rates for NBD only; the person still presses Save, so
+  // nothing is written from here. Shown to NBD's own owner or admin, never to another company.
+  window._estimateScopeNbdDefaults = function () { return { extraLayer: '85', fascia: '14' }; };
+  function _nbdDefaultsAllowed() {
+    const W = window, c = W._userClaims || {}, uid = (W._user && W._user.uid) || '';
+    const role = String(c.role || '').toLowerCase();
+    const canEdit = role === 'company_admin' || role === 'admin' ||
+      (role !== 'viewer' && role !== 'sales_rep' && role !== 'manager' && !!uid && (!c.companyId || c.companyId === uid));
+    let nbd = false;
+    try { nbd = typeof W._isNbdBrandProfile === 'function' && W._isNbdBrandProfile() === true; } catch (e) { nbd = false; }
+    return canEdit && nbd;
+  }
+  function _syncNbdDefaults() {
+    const btn = document.getElementById('cp_scope_nbdDefaults'), note = document.getElementById('cp_scope_nbdDefaultsNote');
+    if (!btn) return;
+    const show = _nbdDefaultsAllowed();
+    btn.hidden = !show;
+    if (note) note.hidden = !show;
+  }
+  document.addEventListener('click', function (e) {
+    const t = e.target && e.target.closest ? e.target.closest('#cp_scope_nbdDefaults') : null;
+    if (!t || !_nbdDefaultsAllowed()) return;
+    const d = window._estimateScopeNbdDefaults();
+    const layer = document.getElementById('cp_scope_extraLayer'), fascia = document.getElementById('cp_scope_fascia');
+    if (layer) layer.value = d.extraLayer;
+    if (fascia) fascia.value = d.fascia;
+    if (typeof window.showToast === 'function') window.showToast('NBD defaults filled. Press Save to keep them.', 'info');
+  });
+  window.addEventListener('nbd:company-profile-loaded', _syncNbdDefaults);
+  const _prevTab = window.switchSettingsTab;
+  if (typeof _prevTab === 'function' && !_prevTab.__scopeWrapped) {
+    const wrapped = function () { const out = _prevTab.apply(this, arguments); try { _syncNbdDefaults(); } catch (e) { /* never break the tab switch */ } return out; };
+    Object.keys(_prevTab).forEach(function (k) { try { wrapped[k] = _prevTab[k]; } catch (_) { /* read-only flag */ } });
+    wrapped.__scopeWrapped = true;
+    window.switchSettingsTab = wrapped;
+  }
+  try { _syncNbdDefaults(); } catch (e) { /* the tab hook shows it later */ }
+
 })();

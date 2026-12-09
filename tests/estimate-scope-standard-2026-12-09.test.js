@@ -192,6 +192,23 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   const back = toForm({ estimateScope: filled.write });
   ok('round trip: the form shows what was saved', back.sweepPasses === '3' && back.extraLayer === '42.50' && back.fascia === '9.75' && back.notIncluded === 'Interior drywall\nPaint touch-ups', JSON.stringify(back));
   ok('no estimateScope in the profile: every box is blank', JSON.stringify(toForm({})) === JSON.stringify(blank) && JSON.stringify(toForm(null)) === JSON.stringify(blank));
+  // NBD defaults button: filled, never saved from here; shown to NBD's own owner/admin only.
+  const d = win._estimateScopeNbdDefaults();
+  const dc = fromForm({ ...blank, extraLayer: d.extraLayer, fascia: d.fascia }, {});
+  ok('the defaults are $85 per square and $14 per foot, as whole cents', dc.write && dc.write.changeOrderRates.extraLayerPerSquareCents === 8500 && dc.write.changeOrderRates.fasciaPerLinearFootCents === 1400, JSON.stringify(dc));
+  function shownFor(claims, nbd) {
+    const btn = { hidden: true }, note = { hidden: true };
+    const w = { console: { log() {}, warn() {}, error() {} }, addEventListener() {}, location: { hostname: 'x' },
+      _userClaims: claims, _user: { uid: 'u1' }, _isNbdBrandProfile: () => nbd,
+      document: { addEventListener() {}, getElementById(id) { return id === 'cp_scope_nbdDefaults' ? btn : (id === 'cp_scope_nbdDefaultsNote' ? note : null); } } };
+    w.window = w;
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-settings.js'), 'utf8'), vm.createContext(w));
+    return btn.hidden === false && note.hidden === false;
+  }
+  ok('NBD owner sees the defaults button', shownFor({}, true) === true);
+  ok('NBD company admin sees it', shownFor({ role: 'company_admin', companyId: 'nbd' }, true) === true);
+  ok('another company never sees it (gate: the NBD owner case above shows it)', shownFor({}, false) === false && shownFor({ role: 'company_admin', companyId: 'acme' }, false) === false);
+  ok('a rep, viewer or manager at NBD does not see it', ['sales_rep', 'viewer', 'manager'].every(r => shownFor({ role: r, companyId: 'nbd' }, true) === false));
   ok('more than 20 not-included lines are capped', fromForm({ ...blank, notIncluded: Array.from({ length: 30 }, (_, i) => 'item ' + i).join('\n') }, {}).write.notIncluded.length === 20);
 }
 
