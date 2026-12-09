@@ -718,7 +718,77 @@
       return { supplier: k, cents: supplierCents[k] };
     }).sort(function (a, b) { return b.cents - a.cents; }).slice(0, 6);
 
+    // ── Tap-through lists: the records behind each tile, from the SAME sets the
+    // tile counted (never a second definition). Rows are {t, s, a (dollars|null)}.
+    function leadTitle(l) {
+      var n = [l.firstName, l.lastName].filter(Boolean).join(' ') || l.name || l.customerName || '';
+      return n || l.address || 'Lead';
+    }
+    function leadRow(l, amt) { return { t: leadTitle(l), s: l.address || (l._stageKey || l.stage || ''), a: amt }; }
+    function invRow(inv, amt) {
+      return { t: (inv.invoiceNumber ? '#' + inv.invoiceNumber + ' · ' : '') + (inv.customerName || inv.clientName || inv.name || 'Invoice'), s: inv.status || '', a: amt };
+    }
+    function expRow(e) {
+      var sg = e.entryType === 'credit' ? -1 : 1;
+      return { t: (e.supplier || '').trim() || 'Unknown', s: (e.description || e.category || '') + (e.costType === 'direct' ? '' : ' · overhead'), a: sg * (parseInt(e.amountCents, 10) || 0) / 100, d: toJSDate(e.date) };
+    }
+    var expRows = expenses.map(expRow);
+    var thisMonthRows = expRows.filter(function (r) { return r.d && r.d.getMonth() === thisMonth && r.d.getFullYear() === thisYear; });
+    var drill = {
+      revenue: { title: 'Total revenue collected', go: 'money', goLabel: 'Open Money',
+        rows: invoices.map(function (inv) { var a = 0; paymentsOf(inv).forEach(function (p) { a += parseFloat(p.amount) || 0; }); return a > 0 ? invRow(inv, a) : null; }).filter(Boolean) },
+      unpaid: { title: 'Unpaid invoices', go: 'money', goLabel: 'Open Money',
+        rows: unpaidInvoices.map(function (inv) { return invRow(inv, owedDollarsOf(inv)); }) },
+      pipeline: { title: 'Active pipeline', go: 'crm', goLabel: 'Open CRM',
+        rows: activeLeads.map(function (l) { return leadRow(l, _kpiMoney(l.jobValue)); }) },
+      conversion: { title: 'Won and lost jobs', go: 'crm', goLabel: 'Open CRM',
+        rows: wonLeads.map(function (l) { var r = leadRow(l, _kpiMoney(l.jobValue)); r.s = 'Won'; return r; })
+          .concat(lostLeads.map(function (l) { var r = leadRow(l, _kpiMoney(l.jobValue)); r.s = 'Lost'; return r; })) },
+      avgdeal: { title: 'Closed deals', go: 'crm', goLabel: 'Open CRM',
+        rows: wonWithValue.map(function (l) { return leadRow(l, _kpiMoney(l.jobValue)); }) },
+      estimates: { title: 'Estimates', go: 'est', goLabel: 'Open Estimates',
+        rows: estimates.map(function (e) { return { t: e.customerName || e.clientName || e.name || e.title || 'Estimate', s: e.address || e.status || '', a: _estValue(e) }; }) },
+      knocks: { title: 'Appointments set from door knocks', go: 'd2d', goLabel: 'Open D2D',
+        rows: knocks.filter(function (k) { return k.disposition === 'appointment' || k.stage === 'appointment'; })
+          .map(function (k) { return { t: k.address || 'Door', s: k.repName || '', a: null }; }) },
+      photos: { title: 'Photos by customer', go: 'photos', goLabel: 'Open Photos',
+        rows: (function () {
+          var by = {};
+          photos.forEach(function (p) { if (p.leadId) by[p.leadId] = (by[p.leadId] || 0) + 1; });
+          return nonDeleted.filter(function (l) { return by[l.id]; })
+            .map(function (l) { var r = leadRow(l, null); r.s = by[l.id] + ' photos'; return r; });
+        })() },
+      cogs: { title: 'Direct job costs', go: 'expenses', goLabel: 'Open Expenses',
+        rows: expRows.filter(function (r, i) { return expenses[i].costType === 'direct'; }) },
+      margin: { title: 'Won jobs with costs', go: 'expenses', goLabel: 'Open Expenses',
+        rows: wonOrder.filter(function (id) { return directByJob[id] > 0; }).map(function (id) {
+          var l = leads.filter(function (x) { return x.id === id; })[0] || {};
+          return { t: leadTitle(l), s: 'cost ' + formatCurrency(directByJob[id] / 100) + ' on ' + formatCurrency(revByLead[id].c / 100), a: (revByLead[id].c - directByJob[id]) / 100 };
+        }) },
+      spendmonth: { title: 'Spend this month', go: 'expenses', goLabel: 'Open Expenses', rows: thisMonthRows },
+      overhead: { title: 'Overhead', go: 'expenses', goLabel: 'Open Expenses',
+        rows: expRows.filter(function (r, i) { return expenses[i].costType !== 'direct'; }) }
+    };
+    var drillSuppliers = {};
+    expenses.forEach(function (e, i) {
+      var sup = (e.supplier || '').trim() || 'Unknown';
+      (drillSuppliers[sup] = drillSuppliers[sup] || []).push(expRows[i]);
+    });
+    Object.keys(drillSuppliers).forEach(function (k) {
+      drill['supplier:' + k] = { title: 'Spend at ' + k, go: 'expenses', goLabel: 'Open Expenses', rows: drillSuppliers[k] };
+    });
+    var drillStages = {}, drillSources = {};
+    nonDeleted.forEach(function (l) {
+      var st = l._stageKey || l.stage || 'new';
+      (drillStages[st] = drillStages[st] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
+      var src = l.source || 'Unknown';
+      (drillSources[src] = drillSources[src] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
+    });
+    Object.keys(drillStages).forEach(function (k) { drill['stage:' + k] = { title: 'Leads in stage: ' + k, go: 'crm', goLabel: 'Open CRM', rows: drillStages[k] }; });
+    Object.keys(drillSources).forEach(function (k) { drill['source:' + k] = { title: 'Leads from ' + k, go: 'crm', goLabel: 'Open CRM', rows: drillSources[k] }; });
+
     return {
+      drill: drill,
       totalRevenue: totalRevenue,
       monthRevenue: monthRevenue,
       expTotalDollars: expTotalCents / 100,
@@ -796,6 +866,24 @@
     .ak-chart-lbl { font-size: 9px; color: var(--m, #8892A4); white-space: nowrap; }
     .ak-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     @media (max-width: 640px) { .ak-cols { grid-template-columns: 1fr; } .ak-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; } .ak-card { padding: 12px; } .ak-val { font-size: 22px; } .ak-bar-label { min-width: 70px; font-size: 10px; } }
+    .ak-tap { cursor: pointer; }
+    .ak-tap:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
+    .ak-card.ak-tap::after { content: '\\203A'; position: absolute; right: 12px; top: 12px; font-size: 18px; line-height: 1; color: var(--m, #8892A4); }
+    .ak-dr-back { position: fixed; inset: 0; z-index: 10020; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
+    .ak-dr { width: 100%; max-width: 640px; max-height: 88vh; max-height: min(88vh, calc(100dvh - env(safe-area-inset-top, 0px) - 12px)); display: flex; flex-direction: column; background: var(--s, #14181f); border: 1px solid var(--br, #2a2d35); border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @media (min-width: 700px) { .ak-dr-back { align-items: center; } .ak-dr { border-radius: 14px; } }
+    .ak-dr-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 10px; border-bottom: 1px solid var(--br, #2a2d35); }
+    .ak-dr-ti { font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--t, #fff); }
+    .ak-dr-su { font-size: 13px; color: var(--m, #8892A4); margin-top: 2px; }
+    .ak-dr-x { min-width: 44px; min-height: 44px; border: 1px solid var(--br, #2a2d35); border-radius: 10px; background: transparent; color: var(--t, #fff); font-size: 18px; cursor: pointer; }
+    .ak-dr-bd { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px; }
+    .ak-dr-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--br, #2a2d35); }
+    .ak-dr-t { color: var(--t, #fff); font-size: 14px; font-weight: 600; }
+    .ak-dr-s { color: var(--m, #8892A4); font-size: 12px; margin-top: 2px; }
+    .ak-dr-a { color: var(--t, #fff); font-size: 14px; font-weight: 700; white-space: nowrap; }
+    .ak-dr-empty { padding: 28px 0; text-align: center; color: var(--m, #8892A4); }
+    .ak-dr-ft { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--br, #2a2d35); }
+    .ak-dr-go { flex: 1; min-height: 48px; border: 0; border-radius: 10px; background: var(--orange, #BD5728); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
     .ak-loading { text-align: center; padding: 60px 16px; color: var(--m, #8892A4); }
     .ak-loading-spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid var(--br, #2a2d35); border-top-color: var(--orange, #BD5728); border-radius: 50%; animation: ak-spin .8s linear infinite; margin-bottom: 12px; }
     @keyframes ak-spin { to { transform: rotate(360deg); } }
@@ -825,6 +913,7 @@
 
     fetchAllData().then(function (data) {
       var m = computeFullAnalytics(data);
+      _lastDrill = m.drill || {};
       renderDashboardHTML(el, m);
       // renderDashboardHTML's el.innerHTML= wipes children, so re-append these
       // after each render (matches the AI Texting card's re-mount pattern).
@@ -859,6 +948,46 @@
         try { card.render(); } catch (e) { console.warn('[analytics-kpi] re-mount failed for ' + name + ':', e && e.message); }
       }
     });
+  }
+
+  // Tap a tile or bar: a full list of the records behind that number, with a
+  // button to the page that owns them. Lists come from computeFullAnalytics.
+  var _lastDrill = {};
+  var DRILL_MAX = 200;
+  function closeDrill() {
+    var o = document.getElementById('akDrill');
+    if (o) o.remove();
+    document.removeEventListener('keydown', drillKey, true);
+  }
+  function drillKey(ev) { if (ev.key === 'Escape') closeDrill(); }
+  function openDrill(key) {
+    var d = _lastDrill[key];
+    if (!d) return;
+    closeDrill();
+    var rows = d.rows.slice();
+    var total = 0, hasAmt = false;
+    rows.forEach(function (r) { if (r.a != null) { hasAmt = true; total += r.a; } });
+    rows.sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
+    var shown = rows.slice(0, DRILL_MAX);
+    var body = shown.length ? shown.map(function (r) {
+      return '<div class="ak-dr-row"><div><div class="ak-dr-t">' + esc(r.t) + '</div>' +
+        (r.s ? '<div class="ak-dr-s">' + esc(r.s) + '</div>' : '') + '</div>' +
+        (r.a != null ? '<div class="ak-dr-a">' + formatCurrency(r.a) + '</div>' : '') + '</div>';
+    }).join('') : '<div class="ak-dr-empty">Nothing behind this number yet.</div>';
+    if (rows.length > shown.length) body += '<div class="ak-dr-empty">Showing the top ' + DRILL_MAX + ' of ' + rows.length + '. Open the full page for the rest.</div>';
+    var o = document.createElement('div');
+    o.id = 'akDrill';
+    o.className = 'ak-dr-back';
+    o.innerHTML = '<div class="ak-dr" role="dialog" aria-modal="true" aria-label="' + esc(d.title) + '">' +
+      '<div class="ak-dr-hd"><div><div class="ak-dr-ti">' + esc(d.title) + '</div>' +
+      '<div class="ak-dr-su">' + rows.length + (rows.length === 1 ? ' record' : ' records') + (hasAmt ? ' · ' + formatCurrency(total) : '') + '</div></div>' +
+      '<button type="button" class="ak-dr-x" data-ak-dr="close" aria-label="Close">\u2715</button></div>' +
+      '<div class="ak-dr-bd">' + body + '</div>' +
+      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '">' + esc(d.goLabel) + '</button></div></div>';
+    document.body.appendChild(o);
+    document.addEventListener('keydown', drillKey, true);
+    var x = o.querySelector('.ak-dr-x');
+    if (x) x.focus();
   }
 
   function renderDashboardHTML(el, m) {
@@ -914,7 +1043,7 @@
         var widthPct = Math.max(Math.round((count / maxStage) * 100), 4);
         var color = stageColor(entry[0]);
         stageBarsHTML +=
-          '<div class="ak-bar-row">' +
+          '<div class="ak-bar-row ak-tap" role="button" tabindex="0" data-ak-drill="' + esc('stage:' + entry[0]) + '">' +
             '<div class="ak-bar-label" title="' + esc(label) + '">' + esc(label) + '</div>' +
             '<div class="ak-bar-track">' +
               '<div class="ak-bar-fill" style="width:' + widthPct + '%;background:' + color + ';">' + count + '</div>' +
@@ -934,7 +1063,7 @@
         var count = entry[1];
         var widthPct = Math.max(Math.round((count / maxSource) * 100), 4);
         sourceBarsHTML +=
-          '<div class="ak-bar-row">' +
+          '<div class="ak-bar-row ak-tap" role="button" tabindex="0" data-ak-drill="' + esc('source:' + entry[0]) + '">' +
             '<div class="ak-bar-label" title="' + esc(label) + '">' + esc(label) + '</div>' +
             '<div class="ak-bar-track">' +
               '<div class="ak-bar-fill" style="width:' + widthPct + '%;background:var(--orange,#BD5728);">' + count + '</div>' +
@@ -976,7 +1105,7 @@
       var w = Math.max(Math.round((s.cents / maxSup) * 100), 4);
       var pctTotal = m.expTotalDollars > 0 ? Math.round((s.cents / 100) / m.expTotalDollars * 100) : 0;
       supplierBarsHTML +=
-        '<div class="ak-bar-row">' +
+        '<div class="ak-bar-row ak-tap" role="button" tabindex="0" data-ak-drill="' + esc('supplier:' + s.supplier) + '">' +
           '<div class="ak-bar-label" title="' + esc(s.supplier) + '">' + esc(s.supplier) + '</div>' +
           '<div class="ak-bar-track"><div class="ak-bar-fill" style="width:' + w + '%;background:var(--orange,#BD5728);">' + formatCurrency(s.cents / 100) + '</div></div>' +
           '<div class="ak-bar-count">' + pctTotal + '%</div>' +
@@ -984,22 +1113,22 @@
     });
     var expenseSectionHTML = m.expTotalDollars > 0 ? (
       '<div class="ak-grid">' +
-        '<div class="ak-card blue">' +
+        '<div data-ak-drill="cogs" role="button" tabindex="0" class="ak-card ak-tap blue">' +
           '<div class="ak-lbl">Total COGS</div>' +
           '<div class="ak-val blue">' + formatCurrency(m.expDirectDollars) + '</div>' +
           '<div class="ak-sub">direct job costs · ' + formatCurrency(m.expTotalDollars) + ' all spend</div>' +
         '</div>' +
-        '<div class="ak-card">' +
+        '<div data-ak-drill="margin" role="button" tabindex="0" class="ak-card ak-tap">' +
           '<div class="ak-lbl">Gross Margin <span style="opacity:.55;font-weight:normal;">(won jobs)</span></div>' +
           '<div class="ak-val" style="color:' + marginColor + '">' + (m.expGrossMargin == null ? '—' : m.expGrossMargin + '%') + '</div>' +
           '<div class="ak-sub">' + m.expCostedJobs + ' of ' + m.expWonJobs + ' won jobs costed · before overhead</div>' +
         '</div>' +
-        '<div class="ak-card orange">' +
+        '<div data-ak-drill="spendmonth" role="button" tabindex="0" class="ak-card ak-tap orange">' +
           '<div class="ak-lbl">Spend This Month</div>' +
           '<div class="ak-val orange">' + formatCurrency(m.expMonthDollars) + '</div>' +
           '<div class="ak-sub">materials, subs, overhead</div>' +
         '</div>' +
-        '<div class="ak-card">' +
+        '<div data-ak-drill="overhead" role="button" tabindex="0" class="ak-card ak-tap">' +
           '<div class="ak-lbl">Overhead</div>' +
           '<div class="ak-val" style="color:var(--t,#fff)">' + formatCurrency(m.expOverheadDollars) + '</div>' +
           '<div class="ak-sub">operating costs (not per-job)</div>' +
@@ -1016,22 +1145,22 @@
 
         // ── Top KPI cards ──
         '<div class="ak-grid">' +
-          '<div class="ak-card green">' +
+          '<div data-ak-drill="revenue" role="button" tabindex="0" class="ak-card ak-tap green">' +
             '<div class="ak-lbl">Total Revenue</div>' +
             '<div class="ak-val green">' + formatCurrency(m.totalRevenue) + '</div>' +
             '<div class="ak-sub">' + m.paidCount + ' paid invoices' + (m.monthRevenue > 0 ? ' · ' + formatCurrency(m.monthRevenue) + ' this month' : '') + '</div>' +
           '</div>' +
-          '<div class="ak-card blue">' +
+          '<div data-ak-drill="pipeline" role="button" tabindex="0" class="ak-card ak-tap blue">' +
             '<div class="ak-lbl">Pipeline Value</div>' +
             '<div class="ak-val blue">' + formatCurrency(m.pipelineValue) + '</div>' +
             '<div class="ak-sub">' + m.activeLeadCount + ' active leads</div>' +
           '</div>' +
-          '<div class="ak-card orange">' +
+          '<div data-ak-drill="conversion" role="button" tabindex="0" class="ak-card ak-tap orange">' +
             '<div class="ak-lbl">Conversion Rate <span style="opacity:.55;font-weight:normal;">(all-time)</span></div>' +
             '<div class="ak-val orange">' + (m.conversionRate == null ? '—' : m.conversionRate + '%') + '</div>' +
             '<div class="ak-sub">' + m.wonCount + ' won / ' + (m.wonCount + m.lostCount) + ' decided</div>' +
           '</div>' +
-          '<div class="ak-card cyan">' +
+          '<div data-ak-drill="avgdeal" role="button" tabindex="0" class="ak-card ak-tap cyan">' +
             '<div class="ak-lbl">Avg Deal Size</div>' +
             '<div class="ak-val cyan">' + formatCurrency(m.avgDealSize) + '</div>' +
             '<div class="ak-sub">' + m.wonCount + ' closed deals</div>' +
@@ -1040,22 +1169,22 @@
 
         // ── Secondary KPIs ──
         '<div class="ak-grid">' +
-          '<div class="ak-card">' +
+          '<div data-ak-drill="estimates" role="button" tabindex="0" class="ak-card ak-tap">' +
             '<div class="ak-lbl">Estimates</div>' +
             '<div class="ak-val" style="color:var(--t,#fff)">' + m.totalEstimates + '</div>' +
             '<div class="ak-sub">Avg value ' + formatCurrency(m.avgEstimateValue) + '</div>' +
           '</div>' +
-          '<div class="ak-card">' +
+          '<div data-ak-drill="knocks" role="button" tabindex="0" class="ak-card ak-tap">' +
             '<div class="ak-lbl">D2D Knocks</div>' +
             '<div class="ak-val" style="color:var(--t,#fff)">' + formatNum(m.totalKnocks) + '</div>' +
             '<div class="ak-sub">' + m.appointments + ' appointments · ' + m.knockToAppt + '% set rate</div>' +
           '</div>' +
-          '<div class="ak-card">' +
+          '<div data-ak-drill="photos" role="button" tabindex="0" class="ak-card ak-tap">' +
             '<div class="ak-lbl">Photos</div>' +
             '<div class="ak-val" style="color:var(--t,#fff)">' + formatNum(m.totalPhotos) + '</div>' +
             '<div class="ak-sub">' + m.photoPerLead + ' per lead · ' + m.leadsWithPhotos + ' leads documented</div>' +
           '</div>' +
-          '<div class="ak-card red">' +
+          '<div data-ak-drill="unpaid" role="button" tabindex="0" class="ak-card ak-tap red">' +
             '<div class="ak-lbl">Unpaid Invoices</div>' +
             '<div class="ak-val red">' + formatCurrency(m.unpaidAmount) + '</div>' +
             '<div class="ak-sub">' + m.unpaidCount + ' outstanding</div>' +
@@ -1295,6 +1424,8 @@
       _analyticsCache.loaded = false;
       renderAnalyticsDashboard(containerId || 'analyticsContainer');
     },
+    openDrill: openDrill,
+    closeDrill: closeDrill,
     // Exposed for unit testing the (pure) metric computation.
     _test: { computeFullAnalytics: computeFullAnalytics }
   };
@@ -1311,7 +1442,21 @@
 (function () {
   if (window._NBD_AK_DELEGATE) return;
   window._NBD_AK_DELEGATE = true;
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var tap = ev.target.closest && ev.target.closest('.ak-tap[data-ak-drill]');
+    if (tap && window.AnalyticsKPI && window.AnalyticsKPI.openDrill) { ev.preventDefault(); window.AnalyticsKPI.openDrill(tap.dataset.akDrill); }
+  });
   document.addEventListener('click', function (ev) {
+    var AK = window.AnalyticsKPI || {};
+    var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');
+    if (dr || (ev.target.classList && ev.target.classList.contains('ak-dr-back'))) {
+      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget; AK.closeDrill(); window.goTo(tg); }
+      else AK.closeDrill();
+      return;
+    }
+    var tap = ev.target.closest && ev.target.closest('[data-ak-drill]');
+    if (tap) { if (AK.openDrill) AK.openDrill(tap.dataset.akDrill); return; }
     var t = ev.target.closest && ev.target.closest('[data-ak-action]');
     if (!t) return;
     var action = t.dataset.akAction;
