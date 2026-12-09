@@ -784,7 +784,7 @@
       var src = l.source || 'Unknown';
       (drillSources[src] = drillSources[src] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
     });
-    Object.keys(drillStages).forEach(function (k) { drill['stage:' + k] = { title: 'Leads in stage: ' + k, go: 'crm', goLabel: 'Open CRM', rows: drillStages[k] }; });
+    Object.keys(drillStages).forEach(function (k) { drill['stage:' + k] = { title: 'Leads in stage: ' + k, go: 'crm', goLabel: 'Open CRM', stage: k, rows: drillStages[k] }; });
     Object.keys(drillSources).forEach(function (k) { drill['source:' + k] = { title: 'Leads from ' + k, go: 'crm', goLabel: 'Open CRM', rows: drillSources[k] }; });
 
     return {
@@ -983,7 +983,7 @@
       '<div class="ak-dr-su">' + rows.length + (rows.length === 1 ? ' record' : ' records') + (hasAmt ? ' · ' + formatCurrency(total) : '') + '</div></div>' +
       '<button type="button" class="ak-dr-x" data-ak-dr="close" aria-label="Close">\u2715</button></div>' +
       '<div class="ak-dr-bd">' + body + '</div>' +
-      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '">' + esc(d.goLabel) + '</button></div></div>';
+      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
     document.body.appendChild(o);
     document.addEventListener('keydown', drillKey, true);
     var x = o.querySelector('.ak-dr-x');
@@ -1449,11 +1449,20 @@
     var tap = ev.target.closest && ev.target.closest('.ak-tap[data-ak-drill]');
     if (tap && window.AnalyticsKPI && window.AnalyticsKPI.openDrill) { ev.preventDefault(); window.AnalyticsKPI.openDrill(tap.dataset.akDrill); }
   });
+  // A stage list opens the CRM already filtered to that stage (the CRM's own
+  // filterByStage). The CRM script may still be loading, so try for a few seconds.
+  function openStageFiltered(stage) {
+    var tries = 0;
+    (function go() {
+      if (typeof window.filterByStage === 'function') { window.filterByStage(stage); return; }
+      if (++tries < 20) setTimeout(go, 250);
+    })();
+  }
   document.addEventListener('click', function (ev) {
     var AK = window.AnalyticsKPI || {};
     var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');
     if (dr || (ev.target.classList && ev.target.classList.contains('ak-dr-back'))) {
-      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget; AK.closeDrill(); window.goTo(tg); }
+      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); }
       else AK.closeDrill();
       return;
     }

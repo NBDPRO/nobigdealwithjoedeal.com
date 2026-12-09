@@ -90,6 +90,8 @@ win.AnalyticsKPI.openDrillData('rep:u1', { title: 'Sam · won jobs', go: 'crm', 
 const repSheet = mounted[mounted.length - 1];
 ok('a Leaderboard rep opens the same sheet with that rep\'s won jobs', !!repSheet && /Sam/.test(repSheet.innerHTML) && /Zed Zane/.test(repSheet.innerHTML) && /data-ak-target="crm"/.test(repSheet.innerHTML));
 
+ok('a stage list carries its stage so the CRM opens filtered', D['stage:new'] ? D['stage:new'].stage === 'new' : Object.keys(D).some((k) => /^stage:/.test(k) && D[k].stage === k.slice(6)));
+
 console.log('\n──────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(', ')); process.exit(1); }
