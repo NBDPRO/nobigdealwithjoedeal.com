@@ -2868,6 +2868,27 @@ service cloud.firestore {
           && ptInt(d.paymentTerms, 'deckingPerSheetCents', 0, 100000) && ptInt(d.paymentTerms, 'deckingSheetsBeforeChangeOrder', 1, 200)
           && ptInt(d.paymentTerms, 'atticFreeCheckDays', 1, 365) && ptInt(d.paymentTerms, 'claimNoticeDays', 0, 365));
       }
+      // estimateScope (TAMKO summit scope standard, 2026-12-09): the estimate's scope settings. Same bounds as the Settings form
+      // (estimate-scope-settings.js): sweep passes 1 to 10, change-order rates in whole cents from 1 to 999999, at most 20
+      // not-included lines. Rules cannot loop, so each line's text length is the form's check. null/absent = unset.
+      function scRateOk(r, k) {
+        return !(k in r) || r[k] == null || (r[k] is int && r[k] >= 1 && r[k] <= 999999);
+      }
+      function scRatesOk(r) {
+        return r == null || (r is map && r.keys().hasOnly(['extraLayerPerSquareCents', 'fasciaPerLinearFootCents'])
+          && scRateOk(r, 'extraLayerPerSquareCents') && scRateOk(r, 'fasciaPerLinearFootCents'));
+      }
+      function cpScopeOk(d) {
+        return !('estimateScope' in d) || d.estimateScope == null || (d.estimateScope is map
+          && d.estimateScope.keys().hasOnly(['magneticSweepPasses', 'changeOrderRates', 'notIncluded', 'lines'])
+          && (!('magneticSweepPasses' in d.estimateScope) || d.estimateScope.magneticSweepPasses == null
+              || (d.estimateScope.magneticSweepPasses is int && d.estimateScope.magneticSweepPasses >= 1 && d.estimateScope.magneticSweepPasses <= 10))
+          && (!('changeOrderRates' in d.estimateScope) || scRatesOk(d.estimateScope.changeOrderRates))
+          && (!('notIncluded' in d.estimateScope) || d.estimateScope.notIncluded == null
+              || (d.estimateScope.notIncluded is list && d.estimateScope.notIncluded.size() <= 20))
+          && (!('lines' in d.estimateScope) || d.estimateScope.lines == null
+              || (d.estimateScope.lines is map && d.estimateScope.lines.size() <= 40)));
+      }
       // create: a client may NOT seed a docPrefix/seal — those come from the
       // reserveCompanyPrefix callable only (both must be absent/null here).
       allow create: if cpCanWrite()
@@ -2875,7 +2896,8 @@ service cloud.firestore {
         && brandSeal(request.resource.data) == null
         && cpCoachAiOk(request.resource.data)
         && cpTzOk(request.resource.data)
-        && cpPtOk(request.resource.data);
+        && cpPtOk(request.resource.data)
+        && cpScopeOk(request.resource.data);
       // update: an owner/admin may write anything EXCEPT introducing or changing
       // docPrefix/seal. A deep-merge that doesn't touch them carries the existing
       // value forward (request == resource) and passes; only the admin SDK (which
@@ -2885,7 +2907,8 @@ service cloud.firestore {
         && brandSeal(request.resource.data) == brandSeal(resource.data)
         && cpCoachAiOk(request.resource.data)
         && cpTzOk(request.resource.data)
-        && cpPtOk(request.resource.data);
+        && cpPtOk(request.resource.data)
+        && cpScopeOk(request.resource.data);
       // delete: owner/admin only (deleting does NOT release the docPrefixes/{PREFIX}
       // reservation, which is admin-SDK-only, so no prefix-collision abuse).
       allow delete: if cpCanWrite();
