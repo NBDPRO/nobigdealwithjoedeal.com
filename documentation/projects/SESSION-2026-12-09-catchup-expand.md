@@ -1,5 +1,17 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (round 4) — Undo of a lost reason on a job that is gone, and the install-date message
+
+A recheck of round 3 found two more gaps. The suite now has 30 sections and 511 checks.
+
+**Fixes (each one has a check that failed first):**
+
+- **Undo of a lost reason skips a job that is gone.** A lost reason saved on the Lost tab (one job, or "Same reason for all") could never be undone once one of its jobs was deleted for good: every tap said "Could not undo: permission-denied" and every entry under it was stuck. Now Undo skips a job that is gone and puts the reason back on the rest. The entry leaves the list. The message says how many jobs went back and how many are gone, for example "Undid "Lost: Price on all (3)" on 2 jobs. 1 job is gone, or you no longer have access to it." If every job is gone it says "Can't undo …: the job is gone, or you no longer have access to it. Removed from the Undo list." A dropped signal still keeps the entry for another try.
+- **Install dates name the date that breaks the order.** If the same job's Catch-up card was used in another tab or on a second phone and saved a start after this card was drawn, and you type only a finish before it, Save now says "This job now has a start of Nov 20, after that finish. Nothing changed." (and the mirror: "This job now has a finish of Nov 5, before that start."). Before, it said "Start can't be after finish" while the Start box was empty. Nothing is written and what you typed stays. Two dates typed out of order still say "Start can't be after finish".
+- **A new check for a surviving mutant:** a typed finish wins over the finish the card showed when the order is checked (the mirror of the start check).
+
+No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
+
 ## Update 2026-12-10 (round 3) — Undo of a job that is gone, and install dates out of order
 
 A recheck found that the round 2 fix for a deleted job only worked in the test. Production's rules answer a read or a write of a deleted job with "permission-denied", not "not-found" (measured on the emulator). The suite now has 28 sections and 492 checks.
@@ -7,7 +19,7 @@ A recheck found that the round 2 fix for a deleted job only worked in the test. 
 **Fixes (each one has a check that failed first):**
 
 - **Undo of a job that is gone leaves the list.** For an answer, a change order, a source or a Not a win, if the job can't be read any more (deleted, or you lost access), Undo writes nothing and says "Can't undo …: the job is gone, or you no longer have access to it. Removed from the Undo list." Earlier entries can then be undone. A dropped signal still keeps the entry for another try. The test's fake Firestore now answers a missing job the way production does.
-- **Install dates check the order again.** If a start was saved on the job page after the card was drawn and you type only a finish before it, Save now says "Start can't be after finish" and writes nothing. Before, it saved a finish before the start.
+- **Install dates check the order again.** If the same job's Catch-up card was used in another tab or on a second phone and saved a start after this card was drawn, and you type only a finish before it, Save writes nothing. Before, it saved a finish before the start. (Round 4: the message now names that start, see above. Only the Catch-up card writes install dates.)
 - **A third check now carries "[owner to confirm]".** "Undo of Sold by puts back a name saved elsewhere before the tap" also depends on today's answer to the Sold by question below. If you say "don't ask a name-only job", exactly the three "[owner to confirm]" checks change, nothing else.
 
 No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
