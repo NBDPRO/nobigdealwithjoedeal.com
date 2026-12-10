@@ -1591,6 +1591,15 @@ jobs:
         run: |
           cd tests
           node crm-home-boot-layout-shift-2026-10-26.test.js
+      # The installed iPhone app on the same sample account (2026-12-10): with a simulated
+      # 59px top inset the zone under the clock stays one solid colour after scrolling on
+      # Home, Analytics, Catch up, Schedule and CRM, scrollIntoView lands below it, and the
+      # Deleted leads drawer starts below it. With no inset nothing is painted. Same server,
+      # same Chromium.
+      - name: Run the phone status-bar check
+        run: |
+          cd tests
+          node phone-status-bar-2026-12-10.test.js
       # The CRM's self-built dialogs and small controls on the same sample account
       # (overnight pass 2026-10-26): eight dialogs close on Escape, take focus in, keep
       # Tab inside and give focus back; hot-lead actions and the photo Share pill have
