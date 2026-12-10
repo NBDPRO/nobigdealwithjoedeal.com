@@ -38,6 +38,10 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail ? '\n      ' + detail : '')); }
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// The page's deep link polls every 250 ms (60 tries). The page under test gets a timer that
+// fires after at most 10 ms, so each boot settles in a fraction of a second; the try count is
+// the page's own and is unchanged.
+const fastTimer = (fn, ms) => setTimeout(fn, Math.min(Number(ms) || 0, 10));
 
 const ITEMS = () => ([
   { callId: 'cube_A1task', who: 'Dana Rivers', leadId: 'LD', phoneDigits: '5135550101', kind: 'due', due: '2026-12-10', promises: ['Send the quote'], hasTask: true, channel: 'call', startedAtMs: Date.now() - 3600e3 },
@@ -75,7 +79,7 @@ function boot(search, opts) {
     return { data: { ok: true, items: [] } };
   };
   const sandbox = {
-    window: win, document, console, setTimeout, Promise, URLSearchParams, Date, Object, Array, String, Number, JSON, Math, RegExp,
+    window: win, document, console, setTimeout: fastTimer, Promise, URLSearchParams, Date, Object, Array, String, Number, JSON, Math, RegExp,
     CSS: { escape: (s) => String(s) }, history: { replaceState: (a, b, u) => replaced.push(u) },
   };
   win.history = sandbox.history;
@@ -86,7 +90,7 @@ function boot(search, opts) {
 async function open(search, opts) {
   const b = boot(search, opts);
   b.CC.init();
-  await wait(700);   // the deep link polls every 250 ms until the promise list has loaded
+  await wait(250);   // the deep link polls (10 ms here) until the promise list has loaded
   return b;
 }
 const q = (item, act) => '?open=promises&item=' + encodeURIComponent(item) + (act ? '&do=' + act : '');
