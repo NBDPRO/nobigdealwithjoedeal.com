@@ -86,6 +86,14 @@ section('insurance additions');
     && S.insuranceAdditions({ roofAge: 0 }).rows.map(r => r.label + ' ' + r.value).join() === 'Roof age 0 years');
 }
 
+section('itemized copy: the measured area beside its order quantities');
+{
+  ok('the measured area and the waste the lines carry', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }) === 'Measured roof area: 28.5 squares. Quantities figured from roof area include 15% for waste, so they are order quantities.', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }));
+  ok('the engine default of 1.17 reads as 17%', S.itemizedQuantityNote({ squares: 20, waste: 1.17 }).indexOf('include 17% for waste') > -1);
+  ok('no waste factor known, or none applied: the area alone', S.itemizedQuantityNote({ squares: 28.5 }) === 'Measured roof area: 28.5 squares.' && S.itemizedQuantityNote({ squares: 28.5, waste: 1 }) === 'Measured roof area: 28.5 squares.');
+  ok('no measurement: nothing is claimed', S.itemizedQuantityNote({ waste: 1.15 }) === '' && S.itemizedQuantityNote(null) === '' && S.itemizedQuantityNote({ squares: 'abc', waste: 1.15 }) === '');
+}
+
 section('wired into the real formatters (vm)');
 {
   function load(profile, withScope, rows) {

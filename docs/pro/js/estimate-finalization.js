@@ -689,6 +689,10 @@
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
+    // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
+    const _S = window.NBDEstimateScope;
+    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
+      waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block
     const header = `
@@ -975,8 +979,9 @@
 ${header}
 ${claimBlock}
 ${insurance ? _insuranceAdditionsBlock(meta) : ''}
-<h2>Scope of Work</h2>${byPackage ? _scopeCss(_acc) + `
-<p class="scope-note">This job is priced by the package, at one price per square of roof. The lines below are the work and materials it includes, with their quantities. The price is in the summary that follows.</p>` : ''}
+<h2>Scope of Work</h2>${(byPackage || qtyNote) ? _scopeCss(_acc) : ''}${byPackage ? `
+<p class="scope-note">This job is priced by the package, at one price per square of roof. The lines below are the work and materials it includes, with their quantities. The price is in the summary that follows.</p>` : ''}${qtyNote ? `
+<p class="scope-note">${escapeHtml(qtyNote)}</p>` : ''}
 ${scopeTables}
 ${summaryTable}
 ${codeSummary}
@@ -1528,7 +1533,7 @@ ${orderLines}
   // ═════════════════════════════════════════════════════════
   // One estimate, two documents (Dec 9, 2026): the Customer Total copy (scope,
   // total and packages, no minor line pricing) and the full itemized copy (every
-  // line with measured quantities, for the insurer and the file). Same estimate
+  // line with its quantity, for the insurer and the file). Same estimate
   // and meta in, so the two can never disagree on the total.
   function formatEstimatePair(estimate, meta) {
     return {

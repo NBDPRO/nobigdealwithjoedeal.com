@@ -9,6 +9,7 @@
  *   B. Insurance additions: only on an insurance job, fed by fields the app really has, never a row of dashes.
  *   C. The Itemized copy of a cash job is not titled or worded as an insurance scope.
  *   D. The Itemized copy's Financial Summary adds up on every pricing path.
+ *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured".
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -348,6 +349,37 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
       && !doc.$$('tbody tr').some((tr) => tr.$$('td').length !== 2 && tr.$$('td').some((td) => money.test(td.text)) && !tr.$$('td')[0].attrs.colspan), heads.join(' | '));
     ok('per square: the summary starts from the package price, not from an overhead and profit ladder', !summaryOf(doc).some((r) => /Line Item Total|Overhead|Profit/.test(r.label)) && summaryOf(doc).some((r) => r.label === 'Subtotal'), summaryOf(doc).map((r) => r.label).join(' | '));
     ok('per square: the copy says the price is set by the package', /priced (by|per) (the )?(package|square)/i.test(wordsOf(doc)));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('E. Quantities: an order quantity is not called measured');
+  // ════════════════════════════════════════════════════════════════════
+  for (const [label, edit] of [['insurance', asInsurance], ['cash', asCashLineItem]]) {
+    const app = await boot({});
+    fill(app, edit);
+    const item = await click(app, 'insurance-scope');
+    const est = item.estimate, doc = item.screen, words = wordsOf(doc);
+    const tearOff = doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Tear Off/.test(flat(tds[1].text)));
+    // The roof measures 28.5 squares. The tear-off line carries the 15% waste factor: 32.78 squares.
+    ok(label + ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)', est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && /^32\.78 SQ$/.test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
+    ok(label + ': nothing on the copy calls its quantities measured', !/measured quantit/i.test(words), (/[^.]*measured quantit[^.]*/i.exec(words) || [''])[0]);
+    ok(label + ': it states the measured roof area and that roof-area quantities include the waste factor', /Measured roof area: 28\.5 squares/.test(words) && /include 15% for waste/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
+  }
+  {
+    // No roof measurement: nothing is claimed.
+    const app = await boot({});
+    fill(app, (st) => { asCashLineItem(st); st.measurements.rawSqft = 0; st.scope = [{ code: 'RFG PIPE-LD' }]; });
+    const item = await click(app, 'insurance-scope');
+    ok('no roof measurement: no measured-area sentence is printed', !!item.screen && !/Measured roof area/.test(wordsOf(item.screen)));
+  }
+  {
+    // The builder's own button says what the copy holds.
+    const app = await boot({});
+    await app.UI.open({});
+    const host = app.made.find((n) => /data-arg="insurance-scope"/.test(n.innerHTML));
+    const btn = host ? parseTags('<div>' + host.innerHTML + '</div>').$('button[data-arg="insurance-scope"]') : null;
+    ok('the Itemized copy button is on the builder (gate)', !!btn && /Itemized copy/.test(btn.text));
+    ok('its hint does not promise measured quantities', !!btn && !!btn.attrs.title && !/measured/i.test(btn.attrs.title), btn && btn.attrs.title);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

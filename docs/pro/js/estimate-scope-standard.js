@@ -258,6 +258,19 @@
     return txt + '-square roof replacement (measured).';
   }
 
+  // The Itemized copy lists ORDER quantities: a line figured from roof area carries the waste factor (28.5
+  // measured squares at 15% waste is a 32.78-square line). This sentence puts the measured area beside them, so
+  // an order quantity is never read as a measurement. '' when there is no real measurement.
+  function itemizedQuantityNote(ctx) {
+    const sq = _posNum(ctx && ctx.squares);
+    if (sq === null) return '';
+    let text = 'Measured roof area: ' + String(Math.round(sq * 100) / 100) + ' squares.';
+    const waste = _posNum(ctx && ctx.waste);
+    const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
+    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.';
+    return text;
+  }
+
   // One line for the cover: scope and price together, near the front.
   function oneLineScope(ctx) {
     ctx = ctx || {};
@@ -324,7 +337,7 @@
     if (age) rows.push({ label: 'Roof age', value: /^\d+(\.\d+)?$/.test(age) ? age + ' years' : age });
     return {
       title: 'Repair Estimate',
-      intro: 'This repair estimate describes the work needed to restore the roof to its pre-loss condition, with measured quantities, code and condition expectations. Coverage decisions are made by your insurer.',
+      intro: 'This repair estimate describes the work needed to restore the roof to its pre-loss condition, with the quantity for each line and the code and condition expectations. Coverage decisions are made by your insurer.',
       rows: rows
     };
   }
@@ -343,6 +356,7 @@
     resolveScopeLines: resolveScopeLines,
     resolveNotIncluded: resolveNotIncluded,
     roofQuantityText: roofQuantityText,
+    itemizedQuantityNote: itemizedQuantityNote,
     squaresFromMeasurements: squaresFromMeasurements,
     oneLineScope: oneLineScope,
     sweepPasses: sweepPasses,

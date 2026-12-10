@@ -1350,7 +1350,7 @@
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
-            <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with measured quantities, for the insurer and the file">📋 Itemized copy</button>
+            <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with its quantity, for the insurer and the file">📋 Itemized copy</button>
             <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
