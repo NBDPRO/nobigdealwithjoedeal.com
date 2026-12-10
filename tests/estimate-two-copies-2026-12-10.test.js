@@ -11,6 +11,7 @@
  *   D. The Itemized copy's Financial Summary adds up on every pricing path.
  *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured".
  *   F. A roof replacement that is not shingles gets the full scope block in words that fit the roof.
+ *   G. The downloaded PDF keeps Acceptance, the badges and the closing band on one page (the print rules).
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -22,7 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { parseTags } = require('./lib/src-kit');
+const { parseTags, cssRule } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const fileText = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -428,6 +429,36 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     fill(app, asCashLineItem);
     const shingle = scopeBlockOf((await click(app, 'retail-quote')).screen);
     ok('built by line, shingle reroof: the shingle wording stays', shingle.lines.some((l) => /^Nailing: Shingles are fastened/.test(l)) && /shingle color/.test(shingle.cover));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('G. Downloaded PDF: Acceptance, the badges and the closing band stay on one page');
+  // ════════════════════════════════════════════════════════════════════
+  // The estimate PDF ended on a page that held only the closing band (or the badges and the band) whenever the
+  // page before filled up at the badges. What keeps the three together is a set of print rules, and only a
+  // browser can show the pages they make: that was checked by printing 20 real estimates on the renderer's own
+  // Chromium build (session note, 2026-12-10: 7 ended on a band-only page before, none after). What is checked
+  // here is the rules themselves, read as parsed declarations from the document render-pdf.js builds: they are
+  // on the estimate, on all three blocks, and on no other document type.
+  {
+    const app = await boot({});
+    fill(app, asCashPerSquare);
+    const call = (await click(app, 'retail-quote')).server;
+    const built = await RENDER.buildDocHtml(call.template, call.payload, null);
+    const page = parseTags(built.html);
+    const sheet = page.$$('style').map((s) => s.text).join('\n');
+    const rule = (sel) => cssRule(sheet, sel) || {};
+    const at = (sel) => (page.$(sel) || {}).start;
+    ok('the estimate PDF is built by render-pdf.js and ends with Acceptance, then the closing band (gate)', call.template === 'estimate' && at('.sig-block') > 0 && at('.doc-band-bottom') > at('.sig-block') && sheet.length > 10000,
+      JSON.stringify([call.template, at('.sig-block'), at('.doc-band-bottom'), sheet.length]));
+    ok('Acceptance may not be the last block on a page', rule('.sig-block')['break-after'] === 'avoid' && rule('.sig-block')['break-inside'] === 'avoid', JSON.stringify(rule('.sig-block')));
+    ok('the badge row stays whole, with Acceptance above it and the band below it', ['break-before', 'break-after', 'break-inside'].every((p) => rule('.affiliates')[p] === 'avoid'), JSON.stringify(rule('.affiliates')));
+    ok('the closing band may not start a page', rule('.doc-band-bottom')['break-before'] === 'avoid' && rule('.doc-band-bottom')['break-inside'] === 'avoid', JSON.stringify(rule('.doc-band-bottom')));
+    // The band sits after </main>. Chromium only honours the rules above between blocks that are siblings.
+    ok('<main> makes no box of its own, so the three blocks are siblings when the page is laid out', rule('main').display === 'contents', JSON.stringify(rule('main')));
+    const others = Object.keys(RENDER.TEMPLATES).filter((k) => k !== 'estimate');
+    const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => cssRule(css, sel)); });
+    ok('no other document type gets these rules', others.length >= 7 && touched.length === 0, others.join(',') + ' | touched: ' + touched.join(','));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

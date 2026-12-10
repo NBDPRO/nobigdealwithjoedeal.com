@@ -1,0 +1,24 @@
+/*
+ * estimate.css: per-template rules for the estimate PDF.
+ * Loaded by render-pdf.js loadTemplateCss('estimate') into the
+ * {{{templateCss}}} slot in _layout.hbs, after design-system.css.
+ *
+ * One job: the estimate ends with Acceptance, the credential badges and the
+ * closing band, and the three stay on one page. Before this, when the page
+ * filled up at the badges, the band (or the badges and the band) printed
+ * alone on a last page with nothing else on it.
+ *
+ * `display: contents` on <main> is what makes it hold. The band sits after
+ * </main> in _layout.hbs, and Chromium does not carry a break-before: avoid
+ * back into a block that started on an earlier page. With <main> out of the
+ * box tree the three blocks are plain siblings and the rule holds. <main>
+ * has no styles of its own, so nothing else moves.
+ */
+main { display: contents; }
+.sig-block { break-after: avoid; page-break-after: avoid; }
+.affiliates {
+  break-inside: avoid; page-break-inside: avoid;
+  break-before: avoid; page-break-before: avoid;
+  break-after: avoid; page-break-after: avoid;
+}
+.doc-band-bottom { break-before: avoid; page-break-before: avoid; }
