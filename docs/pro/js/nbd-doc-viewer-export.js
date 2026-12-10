@@ -31,7 +31,8 @@
  * iOS 17.4 or newer), the sheet says so in one line and Share PDF still works.
  *
  * env, from the viewer:
- *   ctx        the viewer's context for the open document ({ html, pdfUrl, title, filename, ... })
+ *   ctx        the viewer's context for the document that was on screen at the tap ({ html, pdfUrl, title, filename, ... })
+ *   now        () => the viewer's context for the document on screen now (null once the viewer is closed)
  *   finalize   () => Promise: asks the signature pad for the signed copy (updates ctx.html)
  *   flash      (text) => void: the viewer's status pill, which hides itself after 2.5 s
  *   isCurrent  () => boolean: is ctx still the document on screen
@@ -70,7 +71,6 @@
   // as a download (the installed iPhone app). Returns undefined after any
   // message it has shown itself.
   async function clientPdf(env, asFile) {
-    const currentContext = env.ctx;
     const flashStatus = env.flash;
     const finalizeSignaturesIfPresent = env.finalize;
     // PR 2b2: html2pdf is lazy (ScriptLoader 'pdfexport' bundle, ~1.1 MB).
@@ -99,8 +99,11 @@
       }
       return;
     }
-    // The viewer was closed, or shows another document, while that waited.
-    if (!env.isCurrent()) return;
+    // The viewer was closed, or shows another document, while that waited. In the installed iPhone app nothing
+    // is made for a document that is no longer on screen. Everywhere else it is what it was before this code
+    // moved: the document on screen NOW is the one that downloads (none: "PDF failed: empty document").
+    if (asFile && !env.isCurrent()) return;
+    const currentContext = asFile ? env.ctx : env.now();
     flashStatus('Generating PDF...');
     // H-2: no more cross-origin iframe.contentDocument read. Build an
     // off-screen clone from currentContext.html in the parent. Same
@@ -273,7 +276,8 @@
   }
 
   async function trappedPdf(env) {
-    if (busy) return;
+    // Nothing is prepared for a document that left the screen while this file was being fetched.
+    if (busy || !env.isCurrent()) return;
     busy = true;
     const end = holdStatus(env, 'Preparing PDF…');
     let H = null;

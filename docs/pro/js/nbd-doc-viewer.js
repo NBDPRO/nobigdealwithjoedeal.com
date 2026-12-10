@@ -644,9 +644,9 @@
         return;
       }
     }
-    if (currentContext !== ctx) return;
     await window.NBDDocViewerExport.pdf({
       ctx: ctx,
+      now: () => currentContext,
       finalize: finalizeSignaturesIfPresent,
       flash: flashStatus,
       isCurrent: () => currentContext === ctx,

@@ -955,6 +955,71 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     ok('...and Share PDF then shares the file as before', w.log.shares.length === 1 && !!w.sharedFile() && w.stayedPut(), JSON.stringify({ shares: w.log.shares.length }));
   });
 
+  // ════════════════════════════════════════════════════════════════════════
+  // The document on screen changes while a PDF tap is still waiting (for the PDF engine, or for the signature pad).
+  // Everywhere but the installed iPhone app this is what it was before the PDF code moved: the tap carries on with
+  // whatever document is on screen by then. In the installed iPhone app nothing is made for a document that is no
+  // longer on screen, and nothing pops up over the new one.
+  const OTHER = '<!doctype html><html><body><p>Invoice for Jones</p></body></html>';
+  section('Another document opens while a PDF tap is still waiting');
+  for (const platform of ['desktopTab', 'desktopApp', 'macDockApp', 'androidApp', 'iphoneTab']) {
+  await scene(async () => {
+    const w = world({ platform });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+    await w.pass(2500);
+    ok(platform + ': another document opened right after the tap: the one on screen is downloaded, under its own name (as before)', w.log.builds.length === 1 && w.log.builds[0].kind === 'save'
+      && w.log.builds[0].html === OTHER && w.log.linkClicks.length === 1 && w.log.linkClicks[0].download === 'Jones-Invoice.pdf', JSON.stringify({ builds: w.log.builds.map((b) => b.html), pill: w.pill().text }));
+    ok(platform + ': ...and it says so', w.pill().text === '✓ PDF downloaded' && w.log.toasts.length === 1 && w.log.toasts[0].msg === '✓ PDF saved to downloads', w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+  });
+  }
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc({ html: TO_SIGN });
+    await w.win.ScriptLoader.loadBundle('pdfexport');
+    w.tap(w.btn('Download PDF'));
+    await w.pass(1000);                                   // waiting for the signature pad, which never answers
+    w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+    await w.pass(5000);
+    ok('desktop: another document opened while the signature pad was being asked: the one on screen is downloaded (the same rule)', w.log.builds.length === 1 && w.log.builds[0].html === OTHER
+      && w.log.linkClicks.length === 1 && w.log.linkClicks[0].download === 'Jones-Invoice.pdf', JSON.stringify({ builds: w.log.builds.map((b) => b.html), pill: w.pill().text }));
+  });
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    w.win.NBDDocViewer.close();
+    await w.pass(2500);
+    ok('desktop: the viewer closed right after the tap: nothing is made, and the status reads "PDF failed: empty document" (as before)', w.log.builds.length === 0 && w.log.linkClicks.length === 0
+      && w.pill().text === 'PDF failed: empty document' && w.log.toasts.length === 0, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+  });
+  await scene(async () => {
+    const w = world({ fetch: serverSays(FROM_SERVER) });
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+    await w.pass(8000);
+    ok('installed iPhone: another document opened right after the tap: no PDF is fetched or made for the one that left the screen', w.log.builds.length === 0 && w.log.fetched.length === 0,
+      JSON.stringify({ builds: w.log.builds.map((b) => b.html), fetched: w.log.fetched }));
+    ok('...nothing pops up over the new document, and no status stays', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && !w.pill().on && w.stayedPut(), JSON.stringify(w.pill()));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('...and Share PDF on the new document shares the new document', w.log.shares.length === 1 && !!w.sharedFile() && w.sharedFile().name === 'Jones-Invoice.pdf' && w.log.builds.length === 1 && w.log.builds[0].html === OTHER,
+      JSON.stringify({ shares: w.log.shares.length, builds: w.log.builds.map((b) => b.html) }));
+  });
+  await scene(async () => {
+    const w = world();
+    w.openDoc({ html: TO_SIGN });
+    await w.pass(500);
+    w.tap(w.btn('Share PDF'));
+    await w.pass(1000);                                   // waiting for the signature pad, which never answers
+    w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+    await w.pass(8000);
+    ok('installed iPhone: another document opened while the signature pad was being asked: no PDF is made', w.log.builds.length === 0, JSON.stringify(w.log.builds.map((b) => b.html)));
+    ok('...nothing pops up, and no status stays', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && !w.pill().on && w.stayedPut(), JSON.stringify(w.pill()));
+  });
+
   ok('nothing was left unhandled along the way', stray.length === 0, stray.map((e) => (e && e.stack) || String(e)).join('\n'));
   finished = true;
   T.done();
