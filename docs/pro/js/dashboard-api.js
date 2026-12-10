@@ -134,7 +134,9 @@ async function renderLeaderboard(){
   const medals = ['🥇', '🥈', '🥉'];
   const maxWon = sorted[0]?.won || 1;
   window._lbDrill = {};
-  sorted.forEach(r => { window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: (r.wonRows || []).map(l => ({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 })) }; });
+  // A row opens its won jobs only when it has some, and (D6) another rep's only for the owner and managers.
+  const _c = window._userClaims || {}, _boss = _c.owner === true || !_c.role || ['owner', 'admin', 'company_admin', 'manager'].includes(_c.role);
+  sorted.forEach(r => { if (r.won && (_boss || r.owner === uid)) window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: r.wonRows.map(l => ({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 })) }; });
 
   const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
   lbEl.innerHTML = sorted.map((r, i) => {
@@ -142,17 +144,20 @@ async function renderLeaderboard(){
     const revStr = r.revenue > 0 ? '$' + (r.revenue >= 1000 ? (r.revenue / 1000).toFixed(1) + 'K' : Math.round(r.revenue)) : '$0';
     const barW = Math.round((r.won / maxWon) * 100);
     const knockStr = r.knocks > 0 ? ' · ' + Number(r.knocks) + ' doors' : '';
+    const fig = Number(r.leads || 0) + ' leads · ' + Number(r.won || 0) + ' won · ' + rateStr + ' close rate' + knockStr;
+    const tap = window._lbDrill['rep:' + r.owner];
     const look = (window.NBDTeamNames && window.NBDTeamNames.avatarFor) ? window.NBDTeamNames.avatarFor(r.owner) : null;
     const initials = String(r.name || '?').split(/\s+/).map(w => w[0] || '').join('').toUpperCase().slice(0, 2) || '?';
     const face = (look && window.NBDChibi)
       ? '<canvas class="lb-face" data-lb-face="' + esc(r.owner) + '" width="72" height="72" role="img" aria-label="' + esc(r.name) + '"></canvas>'
       : '<div class="lb-initials" aria-hidden="true">' + esc(initials) + '</div>';
-    return '<div data-lb-rep="' + esc(r.owner) + '" role="button" tabindex="0" aria-label="' + esc(r.name) + ': show won jobs" style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);cursor:pointer;">' +
+    // The label carries the figures too, so a screen reader hears the whole row and that it opens a list.
+    return '<div data-lb-rep="' + esc(r.owner) + '"' + (tap ? ' role="button" tabindex="0" aria-label="' + esc(r.name + ': ' + fig + ' · ' + revStr + ' booked. Opens their won jobs.') + '"' : '') + ' style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);' + (tap ? 'cursor:pointer;' : '') + '">' +
       '<div style="font-size:20px;width:28px;text-align:center;">' + (medals[i] || '#' + (i + 1)) + '</div>' +
       face +
       '<div style="flex:1;">' +
         '<div style="font-size:13px;font-weight:600;">' + esc(r.name) + '</div>' +
-        '<div style="font-size:11px;color:var(--m);">' + Number(r.leads || 0) + ' leads · ' + Number(r.won || 0) + ' won · ' + esc(rateStr) + ' close rate' + esc(knockStr) + '</div>' +
+        '<div style="font-size:11px;color:var(--m);">' + esc(fig) + '</div>' +
         '<div style="background:var(--s3);border-radius:4px;height:5px;margin-top:6px;overflow:hidden;"><div style="height:100%;border-radius:4px;background:var(--orange);width:' + barW + '%;transition:width .6s;"></div></div>' +
       '</div>' +
       '<div style="text-align:right;">' +

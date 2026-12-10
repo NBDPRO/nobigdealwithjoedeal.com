@@ -11,6 +11,11 @@
  *   - the download fails (resolves with no file, or rejects): nothing throws and the person is told;
  *   - a second tap while it loads opens one list, not two;
  *   - Enter on a focused row works the same as a tap.
+ * And what a row is (review findings on PR #3430, owner decision D6, 2026-12-10):
+ *   - a row with no list behind it (the viewer's door-knocks-only row, a rep with no won job) is not a button;
+ *   - a screen reader hears the row's name, its figures and that it opens a list (the label used to replace
+ *     the figures with "Name: show won jobs");
+ *   - other reps' won jobs open for the owner and managers only; a sales rep or a viewer opens their own row.
  * Made-up names and amounts only.
  *
  * Zero deps. Run: node tests/leaderboard-rep-tap-lazy-2026-12-10.test.js
@@ -64,6 +69,7 @@ function makePage(mode, opts) {
   const g = {
     _leads: LEADS,
     _user: { uid: 'rep-1', displayName: 'Pat Sample' },
+    _userClaims: o.claims,
     document: { getElementById: (id) => (id === 'lbRows' ? lbEl : null) },
     showToast: (msg, type) => { toasts.push({ msg: String(msg), type }); },
     ScriptLoader: {
@@ -165,7 +171,17 @@ function makePage(mode, opts) {
     ok(mode + ': a later tap asks again', p.asked.length === 2, JSON.stringify(p.asked));
   }
 
-  section('The viewer\'s door-knocks-only row');
+  // The rows as a browser would parse them.
+  const rowEls = (p) => {
+    const out = {};
+    K.parseTags('<div>' + p.lbEl.innerHTML + '</div>').$$('[data-lb-rep]').forEach((e) => { out[e.attr('data-lb-rep')] = e; });
+    return out;
+  };
+  const isButton = (e) => !!e && (e.attr('role') === 'button' || e.has('tabindex'));
+  // What a screen reader announces for the row: its label when it has one, else its text.
+  const spoken = (e) => (e.has('aria-label') ? e.attr('aria-label') : e.text).replace(/\s+/g, ' ');
+
+  section('The viewer\'s door-knocks-only row, and a rep with no won job');
   {
     const p = makePage('loaded', { knocks: 3 });
     const LEADS_NONE = [];
@@ -173,9 +189,52 @@ function makePage(mode, opts) {
     let threw = null;
     try { await p.render(); } catch (e) { threw = e; }
     ok('a row with knocks and no won jobs paints without an error', threw === null && !!p.rows['rep-1'], threw && threw.message);
-    p.tap('rep-1');
-    const d = p.opened[0] && p.opened[0].d;
-    ok('its list opens with no rows (not undefined)', !!d && Array.isArray(d.rows) && d.rows.length === 0, JSON.stringify(d));
+    const r = rowEls(p)['rep-1'];
+    ok('it shows its door count', !!r && /3 doors/.test(r.text), r && r.text);
+    ok('it is not a button: no button role, no tab stop, no pointer cursor', !!r && !isButton(r) && !/cursor:\s*pointer/.test(r.attr('style') || ''), r && JSON.stringify(r.attrs));
+    const t = p.tap('rep-1');
+    ok('a tap on it opens nothing and takes nothing', p.opened.length === 0 && t.prevented === false, JSON.stringify(p.opened));
+  }
+  {
+    const p = makePage('loaded');
+    p.ctx._leads = LEADS.concat([{ id: 'c1', userId: 'rep-3', repName: 'Lee Nowin', name: 'Still Open', stage: 'new', jobValue: 0 }]);
+    await p.render();
+    const r = rowEls(p)['rep-3'];
+    ok('a rep with leads and no won job is not a button either', !!r && !isButton(r), r && JSON.stringify(r.attrs));
+    p.tap('rep-3');
+    ok('...and a tap on it opens nothing', p.opened.length === 0);
+  }
+
+  section('What a screen reader hears on a row that opens a list');
+  {
+    const p = makePage('loaded');
+    await p.render();
+    const r = rowEls(p)['rep-1'];
+    const said = r ? spoken(r) : '';
+    ok('(the row is a button with a tab stop)', !!r && r.attr('role') === 'button' && r.attr('tabindex') === '0');
+    ok('the rep\'s name', /Pat Sample/.test(said), said);
+    ok('the figures: leads, won, close rate and booked', /2 leads/.test(said) && /1 won/.test(said) && /50% close rate/.test(said) && /\$12\.0K booked/.test(said), said);
+    ok('that it opens a list of won jobs', /opens/i.test(said) && /won jobs/i.test(said), said);
+  }
+
+  section('Who may open another rep\'s won jobs (D6)');
+  for (const R of [
+    { name: 'solo owner (no claims)', claims: undefined, other: true },
+    { name: 'company owner', claims: { owner: true, companyId: 'c1' }, other: true },
+    { name: 'company_admin', claims: { role: 'company_admin', companyId: 'c1' }, other: true },
+    { name: 'manager', claims: { role: 'manager', companyId: 'c1' }, other: true },
+    { name: 'sales_rep', claims: { role: 'sales_rep', companyId: 'c1' }, other: false },
+    { name: 'viewer', claims: { role: 'viewer', companyId: 'c1' }, other: false },
+  ]) {
+    const p = makePage('loaded', { claims: R.claims });
+    await p.render();
+    const rows = rowEls(p);
+    ok(R.name + ': their own row opens their won jobs', isButton(rows['rep-1']) && (p.tap('rep-1'), p.opened.length === 1 && p.opened[0].k === 'rep:rep-1'));
+    const otherList = !!(p.ctx._lbDrill && p.ctx._lbDrill['rep:rep-2']);
+    p.tap('rep-2');
+    if (R.other) ok(R.name + ': another rep\'s row opens theirs', isButton(rows['rep-2']) && otherList && p.opened.length === 2 && p.opened[1].k === 'rep:rep-2');
+    else ok(R.name + ': another rep\'s row shows its figures but is not a button, and its list is never built',
+      !!rows['rep-2'] && /1 won/.test(rows['rep-2'].text) && !isButton(rows['rep-2']) && !otherList && p.opened.length === 1, JSON.stringify(rows['rep-2'] && rows['rep-2'].attrs));
   }
 
   ok('no promise rejection escaped', escaped.length === 0, escaped.join(' | '));
