@@ -591,7 +591,7 @@
     if (!key) return '—';
     var mo = boxMonth(r, rep), missing = r.spendMissingMonths && r.spendMissingMonths.length;
     var text = missing ? esc(monthName(mo)) + ' not entered. ' + esc(fmtMoney(r.spendPartialCents || 0)) + ' is for the rest of the week.' : 'Not connected';
-    return '<div class="lsf-spend"><span>' + text + '</span><span class="lsf-spend-in"><input type="number" min="0" step="0.01" inputmode="decimal" class="lsf-note" placeholder="$ for the month" aria-label="' +
+    return '<div class="lsf-spend"><span>' + text + '</span><span class="lsf-spend-in"><input type="number" min="0" step="0.01" inputmode="decimal" class="lsf-note" placeholder="Dollars" aria-label="' +
       esc(labelOf(r.source)) + ' spend for ' + esc(monthName(mo)) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '"><button type="button" class="lsf-btn" data-lsf-act="spend-save" data-lsf-src="' +
       esc(r.source) + '" aria-label="Save ' + esc(monthName(mo)) + ' spend">Save</button></span></div>';
   }

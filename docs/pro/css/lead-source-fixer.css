@@ -54,3 +54,15 @@
 
 .lsf-alerts { margin: 0 0 12px; padding: 10px 12px 10px 28px; border: 1px solid var(--bd, #DFE2E7); border-left: 4px solid #BD5728; border-radius: 6px; font-size: 13px; }
 .lsf-alerts li { margin: 2px 0; }
+
+/* Weekly tab spend box (2026-12-10): words on one line, the amount and Save side by side under them;
+   on a phone the box sits to the right of its label like every other value in the card. */
+.lsf-spend { display: flex; flex-direction: column; gap: 6px; min-width: 12em; }
+.lsf-spend-in { display: flex; gap: 6px; }
+.lsf-spend-in .lsf-note { flex: 1 1 7em; width: 7em; min-width: 0; }
+.lsf-spend-in .lsf-btn { flex: none; }
+.lsf-f-check { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 480px) {
+  .lsf-spend { flex: 1 1 auto; min-width: 0; align-items: flex-end; text-align: right; }
+  .lsf-spend-in { width: 100%; max-width: 16em; }
+}
