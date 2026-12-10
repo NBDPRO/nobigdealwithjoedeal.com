@@ -1954,6 +1954,47 @@ const ok = T.ok;
       && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: invalid-argument', type: 'error' }), JSON.stringify(h.toasts));
   }
 
+  // ── 28. Install dates: the order is checked against the dates saved since ──
+  T.section('28. Install dates: a date saved elsewhere since the card was drawn is part of the order check');
+  {
+    // The card was drawn with no install dates; a start of 2026-11-20 was then saved on the job page.
+    // On the old card the owner types only a finish, 2026-11-05, and taps Save.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].installStartedOn = '2026-11-20';
+    h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a finish before a start saved elsewhere: nothing written, nothing logged, the saved start stays', h.leadWrites().length === 0 && h.log().length === 0
+      && h.fs.docs['leads/L1'].installStartedOn === '2026-11-20' && h.fs.docs['leads/L1'].installFinishedOn === undefined, JSON.stringify(h.fs.writes));
+    ok('…"Start can\'t be after finish", and the card keeps what was typed', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Start can\'t be after finish', type: 'error' })
+      && !!h.$('[data-cu="save-inst"]') && h.$('[data-cu="inst-finish"]').value === '2026-11-05', JSON.stringify(h.toasts));
+  }
+  {
+    // The other way round: a finish of 2026-11-02 was saved elsewhere; the owner types only a start, 2026-11-10.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].installFinishedOn = '2026-11-02';
+    h.type('[data-cu="inst-start"]', '2026-11-10');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a start after a finish saved elsewhere: nothing written, "Start can\'t be after finish"', h.leadWrites().length === 0 && h.log().length === 0
+      && h.fs.docs['leads/L1'].installStartedOn === undefined && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Start can\'t be after finish', type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+  }
+  {
+    // A typed date wins over the saved one for its own field: the saved start is replaced only when the card showed it.
+    const h = await open({ leads: [wonLead('L1', { installStartedOn: '2026-11-20' })] });
+    h.type('[data-cu="inst-start"]', '2026-11-01'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a start shown on the card and changed before a finish: saved (the typed start counts, not the old one)', h.leadWrites().length === 1
+      && JSON.stringify(h.leadWrites()[0].data) === JSON.stringify({ installStartedOn: '2026-11-01', installFinishedOn: '2026-11-05', updatedAt: h.TS }), JSON.stringify(h.fs.writes));
+  }
+  {
+    // In order with the start saved elsewhere (same day counts): saved as before.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].installStartedOn = '2026-11-05';
+    h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a finish on the same day as a start saved elsewhere is saved', h.leadWrites().length === 1
+      && JSON.stringify(h.leadWrites()[0].data) === JSON.stringify({ installFinishedOn: '2026-11-05', updatedAt: h.TS }) && h.lastToast() && h.lastToast().msg === 'Saved ✓', JSON.stringify(h.fs.writes));
+  }
+
   // ── Last: the fake refused every undefined the way the SDK does ───────
   T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');
   {

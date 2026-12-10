@@ -807,6 +807,9 @@
         if (Object.keys(r.patch).some((k) => String(lead[k] == null ? '' : lead[k]) !== (shown[k].getAttribute('value') || ''))) {
           toast('The install dates were changed on the job since. Nothing changed.', 'error'); render(); return;
         }
+        // The order again, with a date saved since for the field not typed (a typed date wins for its own field).
+        const s0 = r.patch.installStartedOn || lead.installStartedOn, f0 = r.patch.installFinishedOn || lead.installFinishedOn;
+        if (L().isYmd(s0) && L().isYmd(f0) && s0 > f0) { toast('Start can\'t be after finish', 'error'); return; }
         if (await writeLead(id, r.patch, 'Install dates — ' + leadName(lead), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
