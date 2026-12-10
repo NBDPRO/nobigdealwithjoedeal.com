@@ -152,6 +152,14 @@ function publicEnvelope(env, signer) {
   };
 }
 
+// Team access (2026-12-10): the fail-closed pre-send checks are feature flags read PER PERSON, and before team access the sender
+// was always the record's creator, so each followed the creator. A check is now on when EITHER the sender OR the record's owner has
+// it on: a manager sending a rep's estimate never skips a check the rep would have met. Same sender = one read, as before.
+async function gateOnFor(check, uid, recordOwnerUid) {
+  if (await check(uid)) return true;
+  return typeof recordOwnerUid === 'string' && recordOwnerUid !== '' && recordOwnerUid !== uid ? !!(await check(recordOwnerUid)) : false;
+}
+
 async function loadOwnedEnvelope(db, envelopeId, uid, claims) {
   if (typeof envelopeId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(envelopeId)) {
     throw new HttpsError('invalid-argument', 'Bad envelope id');
@@ -325,7 +333,7 @@ exports.createEsignEnvelope = onCall(
     // property address and homeowner name on the lead, the company mailing address and legal entity
     // name on the profile. A flag read that FAILS refuses (retryable) rather than reading "off".
     const DE = require('./doc-evidence');
-    if (await DE.flagForGate(db, uid, HttpsError)) {
+    if (await gateOnFor((u) => DE.flagForGate(db, u, HttpsError), uid, lead.userId)) {
       const gaps = DE.serverContractGaps({
         type: 'work_authorization', lead, profile, tenantKey: lead.companyId || lead.userId, KyLaw: require('./ky-insurance-law'), html: '',
       });
@@ -688,14 +696,14 @@ exports.sendEstimateEnvelope = onCall(
     // address, homeowner name, mailing address or legal entity name goes out on a contract.
     const DE = require('./doc-evidence');
     // Phase 3 (flag docAtticAckV1, strict read): a re-roof contract is not sent for e-signature without the signed attic form.
-    if (await DE.atticGateOn(db, uid, lead, HttpsError)) {
+    if (await gateOnFor((u) => DE.atticGateOn(db, u, lead, HttpsError), uid, est.userId)) {
       const AG = require('./attic-gate');
       let dec;
       try { dec = await AG.decide(db, leadId, lead, { estimate: est, estimateId }); } catch (_) { throw new HttpsError('unavailable', 'Could not check the attic acknowledgment just now. Nothing was sent. Try again in a moment.'); }
       if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
     }
-    const clauseOn = await DE.clauseFlagForGate(db, uid, HttpsError);
-    const checkSend = (await DE.flagForGate(db, uid, HttpsError)) || clauseOn;
+    const clauseOn = await gateOnFor((u) => DE.clauseFlagForGate(db, u, HttpsError), uid, est.userId);
+    const checkSend = (await gateOnFor((u) => DE.flagForGate(db, u, HttpsError), uid, est.userId)) || clauseOn;
     const entityName = DE.entityNameFor(profile, lead.companyId || lead.userId);
     // Clause set v1 (flag docClauseSetV1): the clauses this contract prints, from this tenant's own numbers.
     // A number it needs and lacks refuses the send with the field's name; flag off, none of this runs.

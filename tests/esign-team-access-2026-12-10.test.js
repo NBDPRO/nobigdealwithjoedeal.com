@@ -23,6 +23,8 @@
  *   F. saveEsignFields / getEsignEnvelopeForOwner / sendEsignEnvelope /
  *      voidEsignEnvelope x role
  *   G. a manager-sent estimate contract is signed by the homeowner end to end
+ *   H. the three per-person pre-send check flags bind a manager as they bind the
+ *      rep who owns the record (the check follows the sender OR the owner)
  *
  * Pure Node (pdf-lib from functions/node_modules). No emulator, no network.
  * Run: node tests/esign-team-access-2026-12-10.test.js
@@ -135,6 +137,8 @@ const refused = (r, code, re) => !!(r.error && r.error.code === code && (!re || 
       ok('a viewer is not staff', staff({ role: 'viewer', companyId: CO_A }, rec) === false);
       ok('another company\'s company_admin / manager are not staff', staff({ role: 'company_admin', companyId: CO_B }, rec) === false && staff({ role: 'manager', companyId: CO_B }, rec) === false);
       ok('a platform admin is not staff here (unchanged: the server never admitted one)', staff({ role: 'admin' }, rec) === false);
+      // ... also with a company claim that matches the record (a platform admin can carry one).
+      ok('... not even a platform admin whose token carries the record\'s company', staff({ role: 'admin', companyId: CO_A }, rec) === false);
       ok('no role claim: refused', staff({ companyId: CO_A }, rec) === false);
       ok('no company claim: refused', staff({ role: 'manager' }, rec) === false);
       ok('an empty-string company claim never matches an empty companyId on the record',
@@ -284,6 +288,28 @@ const refused = (r, code, re) => !!(r.error && r.error.code === code && (!re || 
     }
   }
 
+  {
+    // Two guards of the supersede step that matter more across senders (review F3): a SIGNED contract is never voided, and an
+    // envelope that belongs to no estimate (an uploaded PDF) is never voided by naming it in signatureEnvelopeId.
+    const CER = require(path.join(FN, 'customer-estimate-rows.js'));
+    const repriced = { grandTotal: 13999.99, total: 13999.99, signatureStatus: 'signed', signatureEnvelopeId: 'ENVDONE01',
+      signedPrice: { fields: CER.signedPriceSnapshot(ESTIMATE), totalCents: 1234567 } };
+    const done = { ownerUid: 'alice', companyId: CO_A, leadId: 'LEAD1', estimateId: 'EST1', kind: 'estimate', status: 'completed', sourcePath: 'esign/alice/LEAD1/ENVDONE01/source.pdf' };
+    for (const who of ['alice', 'eve', 'carol']) {
+      const w = await estWorld({ est: repriced, extra: { 'esign_envelopes/ENVDONE01': clone(done), 'esign_tokens/TOKDONE': { envelopeId: 'ENVDONE01', status: 'pending' } } });
+      const r = await call(w.fns.sendEstimateEnvelope, sendReq(WHO[who]));
+      ok(who + ' re-sends a re-priced SIGNED estimate: the rep\'s completed contract stays completed (never voided)',
+        !r.error && w.db._get('esign_envelopes/ENVDONE01').status === 'completed' && !(w.db._get('esign_envelopes/ENVDONE01').audit || []).some((a) => a.event === 'voided'), r.error && r.error.message);
+    }
+    const pdfOnly = { ownerUid: 'rick', companyId: CO_A, leadId: 'LEAD1', kind: 'upload', status: 'sent', sourcePath: 'esign/rick/LEAD1/ENVPDF001/source.pdf' };
+    for (const who of ['alice', 'eve']) {
+      const w = await estWorld({ est: { signatureEnvelopeId: 'ENVPDF001' }, extra: { 'esign_envelopes/ENVPDF001': clone(pdfOnly), 'esign_tokens/TOKPDF': { envelopeId: 'ENVPDF001', status: 'pending' } } });
+      const r = await call(w.fns.sendEstimateEnvelope, sendReq(WHO[who]));
+      ok(who + ' sends with signatureEnvelopeId naming a teammate\'s uploaded-PDF envelope (no estimateId): it is NOT voided',
+        !r.error && w.db._get('esign_envelopes/ENVPDF001').status === 'sent' && w.db._get('esign_tokens/TOKPDF').status === 'pending', r.error && r.error.message);
+    }
+  }
+
   // ═══════════════════════════════════════════════════════════
   console.log('\nE. createEsignEnvelope x role (an uploaded PDF filed on a customer)');
   // ═══════════════════════════════════════════════════════════
@@ -422,6 +448,52 @@ const refused = (r, code, re) => !!(r.error && r.error.code === code && (!re || 
     ok('the estimate mirrors signed and keeps its owner', est.signatureStatus === 'signed' && est.userId === 'alice' && est.companyId === CO_A);
     ok('the job spine was handed the sender and the company (the same-company check there passes)', w.spine.length === 1 && w.spine[0].ownerUid === 'eve' && w.spine[0].companyId === CO_A && w.spine[0].leadId === 'LEAD1', JSON.stringify(w.spine));
     ok('the sender (the manager) is the one told it was signed', w.db._all('notifications').some((n) => n.userId === 'eve' && /sign/i.test((n.type || '') + ' ' + (n.title || '') + ' ' + (n.message || ''))), JSON.stringify(w.db._all('notifications').map((n) => [n.userId, n.type])));
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  console.log('\nH. the fail-closed pre-send checks bind a manager as they bind the rep who owns the record (review F1)');
+  // ═══════════════════════════════════════════════════════════
+  {
+    // Three of the checks in front of a contract are feature flags read PER PERSON (feature_flags/<uid>, over feature_flags/_default).
+    // Before team access the sender was always the creator, so each check followed the creator. A manager whose own flags are off
+    // must not send, with the check skipped, what the rep would have been stopped on. Each gate: flag on for the rep only.
+    const flagFor = (uid, flag) => ({ ['feature_flags/' + uid]: { [flag]: true } });
+    const gates = [
+      ['docEvidenceFoundation (blank-field check)', 'docEvidenceFoundation', {}],
+      ['docClauseSetV1 (clause set)', 'docClauseSetV1', {}],
+      ['docAtticAckV1 (attic acknowledgment, a re-roof)', 'docAtticAckV1', { lead: { scope: 'reroof' } }],
+    ];
+    for (const [label, flag, over] of gates) {
+      const wc = await estWorld(Object.assign({ extra: flagFor('alice', flag) }, over));
+      const rc = await call(wc.fns.sendEstimateEnvelope, sendReq(WHO.alice));
+      ok(label + ': flag on for the rep only: the rep is refused (the check is real in this world)', refused(rc, 'failed-precondition') && wc.db._all('esign_envelopes').length === 0, rc.error ? rc.error.code + ' ' + rc.error.message : 'was allowed');
+      for (const who of ['eve', 'carol']) {
+        const w = await estWorld(Object.assign({ extra: flagFor('alice', flag) }, over));
+        const r = await call(w.fns.sendEstimateEnvelope, sendReq(WHO[who]));
+        ok(label + ': rep\'s flag on, ' + (who === 'eve' ? 'the manager' : 'the company_admin') + '\'s off: refused too, nothing sent',
+          refused(r, 'failed-precondition') && w.db._all('esign_envelopes').length === 0 && w.st.files.size === 0, r.error ? r.error.code + ' ' + r.error.message : 'was allowed');
+        const same = rc.error && r.error && rc.error.message === r.error.message;
+        ok('  ... with the same refusal the rep got', !!same, (r.error || {}).message);
+      }
+      const wm = await estWorld(Object.assign({ extra: flagFor('eve', flag) }, over));
+      const rm = await call(wm.fns.sendEstimateEnvelope, sendReq(WHO.eve));
+      ok(label + ': manager\'s flag on, the rep\'s off: refused (unchanged: the sender\'s own flag still counts)', refused(rm, 'failed-precondition'), rm.error ? rm.error.code : 'was allowed');
+      const wo = await estWorld(over);
+      const ro = await call(wo.fns.sendEstimateEnvelope, sendReq(WHO.eve));
+      ok(label + ': nobody has the flag: the manager\'s send goes through (the gate is dark)', !ro.error, ro.error && ro.error.message);
+    }
+    // The uploaded-PDF path has the evidence gate too: it is judged on the customer's owner.
+    const { PDFDocument } = require('pdf-lib');
+    const d2 = await PDFDocument.create(); d2.addPage([612, 792]);
+    const bytes = Buffer.from(await d2.save());
+    for (const [who, expectRefused, flagOwner] of [['alice', true, 'alice'], ['eve', true, 'alice'], ['eve', true, 'eve'], ['eve', false, null]]) {
+      const db = kit.makeDb(seed({ extra: flagOwner ? flagFor(flagOwner, 'docEvidenceFoundation') : {} })); const st = kit.makeStorage();
+      const w = Object.assign({ db, st }, load(db, st));
+      const src = `esign/${who}/LEAD1/ENVGATE001/source.pdf`; st.files.set(src, bytes);
+      const r = await call(w.fns.createEsignEnvelope, Object.assign({ data: { leadId: 'LEAD1', envelopeId: 'ENVGATE001', sourcePath: src, title: 'Form', cancelFormsIncluded: true } }, auth(WHO[who])));
+      ok('createEsignEnvelope: ' + who + ', docEvidenceFoundation on for ' + (flagOwner || 'nobody') + (expectRefused ? ': refused, no envelope' : ': goes through'),
+        expectRefused ? refused(r, 'failed-precondition') && db._all('esign_envelopes').length === 0 : !r.error, r.error ? r.error.code + ' ' + r.error.message : 'was allowed');
+    }
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
