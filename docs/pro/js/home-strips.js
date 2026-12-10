@@ -119,6 +119,14 @@
 
   // ── browser ──────────────────────────────────────────────────────────
   var w = root, doc = root.document;
+  // Lead wait chips and the reply-limit count (lead-wait.js, 2026-12-10): registered here so it costs no boot script tag.
+  try {
+    var SL = w.ScriptLoader;
+    if (SL && SL.bundles && typeof SL.loadBundle === 'function') {
+      if (!SL.bundles.leadwait) SL.bundles.leadwait = ['css/lead-wait.css?v=1', 'js/lead-wait-logic.js?v=1', 'js/lead-wait.js?v=1'];
+      SL.loadBundle('leadwait');
+    }
+  } catch (_) { /* optional surface */ }
   var html = { stl: '', ny: '' };
 
   function esc(s) {

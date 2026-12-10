@@ -599,6 +599,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const h = headOf(res), strip = h.$('.lw-strip'), head = h.$('.lw-h'), btn = h.$('[data-lw="edit"]');
     ok('head, first: the reply clock line, drawn as a .cc-empty', !!strip && strip.tag === 'div' && strip.classes.indexOf('cc-empty') !== -1 && /^Reply clock: 15 min, 7:00 AM to 8:00 PM ET\./.test(text1(strip)), text1(strip));
     ok('...with a Change button for someone who may edit: a real button, and no data-cc', !!btn && btn.tag === 'button' && btn.attr('type') === 'button' && !btn.has('data-cc') && text1(btn) === 'Change' && btn.start > strip.start);
+    ok('...whose spoken name starts with the word on it and says what it changes', !!btn && /^Change the reply clock$/.test(btn.attr('aria-label') || ''), btn && btn.attr('aria-label'));
     ok('...and a status line for what a save answers', !!h.$('.lw-strip [role="status"]'));
     ok('head, second: the group heading, drawn as a .cc-ncalls-h, the > escaped', !!head && head.tag === 'div' && head.classes.indexOf('cc-ncalls-h') !== -1 && text1(head) === 'Uncontacted > 15 min (2)' && res.head.indexOf('Uncontacted &gt; 15 min (2)') !== -1 && head.start > strip.start, text1(head));
     ok('no inline handler and no inline style in the head', h.all.every((e) => Object.keys(e.attrs).every((a) => !/^on/i.test(a) && a !== 'style')));
@@ -666,6 +667,8 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('each row carries its chip in .cc-row-top (painted after the view drew)', !!l2 && l2.className === 'lw-chip lw-late' && l2.textContent === 'Waiting 3 h' && !!w1 && w1.className === 'lw-chip lw-waiting' && !!a1 && a1.textContent === 'Answered in 4 min');
     ok('a row that stands on a call finds its lead through the loaded calls', !!pat && pat.className === 'lw-chip lw-late' && pat.textContent === 'Waiting 50 min', pat && pat.textContent);
     ok('an untimed lead\'s row has no chip', rowChip(t, 'L:IMP') === null && !!rowEl(t, 'L:IMP'));
+    const tops = ['c_cb', 'L:L2', 'L:L1', 'L:W1'].map((id) => rowEl(t, id).querySelector('.cc-row-top').children.map((e) => String(e.className || '').split(' ')[0]));
+    ok('the chip sits beside the name, ahead of the due line', tops.every((o) => o[0] === 'pc-who' && o[1] === 'lw-chip' && (o.length === 2 || (o.length === 3 && o[2] === 'cc-next-due'))) && tops.some((o) => o.length === 3), JSON.stringify(tops));
     ok('the name the view reads back for its button labels is untouched', rowEl(t, 'L:L2').querySelector('.pc-who').textContent === 'Lou Later' && rowEl(t, 'L:L2').querySelector('.pc-who').children.length === 1);
     ok('the count beside Call Center is 3', pillShows(t) === '3', String(pillShows(t)));
     t.quiet();
@@ -689,6 +692,11 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     await show(flood);
     const fl = listOf(flood);
     ok('65 late rows: the first 60 of them fill the list, and it still says there are more', fl.filter((x) => x.indexOf('row ') === 0).length === 60 && fl[2] === 'row L:N64' && fl.indexOf('row L:F0') === -1 && /Showing the top 60 of 70\./.test(flood.html()) && text1(K.parseTags(flood.html()).$('.lw-h')) === 'Uncontacted > 15 min (65)', JSON.stringify(fl.slice(0, 4)));
+
+    const allLate = boot({ view: true, leads: many(65, 0) });
+    await show(allLate);
+    const al = listOf(allLate);
+    ok('65 late rows and nobody else: 60 drawn, no note, and it still says there are more', al.filter((x) => x.indexOf('row ') === 0).length === 60 && al.indexOf('note') === -1 && al[al.length - 1] === 'other:cc-empty' && /Showing the top 60 of 65\./.test(allLate.html()), JSON.stringify(al.slice(-2)));
 
     const cx = boot({ view: true, compact: true, leads: mk, calls: [patCall()] });
     await show(cx);
@@ -831,18 +839,24 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
 
     // what it refuses: each row starts from a good form, changes one thing and taps Save
     const refuses = [
-      [{ sla: '' }, /Reply within/], [{ sla: ' ' }, /Reply within/], [{ sla: '0' }, /Reply within/], [{ sla: '1441' }, /1 to 1440/], [{ sla: '15.5' }, /Reply within/],
-      [{ sla: 'abc' }, /Reply within/], [{ sla: '-3' }, /Reply within/], [{ sla: '1e2' }, /Reply within/],
-      [{ open: '' }, /opening time/i], [{ open: '25:00' }, /opening time/i], [{ close: '' }, /closing time/i], [{ close: '8pm' }, /closing time/i],
-      [{ open: '09:00', close: '08:00' }, /after/i], [{ open: '09:00', close: '09:00' }, /after/i],
+      [{ sla: '' }, /Reply within/, 'sla'], [{ sla: ' ' }, /Reply within/, 'sla'], [{ sla: '0' }, /Reply within/, 'sla'], [{ sla: '1441' }, /1 to 1440/, 'sla'], [{ sla: '15.5' }, /Reply within/, 'sla'],
+      [{ sla: 'abc' }, /Reply within/, 'sla'], [{ sla: '-3' }, /Reply within/, 'sla'], [{ sla: '1e2' }, /Reply within/, 'sla'],
+      [{ open: '' }, /opening time/i, 'open'], [{ open: '25:00' }, /opening time/i, 'open'], [{ close: '' }, /closing time/i, 'close'], [{ close: '8pm' }, /closing time/i, 'close'],
+      [{ open: '09:00', close: '08:00' }, /after/i, 'close'], [{ open: '09:00', close: '09:00' }, /after/i, 'close'],
     ];
-    for (const [typed, says] of refuses) {
+    for (const [typed, says, at] of refuses) {
       const form = Object.assign({ sla: '20', open: '07:00', close: '20:00' }, typed);
       Object.keys(form).forEach((k) => t.type(t.q('[data-lw-in="' + k + '"]'), form[k]));
+      const drawn = t.draws();
       t.click(t.q('[data-lw="save"]')); await flush();
       const line = t.q('[data-lw-status]');
-      ok('refused: ' + JSON.stringify(typed) + ' names the field and saves nothing', !!line && says.test(line.textContent) && t.co.saves.length === 0 && t.co.writes.length === 0 && !!t.q('[data-lw-in="sla"]'), line && line.textContent);
+      ok('refused: ' + JSON.stringify(typed) + ' names the field, puts focus on it and saves nothing', !!line && says.test(line.textContent) && t.d.activeElement === t.q('[data-lw-in="' + at + '"]') &&
+        t.co.saves.length === 0 && t.co.writes.length === 0 && !!t.q('[data-lw-in="sla"]') && t.draws() === drawn, line && line.textContent);
     }
+    const typedClose = t.q('[data-lw-in="close"]');
+    typedClose.value = '21:15'; K.fire(t.dom, typedClose, 'change');   // a picker that only reports when it closes
+    t.CC.setFilter('nextsteps');
+    ok('a change event keeps what was picked too, and the refusal stays on the line through a redraw', t.q('[data-lw-in="close"]').getAttribute('value') === '21:15' && /after/i.test(t.q('[data-lw-status]').textContent));
     ok('none of those reached the tenant check either', t.co.asks === 0);
     ok('the line still shows the stored clock', /^Reply clock: 15 min, 7:00 AM to 8:00 PM ET\./.test(t.q('.lw-strip').textContent));
 
@@ -879,12 +893,22 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       Object.keys(f).forEach((k) => t.type(t.q('[data-lw-in="' + k + '"]'), f[k]));
       return t;
     };
-    const save = async (t) => { t.click(t.q('[data-lw="save"]')); await flush(); t.settle(); };
+    // A message that follows a redraw is written a beat later: the status line is a new element then, and a screen
+    // reader only announces a change to a line it already knows. So each save lets that beat pass before it reads.
+    const save = async (t) => { t.click(t.q('[data-lw="save"]')); await flush(); t.clock.tick(100); t.settle(); };
     const says = (t) => { const line = t.q('[data-lw-status]'); return line ? line.textContent : ''; };
+    /** What a box shows: what was typed into it, or (after a redraw) the value it was drawn with. */
+    const boxHolds = (el) => (!el ? null : typeof el.value === 'string' ? el.value : el.getAttribute('value'));
 
     const t = await editing({});
     const leadsBefore = JSON.stringify(t.leads);
-    await save(t);
+    t.click(t.q('[data-lw="save"]'));
+    ok('while the save is out the line says so, and the boxes stay as typed', says(t) === 'Saving...' && boxHolds(t.q('[data-lw-in="sla"]')) === '45' && t.co.saves.length === 0);
+    await flush();
+    const fresh = t.q('[data-lw-status]');
+    ok('the save lands: the list is drawn again with the editor closed and an empty status line', !t.q('[data-lw-in="sla"]') && !!fresh && fresh.textContent === '');
+    t.clock.tick(100); t.settle();
+    ok('...and a beat later that same line says Saved (a change to a line already on the page, so it is announced)', t.q('[data-lw-status]') === fresh && fresh.textContent === 'Saved.', fresh && fresh.textContent);
     ok('ONE save through _saveCompanyProfile: the whole leadWait map and nothing else', t.co.saves.length === 1 && same(t.co.saves[0], { leadWait: { slaMinutes: 45, openMin: 480, closeMin: 1110 } }), JSON.stringify(t.co.saves));
     ok('it landed on this tenant\'s profile', t.co.writes.length === 1 && t.co.writes[0].company === 'U' && same(t.ctx._companyProfile.leadWait, { slaMinutes: 45, openMin: 480, closeMin: 1110 }));
     ok('the editor closed and the line shows the new clock', !t.q('[data-lw-in="sla"]') && !!t.q('[data-lw="edit"]') && /^Reply clock: 45 min, 8:00 AM to 6:30 PM ET\./.test(t.q('.lw-strip').textContent), t.q('.lw-strip').textContent);
@@ -903,6 +927,14 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     twice.click(twice.q('[data-lw="save"]')); twice.click(twice.q('[data-lw="save"]'));
     await flush();
     ok('a double tap on Save saves once', twice.co.saves.length === 1 && twice.co.writes.length === 1, String(twice.co.saves.length));
+    const filled = await editing({});
+    filled.q('[data-lw-in="sla"]').value = '50';   // the browser or a form filler changed the box: no input event
+    await save(filled);
+    ok('a box that changed without an input event is still what gets saved (the boxes are read at Save)', same(filled.co.saves, [{ leadWait: { slaMinutes: 50, openMin: 480, closeMin: 1110 } }]), JSON.stringify(filled.co.saves));
+    const quit = await editing({});
+    quit.click(quit.q('[data-lw="save"]')); quit.click(quit.q('[data-lw="cancel"]'));
+    await flush(); quit.clock.tick(100); quit.settle();
+    ok('Cancel while the company check is still out: nothing is saved, and it does not say Saved', quit.co.saves.length === 0 && quit.co.writes.length === 0 && !quit.q('[data-lw-in="sla"]') && says(quit) === '', says(quit));
 
     // the tenant checks: every one of these must write nothing
     const moved = await editing({});
@@ -948,7 +980,9 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const noop = await editing({ saveMode: 'noop' });
     await save(noop);
     ok('a save that returns without saving is reported as not saved', noop.co.saves.length === 1 && noop.co.writes.length === 0 && /did not save/i.test(says(noop)) && !/^Saved/.test(says(noop)), says(noop));
-    ok('...the editor stays open with what was typed, and the line keeps the stored clock', noop.q('[data-lw-in="sla"]').getAttribute('value') === '45' && /^Reply clock: 15 min, /.test(noop.q('.lw-strip').textContent));
+    ok('...the editor stays open with what was typed, and the line keeps the stored clock', boxHolds(noop.q('[data-lw-in="sla"]')) === '45' && boxHolds(noop.q('[data-lw-in="close"]')) === '18:30' && /^Reply clock: 15 min, /.test(noop.q('.lw-strip').textContent));
+    noop.CC.setFilter('nextsteps');
+    ok('...and both survive the list drawing itself again', noop.q('[data-lw-in="sla"]').getAttribute('value') === '45' && /did not save/i.test(says(noop)), says(noop));
     const nodb = await editing({});
     nodb.ctx.db = null;   // company-profile.js would keep the change in memory and write nothing
     await save(nodb);
@@ -990,6 +1024,11 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     a.t.leads[1].firstRespondedAt = a.t.clock.now();   // L1 was answered just now (changed in place)
     a.t.clock.tick(MIN); a.t.settle();
     ok('a lead leaves the set: one more regroup', a.set.calls.length === 2 && same(listOf(a.t).slice(0, 5), ['strip', 'heading', 'row L:L2', 'row L:W1', 'note']), JSON.stringify(listOf(a.t)));
+    a.t.leads[2].firstRespondedAt = a.t.clock.now();   // L2 was answered, and this time the page says its data changed
+    a.t.win('nbd:data-refreshed'); a.t.clock.tick(300); a.t.settle();
+    ok('a data refresh that moves the set regroups too, without waiting for the minute', a.set.calls.length === 3 && same(listOf(a.t).slice(0, 4), ['strip', 'heading', 'row L:W1', 'note']), a.set.calls.length + ' calls, ' + JSON.stringify(listOf(a.t)));
+    a.t.win('nbd:data-refreshed'); a.t.clock.tick(300); a.t.settle();
+    ok('...and one that moves nothing draws nothing', a.set.calls.length === 3);
     ok('reload is never called', a.again.calls.length === 0);
 
     // every one of these holds the regroup back; once it is lifted the next tick regroups
@@ -1014,10 +1053,12 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       const n = s.t.draws();
       s.t.clock.tick(10 * MIN);
       ok('held back while ' + name, s.set.calls.length === 0 && s.t.draws() === n, s.set.calls.length + ' calls');
-      lift(s.t);
+      // Closing the editor draws the list itself (and that draw regroups it); every other lift leaves it to the next
+      // tick. Either way the list is drawn exactly once, and comes out regrouped.
       s.set.calls.length = 0;
+      lift(s.t);
       s.t.clock.tick(MIN); s.t.settle();
-      ok('...and the tick after it lifts regroups once', s.set.calls.length === 1 && listOf(s.t).indexOf('row L:W1') < listOf(s.t).indexOf('note') && s.again.calls.length === 0, s.set.calls.length + ' calls, ' + JSON.stringify(listOf(s.t)));
+      ok('...and once it lifts the list is drawn again, once, regrouped', s.set.calls.length === 1 && listOf(s.t).indexOf('row L:W1') < listOf(s.t).indexOf('note') && s.again.calls.length === 0, s.set.calls.length + ' calls, ' + JSON.stringify(listOf(s.t)));
     }
     // these do not hold it back
     const btn = await scene({});
@@ -1086,6 +1127,8 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('late is red and answered is green, by the theme\'s own variables', /--red\b/.test(rule('.lw-chip.lw-late').background) && /--green\b/.test(rule('.lw-chip.lw-answered').background));
     ok('.lw-nav hides with the hidden attribute (its own display would beat the default rule)', !!rule('.lw-nav') && !!rule('.lw-nav[hidden]') && rule('.lw-nav[hidden]').display === 'none');
     ok('...and in the collapsed sidebar, like the other entries\' labels', !!rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*') && /^none/.test(rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*').display));
+    const chipInRow = rule('.cc-row-top .lw-chip'), dueBesideChip = rule('.cc-row-top .lw-chip + .cc-next-due');
+    ok('in a Call Center row the chip stays beside the name, and the due line keeps its width (a long name is what shortens)', !!chipInRow && chipInRow['margin-right'] === 'auto' && !!dueBesideChip && dueBesideChip.flex === 'none' && chip.flex === 'none', JSON.stringify([chipInRow, dueBesideChip]));
     ok('the editor\'s buttons and boxes are 44px tall', ['.lw-btn', '.lw-in'].every((sel) => { const r = rule(sel); return !!r && r['min-height'] === '44px'; }));
     const values = rules.reduce((out, r) => out.concat(Object.keys(r.decls).map((k) => [k, r.decls[k], r.selectors.join(',')])), []);
     ok('no hex colour: every colour is a theme variable', values.every((v) => !/#[0-9a-fA-F]{3,8}\b/.test(v[1])), JSON.stringify(values.filter((v) => /#[0-9a-fA-F]{3,8}\b/.test(v[1]))));

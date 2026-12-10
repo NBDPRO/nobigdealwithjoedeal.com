@@ -522,7 +522,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=41'
+      'js/call-center-view.js?v=42'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -618,7 +618,7 @@
     ],
     homestrips: [
       'css/home-strips.css?v=1',
-      'js/home-strips.js?v=2'
+      'js/home-strips.js?v=3'
     ],
     // Storm strip (2026-10-16): Home (Classic, Bento, Island) and Field, only
     // when a warning or hail touches the territory or a customer. Kicked by
