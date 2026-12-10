@@ -256,7 +256,7 @@ exports.createPortalToken = onCall(
     // 30-day default TTL (1-90) — rep can force re-mint anytime. The write is
     // shared with the key-moment emails (portal-token-mint.js).
     const { token, expiresAt } = await require('./portal-token-mint')
-      .writePortalToken(db, leadId, lead, uid, request.data?.ttlDays);
+      .writePortalToken(db, leadId, lead, uid, request.data?.ttlDays, request.data?.purpose);
     return { token, expiresAt: expiresAt.toMillis() };
   }
 );
@@ -1383,7 +1383,7 @@ exports.getHomeownerPortalView = onRequest(
     // the LEAD doc too, on a genuine open only, so those three consumers can
     // read it for free off the same lead object they already have loaded —
     // no new query, no new subscription.
-    if (!isPoll) {
+    if (!isPoll && tok.purpose !== 'preview') {
       pendingWrites.push(db.doc(`leads/${tok.leadId}`).update({ lastPortalOpenAt: FieldValue.serverTimestamp() }).catch(() => {}));
       // 2026-10-03: also stamp lead.lastViewedAt and — when Jo has sent this
       // homeowner something (lastSharedAt / sharedDocId) — the ONE
@@ -2731,6 +2731,7 @@ exports.getEstimateForView = onRequest(
     // FIRST view so the W92 engagement tier doesn't churn, but
     // viewCount + lastViewedAt update on every view to power the
     // W57 almost-there-widget's "viewed 3x today" multi-view signal.
+    const isPreviewTok = tok.purpose === 'preview';
     try {
       const update = {
         lastViewedAt: FieldValue.serverTimestamp(),
@@ -2740,7 +2741,7 @@ exports.getEstimateForView = onRequest(
       if (!est.viewedAt) {
         update.viewedAt = FieldValue.serverTimestamp();
       }
-      await estRef.update(update);
+      if (!isPreviewTok) await estRef.update(update);
     } catch (e) {
       logger.warn('[getEstimateForView] viewedAt update failed', { msg: e.message });
     }
@@ -2749,7 +2750,7 @@ exports.getEstimateForView = onRequest(
     // timeline shows "Homeowner viewed estimate" — surfaces in the
     // bell + briefing + Lead Intelligence score (W135 hot signals).
     try {
-      await db.collection(`leads/${tok.leadId}/activity`).add({
+      if (!isPreviewTok) await db.collection(`leads/${tok.leadId}/activity`).add({
         userId: tok.ownerUid,
         type: 'estimate_viewed',
         label: 'Homeowner viewed estimate',

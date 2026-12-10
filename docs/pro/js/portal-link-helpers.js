@@ -117,7 +117,7 @@
     return null;
   }
 
-  async function resolveUrl(leadId) {
+  async function resolveUrl(leadId, purpose) {
     if (!leadId) throw new Error('leadId required');
     const mint = _minter();
     if (!mint) throw new Error('Portal module not loaded');
@@ -126,7 +126,7 @@
     // the legacy, permanent, UNREVOCABLE Firebase Storage links this sweep
     // is retiring. Tokens are cheap (30-day TTL) and revoked together by
     // revokePortalToken({leadId}).
-    const url = await mint(leadId);
+    const url = await mint(leadId, purpose);
     if (!url) throw new Error('Could not create portal link');
     return url;
   }
@@ -451,7 +451,7 @@ Bookmark it; the link stays live as we work through the project.
     }
     let url;
     try {
-      url = await resolveUrl(lead.id);
+      url = await resolveUrl(lead.id, 'preview');
     } catch (e) {
       _toast('Couldn\'t prepare preview: ' + (e.message || 'unknown'), 'error');
       return;

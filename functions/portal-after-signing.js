@@ -246,6 +246,7 @@ function portalUrlFor(tokens, leadId, ownerUid, nowMs) {
   const now = Number(nowMs) || 0;
   const live = (Array.isArray(tokens) ? tokens : []).filter((t) => t
     && typeof t.id === 'string' && /^[A-Za-z0-9]{10,64}$/.test(t.id)
+    && t.purpose !== 'preview'
     && t.leadId === leadId && ownerUid && t.ownerUid === ownerUid
     && Number(t.expiresAtMs) > now
     && !(typeof t.maxUses === 'number' && (Number(t.uses) || 0) >= t.maxUses))

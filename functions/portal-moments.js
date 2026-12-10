@@ -143,7 +143,7 @@ async function portalLinkFor(db, leadId, lead) {
   const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(20).get();
   const rows = qs.docs.map((d) => {
     const x = d.data() || {};
-    return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid,
+    return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid, purpose: x.purpose,
       expiresAtMs: x.expiresAt && x.expiresAt.toMillis ? x.expiresAt.toMillis() : 0, uses: x.uses, maxUses: x.maxUses };
   });
   const reuse = PAS.portalUrlFor(rows, leadId, lead.userId, Date.now() + LINK_MIN_LIFE_MS);

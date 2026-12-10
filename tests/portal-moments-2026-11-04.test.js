@@ -198,6 +198,11 @@ const reset = () => { S.auto = { enabled: true, reason: null }; S.guard = { send
   await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
   ok('a link with only 2 days left is NOT reused (a fresh one is minted)', (rs.sent[0] || {}).html.indexOf('token=' + LIVE) === -1 && db.writes.some((w) => w[0] === 'set'));
   reset();
+  const PREV = 'PREVIEWTOKENABCDEFGHJKLMNP';
+  db = makeDb(LEAD, { tokens: [{ id: PREV, leadId: 'L1', ownerUid: NBD, purpose: 'preview', expiresAt: ts(Date.now() + 20 * 864e5), uses: 1, maxUses: 100 }] }); rs = resendStub();
+  await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('a rep-preview token is never reused as the homeowner\'s link (a fresh one is minted)', (rs.sent[0] || {}).html.indexOf('token=' + PREV) === -1 && db.writes.some((w) => w[0] === 'set'));
+  reset();
   db = makeDb(LEAD); rs = resendStub(true);
   r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
   ok('Resend rejects → never throws, claim kept as failed (no auto-retry duplicate)', r.sent === false && Object.values(db.docs).some((d) => d.status === 'failed'));
@@ -211,7 +216,7 @@ const reset = () => { S.auto = { enabled: true, reason: null }; S.guard = { send
   ok('Messaging Center row + env flag + control key', /portal_moment_email:\{ label: 'Portal key-moment email'/.test(mcl) && /portal_moment_email: \['PORTAL_MOMENT_EMAILS_ENABLED'\]/.test(mcl) && /portal_moment_email: \['portalMomentEmail'\]/.test(mcl));
   ok('claims are admin-only in rules', /match \/portal_moment_sends\/\{docId\} \{\s*allow read, write: if false;\s*\}/.test(read('firestore.rules')));
   const pfn = stripComments(read('functions/portal.js'));
-  ok('createPortalToken shares the token writer (no second copy in portal.js)', /require\('\.\/portal-token-mint'\)\s*\.writePortalToken\(db, leadId, lead, uid, request\.data\?\.ttlDays\)/.test(pfn) && !/function mintPortalToken/.test(pfn));
+  ok('createPortalToken shares the token writer (no second copy in portal.js)', /require\('\.\/portal-token-mint'\)\s*\.writePortalToken\(db, leadId, lead, uid, request\.data\?\.ttlDays[,)]/.test(pfn) && !/function mintPortalToken/.test(pfn));
   ok('the runbook exists and INDEX links it', fs.existsSync(path.join(ROOT, 'documentation/runbooks/PORTAL-MOMENT-EMAILS.md')) && /\(runbooks\/PORTAL-MOMENT-EMAILS\.md\)/.test(read('documentation/INDEX.md')));
 
   Module._load = realLoad;
