@@ -629,6 +629,27 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
       JSON.stringify({ fetched: w.log.fetched.length, builds: w.log.builds.length }));
   });
   await scene(async () => {
+    // The customer signs between two taps of Share PDF: the second must not hand over the copy made before signing.
+    const w = world();
+    w.openDoc({ html: TO_SIGN });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: TO_SIGN, signers: [] });
+    await w.pass(2500);
+    ok('Share PDF before anyone has signed: the PDF is made from the unsigned document', w.log.builds.length === 1 && w.log.builds[0].html === TO_SIGN && w.log.shares.length === 1, JSON.stringify(w.log.builds.map((b) => b.html)));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('Share PDF again after the customer signed: the PDF is made again, from the signed document', w.log.builds.length === 2 && w.log.builds[1].html === SIGNED && w.log.shares.length === 2,
+      JSON.stringify({ builds: w.log.builds.map((b) => b.html), shares: w.log.shares.length }));
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(500);
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('...and with nothing changed since, Preview PDF shows that signed PDF without making it a third time', w.log.builds.length === 2 && !!w.sheet(), w.log.builds.length);
+  });
+  await scene(async () => {
     // A document that is only a link (no page to build from), and the fetch is refused.
     const w = world();
     w.openDoc({ html: '', url: SERVER_PDF });
