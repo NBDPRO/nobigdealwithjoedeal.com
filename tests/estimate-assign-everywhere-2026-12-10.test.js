@@ -113,6 +113,34 @@ const JT_FILES = ['docs/pro/js/job-templates-data.js', 'docs/pro/js/job-template
 const JT_IDS = ['jtModal', 'jtModalBody', 'jtModalFoot', 'jtStepLbl', 'jtUIStyles', 'jtEditModal', 'jtEstName', 'jtLeadSel', 'jtRunTotal', 'jtEditCard', 'jtUpgCard', 'jtCreateErr', 'jtLeadPickerRoot'];
 const K5 = 'jt_gi_k5_seamless_full';
 
+// The classic estimator (estimates.js) with the customer module and a fake save.
+function loadClassic(opts) {
+  opts = opts || {};
+  const els = {};
+  const mk = () => ({ innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, hidden: false, disabled: false, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {}, appendChild() {}, focus() {} });
+  const document = { getElementById: (id) => (els[id] = els[id] || mk()), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: mk, body: mk() };
+  const calls = [];
+  const win = { document, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
+  win.window = win;
+  win.location = { href: '', hash: '' };   // "Go to customer record?" sets it, 400 ms after a save
+  win.showToast = (m, t) => calls.push(['toast', m, t]);
+  win._user = { uid: 'u1' };
+  win._leads = LEADS().map((l) => Object.assign({ userId: 'u1' }, l)).concat([{ id: 'Lteam', firstName: 'Tina', lastName: 'Mate', address: '31 Team Way, Dayton, OH 45402', userId: 'someone-else' }]);
+  win._leadsLoaded = true;
+  win._archivedLeads = [];
+  win._saveEstimate = async (payload) => { calls.push(['save', clone(payload)]); return 'Ecl1'; };
+  win.nbdConfirm = async (m) => { calls.push(['confirm', m]); return opts.confirmAnswer === undefined ? true : opts.confirmAnswer; };
+  win._saveLead = async (data) => { calls.push(['saveLead', clone(data)]); const id = 'Lnew1'; win._leads.unshift(Object.assign({ id, userId: 'u1' }, data)); return id; };
+  const sb = { window: win, document, console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, Date, Math, JSON, Promise, navigator: {}, localStorage: win.localStorage, location: { hash: '', href: '' }, showToast: (m, t) => win.showToast(m, t) };
+  vm.createContext(sb);
+  if (!opts.noModule) vm.runInContext(read(LINK_FILE), sb, { filename: 'estimate-customer-link.js' });
+  vm.runInContext(read('docs/pro/js/estimates.js'), sb, { filename: 'estimates.js' });
+  const cards = [], answers = [];
+  if (win.NBDEstimateCustomerLink) win.NBDEstimateCustomerLink.ask = (o) => { cards.push(o); const a = answers.shift(); return Promise.resolve(a === undefined ? (o && o.escId !== undefined ? o.escId : null) : a); };
+  const set = (owner, addr) => vm.runInContext('estData = { owner: ' + JSON.stringify(owner) + ', addr: ' + JSON.stringify(addr) + ', grandTotal: 12000, sq: 30, rows: [] }; selectedTier = "good";', sb);
+  return { win, sb, calls, cards, answers, set, save: () => sb.saveEstimate(), saved: () => calls.filter((c) => c[0] === 'save').map((c) => c[1]), of: (k) => calls.filter((c) => c[0] === k) };
+}
+
 // More customers, for a long book (invented).
 const MANY = (n) => Array.from({ length: n }, (_, i) => ({ id: 'M' + i, firstName: 'Cust' + i, lastName: 'Book', address: (100 + i) + ' Bulk Ln, Dayton, OH 45402', email: 'c' + i + '@example.test', phone: '513-555-' + String(1000 + i) }));
 
@@ -666,6 +694,59 @@ async function main() {
     S.click('create-estimate');
     await tick(60);
     ok('…and the estimate goes to the one he picked', ((S.of('saveEstimate')[0] || [])[1] || {}).leadId === 'L2' && S.cards.length === 0);
+  });
+
+  await section('10. The classic estimator no longer guesses a customer from an address (SAD-10)', async () => {
+    const A = loadClassic();
+    A.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
+    A.answers.push('c:L1');
+    await A.save();
+    ok('an address that matches a customer shows the card; nothing is attached until he taps', A.cards.length === 1 && A.saved().length === 1, A.cards.length);
+    const card = A.cards[0] || { rows: [] };
+    ok('…and the match is offered first, with its reason', (rowsOf(card)[0] || {}).id === 'c:L1' && /Same address/.test((rowsOf(card)[0] || {}).sub || ''), rowsOf(card).slice(0, 2));
+    ok('a tap on the match saves the estimate for that customer', A.saved()[0].leadId === 'L1', A.saved()[0] && A.saved()[0].leadId);
+
+    const S = loadClassic();
+    S.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
+    S.answers.push('skip');
+    await S.save();
+    ok('"Save without a customer" saves it unattached, though the address matches', S.saved().length === 1 && S.saved()[0].leadId === null, S.saved().map((p) => p.leadId));
+
+    const C = loadClassic();
+    C.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
+    C.answers.push('cancel');
+    await C.save();
+    ok('cancel saves nothing, and the Save button works again', C.saved().length === 0 && (C.answers.push('skip'), await C.save(), C.saved().length === 1), C.saved().length);
+
+    const P = loadClassic();
+    P.set('Pat Lee', '9 Pine');
+    P.answers.push('skip');
+    await P.save();
+    ok('part of an address no longer picks the one customer whose address starts with it (the wrong-customer bug)', P.cards.length === 1 && P.saved()[0].leadId === null, [P.cards.length, P.saved()[0] && P.saved()[0].leadId]);
+    ok('…and that customer is not even offered as a match (only an exact phone, email or address is)', P.cards.length === 1 && !labels(P.cards[0]).some((l) => /Looks like/.test(l)), labels(P.cards[0] || { rows: [] }));
+
+    const U = loadClassic();
+    U.win._estLinkedLeadId = 'L2';
+    U.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
+    await U.save();
+    ok('an estimate started from a customer (the link in the address bar) saves for that customer with no card', U.cards.length === 0 && U.saved()[0].leadId === 'L2', [U.cards.length, U.saved()[0] && U.saved()[0].leadId]);
+
+    const N = loadClassic();
+    N.set('Wendy Walkin', '77 Other St, Dayton, OH 45402');
+    N.answers.push('new');
+    await N.save();
+    ok('no match, one tap: a new customer from the name and address, and the estimate goes to it', N.of('saveLead').length === 1 && N.of('saveLead')[0][1].firstName === 'Wendy' && N.saved()[0].leadId === 'Lnew1', [N.of('saveLead').length, N.saved()[0] && N.saved()[0].leadId]);
+
+    const T = loadClassic({ confirmAnswer: false });
+    T.set('Pat Lee', '31 Team Way, Dayton, OH 45402');
+    T.answers.push('c:Lteam');
+    await T.save();
+    ok('a teammate\'s customer still asks first, and "no" saves it unattached', T.of('confirm').length === 1 && /teammate/.test(T.of('confirm')[0][1]) && T.saved()[0].leadId === null, [T.of('confirm').length, T.saved()[0] && T.saved()[0].leadId]);
+
+    const M = loadClassic({ noModule: true });
+    M.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
+    await M.save();
+    ok('if the customer card is not on the page the estimate is still saved, unattached, and never guessed', M.saved().length === 1 && M.saved()[0].leadId === null, M.saved().map((p) => p.leadId));
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
