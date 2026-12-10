@@ -7,38 +7,43 @@ approved by the agent, no production data was written, and no script was run wit
 
 The next session's start point is the lane note
 [NEXT_SESSION-2026-12-10-stack-to-green](NEXT_SESSION-2026-12-10-stack-to-green.md). The first session of the day
-opened the PRs (#3422 to #3435, #3437); this session made them pass and reviewed them. Their own descriptions and session
-notes (on their branches until they merge) hold the detail; this note holds what is only true of the stack as a whole.
+opened the PRs (#3422 to #3435, #3437, and #3440 at 22:08 UTC); this session made them pass and reviewed them. Their own
+descriptions and session notes (on their branches until they merge) hold the detail; this note holds what is only true of
+the stack as a whole. That first session kept pushing while this one worked (#3433, #3435, #3423 and #3434 each moved after the
+first version of this note), so the rehearsal below was run again on the heads in the table. The only head in the table
+that has moved since is #3423, by one commit that changes a browser test only.
 
 ## The stack at hand-off
 
 | PR | What it is | Head | `script-loader.js?v=` | This session |
 |---|---|---|---|---|
 | #3429 | Workout Coach weekly window uses the app's day (the one suite red on `main`) | `a3d4b5a18` | n/a | already on `main`'s tip, ceiling raise taken out, CI green |
-| #3433 | CI clock pin for the midnight flake, plus an audit note | `8ae0e5c17` | n/a | carries #3429, CI green |
-| #3435 | `analytics-kpi.js` out of the start-up path (lowers a ceiling) | `b313f0464` | 282 | carries #3429, CI green, loader-number merge note |
+| #3433 | CI clock pin for the midnight flake, an Inbox reply-box fix, an audit note | `7ff6cebe3` | n/a | carries #3429; green at `8ae0e5c17`, the first session then added five commits and 27 of 27 checks are green on `7ff6cebe3` |
+| #3435 | `analytics-kpi.js` out of the start-up path (lowers a ceiling), plus an idle warm-up of that file | `649fd54bc` | 282 | carries #3429; green at `b313f0464`, the first session then added the warm-up (CI on the new head: see its page), loader-number merge note |
 | #3432 | The one Analytics PR: tap a tile or bar for the records behind it (holds #3426, #3430) | `e57422651` | 283 | adopts #3435's bundle, three review rounds |
-| #3423 | Job templates, phone polish | `481b76b68` | 284 | not touched |
+| #3423 | Job templates, phone polish | `37aa2591a` | 284 | not touched (the first session added a 320 px proposal fix, a CI step and a font pin for that step's check; rehearsed at `df0c43551`) |
 | #3436 | Portal preview share bar, duplicate-estimate fix, reseal cost dry run | `309cccae2` | 285 | tag renumbered, dry run, phone check |
 | #3424 | Weekly dashboard (steps 1 and 2) | `6d015dbfe` | none | weekly code off the start-up path, five review rounds, rules emulator |
 | #3427 | "Catch up my numbers": new questions, Not a win, Undo | `e6f8f7c1e` | 286 | 520-check test suite, five review rounds, rules acceptance, one test made to read #3424's rule (below) |
 | #3422 | Estimate scope standard | `f954ee3fc` | 296 | not touched |
+| #3440 | Estimates: the owner and managers can edit, assign and archive (opened 22:08 UTC) | `54195b27b` | none | not touched; rehearsed last, merges clean (edits `firestore.rules`, adds an INDEX line) |
 
-#3437 (a CI guard) and #3438 are other sessions' and were not touched.
+#3437 (a CI guard), #3438 and #3434 are other sessions' or the first session's and were not touched.
 
 ## Merge order, and what each PR needs once the ones before it have landed
 
 The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (all of them
-carry #3429's fix, and #3432 carries #3435) shows conflicts when it takes `main`. Rehearsed on the final heads in this
-order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422. On that
-combined tree the gates, the start-up budget, the whole node bucket (1332 of 1332 suites, after the #3427 test fix below)
-and all 50 emulator commands of CI's `firestore-rules` job pass (#3424 and #3422 both edit `firestore.rules`, in different
-collections). The browser (Playwright) jobs were not rehearsed; the merge queue runs them.
+carry #3429's fix, and #3432 carries #3435) shows conflicts when it takes `main`. Rehearsed on the heads in the table in
+this order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422, #3440, then
+this note's PR. On that combined tree the gates, the start-up budget, the whole node bucket (1336 of 1336 suites, after the
+#3427 test fix below) and all 51 emulator commands of CI's `firestore-rules` job pass (#3424, #3422 and #3440 each edit
+`firestore.rules`, in different places; #3440's `estimate-team-access` suite and #3422's `estimate-scope` suite are among
+the 51). The browser (Playwright) jobs were not rehearsed; the merge queue runs them.
 
 | PR | After the earlier ones land |
 |---|---|
 | #3429, #3433, #3435 | Nothing. Each merges clean. |
-| #3432 | **Seven files, keep #3432's side in every hunk** (`tests/ci-manifest.json`: keep both). The two pages (`script-loader.js?v=283`, and `dashboard-actions.js?v=26` in `dashboard.html`); `script-loader.js` (`analytics-kpi.js?v=23`); `dashboard-actions.js` (the three-line "Loading analytics…" block); `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check); #3435's session note (#3432 adds an update paragraph); `tests/ci-manifest.json`. |
+| #3432 | **Seven files; #3432's side wins every hunk except two spots.** `dashboard.html`: take `script-loader.js?v=283` and `dashboard-actions.js?v=26` from #3432 but **keep `main`'s `dashboard-main.js?v=7`** (#3435's idle warm-up; #3432's side still says 6 and would roll it back, shipping the new bytes under the old tag). `customer.html` (`script-loader.js?v=283`). `script-loader.js` (`analytics-kpi.js?v=23`). `dashboard-actions.js` (the three-line "Loading analytics…" block). `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check and adds "could not load"). #3435's session note: **keep both** (#3435's new "Follow-up: warm the bundle when idle" section and #3432's update paragraph). `tests/ci-manifest.json`: keep both. |
 | #3423 | The two pages: `script-loader.js?v=284`. |
 | #3436 | The two pages: `script-loader.js?v=285`. |
 | #3424 | Nothing. |
@@ -53,11 +58,15 @@ loader under a tag browsers have cached; CI does not catch it. If the order chan
 
 Collisions outside the train: `workout-coach.js?v=65` (set by #3429; #3405 also sets 65 on different bytes and #3412 and
 #3413 set 66, so after #3429 lands they take 66 and 67 or higher); `dashboard-api.js?v=` (#3432 sets 14, #3438 sets 12,
-`main` is 11: if #3432 lands first, #3438 takes 15 or higher).
+`main` is 11: if #3432 lands first, #3438 takes 15 or higher); `dashboard-main.js?v=` and `dashboard-actions.js?v=`
+(#3434 first set the same 7 and 25 as #3435, on different bytes; the first session has since moved it to
+`dashboard-main.js?v=8` and `dashboard-actions.js?v=27`, above #3435's 7 and 25 and #3432's 26, so the current heads do
+not collide).
 
 **Evening runs** (the first session's finding, not re-measured here). `Authed E2E (@shard2)` can fail between 23:30 and
 24:00 UTC and a `Pro demo zero-network walk` that crosses 00:00 UTC can fail (the clock note in #3433 explains why). Do not queue merges between 23:30 and 00:10 UTC
-(6:30 to 7:10 pm Eastern). A runner install fault ("Install Playwright chromium", `E: Unable to locate package
+(6:30 to 7:10 pm Eastern). The first session's later commits on #3433 are said to fix the Inbox wording behind the `@shard2`
+failure; that was not re-measured here, so keep the hold until a night run has passed with #3433 merged. A runner install fault ("Install Playwright chromium", `E: Unable to locate package
 fonts-unifont`) fails an Authed E2E job before any test runs: re-run the failed jobs once the whole run has finished.
 
 ## Start-up budget (pinned esbuild 0.28.2, `tests/dashboard-boot-budget-2026-10-03.test.js`)
@@ -65,12 +74,12 @@ fonts-unifont`) fails an Authed E2E job before any test runs: re-run the failed 
 `main` measures 2,685,438 B of dashboard script against a 2,685,952 B ceiling. #3435 frees 39,212 B and **lowers** the
 ceiling to 2,657,280 B (script tags 200 to 199). No PR in the stack raises any ceiling; #3429 had raised two
 readable-source fallback ceilings in its first commit and `a3d4b5a` takes that out (one commit to revert if Jo wants it
-back; those gates only run on a machine without the pinned esbuild). The combined tree of all nine PRs, resolved as in
-the table above:
+back; those gates only run on a machine without the pinned esbuild). The combined tree of the nine PRs, #3440 and this
+note's PR, resolved as in the table above (#3435's idle warm-up added 462 B to the dashboard):
 
 | Shipped bytes | Combined tree | Ceiling | Room |
 |---|---|---|---|
-| Dashboard, all local scripts | 2,649,844 | 2,657,280 | 7,436 |
+| Dashboard, all local scripts | 2,650,306 | 2,657,280 | 6,974 |
 | Dashboard, blocking scripts | 88,545 | 90,112 | 1,567 |
 | Dashboard, template-deferred | 73,218 | 74,752 | 1,534 |
 | Customer page, all local scripts | 1,416,949 | 1,418,240 | 1,291 |
@@ -83,8 +92,12 @@ The weekly dashboard's data code (#3424) is in the lazy `leadsourcefixer` bundle
 
 - **#3429, #3433.** The Workout Coach suite was red on `main` every day since 2026-12-07 (the cardio window started at the
   phone's clock, the end at the app's day). #3433 pins the clock in `ds-flow-batch-3` so it survives midnight, and
-  adds `documentation/audit/CI-CLOCK-FLAKES-2026-12-10.md` (what is still exposed).
-- **#3435.** `analytics-kpi.js` loads when Analytics or the Dashboard view first opens, not at start-up.
+  adds `documentation/audit/CI-CLOCK-FLAKES-2026-12-10.md` (what is still exposed). The first session later added to
+  #3433 an Inbox fix (a team bot's drafted text wins in the reply box; the starter reply answers the customer's message
+  at any hour; `layouts/inbox.js`) and the clock pin in four more suites.
+- **#3435.** `analytics-kpi.js` loads when Analytics or the Dashboard view first opens, not at start-up. The first session
+  later added an idle warm-up: once the page is loaded and idle, online and not on Data Saver, `dashboard-main.js` asks
+  ScriptLoader for that bundle so a device that was online once can open Analytics offline (+462 B at start-up).
 - **#3432.** Every number tile and bar on Analytics & Leaderboard opens the list behind it; Unpaid Invoices rows open the
   customer and "Open Money" lists every unpaid invoice; stage and source lists open the filtered CRM; the Avg Margin card
   opens Analytics. Three review rounds fixed, each test first: Money's Remind showing on invoices not yet due, phone
@@ -131,6 +144,12 @@ a phone.
   that owns it is alive.
 - **A reviewer's "fix" can move the problem.** #3432's invoice name now follows Money, which splits two Analytics lists
   that read first and last name first. It is listed for Jo instead of changed a fourth time.
+- **Heads moved while this note was being written.** The first session pushed to #3433, #3435 and #3423 and opened #3440
+  after the first rehearsal. The second rehearsal found two things the first could not: #3432's recipe "keep its side in
+  every hunk" would now roll `dashboard-main.js?v=7` back to 6 (a hunk can hold several tags, and a neighbour can be
+  newer on `main`), and #3434 and #3435 both set `dashboard-main.js?v=7` and `dashboard-actions.js?v=25` on different
+  bytes (the first session renumbered #3434 once told). Compare each head with the table (`gh api repos/NBDPRO/nobigdealwithjoedeal.com/pulls/N --jq .head.sha`) before
+  trusting a recipe, and read a "keep the PR's side" resolution per tag line, not per hunk.
 - **A test read a line another PR rewrites (#3427 and #3424).** `tests/catchup-expand-2026-12-09.test.js` parsed the
   `confirmedSource` rule as a list (`src in [...]`); #3424 turned that list into one `src.matches('^(...)$')` pattern to
   stay under Firestore's 1000-expression limit, so on a tree holding both PRs the suite crashed (`null.map`). Each PR was
