@@ -1659,16 +1659,22 @@ const ok = T.ok;
       && h.lead('L1').closedAt === NOW - 300 * DAY && !!h.$('[data-cu-card="job"][data-id="L1"]'), JSON.stringify(h.lead('L1')));
   }
   {
-    // Not the same thing: moved back to closed elsewhere (a board move stamps a new stage start), so the Undo stays refused.
-    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
-    await h.tap('[data-cu="not-win"][data-id="L1"]');
-    const d = h.fs.docs['leads/L1'];
-    Object.assign(d, { stage: 'closed', stageRole: 'won', stageStartedAt: NOW + 60000 });
-    d.stageHistory = d.stageHistory.concat([{ from: 'lost', to: 'closed', timestamp: '2026-12-10T13:05:00.000Z' }]);
-    h.reset();
-    await h.tap('[data-cu="undo"]');
-    ok('a job moved back elsewhere (not by this Undo) is still "changed since": nothing written, the plain message', h.leadWrites().length === 0 && h.log().length === 0
-      && h.lastToast() && h.lastToast().msg.indexOf('the job was changed since') !== -1, JSON.stringify(h.toasts));
+    // Not the same thing as a lost reply: put back elsewhere. Each case differs from the snapshot in one way only.
+    const elsewhere = [
+      ['the stage start is new (a board move), the lost history entry taken off', (d, lostEv) => { Object.assign(d, { stage: 'closed', stageRole: 'won', closedAt: NOW - 300 * DAY, stageStartedAt: NOW + 60000 }); ['lostReason', 'lostReasonKey', 'lostReasonNote'].forEach((k) => delete d[k]); d.stageHistory = [HIST0]; }],
+      ['every field as before, but the history still has the lost entry and a move back', (d, lostEv) => { Object.assign(d, { stage: 'closed', stageRole: 'won', closedAt: NOW - 300 * DAY, stageStartedAt: NOW - 200 * DAY }); ['lostReason', 'lostReasonKey', 'lostReasonNote'].forEach((k) => delete d[k]); d.stageHistory = [HIST0, lostEv, { from: 'lost', to: 'closed', timestamp: '2026-12-10T13:05:00.000Z' }]; }],
+      ['every field as before and the lost entry taken off, but the lost reason still on the job', (d) => { Object.assign(d, { stage: 'closed', stageRole: 'won', closedAt: NOW - 300 * DAY, stageStartedAt: NOW - 200 * DAY }); d.stageHistory = [HIST0]; }],
+    ];
+    for (const [what, edit] of elsewhere) {
+      const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+      await h.tap('[data-cu="not-win"][data-id="L1"]');
+      const d = h.fs.docs['leads/L1'];
+      edit(d, d.stageHistory[d.stageHistory.length - 1]);
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      ok('a job put back elsewhere (' + what + ') is still "changed since": nothing written, the plain message', h.leadWrites().length === 0 && h.log().length === 0
+        && h.lastToast() && h.lastToast().msg.indexOf('the job was changed since') !== -1 && h.lead('L1').stage === 'lost', JSON.stringify(h.toasts));
+    }
   }
 
   // ── Last: the fake refused every undefined the way the SDK does ───────
