@@ -1,6 +1,16 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
-## Update 2026-12-10, review round 2 (read this first)
+## Update 2026-12-10, review round 3 (read this first)
+
+- **A spend Save saves the month its box shows.** Save took the month from the clock again, so a December box drawn late on
+  Sunday and saved after midnight stored the figure as January's. It now reads the box's own `data-lsf-spendmo` (failing test
+  first: section 8 of `tests/weekly-review-round2-2026-12-10.test.js`). Only `?v=` tags moved: lead-source-fixer 11 to 12,
+  dark-features 17 to 18.
+- **Open, for Jo:** should a job added for a just-imported customer in the import week count as a new lead? Today it does
+  (back-entering past work with "Add job" right after an import inflates that week). If not, restore the same-week skip for
+  imported customers (one condition in `entries()`, both weekly-logic copies, and round 2's section 7).
+
+## Update 2026-12-10, review round 2
 
 Each fix has a failing test first: `tests/weekly-review-round2-2026-12-10.test.js` (new). No ceiling changed; the
 changed code is in the lazy bundle (dark-features.js keeps its size: only its `?v=` tags moved, 5 to 6 and 10 to 11).
