@@ -2,25 +2,38 @@
  * tests/installed-iphone-open-buttons-2026-12-10.test.js — buttons outside the
  * document viewer that open a blank window and then point a file into it.
  *
- * The installed iPhone / iPad app has one window and no browser bar. "View" on
- * a filed PDF in a customer's document list (customer-documents.js) opened a
- * blank window in the tap and, once the server sent the signed link, pointed
- * it at the PDF; when the blank window was refused it pointed the app's own
- * window at the PDF: the dead end the owner reported (2026-12).
+ * The installed iPhone / iPad app has one window and no browser bar. Four
+ * buttons opened a blank window in the tap. Three pointed it at a PDF once a
+ * server call came back (or, when the blank window was refused, pointed the
+ * app's own window at the PDF: the dead end the owner reported, 2026-12); the
+ * fourth wrote a page into it:
+ *   - "View" on a filed PDF in a customer's document list (customer-documents.js)
+ *   - "Open signed PDF" on a finished signature request (customer-documents.js)
+ *   - "View" on a payment's proof (invoice-pipeline.js)
+ *   - "Warranty Certificate" on a saved estimate (customer-bootstrap.module.js)
  * In the installed iPhone app (window._iosApp === true, set by
- * standalone-compat.js) it no longer asks for a blank window, and the app's
- * own window is never pointed at the file. The PDF opens in the in-app
- * document viewer, as a link: its footer there reads Share PDF and Preview PDF
- * (doc-viewer-installed-pdf suite). Every other platform does what it did.
+ * standalone-compat.js) none of them asks for a blank window any more, and the
+ * app's own window is never pointed at a file:
+ *   - a filed PDF opens in the in-app document viewer, as a link: its footer
+ *     there reads Share PDF and Preview PDF (doc-viewer-installed-pdf suite)
+ *   - the two in the middle go on to window.open(blob address), which that
+ *     app's window.open hands to the file hand-off
+ *     (standalone-compat-file-windows suite)
+ *   - the certificate opens in the in-app document viewer, as a page
+ * Every other platform does exactly what it did.
  *
- * Behaviour test: the real file runs in a fake window that records what it
- * ASKS the browser to do. Nothing here reads its text. What an iPhone does
+ * Behaviour test: the real code runs against a fake window that records what
+ * it ASKS the browser to do. The Firebase storage module cannot be imported
+ * here, so for the two buttons that fetch a file through it the checks stop
+ * at what is asked before that fetch (the blank window). What an iPhone does
  * with a blank window was never established; this proves the app no longer
  * asks for one.
  *
  * Zero deps. Run: node tests/installed-iphone-open-buttons-2026-12-10.test.js
  */
 'use strict';
+const path = require('path');
+const vm = require('vm');
 const K = require('./lib/src-kit');
 const T = K.suite('INSTALLED iPHONE APP — buttons that opened a blank window for a file');
 const { ok, section } = T;
@@ -160,6 +173,129 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     await settle();
     ok('desktop, the server call fails: the blank tab is closed and an error is shown (as before)', p.log.tabs.length === 1 && p.log.tabs[0].closed === true && p.log.toasts.length === 1 && p.log.toasts[0].kind === 'error',
       JSON.stringify(p.log.toasts));
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('"Open signed PDF" on a finished signature request');
+  for (const platform of Object.keys(PLATFORMS)) {
+    const p = customerPage({ platform });
+    await p.win.NBDCustomerDocs.load('lead-1');
+    await settle();
+    const btn = p.doc.querySelector('[data-esign-open]');
+    ok(platform + ': the finished request has an "Open signed PDF" button', !!btn && btn.textContent === 'Open signed PDF', btn && btn.textContent);
+    if (!btn) continue;
+    p.tap(btn);
+    if (platform === 'iphoneApp') ok(platform + ': no blank window is asked for in the tap', p.log.windows.length === 0, JSON.stringify(p.log.windows));
+    else ok(platform + ': a blank window is opened inside the click (as before)', p.log.windows.length === 1 && p.log.windows[0][0] === '' && p.log.windows[0][1] === '_blank', JSON.stringify(p.log.windows));
+    await settle();
+    ok(platform + ': the page itself never changes address', p.log.navigations.length === 0, JSON.stringify(p.log.navigations));
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('"View" on a payment\'s proof (invoice-pipeline.js)');
+  {
+    // invoice-pipeline.js is written to be required in Node; it reads window and document as globals.
+    const r = { now: null };
+    const doc = K.makeDom().document;
+    global.document = doc;
+    global.window = {
+      document: doc,
+      open: (...a) => r.now.open(...a),
+      showToast: (...a) => r.now.showToast(...a),
+      db: {},
+      doc: (_db, col, id) => ({ col, id }),
+      getDoc: () => Promise.resolve({ exists: () => true, data: () => ({ payments: [{ proofStoragePath: 'payment-proofs/user-1/inv-1/check.pdf' }] }) }),
+      ref: () => ({}),
+      storage: {},
+    };
+    global.showToast = (...a) => r.now.showToast(...a);
+    const IP = require(path.join(K.ROOT, 'docs', 'pro', 'js', 'invoice-pipeline.js'));
+    ok('the invoice code offers the proof viewer', typeof IP.viewProofUI === 'function');
+    for (const platform of Object.keys(PLATFORMS)) {
+      r.now = recorder({});
+      if (PLATFORMS[platform] === undefined) delete global.window._iosApp; else global.window._iosApp = PLATFORMS[platform];
+      const done = IP.viewProofUI('inv-1', 0);
+      if (platform === 'iphoneApp') ok(platform + ': no blank window is asked for in the tap', r.now.log.windows.length === 0, JSON.stringify(r.now.log.windows));
+      else ok(platform + ': a blank tab is opened inside the click (as before)', r.now.log.windows.length === 1 && r.now.log.windows[0][0] === 'about:blank' && r.now.log.windows[0][1] === '_blank', JSON.stringify(r.now.log.windows));
+      await done;
+      await settle();
+      ok(platform + ': the page itself never changes address', r.now.log.navigations.length === 0, JSON.stringify(r.now.log.navigations));
+    }
+    delete global.window;
+    delete global.document;
+    delete global.showToast;
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('"Warranty Certificate" on a saved estimate (customer-bootstrap.module.js)');
+  {
+    // The customer page's start-up module imports Firebase, so it cannot load here: the one function is cut out
+    // and run, the way tests/warranty-pledge-labor-years-2026-10-06.test.js runs it.
+    const MODULE = K.read('docs/pro/js/customer-bootstrap.module.js').replace(/\r\n/g, '\n');
+    const from = MODULE.indexOf('window.generateCertFromEstimate = async function(estimateId) {');
+    const CERT_FN = from > 0 ? MODULE.slice(from, MODULE.indexOf('\n};\n', from) + 3) : '';
+    ok('the certificate code is found', !!CERT_FN);
+    const certificate = async (o) => {
+      const r = recorder(o);
+      const written = [];
+      const win = {
+        console: { log() {}, warn() {}, error() {} },
+        _customerEstimates: [{ id: 'est12345abc', tier: 'good', title: 'Roof replacement', lineItems: [{ code: 'RFG 240', name: 'Shingles' }] }],
+        _currentLead: { firstName: 'Jane', lastName: 'Smith', address: '1 Elm St', scheduledDate: '2026-10-01' },
+        _companyProfileLoaded: true,
+        _userClaims: { companyId: 'oaksCompany1' },
+        _companyProfile: { brand: { legalName: 'Oaks Roofing', seal: 'OAKS' }, businessRules: {} },
+        _brand: () => ({ legalName: 'Oaks Roofing', seal: 'OAKS', colors: {}, contact: { phone: '555-0100' } }),
+        _tenantIdPrefix: async () => 'OAK',
+        getComputedStyle: () => ({ getPropertyValue: () => '#BD5728' }),
+        document: { documentElement: {} },
+        showToast: r.showToast,
+        open: (...a) => {
+          r.log.windows.push(a);
+          return o.blankWindow === 'refused' ? null : { document: { write: (h) => { written.push(String(h)); }, close() {} } };
+        },
+        Date, Math, JSON, String, Number, Promise,
+      };
+      win.window = win;
+      if (o.viewer !== 'missing') win.NBDDocViewer = { open: (opts) => { r.log.viewer.push(opts); } };
+      if (PLATFORMS[o.platform] !== undefined) win._iosApp = PLATFORMS[o.platform];
+      vm.runInContext(CERT_FN, vm.createContext(win), { filename: 'generateCertFromEstimate' });
+      await win.generateCertFromEstimate('est12345abc');
+      return { log: r.log, written };
+    };
+    const PRINT_BUTTON = '<button class="print-btn" id="certPrintBtn">🖨️ Print Certificate</button>';
+    const PRINT_SCRIPT = '<script>document.getElementById(\'certPrintBtn\').addEventListener(\'click\',function(){window.print();});</script>';
+    let popupPage = '';
+    for (const platform of ['desktopTab', 'androidApp']) {
+      const c = await certificate({ platform });
+      popupPage = c.written[0] || '';
+      ok(platform + ': the certificate is written into a new window (as before)', c.log.windows.length === 1 && c.log.windows[0][0] === '' && c.log.windows[0][1] === '_blank' && c.written.length === 1,
+        JSON.stringify(c.log.windows));
+      ok(platform + ': ...with its own Print button and that button\'s script (as before)', popupPage.split(PRINT_BUTTON).length === 2 && popupPage.split(PRINT_SCRIPT).length === 2, popupPage.slice(-400));
+      ok(platform + ': the in-app viewer is not used, and the page says the certificate is ready', c.log.viewer.length === 0 && c.log.toasts.length === 1 && c.log.toasts[0].kind === 'ok', JSON.stringify(c.log.toasts));
+    }
+    {
+      const c = await certificate({ platform: 'desktopTab', blankWindow: 'refused' });
+      ok('desktop, pop-ups blocked: the same "allow pop-ups" message as before', c.log.toasts.length === 1 && c.log.toasts[0].kind === 'error' && c.log.toasts[0].msg === 'Pop-up blocked — allow pop-ups to generate certificates',
+        JSON.stringify(c.log.toasts));
+    }
+    {
+      const c = await certificate({ platform: 'iphoneApp' });
+      const shown = c.log.viewer[0] || {};
+      const page = String(shown.html || '');
+      ok('installed iPhone app: no window is asked for', c.log.windows.length === 0 && c.written.length === 0, JSON.stringify(c.log.windows));
+      ok('installed iPhone app: the certificate opens in the in-app document viewer', c.log.viewer.length === 1 && shown.title === 'Warranty Certificate' && shown.filename === 'Warranty-Certificate.pdf' && !shown.url,
+        JSON.stringify({ n: c.log.viewer.length, title: shown.title, filename: shown.filename }));
+      ok('installed iPhone app: ...without the popup\'s own Print button, and with no script', page.length > 1000 && page.indexOf('certPrintBtn') < 0 && page.indexOf('<script') < 0 && page.indexOf('window.print') < 0, page.slice(-400));
+      ok('installed iPhone app: ...and it is otherwise the very same certificate', page.length > 1000 && page === popupPage.replace(PRINT_BUTTON, '').replace(PRINT_SCRIPT, ''),
+        'in-app ' + page.length + ' chars, popup ' + popupPage.length + ' chars');
+      ok('installed iPhone app: no error is shown', c.log.toasts.filter((t) => t.kind === 'error').length === 0, JSON.stringify(c.log.toasts));
+    }
+    {
+      const c = await certificate({ platform: 'iphoneApp', viewer: 'missing' });
+      ok('installed iPhone app, the viewer is not on the page: a plain error and still no window', c.log.windows.length === 0 && c.log.toasts.length === 1 && c.log.toasts[0].kind === 'error'
+        && c.log.toasts[0].msg === 'Could not open the certificate. Reload the page and try again.', JSON.stringify({ toasts: c.log.toasts, win: c.log.windows }));
+    }
   }
 
   finished = true;

@@ -433,7 +433,9 @@
       }).join('');
       box.querySelectorAll('[data-esign-open]').forEach(function (b) {
         b.addEventListener('click', async function () {
-          var w = window.open('', '_blank'); // open now — a popup opened after an await is blocked
+          // The installed iPhone app has one window: no blank window there. The window.open(url) below is then
+          // the one that runs, and that app's window.open hands a file to the share sheet (standalone-compat.js).
+          var w = window._iosApp === true ? null : window.open('', '_blank'); // open now — a popup opened after an await is blocked
           try {
             var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
             var blob = await st.getBlob(st.ref(window.storage, b.getAttribute('data-esign-open')));

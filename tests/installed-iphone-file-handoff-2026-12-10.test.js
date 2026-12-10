@@ -19,6 +19,8 @@
  *   5. Preview PDF draws the real pages inside the app (pdf.js, fetched only
  *      now); Back returns to the viewer.
  *   6. The customer page's estimate export goes to the share sheet too.
+ *   7. The Warranty Certificate button on an estimate opens the certificate in
+ *      the document viewer; it used to ask for a new window.
  *   And across all of it: no download, no new window, the page never changes
  *   address, no CSP violation, no uncaught error.
  * Then the same document with the flag off, as an iPhone Safari tab and as a
@@ -187,6 +189,13 @@ async function enter(browser, O, platformName, onDashboard) {
       await w.tap('.nbd-fh-card button', 'Share');
       return { share: await w.next(at, (r) => r.kind === 'share' && r.live, 10000), card: first, direct: false };
     },
+    /** Close the viewer; a document that was not saved to the customer asks first (the app's own dialog): answer OK. */
+    async closeViewer() {
+      await w.tap('#nbdv-close');
+      await sleep(400);
+      if (await w.rectOf('#nbd-dialog-confirm')) { await w.tap('#nbd-dialog-confirm'); await sleep(400); }
+      return page.evaluate(() => !document.querySelector('#nbd-doc-viewer-overlay.open'));
+    },
     footer: () => page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('#nbd-doc-viewer-overlay .nbdv-action-btn'), (b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.replace(/^[^A-Za-z]+/, ''))),
     /** Customer page -> Documents -> one document type -> Generate: the viewer opens on it (as pdf-export-walk does). */
     async generateDoc(type) {
@@ -354,6 +363,24 @@ async function enter(browser, O, platformName, onDashboard) {
       await sleep(400);
     });
 
+    await part('7. the Warranty Certificate button on an estimate', async () => {
+      ok('the sample customer\'s estimate has a Warranty Certificate button', await page.evaluate(() => { const b = document.querySelector('.nbd-est-cert'); if (b) b.scrollIntoView({ block: 'center' }); return !!b; }));
+      const from = app.saw.length;
+      await app.tap('.nbd-est-cert');
+      await sleep(1500);
+      ok('no window is asked for', !app.saw.slice(from).some((r) => r.kind === 'window'), app.saw.slice(from));
+      const v = await page.evaluate(() => {
+        const frame = document.getElementById('nbdv-iframe');
+        const page1 = (frame && frame.srcdoc) || '';
+        return { open: !!document.querySelector('#nbd-doc-viewer-overlay.open'), title: (document.getElementById('nbdv-title') || {}).textContent, chars: page1.length, print: page1.indexOf('certPrintBtn') !== -1 };
+      });
+      ok('the certificate opens in the document viewer', v.open && v.title === 'Warranty Certificate' && v.chars > 2000, v);
+      ok('...without the Print button it has in a browser window', v.open && !v.print, v);
+      const footer = await app.footer();
+      ok('...and the footer offers Share PDF and Preview PDF', footer.indexOf('Share PDF') !== -1 && footer.indexOf('Preview PDF') !== -1 && !footer.some((t) => /print|download/i.test(t)), footer);
+      ok('the viewer\'s Close button closes it', await app.closeViewer());
+    });
+
     await part('across the installed iPhone app walk', async () => {
       ok('nothing was downloaded, no window opened, the page never changed address', app.left.length === 0, app.left);
       ok('window.open was never asked for', !app.saw.some((r) => r.kind === 'window'), app.saw.filter((r) => r.kind === 'window'));
@@ -369,7 +396,7 @@ async function enter(browser, O, platformName, onDashboard) {
 
     // ── the flag off: every other platform keeps Download PDF ──────────────
     for (const [name, label] of [['iphoneTab', 'an iPhone Safari tab'], ['desktop', 'a desktop browser']]) {
-      await part('7. ' + label + ' (not the installed app)', async () => {
+      await part('8. ' + label + ' (not the installed app)', async () => {
         const tab = await enter(browser, O, name);
         try {
           ok(label + ': this page does not count as the installed iPhone app', await tab.page.evaluate(() => !window._iosApp));
@@ -402,7 +429,7 @@ async function enter(browser, O, platformName, onDashboard) {
     // the PDF engine was in the offline store. It is a separate file now. This part checks, with the CRM's real
     // offline worker (/pro/sw.js), that the worker has that file before anyone taps: a bare page under /pro/
     // with the real loader and viewer, an update (the store has the engine but not the new file), then no signal.
-    await part('8. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
+    await part('9. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
       const BARE = '/pro/pdf-offline-check';
       const DOC = '<!doctype html><html><head><title>Invoice</title></head><body><h1>Invoice 1001</h1><p>Roof repair, one line.</p><p>Total $1,250.00</p></body></html>';
       const site = await start({ port: Number(process.env.NBD_BARE_PORT || 0) });
