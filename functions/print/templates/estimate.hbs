@@ -104,12 +104,20 @@
 {{/if}}
 
 {{!-- ─────────── 4. LINE ITEMS ─────────── --}}
+{{!-- A price prints on a line only when the payload says this copy is itemized (linePricing). The Customer Total
+      copy lists the work by name. A payload with no flag gets no price column, whatever its lines carry. --}}
 {{#if lines.length}}
 <section class="page-break">
+  {{#if linePricing}}
   <h2 class="keep-with-next">Scope &amp; Pricing</h2>
   <p class="meta" style="margin-bottom: var(--s-3);">Itemized breakdown of materials and labor included in this estimate.</p>
+  {{else}}
+  <h2 class="keep-with-next">Scope of Work Included</h2>
+  <p class="meta" style="margin-bottom: var(--s-3);">The work included in this estimate.</p>
+  {{/if}}
   <table class="estimate-lines">
     <thead>
+      {{#if linePricing}}
       <tr>
         <th style="width:11%;">Code</th>
         <th>Description</th>
@@ -118,9 +126,15 @@
         <th style="width:13%;" class="num">Unit Price</th>
         <th style="width:14%;" class="num">Line Total</th>
       </tr>
+      {{else}}
+      <tr>
+        <th colspan="6">Work included</th>
+      </tr>
+      {{/if}}
     </thead>
     <tbody>
       {{#each lines}}
+      {{#if @root.linePricing}}
       <tr class="avoid-break">
         <td class="line-code">{{this.code}}</td>
         <td>
@@ -132,6 +146,14 @@
         <td class="num money">{{money this.unitPrice}}</td>
         <td class="num money"><strong>{{money this.lineTotal}}</strong></td>
       </tr>
+      {{else}}
+      <tr class="avoid-break">
+        <td colspan="6">
+          <strong>{{this.description}}</strong>
+          {{#if this.category}}<div class="line-cat">{{this.category}}</div>{{/if}}
+        </td>
+      </tr>
+      {{/if}}
       {{/each}}
     </tbody>
     <tfoot>

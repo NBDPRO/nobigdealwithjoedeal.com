@@ -4434,6 +4434,17 @@
         lineTotal:   retail,
       };
     });
+    // Which copy is this (Joe, 2026-12-09)? Only the itemized formats carry a price on each line. The Customer
+    // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
+    // estimate.hbs is the second lock: it prints a price only when linePricing is true.
+    const linePricing = format === 'insurance-scope' || format === 'internal-view';
+    // The same no-price list the on-screen Customer Total copy prints: each line named once.
+    const scopeNames = [];
+    (estimate.lines || []).forEach((l) => {
+      const description = l.name || l.description || '';
+      const category = l.category || '';
+      if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
+    });
     // Overhead & Profit as its own row, so the visible lines foot to the
     // subtotal — the same Line Item Total → +O&P → Subtotal ladder the signed
     // insurance scope shows (Σ retail lines == retailBeforeOHP by identity).
@@ -4487,7 +4498,9 @@
         ? 'Pick the level that fits your budget and how long you want the roof to last. Our recommendation is flagged.'
         : isSingleQuote
           ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
-          : 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.',
+          : linePricing
+            ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
+            : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
     };
 
     const validUntilMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
@@ -4539,7 +4552,8 @@
       tierList,
       financeNote: (tierList && window.EstimateFinalization && window.EstimateFinalization.financeNote) ? (window.EstimateFinalization.financeNote() || null) : null,
       tiers: tierList ? true : false, // template gates on truthy
-      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : lines,
+      linePricing,
+      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : (linePricing ? lines : scopeNames),
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),

@@ -1,0 +1,199 @@
+/**
+ * tests/estimate-two-copies-2026-12-10.test.js
+ *
+ * The two copies an estimate produces ("Itemized copy" and "Customer Total copy"), checked the way the app makes
+ * them: the real builder state, the real pricing engines, the real finalize() click, the real server template with
+ * the real render-pdf.js helpers. No hand-made estimate shapes: every estimate here comes out of the builder.
+ *
+ *   A. Customer Total copy: no price on any line, on screen and in the server PDF. The Itemized copy keeps them.
+ *
+ * Checks read the PARSED documents (elements and their text), not the source files.
+ * Needs functions/ deps (handlebars); it fails, not skips, without them.
+ *
+ * Run: node tests/estimate-two-copies-2026-12-10.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { parseTags } = require('./lib/src-kit');
+
+const ROOT = path.join(__dirname, '..');
+const fileText = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      ' + String(detail).slice(0, 400) : '')); }
+}
+function section(t) { console.log('\n' + t); }
+const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+// ── The app, loaded the way the dashboard loads it ─────────────────────
+const APP_FILES = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js', 'company-profile.js', 'tenant-rules.js', 'product-data.js',
+  'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js',
+  'job-templates-data.js', 'job-templates.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'form-numbers.js',
+  'estimate-finalization.js', 'estimate-v2-ui.js'];
+
+function makeWindow() {
+  const byId = {};
+  function el(tag) {
+    const classes = new Set();
+    return { tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, disabled: false, firstChild: null, checked: false,
+      classList: { add(c) { classes.add(c); }, remove(c) { classes.delete(c); }, contains(c) { return classes.has(c); }, toggle(c, on) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); } },
+      appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; return ch; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
+      querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, setSelectionRange() {}, remove() {} };
+  }
+  const document = { head: el('head'), body: el('body'), createElement: el, getElementById(id) { return byId[id] || null; }, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
+  const store = {};
+  const localStorage = { getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; }, setItem(k, v) { store[k] = String(v); }, removeItem(k) { delete store[k]; } };
+  const win = { localStorage, document, addEventListener() {}, removeEventListener() {} };
+  win.window = win;
+  const sandbox = { window: win, document, localStorage, navigator: { userAgent: 'node' }, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: (s) => String(s) }, location: { origin: 'https://example.test', hostname: 'x' } };
+  vm.createContext(sandbox);
+  return { win, sandbox };
+}
+
+async function boot(profile) {
+  const env = makeWindow();
+  APP_FILES.forEach((f) => vm.runInContext(fileText('docs/pro/js/' + f), env.sandbox, { filename: f }));
+  if (profile) await env.win._saveCompanyProfile(profile);
+  return { W: env.win, UI: env.win.EstimateV2UI, V2: env.win.EstimateV2UI._test, EF: env.win.EstimateFinalization };
+}
+
+// A storm-claim reroof, the builder's default flow: these are catalog codes, the builder prices them.
+const REROOF = ['LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD', 'RFG CHIM-STD',
+  'RFG STPF-AL', 'RFG RIDG-VNT', 'RFG NAIL-LUMA', 'DSP 20YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK'];
+const NO_CLAIM = { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
+
+// Put the builder in a known state, the way a rep's clicks would.
+function fill(app, edit) {
+  const st = app.UI.getState();
+  st._reopenedClean = false; st._reopenedDoc = null; st.jobType = null; st.workKind = null;
+  st.mode = 'line-item'; st.jobMode = 'insurance'; st.tier = 'better'; st.county = '';
+  st.measurements = Object.assign({}, st.measurements, { rawSqft: 2850, pitch: 6, waste: 1.15, ridgeLf: 60, eaveLf: 160, rakeLf: 120, valleyLf: 30, pipes: 3, chimneys: 1 });
+  st.scope = REROOF.map((code) => ({ code })); st.passThru = []; st.upgrades = []; st.minJobCharge = null;
+  st.customer = { name: 'Pat Homeowner', address: '1 Main St, Cincinnati OH', phone: '555-0100', email: 'pat@example.test' };
+  st.claim = { carrier: 'State Farm', number: 'CLM-1', adjuster: 'Alex Adjuster', dateOfLoss: '2026-05-01', deductible: 1000, acv: null, recoverableDepreciation: null, policyNumber: 'POL-7' };
+  if (edit) edit(st);
+  return st;
+}
+const asInsurance = null;
+const asCashLineItem = (st) => { st.jobMode = 'cash'; st.claim = Object.assign({}, NO_CLAIM); };
+const asCashPerSquare = (st) => { st.mode = 'per-sq'; st.jobMode = 'cash'; st.claim = Object.assign({}, NO_CLAIM); };
+
+// One click on a copy button: what the viewer was handed and what the server was asked to print.
+async function click(app, format) {
+  const asked = [], opened = [];
+  app.W._functions = {};
+  app.W._httpsCallable = (fns, name) => async (arg) => { asked.push({ name, arg }); return { data: { ok: true, url: 'https://example.test/estimate.pdf', filename: arg.filename } }; };
+  app.W.NBDDocViewer = { open: (o) => { opened.push(o); } };
+  app.W.showToast = () => {};
+  await app.UI.finalize(format);
+  const call = asked[0] || null;
+  return { estimate: app.V2.effectiveEstimate(), server: call ? call.arg : null, payload: call ? call.arg.payload : null, viewer: opened[0] || null,
+    screen: opened[0] && opened[0].html ? parseTags(opened[0].html) : null };
+}
+
+// The server PDF body: the real template and helpers.
+let Handlebars = null, RENDER = null;
+try {
+  try { Handlebars = require(path.join(ROOT, 'functions/node_modules/handlebars')); } catch (_) { Handlebars = require('handlebars'); }
+  RENDER = require(path.join(ROOT, 'functions/render-pdf.js'));
+  RENDER._registerPartialsOnce();
+  RENDER._registerHelpersOnce();
+} catch (e) { ok('functions/ deps load (handlebars, render-pdf.js)', false, e && e.message); }
+const COMPANY = { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] };
+const serverDoc = (payload) => parseTags('<div id="pdf">' + Handlebars.compile(fileText('functions/print/templates/estimate.hbs'))(Object.assign({}, payload, { company: COMPANY })) + '</div>');
+
+const money = /\$\s?\d/;
+const cellTexts = (scope, sel) => (scope ? scope.$$(sel) : []).map((c) => flat(c.text));
+const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: c % 100 ? 2 : 0 }); };
+
+(async () => {
+  if (!Handlebars || !RENDER) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(1); }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('A. Customer Total copy: no price on any line (screen and server PDF)');
+  // ════════════════════════════════════════════════════════════════════
+  for (const [label, edit] of [['insurance, priced by line', asInsurance], ['cash, priced by line', asCashLineItem]]) {
+    const app = await boot({});
+    fill(app, edit);
+    const cust = await click(app, 'retail-quote');
+    const est = cust.estimate;
+    const names = Array.from(new Set(est.lines.map((l) => l.name)));
+    ok(label + ': the click asked the server for the estimate PDF (gate)', !!cust.server && cust.server.template === 'estimate' && est.priceMode === 'line-item' && names.length > 10 && est.total > 5000,
+      JSON.stringify([cust.server && cust.server.template, est.priceMode, names.length, est.total]));
+    const lines = (cust.payload && cust.payload.lines) || [];
+    ok(label + ': payload lists the work (gate for the negatives below)', lines.length === names.length && names.every((n) => lines.some((l) => l.description === n)), lines.length + ' of ' + names.length);
+    const carriesPrice = lines.filter((l) => ['unitPrice', 'lineTotal', 'quantity', 'unit', 'code'].some((k) => k in l));
+    ok(label + ': payload: no line carries a unit price, a line total, a quantity or a code', carriesPrice.length === 0, JSON.stringify(carriesPrice[0]));
+    ok(label + ': payload: no Overhead & Profit row', !lines.some((l) => /overhead|profit/i.test(l.description)), lines.map((l) => l.description).filter((d) => /overhead|profit/i.test(d)).join(' | '));
+    ok(label + ': payload: does not ask for line pricing, and the summary does not promise an itemized breakdown', cust.payload && cust.payload.linePricing !== true && !/itemized breakdown/i.test(cust.payload.summary.body), cust.payload && cust.payload.summary.body);
+
+    const pdf = serverDoc(cust.payload);
+    const table = pdf.$('table.estimate-lines');
+    const rows = table ? table.$$('tbody tr') : [];
+    ok(label + ': server PDF rendered with the scope list (gate)', /Pat Homeowner/.test(pdf.$('#pdf').text) && rows.length === names.length, rows.length + ' rows');
+    const heads = cellTexts(table, 'thead th');
+    ok(label + ': server PDF: no Qty, Unit, Unit Price or Line Total column', heads.length > 0 && !heads.some((h) => /qty|unit|price|total|code/i.test(h)), heads.join(' | '));
+    const bodyCells = cellTexts(table, 'tbody td');
+    ok(label + ': server PDF: no money on any scope row', bodyCells.length >= names.length && !bodyCells.some((t) => money.test(t)), bodyCells.filter((t) => money.test(t)).slice(0, 3).join(' | '));
+    ok(label + ': server PDF: no Overhead & Profit row anywhere', !/overhead\s*(&|and)\s*profit/i.test(pdf.$('#pdf').text));
+    ok(label + ': server PDF: every scope line is still named', names.every((n) => bodyCells.some((t) => t.indexOf(n) === 0)), names.filter((n) => !bodyCells.some((t) => t.indexOf(n) === 0)).join(' | '));
+    ok(label + ': server PDF: the Project Total and the Customer Total are the estimate total', flat(pdf.$('.total-amount').text) === dollars(est.total) && flat(pdf.$('.scope-box-total').text) === 'Customer Total: ' + dollars(est.total),
+      flat(pdf.$('.total-amount').text) + ' | ' + flat(pdf.$('.scope-box-total') && pdf.$('.scope-box-total').text));
+    const foot = cellTexts(table, 'tfoot td.totals-label');
+    ok(label + ': server PDF: the subtotal still prints under the list', foot.indexOf('Subtotal') === 0, foot.join(' | '));
+
+    const screen = cust.screen;
+    const screenHeads = cellTexts(screen, 'th');
+    const items = cellTexts(screen, 'li');
+    ok(label + ': on-screen copy rendered and lists the work (gate)', !!screen && /Pat Homeowner/.test(screen.html) && names.every((n) => items.some((t) => t.indexOf(n) > -1)));
+    ok(label + ': on-screen copy: no price column, no money on a scope line, no Overhead or Profit', !screenHeads.some((h) => /price|line total|material|labor|qty/i.test(h)) && !items.some((t) => money.test(t)) && !/overhead|profit/i.test(flat(screen.$('body').text)),
+      screenHeads.join(' | '));
+
+    // The Itemized copy of the same estimate keeps every price.
+    const item = await click(app, 'insurance-scope');
+    const itemHeads = cellTexts(item.screen, 'th');
+    const itemMoney = cellTexts(item.screen, 'td.num').filter((t) => money.test(t));
+    ok(label + ': Itemized copy still shows Qty, Material, Labor and Line Total for every line', ['Qty', 'Material', 'Labor', 'Line Total'].every((h) => itemHeads.includes(h)) && itemMoney.length > names.length,
+      itemHeads.join(' | ') + ' / ' + itemMoney.length + ' money cells');
+    ok(label + ': Itemized copy still shows overhead and profit, and the same total', /Overhead \(\d+%\)/.test(item.screen.$('body').text) && /Profit \(\d+%\)/.test(item.screen.$('body').text) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
+  }
+
+  // The template is the second lock: it prints a price only when the payload says this copy is itemized.
+  {
+    const app = await boot({});
+    fill(app, asCashLineItem);
+    const internal = await click(app, 'internal-view');
+    const priced = (internal.payload && internal.payload.lines) || [];
+    ok('itemized payload (the Internal View) still carries unit prices, line totals and the O&P row (gate)', internal.payload && internal.payload.linePricing === true && priced.length > 10
+      && priced.every((l) => typeof l.unitPrice === 'number' && typeof l.lineTotal === 'number') && priced.some((l) => /^Overhead & Profit/.test(l.description)));
+    const pricedDoc = serverDoc(internal.payload);
+    ok('...and the server PDF prints them for that copy', cellTexts(pricedDoc.$('table.estimate-lines'), 'thead th').join('|') === 'Code|Description|Qty|Unit|Unit Price|Line Total'
+      && cellTexts(pricedDoc.$('table.estimate-lines'), 'tbody td.money').filter((t) => money.test(t)).length >= priced.length);
+    // A browser tab that still runs the old script sends priced lines for the Customer Total copy and no flag.
+    const stale = Object.assign({}, internal.payload); delete stale.linePricing;
+    const staleDoc = serverDoc(stale);
+    const staleCells = cellTexts(staleDoc.$('table.estimate-lines'), 'tbody td');
+    ok('a payload with priced lines but no itemized flag prints the names and no prices', staleCells.length >= 10 && !staleCells.some((t) => money.test(t))
+      && !cellTexts(staleDoc.$('table.estimate-lines'), 'thead th').some((h) => /price|total|qty/i.test(h)), staleCells.filter((t) => money.test(t)).slice(0, 3).join(' | '));
+  }
+
+  // A per-square estimate prices by package: the Customer Total copy shows the packages and still no line prices.
+  {
+    const app = await boot({});
+    fill(app, asCashPerSquare);
+    const cust = await click(app, 'retail-quote');
+    ok('per-square: priced by package (gate)', cust.estimate.priceMode === 'per-sq' && cust.payload && Array.isArray(cust.payload.tierList) && cust.payload.tierList.length === 5);
+    const pdf = serverDoc(cust.payload);
+    ok('per-square: server PDF shows the five packages and no line table', pdf.$$('.tier-card').length === 5 && pdf.$('table.estimate-lines') === null && !/unit price|line total|overhead/i.test(pdf.$('#pdf').text));
+    ok('per-square: on-screen copy shows no money on a scope line', cellTexts(cust.screen, 'li').length > 10 && !cellTexts(cust.screen, 'li').some((t) => money.test(t)));
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

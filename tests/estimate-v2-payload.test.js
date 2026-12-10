@@ -471,8 +471,16 @@ console.log('\nV2 PAYLOAD — the server-rendered Retail Quote prints its cents'
   ok('rendered: the Estimate tile prints $6,988.13 (got ' + (tileM && tileM[1]) + ')', !!tileM && tileM[1] === '$6,988.13');
   ok('rendered: Tax prints $488.13 (got ' + (taxM && taxM[1]) + ')', !!taxM && taxM[1] === '$488.13');
   ok('rendered: a whole-dollar Subtotal keeps the house style, $6,500 (got ' + (subM && subM[1]) + ')', !!subM && subM[1] === '$6,500');
+  // The Customer Total copy lists the work by name (Joe, 2026-12-09): no unit price and no line total on it.
+  // The cents rule for a unit price is checked on the itemized server copy (the Internal View) instead.
+  const rqCells = require('./lib/src-kit').parseTags('<div>' + html + '</div>').$$('table.estimate-lines tbody td').map((c) => c.text.replace(/\s+/g, ' ').trim());
+  ok('rendered: the Customer Total copy names each line and prints no unit price and no line total (got ' + rqCells.join(' | ') + ')',
+    rqC.linePricing !== true && rqC.lines.every((l) => !('unitPrice' in l) && !('lineTotal' in l) && !('quantity' in l))
+      && rqCells.length === 2 && rqCells[1].indexOf('Upgrade — Alu-Rex gutter guard') === 0 && !rqCells.some((t) => t.indexOf('$') > -1));
+  const ivC = T.buildEstimatePayload('internal-view', upgEst, metaNoTiers);
+  const ivHtml = tpl(Object.assign({ company: { footerName: 'NBD Co', seal: 'Estimate' } }, ivC));
   ok('rendered: a per-LF unit price with cents prints them ($12.50, not $13)',
-    /<td class="num money">\$12\.50<\/td>/.test(html) && /<strong>\$1,812\.50<\/strong>/.test(html));
+    ivC.linePricing === true && /<td class="num money">\$12\.50<\/td>/.test(ivHtml) && /<strong>\$1,812\.50<\/strong>/.test(ivHtml));
   ok('rendered: no figure anywhere prints the dollar-rounded $6,988', !/\$6,988(?!\.13)/.test(html));
 
   // The helper is shared by the contract, invoice, change order, receipt and
