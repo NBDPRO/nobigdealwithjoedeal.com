@@ -384,12 +384,12 @@
   var reengageAsked = false;
   function reengageSection(L) {
     var Q = window.NBDReengageQueue;
-    if (!Q || typeof Q.section !== 'function') {
+    if (!Q || typeof Q.section !== 'function' || !window.NBDReengage) {   // the loader resolves on a failed fetch, so either file can be the one missing
       var SL = window.ScriptLoader;
       if (!reengageAsked && SL && typeof SL.load === 'function') {
         reengageAsked = true;
         REENGAGE_FILES.reduce(function (p, f) { return p.then(function () { return SL.load(f); }); }, Promise.resolve()).then(function () {
-          if (!window.NBDReengageQueue) { reengageAsked = false; return; }
+          if (!window.NBDReengageQueue || !window.NBDReengage) { reengageAsked = false; return; }
           if (state.loaded && state.filter === 'nextsteps') render();
         }, function () { reengageAsked = false; });
       }
