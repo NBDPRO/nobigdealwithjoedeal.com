@@ -114,7 +114,7 @@
   function spendRows() { return L().thumbtackMonths(window._leads || [], (_data && _data.spend) || { months: {} }, Date.now()); }
 
   // ── Writes (each one logged) ───────────────────────────────────────────
-  async function writeLead(id, patch, label) {
+  async function writeLead(id, patch, label, extra) {
     if (!canWrite()) return false;
     const keys = Object.keys(patch);
     const before = L().pick(leadById(id) || {}, keys);
@@ -125,7 +125,7 @@
       return false;
     }
     const l = leadById(id); if (l) Object.assign(l, patch);
-    await logAction({ kind: 'lead', label, leadId: id, undo: L().leadUndoPatch(before, keys) });
+    await logAction(Object.assign({ kind: 'lead', label, leadId: id, undo: L().leadUndoPatch(before, keys) }, extra));
     return true;
   }
   /** Copy these fields from the saved lead into the one on screen (the screen's copy can be old). */
@@ -247,6 +247,7 @@
   // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
   // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
   const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  const CO_FIELDS = ['jobValue', 'originalJobValue', 'changeOrders'];
   const SOURCE_FIELDS = ['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'];
   const CO_REFUSED = {
     label: 'Say what changed', negative: 'That credit is bigger than the job price',
@@ -303,10 +304,26 @@
       if (e.kind === 'lead') {
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
+      } else if (e.kind === 'co') {
+        // Undo only while the job still has the price and change orders this screen wrote: an edit made since is kept.
+        const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, CO_FIELDS);
+        const w = e.wrote || {};
+        const list = Array.isArray(cur.changeOrders) ? cur.changeOrders : [];
+        const last = list[list.length - 1];
+        if (cur.jobValue !== w.jobValue || cur.originalJobValue !== w.originalJobValue || list.length !== w.count || !last || last.at !== w.lastAt) {
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          toast('Can\'t undo "' + e.label + '": the job price or its change orders were changed since. Removed from the Undo list.', 'error');
+          return false;
+        }
+        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
+        const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
       } else if (e.kind === 'source') {
         // Undo only while the job still has the answer this screen wrote: one given elsewhere since is kept.
         const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, SOURCE_FIELDS);
-        if ((e.key && cur.confirmedSource !== e.key) || (cur.confirmedSourceReferrer != null && cur.confirmedSourceReferrer !== '')) {
+        // This screen writes no note and stamps the tapper's uid, so a note or another writer means it was answered again since.
+        if ((e.key && cur.confirmedSource !== e.key) || (cur.confirmedSourceReferrer != null && cur.confirmedSourceReferrer !== '')
+          || (cur.confirmedSourceNote != null && cur.confirmedSourceNote !== '') || (e.key && e.by && cur.confirmedSourceBy && cur.confirmedSourceBy !== e.by)) {
           _progress.log = L().popLog(_progress.log);
           await saveProgress();
           toast('Can\'t undo "' + e.label + '": the source was changed since. Removed from the Undo list.', 'error');
@@ -745,11 +762,13 @@
         const lead = leadById(id);
         if (!lead || !canWrite()) return;
         // Build on the job as saved now: its price or change orders may have been edited on another page or phone.
-        try { await refreshLead(lead, ['jobValue', 'originalJobValue', 'changeOrders']); }
+        try { await refreshLead(lead, CO_FIELDS); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
         const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now());
         if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
-        if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)))) { toast('Change order added ✓', 'success'); render(); }
+        const co = r.patch.changeOrders;
+        const wrote = { jobValue: r.patch.jobValue, originalJobValue: r.patch.originalJobValue, count: co.length, lastAt: co[co.length - 1].at };
+        if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)), { kind: 'co', wrote })) { toast('Change order added ✓', 'success'); render(); }
         return;
       }
       if (a === 'not-win') {

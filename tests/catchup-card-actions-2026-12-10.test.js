@@ -369,10 +369,11 @@ const ok = T.ok;
     ok('a job that already has an answer is not asked again, so the card cannot replace it', !h.$('[data-cu="source"]') && h.leadWrites().length === 0);
   }
   {
-    // Undo of a changed answer (an entry saved with prev 'yelp'); the job's 'google' was stamped by someone else long ago.
+    // Undo of a changed answer (an entry saved with prev 'yelp'), logged a day ago by a teammate; the job still has
+    // exactly what that tap wrote (their stamp, an old time, no note). The owner taps Undo.
     const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
-    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: 'yelp', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: UID };
-    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google', confirmedSourceBy: 'u-old-rep', confirmedSourceAt: OLD_AT, confirmedSourceNote: 'from the old CRM' })], progress: { doneJobs: {}, log: [entry] } });
+    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: 'yelp', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: 'u-rep2' };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google', confirmedSourceBy: 'u-rep2', confirmedSourceAt: OLD_AT, confirmedSourceNote: null })], progress: { doneJobs: {}, log: [entry] } });
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
     ok('Undo puts "yelp" back', u.length === 1 && u[0].data.confirmedSource === 'yelp', JSON.stringify(u));
@@ -1041,6 +1042,71 @@ const ok = T.ok;
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
     ok('Undo restores "angi_homeadvisor" exactly, with a fresh stamp', u.length === 1 && u[0].data.confirmedSource === 'angi_homeadvisor' && u[0].data.confirmedSourceBy === UID && u[0].data.confirmedSourceAt === h.TS, JSON.stringify(u));
+  }
+
+  // ── 22. Undo never wipes what was saved elsewhere after it (2026-12-10 fixer) ──
+  T.section('22. Undo of a change order or a source answer leaves a later edit made elsewhere alone');
+  {
+    // (a) A $250 change order, then the price is edited to $12,000 on the job page.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.fs.docs['leads/L1'].jobValue = 12000;
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('change order Undo after the price was edited elsewhere: nothing written, the $12,000 stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].jobValue === 12000 && h.fs.docs['leads/L1'].changeOrders.length === 1, JSON.stringify(h.fs.writes));
+    ok('…leaves the Undo list and says why in plain words', h.log().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Change order Extra vent — Dana Sample-L1": the job price or its change orders were changed since. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…and the job on screen shows the saved $12,000', h.lead('L1').jobValue === 12000);
+  }
+  {
+    // (b) After the same change order, another phone adds a $400 change order.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    const d = h.fs.docs['leads/L1'];
+    d.changeOrders = d.changeOrders.concat([{ label: 'Drip edge', cents: 40000, at: NOW + 60000 }]);
+    d.jobValue = 10450;
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('change order Undo after another one was added elsewhere: nothing written, both lines and $10,450 stay', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].changeOrders.length === 2 && h.fs.docs['leads/L1'].jobValue === 10450, JSON.stringify(h.fs.writes));
+    ok('…and it leaves the Undo list', h.log().length === 0 && h.lastToast() && h.lastToast().type === 'error');
+  }
+  {
+    // (c) Nothing changed since: the Undo still runs (re-read first, then the exact restore).
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('change order Undo with nothing changed since: one write back to $9,800', u.length === 1 && u[0].data.jobValue === 9800 && u[0].data.changeOrders === null && u[0].data.originalJobValue === null, JSON.stringify(u));
+  }
+  {
+    // (d) Source answered here, then a note is added elsewhere (same answer).
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="source"][data-key="google"]');
+    Object.assign(h.fs.docs['leads/L1'], { confirmedSourceNote: 'saw the truck on Main St', confirmedSourceAt: { seconds: 5 } });
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('source Undo after a note was added elsewhere: nothing written, the note and answer stay', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSourceNote === 'saw the truck on Main St' && h.fs.docs['leads/L1'].confirmedSource === 'google', JSON.stringify(h.fs.writes));
+    ok('…leaves the Undo list and says why', h.log().length === 0 && h.lastToast() && h.lastToast().msg === 'Can\'t undo "Source google — Dana Sample-L1": the source was changed since. Removed from the Undo list.', JSON.stringify(h.toasts));
+  }
+  {
+    // (e) Source answered here, then a teammate re-confirmed the same answer elsewhere.
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="source"][data-key="referral"]');
+    Object.assign(h.fs.docs['leads/L1'], { confirmedSourceBy: 'u-rep2', confirmedSourceAt: { seconds: 6 } });
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('source Undo after a teammate re-confirmed it: nothing written, their answer stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSource === 'referral' && h.fs.docs['leads/L1'].confirmedSourceBy === 'u-rep2', JSON.stringify(h.fs.writes));
+  }
+  {
+    // (f) An entry a teammate logged (by u-rep2), undone by the owner: the write is stamped by the owner.
+    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: null, label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: 'u-rep2' };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google', confirmedSourceNote: null, confirmedSourceBy: 'u-rep2', confirmedSourceAt: { seconds: 1 } })], progress: { doneJobs: {}, log: [entry] } });
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('source Undo of a teammate\'s entry: By is the signed-in owner, At the server time', u.length === 1 && u[0].data.confirmedSource === null && u[0].data.confirmedSourceBy === UID && u[0].data.confirmedSourceAt === h.TS, JSON.stringify(u));
   }
 
   T.done();
