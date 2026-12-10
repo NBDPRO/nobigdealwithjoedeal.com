@@ -10,7 +10,9 @@
 # cause is unknown; see documentation/audit/CI-APT-SOURCES-2026-12-10.md.
 #
 # What it does:
-#   1. sudo apt-get update (three tries, 5 s apart, for transient network errors)
+#   1. sudo apt-get update (three tries, 5 s apart, for transient network errors;
+#      each try capped at 60 s by `timeout`, so a black-holed mirror cannot eat
+#      a 10-minute job before the readable ::error:: below is printed)
 #   2. healthy = `apt-cache policy` lists an origin o=Ubuntu AND the canary
 #      fonts-freefont-ttf (Ubuntu main; Playwright installs it) has a candidate.
 #      Both were false in every failing log and true on the passing runners.
@@ -22,6 +24,7 @@
 #      re-check.
 #   5. still not healthy: ::error:: (a runner fault, not the pull request), exit 1.
 # Never apt-key, never a trust override, never a third-party repository.
+# apt's output is parsed in the C locale: apt translates labels like "Candidate:".
 #
 # Overrides (for tests; the defaults are the real paths):
 #   CI_APT_DIR      apt configuration directory   (default /etc/apt)
@@ -30,12 +33,14 @@
 # through PATH, so a test puts fakes first on PATH. There are no test flags.
 # Tested by tests/ci-apt-ready-2026-12-10.test.js.
 set -euo pipefail
+export LC_ALL=C LANGUAGE=
 
 APT_DIR="${CI_APT_DIR:-/etc/apt}"
 OS_RELEASE="${CI_OS_RELEASE:-/etc/os-release}"
 CANARY="fonts-freefont-ttf"
 KEYRING="/usr/share/keyrings/ubuntu-archive-keyring.gpg"
 FALLBACK="$APT_DIR/sources.list.d/zz-ci-ubuntu-fallback.sources"
+UPDATE_TIMEOUT=60
 UPDATE_LOG=""
 CANDIDATE=""
 
@@ -48,10 +53,10 @@ as_root() {
 apt_update() {
   local try
   for try in 1 2 3; do
-    if UPDATE_LOG="$(as_root apt-get -q update 2>&1)"; then
+    if UPDATE_LOG="$(as_root timeout "$UPDATE_TIMEOUT" apt-get -q update 2>&1)"; then
       return 0
     fi
-    echo "ci-apt-ready: apt-get update failed (attempt $try of 3)"
+    echo "ci-apt-ready: apt-get update failed or ran past ${UPDATE_TIMEOUT}s (attempt $try of 3)"
     if [ "$try" -lt 3 ]; then sleep 5; fi
   done
   return 1

@@ -20,6 +20,13 @@
  *   3. archive missing and still missing: ::error:: naming a runner fault, exit 1
  *   4. a transient failing first apt-get update that succeeds on retry: exit 0
  *   5. already root: works without sudo
+ *   5b. each half of the health check trips on its own: a canary candidate
+ *       from dpkg status with no o=Ubuntu origin (real apt does that for an
+ *       installed package), and o=Ubuntu with no candidate for the canary
+ *   5c. a translated locale on a healthy runner is still healthy (apt
+ *       translates "Candidate:"; the script must parse apt in the C locale)
+ *   5d. a hanging apt-get update is cut off by `timeout` and retried, and the
+ *       worst case stays under the smallest guarded job cap (10 min)
  *   6. every `playwright install --with-deps` step (and `npm run
  *      install:browsers` while that script uses --with-deps) in ci.yml and
  *      e2e-shard23-nightly.yml is immediately preceded in its job by the guard
@@ -44,7 +51,7 @@ function ok(label, cond, detail) {
 }
 
 // ── fakes ────────────────────────────────────────────────────────────────
-// FAKE_SCENARIO: healthy | fixable | broken | transient
+// FAKE_SCENARIO: healthy | fixable | broken | transient | hang | dpkg-only | no-canary
 // The fake apt-get logs each call and, on `update`, records whether the
 // fallback file existed at that moment (the fix only counts once apt re-read
 // its sources). The fake apt-cache answers like a healthy runner when the
@@ -56,6 +63,7 @@ echo "apt-get $*" >> "$FAKE_LOG"
 case " $* " in *" update "*) ;; *) exit 0 ;; esac
 n=$(( $(cat "$FAKE_STATE/updates" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$FAKE_STATE/updates"
+if [ "$FAKE_SCENARIO" = hang ] && [ "$n" = 1 ]; then exec /bin/sleep 30; fi
 if [ "$FAKE_SCENARIO" = transient ] && [ "$n" = 1 ]; then
   echo "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease  Temporary failure resolving" >&2
   exit 100
@@ -66,15 +74,28 @@ exit 0
 `,
   'apt-cache': `#!/usr/bin/env bash
 echo "apt-cache $*" >> "$FAKE_LOG"
-good=0
-case "$FAKE_SCENARIO" in healthy|transient) good=1 ;; fixable) [ -f "$FAKE_STATE/saw-fallback" ] && good=1 ;; esac
+# origin: an o=Ubuntu release line; cand: a candidate for the canary. They
+# move together except in dpkg-only (installed package: dpkg status supplies a
+# candidate, as real apt 2.8 does with no list files) and no-canary.
+origin=0; cand=0; inst="(none)"
+case "$FAKE_SCENARIO" in
+  healthy|transient|hang) origin=1; cand=1 ;;
+  fixable) if [ -f "$FAKE_STATE/saw-fallback" ]; then origin=1; cand=1; fi ;;
+  dpkg-only) cand=1; inst="20211204+svn4273-2" ;;
+  no-canary) origin=1 ;;
+esac
+# gettext: LC_ALL=C wins and LANGUAGE is then ignored; otherwise a German
+# locale gets apt's German label for "Candidate:".
+label="Candidate:"
+loc="\${LC_ALL:-\${LC_MESSAGES:-\${LANG:-}}}"
+case "$loc" in C|C.*|POSIX) ;; *) case "\${LANGUAGE:-}:$loc" in *de*) label="Installationskandidat:" ;; esac ;; esac
 if [ "$1" = policy ] && [ -z "\${2:-}" ]; then
   echo "Package files:"
   echo " 100 /var/lib/dpkg/status"
   echo "     release a=now"
   echo " 500 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages"
   echo "     release o=microsoft-ubuntu-resolute-prod resolute,a=resolute,n=resolute,l=microsoft-ubuntu-resolute-prod resolute,c=main,b=amd64"
-  if [ "$good" = 1 ]; then
+  if [ "$origin" = 1 ]; then
     echo " 500 http://archive.ubuntu.com/ubuntu resolute/main amd64 Packages"
     echo "     release v=26.04,o=Ubuntu,a=resolute,n=resolute,l=Ubuntu,c=main,b=amd64"
   fi
@@ -82,8 +103,8 @@ if [ "$1" = policy ] && [ -z "\${2:-}" ]; then
 fi
 if [ "$1" = policy ]; then
   echo "$2:"
-  echo "  Installed: (none)"
-  if [ "$good" = 1 ]; then echo "  Candidate: 20211204+svn4273-4build1"; else echo "  Candidate: (none)"; fi
+  echo "  Installed: $inst"
+  if [ "$cand" = 1 ]; then echo "  $label 20211204+svn4273-4build1"; else echo "  $label (none)"; fi
   exit 0
 fi
 exit 0
@@ -100,7 +121,16 @@ exec /usr/bin/id "$@"
   sleep: `#!/usr/bin/env bash
 echo "sleep $*" >> "$FAKE_LOG"
 `,
+  // Logs the requested limit, then runs the real timeout with 2 s so a hang
+  // scenario finishes quickly.
+  timeout: `#!/usr/bin/env bash
+echo "timeout $*" >> "$FAKE_LOG"
+shift
+exec "$FAKE_REAL_TIMEOUT" 2 "$@"
+`,
 };
+
+const REAL_TIMEOUT = ['/usr/bin/timeout', '/bin/timeout'].find((p) => fs.existsSync(p)) || 'timeout';
 
 function runGuard(scenario, extraEnv) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-apt-ready-'));
@@ -124,7 +154,7 @@ function runGuard(scenario, extraEnv) {
   const env = Object.assign({}, process.env, {
     PATH: bin + path.delimiter + process.env.PATH,
     CI_APT_DIR: apt, CI_OS_RELEASE: osRelease,
-    FAKE_SCENARIO: scenario, FAKE_LOG: log, FAKE_STATE: state,
+    FAKE_SCENARIO: scenario, FAKE_LOG: log, FAKE_STATE: state, FAKE_REAL_TIMEOUT: REAL_TIMEOUT,
   }, extraEnv || {});
   const r = spawnSync('bash', [SCRIPT], { env, encoding: 'utf8', timeout: 20000 });
   const calls = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean);
@@ -145,6 +175,8 @@ function deb822(text) {
   return o;
 }
 const updates = (calls) => calls.filter((c) => c.startsWith('apt-get') && c.split(' ').includes('update')).length;
+// `timeout <secs> apt-get ... update` calls -> [secs, ...]
+const updateLimits = (calls) => calls.filter((c) => /^timeout \S+ apt-get .*\bupdate\b/.test(c)).map((c) => Number(c.split(' ')[1]));
 const lines = (s) => s.split('\n').filter((l) => l.trim() !== '');
 
 ok('scripts/ci-apt-ready.sh exists', fs.existsSync(SCRIPT));
@@ -153,7 +185,7 @@ if (fs.existsSync(SCRIPT)) {
   console.log('\n1. HEALTHY RUNNER');
   const h = runGuard('healthy');
   ok('exits 0', h.code === 0, h.out);
-  ok('ran apt-get update (through sudo when not root)', updates(h.calls) === 1 && h.calls.includes('sudo apt-get -q update'), h.calls.join(' | '));
+  ok('ran apt-get update (through sudo when not root)', updates(h.calls) === 1 && h.calls.some((c) => c.startsWith('sudo ') && / apt-get -q update$/.test(c)), h.calls.join(' | '));
   ok('writes no fallback file', h.fallback === null);
   ok('prints exactly one line', lines(h.out).length === 1, h.out);
   ok('no ::warning:: or ::error::', !h.out.includes('::warning::') && !h.out.includes('::error::'), h.out);
@@ -195,6 +227,25 @@ if (fs.existsSync(SCRIPT)) {
   const r = runGuard('fixable', { FAKE_UID: '0', FAKE_NO_SUDO: '1' });
   ok('exits 0 without calling sudo', r.code === 0 && !r.calls.some((c) => c.startsWith('sudo ')), r.out + ' ' + r.calls.join(' | '));
   ok('still writes the fallback file', r.fallback !== null && r.fallback.Suites === 'resolute resolute-updates resolute-security');
+
+  console.log('\n5b. EACH HALF OF THE HEALTH CHECK TRIPS ON ITS OWN');
+  const d = runGuard('dpkg-only');
+  ok('canary candidate from dpkg status but no o=Ubuntu origin: not healthy (::warning::, fallback tried)', lines(d.stdout).some((l) => l.startsWith('::warning::')) && d.fallback !== null, d.out);
+  ok('... and still not healthy after it: ::error::, exit non-zero', d.code !== 0 && lines(d.stdout).some((l) => l.startsWith('::error::')), d.out);
+  const n = runGuard('no-canary');
+  ok('o=Ubuntu origin but no candidate for the canary: not healthy (::warning::, fallback tried)', lines(n.stdout).some((l) => l.startsWith('::warning::')) && n.fallback !== null, n.out);
+  ok('... and still not healthy after it: ::error::, exit non-zero', n.code !== 0 && lines(n.stdout).some((l) => l.startsWith('::error::')), n.out);
+
+  console.log('\n5c. TRANSLATED LOCALE ON A HEALTHY RUNNER');
+  const g = runGuard('healthy', { LANG: 'de_DE.UTF-8', LANGUAGE: 'de', LC_MESSAGES: 'de_DE.UTF-8', LC_ALL: '' });
+  ok('still healthy: exit 0, one line, no fallback', g.code === 0 && lines(g.out).length === 1 && g.fallback === null, g.out);
+
+  console.log('\n5d. A HANGING apt-get update');
+  const k = runGuard('hang');
+  ok('every apt-get update runs under timeout', updateLimits(k.calls).length === updates(k.calls) && updates(k.calls) > 0, k.calls.join(' | '));
+  ok('the hung try is cut off and retried: exit 0, no fallback', k.code === 0 && updates(k.calls) === 2 && k.fallback === null, k.out + ' ' + k.calls.join(' | '));
+  const lim = Math.max(...updateLimits(k.calls), 0);
+  ok('worst case (2 phases x 3 tries x limit + 4 x 5 s pauses) fits the smallest guarded job cap, 10 min', lim > 0 && 6 * lim + 20 < 600, String(lim));
 }
 
 // ── 6. the workflows ─────────────────────────────────────────────────────

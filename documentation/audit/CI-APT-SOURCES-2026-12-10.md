@@ -44,7 +44,10 @@ with system dependencies: nine in `.github/workflows/ci.yml` (including
 visual-brand-tokens, whose `npm run install:browsers` is `playwright install chromium --with-deps`)
 and one in `.github/workflows/e2e-shard23-nightly.yml`.
 
-1. `sudo apt-get update`, up to three tries, 5 s apart.
+1. `sudo apt-get update`, up to three tries, 5 s apart, each capped at 60 s
+   by `timeout` (worst case for both phases is about 6.5 min, inside the
+   smallest guarded job's 10-minute cap). apt's output is read with
+   `LC_ALL=C`, because apt translates labels such as `Candidate:`.
 2. Healthy means both: `apt-cache policy` lists an origin `o=Ubuntu`, and the canary
    `fonts-freefont-ttf` has an installation candidate. Both were false in every
    failing log and true on the passing runner.
