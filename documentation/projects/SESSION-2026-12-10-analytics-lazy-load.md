@@ -4,6 +4,16 @@ Branch `claude/analytics-lazy-load-1781000013`. The ask: stop loading `docs/pro/
 dashboard starts, and load it the first time the Analytics & Leaderboard view opens. The Analytics view has to look and
 work as it did.
 
+## Follow-up (2026-12-10): warm the bundle when idle
+
+`dashboard-main.js` (deferred, `?v=` 6 to 7) now asks ScriptLoader for the `analytics` bundle once, after the page has
+loaded and gone idle (`requestIdleCallback`, 5 s at most), unless the device is offline or has Data Saver on, so a
+device that has been online once has the file for an offline first open; the ceiling is untouched, the cost is 462 B
+shipped (2,646,226 to 2,646,688 B, leaving 10,592 B under the 2,657,280 B ceiling, 7,060 B once the three open chains
+land). `tests/analytics-warm-up-2026-12-10.test.js` covers it, and on the sample account the file is requested about
+150 ms after the load event with Analytics never opened, opening Analytics adds no second request, and it still opens
+offline afterwards.
+
 ## What moved
 
 - `docs/pro/dashboard.html` no longer has a `<script>` tag for `js/analytics-kpi.js`. A comment marks the spot.
