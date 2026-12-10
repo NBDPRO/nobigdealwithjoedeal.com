@@ -817,5 +817,55 @@ const ok = T.ok;
     ok('the no-transaction fallback lost move returns no snapshot (it read nothing to restore from)', r && !('lostUndo' in r), JSON.stringify(r));
   }
 
+  // ── 17. Change orders: the money, the card after it, and Undo ─────────
+  T.section('17. Change orders: cents and the new total, the card after it, refusals, and Undo of each');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    ok('before: the card says $9,800 booked and lists no change order', h.text('.cu-booked') === '$9,800 booked projected' && !h.$('.cu-list'), h.text('.cu-booked'));
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250.55');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('$250.55 is stored as 25055 cents, and the job value becomes $10,050.55', w.length === 1 && w[0].data.changeOrders[0].cents === 25055 && w[0].data.jobValue === 10050.55 && w[0].data.originalJobValue === 9800, JSON.stringify(w));
+    ok('…the saved lead has the same three fields', h.fs.docs['leads/L1'].jobValue === 10050.55 && h.fs.docs['leads/L1'].changeOrders.length === 1 && h.fs.docs['leads/L1'].originalJobValue === 9800);
+    ok('…the card re-renders with the new booked total (the app rounds $10k and up)', h.text('.cu-booked') === '$10k booked projected', h.text('.cu-booked'));
+    ok('…and the change-order line and its total', h.text('.cu-list li') === 'Extra vent — $251' && /Change orders — \$251 added/.test(h.text('.cu-card')), h.text('.cu-list li'));
+    ok('…the log can put back all three fields', JSON.stringify(h.lastLog().undo) === '{"changeOrders":null,"originalJobValue":null,"jobValue":9800}', JSON.stringify(h.lastLog()));
+
+    h.reset();
+    h.type('[data-cu="co-label"]', 'Less gutter guard'); h.type('[data-cu="co-amt"]', '-100');
+    await h.tap('[data-cu="add-co"]');
+    const c = h.leadWrites();
+    ok('a $100 credit stacks on top: two lines, job value $9,950.55, the sold price still $9,800',
+      c.length === 1 && c[0].data.changeOrders.length === 2 && c[0].data.changeOrders[1].cents === -10000 && c[0].data.jobValue === 9950.55 && c[0].data.originalJobValue === 9800, JSON.stringify(c));
+    ok('…the card lists both and the net', h.$$('.cu-list li').length === 2 && /Change orders — \$151 added/.test(h.text('.cu-card')) && h.text('.cu-booked') === '$9,951 booked projected', h.text('.cu-card'));
+
+    h.reset();
+    h.type('[data-cu="co-label"]', 'Big credit'); h.type('[data-cu="co-amt"]', '-10000');
+    await h.tap('[data-cu="add-co"]');
+    ok('a credit bigger than the job writes nothing: "That credit is bigger than the job price"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'That credit is bigger than the job price', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…and the job keeps $9,950.55 and two lines', h.lead('L1').jobValue === 9950.55 && h.lead('L1').changeOrders.length === 2 && h.log().length === 2);
+
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u1 = h.leadWrites();
+    ok('Undo of the credit puts back one line, $10,050.55 and the sold price', u1.length === 1 && u1[0].data.changeOrders.length === 1 && u1[0].data.changeOrders[0].label === 'Extra vent'
+      && u1[0].data.jobValue === 10050.55 && u1[0].data.originalJobValue === 9800 && u1[0].data.updatedAt === h.TS, JSON.stringify(u1));
+    ok('…the card shows one line again', h.$$('.cu-list li').length === 1 && h.text('.cu-booked') === '$10k booked projected', h.text('.cu-card'));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u2 = h.leadWrites();
+    ok('Undo of the first puts the job back to $9,800 with no list and no sold-price field', u2.length === 1 && u2[0].data.changeOrders === null && u2[0].data.originalJobValue === null && u2[0].data.jobValue === 9800, JSON.stringify(u2));
+    ok('…the saved lead and the card agree', h.fs.docs['leads/L1'].jobValue === 9800 && h.fs.docs['leads/L1'].changeOrders === null && !h.$('.cu-list') && h.text('.cu-booked') === '$9,800 booked projected', h.text('.cu-booked'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    for (const [lab, amt, why] of [['', '250', 'no description'], ['Extra vent', '', 'no amount'], ['Extra vent', '0', 'a zero amount'], ['Extra vent', 'abc', 'letters']]) {
+      h.reset();
+      h.type('[data-cu="co-label"]', lab); h.type('[data-cu="co-amt"]', amt);
+      await h.tap('[data-cu="add-co"]');
+      ok('refused, nothing written: ' + why, h.leadWrites().length === 0 && h.lastToast() && h.lastToast().type === 'error' && h.lead('L1').jobValue === 9800 && h.log().length === 0, JSON.stringify(h.toasts));
+    }
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
