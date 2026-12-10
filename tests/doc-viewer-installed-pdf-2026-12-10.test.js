@@ -67,7 +67,8 @@ const serverSays = (body) => () => Promise.resolve({ ok: true, blob: () => Promi
  *   o.script     (path, nth) => 'fail' to make that script tag fail to load, 'hang' to make it never answer
  *   o.parser     'throws' = the browser's HTML parser throws (something nobody planned for);
  *                'unsafe' = the parsed document holds a script, a frame, and elements with on* and srcdoc attributes
- *   o.build      { ms, fails, never }: how the stand-in PDF engine behaves
+ *   o.build      { ms, fails, never, pages }: how the stand-in PDF engine behaves (pages: how long the document
+ *                lays out, default 2 Letter pages)
  *   o.fetch      (url) => Response-like (default: every fetch is refused)
  *   o.shares     what each navigator.share call does, in order: 'ok' or an error name (default 'ok')
  *   o.canShare   false = this phone cannot share files
@@ -82,7 +83,7 @@ function world(o) {
   const clock = K.fakeClock(Date.UTC(2026, 11, 10, 15, 0, 0));
   const log = {
     shares: [], refusedShares: 0, windows: [], navigations: [], linkClicks: [], scripts: [], builds: [], toasts: [],
-    posted: [], fetched: [], pdfjsLoads: 0, opened: [], destroyed: 0, drawn: [], observers: [], errors: [],
+    posted: [], fetched: [], pdfjsLoads: 0, opened: [], destroyed: 0, drawn: [], observers: [], errors: [], laidOut: 0,
   };
   const listeners = {};
   let win = null;
@@ -140,7 +141,7 @@ function world(o) {
   function html2pdf() {
     const prop = {};
     const run = (kind) => new Promise((resolve, reject) => {
-      const made = { kind, html: prop.src && prop.src.html, left: prop.src && prop.src.left, opt: prop.opt };
+      const made = { kind, html: prop.src && prop.src.html, left: prop.src && prop.src.left, opt: prop.opt, container: prop.container || { offsetWidth: 741, offsetHeight: 980 * (build.pages || 2) } };
       log.builds.push(made);
       const cover = doc.createElement('div');
       cover.className = 'html2pdf__overlay';
@@ -161,8 +162,10 @@ function world(o) {
     });
     const worker = {
       prop,
-      set(opt) { prop.opt = opt; return worker; },
+      set(opt) { prop.opt = Object.assign({}, prop.opt, opt); return worker; },
       from(src) { prop.src = src; return worker; },
+      // The real engine lays the document out at the width of a Letter page less its margins (741 px); a page is 980 px tall.
+      toContainer() { log.laidOut++; prop.container = { offsetWidth: 741, offsetHeight: 980 * (build.pages || 2) }; return Promise.resolve(worker); },
       save() { return run('save'); },
       outputPdf(type) { return run('outputPdf:' + type); },
     };
@@ -600,6 +603,48 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(2500);
     ok('...and the buttons still answer afterwards', w.log.toasts.length === 2 && !w.sheet(), JSON.stringify(w.log.toasts));
   });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Installed iPhone — a long document is drawn on a surface an iPhone will accept');
+  // The PDF engine draws the whole document on ONE surface, 2x sharp: 741 x 980 px a page, so 1482 x 1960 a page.
+  // iPhones are widely reported to refuse a surface over 16,777,216 pixels (that is 5.7 pages) and hand back a
+  // blank one. Not checked on a phone; this proves what the engine is asked for.
+  const IPHONE_SURFACE = 16777216;
+  const surface = (b) => Math.floor(741 * b.opt.html2canvas.scale) * Math.floor(b.container.offsetHeight * b.opt.html2canvas.scale);
+  const sharePdfOf = async (pages, platform) => {
+    const w = world({ platform: platform || 'iphoneApp', build: { pages } });
+    w.openDoc();
+    w.tap(w.btn(platform ? 'Download PDF' : 'Share PDF'));
+    await w.pass(2500);
+    return w;
+  };
+  await scene(async () => {
+    const w = await sharePdfOf(5);
+    const b = w.log.builds[0] || { opt: { html2canvas: {} }, container: {} };
+    ok('5 pages (14.5 million pixels at 2x): drawn at 2x, as before', w.log.builds.length === 1 && b.opt.html2canvas.scale === 2 && surface(b) === 1482 * 9800 && w.log.shares.length === 1, JSON.stringify(b.opt.html2canvas));
+  });
+  for (const [pages, least] of [[6, 1.9], [12, 1.3], [24, 0.9], [60, 0.55]]) {
+    await scene(async () => {
+      const w = await sharePdfOf(pages);
+      const b = w.log.builds[0] || { opt: { html2canvas: {} }, container: {} };
+      const scale = b.opt.html2canvas.scale;
+      ok(pages + ' pages (' + (1482 * 1960 * pages / 1e6).toFixed(1) + ' million pixels at 2x): the surface asked for is under the iPhone limit', w.log.builds.length === 1 && surface(b) <= IPHONE_SURFACE,
+        JSON.stringify({ scale, surface: surface(b) }));
+      ok(pages + ' pages: ...and no softer than it has to be (' + least + 'x or better)', scale < 2 && scale >= least, String(scale));
+      ok(pages + ' pages: the rest of the page set-up is the download\'s, and the PDF is shared', b.kind === 'outputPdf:blob' && JSON.stringify(Object.assign({}, b.opt, { html2canvas: Object.assign({}, b.opt.html2canvas, { scale: 2 }) })) === JSON.stringify({
+        margin: [10, 10, 10, 10], filename: 'Smith-Estimate.pdf', image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
+      }) && w.log.shares.length === 1 && !!w.sharedFile(), JSON.stringify(b.opt));
+    });
+  }
+  for (const platform of ['desktopTab', 'androidApp', 'iphoneTab']) {
+    await scene(async () => {
+      const w = await sharePdfOf(12, platform);
+      const b = w.log.builds[0] || { opt: { html2canvas: {} } };
+      ok(platform + ': a 12-page Download PDF is still drawn at 2x, and the engine is driven exactly as before', w.log.builds.length === 1 && b.kind === 'save' && b.opt.html2canvas.scale === 2 && w.log.laidOut === 0,
+        JSON.stringify({ kind: b.kind, scale: b.opt.html2canvas.scale, laidOut: w.log.laidOut }));
+    });
+  }
 
   // ════════════════════════════════════════════════════════════════════════
   section('Installed iPhone — a document that has a PDF made by the server');

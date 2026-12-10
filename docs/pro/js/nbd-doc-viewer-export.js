@@ -49,6 +49,7 @@
   const PREPARE_WAIT_MS = 90000;    // the whole wait: then a plain message, never a status that stays
   const MAX_SHARPNESS = 2;          // device pixels per CSS pixel when drawing a page
   const MAX_PAGE_PX = 1600;         // widest canvas, whatever the screen
+  const MAX_SURFACE_PX = 16000000;  // the PDF engine's one drawing surface on an iPhone (see clientPdf)
   const TOO_LONG = {};
   const NO_TOOLS = {};
 
@@ -168,6 +169,15 @@
       await new Promise(r => setTimeout(r, 2000));
       worker = building = window.html2pdf().set(opt).from(clone);
       if (asFile) {
+        // The engine draws the whole document on ONE surface, 2x sharp. iPhones are widely reported to refuse a
+        // surface over 16,777,216 pixels (about 6 pages) and hand back a blank one, so a longer document is drawn
+        // less sharply, to fit. Not checked on a phone. Download PDF everywhere else is driven as it always was.
+        try {
+          await worker.toContainer();
+          const box = worker.prop.container;
+          const fit = Math.sqrt(MAX_SURFACE_PX / (box.offsetWidth * box.offsetHeight));
+          if (fit < opt.html2canvas.scale) await worker.set({ html2canvas: Object.assign({}, opt.html2canvas, { scale: fit }) });
+        } catch (_) { /* could not be measured: drawn at 2x, as before */ }
         // outputPdf, never save(): save() clicks a download link.
         const file = new File([await worker.outputPdf('blob')], filename, { type: PDF_TYPE });
         kept = { ctx: currentContext, html: html, file: file };
