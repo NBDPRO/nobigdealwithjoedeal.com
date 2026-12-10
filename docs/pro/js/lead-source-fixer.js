@@ -409,7 +409,7 @@
 
   var overlay = null;
   var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0,
-    th: null, thSaved: null, thState: '', appts: [], apptState: '', apptFrom: null, spendState: '', spendIn: {} };
+    th: null, thSaved: null, thState: '', appts: [], apptState: '', apptFrom: null, spendState: '', spendIn: {}, wkSpend: null };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -547,11 +547,12 @@
         if (a) { st.thSaved = a; formFrom(a); st.thState = 'ok'; } else st.thState = 'failed';
       }, function () { st.thState = 'failed'; }));
     }
-    // Spend is read again here (weekly-data.js): the numbers-data read answers a failed read with "no spend entered".
+    // Spend is read again here (weekly-data.js) and kept apart (st.wkSpend): the numbers-data read answers a failed
+    // read with "no spend entered", and the modal's start-up read can land after this one.
     if (typeof D.loadMonthlySpend === 'function' && (st.spendState === '' || st.spendState === 'failed')) {
       st.spendState = 'loading';
       jobs.push(Promise.resolve(D.loadMonthlySpend()).then(function (m) {
-        if (m && typeof m === 'object') { st.spend = m; st.spendState = 'ok'; } else st.spendState = 'failed';
+        if (m && typeof m === 'object') { st.wkSpend = m; st.spendState = 'ok'; } else st.spendState = 'failed';
       }, function () { st.spendState = 'failed'; }));
     }
     if (st.apptState !== 'loading' && (st.apptState !== 'ok' || from < st.apptFrom)) {
@@ -592,7 +593,7 @@
     if (v === (st.thSaved[k] == null ? (k === 'zeroLeadSpend' ? false : null) : st.thSaved[k])) return;
     var one = {}; one[k] = v;
     Promise.resolve(D.saveWeeklyAlerts(one)).then(function (ok) {
-      if (ok) { st.thSaved[k] = v; return; }
+      if (ok) { st.thSaved[k] = v; paintAlerts(); return; }
       toast('Could not save the alert settings. Only the owner can change them.', 'error');
       thRestore(k, el);
     });
@@ -608,7 +609,7 @@
     return out;
   }
   function weekInput(v) {
-    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], jobsByLead: jobsByLead(), spendMonths: st.spendState === 'failed' ? null : st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
+    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], jobsByLead: jobsByLead(), spendMonths: st.spendState === 'ok' ? st.wkSpend : st.spendState === 'failed' ? null : st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
       sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: v.now, tz: v.tz, weekStart: v.shown.from };
   }
   /** The month a spend box saves: the missing month of a week across two, else the week's Monday's month. */
@@ -617,15 +618,32 @@
     if (r.spendCents != null) return esc(fmtMoney(r.spendCents));
     var key = spendInputKey(r.source);
     if (!key || st.spendState === 'failed') return '—';
-    var mo = boxMonth(r, rep), missing = r.spendMissingMonths && r.spendMissingMonths.length, typed = own(st.spendIn, r.source);
+    var mo = boxMonth(r, rep), missing = r.spendMissingMonths && r.spendMissingMonths.length, typed = own(st.spendIn, r.source + '|' + mo);
     var text = (missing ? esc(monthName(mo)) + ' not entered. ' + esc(fmtMoney(r.spendPartialCents || 0)) + ' is for the rest of the week.' : 'Not connected.') +
       ' Enter the ' + esc(monthName(mo)) + ' total:';
     return '<div class="lsf-spend"><span>' + text + '</span><span class="lsf-spend-in"><input type="number" min="0" step="0.01" inputmode="decimal" class="lsf-note" placeholder="Dollars" aria-label="' +
-      esc(labelOf(r.source)) + ' spend for ' + esc(monthName(mo)) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '"' + (typed ? ' value="' + esc(typed) + '"' : '') +
+      esc(labelOf(r.source)) + ' spend for ' + esc(monthName(mo)) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '" data-lsf-spendmo="' + esc(mo) + '"' + (typed ? ' value="' + esc(typed) + '"' : '') +
       '><button type="button" class="lsf-btn" data-lsf-act="spend-save" data-lsf-src="' +
       esc(r.source) + '" aria-label="Save ' + esc(labelOf(r.source)) + ' spend for ' + esc(monthName(mo)) + '">Save</button></span></div>';
   }
   function own(o, k) { return o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
+  /** The alerts list (last full week's while this one runs); redrawn alone after a threshold save. */
+  function alertsHtml(v, o, rep) {
+    var W = w.NBDWeeklyLogic, noBooked = st.apptState !== 'ok';
+    if (st.thState !== 'ok') return '';
+    var aw = v.partial ? W.weekReport(Object.assign({}, o, { weekStart: v.alertWeek.from })) : rep;
+    var al = W.alerts({ report: aw, priorCounts: W.priorLeadCounts(o, aw.week.from), thresholds: st.thSaved, labelOf: labelOf })
+      .filter(function (a) { return !(noBooked && a.type === 'costPerBooked'); });
+    if (!al.length) return '';
+    return '<h3 class="lsf-q">' + (v.partial ? 'Last week\'s alerts (' : 'Alerts for ') + esc(aw.week.from) + ' to ' + esc(aw.week.to) + (v.partial ? ')' : '') + '</h3>' +
+      '<ul class="lsf-alerts" role="status">' + al.map(function (a) { return '<li>' + esc(a.message) + '</li>'; }).join('') + '</ul>';
+  }
+  function paintAlerts() {
+    var box = overlay && st.tab === 'weekly' && w.NBDWeeklyLogic && weeklyAllowed() && overlay.querySelector('[data-lsf-alerts]');
+    if (!box) return;
+    var v = wkView(), o = weekInput(v);
+    box.innerHTML = alertsHtml(v, o, w.NBDWeeklyLogic.weekReport(o));
+  }
   function weeklyHtml() {
     var W = w.NBDWeeklyLogic;
     if (!W) return '<p class="lsf-empty" role="alert">The weekly math did not load. Reload and try again.</p>';
@@ -640,16 +658,8 @@
     if (noBooked) h += '<p class="lsf-empty" role="alert">Could not load bookings, so Booked is left blank. Try again.</p>' + (noSpend ? '' : retry);
     if (noSpend) h += '<p class="lsf-empty" role="alert">Could not load spend, so spend, cost per lead and the spend alerts are left blank. Try again.</p>' + retry;
     var J = w.NBDJobs;
-    if (J && typeof J.loadedAt === 'function' && !J.loadedAt()) h += '<p class="lsf-prog" role="status">Repeat-customer jobs are still loading, so they are not counted yet.</p>';
-    if (st.thState === 'ok') {
-      var aw = v.partial ? W.weekReport(Object.assign({}, o, { weekStart: v.alertWeek.from })) : rep;
-      var al = W.alerts({ report: aw, priorCounts: W.priorLeadCounts(o, aw.week.from), thresholds: st.thSaved, labelOf: labelOf })
-        .filter(function (a) { return !(noBooked && a.type === 'costPerBooked'); });
-      if (al.length) {
-        h += '<h3 class="lsf-q">' + (v.partial ? 'Last week\'s alerts (' : 'Alerts for ') + esc(aw.week.from) + ' to ' + esc(aw.week.to) + (v.partial ? ')' : '') + '</h3>' +
-          '<ul class="lsf-alerts" role="status">' + al.map(function (a) { return '<li>' + esc(a.message) + '</li>'; }).join('') + '</ul>';
-      }
-    }
+    if (J && typeof J.loadedAt === 'function' && !J.loadedAt()) h += '<p class="lsf-prog" role="status">Repeat-customer jobs are still loading or could not be read, so they are not counted yet and the new-lead count may be low.</p>';
+    h += '<div data-lsf-alerts="1">' + alertsHtml(v, o, rep) + '</div>';
     var t = rep.total;
     h += '<table class="lsf-table"><thead><tr><th>Source</th><th>Leads</th><th>Booked</th><th>Spend</th><th>Per lead</th><th>Per booked</th></tr></thead><tbody>' +
       rep.rows.map(function (r) {
@@ -698,7 +708,7 @@
     if (!available()) return false;
     if (overlay) { paint(); return true; }
     st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.referrer = ''; st.skipped = new Set();
-    st.weekOffset = 0; st.th = null; st.thSaved = null; st.thState = ''; st.appts = []; st.apptState = ''; st.apptFrom = null; st.spendState = ''; st.spendIn = {};
+    st.weekOffset = 0; st.th = null; st.thSaved = null; st.thState = ''; st.appts = []; st.apptState = ''; st.apptFrom = null; st.spendState = ''; st.spendIn = {}; st.wkSpend = null;
     overlay = doc.createElement('div');
     overlay.className = 'lsf-overlay';
     overlay.setAttribute('data-lsf-overlay', '1');
@@ -763,7 +773,8 @@
     var mo = r ? boxMonth(r, rep) : rep.week.from.slice(0, 7);
     var ok = await D.saveSpendMonth(mo, key, cents);
     if (!ok) { toast('Could not save spend. Only the owner can enter it.', 'error'); return; }
-    st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents; delete st.spendIn[src];
+    st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents; delete st.spendIn[src + '|' + mo];
+    st.wkSpend = st.wkSpend || {}; st.wkSpend[mo] = Object.assign({}, st.wkSpend[mo] || {}); st.wkSpend[mo][key] = cents;
     toast('Saved ' + monthName(mo) + ' spend', 'success');
     paint();
   }
@@ -794,8 +805,8 @@
       st.th[tk] = tk === 'zeroLeadSpend' ? !!el.checked : String(el.value || '').slice(0, 8);
     }
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-referrer')) st.referrer = String(el.value || '').slice(0, REFERRER_MAX);
-    var sk = overlay && el && el.getAttribute && el.getAttribute('data-lsf-spendinp');
-    if (sk && isValidSource(sk)) st.spendIn[sk] = String(el.value || '').slice(0, 12);
+    var sk = overlay && el && el.getAttribute && el.getAttribute('data-lsf-spendinp'), smo = sk && el.getAttribute('data-lsf-spendmo');
+    if (sk && isValidSource(sk) && /^\d{4}-\d{2}$/.test(smo || '')) st.spendIn[sk + '|' + smo] = String(el.value || '').slice(0, 12);  // per source AND month
   });
   doc.addEventListener('change', function (ev) {
     var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-lsf-f');

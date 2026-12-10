@@ -181,7 +181,8 @@
         if (!j || j.deleted === true || j.origin !== 'add_job') return;
         var jm = toMs(j.createdAt, tz);
         // the customer's own week already counts them: a job added that same week is not a second lead
-        if (jm != null && wk != null && mondayOf(dayOf(jm, tz)) <= wk) return;
+        // (an imported customer is never counted as a new lead, so their new job always is one)
+        if (!isImported(l) && jm != null && wk != null && mondayOf(dayOf(jm, tz)) <= wk) return;
         out.push({ ms: jm, lead: l, repeat: true, imported: false });
       });
     });

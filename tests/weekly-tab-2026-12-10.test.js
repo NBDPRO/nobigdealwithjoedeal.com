@@ -66,7 +66,7 @@ function boot(o) {
     },
     addEventListener(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
   };
-  const calls = { appts: [], alertsLoads: 0, alertSaves: [], spendSaves: [], spendLoads: 0 };
+  const calls = { appts: [], alertsLoads: 0, alertSaves: [], spendSaves: [], spendLoads: 0, monthlySpendLoads: 0 };
   const toasts = [];
   const owner = o.owner !== false;
   const win = {
@@ -84,7 +84,7 @@ function boot(o) {
     },
     NBDWeeklyData: {
       loadAppointments: async (fromMs) => { calls.appts.push(fromMs); return typeof o.appts === 'function' ? o.appts(calls.appts.length, fromMs) : (o.appts || []); },
-      loadMonthlySpend: async () => { calls.spendLoads++; return typeof o.spendRead === 'function' ? o.spendRead(calls.spendLoads) : (owner ? (o.spend || {}) : null); },
+      loadMonthlySpend: async () => { calls.spendLoads++; calls.monthlySpendLoads++; return typeof o.spendRead === 'function' ? o.spendRead(calls.monthlySpendLoads) : (owner ? (o.spend || {}) : null); },
       loadWeeklyAlerts: async () => { calls.alertsLoads++; return typeof o.alerts === 'function' ? o.alerts(calls.alertsLoads) : (o.alerts === undefined ? {} : o.alerts); },
       saveWeeklyAlerts: async (a) => { calls.alertSaves.push(a); return true; },
     },
@@ -104,7 +104,7 @@ function boot(o) {
   const e = {
     win: ctx, calls, toasts, html: () => (overlay ? overlay.innerHTML : ''), paints: () => paints,
     winFire: async (t) => { (winHandlers[t] || []).forEach((fn) => fn({ type: t })); await settle(); },
-    typeIn: async (attr, key, v) => { fire('input', { target: target({ [attr]: key }, { value: v }) }); await settle(); },
+    typeIn: async (attr, key, v, more) => { fire('input', { target: target(Object.assign({ [attr]: key }, more || {}), { value: v }) }); await settle(); },
     open: async () => { ctx.NBDLeadSourceFixer.open(); await settle(); },
     tab: async (t) => { fire('click', { target: target({ 'data-lsf-tab': t }), preventDefault() {} }); await settle(); },
     act: async (a, extra) => { fire('click', { target: target(Object.assign({ 'data-lsf-act': a }, extra || {})), preventDefault() {} }); await settle(); },
@@ -284,7 +284,7 @@ const TOTAL = '<strong>All sources</strong>';
     ok('the spend box names its month on screen, not only to a screen reader', /Not connected\. Enter the December 2026 total/.test((rowCells(s.html(), 'Nextdoor') || {}).spend || ''), (rowCells(s.html(), 'Nextdoor') || {}).spend);
     const saveLabels = (s.html().match(/data-lsf-act="spend-save"[^>]*aria-label="([^"]*)"/g) || []).map((x) => /aria-label="([^"]*)"/.exec(x)[1]);
     ok('each Save button names its source', saveLabels.length === 1 && saveLabels[0] === 'Save Nextdoor spend for December 2026', JSON.stringify(saveLabels));
-    await s.typeIn('data-lsf-spendinp', 'nextdoor', '420');
+    await s.typeIn('data-lsf-spendinp', 'nextdoor', '420', { 'data-lsf-spendmo': '2026-12' });
     await s.tab('weekly');
     ok('a spend figure typed but not saved survives a redraw', /data-lsf-spendinp="nextdoor"[^>]*value="420"|value="420"[^>]*data-lsf-spendinp="nextdoor"/.test(s.html()), (s.html().match(/<input[^>]*data-lsf-spendinp[^>]*>/) || [''])[0]);
 
@@ -294,9 +294,10 @@ const TOTAL = '<strong>All sources</strong>';
     ok('a failed spend read says so', /Could not load spend/.test(fh), fh.slice(0, 900));
     const table = (fh.match(/<table[\s\S]*?<\/table>/) || [''])[0];
     ok('and shows no "Not connected" and no box to re-enter a month over the real figure', /Facebook \/ Instagram/.test(table) && !/Not connected/.test(table) && !/data-lsf-spendinp/.test(fh), table);
-    ok('and raises no spend alert', !/lsf-alerts/.test(fh));
+    ok('and raises no spend alert', !/<ul class="lsf-alerts/.test(fh));
+    const reads = f.calls.monthlySpendLoads;
     await f.act('wk-retry');
-    ok('Try again reads the spend again', f.calls.spendLoads >= 2, String(f.calls.spendLoads));
+    ok('Try again reads the spend again (the Weekly read, counted on its own)', f.calls.monthlySpendLoads === reads + 1, reads + ' -> ' + f.calls.monthlySpendLoads);
 
     const b = boot({ leads, spend: { '2026-12': { facebook: 310000 } }, appts: () => null, alerts: () => ({ costPerBookedMaxCents: 10000, volumeDropPct: null, zeroLeadSpend: false }) });
     await b.open(); await b.tab('weekly'); await b.act('wk-prev');
