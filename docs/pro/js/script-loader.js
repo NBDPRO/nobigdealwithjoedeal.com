@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=16'
+      'js/money-dashboard.js?v=17'
     ],
     repos: [
       'js/rep-os.js?v=4'

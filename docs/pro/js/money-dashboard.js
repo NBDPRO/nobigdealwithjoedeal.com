@@ -675,8 +675,11 @@
     // A/R tile above, broken into aging buckets + a per-invoice
     // drill-down so a rep knows WHICH invoice to chase and can act on it
     // in one click (driven-UX: 2026-09-15 Collections foundation).
-    var overdue = (m.collectionsQueue || []).filter(function (q) { return q.daysPastDue > 0; });
+    // Every unpaid invoice (D2, 2026-12-10), overdue first (the queue's own sort).
+    var queue = m.collectionsQueue || [];
+    var overdueN = queue.filter(function (q) { return q.daysPastDue > 0; }).length;
     html += '<div class="mdx-caps12" id="mdxCollections">Collections Queue</div>';
+    if (!invErr && queue.length) html += '<div class="mdx-m11-mb10">' + esc(queue.length + ' unpaid · ' + fmt(m.outstandingCents) + ' · ' + overdueN + ' overdue') + '</div>';
     html += grid([
       tile(invErr, 'Current', fmt(m.agingCents.current), 'not yet due', 'var(--blue,#3b82f6)'),
       tile(invErr, '1–30 Days', fmt(m.agingCents.d1_30), 'past due', 'var(--ui-warn-text,var(--gold,#eab308))'),
@@ -686,19 +689,18 @@
     html += '<div class="ui-card mdx-mb20">';
     if (invErr) {
       html += '<div class="nbd-empty mdx-pad14"><div class="ne-msg">Invoices couldn\'t load</div><div class="ne-sub">Refresh to try again — this is not "nothing overdue".</div></div>';
-    } else if (!overdue.length) {
-      html += '<div class="nbd-empty mdx-pad14"><div class="ne-icon">✅</div><div class="ne-msg">Nothing overdue</div><div class="ne-sub">Every outstanding invoice is still inside its terms.</div></div>';
+    } else if (!queue.length) {
+      html += '<div class="nbd-empty mdx-pad14"><div class="ne-icon">✅</div><div class="ne-msg">Nothing unpaid</div><div class="ne-sub">Every sent invoice is paid.</div></div>';
     } else {
-      var shownQ = overdue.slice(0, 20);
-      html += '<div class="mdx-col8">';
-      shownQ.forEach(function (q) {
+      var rowHtml = function (q) {
+        var late = q.daysPastDue > 0;
         var badgeColor = q.bucket === 'd61_plus' ? 'var(--ui-danger-text,var(--red,#dc2626))' : q.bucket === 'd31_60' ? 'var(--ui-accent-text,var(--orange,#BD5728))' : 'var(--ui-warn-text,var(--gold,#eab308))';
         var nameHtml = q.leadId
           ? '<a href="/pro/customer.html?id=' + encodeURIComponent(q.leadId) + '" class="mdx-link">' + esc(q.customerName) + '</a>'
           : '<span class="mdx-strong">' + esc(q.customerName) + '</span>';
         var actionHtml = q.inCollections
           ? '<span class="mdx-label">⏰ In Collections</span>'
-          : (q.leadId && q.id)
+          : (late && q.leadId && q.id)
             ? '<button type="button" class="btn btn-orange btn-sm mdx-btn-xs" data-action="module" data-target="MoneyDashboard.moveToCollections" data-arg="' + esc(q.id) + '">Move to Collections</button>'
             : '';
         // One-tap payment reminder (invoice-reminder.js): the rep sees and
@@ -711,15 +713,19 @@
         var remDays = remJS ? Math.max(0, Math.floor((Date.now() - remJS.getTime()) / 86400000)) : null;
         var dueLabel = (dueJS ? 'due ' + dueJS.toLocaleDateString() : 'no due date')
           + (remDays != null ? ' · reminded ' + (remDays === 0 ? 'today' : remDays + 'd ago') : '');
-        html += '<div class="mdx-row-wrap">' +
+        return '<div class="mdx-row-wrap">' +
           '<div class="mdx-minw140">' + nameHtml + '<div class="mdx-m11">' + dueLabel + '</div></div>' +
-          '<div style="font-size:12px;font-weight:700;color:' + badgeColor + ';white-space:nowrap;">' + q.daysPastDue + 'd overdue</div>' +
+          '<div style="font-size:12px;font-weight:700;color:' + (late ? badgeColor : 'var(--m,#9ca3af)') + ';white-space:nowrap;">' + (late ? q.daysPastDue + 'd overdue' : q.kyHold ? 'On KY insurance hold' : 'Not overdue yet') + '</div>' +
           '<div class="mdx-amt-strong">' + fmt(q.balanceCents) + '</div>' +
           '<div class="mdx-nw">' + actionHtml + '</div>' +
           '</div>';
-      });
-      html += '</div>';
-      if (overdue.length > shownQ.length) html += '<div class="mdx-m11-mt10">+' + (overdue.length - shownQ.length) + ' more overdue invoice' + (overdue.length - shownQ.length === 1 ? '' : 's') + '</div>';
+      };
+      // A long list stays short on a phone: the first 20, the rest one tap away.
+      html += '<div class="mdx-col8">' + queue.slice(0, 20).map(rowHtml).join('') + '</div>';
+      if (queue.length > 20) {
+        html += '<details class="mdx-rule"><summary class="mdx-toggle">Show ' + (queue.length - 20) + ' more</summary>' +
+          '<div class="mdx-col8">' + queue.slice(20).map(rowHtml).join('') + '</div></details>';
+      }
     }
     html += '</div>';
 
