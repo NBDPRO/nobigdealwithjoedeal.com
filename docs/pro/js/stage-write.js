@@ -159,6 +159,7 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
   let backfillAt = null;
   let backfillDate = '';
   let backfillResult = null;
+  let lostUndo = null;
   if (backfill) {
     if (newStage !== 'install_complete') throw new Error('BACKFILL_STAGE_INVALID');
     // The race guards and the Undo token only mean something inside a
@@ -308,6 +309,16 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
         payload.completedAt = null;
       }
       enteredWon = enteringWon && _roleOf(cur.stage) !== 'won';
+      // A lost move records what it replaces, read from the server copy, so
+      // undoLostMove can put the lead back exactly (2026-12-10, catch-up
+      // "Not a win" Undo). keys: every field this patch sets but the
+      // bookkeeping two; prev holds the old values of those that existed.
+      if (isLostMove) {
+        const keys = Object.keys(payload).filter((k) => k !== 'updatedAt' && k !== 'stageHistory');
+        const prev = {};
+        keys.forEach((k) => { if (Object.prototype.hasOwnProperty.call(cur, k)) prev[k] = cur[k]; });
+        lostUndo = { keys, prev, token: historyEvent.timestamp };
+      }
       tx.update(leadRef, payload);
     });
   } else {
@@ -389,7 +400,51 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
 
   // enteredWon: this move took the lead from a non-won stage onto a won one —
   // the caller's cue to offer "Create invoice" (crm-pipeline.js moveCard).
-  return backfillResult ? { historyEvent, enteredWon, backfill: backfillResult } : { historyEvent, enteredWon };
+  const out = backfillResult ? { historyEvent, enteredWon, backfill: backfillResult } : { historyEvent, enteredWon };
+  if (lostUndo) out.lostUndo = lostUndo;
+  return out;
+}
+
+/**
+ * Undo a lost move: put the lead back EXACTLY as it was before it (2026-12-10).
+ * snap is commitStageChange's result.lostUndo. Every field the lost move set
+ * gets its old value back, or is removed when it was not there; the lost
+ * move's own stageHistory entry is taken off. Nothing else: no history entry,
+ * no note, no drip, no checklist task, no production or Before & After hook —
+ * a restore is not a stage move. Only while the lead is still exactly where
+ * that move left it (stage lost, its history entry still the last one);
+ * otherwise throws 'UNDO_STALE' and writes nothing. Transaction only.
+ * @param {string} id
+ * @param {{keys: string[], prev: Object, token: string}} snap
+ * @returns {Promise<{stage: string, restored: Object, removed: string[]}>}
+ */
+export async function undoLostMove(id, snap) {
+  if (!id || !snap || !snap.token || !Array.isArray(snap.keys) || !snap.prev || typeof snap.prev !== 'object' || !snap.prev.stage) {
+    throw new Error('UNDO_UNAVAILABLE');
+  }
+  if (typeof window.runTransaction !== 'function') throw new Error('UNDO_UNAVAILABLE');
+  const leadRef = window.doc(window.db, 'leads', id);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const restored = {}, removed = [];
+  await window.runTransaction(window.db, async (tx) => {
+    const s = await tx.get(leadRef);
+    if (!s.exists()) throw new Error('Lead not found');
+    const cur = s.data() || {};
+    const hist = Array.isArray(cur.stageHistory) ? cur.stageHistory : [];
+    const last = hist[hist.length - 1];
+    if (cur.stage !== 'lost' || !last || last.timestamp !== snap.token || last.to !== 'lost') throw new Error('UNDO_STALE');
+    // One set of the whole document read in this transaction: the fields the
+    // lost move added are left out, every other field is written back as read.
+    const next = Object.assign({}, cur);
+    snap.keys.forEach((k) => {
+      if (has(snap.prev, k)) { next[k] = snap.prev[k]; restored[k] = snap.prev[k]; }
+      else { delete next[k]; removed.push(k); }
+    });
+    next.stageHistory = hist.slice(0, -1);
+    next.updatedAt = window.serverTimestamp();
+    tx.set(leadRef, next);
+  });
+  return { stage: snap.prev.stage, restored, removed };
 }
 
 /**

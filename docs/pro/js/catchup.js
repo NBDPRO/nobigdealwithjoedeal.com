@@ -114,7 +114,7 @@
   function spendRows() { return L().thumbtackMonths(window._leads || [], (_data && _data.spend) || { months: {} }, Date.now()); }
 
   // ── Writes (each one logged) ───────────────────────────────────────────
-  async function writeLead(id, patch, label) {
+  async function writeLead(id, patch, label, extra) {
     if (!canWrite()) return false;
     const keys = Object.keys(patch);
     const before = L().pick(leadById(id) || {}, keys);
@@ -125,8 +125,16 @@
       return false;
     }
     const l = leadById(id); if (l) Object.assign(l, patch);
-    await logAction({ kind: 'lead', label, leadId: id, undo: L().leadUndoPatch(before, keys) });
+    await logAction(Object.assign({ kind: 'lead', label, leadId: id, undo: L().leadUndoPatch(before, keys) }, extra));
     return true;
+  }
+  /** Copy these fields from the saved lead into the one on screen (the screen's copy can be old). */
+  async function refreshLead(l, keys) {
+    const s = await window.getDoc(window.doc(db(), 'leads', l.id));
+    if (!s.exists()) { const e = new Error('not-found'); e.code = 'not-found'; throw e; }
+    const d = s.data() || {};
+    keys.forEach((k) => { if (d[k] !== undefined) l[k] = d[k]; else delete l[k]; });
+    return l;
   }
   async function writeLeads(ids, patch, label) {
     if (!canWrite()) return 0;
@@ -234,18 +242,165 @@
   }
 
   /** Undo the last logged action. */
+  // Won -> Lost goes through stage-write.js commitStageChange (history, tasks, closedAt, lost fields),
+  // the same path as the board; a bare field write would skip all of that.
+  // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
+  // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
+  const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  const UNDO_RETRY = ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted'];
+  // A job deleted elsewhere: production's rules answer permission-denied (they read the missing doc), the bare SDK not-found.
+  const UNDO_GONE = ['permission-denied', 'not-found', 'Lead not found'];
+  const CO_FIELDS = ['jobValue', 'originalJobValue', 'changeOrders'];
+  const SOURCE_FIELDS = ['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'];
+  const CO_REFUSED = {
+    label: 'Say what changed', negative: 'That credit is bigger than the job price',
+    noprice: 'Add the job price first. Open the job to set it.',
+    price: 'The job price isn\'t a plain number. Fix it on the job first.',
+  };
+  function roleOf(k) { return typeof window.stageRole === 'function' ? window.stageRole(k) : undefined; }
+  async function moveToLost(id, choice) {
+    if (!canWrite()) return false;
+    const lead = leadById(id);
+    if (!lead) return false;
+    if (L().notWinBlocked(lead)) { toast(NOT_WIN_FINISHED, 'info'); return false; }
+    const from = lead.stage;
+    const mem = {};   // the board's own stamps, put back by Undo (no undefined: the log is a Firestore doc)
+    ['_stageKey', '_stageRole'].forEach((k) => { if (lead[k] !== undefined) mem[k] = lead[k]; });
+    let res;
+    try {
+      const sw = await import('./stage-write.js');
+      res = await sw.commitStageChange(id, 'lost', from, {
+        isLostMove: true, lostFields: choice.fields, jobType: lead.jobType || null, actorLabel: (window._currentUser && window._currentUser.email) || undefined,
+      });
+    } catch (e) {
+      const m = e && e.message;
+      toast(m === 'STAGE_RACE_LOST' ? 'Someone else moved this job first. Reload to see it.' : 'Could not move it: ' + (m || 'error'), 'error');
+      return false;
+    }
+    const lostRole = roleOf('lost') || 'lost';
+    Object.assign(lead, { stage: 'lost', _stageKey: 'lost', _stageRole: lostRole, stageRole: lostRole }, choice.fields);
+    if (_curJob === id) _curJob = null;
+    const entry = { kind: 'stage', leadId: id, from, label: 'Not a win: ' + leadName(lead), mem };
+    if (res && res.lostUndo) entry.snap = res.lostUndo;
+    await logAction(entry);
+    return true;
+  }
+  /** Put a Not-a-win job back exactly as it was. Throws on anything it cannot do. */
+  async function undoNotWin(e) {
+    const snap = e.snap;
+    if (!snap || !snap.prev || L().notWinBlocked({ stage: snap.prev.stage })) throw new Error('UNDO_UNAVAILABLE');
+    const sw = await import('./stage-write.js');
+    try { await sw.undoLostMove(e.leadId, snap); }
+    catch (err) {
+      // A restore saved on the server whose reply was lost (a dropped signal) reads as stale on the next tap:
+      // when the job is already exactly as the snapshot says, that Undo is done.
+      if (!(err && err.message === 'UNDO_STALE' && await restoredAlready(e.leadId, snap))) throw err;
+    }
+    const l = leadById(e.leadId);
+    if (!l) return;
+    (snap.keys || []).forEach((k) => { if (Object.prototype.hasOwnProperty.call(snap.prev, k)) l[k] = snap.prev[k]; else delete l[k]; });
+    const mem = e.mem || {};
+    l._stageKey = mem._stageKey !== undefined ? mem._stageKey : snap.prev.stage;
+    if (mem._stageRole !== undefined) l._stageRole = mem._stageRole; else { const r = roleOf(snap.prev.stage); if (r !== undefined) l._stageRole = r; else delete l._stageRole; }
+  }
+
+  /** True when the saved job already has every field of the snapshot back and no longer carries the lost move's history entry. */
+  async function restoredAlready(id, snap) {
+    const s = await window.getDoc(window.doc(db(), 'leads', id));
+    if (!s.exists()) return false;
+    const d = s.data() || {};
+    if ((Array.isArray(d.stageHistory) ? d.stageHistory : []).some((h) => h && h.timestamp === snap.token)) return false;
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    return snap.keys.every((k) => (has(snap.prev, k) ? JSON.stringify(d[k]) === JSON.stringify(snap.prev[k]) : !has(d, k)));
+  }
+
+  /** '2026-11-05' -> 'Nov 5', or 'Nov 5, 2026' when vs (the date it is compared with) is in another year (ymds the caller checked). */
+  function dayText(ymd, vs) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(ymd.slice(5, 7)) - 1] + ' ' + Number(ymd.slice(8, 10)) + (vs.slice(0, 4) !== ymd.slice(0, 4) ? ', ' + ymd.slice(0, 4) : ''); }
+  function undoGoneText(e) { return 'Can\'t undo "' + e.label + '": the job is gone, or you no longer have access to it. Removed from the Undo list.'; }
   async function undoLast() {
     const e = L().lastEntry(_progress.log);
     if (!e) { toast('Nothing to undo', 'info'); return false; }
     if (!canWrite()) return false;
     try {
       if (e.kind === 'lead') {
+        // An optional answer records what it wrote: Undo only while the job still has it, so a value set elsewhere since is kept.
+        if (e.wrote && typeof e.wrote === 'object') {
+          const keys = Object.keys(e.wrote);
+          const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, keys);
+          if (keys.some((k) => cur[k] !== e.wrote[k])) {
+            _progress.log = L().popLog(_progress.log);
+            await saveProgress();
+            toast('Can\'t undo "' + e.label + '": it was changed on the job since. Removed from the Undo list.', 'error');
+            return false;
+          }
+        }
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
+      } else if (e.kind === 'co') {
+        // Undo only while the job still has the price and change orders this screen wrote: an edit made since is kept.
+        const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, CO_FIELDS);
+        const w = e.wrote || {};
+        const list = Array.isArray(cur.changeOrders) ? cur.changeOrders : [];
+        const last = list[list.length - 1];
+        if (cur.jobValue !== w.jobValue || cur.originalJobValue !== w.originalJobValue || list.length !== w.count || !last || last.at !== w.lastAt) {
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          toast('Can\'t undo "' + e.label + '": the job price or its change orders were changed since. Removed from the Undo list.', 'error');
+          return false;
+        }
+        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
+        const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
+      } else if (e.kind === 'source') {
+        // Undo only while the job still has the answer this screen wrote: one given elsewhere since is kept.
+        const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, SOURCE_FIELDS);
+        // This screen writes no note and stamps the tapper's uid, so a note or another writer means it was answered again since.
+        if ((e.key && cur.confirmedSource !== e.key) || (cur.confirmedSourceReferrer != null && cur.confirmedSourceReferrer !== '')
+          || (cur.confirmedSourceNote != null && cur.confirmedSourceNote !== '') || (e.key && e.by && cur.confirmedSourceBy && cur.confirmedSourceBy !== e.by)) {
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          toast('Can\'t undo "' + e.label + '": the source was changed since. Removed from the Undo list.', 'error');
+          return false;
+        }
+        // The rule needs By == you and At == now on every write to these fields, so Undo re-answers with the earlier value.
+        // An earlier answer of only spaces counted as none: it goes back as null (the rule refuses a blank key).
+        const prev = (typeof e.prev === 'string' && e.prev.trim()) ? e.prev : null;
+        const back = { confirmedSource: prev, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
+        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, back, { updatedAt: ts() }));
+        const l = leadById(e.leadId); if (l) l.confirmedSource = prev;
+      } else if (e.kind === 'stage') {
+        try { await undoNotWin(e); }
+        catch (err) {
+          // A stage undo that cannot run leaves the list (it would block every earlier entry for good);
+          // the job keeps its saved stage, and the owner is told where to change it.
+          const m = (err && (err.code || err.message)) || 'error';
+          // A dropped signal keeps the entry: the exact restore is the only good way back, so a second tap can run it.
+          if (UNDO_RETRY.indexOf(m) !== -1) { toast('Could not undo "' + e.label + '" (' + m + '). Try again.', 'error'); return false; }
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          if (UNDO_GONE.indexOf(m) !== -1) { toast(undoGoneText(e), 'error'); return false; }
+          toast((m === 'UNDO_STALE' ? 'Can\'t undo "' + e.label + '": the job was changed since.'
+            : m === 'UNDO_UNAVAILABLE' ? 'Can\'t undo "' + e.label + '" here.'
+              : 'Could not undo "' + e.label + '" (' + m + ').')
+            + ' Open the job to set its stage. Removed from the Undo list.', 'error');
+          return false;
+        }
       } else if (e.kind === 'leads') {
-        for (const it of (e.items || [])) {
-          await window.updateDoc(window.doc(db(), 'leads', it.leadId), Object.assign({}, it.undo, { updatedAt: ts() }));
+        // A job deleted since (or no longer readable) is skipped and the rest go back; any other error keeps the entry.
+        const items = e.items || [];
+        let gone = 0;
+        for (const it of items) {
+          try { await window.updateDoc(window.doc(db(), 'leads', it.leadId), Object.assign({}, it.undo, { updatedAt: ts() })); }
+          catch (err) { if (err && UNDO_GONE.indexOf(err.code) !== -1) { gone++; continue; } throw err; }
           const l = leadById(it.leadId); if (l) Object.assign(l, it.undo);
+        }
+        if (gone) {
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          const back = items.length - gone;
+          toast(!back ? (items.length > 1 ? 'Can\'t undo "' + e.label + '": all ' + items.length + ' jobs are gone, or you no longer have access to them. Removed from the Undo list.' : undoGoneText(e))
+            : 'Undid "' + e.label + '" on ' + back + ' job' + (back === 1 ? '' : 's') + '. '
+            + (gone === 1 ? '1 job is gone, or you no longer have access to it.' : gone + ' jobs are gone, or you no longer have access to them.'), !back ? 'error' : 'info');
+          return back > 0;
         }
       } else if (e.kind === 'payment') {
         // Undo of a payment is gone (Joe, 2026-11-14): it deleted the invoice or rewrote its ledger, which loses the
@@ -271,6 +426,13 @@
         for (const id of (e.expenseIds || [])) await ex.removeExpense(id);
       }
     } catch (err) {
+      // A job deleted elsewhere (or no longer readable) can never be undone: its entry leaves the list, so earlier entries still can be.
+      if (err && UNDO_GONE.indexOf(err.code) !== -1 && (e.kind === 'lead' || e.kind === 'co' || e.kind === 'source')) {
+        _progress.log = L().popLog(_progress.log);
+        await saveProgress();
+        toast(undoGoneText(e), 'error');
+        return false;
+      }
       toast('Could not undo: ' + ((err && (err.code || err.message)) || 'error'), 'error');
       return false;
     }
@@ -322,16 +484,80 @@
         '<div class="cu-dim cu-small">Sub invoice, materials, dump fees — one at a time.</div></section>';
     }
     if (!secs) secs = '<div class="cu-allset">Nothing missing on this job ✓</div>';
+    // Optional questions: only while empty, never counted toward "jobs done".
+    const ex = Ln.extrasFor(l);
+    const optOpen = Ln.extrasOpenCount(l);
+    let opt = '';
+    if (ex.workCategory) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Kind of work</div><div class="cu-tiers" role="group" aria-label="Kind of work">' +
+        Ln.WORK_CATEGORIES.map((w) => '<button type="button" class="cu-btn cu-tier" data-cu="work-cat" data-key="' + w.key + '" data-id="' + esc(l.id) + '">' + esc(w.label) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Optional. Only roof replacements ask for a package.</div></section>';
+    }
+    if (ex.paidBy) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Paid by</div><div class="cu-row" role="group" aria-label="Paid by">' +
+        Ln.PAID_BY.map((p) => '<button type="button" class="cu-btn" data-cu="paid-by" data-key="' + p.key + '" data-id="' + esc(l.id) + '">' + esc(p.label) + '</button>').join('') +
+        '</div></section>';
+    }
+    if (ex.soldBy) {
+      const reps = repChoices();
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Sold by</div><div class="cu-row" role="group" aria-label="Sold by">' +
+        reps.map((r) => '<button type="button" class="cu-btn" data-cu="sold-by" data-uid="' + esc(r.uid) + '" data-id="' + esc(l.id) + '">' + esc(r.name) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Shown on the job. Does not change leaderboard credit.</div></section>';
+    }
+    if (ex.source) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Where the lead came from</div><div class="cu-tiers" role="group" aria-label="Lead source">' +
+        Ln.SOURCES.map((o) => '<button type="button" class="cu-btn cu-tier" data-cu="source" data-key="' + o.key + '" data-id="' + esc(l.id) + '">' + esc(o.label) + '</button>').join('') +
+        '</div><div class="cu-dim cu-small">Your confirmed source, the same one the Weekly tab uses.</div></section>';
+    }
+    if (ex.installDates) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Install dates</div><div class="cu-row">' +
+        '<input type="date" class="cu-date" data-cu="inst-start" aria-label="Install start" value="' + esc(l.installStartedOn || '') + '" max="' + Nn.ymd(Date.now()) + '">' +
+        '<input type="date" class="cu-date" data-cu="inst-finish" aria-label="Install finish" value="' + esc(l.installFinishedOn || '') + '" max="' + Nn.ymd(Date.now()) + '">' +
+        '<button type="button" class="cu-btn" data-cu="save-inst" data-id="' + esc(l.id) + '">Save</button></div>' +
+        '<div class="cu-dim cu-small">Start, then finish. Saved on the job only; no customer message goes out.</div></section>';
+    }
+    if (ex.reviewAsked) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Review asked?</div><div class="cu-row">' +
+        '<button type="button" class="cu-btn" data-cu="review-asked" data-id="' + esc(l.id) + '">Yes, I asked</button></div>' +
+        '<div class="cu-dim cu-small">Marks it asked. Nothing is sent.</div></section>';
+    }
+    if (ex.reviewReceived) {
+      opt += '<section class="cu-sec"><div class="cu-sec-t">Review received?</div><div class="cu-row" role="group" aria-label="Review received">' +
+        [1, 2, 3, 4, 5].map((n) => '<button type="button" class="cu-btn" data-cu="review-got" data-rating="' + n + '" data-id="' + esc(l.id) + '">' + n + '★</button>').join('') +
+        '<button type="button" class="cu-btn" data-cu="review-got" data-rating="yes" data-id="' + esc(l.id) + '">Got one</button></div></section>';
+    }
+    if (opt) secs += '<details class="cu-more"><summary>More details (' + optOpen + ')</summary>' + opt + '</details>';
+    // Change orders: the sold price stays on record; each change order is a dated line on top of it.
+    const cos = Ln.changeOrdersOf(l);
+    secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
+      (cos.length ? '<ul class="cu-list">' + cos.map((c) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + '</li>').join('') + '</ul>' : '') +
+      '<div class="cu-row"><input type="text" class="cu-date" data-cu="co-label" maxlength="80" placeholder="What changed" aria-label="Change order description">' +
+      '<input type="number" inputmode="decimal" step="0.01" class="cu-date" data-cu="co-amt" placeholder="$ amount (− for a credit)" aria-label="Change order amount in dollars">' +
+      '<button type="button" class="cu-btn" data-cu="add-co" data-id="' + esc(l.id) + '">Add</button></div>' +
+      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record.</div></section>';
     return '<article class="cu-card" data-cu-card="job" data-id="' + esc(l.id) + '">' +
       '<div class="cu-card-h"><a class="cu-name" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(leadName(l)) + '</a>' +
         '<span class="cu-booked">' + (item.bookedCents ? money(item.bookedCents) + ' booked <span class="cu-proj">projected</span>' : 'no job value') + '</span></div>' +
       (l.address ? '<div class="cu-dim cu-addr">' + esc(l.address) + '</div>' : '') +
       '<ul class="cu-chips" aria-label="What this job is missing">' + chips + '</ul>' +
       secs +
-      '<div class="cu-foot"><button type="button" class="cu-btn cu-btn-ghost" data-cu="skip-job" data-id="' + esc(l.id) + '">Skip</button>' +
+      (Ln.notWinBlocked(l) ? '<div class="cu-dim cu-small" data-cu-finished>' + esc(NOT_WIN_FINISHED) + '</div>' : '') +
+      '<div class="cu-foot">' + (Ln.notWinBlocked(l) ? '' : '<button type="button" class="cu-btn cu-btn-ghost" data-cu="not-win" data-id="' + esc(l.id) + '">Not a win</button>') +
+        '<button type="button" class="cu-btn cu-btn-ghost" data-cu="skip-job" data-id="' + esc(l.id) + '">Skip</button>' +
         '<button type="button" class="cu-btn cu-btn-done" data-cu="done-job" data-id="' + esc(l.id) + '">Done ✓</button></div>' +
       '<div class="cu-dim cu-small cu-pos">' + pos + ' of ' + left + ' left · swipe left to skip</div>' +
     '</article>';
+  }
+
+  // Sold-by choices: you, plus any teammate names the dashboard already loaded.
+  function repChoices() {
+    const me = uid();
+    const out = me ? [{ uid: me, name: 'Me' }] : [];
+    [window._repNames, window._teamNames].forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach((k) => { if (k !== me && m[k] && !out.some((o) => o.uid === k)) out.push({ uid: k, name: String(m[k]).slice(0, 40) }); });
+    });
+    return out;
   }
 
   function renderJobs() {
@@ -525,6 +751,137 @@
         const at = L().dateFromYmd(inp && inp.value, Date.now());
         if (!at) { toast('Pick the date the contract was signed (not a future date)', 'error'); return; }
         if (await writeLead(id, { closedAt: at, closedAtSource: 'manual' }, 'Close date ' + inp.value + ' — ' + leadName(leadById(id)))) { toast('Close date saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'work-cat') {
+        const k = b.dataset.key;
+        const lead = leadById(id);
+        if (!L().WORK_CATEGORIES.some((w) => w.key === k) || !lead || !canWrite()) return;
+        // Only a job with no kind of work is asked: one set elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['workCategory']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).workCategory) { toast('This job already has a kind of work. Nothing changed.', 'info'); render(); return; }
+        const patch = { workCategory: k };
+        if (await writeLead(id, patch, 'Kind of work: ' + k.replace(/_/g, ' ') + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'paid-by') {
+        const k = b.dataset.key;
+        const lead = leadById(id);
+        if (!L().PAID_BY.some((p) => p.key === k) || !lead || !canWrite()) return;
+        // Only a job with no job type is asked: one set on the job page since this card was drawn is kept.
+        try { await refreshLead(lead, ['jobType']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).paidBy) { toast('This job already has a job type. Nothing changed.', 'info'); render(); return; }
+        const patch = { jobType: k };
+        if (await writeLead(id, patch, 'Paid by ' + k + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'sold-by') {
+        const u = b.dataset.uid;
+        const pick = repChoices().filter((r) => r.uid === u)[0];
+        const lead = leadById(id);
+        if (!pick || !lead || !canWrite()) return;
+        // Only a job with no seller is asked: one set elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['soldByUid', 'soldByName']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).soldBy) { toast('This job already says who sold it. Nothing changed.', 'info'); render(); return; }
+        const patch = { soldByUid: pick.uid, soldByName: pick.name === 'Me' ? ((window._user && window._user.displayName) || 'Me') : pick.name };
+        if (await writeLead(id, patch, 'Sold by ' + pick.name + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'source') {
+        const k = b.dataset.key;
+        const lead = leadById(id);
+        if (!L().SOURCES.some((o) => o.key === k) || !lead || !canWrite()) return;
+        // Only a job with no source is asked: an answer given since (any key, with its note and referrer) is kept.
+        try { await refreshLead(lead, SOURCE_FIELDS); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).source) { toast('This job already has a source. Nothing changed.', 'info'); render(); return; }
+        const prev = lead.confirmedSource || null;
+        const patch = { confirmedSource: k, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
+        try { await window.updateDoc(window.doc(db(), 'leads', id), Object.assign({}, patch, { updatedAt: ts() })); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        const l = leadById(id); if (l) l.confirmedSource = k;
+        await logAction({ kind: 'source', leadId: id, key: k, prev, label: 'Source ' + k + ' — ' + leadName(l || {}) });
+        toast('Saved ✓', 'success'); render();
+        return;
+      }
+      if (a === 'save-inst') {
+        const sec = b.parentNode;
+        const st = sec.querySelector('[data-cu="inst-start"]'), fi = sec.querySelector('[data-cu="inst-finish"]');
+        const r = L().installDatesPatch(st && st.value, fi && fi.value, N().ymd(Date.now()));
+        if (!r.ok) { toast(r.reason === 'order' ? 'Start can\'t be after finish' : r.reason === 'future' ? 'Dates can\'t be in the future' : 'Pick at least one date', 'error'); return; }
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Only dates the card showed are written over: one saved elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['installStartedOn', 'installFinishedOn']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).installDates) { toast('This job already has install dates. Nothing changed.', 'info'); render(); return; }
+        const shown = { installStartedOn: st, installFinishedOn: fi };
+        if (Object.keys(r.patch).some((k) => String(lead[k] == null ? '' : lead[k]) !== (shown[k].getAttribute('value') || ''))) {
+          toast('The install dates were changed on the job since. Nothing changed.', 'error'); render(); return;
+        }
+        // The order again, with a date saved since for the field not typed (a typed date wins for its own field).
+        const s0 = r.patch.installStartedOn || lead.installStartedOn, f0 = r.patch.installFinishedOn || lead.installFinishedOn;
+        // Both typed out of order never get here (installDatesPatch refused them): name the saved date that breaks it.
+        if (L().isYmd(s0) && L().isYmd(f0) && s0 > f0) {
+          toast(r.patch.installStartedOn ? 'This job now has a finish of ' + dayText(f0, s0) + ', before that start. Nothing changed.'
+            : 'This job now has a start of ' + dayText(s0, f0) + ', after that finish. Nothing changed.', 'error');
+          return;
+        }
+        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(lead), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'review-asked') {
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Only a job not yet marked asked is asked: one marked elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['reviewRequested', 'reviewRequestedAt']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).reviewAsked) { toast('This job already says a review was asked. Nothing changed.', 'info'); render(); return; }
+        const patch = { reviewRequested: true };
+        if (await writeLead(id, patch, 'Review asked — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'review-got') {
+        const p = L().reviewPatch(b.dataset.rating);
+        const lead = leadById(id);
+        if (!p || !lead || !canWrite()) return;
+        // Only a job with no review is asked: one saved elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['reviewReceived', 'reviewRating']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).reviewReceived) { toast('This job already has a review. Nothing changed.', 'info'); render(); return; }
+        if (await writeLead(id, p, 'Review received — ' + leadName(lead), { wrote: p })) { toast('Saved ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'add-co') {
+        const row = b.parentNode;
+        const lab = row.querySelector('[data-cu="co-label"]');
+        const amt = row.querySelector('[data-cu="co-amt"]');
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Build on the job as saved now: its price or change orders may have been edited on another page or phone.
+        try { await refreshLead(lead, CO_FIELDS); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now());
+        if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
+        const co = r.patch.changeOrders;
+        const wrote = { jobValue: r.patch.jobValue, originalJobValue: r.patch.originalJobValue, count: co.length, lastAt: co[co.length - 1].at };
+        if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)), { kind: 'co', wrote })) { toast('Change order added ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'not-win') {
+        if (!window.NBDLostReason) { toast('Reload the page and try again', 'error'); return; }
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        if (L().notWinBlocked(lead)) { toast(NOT_WIN_FINISHED, 'info'); return; }
+        // _busy stays on while the picker is open: a second tap or another button waits for it.
+        let choice = null;
+        try { choice = await window.NBDLostReason.prompt(lead); }
+        catch (_) { toast('Reload the page and try again', 'error'); return; }
+        if (!choice) return;
+        if (await moveToLost(id, choice)) { toast('Moved to Lost ✓ (Undo is at the top)', 'success'); render(); }
         return;
       }
       if (a === 'tier') {
