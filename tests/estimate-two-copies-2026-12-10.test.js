@@ -94,10 +94,12 @@ const asCashLineItem = (st) => { st.jobMode = 'cash'; st.claim = Object.assign({
 const asCashPerSquare = (st) => { st.mode = 'per-sq'; st.jobMode = 'cash'; st.claim = Object.assign({}, NO_CLAIM); };
 
 // One click on a copy button: what the viewer was handed and what the server was asked to print.
-async function click(app, format) {
+// serverDown: the renderPdf call fails, so the click falls back to the on-screen document in the viewer.
+async function click(app, format, serverDown) {
   const asked = [], opened = [];
   app.W._functions = {};
-  app.W._httpsCallable = (fns, name) => async (arg) => { asked.push({ name, arg }); return { data: { ok: true, url: 'https://example.test/estimate.pdf', filename: arg.filename } }; };
+  app.W._httpsCallable = (fns, name) => async (arg) => { asked.push({ name, arg }); if (serverDown) throw new Error('renderPdf is down');
+    return { data: { ok: true, url: 'https://example.test/estimate.pdf', filename: arg.filename } }; };
   app.W.NBDDocViewer = { open: (o) => { opened.push(o); } };
   app.W.showToast = () => {};
   await app.UI.finalize(format);
@@ -223,6 +225,20 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const itemRows = item.screen.$$('tbody tr').map((tr) => tr.$$('td').map((td) => flat(td.text))).filter((tds) => tds.length === 6);
     ok(label + ': Itemized copy keeps the lines at zero, each with its 0 quantity beside it', atZero.every((l) => itemRows.some((tds) => tds[0] === l.code && /^0(\.0+)? /.test(tds[2]))),
       atZero.map((l) => (itemRows.find((tds) => tds[0] === l.code) || []).slice(0, 3).join(' / ')).join(' | '));
+  }
+
+  // When the server PDF cannot be made, the same click opens the on-screen copy instead. Its window title and its
+  // download name must not call the Customer Total copy a "Retail Quote", the name the button no longer has.
+  for (const [label, edit] of [['insurance, priced by line', asInsurance], ['cash, per square', asCashPerSquare]]) {
+    const app = await boot({});
+    fill(app, edit);
+    const up = await click(app, 'retail-quote');
+    const down = await click(app, 'retail-quote', true);
+    ok(label + ': server PDF down: the click still opens the on-screen copy, with no PDF link (gate)', !!down.server && !!down.viewer && !down.viewer.url && !!down.screen && /Pat Homeowner/.test(down.screen.html) && !!up.viewer.url,
+      JSON.stringify([!!down.server, down.viewer && down.viewer.url, up.viewer && up.viewer.url]));
+    const chrome = [down.viewer.title, down.viewer.filename].join(' | ');
+    ok(label + ': server PDF down: the title and the file name do not say Retail Quote', !/retail/i.test(chrome), chrome);
+    ok(label + ': server PDF down: the title is the one the working path shows, Project Estimate', down.viewer.title.indexOf('Project Estimate') === 0 && up.viewer.title.indexOf('Project Estimate') === 0 && /^Project-Estimate-\d{4}-\d{2}-\d{2}\.pdf$/.test(down.viewer.filename), chrome + ' || ' + up.viewer.title);
   }
 
   // The template is the second lock: it prints a price only when the payload says this copy is itemized.

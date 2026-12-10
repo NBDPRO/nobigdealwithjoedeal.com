@@ -5452,7 +5452,8 @@
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       const titleMap = {
         'insurance-scope': 'Insurance Scope',
-        'retail-quote': 'Retail Quote',
+        // The Customer Total copy. Same title as the server path above; the button has not said "Retail Quote" since 2026-12-09.
+        'retail-quote': 'Project Estimate',
         'single-quote': 'Quote',
         'internal-view': 'Internal Estimate View'
       };
