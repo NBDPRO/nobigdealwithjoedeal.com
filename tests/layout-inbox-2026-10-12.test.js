@@ -14,7 +14,8 @@
  *   8. keys are guarded (typing, modifiers, dialogs); legend is on screen
  *   9. registry + css contract: lazy, solid surfaces, glass only in the rail
  *  10. the starter reply answers the customer's own message, at any hour (the
- *      follow-up wording only when a follow-up is the only reason); a saved draft wins
+ *      follow-up wording only when a follow-up is the only reason); a saved draft (AI or
+ *      team bot) wins
  *
  * Run: node tests/layout-inbox-2026-10-12.test.js
  */
@@ -331,6 +332,32 @@ console.log('\n10. the starter reply answers the customer, at any hour');
     ok('a pending AI draft + a follow-up and nothing else: the draft', aloneAi.kinds.join() === 'nudge,draft' && aloneAi.suggested === ai[0].draftText, aloneAi.kinds.join() + ' / ' + aloneAi.suggested);
     const bare = ivy(seed, seed);
     ok('control: without a draft the same customer gets the new-lead words', withAi.suggested !== bare.suggested && /thanks for reaching out/.test(bare.suggested));
+  }
+
+  // a team bot's drafted text wins too ("a stored AI or team draft still wins"): the box shows the
+  // words the bot wrote, not the follow-up sentence, whatever else the customer is here for
+  {
+    const seed = at(13, 12, 0);
+    const bot = (text, o) => Object.assign({ id: 'ag1', leadId: 'E1', kind: 'draft_text', text: text, createdAt: seed - 10 * MIN }, o || {});
+    const words = 'Hi Ivy, we can come Friday at 9. Does that work?';
+    const alone = ivy(seed, seed, { agentDrafts: [bot(words)], noText: true, noNewLead: true, noNudge: true });
+    ok('a team bot draft alone: its own words', alone.kinds.join() === 'agent' && alone.suggested === words, alone.kinds.join() + ' / ' + alone.suggested);
+    const withText = ivy(seed, seed, { agentDrafts: [bot(words)], noNewLead: true, noNudge: true });
+    ok('a team bot draft + the customer\'s text: its own words, not the follow-up sentence', withText.kinds.indexOf('text') !== -1 && withText.suggested === words, withText.kinds.join() + ' / ' + withText.suggested);
+    const withNudge = ivy(seed, seed, { agentDrafts: [bot(words)], noText: true, noNewLead: true });
+    ok('a team bot draft + a follow-up: its own words', withNudge.kinds.indexOf('nudge') !== -1 && withNudge.suggested === words, withNudge.kinds.join() + ' / ' + withNudge.suggested);
+    const lateDay = at(13, 23, 40);
+    const late = ivy(lateDay, lateDay, { agentDrafts: [bot(words, { createdAt: lateDay - 5 * MIN })] });
+    ok('23:40, new lead + text + follow-up + a team bot draft: its own words', late.suggested === words, late.suggested);
+    const email = ivy(seed, seed, { agentDrafts: [bot('', { kind: 'draft_email', body: 'Hi Ivy, here is the plan for Friday.' })], noText: true, noNewLead: true, noNudge: true });
+    ok('a team bot email draft keeps its body', email.suggested === 'Hi Ivy, here is the plan for Friday.', email.suggested);
+    const both = ivy(seed, seed, {
+      aiDrafts: [{ id: 'dx', leadId: 'E1', status: 'pending', draftText: 'AI WORDS', generatedAt: seed - 5 * MIN, inboundText: 'Can someone come Friday?' }],
+      agentDrafts: [bot('BOT WORDS')], noText: true, noNewLead: true, noNudge: true,
+    });
+    ok('an AI draft and a team bot draft together: the one that is due first (the AI draft here)', both.kinds.join() === 'draft,agent' && both.suggested === 'AI WORDS', both.kinds.join() + ' / ' + both.suggested);
+    const empty = ivy(seed, seed, { agentDrafts: [bot('')], noNewLead: true, noNudge: true });
+    ok('control: a team bot draft with no words does not hide the customer\'s text', empty.kinds.indexOf('text') !== -1 && /^Hi Ivy, got your message\. /.test(empty.suggested), empty.kinds.join() + ' / ' + empty.suggested);
   }
 }
 

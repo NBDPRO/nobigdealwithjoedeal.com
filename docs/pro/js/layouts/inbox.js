@@ -107,7 +107,7 @@
   function suggestFor(kind, name, draftText) {
     var f = firstName(name);
     var hi = f ? 'Hi ' + f + ', ' : 'Hi, ';
-    if (kind === 'draft' && draftText) return String(draftText);
+    if ((kind === 'draft' || kind === 'agent') && draftText) return String(draftText);
     if (kind === 'webLead') return hi + 'thanks for reaching out about your roof. When is a good time for a quick call?';
     if (kind === 'missed') return hi + 'sorry I missed you. What\'s a good time to talk?';
     if (kind === 'text' || kind === 'call' || kind === 'carrier') return hi + 'got your message. When is a good time to talk?';
