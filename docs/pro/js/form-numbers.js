@@ -6,16 +6,23 @@
  * next free number at the bottom: add one line, nothing else moves.
  *
  * Only No Big Deal's own documents print a number (the registry is NBD's; another
- * tenant's documents print none). Stamped so far: the estimate (proposal) and the
- * estimate scope page. The rest are numbered here and stamped in a later PR,
- * after the attorney review of the lien waiver, change order and cancellation notice.
+ * tenant's documents print none). NOTHING PRINTS ONE YET: Jo has not confirmed the
+ * NBD-201 to NBD-238 order below, and a number on a customer's copy cannot be taken
+ * back. Printing is behind ORDER_CONFIRMED (off). The two stamps that are wired, the
+ * estimate (proposal) and the estimate scope page, ask stampFor(), so they print
+ * nothing until that switch is on. The rest are stamped in a later PR, after the
+ * attorney review of the lien waiver, change order and cancellation notice.
  *
  *   NBDFormNumbers.numberFor('proposal')        -> 'NBD-201'
  *   NBDFormNumbers.labelFor('estimate_scope')   -> 'Form NBD-202'
+ *   NBDFormNumbers.stampFor('proposal')         -> '' today; 'Form NBD-201' once confirmed
  *   NBDFormNumbers.list()                       -> [{ type, number, name }]
  */
 (function (root) {
   'use strict';
+  // THE ONE SWITCH for printing a form number on a document. Off until Jo confirms the number order
+  // (owner decision, 2026-12-10). Turn it on only in the PR that records his confirmation.
+  var ORDER_CONFIRMED = false;
   // type key (document-generator DOCUMENT_TYPES key) -> [number, plain name]. Append only.
   var FORMS = {
     proposal: [201, 'Proposal / Estimate'],
@@ -59,10 +66,12 @@
   };
   function numberFor(type) { var f = FORMS[type]; return f ? 'NBD-' + f[0] : ''; }
   function labelFor(type) { var n = numberFor(type); return n ? 'Form ' + n : ''; }
+  // What a document prints: the label once the order is confirmed, nothing before.
+  function stampFor(type) { return ORDER_CONFIRMED ? labelFor(type) : ''; }
   function list() {
     return Object.keys(FORMS).map(function (k) { return { type: k, number: 'NBD-' + FORMS[k][0], name: FORMS[k][1] }; });
   }
-  var api = { numberFor: numberFor, labelFor: labelFor, list: list };
+  var api = { numberFor: numberFor, labelFor: labelFor, stampFor: stampFor, list: list, orderConfirmed: ORDER_CONFIRMED };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDFormNumbers = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

@@ -611,8 +611,9 @@
       <ul class="scope-list">
         ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
       </ul>` : ''}` : '';
-    // Form number: No Big Deal's own documents only (the registry is NBD's).
-    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd) ? FN.labelFor('estimate_scope') : '';
+    // Form number: No Big Deal's own documents only (the registry is NBD's), and only once Jo has confirmed
+    // the number order: stampFor() answers '' until form-numbers.js ORDER_CONFIRMED is on.
+    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd) ? FN.stampFor('estimate_scope') : '';
     const changeOrders = `
       <h2>Change Orders</h2>
       <p class="scope-note">${escapeHtml(D.changeOrders)}</p>${fmLabel ? `
@@ -991,7 +992,7 @@ ${footer}
     });
     const tiers = meta.tiers || null;  // Optional: { good, better, best } per-tier totals
     const _scope = _scopeBlocks(estimate, meta, _acc);
-    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd) ? window.NBDFormNumbers.labelFor('proposal') : '';
+    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd) ? window.NBDFormNumbers.stampFor('proposal') : '';
 
     // Bullet-style scope summary (by category, no prices)
     const groups = groupByCategory(estimate.lines || []);
