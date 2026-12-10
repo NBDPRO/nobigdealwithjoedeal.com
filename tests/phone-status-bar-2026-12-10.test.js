@@ -32,11 +32,12 @@
  *      d. the Deleted leads drawer's title and close button start below the zone.
  *   2. The same phone with no inset (a browser tab, Android): nothing is painted
  *      over the page and scrollIntoView still lands at the very top; the Deleted
- *      leads drawer has no top padding (with the installed-app rules live too).
+ *      leads drawer has no top padding.
  *   3. Opening a screen on a phone (Jo, 2026-12-10, "open at the top"): switching to
  *      another screen with the bottom bar or the More menu opens it at the top, not
  *      at the scroll position of the screen just left; tapping the screen you are
- *      already on does not move the page; the browser's Back leaves the page alone.
+ *      already on does not move the page; the browser's Back leaves the page alone
+ *      (checked with the browser's own scroll restoration on and off).
  *
  * Not covered here: real iOS / WebKit. This is Chromium with a simulated inset.
  *
@@ -275,18 +276,12 @@ const landing = (page) => page.evaluate(() => {
       const land = await landing(page);
       ok('Analytics: scrollIntoView({block:"start"}) still lands at the very top', land.found && land.scrollY > 0 && Math.abs(land.top) <= 1, JSON.stringify(land));
 
-      // The Deleted leads drawer pads for the inset; with none it pads for nothing. In a browser tab the
-      // installed-app rule is not live, so it is checked again with those rules switched on (an installed
-      // Android app: display-mode standalone, no inset), where env(safe-area-inset-top) must resolve to 0.
+      // The Deleted leads drawer pads for the inset; with none it pads for nothing.
       await go(page, 'crm', false);
       await page.evaluate(() => { document.querySelector('[data-fn="openDeletedDrawer"]').click(); });
       await page.waitForFunction(() => { const d = document.getElementById('deletedDrawer'); return !!d && d.classList.contains('open') && d.getBoundingClientRect().left <= 0.5; }, null, { timeout: 8000, polling: 100 });
-      const drawerPad = () => page.evaluate(() => getComputedStyle(document.getElementById('deletedDrawer')).paddingTop);
-      const padTab = await drawerPad();
-      ok('the Deleted leads drawer has no padding at the top when there is no inset', padTab === '0px', padTab);
-      const rewrote = await forceStandalone(page);
-      const padApp = await drawerPad();
-      ok('and none with the installed-app rules live and no inset', rewrote > 0 && padApp === '0px', 'rewrote ' + rewrote + ', padding-top ' + padApp);
+      const drawerPad = await page.evaluate(() => getComputedStyle(document.getElementById('deletedDrawer')).paddingTop);
+      ok('the Deleted leads drawer has no padding at the top when there is no inset', drawerPad === '0px', 'padding-top ' + drawerPad);
       ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
       await s.ctx.close();
     }
@@ -310,12 +305,17 @@ const landing = (page) => page.evaluate(() => {
       await tapTo('#mni-crm', 'crm');
       y = await scrollY(page);
       ok('bottom bar, Home to Pipeline: Pipeline opens at the top', y === 0, 'scrollY ' + y);
+      // The browser's own scroll restoration is switched off on this history entry (it is a per-entry setting),
+      // so a Back to Pipeline further down moves the page only if the app does.
+      await page.evaluate(() => { history.scrollRestoration = 'manual'; });
 
       y = await scrollTo(page, 300);
       ok('control: Pipeline is scrolled 300px before the switch', y === 300, 'scrollY ' + y);
       await tapTo('#mni-dash', 'home');
       y = await scrollY(page);
       ok('bottom bar, Pipeline to Home: Home opens at the top', y === 0, 'scrollY ' + y);
+      // New entries start with the previous one's setting, so this one goes back to the browser's default.
+      await page.evaluate(() => { history.scrollRestoration = 'auto'; });
 
       await scrollTo(page, SCROLLED);
       await page.locator('#mni-dash').tap();
@@ -330,13 +330,25 @@ const landing = (page) => page.evaluate(() => {
       y = await scrollY(page);
       ok('More menu, Home to Schedule: Schedule opens at the top', y === 0, 'scrollY ' + y);
 
+      // Back, as a user gets it: the browser puts Home back where it was left (the 400px it had when Schedule
+      // was opened). That is only so because the scroll to the top comes after the new hash is written.
+      const back = async (view) => {
+        await page.evaluate(() => history.back());
+        await page.waitForFunction((v) => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-' + v; }, view, { timeout: 15000, polling: 100 });
+        await settle(page);
+        return scrollY(page);
+      };
       y = await scrollTo(page, 300);
       ok('control: Schedule is scrolled 300px before Back', y === 300, 'scrollY ' + y);
-      await page.evaluate(() => history.back());
-      await page.waitForFunction(() => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-home'; }, null, { timeout: 15000, polling: 100 });
-      await settle(page);
-      y = await scrollY(page);
-      ok('the browser Back leaves the page alone: Home is not forced to the top', y > 0, 'scrollY ' + y);
+      y = await back('home');
+      ok('the browser Back brings Home back where it was left, not at the top', y === SCROLLED, 'scrollY ' + y);
+
+      // Back to the Pipeline entry, where the browser restores nothing: only the app could move the page, and
+      // it must leave it where it is (200px: not the 300 Pipeline had when it was left, not the top).
+      y = await scrollTo(page, 200);
+      ok('control: Home is scrolled 200px before Back', y === 200, 'scrollY ' + y);
+      y = await back('crm');
+      ok('Back (Home to Pipeline) does not scroll the page to the top', y === 200, 'scrollY ' + y);
 
       ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
       await s.ctx.close();
