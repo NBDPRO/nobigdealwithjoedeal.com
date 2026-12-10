@@ -217,6 +217,19 @@ const rowsOf = (card) => (card.rows || []).filter((r) => r && r.id);
 const rowId = (re) => (card) => { const r = rowsOf(card).find((x) => re.test(x.title)); return r ? r.id : 'NO-SUCH-ROW'; };
 const labels = (card) => (card.rows || []).filter((r) => r && r.label).map((r) => r.label);
 
+// A plain page for files that need only a DOM stub and window (the Estimates list).
+function loadList() {
+  const els = {};
+  const el = () => ({ innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, hidden: false, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {}, appendChild() {} });
+  const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: el, body: el() };
+  const win = { document, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, showToast() {} };
+  win.window = win;
+  const sb = { window: win, document, console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, Date, Math, JSON, navigator: {}, localStorage: win.localStorage, location: { hash: '' } };
+  vm.createContext(sb);
+  vm.runInContext(read('docs/pro/js/dashboard-widgets.js'), sb, { filename: 'dashboard-widgets.js' });
+  return { win, g: sb, html: () => document.getElementById('estListWrap').innerHTML };
+}
+
 async function main() {
   await section('0. the harness: the real module and the real builder\'s lock rule', async () => {
     const B = boot();
@@ -364,6 +377,31 @@ async function main() {
     const P = boot({ noRegistry: true });
     const p = await P.L.assign('E2', 'L3');
     ok('on a page without the dashboard\'s assign (the customer page) the old words, nothing written', p.ok === false && /^Assign not available on this page/.test(p.message) && P.writes().length === 0, p);
+  });
+
+  await section('6. The list chip tells the truth about a customer it cannot show (SAD-08, V-6)', async () => {
+    const draw = (loaded, extra) => {
+      const pg = loadList();
+      pg.win._user = { uid: 'u1' }; pg.win._userClaims = {};
+      pg.win._leads = [{ id: 'L1', firstName: 'Devon', lastName: 'Price', address: '1 Elm St' }];
+      pg.win._archivedLeads = [{ id: 'La', firstName: 'Ada', lastName: 'Old', address: '5 Old Rd', archived: true }];
+      pg.win._leadsLoaded = loaded;
+      pg.g.renderEstimatesList([{ id: 'e1', name: 'One', grandTotal: 1000, leadId: 'L1' }, { id: 'e2', name: 'Two', grandTotal: 1000, leadId: 'Lgone' },
+        { id: 'e3', name: 'Three', grandTotal: 1000, leadId: 'La' }, { id: 'e4', name: 'Four', grandTotal: 1000 }].concat(extra || []));
+      return pg.html().match(/<span class="est-lead-chip[^>]*>[^<]*<\/span>/g) || [];
+    };
+    const chips = draw(true);
+    const by = (re) => chips.filter((c) => re.test(c));
+    ok('a customer in the list: the same chip as before, tap opens the customer', by(/Devon Price/).length === 1 && /data-act="open-lead" data-lead="L1"/.test(by(/Devon Price/)[0]), chips);
+    ok('no customer: still "Unassigned", and a tap still opens Assign', by(/Unassigned/).length === 1 && /data-act="assign"/.test(by(/Unassigned/)[0]), chips);
+    ok('a customer who is not in the list is NOT called "Unassigned"', by(/Customer not in your list/).length === 1, chips);
+    ok('an archived customer is named as archived', by(/Customer archived/).length === 1, chips);
+    ok('those two chips do nothing when tapped (no action on them)', by(/Customer (archived|not in your list)/).every((c) => !/data-act/.test(c)), by(/Customer (archived|not in your list)/));
+    ok('four estimates, four chips', chips.length === 4, chips);
+    const loading = draw(false);
+    ok('while the customers are still loading it says so, and nothing is called missing', loading.filter((c) => /Loading customer/.test(c)).length === 2
+      && loading.filter((c) => /not in your list/.test(c)).length === 0 && loading.filter((c) => /Customer archived/.test(c)).length === 0, loading);
+    ok('a customer already in the list shows at once, even while it loads', loading.filter((c) => /Devon Price/.test(c)).length === 1);
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
