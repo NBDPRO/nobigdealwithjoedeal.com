@@ -135,21 +135,23 @@ t('server copy and digest wiring stay in step with the browser files', () => {
   const fs = require('fs'), pa = require('path');
   const rd = (f) => fs.readFileSync(pa.join(__dirname, f), 'utf8');
   assert.strictEqual(rd('../functions/weekly-logic.js'), rd('../docs/pro/js/weekly-logic.js'));
-  assert.deepStrictEqual(require('../functions/owner-weekly-digest-logic.js').SPEND_KEY, require('../docs/pro/js/lead-source-fixer.js').SPEND_KEY);
+  assert.deepStrictEqual(require('../functions/owner-weekly-digest-logic.js').SOURCES, require('../docs/pro/js/lead-source-fixer.js').SOURCES);
 });
-t('Monday digest: last week lead section, spend not entered, alerts only when set, absent when unread', () => {
+// 2026-12-10 review: every company_admin can read agent_inbox, so the digest carries new leads and booked only;
+// spend, cost per lead and alerts stay in the owner-only Weekly tab (tests/owner-weekly-digest-weekly-2026-12-10.test.js).
+t('Monday digest: last week new leads and booked, never spend or alerts, absent when unread', () => {
   const D = require('../functions/owner-weekly-digest-logic.js');
   const base = { invoices: [], estimates: [], deals: [], jobsByLead: {}, todayYmd: '2026-12-14', tz: TZ,
     leads: [
       { id: 'a', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
       { id: 'b', confirmedSource: 'yelp', createdAt: ms('2026-12-09T15:00:00Z') },
     ] };
-  const noSpend = D.render(D.buildDigest(Object.assign({ weekly: { spendMonths: {}, alerts: {} } }, base))).text;
-  assert.ok(/Leads 2026-12-07 to 2026-12-13: 2 new, 1 with an inspection booked\. Ad spend not entered/.test(noSpend));
-  assert.ok(!/Lead alerts:/.test(noSpend));
-  const withSpend = D.render(D.buildDigest(Object.assign({ weekly: { spendMonths: { '2026-12': { yelp: 31000 } }, alerts: { costPerBookedMaxCents: 5000 } } }, base))).text;
-  assert.ok(/per booked inspection/.test(withSpend) && /Lead alerts:/.test(withSpend));
-  assert.ok(!/Leads 2026-12/.test(D.render(D.buildDigest(Object.assign({ weekly: null }, base))).text));
+  const noSpend = D.render(D.buildDigest(Object.assign({ weekly: { appointments: [] } }, base))).text;
+  assert.ok(/New leads 2026-12-07 to 2026-12-13: 2, 1 with an inspection booked\./.test(noSpend));
+  assert.ok(/- Yelp: 2 leads, 1 booked/.test(noSpend));
+  const withSpend = D.render(D.buildDigest(Object.assign({ weekly: { appointments: [], spendMonths: { '2026-12': { yelp: 31000 } }, alerts: { costPerBookedMaxCents: 5000 } } }, base))).text;
+  assert.ok(!/per booked|\$[1-9]|Lead alerts:/.test(withSpend));
+  assert.ok(!/New leads 2026-12/.test(D.render(D.buildDigest(Object.assign({ weekly: null }, base))).text));
 });
 t('booked = a live Cal.com booking; only-cancelled is not booked; no booking doc falls back to inspectionDate', () => {
   const leads = [
@@ -254,7 +256,7 @@ t('c. the running week is partial: spend for the days so far only, and no alerts
   const d = D.buildDigest({ invoices: [], estimates: [], deals: [], jobsByLead: {}, todayYmd: '2026-12-07', tz: TZ, leads, weekly: { spendMonths, alerts: th } });
   assert.strictEqual(d.weekly.report.week.from, '2026-11-30');
   assert.strictEqual(d.weekly.report.partial, false);
-  assert.ok(d.weekly.alerts.length > 0);
+  assert.strictEqual(d.weekly.alerts, undefined);       // alerts stay in the owner-only Weekly tab
 });
 t('d. a week across two months with one month of spend missing says which month, and shows no total for it', () => {
   const base = { leads: [{ confirmedSource: 'yelp', createdAt: ms('2026-12-01T15:00:00Z') }], spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-11-30', nowMs: ms('2027-01-20T12:00:00Z') };

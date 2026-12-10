@@ -2,7 +2,9 @@
 /**
  * owner-weekly-digest.js — ownerWeeklyDigest (2026-10-22): Monday 07:30 Eastern,
  * file ONE Agent-inbox `report` per company for its OWNER: collected last week,
- * estimates awaiting signature (projected), calls to return, jobs this week.
+ * estimates awaiting signature (projected), calls to return, last week's new
+ * leads and booked inspections by source (no spend or alerts: every company_admin
+ * can read agent_inbox), jobs this week.
  * Rules and wording: owner-weekly-digest-logic.js.
  *
  * Writes (only when live): agent_inbox/ownerdigest_<company>_<monday>, created
@@ -17,6 +19,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
 const L = require('./agent-mcp-logic');
 const D = require('./owner-weekly-digest-logic');
+const WL = require('./weekly-logic');
 
 const enabled = () => process.env.OWNER_WEEKLY_DIGEST_ENABLED === 'true';
 const isAlreadyExists = (e) => !!e && (e.code === 6 || /already exists/i.test(String(e.message || '')));
@@ -71,25 +74,22 @@ async function ownerFor(db, companyId) {
 async function tzFor(db, companyId) {
   try {
     const s = await db.doc('companyProfile/' + companyId).get();
-    const tz = s.exists ? String((s.data() || {}).timezone || '') : '';
-    if (tz) { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; }
+    const p = s.exists ? (s.data() || {}) : {};
+    // timezone, then timeZone: the same order as the Weekly tab (lead-source-fixer.js weeklyTz)
+    const tz = [p.timezone, p.timeZone].find((z) => typeof z === 'string' && z && z.length <= 64 && L.validTimeZone(z));
+    if (tz) return tz;
   } catch (_) { /* Eastern */ }
   return 'America/New_York';
 }
 
-// Owner-only numbers docs (admin read). A failed read leaves the weekly lines out: never "0 leads" for "could not read".
-async function weeklyInputs(db, companyId, uids) {
+// The bookings for last week's new-lead count: the owner's own Cal.com bookings (userId = the owner's uid) that
+// start on or after that week's Monday in the company zone, the same read the Weekly tab makes
+// (weekly-data.js loadAppointments). No owner_numbers doc is read: spend and alerts never go in the inbox.
+// A failed read leaves the weekly lines out: never "0 booked" for "could not read".
+async function weeklyInputs(db, companyId, owner, fromMs) {
   try {
-    // Cal.com bookings carry the rep's uid (userId): the owner's own, plus each rep that owns one of the company's leads.
-    const apptSnaps = await Promise.all(Array.from(new Set([String(companyId)].concat(uids || []))).slice(0, 51)
-      .map((u) => db.collection('appointments').where('userId', '==', u).limit(5000).get()));
-    const appts = [];
-    apptSnaps.forEach((s) => s.docs.forEach((d) => appts.push(Object.assign({ id: d.id }, d.data()))));
-    const [sp, al] = await Promise.all(['lead_spend', 'weekly_alerts'].map((id) => db.doc('companies/' + companyId + '/owner_numbers/' + id).get()));
-    const spend = sp.exists ? (sp.data() || {}).months : null;
-    const a = al.exists ? (al.data() || {}) : {};
-    return { appointments: appts, spendMonths: spend && typeof spend === 'object' ? spend : {},
-      alerts: { costPerBookedMaxCents: a.costPerBookedMaxCents, volumeDropPct: a.volumeDropPct, zeroLeadSpend: a.zeroLeadSpend === true } };
+    const snap = await db.collection('appointments').where('userId', '==', String(owner)).where('startTime', '>=', new Date(fromMs)).limit(5000).get();
+    return { appointments: snap.docs.map((d) => Object.assign({ id: d.id }, d.data())) };
   } catch (e) {
     logger.warn('[ownerWeeklyDigest] weekly inputs read failed', { companyId, msg: e && e.message });
     return null;
@@ -125,8 +125,9 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
       if (owner === NBD_OWNER && gatherCalls) {
         try { callItems = (await gatherCalls({ db, nowMs })).items; } catch (e) { logger.warn('[ownerWeeklyDigest] calls read failed', { msg: e && e.message }); }
       }
-      const weekly = await weeklyInputs(db, companyId, repUids(leads, companyId).concat([owner]));
+      const weekly = await weeklyInputs(db, companyId, owner, WL.weekBounds(D.lastWeek(todayYmd).from, tz).startMs);
       const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, todayYmd, tz });
+      if (digest.weeklyError) logger.warn('[ownerWeeklyDigest] weekly section failed', { companyId, msg: digest.weeklyError });
       if (!live) continue;
       const r = D.render(digest);
       try {

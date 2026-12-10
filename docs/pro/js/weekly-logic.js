@@ -47,7 +47,7 @@
   var MIN_MS = Date.UTC(2000, 0, 1), MAX_MS = Date.UTC(2100, 0, 1);   // outside = not a real lead date
 
   // One formatter per zone, built on first use and kept (building one per lead froze the tab).
-  var fmts = {};
+  var fmts = Object.create(null);
   function fmtFor(tz) {
     if (!Object.prototype.hasOwnProperty.call(fmts, tz)) {
       try {
@@ -191,8 +191,9 @@
     var week = weekBounds(o.weekStart || dayOf(now, tz), tz), monday = week.from;
     var partial = now <= week.endMs, daysCounted = 7;
     if (partial) { daysCounted = 0; while (daysCounted < 7 && dayStartMs(addDays(monday, daysCounted), tz) <= now) daysCounted++; }
-    var rows = {}, imported = 0, undated = 0;
-    var appt = {};                                           // leadId -> true (a live booking) / false (only cancelled ones)
+    // No prototype: a source key or lead id such as "__proto__" or "constructor" is just a key here.
+    var rows = Object.create(null), imported = 0, undated = 0;
+    var appt = Object.create(null);                          // leadId -> true (a live booking) / false (only cancelled ones)
     (o.appointments || []).forEach(function (a) {
       if (!a || !a.leadId) return;
       var id = String(a.leadId), live = String(a.status || '') !== 'cancelled';
@@ -212,7 +213,7 @@
       else if (isBooked(l)) r.booked++;
     });
     // sources with spend but no leads still get a row (the zero-lead alert needs them)
-    var spendSeen = {}, days = weekDays(monday, daysCounted);
+    var spendSeen = Object.create(null), days = weekDays(monday, daysCounted);
     if (o.spendKeyOf && o.sourceKeys) {
       o.sourceKeys.forEach(function (k) {
         var s = spendOver(o.spendMonths, o.spendKeyOf(k), days);

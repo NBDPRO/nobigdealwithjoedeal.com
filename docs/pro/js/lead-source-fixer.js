@@ -579,8 +579,15 @@
   function spendInputKey(srcKey) { var k = SPEND_KEY[srcKey]; return Array.isArray(k) ? k[0] : (k || null); }
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function monthName(ym) { return MONTHS[+String(ym).slice(5, 7) - 1] + ' ' + String(ym).slice(0, 4); }
+  /** Each customer's jobs as the dashboard loaded them (jobs-store.js): a repeat customer's new job is a new lead, as in the Monday digest. */
+  function jobsByLead() {
+    var J = w.NBDJobs, out = Object.create(null);
+    if (!J || typeof J.forLead !== 'function') return out;
+    leads().forEach(function (l) { var js = l && l.id != null ? J.forLead(l.id) : null; if (js && js.length) out[String(l.id)] = js; });
+    return out;
+  }
   function weekInput(v) {
-    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
+    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], jobsByLead: jobsByLead(), spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
       sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: v.now, tz: v.tz, weekStart: v.shown.from };
   }
   /** The month a spend box saves: the missing month of a week across two, else the week's Monday's month. */

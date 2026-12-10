@@ -5,6 +5,8 @@
  *   - collected last week (payments by the date received, refunds subtracted)
  *   - estimates awaiting signature (a sent proposal not yet signed; PROJECTED)
  *   - calls to return (the Call Center "you said you'd" list; NBD only today)
+ *   - new leads and booked inspections last week, by confirmed source (2026-12-10; counted
+ *     like the Weekly tab; no ad spend or alerts: those are owner-only and agent_inbox is not)
  *   - jobs on the calendar this week
  * No cost, margin or profit figure: that is the weekly job-margin note's job.
  * Nothing here sends anything; owner-weekly-digest.js files the report.
@@ -15,14 +17,32 @@ const L = require('./agent-mcp-logic');
 const stageRoles = require('./stage-roles');
 const WL = require('./weekly-logic');
 
-// Which lead-spend key(s) each confirmed source's monthly ad spend is entered under. Mirrors
-// docs/pro/js/lead-source-fixer.js SPEND_KEY (parity pinned in tests/owner-weekly-digest-2026-10-22.test.js).
-const SPEND_KEY = {
-  yelp: 'yelp', thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'], meta_ads: 'facebook',
-  nextdoor: 'nextdoor', google_lsa: 'google_lsa', direct_mail: 'direct_mail',
-};
-const spendKeyOf = (k) => SPEND_KEY[k] || null;
-const isSourceKey = (k) => typeof k === 'string' && /^[a-z_]{2,30}$/.test(k);
+// The owner-confirmed lead sources and the names the Weekly tab shows for them: a copy of
+// docs/pro/js/lead-source-fixer.js SOURCES (pinned equal by tests/owner-weekly-digest-weekly-2026-12-10.test.js).
+// Only these keys are sources; anything else (a typo, "__proto__") counts as not confirmed, as on the tab.
+const SOURCES = [
+  { key: 'yelp', label: 'Yelp' },
+  { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
+  { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
+  { key: 'referral', label: 'Referral' },
+  { key: 'repeat', label: 'Repeat customer' },
+  { key: 'door_knock', label: 'Door knock' },
+  { key: 'google', label: 'Google' },
+  { key: 'manufacturer_locator', label: 'Manufacturer locator' },
+  { key: 'angi_homeadvisor', label: 'Angi / HomeAdvisor' },
+  { key: 'meta_ads', label: 'Facebook / Instagram' },
+  { key: 'nextdoor', label: 'Nextdoor' },
+  { key: 'google_lsa', label: 'Google Local Services' },
+  { key: 'google_business', label: 'Google Business Profile' },
+  { key: 'yard_sign', label: 'Yard sign / truck' },
+  { key: 'storm_canvass', label: 'Storm canvassing' },
+  { key: 'insurance_partner', label: 'Insurance agent / adjuster' },
+  { key: 'direct_mail', label: 'Direct mail' },
+  { key: 'other', label: 'Other' },
+];
+const SOURCE_LABEL = new Map(SOURCES.map((s) => [s.key, s.label]));
+const isSourceKey = (k) => typeof k === 'string' && SOURCE_LABEL.has(k);
+const sourceLabel = (k) => SOURCE_LABEL.get(k) || 'Not confirmed yet';
 
 const MAX_LINES = 8; // per section; the rest is a "+N more" line
 const SIGNED = /^(accepted|signed|declined|expired|void|cancel)/i;
@@ -88,13 +108,17 @@ function buildDigest(inp) {
     .map((r) => ({ leadId: r.lead_id, name: r.name || 'Customer', totalCents: cents(r.total_customer_facing), sent: r.proposal.sent, views: r.proposal.views }))
     .sort((a, b) => b.totalCents - a.totalCents);
 
-  // Last week's lead funnel (Mon-Sun in the company's zone). Marketing spend only (the owner's monthly ad
-  // spend per platform), never job cost. Alerts follow the owner's own thresholds; blank = silent.
-  let weekly = null;
+  // Last week's new leads and booked inspections (Mon-Sun in the company's zone), the same counting as the
+  // Weekly tab (weekly-logic.js). New leads and booked only: ad spend, cost per lead and the owner's alerts
+  // stay in the owner-only Weekly tab, because every company_admin can read agent_inbox.
+  // A throw here loses only this section (weeklyError), never the digest.
+  let weekly = null, weeklyError = null;
   if (inp.weekly) {
-    const o = { leads, appointments: inp.weekly.appointments || [], spendMonths: (inp.weekly.spendMonths) || {}, spendKeyOf, sourceKeys: Object.keys(SPEND_KEY), isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from };
-    const report = WL.weekReport(o);
-    weekly = { report, alerts: WL.alerts({ report, priorCounts: WL.priorLeadCounts(o, report.week.from), thresholds: inp.weekly.alerts || {} }) };
+    try {
+      weekly = { report: WL.weekReport({ leads, appointments: inp.weekly.appointments || [], jobsByLead: inp.jobsByLead || {}, isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from }) };
+    } catch (e) {
+      weeklyError = String((e && e.message) || e).slice(0, 300);
+    }
   }
 
   const calls = inp.callItems == null ? null : inp.callItems.map((c) => ({ who: c.who, kind: c.kind, due: c.due }));
@@ -102,7 +126,7 @@ function buildDigest(inp) {
     week, thisWeek,
     collectedCents: cents(rev.collected), refundCents: cents(rev.refunds_subtracted), payments: rev.payments,
     awaiting, awaitingCents: awaiting.reduce((s, a) => s + a.totalCents, 0),
-    calls, weekly,
+    calls, weekly, weeklyError,
     jobs: jobsThisWeek(leads, inp.jobsByLead, thisWeek),
     jobsUnavailable: inp.jobsUnavailable === true, // the jobs read failed: not the same as "no jobs"
   };
@@ -113,6 +137,27 @@ function section(title, lines) {
   const shown = lines.slice(0, MAX_LINES);
   if (lines.length > MAX_LINES) shown.push('+ ' + (lines.length - MAX_LINES) + ' more');
   return [title].concat(shown.map((s) => '- ' + s));
+}
+
+const WEEKLY_POINTER = 'Ad spend and lead alerts: open Where customers came from, then Weekly (owner only).';
+/**
+ * The text with the new-lead section between head and tail, trimmed to fit MAX_TEXT. The lead section came
+ * after the others (2026-12-09), so it gives way first: fewer source lines, then one short line, then nothing.
+ */
+function fitLeads(head, d, tail) {
+  const join = (mid) => head.concat(mid, tail).join('\n').trim();
+  if (d.weeklyError) return join(['New-lead numbers could not be worked out this week.', '']);
+  if (!d.weekly) return join([]);
+  const w = d.weekly.report, t = w.total;
+  const top = 'New leads ' + w.week.from + ' to ' + w.week.to + ': ' + t.leads + ', ' + t.booked + ' with an inspection booked.';
+  const rows = w.rows.filter((r) => r.leads > 0).map((r) => '- ' + sourceLabel(r.source) + ': ' + r.leads + ' lead' + (r.leads === 1 ? '' : 's') + ', ' + r.booked + ' booked');
+  for (let n = Math.min(rows.length, MAX_LINES); n >= 0; n--) {
+    const more = rows.length - n;
+    const text = join([top].concat(n ? ['By source:'].concat(rows.slice(0, n)) : [], more ? ['- + ' + more + ' more sources in Weekly'] : [], [WEEKLY_POINTER, '']));
+    if (text.length <= L.MAX_TEXT) return text;
+  }
+  const short = join(['New leads left out to fit; see Weekly.', '']);
+  return short.length <= L.MAX_TEXT ? short : join([]);
 }
 
 /** { title, text } for an agent_inbox report (text <= MAX_TEXT). */
@@ -130,20 +175,12 @@ function render(d) {
   } else if (!d.calls.length) out.push('Calls to return: none.');
   else out.push.apply(out, section('Calls to return (' + d.calls.length + '):', d.calls.map((c) => c.who + (c.kind === 'urgent' ? ' (urgent)' : ''))));
   if (d.calls != null) out.push('');
-  if (d.weekly) {
-    const w = d.weekly.report, t = w.total, c = (v) => (v == null ? 'n/a' : money(v));
-    out.push('Leads ' + w.week.from + ' to ' + w.week.to + ': ' + t.leads + ' new, ' + t.booked + ' with an inspection booked'
-      + (t.spendCents == null ? '. Ad spend not entered for that month.' : '; ad spend ' + money(t.spendCents) + ', ' + c(t.costPerLeadCents) + ' per lead, ' + c(t.costPerBookedCents) + ' per booked inspection.'));
-    out.push.apply(out, section('By source:', w.rows.map((r) => r.source.replace(/_/g, ' ') + ': ' + r.leads + ' leads, ' + r.booked + ' booked'
-      + (r.spendCents == null ? '' : ', spend ' + money(r.spendCents) + (r.costPerBookedCents == null ? '' : ', ' + money(r.costPerBookedCents) + ' per booked')))));
-    out.push.apply(out, section('Lead alerts:', d.weekly.alerts.map((a) => a.message)));
-    out.push('');
-  }
+  const head = out.splice(0);
   out.push.apply(out, section('Jobs on the calendar ' + d.thisWeek.from + ' to ' + d.thisWeek.to + ' (' + d.jobs.length + '):',
     d.jobs.map((j) => j.day + ' ' + j.name)));
   if (d.jobsUnavailable) out.push('Calendar jobs unavailable this week (could not read the calendar)' + (d.jobs.length ? '; the list above may be incomplete.' : '.'));
   else if (!d.jobs.length) out.push('Jobs on the calendar this week: none.');
-  let text = out.join('\n').trim();
+  let text = fitLeads(head, d, out);
   if (text.length > L.MAX_TEXT) { // never cut silently: the last section (jobs) is what goes first
     const note = '\n[Digest cut off at ' + L.MAX_TEXT + ' characters; later lines not shown.]';
     text = text.slice(0, L.MAX_TEXT - note.length) + note;
@@ -151,4 +188,4 @@ function render(d) {
   return { title: ('Monday digest, week of ' + d.thisWeek.from).slice(0, 140), text };
 }
 
-module.exports = { SPEND_KEY, weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };
+module.exports = { SOURCES, weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };
