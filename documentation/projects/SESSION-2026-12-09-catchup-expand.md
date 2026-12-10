@@ -1,5 +1,34 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 — the card is now tested by clicking it, and six fixes
+
+This update replaces three lines further down: "Undo moves it back and clears the reason", "`jobValue` = original + change orders" and "a test pins the parity" (of the nine source keys). The last section's "not driven by an automated test" is no longer true.
+
+**New suite:** `tests/catchup-card-actions-2026-12-10.test.js` (in the node bucket). It runs the real `catchup.js`, `catchup-logic.js`, `numbers-logic.js` and `stage-write.js` over a fake page and a fake Firestore. It opens the catch-up screen and taps the buttons the way the owner does. Then it checks the exact write, the job in memory, the Undo list, what the card shows next and the message. It covers every button on the won-job card (kind of work, paid by, sold by, source, install dates, review asked, review received, change order, Not a win) and Undo of each. It also covers Undo after a reload, a failed write and a user who cannot write.
+
+**Fixes (each one has a check that failed first):**
+
+- **Source button and read-only users.** The source button wrote even for a user who cannot write. It now stops like the other buttons.
+- **Not a win leaves the card at once.** Before, the job stayed on screen as a won card and a second tap failed.
+- **Undo of Not a win is an exact restore, not a second stage move.** The lost move now records what it changed (`stage-write.js` returns `lostUndo`), and a new `undoLostMove` puts exactly those fields back. It writes no new close date, history entry, note, task or Before & After report. It works only while the job is still where that move left it; otherwise it says so and leaves the Undo list.
+- **No Not a win on finished stages.** Crew Scheduled, Install Done, Final Photos and Warranty Repaired show "This job is finished. To mark it lost, open the job." instead. Going back onto those stages could email the homeowner "the work is done" or draft the final invoice a second time.
+- **Change orders never wipe the price.** A job price saved as text ("$12,500.00", "12,500") is read to the cent. A missing price, or text that is not plain money ("12.500,00", "about 12k"), is refused with a plain message, and nothing is written. The price is never guessed.
+- **Change orders build on the price saved now.** The next change order adds its amount to the job value as saved now (read fresh before writing). It no longer rebuilds the price from the sold price plus every change order, so a price edited on the job page, or a change order added on another phone, is kept. The sold price (`originalJobValue`) is still set once.
+- **Paid by never overwrites a job type.** Any job type already set (warranty, service…) closes the question. The button re-reads the saved job first and writes nothing if a type was set since.
+- **Lead source works with the wider list in PR #3424.** Any stored answer closes the question, including keys this screen does not offer. The button re-reads the saved job and writes nothing if it already has an answer. Undo runs only while the job still has the answer this screen wrote and no referrer name; otherwise it leaves the Undo list and says why. The parity check now says what must hold on either tree: every key Catch-up offers is one the Lead Source Fixer and the rule accept. It passes on this branch and on a copy with #3424's lead-source-fixer.js and firestore.rules.
+
+**Still open (for Jo to decide; not changed here):**
+
+- The new questions, change orders and Not a win cannot be reached once a job has nothing missing.
+- "More details" closes after every answer, and a re-render clears half-typed change-order and date fields.
+- "Sold by" only offered "Me" when the reviewer ran the real app, and its hint "Shown on the job" is not true yet.
+- The Sunday review still lists non-roof jobs under "Wins with no package".
+- The change-order amount box asks for a minus sign that the iPhone number keypad cannot type.
+- Install dates and "review received" are saved in fields nothing else reads yet.
+- The three footer buttons sit in a two-column grid, so "Done" is alone at half width.
+- Catch-up offers nine sources; on the combined tree the Lead Source Fixer offers eighteen.
+
+
 Jo (phone, 2026-12-09): make Catch up more detailed — switch job type, offer more than roof packages, mark a job lost or not accepted, and more.
 
 ## Decided (multiple choice with Jo)
