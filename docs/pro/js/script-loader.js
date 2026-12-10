@@ -307,7 +307,7 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=4',
+      'js/estimate-catalog-xactimate.js?v=5',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -324,7 +324,7 @@
       'js/estimate-entry.js?v=1',
       // Rock 2 PR 6: the estimates-list row actions (Firestore CRM ops, no
       // pricing math) split out of estimates.js.
-      'js/estimate-crm-ops.js?v=3',
+      'js/estimate-crm-ops.js?v=4',
       'js/estimate-finalization.js?v=12',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
