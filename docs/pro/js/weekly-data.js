@@ -10,6 +10,8 @@
  *   NBDWeeklyData.saveWeeklyAlerts(a)  → Promise<bool>; writes only the fields present in `a`
  *   NBDWeeklyData.loadAppointments(fromMs) → the owner's Cal.com bookings starting at or after fromMs |
  *                                        [] (not the owner) | null (the read failed: never shown as 0 booked)
+ *   NBDWeeklyData.loadMonthlySpend()   →{ 'YYYY-MM': { spendKey: cents } } | null (not the owner, or the read
+ *                                        failed: never shown as "Not connected"; NBDNumbersData.loadSpend says {})
  *
  * Alert settings live at companies/{companyId}/owner_numbers/weekly_alerts,
  * the OWNER only (firestore.rules). Blank/0 = that alert is off.
@@ -23,7 +25,8 @@
   function isOwner() { var D = N(); return !!(D && typeof D.isOwner === 'function' && D.isOwner()); }
   function db() { return window.db || window._db || null; }
   function ready() { return !!(db() && uid() && window.doc && window.getDoc); }
-  function alertsDoc() { return window.doc(db(), 'companies', N().companyId(), 'owner_numbers', 'weekly_alerts'); }
+  function ownerDoc(id) { return window.doc(db(), 'companies', N().companyId(), 'owner_numbers', id); }
+  function alertsDoc() { return ownerDoc('weekly_alerts'); }
 
   function cleanAlerts(a) {
     a = a || {};
@@ -59,10 +62,23 @@
       return false;
     }
   }
+  /** The owner's monthly ad spend (owner_numbers/lead_spend, the doc NBDNumbersData.loadSpend reads). */
+  async function loadMonthlySpend() {
+    if (!ready() || !isOwner()) return null;
+    try {
+      var snap = await window.getDoc(ownerDoc('lead_spend'));
+      var d = snap && snap.exists() ? (snap.data() || {}) : {};
+      return d.months && typeof d.months === 'object' ? d.months : {};
+    } catch (e) {
+      console.warn('[weekly] spend read failed', e && (e.code || e.message));
+      return null;
+    }
+  }
   /**
    * Cal.com bookings the signed-in owner can read (appointments/{id}: leadId, startTime, status
-   * booked|rescheduled|cancelled) that start at or after fromMs: only the weeks the tab shows, since a
-   * booking never starts before its lead came in. Served by the (userId, startTime) index.
+   * booked|rescheduled|cancelled) that start at or after fromMs: the tab passes the look-back of the
+   * earliest week it shows (weekly-logic bookingsFromMs), because a door-knock prospect can be booked
+   * before it is promoted to a new lead. Served by the (userId, startTime) index.
    */
   async function loadAppointments(fromMs) {
     if (!ready() || !isOwner()) return [];
@@ -77,5 +93,5 @@
     }
   }
 
-  window.NBDWeeklyData = { cleanAlerts: cleanAlerts, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts, loadAppointments: loadAppointments };
+  window.NBDWeeklyData = { cleanAlerts: cleanAlerts, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts, loadAppointments: loadAppointments, loadMonthlySpend: loadMonthlySpend };
 })();

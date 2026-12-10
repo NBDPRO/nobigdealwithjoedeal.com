@@ -9,7 +9,10 @@
  * appointment is scheduled in the CRM), spend,
  * cost per lead, cost per booked inspection. Booked = a Cal.com booking (appointments/{id} with leadId and a
  * status that is not 'cancelled') for the lead; if every booking for it is cancelled it is NOT booked; a lead with
- * no booking doc falls back to lead.inspectionDate being set. Source = the owner-confirmed
+ * no booking doc falls back to lead.inspectionDate being set. Only bookings starting at or after
+ * bookingsFromMs(week) count (BOOKING_LOOKBACK_DAYS before the week's Monday, company zone): the
+ * tab and the Monday digest read from there, so what else was read never changes a week (a door-knock
+ * prospect is often booked before it is promoted). Source = the owner-confirmed
  * source, else "unconfirmed" (never inferred from the intake hint).
  *
  * When a lead entered the pipeline (2026-12-10 review): promotedAt (a door-knock
@@ -17,7 +20,7 @@
  * createdAt. A repeat customer's new job (leads/{id}/jobs with origin 'add_job',
  * passed as o.jobsByLead) counts as a lead of the week the job was added, under
  * the customer's confirmed source, and never as booked (bookings are per customer,
- * not per job). Customers brought in by the CSV importer (data-import.js stamps
+ * not per job); a job added in the same week the customer came in is not a second lead. Customers brought in by the CSV importer (data-import.js stamps
  * importedAt and meter: 'import') are not new leads: they are counted in
  * report.imported instead. A lead with no usable date is counted in
  * report.undated, never dropped silently.
@@ -35,7 +38,8 @@
  * Alerts (each threshold blank = that alert is off; never from a partial week):
  *   costPerBookedMaxCents  cost per booked inspection above the ceiling, or
  *                          spend and leads with no inspection booked at all
- *   zeroLeadSpend          (flag) spend with zero leads that week
+ *   zeroLeadSpend          (flag) spend with zero leads that week; while that week has leads
+ *                          not confirmed yet it says "no confirmed leads" and how many wait
  *   volumeDropPct          leads down by >= N% vs the prior four-week average
  * Each alert carries a plain-words message in dollars with the source's label
  * (alerts({ labelOf }) names a source; otherwise the key in words).
@@ -43,7 +47,7 @@
 (function (root) {
   'use strict';
 
-  var DEFAULT_TZ = 'America/New_York', DAY = 86400000;
+  var DEFAULT_TZ = 'America/New_York', DAY = 86400000, BOOKING_LOOKBACK_DAYS = 56;
   var MIN_MS = Date.UTC(2000, 0, 1), MAX_MS = Date.UTC(2100, 0, 1);   // outside = not a real lead date
 
   // One formatter per zone, built on first use and kept (building one per lead froze the tab).
@@ -91,6 +95,8 @@
     var z = zoneOf(tz), monday = mondayOf(ymd);
     return { from: monday, to: addDays(monday, 6), startMs: dayStartMs(monday, z), endMs: dayStartMs(addDays(monday, 7), z) - 1 };
   }
+  /** The first instant whose bookings count for the week holding ymd: BOOKING_LOOKBACK_DAYS before its Monday. */
+  function bookingsFromMs(ymd, tz) { return dayStartMs(addDays(mondayOf(ymd), -BOOKING_LOOKBACK_DAYS), zoneOf(tz)); }
   function daysInMonth(ym) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(); }
 
   function inRange(v) { return typeof v === 'number' && isFinite(v) && v >= MIN_MS && v < MAX_MS ? v : null; }
@@ -168,11 +174,15 @@
     var out = [];
     (o.leads || []).forEach(function (l) {
       if (!counts(l)) return;
-      var promoted = toMs(l.promotedAt, tz);
-      out.push({ ms: promoted != null ? promoted : toMs(l.createdAt, tz), lead: l, repeat: false, imported: isImported(l) });
-      var js = l.id != null ? own(o.jobsByLead, String(l.id)) : null;
+      var promoted = toMs(l.promotedAt, tz), at = promoted != null ? promoted : toMs(l.createdAt, tz);
+      out.push({ ms: at, lead: l, repeat: false, imported: isImported(l) });
+      var js = l.id != null ? own(o.jobsByLead, String(l.id)) : null, wk = at != null ? mondayOf(dayOf(at, tz)) : null;
       (Array.isArray(js) ? js : []).forEach(function (j) {
-        if (j && j.deleted !== true && j.origin === 'add_job') out.push({ ms: toMs(j.createdAt, tz), lead: l, repeat: true, imported: false });
+        if (!j || j.deleted === true || j.origin !== 'add_job') return;
+        var jm = toMs(j.createdAt, tz);
+        // the customer's own week already counts them: a job added that same week is not a second lead
+        if (jm != null && wk != null && mondayOf(dayOf(jm, tz)) <= wk) return;
+        out.push({ ms: jm, lead: l, repeat: true, imported: false });
       });
     });
     return out;
@@ -194,8 +204,11 @@
     // No prototype: a source key or lead id such as "__proto__" or "constructor" is just a key here.
     var rows = Object.create(null), imported = 0, undated = 0;
     var appt = Object.create(null);                          // leadId -> true (a live booking) / false (only cancelled ones)
+    var bookFrom = bookingsFromMs(monday, tz);
     (o.appointments || []).forEach(function (a) {
       if (!a || !a.leadId) return;
+      var at = toMs(a.startTime, tz);
+      if (at != null && at < bookFrom) return;               // before this week's look-back: never counts, however far back was read
       var id = String(a.leadId), live = String(a.status || '') !== 'cancelled';
       appt[id] = appt[id] === true || live;
     });
@@ -284,10 +297,13 @@
           message: lb + ': ' + fmtDollars(r.costPerBookedCents) + ' per booked inspection, over your ' + fmtDollars(ceil) + ' limit.' });
       }
     });
+    // Leads not confirmed yet may be this source's: then the week has no CONFIRMED leads, not no leads.
+    var waiting = rep.rows.reduce(function (s, r) { return s + (r.source === 'unconfirmed' ? r.leads : 0); }, 0);
     if (th.zeroLeadSpend === true) rep.rows.forEach(function (r) {
       if (r.spendCents != null && r.leads === 0) {
         var label = name(r.source);
-        out.push({ type: 'zeroLeadSpend', source: r.source, label: label, spendCents: r.spendCents, message: label + ': ' + fmtDollars(r.spendCents) + ' spent, no leads that week.' });
+        out.push({ type: 'zeroLeadSpend', source: r.source, label: label, spendCents: r.spendCents, unconfirmedLeads: waiting,
+          message: label + ': ' + fmtDollars(r.spendCents) + ' spent, ' + (waiting ? 'no confirmed leads that week (' + waiting + ' lead' + (waiting === 1 ? '' : 's') + ' not confirmed yet).' : 'no leads that week.') });
       }
     });
     var drop = posInt(th.volumeDropPct), prior = a.priorCounts || [];
@@ -303,7 +319,7 @@
   }
 
   var api = { weekReport: weekReport, priorLeadCounts: priorLeadCounts, alerts: alerts, mondayOf: mondayOf, addDays: addDays, dayShare: dayShare, weekSpend: weekSpend, dayOf: dayOf,
-    weekBounds: weekBounds, toMs: toMs, fmtDollars: fmtDollars, DEFAULT_TZ: DEFAULT_TZ };
+    weekBounds: weekBounds, bookingsFromMs: bookingsFromMs, toMs: toMs, fmtDollars: fmtDollars, DEFAULT_TZ: DEFAULT_TZ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDWeeklyLogic = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

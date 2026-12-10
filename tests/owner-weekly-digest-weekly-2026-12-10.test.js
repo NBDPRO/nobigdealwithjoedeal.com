@@ -19,6 +19,11 @@
  *      that were there before it;
  *   e. a throw in the weekly math still files the rest of the digest, says so,
  *      and is logged.
+ *   g. review round 1: a door-knock prospect booked before the week it was
+ *      promoted is booked in both the digest and the tab, however the tab was
+ *      navigated; a failed bookings read or jobs read is said in the lead
+ *      section, never a silent drop or a silently low count; at most 8 source
+ *      lines; the bell names the new leads.
  *
  * Synthetic data only (public repo). Zero deps.
  * Run: node tests/owner-weekly-digest-weekly-2026-12-10.test.js
@@ -293,6 +298,58 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     ok('and logs the error with the company', WARNS.some((w) => /weekly section failed/.test(w[0]) && w[1] && w[1].companyId === 'co1' && /boom in weekly/.test(w[1].msg)), JSON.stringify(WARNS));
     const healthy = D.render(D.buildDigest({ leads: LEADS, jobsByLead: {}, todayYmd: '2026-12-14', tz: TZ, weekly: { appointments: [] } })).text;
     ok('negative control: a healthy run says nothing about it', !/could not be worked out/.test(healthy) && /New leads 2026-12-07/.test(healthy), healthy);
+  }
+
+  section('g. review round 1: same bookings window, failed reads said, line cap, bell');
+  {
+    // P1: a door-knock prospect created Nov 25, booked for Thu Dec 3, promoted Wed Dec 9: a new lead of the week of Dec 7.
+    const P = { id: 'P1', confirmedSource: 'door_knock', createdAt: utc(2026, 11, 25, 15), promotedAt: utc(2026, 12, 9, 15) };
+    const PB = { id: 'pb', leadId: 'P1', userId: OWNER, status: 'booked', startTime: new Date(utc(2026, 12, 3, 15)) };
+    const db = fakeDb(seed({ 'leads/P1': Object.assign({ companyId: 'co1', userId: OWNER }, P), 'appointments/pb': PB }));
+    await RUN.runDigest({ db, nowMs: NOW, live: true });
+    const server = digestCounts((db.store['agent_inbox/ownerdigest_co1_2026-12-14'] || {}).text);
+    ok('the digest counts the promoted prospect as booked (its booking is before the week)', JSON.stringify(server.rows['Door knock']) === '[2,1]', JSON.stringify(server.rows));
+    const e = bootTab({ leads: LEADS.concat([P]).map((l) => Object.assign({ companyId: 'co1', userId: OWNER }, l)), appts: APPTS.concat([PB]), jobs: JOBS });
+    await e.open(); await e.tab('weekly'); await e.act('wk-prev');
+    const first = tabCounts(e.html());
+    await e.act('wk-prev'); await e.act('wk-prev'); await e.act('wk-next'); await e.act('wk-next');
+    const again = tabCounts(e.html());
+    ok('control: the tab is back on the week of 2026-12-07', first.from === '2026-12-07' && again.from === '2026-12-07', JSON.stringify([first.from, again.from]));
+    ok('the tab gives the same rows before and after going back and forth', same(first.rows, again.rows) && JSON.stringify(first.total) === JSON.stringify(again.total), JSON.stringify([first, again]));
+    ok('and the same rows and total as the digest', same(first.rows, server.rows) && JSON.stringify(first.total) === JSON.stringify(server.total && server.total.n), JSON.stringify([first, server]));
+  }
+  {
+    const db = fakeDb(seed());
+    const coll = db.collection;
+    db.collection = (c) => (c === 'appointments' ? { where: () => ({ where: () => ({ limit: () => ({ get: async () => { throw new Error('index missing'); } }) }) }) } : coll(c));
+    const r = await RUN.runDigest({ db, nowMs: NOW, live: true });
+    const text = (db.store['agent_inbox/ownerdigest_co1_2026-12-14'] || {}).text || '';
+    ok('a failed bookings read still files the digest', r.filed === 1 && /Collected 2026-12-07 to 2026-12-13/.test(text), JSON.stringify(r));
+    ok('and never says "0 with an inspection booked" (no lead count line at all)', !/with an inspection booked/.test(text), text);
+    ok('it says the new-lead numbers could not be read', /New-lead numbers unavailable this week \(could not read bookings\)\./.test(text), text);
+  }
+  {
+    const db = fakeDb(seed());
+    db.collectionGroup = () => ({ where: () => ({ limit: () => ({ get: async () => { throw new Error('jobs down'); } }) }) });
+    await RUN.runDigest({ db, nowMs: NOW, live: true });
+    const text = (db.store['agent_inbox/ownerdigest_co1_2026-12-14'] || {}).text || '';
+    ok('control: with the jobs read failed the lead section is still there', /New leads 2026-12-07 to 2026-12-13: 8,/.test(text), text);
+    ok('and it says repeat-customer jobs could not be read, next to the count', /New leads[^\n]*\nRepeat-customer jobs could not be read, so the count may be low\./.test(text), text);
+    const ok2 = fakeDb(seed());
+    await RUN.runDigest({ db: ok2, nowMs: NOW, live: true });
+    ok('negative control: a good jobs read says nothing about it', !/Repeat-customer jobs could not be read/.test((ok2.store['agent_inbox/ownerdigest_co1_2026-12-14'] || {}).text || ''));
+  }
+  {
+    const leads = FIXER.SOURCE_KEYS.slice(0, 11).map((k, i) => ({ id: 'c' + i, confirmedSource: k, createdAt: utc(2026, 12, 9, 15) }));
+    const text = D.render(D.buildDigest({ leads, jobsByLead: {}, todayYmd: '2026-12-14', tz: TZ, weekly: { appointments: [] } })).text;
+    const lines = text.split('\n').filter((l) => /^- .+: \d+ leads?, \d+ booked$/.test(l));
+    ok('11 sources with leads and room to spare: exactly 8 source lines and "+ 3 more sources in Weekly"', lines.length === 8 && /^- \+ 3 more sources in Weekly$/m.test(text), text);
+  }
+  {
+    const db = fakeDb(seed());
+    await RUN.runDigest({ db, nowMs: NOW, live: true });
+    const bell = db.store['notifications/ownerdigest_co1_2026-12-14'] || {};
+    ok('the bell names the new leads the digest now carries', /new leads/i.test(bell.message || ''), bell.message);
   }
 
   section('f. the four paid sources this PR added to numbers-logic.js PAID_SOURCES (Facebook, Nextdoor, Google LSA, Direct Mail)');

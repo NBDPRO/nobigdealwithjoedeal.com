@@ -38,7 +38,7 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
-    leadsourcefixer: ['js/weekly-logic.js?v=4', 'js/weekly-data.js?v=2', 'js/lead-source-fixer.js?v=9'],
+    leadsourcefixer: ['js/weekly-logic.js?v=5', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=10'],
     speedtolead: ['js/speed-to-lead.js?v=1'],
     reputation: ['js/reputation.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=1'],

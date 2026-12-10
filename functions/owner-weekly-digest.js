@@ -83,9 +83,9 @@ async function tzFor(db, companyId) {
 }
 
 // The bookings for last week's new-lead count: the owner's own Cal.com bookings (userId = the owner's uid) that
-// start on or after that week's Monday in the company zone, the same read the Weekly tab makes
-// (weekly-data.js loadAppointments). No owner_numbers doc is read: spend and alerts never go in the inbox.
-// A failed read leaves the weekly lines out: never "0 booked" for "could not read".
+// start on or after that week's look-back (weekly-logic bookingsFromMs, company zone), the same read and the same
+// window the Weekly tab uses (weekly-data.js loadAppointments). No owner_numbers doc is read: spend and alerts never
+// go in the inbox. A failed read is said in the digest: never "0 booked" for "could not read".
 async function weeklyInputs(db, companyId, owner, fromMs) {
   try {
     const snap = await db.collection('appointments').where('userId', '==', String(owner)).where('startTime', '>=', new Date(fromMs)).limit(5000).get();
@@ -125,8 +125,8 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
       if (owner === NBD_OWNER && gatherCalls) {
         try { callItems = (await gatherCalls({ db, nowMs })).items; } catch (e) { logger.warn('[ownerWeeklyDigest] calls read failed', { msg: e && e.message }); }
       }
-      const weekly = await weeklyInputs(db, companyId, owner, WL.weekBounds(D.lastWeek(todayYmd).from, tz).startMs);
-      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, todayYmd, tz });
+      const weekly = await weeklyInputs(db, companyId, owner, WL.bookingsFromMs(D.lastWeek(todayYmd).from, tz));
+      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, weeklyUnavailable: weekly === null, todayYmd, tz });
       if (digest.weeklyError) logger.warn('[ownerWeeklyDigest] weekly section failed', { companyId, msg: digest.weeklyError });
       if (!live) continue;
       const r = D.render(digest);
@@ -139,7 +139,7 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
         out.filed++;
         await db.doc('notifications/ownerdigest_' + companyId + '_' + digest.thisWeek.from).set({
           userId: owner, companyId, type: 'agent_inbox', priority: 'normal',
-          title: 'Your Monday digest is in the Agent inbox', message: 'Collected last week, estimates awaiting signature, calls to return, jobs this week.',
+          title: 'Your Monday digest is in the Agent inbox', message: 'Collected last week, new leads, estimates awaiting signature, calls to return, jobs this week.',
           read: false, dismissed: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true }).catch((e) => logger.warn('[ownerWeeklyDigest] bell failed', { msg: e && e.message }));
       } catch (e) {

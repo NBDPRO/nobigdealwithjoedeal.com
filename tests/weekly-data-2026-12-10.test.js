@@ -13,7 +13,9 @@
  *   3. weekly-data.js keeps the checks the moved code had: owner only, the
  *      tenant's own doc, cleaned input, a failed read is null not a throw; the
  *      bookings read is bounded by start time and a failed one is null, never [];
- *      a save writes only the fields given (2026-12-10 review)
+ *      a save writes only the fields given (2026-12-10 review); the spend read
+ *      for the Weekly tab says a failed read (null), unlike NBDNumbersData.loadSpend
+ *      which answers a failed read with "no spend entered" (review round 1)
  *
  * Zero deps. Run: node tests/weekly-data-2026-12-10.test.js
  */
@@ -22,7 +24,7 @@ const K = require('./lib/src-kit');
 const T = K.suite('WEEKLY DATA — off the start-up path, owner-only, tenant-scoped');
 const { ok, section } = T;
 
-const WEEKLY_FNS = ['cleanAlerts', 'loadWeeklyAlerts', 'saveWeeklyAlerts', 'loadAppointments'];
+const WEEKLY_FNS = ['cleanAlerts', 'loadWeeklyAlerts', 'saveWeeklyAlerts', 'loadAppointments', 'loadMonthlySpend'];
 
 /** A fake Firestore: records every doc/query and serves `docs` by path. */
 function fakeWin(o) {
@@ -87,7 +89,7 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
   {
     const { ctx, calls } = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' }, docs: { [ALERTS]: { costPerBookedMaxCents: 15000, volumeDropPct: 30, zeroLeadSpend: true } } });
     const W = ctx.NBDWeeklyData;
-    ok('NBDWeeklyData exposes the four functions', !!W && WEEKLY_FNS.every((n) => typeof W[n] === 'function'));
+    ok('NBDWeeklyData exposes the five functions', !!W && WEEKLY_FNS.every((n) => typeof W[n] === 'function'));
     const a = await W.loadWeeklyAlerts();
     ok('owner: reads the tenant\'s own owner_numbers/weekly_alerts doc', calls.gets.join() === ALERTS && a.costPerBookedMaxCents === 15000 && a.volumeDropPct === 30 && a.zeroLeadSpend === true);
     ok('owner: saves cleaned values (bad numbers off, strings ignored) with who and when', await W.saveWeeklyAlerts({ costPerBookedMaxCents: -5, volumeDropPct: 250, zeroLeadSpend: 'yes' }) === true
@@ -103,6 +105,19 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
     ok('a save writes only the fields given (a changed threshold never blanks the others)', await W.saveWeeklyAlerts({ volumeDropPct: 25 }) === true
       && calls.sets.length === 1 && Object.keys(calls.sets[0].data).sort().join() === 'updatedAt,updatedBy,volumeDropPct' && calls.sets[0].data.volumeDropPct === 25, JSON.stringify(calls.sets));
     ok('a save with no known field writes nothing', await W.saveWeeklyAlerts({ bogus: 1 }) === false && calls.sets.length === 1);
+  }
+  {
+    const SPEND = 'companies/co1/owner_numbers/lead_spend';
+    const { ctx, calls } = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' }, docs: { [SPEND]: { months: { '2026-12': { yelp: 31000 } } } } });
+    const m = await ctx.NBDWeeklyData.loadMonthlySpend();
+    ok('owner: the spend read is the tenant\'s own lead_spend doc, months as saved', calls.gets.join() === SPEND && m && m['2026-12'].yelp === 31000, JSON.stringify([calls.gets, m]));
+    const empty = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' } });
+    const e = await empty.ctx.NBDWeeklyData.loadMonthlySpend();
+    ok('no spend doc yet: an empty object (nothing entered), not null', e && typeof e === 'object' && Object.keys(e).length === 0, JSON.stringify(e));
+    const failed = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' }, failRead: true });
+    ok('a failed spend read is null (shown as failed), never {} (which reads as "Not connected")', (await failed.ctx.NBDWeeklyData.loadMonthlySpend()) === null);
+    const rep2 = load(FILES, { uid: 'u2', claims: { companyId: 'co1', role: 'manager' } });
+    ok('not the owner: null and no read', (await rep2.ctx.NBDWeeklyData.loadMonthlySpend()) === null && rep2.calls.gets.length === 0);
   }
   {
     const { ctx, calls } = load(FILES, { uid: 'solo' });

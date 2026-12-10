@@ -92,7 +92,8 @@ function jobsThisWeek(leads, jobsByLead, bounds) {
 
 /**
  * inputs: { leads, jobsByLead, invoices, estimates, deals, callItems (collectSweepItems rows, or null when
- *           the company has no Call Center), todayYmd, tz }
+ *           the company has no Call Center), todayYmd, tz, weekly ({ appointments }), weeklyUnavailable
+ *           (the bookings read failed), jobsUnavailable (the jobs read failed) }
  */
 function buildDigest(inp) {
   const tz = inp.tz || 'America/New_York';
@@ -127,6 +128,7 @@ function buildDigest(inp) {
     collectedCents: cents(rev.collected), refundCents: cents(rev.refunds_subtracted), payments: rev.payments,
     awaiting, awaitingCents: awaiting.reduce((s, a) => s + a.totalCents, 0),
     calls, weekly, weeklyError,
+    weeklyUnavailable: inp.weeklyUnavailable === true, // the bookings read failed: said, never "0 booked"
     jobs: jobsThisWeek(leads, inp.jobsByLead, thisWeek),
     jobsUnavailable: inp.jobsUnavailable === true, // the jobs read failed: not the same as "no jobs"
   };
@@ -147,9 +149,12 @@ const WEEKLY_POINTER = 'Ad spend and lead alerts: open Where customers came from
 function fitLeads(head, d, tail) {
   const join = (mid) => head.concat(mid, tail).join('\n').trim();
   if (d.weeklyError) return join(['New-lead numbers could not be worked out this week.', '']);
+  if (d.weeklyUnavailable) return join(['New-lead numbers unavailable this week (could not read bookings).', '']);
   if (!d.weekly) return join([]);
   const w = d.weekly.report, t = w.total;
-  const top = 'New leads ' + w.week.from + ' to ' + w.week.to + ': ' + t.leads + ', ' + t.booked + ' with an inspection booked.';
+  // Repeat customers' new jobs are new leads too: when the jobs read failed the count is low, and says so.
+  const top = 'New leads ' + w.week.from + ' to ' + w.week.to + ': ' + t.leads + ', ' + t.booked + ' with an inspection booked.'
+    + (d.jobsUnavailable ? '\nRepeat-customer jobs could not be read, so the count may be low.' : '');
   const rows = w.rows.filter((r) => r.leads > 0).map((r) => '- ' + sourceLabel(r.source) + ': ' + r.leads + ' lead' + (r.leads === 1 ? '' : 's') + ', ' + r.booked + ' booked');
   for (let n = Math.min(rows.length, MAX_LINES); n >= 0; n--) {
     const more = rows.length - n;
