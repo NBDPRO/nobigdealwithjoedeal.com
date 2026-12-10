@@ -1,5 +1,17 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (later) — a mutation run and a second review, three more fixes
+
+A mutation run (about 55 small breaks of `catchup.js`, `catchup-logic.js` and `stage-write.js`) and a second reviewer found gaps. The suite now has 23 sections, and every break but one fails it. The one left (Source Undo copying the saved note) cannot change what is written, because Undo now stops when a note is there.
+
+**Fixes (each one has a check that failed first):**
+
+- **Undo of a change order keeps an edit made since.** A change order now logs its own Undo entry with the price and change orders it wrote. Undo reads the job again and writes only if those are still the same. If the price was edited on the job page, or a change order was added or deleted on another phone, it writes nothing, leaves the Undo list and says why. Before, Undo put back the old price and list and wiped that edit.
+- **Undo of a source answer keeps a note or a teammate's answer added since.** It now also stops when the job has a note, or when someone else answered it since.
+- **Undo of Not a win survives a dropped signal.** A network error (unavailable, timed out) keeps the entry and says "Try again", so the exact restore is not lost. Any other failure still leaves the Undo list, as before. This is a judgement call (the reviewer's earlier point was that an Undo that can never run must not block the list); Jo can reverse it.
+
+The PR description's line "Not tested automatically: the card buttons, the Not-a-win stage write and undo, the source undo" is out of date: all three are tested now.
+
 ## Update 2026-12-10 — the card is now tested by clicking it, and six fixes
 
 This update replaces three lines further down: "Undo moves it back and clears the reason", "`jobValue` = original + change orders" and "a test pins the parity" (of the nine source keys). The last section's "not driven by an automated test" is no longer true.
@@ -13,7 +25,7 @@ This update replaces three lines further down: "Undo moves it back and clears th
 - **Undo of Not a win is an exact restore, not a second stage move.** The lost move now records what it changed (`stage-write.js` returns `lostUndo`), and a new `undoLostMove` puts exactly those fields back. It writes no new close date, history entry, note, task or Before & After report. It works only while the job is still where that move left it; otherwise it says so and leaves the Undo list.
 - **No Not a win on finished stages.** Crew Scheduled, Install Done, Final Photos and Warranty Repaired show "This job is finished. To mark it lost, open the job." instead. Going back onto those stages could email the homeowner "the work is done" or draft the final invoice a second time.
 - **Change orders never wipe the price.** A job price saved as text ("$12,500.00", "12,500") is read to the cent. A missing price, or text that is not plain money ("12.500,00", "about 12k"), is refused with a plain message, and nothing is written. The price is never guessed.
-- **Change orders build on the price saved now.** The next change order adds its amount to the job value as saved now (read fresh before writing). It no longer rebuilds the price from the sold price plus every change order, so a price edited on the job page, or a change order added on another phone, is kept. The sold price (`originalJobValue`) is still set once.
+- **Change orders build on the price saved now.** The next change order adds its amount to the job value as saved now (read fresh before writing). It no longer rebuilds the price from the sold price plus every change order, so a price edited on the job page, or a change order added on another phone, is kept. (Its Undo did not keep them until the later update above.) The sold price (`originalJobValue`) is still set once.
 - **Paid by never overwrites a job type.** Any job type already set (warranty, service…) closes the question. The button re-reads the saved job first and writes nothing if a type was set since.
 - **Lead source works with the wider list in PR #3424.** Any stored answer closes the question, including keys this screen does not offer. The button re-reads the saved job and writes nothing if it already has an answer. Undo runs only while the job still has the answer this screen wrote and no referrer name; otherwise it leaves the Undo list and says why. The parity check now says what must hold on either tree: every key Catch-up offers is one the Lead Source Fixer and the rule accept. It passes on this branch and on a copy with #3424's lead-source-fixer.js and firestore.rules.
 
