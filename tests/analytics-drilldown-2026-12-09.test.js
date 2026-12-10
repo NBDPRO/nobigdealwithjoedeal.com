@@ -330,7 +330,32 @@ ok('the Knocks sheet counts knocks and appointments', /4 knocks · 2 appointment
 const ph = open('photos');
 ok('the Photos sheet counts photos and customers', /6 photos · 2 customers/.test(text(ph)), text(ph).slice(0, 160));
 
-doorsCard().then((card) => {
+// Decision D7: the AI Texting and Adjuster Tactics cards open no list yet, so nothing on them may look tappable.
+async function d7Cards() {
+  const out = {};
+  for (const [file, name, data] of [
+    ['ai-texting-stats-card.js', 'AiTextingStatsCard', { total: 10, windowDays: 90, acceptRate: 0.5, sent: 5, acted: 8, editRate: 0.2, dismissRate: 0.1, dismissed: 1, avgMinutesToAction: 30, pending: 2, failed: 0 }],
+    ['adjuster-tactic-card.js', 'AdjusterTacticCard', { totalCalls: 3, withInsurance: 2, windowDays: 365, byCarrier: [{ name: 'Sample Mutual', calls: 2, adjusterCount: 1, topObjections: [{ text: 'wear and tear', count: 2 }] }] }],
+  ]) {
+    const C = makePage();
+    const host = { innerHTML: '' };
+    C.ctx.document.getElementById = (id) => (id === 'analyticsContainer' ? { appendChild() {} } : host);
+    C.win._functions = {};
+    C.win._httpsCallable = () => () => Promise.resolve({ data });
+    run(C, file);
+    await C.win[name].render();
+    out[name] = host.innerHTML;
+  }
+  return out;
+}
+
+d7Cards().then((cards) => {
+  ['AiTextingStatsCard', 'AdjusterTacticCard'].forEach((n) => {
+    const h = cards[n] || '';
+    ok('D7: the ' + n + ' card shows its figures and nothing on it looks tappable (no button role, no pointer, no list key, no chevron class)',
+      h.length > 200 && !/role="button"|tabindex|cursor:\s*pointer|data-ak-|ak-tap|<button|<a\s/i.test(h), h.slice(0, 160));
+  });
+}, (e) => ok('D7 cards render in the sandbox', false, e && e.message)).then(doorsCard).then((card) => {
   ok('Home\'s Doors Verified card counts doors at addresses typed like "constructor" and "__proto__"', /2 of 3 addresses/.test(card), card);
 }, (e) => ok('Home\'s Doors Verified card counts doors at odd addresses', false, e && e.message)).then(() => {
   console.log('\n──────────────────────');
