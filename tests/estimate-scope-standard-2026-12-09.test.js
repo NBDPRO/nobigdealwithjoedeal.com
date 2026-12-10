@@ -110,6 +110,8 @@ section('insurance additions');
   ok('damage type and roof age, as the lead has them', get('Damage type') === 'Roof - Hail' && get('Roof age') === '14 years' && a.rows.length === 2, JSON.stringify(a.rows));
   ok('a fact with no value prints no row, never a dash; a roof age of 0 is a value', S.insuranceAdditions({ damageType: '  ', roofAge: null }).rows.length === 0
     && S.insuranceAdditions({ roofAge: 0 }).rows.map(r => r.label + ' ' + r.value).join() === 'Roof age 0 years');
+  const ageOf = (v) => S.insuranceAdditions({ roofAge: v }).rows.map(r => r.value).join();
+  ok('a roof age of 1 reads "1 year", not "1 years"', ageOf(1) === '1 year' && ageOf('1') === '1 year' && ageOf(2) === '2 years' && ageOf(1.5) === '1.5 years' && ageOf('about 15') === 'about 15', [ageOf(1), ageOf('1'), ageOf(2), ageOf(1.5), ageOf('about 15')].join(' | '));
 }
 
 section('itemized copy: the measured area beside its order quantities');
@@ -369,6 +371,8 @@ section('estimated monthly payment (financingTiers: real APR only, whole cents)'
   ok('a near-zero APR gives the plain split, never Infinity or a blank amount', [1e-12, 1e-13, 1e-300].every(a => S.monthlyPaymentCents(1825000, a, 60) === 30417), [1e-12, 1e-13, 1e-300].map(a => S.monthlyPaymentCents(1825000, a, 60)).join(', '));
   ok('out-of-range apr/months refused', S.financeOffer({ financingTiers: [{ months: 600, apr: 9 }, { months: 12, apr: 99 }, { months: 12.5, apr: 9 }] }) === null);
   ok('line text', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250) === 'As low as $387.67 a month for 60 months at 9.99% APR', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250));
+  ok('a term of 1 reads "for 1 month", not "for 1 months"', S.financeLine({ financingTiers: [{ months: 1, apr: 9.99 }] }, 18250) === 'As low as $18,401.93 a month for 1 month at 9.99% APR'
+    && / for 2 months at /.test(S.financeLine({ financingTiers: [{ months: 2, apr: 9.99 }] }, 18250)), S.financeLine({ financingTiers: [{ months: 1, apr: 9.99 }] }, 18250));
   ok('zero or negative total -> nothing', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 0) === '');
   ok('disclaimer wording is the approved text', S.FINANCE_DISCLAIMER === 'Estimated payment, subject to credit approval. Not an offer of credit.');
   function loadFin(profile) {

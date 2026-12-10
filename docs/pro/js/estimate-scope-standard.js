@@ -163,7 +163,7 @@
     const o = financeOffer(profile);
     const cents = o ? monthlyPaymentCents(Math.round((Number(totalDollars) || 0) * 100), o.apr, o.months) : null;
     if (cents === null) return '';
-    return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + ' months at ' + o.apr + '% APR';
+    return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + (o.months === 1 ? ' month' : ' months') + ' at ' + o.apr + '% APR';
   }
 
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
@@ -358,7 +358,7 @@
     const type = str(facts.damageType), age = str(facts.roofAge);
     const rows = [];
     if (type) rows.push({ label: 'Damage type', value: type });
-    if (age) rows.push({ label: 'Roof age', value: /^\d+(\.\d+)?$/.test(age) ? age + ' years' : age });
+    if (age) rows.push({ label: 'Roof age', value: /^\d+(\.\d+)?$/.test(age) ? age + (Number(age) === 1 ? ' year' : ' years') : age });
     return {
       title: 'Repair Estimate',
       intro: 'This repair estimate describes the work needed to restore the roof to its pre-loss condition, with the quantity for each line and the code and condition expectations. Coverage decisions are made by your insurer.',
