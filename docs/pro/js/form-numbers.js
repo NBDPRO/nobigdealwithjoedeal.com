@@ -64,7 +64,7 @@
     final_walkthrough: [237, 'Final Walkthrough'],
     ohio_insurance_ack: [238, 'Ohio Insurance Acknowledgment']
   };
-  function numberFor(type) { var f = FORMS[type]; return f ? 'NBD-' + f[0] : ''; }
+  function numberFor(type) { return Object.prototype.hasOwnProperty.call(FORMS, type) ? 'NBD-' + FORMS[type][0] : ''; }
   function labelFor(type) { var n = numberFor(type); return n ? 'Form ' + n : ''; }
   // What a document prints: the label once the order is confirmed, nothing before.
   function stampFor(type) { return ORDER_CONFIRMED ? labelFor(type) : ''; }

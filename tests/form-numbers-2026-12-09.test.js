@@ -34,6 +34,12 @@ t('lookups', () => {
   assert.strictEqual(FN.numberFor('nope'), '');
   assert.strictEqual(FN.labelFor(undefined), '');
 });
+t('a type that is only a built-in object key has no number', () => {
+  ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'].forEach((k) => {
+    assert.strictEqual(FN.numberFor(k), '', k);
+    assert.strictEqual(FN.labelFor(k), '', k);
+  });
+});
 t('the print switch ships OFF: stampFor answers nothing for every type, the registry still answers', () => {
   assert.strictEqual(FN.orderConfirmed, false);
   FN.list().forEach((f) => assert.strictEqual(FN.stampFor(f.type), '', f.type));
