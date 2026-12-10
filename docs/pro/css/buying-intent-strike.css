@@ -1,0 +1,95 @@
+/* NBD Pro — Buying-Intent Strike card (the "<Name> is viewing your ... Call now" banner).
+ *
+ * Built by docs/pro/js/buying-intent-strike.js, which sets classes only: no
+ * <style> element, no inline style. Loaded by a plain <link> in dashboard.html
+ * (not a data-late-css one: the card has to be styled the first time it shows).
+ *
+ * Field test 2026-12-10 (Jo, iPhone): the stack ignored the safe area and the
+ * offline strip, the 420px card overflowed a 390px phone (icon and X clipped),
+ * the buttons were 21-30px tall and the title was nowrap + ellipsis.
+ *   - the stack spans the viewport with a 12px gutter and the card is
+ *     width:100% / max-width:420px, so it fits 360 / 390 / 430px phones;
+ *   - the stack starts below the notch (safe area + 64px) or 8px under whatever
+ *     pinned status UI publishes as --nbd-top-chrome, whichever is lower;
+ *   - on a phone / coarse pointer the buttons drop to their own full-width row
+ *     and are 44px tall (--tap-min); the body-level stack gets no .view floor
+ *     from dashboard-app.css, so it is set here;
+ *   - the title wraps.
+ * z-index: one step under the overlay layer (--z-overlay, 10000 = .modal-bg, the
+ * command palette), so 9999: above the FAB (9900) and the sync pill (9950), below
+ * every modal, the palette, toasts and the 10006 / 10007 status strips. Above them
+ * it covered the palette's search box and a freshly opened lead's name and close
+ * button (review 2026-12-10); the module waits while one is open instead of
+ * parking a card behind it.
+ * Call label: #04150d is the fallback; where relative colour exists it flips to
+ * black or white against the live --green (a fixed dark label is 1.8:1 on the Ink
+ * theme, 2.3:1 on Typewriter, 2.8:1 on Daylight). The switch is at OKLab lightness
+ * 0.55: every theme and mode clears 4.5:1 there, and 0.62 left six mid-greens under it
+ * (tests/buying-intent-strike-one-card-2026-12-10.test.js sweeps them all).
+ */
+
+@keyframes nbd-bis-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+#nbd-buying-intent-stack {
+  position: fixed;
+  top: max(calc(env(safe-area-inset-top, 0px) + 64px), calc(var(--nbd-top-chrome, 0px) + 8px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  z-index: calc(var(--z-overlay, 10000) - 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.nbd-bis-card {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 12px;
+  background: var(--s2, #151a24);
+  color: var(--t, #e8eaf0);
+  border: 1px solid var(--green, #2ECC8A);
+  border-left: 4px solid var(--green, #2ECC8A);
+  border-radius: 10px;
+  box-shadow: var(--ui-elev-3, 0 4px 10px rgba(0, 0, 0, .2));
+  font-size: 13px;
+  line-height: 1.35;
+  animation: nbd-bis-in var(--ui-dur-enter, 220ms) var(--ui-ease-enter, ease-out);
+  transition: opacity var(--ui-dur-exit, 160ms) var(--ui-ease-exit, ease-in), transform var(--ui-dur-exit, 160ms) var(--ui-ease-exit, ease-in);
+}
+.nbd-bis-out { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+
+.nbd-bis-ico { flex: 0 0 auto; font-size: 18px; line-height: 1; }
+.nbd-bis-txt { flex: 1 1 150px; min-width: 0; }
+.nbd-bis-t { font-weight: 700; overflow-wrap: anywhere; }
+.nbd-bis-s { font-size: 11px; color: var(--m, #9aa3b2); }
+
+.nbd-bis-act { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.nbd-bis-act button { min-height: 30px; border-radius: 7px; cursor: pointer; }
+.nbd-bis-call { background: var(--green, #2ECC8A); color: #04150d; border: none; font-size: 13px; font-weight: 700; padding: 0 12px; }
+.nbd-bis-view { background: transparent; color: var(--m, #9aa3b2); border: 1px solid var(--br, #2a3344); font-size: 12px; padding: 0 10px; }
+.nbd-bis-x { background: none; border: none; color: var(--m, #9aa3b2); font-size: 16px; padding: 0 6px; }
+@supports (color: oklch(from red l c h)) {
+  .nbd-bis-call { color: oklch(from var(--green, #2ECC8A) clamp(0, (0.55 - l) * 1000, 1) 0 0); }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .nbd-bis-card { flex-wrap: wrap; }
+  .nbd-bis-act { flex: 1 0 100%; }
+  .nbd-bis-act button { min-height: var(--tap-min, 44px); }
+  .nbd-bis-call { flex: 1 1 auto; }
+  .nbd-bis-x { min-width: var(--tap-min, 44px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nbd-bis-card { animation: none; transition: none; }
+}

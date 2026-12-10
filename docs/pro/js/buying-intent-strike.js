@@ -11,8 +11,15 @@
  * touch the load-bearing single-owner notif-bell.
  *
  * Phase 1 = client-side, driven by the existing refresh cadence (not a true
- * server push — that's Phase 2's customerAuditEvents trigger). Debounced once
- * per estimate per tab session so a refresh/refocus doesn't re-nag.
+ * server push — that's Phase 2's customerAuditEvents trigger). One card per
+ * customer (every estimate / portal / notification match for a lead is
+ * coalesced, and the name and phone the alert docs lack come from the lead the
+ * rep already has loaded), at most 1 card on a phone and 2 on a wide screen
+ * (the rest wait their turn, and wait out any open modal or the command
+ * palette: both sit above the card), and a customer is struck once per
+ * 30-minute cooldown. The memory is localStorage `nbd_bis_v2` plus an
+ * in-memory copy for when storage throws, so a refresh, refocus, reload or cold
+ * start doesn't re-nag.
  *
  * detectFreshViews() is a pure function (dual browser/node export) so the
  * signal logic is unit-tested; the DOM/card layer only renders what it returns.
@@ -45,8 +52,8 @@
    * opening the main portal). Skips a lead already matched by an estimate
    * view above — one strike per lead per fresh window — and uses a
    * synthetic `'portal:' + leadId` estId (mirrors pickFreshViewNotifs'
-   * `'lead:' + leadId` fallback below) so fire()'s struck-set dedupe still
-   * works with no real estimate id to key on.
+   * `'lead:' + leadId` fallback below) so scan() can tell a portal open from
+   * a real estimate view when there is no estimate id to key on.
    */
   function detectFreshViews(estimates, leads, nowMs, windowMs) {
     windowMs = windowMs > 0 ? windowMs : FRESH_WINDOW_MS;
@@ -138,149 +145,156 @@
   // ── DOM layer (browser only) ─────────────────────────────────────────────
   if (typeof document === 'undefined') return;
 
-  var STRUCK_KEY = 'nbd_bis_struck';
-  function struckSet() {
-    try { return new Set(JSON.parse(sessionStorage.getItem(STRUCK_KEY) || '[]')); } catch (_) { return new Set(); }
-  }
-  function markStruck(set) {
-    try { sessionStorage.setItem(STRUCK_KEY, JSON.stringify(Array.from(set)).slice(0, 5000)); } catch (_) {}
-  }
-  function digits(p) { return String(p || '').replace(/\D/g, ''); }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function money(n) { return n >= 1000 ? '$' + Math.round(n / 1000) + 'K' : '$' + Math.round(n); }
+  // One strike per CUSTOMER (lead), not per estimate: a single visit leaves an
+  // estimate match per fresh viewedAt, the portal stamp, the fv_ doc and the
+  // auto-id doc, and they all fold into one card. What was shown lives in
+  // { leadId: [strikeAtMs, coveredViewedAtMs] }: localStorage (it outlives the
+  // iOS home-screen cold start that empties sessionStorage) merged with `mem`
+  // (blocked, full or throwing storage must not make cards re-fire). A lead
+  // strikes again only for a view that happened after the 30 min cooldown that
+  // followed its last strike (the server drops views inside that window too:
+  // FRESH_VIEW_COOLDOWN_MS, functions/customer-audit.js) and is newer than the
+  // view the last card covered.
+  // A lead id can come from a notification (a user can plant their own): the maps keyed by one (cards, and by in scan()) have no prototype, so "__proto__" is just a key.
+  var D = document, SID = 'nbd-buying-intent-stack', KEY = 'nbd_bis_v2', COOL = 18e5, mem = {}, cards = Object.create(null), tm;
 
-  function stackEl() {
-    var id = 'nbd-buying-intent-stack';
-    var s = document.getElementById(id);
-    if (!s) {
-      s = document.createElement('div');
-      s.id = id;
-      // Top-center strike band — deliberately clear of the crowded bottom-right
-      // (lead-score-alert / whisper / map FAB). z sits above toasts (10002),
-      // below the never-demote status strips (10006/10007).
-      s.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);' +
-        'z-index:10003;display:flex;flex-direction:column;gap:8px;align-items:center;' +
-        'pointer-events:none;max-width:94vw;';
-      document.body.appendChild(s);
-    }
+  function ld() {
+    var s = {}, a;
+    try { a = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    [a, mem].forEach(function (o) {
+      for (var k in o) { var r = o[k]; if (r && isFinite(r[0] + r[1]) && !(s[k] && s[k][0] > r[0])) s[k] = r; }
+    });
     return s;
   }
-
-  function dismiss(card) {
-    if (!card || !card.parentNode) return;
-    card.style.transition = 'opacity .2s ease, transform .2s ease';
-    card.style.opacity = '0';
-    card.style.transform = 'translateY(-8px)';
-    setTimeout(function () { if (card.parentNode) card.parentNode.removeChild(card); }, 220);
+  function rec(id, v) {
+    var s = ld(), n = Date.now(), k;
+    s[id] = [n, v];
+    for (k in s) if (n - s[k][0] > FRESH_WINDOW_MS + COOL) delete s[k]; // can no longer suppress anything
+    mem = s;
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
   }
 
-  function renderStrike(match) {
-    var stack = stackEl();
-    var card = document.createElement('div');
-    card.style.cssText = 'pointer-events:auto;display:flex;align-items:center;gap:10px;' +
-      'background:var(--s2,#151a24);border:1px solid var(--green,#2ECC8A);' +
-      'border-left:4px solid var(--green,#2ECC8A);border-radius:10px;padding:9px 12px;' +
-      'box-shadow:0 8px 26px rgba(0,0,0,.32);color:var(--t,#e8eaf0);font-size:13px;' +
-      'max-width:420px;animation:nbd-bis-in .24s ease-out;';
-    var amt = match.amount > 0 ? ' ' + money(match.amount) : '';
-    // A portal-open match (no specific estimate — the homeowner may be
-    // looking at photos, documents, or the timeline) says "portal" rather
-    // than claiming they're on the estimate specifically.
-    var whatText = match.source === 'portal' ? 'is viewing your portal' : ('is viewing your' + amt + ' estimate');
-    card.innerHTML =
-      '<span style="font-size:18px;line-height:1;flex-shrink:0;" aria-hidden="true">🔥</span>' +
-      '<div style="flex:1;min-width:0;line-height:1.35;">' +
-        '<div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
-          esc(match.name) + ' ' + esc(whatText) + '</div>' +
-        '<div style="font-size:11px;color:var(--m,#9aa3b2);">Call now — they\'re on the page</div>' +
-      '</div>';
+  function mk(t, c, x, p, f, l) {
+    var e = D.createElement(t);
+    e.className = 'nbd-bis-' + c;
+    if (x) e.textContent = x;
+    if (f) { e.type = 'button'; e.addEventListener('click', f); }
+    if (l) e.setAttribute('aria-label', l);
+    if (p) p.appendChild(e);
+    return e;
+  }
+  function money(n) { return n >= 1000 ? '$' + Math.round(n / 1000) + 'K' : '$' + Math.round(n); }
 
-    var callBtn = document.createElement('button');
-    callBtn.type = 'button';
-    callBtn.textContent = '📞 Call';
-    callBtn.style.cssText = 'flex-shrink:0;background:var(--green,#2ECC8A);color:#04150d;border:none;' +
-      'border-radius:7px;padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer;';
-    callBtn.addEventListener('click', function () {
-      var d = digits(match.phone);
-      if (d) { window.location.href = 'tel:' + d; }
-      else if (window.showToast) { window.showToast('No phone number on this lead', 'info'); }
-      dismiss(card);
+  // A name that names nobody: what the alert docs and a lead with no name fall back to.
+  function gen(n) { return /^(A c|C)ustomer$/.test(n); }
+  // `a` learns the name and phone it lacks from `b`. True when it learned something.
+  function fill(a, b) {
+    var c = 0;
+    if (gen(a.name) && !gen(b.name)) { a.name = b.name; c = 1; }
+    if (!a.phone && b.phone) { a.phone = b.phone; c = 1; }
+    return c;
+  }
+
+  // A modal, dialog or the command palette is up (z-index 10000 and over): a card shown now would sit
+  // behind it with its 45 s running down unseen, so it waits. Same two checks as shortcuts-help.js.
+  function busy() {
+    try {
+      var p = D.getElementById('cmdPalette'), n = root.nbdModal;
+      return !!(p && p.style.display == 'flex' || n && n.anyOpen());
+    } catch (e) { return false; }
+  }
+
+  // Close one customer's card: record it (so every duplicate or queued match for
+  // that lead stays quiet), fade it, then hand the slot to whoever is waiting.
+  function close(id) {
+    var r = cards[id];
+    if (!r || r.x) return;
+    r.x = 1;
+    clearTimeout(r.t);
+    rec(id, r.m.viewedAtMs);
+    r.e.className += ' nbd-bis-out';
+    setTimeout(function () { r.e.remove(); delete cards[id]; scan(); }, 170);
+  }
+
+  // Write (or refresh in place) what the card says, and restart its 45 s retire (unless `keep`: same view,
+  // only a name or phone learned, so the clock keeps running).
+  function paint(r, m, keep) {
+    var n = (Date.now() - m.viewedAtMs) / 6e4 | 0;
+    r.m = m;
+    // A portal-open match (no specific estimate — the homeowner may be looking
+    // at photos, documents, or the timeline) says "portal" rather than claiming
+    // they're on the estimate specifically.
+    r.a.textContent = m.name + ' is viewing your' + (m.source == 'estimate' ? (m.amount > 0 ? ' ' + money(m.amount) : '') + ' estimate' : ' portal');
+    // "Call now" is only true while they are on the page; older views say when.
+    r.b.textContent = n < 5 ? "Call now — they're on the page" : 'Viewed ' + (n < 60 ? n + ' min' : (n / 60 | 0) + ' h') + ' ago';
+    r.c.setAttribute('aria-label', 'Call ' + m.name);
+    r.v.setAttribute('aria-label', 'Open ' + m.name);
+    if (keep) return;
+    rec(m.leadId, m.viewedAtMs);
+    clearTimeout(r.t);
+    r.t = setTimeout(function () { close(m.leadId); }, 45e3);
+  }
+
+  function show(m) {
+    var id = m.leadId, r = cards[id] = {}, c = r.e = mk('div', 'card'), s = D.getElementById(SID), t, a;
+    mk('span', 'ico', '🔥', c).setAttribute('aria-hidden', 'true');
+    t = mk('div', 'txt', 0, c);
+    r.a = mk('div', 't', 0, t);
+    r.b = mk('div', 's', 0, t);
+    a = mk('div', 'act', 0, c);
+    // The Call / View labels ("Call <name>") are written by paint(), so they follow a name learned later.
+    r.c = mk('button', 'call', '📞 Call', a, function () {
+      var d = r.m.phone.replace(/\D/g, '');
+      if (d) root.location.href = 'tel:' + d;
+      else if (root.showToast) root.showToast('No phone number on this lead', 'info');
+      close(id);
     });
-
-    var viewBtn = document.createElement('button');
-    viewBtn.type = 'button';
-    viewBtn.textContent = 'View';
-    viewBtn.setAttribute('aria-label', 'Open ' + match.name);
-    viewBtn.style.cssText = 'flex-shrink:0;background:transparent;color:var(--m,#9aa3b2);border:1px solid var(--br,#2a3344);' +
-      'border-radius:7px;padding:7px 10px;font-size:12px;cursor:pointer;';
-    viewBtn.addEventListener('click', function () {
+    r.v = mk('button', 'view', 'View', a, function () {
       // openCardDetailModal is the real global (window.openCardDetail never existed).
-      if (typeof window.openCardDetailModal === 'function') { try { window.openCardDetailModal(match.leadId); dismiss(card); return; } catch (_) {} }
-      window.location.href = '/pro/customer.html?id=' + encodeURIComponent(match.leadId);
+      if (typeof root.openCardDetailModal == 'function') { try { root.openCardDetailModal(id); close(id); return; } catch (e) {} }
+      root.location.href = '/pro/customer.html?id=' + encodeURIComponent(id);
     });
-
-    var closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', 'Dismiss');
-    closeBtn.textContent = '✕';
-    closeBtn.style.cssText = 'flex-shrink:0;background:none;border:none;color:var(--m,#9aa3b2);font-size:15px;cursor:pointer;padding:2px 4px;';
-    closeBtn.addEventListener('click', function () { dismiss(card); });
-
-    card.appendChild(callBtn);
-    card.appendChild(viewBtn);
-    card.appendChild(closeBtn);
-    stack.appendChild(card);
-    // Auto-retire after 45s so a card the rep ignored doesn't pin forever.
-    setTimeout(function () { dismiss(card); }, 45000);
+    mk('button', 'x', '✕', a, function () { close(id); }, 'Dismiss');
+    paint(r, m);
+    if (!s) {
+      s = D.createElement('div');
+      s.id = SID;
+      s.setAttribute('role', 'status');
+      s.setAttribute('aria-live', 'polite');
+      D.body.appendChild(s);
+    }
+    s.appendChild(c);
   }
 
-  // Render a batch of strike matches, sharing the sessionStorage struck-set so
-  // the estimates-cache path and the real-time notif path never double-fire the
-  // same estimate (both key on estId = the estimate id).
-  function fire(matches) {
-    if (!matches.length) return;
-    var struck = struckSet();
-    var fired = 0;
-    matches.forEach(function (m) {
-      if (struck.has(m.estId) || fired >= 3) return; // cap the burst
-      struck.add(m.estId);
-      fired++;
-      renderStrike(m);
-    });
-    if (fired) markStruck(struck);
-  }
-
-  // Client-refresh path: scan the estimates cache (the pre-#3-Phase-2 cadence).
+  // One pass over both feeds (the estimates cache and the live notifications):
+  // fold the matches into one entry per customer, newest view first, then refresh
+  // the cards that are up and strike for the customers whose turn it is.
   function scan() {
-    if (document.hidden) return;
-    fire(detectFreshViews(window._estimates, window._leads, Date.now()));
+    if (D.hidden) return;
+    var now = Date.now(), st = ld(), by = Object.create(null), list = [], free, wait, k;
+    try { free = root.matchMedia('(max-width: 768px), (max-height: 500px)').matches ? 1 : 2; } catch (e) { free = 2; } // a phone held sideways is short, not narrow
+    for (k in cards) free--; // a fading card keeps its slot until it is removed
+    detectFreshViews(root._estimates, root._leads, now).concat(pickFreshViewNotifs(root._notifications, now))
+      .sort(function (a, b) { return b.viewedAtMs - a.viewedAtMs; })
+      .forEach(function (m) {
+        var g = by[m.leadId];
+        if (!g) list.push(g = by[m.leadId] = m);
+        fill(g, m);
+        if (!(g.amount > 0)) g.amount = m.amount;
+        if (m.source ? m.source == 'estimate' : !/^\w+:/.test(m.estId)) g.source = 'estimate'; // names a real estimate
+      });
+    list.forEach(function (m) {
+      var r = cards[m.leadId], z = st[m.leadId], l = (!m.phone || gen(m.name)) && (Array.isArray(root._leads) ? root._leads : []).find(function (x) { return x && x.id === m.leadId; });
+      if (l) fill(m, { name: leadName(l), phone: String(l.phone || '') }); // the alert docs carry no name or phone: the lead does
+      if (r) { if (!r.x) { if (m.viewedAtMs > r.m.viewedAtMs) paint(r, m); else if (fill(r.m, m)) paint(r, r.m, 1); } } // a newer view: same card, no second one
+      else if (free > 0 && (!z || m.viewedAtMs > z[1] && m.viewedAtMs >= z[0] + COOL)) { if (busy()) wait = 1; else { free--; show(m); } }
+    });
+    if (wait) { clearTimeout(tm); tm = setTimeout(scan, 2e3); } // nothing closes an overlay we can hear: look again shortly
   }
 
-  // Real-time path (idea #3 Phase 2): scan the live notifications feed. The
-  // onEstimateViewedStrike trigger pushes a strike the moment the homeowner
-  // opens the estimate; crm-snooze's onSnapshot updates window._notifications
-  // and fires 'nbd:notifs-updated', which drives this — no refresh needed.
-  function scanNotifs() {
-    if (document.hidden) return;
-    fire(pickFreshViewNotifs(window._notifications, Date.now()));
-  }
+  function sched() { clearTimeout(tm); tm = setTimeout(scan, 400); }
+  ['nbd:data-refreshed', 'focus', 'nbd:notifs-updated'].forEach(function (e) { root.addEventListener(e, sched); });
+  D.addEventListener('DOMContentLoaded', function () { setTimeout(scan, 3000); });
 
-  if (!document.getElementById('nbd-bis-css')) {
-    var st = document.createElement('style');
-    st.id = 'nbd-bis-css';
-    st.textContent = '@keyframes nbd-bis-in{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}' +
-      '@media (prefers-reduced-motion: reduce){#nbd-buying-intent-stack *{animation:none !important}}';
-    document.head.appendChild(st);
-  }
-
-  var _t = null;
-  function scheduleScan() { clearTimeout(_t); _t = setTimeout(function () { scan(); scanNotifs(); }, 400); }
-  window.addEventListener('nbd:data-refreshed', scheduleScan);
-  window.addEventListener('focus', scheduleScan);
-  // Real-time: the live notifications feed pushed a new doc (idea #3 Phase 2).
-  window.addEventListener('nbd:notifs-updated', scheduleScan);
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { scan(); scanNotifs(); }, 3000); });
-
-  root.BuyingIntentStrike.scan = scan; // exposed for manual/testing triggers
-  root.BuyingIntentStrike.scanNotifs = scanNotifs;
+  api.scan = api.scanNotifs = scan; // exposed for manual/testing triggers
 })(typeof window !== 'undefined' ? window : this);
