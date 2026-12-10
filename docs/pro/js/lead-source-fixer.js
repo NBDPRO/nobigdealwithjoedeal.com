@@ -769,8 +769,11 @@
     if (!W || !key || !D || !inp || !available() || !weeklyAllowed()) return;
     var cents = Math.round((parseFloat(inp.value) || 0) * 100);
     if (cents <= 0) { toast('Enter the month\'s spend in dollars first', 'info'); return; }
-    var rep = W.weekReport(weekInput(wkView())), r = rep.rows.filter(function (x) { return x.source === src; })[0];
-    var mo = r ? boxMonth(r, rep) : rep.week.from.slice(0, 7);
+    var mo = inp.getAttribute && inp.getAttribute('data-lsf-spendmo');  // the month the box shows, not today's week's
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo || '')) {
+      var rep = W.weekReport(weekInput(wkView())), r = rep.rows.filter(function (x) { return x.source === src; })[0];
+      mo = r ? boxMonth(r, rep) : rep.week.from.slice(0, 7);
+    }
     var ok = await D.saveSpendMonth(mo, key, cents);
     if (!ok) { toast('Could not save spend. Only the owner can enter it.', 'error'); return; }
     st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents; delete st.spendIn[src + '|' + mo];

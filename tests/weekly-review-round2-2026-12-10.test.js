@@ -23,7 +23,9 @@
  *   6. repeat-customer jobs not loaded say they may also have failed to load;
  *   7. weekly-logic (both copies): a new job for an imported customer in the
  *      week of the import is a new lead; a promoted prospect's same-week job is
- *      not a second lead; the bookings look-back is in the company's zone.
+ *      not a second lead; the bookings look-back is in the company's zone;
+ *   8. a spend Save saves the month its box shows, even when the clock has
+ *      crossed into a new week (and month) between showing the box and Save.
  *
  * Synthetic data only (public repo). Zero deps.
  * Run: node tests/weekly-review-round2-2026-12-10.test.js
@@ -45,7 +47,7 @@ function defer() { let resolve; const promise = new Promise((r) => { resolve = r
 function boot(o) {
   o = o || {};
   const handlers = {}, winHandlers = {};
-  let overlay = null, paints = 0;
+  let overlay = null, paints = 0, now = o.now || NOW;
   const body = { appendChild(n) { n.parentNode = body; overlay = n; }, removeChild(n) { if (overlay === n) overlay = null; n.parentNode = null; } };
   const btn = { id: 'leadSourceFixerBtn', hidden: true, getAttribute() { return null; } };
   btn.closest = () => btn;
@@ -59,7 +61,11 @@ function boot(o) {
       Object.defineProperty(n, 'innerHTML', { get: () => inner, set: (v) => { inner = v; paints++; } });
       n.querySelector = (sel) => {
         const m = /data-lsf-spendinp="([^"]+)"/.exec(sel);
-        if (m) return new RegExp('data-lsf-spendinp="' + m[1] + '"').test(inner) ? { value: inputs[m[1]] || '' } : null;
+        if (m) {                                         // the box as drawn, with its own attributes
+          const tag = (new RegExp('<input[^>]*data-lsf-spendinp="' + m[1] + '"[^>]*>').exec(inner) || [])[0];
+          if (!tag) return null;
+          return { value: inputs[m[1]] || '', getAttribute: (n) => { const a = new RegExp(' ' + n + '="([^"]*)"').exec(tag); return a && !o.noSpendMo ? a[1] : null; } };
+        }
         if (/data-lsf-alerts/.test(sel)) {               // one region of the page, redrawn on its own
           const open = /<div[^>]*data-lsf-alerts="1"[^>]*>/.exec(inner);
           if (!open) return null;
@@ -103,8 +109,8 @@ function boot(o) {
   };
   if (o.jobs) win.NBDJobs = o.jobs;
   class FakeDate extends Date {
-    constructor(...a) { if (a.length) super(...a); else super(NOW); }
-    static now() { return NOW; }
+    constructor(...a) { if (a.length) super(...a); else super(now); }
+    static now() { return now; }
   }
   const ctx = K.loadInVm(['docs/pro/js/weekly-logic.js', 'docs/pro/js/lead-source-fixer.js'],
     Object.assign(win, { Date: FakeDate, setTimeout: () => 0, setInterval: () => 0 }));
@@ -124,6 +130,7 @@ function boot(o) {
       return el;
     },
     typeSpend: (src, v) => { inputs[src] = v; },
+    setNow: (ms) => { now = ms; },
   };
 }
 const weekShown = (h) => { const m = /(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/.exec(h); return m ? m[1] + '..' + m[2] : null; };
@@ -289,6 +296,36 @@ const FB = 'Facebook / Instagram';
     ok(rel + ': a promoted prospect with a job the same week is 1 lead, not 2', p.total.leads === 1 && rowOf(p, 'door_knock') && rowOf(p, 'door_knock').repeat === 0, JSON.stringify(p.rows));
     ok(rel + ': the bookings look-back is in the company zone: Mon 2026-10-12 00:00 Pacific for a Pacific company',
       W.bookingsFromMs('2026-12-07', 'America/Los_Angeles') === utc(2026, 10, 12, 7), String(W.bookingsFromMs('2026-12-07', 'America/Los_Angeles')));
+  }
+
+  section('8. a spend Save saves the month its box shows');
+  {
+    // Sun 2027-01-03 23:58 Eastern: the running week is Dec 28 - Jan 3, its Nextdoor box asks for December.
+    const leads = [{ id: 'n1', createdAt: utc(2026, 12, 29, 15), confirmedSource: 'nextdoor' }];
+    const e = boot({ leads, spend: {}, now: utc(2027, 1, 4, 4, 58) });
+    await e.open(); await e.tab('weekly');
+    const box = spendInput(e.html(), 'nextdoor');
+    ok('control: week 2026-12-28..2027-01-03, the Nextdoor box asks for December 2026', weekShown(e.html()) === '2026-12-28..2027-01-03' && /data-lsf-spendmo="2026-12"/.test(box), weekShown(e.html()) + ' ' + box);
+    await e.typeIn({ 'data-lsf-spendinp': 'nextdoor', 'data-lsf-spendmo': '2026-12' }, '900');
+    e.typeSpend('nextdoor', '900');
+    e.setNow(utc(2027, 1, 4, 5, 2));                     // Mon 00:02 Eastern: a new week, a new month
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('the Save writes December 2026, the month the box showed', JSON.stringify(e.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify(e.calls.spendSaves));
+    ok('the toast names December 2026', e.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify(e.toasts));
+    await e.act('wk-prev');
+    const back = spendInput(e.html(), 'nextdoor');
+    ok('the typed December figure is cleared once saved (no box still holding 900)', !/value="900"/.test(back) && (rowCells(e.html(), 'Nextdoor') || {}).spend !== null, back || (rowCells(e.html(), 'Nextdoor') || {}).spend);
+
+    const s = boot({ leads, spend: {}, now: utc(2027, 1, 4, 4, 58) });
+    await s.open(); await s.tab('weekly');
+    s.typeSpend('nextdoor', '900');
+    await s.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    const f = boot({ leads, spend: {}, now: utc(2027, 1, 4, 4, 58), noSpendMo: true });
+    await f.open(); await f.tab('weekly');
+    f.typeSpend('nextdoor', '900');
+    await f.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('a box without its month attribute still saves the week\'s month (no crash)', JSON.stringify(f.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify([f.calls.spendSaves, f.toasts]));
+    ok('negative control: a Save in the same week saves December 2026 too', JSON.stringify(s.calls.spendSaves) === '[["2026-12","nextdoor",90000]]' && s.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify([s.calls.spendSaves, s.toasts]));
   }
 
   T.done();
