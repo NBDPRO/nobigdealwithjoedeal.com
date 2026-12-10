@@ -155,8 +155,12 @@
 
   // ── the card and the preview sheet (DOM builders; classes only) ──────────
   const CSS = [
-    // Above the page's messages (--z-toast): one that arrives while a card is up must not lie on its buttons.
-    '.nbd-fh-back{position:fixed;inset:0;z-index:calc(var(--z-toast,10002) + 1);display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;background:rgba(0,0,0,.55);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}',
+    // Stacking (2026-12-10): a download tapped inside a CRM overlay must show its card and sheet at once. The CRM's
+    // overlays go up to 100001 (canvasser.css; Month Close and the price book are 10050) and its messages to 100000
+    // (role-gate), so the sheet is at 200000, a margin of about 100000, and the card, which may open over the sheet's
+    // screen and over a message that arrives later, one above it. Under the app's own notices: standalone-compat's
+    // .sa-overlay (999999), the confirm dialog (2147483000) and the load-status banner (2147483646).
+    '.nbd-fh-back{position:fixed;inset:0;z-index:200001;display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;background:rgba(0,0,0,.55);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}',
     '.nbd-fh-card{box-sizing:border-box;width:100%;max-width:360px;padding:20px;border-radius:14px;background:var(--s2,#1c1c1e);border:1px solid var(--br,rgba(255,255,255,.1));color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,\'Barlow\',sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5)}',
     '.nbd-fh-title{margin:0 0 6px;font-size:17px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}',
     '.nbd-fh-text{margin:0 0 4px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}',
@@ -167,7 +171,7 @@
     '.nbd-fh-go{background:var(--orange,#BD5728);color:#fff}',
     '.nbd-fh-quiet{background:var(--s,#333);color:var(--t,#fff);border:1px solid var(--br,rgba(255,255,255,.15))}',
     '.nbd-fh-btn:focus-visible{outline:2px solid var(--t,#fff);outline-offset:2px}',
-    '.nbd-fh-sheet{position:fixed;inset:0;z-index:var(--z-overlay-top,10001);display:flex;flex-direction:column;box-sizing:border-box;background:var(--s,#111);color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,\'Barlow\',sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}',
+    '.nbd-fh-sheet{position:fixed;inset:0;z-index:200000;display:flex;flex-direction:column;box-sizing:border-box;background:var(--s,#111);color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,\'Barlow\',sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}',
     '.nbd-fh-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--br,rgba(255,255,255,.1))}',
     '.nbd-fh-bar .nbd-fh-title{flex:1;min-width:0;margin:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.nbd-fh-sheet .nbd-fh-note{margin:0;padding:8px 12px}',

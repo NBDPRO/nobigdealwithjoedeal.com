@@ -13,7 +13,9 @@
  *
  * Also here: the wait for the signature pad's answer. Its 3 second limit could
  * never fire, so Save / Print / Download PDF did nothing at all, with no
- * message, when the pad did not answer. The wait now ends on every platform.
+ * message, when the pad did not answer. The wait now ends on every platform,
+ * and when it ends with no answer the action STOPS and says so: a contract is
+ * never saved, printed, downloaded or shared unsigned because the pad was slow.
  *
  * Behaviour test. The real nbd-doc-viewer.js, script-loader.js, file-handoff.js
  * and nbd-doc-viewer-export.js run in a fake window that records what they ASK
@@ -42,6 +44,7 @@ const TO_SIGN = '<!doctype html><html><body><p>Contract</p><div data-nbd-sig="ho
 const SIGNED = '<!doctype html><html><body><p>Contract</p><img alt="Signed by the homeowner"></body></html>';
 const BUILT = '%PDF-1.3 built on this device';
 const FROM_SERVER = '%PDF-1.7 from the server';
+const NO_PAD = 'The signature box did not answer. Wait a moment and try again.';
 
 const PLATFORMS = {
   iphoneApp: { standalone: true, touch: 5, ios: true },
@@ -327,7 +330,7 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
 
 (async () => {
   // ════════════════════════════════════════════════════════════════════════
-  section('The wait for the signature pad ends, on every platform');
+  section('The wait for the signature pad: it answers in time, or the action stops and says so, on every platform');
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
     const saved = [];
@@ -335,31 +338,37 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     w.tap(w.btn('Save to Customer'));
     await w.pass(2750);
     ok('Save asks the pad in the frame for the signatures', w.log.posted.some((m) => m && m.__nbd_sig === 'finalize'), JSON.stringify(w.log.posted));
-    ok('nothing is saved while the pad still has time to answer', saved.length === 0);
+    ok('nothing is saved while the pad still has time to answer', saved.length === 0 && w.log.toasts.length === 0);
     await w.pass(500);
-    ok('Save: after 3 seconds with no answer the save goes ahead', saved.length === 1 && saved[0] === TO_SIGN, saved.length);
-    ok('...and the status ends on a result', w.pill().text === '✓ Saved', w.pill().text);
+    ok('Save: after 3 seconds with no answer nothing is saved', saved.length === 0, saved.length);
+    ok('...and a message says the signature box did not answer', w.pill().text === NO_PAD && w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD && w.log.toasts[0].kind === 'error',
+      w.pill().text + ' ' + JSON.stringify(w.log.toasts));
     await w.pass(3000);
-    ok('...once (the limit does not fire a second save)', saved.length === 1, saved.length);
+    ok('...and nothing is saved later either', saved.length === 0 && w.log.toasts.length === 1, saved.length);
   });
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
     w.openDoc({ html: TO_SIGN });
     w.tap(w.btn('Print'));
-    await w.pass(3250);
-    ok('Print: after 3 seconds with no answer the print request is sent to the frame', w.log.posted.some((m) => m && m.__nbdv === 'print'), JSON.stringify(w.log.posted));
+    await w.pass(3250 + 1500);
+    ok('Print: after 3 seconds with no answer nothing is printed (no print request to the frame, no second window)',
+      !w.log.posted.some((m) => m && m.__nbdv === 'print') && w.log.windows.length === 0, JSON.stringify({ posted: w.log.posted, windows: w.log.windows.length }));
+    ok('...and a message says the signature box did not answer', w.pill().text === NO_PAD && w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD && w.log.toasts[0].kind === 'error',
+      w.pill().text + ' ' + JSON.stringify(w.log.toasts));
   });
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
     w.openDoc({ html: TO_SIGN });
     w.tap(w.btn('Download PDF'));
     await w.pass(3250 + 2250);
-    ok('Download PDF: after 3 seconds with no answer the PDF is made and downloaded', w.log.builds.length === 1 && w.log.builds[0].kind === 'save' && w.log.linkClicks.length === 1,
+    ok('Download PDF: after 3 seconds with no answer no PDF is made and nothing is downloaded', w.log.builds.length === 0 && w.log.linkClicks.length === 0,
       JSON.stringify({ builds: w.log.builds.length, clicks: w.log.linkClicks.length, pill: w.pill().text }));
-    ok('...and the status says so', w.pill().text === '✓ PDF downloaded', w.pill().text);
+    ok('...and a message says the signature box did not answer', w.pill().text === NO_PAD && w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD && w.log.toasts[0].kind === 'error',
+      w.pill().text + ' ' + JSON.stringify(w.log.toasts));
   });
   await scene(async () => {
     // Two buttons while the pad is silent: the second used to take the first one's place in line, and both hung.
+    // Each one ends with the message, and neither saves or makes anything.
     const w = world({ platform: 'desktopTab' });
     const saved = [];
     w.openDoc({ html: TO_SIGN, onSave: (ctx) => { saved.push(ctx.html); } });
@@ -367,7 +376,9 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(1000);
     w.tap(w.btn('Download PDF'));
     await w.pass(3250 + 2250);
-    ok('two buttons tapped while the pad is silent both end', saved.length === 1 && w.log.builds.length === 1, JSON.stringify({ saved: saved.length, builds: w.log.builds.length }));
+    ok('two buttons tapped while the pad is silent: both end with the message, and nothing is saved or made',
+      saved.length === 0 && w.log.builds.length === 0 && w.log.toasts.length === 2 && w.log.toasts.every((t) => t.msg === NO_PAD && t.kind === 'error'),
+      JSON.stringify({ saved: saved.length, builds: w.log.builds.length, toasts: w.log.toasts }));
   });
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
@@ -379,18 +390,56 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(2250);
     ok('an answer in time is used: the PDF is made from the signed document', w.log.builds.length === 1 && w.log.builds[0].html === SIGNED, w.log.builds[0] && w.log.builds[0].html);
     ok('...and the signed copy is handed to the record keeper once', kept.length === 1 && kept[0].html === SIGNED && kept[0].signers[0] === 'homeowner', JSON.stringify(kept));
+    ok('...with no message about the signature box', w.log.toasts.every((t) => t.msg !== NO_PAD) && w.pill().text !== NO_PAD, JSON.stringify(w.log.toasts));
     await w.pass(4000);
-    ok('...and the 3 second limit does nothing afterwards', w.log.builds.length === 1 && kept.length === 1);
+    ok('...and the 3 second limit does nothing afterwards', w.log.builds.length === 1 && kept.length === 1 && w.log.toasts.every((t) => t.msg !== NO_PAD), JSON.stringify(w.log.toasts));
   });
   await scene(async () => {
+    // The pad answers, but after the limit: the person was told to try again, so that late answer changes nothing.
     const w = world({ platform: 'desktopTab' });
     const kept = [];
     w.openDoc({ html: TO_SIGN, onPersistFinalized: (html) => { kept.push(html); } });
     w.tap(w.btn('Download PDF'));
-    await w.pass(3250 + 2250);
+    await w.pass(3250 + 1250);                                          // 4.5 seconds after the tap
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('an answer 4.5 seconds after the tap: no PDF is made, nothing is downloaded, nothing is handed to the record keeper',
+      kept.length === 0 && w.log.builds.length === 0 && w.log.linkClicks.length === 0, JSON.stringify({ kept: kept.length, builds: w.log.builds.length, clicks: w.log.linkClicks.length }));
+    ok('...and the message about the signature box is what was shown', w.pill().text === NO_PAD && w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+  });
+  await scene(async () => {
+    // "Wait a moment and try again": the second try, with a pad that answers in time, makes the signed PDF.
+    const w = world({ platform: 'desktopTab' });
+    const saved = [];
+    w.openDoc({ html: TO_SIGN, onSave: (ctx) => { saved.push(ctx.html); } });
+    w.tap(w.btn('Save to Customer'));
+    await w.pass(3250);
+    ok('Save with a silent pad: the message, nothing saved', saved.length === 0 && w.pill().text === NO_PAD);
+    w.tap(w.btn('Save to Customer'));
+    await w.pass(500);
     w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
     await w.pass(500);
-    ok('an answer that comes after the limit is ignored', kept.length === 0 && w.log.builds.length === 1 && w.log.builds[0].html === TO_SIGN, JSON.stringify({ kept: kept.length, builds: w.log.builds.length }));
+    ok('...and the next tap, with a pad that answers in time, saves the signed document', saved.length === 1 && saved[0] === SIGNED && w.pill().text === '✓ Saved', JSON.stringify({ saved, pill: w.pill().text }));
+    ok('...with only the one message about the signature box', w.log.toasts.filter((t) => t.msg === NO_PAD).length === 1, JSON.stringify(w.log.toasts));
+  });
+  await scene(async () => {
+    // A document with no signature boxes asks nobody and waits for nothing.
+    const w = world({ platform: 'desktopTab' });
+    const saved = [];
+    w.openDoc({ html: PLAIN, onSave: (ctx) => { saved.push(ctx.html); } });
+    w.tap(w.btn('Save to Customer'));
+    await settle();
+    ok('a document with no signature boxes: Save goes ahead at once, without asking the frame or waiting', saved.length === 1 && saved[0] === PLAIN && !w.log.posted.some((m) => m && m.__nbd_sig === 'finalize'),
+      JSON.stringify({ saved: saved.length, posted: w.log.posted }));
+    await w.pass(3500);
+    ok('...and there is no message about a signature box', w.pill().text !== NO_PAD && w.log.toasts.every((t) => t.msg !== NO_PAD), w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+  });
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc({ html: PLAIN });
+    w.tap(w.btn('Print'));
+    await settle();
+    ok('a document with no signature boxes: Print is sent to the frame at once', w.log.posted.some((m) => m && m.__nbdv === 'print') && !w.log.posted.some((m) => m && m.__nbd_sig === 'finalize'), JSON.stringify(w.log.posted));
   });
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
@@ -407,12 +456,27 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     w.openDoc({ html: TO_SIGN });
     w.tap(w.btn('Share PDF'));
     await w.pass(3250 + 2250);
-    ok('installed iPhone, pad silent: Share PDF still ends with the PDF ready', w.log.builds.length === 1 && w.dialogs().length === 1 && !!w.button('Share PDF'), JSON.stringify({ builds: w.log.builds.length, pill: w.pill() }));
-    ok('...and no status is left on screen', w.pill().on === false, JSON.stringify(w.pill()));
-    w.tap(w.button('Share PDF'));
-    await settle();
-    ok('...one tap on the card sends it to the share sheet', w.log.shares.length === 1 && !!w.sharedFile(), w.log.shares.length);
+    ok('installed iPhone, pad silent: Share PDF makes no PDF and opens no share sheet and no card', w.log.builds.length === 0 && w.log.shares.length === 0 && w.dialogs().length === 0 && w.stayedPut(),
+      JSON.stringify({ builds: w.log.builds.length, shares: w.log.shares.length, dialogs: w.dialogs().length }));
+    ok('...and a message says the signature box did not answer', w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD && w.log.toasts[0].kind === 'error' && w.pill().text === NO_PAD, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+    await w.pass(3000);
+    ok('...and no status stays on screen', w.pill().on === false, JSON.stringify(w.pill()));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('...and the next tap, with a pad that answers in time, shares the signed PDF', w.log.builds.length === 1 && w.log.builds[0].html === SIGNED && w.log.shares.length === 1 && !!w.sharedFile(),
+      JSON.stringify({ builds: w.log.builds.map((b) => b.html), shares: w.log.shares.length }));
   });
+  await scene(async () => {
+    const w = world({ platform: 'iphoneApp' });
+    w.openDoc({ html: TO_SIGN });
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(3250 + 2250);
+    ok('installed iPhone, pad silent: Preview PDF makes no PDF and opens no sheet', w.log.builds.length === 0 && !w.sheet() && w.dialogs().length === 0 && w.log.shares.length === 0, JSON.stringify({ builds: w.log.builds.length, sheet: !!w.sheet() }));
+    ok('...and the message says the signature box did not answer', w.log.toasts.length === 1 && w.log.toasts[0].msg === NO_PAD, JSON.stringify(w.log.toasts));
+  });
+
 
   // ════════════════════════════════════════════════════════════════════════
   section('The footer, by platform');
@@ -476,6 +540,117 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(2500);
     const third = w.sharedFile(2);
     ok('another document gets its own PDF', w.log.builds.length === 2 && !!third && third.name === 'Jones-Estimate.pdf' && /Jones/.test(w.log.builds[1].html), JSON.stringify({ builds: w.log.builds.length }));
+  });
+  // The last PDF is kept so a second Share PDF (or Preview PDF after it) of the same open document does not make it
+  // again. A customer's PDF and contract must not stay in the app's memory after that document is gone: the viewer
+  // closing, or another document opening, lets it go. The test calls the PDF file itself, with a document of its
+  // own, so it can ask for the same document again; a PDF made again is how "let go" shows.
+  const FRESH_MS = 2500;
+  async function keepsFor(w, mine, isLive, tapped) {
+    /** One Share PDF for `mine`: how many PDFs were made and how many files were fetched by the end of it. */
+    return async () => {
+      w.tap(w.doc.body);
+      const env = { ctx: mine, now: () => (isLive() ? mine : null), finalize: async () => ({ ok: true, skipped: true }), flash() {}, isCurrent: isLive, preview: false, button: null };
+      const done = w.win.NBDDocViewerExport.pdf(env);
+      await w.pass(FRESH_MS);
+      await done;
+      tapped.push({ builds: w.log.builds.length, fetched: w.log.fetched.length, shares: w.log.shares.length });
+      return tapped[tapped.length - 1];
+    };
+  }
+  for (const how of ['the viewer closes', 'another document opens']) {
+    await scene(async () => {
+      const w = world({ fetch: serverSays(FROM_SERVER) });
+      w.openDoc();
+      w.tap(w.btn('Share PDF'));
+      await w.pass(FRESH_MS);                            // loads the PDF file; the viewer's own document is shared
+      const mine = { html: PLAIN, title: 'Mine', filename: 'Mine.pdf', pdfUrl: null };
+      const rows = [];
+      const share = await keepsFor(w, mine, () => true, rows);
+      const base = w.log.builds.length;
+      await share();
+      await share();
+      ok('(' + how + ') a PDF is made once and a second Share PDF of the same document reuses it', rows[0].builds === base + 1 && rows[1].builds === base + 1 && rows[1].shares === rows[0].shares + 1,
+        JSON.stringify({ base, rows }));
+      if (how === 'the viewer closes') w.win.NBDDocViewer.close(); else w.openDoc({ html: PLAIN.replace('Smith', 'Jones'), filename: 'Jones-Estimate.pdf' });
+      await share();
+      ok('(' + how + ') ...and once that happens the PDF is not kept: asking for it again makes it again', rows[2].builds === base + 2, JSON.stringify({ base, rows }));
+      await share();
+      ok('(' + how + ') ...and that new one is kept again for the document still on screen', rows[3].builds === base + 2, JSON.stringify({ base, rows }));
+    });
+    await scene(async () => {
+      // The same for a document that is only a link: the server's copy is fetched, and let go the same way.
+      const w = world({ fetch: serverSays(FROM_SERVER) });
+      w.openDoc();
+      w.tap(w.btn('Share PDF'));
+      await w.pass(FRESH_MS);
+      const mine = { html: '', title: 'Mine', filename: 'Mine.pdf', pdfUrl: SERVER_PDF };
+      const rows = [];
+      const share = await keepsFor(w, mine, () => true, rows);
+      await share();
+      await share();
+      ok('(' + how + ') the server\'s copy is fetched once for the same document', rows[1].fetched === rows[0].fetched && rows[0].fetched === 1, JSON.stringify(rows));
+      if (how === 'the viewer closes') w.win.NBDDocViewer.close(); else w.openDoc({ html: PLAIN.replace('Smith', 'Jones'), filename: 'Jones-Estimate.pdf' });
+      await share();
+      ok('(' + how + ') ...and once that happens it is fetched again, not kept', rows[2].fetched === 2, JSON.stringify(rows));
+    });
+  }
+  await scene(async () => {
+    // The viewer closes while the PDF is still being made: nothing is shown for it, and nothing of it is kept.
+    const w = world({ build: { ms: 4000 } });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(9000);                                  // loads the PDF file; the viewer's own PDF takes longer than a tap lasts
+    w.tap(w.button('Not now'));
+    await settle();
+    const mine = { html: PLAIN, title: 'Mine', filename: 'Mine.pdf', pdfUrl: null };
+    let live = true;
+    const env = { ctx: mine, now: () => (live ? mine : null), finalize: async () => ({ ok: true, skipped: true }), flash() {}, isCurrent: () => live, preview: false, button: null };
+    const base = w.log.builds.length;
+    w.tap(w.doc.body);
+    const first = w.win.NBDDocViewerExport.pdf(env);
+    await w.pass(1000);
+    live = false;
+    w.win.NBDDocViewer.close();
+    await w.pass(6500);
+    await first;
+    ok('closed while it was being made: no share sheet and no card open for it', w.log.builds.length === base + 1 && w.dialogs().length === 0 && w.log.refusedShares === 0 && w.log.shares.length === 0,
+      JSON.stringify({ builds: w.log.builds.length - base, dialogs: w.dialogs().length, shares: w.log.shares.length }));
+    live = true;
+    w.tap(w.doc.body);
+    const again = w.win.NBDDocViewerExport.pdf(env);
+    await w.pass(6500);
+    w.tap(w.button('Not now'));
+    await again;
+    ok('...and that PDF was not kept: asking for the same document again makes it again', w.log.builds.length === base + 2, JSON.stringify({ builds: w.log.builds.length - base }));
+  });
+  await scene(async () => {
+    // The same for the server's copy: the viewer closes while it is being fetched.
+    const answers = [];
+    const w = world({ fetch: () => new Promise((resolve) => { answers.push(() => resolve({ ok: true, blob: () => Promise.resolve(new Blob([FROM_SERVER], { type: 'application/pdf' })) })); }) });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(FRESH_MS);                              // loads the PDF file; the viewer's own PDF is built on the phone
+    const mine = { html: '', title: 'Mine', filename: 'Mine.pdf', pdfUrl: SERVER_PDF };
+    let live = true;
+    const env = { ctx: mine, now: () => (live ? mine : null), finalize: async () => ({ ok: true, skipped: true }), flash() {}, isCurrent: () => live, preview: false, button: null };
+    w.tap(w.doc.body);
+    const first = w.win.NBDDocViewerExport.pdf(env);
+    await w.pass(500);
+    live = false;
+    w.win.NBDDocViewer.close();
+    answers[0]();
+    await w.pass(500);
+    await first;
+    ok('closed while the server\'s copy was being fetched: it is fetched once and nothing is shared', w.log.fetched.length === 1 && w.log.shares.length === 1 && w.dialogs().length === 0, JSON.stringify({ fetched: w.log.fetched.length, shares: w.log.shares.length }));
+    live = true;
+    w.tap(w.doc.body);
+    const again = w.win.NBDDocViewerExport.pdf(env);
+    await w.pass(500);
+    ok('...and it was not kept: asking for the same document again fetches it again', w.log.fetched.length === 2, w.log.fetched.length);
+    if (answers[1]) answers[1]();
+    await w.pass(500);
+    await again;
   });
   await scene(async () => {
     // A slow build: the tap is too old to open the share sheet, so a card asks for one more tap.
@@ -1109,8 +1284,8 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(1000);                                   // waiting for the signature pad, which never answers
     w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
     await w.pass(5000);
-    ok('desktop: another document opened while the signature pad was being asked: the one on screen is downloaded (the same rule)', w.log.builds.length === 1 && w.log.builds[0].html === OTHER
-      && w.log.linkClicks.length === 1 && w.log.linkClicks[0].download === 'Jones-Invoice.pdf', JSON.stringify({ builds: w.log.builds.map((b) => b.html), pill: w.pill().text }));
+    ok('desktop: another document opened while the signature pad was being asked: nothing is made for either, and no message about a signature box appears over the new one',
+      w.log.builds.length === 0 && w.log.linkClicks.length === 0 && w.log.toasts.length === 0 && w.pill().text !== NO_PAD, JSON.stringify({ builds: w.log.builds.map((b) => b.html), pill: w.pill().text, toasts: w.log.toasts }));
   });
   await scene(async () => {
     const w = world({ platform: 'desktopTab' });
@@ -1144,7 +1319,8 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
     await w.pass(8000);
     ok('installed iPhone: another document opened while the signature pad was being asked: no PDF is made', w.log.builds.length === 0, JSON.stringify(w.log.builds.map((b) => b.html)));
-    ok('...nothing pops up, and no status stays', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && !w.pill().on && w.stayedPut(), JSON.stringify(w.pill()));
+    ok('...nothing pops up (no message about the old document\'s signature box either), and no status stays', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && w.log.toasts.length === 0 && !w.pill().on && w.stayedPut(),
+      JSON.stringify({ pill: w.pill(), toasts: w.log.toasts }));
   });
 
   ok('nothing was left unhandled along the way', stray.length === 0, stray.map((e) => (e && e.stack) || String(e)).join('\n'));

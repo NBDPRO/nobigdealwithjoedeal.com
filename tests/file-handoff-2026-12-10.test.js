@@ -51,7 +51,8 @@ const PLATFORMS = {
 /**
  * A fake window with the real file-handoff.js loaded.
  *   o.platform   a PLATFORMS key (default iphoneApp)
- *   o.shares     what each navigator.share call does, in order: 'ok' or an error name (default: every call 'ok')
+ *   o.shares     what each navigator.share call does, in order: 'ok', an error name, or 'open' (the share sheet stays
+ *                open until the test ends it: log.open[i].end(), or .fail(error)) (default: every call 'ok')
  *   o.canShare   false = canShare() says no; 'none' = no share API at all
  *   o.tapLive    false = navigator.userActivation.isActive is false
  *   o.fetch      (url) => Response-like | throws
@@ -62,7 +63,7 @@ function world(o) {
   const p = PLATFORMS[o.platform || 'iphoneApp'];
   const dom = K.makeDom();
   const clock = K.fakeClock(Date.UTC(2026, 11, 10, 15, 0, 0));
-  const log = { nativeClicks: [], nativeDispatches: [], windows: [], navigations: [], made: [], revoked: [], shares: [], fetched: [], viewer: [] };
+  const log = { nativeClicks: [], nativeDispatches: [], windows: [], navigations: [], made: [], revoked: [], shares: [], fetched: [], viewer: [], open: [] };
 
   // The DOM as a browser has it: click() and dispatchEvent() are inherited, not the anchor's own.
   class Base extends dom.El {
@@ -93,6 +94,7 @@ function world(o) {
     navigator.share = (data) => {
       log.shares.push(data);
       const what = plan.length ? plan.shift() : 'ok';
+      if (what === 'open') return new Promise((end, fail) => { log.open.push({ end, fail }); });
       return what === 'ok' ? Promise.resolve() : Promise.reject(refusal(what));
     };
     navigator.canShare = (data) => o.canShare !== false && !!(data && data.files && data.files.length);
@@ -347,6 +349,55 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     w.tap(w.button('Share PDF'));
     await settle();
     ok('the same refusal on the card\'s own button: the card stays and does not say the share sheet failed', w.dialogs().length === 1 && !/did not open/i.test(w.dialogs()[0].textContent), w.dialogs()[0] && w.dialogs()[0].textContent);
+  }
+
+  {
+    // Two quick taps on the card's own Share button: the first share sheet is still open, so the second tap must
+    // not ask the browser for another one (it would refuse with InvalidStateError and the card would stay).
+    const w = world({ shares: ['NotAllowedError', 'open', 'ok'] });
+    let r = null;
+    w.H.hand(pdf()).then((x) => { r = x; });
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('two taps on the card\'s Share button while its share sheet is open: the share sheet is asked for once', w.log.shares.length === 2 && w.log.open.length === 1, w.log.shares.length);
+    ok('...and the card stays up until that sheet is done', w.dialogs().length === 1 && r === null);
+    w.log.open[0].end();
+    await settle();
+    ok("...then it closes: { how: 'shared' }", !!r && r.how === 'shared' && w.dialogs().length === 0, JSON.stringify(r));
+  }
+  {
+    // The card's Share button after a failed attempt can be tapped again (the guard is let go).
+    const w = world({ shares: ['NotAllowedError', 'open', 'ok'] });
+    let r = null;
+    w.H.hand(pdf()).then((x) => { r = x; });
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    w.log.open[0].fail(refusal('NotAllowedError'));
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('the card\'s Share button works again after a share that failed', w.log.shares.length === 3 && !!r && r.how === 'shared', JSON.stringify({ shares: w.log.shares.length, r }));
+  }
+  {
+    // The same on the Preview sheet's Share PDF button.
+    const w = world({ shares: ['open', 'ok'] });
+    let r = null;
+    w.H.hand(pdf(), { preview: true, title: 'Smith estimate' }).then((x) => { r = x; });
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('two taps on the preview sheet\'s Share PDF button while its share sheet is open: the share sheet is asked for once', w.log.shares.length === 1, w.log.shares.length);
+    w.log.open[0].end();
+    await settle();
+    w.tap(w.button('Back'));
+    await settle();
+    ok("...and Back then closes it: { how: 'shared' }", !!r && r.how === 'shared' && !w.doc.querySelector('.nbd-fh-sheet'), JSON.stringify(r));
   }
 
   // ════════════════════════════════════════════════════════════════════════

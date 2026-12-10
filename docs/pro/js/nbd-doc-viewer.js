@@ -434,16 +434,18 @@
 
     return new Promise(function (resolve) {
       // Safety timeout — if widget never replies (script load failed,
-      // for example) don't hang Save forever. Treat as skipped.
+      // for example) don't hang Save forever.
       // 2026-12-10: this limit never fired. It checked that the slot still
       // held `resolve`, but the slot was given a wrapper three lines later,
       // so Save / Print / Download PDF did nothing at all, with no message,
       // when the pad did not answer. The timer now ends its own wait whatever
       // the slot holds (a second button may have taken it), and frees the
-      // slot only when it is still its own.
+      // slot only when it is still its own. The wait ends as a failure with
+      // a message (callers show `message`): a contract is never saved,
+      // printed, downloaded or shared unsigned because the pad was slow.
       const t = setTimeout(function () {
         if (pendingFinalizeResolver === onReply) pendingFinalizeResolver = null;
-        resolve({ ok: true, skipped: true, timedOut: true });
+        resolve({ ok: false, message: 'The signature box did not answer. Wait a moment and try again.' });
       }, 3000);
       // The timer is cleared on a real reply
       const onReply = function (payload) {
@@ -497,9 +499,9 @@
     const fin = await finalizeSignaturesIfPresent();
     if (fin && fin.ok === false) {
       const missing = (fin.missing || []).join(', ');
-      flashStatus('Sign required: ' + missing);
+      flashStatus(fin.message || 'Sign required: ' + missing);
       if (typeof window.showToast === 'function') {
-        window.showToast('Required signatures missing: ' + missing, 'error');
+        window.showToast(fin.message || 'Required signatures missing: ' + missing, 'error');
       }
       return;
     }
@@ -558,9 +560,9 @@
     const fin = await finalizeSignaturesIfPresent();
     if (fin && fin.ok === false) {
       const missing = (fin.missing || []).join(', ');
-      flashStatus('Sign required: ' + missing);
+      flashStatus(fin.message || 'Sign required: ' + missing);
       if (typeof window.showToast === 'function') {
-        window.showToast('Required signatures missing: ' + missing, 'error');
+        window.showToast(fin.message || 'Required signatures missing: ' + missing, 'error');
       }
       return;
     }
@@ -698,6 +700,7 @@
       escHandler = null;
     }
     currentContext = null;
+    window.NBDDocViewerExport?.forget();
   }
 
   // ─── Public open() ───────────────────────────────────────
@@ -726,6 +729,7 @@
       document.body.appendChild(currentOverlay);
     }
 
+    window.NBDDocViewerExport?.forget();
     currentContext = {
       html: opts.html || null,
       url:  opts.url  || null,

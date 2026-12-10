@@ -33,7 +33,8 @@
  * env, from the viewer:
  *   ctx        the viewer's context for the document that was on screen at the tap ({ html, pdfUrl, title, filename, ... })
  *   now        () => the viewer's context for the document on screen now (null once the viewer is closed)
- *   finalize   () => Promise: asks the signature pad for the signed copy (updates ctx.html)
+ *   finalize   () => Promise: asks the signature pad for the signed copy (updates ctx.html). { ok: false, message }
+ *              when the pad did not answer in 3 seconds: nothing is made, and the message is shown
  *   flash      (text) => void: the viewer's status pill, which hides itself after 2.5 s
  *   isCurrent  () => boolean: is ctx still the document on screen
  *   preview    truthy for Preview PDF
@@ -53,7 +54,7 @@
   const TOO_LONG = {};
   const NO_TOOLS = {};
 
-  let kept = null;      // the last PDF made here: { ctx, html | url, file }
+  let kept = null;      // the last PDF made here: { ctx, html | url, file }; the viewer lets go of it (forget)
   let building = null;  // the html2pdf worker of a build in progress
   let busy = false;     // installed iPhone: one PDF is prepared at a time
 
@@ -93,10 +94,13 @@
     // The build reads currentContext.html, which finalize updates.
     const fin = await finalizeSignaturesIfPresent();
     if (fin && fin.ok === false) {
+      // `message` is set only by the viewer's 3 second limit on the pad: nothing is made unsigned, and the person
+      // is told. Not when that document has left the screen since: no message about it over the next one.
+      if (fin.message && !env.isCurrent()) return;
       const missing = (fin.missing || []).join(', ');
-      flashStatus('Sign required: ' + missing);
+      flashStatus(fin.message || 'Sign required: ' + missing);
       if (typeof window.showToast === 'function') {
-        window.showToast('Required signatures missing: ' + missing, 'error');
+        window.showToast(fin.message || 'Required signatures missing: ' + missing, 'error');
       }
       return;
     }
@@ -180,7 +184,8 @@
         } catch (_) { /* could not be measured: drawn at 2x, as before */ }
         // outputPdf, never save(): save() clicks a download link.
         const file = new File([await worker.outputPdf('blob')], filename, { type: PDF_TYPE });
-        kept = { ctx: currentContext, html: html, file: file };
+        // Not kept for a document that has left the screen: nothing would ever ask for it again.
+        if (env.isCurrent()) kept = { ctx: currentContext, html: html, file: file };
         return file;
       }
       await worker.save();
@@ -295,7 +300,7 @@
       if (kept && kept.ctx === ctx && kept.url === ctx.pdfUrl) return kept.file;
       const fetched = await within(FETCH_WAIT_MS, H.fetchFile(ctx.pdfUrl, ctx.filename, PDF_TYPE), null);
       if (fetched) {
-        kept = { ctx: ctx, url: ctx.pdfUrl, file: fetched };
+        if (env.isCurrent()) kept = { ctx: ctx, url: ctx.pdfUrl, file: fetched };
         return fetched;
       }
       if (!html) return ctx.pdfUrl;
@@ -490,6 +495,11 @@
   const api = {
     /** The viewer's PDF button(s). Never rejects with something the person should have been told. */
     pdf: (env) => (window._iosApp ? trappedPdf(env) : clientPdf(env, false)),
+    /**
+     * The viewer closed, or another document opened: let go of the last PDF (the customer's document and file).
+     * It is kept only so a second Share PDF of the same open document does not make it again.
+     */
+    forget: () => { kept = null; },
     /**
      * pdf.js, as the e-sign pages load it (esign-sign.js). The one place it is imported, and only from this
      * lazy file: the service worker stores what the start-up scripts import, and pdf.js must not be among it.

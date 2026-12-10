@@ -25,6 +25,11 @@
  *      footer, and not on the "Your PDF is ready" card.
  *   9. A plain link to a file on this site (no download attribute) goes to
  *      the share sheet as a file; the app window does not go to the file.
+ *  10. The "Your PDF is ready" card and the Preview sheet lie over every CRM
+ *      overlay (up to z-index 100001, and over a message that arrives after
+ *      them), so a download tapped inside an overlay shows its card at once;
+ *      and they stay under the confirm dialogs, the app's own notices
+ *      (standalone-compat, 999999) and the load-status banner.
  *   And across all of it: no download, no new window, the page never changes
  *   address, no CSP violation, no uncaught error.
  * Then the same document with the flag off, as an iPhone Safari tab and as a
@@ -124,6 +129,47 @@ function watchThePage() {
       window.__nbdSaw({ kind: 'status', text: pill.textContent, over: over });
     }
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
+}
+
+/**
+ * Runs in the page. Stand-in overlays (full-screen, fixed, at the z-index a CRM screen uses) go up before the card
+ * or the Preview sheet (`under`: a download tapped inside that overlay) and after it (`over`: a screen or a message
+ * that arrives later, which wins a tie by coming later in the page). Then: what is on top at the middle of the
+ * button a person has to tap. The share request is refused, so the file ends in the card.
+ */
+async function probeStacking(a) {
+  const stand = [];
+  const raise = (z) => {
+    const o = document.createElement('div');
+    o.className = 'walk-stand-in';
+    o.setAttribute('data-z', String(z));
+    o.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;background:#246;z-index:' + z;
+    document.body.appendChild(o);
+    stand.push(o);
+  };
+  const realShare = navigator.share;
+  navigator.share = function () { return Promise.reject(new DOMException('The share sheet did not open.', 'NotAllowedError')); };
+  const sheet = a.what === 'sheet';
+  const selector = sheet ? '.nbd-fh-sheet' : '.nbd-fh-card';
+  try {
+    (a.under || []).forEach(raise);
+    window.NBDFileHandoff.hand(new File(['%PDF-1.4 stacking probe'], 'Probe.pdf', { type: 'application/pdf' }), sheet ? { preview: true, title: 'Probe' } : {});
+    for (let i = 0; i < 100 && !document.querySelector(selector); i++) await new Promise((r) => setTimeout(r, 20));
+    (a.over || []).forEach(raise);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const root = document.querySelector(selector);
+    if (!root) return { found: false };
+    const back = sheet ? root : root.parentNode;   // the card's full-screen backdrop is what carries the z-index
+    const button = Array.prototype.find.call(root.querySelectorAll('button'), (b) => b.textContent === a.button);
+    const r = button.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { found: true, hit: top === button || button.contains(top), z: Number(getComputedStyle(back).zIndex), top: top ? (top.getAttribute('data-z') ? 'stand-in at ' + top.getAttribute('data-z') : (top.className || top.tagName)) : 'nothing' };
+  } finally {
+    stand.forEach((o) => o.remove());
+    navigator.share = realShare;
+    const quiet = Array.prototype.find.call(document.querySelectorAll('.nbd-fh-card button, .nbd-fh-sheet button'), (b) => b.textContent === (sheet ? 'Back' : 'Not now'));
+    if (quiet) quiet.click();
+  }
 }
 
 /** The sample account in one browser context, as one platform; ends on the sample customer's page. */
@@ -454,6 +500,34 @@ async function enter(browser, O, platformName, onDashboard) {
       await sleep(400);
       ok('...and nothing was downloaded and the app window stayed on the customer', app.left.length === 0 && /\/pro\/explore\/customer\?id=sample-lead-01$/.test(page.url()), { left: app.left, at: page.url() });
       await page.evaluate(() => { const a = document.getElementById('walk-file-link'); if (a) a.remove(); });
+    });
+
+    await part('10. (installed app) the card and the Preview sheet lie over every CRM overlay', async () => {
+      // CRM overlays sit at 10000 (the viewer), 10040-10100 (Month Close, price book, payment backfill ...) and up to
+      // 100001 (the canvasser sheet); its messages at 10002 and 100000 (role-gate). A download tapped inside one of
+      // them must show its card at once. Above them all, but under the confirm dialog (2147483000), the app's own
+      // notices (standalone-compat .sa-overlay, 999999) and the load-status banner (2147483646).
+      const seen = {};
+      const from = app.saw.length;
+      for (const [what, button, label] of [['card', 'Share PDF', 'the "Your PDF is ready" card'], ['sheet', 'Back', 'the Preview sheet']]) {
+        for (const z of [10050, 10100, 100001]) {
+          const r = await page.evaluate(probeStacking, { what, button, under: [z] });
+          seen[what] = r.z;
+          ok(label + ': opened inside an overlay at z-index ' + z + ', its button is what a tap reaches', r.found && r.hit, r);
+        }
+        const later = await page.evaluate(probeStacking, { what, button, over: [10002, 10050, 100000, 100001] });
+        ok(label + ': a message or screen that comes up AFTER it (10002 ... 100001) does not lie over its button', later.found && later.hit, later);
+        for (const z of [999999, 2147483000]) {
+          const above = await page.evaluate(probeStacking, { what, button, under: [z] });
+          ok(label + ': a stand-in at ' + z + ' (confirm dialog / app notice) stays above it', above.found && !above.hit && above.top === 'stand-in at ' + z, above);
+          const after = await page.evaluate(probeStacking, { what, button, over: [z] });
+          ok(label + ': ...also when it comes up after it', after.found && !after.hit && after.top === 'stand-in at ' + z, after);
+        }
+      }
+      ok('the card is above the Preview sheet, which is above every CRM overlay with room to spare, and both are under the app\'s own notices',
+        seen.card > seen.sheet && seen.sheet >= 100001 + 50000 && seen.card < 999999, seen);
+      ok('the card and the sheet are gone again, and nothing was shared, downloaded or opened',
+        await page.evaluate(() => !document.querySelector('.nbd-fh-card, .nbd-fh-sheet, .walk-stand-in')) && app.left.length === 0 && !app.saw.slice(from).some((r) => r.kind === 'share'), { left: app.left });
     });
 
     await part('across the installed iPhone app walk', async () => {
