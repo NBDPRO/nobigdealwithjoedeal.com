@@ -367,6 +367,14 @@ const landing = (page) => page.evaluate(() => {
       await settle(page);
       // The real link on Home, "N signed jobs need a week ... Plan Jobs": an <a href="#/schedule">, not a button.
       const link = page.locator('a.pr-needs-link');
+      // Home draws that link again when its data arrives; wait until the same element has stood for a second.
+      await page.waitForFunction(() => {
+        const el = document.querySelector('a.pr-needs-link');
+        const seen = window.__linkSeen;
+        if (!el) return false;
+        if (!seen || seen.el !== el) { window.__linkSeen = { el, at: performance.now() }; return false; }
+        return performance.now() - seen.at > 1000;
+      }, null, { timeout: 30000, polling: 100 });
       ok('control: Home shows the "Plan Jobs" link, a plain <a href="#/schedule">', (await link.count()) === 1 && (await link.getAttribute('href')) === '#/schedule');
       await link.scrollIntoViewIfNeeded();
       const homeY = await scrollY(page);
@@ -380,19 +388,47 @@ const landing = (page) => page.evaluate(() => {
       ok('control: Schedule is long enough that "not at the top" would show', range >= 150, 'scroll range ' + range);
       ok('the link, Home to Schedule: Schedule opens at the top', y === 0, 'scrollY ' + y);
 
-      // History, as a user gets it. Chrome puts each page back where it was left; the app must not undo that.
       const step = async (dir, view) => {
         await page.evaluate((d) => history[d](), dir);
         await page.waitForFunction((v) => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-' + v; }, view, { timeout: 15000, polling: 100 });
         await settle(page);
         return scrollY(page);
       };
+      // History, as a user gets it: Chrome puts each page back where it was left, and the app must not undo that.
       y = await scrollTo(page, 300);
       ok('control: Schedule is scrolled 300px before Back', y === 300, 'scrollY ' + y);
       y = await step('back', 'home');
       ok('Back after the link brings Home back where it was left (the first entry, no hash)', y === homeY, 'scrollY ' + y + ', left at ' + homeY);
       y = await step('forward', 'schedule');
       ok('Forward to Schedule brings it back where it was left, not at the top', y === 300, 'scrollY ' + y);
+
+      // Chrome applies its own restoration after the app's listener has run, so the checks above cannot see the app
+      // move the page. With restoration off on both entries only the app could: Back and Forward must leave the page
+      // exactly where it is (150px on both screens), and so must a link to the screen you are already on.
+      await page.evaluate(() => { history.scrollRestoration = 'manual'; });
+      await step('back', 'home');
+      await page.evaluate(() => { history.scrollRestoration = 'manual'; });
+      y = await scrollTo(page, 150);
+      ok('control: Home is scrolled 150px, with the browser\'s restoration off on both entries', y === 150 && (await page.evaluate(() => history.scrollRestoration)) === 'manual', 'scrollY ' + y);
+      y = await step('forward', 'schedule');
+      ok('Forward leaves the page where it is: no scroll to the top', y === 150, 'scrollY ' + y);
+      y = await step('back', 'home');
+      ok('Back to the first entry (no hash) leaves the page where it is', y === 150, 'scrollY ' + y);
+      await step('forward', 'schedule');
+      // A link to the screen you are already on changes nothing, and must leave nothing behind for the Back after it.
+      await page.evaluate(() => {
+        const a = document.createElement('a');
+        a.id = 'sameScreenLink'; a.href = '#/schedule'; a.textContent = 'Schedule';
+        a.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;padding:14px;background:#fff;color:#000';
+        document.body.appendChild(a);
+      });
+      await page.locator('#sameScreenLink').tap();
+      await page.waitForTimeout(300);
+      y = await scrollY(page);
+      ok('a link to the screen you are already on does not move the page', (await activeView(page)) === 'view-schedule' && y === 150, 'scrollY ' + y);
+      await page.evaluate(() => document.getElementById('sameScreenLink').remove());
+      y = await step('back', 'home');
+      ok('Back after a link to the screen you were already on leaves the page where it is', y === 150, 'scrollY ' + y);
 
       ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
       await s.ctx.close();

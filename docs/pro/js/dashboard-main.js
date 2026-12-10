@@ -70,7 +70,20 @@ function waitForLeaflet(cb) {
 // ══════════════════════════════════════════════
 // HASHCHANGE — browser back/forward navigation
 // ══════════════════════════════════════════════
+// A tap on an in-page link to another screen (<a href="#/schedule">: Home's
+// "Plan Jobs", the Money close-out list, the breadcrumb) makes the browser
+// change the hash, so it reaches the listener below as the same hashchange
+// that Back and Forward cause. Every click re-marks it (null unless the click
+// is on such a link), so the mark can only name the hash that click is about
+// to set; the listener below clears it.
+let _linkHash = null;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#/"]');
+  _linkHash = a ? a.hash : null;
+});
 window.addEventListener('hashchange', () => {
+  const viaLink = _linkHash === window.location.hash;
+  _linkHash = null;
   // routeFromHash (dashboard-state.js) is the single parser — it strips the
   // leading slash goTo() writes and defaults an empty hash to 'home', the
   // same default the boot below uses. Previously this path sent an empty
@@ -83,6 +96,10 @@ window.addEventListener('hashchange', () => {
   const { name, id } = routeFromHash();
   if (routeConfig[name]) {
     goTo(name, { id, skipHash: true });
+    // A link opens the screen at the top like a bottom-bar tap (Jo,
+    // 2026-12-10); Back/forward leave the page to the browser. The browser
+    // saved the old entry's scroll before this event, so Back still returns.
+    if (viaLink) window.scrollTo(0, 0);
   }
 });
 
