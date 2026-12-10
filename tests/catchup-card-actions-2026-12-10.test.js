@@ -1308,5 +1308,37 @@ const ok = T.ok;
     ok('…and Not a win opens no picker', h.prompt.calls.length === 0 && h.fs.writes.length === 0);
   }
 
+  {
+    // A custom stage whose board column is a finished stage: the board's key decides.
+    const h = await open({ leads: [wonLead('L1', { stage: 'Roof Done', _stageKey: 'install_complete', _stageRole: 'won' })] });
+    ok('a custom stage the board files under Install Complete: no Not a win, the plain line instead', !h.$('[data-cu="not-win"]') && !!h.$('[data-cu-finished]'));
+  }
+  {
+    // While the picker is open, the job reaches a finished stage (a live update), or the user loses write access.
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostDeferred: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    h.fs.docs['leads/L1'].stage = 'install_complete';
+    Object.assign(h.lead('L1'), { stage: 'install_complete', _stageKey: 'install_complete', _stageRole: 'won' });
+    await h.answerPicker(PRICE);
+    ok('a job that reached Install Complete while the picker was open is not moved: no write, the plain line', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].stage === 'install_complete'
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job is finished. To mark it lost, open the job.', type: 'info' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    const r = await open({ leads: [closedJob('L1')], roles: true, lostDeferred: true });
+    await r.tap('[data-cu="not-win"][data-id="L1"]');
+    r.ctx.NBDRole = { guard: () => false };
+    await r.answerPicker(PRICE);
+    ok('a user who lost write access while the picker was open moves nothing', r.leadWrites().length === 0 && r.fs.docs['leads/L1'].stage === 'closed' && r.log().length === 0, JSON.stringify(r.fs.writes));
+  }
+  {
+    // An earlier change order was deleted elsewhere (price left alone): Undo must not bring it back.
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 9800, changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }] })] });
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const d = h.fs.docs['leads/L1'];
+    d.changeOrders = d.changeOrders.slice(1);
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('change order Undo after an earlier one was deleted elsewhere: nothing written, the deleted one stays gone', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].changeOrders.length === 1 && h.fs.docs['leads/L1'].changeOrders[0].label === 'Fascia', JSON.stringify(h.fs.writes));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
