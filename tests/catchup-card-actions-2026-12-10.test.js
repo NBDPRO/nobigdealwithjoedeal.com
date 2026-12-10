@@ -199,5 +199,158 @@ const ok = T.ok;
     ok('nothing is written just by opening it (no lead write)', h.leadWrites().length === 0, JSON.stringify(h.fs.writes));
   }
 
+  // ── 2. Kind of work (work-cat) and its Undo ───────────────────────────
+  T.section('2. Kind of work: the write, the card after it, and Undo back to the earlier value');
+  {
+    // 'roofing' is an old free-text value, not one of the six keys, so the question is still asked.
+    const h = await open({ leads: [wonLead('L1', { workCategory: 'roofing' })] });
+    ok('the Kind of work question is asked while the value is not one of the six', !!h.$('[data-cu="work-cat"][data-key="siding"]'));
+    await h.tap('[data-cu="work-cat"][data-key="siding"]');
+    const w = h.leadWrites();
+    ok('one write, to leads/L1', w.length === 1 && w[0].op === 'update' && w[0].path === 'leads/L1', JSON.stringify(w));
+    ok('…with exactly workCategory and updatedAt', w[0] && sortedKeys(w[0].data) === 'updatedAt,workCategory', w[0] && sortedKeys(w[0].data));
+    ok('…workCategory is "siding" and updatedAt is the server time', w[0] && w[0].data.workCategory === 'siding' && w[0].data.updatedAt === h.TS);
+    ok('the lead in memory says siding', h.lead('L1').workCategory === 'siding');
+    const e = h.lastLog();
+    ok('the Undo log gets a lead entry that puts "roofing" back', !!e && e.kind === 'lead' && e.leadId === 'L1' && JSON.stringify(e.undo) === '{"workCategory":"roofing"}', JSON.stringify(e));
+    ok('…stamped with who and when', !!e && e.by === UID && e.at === NOW);
+    ok('…and saved to the owner progress doc', !!h.progressDoc() && h.progressDoc().log.length === 1 && h.progressDoc().log[0].kind === 'lead');
+    ok('the toast says Saved ✓', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Saved ✓', type: 'success' }), JSON.stringify(h.lastToast()));
+    ok('the card re-renders without the Kind of work question', !h.$('[data-cu="work-cat"]'));
+    ok('…and the count drops to "More details (6)"', h.text('details.cu-more summary') === 'More details (6)', h.text('details.cu-more summary'));
+    ok('the Undo bar names the answer', h.text('.cu-undo-t') === 'Last: Kind of work: siding — Dana Sample-L1', h.text('.cu-undo-t'));
+
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo writes leads/L1 once', u.length === 1 && u[0].path === 'leads/L1', JSON.stringify(u));
+    ok('…putting back the earlier value "roofing" (not null)', u[0] && u[0].data.workCategory === 'roofing' && sortedKeys(u[0].data) === 'updatedAt,workCategory', u[0] && JSON.stringify(u[0].data));
+    ok('…with a fresh updatedAt', u[0] && u[0].data.updatedAt === h.TS);
+    ok('the lead in memory is back to roofing', h.lead('L1').workCategory === 'roofing');
+    ok('the entry leaves the Undo log', h.log().length === 0 && h.progressDoc().log.length === 0);
+    ok('the question is asked again: "More details (7)"', !!h.$('[data-cu="work-cat"]') && h.text('details.cu-more summary') === 'More details (7)');
+    ok('the toast says what was undone', h.lastToast() && h.lastToast().msg === 'Undone: Kind of work: siding — Dana Sample-L1' && h.lastToast().type === 'success', JSON.stringify(h.lastToast()));
+
+    ok('with nothing left to undo, the Undo bar is gone', !h.$('[data-cu="undo"]') && !h.$('.cu-undo-t'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="work-cat"][data-key="gutters"]');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo of a first answer clears it: workCategory null', u.length === 1 && u[0].data.workCategory === null, JSON.stringify(u));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    const btn = h.$('[data-cu="work-cat"][data-key="gutters"]');
+    btn.setAttribute('data-key', 'pool_cleaning');
+    await h.tap('[data-cu="work-cat"][data-key="pool_cleaning"]');
+    ok('an unknown kind of work writes nothing and logs nothing', h.leadWrites().length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…and the lead keeps no workCategory', h.lead('L1').workCategory === undefined);
+  }
+
+  // ── 3. Paid by, sold by ───────────────────────────────────────────────
+  T.section('3. Paid by and Sold by');
+  {
+    const h = await open({ leads: [wonLead('L1')], repNames: { 'u-rep2': 'Sam Rep' } });
+    await h.tap('[data-cu="paid-by"][data-key="insurance"]');
+    const w = h.leadWrites();
+    ok('Paid by Insurance writes jobType "insurance" and updatedAt only', w.length === 1 && w[0].path === 'leads/L1' && sortedKeys(w[0].data) === 'jobType,updatedAt' && w[0].data.jobType === 'insurance' && w[0].data.updatedAt === h.TS, JSON.stringify(w));
+    ok('…the lead in memory says insurance', h.lead('L1').jobType === 'insurance');
+    ok('…the log can put back "no value" (null)', h.lastLog() && JSON.stringify(h.lastLog().undo) === '{"jobType":null}', JSON.stringify(h.lastLog()));
+    ok('…the question is gone and the count is 6', !h.$('[data-cu="paid-by"]') && h.text('details.cu-more summary') === 'More details (6)');
+
+    h.reset();
+    const unk = h.$('[data-cu="sold-by"][data-uid="u-rep2"]');
+    ok('Sold by offers the teammate the dashboard loaded', !!unk && unk.textContent === 'Sam Rep');
+    ok('…and "Me" for the signed-in owner', !!h.$('[data-cu="sold-by"][data-uid="' + UID + '"]') && h.text('[data-cu="sold-by"][data-uid="' + UID + '"]') === 'Me');
+    unk.setAttribute('data-uid', 'u-nobody');
+    await h.tap('[data-cu="sold-by"][data-uid="u-nobody"]');
+    ok('a uid that is not one of the choices writes nothing', h.leadWrites().length === 0 && h.log().length === 1, JSON.stringify(h.fs.writes));
+
+    h.reset();
+    await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
+    const s = h.leadWrites();
+    ok('Sold by Me writes soldByUid = the owner uid and soldByName = the display name',
+      s.length === 1 && sortedKeys(s[0].data) === 'soldByName,soldByUid,updatedAt' && s[0].data.soldByUid === UID && s[0].data.soldByName === 'Pat Owner', JSON.stringify(s));
+    ok('…the lead in memory has both', h.lead('L1').soldByUid === UID && h.lead('L1').soldByName === 'Pat Owner');
+    ok('…the question is gone and the count is 5', !h.$('[data-cu="sold-by"]') && h.text('details.cu-more summary') === 'More details (5)');
+    ok('…Saved ✓', h.lastToast() && h.lastToast().msg === 'Saved ✓');
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')], repNames: { 'u-rep2': 'Sam Rep' } });
+    await h.tap('[data-cu="sold-by"][data-uid="u-rep2"]');
+    const s = h.leadWrites();
+    ok('Sold by a teammate writes their uid and name', s.length === 1 && s[0].data.soldByUid === 'u-rep2' && s[0].data.soldByName === 'Sam Rep', JSON.stringify(s));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('…and Undo clears both', u.length === 1 && u[0].data.soldByUid === null && u[0].data.soldByName === null && u[0].data.updatedAt === h.TS, JSON.stringify(u));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.$('[data-cu="paid-by"][data-key="cash"]').setAttribute('data-key', 'bitcoin');
+    await h.tap('[data-cu="paid-by"][data-key="bitcoin"]');
+    ok('an unknown Paid by key writes nothing', h.leadWrites().length === 0 && h.lead('L1').jobType === undefined, JSON.stringify(h.fs.writes));
+  }
+
+  // ── 4. Lead source and its Undo (the rule's By/At stamp) ──────────────
+  T.section('4. Where the lead came from: the write, and Undo re-answers with a fresh stamp');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="source"][data-key="referral"]');
+    const w = h.leadWrites();
+    ok('one write to leads/L1', w.length === 1 && w[0].op === 'update' && w[0].path === 'leads/L1', JSON.stringify(w));
+    ok('…with exactly the five fields', w[0] && sortedKeys(w[0].data) === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,updatedAt', w[0] && sortedKeys(w[0].data));
+    ok('…confirmedSource referral, note null', w[0] && w[0].data.confirmedSource === 'referral' && w[0].data.confirmedSourceNote === null);
+    ok('…By is the signed-in uid, At and updatedAt are the server time', w[0] && w[0].data.confirmedSourceBy === UID && w[0].data.confirmedSourceAt === h.TS && w[0].data.updatedAt === h.TS);
+    ok('the lead in memory says referral', h.lead('L1').confirmedSource === 'referral');
+    const e = h.lastLog();
+    ok('the log gets a source entry with prev null', !!e && e.kind === 'source' && e.leadId === 'L1' && e.prev === null && e.label === 'Source referral — Dana Sample-L1', JSON.stringify(e));
+    ok('…saved to the progress doc', h.progressDoc() && h.progressDoc().log.length === 1 && h.progressDoc().log[0].kind === 'source');
+    ok('the question is gone, count 6, Saved ✓', !h.$('[data-cu="source"]') && h.text('details.cu-more summary') === 'More details (6)' && h.lastToast().msg === 'Saved ✓');
+
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo writes leads/L1 once with the same five fields', u.length === 1 && u[0].path === 'leads/L1' && sortedKeys(u[0].data) === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,updatedAt', JSON.stringify(u));
+    ok('…confirmedSource back to null', u[0] && u[0].data.confirmedSource === null);
+    ok('…a fresh stamp: By = the signed-in uid, At = server time', u[0] && u[0].data.confirmedSourceBy === UID && u[0].data.confirmedSourceAt === h.TS && u[0].data.updatedAt === h.TS);
+    ok('the lead in memory has no source again', h.lead('L1').confirmedSource === null);
+    ok('the question is back (count 7), the log is empty', !!h.$('[data-cu="source"]') && h.text('details.cu-more summary') === 'More details (7)' && h.log().length === 0);
+    ok('the toast says what was undone', h.lastToast() && h.lastToast().msg === 'Undone: Source referral — Dana Sample-L1');
+  }
+  {
+    // An earlier answer that is not one of the nine keys (an old 'thumbtack'), stamped by someone else long ago.
+    const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'thumbtack', confirmedSourceBy: 'u-old-rep', confirmedSourceAt: OLD_AT, confirmedSourceNote: 'from the old CRM' })] });
+    await h.tap('[data-cu="source"][data-key="google"]');
+    const e = h.lastLog();
+    ok('a changed answer logs prev = the earlier value', !!e && e.kind === 'source' && e.prev === 'thumbtack', JSON.stringify(e));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo puts "thumbtack" back', u.length === 1 && u[0].data.confirmedSource === 'thumbtack', JSON.stringify(u));
+    ok('…stamped by the signed-in owner, not the old writer', u[0] && u[0].data.confirmedSourceBy === UID);
+    ok('…at the server time, not the old timestamp', u[0] && u[0].data.confirmedSourceAt === h.TS);
+    ok('…and only the five fields', u[0] && sortedKeys(u[0].data) === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,updatedAt');
+    ok('the lead in memory says thumbtack again', h.lead('L1').confirmedSource === 'thumbtack');
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.failNext = { code: 'permission-denied' };
+    await h.tap('[data-cu="source"][data-key="yelp"]');
+    ok('a failed source write shows "Could not save"', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: permission-denied', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…logs nothing and saves no progress', h.log().length === 0 && h.progressDoc() === null);
+    ok('…and leaves the lead and the question as they were', h.lead('L1').confirmedSource === undefined && !!h.$('[data-cu="source"][data-key="yelp"]'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.$('[data-cu="source"][data-key="google"]').setAttribute('data-key', 'facebook');
+    await h.tap('[data-cu="source"][data-key="facebook"]');
+    ok('an unknown source key writes nothing', h.leadWrites().length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
