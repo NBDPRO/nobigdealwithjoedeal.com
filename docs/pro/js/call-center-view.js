@@ -1006,9 +1006,10 @@
       var tdy = todayYmd();
       var lw = leadWaitSplit(nextRows) || { head: '', late: [], rest: nextRows };
       var lateShown = lw.late.slice(0, NEXT_MAX);
+      var restShown = lw.rest.slice(0, NEXT_MAX - lateShown.length);   // none when the late rows alone fill the list
       body = lw.head + lateShown.map(function (r) { return nextRowHtml(r, tdy); }).join('') +
-        (lw.rest.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
-        lw.rest.slice(0, NEXT_MAX - lateShown.length).map(function (r) { return nextRowHtml(r, tdy); }).join('')
+        (restShown.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
+        restShown.map(function (r) { return nextRowHtml(r, tdy); }).join('')
         : lateShown.length ? '' : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>') +
         (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '');
       shownN = Math.min(nextRows.length, NEXT_MAX);
