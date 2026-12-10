@@ -737,7 +737,7 @@
     var drill = {
       revenue: { title: 'Total revenue collected', go: 'money', goLabel: 'Open Money',
         rows: invoices.map(function (inv) { var a = 0; paymentsOf(inv).forEach(function (p) { a += parseFloat(p.amount) || 0; }); return a > 0 ? invRow(inv, a) : null; }).filter(Boolean) },
-      unpaid: { title: 'Unpaid invoices', go: 'money', goLabel: 'Open Money',
+      unpaid: { title: 'Unpaid invoices', go: 'money', goLabel: 'Open Collections', anchor: 'mdxCollections',
         rows: unpaidInvoices.map(function (inv) { return invRow(inv, owedDollarsOf(inv)); }) },
       pipeline: { title: 'Active pipeline', go: 'crm', goLabel: 'Open CRM',
         rows: activeLeads.map(function (l) { return leadRow(l, _kpiMoney(l.jobValue)); }) },
@@ -785,7 +785,7 @@
       (drillSources[src] = drillSources[src] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
     });
     Object.keys(drillStages).forEach(function (k) { drill['stage:' + k] = { title: 'Leads in stage: ' + k, go: 'crm', goLabel: 'Open CRM', stage: k, rows: drillStages[k] }; });
-    Object.keys(drillSources).forEach(function (k) { drill['source:' + k] = { title: 'Leads from ' + k, go: 'crm', goLabel: 'Open CRM', rows: drillSources[k] }; });
+    Object.keys(drillSources).forEach(function (k) { drill['source:' + k] = { title: 'Leads from ' + k, go: 'crm', goLabel: 'Open CRM', stage: 'source:' + k, rows: drillSources[k] }; });
 
     return {
       drill: drill,
@@ -983,7 +983,7 @@
       '<div class="ak-dr-su">' + rows.length + (rows.length === 1 ? ' record' : ' records') + (hasAmt ? ' · ' + formatCurrency(total) : '') + '</div></div>' +
       '<button type="button" class="ak-dr-x" data-ak-dr="close" aria-label="Close">\u2715</button></div>' +
       '<div class="ak-dr-bd">' + body + '</div>' +
-      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
+      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + (d.anchor ? ' data-ak-anchor="' + esc(d.anchor) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
     document.body.appendChild(o);
     document.addEventListener('keydown', drillKey, true);
     var x = o.querySelector('.ak-dr-x');
@@ -1451,6 +1451,15 @@
   });
   // A stage list opens the CRM already filtered to that stage (the CRM's own
   // filterByStage). The CRM script may still be loading, so try for a few seconds.
+  // Money has no invoice list to filter; unpaid invoices are its Collections Queue, so scroll there once it has drawn.
+  function scrollToAnchor(id) {
+    var tries = 0;
+    (function go() {
+      var el = document.getElementById(id);
+      if (el) { el.scrollIntoView({ block: 'start' }); return; }
+      if (++tries < 20) setTimeout(go, 250);
+    })();
+  }
   function openStageFiltered(stage) {
     var tries = 0;
     (function go() {
@@ -1462,7 +1471,7 @@
     var AK = window.AnalyticsKPI || {};
     var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');
     if (dr || (ev.target.classList && ev.target.classList.contains('ak-dr-back'))) {
-      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); }
+      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage, anc = dr.dataset.akAnchor; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); if (anc) scrollToAnchor(anc); }
       else AK.closeDrill();
       return;
     }

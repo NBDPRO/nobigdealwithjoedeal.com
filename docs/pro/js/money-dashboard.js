@@ -676,7 +676,7 @@
     // drill-down so a rep knows WHICH invoice to chase and can act on it
     // in one click (driven-UX: 2026-09-15 Collections foundation).
     var overdue = (m.collectionsQueue || []).filter(function (q) { return q.daysPastDue > 0; });
-    html += '<div class="mdx-caps12">Collections Queue</div>';
+    html += '<div class="mdx-caps12" id="mdxCollections">Collections Queue</div>';
     html += grid([
       tile(invErr, 'Current', fmt(m.agingCents.current), 'not yet due', 'var(--blue,#3b82f6)'),
       tile(invErr, '1–30 Days', fmt(m.agingCents.d1_30), 'past due', 'var(--ui-warn-text,var(--gold,#eab308))'),
