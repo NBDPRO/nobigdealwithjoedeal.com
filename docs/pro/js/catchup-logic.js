@@ -435,6 +435,22 @@
     });
     return hit;
   }
+  // A job on one of these stages is finished work, and moving it back onto one
+  // is a stage ENTRY the server acts on: Install Done drafts the final
+  // invoice (functions/install-final-invoice.js), Install Done / Final Photos
+  // / Warranty Repaired send the homeowner "the work is done" email
+  // (functions/portal-moments.js, the walkthrough step), Crew Scheduled
+  // drafts the crew-date email (doc-drafts.js). Neither guard is safe for a
+  // second entry (a job finished before the trigger existed, or quietly
+  // backfilled, was never claimed), so catch-up never offers "Not a win" on
+  // these and its Undo can never land on one (2026-12-10 review H2).
+  var NOT_WIN_BLOCKED = ['crew_scheduled', 'install_complete', 'final_photos', 'warranty_repaired'];
+  function stageKeyNorm(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/[\s-]+/g, '_'); }
+  /** True when "Not a win" must not be offered for this lead (see NOT_WIN_BLOCKED). */
+  function notWinBlocked(lead) {
+    var l = lead || {};
+    return NOT_WIN_BLOCKED.indexOf(stageKeyNorm(l.stage)) !== -1 || NOT_WIN_BLOCKED.indexOf(stageKeyNorm(l._stageKey)) !== -1;
+  }
   /** Add an entry; keep the newest LOG_MAX. Returns a new array. */
   function pushLog(log, entry) {
     var out = (Array.isArray(log) ? log : []).concat([entry]);
@@ -455,7 +471,8 @@
     dateFromYmd: dateFromYmd, ymdOf: ymdOf,
     leadUndoPatch: leadUndoPatch, pick: pick, paymentUndoFrom: paymentUndoFrom, changedInvoiceId: changedInvoiceId,
     collectedCentsOf: collectedCentsOf, paymentUndoBlocked: paymentUndoBlocked,
-    pushLog: pushLog, lastEntry: lastEntry, popLog: popLog
+    pushLog: pushLog, lastEntry: lastEntry, popLog: popLog,
+    NOT_WIN_BLOCKED: NOT_WIN_BLOCKED, notWinBlocked: notWinBlocked
   };
   if (root) root.NBDCatchUpLogic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

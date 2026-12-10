@@ -236,14 +236,22 @@
   /** Undo the last logged action. */
   // Won -> Lost goes through stage-write.js commitStageChange (history, tasks, closedAt, lost fields),
   // the same path as the board; a bare field write would skip all of that.
+  // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
+  // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
+  const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  function roleOf(k) { return typeof window.stageRole === 'function' ? window.stageRole(k) : undefined; }
   async function moveToLost(id, choice) {
     if (!canWrite()) return false;
     const lead = leadById(id);
     if (!lead) return false;
+    if (L().notWinBlocked(lead)) { toast(NOT_WIN_FINISHED, 'info'); return false; }
     const from = lead.stage;
+    const mem = {};   // the board's own stamps, put back by Undo (no undefined: the log is a Firestore doc)
+    ['_stageKey', '_stageRole'].forEach((k) => { if (lead[k] !== undefined) mem[k] = lead[k]; });
+    let res;
     try {
       const sw = await import('./stage-write.js');
-      await sw.commitStageChange(id, 'lost', from, {
+      res = await sw.commitStageChange(id, 'lost', from, {
         isLostMove: true, lostFields: choice.fields, jobType: lead.jobType || null, actorLabel: (window._currentUser && window._currentUser.email) || undefined,
       });
     } catch (e) {
@@ -251,9 +259,26 @@
       toast(m === 'STAGE_RACE_LOST' ? 'Someone else moved this job first. Reload to see it.' : 'Could not move it: ' + (m || 'error'), 'error');
       return false;
     }
-    Object.assign(lead, { stage: 'lost', _stageKey: 'lost' }, choice.fields);
-    await logAction({ kind: 'stage', leadId: id, from, label: 'Not a win: ' + leadName(lead) });
+    const lostRole = roleOf('lost') || 'lost';
+    Object.assign(lead, { stage: 'lost', _stageKey: 'lost', _stageRole: lostRole, stageRole: lostRole }, choice.fields);
+    if (_curJob === id) _curJob = null;
+    const entry = { kind: 'stage', leadId: id, from, label: 'Not a win: ' + leadName(lead), mem };
+    if (res && res.lostUndo) entry.snap = res.lostUndo;
+    await logAction(entry);
     return true;
+  }
+  /** Put a Not-a-win job back exactly as it was. Throws on anything it cannot do. */
+  async function undoNotWin(e) {
+    const snap = e.snap;
+    if (!snap || !snap.prev || L().notWinBlocked({ stage: snap.prev.stage })) throw new Error('UNDO_UNAVAILABLE');
+    const sw = await import('./stage-write.js');
+    await sw.undoLostMove(e.leadId, snap);
+    const l = leadById(e.leadId);
+    if (!l) return;
+    (snap.keys || []).forEach((k) => { if (Object.prototype.hasOwnProperty.call(snap.prev, k)) l[k] = snap.prev[k]; else delete l[k]; });
+    const mem = e.mem || {};
+    l._stageKey = mem._stageKey !== undefined ? mem._stageKey : snap.prev.stage;
+    if (mem._stageRole !== undefined) l._stageRole = mem._stageRole; else { const r = roleOf(snap.prev.stage); if (r !== undefined) l._stageRole = r; else delete l._stageRole; }
   }
 
   async function undoLast() {
@@ -270,11 +295,19 @@
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, back, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) l.confirmedSource = e.prev || null;
       } else if (e.kind === 'stage') {
-        const sw = await import('./stage-write.js');
-        await sw.commitStageChange(e.leadId, e.from, 'lost', {});
-        const clear = { lostReasonKey: null, lostReason: null, lostReasonNote: null };
-        await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, clear, { updatedAt: ts() }));
-        const l = leadById(e.leadId); if (l) Object.assign(l, { stage: e.from, _stageKey: e.from }, clear);
+        try { await undoNotWin(e); }
+        catch (err) {
+          // A stage undo that cannot run leaves the list (it would block every earlier entry for good);
+          // the job keeps its saved stage, and the owner is told where to change it.
+          const m = (err && (err.code || err.message)) || 'error';
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          toast((m === 'UNDO_STALE' ? 'Can\'t undo "' + e.label + '": the job was changed since.'
+            : m === 'UNDO_UNAVAILABLE' ? 'Can\'t undo "' + e.label + '" here.'
+              : 'Could not undo "' + e.label + '" (' + m + ').')
+            + ' Open the job to set its stage. Removed from the Undo list.', 'error');
+          return false;
+        }
       } else if (e.kind === 'leads') {
         for (const it of (e.items || [])) {
           await window.updateDoc(window.doc(db(), 'leads', it.leadId), Object.assign({}, it.undo, { updatedAt: ts() }));
@@ -412,7 +445,8 @@
       (l.address ? '<div class="cu-dim cu-addr">' + esc(l.address) + '</div>' : '') +
       '<ul class="cu-chips" aria-label="What this job is missing">' + chips + '</ul>' +
       secs +
-      '<div class="cu-foot"><button type="button" class="cu-btn cu-btn-ghost" data-cu="not-win" data-id="' + esc(l.id) + '">Not a win</button>' +
+      (Ln.notWinBlocked(l) ? '<div class="cu-dim cu-small" data-cu-finished>' + esc(NOT_WIN_FINISHED) + '</div>' : '') +
+      '<div class="cu-foot">' + (Ln.notWinBlocked(l) ? '' : '<button type="button" class="cu-btn cu-btn-ghost" data-cu="not-win" data-id="' + esc(l.id) + '">Not a win</button>') +
         '<button type="button" class="cu-btn cu-btn-ghost" data-cu="skip-job" data-id="' + esc(l.id) + '">Skip</button>' +
         '<button type="button" class="cu-btn cu-btn-done" data-cu="done-job" data-id="' + esc(l.id) + '">Done ✓</button></div>' +
       '<div class="cu-dim cu-small cu-pos">' + pos + ' of ' + left + ' left · swipe left to skip</div>' +
@@ -683,11 +717,12 @@
       }
       if (a === 'not-win') {
         if (!window.NBDLostReason) { toast('Reload the page and try again', 'error'); return; }
-        _busy = false;
         const lead = leadById(id);
-        const choice = lead ? await window.NBDLostReason.prompt(lead) : null;
+        if (!lead || !canWrite()) return;
+        if (L().notWinBlocked(lead)) { toast(NOT_WIN_FINISHED, 'info'); return; }
+        // _busy stays on while the picker is open: a second tap or another button waits for it.
+        const choice = await window.NBDLostReason.prompt(lead);
         if (!choice) return;
-        _busy = true;
         if (await moveToLost(id, choice)) { toast('Moved to Lost ✓ (Undo is at the top)', 'success'); render(); }
         return;
       }

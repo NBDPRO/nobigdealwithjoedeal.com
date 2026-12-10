@@ -53,7 +53,7 @@ const catchupParts = K.read(CATCHUP).split(IMPORT_TEXT);
 if (catchupParts.length < 2) throw new Error('catchup.js no longer imports ./stage-write.js — update the loader in this suite');
 const CATCHUP_RUNNABLE = catchupParts.join('Promise.resolve(globalThis.__stageWrite)');
 const STAGE_WRITE_RUNNABLE = '(function () {\n' + K.read('docs/pro/js/stage-write.js').replace(/^export\s+/gm, '')
-  + '\nglobalThis.__stageWrite = { commitStageChange, stageActor, undoBackfillCompletion };\n})();';
+  + '\nglobalThis.__stageWrite = { commitStageChange, stageActor, undoBackfillCompletion, undoLostMove };\n})();';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 // The stage roles the app's pipeline gives these keys (crm-stages.js / functions/stage-roles.js).
