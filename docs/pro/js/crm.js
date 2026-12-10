@@ -90,9 +90,9 @@ function _stageFiltered(stageKey) {
   // 'tile:<key>' — a dashboard Lead Stages tile (crm-stages.js
   // dashboardTileFor): the same leads the tile counted, not one stage key.
   const tile = /^tile:/.test(String(stageKey || '')) ? String(stageKey).slice(5) : null;
-  // 'source:<name>' — an Analytics lead-source bar: the leads from that source (a blank source reads "Unknown", as the bar does).
+  // 'source:<name>' — an Analytics lead-source bar: the leads from that source (a blank or all-spaces source reads "Unknown", as the bar does).
   const src = /^source:/.test(String(stageKey || '')) ? String(stageKey).slice(7) : null;
-  if (src !== null) return (window._leads || []).filter(l => !l.deleted && (l.source || 'Unknown') === src);
+  if (src !== null) return (window._leads || []).filter(l => !l.deleted && (String(l.source || '').trim() || 'Unknown') === src);
   return (window._leads || []).filter(l => {
     const sk = l._stageKey || _normalize(l.stage || 'new');
     if (tile) {
@@ -106,10 +106,12 @@ function _paintStageCount(on) {
   const countSpan = document.getElementById('crmSearchCount');
   if (!countSpan) return;
   const _w = /^source:/.test(String(_stageFilterKey || '')) ? ' from source' : ' in stage';
-  // The customers the board shows (renderLeads counts them past prospects, snoozed leads and the open tab).
-  const _n = countSpan.dataset && countSpan.dataset.shown;
-  if (on && _stageFilterKey) countSpan.textContent = (_n != null ? _n : _stageFiltered(_stageFilterKey).length) + _w;
-  else if (/ (in stage|from source)$/.test(countSpan.textContent || '')) countSpan.textContent = '';
+  // The customers the board shows (renderLeads counts them past prospects, snoozed leads and the open tab),
+  // and its note on the ones it hides, so the count can be told apart from the Analytics list's.
+  const _n = countSpan.dataset && countSpan.dataset.shown, _h = +(countSpan.dataset && countSpan.dataset.hidden) || 0;
+  if (on && _stageFilterKey) countSpan.textContent = (_n != null ? _n : _stageFiltered(_stageFilterKey).length) + _w
+    + (_n != null && _h ? ` · ${_h} hidden (prospects, snoozed, or another pipeline tab)` : '');
+  else if (/ (in stage|from source)( · |$)/.test(countSpan.textContent || '')) countSpan.textContent = '';
 }
 function _registerStageFilter() {
   if (!window.NBDLeadFilters || window.NBDLeadFilters.__stageRegistered) return !!window.NBDLeadFilters;

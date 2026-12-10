@@ -115,6 +115,8 @@
     return den > 0 ? Math.round((num / den) * 100) : 0;
   }
 
+  // One amount in whole cents (a payment of 10.005 is 1001).
+  function centsOf(n) { return Math.round((parseFloat(n) || 0) * 100); }
   // One record's exact amount for the tap-through lists: $1,234.50, and a credit reads -$50.
   function moneyExact(n) {
     var c = Math.round((Number(n) || 0) * 100), neg = c < 0;
@@ -288,9 +290,11 @@
   // the owner and managers only: the solo owner (no role claim), the company
   // owner, company_admin, manager (and the platform admin). A sales rep or a
   // viewer keeps the numbers and their own customers' lists.
+  // No role is the owner only on a solo account (no companyId, or the person's
+  // own uid), the canvasser rule in dashboard-bootstrap.module.js.
   function _seesTeam() {
-    var c = window._userClaims || {};
-    return c.owner === true || !c.role || ['owner', 'admin', 'company_admin', 'manager'].indexOf(c.role) !== -1;
+    var c = window._userClaims || {}, uid = window._user && window._user.uid;
+    return c.owner === true || (!c.role && (!c.companyId || c.companyId === uid)) || ['owner', 'admin', 'company_admin', 'manager'].indexOf(c.role) !== -1;
   }
 
   function computeKPIs() {
@@ -350,7 +354,7 @@
 
     var sourceMap = Object.create(null); // a source named "constructor" is a key, not Object's member
     leads.filter(function (l) { return !l.deleted; }).forEach(function (l) {
-      var src = l.source || 'Unknown';
+      var src = String(l.source || '').trim() || 'Unknown';
       sourceMap[src] = (sourceMap[src] || 0) + 1;
     });
     var topSource = Object.entries(sourceMap).sort(function (a, b) { return b[1] - a[1]; })[0];
@@ -547,11 +551,11 @@
     var totalRevenue = 0;
     invoices.forEach(function (inv) {
       paymentsOf(inv).forEach(function (p) {
-        totalRevenue += parseFloat(p.amount) || 0;
+        totalRevenue += centsOf(p.amount);
       });
     });
-    // Round once so float cents don't drift vs money-dashboard's integer cents.
-    totalRevenue = Math.round(totalRevenue * 100) / 100;
+    // Each payment rounded to the cent and summed in cents, as money-dashboard does.
+    totalRevenue = totalRevenue / 100;
     var collectedInvoices = invoices.filter(function (inv) {
       return paymentDateOf(inv) != null;
     });
@@ -639,7 +643,7 @@
     // ── Leads by source ──
     var sourceMap = Object.create(null);
     nonDeleted.forEach(function (l) {
-      var src = l.source || 'Unknown';
+      var src = String(l.source || '').trim() || 'Unknown';
       sourceMap[src] = (sourceMap[src] || 0) + 1;
     });
 
@@ -707,11 +711,11 @@
       paymentsOf(inv).forEach(function (p) {
         var pd = toJSDate(p.at);
         if (pd && pd.getMonth() === thisMonth && pd.getFullYear() === thisYear) {
-          monthRevenue += parseFloat(p.amount) || 0;
+          monthRevenue += centsOf(p.amount);
         }
       });
     });
-    monthRevenue = Math.round(monthRevenue * 100) / 100;
+    monthRevenue = monthRevenue / 100;
 
     // ── Expense / supplier-spend metrics ──
     // The Expenses screen's rules (D3): tax included, voided rows left out
@@ -722,7 +726,7 @@
     // revenue (that would be a different basis and lie).
     var directByJob = Object.create(null);       // leadId -> direct cents
     var expTotalCents = 0, expDirectCents = 0, expOverheadCents = 0, expMonthCents = 0, expCreditsCents = 0;
-    var supplierCents = Object.create(null), supplierLabel = Object.create(null);
+    var supplierCents = Object.create(null), supplierLabel = Object.create(null), supplierAt = Object.create(null);
     function supplierKey(e) { return normVendor((e.supplier || '').trim() || 'Unknown') || 'unknown'; }
     expenses.forEach(function (e) {
       // Credit / refund rows (flag costCredits) are stored positive and SUBTRACT here.
@@ -734,7 +738,9 @@
       var ed = toJSDate(e.date);
       if (ed && ed.getMonth() === thisMonth && ed.getFullYear() === thisYear) expMonthCents += c;
       var sk = supplierKey(e);
-      if (!(sk in supplierLabel)) supplierLabel[sk] = (e.supplier || '').trim() || 'Unknown';
+      // Named as the Expenses screen names it: the spelling on its newest cost.
+      var sAt = ed ? ed.getTime() : -Infinity;
+      if (!(sk in supplierLabel) || sAt > supplierAt[sk]) { supplierLabel[sk] = (e.supplier || '').trim() || 'Unknown'; supplierAt[sk] = sAt; }
       supplierCents[sk] = (supplierCents[sk] || 0) + c;
       // Job cost is tax-INCLUDED (amount + tax — you paid the tax to the
       // supplier), the Money dashboard's and expenses.js's rule, so the two
@@ -784,8 +790,12 @@
     }
     function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
     function leadRow(l, amt) { return { t: leadTitle(l), s: l.address || stageName(l._stageKey || l.stage || 'new'), a: amt }; }
+    var leadById = Object.create(null);
+    leads.forEach(function (l) { if (l && l.id) leadById[l.id] = l; });
     function invRow(inv, amt) {
-      return { t: (inv.invoiceNumber ? '#' + inv.invoiceNumber + ' · ' : '') + (inv.customerName || inv.clientName || inv.name || 'Invoice'), s: inv.status || '', a: amt };
+      var l = inv.leadId && leadById[inv.leadId];
+      var who = inv.customerName || inv.clientName || inv.name || (l && [l.firstName, l.lastName].filter(Boolean).join(' ')) || (l && (l.name || l.customerName)) || 'Invoice';
+      return { t: (inv.invoiceNumber ? '#' + inv.invoiceNumber + ' · ' : '') + who, s: inv.status || '', a: amt };
     }
     function expRow(e) {
       return { t: (e.supplier || '').trim() || 'Unknown', s: [e.description || String(e.category || '').replace(/_/g, ' '), e.costType === 'direct' ? '' : 'overhead'].filter(Boolean).join(' · '), a: expenseCents(e) / 100, d: toJSDate(e.date) };
@@ -798,9 +808,10 @@
     var revenueRows = invoices.map(function (inv) {
       var pays = paymentsOnlyOf(inv), refs = refundsOf(inv), p = 0, r = 0;
       if (!pays.length && !refs.length) return null;
-      pays.forEach(function (x) { p += parseFloat(x.amount) || 0; });
-      refs.forEach(function (x) { r += x.amount; });
-      var row = invRow(inv, p + r);
+      pays.forEach(function (x) { p += centsOf(x.amount); });
+      refs.forEach(function (x) { r += centsOf(x.amount); });
+      var row = invRow(inv, (p + r) / 100);
+      p /= 100; r /= 100;
       if (refs.length) row.s = 'Paid ' + moneyExact(p) + ' · refund ' + moneyExact(r);
       return row;
     }).filter(Boolean);
@@ -869,7 +880,7 @@
     nonDeleted.forEach(function (l) {
       var st = l._stageKey || l.stage || 'new';
       (drillStages[st] = drillStages[st] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
-      var src = l.source || 'Unknown';
+      var src = String(l.source || '').trim() || 'Unknown';
       (drillSources[src] = drillSources[src] || []).push(leadRow(l, _kpiMoney(l.jobValue) || null));
     });
     Object.keys(drillStages).forEach(function (k) { drill['stage:' + k] = { title: 'Leads in stage: ' + stageName(k), go: 'crm', goLabel: 'Open CRM', stage: k, rows: drillStages[k] }; });
@@ -959,6 +970,7 @@
     .ak-tap { cursor: pointer; }
     .ak-tap:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
     .ak-card.ak-tap::after { content: '\\203A'; position: absolute; right: 12px; top: 12px; font-size: 18px; line-height: 1; color: var(--m, #8892A4); }
+    .ak-card.ak-tap .ak-lbl { padding-right: 18px; }
     .ak-dr-back { position: fixed; inset: 0; z-index: 10020; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
     .ak-dr { width: 100%; max-width: 640px; max-height: 88vh; max-height: min(88vh, calc(100dvh - env(safe-area-inset-top, 0px) - 12px)); display: flex; flex-direction: column; background: var(--s, #14181f); border: 1px solid var(--br, #2a2d35); border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
     @media (min-width: 700px) { .ak-dr-back { align-items: center; } .ak-dr { border-radius: 14px; } }
@@ -1061,7 +1073,8 @@
     closeDrill();
     var rows = d.rows.slice();
     var total = 0, hasAmt = false;
-    rows.forEach(function (r) { if (r.a != null) { hasAmt = true; total += r.a; } });
+    rows.forEach(function (r) { if (r.a != null) { hasAmt = true; total += centsOf(r.a); } });
+    total /= 100;
     rows.sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
     var shown = rows.slice(0, DRILL_MAX);
     var body = shown.length ? shown.map(function (r) {
@@ -1575,6 +1588,8 @@
     if (v) v.scrollTop = 0;
     if (s) s.scrollTop = 0;
   }
+  // The phone's Back button changes the route: the sheet goes with the page it opened on.
+  window.addEventListener('hashchange', function () { if (document.getElementById('akDrill') && window.AnalyticsKPI) window.AnalyticsKPI.closeDrill(); });
   document.addEventListener('click', function (ev) {
     var AK = window.AnalyticsKPI || {};
     var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');

@@ -47,7 +47,11 @@ const LEADS = [
   { id: 'E', userId: 'me', firstName: 'Eve', lastName: 'Example', stage: 'new', source: 'Website', createdAt: ISO },
   { id: 'F', userId: 'me', firstName: 'Fay', lastName: 'Cashjob', stage: 'new', source: 'Referral', jobType: 'cash', createdAt: ISO },
   { id: 'G', userId: 'me', firstName: 'Gus', lastName: 'Other', stage: 'contacted', source: 'Yard sign', createdAt: ISO },
+  // No source (blank, and only spaces): the "Leads with no source" bar.
+  { id: 'H', userId: 'me', firstName: 'Hal', lastName: 'Nosource', stage: 'contacted', createdAt: ISO },
+  { id: 'I', userId: 'me', firstName: 'Ida', lastName: 'Spaces', stage: 'contacted', source: '   ', createdAt: ISO },
 ];
+const HID = (n) => ' · ' + n + ' hidden (prospects, snoozed, or another pipeline tab)';
 
 function makePage(opts) {
   const o = opts || {};
@@ -114,10 +118,10 @@ section('A stage bar opens the CRM filtered to that stage');
   ok('"Open CRM" goes to the Pipeline view', p.ctx.goTos.join(',') === 'crm', p.ctx.goTos.join(','));
   ok('...and the sheet closes', !p.document.getElementById('akDrill'));
   ok('the board shows only that stage\'s customers that are on this tab (Ann, Eve)', p.board().slice().sort().join(',') === 'A,E', p.board().join(','));
-  ok('the label counts the cards on the board: "2 in stage"', p.label() === customers(p.board()) + ' in stage' && p.label() === '2 in stage', p.label());
+  ok('the label counts the cards on the board and keeps the board\'s note on the 3 it hides: "2 in stage · 3 hidden (…)"', p.label() === customers(p.board()) + ' in stage' + HID(3), p.label());
   ok('the CRM\'s filter is the one that is on (it survives a refresh)', p.ctx.NBDLeadFilters.isActive('stage'));
   p.ctx.NBDLeadFilters.refresh();
-  ok('after a refresh the board and label still agree', p.board().slice().sort().join(',') === 'A,E' && p.label() === '2 in stage', p.label());
+  ok('after a refresh the board and label still agree', p.board().slice().sort().join(',') === 'A,E' && p.label() === '2 in stage' + HID(3), p.label());
 }
 
 section('A source bar opens the CRM filtered to that source; the label counts the cards');
@@ -129,12 +133,22 @@ section('A source bar opens the CRM filtered to that source; the label counts th
   p.click(goBtn(p));
   ok('"Open CRM" goes to the Pipeline view', p.ctx.goTos.join(',') === 'crm');
   ok('the board shows only Referral customers on this tab (Ann)', p.board().join(',') === 'A', p.board().join(','));
-  ok('the label counts the cards on the board, not the leads the board hides: "1 from source"', p.label() === customers(p.board()) + ' from source' && p.label() === '1 from source', p.label());
+  ok('the label counts the cards on the board, and says why the list\'s other 3 are not on it: "1 from source · 3 hidden (…)"', p.label() === customers(p.board()) + ' from source' + HID(3), p.label());
   p.ctx._currentViewKey = 'simple';
   p.ctx.NBDLeadFilters.refresh();
-  ok('on the All tab the cash job shows too, and the label follows: "2 from source"', p.board().slice().sort().join(',') === 'A,F' && p.label() === '2 from source', p.board().join(',') + ' / ' + p.label());
+  ok('on the All tab the cash job shows too, and the label follows: "2 from source · 2 hidden (…)"', p.board().slice().sort().join(',') === 'A,F' && p.label() === '2 from source' + HID(2), p.board().join(',') + ' / ' + p.label());
   p.ctx.NBDLeadFilters.deactivate('stage');
   ok('turning the filter off clears the label', p.label() === '', p.label());
+}
+
+section('"Leads with no source" opens the CRM showing those leads (a blank source and one of only spaces)');
+{
+  const p = makePage();
+  const b = bar(p, 'source:Unknown');
+  ok('there is one "no source" bar, holding both leads', !!b && p.m.drill['source:Unknown'].rows.length === 2 && p.m.drill['source:Unknown'].title === 'Leads with no source', b && JSON.stringify(p.m.sourceMap));
+  p.click(b);
+  p.click(goBtn(p));
+  ok('"Open CRM" shows both on the board, not an empty board', p.board().slice().sort().join(',') === 'H,I' && p.label() === '2 from source', p.board().join(',') + ' / ' + p.label());
 }
 
 section('D4: the page the sheet\'s button opens starts at the top (phone and desktop)');
@@ -177,7 +191,7 @@ section('The CRM file is still loading when "Open CRM" is tapped');
   ok('nothing is filtered yet, and a retry is waiting', p.board().length === 0 && p.timers.length === 1);
   p.loadCrm();
   p.fireTimers();
-  ok('once the CRM file is in, the board is filtered to that stage (Gus)', p.board().join(',') === 'G' && p.label() === '1 in stage', p.board().join(',') + ' / ' + p.label());
+  ok('once the CRM file is in, the board is filtered to that stage (Gus, Hal, Ida)', p.board().slice().sort().join(',') === 'G,H,I' && p.label() === '3 in stage', p.board().join(',') + ' / ' + p.label());
   ok('...and it stops retrying', p.timers.length === 0);
 }
 
