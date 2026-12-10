@@ -215,4 +215,33 @@ for (const R of ROLES) {
   ok(R.name + ': the totals are the same for every role (Total COGS $400)', w.m.expDirectDollars === 400 && w.m.expOverheadDollars === 100);
 }
 
+section('3. Home\'s Avg Margin number card opens Analytics, like the other number cards (D8)');
+{
+  const w = makeWorld({});
+  w.ctx._leads = [
+    { id: 'J1', userId: 'me', name: 'Jo Example', stage: 'closed', jobValue: 10000, materialCost: 4000, laborCost: 2000 },
+    { id: 'J2', userId: 'me', name: 'Kim Sample', stage: 'new', jobValue: 5000 },
+  ];
+  vm.runInContext(K.read('docs/pro/js/profit-tracker.js'), w.ctx, { filename: 'profit-tracker.js' });
+  // The Home KPI row, painted the way loadLeads() paints it: renderKPIRow(), then the margin card appended.
+  const row = w.document.createElement('div'); row.setAttribute('id', 'kpiRow'); w.document.body.appendChild(row);
+  w.ctx.renderKPIRow();
+  const grid = row.querySelector('.kpi-grid');
+  const html = w.ctx.ProfitTracker.getMarginKPICard();
+  if (grid && html) grid.insertAdjacentHTML ? grid.insertAdjacentHTML('beforeend', html) : (grid.innerHTML = grid.innerHTML + html);
+  const cards = grid ? grid.querySelectorAll('.kpi-card') : [];
+  const margin = cards.filter((c) => /Avg Margin/.test(H.text(c)))[0];
+  const analyticsCard = cards.filter((c) => c.getAttribute('data-ak-target') === 'board' && c !== margin)[0];
+  ok('(the KPI row painted, with the Close Rate card that opens Analytics)', !!analyticsCard, cards.map((c) => H.text(c).slice(0, 30)).join(' | '));
+  ok('the Avg Margin card is on the row when costs are tracked', !!margin);
+  ok('it is wired like the other number cards: a button that opens Analytics, with a title',
+    !!margin && margin.getAttribute('data-ak-action') === 'goTo' && margin.getAttribute('data-ak-target') === 'board' && margin.getAttribute('role') === 'button' && !!margin.getAttribute('title'),
+    margin && JSON.stringify(margin.attrs));
+  ok('...and looks tappable like them (pointer cursor)', !!margin && /cursor:\s*pointer/.test(margin.getAttribute('style') || ''), margin && margin.getAttribute('style'));
+  if (margin) H.fire(w.dom, margin, 'click');
+  ok('a tap on it opens Analytics', w.ctx.goTos.join(',') === 'board', w.ctx.goTos.join(','));
+  w.ctx._leads = [{ id: 'J3', userId: 'me', name: 'No Costs', stage: 'closed', jobValue: 7000 }];
+  ok('with no tracked costs it still does not show (its visibility is unchanged)', w.ctx.ProfitTracker.getMarginKPICard() === '');
+}
+
 T.done();
