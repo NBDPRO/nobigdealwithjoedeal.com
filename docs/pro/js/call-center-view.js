@@ -377,6 +377,30 @@
       (calls.length ? '<div class="cc-ncalls-h">Calls (' + calls.length + ')</div>' + calls.slice(0, 3).map(function (x) { return renderCall(x, L); }).join('') +
         (calls.length > 3 ? '<div class="cc-empty">' + (calls.length - 3) + ' more on their customer page.</div>' : '') : '<div class="cc-empty">No calls on file with them.</div>') + '</div>';
   }
+  // Re-engage queue (reengage-queue.js, 2026-12-10): open leads quiet for N days, listed under the Next steps rows.
+  // Fetched on the first Next steps render; absent or off: no section. Its rows have no step, so ✓ Done / Snooze /
+  // Not this reach holdStep through stand-ins in state.nextRows.
+  var REENGAGE_FILES = ['/pro/css/reengage.css?v=1', '/pro/js/reengage-logic.js?v=1', '/pro/js/reengage-queue.js?v=1'];
+  var reengageAsked = false;
+  function reengageSection(L) {
+    var Q = window.NBDReengageQueue;
+    if (!Q || typeof Q.section !== 'function') {
+      var SL = window.ScriptLoader;
+      if (!reengageAsked && SL && typeof SL.load === 'function') {
+        reengageAsked = true;
+        REENGAGE_FILES.reduce(function (p, f) { return p.then(function () { return SL.load(f); }); }, Promise.resolve()).then(function () {
+          if (!window.NBDReengageQueue) { reengageAsked = false; return; }
+          if (state.loaded && state.filter === 'nextsteps') render();
+        }, function () { reengageAsked = false; });
+      }
+      return '';
+    }
+    var out = null;
+    try { out = Q.section({ leads: L, calls: state.calls, q: state.q, busy: state.busy, snoozeId: state.nextSnooze, nowMs: Date.now(), todayYmd: todayYmd() }); } catch (_) { out = null; }
+    if (!out) return '';
+    (out.ids || []).forEach(function (id) { state.nextRows['L:' + id] = { id: 'L:' + id, leadId: id, reengage: true }; });
+    return out.html || '';
+  }
   function filtersNow() { return FILTERS.filter(function (f) { return !f[3] || f[3](); }); }
 
   // "Needs a next step" (Call to Close P1, design §6 #7): counted from the
@@ -1011,6 +1035,7 @@
     }
     else body = rows.slice(0, 150).map(function (c) { return CX ? compactCall(c, L) : renderCall(c, L); }).join('') +
       (rows.length > 150 ? '<div class="cc-empty">Showing the ' + (FX && flt.sort === 'old' ? 'oldest' : 'newest') + ' 150. Search or filter to narrow it down.</div>' : '');
+    if (state.loaded && state.filter === 'nextsteps' && nextOn()) body += reengageSection(L);
     if (state.loaded && state.cappedBefore) body = capBanner() + body;
     if (state.loaded && readProblems().length) body = readBanner() + body;
     var hadFocus = document.activeElement && document.activeElement.id === 'ccSearch';
@@ -1896,6 +1921,7 @@
     var s = NS.forPerson(lead, state.calls.filter(function (x) { return x.leadId === lead.id; }), now, todayYmd());
     var until = kind === 'snooze' ? ymdIn(days) : '';
     var hold = NS.holdFor(kind, s && s.action, now, until ? Date.parse(until + 'T00:00:00') : 0);
+    if (!hold && c.reengage && window.NBDReengage) hold = window.NBDReengage.holdFor(kind, now);   // a re-engage row has no step of its own
     if (!hold) return;
     var prior = { nextStepHold: lead.nextStepHold || null, lastContactedAt: lead.lastContactedAt || null, followUp: lead.followUp == null ? '' : lead.followUp };
     var patch = { nextStepHold: hold };
