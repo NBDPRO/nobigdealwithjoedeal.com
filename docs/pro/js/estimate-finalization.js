@@ -679,6 +679,10 @@
 
   // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
   // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
+  // The Payment Terms do not stop there on a Kentucky job: deposit-rule.js also counts a linked lead with a claim
+  // on file as insurance (the Kentucky hold, 2026-10-03). So a Kentucky claim lead priced in Cash mode prints
+  // deductible wording in the Customer Total copy's Payment Terms and plain estimate wording here. Which one the
+  // Itemized copy should follow is an open question for Jo.
   function _isInsuranceJob(estimate) {
     return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
   }
