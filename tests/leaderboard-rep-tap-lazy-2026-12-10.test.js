@@ -10,7 +10,8 @@
  *   - already loaded: the list opens at once, no download asked for;
  *   - the download fails (resolves with no file, or rejects): nothing throws and the person is told;
  *   - a second tap while it loads opens one list, not two;
- *   - Enter on a focused row works the same as a tap.
+ *   - Enter on a focused row works the same as a tap;
+ *   - the person left the Leaderboard before the file arrived: no list opens over the other page.
  * And what a row is (review findings on PR #3430, owner decision D6, 2026-12-10):
  *   - a row with no list behind it (the viewer's door-knocks-only row, a rep with no won job) is not a button;
  *   - a screen reader hears the row's name, its figures and that it opens a list (the label used to replace
@@ -66,11 +67,13 @@ function makePage(mode, opts) {
   const asked = [];
   let arrive = null;
   const AK = { openDrillData: (k, d) => { opened.push({ k, d }); } };
+  // #view-board, the view the Leaderboard lives in; the test makes it inactive to stand for Back or another tab.
+  const board = { active: true, classList: { contains: (c) => c === 'active' && board.active } };
   const g = {
     _leads: LEADS,
     _user: { uid: 'rep-1', displayName: 'Pat Sample' },
     _userClaims: o.claims,
-    document: { getElementById: (id) => (id === 'lbRows' ? lbEl : null) },
+    document: { getElementById: (id) => (id === 'lbRows' ? lbEl : id === 'view-board' ? board : null) },
     showToast: (msg, type) => { toasts.push({ msg: String(msg), type }); },
     ScriptLoader: {
       loadBundle: (name) => {
@@ -101,7 +104,7 @@ function makePage(mode, opts) {
     return { prevented };
   };
   return {
-    ctx, lbEl, rows, opened, toasts, asked,
+    ctx, lbEl, rows, opened, toasts, asked, board,
     render: () => ctx.renderLeaderboard(),
     tap: (owner) => fire('click', owner),
     key: (owner, key) => fire('keydown', owner, { key }),
@@ -137,6 +140,40 @@ function makePage(mode, opts) {
     ok('nobody is told anything went wrong', p.toasts.length === 0, JSON.stringify(p.toasts));
     p.tap('rep-2');
     ok('after it is in, a tap opens at once with no new download', p.opened.length === 2 && p.opened[1].k === 'rep:rep-2' && p.asked.length === 1);
+  }
+
+  section('Back (or another tab) while the file loads: no list opens over the page the person went to');
+  {
+    const p = makePage('late');
+    await p.render();
+    p.tap('rep-1');
+    p.board.active = false;
+    p.arrive();
+    await settle();
+    ok('no list opens when the file arrives after the person left the Leaderboard', p.opened.length === 0, JSON.stringify(p.opened.map((x) => x.k)));
+    ok('the row is not left busy', !('aria-busy' in p.rows['rep-1'].attrs) && !p.rows['rep-1'].style.opacity, JSON.stringify(p.rows['rep-1'].attrs));
+    ok('nobody is told anything went wrong', p.toasts.length === 0, JSON.stringify(p.toasts));
+    p.board.active = true;
+    p.tap('rep-1');
+    ok('back on the Leaderboard, a tap opens the list at once', p.opened.length === 1 && p.opened[0].k === 'rep:rep-1' && p.asked.length === 1);
+  }
+  {
+    const p = makePage('reject');
+    await p.render();
+    p.tap('rep-1');
+    p.board.active = false;
+    await settle();
+    ok('a failed download after the person left says nothing and leaves the row free', p.toasts.length === 0 && p.opened.length === 0 && !('aria-busy' in p.rows['rep-1'].attrs), JSON.stringify(p.toasts));
+  }
+  {
+    const p = makePage('late');
+    await p.render();
+    p.tap('rep-1');
+    p.board.active = false;
+    p.board.active = true;
+    p.arrive();
+    await settle();
+    ok('left and came back before the file arrived: the list opens then', p.opened.length === 1 && p.opened[0].k === 'rep:rep-1', JSON.stringify(p.opened.map((x) => x.k)));
   }
 
   section('Already loaded: opens at once');

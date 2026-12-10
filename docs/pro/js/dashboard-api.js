@@ -201,6 +201,8 @@ function _lbTap(ev) {
   row.setAttribute('aria-busy', 'true'); row.style.opacity = '.6';
   const done = () => {
     _lbTap.busy = null; row.removeAttribute('aria-busy'); row.style.opacity = '';
+    const v = document.getElementById('view-board');
+    if (v && !v.classList.contains('active')) return; // left the Leaderboard (Back) while it loaded
     const AK = window.AnalyticsKPI;
     if (AK && AK.openDrillData) AK.openDrillData(k, d);
     else if (typeof showToast === 'function') showToast('Could not open the list. Check your signal and try again.', 'error');
