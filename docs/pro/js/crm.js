@@ -106,7 +106,9 @@ function _paintStageCount(on) {
   const countSpan = document.getElementById('crmSearchCount');
   if (!countSpan) return;
   const _w = /^source:/.test(String(_stageFilterKey || '')) ? ' from source' : ' in stage';
-  if (on && _stageFilterKey) countSpan.textContent = _stageFiltered(_stageFilterKey).length + _w;
+  // The customers the board shows (renderLeads counts them past prospects, snoozed leads and the open tab).
+  const _n = countSpan.dataset && countSpan.dataset.shown;
+  if (on && _stageFilterKey) countSpan.textContent = (_n != null ? _n : _stageFiltered(_stageFilterKey).length) + _w;
   else if (/ (in stage|from source)$/.test(countSpan.textContent || '')) countSpan.textContent = '';
 }
 function _registerStageFilter() {
@@ -123,8 +125,7 @@ window.filterByStage = function(stageKey) {
   // No registry on this page: the one-shot filter it always was.
   const filtered = _stageFiltered(stageKey);
   renderLeads(window._leads, filtered);
-  const countSpan = document.getElementById('crmSearchCount');
-  if (countSpan) countSpan.textContent = filtered.length + ' in stage';
+  _paintStageCount(true);
 };
 // Using the search box or the damage filter after picking a stage means the rep
 // moved on: the stage filter steps aside at once (kanbanFilter renders without

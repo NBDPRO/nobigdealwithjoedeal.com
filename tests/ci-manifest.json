@@ -498,6 +498,7 @@
     "leaderboard-rep-tap-lazy-2026-12-10.test.js",
     "unpaid-invoices-money-2026-12-10.test.js",
     "analytics-sheet-access-2026-12-10.test.js",
+    "analytics-crm-filter-2026-12-10.test.js",
     "lazy-kanban-context-menu-2026-11-08.test.js",
     "lazy-sort-customers-2026-11-08.test.js",
     "lazy-customer-review-handoff-2026-11-08.test.js",
