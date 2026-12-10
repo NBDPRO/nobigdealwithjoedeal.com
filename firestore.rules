@@ -510,12 +510,17 @@ service cloud.firestore {
     // ONE whole-string pattern (matches() tests the whole string; the anchors
     // say so again) and the changed-key list is one split() string. Same
     // meaning as the lists they replace. Add a source by adding it to the
-    // pattern, not by turning this back into a list.
+    // pattern, not by turning this back into a list. The platform-admin test
+    // is the LAST alternative: it is the dearest to evaluate, a platform admin
+    // is let in by the update rule's first clause before this is reached, and
+    // everyone else is decided by the two cheaper tests ahead of it (|| gives
+    // the same answer in any order, so who may answer is unchanged).
     function confirmedSourceRoleOk() {
-      return isAdmin() || isCompanyAdmin()
+      return isCompanyAdmin()
         || (request.auth.token.get('role', '') == ''
             && isOwner(resource.data.userId)
-            && request.auth.token.get('companyId', request.auth.uid) == request.auth.uid);
+            && request.auth.token.get('companyId', request.auth.uid) == request.auth.uid)
+        || isAdmin();
     }
     function confirmedSourceShapeOk() {
       let d = request.resource.data;
