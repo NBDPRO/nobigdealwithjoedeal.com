@@ -352,5 +352,153 @@ const ok = T.ok;
     ok('an unknown source key writes nothing', h.leadWrites().length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
   }
 
+  // ── 5. Install dates ──────────────────────────────────────────────────
+  T.section('5. Install dates: refusals write nothing, a good pair is saved');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    const tries = [
+      ['start after finish', '2026-11-20', '2026-11-10', 'Start can\'t be after finish'],
+      ['a date after today', '2026-11-20', '2026-12-11', 'Dates can\'t be in the future'],
+      ['no date at all', '', '', 'Pick at least one date'],
+    ];
+    for (const [what, st, fi, msg] of tries) {
+      h.reset();
+      h.type('[data-cu="inst-start"]', st); h.type('[data-cu="inst-finish"]', fi);
+      await h.tap('[data-cu="save-inst"]');
+      ok(what + ': nothing written, toast "' + msg + '"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg, type: 'error' }), JSON.stringify(h.toasts) + ' ' + JSON.stringify(h.fs.writes));
+    }
+    ok('…and nothing was logged', h.log().length === 0);
+
+    h.reset();
+    h.type('[data-cu="inst-start"]', '2026-11-03');
+    await h.tap('[data-cu="save-inst"]');
+    const s = h.leadWrites();
+    ok('a start date alone is saved as installStartedOn (no finish written)', s.length === 1 && sortedKeys(s[0].data) === 'installStartedOn,updatedAt' && s[0].data.installStartedOn === '2026-11-03', JSON.stringify(s));
+    ok('…the question stays (finish still empty) with the start filled in', h.$('[data-cu="inst-start"]') && h.$('[data-cu="inst-start"]').value === '2026-11-03' && h.text('details.cu-more summary') === 'More details (7)');
+
+    h.reset();
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-12-10');
+    await h.tap('[data-cu="save-inst"]');
+    const w = h.leadWrites();
+    ok('start + finish (finish today) are saved as ymd strings', w.length === 1 && w[0].path === 'leads/L1' && sortedKeys(w[0].data) === 'installFinishedOn,installStartedOn,updatedAt'
+      && w[0].data.installStartedOn === '2026-11-03' && w[0].data.installFinishedOn === '2026-12-10' && w[0].data.updatedAt === h.TS, JSON.stringify(w));
+    ok('…the lead in memory has both', h.lead('L1').installStartedOn === '2026-11-03' && h.lead('L1').installFinishedOn === '2026-12-10');
+    ok('…the question is gone and the count is 6', !h.$('[data-cu="save-inst"]') && h.text('details.cu-more summary') === 'More details (6)');
+    ok('…the log can put the finish back to none', h.lastLog() && h.lastLog().undo && h.lastLog().undo.installFinishedOn === null && h.lastLog().undo.installStartedOn === '2026-11-03', JSON.stringify(h.lastLog()));
+  }
+
+  // ── 6. Reviews ────────────────────────────────────────────────────────
+  T.section('6. Review asked / review received');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="review-asked"]');
+    const a = h.leadWrites();
+    ok('"Yes, I asked" writes reviewRequested true only', a.length === 1 && sortedKeys(a[0].data) === 'reviewRequested,updatedAt' && a[0].data.reviewRequested === true, JSON.stringify(a));
+    ok('…the question is gone, count 6, Saved ✓', !h.$('[data-cu="review-asked"]') && h.text('details.cu-more summary') === 'More details (6)' && h.lastToast().msg === 'Saved ✓');
+
+    h.reset();
+    h.$('[data-cu="review-got"][data-rating="5"]').setAttribute('data-rating', '9');
+    await h.tap('[data-cu="review-got"][data-rating="9"]');
+    ok('a rating outside 1-5 writes nothing', h.leadWrites().length === 0 && h.log().length === 1, JSON.stringify(h.fs.writes));
+
+    h.reset();
+    await h.tap('[data-cu="review-got"][data-rating="4"]');
+    const r = h.leadWrites();
+    ok('4★ writes reviewReceived true and reviewRating 4', r.length === 1 && sortedKeys(r[0].data) === 'reviewRating,reviewReceived,updatedAt' && r[0].data.reviewReceived === true && r[0].data.reviewRating === 4, JSON.stringify(r));
+    ok('…the question is gone, count 5', !h.$('[data-cu="review-got"]') && h.text('details.cu-more summary') === 'More details (5)');
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="review-got"][data-rating="yes"]');
+    const r = h.leadWrites();
+    ok('"Got one" writes reviewReceived true with no rating', r.length === 1 && sortedKeys(r[0].data) === 'reviewReceived,updatedAt' && r[0].data.reviewReceived === true, JSON.stringify(r));
+  }
+
+  // ── 7. Change order (the button; money rules are their own section) ───
+  T.section('7. Change order button');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    ok('no description: nothing written, "Say what changed"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Say what changed', type: 'error' }), JSON.stringify(h.toasts));
+    h.reset();
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '');
+    await h.tap('[data-cu="add-co"]');
+    ok('no amount: nothing written, "Type the dollar amount"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Type the dollar amount', type: 'error' }), JSON.stringify(h.toasts));
+    h.reset();
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('Extra vent $250 on a $9,800 job: one write with the list, the original and the new value',
+      w.length === 1 && w[0].path === 'leads/L1' && sortedKeys(w[0].data) === 'changeOrders,jobValue,originalJobValue,updatedAt'
+      && JSON.stringify(w[0].data.changeOrders) === JSON.stringify([{ label: 'Extra vent', cents: 25000, at: NOW }])
+      && w[0].data.originalJobValue === 9800 && w[0].data.jobValue === 10050, JSON.stringify(w));
+    ok('…toast "Change order added ✓"', h.lastToast() && h.lastToast().msg === 'Change order added ✓');
+    ok('…the card lists it', h.text('.cu-list li') === 'Extra vent — $250', h.text('.cu-list li'));
+  }
+
+  // ── 8. Not a win (the button; the stage move is its own section) ──────
+  T.section('8. Not a win button');
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('Not a win asks the lost-reason picker about this job', h.prompt.calls.length === 1 && h.prompt.calls[0][0] && h.prompt.calls[0][0].id === 'L1', JSON.stringify(h.prompt.calls));
+    ok('…cancelling the picker writes nothing and logs nothing', h.fs.writes.length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…and the card is still there', !!h.$('[data-cu-card="job"][data-id="L1"]'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')], noPicker: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('with no picker loaded: "Reload the page and try again", nothing written', h.fs.writes.length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Reload the page and try again', type: 'error' }), JSON.stringify(h.toasts));
+  }
+
+  // ── 9. A user who cannot write ────────────────────────────────────────
+  T.section('9. A user who cannot write (NBDRole.guard() false) writes nothing');
+  {
+    const h = await open({ leads: [wonLead('L1')], canWrite: false });
+    const taps = [
+      ['Kind of work', async () => h.tap('[data-cu="work-cat"][data-key="siding"]')],
+      ['Paid by', async () => h.tap('[data-cu="paid-by"][data-key="cash"]')],
+      ['Sold by', async () => h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]')],
+      ['Source', async () => h.tap('[data-cu="source"][data-key="referral"]')],
+      ['Install dates', async () => { h.type('[data-cu="inst-start"]', '2026-11-03'); return h.tap('[data-cu="save-inst"]'); }],
+      ['Review asked', async () => h.tap('[data-cu="review-asked"]')],
+      ['Review received', async () => h.tap('[data-cu="review-got"][data-rating="5"]')],
+      ['Change order', async () => { h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250'); return h.tap('[data-cu="add-co"]'); }],
+    ];
+    for (const [what, go] of taps) {
+      h.reset();
+      const there = await go();
+      ok(what + ': no write, no log, no "Saved" toast', there && h.fs.writes.length === 0 && h.log().length === 0 && !h.toasts.some((t) => t.type === 'success'),
+        (there ? '' : 'button not on screen; ') + JSON.stringify(h.fs.writes) + ' ' + JSON.stringify(h.toasts));
+    }
+    ok('…and the lead in memory is untouched', JSON.stringify(h.lead('L1')) === JSON.stringify(wonLead('L1')), JSON.stringify(h.lead('L1')));
+  }
+
+  // ── 10. Optional questions: only while empty, never toward "jobs done" ─
+  T.section('10. The optional questions only show while empty and never count toward "jobs done"');
+  {
+    const done = wonLead('L2', { closedAt: NOW - 30 * DAY, soldTier: 'better' });
+    const h = await open({ leads: [wonLead('L1'), done], collected: { L2: 9800 }, expenses: [{ id: 'e1', leadId: 'L2', amountCents: 400000, category: 'materials' }] });
+    ok('a job with nothing missing counts as done although all seven optional questions are empty', h.text('[data-cu-progress]') === '1 of 2 jobs done', h.text('[data-cu-progress]'));
+    ok('…the tab says 1/2', h.text('[data-cu="tab"][data-tab="jobs"] .cu-tab-s') === '1/2', h.text('[data-cu="tab"][data-tab="jobs"] .cu-tab-s'));
+    ok('…and the card on screen is the other job, L1', !!h.$('[data-cu-card="job"][data-id="L1"]') && !h.$('[data-cu-card="job"][data-id="L2"]'));
+    for (const sel of ['[data-cu="work-cat"][data-key="siding"]', '[data-cu="paid-by"][data-key="cash"]', '[data-cu="source"][data-key="yelp"]', '[data-cu="review-asked"]']) await h.tap(sel);
+    ok('answering four optional questions on L1 writes four times', h.leadWrites().length === 4, JSON.stringify(h.leadWrites().map((w) => sortedKeys(w.data))));
+    ok('…and does not make it done: still 1 of 2', h.text('[data-cu-progress]') === '1 of 2 jobs done' && !!h.$('[data-cu-card="job"][data-id="L1"]'), h.text('[data-cu-progress]'));
+    ok('…"More details (3)" counts only what is still empty', h.text('details.cu-more summary') === 'More details (3)', h.text('details.cu-more summary'));
+  }
+  {
+    const full = wonLead('L1', {
+      workCategory: 'siding', jobType: 'cash', soldByUid: 'u-rep2', confirmedSource: 'referral',
+      installStartedOn: '2026-11-01', installFinishedOn: '2026-11-02', reviewRequested: true, reviewReceived: true,
+    });
+    const h = await open({ leads: [full] });
+    ok('a job with every optional answer on file shows no "More details" at all', !!h.$('[data-cu-card="job"][data-id="L1"]') && !h.$('details.cu-more'));
+    const gone = ['work-cat', 'paid-by', 'sold-by', 'source', 'save-inst', 'review-asked', 'review-got'].filter((a) => h.$('[data-cu="' + a + '"]'));
+    ok('…and none of the seven optional buttons', gone.length === 0, gone.join(', '));
+    ok('…while Change orders and Not a win stay', !!h.$('[data-cu="add-co"]') && !!h.$('[data-cu="not-win"]'));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
