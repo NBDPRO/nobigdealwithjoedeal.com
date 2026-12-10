@@ -104,31 +104,45 @@
   // ── Estimated monthly payment (Joe, 2026-12-09) ───────────────────────
   // Uses the tenant's own financingTiers (Settings > Company Profile: months and APR). A tier whose APR is 0 means
   // "rate set by the lender" (no fabricated rate), so a company with no real APR entered prints NOTHING. Of the tiers
-  // with a real APR, the longest term gives the "as low as" payment. Standard amortization, whole cents.
+  // with a real APR, the one with the lowest monthly payment gives the "as low as" line (a longer term at a higher
+  // rate can cost more a month). Standard amortization, whole cents.
+  // A real APR is a number from 0.01 to 40 once rounded to two decimals, the way it prints: a stray 0.001 would turn
+  // the line on and print "0% APR". The rounded rate is the one the payment is worked out at.
   const FINANCE_DISCLAIMER = 'Estimated payment, subject to credit approval. Not an offer of credit.';
   function financeOffer(profile) {
     const tiers = profile && Array.isArray(profile.financingTiers) ? profile.financingTiers : [];
     let best = null;
     tiers.forEach(function (t) {
-      const apr = Number(t && t.apr), months = Number(t && t.months);
-      if (!(apr > 0 && apr <= 40) || !(Number.isInteger(months) && months >= 1 && months <= 360)) return;
-      if (!best || months > best.months) best = { apr: apr, months: months };
+      if (!t || typeof t.apr !== 'number' || typeof t.months !== 'number') return;
+      const apr = Math.round(t.apr * 100) / 100, months = t.months;
+      if (!(apr >= 0.01 && apr <= 40) || !(Number.isInteger(months) && months >= 1 && months <= 360)) return;
+      // The payment per dollar ranks the tiers the same way for any total.
+      const per = _payFactor(apr, months);
+      if (per !== null && (!best || per < best.per)) best = { apr: apr, months: months, per: per };
     });
-    return best;
+    return best ? { apr: best.apr, months: best.months } : null;
+  }
+  // Monthly payment per 1 of principal: r / (1 - (1 + r)^-n), written with log1p and expm1 so a very small rate
+  // cannot divide by zero. null unless the rate and the term are real numbers above zero.
+  function _payFactor(aprPct, months) {
+    if (typeof aprPct !== 'number' || typeof months !== 'number' || !(aprPct > 0) || !(months >= 1)) return null;
+    const r = aprPct / 1200;
+    const f = r / -Math.expm1(-months * Math.log1p(r));
+    return (Number.isFinite(f) && f > 0) ? f : null;
   }
   function monthlyPaymentCents(principalCents, aprPct, months) {
     const p = Math.round(Number(principalCents));
-    const apr = Number(aprPct), n = Number(months);
-    if (!(p > 0) || !(apr > 0) || !(n >= 1)) return null;
-    const r = apr / 1200;
-    return Math.round(p * r / (1 - Math.pow(1 + r, -n)));
+    const f = _payFactor(aprPct, months);
+    if (!(p > 0) || f === null) return null;
+    const cents = Math.round(p * f);
+    return (Number.isFinite(cents) && cents > 0) ? cents : null;
   }
   /** "As low as $182 a month for 60 months at 9.99% APR" or '' when nothing real is set up. */
   function financeLine(profile, totalDollars) {
     const o = financeOffer(profile);
     const cents = o ? monthlyPaymentCents(Math.round((Number(totalDollars) || 0) * 100), o.apr, o.months) : null;
     if (cents === null) return '';
-    return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + ' months at ' + (Math.round(o.apr * 100) / 100) + '% APR';
+    return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + ' months at ' + o.apr + '% APR';
   }
 
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }

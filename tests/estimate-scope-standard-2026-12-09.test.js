@@ -275,7 +275,20 @@ section('estimated monthly payment (financingTiers: real APR only, whole cents)'
   ok('no tiers / apr 0 (lender sets the rate) -> nothing offered', S.financeOffer({}) === null && S.financeOffer({ financingTiers: [{ months: 60, apr: 0 }] }) === null && S.financeLine({ financingTiers: [{ months: 60, apr: 0 }] }, 18250) === '');
   ok('amortization: $18,250 at 9.99% for 60 months', S.monthlyPaymentCents(1825000, 9.99, 60) === 38767, S.monthlyPaymentCents(1825000, 9.99, 60));
   ok('whole-cent integer result', Number.isInteger(S.monthlyPaymentCents(1825000, 9.99, 60)));
-  ok('longest real-APR tier wins; zero-APR tiers ignored', S.financeOffer({ financingTiers: [{ months: 12, apr: 7 }, { months: 60, apr: 0 }, { months: 36, apr: 8 }] }).months === 36);
+  ok('the tier with the lowest payment wins; zero-APR tiers ignored', S.financeOffer({ financingTiers: [{ months: 12, apr: 7 }, { months: 60, apr: 0 }, { months: 36, apr: 8 }] }).months === 36);
+  const T = (months, apr) => ({ months, apr });
+  const two = { financingTiers: [T(60, 5), T(72, 25)] };
+  ok('"As low as" is the lowest payment, not the longest term', S.financeOffer(two).months === 60 && S.financeLine(two, 18250) === 'As low as $344.40 a month for 60 months at 5% APR', S.financeLine(two, 18250));
+  ok('...and it is never above any tier\'s own payment', [[T(12, 7), T(36, 8), T(120, 39)], [T(84, 12.5), T(24, 3)], [T(72, 25), T(60, 5)]].every(ts => {
+    const o = S.financeOffer({ financingTiers: ts }), mine = S.monthlyPaymentCents(1825000, o.apr, o.months);
+    return ts.every(t => mine <= S.monthlyPaymentCents(1825000, t.apr, t.months));
+  }));
+  ok('an APR that would print as 0% is not a real APR: nothing is offered', [0.001, 0.004, 1e-13, 1e-15].every(a => S.financeOffer({ financingTiers: [T(60, a)] }) === null && S.financeLine({ financingTiers: [T(60, a)] }, 18250) === ''));
+  ok('the rate printed is the rate the payment was worked out at', S.financeOffer({ financingTiers: [T(60, 9.994)] }).apr === 9.99 && S.financeLine({ financingTiers: [T(60, 9.994)] }, 18250) === 'As low as $387.67 a month for 60 months at 9.99% APR', S.financeLine({ financingTiers: [T(60, 9.994)] }, 18250));
+  ok('an APR or a term that is not a real number is refused (true, "0x10", [7], "60")', [T(60, true), T(60, '0x10'), T(60, [7]), T('60', 9), T(true, 9), T(60, '9.99')].every(t => S.financeOffer({ financingTiers: [t] }) === null));
+  ok('APR 0 gives no payment', S.monthlyPaymentCents(1825000, 0, 60) === null && S.monthlyPaymentCents(1825000, -1, 60) === null);
+  ok('an exact half cent rounds up ($500 at 0.18% for 1 month is 50007.5 cents)', S.monthlyPaymentCents(50000, 0.18, 1) === 50008, S.monthlyPaymentCents(50000, 0.18, 1));
+  ok('a near-zero APR gives the plain split, never Infinity or a blank amount', [1e-12, 1e-13, 1e-300].every(a => S.monthlyPaymentCents(1825000, a, 60) === 30417), [1e-12, 1e-13, 1e-300].map(a => S.monthlyPaymentCents(1825000, a, 60)).join(', '));
   ok('out-of-range apr/months refused', S.financeOffer({ financingTiers: [{ months: 600, apr: 9 }, { months: 12, apr: 99 }, { months: 12.5, apr: 9 }] }) === null);
   ok('line text', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250) === 'As low as $387.67 a month for 60 months at 9.99% APR', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 18250));
   ok('zero or negative total -> nothing', S.financeLine({ financingTiers: [{ months: 60, apr: 9.99 }] }, 0) === '');
