@@ -88,6 +88,24 @@ concurrency:
 #
 # If a job starts timing out legitimately, RAISE the cap — do not
 # remove it. A job with no ceiling is the failure mode this fixes.
+#
+# APT SOURCES GUARD (added 2026-12-10). The same install step failed a
+# new way: five browser jobs on three unrelated PRs (@shard1, @engines,
+# public-e2e, public-e2e-webkit) died with dozens of "E: Unable to locate
+# package fonts-unifont" / "has no installation candidate" lines. On those
+# runners the `apt-get update` that --with-deps runs fetched ONLY
+# packages.microsoft.com (4 lines, 401 kB), no error, nothing from Ubuntu.
+# Passing jobs on the same image (ubuntu-26.04 20261207.23.1) start with
+# "Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist" and read resolute,
+# -updates, -backports and -security from an Ubuntu mirror. So the step
+# "Make sure apt can see the Ubuntu archive" (scripts/ci-apt-ready.sh) now
+# runs before EVERY --with-deps install: healthy, it prints one line; if
+# apt cannot see the archive it prints a ::warning:: and the /etc/apt
+# state, adds one archive.ubuntu.com deb822 source, updates again, and
+# fails with a plain ::error:: if that did not help. The runner-side cause
+# is still unknown; the printed state is how the next one tells us.
+# documentation/audit/CI-APT-SOURCES-2026-12-10.md; pinned by
+# tests/ci-apt-ready-2026-12-10.test.js.
 # ─────────────────────────────────────────────────────────────
 
 jobs:
