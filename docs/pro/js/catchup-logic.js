@@ -99,6 +99,14 @@
     return n >= 1 && n <= 5 ? { reviewReceived: true, reviewRating: n } : null;
   }
   function centsOf(v) { var n = Number(v); return isFinite(n) ? Math.round(n * 100) : 0; }
+  // A saved price as exact cents: a number, or plain money text ("$12,500.00", "12500", "12,500.5").
+  // Anything else (other separators, words, exponents, a minus) is null: never a guess.
+  var MONEY_TEXT = /^\$?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/;
+  function priceCents(v) {
+    if (typeof v === 'number') return isFinite(v) && v >= 0 ? Math.round(v * 100) : null;
+    var s = typeof v === 'string' ? v.trim() : '';
+    return MONEY_TEXT.test(s) ? Math.round(Number(s.replace(/[$,\s]/g, '')) * 100) : null;
+  }
   function changeOrdersOf(lead) {
     var a = lead && lead.changeOrders;
     return Array.isArray(a) ? a.filter(function (c) { return c && isFinite(Number(c.cents)); }) : [];
@@ -108,15 +116,19 @@
    * Add one change order. The sold price stays on record (originalJobValue, set once);
    * jobValue becomes original + every change order, so booked revenue everywhere follows.
    * → { ok, patch } where patch = { changeOrders, originalJobValue, jobValue } (dollars), or { ok:false, reason }.
+   * A job with no price ('noprice') or one that is not plain money ('price') is refused: the price is never guessed.
    */
   function addChangeOrder(lead, label, dollars, nowMs) {
     var cents = centsOf(dollars);
     var text = String(label || '').trim().slice(0, 80);
     if (!text) return { ok: false, reason: 'label' };
     if (!cents) return { ok: false, reason: 'amount' };
-    var list = changeOrdersOf(lead);
-    var origCents = (lead && lead.originalJobValue != null && isFinite(Number(lead.originalJobValue)))
-      ? centsOf(lead.originalJobValue) : centsOf(lead && lead.jobValue) - changeOrdersCents(lead);
+    var l = lead || {};
+    if (l.jobValue == null || l.jobValue === '') return { ok: false, reason: 'noprice' };
+    var cur = priceCents(l.jobValue);
+    var origCents = l.originalJobValue != null ? priceCents(l.originalJobValue) : (cur === null ? null : cur - changeOrdersCents(l));
+    if (cur === null || origCents === null) return { ok: false, reason: 'price' };
+    var list = changeOrdersOf(l);
     var next = list.concat([{ label: text, cents: cents, at: nowMs || Date.now() }]);
     var total = origCents + next.reduce(function (s, c) { return s + c.cents; }, 0);
     if (total < 0) return { ok: false, reason: 'negative' };

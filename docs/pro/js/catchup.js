@@ -239,6 +239,11 @@
   // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
   // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
   const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  const CO_REFUSED = {
+    label: 'Say what changed', negative: 'That credit is bigger than the job price',
+    noprice: 'Add the job price first. Open the job to set it.',
+    price: 'The job price isn\'t a plain number. Fix it on the job first.',
+  };
   function roleOf(k) { return typeof window.stageRole === 'function' ? window.stageRole(k) : undefined; }
   async function moveToLost(id, choice) {
     if (!canWrite()) return false;
@@ -711,7 +716,7 @@
         const lab = row.querySelector('[data-cu="co-label"]');
         const amt = row.querySelector('[data-cu="co-amt"]');
         const r = L().addChangeOrder(leadById(id) || {}, lab && lab.value, amt && amt.value, Date.now());
-        if (!r.ok) { toast(r.reason === 'label' ? 'Say what changed' : r.reason === 'negative' ? 'That credit is bigger than the job price' : 'Type the dollar amount', 'error'); return; }
+        if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
         if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)))) { toast('Change order added ✓', 'success'); render(); }
         return;
       }

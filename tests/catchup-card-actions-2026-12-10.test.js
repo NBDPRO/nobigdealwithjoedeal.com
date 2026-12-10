@@ -867,5 +867,36 @@ const ok = T.ok;
     }
   }
 
+  // ── 18. A job price saved as display text (review finding H4) ────────
+  T.section('18. A change order never replaces the sold price with 0, NaN or a guess');
+  {
+    // Older leads carry jobValue as display text. Plain money text is read exactly; anything else is refused.
+    const read = [['$12,500.00', 12750, 12500], ['12,500', 12750, 12500], ['$ 12500.5', 12750.5, 12500.5], ['0', 250, 0]];
+    for (const [jv, total, orig] of read) {
+      const h = await open({ leads: [wonLead('L1', { jobValue: jv })] });
+      h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+      await h.tap('[data-cu="add-co"]');
+      const w = h.leadWrites();
+      ok('job price ' + JSON.stringify(jv) + ' + $250: job value ' + total + ', sold price ' + orig + ' kept', w.length === 1 && w[0].data.jobValue === total && w[0].data.originalJobValue === orig, JSON.stringify(w));
+    }
+    const refuse = ['12.500,00', 'about 12k', '$12,50', '1e4', '-$500', '$12,500 + tax', ''];
+    for (const jv of refuse) {
+      const h = await open({ leads: [wonLead('L1', { jobValue: jv })] });
+      h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+      await h.tap('[data-cu="add-co"]');
+      ok('job price ' + JSON.stringify(jv) + ': refused, nothing written, the price stays as it was',
+        h.leadWrites().length === 0 && h.log().length === 0 && h.lead('L1').jobValue === jv && h.fs.docs['leads/L1'].jobValue === jv
+        && h.lastToast() && h.lastToast().type === 'error' && /job price/i.test(h.lastToast().msg), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    }
+    const h = await open({ leads: [wonLead('L1', { jobValue: undefined })] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    ok('a job with no price: refused (the change order does not become the price)', h.leadWrites().length === 0 && h.lastToast() && /job price/i.test(h.lastToast().msg), JSON.stringify(h.toasts));
+    const h2 = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 'nine thousand', changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }] })] });
+    h2.type('[data-cu="co-label"]', 'Fascia'); h2.type('[data-cu="co-amt"]', '50');
+    await h2.tap('[data-cu="add-co"]');
+    ok('a sold price on record that is not a plain number: refused, nothing written', h2.leadWrites().length === 0 && h2.lead('L1').originalJobValue === 'nine thousand', JSON.stringify(h2.fs.writes));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
