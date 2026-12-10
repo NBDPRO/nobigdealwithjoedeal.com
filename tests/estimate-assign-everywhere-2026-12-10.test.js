@@ -336,6 +336,30 @@ function loadTextShare(opts) {
   return { T, st, win, calls, loc, checks: () => calls.filter((c) => c[0] === 'checkText').map((c) => c[1]) };
 }
 
+// ── the real close-board.js in a vm (as tests/close-board-per-uid-storage-2026-09-18.test.js) ──
+function loadCloseBoard() {
+  const src = read('docs/pro/js/close-board.js').replace(/\r\n/g, '\n').replace(/\bimport\(/g, '__testImport(');
+  const store = new Map();
+  const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(String(k), String(v)); }, removeItem: (k) => { store.delete(k); }, key: (i) => Array.from(store.keys())[i] || null, get length() { return store.size; } };
+  const makeEl = () => ({ innerHTML: '', textContent: '', style: {}, dataset: {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} } });
+  const firestore = { doc: (db, col, id) => ({ col, id }), collection: () => ({}), where: () => ({}), query: () => ({}), setDoc: () => Promise.resolve(), deleteDoc: () => Promise.resolve(),
+    getDocs: () => Promise.resolve({ empty: true, size: 0, metadata: { fromCache: false }, forEach() {} }) };
+  const sandbox = { console: { log() {}, info() {}, warn() {}, error() {} }, JSON, Math, Date, Number, String, Array, Object, RegExp, Boolean, Error, Promise, Set, Map,
+    isNaN, parseFloat, parseInt, encodeURIComponent, setTimeout: () => 0, clearTimeout() {}, localStorage: ls,
+    document: { getElementById: () => makeEl(), createElement: makeEl, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} }, navigator: {},
+    __testImport: async () => firestore };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.showToast = () => {};
+  sandbox.open = () => null;
+  sandbox._db = {};
+  sandbox._user = { uid: 'uidA', email: 'rep@example.test', displayName: 'Rep' };
+  sandbox._userClaims = { companyId: 'c1' };
+  vm.runInContext(src, vm.createContext(sandbox), { filename: 'close-board.js' });
+  sandbox.CloseBoard.init();
+  return sandbox.CloseBoard;
+}
+
 async function main() {
   await section('0. the harness: the real module and the real builder\'s lock rule', async () => {
     const B = boot();
@@ -812,6 +836,19 @@ async function main() {
     await K.T.sendToHomeowner();
     const kc = K.checks();
     ok('with a customer the check is still for that customer (nothing changes there)', kc.length === 1 && kc[0].leadId === 'L1' && !kc[0].recipient, kc);
+  });
+
+  await section('12. A deal for an estimate keeps up with the estimate\'s customer (V-05)', async () => {
+    const CB = loadCloseBoard();
+    const est = { id: 'E1', prices: { good: 9000, better: 11000, best: 15000 } };
+    const first = CB.createFromEstimate(est, { name: 'Pat Lee', address: '1 Elm St, Dayton, OH 45402', phone: '5135550101' });
+    ok('a link sent before the estimate has a customer makes a deal with no customer', first && first.leadId === null, first && first.leadId);
+    const again = CB.createFromEstimate(est, { id: 'L1', firstName: 'Pat', lastName: 'Lee', address: '1 Elm St, Dayton, OH 45402', phone: '5135550101' });
+    ok('sent again once the estimate is attached: the same deal, now attached to the customer', again && again.id === first.id && again.leadId === 'L1' && CB.getDeals().filter((d) => d.estimateId === 'E1').length === 1, again && [again.id, again.leadId]);
+    const third = CB.createFromEstimate(est, { name: 'Pat Lee' });
+    ok('sent again with no customer record on hand: the deal keeps the customer it has', third && third.leadId === 'L1', third && third.leadId);
+    const other = CB.createFromEstimate(est, { id: 'L2', firstName: 'Glen', lastName: 'Hartley' });
+    ok('attached to a different customer later: the deal follows', other && other.leadId === 'L2', other && other.leadId);
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -780,6 +780,8 @@
         customerEmail: leadData?.email || existing.customerEmail || '',
         customerPhone: leadData?.phone || existing.customerPhone || '',
         address: leadData?.address || existing.address || '',
+        // The estimate may have been attached to a customer since the first send.
+        leadId: leadData?.id || existing.leadId || null,
         tiers,
         depositBasis: _depBasis || existing.depositBasis || null,
         jobWarranty: _jobWarranty,
