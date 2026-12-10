@@ -1625,6 +1625,17 @@ const ok = T.ok;
     await h.tap('[data-cu="undo"]');
     ok('an older optional-answer entry (no record of what it wrote) still undoes', h.leadWrites().length === 1 && h.leadWrites()[0].data.workCategory === null && h.log().length === 0, JSON.stringify(h.fs.writes));
   }
+  {
+    // A source of only spaces counts as unanswered; Undo puts back "no answer" (null), never the spaces,
+    // which the confirmedSourceShapeOk rule would refuse (the entry would then stick at the top of the list).
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: '  ' })] });
+    await h.tap('[data-cu="source"][data-key="google"]');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('source Undo over an earlier answer of only spaces writes confirmedSource null', u.length === 1 && u[0].data.confirmedSource === null, JSON.stringify(u));
+    ok('…the lead in memory has no source, and the question is back', h.lead('L1').confirmedSource === null && !!h.$('[data-cu="source"]') && h.log().length === 0, JSON.stringify(h.lead('L1')));
+  }
 
   // ── Last: the fake refused every undefined the way the SDK does ───────
   T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');

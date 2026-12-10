@@ -342,9 +342,11 @@
           return false;
         }
         // The rule needs By == you and At == now on every write to these fields, so Undo re-answers with the earlier value.
-        const back = { confirmedSource: e.prev || null, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
+        // An earlier answer of only spaces counted as none: it goes back as null (the rule refuses a blank key).
+        const prev = (typeof e.prev === 'string' && e.prev.trim()) ? e.prev : null;
+        const back = { confirmedSource: prev, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, back, { updatedAt: ts() }));
-        const l = leadById(e.leadId); if (l) l.confirmedSource = e.prev || null;
+        const l = leadById(e.leadId); if (l) l.confirmedSource = prev;
       } else if (e.kind === 'stage') {
         try { await undoNotWin(e); }
         catch (err) {
