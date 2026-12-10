@@ -72,6 +72,18 @@ The 1,121 B and 1,237 B figures came with the brief and were not measured again 
 here on the Analytics drill-down branch (commit `21e8fe3a3`): `dashboard-api.js` +924 B and `crm.js` +250 B. That
 branch also grows `analytics-kpi.js` by 10,853 B, which no longer counts at start-up.
 
+## What a person can notice
+
+The numbers and the layout of the Analytics view are the same. Two things are different, both on the first use only.
+
+- **A short empty gap on the first open.** On main the view showed "Loading analytics data..." the moment it opened,
+  because the module was already there to draw it. Now the space above the leaderboard is empty until the file
+  lands, and then the view fills in. The file is 39,491 B shipped, about 10 KB over the wire (10,109 B brotli, 11,343 B
+  gzip). On the local sample server it was in after 77 ms. It was not timed on a slow connection. Every later open in
+  the same session draws at once, as before. The other lazy views (Storm, Money, Expenses and the rest) also draw
+  only once their bundle is in.
+- **With no signal, before the first online open.** See "Not checked" below.
+
 ## Checked
 
 All of this ran on the final code.
