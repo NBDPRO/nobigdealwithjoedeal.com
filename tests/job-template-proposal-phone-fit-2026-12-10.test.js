@@ -50,18 +50,22 @@ const MAX_BROKEN = { jt_fr_full_redeck: 1, jt_fr_asphalt_good: 0, jt_fr_storm_cl
 const SHORT_WORD = 12;
 
 // The paper names Lato / Montserrat, then Helvetica Neue and Arial. Left alone, fontconfig decides what
-// "Helvetica Neue" is (one machine maps it to Inter, a stock runner has no such face and ends in
-// Arial = Liberation Sans), and word counts move with the font. So the stub stylesheet pins
-// "Helvetica Neue" to the Arial-metric font, and paintedFont() checks that it took.
-const ARIAL_METRIC =
-  '@font-face{font-family:"Helvetica Neue";font-weight:400;src:local("Liberation Sans"),local("Arimo"),local("Arial");}' +
-  '@font-face{font-family:"Helvetica Neue";font-weight:700;src:local("Liberation Sans Bold"),local("Arimo Bold"),local("Arial Bold");}';
+// each name is: one machine maps "Helvetica Neue" to Inter, a stock runner has no such face and ends in
+// Arial = Liberation Sans, and the CI runner image has Lato installed as a system font, so the paper
+// paints in real Lato there (the first run of this suite on CI failed that way). Word counts move with
+// the font. An @font-face rule outranks an installed font of the same name, so the stub stylesheet
+// pins all three names to the same Arial-metric face, and paintedFont() checks that it took.
+const PAPER_FAMILIES = ['Lato', 'Montserrat', 'Helvetica Neue'];
+function pinnedFaces(regular, bold) {
+  return PAPER_FAMILIES.map((f) =>
+    '@font-face{font-family:"' + f + '";font-weight:400;src:' + regular + ';}' +
+    '@font-face{font-family:"' + f + '";font-weight:700;src:' + bold + ';}').join('');
+}
+const ARIAL_METRIC = pinnedFaces('local("Liberation Sans"),local("Arimo"),local("Arial")', 'local("Liberation Sans Bold"),local("Arimo Bold"),local("Arial Bold")');
 
 // The same stub with a font much wider than Arial: whether a word has to break at all depends on the
 // font, so the fit check is repeated in DejaVu Sans, where the Item words must give way.
-const WIDE_FONT =
-  '@font-face{font-family:"Helvetica Neue";font-weight:400;src:local("DejaVu Sans"),local("Verdana");}' +
-  '@font-face{font-family:"Helvetica Neue";font-weight:700;src:local("DejaVu Sans Bold"),local("Verdana Bold");}';
+const WIDE_FONT = pinnedFaces('local("DejaVu Sans"),local("Verdana")', 'local("DejaVu Sans Bold"),local("Verdana Bold")');
 
 // The family Chromium actually painted an Item cell in (the paper names Lato, then Helvetica Neue and Arial).
 async function paintedFont(ctx, page) {
