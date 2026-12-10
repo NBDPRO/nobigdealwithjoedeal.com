@@ -247,6 +247,7 @@
   // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
   // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
   const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  const SOURCE_FIELDS = ['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'];
   const CO_REFUSED = {
     label: 'Say what changed', negative: 'That credit is bigger than the job price',
     noprice: 'Add the job price first. Open the job to set it.',
@@ -303,6 +304,14 @@
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
       } else if (e.kind === 'source') {
+        // Undo only while the job still has the answer this screen wrote: one given elsewhere since is kept.
+        const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, SOURCE_FIELDS);
+        if ((e.key && cur.confirmedSource !== e.key) || (cur.confirmedSourceReferrer != null && cur.confirmedSourceReferrer !== '')) {
+          _progress.log = L().popLog(_progress.log);
+          await saveProgress();
+          toast('Can\'t undo "' + e.label + '": the source was changed since. Removed from the Undo list.', 'error');
+          return false;
+        }
         // The rule needs By == you and At == now on every write to these fields, so Undo re-answers with the earlier value.
         const back = { confirmedSource: e.prev || null, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, back, { updatedAt: ts() }));
@@ -696,13 +705,18 @@
       }
       if (a === 'source') {
         const k = b.dataset.key;
-        if (!L().SOURCES.some((o) => o.key === k) || !canWrite()) return;
-        const prev = (leadById(id) || {}).confirmedSource || null;
+        const lead = leadById(id);
+        if (!L().SOURCES.some((o) => o.key === k) || !lead || !canWrite()) return;
+        // Only a job with no source is asked: an answer given since (any key, with its note and referrer) is kept.
+        try { await refreshLead(lead, SOURCE_FIELDS); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).source) { toast('This job already has a source. Nothing changed.', 'info'); render(); return; }
+        const prev = lead.confirmedSource || null;
         const patch = { confirmedSource: k, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
         try { await window.updateDoc(window.doc(db(), 'leads', id), Object.assign({}, patch, { updatedAt: ts() })); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
         const l = leadById(id); if (l) l.confirmedSource = k;
-        await logAction({ kind: 'source', leadId: id, prev, label: 'Source ' + k + ' — ' + leadName(l || {}) });
+        await logAction({ kind: 'source', leadId: id, key: k, prev, label: 'Source ' + k + ' — ' + leadName(l || {}) });
         toast('Saved ✓', 'success'); render();
         return;
       }

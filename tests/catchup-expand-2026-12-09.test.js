@@ -52,10 +52,13 @@ ok('booked cents follow the new job value', N.bookedCents({ jobValue: b.patch.jo
 console.log('\nSOLD BY, SOURCE, DATES, REVIEWS');
 const fs = require('fs');
 const LSF = require(path.join('..', 'docs/pro/js/lead-source-fixer.js'));
-ok('the nine source keys match the Lead Source Fixer', JSON.stringify(L.SOURCES.map((x) => x.key)) === JSON.stringify(LSF.SOURCE_KEYS));
+// Catch-up offers nine keys; the Lead Source Fixer and the rule may accept more (PR #3424 widens them to
+// eighteen). What must hold on either tree: every key Catch-up can write is one both accept.
+const offered = L.SOURCES.map((x) => x.key);
+ok('every source key Catch-up offers is one the Lead Source Fixer offers', offered.length === 9 && offered.every((k) => LSF.SOURCE_KEYS.indexOf(k) !== -1), JSON.stringify(offered));
 const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
 const ruleKeys = (rules.match(/src in \[([^\]]+)\]/) || [, ''])[1].match(/'[a-z_]+'/g).map((x) => x.slice(1, -1));
-ok('...and the firestore.rules confirmedSource list', JSON.stringify(ruleKeys) === JSON.stringify(L.SOURCES.map((x) => x.key)), JSON.stringify(ruleKeys));
+ok('...and one the firestore.rules confirmedSource list accepts', offered.every((k) => ruleKeys.indexOf(k) !== -1), JSON.stringify(ruleKeys));
 const allOpen = L.extrasFor({});
 ok('a bare job has every optional question open', Object.keys(allOpen).every((k) => allOpen[k]) && L.extrasOpenCount({}) === 7);
 const allDone = { workCategory: 'siding', jobType: 'cash', soldByUid: 'u1', confirmedSource: 'referral', installStartedOn: '2026-09-01', installFinishedOn: '2026-09-03', reviewRequested: true, reviewRating: 5 };

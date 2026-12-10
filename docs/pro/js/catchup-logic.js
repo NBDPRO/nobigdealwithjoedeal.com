@@ -55,7 +55,7 @@
     { key: 'cash', label: 'Cash / retail' },
     { key: 'finance', label: 'Finance' }
   ];
-  // Same nine keys as lead-source-fixer.js SOURCES and the confirmedSourceShapeOk rule (a test pins the parity).
+  // The keys offered here; each is one the Lead Source Fixer and the confirmedSourceShapeOk rule accept (a test pins that).
   var SOURCES = [
     { key: 'yelp', label: 'Yelp' }, { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' }, { key: 'referral', label: 'Referral' },
@@ -76,7 +76,8 @@
       // Any job type already set (warranty, service…) is the owner's answer: never asked over it.
       paidBy: !hasText(l.jobType),
       soldBy: !l.soldByUid,
-      source: !keyIn(SOURCES, l.confirmedSource),
+      // Any stored answer counts, including keys this screen does not offer (the Lead Source Fixer's wider list).
+      source: !hasText(l.confirmedSource),
       installDates: !isYmd(l.installStartedOn) || !isYmd(l.installFinishedOn),
       reviewAsked: !(l.reviewRequested === true || !!l.reviewRequestedAt),
       reviewReceived: !(l.reviewReceived === true || Number(l.reviewRating) > 0)

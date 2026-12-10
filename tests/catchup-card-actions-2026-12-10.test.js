@@ -363,20 +363,23 @@ const ok = T.ok;
     ok('the toast says what was undone', h.lastToast() && h.lastToast().msg === 'Undone: Source referral — Dana Sample-L1');
   }
   {
-    // An earlier answer that is not one of the nine keys (an old 'thumbtack'), stamped by someone else long ago.
+    // An earlier answer the card did not write (an old 'thumbtack'), stamped by someone else long ago, is not asked again.
     const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
     const h = await open({ leads: [wonLead('L1', { confirmedSource: 'thumbtack', confirmedSourceBy: 'u-old-rep', confirmedSourceAt: OLD_AT, confirmedSourceNote: 'from the old CRM' })] });
-    await h.tap('[data-cu="source"][data-key="google"]');
-    const e = h.lastLog();
-    ok('a changed answer logs prev = the earlier value', !!e && e.kind === 'source' && e.prev === 'thumbtack', JSON.stringify(e));
-    h.reset();
+    ok('a job that already has an answer is not asked again, so the card cannot replace it', !h.$('[data-cu="source"]') && h.leadWrites().length === 0);
+  }
+  {
+    // Undo of a changed answer (an entry saved with prev 'yelp'); the job's 'google' was stamped by someone else long ago.
+    const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
+    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: 'yelp', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google', confirmedSourceBy: 'u-old-rep', confirmedSourceAt: OLD_AT, confirmedSourceNote: 'from the old CRM' })], progress: { doneJobs: {}, log: [entry] } });
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
-    ok('Undo puts "thumbtack" back', u.length === 1 && u[0].data.confirmedSource === 'thumbtack', JSON.stringify(u));
+    ok('Undo puts "yelp" back', u.length === 1 && u[0].data.confirmedSource === 'yelp', JSON.stringify(u));
     ok('…stamped by the signed-in owner, not the old writer', u[0] && u[0].data.confirmedSourceBy === UID);
     ok('…at the server time, not the old timestamp', u[0] && u[0].data.confirmedSourceAt === h.TS);
     ok('…and only the five fields', u[0] && sortedKeys(u[0].data) === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,updatedAt');
-    ok('the lead in memory says thumbtack again', h.lead('L1').confirmedSource === 'thumbtack');
+    ok('the lead in memory says yelp again', h.lead('L1').confirmedSource === 'yelp');
   }
   {
     const h = await open({ leads: [wonLead('L1')] });
@@ -970,6 +973,74 @@ const ok = T.ok;
     h.fs.docs['leads/L1'].jobType = 'service';
     await h.tap('[data-cu="paid-by"][data-key="cash"]');
     ok('a job type already on the lead in memory is not overwritten either', h.leadWrites().length === 0 && h.lead('L1').jobType === 'service', JSON.stringify(h.fs.writes));
+  }
+
+  // ── 21. Lead sources Catch-up does not offer (review finding S1) ──────
+  // PR #3424 widens the confirmed sources from nine keys to eighteen and adds confirmedSourceReferrer.
+  // Catch-up offers its own nine; any other stored answer is the owner's and is left alone. On a tree
+  // where the Lead Source Fixer has the wider list, every key Catch-up does not offer is checked.
+  T.section('21. A source answered with a key Catch-up does not offer is kept: not asked, not overwritten, not cleared');
+  {
+    const offered = (h0) => h0.ctx.NBDCatchUpLogic.SOURCES.map((x) => x.key);
+    const h0 = await open({ leads: [wonLead('L1')] });
+    let lsfKeys = [];
+    try { lsfKeys = require('../docs/pro/js/lead-source-fixer.js').SOURCE_KEYS || []; } catch (_) { lsfKeys = []; }
+    const wider = lsfKeys.filter((k) => offered(h0).indexOf(k) === -1);
+    const others = wider.length ? wider : ['angi_homeadvisor', 'nextdoor', 'yard_sign'];
+    const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
+    for (const key of others) {
+      const saved = { confirmedSource: key, confirmedSourceNote: 'from the fixer', confirmedSourceBy: 'u-old-rep', confirmedSourceAt: OLD_AT };
+      const h = await open({ leads: [wonLead('L1', saved)] });
+      ok('"' + key + '" counts as answered: no source question (6 optional questions)', !h.$('[data-cu="source"]') && h.text('details.cu-more summary') === 'More details (6)', h.text('details.cu-more summary'));
+      await h.tap('[data-cu="work-cat"][data-key="siding"]');
+      await h.tap('[data-cu="undo"]');
+      ok('…another answer and its Undo never write a source field, and the saved answer is exact',
+        h.leadWrites().length === 2 && h.leadWrites().every((w) => !Object.keys(w.data).some((k) => k.indexOf('confirmedSource') === 0))
+        && h.fs.docs['leads/L1'].confirmedSource === key && h.fs.docs['leads/L1'].confirmedSourceNote === 'from the fixer'
+        && h.fs.docs['leads/L1'].confirmedSourceBy === 'u-old-rep' && JSON.stringify(h.fs.docs['leads/L1'].confirmedSourceAt) === JSON.stringify(OLD_AT), JSON.stringify(h.fs.writes));
+    }
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'referral', confirmedSourceReferrer: 'Pat Neighbor' })] });
+    ok('a referral with the name of who referred it is not asked again', !h.$('[data-cu="source"]'));
+  }
+  {
+    // The card was drawn with no source; since then the owner answered "nextdoor" in the Lead Source Fixer.
+    const h = await open({ leads: [wonLead('L1')] });
+    Object.assign(h.fs.docs['leads/L1'], { confirmedSource: 'nextdoor', confirmedSourceNote: 'flyer', confirmedSourceBy: UID, confirmedSourceAt: { seconds: 1 } });
+    await h.tap('[data-cu="source"][data-key="google"]');
+    ok('an old card: tapping Google writes nothing over the saved "nextdoor"', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSource === 'nextdoor' && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…the job on screen now has that answer and the question is gone', h.lead('L1').confirmedSource === 'nextdoor' && !h.$('[data-cu="source"]'));
+    ok('…and a plain message says so', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already has a source. Nothing changed.', type: 'info' }), JSON.stringify(h.toasts));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="source"][data-key="google"]');
+    ok('the Undo entry records the answer it wrote', h.lastLog() && h.lastLog().kind === 'source' && h.lastLog().key === 'google' && h.lastLog().prev === null, JSON.stringify(h.lastLog()));
+    // Then, in the Lead Source Fixer, the owner changed it to "nextdoor".
+    Object.assign(h.fs.docs['leads/L1'], { confirmedSource: 'nextdoor', confirmedSourceNote: null, confirmedSourceBy: UID, confirmedSourceAt: { seconds: 2 } });
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Undo after the answer was changed elsewhere writes nothing', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSource === 'nextdoor', JSON.stringify(h.fs.writes));
+    ok('…leaves the Undo list, and says why', h.log().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Source google — Dana Sample-L1": the source was changed since. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…and the job on screen shows the saved answer', h.lead('L1').confirmedSource === 'nextdoor');
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="source"][data-key="referral"]');
+    // Then the owner added who referred it (same answer, plus the name).
+    Object.assign(h.fs.docs['leads/L1'], { confirmedSourceReferrer: 'Pat Neighbor', confirmedSourceAt: { seconds: 3 } });
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Undo after a referrer name was added elsewhere writes nothing, and the name stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSourceReferrer === 'Pat Neighbor' && h.fs.docs['leads/L1'].confirmedSource === 'referral', JSON.stringify(h.fs.writes));
+  }
+  {
+    // An Undo entry from before the entry recorded its answer: it still restores the earlier key exactly.
+    const entry = { kind: 'source', leadId: 'L1', prev: 'angi_homeadvisor', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google' })], progress: { doneJobs: {}, log: [entry] } });
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo restores "angi_homeadvisor" exactly, with a fresh stamp', u.length === 1 && u[0].data.confirmedSource === 'angi_homeadvisor' && u[0].data.confirmedSourceBy === UID && u[0].data.confirmedSourceAt === h.TS, JSON.stringify(u));
   }
 
   T.done();
