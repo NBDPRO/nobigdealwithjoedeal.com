@@ -156,13 +156,19 @@ ok('retail-quote+meta.tiers: tiers=true (GBB preserved)', rq.tiers === true && A
     ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js', f), 'utf8'), ctx));
     return w.EstimateFinalization;
   };
-  const withApr = { financingTiers: [{ months: 60, apr: 9.99 }] };
+  const withApr = { financingTiers: [{ months: 60, apr: 9.99 }], estimateScope: { magneticSweepPasses: 3, changeOrderRates: { extraLayerPerSquareCents: 4500 } } };
   V2WIN.EstimateFinalization = finWith(withApr);
   const pay = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
   const want = [15000, 16500, 18500].map((t) => S.financeLine(withApr, t));
   ok('payload: each tier card carries the payment for its own total', want.every(Boolean) && new Set(want).size === 3 && JSON.stringify(pay.tierList.map((t) => t.payLine)) === JSON.stringify(want));
   ok('payload: the $16,500 card reads $350.50 a month for 60 months at 9.99% APR', pay.tierList[1].payLine === 'As low as $350.50 a month for 60 months at 9.99% APR');
   ok('payload: the disclaimer rides along', pay.financeNote === 'Estimated payment, subject to credit approval. Not an offer of credit.');
+  // The scope block in the same payload is the company's own: its sweep count and its rate, and nothing it did not set.
+  const sc = pay.scope || {};
+  ok('payload: scope carries the company\'s sweep count and rate, the standard lists and no rate it did not set',
+    (sc.included || []).some((l) => l.label === 'Magnetic nail sweeps' && l.text === 'The property is swept with a magnetic roller 3 times.')
+    && /extra layer of existing roofing: \$45 per square/.test(sc.changeOrders || '') && !/fascia: \$|per sheet/.test(sc.changeOrders || '')
+    && JSON.stringify(sc.notIncluded) === JSON.stringify(S.resolveNotIncluded({})) && /^Subject to confirmation/.test(sc.subjectToConfirmation || ''));
   V2WIN.EstimateFinalization = finWith({ financingTiers: [{ months: 60, apr: 0 }] });
   const off = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
   ok('payload: no real APR means no payment line and no disclaimer', off.tierList.length === 3 && off.tierList.every((t) => t.payLine === null) && off.financeNote === null);
