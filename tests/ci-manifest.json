@@ -1963,6 +1963,7 @@
     "crm-dashboard-sample-render-2026-10-26.test.js",
     "crm-sample-boot-render-2026-10-26.test.js",
     "crm-home-boot-layout-shift-2026-10-26.test.js",
+    "phone-status-bar-2026-12-10.test.js",
     "crm-overlay-keyboard-2026-10-26.test.js",
     "layouts-visual-audit-2026-10-19.test.js",
     "public-intake.test.js",
