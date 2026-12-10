@@ -8,9 +8,15 @@
  *   ask(opts)          one small dialog above the estimate builder
  *   openCardLeadId()   the customer whose card is OPEN right now, else null
  *   unsavedLabel(d)    who an unsaved estimate is for, in words
+ *   findMatches / contactPlan / leadPatch …   the rules, pure (no page)
+ *   resolveCustomer(id)   one customer: memory, the list once it loads, one read
+ *   suggest(ctx)          "Who is this estimate for?": pick, search or create
+ *   syncContact(ctx)      a typed email / phone onto the customer (asks first
+ *                         when the record has a different one)
  *
  * Every piece of text is placed with textContent: a typed name never becomes
- * markup. Nothing here logs.
+ * markup. Nothing here logs. The only write is applyContact: one updateDoc on
+ * leads/{id} with a few contact keys.
  */
 (function (root, factory) {
   var api = factory(root);
@@ -241,13 +247,14 @@
   /**
    * opts = {
    *   title, body (a string, or an array of lines), note,
-   *   rows:    [{ id, title, sub, tag, acts: [{ id, label }] }],
+   *   rows:    [{ id, title, sub, tag, acts: [{ id, label }] }, { label }],
    *   search:  { placeholder, onQuery(q) -> rows (or a promise of rows) },
    *   buttons: [{ id, label, primary }],
    *   escId
    * }
    * Resolves the id that was tapped: a button's, a row's, or one of a row's
-   * own buttons (acts; a row that has them is not itself a button). Esc and a
+   * own buttons (acts; a row that has them is not itself a button). A row that
+   * is only { label } is a line of words between rows, not a button. Esc and a
    * tap on the backdrop resolve escId (null when not given).
    */
   function ask(opts) {
@@ -322,6 +329,7 @@
         while (list.children.length) list.removeChild(list.children[0]);
         (Array.isArray(rows) ? rows : []).forEach(function (r) {
           if (!r) return;
+          if (r.label) { list.appendChild(el(doc, 'div', 'ecl-label', r.label)); return; }
           var acts = Array.isArray(r.acts) && r.acts.length ? r.acts : null;
           var row = acts ? el(doc, 'div', 'ecl-row ecl-row-acts') : button('ecl-row', '', r.id);
           var txt = el(doc, 'span', 'ecl-row-txt');
@@ -383,14 +391,293 @@
     });
   }
 
+  // ── the customers this page holds ─────────────────────────────────
+
+  function listOf(key) { return (root && Array.isArray(root[key])) ? root[key] : []; }
+  function book() { return listOf('_leads').concat(listOf('_archivedLeads')); }
+  function statusOf(c) { return c.deleted === true ? 'deleted' : (c.archived === true ? 'archived' : 'live'); }
+  var NOT_KNOWN = { status: 'unknown', customer: null };
+
+  // Memory only. → { status, customer } or null.
+  function peekCustomer(id) {
+    id = String(id || '');
+    if (!id || !root) return null;
+    var d = root._leadDoc;   // the customer page's own record
+    if (d && String(d.id) === id) return { status: statusOf(d), customer: d };
+    var all = book();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i] && String(all[i].id) === id) return { status: statusOf(all[i]), customer: all[i] };
+    }
+    return null;
+  }
+
+  // p, or fallback when p has not answered in ms (or fails).
+  function timed(p, ms, fallback) {
+    return new Promise(function (resolve) {
+      var t = setTimeout(function () { resolve(fallback); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); resolve(v); }, function () { clearTimeout(t); resolve(fallback); });
+    });
+  }
+  // The customer list has not answered yet (the first seconds of a page).
+  function listPending() { return !!root && root._leadsLoaded === false && root._leadsFromCache !== true; }
+  function waitForList(ms, done) {
+    var until = Date.now() + ms;
+    return new Promise(function (resolve) {
+      (function step() {
+        if (!listPending() || (done && done()) || Date.now() >= until) return resolve();
+        setTimeout(step, 150);
+      })();
+    });
+  }
+  function readCustomer(id) {
+    if (!root || !root.db || typeof root.getDoc !== 'function' || typeof root.doc !== 'function') return Promise.resolve(NOT_KNOWN);
+    var read;
+    try { read = root.getDoc(root.doc(root.db, 'leads', id)); } catch (_) { return Promise.resolve(NOT_KNOWN); }
+    return timed(Promise.resolve(read).then(function (snap) {
+      if (!snap || !snap.exists()) return { status: 'missing', customer: null };
+      var c = snap.data() || {};
+      c.id = id;
+      return { status: statusOf(c), customer: c };
+    }), 10000, NOT_KNOWN);
+  }
+
+  // → { status, customer }. status: live | archived | deleted | missing (no
+  // such record) | unknown (could not be read). The list first, waiting up to
+  // 10 s for it on a page that is still loading; then ONE read.
+  function resolveCustomer(id) {
+    id = String(id || '');
+    if (!id) return Promise.resolve({ status: 'missing', customer: null });
+    var hit = peekCustomer(id);
+    if (hit) return Promise.resolve(hit);
+    return waitForList(10000, function () { return !!peekCustomer(id); }).then(function () {
+      return peekCustomer(id) || readCustomer(id);
+    });
+  }
+
+  // ── D1: "Who is this estimate for?" ───────────────────────────────
+
+  var REASON = { phone: 'Same phone number', email: 'Same email', address: 'Same address' };
+
+  // A new customer from what was typed, through the app's own create
+  // (window._saveLead: plan limits, the duplicate prompt, every default).
+  // → { id, customer } or null (refused, cancelled, or not on this page).
+  function createFromTyped(typed) {
+    if (!root || typeof root._saveLead !== 'function') return Promise.resolve(null);
+    var payload = createPayload(typed);
+    return Promise.resolve().then(function () { return root._saveLead(payload); }).then(function (id) {
+      if (!id) return null;
+      id = String(id);
+      var hit = peekCustomer(id);
+      return { id: id, customer: hit ? hit.customer : Object.assign({ id: id }, payload) };
+    }, function () { return null; });
+  }
+
+  // ctx = { typed: { name, address, phone, email }, hintId, allowSkip,
+  //         skipLabel, title, beforeCreate }
+  // → { action: 'attach' | 'create' | 'skip' | 'cancel', id, customer }.
+  // Nothing is attached here, and nothing is created before the tap.
+  function suggest(ctx) {
+    ctx = ctx || {};
+    var typed = ctx.typed || {};
+    var shown = {};
+    function customerRow(c, reasons) {
+      shown[String(c.id)] = c;
+      var name = displayName(c), addr = displayAddress(c);
+      var why = (reasons || []).map(function (r) { return REASON[r]; }).join(', ');
+      return { id: 'c:' + c.id, title: name || addr || 'No name', sub: [name ? addr : '', why].filter(Boolean).join(' · '), tag: c.archived === true ? 'Archived' : '' };
+    }
+    function newRows() {
+      if (!root || typeof root._saveLead !== 'function') return [];
+      var name = str(typed.name), addr = str(typed.address);
+      if (!name && !addr) return [{ label: 'Type a name or an address in the estimate to make a new customer.' }];
+      return [{ id: 'new', title: name ? 'New customer: ' + name : 'New customer at ' + addr,
+        sub: [name ? addr : '', str(typed.phone), str(typed.email)].filter(Boolean).join(' · ') }];
+    }
+    function firstRows(hint) {
+      var rows = [];
+      if (hint) rows.push(customerRow(hint, []));
+      var m = findMatches(typed, book()).filter(function (x) { return !hint || String(hint.id) !== x.id; });
+      if (m.length) rows.push({ label: 'Looks like a customer you already have' });
+      m.forEach(function (x) { rows.push(customerRow(x.customer, x.reasons)); });
+      return rows.concat(newRows());
+    }
+    function searchRows(q, first) {
+      if (!str(q)) return first;
+      var r = searchCustomers(q, book(), 20);
+      var rows = r.rows.map(function (c) { return customerRow(c, []); });
+      if (!rows.length) rows.push({ label: 'No customer matches that.' });
+      else if (r.total > rows.length) rows.push({ label: 'Showing ' + rows.length + ' of ' + r.total + '. Type to narrow it down.' });
+      return rows.concat(newRows());
+    }
+
+    var hintId = String(ctx.hintId || '');
+    // A page still loading its customers: give the list a moment, so "no
+    // match" is not just "not loaded yet".
+    return waitForList(3000).then(function () {
+      return hintId ? (peekCustomer(hintId) || readCustomer(hintId)) : null;
+    }).then(function (h) {
+      var hint = h && h.customer && (h.status === 'live' || h.status === 'archived') ? h.customer : null;
+      var first = firstRows(hint);
+      var buttons = [];
+      if (ctx.allowSkip) buttons.push({ id: 'skip', label: ctx.skipLabel || 'Save without a customer' });
+      buttons.push({ id: 'cancel', label: 'Cancel' });
+      return api.ask({
+        kind: 'customer', title: ctx.title || 'Who is this estimate for?', rows: first,
+        search: { placeholder: 'Search your customers', onQuery: function (q) { return searchRows(q, first); } },
+        note: 'Nothing is attached until you choose.', buttons: buttons, escId: 'cancel'
+      });
+    }).then(function (id) {
+      id = String(id || '');
+      if (id === 'skip' && ctx.allowSkip) return { action: 'skip' };
+      if (id === 'new') {
+        try { if (typeof ctx.beforeCreate === 'function') ctx.beforeCreate(); } catch (_) { /* the create still runs */ }
+        return createFromTyped(typed).then(function (made) {
+          return made ? { action: 'create', id: made.id, customer: made.customer } : { action: 'cancel', createFailed: true };
+        });
+      }
+      if (id.indexOf('c:') === 0 && shown[id.slice(2)]) return { action: 'attach', id: id.slice(2), customer: shown[id.slice(2)] };
+      return { action: 'cancel' };
+    });
+  }
+
+  // ── D2: a typed email / phone onto the customer ───────────────────
+
+  var CONTACT_KEYS = ['email', 'phone', 'phoneDigits', 'altPhone', 'phone2', 'address'];
+
+  // ONE small write: leads/{id} ← patch.set (+ altEmails union) + updatedAt.
+  // → true when it landed. false on an error or after 8 s with no answer
+  // (offline a write never settles; the queued write may still land later).
+  function applyContact(id, patch) {
+    id = String(id || '');
+    patch = patch || {};
+    var set = patch.set || {}, add = Array.isArray(patch.altEmailsAdd) ? patch.altEmailsAdd : [];
+    var data = {};
+    CONTACT_KEYS.forEach(function (k) { if (typeof set[k] === 'string') data[k] = set[k]; });
+    if (add.length) data.altEmails = (root && typeof root.arrayUnion === 'function') ? root.arrayUnion.apply(null, add) : (patch.altEmailsAll || add).slice();
+    if (!Object.keys(data).length) return Promise.resolve(true);
+    if (!id || !root || !root.db || typeof root.updateDoc !== 'function' || typeof root.doc !== 'function') return Promise.resolve(false);
+    var mem = {};
+    Object.keys(data).forEach(function (k) { mem[k] = data[k]; });
+    if (add.length) mem.altEmails = (patch.altEmailsAll || add).slice();
+    if (typeof root.serverTimestamp === 'function') data.updatedAt = root.serverTimestamp();
+    var write;
+    try { write = root.updateDoc(root.doc(root.db, 'leads', id), data); } catch (_) { return Promise.resolve(false); }
+    return timed(Promise.resolve(write).then(function () { return true; }), 8000, false).then(function (ok) {
+      if (!ok) return false;
+      // The records this page already holds say the same.
+      var seen = [];
+      [peekCustomer(id) && peekCustomer(id).customer, root._leadDoc, root._currentLead].forEach(function (c) {
+        if (c && String(c.id) === id && seen.indexOf(c) === -1) { seen.push(c); Object.assign(c, mem); }
+      });
+      return true;
+    });
+  }
+
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  // ctx = { leadId, typed: { email, phone, address }, touched: { email, phone },
+  //         coEmail, must }
+  // → { ok, email, phone, wrote, failed, declined, customer, notes: [{ text, kind }] }
+  // email / phone: what the estimate carries afterwards. must (a signature
+  // request): ok is false unless every signer email is on the customer record.
+  function syncContact(ctx) {
+    ctx = ctx || {};
+    var typed = ctx.typed || {};
+    var out = { ok: true, email: str(typed.email), phone: str(typed.phone), wrote: false, failed: false, declined: false, notes: [] };
+    var id = String(ctx.leadId || '');
+    if (!id) return Promise.resolve(out);
+    var co = normEmail(ctx.coEmail) ? str(ctx.coEmail) : '';
+
+    function needsWrite(c) {
+      var p = contactPlan(typed, c, ctx.touched);
+      return Object.keys(p.fill).length + Object.keys(p.askFill).length + Object.keys(p.askReplace).length > 0
+        || (!!co && emailsOf(c).indexOf(normEmail(co)) === -1);
+    }
+    function onRecord(c, email) { var n = normEmail(email); return !n || emailsOf(c).indexOf(n) !== -1; }
+
+    return resolveCustomer(id).then(function (r) {
+      if (!r.customer || (r.status !== 'live' && r.status !== 'archived')) return out;   // nothing to compare with
+      // Something may be written: compare with the record as it is NOW.
+      var fresh = needsWrite(r.customer) ? readCustomer(id).then(function (f) { return f.customer && f.status !== 'deleted' ? f.customer : r.customer; }) : Promise.resolve(r.customer);
+      return fresh.then(function (c) {
+        var who = displayName(c) || 'this customer';
+        var plan = contactPlan(typed, c, ctx.touched);
+        var dec = {};
+        if (plan.take.email) out.email = plan.take.email;
+        if (plan.take.phone) out.phone = plan.take.phone;
+        if (plan.fill.email) dec.email = plan.fill.email;
+        if (plan.fill.phone) dec.phone = plan.fill.phone;
+        if (plan.fill.address) dec.address = plan.fill.address;
+        if (plan.blocked.phone) out.notes.push({ text: cap(who) + ' already has two other phone numbers saved. Open the customer to change them.', kind: 'warning' });
+
+        var asks = [];
+        ['email', 'phone'].forEach(function (k) {
+          var word = k === 'email' ? 'email' : 'phone number';
+          if (plan.askFill[k]) {
+            asks.push(function () {
+              return api.ask({
+                kind: 'contact', title: 'Save on the customer?',
+                body: cap(who) + '\'s record has no ' + word + '. Save ' + plan.askFill[k] + ' on it?',
+                buttons: [{ id: 'yes', label: 'Save on customer', primary: true }, { id: 'no', label: 'Not now' }], escId: 'no'
+              }).then(function (a) {
+                if (a === 'yes') dec[k] = plan.askFill[k];
+                else if (k === 'email') out.declined = true;
+              });
+            });
+          }
+          if (plan.askReplace[k]) {
+            asks.push(function () {
+              return api.ask({
+                kind: 'contact', title: 'Update the customer?',
+                body: [cap(who) + '\'s record has a different ' + word + '.', 'On record: ' + plan.askReplace[k].from, 'Typed here: ' + plan.askReplace[k].to,
+                  'Update the customer to this one? The old one is kept as a second ' + (k === 'email' ? 'email.' : 'number.')],
+                buttons: [{ id: 'yes', label: 'Update customer', primary: true }, { id: 'no', label: 'Keep the one on record' }], escId: 'esc'
+              }).then(function (a) {
+                if (a === 'yes') dec[k] = plan.askReplace[k].to;
+                else if (a === 'no') out[k] = plan.askReplace[k].from;   // the estimate takes the record's
+                else if (k === 'email') out.declined = true;             // Esc: nothing changes
+              });
+            });
+          }
+        });
+        var chain = asks.reduce(function (p, next) { return p.then(next); }, Promise.resolve());
+
+        return chain.then(function () {
+          if (co) dec.coEmail = co;
+          var patch = leadPatch(dec, c);
+          var has = Object.keys(patch.set).length > 0 || patch.altEmailsAdd.length > 0;
+          return (has ? applyContact(id, patch) : Promise.resolve(true)).then(function (landed) {
+            var after = c;
+            if (has && landed) {
+              out.wrote = true;
+              after = Object.assign({}, c, patch.set, { altEmails: patch.altEmailsAll });
+              var e = !!patch.set.email, p = !!patch.set.phone;
+              if (e || p) out.notes.push({ text: 'Saved this ' + (e && p ? 'email and phone number' : (e ? 'email' : 'phone number')) + ' on ' + who + '\'s customer record.', kind: 'success' });
+              if (co && patch.altEmailsAdd.some(function (x) { return normEmail(x) === normEmail(co); })) {
+                out.notes.push({ text: 'Saved the co-owner\'s email on ' + who + '\'s customer record.', kind: 'success' });
+              }
+            } else if (has) {
+              out.failed = true;
+            }
+            if (ctx.must && !(onRecord(after, out.email) && onRecord(after, co))) out.ok = false;
+            out.customer = after;   // the record as it now stands
+            return out;
+          });
+        });
+      });
+    });
+  }
+
   // One object, so a caller (and a test) that swaps api.ask swaps it for the
-  // cards below too.
+  // cards above too.
   var api = {
     ask: ask, openCardLeadId: openCardLeadId, unsavedLabel: unsavedLabel,
     normPhone: normPhone, phoneDigits: phoneDigits, normEmail: normEmail, normAddress: normAddress,
     displayName: displayName, displayAddress: displayAddress, splitName: splitName,
     findMatches: findMatches, searchCustomers: searchCustomers,
-    contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload
+    contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload,
+    peekCustomer: peekCustomer, resolveCustomer: resolveCustomer,
+    suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact
   };
   return api;
 });

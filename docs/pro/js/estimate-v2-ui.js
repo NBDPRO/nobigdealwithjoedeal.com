@@ -1052,6 +1052,11 @@
         </div>
         <button class="v2-close" type="button" data-action="close">✕ Close</button>
       </div>
+      <!-- Which customer this estimate is attached to (2026-12-10; estimate-send.css). -->
+      <div class="v2-cust-link" id="v2custLink" hidden>
+        <span id="v2custLinkText" role="status"></span>
+        <button type="button" class="btn btn-ghost v2-cust-link-btn" id="v2custLinkAdd" data-action="pick-customer" hidden>Add customer</button>
+      </div>
 
       <div class="v2-body">
         <!-- LEFT: Measurements + Mode + Customer -->
@@ -1521,6 +1526,9 @@
         case 'close':
           close();
           break;
+        case 'pick-customer':
+          pickCustomer();
+          break;
         case 'mstep':
           // Phase 1b: mobile step bar — Setup(1) / Items(2) / Review(3).
           if (arg) setMobileStep(arg);
@@ -1716,6 +1724,11 @@
       if (el.dataset.customer) {
         state.customer = state.customer || {};
         state.customer[el.dataset.customer] = el.value;
+        // Typed in this session: saved on a customer that has none without a
+        // question (a value that came with a stored estimate is asked about).
+        if (el.dataset.customer === 'email' || el.dataset.customer === 'phone') {
+          (state._typed = state._typed || {})[el.dataset.customer] = true;
+        }
         // If the customer's property address is being typed and the
         // separate "auto-measure" address input is empty, mirror it
         // so the rep doesn't have to type the address twice.
@@ -4043,6 +4056,7 @@
     _paintModeHint();
     _applyKySigningGate();
     _applySaveCopyGate();
+    _paintCustLink();
     // F7: debounced autosave on every render. Cheap — just a JSON
     // write to localStorage. Firestore backup fires on a slower
     // cadence so network blips don't cost the rep their work.
@@ -4580,6 +4594,209 @@
     ['v2coName', 'v2coEmail'].forEach((id) => { const el = byId(id); if (el) el.value = ''; });
     state._typed = null;
     state._noCustomerOk = false;
+    state._cust = null;
+    state._custGone = false;
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // THE ESTIMATE'S CUSTOMER (2026-12-10)
+  //
+  // Reported live: estimates not linking to customers. A blank estimate could
+  // only be saved "unattached"; a customer this page had not loaded was
+  // silently not attached; an email typed here never reached the customer, so
+  // the server refused the signature request.
+  //
+  //   D1  No customer at save or send: the card (estimate-customer-link.js)
+  //       shows the customer with the same phone, email or address, a search,
+  //       and "New customer" from what was typed. Never attached without a tap.
+  //   D2  A typed email / phone goes onto the customer: saved when the record
+  //       has none, asked about when it has a different one (the old one is
+  //       kept as a second email / number). A signature request needs the
+  //       email there: the server only sends to an email on the record.
+  //
+  // The customer is found even when this page's list does not hold it (still
+  // loading, archived, a teammate's): the list, then one read.
+  //
+  //   state._cust          { id, status, customer, p } for the attached customer;
+  //                        status: looking | live | archived | deleted |
+  //                        missing | unknown (could not be read)
+  //   state._custGone      the customer a NEW estimate was opened for is not there
+  //   state._typed         { email, phone } typed in this session
+  //   state._noCustomerOk  "without a customer" was chosen for this estimate
+  // None of them is part of a draft (collectDraft). Without the module (it is
+  // in the same bundle) every path below falls back to what it did before.
+  // ═════════════════════════════════════════════════════════
+  const MSG_DELETED_SEND = 'This estimate\'s customer was deleted, so it cannot be sent. Attach it to a customer from the Estimates list first.';
+  const MSG_SIGN_PICK = 'Choose the customer who is signing first.';
+  const MSG_SEND_PICK = 'Nothing was sent. Choose a customer, or send without one.';
+  const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
+  const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
+  const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+  const _CUST_ASK = {
+    save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
+    send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
+    sign: { title: 'Who is signing?' },
+    attach: { title: 'Who is this estimate for?' },
+  };
+  let _openCount = 0;    // builder opens on this page (see _custHint)
+  let _ensureP = null;   // the customer card is on screen
+
+  function _leadIdNow() { return state.leadId || (state.customer && state.customer.leadId) || null; }
+  function _custMod() { const L = _linkMod(); return (L && typeof L.resolveCustomer === 'function') ? L : null; }
+  function _isSavedEstimate() { return !!(window._v2SavedEstimateId || _stateFromSavedDoc); }
+
+  // What is known about the attached customer; looked up on first sight.
+  function _custSync() {
+    const id = _leadIdNow();
+    const L = _custMod();
+    if (!id || !L) { state._cust = null; return null; }
+    if (state._cust && state._cust.id === id) return state._cust;
+    const hit = L.peekCustomer(id);
+    if (hit) { state._cust = { id, status: hit.status, customer: hit.customer, p: null }; return state._cust; }
+    const cu = state._cust = { id, status: 'looking', customer: null, p: null, fill: false };
+    cu.p = L.resolveCustomer(id).then((r) => {
+      if (state._cust !== cu) return;   // another customer, or another estimate, since
+      const clean = !_isDirty();
+      cu.p = null;
+      cu.status = r.status;
+      cu.customer = r.customer || null;
+      if (r.status === 'live' || r.status === 'archived') {
+        if (cu.fill) _fillFromCustomer(id, r.customer);   // prefillFromLead was waiting for it
+      } else if ((r.status === 'deleted' || r.status === 'missing') && !_isSavedEstimate()) {
+        // A NEW estimate is not attached to a customer that is not there. (A
+        // saved one keeps its link: never dropped silently.)
+        if (state.customer) state.customer.leadId = null;
+        state._cust = null;
+        state._custGone = true;
+      }
+      if (clean) _markClean();   // the lookup is not the rep's edit
+      syncCustomerInputs();
+      try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
+    });
+    return cu;
+  }
+
+  // The line under the header: who this estimate is attached to.
+  function _paintCustLink() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const box = document.getElementById('v2custLink');
+    const text = document.getElementById('v2custLinkText');
+    const add = document.getElementById('v2custLinkAdd');
+    if (!box || !text || !add) return;
+    const L = _custMod();
+    if (!L) { box.hidden = true; return; }
+    const cu = _custSync();
+    let msg;
+    if (!cu) msg = state._custGone ? 'Could not find that customer. This estimate is not attached to anyone.' : 'No customer yet.';
+    else if (cu.status === 'looking') msg = 'Finding the customer…';
+    else if (cu.status === 'live' || cu.status === 'archived') {
+      msg = 'Attached to ' + (L.displayName(cu.customer) || L.displayAddress(cu.customer) || 'this customer') + (cu.status === 'archived' ? ' (archived)' : '');
+    } else if (cu.status === 'unknown') msg = 'Attached to a customer this page could not load.';
+    else msg = 'This estimate\'s customer was deleted.';
+    text.textContent = msg;
+    add.hidden = !!cu;
+    box.hidden = false;
+  }
+
+  // The customer whose link reopened this unattached estimate (the dashboard's
+  // ?edit=<customer>&est=<estimate>, which sets window._estLinkedLeadId right
+  // after the reopen): offered first on the card, never attached by itself.
+  // Only for the first builder open of the page: other screens write that
+  // global too.
+  function _custHint() {
+    return (_openCount === 1 && _stateFromSavedDoc && window._estLinkedLeadId) ? String(window._estLinkedLeadId) : null;
+  }
+
+  // The work goes into the autosave slot NOW: the customer form's duplicate
+  // prompt can leave this page ("open the existing customer"), and the
+  // estimate is then offered back on return.
+  function _keepWorkNow() {
+    clearTimeout(_draftLocalTimer);
+    _draftLocalTimer = null;
+    if (state._reopenedClean || state._callPrefillClean) return;
+    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
+  }
+
+  function _attachCustomer(id, customer, created) {
+    state.customer = state.customer || {};
+    state.customer.leadId = id;
+    state._custGone = false;
+    state._cust = { id, status: (customer && customer.archived === true) ? 'archived' : 'live', customer: customer || null, p: null };
+    if (customer) _fillFromCustomer(id, customer);
+    try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
+    const L = _custMod();
+    const name = (L && customer && (L.displayName(customer) || L.displayAddress(customer))) || 'this customer';
+    _toast(created ? 'New customer ' + name + ' added and attached.' : 'Attached to ' + name + '.', 'success');
+  }
+
+  // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only
+  // where the purpose allows it; asked once per estimate) | 'cancel' |
+  // 'none' (the card is not on this page: the caller's older path decides).
+  function _ensureCustomer(purpose) {
+    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose).finally(() => { _ensureP = null; });
+    return _ensureP;
+  }
+  async function _ensureCustomerInner(purpose) {
+    const L = _custMod();
+    if (!L || typeof L.suggest !== 'function') return _leadIdNow() ? 'ok' : 'none';
+    const cu = _custSync();
+    if (cu && cu.p) await cu.p;   // a fast Save cannot beat the lookup
+    if (_leadIdNow()) return 'ok';
+    const cfg = _CUST_ASK[purpose] || _CUST_ASK.attach;
+    if (cfg.skip && state._noCustomerOk) return 'skip';
+    const c = state.customer || {};
+    const gen = _openGen;
+    const r = await L.suggest({
+      typed: { name: c.name, address: c.address, phone: c.phone, email: c.email },
+      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title, beforeCreate: _keepWorkNow,
+    });
+    if (gen !== _openGen) return 'cancel';   // the builder was closed or reopened under the card
+    if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
+    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create'); return 'ok'; }
+    if (r.createFailed) _toast('The customer was not added, so the estimate is not attached yet.', 'warning');
+    return 'cancel';
+  }
+  // "Add customer" on the line; the step layer's photos step. → 'ok' | 'cancel'.
+  async function pickCustomer() {
+    return (await _ensureCustomer('attach')) === 'ok' ? 'ok' : 'cancel';
+  }
+
+  // D2. → the module's answer ({ ok, failed, … }), or null when there is
+  // nothing to do (no customer, or the module is not on this page).
+  async function _syncContact(must, coEmail) {
+    const L = _custMod();
+    const id = _leadIdNow();
+    if (!L || typeof L.syncContact !== 'function' || !id) return null;
+    const c = state.customer || {};
+    const r = await L.syncContact({ leadId: id, typed: { email: c.email, phone: c.phone }, touched: state._typed || {}, coEmail: coEmail || '', must: !!must });
+    if (String(c.email || '').trim() !== r.email) c.email = r.email;
+    if (String(c.phone || '').trim() !== r.phone) c.phone = r.phone;
+    if (r.customer && state._cust && state._cust.id === id) state._cust.customer = r.customer;
+    syncCustomerInputs();
+    (r.notes || []).forEach((n) => _toast(n.text, n.kind));
+    return r;
+  }
+
+  // The estimate's customer is gone (deleted, or no such record). Awaits a
+  // lookup in flight.
+  async function _customerGone() {
+    let cu = _custSync();
+    if (cu && cu.p) { await cu.p; cu = _custSync(); }
+    return !!cu && (cu.status === 'deleted' || cu.status === 'missing');
+  }
+
+  // A guess, made inside the tap: a question about the customer is about to be
+  // asked. A signing tab opened now would cover it, so it opens from the link.
+  function _customerQuestionDue(purpose) {
+    const L = _custMod();
+    if (!L || typeof L.suggest !== 'function') return false;
+    if (!_leadIdNow()) return !((_CUST_ASK[purpose] || {}).skip && state._noCustomerOk);
+    const cu = _custSync();
+    if (!cu || cu.status === 'looking') return true;
+    if (!cu.customer || typeof L.contactPlan !== 'function') return false;
+    const c = state.customer || {};
+    const plan = L.contactPlan({ email: c.email, phone: c.phone }, cu.customer, state._typed || {});
+    return Object.keys(plan.askFill).length + Object.keys(plan.askReplace).length > 0;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -5829,11 +6046,12 @@
   // estimate FRESH (one getDoc), never the window._estimates cache, and a
   // failed read refuses. opts.resend: Send for Signature, which replaces the
   // envelope, may update an estimate that is out for signature.
+  // opts.contactDone: the caller already put the typed contact on the customer.
   async function save(opts) {
     _savedIdOut = null;
     const pinned = await _pinSavedEstimate(opts || {});
     if (pinned === false) return null;
-    try { await _saveInner(); }
+    try { await _saveInner(opts || {}); }
     finally { if (pinned && window._editingEstimateId === pinned) window._editingEstimateId = null; }
     return _savedIdOut;
   }
@@ -5983,7 +6201,8 @@
     const b = document.getElementById('v2saveCopyBtn');
     if (b) b.hidden = !(window._v2SavedEstimateId || window._editingEstimateId);
   }
-  async function _saveInner() {
+  async function _saveInner(opts) {
+    opts = opts || {};
     const statusEl = document.getElementById('v2saveStatus');
     const btn = document.getElementById('v2saveBtn');
     const setStatus = (msg, color) => {
@@ -5992,7 +6211,7 @@
 
     // Guard: no scope. 3B: a clean reopen re-saves the faithful replay so the
     // persisted numbers (and markup) survive a reopen→save round-trip.
-    const estimate = effectiveEstimate();
+    let estimate = effectiveEstimate();
     if (!estimate) {
       setStatus('Add line items to the scope first.', 'var(--red,#c53030)');
       return;
@@ -6022,6 +6241,25 @@
       return;
     }
 
+    // The customer (2026-12-10, "THE ESTIMATE'S CUSTOMER" above). None yet:
+    // the card, which attaches only on a tap (D1). Then what was typed here
+    // goes onto the customer (D2); a customer write that fails never stops a
+    // plain save.
+    let who = 'none';
+    let custNote = '';
+    try {
+      who = await _ensureCustomer('save');
+      if (who === 'cancel') { setStatus('Not saved. Choose a customer, or save without one.', 'var(--m,#888)'); return; }
+      if (who === 'ok' && !opts.contactDone) {
+        const sc = await _syncContact(false);
+        if (sc && sc.failed) custNote = MSG_SAVE_OK_CUSTOMER_FAILED;
+      }
+      // The customer's claim details may have filled in: price what is there now.
+      estimate = effectiveEstimate() || estimate;
+    } catch (e) {
+      console.warn('[EstimateV2UI] customer step failed:', e && e.name);
+    }
+
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setStatus('Saving to Firestore…', 'var(--m,#888)');
 
@@ -6035,7 +6273,10 @@
       // make the rep choose, never silently orphan the save. This is the
       // save-time guard that keeps the migration-005 backlog from refilling.
       if (!payload.leadId) {
-        const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+        // The customer card above has already asked ('skip'); this question is
+        // for a page where the card is not loaded.
+        const ask = who === 'skip' ? (() => Promise.resolve(true))
+          : (window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m))));
         const proceed = await ask(
           'This estimate isn\'t attached to a customer — it won\'t appear on ' +
           'any customer page or count toward your pipeline.\n\n' +
@@ -6072,11 +6313,13 @@
         setStatus((_saveAsCopyOn ? '✓ Saved as a new copy — estimate #' : '✓ Saved — estimate #')
           + savedId.substring(0, 8) + '…'
           // _saveEstimate's lead stamp-back failed (best-effort): say so here too.
-          + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : ''),
-          window._saveEstimateWarning ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
+          + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : '')
+          + (custNote ? ' ' + custNote : ''),
+          (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
         if (typeof window.showToast === 'function') {
           window.showToast('✓ Estimate saved to Firestore', 'success');
         }
+        if (custNote) _toast(custNote, 'warning');
         if (btn) { btn.textContent = '✓ Saved — Save Again?'; }
         // Re-enable after 2 seconds so user can save again after changes
         setTimeout(() => {
@@ -6132,46 +6375,77 @@
     // Margin floor: an under-floor job needs an owner's or admin's confirm first.
     if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
 
-    // B2: if name/email missing and we have a linked lead, try to
-    // auto-fill before complaining.
-    if ((!state.customer.name || !state.customer.email) && state.customer.leadId) {
-      prefillFromLead(state.customer.leadId);
-    }
-    const customer = state.customer || {};
-    const signerName  = (customer.name || '').trim();
-    const signerEmail = (customer.email || '').trim().toLowerCase();
-    if (!signerName) { say('Add the customer name (Customer step) first.', 'error'); return 'failed'; }
-    if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
-      say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
-      return 'failed';
-    }
-    const leadId = state.leadId || customer.leadId || null;
-    if (!leadId) { say('Link this estimate to a customer first — the signed contract is filed on the customer.', 'error'); return 'failed'; }
-    if (!effectiveEstimate()) { say('Add line items to the scope first.', 'error'); return 'failed'; }
-
-    // Optional co-owner (signs after the homeowner, on their own link).
-    const signers = [{ name: signerName, email: signerEmail }];
-    const coEl = (id) => (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
-    const coName = ((coEl('v2coName') || {}).value || '').trim();
-    const coEmail = ((coEl('v2coEmail') || {}).value || '').trim().toLowerCase();
-    if (coName || coEmail) {
-      if (!coName || (!inPerson && coEmail.indexOf('@') === -1)) {
-        say('Co-owner needs a name and an email (or clear both).', 'error');
-        return 'failed';
-      }
-      signers.push({ name: coName, email: coEmail });
-    }
-
+    // The signing tab opens INSIDE the tap (Safari blocks window.open after an
+    // await), unless a question about the customer is about to be asked: the
+    // tab would cover it, and "Sign on this device" below opens the page.
     let w = null;
-    if (inPerson) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
+    if (inPerson && !_customerQuestionDue('sign')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
     _signBusy = true;
     if (btn) btn.disabled = true;
     try {
+      // The customer comes first (2026-12-10): a deleted one cannot be sent
+      // for; with none, the card asks who is signing (no way round it: the
+      // signed contract is filed on the customer).
+      if (await _customerGone()) { closeTab(w); say(MSG_DELETED_SEND, 'error'); return 'failed'; }
+      const who = await _ensureCustomer('sign');
+      if (who === 'cancel' || who === 'skip') {
+        closeTab(w);
+        say(MSG_SIGN_PICK, 'error');
+        if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        return 'failed';
+      }
+
+      // B2: if name/email missing and we have a linked lead, try to
+      // auto-fill before complaining.
+      if ((!state.customer.name || !state.customer.email) && state.customer.leadId) {
+        prefillFromLead(state.customer.leadId);
+      }
+      const customer = state.customer || {};
+      const signerName  = (customer.name || '').trim();
+      let signerEmail = (customer.email || '').trim().toLowerCase();
+      if (!signerName) { closeTab(w); say('Add the customer name (Customer step) first.', 'error'); return 'failed'; }
+      if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
+        closeTab(w);
+        say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
+        return 'failed';
+      }
+      const leadId = state.leadId || customer.leadId || null;
+      if (!leadId) { closeTab(w); say('Link this estimate to a customer first — the signed contract is filed on the customer.', 'error'); return 'failed'; }
+      if (!effectiveEstimate()) { closeTab(w); say('Add line items to the scope first.', 'error'); return 'failed'; }
+
+      // Optional co-owner (signs after the homeowner, on their own link).
+      const coEl = (id) => (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+      const coName = ((coEl('v2coName') || {}).value || '').trim();
+      const coEmail = ((coEl('v2coEmail') || {}).value || '').trim().toLowerCase();
+      if ((coName || coEmail) && (!coName || (!inPerson && coEmail.indexOf('@') === -1))) {
+        closeTab(w);
+        say('Co-owner needs a name and an email (or clear both).', 'error');
+        return 'failed';
+      }
+
+      // D2: the server only sends to an email on the customer's record, so the
+      // signer's and the co-owner's go onto it first. Not there → nothing is
+      // saved or sent.
+      const sc = await _syncContact(true, coEmail);
+      if (sc && !sc.ok) {
+        closeTab(w);
+        say(sc.failed ? MSG_SIGN_EMAIL_NOT_SAVED : MSG_SIGN_EMAIL_DECLINED, 'error');
+        return 'failed';
+      }
+      signerEmail = ((state.customer || {}).email || '').trim().toLowerCase();   // "Keep the one on record" changes it
+      if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
+        closeTab(w);
+        say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
+        return 'failed';
+      }
+      const signers = [{ name: signerName, email: signerEmail }];
+      if (coName || coEmail) signers.push({ name: coName, email: coEmail });
+
       // 1. Save — re-sending the same estimate updates it instead of adding a
       // copy. save() pins it and runs the signed / changed-elsewhere checks;
       // re-sending replaces the envelope, so "out for signature" is allowed.
       say('Saving the estimate…');
-      const estimateId = await save({ resend: true });
+      const estimateId = await save({ resend: true, contactDone: true });
       if (!estimateId) { closeTab(w); say('The estimate did not save — nothing was sent.', 'error'); return 'failed'; }
 
       // 2. Send.
@@ -6244,14 +6518,28 @@
   function prefillFromLead(leadId) {
     if (!leadId) return false;
     const lead = (window._leads || []).find(l => l.id === leadId);
-    if (!lead) return false;
-    const name = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
+    if (lead) return _fillFromCustomer(leadId, lead);
+    // Not in this page's list (2026-12-10): still loading, archived, or a
+    // teammate's. The link is kept and the customer is looked up (_custSync);
+    // the fields fill when the record is in hand.
+    if (!_custMod()) return false;
+    state.customer.leadId = leadId;
+    const cu = _custSync();
+    if (cu && cu.customer) return _fillFromCustomer(leadId, cu.customer);
+    if (cu) cu.fill = true;
+    return true;
+  }
+  // Fills the EMPTY customer and claim fields from the customer record.
+  function _fillFromCustomer(leadId, lead) {
+    const L = _custMod();
+    const name = L ? L.displayName(lead) : ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
+    const address = L ? L.displayAddress(lead) : (lead.address || '');
     // Only overwrite empty fields so we don't clobber a rep who
     // already started typing.
     if (!state.customer.name    && name)          state.customer.name    = name;
     if (!state.customer.email   && lead.email)    state.customer.email   = lead.email;
     if (!state.customer.phone   && lead.phone)    state.customer.phone   = lead.phone;
-    if (!state.customer.address && lead.address)  state.customer.address = lead.address;
+    if (!state.customer.address && address)       state.customer.address = address;
     state.customer.leadId = leadId;
     // Claim fields too — insurance mode gets filled in if the lead
     // has any carrier/number on file.
@@ -6437,6 +6725,7 @@
     // from the top of open() to that hand-off.)
     if (_asking) return;
     _openGen++;
+    _openCount++;
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
     // A previous session's pending undo / open row editor belong to it.
     _dismissUndo();
@@ -6828,7 +7117,9 @@
     try {
       const cur = window._leadDoc;
       if (cur && cur.id === id) return cur;
-      return (Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null;
+      return (Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id))
+        || (state._cust && state._cust.id === id && state._cust.customer)   // archived, or read on its own
+        || null;
     } catch (_) { return null; }
   }
   // The lead as the builder currently has it: the rep's typed address and
@@ -6872,6 +7163,10 @@
   // prerequisites + pre-flight chain the customer page's Contract chip uses.
   async function openKyContract() {
     const toast = (m, t) => { if (window.showToast) window.showToast(m, t); };
+    // No customer: the card asks who is signing (2026-12-10); without the card
+    // on the page, the older message.
+    const who = await _ensureCustomer('sign');
+    if (who === 'cancel' || who === 'skip') { toast(MSG_SIGN_PICK, 'warning'); return; }
     const leadId = state.leadId || (state.customer && state.customer.leadId) || null;
     if (!leadId) { toast('Link this estimate to a customer first — the contract is generated from the customer file.', 'error'); return; }
     if (!window._v2SavedEstimateId) {
@@ -7035,6 +7330,7 @@
     const c = state.customer || {};
     const name = (c.name || '').trim();
     if (!name) { say('Add the customer name (Customer step) first.', 'error'); return null; }
+    if (await _customerGone()) { say(MSG_DELETED_SEND, 'error'); return null; }
     let prices = _dealPricesFor(estimate);
     if (!prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
     // Margin floor: every package this link offers (Jo, 2026-11-17), before the
@@ -7045,6 +7341,11 @@
     estimate = effectiveEstimate();
     prices = _dealPricesFor(estimate);
     if (!estimate || !prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
+
+    // The customer comes before the save (2026-12-10): with none, the card
+    // asks, worded for a send. "Send without a customer" is asked once per
+    // estimate, and the save below does not ask again.
+    if ((await _ensureCustomer('send')) === 'cancel') { say(MSG_SEND_PICK, 'error'); return null; }
 
     // 1. Save. Re-sending the same estimate updates it instead of adding a
     //    copy; save() pins it, runs the signed / changed-elsewhere checks and
@@ -7259,8 +7560,10 @@
     _dealBusy = true;
     const say = _statusSetter('v2signStatus');
     // Open the tab INSIDE the tap — Safari blocks window.open after an await.
+    // Not when a question about the customer comes first (the tab would cover
+    // it): "Open the signing page" below opens it on the next tap.
     let w = null;
-    try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; }
+    if (!_customerQuestionDue('send')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
     try {
       const r = await _prepareDealLink(say);
       if (!r) { if (w) { try { w.close(); } catch (_) {} } return 'failed'; }
@@ -7307,6 +7610,9 @@
     // 2026-10-03: the one homeowner flow (V3's Finish primary calls it too).
     sendToHomeowner,
     signOnThisPhone,
+    // The customer card (2026-12-10): the step layer's photos step asks for a
+    // customer through it.
+    pickCustomer,
     // Quick Measure import (tools.js applyQMData) pushes measurements into
     // an ALREADY-OPEN builder through here — open({importMeasurements})
     // only covers the not-yet-open case. Re-renders so the imported

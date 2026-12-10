@@ -1,0 +1,855 @@
+#!/usr/bin/env node
+/**
+ * tests/estimate-customer-link-flow-2026-12-10.test.js — the estimate knows
+ * its customer: capture, match, create, contact write-back.
+ *
+ * Reported live (2026-12-10): estimates not linking to customers. An estimate
+ * started blank could only be saved "unattached"; a customer the page had not
+ * loaded yet was silently not attached; an email typed in the estimate never
+ * reached the customer, so Send for Signature was refused by the server.
+ *
+ * Owner decisions (2026-12-10):
+ *   D1  No customer at save or send: the app shows the customer with the same
+ *       phone, email or address. One tap attaches. No match: one tap makes a
+ *       new customer from what was typed. Never attached automatically.
+ *   D2  A typed email or phone the customer does not have is saved on the
+ *       customer. A different one is asked about; on yes the old one is kept
+ *       as an alternate.
+ *
+ * Behaviour: the real estimate-v2-ui.js and the real estimate-customer-link.js
+ * run on the real engines in a vm (the harness of
+ * tests/estimate-new-is-new-2026-12-10.test.js), with fake Firestore helpers
+ * that record every read and write in order. The card itself is scripted
+ * (its answers are queued); section P runs the real card on a small DOM.
+ * Every name, number and address here is invented.
+ *
+ * Run: node tests/estimate-customer-link-flow-2026-12-10.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const kit = require('./lib/src-kit');
+
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+let passed = 0, failed = 0;
+const fails = [];
+function ok(label, cond, detail) {
+  if (cond) { console.log('  ✓ ' + label); passed++; }
+  else {
+    console.log('  ✗ ' + label + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500) : ''));
+    failed++; fails.push(label);
+  }
+}
+async function section(title, fn) {
+  console.log('\n' + title);
+  try { await fn(); } catch (e) { ok(title + ' — ran', false, e && e.stack); }
+}
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+const ts = (ms) => ({ toMillis: () => ms });
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const LINK_FILE = 'docs/pro/js/estimate-customer-link.js';
+const CODE = 'RFG SYN';
+
+// ── a fake page: every id resolves; listeners and children are recorded ──
+function makeSandbox() {
+  const byId = {};
+  function el(tag) {
+    const classes = new Set();
+    const node = {
+      tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '',
+      style: {}, dataset: {}, disabled: false, hidden: false, firstChild: null, checked: false, parentNode: null, options: [],
+      _kids: [], _on: {},
+      classList: { add(c) { classes.add(c); }, remove(c) { classes.delete(c); }, contains(c) { return classes.has(c); }, toggle(c, on) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); } },
+      appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; if (ch) { ch.parentNode = node; node._kids.push(ch); } return ch; },
+      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
+      addEventListener(t, fn) { (node._on[t] = node._on[t] || []).push(fn); }, removeEventListener() {},
+      querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, insertBefore(n) { return n; },
+      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {},
+      remove() { if (node.id && byId[node.id] === node) delete byId[node.id]; if (node.parentNode) node.parentNode._kids = node.parentNode._kids.filter((k) => k !== node); },
+    };
+    return node;
+  }
+  const document = { head: el('head'), body: el('body'), createElement: el, activeElement: null,
+    // Every id resolves, except the builder's own modal: ensureModal() must build
+    // it (and wire its real click / input handlers) the first time.
+    getElementById(id) { if (id === 'estV2Modal') return byId[id] || null; if (!byId[id]) { byId[id] = el('div'); byId[id].id = id; } return byId[id]; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
+  const store = {};
+  const mkStore = (s) => ({ getItem(k) { return Object.prototype.hasOwnProperty.call(s, k) ? s[k] : null; }, setItem(k, v) { s[k] = String(v); }, removeItem(k) { delete s[k]; } });
+  const localStorage = mkStore(store);
+  const sessionStorage = mkStore({});
+  const location = { origin: 'https://example.test', pathname: '/pro/dashboard.html', search: '', hash: '', href: 'https://example.test/pro/dashboard.html' };
+  const logs = [];
+  const win = { localStorage, sessionStorage, document, location, innerWidth: 390 };
+  win.window = win;
+  win.matchMedia = () => ({ matches: false });
+  const rec = (...a) => { logs.push(a.map((x) => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch (_) { return String(x); } })())).join(' ')); };
+  const sandbox = { window: win, document, localStorage, sessionStorage, location, navigator: { userAgent: 'node' },
+    console: { log: rec, warn: rec, error: rec, info: rec, debug: rec },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: (s) => String(s) }, URLSearchParams, Event: function (t) { this.type = t; } };
+  vm.createContext(sandbox);
+  return { win, sandbox, store, byId, document, logs };
+}
+
+const FILES = [
+  'docs/pro/js/estimate-config.js', 'docs/pro/js/ky-insurance-law.js', 'docs/pro/js/deposit-rule.js',
+  'docs/pro/js/product-data.js', 'docs/pro/js/roofivent-catalog.js', 'docs/pro/js/estimate-labor-catalog.js',
+  'docs/pro/js/estimate-builder-v2.js', 'docs/pro/js/estimate-catalog-xactimate.js', 'docs/pro/js/estimate-logic-engine.js',
+  'docs/pro/js/care-plan-discount.js', 'docs/pro/js/customer-estimate-rows.js',
+  'docs/pro/js/estimate-finalization.js',
+];
+const SRC = {};
+FILES.concat(['docs/pro/js/estimate-v2-ui.js', LINK_FILE]).forEach((f) => { SRC[f] = read(f); });
+
+// The customers this page has loaded (window._leads), the archived ones
+// (window._archivedLeads), and two that exist only in Firestore.
+const LEADS = [
+  { id: 'L1', firstName: 'Devon', lastName: 'Price', address: '1 Elm St, Dayton, OH 45402', email: 'devon@example.test', phone: '(513) 555-0101' },
+  { id: 'L2', firstName: 'Glen', lastName: 'Hartley', address: '2 Oak St, Dayton, OH 45402', email: '', phone: '513-555-0102' },
+  { id: 'L3', name: 'Caleb Ross', street: '9 Pine St', city: 'Dayton', state: 'OH', zip: '45402', email: 'caleb@example.test', phone: '' },
+];
+const ARCHIVED = [{ id: 'A1', firstName: 'Erin', lastName: 'Shelved', address: '5 Fir Ln, Dayton, OH 45402', email: 'erin@example.test', phone: '5135550105', archived: true }];
+const AWAY = { id: 'T1', firstName: 'Tess', lastName: 'Teammate', address: '6 Ash Ct, Dayton, OH 45402', email: 'tess@example.test', phone: '5135550106' };
+const GONE = { id: 'D1', firstName: 'Dana', lastName: 'Gone', address: '4 Ash Ct, Dayton, OH 45402', email: 'dana@example.test', phone: '5135550104', deleted: true };
+const WALKIN = { name: 'Wendy Walkin', email: 'wendy@example.test', phone: '513-555-0177', address: '77 Other St, Dayton, OH 45402' };
+// Every piece of customer text a test types or stores: none may reach the console.
+const PRIVATE = ['Wendy', 'Walkin', 'wendy@example.test', '513-555-0177', '5135550177', '77 Other St', 'Devon', 'devon@example.test', '555-0101',
+  'Hartley', 'glen.new@example.test', 'pat@example.test', 'Shelved', 'Teammate', 'tess@example.test', '9 Pine St', 'Caleb'];
+
+function boot(opts) {
+  opts = opts || {};
+  const env = makeSandbox();
+  const W = env.win;
+  FILES.forEach((f) => vm.runInContext(SRC[f], env.sandbox, { filename: path.basename(f) }));
+  env.sandbox.EstimateBuilderV2 = W.EstimateBuilderV2;   // in a browser every window.X is also a bare global
+  vm.runInContext(SRC[LINK_FILE], env.sandbox, { filename: 'estimate-customer-link.js' });
+  vm.runInContext(SRC['docs/pro/js/estimate-v2-ui.js'], env.sandbox, { filename: 'estimate-v2-ui.js' });
+  const calls = [];     // every read, write, save, call and toast, in order
+  const cards = [];     // every dialog the module asked to show
+  const answers = [];   // their answers: an id, or (card) => id
+  const L = W.NBDEstimateCustomerLink;
+  const B = { failWrites: false, hangWrites: false, failLeadReads: false };
+  // With no answer queued a dialog resolves like Esc.
+  L.ask = (o) => {
+    cards.push(o);
+    const a = answers.shift();
+    const v = typeof a === 'function' ? a(o) : (a === undefined ? (o && o.escId !== undefined ? o.escId : null) : a);
+    return Promise.resolve(v);
+  };
+  const fsStore = {};
+  LEADS.concat(ARCHIVED, [AWAY, GONE]).forEach((l) => { const d = Object.assign({}, l); delete d.id; fsStore['leads/' + l.id] = d; });
+  W.db = {};
+  W._user = { uid: 'u1' };
+  W.doc = (_db, ...segs) => ({ path: segs.join('/') });
+  W.getDoc = async (ref) => {
+    calls.push(['read', ref.path]);
+    await tick(1);
+    if (B.failLeadReads && /^leads\//.test(ref.path)) throw new Error('unavailable');
+    const d = fsStore[ref.path];
+    // A copy, as Firestore gives one (an estimate keeps its timestamps).
+    return { exists: () => !!d, data: () => (/^leads\//.test(ref.path) ? JSON.parse(JSON.stringify(d || {})) : Object.assign({}, d)), id: ref.path.split('/').pop() };
+  };
+  W.setDoc = async (ref, data) => { fsStore[ref.path] = JSON.parse(JSON.stringify(data)); };
+  W.deleteDoc = async (ref) => { delete fsStore[ref.path]; };
+  W.serverTimestamp = () => 'ts';
+  W.arrayUnion = (...v) => ({ __union: v });
+  W.updateDoc = async (ref, data) => {
+    calls.push(['updateDoc', ref.path, JSON.parse(JSON.stringify(data))]);
+    if (B.hangWrites) return new Promise(() => {});   // offline: a write that never settles
+    await tick(1);
+    if (B.failWrites) throw new Error('permission-denied');
+    const d = fsStore[ref.path] = fsStore[ref.path] || {};
+    Object.keys(data).forEach((k) => {
+      const v = data[k];
+      if (v && v.__union) d[k] = (Array.isArray(d[k]) ? d[k] : []).concat(v.__union.filter((x) => (d[k] || []).indexOf(x) === -1));
+      else d[k] = v;
+    });
+  };
+  W.showToast = (m, t) => { calls.push(['toast', m, t]); };
+  W.nbdConfirm = async (m) => { calls.push(['confirm', m]); return true; };
+  W.open = () => { calls.push(['tab']); return { closed: false, location: {}, close() { calls.push(['tab-closed']); } }; };
+  W._estimates = [];
+  W._leads = (opts.leads || LEADS).map((l) => Object.assign({}, l));
+  W._archivedLeads = ARCHIVED.map((l) => Object.assign({}, l));
+  if (opts.leadsLoaded !== undefined) W._leadsLoaded = opts.leadsLoaded;
+  // The app's own customer create (dashboard-bootstrap.module.js _saveLead).
+  if (!opts.noSaveLead) {
+    W._saveLead = async (data) => {
+      calls.push(['saveLead', JSON.parse(JSON.stringify(data)), { draftInSlot: env.store.nbd_v2_draft_v1 || null }]);
+      await tick(1);
+      if (B.saveLeadRefuses) return null;
+      const id = 'Lnew' + (W._leads.length + 1);
+      W._leads.unshift(Object.assign({ id }, data));
+      fsStore['leads/' + id] = Object.assign({}, data);
+      return id;
+    };
+  }
+  let clock = 1000;
+  W._saveEstimate = async (payload) => {
+    const editId = W._editingEstimateId || null;
+    clock += 10;
+    await Promise.resolve();
+    const data = JSON.parse(JSON.stringify(payload));
+    const seen = { leadId: data.leadId, owner: data.owner, customerEmail: data.customerEmail, customerPhone: data.customerPhone };
+    if (editId) {
+      calls.push(['save', Object.assign({ kind: 'update', id: editId }, seen)]);
+      if (fsStore['estimates/' + editId]) Object.assign(fsStore['estimates/' + editId], data, { updatedAt: ts(clock) });
+      W._editingEstimateId = null;
+      return editId;
+    }
+    const id = 'est_' + (Object.keys(fsStore).filter((k) => /^estimates\//.test(k)).length + 1);
+    calls.push(['save', Object.assign({ kind: 'create', id }, seen)]);
+    fsStore['estimates/' + id] = Object.assign({ id, userId: W._user.uid }, data, { createdAt: ts(clock), updatedAt: ts(clock) });
+    W._estimates.push(fsStore['estimates/' + id]);
+    return id;
+  };
+  W._functions = {};
+  W._httpsCallable = (_f, name) => async (arg) => {
+    // The server's own rule (functions/esign-logic.js recipientOnRecord), on
+    // the customer record as Firestore holds it at this moment.
+    const est = fsStore['estimates/' + (arg && arg.estimateId)] || {};
+    const lead = fsStore['leads/' + est.leadId] || null;
+    const onRecord = (e) => !!lead && [lead.email].concat(lead.altEmails || []).some((x) => typeof x === 'string' && x.trim().toLowerCase() === String(e).trim().toLowerCase());
+    const bad = ((arg && arg.signers) || []).filter((s) => s && s.email && !onRecord(s.email));
+    calls.push(['callable', name, JSON.parse(JSON.stringify(arg)), { refused: bad.length > 0 }]);
+    if (bad.length) { const e = new Error('That email isn\'t on this customer\'s record.'); e.code = 'failed-precondition'; throw e; }
+    return { data: { ok: true, emailed: arg.sendEmail !== false, link: 'https://example.test/pro/esign.html?t=LINK' } };
+  };
+  W.CloseBoard = {
+    createFromEstimate: (est, lead) => { calls.push(['deal', est.id, lead && lead.id]); return { id: 'deal_' + est.id }; },
+    getAcceptLink: async (deal) => 'https://example.test/deal/' + deal.id,
+    markShared: () => {},
+  };
+  env.document.getElementById('v2shareBox').hidden = true;
+  env.document.getElementById('v2saveCopyBtn').hidden = true;
+  const V2 = W.EstimateV2UI;
+  const modal = () => env.document.getElementById('estV2Modal');
+  return Object.assign(B, {
+    env, W, V2, L, T: V2._test, calls, cards, answers, fs: fsStore, store: env.store, logs: env.logs,
+    st: () => V2.getState(),
+    el: (id) => env.document.getElementById(id),
+    of: (kind) => calls.filter((c) => c[0] === kind),
+    saves: () => calls.filter((c) => c[0] === 'save').map((c) => c[1]),
+    writes: () => calls.filter((c) => c[0] === 'updateDoc' && /^leads\//.test(c[1])),
+    toasts: () => calls.filter((c) => c[0] === 'toast').map((c) => c[1]),
+    at: (kind) => calls.findIndex((c) => c[0] === kind),
+    line: () => env.document.getElementById('v2custLinkText').textContent,
+    addShown: () => env.document.getElementById('v2custLinkAdd').hidden === false,
+    price: (sqft) => { const s = V2.getState(); s.jobMode = 'cash'; s.measurements.rawSqft = sqft || 2000; if (!s.scope.some((x) => x.code === CODE)) V2.addToScope(CODE); },
+    // The rep types into a Customer field: the builder's real input handler.
+    typeIn: (c) => Object.keys(c).forEach((k) => {
+      const input = { dataset: { customer: k }, value: c[k], tagName: 'INPUT' };
+      (modal()._on.input || []).forEach((fn) => fn({ type: 'input', target: input, isTrusted: true }));
+    }),
+    // A tap on a builder button: the builder's real click handler.
+    tap: (action) => {
+      const t = { dataset: { action }, tagName: 'BUTTON' };
+      t.closest = () => t;
+      (modal()._on.click || []).forEach((fn) => fn({ type: 'click', target: t, isTrusted: true, preventDefault() {}, stopPropagation() {} }));
+    },
+  });
+}
+const open = (B, o) => { B.W.openEstimateV2Builder(o); return tick(15); };
+// Reading a card the way a person does.
+const rowsOf = (card) => (card.rows || []).filter((r) => r && r.id);
+const rowId = (re) => (card) => { const r = rowsOf(card).find((x) => re.test(x.title)); return r ? r.id : 'NO-SUCH-ROW'; };
+const btnId = (re) => (card) => { const b = (card.buttons || []).find((x) => re.test(x.label)); return b ? b.id : 'NO-SUCH-BUTTON'; };
+const labels = (card) => (card.buttons || []).map((b) => b.label);
+const textOf = (card) => [card.title].concat(card.body || [], (card.rows || []).map((r) => r && (r.label || (r.title + ' ' + (r.sub || '') + ' ' + (r.tag || '')))), card.note || '', labels(card)).join('\n');
+
+async function main() {
+  await section('0. the harness: the real builder and the real module', async () => {
+    const B = boot();
+    ok('the builder and the module loaded', !!(B.V2 && B.T && B.L && typeof B.L.ask === 'function'));
+    ok('the module has the card, the lookup and the write-back', ['suggest', 'resolveCustomer', 'createFromTyped', 'syncContact', 'applyContact'].every((k) => typeof B.L[k] === 'function'),
+      Object.keys(B.L).join());
+    ok('the builder can be asked to pick a customer', typeof B.V2.pickCustomer === 'function');
+  });
+
+  await section('1. Save with no customer: the card shows the customer with the same phone; one tap attaches (D1, NC-04, SP-05)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn({ name: 'Devon P', phone: '513.555.0101' });
+    B.price();
+    let seen = null;
+    B.answers.push((card) => { seen = { leadId: B.st().customer.leadId || null, saves: B.saves().length }; return rowId(/Devon Price/)(card); });
+    const id = await B.V2.save();
+    const card = B.cards[0];
+    ok('one card, asking who the estimate is for', B.cards.length === 1 && !!card && card.title === 'Who is this estimate for?', B.cards.map((c) => c.title));
+    ok('it lists the customer with the same phone, and says why', !!card && /Looks like a customer you already have/.test(textOf(card)) && rowsOf(card).some((r) => /Devon Price/.test(r.title) && /Same phone number/.test(r.sub)), card && textOf(card));
+    ok('it says nothing is attached until a choice is made', !!card && card.note === 'Nothing is attached until you choose.');
+    ok('nothing was attached or saved before the tap', !!seen && seen.leadId === null && seen.saves === 0, seen);
+    ok('the old "isn\'t attached" question is not asked as well', B.of('confirm').length === 0, B.of('confirm'));
+    ok('after the tap the save carries that customer', !!id && B.saves().length === 1 && B.saves()[0].leadId === 'L1', B.saves());
+    ok('what the rep typed is kept (the record fills only empty fields)', B.st().customer.name === 'Devon P' && B.st().customer.address === '1 Elm St, Dayton, OH 45402', B.st().customer);
+    ok('the rep is told who it was attached to', B.toasts().some((t) => t === 'Attached to Devon Price.'), B.toasts());
+    ok('the line under the header names the customer', B.line() === 'Attached to Devon Price' && !B.addShown(), B.line());
+  });
+
+  await section('1b. The card finds a customer by email or address too, shows archived ones, and can search', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn({ name: 'E S', email: 'ERIN@example.test', address: '2 Oak Street' });
+    B.price();
+    let found = null, none = null;
+    B.answers.push((card) => {
+      found = card.search && card.search.onQuery('caleb');
+      none = card.search && card.search.onQuery('zzzz');
+      return rowId(/Erin Shelved/)(card);
+    });
+    await B.V2.save();
+    const card = B.cards[0];
+    const rows = card ? rowsOf(card) : [];
+    ok('same email (archived customer, flagged) and same address are both offered', rows.some((r) => /Erin Shelved/.test(r.title) && /Same email/.test(r.sub) && r.tag === 'Archived')
+      && rows.some((r) => /Glen Hartley/.test(r.title) && /Same address/.test(r.sub)), card && textOf(card));
+    ok('there is a search field', !!(card && card.search && card.search.placeholder === 'Search your customers'));
+    ok('search finds any other customer by name (a name-only record too)', Array.isArray(found) && found.some((r) => r && /Caleb Ross/.test(r.title || '')), found);
+    ok('search with no hit says so', Array.isArray(none) && none.some((r) => r && r.label === 'No customer matches that.'), none);
+    ok('the archived customer is attached, and the line says archived', B.saves().length === 1 && B.saves()[0].leadId === 'A1' && B.line() === 'Attached to Erin Shelved (archived)', [B.saves(), B.line()]);
+  });
+
+  await section('2. No match: "New customer" makes one from what was typed, through the app\'s own create (SAD-05)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    B.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const id = await B.V2.save();
+    const card = B.cards[0];
+    ok('no match is shown', !!card && !/Looks like a customer you already have/.test(textOf(card)), card && textOf(card));
+    ok('the new-customer row shows what will be saved', !!card && rowsOf(card).some((r) => r.title === 'New customer: Wendy Walkin' && r.sub === '77 Other St, Dayton, OH 45402 · 513-555-0177 · wendy@example.test'), card && textOf(card));
+    const made = B.of('saveLead');
+    ok('the customer form\'s own create ran once', made.length === 1, made.length);
+    const p = made[0] ? made[0][1] : {};
+    ok('with the typed name, address, phone and email', p.firstName === 'Wendy' && p.lastName === 'Walkin' && p.address === WALKIN.address && p.phone === WALKIN.phone && p.email === WALKIN.email && p._createdVia === 'estimate', p);
+    ok('the unsaved estimate was put in the autosave slot first (the create can leave the page)', !!(made[0] && made[0][2].draftInSlot && /Wendy Walkin/.test(made[0][2].draftInSlot)), made[0] && made[0][2]);
+    ok('the new customer is attached and the estimate saved to them', !!id && B.saves().length === 1 && /^Lnew/.test(B.saves()[0].leadId || ''), B.saves());
+    ok('no second write to the new customer: it already has what was typed', B.writes().length === 0, B.writes());
+    ok('the rep is told', B.toasts().some((t) => t === 'New customer Wendy Walkin added and attached.'), B.toasts());
+    ok('the line names them', B.line() === 'Attached to Wendy Walkin', B.line());
+
+    const C = boot();
+    C.saveLeadRefuses = true;
+    await open(C, {});
+    C.typeIn({ address: '88 Solo Rd, Dayton, OH 45402' });
+    C.price();
+    C.answers.push(rowId(/^New customer at 88 Solo Rd/));
+    const none = await C.V2.save();
+    ok('with no name the row is named by the address', !!C.cards[0] && rowsOf(C.cards[0]).some((r) => r.title === 'New customer at 88 Solo Rd, Dayton, OH 45402'), C.cards[0] && textOf(C.cards[0]));
+    ok('the create was refused (plan limit, duplicate prompt): nothing attached, nothing saved', none == null && C.saves().length === 0 && !C.st().customer.leadId, [none, C.saves()]);
+    ok('and the rep is told both', C.toasts().some((t) => t === 'The customer was not added, so the estimate is not attached yet.') && C.el('v2saveStatus').textContent === 'Not saved. Choose a customer, or save without one.',
+      [C.toasts(), C.el('v2saveStatus').textContent]);
+
+    const D = boot();
+    await open(D, {});
+    D.price();
+    D.answers.push('cancel');
+    await D.V2.save();
+    ok('nothing typed: no new-customer row, and the card says what to type', !!D.cards[0] && !rowsOf(D.cards[0]).some((r) => /^New customer/.test(r.title))
+      && /Type a name or an address in the estimate to make a new customer\./.test(textOf(D.cards[0])), D.cards[0] && textOf(D.cards[0]));
+  });
+
+  await section('3. "Save without a customer" is asked once per estimate, also for a send (NC-09)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    B.answers.push(btnId(/^Save without a customer$/));
+    const id = await B.V2.save();
+    ok('the card offers it', !!B.cards[0] && same(labels(B.cards[0]), ['Save without a customer', 'Cancel']), B.cards[0] && labels(B.cards[0]));
+    ok('saved with no customer', !!id && B.saves().length === 1 && B.saves()[0].leadId == null, B.saves());
+    ok('the line still says so, with the way to add one', B.line() === 'No customer yet.' && B.addShown(), B.line());
+    const r = await B.V2.sendToHomeowner();
+    ok('Send to homeowner right after does not ask again', B.cards.length === 1 && B.of('confirm').length === 0, [B.cards.length, B.of('confirm')]);
+    ok('and it goes through on the same estimate', r !== 'failed' && B.saves().length === 2 && B.saves()[1].kind === 'update' && B.of('deal').length === 1, [r, B.saves()]);
+    await B.V2.save();
+    ok('saving again does not ask again', B.cards.length === 1, B.cards.length);
+    // Another estimate is asked about afresh.
+    B.V2.close();
+    await open(B, {});
+    B.typeIn({ name: 'Second Walkin' });
+    B.price(3000);
+    B.answers.push('cancel');
+    const none = await B.V2.save();
+    ok('a new estimate is asked afresh', B.cards.length === 2, B.cards.length);
+    ok('Cancel saves nothing and says so', none == null && B.saves().length === 3 && B.el('v2saveStatus').textContent === 'Not saved. Choose a customer, or save without one.', [none, B.saves().length, B.el('v2saveStatus').textContent]);
+
+    const C = boot();
+    await open(C, {});
+    C.typeIn(WALKIN);
+    C.price();
+    C.answers.push(btnId(/^Send without a customer$/));
+    const sent = await C.V2.sendToHomeowner();
+    ok('a send words the same card for sending', !!C.cards[0] && same(labels(C.cards[0]), ['Send without a customer', 'Cancel']) && C.cards[0].title === 'Who is this estimate for?', C.cards[0] && labels(C.cards[0]));
+    ok('and sends', sent !== 'failed' && C.saves().length === 1 && C.of('deal').length === 1, [sent, C.saves()]);
+  });
+
+  await section('4. Send for Signature and Sign Now with no customer: the card, with no way round it (NC-08)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    const r = await B.T.sendForSignature();
+    const card = B.cards[0];
+    ok('Send for Signature asks who is signing', !!card && card.title === 'Who is signing?', B.cards.map((c) => c.title));
+    ok('there is no "without a customer" button', !!card && same(labels(card), ['Cancel']), card && labels(card));
+    ok('Cancel saves nothing and sends nothing', r === 'failed' && B.saves().length === 0 && B.of('callable').length === 0, [r, B.saves(), B.of('callable')]);
+    ok('and says what to do, on the line and as a toast', B.el('v2signStatus').textContent === 'Choose the customer who is signing first.' && B.toasts().some((t) => t === 'Choose the customer who is signing first.'),
+      [B.el('v2signStatus').textContent, B.toasts()]);
+    // Present → Sign Now: the real button.
+    B.tap('pres-sign');
+    await tick(20);
+    ok('Sign Now opens the same card', B.cards.length === 2 && B.cards[1].title === 'Who is signing?' && same(labels(B.cards[1]), ['Cancel']), B.cards.map((c) => c.title));
+    ok('and still nothing was saved or sent', B.saves().length === 0 && B.of('callable').length === 0);
+    // A "save without" given earlier is not a pass for a signature.
+    B.answers.push(btnId(/^Save without a customer$/));
+    await B.V2.save();
+    const again = await B.T.sendForSignature();
+    ok('after "Save without a customer", a signature still asks', again === 'failed' && B.cards.length === 4 && B.cards[3].title === 'Who is signing?' && B.of('callable').length === 0, [again, B.cards.map((c) => c.title)]);
+    // Pick the new-customer row: created, attached, sent.
+    B.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const done = await B.T.sendForSignature();
+    const call = B.of('callable')[0];
+    ok('choosing "New customer" then sends, to the email now on their record', done === 'sent' && !!call && call[3].refused === false && same(call[2].signers, [{ name: 'Wendy Walkin', email: 'wendy@example.test' }]), [done, call]);
+
+    const C = boot();
+    await open(C, {});
+    C.typeIn(WALKIN);
+    C.price();
+    const s = await C.V2.signOnThisPhone();
+    ok('Sign on this phone with no customer: the card comes before any new tab', C.cards.length === 1 && C.of('tab').length === 0 && s === 'failed' && C.saves().length === 0, [C.cards.length, C.of('tab'), s]);
+    ok('it is the send card (it may go without a customer), and Cancel says nothing was sent', same(labels(C.cards[0]), ['Send without a customer', 'Cancel'])
+      && C.el('v2signStatus').textContent === 'Nothing was sent. Choose a customer, or send without one.', [labels(C.cards[0]), C.el('v2signStatus').textContent]);
+    const h = await C.V2.sendToHomeowner();
+    ok('Send to homeowner, cancelled the same way: nothing saved, no link made', h === 'failed' && C.cards.length === 2 && C.saves().length === 0 && C.of('deal').length === 0
+      && C.el('v2shareStatus').textContent === 'Nothing was sent. Choose a customer, or send without one.', [h, C.saves(), C.el('v2shareStatus').textContent]);
+  });
+
+  await section('5. A typed email the customer does not have is saved on the customer, then the estimate (CS-7, SAD-03, SP-04, V-1, V-02)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L2' });
+    ok('(the customer has no email)', B.st().customer.name === 'Glen Hartley' && !B.st().customer.email, B.st().customer);
+    B.typeIn({ email: 'glen.new@example.test' });
+    B.price();
+    const id = await B.V2.save();
+    ok('no question: it was typed just now and the record had none', B.cards.length === 0, B.cards.map((c) => c.title));
+    ok('one write to the customer: the email and nothing else', B.writes().length === 1 && B.writes()[0][1] === 'leads/L2' && same(B.writes()[0][2], { email: 'glen.new@example.test', updatedAt: 'ts' }), B.writes());
+    ok('it lands before the estimate is saved', !!id && B.at('updateDoc') !== -1 && B.at('updateDoc') < B.at('save'), [B.at('updateDoc'), B.at('save')]);
+    ok('the customer record this page holds has it too', (B.W._leads.find((l) => l.id === 'L2') || {}).email === 'glen.new@example.test');
+    ok('the rep is told', B.toasts().some((t) => t === 'Saved this email on Glen Hartley\'s customer record.'), B.toasts());
+    ok('the estimate carries it', B.saves()[0].customerEmail === 'glen.new@example.test', B.saves());
+    await B.V2.save();
+    ok('saving again writes nothing more to the customer', B.writes().length === 1 && B.cards.length === 0, B.writes());
+    // The signature request now passes the server's own rule.
+    const sent = await B.T.sendForSignature();
+    const call = B.of('callable')[0];
+    ok('Send for Signature goes through', sent === 'sent' && !!call && call[3].refused === false, [sent, call]);
+
+    const C = boot();
+    await open(C, { leadId: 'L3' });
+    C.typeIn({ phone: '(513) 555-0133' });
+    C.price();
+    await C.V2.save();
+    ok('a typed phone, same rule: the number and its match key', C.writes().length === 1 && same(C.writes()[0][2], { phone: '(513) 555-0133', phoneDigits: '5135550133', updatedAt: 'ts' }), C.writes());
+    ok('told', C.toasts().some((t) => t === 'Saved this phone number on Caleb Ross\'s customer record.'), C.toasts());
+
+    const D = boot();
+    await open(D, { leadId: 'L1' });
+    D.price();
+    await D.V2.save();
+    ok('nothing typed that differs: no question and no customer write', D.cards.length === 0 && D.writes().length === 0 && D.saves().length === 1, [D.cards.length, D.writes()]);
+  });
+
+  await section('6. A typed email that differs from the record is asked about (D2)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    B.typeIn({ email: 'devon.work@example.test' });
+    B.price();
+    B.answers.push(btnId(/^Update customer$/));
+    await B.V2.save();
+    const q = B.cards[0];
+    ok('asked, with both emails', B.cards.length === 1 && !!q && q.title === 'Update the customer?' && same(q.body, ['Devon Price\'s record has a different email.', 'On record: devon@example.test', 'Typed here: devon.work@example.test',
+      'Update the customer to this one? The old one is kept as a second email.']) && same(labels(q), ['Update customer', 'Keep the one on record']), q && [q.title, q.body, labels(q)]);
+    ok('yes: the new email, the old one kept as a second email, in one write', B.writes().length === 1 && same(B.writes()[0][2], { email: 'devon.work@example.test', altEmails: { __union: ['devon@example.test'] }, updatedAt: 'ts' }), B.writes());
+    ok('Firestore now holds both', B.fs['leads/L1'].email === 'devon.work@example.test' && same(B.fs['leads/L1'].altEmails, ['devon@example.test']), B.fs['leads/L1']);
+    ok('the estimate is saved with the new one', B.saves().length === 1 && B.saves()[0].customerEmail === 'devon.work@example.test', B.saves());
+
+    const C = boot();
+    await open(C, { leadId: 'L1' });
+    C.typeIn({ email: 'devon.work@example.test' });
+    C.price();
+    C.answers.push(btnId(/^Keep the one on record$/));
+    await C.V2.save();
+    ok('no: nothing is written to the customer', C.cards.length === 1 && C.writes().length === 0, C.writes());
+    ok('and the estimate is saved with the record\'s email', C.saves().length === 1 && C.saves()[0].customerEmail === 'devon@example.test' && C.st().customer.email === 'devon@example.test' && C.el('v2custEmail').value === 'devon@example.test',
+      [C.saves(), C.st().customer.email, C.el('v2custEmail').value]);
+
+    const D = boot();
+    await open(D, { leadId: 'L1' });
+    D.typeIn({ phone: '513-555-0199' });
+    D.price();
+    D.answers.push(btnId(/^Update customer$/));
+    await D.V2.save();
+    ok('a different phone: asked in its own words', !!D.cards[0] && same(D.cards[0].body, ['Devon Price\'s record has a different phone number.', 'On record: (513) 555-0101', 'Typed here: 513-555-0199',
+      'Update the customer to this one? The old one is kept as a second number.']), D.cards[0] && D.cards[0].body);
+    ok('yes: the new number, its match key, and the old number kept', D.writes().length === 1 && same(D.writes()[0][2], { phone: '513-555-0199', phoneDigits: '5135550199', altPhone: '(513) 555-0101', updatedAt: 'ts' }), D.writes());
+
+    const E = boot({ leads: [Object.assign({}, LEADS[0], { altPhone: '513-555-0155', phone2: '513-555-0166' })] });
+    await open(E, { leadId: 'L1' });
+    E.typeIn({ phone: '513-555-0199' });
+    E.price();
+    await E.V2.save();
+    ok('two other numbers already saved: not asked, nothing dropped, and the rep is told where to change them', E.cards.length === 0 && E.writes().length === 0 && E.saves().length === 1
+      && E.toasts().some((t) => t === 'Devon Price already has two other phone numbers saved. Open the customer to change them.'), [E.cards.length, E.writes(), E.toasts()]);
+  });
+
+  await section('7. An email that came with a stored estimate is never written silently (D2 askFill)', async () => {
+    const B = boot();
+    // A saved estimate for a customer with no email, carrying an email nobody typed in this session.
+    B.fs['estimates/E7'] = { id: 'E7', userId: 'u1', builder: 'v2', leadId: 'L2', owner: 'Glen Hartley', addr: '2 Oak St, Dayton, OH 45402', customerEmail: 'left.over@example.test', customerPhone: '513-555-0102',
+      jobMode: 'cash', tier: 'better', rows: [], createdAt: ts(500), updatedAt: ts(500) };
+    B.W._estimates.push(B.fs['estimates/E7']);
+    await open(B, { estimateId: 'E7' });
+    ok('(reopened with the stored email)', B.st().customer.email === 'left.over@example.test' && B.st().customer.leadId === 'L2', B.st().customer);
+    B.price();
+    B.answers.push(btnId(/^Not now$/));
+    await B.V2.save();
+    const q = B.cards[0];
+    ok('asked first', B.cards.length === 1 && !!q && q.title === 'Save on the customer?' && same([].concat(q.body), ['Glen Hartley\'s record has no email. Save left.over@example.test on it?']) && same(labels(q), ['Save on customer', 'Not now']),
+      q && [q.title, q.body, labels(q)]);
+    ok('"Not now": nothing is written to the customer, and the estimate still saves', B.writes().length === 0 && B.saves().length === 1, [B.writes(), B.saves()]);
+    B.answers.push(btnId(/^Save on customer$/));
+    await B.V2.save();
+    ok('"Save on customer": then it is written', B.cards.length === 2 && B.writes().length === 1 && same(B.writes()[0][2], { email: 'left.over@example.test', updatedAt: 'ts' }), B.writes());
+  });
+
+  await section('8. A co-owner\'s email is saved as a second email before the request, which gets both signers (V-2, SADV-06)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    B.price();
+    B.el('v2coName').value = 'Pat Price';
+    B.el('v2coEmail').value = 'Pat@Example.test';
+    const r = await B.T.sendForSignature();
+    ok('no question for a co-owner', B.cards.length === 0, B.cards.map((c) => c.title));
+    ok('one write: the co-owner\'s email joins the customer\'s second emails', B.writes().length === 1 && same(B.writes()[0][2], { altEmails: { __union: ['pat@example.test'] }, updatedAt: 'ts' }), B.writes());
+    const call = B.of('callable')[0];
+    ok('the write, then the save, then the request', B.at('updateDoc') !== -1 && B.at('updateDoc') < B.at('save') && B.at('save') < B.at('callable'), [B.at('updateDoc'), B.at('save'), B.at('callable')]);
+    ok('the request names both signers and the server\'s rule passes', r === 'sent' && !!call && call[3].refused === false && same(call[2].signers, [{ name: 'Devon Price', email: 'devon@example.test' }, { name: 'Pat Price', email: 'pat@example.test' }]), [r, call]);
+    ok('the rep is told', B.toasts().some((t) => t === 'Saved the co-owner\'s email on Devon Price\'s customer record.'), B.toasts());
+    const again = await B.T.sendForSignature();
+    ok('sending again does not write it twice', again === 'sent' && B.writes().length === 1, B.writes());
+  });
+
+  await section('9. Sign Now (in person) with a typed email that is not on the record: on the record first, then the request (SADV-05)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L2' });
+    B.typeIn({ email: 'glen.new@example.test' });
+    B.price();
+    B.tap('pres-sign');
+    for (let i = 0; i < 40 && !B.of('callable').length; i++) await tick(10);
+    const call = B.of('callable')[0];
+    ok('the customer got the email', B.writes().length === 1 && same(B.writes()[0][2], { email: 'glen.new@example.test', updatedAt: 'ts' }), B.writes());
+    ok('before the request went out', !!call && B.at('updateDoc') !== -1 && B.at('updateDoc') < B.at('callable'), [B.at('updateDoc'), B.at('callable')]);
+    ok('the request is the in-person one and the server\'s rule passes', !!call && call[2].sendEmail === false && call[3].refused === false && same(call[2].signers, [{ name: 'Glen Hartley', email: 'glen.new@example.test' }]), call);
+  });
+
+  await section('10. The customer write fails: no signature request; a plain save still saves', async () => {
+    const B = boot();
+    B.failWrites = true;
+    await open(B, { leadId: 'L2' });
+    B.typeIn({ email: 'glen.new@example.test' });
+    B.price();
+    const r = await B.T.sendForSignature();
+    ok('the write was tried', B.writes().length === 1, B.writes());
+    ok('nothing was sent, and nothing was saved for it', r === 'failed' && B.of('callable').length === 0 && B.saves().length === 0, [r, B.of('callable'), B.saves()]);
+    ok('with the reason on the line', B.el('v2signStatus').textContent === 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.', B.el('v2signStatus').textContent);
+    const id = await B.V2.save();
+    ok('a plain save still saves the estimate', !!id && B.saves().length === 1 && B.saves()[0].customerEmail === 'glen.new@example.test', B.saves());
+    ok('and says the customer was not updated', B.toasts().some((t) => t === 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.'), B.toasts());
+
+    // "Not now" on a stored email is not a failure, but a signature cannot go to it.
+    const C = boot();
+    C.fs['estimates/E10'] = { id: 'E10', userId: 'u1', builder: 'v2', leadId: 'L2', owner: 'Glen Hartley', addr: '2 Oak St, Dayton, OH 45402', customerEmail: 'left.over@example.test', customerPhone: '513-555-0102',
+      jobMode: 'cash', tier: 'better', rows: [], createdAt: ts(500), updatedAt: ts(500) };
+    C.W._estimates.push(C.fs['estimates/E10']);
+    await open(C, { estimateId: 'E10' });
+    C.price();
+    C.answers.push(btnId(/^Not now$/));
+    const no = await C.T.sendForSignature();
+    ok('declined: nothing written, nothing sent, and the line says why', no === 'failed' && C.writes().length === 0 && C.of('callable').length === 0 && /^Nothing was sent\./.test(C.el('v2signStatus').textContent), [no, C.el('v2signStatus').textContent]);
+  });
+
+  await section('11. Opened for a customer this page has not loaded yet (CS-1, SP-13, SAD-06, CS-2, CS-4)', async () => {
+    // The list is still loading when the builder opens (a ?lead= deep link).
+    const B = boot({ leads: [], leadsLoaded: false });
+    await open(B, { leadId: 'L1' });
+    ok('attached at once, and the line says it is looking', B.st().customer.leadId === 'L1' && B.line() === 'Finding the customer…' && !B.addShown(), [B.st().customer, B.line()]);
+    ok('not counted as unsaved work', B.T.isDirty() === false);
+    B.W._leads = LEADS.map((l) => Object.assign({}, l));
+    B.W._leadsLoaded = true;
+    for (let i = 0; i < 60 && B.line() === 'Finding the customer…'; i++) await tick(20);
+    ok('the list arrives: name, address, email and phone are filled', same([B.st().customer.name, B.st().customer.address, B.st().customer.email, B.st().customer.phone], ['Devon Price', '1 Elm St, Dayton, OH 45402', 'devon@example.test', '(513) 555-0101']), B.st().customer);
+    ok('the inputs show them', B.el('v2custName').value === 'Devon Price' && B.el('v2custEmail').value === 'devon@example.test');
+    ok('the line names the customer', B.line() === 'Attached to Devon Price', B.line());
+    ok('no read was needed', B.of('read').filter((c) => /^leads\//.test(c[1])).length === 0, B.of('read'));
+    ok('still not unsaved work (the fill is not the rep\'s edit)', B.T.isDirty() === false);
+    B.price();
+    await B.V2.save();
+    ok('Save goes to that customer with no question', B.cards.length === 0 && B.saves().length === 1 && B.saves()[0].leadId === 'L1' && B.saves()[0].owner === 'Devon Price', [B.cards.length, B.saves()]);
+
+    // A fast Save cannot beat the lookup.
+    const F = boot({ leads: [], leadsLoaded: false });
+    await open(F, { leadId: 'L1' });
+    F.price();
+    const saving = F.V2.save();
+    await tick(30);
+    ok('Save waits while the customer is being found', F.saves().length === 0 && F.cards.length === 0, [F.saves(), F.cards.length]);
+    F.W._leads = LEADS.map((l) => Object.assign({}, l));
+    F.W._leadsLoaded = true;
+    await saving;
+    ok('then saves with the customer and their name', F.saves().length === 1 && F.saves()[0].leadId === 'L1' && F.saves()[0].owner === 'Devon Price', F.saves());
+
+    // Not in the list at all (a teammate's customer): one read finds it.
+    const C = boot();
+    await open(C, { leadId: 'T1' });
+    for (let i = 0; i < 60 && C.line() === 'Finding the customer…'; i++) await tick(10);
+    ok('one read of that customer', same(C.of('read').filter((c) => /^leads\//.test(c[1])).map((c) => c[1]), ['leads/T1']), C.of('read'));
+    ok('attached, with the name and address from the record', C.st().customer.leadId === 'T1' && C.st().customer.name === 'Tess Teammate' && C.st().customer.address === '6 Ash Ct, Dayton, OH 45402' && C.line() === 'Attached to Tess Teammate', [C.st().customer, C.line()]);
+
+    // Archived.
+    const D = boot();
+    await open(D, { leadId: 'A1' });
+    await tick(20);
+    ok('an archived customer is found and the line says archived', D.st().customer.leadId === 'A1' && D.st().customer.name === 'Erin Shelved' && D.line() === 'Attached to Erin Shelved (archived)', [D.st().customer, D.line()]);
+
+    // A name-only record with a split address (CS-8).
+    const N = boot();
+    await open(N, { leadId: 'L3' });
+    ok('a name-only record with split address fields fills the name and the address', N.st().customer.name === 'Caleb Ross' && N.st().customer.address === '9 Pine St, Dayton, OH 45402' && N.line() === 'Attached to Caleb Ross', [N.st().customer, N.line()]);
+
+    // No such customer.
+    const E = boot();
+    await open(E, { leadId: 'NOPE' });
+    for (let i = 0; i < 60 && E.line() === 'Finding the customer…'; i++) await tick(10);
+    ok('no such customer: the estimate is not attached to anyone', !E.st().customer.leadId && !E.st().leadId, E.st().customer);
+    ok('the line says so and offers "Add customer"', E.line() === 'Could not find that customer. This estimate is not attached to anyone.' && E.addShown(), E.line());
+    ok('and it is not unsaved work', E.T.isDirty() === false);
+
+    // A deleted customer on a NEW estimate is the same: never attached.
+    const G = boot();
+    await open(G, { leadId: 'D1' });
+    for (let i = 0; i < 60 && G.line() === 'Finding the customer…'; i++) await tick(10);
+    ok('a deleted customer is not attached to a new estimate', !G.st().customer.leadId && G.line() === 'Could not find that customer. This estimate is not attached to anyone.', [G.st().customer, G.line()]);
+  });
+
+  await section('12. The line under the header, in every state (CS-9); a saved link is never dropped silently (SAD-06)', async () => {
+    const B = boot();
+    await open(B, {});
+    ok('no customer', B.line() === 'No customer yet.' && B.addShown(), B.line());
+    B.typeIn({ name: 'Devon', phone: '5135550101' });
+    B.answers.push(rowId(/Devon Price/));
+    B.tap('pick-customer');
+    await tick(20);
+    ok('"Add customer" opens the card (no skip button: this is only about attaching)', B.cards.length === 1 && B.cards[0].title === 'Who is this estimate for?' && same(labels(B.cards[0]), ['Cancel']), B.cards[0] && labels(B.cards[0]));
+    ok('attached, found', B.st().customer.leadId === 'L1' && B.line() === 'Attached to Devon Price' && !B.addShown(), B.line());
+    ok('nothing was saved by attaching', B.saves().length === 0);
+    ok('EstimateV2UI.pickCustomer() answers ok when there is already a customer', (await B.V2.pickCustomer()) === 'ok' && B.cards.length === 1);
+
+    // A saved estimate whose customer was deleted.
+    const D = boot();
+    D.fs['estimates/E12'] = { id: 'E12', userId: 'u1', builder: 'v2', leadId: 'D1', owner: 'Dana Gone', addr: '4 Ash Ct, Dayton, OH 45402', customerEmail: 'dana@example.test', customerPhone: '', jobMode: 'cash', tier: 'better', rows: [],
+      createdAt: ts(500), updatedAt: ts(500) };
+    D.W._estimates.push(D.fs['estimates/E12']);
+    await open(D, { estimateId: 'E12' });
+    for (let i = 0; i < 60 && D.line() === 'Finding the customer…'; i++) await tick(10);
+    ok('saved estimate, customer deleted: the link is kept and the line says deleted', D.st().customer.leadId === 'D1' && D.line() === 'This estimate\'s customer was deleted.' && !D.addShown(), [D.st().customer.leadId, D.line()]);
+    D.price();
+    const sent = await D.V2.sendToHomeowner();
+    const signed = await D.T.sendForSignature();
+    const MSG = 'This estimate\'s customer was deleted, so it cannot be sent. Attach it to a customer from the Estimates list first.';
+    ok('sending the link is refused in plain words', sent === 'failed' && D.el('v2shareStatus').textContent === MSG, [sent, D.el('v2shareStatus').textContent]);
+    ok('a signature request is refused the same way', signed === 'failed' && D.el('v2signStatus').textContent === MSG, [signed, D.el('v2signStatus').textContent]);
+    ok('nothing was saved, made or sent', D.saves().length === 0 && D.of('deal').length === 0 && D.of('callable').length === 0, [D.saves(), D.of('deal'), D.of('callable')]);
+    ok('a plain Save keeps the link', !!(await D.V2.save()) && D.saves().length === 1 && D.saves()[0].leadId === 'D1', D.saves());
+
+    // A saved estimate whose customer cannot be read (offline, or not this user's to read).
+    const U = boot();
+    U.failLeadReads = true;
+    U.fs['estimates/E13'] = { id: 'E13', userId: 'u1', builder: 'v2', leadId: 'T1', owner: 'Tess Teammate', addr: '6 Ash Ct, Dayton, OH 45402', customerEmail: '', customerPhone: '', jobMode: 'cash', tier: 'better', rows: [],
+      createdAt: ts(500), updatedAt: ts(500) };
+    U.W._estimates.push(U.fs['estimates/E13']);
+    await open(U, { estimateId: 'E13' });
+    for (let i = 0; i < 60 && U.line() === 'Finding the customer…'; i++) await tick(10);
+    ok('customer unreadable: the link is kept and the line says it could not be loaded', U.st().customer.leadId === 'T1' && U.line() === 'Attached to a customer this page could not load.' && !U.addShown(), [U.st().customer.leadId, U.line()]);
+    U.price();
+    ok('Save keeps the link, with no question', !!(await U.V2.save()) && U.saves()[0].leadId === 'T1' && U.cards.length === 0, U.saves());
+  });
+
+  await section('13. A saved estimate with no customer, opened from a customer\'s link: that customer is offered first, never attached alone (SPV-05)', async () => {
+    const B = boot();
+    // Two saved estimates with no customer, as the Estimates list holds them.
+    const stored = (id, owner, addr) => {
+      B.fs['estimates/' + id] = { id, userId: 'u1', builder: 'v2', leadId: null, owner, addr, customerEmail: '', customerPhone: '', jobMode: 'cash', tier: 'better', rows: [], createdAt: ts(500), updatedAt: ts(500) };
+      B.W._estimates.push(B.fs['estimates/' + id]);
+    };
+    stored('E13a', 'Somebody Else', '31 Far Rd, Dayton, OH 45402');
+    stored('E13b', 'Third Person', '');
+    await open(B, { estimateId: 'E13a' });
+    B.W._estLinkedLeadId = 'L2';   // dashboard ?edit=<customer>&est=<estimate>, set right after the reopen
+    ok('reopened with no customer: nothing is attached by the link alone', !B.st().customer.leadId && !B.st().leadId && B.line() === 'No customer yet.', [B.st().customer, B.line()]);
+    B.price();
+    let seen = 'not asked';
+    B.answers.push((card) => { seen = B.st().customer.leadId || null; return rowId(/Glen Hartley/)(card); });
+    await B.V2.save();
+    const card = B.cards[0];
+    const first = card ? (card.rows || [])[0] : null;
+    ok('the customer from the link is the first row, with no "same as" reason', !!first && !!first.id && /Glen Hartley/.test(first.title) && !/Same /.test(first.sub || ''), card && textOf(card));
+    ok('still not attached while the card is open', seen === null, seen);
+    ok('one tap attaches and the estimate is saved to them, as an update', B.saves().length === 1 && B.saves()[0].kind === 'update' && B.saves()[0].id === 'E13a' && B.saves()[0].leadId === 'L2', B.saves());
+    ok('what the estimate already said is kept', B.saves().length === 1 && B.saves()[0].owner === 'Somebody Else', B.saves());
+
+    // The hint is for that first reopen only.
+    B.V2.close();
+    await open(B, { estimateId: 'E13b' });
+    B.price();
+    B.answers.push('cancel');
+    await B.V2.save();
+    const later = B.cards[B.cards.length - 1];
+    ok('a later estimate on the same page is not offered that customer', B.cards.length === 2 && !!later && !rowsOf(later).some((r) => /Glen Hartley/.test(r.title)), later && textOf(later));
+  });
+
+  await section('14. Photos with no customer open the card (V-10)', async () => {
+    // The wizard's real addPhotos, run with the builder it would find.
+    const wiz = kit.sliceFn(kit.read('docs/pro/js/estimate-v3-wizard.js'), 'addPhotos', { unique: true });
+    const run = async (v2) => {
+      const msg = { textContent: '' };
+      const page = { window: { EstimateV2UI: v2 }, Array, Promise,
+        $: (sel) => (sel === '.v3-photo-msg' ? msg : { disabled: false }),
+        v2state: () => ({ leadId: null, customer: {} }), v2: () => v2 };
+      vm.createContext(page);
+      await vm.runInContext('(' + String(wiz) + ')', page)({ files: [{ name: 'roof.jpg' }], value: 'x' });
+      return msg.textContent;
+    };
+    const asked = [];
+    const said = await run({ pickCustomer: () => { asked.push(1); return Promise.resolve('cancel'); } });
+    ok('the card is opened', asked.length === 1, asked.length);
+    ok('with the reason in plain words', said === 'Add the customer first. Photos are saved to their file.', said);
+    ok('an older builder without the card still gets the words', (await run({})) === 'Add the customer first. Photos are saved to their file.');
+  });
+
+  await section('15. Nothing a customer typed or owns reaches the console', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    B.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    await B.V2.save();
+    B.el('v2coName').value = 'Pat Walkin';
+    B.el('v2coEmail').value = 'pat@example.test';
+    await B.T.sendForSignature();
+    B.failWrites = true;
+    B.typeIn({ email: 'glen.new@example.test', phone: '513-555-0188' });
+    B.answers.push(btnId(/^Update customer$/), btnId(/^Update customer$/));
+    await B.V2.save();
+    B.V2.close();
+    B.failWrites = false;
+    await open(B, { leadId: 'T1' });
+    await tick(30);
+    await open(B, { leadId: 'A1' });
+    await tick(30);
+    ok('(the flows ran: a create, a signature request, a failed write, two lookups)', B.of('saveLead').length === 1 && B.of('callable').length === 1 && B.writes().length >= 2, [B.of('saveLead').length, B.of('callable').length, B.writes().length]);
+    const leaked = PRIVATE.filter((p) => B.logs.some((l) => l.indexOf(p) !== -1));
+    ok('no name, email, phone or address in any console line', leaked.length === 0, leaked.concat(B.logs.filter((l) => PRIVATE.some((p) => l.indexOf(p) !== -1)).slice(0, 2)));
+  });
+
+  await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
+    function tree() {
+      const mk = (tag) => {
+        const n = { tagName: tag.toUpperCase(), children: [], attrs: {}, className: '', _text: '', listeners: {}, parentNode: null, hidden: false, value: '',
+          appendChild(c) { c.parentNode = n; n.children.push(c); return c; },
+          removeChild(c) { n.children = n.children.filter((x) => x !== c); c.parentNode = null; return c; },
+          setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
+          addEventListener(t, fn) { (n.listeners[t] = n.listeners[t] || []).push(fn); },
+          removeEventListener(t, fn) { n.listeners[t] = (n.listeners[t] || []).filter((f) => f !== fn); },
+          focus() { doc.activeElement = n; }, contains(x) { for (let p = x; p; p = p.parentNode) if (p === n) return true; return false; },
+        };
+        Object.defineProperty(n, 'textContent', { get() { return n._text + n.children.map((c) => c.textContent).join(''); }, set(v) { n._text = String(v); n.children = []; } });
+        Object.defineProperty(n, 'innerHTML', { set() { throw new Error('innerHTML is not used by the card'); }, get() { return ''; } });
+        return n;
+      };
+      const doc = { createElement: mk, body: mk('body'), activeElement: null, listeners: {},
+        addEventListener(t, fn) { (doc.listeners[t] = doc.listeners[t] || []).push(fn); },
+        removeEventListener(t, fn) { doc.listeners[t] = (doc.listeners[t] || []).filter((f) => f !== fn); } };
+      return doc;
+    }
+    const all = (n, out) => { out = out || []; out.push(n); n.children.forEach((c) => all(c, out)); return out; };
+    const fire = (n, type, ev) => (n.listeners[type] || []).slice().forEach((fn) => fn(Object.assign({ type, target: n, preventDefault() {}, stopPropagation() {} }, ev || {})));
+    const made = [];
+    const evil = '<img src=x onerror=alert(1)>';
+    const sb = { window: { _leads: LEADS.concat([{ id: 'X1', firstName: evil, lastName: 'Price', phone: '5135550101' }]).map((l) => Object.assign({}, l)), _archivedLeads: ARCHIVED.slice(),
+      _saveLead: async (d) => { made.push(d); return 'Lmade'; } }, document: tree(), setTimeout, clearTimeout, Promise, Date };
+    sb.window.window = sb.window; sb.window.document = sb.document;
+    vm.createContext(sb);
+    vm.runInContext(SRC[LINK_FILE], sb, { filename: 'estimate-customer-link.js' });
+    const A = sb.window.NBDEstimateCustomerLink;
+    const top = () => sb.document.body.children[sb.document.body.children.length - 1];
+    const buttons = () => all(top()).filter((n) => n.tagName === 'BUTTON');
+
+    let p = A.suggest({ typed: { name: evil, phone: '(513) 555-0101', address: '2 Oak St' }, allowSkip: true, skipLabel: 'Save without a customer', title: 'Who is this estimate for?' });
+    await tick(5);
+    let back = top();
+    ok('it is a dialog with the title, the heading and the note', !!back && back.getAttribute('role') === 'dialog' && /Who is this estimate for\?/.test(back.textContent) && /Looks like a customer you already have/.test(back.textContent)
+      && /Nothing is attached until you choose\./.test(back.textContent), back && back.textContent);
+    ok('the matches are buttons, with their reason', buttons().some((b) => /Devon Price/.test(b.textContent) && /Same phone number/.test(b.textContent)) && buttons().some((b) => /Glen Hartley/.test(b.textContent) && /Same address/.test(b.textContent)),
+      buttons().map((b) => b.textContent));
+    ok('the heading is not a button', !buttons().some((b) => /Looks like a customer/.test(b.textContent)));
+    ok('typed and stored text is shown as text, never as markup', back.textContent.indexOf(evil) !== -1 && !all(back).some((n) => n.tagName === 'IMG'));
+    ok('the buttons: without a customer, and Cancel', buttons().some((b) => b.textContent === 'Save without a customer') && buttons().some((b) => b.textContent === 'Cancel'), buttons().map((b) => b.textContent));
+    const input = all(back).find((n) => n.tagName === 'INPUT');
+    ok('a search field', !!input && input.getAttribute('placeholder') === 'Search your customers');
+    input.value = 'caleb';
+    fire(input, 'input');
+    await tick(5);
+    ok('typing in it lists other customers', buttons().some((b) => /Caleb Ross/.test(b.textContent)) && !buttons().some((b) => /Devon Price/.test(b.textContent)), buttons().map((b) => b.textContent));
+    input.value = 'zzzz';
+    fire(input, 'input');
+    await tick(5);
+    ok('no hit says so, and the new-customer row stays', /No customer matches that\./.test(top().textContent) && buttons().some((b) => /^New customer: /.test(b.textContent)), top().textContent);
+    input.value = '';
+    fire(input, 'input');
+    await tick(5);
+    ok('clearing it brings the matches back', buttons().some((b) => /Devon Price/.test(b.textContent)));
+    ok('nothing was created or resolved while looking', made.length === 0);
+    fire(buttons().find((b) => /Glen Hartley/.test(b.textContent)), 'click');
+    let r = await p;
+    ok('a tap on a customer resolves attach with that customer', !!r && r.action === 'attach' && r.id === 'L2' && r.customer && r.customer.lastName === 'Hartley', r);
+
+    p = A.suggest({ typed: { name: 'Wendy Walkin', address: '77 Other St' }, allowSkip: false, title: 'Who is signing?' });
+    await tick(5);
+    ok('no skip button when skipping is not allowed', !buttons().some((b) => /without a customer/.test(b.textContent)) && buttons().some((b) => b.textContent === 'Cancel'), buttons().map((b) => b.textContent));
+    let before = 0;
+    fire(buttons().find((b) => /^New customer: Wendy Walkin/.test(b.textContent)), 'click');
+    r = await p;
+    ok('the new-customer row creates through the customer form, once', made.length === 1 && made[0].firstName === 'Wendy' && made[0].address === '77 Other St' && !!r && r.action === 'create' && r.id === 'Lmade', [made, r]);
+
+    p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Send without a customer', beforeCreate: () => { before++; } });
+    await tick(5);
+    fire(buttons().find((b) => b.textContent === 'Send without a customer'), 'click');
+    r = await p;
+    ok('the skip button resolves skip and creates nothing', !!r && r.action === 'skip' && made.length === 1 && before === 0, r);
+    p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
+    r = await p;
+    ok('Esc is Cancel: nothing attached, nothing created', !!r && r.action === 'cancel' && made.length === 1, r);
+  });
+
+  console.log('\n══════════════════════════════════════════════════');
+  console.log('ESTIMATE CUSTOMER LINK (flow): ' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('Failures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

@@ -138,6 +138,18 @@ function boot(carry, opts) {
   const L = W.NBDEstimateCustomerLink;
   if (L) {
     L.ask = (o) => {
+      // The customer cards (step B1, 2026-12-10: "who is this estimate for?"
+      // and the contact questions) are another file's subject
+      // (estimate-customer-link-flow-2026-12-10). Here the first is answered
+      // "without a customer" where that is offered, which is what
+      // window.nbdConfirm → true answered before the card replaced that
+      // question, else like Esc; a contact question is answered "no" (nothing
+      // is written to the customer). Not counted in `asked`.
+      if (o && o.kind) {
+        if (o.kind === 'contact') return Promise.resolve('no');
+        const skip = (o.buttons || []).find((b) => b.id === 'skip');
+        return Promise.resolve(skip ? 'skip' : (o.escId !== undefined ? o.escId : null));
+      }
       asked.push(o);
       const a = answers.shift();
       if (typeof a === 'function') return a(o);
