@@ -59,3 +59,12 @@ bookings are all cancelled is not booked; a lead with no booking doc falls back 
 the signed-in owner's own bookings; the Monday digest reads the owner's plus each rep's. Limit: a team owner's browser tab only
 sees bookings under their own uid (rules), so rep bookings show in the digest, not the tab.
 **Form number:** no NBD-2xx registry exists in the repo; Joe asked to build the system now (not done yet).
+
+## Update 2026-12-10: the Weekly tab's data reads are off the start-up path
+
+The alert settings (clean / load / save) and the bookings read had been added to `numbers-data.js`, an eager dashboard tag, and
+the dashboard's shipped boot bytes went over the ceiling. They moved to `docs/pro/js/weekly-data.js` (`window.NBDWeeklyData`:
+`cleanAlerts`, `loadWeeklyAlerts`, `saveWeeklyAlerts`, `loadAppointments`), which only the lazy `leadsourcefixer` bundle fetches,
+before `lead-source-fixer.js`. The owner test and the tenant key still come from `NBDNumbersData`. `numbers-data.js` is back to
+main's bytes and `?v=2`, so the `field-wrap-review-velocity` pin from Step 4 is back to main's too.
+Guard: `tests/weekly-data-2026-12-10.test.js`.
