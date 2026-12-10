@@ -264,7 +264,8 @@
       res.rows.map(function (r) { return rowHtml(r, opt, kinds, tz, nowMs); }).join('') +
       (res.total > res.rows.length ? '<div class="cc-empty">Showing ' + res.rows.length + ' of ' + res.total + '. Search to find someone else.</div>' : '') +
       (res.held > 0 ? '<div class="cc-empty">' + (res.held === 1 ? '1 marked Do Not Contact is left out.' : res.held + ' marked Do Not Contact are left out.') + '</div>' : '') +
-      (res.total === 0 ? '<div class="cc-empty">' + (q ? 'No quiet lead matches your search.' : 'No open lead has been quiet for ' + days + ' days or more.') + '</div>' : '') +
+      // An empty list is all this knows: a quiet lead can still be a Next steps row above, or left out on purpose.
+      (res.total === 0 ? '<div class="cc-empty">' + (q ? 'No one in this list matches your search.' : 'No one to re-engage right now. Leads with a next step, a snooze or a follow-up date still ahead are not listed here.') + '</div>' : '') +
       '</div>';
     return { html: html, ids: ids };
   }
