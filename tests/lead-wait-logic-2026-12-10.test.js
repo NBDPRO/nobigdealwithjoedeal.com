@@ -653,6 +653,11 @@ block('in the browser: window.NBDLeadWait, with schedule-window.js beside it', (
   ok('status and chip work there, on a Date made outside that page', same(W.chip(lead({ createdAt: new Date(ARR) }), at('2026-12-08T15:12:00Z')), LW.chip(lead(), at('2026-12-08T15:12:00Z'))) && W.toMs(new Date(ARR)) === ARR);
   const late = K.loadInVm([LWJS, SWJS], {});
   ok('the helper is looked up when a function runs, so script order does not matter', late.NBDLeadWait.businessMs(ARR, ARR + 12 * MIN, DEF, NY) === 12 * MIN);
+  const alone = K.loadInVm(LWJS, {});
+  const early = alone.NBDLeadWait.businessMs(ARR, ARR + 12 * MIN, DEF, NY);
+  alone.NBDScheduleWindow = ctx.NBDScheduleWindow;
+  ok('...on every call: a helper that arrives after a first call without it is found by the next one',
+    early === 0 && alone.NBDLeadWait.businessMs(ARR, ARR + 12 * MIN, DEF, NY) === 12 * MIN && alone.NBDLeadWait.status(lead(), at('2026-12-08T15:42:00Z')).state === 'late');
   const base = Object.keys(K.loadInVm(SWJS, {}));
   ok('loading it adds exactly one global, NBDLeadWait', Object.keys(ctx).filter((k) => base.indexOf(k) < 0).join() === 'NBDLeadWait');
 });
