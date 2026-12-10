@@ -246,9 +246,11 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
       return _origOpen.call(window, url, target, features);
     }
 
-    // For same-origin URLs, navigate in-place instead of opening new tab
+    // For same-origin URLs, navigate in-place instead of opening new tab.
+    // Resolved against the current PAGE, like the browser does: against the
+    // site root, 'how-to.html' from /pro/dashboard went to /how-to.html (404).
     try {
-      const parsed = new URL(url, window.location.origin);
+      const parsed = new URL(url, window.location.href);
       if (parsed.origin === window.location.origin) {
         // Same origin — navigate to it
         window.location.href = parsed.href;
@@ -344,9 +346,9 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
       return;
     }
 
-    // Same-origin links — navigate in-app
+    // Same-origin links — navigate in-app (resolved against the current page)
     try {
-      const url = new URL(href, window.location.origin);
+      const url = new URL(href, window.location.href);
       if (url.origin === window.location.origin) {
         e.preventDefault();
         window.location.href = url.href;

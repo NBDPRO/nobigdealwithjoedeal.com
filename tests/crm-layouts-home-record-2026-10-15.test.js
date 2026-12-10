@@ -143,7 +143,7 @@ const K = require(path.join(ROOT, 'docs/pro/js/layouts/kit.js'));
     ok('...and its header really does pad for it (dashboard-app.css)', /header\s*\{\s*padding-top:\s*env\(safe-area-inset-top/.test(read('docs/pro/css/dashboard-app.css')));
     ok('...customer.html header too', /padding-top:env\(safe-area-inset-top, 0px\);/.test(read('docs/pro/customer.html')));
     ['analytics', 'ask-joe', 'login', 'onboarding', 'register'].forEach((p) =>
-      ok(p + '.html (no inset header) keeps the body padding, on a bumped tag', !/data-safe-top/.test(read('docs/pro/' + p + '.html')) && /standalone-compat\.js\?v=2/.test(read('docs/pro/' + p + '.html'))));
+      ok(p + '.html (no inset header) keeps the body padding, on a bumped tag', !/data-safe-top/.test(read('docs/pro/' + p + '.html')) && /standalone-compat\.js\?v=([2-9]|[1-9]\d)(?!\d)/ /* >= 2: 3 since the installed-app link fix (2026-12-10) */.test(read('docs/pro/' + p + '.html'))));
     const insets = { field: '.fa-scroll', focus: '.fo-wrap', inbox: '.ib-wrap', mission: '.mc-top', crew: '.cw-wrap' };
     Object.keys(insets).forEach((id) => {
       const css = C(id);
@@ -417,7 +417,7 @@ const K = require(path.join(ROOT, 'docs/pro/js/layouts/kit.js'));
     const dash = read('docs/pro/dashboard.html');
     ok('dashboard tags are re-versioned for the files changed',
       /today-home\.css\?v=([6-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 6: 7 since the two-line greeting (2026-10-24) */ && /home-attention\.js\?v=(2[3-9]|[3-9]\d)(?!\d)/.test(dash)   /* >= 23: 24 since the app badge (2026-10-16) */ && /today-home\.js\?v=(1[6-9]|[2-9]\d)(?!\d)/.test(dash)   /* >= 16: 17 since the closes-this-week kick (2026-10-15) */ && /layout-system\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 2: 3 since the fail-closed hydrate (layouts audit D14, 2026-10-15) */
-      && /pixel-mode\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 2: 3 since the Crew / Rep Card rename (2026-10-25) */ && /visit-recorder-launcher\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 2: 3 since the phone Home clearance fix (2026-10-21) */ && /shape-preboot\.js\?v=([3-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 3: 4 since per-layout button size (2026-10-16) */ && /standalone-compat\.js\?v=2/.test(dash));
+      && /pixel-mode\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 2: 3 since the Crew / Rep Card rename (2026-10-25) */ && /visit-recorder-launcher\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 2: 3 since the phone Home clearance fix (2026-10-21) */ && /shape-preboot\.js\?v=([3-9]|[1-9]\d)(?!\d)/.test(dash)   /* >= 3: 4 since per-layout button size (2026-10-16) */ && /standalone-compat\.js\?v=([2-9]|[1-9]\d)(?!\d)/.test(dash));   /* >= 2: 3 since the installed-app link fix (2026-12-10) */
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

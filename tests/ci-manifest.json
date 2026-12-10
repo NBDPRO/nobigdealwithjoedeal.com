@@ -1321,7 +1321,8 @@
     "send-window-2026-11-22.test.js",
     "cron-manifest-2026-11-22.test.js",
     "website-page-revenue-2026-11-26.test.js",
-    "site-publish-panel-stale-read-2026-11-27.test.js"
+    "site-publish-panel-stale-read-2026-11-27.test.js",
+    "standalone-compat-relative-links-2026-12-10.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
