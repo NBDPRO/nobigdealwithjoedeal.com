@@ -70,6 +70,16 @@ section('standard scope lines');
   ok('non-shingle roof: a company\'s own wording for a line still wins, and so does a line it removed', line(own, 'nailing').text === 'Panels are clipped to the deck.' && !own.some(l => l.key === 'flashings') && line(own, 'underlayment').label === 'Underlayment');
   ok('a shingle roof, and a roof whose covering is not known, keep the standard wording', ['shingle', null, undefined, ''].every(c => S.resolveScopeLines({}, { squares: 28.5, covering: c }).map(l => l.label + l.text).join('|') === lines.map(l => l.label + l.text).join('|')));
   ok('the subject-to-confirmation box has a wording with no shingle in it', !/shingle/i.test(S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT) && S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT === S.SUBJECT_TO_CONFIRMATION_TEXT.replace('shingle color', 'product color') && /shingle color/.test(S.SUBJECT_TO_CONFIRMATION_TEXT));
+  // The underlayment line points at the package table only on a document that has one (the caller says so).
+  const UNDER = 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
+  const POINTER = 'The product for your package is named in the package table.';
+  const withPackages = S.resolveScopeLines({}, { squares: 28.5, packages: true });
+  ok('no package table on the document: the underlayment line does not point at one', line(lines, 'underlayment').text === UNDER && !lines.some(l => /package table/i.test(l.text)), line(lines, 'underlayment').text);
+  ok('...and that is so for anything but a plain yes', [false, undefined, null, 'yes', 1, {}].every(p => line(S.resolveScopeLines({}, { packages: p }), 'underlayment').text === UNDER));
+  ok('package table on the document: the underlayment line points at it', line(withPackages, 'underlayment').text === UNDER + ' ' + POINTER, line(withPackages, 'underlayment').text);
+  ok('...and no other line changes', withPackages.filter(l => l.key !== 'underlayment').map(l => l.label + l.text).join('|') === lines.filter(l => l.key !== 'underlayment').map(l => l.label + l.text).join('|'));
+  ok('a roof that is not shingles never points at the package table', !S.resolveScopeLines({}, { covering: 'other', packages: true }).some(l => /package table/i.test(l.text)));
+  ok('a company\'s own underlayment sentence is printed as written, package table or not', [true, false].every(p => line(S.resolveScopeLines({ estimateScope: { lines: { underlayment: 'We use what the code calls for.' } } }, { packages: p }), 'underlayment').text === 'We use what the code calls for.'));
 }
 
 section('change-order rates (cents, never invented)');

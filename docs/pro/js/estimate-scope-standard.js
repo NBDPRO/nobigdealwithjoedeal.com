@@ -51,7 +51,7 @@
     { key: 'tearoff', label: 'Tear-off',
       text: 'Existing roofing is removed down to the deck and the deck is inspected. Damaged decking is replaced only after we show you the condition and agree on a written change order.' },
     { key: 'underlayment', label: 'Underlayment and ice and water barrier',
-      text: 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas. The product for your package is named in the package table.' },
+      text: 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.' },
     { key: 'flashings', label: 'Flashings, vents, pipe boots, ridge and starter',
       text: 'Flashings, roof vents, pipe boots, starter and ridge are replaced with new material, not reused, unless the scope says otherwise.' },
     { key: 'nailing', label: 'Nailing',
@@ -79,6 +79,10 @@
     nailing: { label: 'Fastening',
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
+
+  // Added to the standard underlayment line only on a document that shows package cards (ctx.packages). An
+  // estimate priced by line and a single-price copy have no package table to point at.
+  const UNDERLAYMENT_PACKAGE_NOTE = 'The product for your package is named in the package table.';
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
   // this one: the count alone, no made-up schedule.
@@ -226,6 +230,7 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
+   *                          { packages } true when the document shows package cards (see UNDERLAYMENT_PACKAGE_NOTE)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
    *   blanks a line by saving an empty string for its key. The measured-quantity
    *   line is added only when a real squares figure exists: it is never guessed.
@@ -243,6 +248,7 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
+      if (def === std && def.key === 'underlayment' && ctx.packages === true) template += ' ' + UNDERLAYMENT_PACKAGE_NOTE;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }

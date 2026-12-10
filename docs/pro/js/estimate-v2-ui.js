@@ -4614,7 +4614,8 @@
       // from the preview. null for a Job Template estimate or without the module.
       scope: (function () {
         const ef = window.EstimateFinalization;
-        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, meta) : null;
+        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,

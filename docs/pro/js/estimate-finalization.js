@@ -635,10 +635,13 @@
     const customer = (meta && meta.customer) || {};
     // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
     const covering = _roofCovering(estimate);
+    // Does this document show package cards? The same test the cards themselves use (meta.tiers holds a tier).
+    // Only then may the underlayment line point at "the package table".
+    const packages = !!(meta && meta.tiers && _tierOrder().some(k => meta.tiers[k]));
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares, covering: covering }).map(l => ({ label: l.label, text: l.text })),
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, packages: packages }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };

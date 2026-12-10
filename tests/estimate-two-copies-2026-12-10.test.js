@@ -12,6 +12,7 @@
  *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured".
  *   F. A roof replacement that is not shingles gets the full scope block in words that fit the roof.
  *   G. The downloaded PDF keeps Acceptance, the badges and the closing band on one page (the print rules).
+ *   H. The scope block points at "the package table" only on a copy that shows package cards.
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -531,6 +532,42 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const others = Object.keys(RENDER.TEMPLATES).filter((k) => k !== 'estimate');
     const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => cssRule(css, sel)); });
     ok('no other document type gets these rules', others.length >= 7 && touched.length === 0, others.join(',') + ' | touched: ' + touched.join(','));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('H. The scope block points at the package table only on a copy that has one');
+  // ════════════════════════════════════════════════════════════════════
+  // "The product for your package is named in the package table." Only the Customer Total copy of a per-square
+  // cash estimate shows package cards. An estimate priced by line and a single-price copy have none.
+  {
+    const underlay = (doc) => cellTexts(doc, '.scope-list li').find((t) => /^Underlayment/.test(t)) || '';
+    const POINTER = /package table/i;
+    async function copyOf(edit, format, templateId) {
+      const app = await boot({});
+      if (templateId) {
+        const JT = app.W.JobTemplates;
+        const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId }], { jobMode: 'cash' }), { addr: '1 Main St, Cincinnati OH', owner: 'Pat Homeowner' });
+        saved.id = 'est_pkg_' + templateId;
+        app.W._estimates = [saved];
+        app.V2.rehydrateFromSaved(saved.id);
+      } else fill(app, edit);
+      const c = await click(app, format);
+      const pdf = serverDoc(c.payload);
+      const labels = app.W.NBD_ESTIMATE_CONFIG.TIER_ORDER.map((k) => app.W.NBD_ESTIMATE_CONFIG.tierLabel(k).toUpperCase());
+      const body = flat(c.screen.$('body').text);
+      return { est: c.estimate, screenCards: labels.filter((l) => body.indexOf(l + ' ') > -1).length, pdfCards: pdf.$$('.tier-card').length, screen: underlay(c.screen), pdf: underlay(pdf),
+        screenAll: flat(c.screen.$('body').text), pdfAll: flat(pdf.$('#pdf').text) };
+    }
+    for (const [label, edit, format, templateId] of [['insurance, by line', asInsurance, 'retail-quote'], ['cash, by line', asCashLineItem, 'retail-quote'],
+      ['cash, per square, single price', asCashPerSquare, 'single-quote'], ['cash, by line, single price', asCashLineItem, 'single-quote'], ['asphalt reroof template', null, 'retail-quote', 'jt_fr_asphalt_better']]) {
+      const d = await copyOf(edit, format, templateId);
+      ok(label + ': the copy has the scope block and no package cards (gate)', d.screenCards === 0 && d.pdfCards === 0 && /^Underlayment and ice and water barrier: Underlayment is installed/.test(d.screen) && d.pdf === d.screen,
+        JSON.stringify([d.screenCards, d.pdfCards, d.screen.slice(0, 60), d.pdf.slice(0, 60)]));
+      ok(label + ': nothing on it points at a package table, on screen or in the PDF', !POINTER.test(d.screenAll) && !POINTER.test(d.pdfAll), (POINTER.test(d.screenAll) ? 'screen: ' + d.screen : '') + (POINTER.test(d.pdfAll) ? ' pdf: ' + d.pdf : ''));
+    }
+    const pk = await copyOf(asCashPerSquare, 'retail-quote');
+    ok('cash, per square: the Customer Total copy shows the five packages, on screen and in the PDF (gate)', pk.est.priceMode === 'per-sq' && pk.screenCards === 5 && pk.pdfCards === 5, JSON.stringify([pk.screenCards, pk.pdfCards]));
+    ok('cash, per square: the underlayment line points at the package table on both', POINTER.test(pk.screen) && pk.pdf === pk.screen, pk.screen + ' || ' + pk.pdf);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
