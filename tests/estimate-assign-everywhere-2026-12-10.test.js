@@ -299,6 +299,43 @@ function loadList() {
   return { win, g: sb, html: () => document.getElementById('estListWrap').innerHTML };
 }
 
+// ── the builder's own Text link, in a vm (as tests/close-flow-2026-10-03.test.js) ──
+function loadTextShare(opts) {
+  opts = opts || {};
+  const calls = [];
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, textContent: '', innerHTML: '', hidden: false, disabled: false, style: {}, value: '',
+    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, click() {} });
+  const doc = { getElementById: el, querySelector: () => null, querySelectorAll: () => [], createElement: () => Object.assign(el('x'), { appendChild() {}, addEventListener() {}, setAttribute() {} }),
+    addEventListener() {}, body: { appendChild() {} }, head: { appendChild() {} } };
+  const win = {};
+  win.window = win;
+  win._user = { uid: 'u1' };
+  win._leads = [];
+  win.NBD_XACT_CATALOG = { find: (code) => ({ code, name: code, unit: 'SQ' }) };
+  win.EstimateLogic = { resolveEstimate: () => ({ lines: [{ code: 'RFG', name: 'Shingles', quantity: 20, unit: 'SQ', lineTotal: 9000 }], subtotal: 9000, tax: 0, total: 9000 }), buildContext: (x) => x, MEASUREMENT_VARS: [] };
+  win.EstimateBuilderV2 = { loadSettings: () => ({ countyTax: {} }), calculatePerSq: () => ({}),
+    calculateAllTiers: () => ({ economy: { total: 9000, subtotal: 9000 }, good: { total: 11000, subtotal: 11000 }, better: { total: 13000, subtotal: 13000 }, best: { total: 15000, subtotal: 15000 }, beyond: { total: 17000, subtotal: 17000 } }) };
+  win._saveEstimate = async (payload) => { calls.push(['save', { leadId: payload.leadId }]); win._editingEstimateId = null; return 'est_1'; };
+  win.db = {};
+  win.doc = (_d, col, id) => ({ col, id });
+  win.getDoc = async (ref) => ({ exists: () => ref.id === 'est_1', data: () => ({ userId: 'u1', updatedAt: { toMillis: () => 1 } }) });
+  win.CloseBoard = { createFromEstimate: (est, lead) => ({ id: 'dr_1' }), getAcceptLink: async () => 'https://example.test/deal/tok123', markShared: (id, via) => { calls.push(['marked', via]); } };
+  win.showToast = (m, t) => { calls.push(['toast', m, t]); };
+  win.NBDPhoneShare = { checkText: async (o) => { calls.push(['checkText', clone(o)]); return opts.textCheck || { ok: true }; } };
+  const loc = { href: 'https://example.test/pro/dashboard' };
+  win.location = loc;
+  win.nbdConfirm = async () => true;
+  const sandbox = { window: win, document: doc, navigator: {}, console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, Set, Map, Promise, setTimeout: () => 0, clearTimeout() {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
+  vm.runInNewContext(read('docs/pro/js/estimate-v2-ui.js'), sandbox, { filename: 'estimate-v2-ui.js' });
+  const T = win.EstimateV2UI._test;
+  const st = T.getState();
+  st.scope = [{ code: 'RFG' }]; st.measurements.rawSqft = 2000; st.mode = 'per-sq'; st.jobMode = 'cash'; st.tier = 'better';
+  st.customer = Object.assign({ name: 'Pat Homeowner', address: '1 Test St, Milford, OH 45150', phone: '(513) 555-0101', email: '', leadId: 'L1' }, opts.customer || {});
+  st.leadId = Object.prototype.hasOwnProperty.call(opts, 'leadId') ? opts.leadId : st.leadId;
+  return { T, st, win, calls, loc, checks: () => calls.filter((c) => c[0] === 'checkText').map((c) => c[1]) };
+}
+
 async function main() {
   await section('0. the harness: the real module and the real builder\'s lock rule', async () => {
     const B = boot();
@@ -747,6 +784,34 @@ async function main() {
     M.set('Pat Lee', '1 Elm St, Dayton, OH 45402');
     await M.save();
     ok('if the customer card is not on the page the estimate is still saved, unattached, and never guessed', M.saved().length === 1 && M.saved()[0].leadId === null, M.saved().map((p) => p.leadId));
+  });
+
+  await section('11. The Text link works for an estimate with no customer yet (SP-06, V-04, SADV-07, SPV-06)', async () => {
+    const W = loadTextShare({ leadId: '', customer: { leadId: '' } });
+    const r = await W.T.sendToHomeowner();
+    const c = W.checks();
+    ok('with no customer the app still asks the server whether this number may be texted', c.length === 1, c);
+    ok('…by the number alone (no customer to look up)', c.length === 1 && c[0].recipient === 'number' && !c[0].leadId && /5135550101/.test(String(c[0].phone).replace(/\D/g, '')), c);
+    ok('…and Messages opens with the link once the server says yes', r === 'sms' && /^sms:/.test(W.loc.href.replace(/[()\s-]/g, '')) && /tok123/.test(decodeURIComponent(W.loc.href)), [r, W.loc.href]);
+    ok('…and the tap on the Text link in the share box does the same', (W.calls.length = 0, W.loc.href = '', (await W.T._textShare()) === 'sms' && W.checks().length === 1 && W.checks()[0].recipient === 'number'), W.checks());
+
+    const B = loadTextShare({ leadId: '', customer: { leadId: '' }, textCheck: { ok: false, code: 'opted_out', reason: 'This number asked not to be texted. Call or email instead.' } });
+    const rb = await B.T.sendToHomeowner();
+    ok('a number the server says no to is still blocked, with the reason', rb === 'blocked' && !/^sms:/.test(B.loc.href) && B.calls.some((x) => x[0] === 'toast' && /asked not to be texted/.test(x[1]) && x[2] === 'error'), [rb, B.loc.href]);
+    ok('…and nothing is marked as sent', !B.calls.some((x) => x[0] === 'marked'));
+
+    // The check itself (phone-share.js, run as a module): a number with no
+    // customer behind it is only checked when it is asked for as a number.
+    const PS = require(path.join(ROOT, 'docs/pro/js/phone-share.js'));
+    const noLead = await PS.checkText({ phone: '(513) 555-0198', leadId: '' });
+    const asNumber = await PS.checkText({ phone: '(513) 555-0199', recipient: 'number' });
+    ok('phone-share: a number with an empty customer id is refused before the server is asked (why the old call could never work)', noLead.ok === false && noLead.code === 'no_lead', noLead);
+    ok('phone-share: the same number asked for as a number goes on to the server check', asNumber.code !== 'no_lead' && asNumber.code !== 'no_phone', asNumber);
+
+    const K = loadTextShare({});
+    await K.T.sendToHomeowner();
+    const kc = K.checks();
+    ok('with a customer the check is still for that customer (nothing changes there)', kc.length === 1 && kc[0].leadId === 'L1' && !kc[0].recipient, kc);
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

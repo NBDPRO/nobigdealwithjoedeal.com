@@ -7481,7 +7481,9 @@
     const leadId = state.leadId || (state.customer && state.customer.leadId) || '';
     let chk = null;
     try {
-      chk = (PS && typeof PS.checkText === 'function') ? await PS.checkText({ phone: s.phone, leadId }) : null;
+      // No customer yet (a typed name and number): ask about the number alone.
+      // An empty customer id is refused before the server is asked.
+      chk = (PS && typeof PS.checkText === 'function') ? await PS.checkText(leadId ? { phone: s.phone, leadId } : { phone: s.phone, recipient: 'number' }) : null;
     } catch (_) { chk = null; }
     if (chk && chk.ok === true) return { ok: true };
     const reason = (chk && chk.reason) || 'Couldn’t check whether this customer can be texted — nothing was sent. Reload and try again.';
