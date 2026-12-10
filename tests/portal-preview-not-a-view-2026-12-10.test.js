@@ -1,5 +1,5 @@
 /**
- * tests/portal-preview-not-a-view-2026-12-10.test.js  (PROTOTYPE - lane portal-self-tracking)
+ * tests/portal-preview-not-a-view-2026-12-10.test.js
  *
  * A rep previewing a homeowner's portal link is not the homeowner viewing it.
  * Field test (Jo, iPhone, 2026-12-10): the rep previewed a customer's portal and
