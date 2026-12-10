@@ -142,6 +142,22 @@ const kept = (sent) => !!sent && (sent.estimateScope === undefined || same(sent.
     ok('Save sends the typed rate and keeps the rest', !!es && es.changeOrderRates.extraLayerPerSquareCents === 9000 && es.changeOrderRates.fasciaPerLinearFootCents === 1400 && es.magneticSweepPasses === 3, JSON.stringify(w.saved[0]));
   }
 
+  section('the whole form is filled again over a typed value (Reload, Reset, the tab reopened)');
+  {
+    const w = world();
+    w.helperArrives();
+    w.populate();
+    w.type('cp_scope_fascia', '99');
+    w.type('cp_scope_notIncluded', 'Something typed.');
+    w.populate();   // the bootstrap module fills the whole form from the profile again
+    ok('every box shows the stored value again, the typed ones too', same(w.boxes(), SHOWN), JSON.stringify(w.boxes()));
+    await w.save();
+    ok('...and Save then keeps the stored values, not what was typed before the refill', w.saved.length === 1 && kept(w.saved[0]), JSON.stringify(w.saved[0]));
+    w.type('cp_scope_fascia', '99');
+    w.populate(w.win.NBD_COMPANY_PROFILE_DEFAULTS);   // Reset to Defaults over a typed value
+    ok('Reset to Defaults empties a box that was typed in', IDS.every((id) => w.boxes()[id] === ''), JSON.stringify(w.boxes()));
+  }
+
   section('a bad value stops the whole save');
   {
     const w = world();

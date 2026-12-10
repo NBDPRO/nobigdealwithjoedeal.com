@@ -62,11 +62,13 @@ t('every generator and library document type has a number', () => {
 // confirmation will ship). SWITCHED_ON differing from SHIPPED proves the swap found the switch.
 const SHIPPED = fs.readFileSync(path.join(ROOT, 'docs/pro/js/form-numbers.js'), 'utf8');
 const SWITCHED_ON = SHIPPED.replace('var ORDER_CONFIRMED = false;', 'var ORDER_CONFIRMED = true;');
-function load(brand, switchOn) {
+function load(brand, switchOn, platformCheck) {
   // Signed in as NBD's own company exactly when the brand is NBD's. The no-legal-name tenant is tested below
   // with the real company-profile.js.
   const win = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => ({}), _brand: () => brand, _isNbdBrandProfile: () => !brand.legalName, _isNbdPlatformTenant: () => !brand.legalName };
   win.window = win;
+  // platformCheck, when given, stands in for company-profile.js's check: 'missing' removes it from the page.
+  if (platformCheck === 'missing') delete win._isNbdPlatformTenant; else if (platformCheck) win._isNbdPlatformTenant = platformCheck;
   const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-standard.js'), 'utf8'), ctx);
   vm.runInContext(switchOn ? SWITCHED_ON : SHIPPED, ctx);
@@ -97,6 +99,18 @@ t('another tenant prints no NBD form number, switch off or on (rendered gate fir
     const html = load(ACME, switchOn).formatRetailQuote(estimate, meta).html;
     assert.ok(rendered(html));
     assert.ok(!anyFormNumber(html));
+  });
+});
+
+t('switch on, NBD-looking brand, but nothing says whose company this is: no form number (unknown is not NBD)', () => {
+  // The check is not on the page, it throws, or it answers something that is not a plain yes.
+  const cases = { missing: 'missing', throws: () => { throw new Error('not ready'); }, 'answers "yes"': () => 'yes', 'answers 1': () => 1, 'answers nothing': () => undefined };
+  Object.keys(cases).forEach((name) => {
+    const F = load({}, true, cases[name]);
+    [F.formatRetailQuote(estimate, meta).html, F.formatSingleQuote(estimate, meta).html].forEach((html) => {
+      assert.ok(rendered(html), name);
+      assert.ok(!anyFormNumber(html), 'a form number printed when the platform check ' + name);
+    });
   });
 });
 
