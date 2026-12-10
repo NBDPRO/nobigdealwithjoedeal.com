@@ -27,13 +27,20 @@
  *   8. a spend Save saves the month its box shows, even when the clock has
  *      crossed into a new week (and month) between showing the box and Save;
  *   9. in a week across two months (November entered, December missing) the
- *      Save writes the month the box shows (December), never the Monday's;
- *  10. a refused spend save says so, claims nothing, and keeps the typed figure;
+ *      Save writes the month the box shows (December), never the Monday's, and
+ *      the row then shows the whole week; a box without its month attribute
+ *      works the missing month out again;
+ *  10. a refused spend save says so, claims nothing, and keeps the typed figure
+ *      (the Report tab shows no figure either);
  *  11. right after a Save, with no other action, the box is gone and the row
- *      shows the figure (both spend copies updated, the tab repainted);
- *  12. Save on an empty or zero box writes nothing;
+ *      shows the figure (both spend copies updated, the tab repainted); the
+ *      month's other spend stays; Facebook is kept under its spend key;
+ *  12. Save on an empty, zero or negative box writes nothing;
  *  13. dollars with cents save to the right cent (19.99 is 1999 cents);
- *  14. after a Weekly Save the Report tab shows that source's ad spend.
+ *  14. after a Weekly Save the Report tab shows that source's ad spend, keeps
+ *      the month's other spend, and Facebook lands under its spend key;
+ *  15. closing and reopening the modal reads the Weekly spend again;
+ *  16. Angi / HomeAdvisor saves under one plain key, "angi".
  *
  * The two spend reads (NBDNumbersData.loadSpend for the Report tab,
  * NBDWeeklyData.loadMonthlySpend for the Weekly tab) return separate objects,
@@ -156,6 +163,7 @@ function rowCells(h, label) {
 const alertList = (h) => (h.match(/<ul class="lsf-alerts[\s\S]*?<\/ul>/) || [''])[0];
 const table = (h) => (h.match(/<table[\s\S]*?<\/table>/) || [''])[0];
 const spendInput = (h, src) => (h.match(new RegExp('<input[^>]*data-lsf-spendinp="' + src + '"[^>]*>')) || [''])[0];
+const reportRow = (h, label) => { const i = h.indexOf('data-label="Source">' + label + '<'); return i < 0 ? '' : h.slice(i, h.indexOf('</tr>', i)); };
 const FB = 'Facebook / Instagram';
 
 (async () => {
@@ -355,11 +363,23 @@ const FB = 'Facebook / Instagram';
     await e.act('spend-save', { 'data-lsf-src': 'meta_ads' });
     ok('the Save writes December 2026, never over the November figure', JSON.stringify(e.calls.spendSaves) === '[["2026-12","facebook",310000]]', JSON.stringify(e.calls.spendSaves));
     ok('the toast names December 2026', e.toasts.some((t) => t[0] === 'Saved December 2026 spend') && !e.toasts.some((t) => /November/.test(t[0])), JSON.stringify(e.toasts));
+    // November $3,000 / 30 days x 1 day + December $3,100 / 31 days x 6 days = $700.00, shown at once.
+    const after = (rowCells(e.html(), FB) || {}).spend || '';
+    ok('right after the Save the row shows the whole week, $700.00, with no box and no "not entered"', after === '$700.00' && !spendInput(e.html(), 'meta_ads') && !/not entered/.test(after), after);
+
+    // The same week with a box that carries no month attribute: the Save works the month out again.
+    const f = boot({ leads, spend: { '2026-11': { facebook: 300000 } }, noSpendMo: true });
+    await f.open(); await f.tab('weekly'); await f.act('wk-prev'); await f.act('wk-prev');
+    f.typeSpend('meta_ads', '3100');
+    await f.act('spend-save', { 'data-lsf-src': 'meta_ads' });
+    ok('without the box\'s month attribute the Save still writes the missing month, December 2026', JSON.stringify(f.calls.spendSaves) === '[["2026-12","facebook",310000]]', JSON.stringify(f.calls.spendSaves));
+    ok('and its toast names December 2026', f.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify(f.toasts));
   }
 
   section('10. a refused spend save');
   {
-    const e = boot({ leads: ND, spend: {}, saveSpendOk: false });
+    const invoices = [{ leadId: 'n1', pays: [{ at: utc(2026, 12, 14, 5, 45), amount: 500 }] }];
+    const e = boot({ leads: ND.map((l) => Object.assign({ firstName: 'Test', lastName: 'Lead' }, l)), invoices, spend: {}, saveSpendOk: false });
     await e.open(); await e.tab('weekly');
     await e.typeIn({ 'data-lsf-spendinp': 'nextdoor', 'data-lsf-spendmo': '2026-12' }, '900');
     e.typeSpend('nextdoor', '900');
@@ -369,22 +389,40 @@ const FB = 'Facebook / Instagram';
     ok('the box is still there', !!spendInput(e.html(), 'nextdoor'), (rowCells(e.html(), 'Nextdoor') || {}).spend);
     await e.act('wk-prev'); await e.act('wk-next');
     ok('and after a redraw it still holds the typed 900', /value="900"/.test(spendInput(e.html(), 'nextdoor')), spendInput(e.html(), 'nextdoor') || (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    await e.tab('report');
+    const row = reportRow(e.html(), 'Nextdoor');
+    ok('and the Report tab shows no Nextdoor ad spend either (the refused figure was never stored)', /data-label="Ad spend">—</.test(row), row || e.html().slice(0, 400));
   }
 
   section('11. right after a Save the box is gone');
   {
-    const e = boot({ leads: ND, spend: {} });
+    // December already holds Facebook $3,100; Nextdoor has none. A Facebook lead too, the same morning.
+    const leads = ND.concat([{ id: 'f1', createdAt: utc(2026, 12, 14, 5, 40), confirmedSource: 'meta_ads' }]);
+    const e = boot({ leads, spend: { '2026-12': { facebook: 310000 } } });
     await e.open(); await e.tab('weekly');
     ok('control: the Nextdoor box asks for December 2026', /data-lsf-spendmo="2026-12"/.test(spendInput(e.html(), 'nextdoor')), (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    ok('control: the Facebook row shows $100.00 (one day of $3,100) with no box', (rowCells(e.html(), FB) || {}).spend === '$100.00' && !spendInput(e.html(), 'meta_ads'), (rowCells(e.html(), FB) || {}).spend);
     e.typeSpend('nextdoor', '900');
     await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
     ok('control: saved', JSON.stringify(e.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify(e.calls.spendSaves));
     const sp = (rowCells(e.html(), 'Nextdoor') || {}).spend || '';
     ok('with no other action, the box is gone and the row shows a dollar figure', !spendInput(e.html(), 'nextdoor') && /^\$\d/.test(sp) && !/Not connected/.test(sp), sp);
+    const fb = (rowCells(e.html(), FB) || {}).spend || '';
+    ok('the Save keeps December\'s other spend: Facebook still shows $100.00, with no box to type over it', fb === '$100.00' && !spendInput(e.html(), 'meta_ads'), fb);
+
+    // Facebook / Instagram is saved under the spend key "facebook", not its source key "meta_ads".
+    const m = boot({ leads: leads.slice(1), spend: {} });
+    await m.open(); await m.tab('weekly');
+    ok('control: the Facebook box asks for December 2026', /data-lsf-spendmo="2026-12"/.test(spendInput(m.html(), 'meta_ads')), (rowCells(m.html(), FB) || {}).spend);
+    m.typeSpend('meta_ads', '3100');
+    await m.act('spend-save', { 'data-lsf-src': 'meta_ads' });
+    ok('control: saved under "facebook"', JSON.stringify(m.calls.spendSaves) === '[["2026-12","facebook",310000]]', JSON.stringify(m.calls.spendSaves));
+    const mf = (rowCells(m.html(), FB) || {}).spend || '';
+    ok('right after a Facebook Save the box is gone and the row shows $100.00', mf === '$100.00' && !spendInput(m.html(), 'meta_ads'), mf);
   }
 
-  section('12. Save on an empty or zero box');
-  for (const v of ['', '0']) {
+  section('12. Save on an empty, zero or negative box');
+  for (const v of ['', '0', '-5']) {
     const e = boot({ leads: ND, spend: {} });
     await e.open(); await e.tab('weekly');
     e.typeSpend('nextdoor', v);
@@ -403,16 +441,57 @@ const FB = 'Facebook / Instagram';
 
   section('14. the Report tab after a Weekly Save');
   {
-    const invoices = [{ leadId: 'n1', pays: [{ at: utc(2026, 12, 14, 5, 45), amount: 500 }] }];
-    const e = boot({ leads: ND.map((l) => Object.assign({ firstName: 'Test', lastName: 'Lead' }, l)), invoices, spend: {} });
+    // December already holds Facebook $3,100; both sources have a paid invoice.
+    const leads = [{ id: 'n1', createdAt: utc(2026, 12, 14, 5, 30), confirmedSource: 'nextdoor' }, { id: 'f1', createdAt: utc(2026, 12, 14, 5, 40), confirmedSource: 'meta_ads' }]
+      .map((l) => Object.assign({ firstName: 'Test', lastName: 'Lead' }, l));
+    const invoices = [{ leadId: 'n1', pays: [{ at: utc(2026, 12, 14, 5, 45), amount: 500 }] }, { leadId: 'f1', pays: [{ at: utc(2026, 12, 14, 5, 50), amount: 500 }] }];
+    const e = boot({ leads, invoices, spend: { '2026-12': { facebook: 310000 } } });
     await e.open(); await e.tab('report');
-    const row = () => { const h = e.html(), i = h.indexOf('data-label="Source">Nextdoor<'); return i < 0 ? '' : h.slice(i, h.indexOf('</tr>', i)); };
+    const row = (label) => reportRow(e.html(), label || 'Nextdoor');
     ok('control: before the Save the Report has a Nextdoor row with no ad spend', /data-label="Ad spend">—</.test(row()), row() || e.html().slice(0, 400));
+    ok('control: and Facebook / Instagram ad spend $3,100.00', /data-label="Ad spend">\$3,100\.00</.test(row(FB)), row(FB));
     await e.tab('weekly');
     e.typeSpend('nextdoor', '900');
     await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
     await e.tab('report');
     ok('after it, the Nextdoor ad spend is $900.00', /data-label="Ad spend">\$900\.00</.test(row()), row());
+    ok('and Facebook / Instagram keeps its $3,100.00 (the Save adds to the month, never replaces it)', /data-label="Ad spend">\$3,100\.00</.test(row(FB)), row(FB));
+
+    // A Facebook / Instagram Save lands under its spend key "facebook" in the Report's copy too.
+    const m = boot({ leads: leads.slice(1), invoices: invoices.slice(1), spend: {} });
+    await m.open(); await m.tab('report');
+    ok('control: before a Facebook Save the Report shows no Facebook ad spend', /data-label="Ad spend">—</.test(reportRow(m.html(), FB)), reportRow(m.html(), FB) || m.html().slice(0, 400));
+    await m.tab('weekly');
+    m.typeSpend('meta_ads', '3100');
+    await m.act('spend-save', { 'data-lsf-src': 'meta_ads' });
+    await m.tab('report');
+    ok('after it, the Report shows Facebook / Instagram ad spend $3,100.00', /data-label="Ad spend">\$3,100\.00</.test(reportRow(m.html(), FB)), reportRow(m.html(), FB));
+  }
+
+  section('15. reopening the modal reads the Weekly spend again');
+  {
+    const spend = {};
+    const e = boot({ leads: ND, spend });
+    await e.open(); await e.tab('weekly');
+    ok('control: first open, Nextdoor asks for the December total', /Not connected/.test((rowCells(e.html(), 'Nextdoor') || {}).spend || '') && e.calls.monthlySpendLoads === 1, (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    await e.act('close');
+    ok('control: the modal is closed', e.html() === '');
+    spend['2026-12'] = { nextdoor: 90000 };              // entered elsewhere on the dashboard meanwhile
+    await e.open(); await e.tab('weekly');
+    const sp = (rowCells(e.html(), 'Nextdoor') || {}).spend || '';
+    ok('the reopened Weekly tab reads spend again', e.calls.monthlySpendLoads === 2, String(e.calls.monthlySpendLoads));
+    ok('and shows the new figure, with no "Not connected" box to type over it', /^\$\d/.test(sp) && !spendInput(e.html(), 'nextdoor'), sp);
+  }
+
+  section('16. Angi / HomeAdvisor (one source, two spend lines)');
+  {
+    const e = boot({ leads: [{ id: 'a1', createdAt: utc(2026, 12, 14, 5, 30), confirmedSource: 'angi_homeadvisor' }], spend: {} });
+    await e.open(); await e.tab('weekly');
+    ok('control: the Angi / HomeAdvisor box asks for December 2026', /data-lsf-spendmo="2026-12"/.test(spendInput(e.html(), 'angi_homeadvisor')), (rowCells(e.html(), 'Angi / HomeAdvisor') || {}).spend);
+    e.typeSpend('angi_homeadvisor', '600');
+    await e.act('spend-save', { 'data-lsf-src': 'angi_homeadvisor' });
+    ok('the Save writes one plain key, "angi" (the first spend line), never a list or "homeadvisor"', JSON.stringify(e.calls.spendSaves) === '[["2026-12","angi",60000]]', JSON.stringify(e.calls.spendSaves));
+    ok('and says it saved', e.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify(e.toasts));
   }
 
   T.done();

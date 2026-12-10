@@ -1,5 +1,14 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
+## Update 2026-12-10, review round 5 (tests only)
+
+- Round 4's recheck found more spend-Save mutants no suite caught. Closed in `tests/weekly-review-round2-2026-12-10.test.js`
+  (now 83 checks): section 9 checks the row shows the whole week right after the Save and repeats the two-month week with a
+  box that has no month attribute; section 10 checks the Report tab after a refused save; sections 11 and 14 start with
+  another source's spend in the same month and also save Facebook / Instagram (spend key `facebook`, not `meta_ads`);
+  section 12 refuses `-5`; new section 15 closes and reopens the modal; new section 16 saves Angi / HomeAdvisor under `angi`.
+  All 21 named mutants now fail the suite. No product change, no `?v=` change. Round 3's open question for Jo still stands.
+
 ## Update 2026-12-10, review round 4 (tests only)
 
 - Round 3's mutation recheck found spend-Save mutants no suite caught. Closed with new sections 9 to 14 of
