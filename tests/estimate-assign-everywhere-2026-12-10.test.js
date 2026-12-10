@@ -450,6 +450,12 @@ async function main() {
     Y.confirmAnswer = true;
     await Y.L.assign('E1', 'L2');
     ok('and a yes puts the other estimate\'s total there', Y.lead('L1').jobValue === 3400, Y.lead('L1'));
+    // A browser tab (not the installed app) has no nbdConfirm: the question is still asked.
+    const D = boot({ leadDocs: { L1: own({ jobValue: 15000 }) } });
+    D.W.nbdConfirm = undefined;
+    D.W.confirm = (m) => { D.calls.push(['confirm', m]); return true; };
+    await D.L.assign('E1', 'L2');
+    ok('where there is no nbdConfirm (a browser tab) the question is still asked, and a yes is honoured', D.of('confirm').length === 1 && /\$15,000/.test(D.of('confirm')[0][1]) && D.lead('L1').jobValue === 3400, [D.of('confirm'), D.lead('L1')]);
     // No other estimate: the pointer goes, the rep's number stays.
     const N = boot({ leadDocs: { L1: own({ jobValue: 15000 }) }, estimates: { E3: Object.assign({}, ESTIMATES().E3, { leadId: 'L3' }) } });
     await N.L.assign('E1', 'L2');

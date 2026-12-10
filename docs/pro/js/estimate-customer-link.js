@@ -819,7 +819,8 @@
       var plan = mod.planLeadAfterEstimateRemoval({ lead: before, leadId: prev, removedEstimate: est, estimates: listOf('_estimates'), estValue: value });
       if (!plan) return;
       var patch = Object.assign({}, plan.patch);
-      var ask = plan.confirm ? (typeof root.nbdConfirm === 'function' ? Promise.resolve(root.nbdConfirm(plan.confirm.message)) : Promise.resolve(false)) : Promise.resolve(false);
+      // The installed app has nbdConfirm; a browser tab asks with the native box.
+      var ask = plan.confirm ? Promise.resolve((root.nbdConfirm || function (m) { return root.confirm(m); })(plan.confirm.message)) : Promise.resolve(false);
       return ask.then(function (yes) {
         if (plan.confirm && yes) patch.jobValue = plan.confirm.newVal;
         return writeDoc('leads', prev, patch).then(function (w) {
