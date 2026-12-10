@@ -778,5 +778,44 @@ const ok = T.ok;
     ok('…and the card works again', h.leadWrites().length === 1 && h.leadWrites()[0].data.reviewRequested === true, JSON.stringify(h.fs.writes));
   }
 
+  // ── 16. stage-write.js: the lost move's snapshot and undoLostMove ─────
+  T.section('16. stage-write.js: commitStageChange\'s lost snapshot and undoLostMove, called directly');
+  {
+    const h = await open({ leads: [closedJob('L1'), closedJob('L2')], roles: true, hooks: true });
+    const sw = h.ctx.__stageWrite;
+    const r = await sw.commitStageChange('L1', 'lost', 'closed', { isLostMove: true, lostFields: PRICE.fields });
+    const u = r.lostUndo || {};
+    ok('a lost move returns lostUndo: every field it set but updatedAt and stageHistory, with their old values', JSON.stringify(u.keys) === JSON.stringify(['stage', 'stageRole', 'stageStartedAt', 'closedAt', 'lostReason', 'lostReasonKey', 'lostReasonNote'])
+      && JSON.stringify(u.prev) === JSON.stringify({ stage: 'closed', stageRole: 'won', stageStartedAt: NOW - 200 * DAY, closedAt: NOW - 300 * DAY }) && u.token === r.historyEvent.timestamp, JSON.stringify(u));
+    const r2 = await sw.commitStageChange('L2', 'final_payment', 'closed', {});
+    ok('any other move returns no lostUndo (the result other callers read is unchanged)', r2 && !('lostUndo' in r2) && sortedKeys(r2) === 'enteredWon,historyEvent', JSON.stringify(r2));
+    const stale = Object.assign({}, u, { token: '2026-01-01T00:00:00.000Z' });
+    let err = null; h.reset();
+    try { await sw.undoLostMove('L1', stale); } catch (e) { err = e && e.message; }
+    ok('undoLostMove with a token that is not the last history entry: UNDO_STALE, nothing written', err === 'UNDO_STALE' && h.fs.writes.length === 0, String(err));
+    err = null;
+    try { await sw.undoLostMove('L1', { keys: u.keys, prev: {}, token: u.token }); } catch (e) { err = e && e.message; }
+    ok('…with no earlier stage in the snapshot: UNDO_UNAVAILABLE, nothing written', err === 'UNDO_UNAVAILABLE' && h.fs.writes.length === 0, String(err));
+    const rt = h.ctx.runTransaction; h.ctx.runTransaction = undefined; err = null;
+    try { await sw.undoLostMove('L1', u); } catch (e) { err = e && e.message; }
+    h.ctx.runTransaction = rt;
+    ok('…on a page with no transactions: UNDO_UNAVAILABLE, nothing written (no unguarded restore)', err === 'UNDO_UNAVAILABLE' && h.fs.writes.length === 0, String(err));
+    const out = await sw.undoLostMove('L1', u);
+    ok('the real restore: one set of the whole document, the lost fields named as removed', h.fs.writes.length === 1 && h.fs.writes[0].op === 'tx-set'
+      && JSON.stringify(out.removed) === JSON.stringify(['lostReason', 'lostReasonKey', 'lostReasonNote']) && out.stage === 'closed', JSON.stringify(out));
+    err = null;
+    try { await sw.undoLostMove('L1', u); } catch (e) { err = e && e.message; }
+    ok('…and a second restore with the same snapshot is refused (UNDO_STALE)', err === 'UNDO_STALE', String(err));
+    ok('…with no stage-change hook called by either restore', h.hooks.drip.calls.length === 2 && h.hooks.checklist.calls.length === 2 && h.hooks.beforeAfter.calls.length === 0,
+      JSON.stringify({ drip: h.hooks.drip.calls, checklist: h.hooks.checklist.calls }));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true });
+    const rt = h.ctx.runTransaction; h.ctx.runTransaction = undefined;
+    const r = await h.ctx.__stageWrite.commitStageChange('L1', 'lost', 'closed', { isLostMove: true, lostFields: PRICE.fields });
+    h.ctx.runTransaction = rt;
+    ok('the no-transaction fallback lost move returns no snapshot (it read nothing to restore from)', r && !('lostUndo' in r), JSON.stringify(r));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
