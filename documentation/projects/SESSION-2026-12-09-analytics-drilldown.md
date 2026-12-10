@@ -22,7 +22,7 @@ Versions on this branch now: `analytics-kpi.js?v=22` (ScriptLoader `analytics` b
 
 Left for Jo (asked in the PR):
 
-- **D8, the two margins differ.** The Home Avg Margin card (`profit-tracker.js`) counts the cost fields typed on a customer's cost panel and takes 10% overhead out of "profit". The Analytics Gross Margin tile counts the Expenses ledger. In a made-up test book the two figures differed widely, and the card's job was missing from the list the tap opens. Should the card count the Expenses ledger like Analytics and Money? Or should it say what it counts and open somewhere else?
+- **D8, the two margins differ.** The Home Avg Margin card (`profit-tracker.js`) counts the cost fields typed on a customer's cost panel and takes a per-job overhead percentage out of "profit". The Analytics Gross Margin tile counts the Expenses ledger. In a made-up test book the two figures differed widely, and the card's job was missing from the list the tap opens. Should the card count the Expenses ledger like Analytics and Money? Or should it say what it counts and open somewhere else?
 - **D8, the card is seldom on screen.** On `dashboard.html`, `profit-tracker.js` loads only with the Expenses bundle, so the Dashboard row has no Avg Margin card until Expenses has been opened. A later repaint of the row (`renderKPIRow`, for example once the invoices load) drops it again. This was already so on main. The tap wiring works when the card is there. It was not made more visible here, because of the question above.
 - **A cost row with no costType** (old rows only) is a job cost on Expenses but overhead on Analytics and on Money; the two agree with each other. Making both follow Expenses needs the category list in two more files.
 
