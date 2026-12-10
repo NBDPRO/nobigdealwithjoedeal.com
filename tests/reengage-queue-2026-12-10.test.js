@@ -39,6 +39,8 @@ const HOOK = 'body += reengageSection(';
 const EASTERN = 'America/New_York';
 const SENT = 'Sent from your phone. Tap ✓ Done to clear them from this list.';
 const BAD_DAYS = 'Enter a whole number of days from 7 to 365.';
+const EMPTY = 'No one to re-engage right now. Leads with a next step, a snooze or a follow-up date still ahead are not listed here.';
+const NO_MATCH = 'No one in this list matches your search.';
 
 function same(a, b) {
   if (a === b) return true;
@@ -212,6 +214,7 @@ function boot(opts) {
     secHtml: () => { const i = raw.indexOf('<div class="rq-sec"'); return i < 0 ? '' : raw.slice(i); },
     ids: () => all('[data-rq-row]').map((r) => r.getAttribute('data-rq-row')),
     heading: () => { const h = find('.rq-h'); return h ? h.textContent : null; },
+    lines: () => all('.rq-sec .cc-empty').map((e) => e.textContent).slice(1),   // the section's plain lines, after its note
     status: (id) => { const s = inRow(id, '[data-cc-status]'); return s ? s.textContent : null; },
     note: () => { const n = find('.rq-set-note'); return n ? n.textContent : null; },
     texts: (id, sel) => { const r = row(id); return r ? r.querySelectorAll(sel).map((e) => e.textContent) : []; },
@@ -377,11 +380,30 @@ async function block(title, fn) {
     t.type(t.find('#ccSearch'), 'elm st'); await t.settle();
     S.ok('...and by address', same(t.ids(), ['ED']), show(t.ids()));
     t.type(t.find('#ccSearch'), 'zzz'); await t.settle();
-    S.ok('no match says so', t.ids().length === 0 && t.sec().textContent.indexOf('No quiet lead matches your search.') !== -1, t.sec().textContent);
+    S.ok('no match says so', t.ids().length === 0 && same(t.lines(), [NO_MATCH]), show(t.lines()));
 
     const none = boot({ leads: [quietLead('NEW', { lastContactedAt: ago(2) })] });
     await none.open();
-    S.ok('an empty queue says so and still shows the section', !!none.sec() && none.ids().length === 0 && none.heading() === 'Re-engage (21+ days quiet) 0' && none.sec().textContent.indexOf('No open lead has been quiet for 21 days or more.') !== -1, none.sec() && none.sec().textContent);
+    S.ok('an empty queue says so and still shows the section', !!none.sec() && none.ids().length === 0 && none.heading() === 'Re-engage (21+ days quiet) 0' && same(none.lines(), [EMPTY]), none.sec() && show(none.lines()));
+
+    // Leads quiet for 40 days or more that the list leaves out on purpose. An empty list is all the section knows:
+    // it must not say that nobody has been quiet.
+    const planned = boot({ leads: [
+      { id: 'EST', userId: 'U', firstName: 'Sam', lastName: 'Step', stage: 'estimate_sent_cash', stageStartedAt: ago(40), createdAt: ago(200) },
+      quietLead('SNZ', { lastContactedAt: ago(40), snoozedUntil: NOW + 3 * DAY }),
+      quietLead('DUE', { lastContactedAt: ago(50), followUp: '2026-12-20' }),
+      quietLead('HELD', { lastContactedAt: ago(45), nextStepHold: { action: 're_engage', untilMs: NOW + 5 * DAY, kind: 'done' } }),
+      quietLead('DNC', { lastContactedAt: ago(60), doNotContact: true }),
+    ] });
+    await planned.open();
+    const step = planned.find('[data-cc-nrow]');
+    S.ok('control: none of the five is listed, and the one with a Next step says on its own row how long it has been',
+      planned.ids().length === 0 && planned.heading() === 'Re-engage (21+ days quiet) 0' && !!step && step.textContent.indexOf('Estimate out 40 days with no contact since.') !== -1, step && step.textContent);
+    S.ok('the empty line does not say that no lead has been quiet', planned.sec().textContent.indexOf('has been quiet') === -1, planned.sec().textContent);
+    S.ok('...it says the list is empty and who is not listed here', same(planned.lines(), ['1 marked Do Not Contact is left out.', EMPTY]), show(planned.lines()));
+    planned.type(planned.find('#ccSearch'), 'dnc'); await planned.settle();
+    S.ok('a search that only finds a lead left out says the list has no match, not that no quiet lead matches',
+      planned.ids().length === 0 && planned.sec().textContent.indexOf('No quiet lead') === -1 && same(planned.lines(), ['1 marked Do Not Contact is left out.', NO_MATCH]), show(planned.lines()));
   });
 
   await block('3. row actions: Done, Not this, Snooze and Undo write through the view', async () => {
@@ -858,7 +880,8 @@ async function block(title, fn) {
     const c = boot({ profile: { reengage: { days: '30' } } });
     await a.open(); await b.open(); await c.open();
     S.ok('a tenant set to 30 days gets its own list from the same leads', a.heading() === 'Re-engage (30+ days quiet) 3' && same(a.ids(), ['ED', 'TEX', 'NOPE']) && a.find('.rq-sec .cc-rescue-note').textContent.indexOf('Open leads with no activity for 30 days or more') === 0, a.heading());
-    S.ok('a tenant set to 60 gets none of them, and its empty line names its own number', b.heading() === 'Re-engage (60+ days quiet) 0' && b.sec().textContent.indexOf('No open lead has been quiet for 60 days or more.') !== -1, b.heading());
+    S.ok('a tenant set to 60 gets none of them, under a heading and a note that name its own number',
+      b.heading() === 'Re-engage (60+ days quiet) 0' && b.find('.rq-sec .cc-rescue-note').textContent.indexOf('Open leads with no activity for 60 days or more') === 0 && same(b.lines(), [EMPTY]), b.heading() + ' ' + show(b.lines()));
     S.ok('a stored value that is not a whole number reads as 21', c.heading() === 'Re-engage (21+ days quiet) 5', c.heading());
 
     // one tab, and the company under it changes
