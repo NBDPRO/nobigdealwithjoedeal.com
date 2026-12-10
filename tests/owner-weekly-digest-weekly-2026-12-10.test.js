@@ -295,5 +295,23 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     ok('negative control: a healthy run says nothing about it', !/could not be worked out/.test(healthy) && /New leads 2026-12-07/.test(healthy), healthy);
   }
 
+  section('f. the four paid sources this PR added to numbers-logic.js PAID_SOURCES (Facebook, Nextdoor, Google LSA, Direct Mail)');
+  {
+    // Readers: isPaidSource -> missingLeadCost -> weeklyReview gaps.paidNoCost (the Sunday review's
+    // "Paid-source leads with no cost" list), and week-review.js renderSpend (the default spend rows).
+    const N = require(path.join(ROOT, 'docs/pro/js/numbers-logic.js'));
+    const flat = [].concat.apply([], Object.keys(FIXER.SPEND_KEY).map((k) => [].concat(FIXER.SPEND_KEY[k])));
+    ok('the Sunday review offers a spend box for every spend key the Weekly tab reads', flat.every((k) => N.PAID_SOURCES.some((s) => N.spendKey(s) === k)),
+      JSON.stringify([flat, N.PAID_SOURCES.map(N.spendKey)]));
+    const now = utc(2026, 12, 14, 12);
+    const leads = ['Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail', 'Referral'].map((s, i) => ({ id: 'f' + i, source: s, stage: 'new', createdAt: utc(2026, 12, 9, 15) }));
+    const gaps = (spend) => N.weeklyReview({ leads, nowMs: now, spend }).gaps.paidNoCost.map((l) => l.source).sort().join();
+    ok('visible change: with no spend entered for them, the four are now listed as paid leads with no cost (on main they were not)',
+      gaps({ months: {} }) === 'Direct Mail,Facebook,Google LSA,Nextdoor', gaps({ months: {} }));
+    ok('once that month\'s spend is entered they drop off the list, as Thumbtack and Yelp always did',
+      gaps({ months: { '2026-12': { facebook: 1000, nextdoor: 1000, google_lsa: 1000, direct_mail: 1000 } } }) === '', gaps({ months: { '2026-12': { facebook: 1000, nextdoor: 1000, google_lsa: 1000, direct_mail: 1000 } } }));
+    ok('negative control: an unpaid source is never listed', !/Referral/.test(gaps({ months: {} })));
+  }
+
   T.done();
 })();
