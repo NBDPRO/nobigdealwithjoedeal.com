@@ -1790,14 +1790,15 @@ const ok = T.ok;
   }
   {
     // A name-only seller (no uid, an older job) was saved elsewhere before the tap. Whether the card should still ask
-    // is Jo's open question (session note); whatever the answer, Undo of the answer puts that name back, never null.
+    // is Jo's open question (session note). The tap only writes while a name-only job is still asked, so this check
+    // depends on today's answer: if Jo says "don't ask", the tap writes nothing and this check goes with the other two.
     const h = await open({ leads: [wonLead('L1')] });
     h.fs.docs['leads/L1'].soldByName = 'Pat Legacy';
     await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
     h.reset();
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
-    ok('Undo of Sold by puts back a name saved elsewhere before the tap', u.length === 1 && u[0].data.soldByUid === null && u[0].data.soldByName === 'Pat Legacy'
+    ok('[owner to confirm] Undo of Sold by puts back a name saved elsewhere before the tap', u.length === 1 && u[0].data.soldByUid === null && u[0].data.soldByName === 'Pat Legacy'
       && h.fs.docs['leads/L1'].soldByName === 'Pat Legacy' && h.log().length === 0, JSON.stringify(u));
   }
   {

@@ -1,5 +1,17 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (round 3) — Undo of a job that is gone, and install dates out of order
+
+A recheck found that the round 2 fix for a deleted job only worked in the test. Production's rules answer a read or a write of a deleted job with "permission-denied", not "not-found" (measured on the emulator). The suite now has 28 sections and 492 checks.
+
+**Fixes (each one has a check that failed first):**
+
+- **Undo of a job that is gone leaves the list.** For an answer, a change order, a source or a Not a win, if the job can't be read any more (deleted, or you lost access), Undo writes nothing and says "Can't undo …: the job is gone, or you no longer have access to it. Removed from the Undo list." Earlier entries can then be undone. A dropped signal still keeps the entry for another try. The test's fake Firestore now answers a missing job the way production does.
+- **Install dates check the order again.** If a start was saved on the job page after the card was drawn and you type only a finish before it, Save now says "Start can't be after finish" and writes nothing. Before, it saved a finish before the start.
+- **A third check now carries "[owner to confirm]".** "Undo of Sold by puts back a name saved elsewhere before the tap" also depends on today's answer to the Sold by question below. If you say "don't ask a name-only job", exactly the three "[owner to confirm]" checks change, nothing else.
+
+No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
+
 ## Update 2026-12-10 (round 2) — install dates and reviews re-read the job, and a deleted job's Undo
 
 A third review found that install dates and the two review answers still wrote over a value saved elsewhere, and their Undo then wiped it. The note below ("Undo of an optional answer keeps a change made elsewhere") was only half true for those three: Undo kept an edit made after the tap, but not one made between drawing the card and the tap. The suite now has 26 sections and 427 checks.
@@ -8,7 +20,7 @@ A third review found that install dates and the two review answers still wrote o
 
 - **Install dates re-read the job first.** If both dates were saved elsewhere, Save writes nothing and says "This job already has install dates. Nothing changed." If a date the card did not show was saved since, Save writes nothing, says "The install dates were changed on the job since. Nothing changed." and redraws the card with the saved date. A date the card showed can still be changed by the owner, and Undo puts it back.
 - **Review asked and Review received re-read the job first.** If the job already says so, the tap writes nothing and says "This job already says a review was asked. Nothing changed." (or "This job already has a review.").
-- **Undo of an answer on a deleted job no longer sticks.** For an optional answer, a change order or a source answer, Undo of a job deleted elsewhere writes nothing, leaves the Undo list and says "Can't undo …: the job was deleted." Earlier entries can then be undone. Other failures still keep the entry for another try.
+- **Undo of an answer on a deleted job no longer sticks.** For an optional answer, a change order or a source answer, Undo of a job deleted elsewhere writes nothing, leaves the Undo list and says "Can't undo …: the job was deleted." (Corrected in round 3: that only worked in the test; the message is now "the job is gone, or you no longer have access to it.") Earlier entries can then be undone. Other failures still keep the entry for another try.
 - **New checks for five mutants that survived:** Undo when only the first of two fields was changed elsewhere, Sold by Undo putting back a name-only seller saved before the tap, and Undo of an answer, a change order or a source on a job no longer in the loaded list (archived elsewhere).
 
 The Sold by question for Jo below is still open; this round did not change that behaviour. No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
@@ -28,7 +40,7 @@ A second mutation run (54 small breaks) and a review found more gaps. The suite 
 
 **Two breaks still pass, on purpose:** deleting the "Nothing missing on this job ✓" line (a card is only drawn for a job with something missing, so the line never shows; left in place, not deleted) and deleting `_curJob = null` in the Not a win move (the next draw resets it anyway).
 
-**For Jo to decide:** a job with only an old "sold by" name and no teammate id is still asked "Sold by", and a tap replaces the old name (Undo puts it back). Should a name-only job be asked? Two checks marked "[owner to confirm]" pin today's behaviour until you say.
+**For Jo to decide:** a job with only an old "sold by" name and no teammate id is still asked "Sold by", and a tap replaces the old name (Undo puts it back). Should a name-only job be asked? Three checks marked "[owner to confirm]" pin today's behaviour until you say (the third was labelled in round 3).
 
 No `?v=` changed in this round: `catchup.js` is already past its `origin/main` version on this branch, which is what the asset-version rule checks.
 
