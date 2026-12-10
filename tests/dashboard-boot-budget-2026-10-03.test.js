@@ -40,8 +40,7 @@ const CEILING = {
   // Settings/Draw/Estimate tab scripts stopped being counted as blocking (they were never
   // render-blocking; see measure()). Ceiling LOWERED 300 -> 192 KB so the gate still bites: ~22 KB
   // of real headroom, not 133 KB of slack. Was 300 KB measured 278 KB on 2026-10-03.
-  // deliberate raise 2026-12-09: main measured 197,703 B vs 196,608 B (+1,095 B) after merged PRs; ceiling 192 -> 194 KB (198,656 B), ~1 KB headroom.
-  blockingBytes: 194 * 1024,
+  blockingBytes: 192 * 1024,
   localScripts: 196,            // measured 178; deliberate raises 2026-10-05: + client-error-reporter.js (#2140, must run at boot to catch boot errors) + the offline sync badge (#2145) = 193 [+1 on merge: both PRs' boot tags, measured]; 2026-10-06 + storm-time.js (review R4-6-1: the one UTC→Eastern storm-date reader dol-fill + the D2D storm layer need at boot, 1.9 KB) = 195; +1 2026-10-07 demo-mode.js (Pro demo phase 2, #2294) = 196
   localBytes: 4.62 * 1024 * 1024, // deliberate raise 2026-10-12 (+0.02 MB): promise capture's Today rows + plan lanes in today-home.js / today-plan.js (~17 KB, deferred; the promise bundle itself is lazy, registered from today-home.js so blockingBytes does not move). (union of two deliberate raises, both 2026-10-11:4.4 + 0.05 + 0.15 MB.) deliberate raise 2026-10-11 (Ohio ORC 4722.04 cap: deposit-rule.js + the builder / invoice / deal-room / pre-flight wiring ~19 KB; LF bytes 4497 -> 4516 KB against the old 4506 KB) ALSO: deliberate raise 2026-10-11: per-theme My Skin backgrounds (my-skin.js 17 -> 49 KB, my-skin-logic.js 7 -> 22 KB: two-layer painter, IndexedDB cache, per-theme panel; all deferred, so blockingBytes is unchanged)
   htmlBytes: 520 * 1024,        // measured 477 KB
@@ -447,9 +446,8 @@ if (!SHIPPED_GATES) {
 // per-PR raise on rebase.
 // deliberate raise 2026-11-18 (attic acknowledgment, phase 3): attic-panel.js, attic-ack.js, attic-ack-text.js (lazy docgen group,
 // dark behind docAtticAckV1) + the signature widget's tick controls: shipped local 1370 -> 1385 KB.
-// deliberate raise 2026-12-09: main measured 2,578,472 B vs 2,550,784 B (+27,688 B); localBytes 2491 -> 2520 KB (2,580,480 B), ~2 KB headroom.
 const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 196 * 1024,
-  localBytes: 2520 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1385 * 1024, shippedBlockingBytes: 16 * 1024 };
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1385 * 1024, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
