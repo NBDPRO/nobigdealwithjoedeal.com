@@ -32,6 +32,13 @@ function startNewEstimate(leadId) {
   // open — so they opened a builder with no customer on it. Falling back to
   // the global keeps the card-detail + toolbar callers (which pass nothing)
   // behaving exactly as before.
+  //
+  // 2026-12-10: only while that card is really OPEN. The global outlives the
+  // phone job sheet and the inspection sheet, so a later "New Estimate" picked
+  // up the last customer the rep had looked at (openCardLeadId() in
+  // estimate-customer-link.js, same bundle, is the one test).
+  const L = window.NBDEstimateCustomerLink;
+  if (!leadId && L && typeof L.openCardLeadId === 'function' && !L.openCardLeadId()) { showNewEstimateChooser(null); return; }
   showNewEstimateChooser(leadId || window._cardDetailLeadId);
 }
 
@@ -125,6 +132,19 @@ function showNewEstimateChooser(leadId) {
       else if (typeof window.showEstimateTypeSelector === 'function') window.showEstimateTypeSelector();
     }
   }));
+
+  // Estimates the rep started and chose not to lose when they started a new
+  // one (estimate-v2-ui.js, 2026-12-10). Shown only when there are some.
+  const V2 = window.EstimateV2UI;
+  const keptCount = (V2 && typeof V2.keptDrafts === 'function' && typeof V2.showKeptDrafts === 'function') ? V2.keptDrafts().length : 0;
+  if (keptCount) {
+    sheet.appendChild(makeOption({
+      icon: '📝',
+      name: 'Unsaved drafts (' + keptCount + ')',
+      desc: 'Estimates you started and did not save',
+      onClick: () => { V2.showKeptDrafts(); }
+    }));
+  }
 
   const cancel = document.createElement('button');
   cancel.type = 'button';

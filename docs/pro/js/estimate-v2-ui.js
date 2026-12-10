@@ -4058,9 +4058,11 @@
   //
   // Writes state to localStorage on every render, and syncs to
   // Firestore estimate_drafts/{uid} at most once every 10s so
-  // reloads + device switches pick up where the rep left off.
-  // Draft is cleared on a successful save() or when a new builder
-  // session is opened with a different linked leadId.
+  // reloads + device switches can pick up where the rep left off.
+  // The draft says whether it holds UNSAVED WORK (`dirty`, 2026-12-10):
+  // only that is ever offered back, and only by asking (see open()).
+  // Draft is cleared on a successful save(), and when the rep starts
+  // new (the work is then kept under "Unsaved drafts").
   // ═════════════════════════════════════════════════════════
   const DRAFT_KEY_LOCAL = 'nbd_v2_draft_v1';
   let _draftLocalTimer = null;
@@ -4112,16 +4114,21 @@
       _draftLocalTimer = null;   // "pending" is observable (_flushDraftNow)
       if (state._callPrefillClean) return;   // the call's choices are never saved by themselves
       try {
-        const payload = collectDraft();
-        localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(payload));
+        // _draftPayload: the draft plus who wrote it and whether it holds
+        // unsaved work. An estimate exactly as opened or last saved is
+        // written too, marked dirty:false, and is never offered back (V-07:
+        // a reload after a save used to bring the saved estimate back as a
+        // second, unpinned copy).
+        localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload()));
       } catch (e) {
         // QuotaExceededError means old drafts need clearing; tell the user.
         console.warn('[estimate-v2] localStorage draft save failed:', e);
         window.showToast?.('Could not auto-save draft locally — browser storage is full. Clear old drafts or save manually.', 'warning', 6000);
       }
-      // Firestore push at most every 10s.
+      // Firestore push at most every 10s. Not while the cross-device copy is
+      // still being read (_offerRemoteDraft): this write would replace it.
       const now = Date.now();
-      if (now - _lastDraftRemotePush > 10_000) {
+      if (!_remoteLooking && now - _lastDraftRemotePush > 10_000) {
         _lastDraftRemotePush = now;
         pushDraftToFirestore().catch(err => {
           console.warn('[estimate-v2] draft push to Firestore failed:', err);
@@ -4135,15 +4142,14 @@
   }
 
   // Write a still-pending debounced local draft NOW, from the state it was
-  // scheduled for. open() resets `state` on a context change; without this a
-  // timer queued in the last 400ms would fire afterwards and save the RESET
-  // state over the rep's real draft.
+  // scheduled for: a call brief's choices are about to be applied on top of
+  // the rep's own edit, and the pending save must hold the rep's state.
   function _flushDraftNow() {
     if (!_draftLocalTimer) return;
     clearTimeout(_draftLocalTimer);
     _draftLocalTimer = null;
     if (state._reopenedClean || state._callPrefillClean) return;
-    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(collectDraft())); } catch (e) { /* best effort */ }
+    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
   async function pushDraftToFirestore() {
@@ -4153,7 +4159,7 @@
       {
         userId: window._user.uid,
         updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-        draft: collectDraft()
+        draft: _draftPayload()
       },
       { merge: true }
     );
@@ -4161,70 +4167,419 @@
     _draftRemoteErrorNotified = false;
   }
 
+  // The cross-device copy, or null: only the fetch half is left. Nothing is
+  // restored without a question, at any age (owner decision D4, 2026-12-10).
+  // The "restore silently under ten minutes" rule and the native "Resume your
+  // draft?" confirm that lived here opened a NEW estimate on top of old work.
   async function restoreDraft() {
-    // Local first (instant), then Firestore if newer.
-    let local = null;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY_LOCAL);
-      if (raw) local = JSON.parse(raw);
-    } catch (e) {}
-    let remote = null;
     try {
       if (window.db && window.doc && window.getDoc && window._user) {
         const snap = await window.getDoc(window.doc(window.db, 'estimate_drafts', window._user.uid));
-        if (snap.exists()) remote = snap.data().draft || null;
+        if (snap.exists()) return snap.data().draft || null;
       }
     } catch (e) {}
-    const pick =
-      !local && !remote ? null
-      : !local          ? remote
-      : !remote         ? local
-      : (remote.savedAt || 0) > (local.savedAt || 0) ? remote : local;
-    if (!pick) return false;
-    // F7 (finished 2026-08-16): the comment at the call site always said
-    // "OFFER to restore" — but the implementation restored silently, with only
-    // an easy-to-miss toast. A rep opening "new estimate" days later landed in
-    // a stale session (old customer, old scope) without realizing it, and the
-    // only way out was hand-deleting line items. A draft saved in the last few
-    // minutes is almost certainly an accidental close/reopen — keep restoring
-    // that seamlessly. Anything older is a genuine "resume or start fresh?"
-    // decision that belongs to the rep.
-    const ageMs = Date.now() - (pick.savedAt || 0);
-    if (ageMs > 10 * 60 * 1000) {
-      const mins = Math.round(ageMs / 60000);
-      const when = mins < 120 ? mins + ' minutes ago'
-        : mins < 2880 ? Math.round(mins / 60) + ' hours ago'
-        : Math.round(mins / 1440) + ' days ago';
-      const who = pick.customer && pick.customer.name ? ' (' + pick.customer.name + ')' : '';
-      // In the installed PWA, native confirm() is patched to always return
-      // true (standalone-compat.js), which silently re-runs the exact F7 bug
-      // above — the rep taps "new estimate" and lands in the stale session
-      // with no say in it. nbdConfirm gives a real modal with a real Cancel;
-      // it only exists in standalone mode, so fall back to confirm on desktop.
-      const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-      if (!(await ask('Resume your unsaved estimate draft from ' + when + who + '?\n\nOK resumes it — Cancel starts fresh and discards the draft.'))) {
-        clearDraft();
-        return false;
-      }
-    }
-    // Apply without clobbering fields that aren't in the draft.
-    Object.keys(pick).forEach(k => {
-      if (k === 'savedAt') return;
-      if (pick[k] == null) return;
-      state[k] = pick[k];
-    });
-    syncMeasurementInputs();
-    if (typeof syncCustomerInputs === 'function') syncCustomerInputs();
-    return true;
+    return null;
   }
 
   function clearDraft() {
     try { localStorage.removeItem(DRAFT_KEY_LOCAL); } catch (e) {}
+    _clearRemoteDraft();
+  }
+  function _clearRemoteDraft() {
     if (window.db && window.doc && window.deleteDoc && window._user) {
       try {
         window.deleteDoc(window.doc(window.db, 'estimate_drafts', window._user.uid));
       } catch (e) {}
     }
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // A NEW ESTIMATE IS NEW (2026-12-10; owner decisions D3 + D4)
+  //
+  // `state` outlives close(), and "New Estimate" used to reset it only in two
+  // narrow cases. So a new estimate opened on top of the last one: its
+  // customer, its lines and its saved id, and Save or Send rewrote the
+  // previous customer's estimate. Now every open is one of two paths:
+  //
+  //   REOPEN  open({ estimateId }): the Estimates list, the customer page.
+  //   NEW     everything else. ALWAYS a blank, separate estimate (D3), also
+  //           for the same customer.
+  //
+  // Unsaved work is never dropped and never brought back without a question
+  // (D4): "Continue it, or start new?". Start new keeps it as a draft on this
+  // device, reachable from New Estimate > Unsaved drafts. "Unsaved" means the
+  // estimate differs from how it was opened or last saved (_isDirty).
+  // ═════════════════════════════════════════════════════════
+  const KEPT_KEY = 'nbd_v2_kept_drafts_v1';   // nbd_ prefix: the sign-out purge clears it
+  const KEPT_MAX = 20;
+  const DRAW_TICKET_KEY = 'nbd_est_draw_return';
+  const DRAW_TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+  const MSG_KEPT = 'Kept as a draft. Find it under New Estimate, Unsaved drafts.';
+  const MSG_KEPT_ON_REOPEN = 'Your unsaved estimate was kept as a draft. Find it under New Estimate, Unsaved drafts.';
+  const MSG_KEEP_FAILED = 'This estimate could not be kept as a draft on this device, so it is still open. Save it first.';
+  const MSG_KEEP_FAILED_REOPEN = 'Your unsaved estimate could not be kept as a draft, so the other estimate was not opened. Save this one first.';
+  const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
+  // What a draft may put back into `state` (the keys collectDraft() writes).
+  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru',
+    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'workKind', 'upgrades', 'upgradeLog'];
+  let _baseline = null;       // _print() of the estimate as opened / last saved
+  let _slotChecked = false;   // a draft left by an earlier page load is asked about once
+  let _asking = false;        // the "Continue it, or start new?" question is on screen
+  let _openGen = 0;           // bumped by every open() and close()
+  let _drawTrip = false;      // "Draw it on the map" left from the estimate in memory
+  let _remoteLooking = false; // the cross-device copy is being read: no push yet
+
+  function _userId() { return (window._user && window._user.uid) || ''; }
+  function _toast(msg, kind) { if (typeof window.showToast === 'function') window.showToast(msg, kind || 'info'); }
+  function _linkMod() { return window.NBDEstimateCustomerLink || null; }
+  // What autosave writes: the draft, who wrote it, and whether it is unsaved work.
+  function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
+  function _print() {
+    const d = collectDraft();
+    delete d.savedAt;
+    try { return JSON.stringify(d); } catch (e) { return ''; }
+  }
+  function _markClean() { _baseline = _print(); }
+  function _isDirty() { return _baseline !== null && !state._callPrefillClean && _print() !== _baseline; }
+
+  // Who an unsaved estimate is for: the name, else the address, else ''.
+  function _unsavedLabel(d) {
+    const L = _linkMod();
+    if (L && typeof L.unsavedLabel === 'function') return L.unsavedLabel(d);
+    const c = (d && d.customer) || {};
+    return String(c.name || '').trim() || String(c.address || '').trim();
+  }
+  // A stored draft with nothing to offer: no unsaved work in it (dirty:false;
+  // drafts from before 2026-12-10 carry no flag and are asked about), or blank.
+  function _draftIsEmpty(d) {
+    if (!d || typeof d !== 'object' || d.dirty === false) return true;
+    const c = d.customer || {};
+    return !(_unsavedLabel(d) || String(c.phone || '').trim() || String(c.email || '').trim() || c.leadId
+      || (Array.isArray(d.scope) && d.scope.length) || (Array.isArray(d.passThru) && d.passThru.length)
+      || Number(d.measurements && d.measurements.rawSqft) > 0);
+  }
+
+  // The unsaved work a new open must not lose: what is in memory, else (once
+  // per page load) the draft an earlier page load left in the autosave slot.
+  // A draft stamped with another user's id is never offered.
+  function _unsavedWork() {
+    const first = !_slotChecked;
+    _slotChecked = true;
+    if (_isDirty()) return { kind: 'memory', draft: _draftPayload(), wasSaved: !!window._v2SavedEstimateId };
+    if (!first) return null;
+    let slot = null;
+    try { slot = JSON.parse(localStorage.getItem(DRAFT_KEY_LOCAL) || 'null'); } catch (e) { slot = null; }
+    if (_draftIsEmpty(slot) || (slot.uid && slot.uid !== _userId())) return null;
+    return { kind: 'stored', draft: slot, wasSaved: false };
+  }
+
+  // ── Kept drafts: localStorage, this device, this user ──────────────────
+  function _keptAll() {
+    try {
+      const a = JSON.parse(localStorage.getItem(KEPT_KEY) || '[]');
+      return Array.isArray(a) ? a.filter((k) => k && typeof k.id === 'string' && k.draft && typeof k.draft === 'object') : [];
+    } catch (e) { return []; }
+  }
+  function keptDrafts() {
+    const u = _userId();
+    return _keptAll().filter((k) => k.uid === u)
+      .map((k) => ({ id: k.id, keptAt: Number(k.keptAt) || 0, label: String(k.label || ''), wasSaved: k.wasSaved === true }));
+  }
+  // → 'ok' | 'full' | 'failed'. Never the saved-estimate pin: a kept draft
+  // saves as a NEW estimate (D3). `replacing` = the kept draft being opened
+  // in exchange, which does not count toward the cap.
+  function _keepDraft(work, replacing) {
+    const all = _keptAll();
+    const u = _userId();
+    if (all.filter((k) => k.uid === u && k.id !== replacing).length >= KEPT_MAX) return 'full';
+    const entry = {
+      id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      uid: u, keptAt: Date.now(), label: _unsavedLabel(work.draft), wasSaved: work.wasSaved === true, draft: work.draft,
+    };
+    try { localStorage.setItem(KEPT_KEY, JSON.stringify([entry].concat(all))); }
+    catch (e) { console.warn('[estimate-v2] could not keep the draft:', e && e.name); return 'failed'; }
+    return 'ok';
+  }
+  function _dropKept(id) {
+    try { localStorage.setItem(KEPT_KEY, JSON.stringify(_keptAll().filter((k) => k.id !== id))); } catch (e) { /* it stays listed */ }
+  }
+  function _takeKept(id) {
+    const u = _userId();
+    const hit = _keptAll().find((k) => k.id === id && k.uid === u) || null;
+    if (hit) _dropKept(id);
+    return hit;
+  }
+  function _when(ms) {
+    try { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  // New Estimate > Unsaved drafts: Open or Delete, one row each.
+  async function showKeptDrafts() {
+    const L = _linkMod();
+    if (!L || typeof L.ask !== 'function') return;
+    for (;;) {
+      const list = keptDrafts();
+      if (!list.length) return;
+      const pick = await L.ask({
+        title: 'Unsaved drafts',
+        rows: list.map((k) => ({
+          id: k.id,
+          title: k.label || 'No customer yet',
+          sub: 'Kept ' + _when(k.keptAt) + (k.wasSaved ? '. Saves as a new estimate.' : ''),
+          acts: [{ id: 'open:' + k.id, label: 'Open' }, { id: 'del:' + k.id, label: 'Delete' }],
+        })),
+        note: 'Drafts are kept on this device only, until you sign out.',
+        buttons: [{ id: 'close', label: 'Close' }],
+        escId: 'close',
+      });
+      if (typeof pick !== 'string') return;
+      if (pick.indexOf('open:') === 0) { open({ keptDraftId: pick.slice(5) }); return; }
+      if (pick.indexOf('del:') !== 0) return;
+      const sure = await L.ask({
+        title: 'Unsaved drafts',
+        body: 'Delete this draft? It cannot be brought back.',
+        buttons: [{ id: 'delete', label: 'Delete' }, { id: 'keep', label: 'Keep', primary: true }],
+        escId: 'keep',
+      });
+      if (sure === 'delete') _dropKept(pick.slice(4));
+    }
+  }
+
+  // Put a draft into a freshly reset `state`. Only the keys a draft holds.
+  function _applyDraft(d) {
+    DRAFT_KEYS.forEach((k) => {
+      if (d[k] == null) return;
+      state[k] = (k === 'measurements' || k === 'customer' || k === 'claim') ? Object.assign({}, state[k], d[k]) : d[k];
+    });
+    _syncModeToggles();
+    syncMeasurementInputs();
+    syncCustomerInputs();
+    if (state.customer && state.customer.leadId) loadLeadPhotos();
+  }
+
+  function _unsavedBody(work) {
+    const who = _unsavedLabel(work.draft);
+    if (work.wasSaved) return 'You have unsaved changes to the estimate for ' + (who || 'this customer') + '. Continue it, or start new?';
+    return who ? 'You have an unsaved estimate for ' + who + '. Continue it, or start new?'
+      : 'You have an unsaved estimate with no customer yet. Continue it, or start new?';
+  }
+  // → 'continue' | 'new'. No answer (Esc, a tap outside) = continue.
+  function _askUnsaved(work) {
+    const L = _linkMod();
+    let p;
+    try {
+      p = L.ask({
+        title: 'Unsaved estimate',
+        body: _unsavedBody(work),
+        note: 'Start new keeps this one as a draft on this device.',
+        buttons: [{ id: 'continue', label: 'Continue it', primary: true }, { id: 'new', label: 'Start new' }],
+        escId: 'continue',
+      });
+    } catch (e) { return Promise.resolve('continue'); }
+    return Promise.resolve(p).then((c) => (c === 'new' ? 'new' : 'continue'), () => 'continue');
+  }
+  // "Continue it": in-memory work stays exactly as it is (its saved-estimate
+  // pin included); a stored draft is loaded onto a blank estimate and is
+  // unsaved work from then on. Of what the caller asked for, two things still
+  // land on it: a drawing being sent in, and a call brief for the customer
+  // this estimate is already for (its choices are marked "from call" and are
+  // undone if the builder is closed untouched, as before).
+  function _continueWork(work, opts, reopenV3) {
+    if (work.kind !== 'memory') {
+      _resetEstimateState();
+      _markClean();
+      _applyDraft(work.draft);
+      if (reopenV3) _v3Open(false);
+    }
+    const lead = work.kind === 'memory' ? ((state.customer && state.customer.leadId) || state.leadId || null) : null;
+    const callSrc = (lead && opts.leadId === lead) ? _callPrefillSource(lead, opts) : null;
+    if (callSrc) {
+      _flushDraftNow();   // a save still pending from the rep's last edit keeps the rep's state
+      state._callPrefillClean = true;
+    }
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+    }
+    syncCustomerInputs();
+    render();
+    if (callSrc) _callPrefillStart(lead, callSrc);
+  }
+  // One answer about `work`. startNew() runs only once the work is safely
+  // kept: a draft that cannot be kept is never dropped, the work stays open
+  // and the rep is told why.
+  function _settleWork(work, opts, choice, startNew, reopenV3) {
+    if (choice === 'new') {
+      const kept = _keepDraft(work, opts.keptDraftId);
+      if (kept === 'ok') {
+        clearDraft();
+        _toast(MSG_KEPT, 'info');
+        startNew();
+        return;
+      }
+      _toast(kept === 'full' ? MSG_DRAFTS_FULL : MSG_KEEP_FAILED, 'warning');
+    }
+    _continueWork(work, opts, reopenV3);
+  }
+  // Ask about `work`, then settle it. With no dialog to ask with (the module
+  // did not load) nothing is asked and nothing is lost: unsaved work in memory
+  // for this same customer, or with no customer named, stays open; anything
+  // else is kept as a draft and the new estimate starts.
+  function _askAboutWork(work, opts, startNew) {
+    const L = _linkMod();
+    if (!L || typeof L.ask !== 'function') {
+      const lead = (state.customer && state.customer.leadId) || state.leadId || null;
+      const stay = work.kind === 'memory' && !opts.keptDraftId && (!opts.leadId || opts.leadId === lead);
+      _settleWork(work, opts, stay ? 'continue' : 'new', () => startNew(false), false);
+      return;
+    }
+    // What is in memory shows under the question (for a stored draft: a blank
+    // builder, never the draft itself before the answer).
+    syncCustomerInputs();
+    render();
+    _asking = true;
+    _askUnsaved(work).then((choice) => {
+      _asking = false;
+      // (true: that render used up the step layer's "customer already filled" skip.)
+      _settleWork(work, opts, choice, () => startNew(true), true);
+    });
+  }
+
+  // NEW: a blank estimate, then what the caller asked for.
+  function _startNew(opts, first) {
+    _resetEstimateState();
+    const kept = opts.keptDraftId ? _takeKept(opts.keptDraftId) : null;
+    // The customer: the caller's, else the card that is OPEN right now. Never
+    // the last card looked at (window._cardDetailLeadId outlives its sheet).
+    const L = _linkMod();
+    const leadId = kept ? null : (opts.leadId || (L && typeof L.openCardLeadId === 'function' ? L.openCardLeadId() : null) || null);
+    // Call to Close P1: a call brief's choices (the sheet's Start estimate,
+    // or the customer page's ?lead=<id>&callBrief=<callId> deep link).
+    const callSrc = leadId ? _callPrefillSource(leadId, opts) : null;
+    if (callSrc) state._callPrefillClean = true;
+    if (leadId) prefillFromLead(leadId);
+    // The Draw tool's address (never a customer: none until one is picked).
+    if (!kept && opts.address && !state.customer.address) state.customer.address = String(opts.address).trim().slice(0, 300);
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+    }
+    syncCustomerInputs();
+    render();
+    _markClean();
+    if (kept) {
+      _applyDraft(kept.draft);
+      render();
+      _toast('Draft opened. Save it to keep it.', 'info');
+    }
+    if (callSrc) _callPrefillStart(leadId, callSrc);
+    else if (first && !leadId && !kept) _offerRemoteDraft(opts);
+  }
+
+  // The cross-device copy (estimate_drafts/{uid}), looked at on the first new
+  // open of a page load that has no customer and no local draft. Asked about
+  // like any other unsaved work; if the rep has already started typing, it is
+  // kept as a draft instead, so the next autosave cannot overwrite it.
+  function _offerRemoteDraft(opts) {
+    const gen = _openGen;
+    _remoteLooking = true;
+    restoreDraft().then((remote) => {
+      _remoteLooking = false;
+      if (_draftIsEmpty(remote)) return;
+      const work = { kind: 'stored', draft: remote, wasSaved: false };
+      if (gen === _openGen && !_asking && !_isDirty() && _linkMod()) {
+        _askAboutWork(work, { importMeasurements: opts.importMeasurements }, () => {});
+      } else if (_keepDraft(work) === 'ok') {
+        _clearRemoteDraft();
+        _toast(MSG_KEPT_ON_REOPEN, 'info');
+      }
+    });
+  }
+
+  // REOPEN a saved estimate. → false when there is no such estimate (a new
+  // open follows, as before). Unsaved work is kept as a draft first.
+  function _reopen(opts) {
+    const id = opts.estimateId;
+    if (!(window._estimates || []).some((e) => e && e.id === id)) { rehydrateFromSaved(id); return false; }
+    const work = _unsavedWork();
+    if (work) {
+      const kept = _keepDraft(work);
+      if (kept !== 'ok') {
+        _toast(kept === 'full' ? MSG_DRAFTS_FULL : MSG_KEEP_FAILED_REOPEN, 'warning');
+        _continueWork(work, {}, false);
+        return true;
+      }
+      clearDraft();
+      _toast(MSG_KEPT_ON_REOPEN, 'info');
+    }
+    clearTimeout(_draftLocalTimer);
+    _draftLocalTimer = null;
+    _clearSendUi();
+    _clearDrawTrip();
+    rehydrateFromSaved(id);
+    _toast('Estimate loaded — review, regenerate docs, or edit', 'info');
+    render();
+    _markClean();
+    // Back from the Draw tool after a page reload: the drawing is a change.
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+      render();
+    }
+    return true;
+  }
+
+  // ── Draw round trip (V-06, V-08, NC-11) ────────────────────────────────
+  // "Draw it on the map" (estimate-v3-wizard.js drawIt) closes the builder and
+  // sends a drawing back through open({ importMeasurements }). The flag covers
+  // the same page; the ticket covers a page reload on the way (two hours).
+  function markDrawTrip() {
+    _drawTrip = true;
+    const c = state.customer || {};
+    try {
+      sessionStorage.setItem(DRAW_TICKET_KEY, JSON.stringify({
+        uid: _userId(),
+        estimateId: window._v2SavedEstimateId || null,
+        leadId: state.leadId || c.leadId || null,
+        address: String(c.address || '').slice(0, 300),
+        at: Date.now(),
+      }));
+    } catch (e) { /* storage blocked: the flag still covers this page */ }
+  }
+  function _clearDrawTrip() {
+    _drawTrip = false;
+    try { sessionStorage.removeItem(DRAW_TICKET_KEY); } catch (e) {}
+  }
+  // → { here: true } (the estimate is still in memory), { estimateId, leadId,
+  // address } from a fresh ticket, or null. One use.
+  function _takeDrawTrip() {
+    const here = _drawTrip;
+    let t = null;
+    try { t = JSON.parse(sessionStorage.getItem(DRAW_TICKET_KEY) || 'null'); } catch (e) { t = null; }
+    _clearDrawTrip();
+    if (here) return { here: true };
+    if (!t || typeof t !== 'object' || t.uid !== _userId() || !(Date.now() - (Number(t.at) || 0) < DRAW_TICKET_TTL_MS)) return null;
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { estimateId: text(t.estimateId), leadId: text(t.leadId), address: text(t.address) };
+  }
+
+  // What one estimate's send leaves on screen: the link box, the status lines,
+  // the co-owner fields. None of it may ride onto another estimate.
+  function _clearSendUi() {
+    _lastShare = null;
+    _lastSignLink = '';
+    const byId = (id) => ((typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null);
+    const box = byId('v2shareBox');
+    if (box) { box.innerHTML = ''; box.hidden = true; }
+    ['v2shareStatus', 'v2saveStatus', 'v2signStatus', 'v2measureStatus'].forEach((id) => {
+      const el = byId(id);
+      if (!el) return;
+      el.textContent = '';
+      if (el.classList) el.classList.remove('v2-status-err');
+    });
+    ['v2coName', 'v2coEmail'].forEach((id) => { const el = byId(id); if (el) el.value = ''; });
+    state._typed = null;
+    state._noCustomerOk = false;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -5231,7 +5586,7 @@
     _stateFromSavedDoc = estimateId;           // next fresh open resets (see open())
     // Baseline for save()'s checks: signed / sent / changed elsewhere SINCE
     // this reopen (a reopen may re-price a signed estimate, R6-2-2).
-    _lastSavedStamp = { id: estimateId, ms: _estimateStampMs(doc), lock: _lockOf(doc) };
+    _lastSavedStamp = { id: estimateId, ms: _estimateStampMs(doc), lock: _lockOf(doc), leadId: doc.leadId || null };
     window._editingEstimateId = estimateId;   // _saveEstimate updates this doc
     window._v2SavedEstimateId = estimateId;    // sendForSignature scopes to it
     if (typeof syncCustomerInputs === 'function') syncCustomerInputs();
@@ -5484,8 +5839,8 @@
   }
   let _savedIdOut = null;
   let _saveAsCopyOn = false;
-  // { id, ms, lock }: the estimate this builder last saved, its updatedAt and
-  // signing state (_lockOf) then.
+  // { id, ms, lock, leadId }: the estimate this builder last saved, its
+  // updatedAt, signing state (_lockOf) and customer then.
   let _lastSavedStamp = null;
 
   function _estimateStampMs(est) {
@@ -5521,8 +5876,9 @@
   async function _rememberSaved(id) {
     const r = await _readSavedEstimate(id);
     const est = (r.ok && r.est) || null;
-    // Unread: ms null, so the next Save again asks rather than assume unchanged.
-    _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est) };
+    // Unread: ms null, so the next Save again asks rather than assume unchanged
+    // (and leadId undefined: the moved-customer check has nothing to compare).
+    _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est), leadId: est ? (est.leadId || null) : undefined };
   }
   const SAVE_AGAIN_SIGNED = 'The homeowner signed this estimate, so Save again won\'t change it. ' +
     'Use Save as copy to keep these changes as a new estimate.';
@@ -5533,11 +5889,14 @@
   // pin: save as before), or false (refused; nothing written).
   const SAVE_AGAIN_UNREAD = 'Couldn\'t check the saved estimate just now (offline?), so nothing was saved. ' +
     'Try again in a moment, or use Save as copy.';
+  const SAVE_AGAIN_MOVED = 'This estimate was moved to a different customer since you opened it, so nothing was saved. ' +
+    'Open it again from the Estimates list, or use Save as copy.';
   async function _pinSavedEstimate(opts) {
     const id = window._v2SavedEstimateId || null;
     const editing = window._editingEstimateId || null;
-    // Nothing this builder saved or reopened, or another flow's edit id: as before.
-    if (!id || (editing && editing !== id)) return null;
+    // Nothing this builder saved or reopened: a new estimate. (Another flow's
+    // edit id no longer skips these checks: _saveInner sets it aside.)
+    if (!id) return null;
     const refuse = (msg) => {
       const el = document.getElementById('v2saveStatus');
       if (el) { el.textContent = msg; el.style.color = 'var(--red,#c53030)'; }
@@ -5561,6 +5920,10 @@
     // Save again keeps doing what that first save did.
     const lock = _lockOf(est);
     const mine = _lastSavedStamp && _lastSavedStamp.id === id ? _lastSavedStamp : null;
+    // Assigned to a different customer (Estimates list, another device) since
+    // this builder read it: saving the copy on screen would move it back, with
+    // the old customer's name and contact on it (NC-05, 2026-12-10).
+    if (mine && mine.leadId !== undefined && (est.leadId || null) !== mine.leadId) return refuse(SAVE_AGAIN_MOVED);
     if (lock && !(mine && mine.lock === lock) && !(lock === 'out' && opts.resend)) {
       return refuse(lock === 'signed' ? SAVE_AGAIN_SIGNED : SAVE_AGAIN_OUT);
     }
@@ -5579,7 +5942,6 @@
           : 'Not saved. Use Save as copy to keep both versions.');
       }
     }
-    window._editingEstimateId = id;
     return id;
   }
 
@@ -5610,6 +5972,8 @@
       _applySaveCopyGate();
       return null;
     }
+    // Another builder's edit id is theirs to keep.
+    if (prevEdit && prevEdit !== prevSaved) window._editingEstimateId = prevEdit;
     return _savedIdOut;
   }
 
@@ -5685,7 +6049,15 @@
         }
       }
 
-      const savedId = await window._saveEstimate(payload);
+      // window._editingEstimateId is shared with the older builder. This save
+      // goes onto this builder's own estimate or makes a new one, never onto
+      // an id another builder left there (2026-12-10); theirs is put back.
+      const own = _saveAsCopyOn ? null : (window._v2SavedEstimateId || null);
+      const theirs = (window._editingEstimateId && window._editingEstimateId !== own) ? window._editingEstimateId : null;
+      window._editingEstimateId = own;
+      let savedId = null;
+      try { savedId = await window._saveEstimate(payload); }
+      finally { if (theirs) window._editingEstimateId = theirs; }
 
       if (savedId) {
         // Expose the id so sendForSignature() can send THIS estimate (the
@@ -5696,6 +6068,7 @@
         _applySaveCopyGate();
         // F7: saved estimate → draft is obsolete.
         clearDraft();
+        _markClean();   // from here "unsaved" means changed since this save
         setStatus((_saveAsCopyOn ? '✓ Saved as a new copy — estimate #' : '✓ Saved — estimate #')
           + savedId.substring(0, 8) + '…'
           // _saveEstimate's lead stamp-back failed (best-effort): say so here too.
@@ -5992,10 +6365,21 @@
   // a reopen's email/phone, the bleed would have reached the signature email
   // too. window._v2SavedEstimateId is estimate-scoped as well: left set,
   // Send for Signature skipped the save and scoped B's envelope to A's id.
+  function _syncModeToggles() {
+    const toggle = (id, on) => { const b = document.getElementById(id); if (b) b.classList.toggle('active', on); };
+    toggle('v2modePerSq', state.mode === 'per-sq');
+    toggle('v2modeLine', state.mode === 'line-item');
+    toggle('v2jobInsurance', state.jobMode === 'insurance');
+    toggle('v2jobCash', state.jobMode === 'cash');
+  }
   function _resetEstimateState() {
     // Same guard close() applies: a new estimate must never Save as an UPDATE
-    // of the saved one this state was loaded from.
-    if (_stateFromSavedDoc && window._editingEstimateId === _stateFromSavedDoc) window._editingEstimateId = null;
+    // of the saved one this state was loaded from, or of the one this builder
+    // saved. (Another builder's edit id is not ours to clear.)
+    const ed = window._editingEstimateId || null;
+    if (ed && (ed === _stateFromSavedDoc || ed === window._v2SavedEstimateId)) window._editingEstimateId = null;
+    clearTimeout(_draftLocalTimer);   // an autosave still pending belongs to the estimate being left
+    _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
     state.estimateName = '';
     state.leadId = null;
@@ -6007,11 +6391,7 @@
     _dismissUndo();
     window._v2SavedEstimateId = null;
     // Repaint the controls from the fresh state, the same way a reopen does.
-    const toggle = (id, on) => { const b = document.getElementById(id); if (b) b.classList.toggle('active', on); };
-    toggle('v2modePerSq', state.mode === 'per-sq');
-    toggle('v2modeLine', state.mode === 'line-item');
-    toggle('v2jobInsurance', state.jobMode === 'insurance');
-    toggle('v2jobCash', state.jobMode === 'cash');
+    _syncModeToggles();
     syncMeasurementInputs();
     // A fresh page shows empty measurement boxes (their "e.g." hints), not 0s.
     document.querySelectorAll('#estV2Modal input[type=number][data-field]').forEach(el => {
@@ -6019,11 +6399,23 @@
     });
     syncCustomerInputs();
     ['v2measureAddr'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-    ['v2measureStatus', 'v2saveStatus', 'v2signStatus'].forEach(id => {
-      const el = document.getElementById(id); if (el) el.textContent = '';
-    });
+    // The last estimate's link box, status lines and co-owner fields, and a
+    // Draw trip that started from it.
+    _clearSendUi();
+    _clearDrawTrip();
   }
 
+  function _v3Open(reopened) {
+    if (window.EstimateV3 && typeof window.EstimateV3.onOpen === 'function') {
+      try { window.EstimateV3.onOpen({ reopened: reopened }); } catch (e) { console.warn('[v3] onOpen failed:', e); }
+    }
+  }
+
+  // Two paths (2026-12-10, see "A NEW ESTIMATE IS NEW" above):
+  //   opts.estimateId → REOPEN that saved estimate.
+  //   anything else   → NEW: always a blank estimate, then opts.leadId /
+  //                     address / importMeasurements / callPrefill /
+  //                     keptDraftId. Unsaved work is asked about first.
   function open(opts) {
     opts = opts || {};
     ensureModal();
@@ -6039,6 +6431,12 @@
     if (window.EstimateV3 && typeof window.EstimateV3.onOpen === 'function') {
       try { window.EstimateV3.onOpen({ reopened: !!opts.estimateId }); } catch (e) { console.warn('[v3] onOpen failed:', e); }
     }
+    // "Continue it, or start new?" is on screen: that answer decides, not a
+    // second open. (Checked here, below the V3 hand-off, on purpose: a source
+    // pin in tests/estimate-v3-wizard-2026-10-02.test.js measures the distance
+    // from the top of open() to that hand-off.)
+    if (_asking) return;
+    _openGen++;
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
     // A previous session's pending undo / open row editor belong to it.
     _dismissUndo();
@@ -6048,77 +6446,35 @@
     if (_DP() && typeof _DP().load === 'function') {
       _DP().load().then(() => { if (!_packetChoice) renderPacket(); }).catch(() => {});
     }
-    const pendingImport = opts.importMeasurements || null;
-    // 3B: reopen a saved V2 estimate (routed here from the estimates list).
-    // Rehydrate its state and render — takes precedence over draft restore.
-    if (opts.estimateId) {
-      if (rehydrateFromSaved(opts.estimateId)) {
-        if (typeof window.showToast === 'function') window.showToast('Estimate loaded — review, regenerate docs, or edit', 'info');
+    // A drawing coming back from "Draw it on the map" goes onto the estimate
+    // the trip started from: the one in memory, or (after a page reload) the
+    // saved estimate / the customer on the trip's ticket.
+    if (opts.importMeasurements && !opts.estimateId && !opts.keptDraftId) {
+      const trip = _takeDrawTrip();
+      if (trip && trip.here) {
+        // No question, no reset: the estimate in memory, its customer and its
+        // saved-estimate pin exactly as the rep left them.
+        applyImportedMeasurements(opts.importMeasurements);
+        _toast('Drawing measurements imported into V2 Builder', 'success');
+        syncCustomerInputs();
         render();
         return;
       }
-      // Fall through to a normal open if the doc wasn't found.
-    } else {
-      // Fresh open (from a lead or a draft) — NOT a reopen. Clear any stale
-      // replay state so we don't render a previous reopen's saved numbers.
-      state._reopenedDoc = null;
-      state._reopenedClean = false;
+      if (trip) opts = Object.assign({}, opts, { estimateId: trip.estimateId || undefined, leadId: trip.leadId || opts.leadId, address: trip.address || opts.address });
     }
-    // F7: if there's a draft AND the caller didn't pass a leadId
-    // (i.e. fresh "start new estimate" click), offer to restore it.
-    // Prefilling from a lead overrides any stale draft since the
-    // lead data is authoritative.
-    const leadId = opts.leadId || window._cardDetailLeadId || null;
-    // New context → new estimate: after a reopened SAVED estimate (it lives in
-    // Firestore; an edited one is also in the autosave draft), or when the
-    // linked customer changes. Same customer keeps the in-memory work.
-    const prevLeadId = (state.customer && state.customer.leadId) || state.leadId || null;
-    if (_stateFromSavedDoc || (leadId && prevLeadId && prevLeadId !== leadId)) {
-      _flushDraftNow();
-      _resetEstimateState();
-    }
-    // Call to Close P1: a call brief's choices (the sheet's Start estimate,
-    // or the customer page's ?lead=<id>&callBrief=<callId> deep link).
-    const callSrc = leadId ? _callPrefillSource(leadId, opts) : null;
-    if (callSrc) {
-      _flushDraftNow();   // a save still pending from the rep's last edit keeps the rep's state
-      state._callPrefillClean = true;
-    }
-    if (leadId) {
-      prefillFromLead(leadId);
-      if (pendingImport) {
-        applyImportedMeasurements(pendingImport);
-        if (typeof window.showToast === 'function') window.showToast('Drawing measurements imported into V2 Builder', 'success');
-      }
-      render();
-      if (callSrc) _callPrefillStart(leadId, callSrc);
-      return;
-    }
-    restoreDraft().then((restored) => {
-      if (pendingImport) {
-        applyImportedMeasurements(pendingImport);
-        if (typeof window.showToast === 'function') {
-          window.showToast(restored
-            ? 'Drawing measurements imported — they replace the restored draft’s measurements'
-            : 'Drawing measurements imported into V2 Builder', 'success');
-        }
-      } else if (restored) {
-        if (typeof window.showToast === 'function') {
-          window.showToast('Restored unsaved draft', 'info');
-        }
-      }
-      // W142: always sync the new Customer/Claim/Tier/County inputs
-      // on open so the rep sees the current in-memory state even
-      // when there's no lead AND no draft to restore. Without this,
-      // a fresh-no-lead open shows the modal's hardcoded HTML
-      // defaults regardless of what state was preserved across
-      // previous opens.
-      syncCustomerInputs();
-      render();
-    });
+    // 3B: reopen a saved V2 estimate (routed here from the estimates list).
+    // A doc that is not there falls through to a normal new open.
+    if (opts.estimateId && _reopen(opts)) return;
+    const first = !_slotChecked;
+    const work = _unsavedWork();
+    // Nothing unsaved: synchronous, so a caller can read the builder right
+    // after open(). Saved-and-unchanged is not unsaved work (D3).
+    if (!work) { _startNew(opts, first); return; }
+    _askAboutWork(work, opts, (again) => { if (again) _v3Open(false); _startNew(opts, false); });
   }
 
   function close() {
+    _openGen++;
     const m = document.getElementById('estV2Modal');
     if (m) m.classList.remove('open');
     closePresentation(); // Phase 3: never leave the overlay armed for next open
@@ -6943,6 +7299,11 @@
     finalize,
     save,
     saveAsCopy,
+    // A new estimate is new (2026-12-10): the kept drafts (estimate-entry.js
+    // chooser) and the Draw round trip (estimate-v3-wizard.js drawIt).
+    keptDrafts,
+    showKeptDrafts,
+    markDrawTrip,
     // 2026-10-03: the one homeowner flow (V3's Finish primary calls it too).
     sendToHomeowner,
     signOnThisPhone,
@@ -7000,6 +7361,9 @@
       sendToHomeowner: sendToHomeowner,
       signOnThisPhone: signOnThisPhone,
       lastShare: () => _lastShare,
+      // tests/estimate-new-is-new-2026-12-10.test.js
+      lastSignLink: () => _lastSignLink,
+      isDirty: _isDirty,
       // R6-3-2 (2026-10-07): the 💬 Text link's "ok to text?" gate.
       _textShare: _textShare,
       // Deal packet (2026-10-04) — tests/deal-packet-2026-10-04.test.js.

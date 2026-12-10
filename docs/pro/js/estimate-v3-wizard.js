@@ -364,6 +364,8 @@
     const st = v2state();
     const leadId = st.leadId || (st.customer && st.customer.leadId) || null;
     try { sessionStorage.setItem(DRAW_PREFILL_KEY, JSON.stringify({ address: address.slice(0, 300), leadId: leadId })); } catch (_) {}
+    // The way back (2026-12-10): the drawing returns to THIS estimate.
+    if (window.EstimateV2UI && typeof window.EstimateV2UI.markDrawTrip === 'function') window.EstimateV2UI.markDrawTrip();
     if (typeof window.goTo === 'function' && document.getElementById('view-draw')) {
       const close = ui.modal && ui.modal.querySelector('.v2-close');
       if (close) close.click();
