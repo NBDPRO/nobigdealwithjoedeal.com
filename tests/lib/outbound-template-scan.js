@@ -81,6 +81,7 @@ const TEMPLATE_FILES = Object.freeze([
   'docs/pro/js/attic-ack-text.js',   // the attic acknowledgment wording (2026-11-18, phase 3)
   'docs/pro/js/p5-forms.js',         // the phase 5 forms' own (drafter) wording (2026-11-19)
   'docs/pro/js/nbd-comms.js',
+  'docs/pro/js/reengage-logic.js',   // the Re-engage queue's three drafts (2026-12-10)
 ]);
 
 /**
