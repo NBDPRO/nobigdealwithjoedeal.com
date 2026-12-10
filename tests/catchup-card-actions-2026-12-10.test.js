@@ -747,9 +747,22 @@ const ok = T.ok;
     h.reset();
     h.fs.failNext = { code: 'unavailable' };
     await h.tap('[data-cu="undo"]');
-    ok('an Undo whose transaction fails: "Could not undo … (unavailable). Open the job to set its stage. Removed from the Undo list."', JSON.stringify(h.lastToast()) === JSON.stringify({
-      msg: 'Could not undo "Not a win: Dana Sample-L1" (unavailable). Open the job to set its stage. Removed from the Undo list.', type: 'error' }) && h.log().length === 0, JSON.stringify(h.toasts));
+    // A dropped signal is not a reason to lose the only exact Undo: the entry stays so a second tap can run it.
+    ok('an Undo whose transaction fails with a network error: "Could not undo … (unavailable). Try again." and the entry stays', JSON.stringify(h.lastToast()) === JSON.stringify({
+      msg: 'Could not undo "Not a win: Dana Sample-L1" (unavailable). Try again.', type: 'error' }) && h.log().length === 1 && h.progressDoc().log.length === 1, JSON.stringify(h.toasts));
     ok('…the job stays lost in Firestore and in memory (nothing half-undone)', h.fs.docs['leads/L1'].stage === 'lost' && h.lead('L1').stage === 'lost' && h.lead('L1')._stageRole === 'lost');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…and the second tap restores the job exactly', h.fs.docs['leads/L1'].stage === 'closed' && h.fs.docs['leads/L1'].closedAt === NOW - 300 * DAY && h.log().length === 0 && h.lastToast().msg === 'Undone: Not a win: Dana Sample-L1', JSON.stringify(h.toasts));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    h.reset();
+    h.fs.failNext = { code: 'permission-denied' };
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo refused for good (permission-denied) still leaves the list, so earlier entries stay undoable', JSON.stringify(h.lastToast()) === JSON.stringify({
+      msg: 'Could not undo "Not a win: Dana Sample-L1" (permission-denied). Open the job to set its stage. Removed from the Undo list.', type: 'error' }) && h.log().length === 0, JSON.stringify(h.toasts));
   }
 
   // ── 15. The busy flag around the lost-reason picker ──────────────────

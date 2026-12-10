@@ -247,6 +247,7 @@
   // Undo is a RESTORE (stage-write.js undoLostMove), never a second stage move: a move back would
   // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
   const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
+  const UNDO_RETRY = ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted'];
   const CO_FIELDS = ['jobValue', 'originalJobValue', 'changeOrders'];
   const SOURCE_FIELDS = ['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'];
   const CO_REFUSED = {
@@ -339,6 +340,8 @@
           // A stage undo that cannot run leaves the list (it would block every earlier entry for good);
           // the job keeps its saved stage, and the owner is told where to change it.
           const m = (err && (err.code || err.message)) || 'error';
+          // A dropped signal keeps the entry: the exact restore is the only good way back, so a second tap can run it.
+          if (UNDO_RETRY.indexOf(m) !== -1) { toast('Could not undo "' + e.label + '" (' + m + '). Try again.', 'error'); return false; }
           _progress.log = L().popLog(_progress.log);
           await saveProgress();
           toast((m === 'UNDO_STALE' ? 'Can\'t undo "' + e.label + '": the job was changed since.'
