@@ -678,6 +678,8 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     ok('the page drawer was fetched now, and only now', w.log.pdfjsLoads === 1);
     const given = w.log.opened[0] && w.log.opened[0].data;
     ok('it is given the bytes of the very PDF that Share PDF would send', !!given && Buffer.from(given).toString('latin1') === BUILT, given && given.length);
+    // pdf.js would otherwise build code from text (new Function) for some fonts, which the CRM's security policy refuses.
+    ok('...and is told never to build code from text', w.log.opened.length === 1 && w.log.opened[0].isEvalSupported === false, w.log.opened[0] && String(w.log.opened[0].isEvalSupported));
     const boxes = w.pageBoxes();
     ok('one page-shaped box per page, each named for a screen reader', boxes.length === 5 && boxes[0].getAttribute('aria-label') === 'Page 1 of 5' && boxes[4].getAttribute('aria-label') === 'Page 5 of 5', boxes.length);
     ok('a line reads "Page 1 of 5"', w.pageLine() === 'Page 1 of 5', w.pageLine());
