@@ -231,6 +231,16 @@ const plain = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/
     ok('the first 20 show, the other 6 sit behind "Show 6 more"', cut > 0 && rowsOf(q.slice(0, cut)) === 20 && /<summary[^>]*>Show 6 more<\/summary>/.test(q), q.slice(cut, cut + 200));
   }
 
+  console.log('\nMONEY: EXACTLY 20 UNPAID');
+  {
+    const twenty = [];
+    for (let i = 1; i <= 20; i++) twenty.push({ id: 't' + i, leadId: 'T' + i, customerName: 'Twen ' + i + ' Tee', status: 'sent', total: 10 * i, balanceDue: 10 * i, dueDate: daysFromNow(i % 2 ? -i : i) });
+    const { MD, scrollEl } = moneyPage(twenty, []);
+    await MD.refresh();
+    const q = queueHtml(scrollEl.innerHTML);
+    ok('all 20 show and nothing is folded away (no empty "Show 0 more")', rowsOf(q) === 20 && q.indexOf('<details') < 0 && q.indexOf('Show 0 more') < 0, rowsOf(q) + ' rows');
+  }
+
   console.log('\nMONEY: NOTHING UNPAID');
   {
     const { MD, scrollEl } = moneyPage([{ id: 'p', customerName: 'Hal Hart', status: 'paid', total: 10, balanceDue: 0 }], []);

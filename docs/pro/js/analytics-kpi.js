@@ -794,7 +794,7 @@
     leads.forEach(function (l) { if (l && l.id) leadById[l.id] = l; });
     function invRow(inv, amt) {
       var l = inv.leadId && leadById[inv.leadId];
-      var who = inv.customerName || inv.clientName || inv.name || (l && [l.firstName, l.lastName].filter(Boolean).join(' ')) || (l && (l.name || l.customerName)) || 'Invoice';
+      var who = inv.customerName || inv.clientName || inv.name || (l && (l.name || [l.firstName, l.lastName].filter(Boolean).join(' ') || l.customerName)) || 'Invoice';
       return { t: (inv.invoiceNumber ? '#' + inv.invoiceNumber + ' · ' : '') + who, s: inv.status || '', a: amt };
     }
     function expRow(e) {

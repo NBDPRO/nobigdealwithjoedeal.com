@@ -12,10 +12,10 @@
  *   - a supplier merged from two spellings is named as the Expenses screen names
  *     it (the name on its newest cost), whatever order the costs load in;
  *   - an invoice with no customer name shows its customer's name from the book,
- *     as Money does;
+ *     in Money's order (the lead's name, then first and last names);
  *   - amounts with fractions of a cent: tile, rows and sheet total agree with
  *     Money (each payment rounded to the cent);
- *   - a source of only spaces counts as no source;
+ *   - a source of only spaces counts as no source (the sheet and the Home row's top source);
  *   - D6: "no role" is the owner only for a solo account (no companyId, or the
  *     person's own uid), the app's canvasser rule;
  *   - the phone Back button closes an open sheet;
@@ -94,6 +94,8 @@ console.log('THE SHEET');
   for (let i = 0; i < 201; i++) many.push({ t: 'Row ' + i, s: '', a: i + 1 });
   const h2 = P.open({ k: { title: 'Many', go: 'crm', goLabel: 'Open CRM', rows: many } }, 'k');
   ok('a list of 201 shows 200 rows and says where it was cut', (h2.match(/class="ak-dr-row/g) || []).length === 200 && /Showing the top 200 of 201/.test(h2), String((h2.match(/class="ak-dr-row/g) || []).length));
+  const h3 = P.open({ k: { title: 'Exactly', go: 'crm', goLabel: 'Open CRM', rows: many.slice(0, 200) } }, 'k');
+  ok('a list of exactly 200 shows all 200 and says nothing was cut', (h3.match(/class="ak-dr-row/g) || []).length === 200 && h3.indexOf('Showing the top') < 0, text(h3).slice(-120));
 }
 
 console.log('\nROW ORDER AND CAPTIONS');
@@ -147,6 +149,11 @@ console.log('\nSUPPLIER NAME: THE EXPENSES SCREEN\'S (the newest cost\'s spellin
   const b = P.CFA({ expenses: rows.slice().reverse() }).expSupplierLeaderboard[0];
   ok('oldest first: the bar reads the newest spelling', a.supplier === 'ABC Supply, LLC' && a.cents === 3000, JSON.stringify(a));
   ok('newest first: the same name', b.supplier === 'ABC Supply, LLC', JSON.stringify(b));
+  // Expenses sorts by date, newest first: a cost with no date sorts last, so the dated spelling names it.
+  const undated = [{ id: 'u', supplier: 'abc supply', amountCents: 500, costType: 'direct', date: null }, rows[1]];
+  const c = P.CFA({ expenses: undated }).expSupplierLeaderboard[0];
+  const e = P.CFA({ expenses: undated.slice().reverse() }).expSupplierLeaderboard[0];
+  ok('a cost with no date does not name the supplier over a dated one', c.supplier === 'ABC Supply, LLC' && e.supplier === 'ABC Supply, LLC' && c.cents === 2500, JSON.stringify([c, e]));
 }
 
 console.log('\nAN INVOICE WITH NO CUSTOMER NAME');
@@ -157,6 +164,17 @@ console.log('\nAN INVOICE WITH NO CUSTOMER NAME');
     invoices: [{ id: 'i9', invoiceNumber: '2001', customerName: '', leadId: 'L9', status: 'sent', total: 1200, balanceDue: 1200 }],
   });
   ok('the Unpaid row names the customer from the book, as Money does', m.drill.unpaid.rows[0].t === '#2001 · Nia Noname', m.drill.unpaid.rows[0].t);
+  // Money's order: the lead's name, then its first and last names.
+  const m2 = P.CFA({
+    leads: [{ id: 'N1', name: 'Nora Nameonly', stage: 'final_payment' }, { id: 'B1', name: 'Pat and Sam Doe', firstName: 'Pat', lastName: 'Doe', stage: 'final_payment' }],
+    invoices: [
+      { id: 'i1', invoiceNumber: '3001', customerName: '', leadId: 'N1', status: 'sent', total: 900, balanceDue: 900 },
+      { id: 'i2', invoiceNumber: '3002', customerName: '', leadId: 'B1', status: 'sent', total: 800, balanceDue: 800 },
+    ],
+  });
+  const who = m2.drill.unpaid.rows.map((r) => r.t).sort();
+  ok('a lead with only a name: that name', who[0] === '#3001 · Nora Nameonly', JSON.stringify(who));
+  ok('a lead with a name and first and last names: the name, as Money\'s Collections Queue shows it', who[1] === '#3002 · Pat and Sam Doe', JSON.stringify(who));
 }
 
 console.log('\nFRACTIONS OF A CENT');
@@ -176,6 +194,10 @@ console.log('\nA SOURCE OF ONLY SPACES');
   const m = P.CFA({ leads: [{ id: 'a', name: 'Sp Ace', source: '   ' }, { id: 'b', name: 'No Src', source: '' }] });
   ok('counts as no source: one "Unknown" bar of 2, no blank bar', m.sourceMap.Unknown === 2 && Object.keys(m.sourceMap).length === 1, JSON.stringify(m.sourceMap));
   ok('its list is "Leads with no source"', m.drill['source:Unknown'] && m.drill['source:Unknown'].title === 'Leads with no source' && m.drill['source:Unknown'].rows.length === 2);
+  // The Home KPI row's New Leads card ("Top: <source>") counts the same way.
+  P.win._leads = [{ id: 'a', source: '   ' }, { id: 'b', source: '' }, { id: 'c', source: 'Referral' }];
+  const k = P.win.computeKPIs();
+  ok('the Home row\'s top source is "Unknown" with 2, not a blank name', k.topSource === 'Unknown' && k.topSourceCount === 2, JSON.stringify([k.topSource, k.topSourceCount]));
 }
 
 console.log('\nD6: WHO COUNTS AS THE OWNER WHEN THERE IS NO ROLE');
