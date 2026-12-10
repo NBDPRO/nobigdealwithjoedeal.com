@@ -1,0 +1,372 @@
+#!/usr/bin/env node
+/**
+ * tests/estimate-assign-everywhere-2026-12-10.test.js — everywhere else an
+ * estimate meets a customer: the Estimates list, Assign, Duplicate, job
+ * templates, the classic builder and the Text button.
+ *
+ * Reported live (2026-12-10): estimates not linking to customers. The builder
+ * was fixed first (tests/estimate-new-is-new-2026-12-10.test.js and
+ * tests/estimate-customer-link-flow-2026-12-10.test.js). This suite covers the
+ * rest of the places an estimate gets, loses or moves a customer.
+ *
+ * Owner decisions (2026-12-10):
+ *   D1  No customer: the app shows the customer with the same phone, email or
+ *       address; one tap attaches; no match: one tap makes a new customer from
+ *       what was typed. Never attached automatically.
+ *   Defaults taken without asking, built here:
+ *       the list chip has a third state (the customer is not in the list);
+ *       a copy starts with no customer details; Assign carries the customer's
+ *       email and phone onto the estimate; Unassign clears them and clears the
+ *       old customer's job value when it came from that estimate; Assign
+ *       refuses a signed or out-for-signature estimate; job templates and the
+ *       classic builder use the same card as the builder.
+ *
+ * Behaviour: the real files run in a vm with fake Firestore helpers that record
+ * every read and write in order. The customer card itself is scripted (its
+ * answers are queued); the browser pass checks how it looks.
+ * Every name, number and address here is invented.
+ *
+ * Run: node tests/estimate-assign-everywhere-2026-12-10.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { pathToFileURL } = require('url');
+
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+let passed = 0, failed = 0;
+const fails = [];
+function ok(label, cond, detail) {
+  if (cond) { console.log('  ✓ ' + label); passed++; }
+  else {
+    console.log('  ✗ ' + label + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500) : ''));
+    failed++; fails.push(label);
+  }
+}
+async function section(title, fn) {
+  console.log('\n' + title);
+  try { await fn(); } catch (e) { ok(title + ' — ran', false, e && e.stack); }
+}
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+const LINK_FILE = 'docs/pro/js/estimate-customer-link.js';
+const SYNC_URL = pathToFileURL(path.join(ROOT, 'docs/pro/js/estimate-lead-sync.js')).href;
+
+// ── a small fake page ────────────────────────────────────────────────────
+function makePage() {
+  const byId = {};
+  const el = (tag) => {
+    const classes = new Set();
+    const node = {
+      tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, hidden: false,
+      disabled: false, children: [], parentNode: null, _on: {},
+      classList: { add(c) { classes.add(c); }, remove(c) { classes.delete(c); }, contains(c) { return classes.has(c); }, toggle(c, on) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); } },
+      appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; if (ch) { ch.parentNode = node; node.children.push(ch); } return ch; },
+      setAttribute() {}, getAttribute() { return null; }, addEventListener(t, fn) { (node._on[t] = node._on[t] || []).push(fn); }, removeEventListener() {},
+      querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, remove() {}, setSelectionRange() {},
+    };
+    return node;
+  };
+  const document = { head: el('head'), body: el('body'), createElement: el, activeElement: null, baseURI: 'https://example.test/pro/dashboard.html',
+    getElementById(id) { return byId[id] || null; }, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
+  const store = {};
+  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const logs = [];
+  const rec = (...a) => { logs.push(a.map((x) => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch (_) { return String(x); } })())).join(' ')); };
+  const win = { localStorage, sessionStorage: localStorage, document, location: { origin: 'https://example.test', pathname: '/pro/dashboard.html', hash: '', search: '', href: 'https://example.test/pro/dashboard.html' }, innerWidth: 390, addEventListener() {} };
+  win.window = win;
+  win.matchMedia = () => ({ matches: false });
+  const sandbox = { window: win, document, localStorage, sessionStorage: localStorage, Event: function (t) { this.type = t; }, location: win.location, navigator: { userAgent: 'node' },
+    console: { log: rec, warn: rec, error: rec, info: rec, debug: rec },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, URL, URLSearchParams, CSS: { escape: (s) => String(s) } };
+  vm.createContext(sandbox);
+  return { win, sandbox, byId, document, logs, store };
+}
+const runFile = (env, rel) => vm.runInContext(read(rel), env.sandbox, { filename: path.basename(rel) });
+
+const ENGINE = [
+  'docs/pro/js/estimate-config.js', 'docs/pro/js/ky-insurance-law.js', 'docs/pro/js/deposit-rule.js',
+  'docs/pro/js/product-data.js', 'docs/pro/js/roofivent-catalog.js', 'docs/pro/js/estimate-labor-catalog.js',
+  'docs/pro/js/estimate-builder-v2.js', 'docs/pro/js/estimate-catalog-xactimate.js', 'docs/pro/js/estimate-logic-engine.js',
+  'docs/pro/js/care-plan-discount.js', 'docs/pro/js/customer-estimate-rows.js', 'docs/pro/js/estimate-finalization.js',
+];
+
+// Invented customers: L1 has an estimate (E1) that gave them their job value.
+const LEADS = () => [
+  { id: 'L1', firstName: 'Devon', lastName: 'Price', address: '1 Elm St, Dayton, OH 45402', email: 'devon@example.test', phone: '(513) 555-0101', primaryEstimateId: 'E1', jobValue: 12775 },
+  { id: 'L2', firstName: 'Glen', lastName: 'Hartley', address: '2 Oak St, Dayton, OH 45402', email: '', phone: '513-555-0102' },
+  { id: 'L3', firstName: 'Caleb', lastName: 'Ross', address: '9 Pine St, Dayton, OH 45402', email: 'caleb@example.test', phone: '513-555-0103' },
+  { id: 'L4', firstName: 'Nora', lastName: 'Bare', address: '4 Ash Ct, Dayton, OH 45402', email: '', phone: '' },
+];
+const ESTIMATES = () => ({
+  E1: { userId: 'u1', leadId: 'L1', name: 'Elm roof', owner: 'Devon Price', addr: '1 Elm St, Dayton, OH 45402', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101', grandTotal: 12775 },
+  E2: { userId: 'u1', leadId: null, name: 'Walk-in roof', owner: 'Wendy Walkin', addr: '77 Other St, Dayton, OH 45402', customerEmail: 'wendy@example.test', customerPhone: '513-555-0177', grandTotal: 9000 },
+  E3: { userId: 'u1', leadId: 'L1', name: 'Elm gutters', owner: 'Devon Price', addr: '1 Elm St, Dayton, OH 45402', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101', grandTotal: 3400, createdAt: 5 },
+});
+
+// The page the Estimates list, Assign and the module live on.
+function boot(opts) {
+  opts = opts || {};
+  const env = makePage();
+  const W = env.win;
+  const calls = [];       // every read, write, registry call and toast, in order
+  const B = { failWrite: null, failLeadRead: false, hangEstimateRead: false };
+  ENGINE.forEach((f) => runFile(env, f));
+  env.sandbox.EstimateBuilderV2 = W.EstimateBuilderV2;
+  runFile(env, LINK_FILE);
+  runFile(env, 'docs/pro/js/estimate-v2-ui.js');
+  const L = W.NBDEstimateCustomerLink;
+  L.leadSync = () => import(SYNC_URL);
+
+  const fsStore = {};
+  LEADS().forEach((l) => { const d = Object.assign({}, l); delete d.id; fsStore['leads/' + l.id] = d; });
+  const ests = Object.assign(ESTIMATES(), opts.estimates || {});
+  Object.keys(ests).forEach((id) => { fsStore['estimates/' + id] = ests[id]; });
+  Object.keys(opts.leadDocs || {}).forEach((id) => { fsStore['leads/' + id] = opts.leadDocs[id]; });
+  W.db = {};
+  W._user = { uid: 'u1' };
+  W.doc = (_db, ...segs) => ({ path: segs.join('/') });
+  W.serverTimestamp = () => 'ts';
+  W.arrayUnion = (...v) => ({ __union: v });
+  W.getDoc = async (ref) => {
+    calls.push(['read', ref.path]);
+    await tick(1);
+    if (B.hangEstimateRead && /^estimates\//.test(ref.path)) return new Promise(() => {});
+    if (B.failLeadRead && /^leads\//.test(ref.path)) throw new Error('unavailable');
+    const d = fsStore[ref.path];
+    return { exists: () => !!d, data: () => clone(d || {}), id: ref.path.split('/').pop() };
+  };
+  W.updateDoc = async (ref, data) => {
+    calls.push(['updateDoc', ref.path, clone(data)]);
+    await tick(1);
+    if (B.failWrite && B.failWrite.test(ref.path)) throw new Error('permission-denied');
+    const d = fsStore[ref.path] = fsStore[ref.path] || {};
+    Object.keys(data).forEach((k) => { d[k] = data[k]; });
+  };
+  W.showToast = (m, t) => { calls.push(['toast', m, t]); };
+  W.nbdConfirm = async (m) => { calls.push(['confirm', m]); return B.confirmAnswer === undefined ? true : B.confirmAnswer; };
+  W._leads = LEADS();
+  W._archivedLeads = [];
+  W._leadsLoaded = true;
+  const reload = () => { W._estimates = Object.keys(fsStore).filter((k) => /^estimates\//.test(k)).map((k) => Object.assign({ id: k.split('/')[1] }, clone(fsStore[k]))); };
+  reload();
+  // The dashboard's own assign (dashboard-bootstrap.module.js _assignEstimateToLead): the
+  // estimate gets the customer's id, address and name; the customer the estimate LEFT has
+  // its pointer cleared and its job value left alone; then the list is read again.
+  W.__NBD_CALL_REGISTRY = opts.noRegistry ? {} : {
+    _assignEstimateToLead: async (id, leadId) => {
+      calls.push(['registry', id, leadId || null]);
+      if (B.registryFails) return false;
+      const est = fsStore['estimates/' + id];
+      const prev = est.leadId || null;
+      const patch = { leadId: leadId || null, updatedAt: 'ts' };
+      const lead = leadId ? W._leads.find((l) => l.id === leadId) || null : null;
+      if (lead && lead.address) patch.addr = lead.address;
+      if (lead && (lead.firstName || lead.lastName)) patch.owner = [lead.firstName, lead.lastName].filter(Boolean).join(' ');
+      Object.assign(est, patch);
+      calls.push(['updateDoc', 'estimates/' + id, clone(patch)]);
+      if (prev && prev !== (leadId || null)) {
+        const pl = fsStore['leads/' + prev];
+        if (pl && pl.primaryEstimateId === id) { pl.primaryEstimateId = null; calls.push(['updateDoc', 'leads/' + prev, { primaryEstimateId: null }]); }
+      }
+      reload();
+      return true;
+    },
+  };
+  if (opts.deals) {
+    const deals = opts.deals.map((d) => Object.assign({}, d));
+    W.CloseBoard = {
+      findOpenDealForEstimate: (id) => deals.find((d) => d.estimateId === id) || null,
+      updateDeal: (id, up) => { calls.push(['deal', id, clone(up)]); const d = deals.find((x) => x.id === id); if (d) Object.assign(d, up); return d; },
+    };
+  }
+  const cards = [];       // every dialog the module asked to show
+  const answers = [];     // their answers: an id, or (card) => id
+  L.ask = (o) => {
+    cards.push(o);
+    const a = answers.shift();
+    const v = typeof a === 'function' ? a(o) : (a === undefined ? (o && o.escId !== undefined ? o.escId : null) : a);
+    return Promise.resolve(v);
+  };
+  if (!opts.noSaveLead) {
+    W._saveLead = async (data) => {
+      calls.push(['saveLead', clone(data)]);
+      await tick(1);
+      if (B.saveLeadRefuses) return null;
+      const id = 'Lnew' + (W._leads.length + 1);
+      W._leads.unshift(Object.assign({ id }, data));
+      fsStore['leads/' + id] = Object.assign({}, data);
+      return id;
+    };
+  }
+  return Object.assign(B, {
+    env, W, L, V2: W.EstimateV2UI, calls, cards, answers, fs: fsStore, reload,
+    writes: (re) => calls.filter((c) => c[0] === 'updateDoc' && (!re || re.test(c[1]))),
+    toasts: () => calls.filter((c) => c[0] === 'toast').map((c) => c[1]),
+    of: (k) => calls.filter((c) => c[0] === k),
+    est: (id) => fsStore['estimates/' + id],
+    lead: (id) => fsStore['leads/' + id],
+  });
+}
+// Reading a card the way a person does.
+const rowsOf = (card) => (card.rows || []).filter((r) => r && r.id);
+const rowId = (re) => (card) => { const r = rowsOf(card).find((x) => re.test(x.title)); return r ? r.id : 'NO-SUCH-ROW'; };
+const labels = (card) => (card.rows || []).filter((r) => r && r.label).map((r) => r.label);
+
+async function main() {
+  await section('0. the harness: the real module and the real builder\'s lock rule', async () => {
+    const B = boot();
+    ok('the module and the builder loaded', !!(B.L && B.V2 && typeof B.L.ask === 'function'));
+    ok('the builder exports its signing lock for the list actions to use', typeof B.V2.lockOf === 'function'
+      && B.V2.lockOf({ signatureStatus: 'signed' }) === 'signed' && B.V2.lockOf({ signatureStatus: 'sent' }) === 'out'
+      && B.V2.lockOf({ signatureStatus: 'viewed' }) === 'out' && B.V2.lockOf({ signedPrice: { cents: 1 } }) === 'signed' && B.V2.lockOf({}) === null);
+    ok('the module can assign', typeof B.L.assign === 'function' && typeof B.L.carryContact === 'function' && typeof B.L.pickAndAssign === 'function');
+  });
+
+  await section('1. Assign refuses a signed or out-for-signature estimate and writes nothing (SADV-09)', async () => {
+    for (const [label, doc, text] of [
+      ['signed', { signatureStatus: 'signed' }, /^This estimate is signed, so it stays with its customer\.$/],
+      ['signed (a signed price on it)', { signedPrice: { cents: 1277500 } }, /^This estimate is signed, so it stays with its customer\.$/],
+      ['out for signature (sent)', { signatureStatus: 'sent' }, /^This estimate is out for signature, so it stays with its customer for now\.$/],
+      ['out for signature (viewed)', { signatureStatus: 'viewed' }, /^This estimate is out for signature, so it stays with its customer for now\.$/],
+    ]) {
+      const B = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, doc) } });
+      const r = await B.L.assign('E1', 'L2');
+      ok(label + ': refused with its own sentence', r.ok === false && text.test(r.message), r);
+      ok(label + ': nothing written, the dashboard\'s assign never called', B.writes().length === 0 && B.of('registry').length === 0, B.calls);
+      const u = await B.L.assign('E1', null);
+      ok(label + ': unassign is refused the same way', u.ok === false && text.test(u.message) && B.writes().length === 0 && B.of('registry').length === 0);
+    }
+    const D = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, { signatureStatus: 'declined' }) } });
+    const d = await D.L.assign('E1', 'L2');
+    ok('a declined estimate may still move', d.ok === true && D.of('registry').length === 1, d);
+    // The estimate is read again first: the list on screen may be old.
+    const S = boot({});
+    S.W._estimates.find((e) => e.id === 'E1').signatureStatus = undefined;
+    S.fs['estimates/E1'].signatureStatus = 'sent';
+    const s = await S.L.assign('E1', 'L2');
+    ok('the check is made on the estimate as the server has it, not on the list on screen', s.ok === false && /out for signature/.test(s.message) && S.of('registry').length === 0, s);
+  });
+
+  await section('2. Assign puts the customer\'s email and phone on the estimate (NC-07, SAD-04)', async () => {
+    const B = boot();
+    const r = await B.L.assign('E2', 'L3');
+    ok('assigned', r.ok === true && /^✓ Assigned to Caleb$/.test(r.message), r);
+    ok('the dashboard\'s own assign ran once, for this estimate and customer', same(B.of('registry'), [['registry', 'E2', 'L3']]));
+    const w = B.writes(/^estimates\/E2$/);
+    const carry = w[w.length - 1];
+    ok('one more small write puts the customer\'s email and phone on the estimate', w.length === 2 && same(Object.keys(carry[2]).sort(), ['customerEmail', 'customerPhone', 'updatedAt']), w);
+    ok('the estimate now carries Caleb\'s details, not Wendy\'s', B.est('E2').customerEmail === 'caleb@example.test' && B.est('E2').customerPhone === '513-555-0103', B.est('E2'));
+    ok('the list the page holds says the same', B.W._estimates.find((e) => e.id === 'E2').customerEmail === 'caleb@example.test');
+    ok('nothing was written onto the customer\'s contact details',
+      B.writes(/^leads\//).every((c) => !['email', 'phone', 'phoneDigits', 'altPhone', 'phone2', 'altEmails', 'address'].some((k) => k in c[2])), B.writes(/^leads\//));
+  });
+
+  await section('2b. A customer with nothing on file: typed details are kept for a new attach and cleared on a move', async () => {
+    const A = boot();
+    const a = await A.L.assign('E2', 'L4');
+    ok('an estimate that had no customer keeps what was typed when the customer has nothing', a.ok === true && A.est('E2').customerEmail === 'wendy@example.test' && A.est('E2').customerPhone === '513-555-0177' && A.writes(/^estimates\/E2$/).length === 1, A.writes(/^estimates\//));
+    const M = boot();
+    const m = await M.L.assign('E1', 'L2');
+    ok('moved to a customer with a phone only: the first customer\'s email is gone and the phone is the new one\'s', m.ok === true
+      && M.est('E1').customerEmail === '' && M.est('E1').customerPhone === '513-555-0102', M.est('E1'));
+    const N = boot();
+    const n = await N.L.assign('E1', 'L4');
+    ok('moved to a customer with nothing: both are cleared (the first customer\'s never ride along)', n.ok === true && N.est('E1').customerEmail === '' && N.est('E1').customerPhone === '', N.est('E1'));
+    const S = boot();
+    const s = await S.L.assign('E1', 'L1');
+    ok('assigned again to the same customer: nothing extra to write', s.ok === true && S.writes(/^estimates\/E1$/).length === 1, S.writes(/^estimates\//));
+  });
+
+  await section('3. Unassign clears the estimate\'s contact and the old customer\'s job value that came from it (SAD-11)', async () => {
+    // Devon has no other estimate here: E3 is Caleb's.
+    const B = boot({ estimates: { E3: Object.assign({}, ESTIMATES().E3, { leadId: 'L3' }) } });
+    const r = await B.L.assign('E1', null);
+    ok('unassigned', r.ok === true && r.message === '✓ Estimate unassigned', r);
+    ok('the estimate has no customer and no customer details', B.est('E1').leadId === null && B.est('E1').customerEmail === '' && B.est('E1').customerPhone === '', B.est('E1'));
+    ok('the name and the property address are left (they describe the job)', B.est('E1').owner === 'Devon Price' && /1 Elm St/.test(B.est('E1').addr));
+    ok('the old customer\'s main estimate is cleared, and so is the job value that came from it', B.lead('L1').primaryEstimateId === null && B.lead('L1').jobValue === null, B.lead('L1'));
+    const clear = B.writes(/^leads\/L1$/);
+    ok('only those two keys were written to the old customer', clear.length >= 1 && clear.every((c) => Object.keys(c[2]).every((k) => k === 'primaryEstimateId' || k === 'jobValue')), clear);
+    ok('nothing was asked', B.of('confirm').length === 0);
+  });
+
+  await section('3b. A job value the rep set is kept; another estimate of the customer takes over as the main one', async () => {
+    const own = (extra) => Object.assign({}, LEADS()[0], { id: undefined }, extra);
+    // The customer's value is NOT this estimate's total, and the customer has another estimate (E3).
+    const K = boot({ leadDocs: { L1: own({ jobValue: 15000 }) } });
+    K.confirmAnswer = false;
+    const k = await K.L.assign('E1', 'L2');
+    ok('another estimate of the customer is the main one now', k.ok === true && K.lead('L1').primaryEstimateId === 'E3', K.lead('L1'));
+    ok('a job value that is not this estimate\'s total is left alone unless the rep says yes', K.lead('L1').jobValue === 15000 && K.of('confirm').length === 1 && /\$15,000/.test(K.of('confirm')[0][1]), [K.lead('L1'), K.of('confirm')]);
+    const Y = boot({ leadDocs: { L1: own({ jobValue: 15000 }) } });
+    Y.confirmAnswer = true;
+    await Y.L.assign('E1', 'L2');
+    ok('and a yes puts the other estimate\'s total there', Y.lead('L1').jobValue === 3400, Y.lead('L1'));
+    // No other estimate: the pointer goes, the rep's number stays.
+    const N = boot({ leadDocs: { L1: own({ jobValue: 15000 }) }, estimates: { E3: Object.assign({}, ESTIMATES().E3, { leadId: 'L3' }) } });
+    await N.L.assign('E1', 'L2');
+    ok('with no other estimate: no main estimate, and the rep\'s job value is still there', N.lead('L1').primaryEstimateId === null && N.lead('L1').jobValue === 15000 && N.of('confirm').length === 0, N.lead('L1'));
+    const G = boot();
+    const g = await G.L.assign('E1', 'L2');
+    ok('a value that was this estimate\'s total moves to the customer\'s other estimate, with no question', g.ok === true && G.lead('L1').primaryEstimateId === 'E3' && G.lead('L1').jobValue === 3400 && G.of('confirm').length === 0, [G.lead('L1'), G.of('confirm')]);
+    const O = boot({ leadDocs: { L1: own({ primaryEstimateId: 'E3', jobValue: 3400 }) } });
+    await O.L.assign('E1', 'L2');
+    ok('an estimate that was not the main one leaves the customer alone', O.writes(/^leads\/L1$/).length === 0, O.writes(/^leads\//));
+  });
+
+  await section('4. The open deal for the estimate gets the customer (V-05)', async () => {
+    const B = boot({ deals: [{ id: 'D1', estimateId: 'E2', leadId: null }] });
+    await B.L.assign('E2', 'L3');
+    ok('the deal made before the estimate had a customer now has one', same(B.of('deal'), [['deal', 'D1', { leadId: 'L3' }]]), B.of('deal'));
+    const C = boot({ deals: [{ id: 'D1', estimateId: 'E2', leadId: 'L3' }] });
+    await C.L.assign('E2', 'L3');
+    ok('a deal that already has that customer is not written again', C.of('deal').length === 0);
+    const N = boot();
+    const r = await N.L.assign('E2', 'L3');
+    ok('with the Close Board not loaded the assign still works', r.ok === true && N.of('deal').length === 0);
+    const U = boot({ deals: [{ id: 'D1', estimateId: 'E1', leadId: 'L1' }] });
+    await U.L.assign('E1', null);
+    ok('unassigning does not touch the deal', U.of('deal').length === 0);
+  });
+
+  await section('5. Failures are said in words, and a missing customer stops before anything is written', async () => {
+    const B = boot();
+    const r = await B.L.assign('E2', 'NOPE');
+    ok('a customer that does not exist is refused, nothing written', r.ok === false && /Could not find that customer/.test(r.message) && B.writes().length === 0 && B.of('registry').length === 0, r);
+    const D = boot({ leadDocs: { L9: { firstName: 'Dana', lastName: 'Gone', deleted: true } } });
+    const d = await D.L.assign('E2', 'L9');
+    ok('a deleted customer is refused too', d.ok === false && /Could not find that customer/.test(d.message) && D.of('registry').length === 0, d);
+    const U = boot();
+    U.failLeadRead = true;
+    const u = await U.L.assign('E2', 'Lfar');
+    ok('a customer that cannot be read is not guessed at', u.ok === false && U.of('registry').length === 0, u);
+    const F = boot();
+    F.registryFails = true;
+    const f = await F.L.assign('E2', 'L3');
+    ok('when the dashboard\'s assign fails, the old words and no further writes', f.ok === false && f.message === 'Failed to assign' && F.writes().length === 0, f);
+    const G = boot();
+    G.registryFails = true;
+    ok('…and for unassign', (await G.L.assign('E1', null)).message === 'Failed to unassign');
+    const C = boot();
+    C.failWrite = /^estimates\//;
+    // The dashboard's assign is a stand-in that does not go through updateDoc failures; the extra contact write does.
+    const c = await C.L.assign('E2', 'L3');
+    ok('the assign worked but the details were not copied: it says so and tells him what to do', c.ok === true && /^Assigned, but the customer's email and phone were not copied to the estimate\. Open the estimate and save it\.$/.test(c.message), c);
+    const V = boot();
+    V.failWrite = /^estimates\//;
+    const v = await V.L.assign('E1', null);
+    ok('unassigned but the details stayed: it says so', v.ok === true && /^Unassigned, but the old customer's email and phone are still on the estimate\. Open the estimate and clear them\.$/.test(v.message), v);
+    const P = boot({ noRegistry: true });
+    const p = await P.L.assign('E2', 'L3');
+    ok('on a page without the dashboard\'s assign (the customer page) the old words, nothing written', p.ok === false && /^Assign not available on this page/.test(p.message) && P.writes().length === 0, p);
+  });
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
+}
+main().catch((e) => { console.error(e); process.exit(1); });

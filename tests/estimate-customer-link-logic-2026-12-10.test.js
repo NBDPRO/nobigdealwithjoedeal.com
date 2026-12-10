@@ -251,5 +251,30 @@ section('I. a new customer from what was typed (SAD-05)', () => {
   ok('nothing typed still makes the full payload', same(Object.keys(createPayload({})).sort(), quick) && createPayload(null).firstName === '');
 });
 
+section('J. what Assign carries onto the estimate (NC-07, SAD-04)', () => {
+  const carryContact = fn('carryContact');
+  const both = { id: 'L1', email: ' devon@example.test ', phone: '(513) 555-0101' };
+  const none = { id: 'L2', email: '', phone: '' };
+  const phoneOnly = { id: 'L3', phone: '513-555-0103' };
+  // Never attached before: what was typed is not lost when the customer has nothing.
+  ok('a customer who has both: the customer\'s, trimmed, over what was typed',
+    same(carryContact({ customerEmail: 'typed@example.test', customerPhone: '513-555-0999' }, both), { customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101' }));
+  ok('an estimate with no customer keeps what was typed where the customer has nothing',
+    same(carryContact({ customerEmail: 'typed@example.test', customerPhone: '513-555-0999' }, none), { customerEmail: 'typed@example.test', customerPhone: '513-555-0999' }));
+  ok('it fills only the missing half from the customer',
+    same(carryContact({ customerEmail: 'typed@example.test', customerPhone: '' }, phoneOnly), { customerEmail: 'typed@example.test', customerPhone: '513-555-0103' }));
+  // Moved from another customer: the first customer's details never ride along (SAD-04).
+  ok('moved from another customer to one who has nothing: cleared, not the first customer\'s',
+    same(carryContact({ leadId: 'L1', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101' }, none), { customerEmail: '', customerPhone: '' }));
+  ok('moved to a customer with a phone only: the email is cleared and the phone is theirs',
+    same(carryContact({ leadId: 'L1', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101' }, phoneOnly), { customerEmail: '', customerPhone: '513-555-0103' }));
+  ok('assigned again to the same customer: what the estimate holds is kept',
+    same(carryContact({ leadId: 'L2', customerEmail: 'typed@example.test', customerPhone: '' }, none), { customerEmail: 'typed@example.test', customerPhone: '' }));
+  ok('an estimate that has neither field gets nothing from a customer who has nothing',
+    same(carryContact({}, none), { customerEmail: '', customerPhone: '' }) && same(carryContact(null, none), { customerEmail: '', customerPhone: '' }));
+  ok('no customer record: nothing is invented', same(carryContact({ customerEmail: 'a@example.test' }, null), { customerEmail: 'a@example.test', customerPhone: '' }));
+  ok('a record that is not a string is ignored', same(carryContact({}, { id: 'X', email: 7, phone: { a: 1 } }), { customerEmail: '', customerPhone: '' }));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }

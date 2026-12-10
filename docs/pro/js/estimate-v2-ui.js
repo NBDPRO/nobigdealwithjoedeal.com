@@ -7620,6 +7620,8 @@
     // The customer card (2026-12-10): the step layer's photos step asks for a
     // customer through it.
     pickCustomer,
+    // The signing lock (Assign refuses a signed or out-for-signature estimate).
+    lockOf: _lockOf,
     // Quick Measure import (tools.js applyQMData) pushes measurements into
     // an ALREADY-OPEN builder through here — open({importMeasurements})
     // only covers the not-yet-open case. Re-renders so the imported

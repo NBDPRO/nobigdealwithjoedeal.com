@@ -13,10 +13,16 @@
  *   suggest(ctx)          "Who is this estimate for?": pick, search or create
  *   syncContact(ctx)      a typed email / phone onto the customer (asks first
  *                         when the record has a different one)
+ *   assign(estimateId, customerId|null, opts)   Assign / Unassign for every
+ *                         list: lock check, the customer's email and phone onto
+ *                         the estimate, the old customer's job value, the deal
+ *   pickAndAssign(estimateId, est)   the card above, then assign
  *
  * Every piece of text is placed with textContent: a typed name never becomes
- * markup. Nothing here logs. The only write is applyContact: one updateDoc on
- * leads/{id} with a few contact keys.
+ * markup. Nothing here logs. Writes: applyContact (one updateDoc on
+ * leads/{id} with a few contact keys); assign (the dashboard's own assign, one
+ * small updateDoc on estimates/{id}, and one on the OLD customer's leads doc
+ * with primaryEstimateId / jobValue only).
  */
 (function (root, factory) {
   var api = factory(root);
@@ -473,8 +479,10 @@
   }
 
   // ctx = { typed: { name, address, phone, email }, hintId, allowSkip,
-  //         skipLabel, title, beforeCreate }
-  // → { action: 'attach' | 'create' | 'skip' | 'cancel', id, customer }.
+  //         skipLabel, title, body, beforeCreate,
+  //         unassign (a first row "Unassign"), noNew (no new-customer row),
+  //         browse (N: with nothing typed, list up to N customers) }
+  // → { action: 'attach' | 'create' | 'skip' | 'unassign' | 'cancel', id, customer }.
   // Nothing is attached here, and nothing is created before the tap.
   function suggest(ctx) {
     ctx = ctx || {};
@@ -487,23 +495,34 @@
       return { id: 'c:' + c.id, title: name || addr || 'No name', sub: [name ? addr : '', why].filter(Boolean).join(' · '), tag: c.archived === true ? 'Archived' : '' };
     }
     function newRows() {
-      if (!root || typeof root._saveLead !== 'function') return [];
+      if (ctx.noNew || !root || typeof root._saveLead !== 'function') return [];
       var name = str(typed.name), addr = str(typed.address);
       if (!name && !addr) return [{ label: 'Type a name or an address in the estimate to make a new customer.' }];
       return [{ id: 'new', title: name ? 'New customer: ' + name : 'New customer at ' + addr,
         sub: [name ? addr : '', str(typed.phone), str(typed.email)].filter(Boolean).join(' · ') }];
     }
+    // Everyone not shown yet, up to ctx.browse of them (Assign on a list).
+    function browseRows() {
+      var n = ctx.browse > 0 ? ctx.browse : 0;
+      if (!n) return [];
+      var all = searchCustomers('', book(), 1e9).rows;
+      if (!all.length) return [{ label: 'No customers yet.' }];
+      var rest = all.filter(function (c) { return !shown[String(c.id)]; });
+      var rows = rest.slice(0, n).map(function (c) { return customerRow(c, []); });
+      if (!rows.length) return [];
+      return [{ label: 'Your customers' }].concat(rows, rest.length > rows.length ? [{ label: 'Showing ' + rows.length + ' of ' + rest.length + '. Type to narrow it down.' }] : []);
+    }
     function firstRows(hint) {
-      var rows = [];
+      var rows = ctx.unassign ? [{ id: 'unassign', title: '\u2715 Unassign (leave without customer)' }] : [];
       if (hint) rows.push(customerRow(hint, []));
       var m = findMatches(typed, book()).filter(function (x) { return !hint || String(hint.id) !== x.id; });
       if (m.length) rows.push({ label: 'Looks like a customer you already have' });
       m.forEach(function (x) { rows.push(customerRow(x.customer, x.reasons)); });
-      return rows.concat(newRows());
+      return rows.concat(newRows(), browseRows());
     }
     function searchRows(q, first) {
       if (!str(q)) return first;
-      var r = searchCustomers(q, book(), 20);
+      var r = searchCustomers(q, book(), ctx.browse > 0 ? ctx.browse : 20);
       var rows = r.rows.map(function (c) { return customerRow(c, []); });
       if (!rows.length) rows.push({ label: 'No customer matches that.' });
       else if (r.total > rows.length) rows.push({ label: 'Showing ' + rows.length + ' of ' + r.total + '. Type to narrow it down.' });
@@ -522,13 +541,14 @@
       if (ctx.allowSkip) buttons.push({ id: 'skip', label: ctx.skipLabel || 'Save without a customer' });
       buttons.push({ id: 'cancel', label: 'Cancel' });
       return api.ask({
-        kind: 'customer', title: ctx.title || 'Who is this estimate for?', rows: first,
+        kind: 'customer', title: ctx.title || 'Who is this estimate for?', body: ctx.body, rows: first,
         search: { placeholder: 'Search your customers', onQuery: function (q) { return searchRows(q, first); } },
         note: 'Nothing is attached until you choose.', buttons: buttons, escId: 'cancel'
       });
     }).then(function (id) {
       id = String(id || '');
       if (id === 'skip' && ctx.allowSkip) return { action: 'skip' };
+      if (id === 'unassign' && ctx.unassign) return { action: 'unassign' };
       if (id === 'new') {
         try { if (typeof ctx.beforeCreate === 'function') ctx.beforeCreate(); } catch (_) { /* the create still runs */ }
         return createFromTyped(typed).then(function (made) {
@@ -668,6 +688,164 @@
     });
   }
 
+  // ── Assign / Unassign: one way for every list ─────────────────────
+
+  var MSG_NO_ASSIGN = 'Assign not available on this page \u2014 use the Dashboard estimates list';
+  var LOCKED = {
+    signed: 'This estimate is signed, so it stays with its customer.',
+    out: 'This estimate is out for signature, so it stays with its customer for now.'
+  };
+
+  // The email and phone an estimate should carry once it belongs to customer.
+  // The customer's own win. Where the customer has none, what is typed on an
+  // estimate that had no customer (or had this one) is kept; an estimate moved
+  // from ANOTHER customer is cleared, so the first customer's never ride along.
+  function carryContact(est, customer) {
+    est = est || {}; customer = customer || {};
+    var keep = !est.leadId || (customer.id != null && String(est.leadId) === String(customer.id));
+    function pick(mine, typed) { return str(mine) || (keep ? str(typed) : ''); }
+    return { customerEmail: pick(customer.email, est.customerEmail), customerPhone: pick(customer.phone, est.customerPhone) };
+  }
+
+  function readDoc(coll, id) {
+    if (!root || !root.db || typeof root.getDoc !== 'function' || typeof root.doc !== 'function') return Promise.resolve(null);
+    var read;
+    try { read = root.getDoc(root.doc(root.db, coll, id)); } catch (_) { return Promise.resolve(null); }
+    return timed(Promise.resolve(read).then(function (snap) {
+      return snap && snap.exists() ? Object.assign({ id: id }, snap.data() || {}) : { id: id, _missing: true };
+    }), 8000, null);
+  }
+  // updateDoc that gives up after 8 s (offline a write never settles). → true when it landed.
+  function writeDoc(coll, id, data) {
+    if (!root || !root.db || typeof root.updateDoc !== 'function' || typeof root.doc !== 'function') return Promise.resolve(false);
+    var w;
+    try { w = root.updateDoc(root.doc(root.db, coll, id), data); } catch (_) { return Promise.resolve(false); }
+    return timed(Promise.resolve(w).then(function () { return true; }), 8000, false);
+  }
+  // The same file the dashboard's own start-up imports, so there is one copy of it.
+  function leadSync() { return import('/pro/js/estimate-lead-sync.js'); }
+
+  function patchMemory(list, id, patch) {
+    (Array.isArray(list) ? list : []).forEach(function (e) { if (e && String(e.id) === id) Object.assign(e, patch); });
+  }
+
+  // → { ok, message, kind, customer?, leadId? }. leadId null = Unassign.
+  // opts = { customer }: the record the card showed (a customer just made from
+  // the estimate may not be in the list yet).
+  function assign(estimateId, leadId, opts) {
+    estimateId = String(estimateId || '');
+    leadId = leadId ? String(leadId) : null;
+    opts = opts || {};
+    var verb = leadId ? 'assign' : 'unassign';
+    function no(message) { return { ok: false, message: message, kind: 'error' }; }
+    var reg = root && root.__NBD_CALL_REGISTRY;
+    if (!reg || typeof reg._assignEstimateToLead !== 'function') return Promise.resolve(no(MSG_NO_ASSIGN));
+    if (!estimateId) return Promise.resolve(no('Failed to ' + verb));
+
+    return readDoc('estimates', estimateId).then(function (fresh) {
+      var mem = listOf('_estimates').filter(function (e) { return e && String(e.id) === estimateId; })[0] || null;
+      var est = fresh && !fresh._missing ? fresh : (fresh ? null : mem);
+      if (!est) return no('Could not load that estimate. Try again.');
+      var V2 = root.EstimateV2UI;
+      if (!V2 || typeof V2.lockOf !== 'function') return no('Reload the page and try again.');
+      var lock = V2.lockOf(est);
+      if (lock) return no(LOCKED[lock]);
+
+      var target = !leadId ? Promise.resolve({ status: 'live', customer: null })
+        : (opts.customer && String(opts.customer.id) === leadId ? Promise.resolve({ status: statusOf(opts.customer), customer: opts.customer }) : resolveCustomer(leadId));
+      return target.then(function (t) {
+        if (leadId && (t.status === 'deleted' || t.status === 'missing')) return no('Could not find that customer.');
+        if (leadId && t.status === 'unknown') return no('Could not load that customer. Try again.');
+        var customer = t.customer;
+        var prev = est.leadId && String(est.leadId) !== leadId ? String(est.leadId) : null;
+        // The customer the estimate is leaving, as it is NOW: the dashboard's assign
+        // clears that customer's main-estimate pointer, and the rule below needs it.
+        return (prev ? readDoc('leads', prev) : Promise.resolve(null)).then(function (before) {
+          var done;
+          try { done = Promise.resolve(reg._assignEstimateToLead(estimateId, leadId)); } catch (_) { done = Promise.resolve(false); }
+          return done.catch(function () { return false; }).then(function (landed) {
+            if (landed !== true) return no('Failed to ' + verb);
+            var out = { ok: true, kind: 'success', customer: customer, leadId: leadId };
+
+            // The customer's email and phone ride with the estimate (a send goes to them).
+            var want = leadId ? carryContact(est, customer) : { customerEmail: '', customerPhone: '' };
+            var data = {};
+            ['customerEmail', 'customerPhone'].forEach(function (k) { if (want[k] !== str(est[k])) data[k] = want[k]; });
+            var copied = Object.keys(data).length ? (function () {
+              var mem2 = {}; Object.keys(data).forEach(function (k) { mem2[k] = data[k]; });
+              if (typeof root.serverTimestamp === 'function') data.updatedAt = root.serverTimestamp();
+              return writeDoc('estimates', estimateId, data).then(function (w) { if (w) patchMemory(root._estimates, estimateId, mem2); return w; });
+            })() : Promise.resolve(true);
+
+            return copied.then(function (copyOk) {
+              // The deal made before this estimate had a customer.
+              var CB = root.CloseBoard;
+              if (leadId && CB && typeof CB.findOpenDealForEstimate === 'function' && typeof CB.updateDeal === 'function') {
+                try {
+                  var d = CB.findOpenDealForEstimate(estimateId);
+                  if (d && d.leadId !== leadId) CB.updateDeal(d.id, { leadId: leadId });
+                } catch (_) { /* the deal is refreshed the next time the estimate is sent */ }
+              }
+              return clearOldCustomer(prev, before, est).then(function () {
+                if (leadId) {
+                  out.message = copyOk
+                    ? '\u2713 Assigned to ' + (str(customer && customer.firstName) || displayName(customer) || displayAddress(customer) || 'customer')
+                    : 'Assigned, but the customer\'s email and phone were not copied to the estimate. Open the estimate and save it.';
+                } else {
+                  out.message = copyOk ? '\u2713 Estimate unassigned'
+                    : 'Unassigned, but the old customer\'s email and phone are still on the estimate. Open the estimate and clear them.';
+                }
+                if (!copyOk) out.kind = 'error';
+                return out;
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+
+  // The customer an estimate left: its main estimate moves on, and a job value
+  // that came from this estimate goes with it (a number the rep typed stays).
+  // Best effort: the estimate has already moved.
+  function clearOldCustomer(prev, before, est) {
+    if (!prev || !before || before._missing) return Promise.resolve();
+    var rows = root && root.NBDCustomerEstimateRows;
+    var value = rows && rows.estimateValue;
+    if (typeof value !== 'function') return Promise.resolve();
+    var sync = api.leadSync;
+    return Promise.resolve().then(function () { return typeof sync === 'function' ? sync() : null; }).then(function (mod) {
+      if (!mod || typeof mod.planLeadAfterEstimateRemoval !== 'function') return;
+      var plan = mod.planLeadAfterEstimateRemoval({ lead: before, leadId: prev, removedEstimate: est, estimates: listOf('_estimates'), estValue: value });
+      if (!plan) return;
+      var patch = Object.assign({}, plan.patch);
+      var ask = plan.confirm ? (typeof root.nbdConfirm === 'function' ? Promise.resolve(root.nbdConfirm(plan.confirm.message)) : Promise.resolve(false)) : Promise.resolve(false);
+      return ask.then(function (yes) {
+        if (plan.confirm && yes) patch.jobValue = plan.confirm.newVal;
+        return writeDoc('leads', prev, patch).then(function (w) {
+          if (!w) return;
+          var seen = [];
+          [peekCustomer(prev) && peekCustomer(prev).customer, root._leadDoc].forEach(function (c) {
+            if (c && String(c.id) === prev && seen.indexOf(c) === -1) { seen.push(c); Object.assign(c, patch); }
+          });
+        });
+      });
+    }).catch(function () { /* a stale pointer on the old customer is display-only */ });
+  }
+
+  // The card, then assign. → the assign result, or null when he cancelled or skipped.
+  function pickAndAssign(estimateId, est, more) {
+    est = est || {};
+    var typed = est.leadId ? {} : { name: str(est.owner), address: str(est.addr), phone: str(est.customerPhone), email: str(est.customerEmail) };
+    var ctx = Object.assign({ typed: typed, browse: 100, unassign: !!est.leadId, noNew: !!est.leadId }, more || {});
+    return api.suggest(ctx).then(function (pick) {
+      if (pick && pick.createFailed) return { ok: false, message: 'The customer was not added, so the estimate is not attached yet.', kind: 'error' };
+      if (!pick || pick.action === 'cancel' || pick.action === 'skip') return null;
+      if (pick.action === 'unassign') return api.assign(estimateId, null);
+      return api.assign(estimateId, pick.id, { customer: pick.customer });
+    });
+  }
+
   // One object, so a caller (and a test) that swaps api.ask swaps it for the
   // cards above too.
   var api = {
@@ -677,7 +855,8 @@
     findMatches: findMatches, searchCustomers: searchCustomers,
     contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload,
     peekCustomer: peekCustomer, resolveCustomer: resolveCustomer,
-    suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact
+    suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact,
+    carryContact: carryContact, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
   };
   return api;
 });
