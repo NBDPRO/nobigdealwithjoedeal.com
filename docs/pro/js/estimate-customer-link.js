@@ -27,6 +27,191 @@
     return str(c.name) || str(c.address);
   }
 
+  // ── matching (D1): pure, no page ──────────────────────────────────
+
+  // Last ten digits, or '' when there are fewer: for comparing only.
+  function normPhone(s) {
+    var d = String(s == null ? '' : s).replace(/\D+/g, '');
+    return d.length < 10 ? '' : d.slice(-10);
+  }
+  // The match key the customer form stamps (_saveLead): for writing only.
+  function phoneDigits(s) {
+    return String(s || '').replace(/\D/g, '').replace(/^1/, '').slice(-10);
+  }
+  function normEmail(s) {
+    var e = str(s).toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : '';
+  }
+  // Same answer as LeadDedup._normAddress (lead-dedup.js is not on the customer
+  // page, so this is its own copy; the logic suite compares the two).
+  var STREET = { st: 'street', rd: 'road', ave: 'avenue', av: 'avenue', blvd: 'boulevard', dr: 'drive', ln: 'lane', ct: 'court',
+    cir: 'circle', pl: 'place', pkwy: 'parkway', hwy: 'highway', ter: 'terrace', sq: 'square', tr: 'trail', trl: 'trail' };
+  function normAddress(a) {
+    if (!a) return '';
+    var s = String(a).toLowerCase().trim();
+    var head = (s.split(',')[0] || '').trim();
+    if (!(/\d/.test(head) && /[a-z]/.test(head))) return '';   // a town alone is nobody's address
+    if (s.indexOf(',') > -1) s = head;
+    s = s.replace(/\s+(apt|apartment|unit|suite|ste|#)\.?\s*[\w-]+$/i, '');
+    return s.split(/\s+/).map(function (w) {
+      var bare = w.replace(/\.+$/, '');
+      return Object.prototype.hasOwnProperty.call(STREET, bare) ? STREET[bare] : bare;
+    }).join(' ').trim().replace(/\s+/g, ' ');
+  }
+
+  function displayName(c) {
+    c = c || {};
+    return (str(c.firstName) + ' ' + str(c.lastName)).trim()
+      || str(c.name) || str(c.customerName) || str(c.businessName) || str(c.company);
+  }
+  function displayAddress(c) {
+    c = c || {};
+    if (str(c.address)) return str(c.address);
+    return [str(c.street), str(c.city), (str(c.state) + ' ' + str(c.zip)).trim()].filter(Boolean).join(', ');
+  }
+  function splitName(full) {
+    var w = str(full).split(/\s+/).filter(Boolean);
+    return { firstName: w[0] || '', lastName: w.slice(1).join(' ') };
+  }
+
+  var PHONE_KEYS = ['phoneDigits', 'phone', 'phone2', 'altPhone', 'mobilePhone', 'secondaryPhone'];
+  function phonesOf(c) {
+    return PHONE_KEYS.map(function (k) { return normPhone(c[k]); }).filter(Boolean);
+  }
+  function emailsOf(c) {
+    return [c.email].concat(Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
+  }
+
+  // typed = { phone, email, address }. Exact matches only, at most five.
+  function findMatches(typed, customers) {
+    typed = typed || {};
+    var p = normPhone(typed.phone), e = normEmail(typed.email), a = normAddress(typed.address);
+    var out = [];
+    if (!(p || e || a) || !Array.isArray(customers)) return out;
+    customers.forEach(function (c, i) {
+      if (!c || !c.id || c.deleted === true) return;
+      var reasons = [];
+      if (p && phonesOf(c).indexOf(p) !== -1) reasons.push('phone');
+      if (e && emailsOf(c).indexOf(e) !== -1) reasons.push('email');
+      if (a && normAddress(displayAddress(c)) === a) reasons.push('address');
+      if (reasons.length) out.push({ id: String(c.id), customer: c, reasons: reasons, archived: c.archived === true, _i: i });
+    });
+    out.sort(function (x, y) {
+      return (y.reasons.length - x.reasons.length) || ((x.archived ? 1 : 0) - (y.archived ? 1 : 0)) || (x._i - y._i);
+    });
+    return out.slice(0, 5).map(function (m) { return { id: m.id, customer: m.customer, reasons: m.reasons, archived: m.archived }; });
+  }
+
+  // Part of a name, an address, an email, or the digits of a phone.
+  function searchCustomers(q, customers, limit) {
+    var needle = str(q).toLowerCase();
+    var digits = needle.replace(/\D/g, '');
+    var hits = (Array.isArray(customers) ? customers : []).filter(function (c) {
+      if (!c || !c.id || c.deleted === true) return false;
+      if (!needle) return true;
+      var hay = (displayName(c) + '\n' + displayAddress(c) + '\n' + str(c.email)).toLowerCase();
+      if (hay.indexOf(needle) !== -1) return true;
+      return digits.length >= 3 && PHONE_KEYS.some(function (k) { return String(c[k] || '').replace(/\D/g, '').indexOf(digits) !== -1; });
+    });
+    return { rows: hits.slice(0, limit > 0 ? limit : 100), total: hits.length };
+  }
+
+  // ── contact write-back (D2): pure ─────────────────────────────────
+
+  // Where a replaced phone number can be kept: 'altPhone', 'phone2', '' when
+  // the record already holds it, or null when both places hold other numbers.
+  function phoneSlot(c, old) {
+    var o = normPhone(old);
+    if (!str(c.altPhone)) return 'altPhone';
+    if (o && normPhone(c.altPhone) === o) return '';
+    if (!str(c.phone2)) return 'phone2';
+    if (o && normPhone(c.phone2) === o) return '';
+    return null;
+  }
+
+  // typed = { email, phone, address } as the estimate has them; touched says
+  // which of email / phone were typed in this builder session.
+  //   take        the estimate field becomes the customer's value (no write)
+  //   fill        saved on the customer without a question
+  //   askFill     "Save on the customer?" first
+  //   askReplace  "Update the customer to this one?" first
+  //   blocked     cannot be replaced without dropping a saved number
+  function contactPlan(typed, customer, touched) {
+    var plan = { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} };
+    if (!customer) return plan;
+    typed = typed || {}; touched = touched || {};
+    var c = customer;
+
+    var tE = str(typed.email), cE = str(c.email), nE = normEmail(tE);
+    if (!tE) { if (cE) plan.take.email = cE; }
+    else if (!nE || emailsOf(c).indexOf(nE) !== -1) { /* not an email, or already on the record */ }
+    else if (!cE) (touched.email ? plan.fill : plan.askFill).email = tE;
+    else plan.askReplace.email = { from: cE, to: tE };
+
+    var tP = str(typed.phone), cP = str(c.phone), nP = normPhone(tP);
+    if (!tP) { if (cP) plan.take.phone = cP; }
+    else if (!nP || phonesOf(c).indexOf(nP) !== -1) { /* not a full number, or already on the record */ }
+    else if (!cP) (touched.phone ? plan.fill : plan.askFill).phone = tP;
+    else if (phoneSlot(c, cP) === null) plan.blocked.phone = { from: cP, to: tP };
+    else plan.askReplace.phone = { from: cP, to: tP };
+
+    var tA = str(typed.address);
+    if (tA && !displayAddress(c)) plan.fill.address = tA;
+    return plan;
+  }
+
+  // decisions = { email, phone, address, coEmail }: what goes on the customer.
+  // set never holds a key outside email, phone, phoneDigits, altPhone, phone2,
+  // address. A replaced email or number is kept, never dropped.
+  function leadPatch(decisions, customer) {
+    var d = decisions || {}, c = customer || {};
+    var set = {}, add = [], blocked = [];
+    var have = emailsOf(c);
+    function keep(email) {
+      var n = normEmail(email);
+      if (!n || have.indexOf(n) !== -1) return;
+      have.push(n); add.push(str(email));
+    }
+
+    var e = str(d.email), nE = normEmail(e), cE = str(c.email);
+    if (nE && nE !== normEmail(cE)) {
+      set.email = e;
+      // The old main email stops being "on record" as the main one: keep it.
+      have = (Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
+      if (cE) keep(cE);
+      have.push(nE);
+    }
+    if (d.coEmail) keep(d.coEmail);
+
+    var p = str(d.phone), nP = normPhone(p), cP = str(c.phone);
+    if (nP && nP !== normPhone(cP)) {
+      var slot = cP ? phoneSlot(c, cP) : '';
+      if (slot === null) blocked.push('phone');
+      else {
+        set.phone = p; set.phoneDigits = phoneDigits(p);
+        if (slot) set[slot] = cP;
+      }
+    }
+
+    var a = str(d.address);
+    if (a && !displayAddress(c)) set.address = a;
+
+    var all = (Array.isArray(c.altEmails) ? c.altEmails.slice() : []).concat(add);
+    return { set: set, altEmailsAdd: add, altEmailsAll: all, blocked: blocked };
+  }
+
+  // What _saveLead is given for a customer made from an estimate: the same
+  // keys Quick Add sends (tools.js), so every default and hook applies.
+  function createPayload(typed) {
+    typed = typed || {};
+    var n = splitName(typed.name);
+    return {
+      firstName: n.firstName, lastName: n.lastName, address: str(typed.address), phone: str(typed.phone), email: str(typed.email),
+      damageType: '', source: '', stage: 'new', notes: '', followUp: '', insCarrier: '', jobType: '', jobValue: 0,
+      claimStatus: 'No Claim', _createdVia: 'estimate'
+    };
+  }
+
   // window._cardDetailLeadId outlives the card it was set for (the phone job
   // sheet and the inspection sheet close without clearing it), so it counts
   // only while one of those is really open: the same test the dashboard's own
@@ -198,5 +383,14 @@
     });
   }
 
-  return { ask: ask, openCardLeadId: openCardLeadId, unsavedLabel: unsavedLabel };
+  // One object, so a caller (and a test) that swaps api.ask swaps it for the
+  // cards below too.
+  var api = {
+    ask: ask, openCardLeadId: openCardLeadId, unsavedLabel: unsavedLabel,
+    normPhone: normPhone, phoneDigits: phoneDigits, normEmail: normEmail, normAddress: normAddress,
+    displayName: displayName, displayAddress: displayAddress, splitName: splitName,
+    findMatches: findMatches, searchCustomers: searchCustomers,
+    contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload
+  };
+  return api;
 });

@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+/**
+ * tests/estimate-customer-link-logic-2026-12-10.test.js — the rules behind
+ * "the estimate knows its customer" (docs/pro/js/estimate-customer-link.js).
+ *
+ * Owner decisions (2026-12-10):
+ *   D1  An estimate with no customer is offered the customer with the same
+ *       phone, email or address. One tap attaches. Never automatically.
+ *   D2  A typed email or phone the customer does not have is saved on the
+ *       customer; a different one is asked about, and the old one is kept as
+ *       an alternate.
+ *
+ * Pure functions only, by require: no page, no Firestore, no source pins.
+ * Every name and number here is invented.
+ *
+ * Run: node tests/estimate-customer-link-logic-2026-12-10.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const L = require(path.join(ROOT, 'docs/pro/js/estimate-customer-link.js'));
+
+let passed = 0, failed = 0;
+const fails = [];
+function ok(label, cond, detail) {
+  if (cond) { console.log('  ✓ ' + label); passed++; }
+  else {
+    console.log('  ✗ ' + label + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) : ''));
+    failed++; fails.push(label);
+  }
+}
+function section(title, fn) {
+  console.log('\n' + title);
+  try { fn(); } catch (e) { ok(title + ' — ran', false, e && e.stack); }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const fn = (name) => (typeof L[name] === 'function' ? L[name] : () => { throw new Error(name + ' is not exported'); });
+
+// The real lead-dedup.js, for parity: the card must call two customers "the
+// same address" exactly when the app's own duplicate check does.
+function loadLeadDedup() {
+  const win = {};
+  win.window = win;
+  const sandbox = { window: win, document: { getElementById() { return null; }, createElement() { return {}; }, addEventListener() {} }, console, setTimeout, clearTimeout };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/lead-dedup.js'), 'utf8'), sandbox, { filename: 'lead-dedup.js' });
+  return win.LeadDedup;
+}
+
+const PHONES = ['', null, undefined, '555-0101', '(513) 555-0101', '513.555.0101', '+1 513 555 0101', '15135550101', '5135550101',
+  '513-555-0101 x22', '1 (513) 555-0101', '05135550101', 'call after 5', '11111111111', '1-513-555-0101'];
+const ADDRESSES = ['', null, '1 Elm St', '1 Elm Street', '1 elm st.', '1 Elm St, Dayton, OH 45402', '1 Elm Street Apt 4', '1 Elm St #2, Dayton, OH',
+  '  1   Elm   St  ', 'Dayton, OH 45402', 'Elm St', '45402', '12 Oak Ave', '12 Oak Avenue Unit B-2', '12 oak av', '7 Birch Blvd, Kettering',
+  '7 Birch Boulevard', '9 Pine Trl', '9 Pine Trail', '9 Pine Tr.', '100 Main Pkwy Suite 300', '3 Hill Ct', '3 Hill Court, Apt 1', '44 Lake Dr, Unit 2'];
+
+section('A. phones', () => {
+  const normPhone = fn('normPhone'), phoneDigits = fn('phoneDigits');
+  ok('ten digits survive any punctuation', normPhone('(513) 555-0101') === '5135550101');
+  ok('a leading 1 or +1 is dropped', normPhone('+1 513 555 0101') === '5135550101' && normPhone('15135550101') === '5135550101');
+  ok('fewer than ten digits is no phone at all', normPhone('555-0101') === '' && normPhone('') === '' && normPhone(null) === '');
+  const D = loadLeadDedup();
+  const off = PHONES.filter((p) => normPhone(p) !== D._normPhone(p));
+  ok('normPhone agrees with the app\'s own duplicate check on every row', off.length === 0, off);
+  // The value written to phoneDigits is the one _saveLead stamps
+  // (dashboard-bootstrap.module.js): inbound texts are matched on it.
+  const saveLead = (s) => String(s || '').replace(/\D/g, '').replace(/^1/, '').slice(-10);
+  const off2 = PHONES.filter((p) => phoneDigits(p) !== saveLead(p));
+  ok('phoneDigits is the expression the customer form stamps', off2.length === 0, off2);
+  ok('phoneDigits of a short number is those digits (as the form does), not blank', phoneDigits('555-0101') === '5550101');
+});
+
+section('B. emails', () => {
+  const normEmail = fn('normEmail');
+  ok('trimmed and lower-cased', normEmail('  Wendy.Walkin@Example.TEST ') === 'wendy.walkin@example.test');
+  ok('text that is not an email is nothing', ['', null, undefined, 'none', 'wendy@', '@example.test', 'wendy@example', 'wendy walkin@example.test', 'a@b@c.test']
+    .every((s) => normEmail(s) === ''));
+});
+
+section('C. addresses', () => {
+  const normAddress = fn('normAddress');
+  ok('St and Street are the same place', normAddress('1 Elm St') === normAddress('1 Elm Street') && normAddress('1 Elm St') !== '');
+  ok('the town after the comma does not matter', normAddress('1 Elm St, Dayton, OH 45402') === normAddress('1 elm street'));
+  ok('a unit does not make it another house', normAddress('1 Elm Street Apt 4') === normAddress('1 Elm St'));
+  ok('a town with no street identifies nobody', normAddress('Dayton, OH 45402') === '' && normAddress('Elm St') === '' && normAddress('45402') === '');
+  ok('a shorter address is a different address', normAddress('1 Elm') !== normAddress('1 Elm St'));
+  const D = loadLeadDedup();
+  const off = ADDRESSES.filter((a) => normAddress(a) !== D._normAddress(a));
+  ok('normAddress agrees with the app\'s own duplicate check on every row', off.length === 0, off.map((a) => [a, normAddress(a), D._normAddress(a)]));
+});
+
+section('D. every shape a customer record comes in (CS-8)', () => {
+  const displayName = fn('displayName'), displayAddress = fn('displayAddress'), splitName = fn('splitName');
+  ok('first and last name', displayName({ firstName: 'Wendy', lastName: 'Walkin' }) === 'Wendy Walkin');
+  ok('first name only', displayName({ firstName: 'Wendy', lastName: '' }) === 'Wendy');
+  ok('a record with only a full name', displayName({ name: 'Wendy Walkin' }) === 'Wendy Walkin');
+  ok('a record with customerName', displayName({ customerName: 'Wendy Walkin' }) === 'Wendy Walkin');
+  ok('a business', displayName({ businessName: 'Walkin Bakery LLC' }) === 'Walkin Bakery LLC' && displayName({ company: 'Walkin Bakery LLC' }) === 'Walkin Bakery LLC');
+  ok('a person wins over their business', displayName({ firstName: 'Wendy', lastName: 'Walkin', businessName: 'Walkin Bakery LLC' }) === 'Wendy Walkin');
+  ok('nothing at all is an empty string', displayName({}) === '' && displayName(null) === '');
+  ok('one address field', displayAddress({ address: ' 1 Elm St, Dayton, OH 45402 ' }) === '1 Elm St, Dayton, OH 45402');
+  ok('split address fields', displayAddress({ street: '1 Elm St', city: 'Dayton', state: 'OH', zip: '45402' }) === '1 Elm St, Dayton, OH 45402');
+  ok('split address with parts missing', displayAddress({ street: '1 Elm St', zip: '45402' }) === '1 Elm St, 45402' && displayAddress({ city: 'Dayton', state: 'OH' }) === 'Dayton, OH');
+  ok('the one field wins over the parts', displayAddress({ address: '1 Elm St', street: '2 Oak St', city: 'Dayton' }) === '1 Elm St');
+  ok('no address is an empty string', displayAddress({}) === '' && displayAddress(null) === '');
+  ok('a typed name splits into first word and the rest', same(splitName('  Wendy  Walkin Smith '), { firstName: 'Wendy', lastName: 'Walkin Smith' }));
+  ok('one word is a first name', same(splitName('Wendy'), { firstName: 'Wendy', lastName: '' }) && same(splitName(''), { firstName: '', lastName: '' }));
+});
+
+const BOOK = [
+  { id: 'A', firstName: 'Devon', lastName: 'Price', phone: '(513) 555-0101', email: 'devon@example.test', address: '1 Elm St, Dayton, OH 45402' },
+  { id: 'B', firstName: 'Glen', lastName: 'Hartley', phone: '513-555-0102', altPhone: '513-555-0188', email: 'glen@example.test', altEmails: ['Pat.Hartley@example.test'], address: '2 Oak Ave, Dayton, OH 45402' },
+  { id: 'C', name: 'Caleb Ross', phoneDigits: '5135550103', phone: '', email: '', street: '9 Pine Trl', city: 'Dayton', state: 'OH', zip: '45402' },
+  { id: 'D', firstName: 'Dana', lastName: 'Gone', phone: '5135550104', email: 'dana@example.test', address: '4 Ash Ct', deleted: true },
+  { id: 'E', firstName: 'Erin', lastName: 'Shelved', phone: '5135550105', email: 'erin@example.test', address: '5 Fir Ln', archived: true },
+  { id: 'F', firstName: 'Fay', lastName: 'Short', phone: '555-0106', email: '', address: 'Dayton, OH 45402' },
+];
+
+section('E. who looks like this estimate\'s customer (D1)', () => {
+  const findMatches = fn('findMatches');
+  const ids = (r) => r.map((m) => m.id);
+  const one = (typed) => findMatches(typed, BOOK);
+  ok('same phone, written another way', same(ids(one({ phone: '+1 (513) 555-0101' })), ['A']) && same(one({ phone: '5135550101' })[0].reasons, ['phone']));
+  ok('the row carries the record', one({ phone: '5135550101' })[0].customer === BOOK[0]);
+  ok('same email, any case', same(ids(one({ email: ' DEVON@example.test ' })), ['A']) && same(one({ email: 'devon@example.test' })[0].reasons, ['email']));
+  ok('same address, town or no town', same(ids(one({ address: '1 Elm Street' })), ['A']) && same(one({ address: '1 Elm Street' })[0].reasons, ['address']));
+  ok('a second number on the record counts', same(ids(one({ phone: '513 555 0188' })), ['B']));
+  ok('a second email on the record counts', same(ids(one({ email: 'pat.hartley@example.test' })), ['B']));
+  ok('a record that only has phoneDigits and split address fields', same(ids(one({ phone: '513-555-0103' })), ['C']) && same(ids(one({ address: '9 Pine Trail, Dayton' })), ['C']));
+  ok('part of a number is not a match', one({ phone: '555-0101' }).length === 0 && one({ phone: '555-0106' }).length === 0);
+  ok('the start of an address is not a match', one({ address: '1 Elm' }).length === 0 && one({ address: '1' }).length === 0);
+  ok('part of an email is not a match', one({ email: 'devon@example' }).length === 0 && one({ email: 'devon' }).length === 0);
+  ok('a town alone matches nobody', one({ address: 'Dayton, OH 45402' }).length === 0);
+  ok('nothing typed matches nobody', one({}).length === 0 && one({ phone: '', email: '', address: '' }).length === 0 && findMatches(null, BOOK).length === 0);
+  ok('a deleted customer is never offered', one({ phone: '5135550104', email: 'dana@example.test', address: '4 Ash Ct' }).length === 0);
+  ok('an archived customer is offered and flagged', same(ids(one({ email: 'erin@example.test' })), ['E']) && one({ email: 'erin@example.test' })[0].archived === true && one({ phone: '5135550101' })[0].archived === false);
+  const both = one({ phone: '5135550102', email: 'devon@example.test', address: '1 Elm St' });
+  ok('more reasons come first', same(ids(both), ['A', 'B']) && same(both[0].reasons, ['email', 'address']) && same(both[1].reasons, ['phone']), both.map((m) => [m.id, m.reasons]));
+  const many = [];
+  for (let i = 0; i < 9; i++) many.push({ id: 'M' + i, phone: '5135550199', archived: i < 3 });
+  const five = findMatches({ phone: '5135550199' }, many);
+  ok('never more than five rows', five.length === 5);
+  ok('live customers before archived ones', five.every((m) => m.archived === false), ids(five));
+  ok('no list is no rows', findMatches({ phone: '5135550101' }, null).length === 0);
+});
+
+section('F. search the customer book', () => {
+  const searchCustomers = fn('searchCustomers');
+  const ids = (r) => r.rows.map((c) => c.id);
+  ok('by part of a name', same(ids(searchCustomers('hart', BOOK)), ['B']));
+  ok('by a name-only record', same(ids(searchCustomers('caleb', BOOK)), ['C']));
+  ok('by part of an address', same(ids(searchCustomers('oak', BOOK)), ['B']));
+  ok('by part of an email', same(ids(searchCustomers('devon@', BOOK)), ['A']));
+  ok('by digits of a phone, however it was typed', same(ids(searchCustomers('555-0102', BOOK)), ['B']));
+  ok('deleted customers are not listed', ids(searchCustomers('', BOOK)).indexOf('D') === -1 && searchCustomers('gone', BOOK).total === 0);
+  ok('archived customers are listed', same(ids(searchCustomers('shelved', BOOK)), ['E']));
+  const many = [];
+  for (let i = 0; i < 240; i++) many.push({ id: 'M' + i, firstName: 'Morgan', lastName: 'Row' + i });
+  const r = searchCustomers('morgan', many);
+  ok('the first hundred, and the full count', r.rows.length === 100 && r.total === 240);
+  ok('a smaller limit when asked', searchCustomers('morgan', many, 8).rows.length === 8 && searchCustomers('morgan', many, 8).total === 240);
+});
+
+section('G. D2: what happens to a typed email or phone (the whole table)', () => {
+  const contactPlan = fn('contactPlan');
+  const empty = { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} };
+  const plan = (typed, customer, touched) => contactPlan(typed, customer, touched || { email: true, phone: true });
+  const C = { id: 'A', email: 'devon@example.test', phone: '(513) 555-0101', altEmails: ['dev.alt@example.test'], altPhone: '513-555-0177' };
+  const BARE = { id: 'Z', firstName: 'Zed' };
+
+  ok('nothing typed, customer has both: the estimate takes the customer\'s', same(plan({ email: '', phone: '' }, C), Object.assign({}, empty, { take: { email: 'devon@example.test', phone: '(513) 555-0101' } })));
+  ok('nothing typed, customer has nothing: nothing', same(plan({ email: '', phone: '' }, BARE), empty));
+  ok('typed equals the record (case, punctuation): nothing', same(plan({ email: 'Devon@Example.test', phone: '513.555.0101' }, C), empty));
+  ok('typed is already a second email or number: nothing', same(plan({ email: 'DEV.ALT@example.test', phone: '5135550177' }, C), empty));
+  ok('typed this session, customer has none: saved without a question', same(plan({ email: 'zed@example.test', phone: '513-555-0222' }, BARE), Object.assign({}, empty, { fill: { email: 'zed@example.test', phone: '513-555-0222' } })));
+  ok('came with the stored estimate, not edited: asked first', same(plan({ email: 'zed@example.test', phone: '513-555-0222' }, BARE, { email: false, phone: false }), Object.assign({}, empty, { askFill: { email: 'zed@example.test', phone: '513-555-0222' } })));
+  ok('no touched flags at all counts as not edited', same(contactPlan({ email: 'zed@example.test' }, BARE), Object.assign({}, empty, { askFill: { email: 'zed@example.test' } })));
+  ok('each field on its own flag', same(plan({ email: 'zed@example.test', phone: '513-555-0222' }, BARE, { email: true, phone: false }), Object.assign({}, empty, { fill: { email: 'zed@example.test' }, askFill: { phone: '513-555-0222' } })));
+  ok('different from the record: asked, with both values', same(plan({ email: 'new@example.test', phone: '513-555-0333' }, C), Object.assign({}, empty, { askReplace: { email: { from: 'devon@example.test', to: 'new@example.test' }, phone: { from: '(513) 555-0101', to: '513-555-0333' } } })));
+  ok('different is asked even when it was not edited this session', same(plan({ email: 'new@example.test', phone: '' }, C, { email: false, phone: false }), Object.assign({}, empty, { take: { phone: '(513) 555-0101' }, askReplace: { email: { from: 'devon@example.test', to: 'new@example.test' } } })));
+  ok('both second-number places hold other numbers: blocked, not asked', same(plan({ email: '', phone: '513-555-0333' }, Object.assign({}, C, { phone2: '513-555-0166' })).blocked, { phone: { from: '(513) 555-0101', to: '513-555-0333' } })
+    && same(plan({ email: '', phone: '513-555-0333' }, Object.assign({}, C, { phone2: '513-555-0166' })).askReplace, {}));
+  ok('a second place already holding the old number is not a block', same(plan({ phone: '513-555-0333' }, { phone: '513-555-0101', altPhone: '5135550101', phone2: '513-555-0166' }).askReplace, { phone: { from: '513-555-0101', to: '513-555-0333' } }));
+  ok('text that is not an email is never put on a customer', same(plan({ email: 'ask her', phone: '' }, BARE), empty) && same(plan({ email: 'ask her' }, C).askReplace, {}));
+  ok('a number with fewer than ten digits is never put on a customer', same(plan({ phone: '555-0222' }, BARE), empty) && same(plan({ phone: '555-0222' }, C).askReplace, {}));
+  ok('typed values are trimmed', same(plan({ email: '  zed@example.test ', phone: ' 513-555-0222 ' }, BARE).fill, { email: 'zed@example.test', phone: '513-555-0222' }));
+  ok('an address fills a blank one, without a question', same(plan({ address: '8 Yew Rd, Dayton, OH' }, BARE).fill, { address: '8 Yew Rd, Dayton, OH' }));
+  ok('an address never replaces one, in either shape', same(plan({ address: '8 Yew Rd' }, { address: '1 Elm St' }), empty) && same(plan({ address: '8 Yew Rd' }, { street: '1 Elm St', city: 'Dayton' }), empty));
+  ok('no customer record: nothing', same(contactPlan({ email: 'zed@example.test' }, null, { email: true }), empty));
+});
+
+section('H. D2: the one write it becomes', () => {
+  const leadPatch = fn('leadPatch');
+  const ALLOWED = ['email', 'phone', 'phoneDigits', 'altPhone', 'phone2', 'address'];
+  const C = { id: 'A', email: 'devon@example.test', phone: '(513) 555-0101', address: '1 Elm St' };
+  const BARE = { id: 'Z', firstName: 'Zed' };
+
+  let p = leadPatch({ email: 'zed@example.test' }, BARE);
+  ok('fill an email: one key', same(p.set, { email: 'zed@example.test' }) && same(p.altEmailsAdd, []));
+  p = leadPatch({ email: 'new@example.test' }, C);
+  ok('replace an email: the old one is kept as a second email', same(p.set, { email: 'new@example.test' }) && same(p.altEmailsAdd, ['devon@example.test']));
+  p = leadPatch({ email: 'new@example.test' }, Object.assign({}, C, { altEmails: ['Devon@Example.test', 'x@example.test'] }));
+  ok('an old email already kept is not added twice', same(p.altEmailsAdd, []));
+  p = leadPatch({ email: 'DEVON@example.test' }, C);
+  ok('the same email again writes nothing', same(p.set, {}) && same(p.altEmailsAdd, []));
+  p = leadPatch({ phone: '513-555-0222' }, BARE);
+  ok('fill a phone: the number and its match key', same(p.set, { phone: '513-555-0222', phoneDigits: '5135550222' }));
+  p = leadPatch({ phone: '513-555-0333' }, C);
+  ok('replace a phone: the old one goes to the first free place', same(p.set, { phone: '513-555-0333', phoneDigits: '5135550333', altPhone: '(513) 555-0101' }));
+  p = leadPatch({ phone: '513-555-0333' }, Object.assign({}, C, { altPhone: '513-555-0177' }));
+  ok('first place taken: the second', same(p.set, { phone: '513-555-0333', phoneDigits: '5135550333', phone2: '(513) 555-0101' }));
+  p = leadPatch({ phone: '513-555-0333' }, Object.assign({}, C, { altPhone: '513-555-0177', phone2: '513-555-0166' }));
+  ok('both taken: nothing about the phone is written, and it says so', same(p.set, {}) && same(p.blocked, ['phone']), p);
+  p = leadPatch({ phone: '513-555-0333' }, Object.assign({}, C, { altPhone: '5135550101', phone2: '513-555-0166' }));
+  ok('the old number is already a second number: only the main one changes', same(p.set, { phone: '513-555-0333', phoneDigits: '5135550333' }));
+  p = leadPatch({ address: '8 Yew Rd' }, BARE);
+  ok('an address onto a blank one', same(p.set, { address: '8 Yew Rd' }));
+  ok('an address never over an existing one', same(leadPatch({ address: '8 Yew Rd' }, C).set, {}) && same(leadPatch({ address: '8 Yew Rd' }, { street: '1 Elm St' }).set, {}));
+  p = leadPatch({ coEmail: 'Pat@example.test' }, C);
+  ok('a co-owner email is added as a second email', same(p.set, {}) && same(p.altEmailsAdd, ['Pat@example.test']));
+  ok('a co-owner email already on the record is not added', same(leadPatch({ coEmail: 'DEVON@example.test' }, C).altEmailsAdd, [])
+    && same(leadPatch({ coEmail: 'pat@example.test' }, Object.assign({}, C, { altEmails: ['Pat@Example.test'] })).altEmailsAdd, []));
+  p = leadPatch({ email: 'new@example.test', coEmail: 'new@example.test' }, C);
+  ok('a co-owner email equal to the new main email is not added', same(p.altEmailsAdd, ['devon@example.test']));
+  p = leadPatch({ email: 'new@example.test', coEmail: 'devon@example.test' }, C);
+  ok('old email kept once even when the co-owner uses it', same(p.altEmailsAdd, ['devon@example.test']));
+  p = leadPatch({ email: 'new@example.test', phone: '513-555-0333', address: '8 Yew Rd', coEmail: 'pat@example.test' }, { id: 'Q', email: 'q@example.test', phone: '513-555-0144' });
+  ok('the largest write is still only these keys', Object.keys(p.set).every((k) => ALLOWED.indexOf(k) !== -1) && Object.keys(p.set).length === 5 && same(p.altEmailsAdd, ['q@example.test', 'pat@example.test']), p);
+  ok('junk is never written', same(leadPatch({ email: 'ask her', phone: '555', coEmail: 'nope' }, BARE).set, {}) && same(leadPatch({ email: 'ask her', coEmail: 'nope' }, BARE).altEmailsAdd, []));
+  ok('nothing decided is nothing to write', same(leadPatch({}, C).set, {}) && same(leadPatch(null, C).altEmailsAdd, []));
+  p = leadPatch({ email: 'new@example.test', coEmail: 'pat@example.test' }, Object.assign({}, C, { altEmails: ['x@example.test'] }));
+  ok('the full second-email list, for a page with no arrayUnion', same(p.altEmailsAll, ['x@example.test', 'devon@example.test', 'pat@example.test']));
+});
+
+section('I. a new customer from what was typed (SAD-05)', () => {
+  const createPayload = fn('createPayload');
+  const p = createPayload({ name: ' Wendy Walkin ', address: ' 8 Yew Rd, Dayton, OH 45402 ', phone: ' 513-555-0222 ', email: ' wendy@example.test ' });
+  ok('the typed values, trimmed, name split', p.firstName === 'Wendy' && p.lastName === 'Walkin' && p.address === '8 Yew Rd, Dayton, OH 45402' && p.phone === '513-555-0222' && p.email === 'wendy@example.test');
+  ok('marked as made from an estimate', p._createdVia === 'estimate');
+  ok('a new customer starts in the first stage, with no claim and no value', p.stage === 'new' && p.claimStatus === 'No Claim' && p.jobValue === 0);
+  // Quick Add's payload (tools.js saveQuickLead) is the app's smallest create.
+  // Same key set, so every default and hook in _saveLead sees what it expects.
+  const src = fs.readFileSync(path.join(ROOT, 'docs/pro/js/tools.js'), 'utf8');
+  const at = src.indexOf('window._saveLead({');
+  const block = src.slice(at, src.indexOf('});', at));
+  const quick = (block.match(/^\s{6}([A-Za-z_]\w*):/gm) || []).map((s) => s.trim().replace(':', '')).sort();
+  ok('Quick Add\'s payload was found', quick.length >= 14 && quick.indexOf('claimStatus') !== -1, quick);
+  ok('same keys as Quick Add', same(Object.keys(p).sort(), quick), [Object.keys(p).sort(), quick]);
+  ok('nothing typed still makes the full payload', same(Object.keys(createPayload({})).sort(), quick) && createPayload(null).firstName === '');
+});
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
