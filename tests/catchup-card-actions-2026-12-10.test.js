@@ -1636,6 +1636,40 @@ const ok = T.ok;
     ok('source Undo over an earlier answer of only spaces writes confirmedSource null', u.length === 1 && u[0].data.confirmedSource === null, JSON.stringify(u));
     ok('…the lead in memory has no source, and the question is back', h.lead('L1').confirmedSource === null && !!h.$('[data-cu="source"]') && h.log().length === 0, JSON.stringify(h.lead('L1')));
   }
+  {
+    // A Not a win Undo whose restore was saved but whose reply was lost (the signal dropped after the commit).
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    const before = clone(h.fs.docs['leads/L1']);
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    const rt = h.ctx.runTransaction;
+    h.ctx.runTransaction = async (db, fn) => {
+      h.ctx.runTransaction = rt;
+      await rt(db, fn);
+      const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e;
+    };
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('the restore landed but its reply was lost: the job is back in Firestore, the owner is asked to try again', JSON.stringify(noUpdatedAt(h.fs.docs['leads/L1'])) === JSON.stringify(before)
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo "Not a win: Dana Sample-L1" (unavailable). Try again.', type: 'error' }) && h.log().length === 1, JSON.stringify(h.toasts));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…the second tap sees the job already put back: no write, "Undone", and the entry leaves the list', h.leadWrites().length === 0 && h.log().length === 0 && h.progressDoc().log.length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Undone: Not a win: Dana Sample-L1', type: 'success' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    ok('…and the card is back in the won deck, the job on screen as it was', h.lead('L1').stage === 'closed' && h.lead('L1')._stageRole === 'won' && !h.lead('L1').lostReasonKey
+      && h.lead('L1').closedAt === NOW - 300 * DAY && !!h.$('[data-cu-card="job"][data-id="L1"]'), JSON.stringify(h.lead('L1')));
+  }
+  {
+    // Not the same thing: moved back to closed elsewhere (a board move stamps a new stage start), so the Undo stays refused.
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    const d = h.fs.docs['leads/L1'];
+    Object.assign(d, { stage: 'closed', stageRole: 'won', stageStartedAt: NOW + 60000 });
+    d.stageHistory = d.stageHistory.concat([{ from: 'lost', to: 'closed', timestamp: '2026-12-10T13:05:00.000Z' }]);
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('a job moved back elsewhere (not by this Undo) is still "changed since": nothing written, the plain message', h.leadWrites().length === 0 && h.log().length === 0
+      && h.lastToast() && h.lastToast().msg.indexOf('the job was changed since') !== -1, JSON.stringify(h.toasts));
+  }
 
   // ── Last: the fake refused every undefined the way the SDK does ───────
   T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');

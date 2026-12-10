@@ -288,13 +288,28 @@
     const snap = e.snap;
     if (!snap || !snap.prev || L().notWinBlocked({ stage: snap.prev.stage })) throw new Error('UNDO_UNAVAILABLE');
     const sw = await import('./stage-write.js');
-    await sw.undoLostMove(e.leadId, snap);
+    try { await sw.undoLostMove(e.leadId, snap); }
+    catch (err) {
+      // A restore saved on the server whose reply was lost (a dropped signal) reads as stale on the next tap:
+      // when the job is already exactly as the snapshot says, that Undo is done.
+      if (!(err && err.message === 'UNDO_STALE' && await restoredAlready(e.leadId, snap))) throw err;
+    }
     const l = leadById(e.leadId);
     if (!l) return;
     (snap.keys || []).forEach((k) => { if (Object.prototype.hasOwnProperty.call(snap.prev, k)) l[k] = snap.prev[k]; else delete l[k]; });
     const mem = e.mem || {};
     l._stageKey = mem._stageKey !== undefined ? mem._stageKey : snap.prev.stage;
     if (mem._stageRole !== undefined) l._stageRole = mem._stageRole; else { const r = roleOf(snap.prev.stage); if (r !== undefined) l._stageRole = r; else delete l._stageRole; }
+  }
+
+  /** True when the saved job already has every field of the snapshot back and no longer carries the lost move's history entry. */
+  async function restoredAlready(id, snap) {
+    const s = await window.getDoc(window.doc(db(), 'leads', id));
+    if (!s.exists()) return false;
+    const d = s.data() || {};
+    if ((Array.isArray(d.stageHistory) ? d.stageHistory : []).some((h) => h && h.timestamp === snap.token)) return false;
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    return snap.keys.every((k) => (has(snap.prev, k) ? JSON.stringify(d[k]) === JSON.stringify(snap.prev[k]) : !has(d, k)));
   }
 
   async function undoLast() {
