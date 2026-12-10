@@ -39,8 +39,15 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 const { secretValue } = require('./_shared');
 const { resendRejected, resendErrorMessage } = require('../resend-guard');
+const { systemFrom, systemSubject } = require('../system-mail');
 
 const MAX_ATTEMPTS = 5;
+
+// Rows that are Jo's own automated DIGESTS (not account mail to someone, not an
+// alarm): sent as "NBD Pro System" with the [NBD Pro System] subject prefix so
+// a mail rule can file them (2026-12-10, system-mail.js). A new digest kind is
+// added here on purpose; every other kind keeps the plain sender and subject.
+const SYSTEM_KINDS = new Set(['health_digest']);
 
 exports.emailQueueWorker = onSchedule(
   {
@@ -141,10 +148,12 @@ exports.emailQueueWorker = onSchedule(
       }
 
       try {
+        const system = SYSTEM_KINDS.has(data.kind);
+        const subject = String(data.subject || '(no subject)');
         const response = await resend.emails.send({
-          from: fromAddr,
+          from: system ? systemFrom(fromAddr, process.env) : fromAddr,
           to,
-          subject: String(data.subject || '(no subject)').slice(0, 200),
+          subject: (system ? systemSubject(subject) : subject).slice(0, 200),
           text: String(data.bodyPlain || '').slice(0, 50_000),
           html: data.bodyHtml ? String(data.bodyHtml).slice(0, 100_000) : undefined,
           reply_to: data.replyTo || undefined
