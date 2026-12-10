@@ -7,16 +7,64 @@ passed. Neither is random. Each one fails at a fixed time of day, every day.
 | # | Test | Fails when | What kind of bug | State |
 |---|---|---|---|---|
 | 1 | `tests/ds-flow-batch-3-2026-11-09.test.js` (Daily Success flow batch 3) | the run crosses 00:00 UTC (7 pm Eastern in winter) | a bug in the test | fixed on this branch |
-| 2 | `tests/e2e/inbox-layout.spec.js` line 126 (Triage Inbox) | the test runs between 23:30 and 24:00 UTC (6:30 to 7 pm Eastern in winter) | product wording that depends on the time of day | not changed, waits on Joe |
+| 2 | `tests/e2e/inbox-layout.spec.js` line 126 (Triage Inbox) | the test runs between 23:30 and 24:00 UTC (6:30 to 7 pm Eastern in winter) | product wording that depends on the time of day | fixed on this branch (Joe chose option A) |
 
 CI runs in UTC. That part is inferred, not read from a setting:
 `.github/workflows/ci.yml` sets no time zone, `tests/playwright.config.js` sets
 no `timezoneId`, and the failure times below fit UTC midnight exactly.
 
-Until both are settled, a PR whose jobs land in those minutes can go red or
+Until this branch merges, a PR whose jobs land in those minutes can go red or
 "flaky" whatever its diff says. A re-run outside those minutes passes.
 
 Line numbers are for `origin/main` at `535a6aeb2`.
+
+## Update (2026-12-10, later): the follow-ups are done on this branch
+
+Joe chose option A ("Answer their message") for section 2. The recon
+sections below are kept as they were, except where they said "not changed",
+"waits on Joe" or "not done here"; those are corrected in place.
+
+1. **Inbox wording.** In `docs/pro/js/layouts/inbox.js` (`buildItems`, lines
+   282 to 285 now) the starter reply is worded after the first reason that is
+   not a follow-up nudge, and after the first reason when a follow-up is all
+   there is. The two code lines are the ones the recon gave; the code around
+   them was read again and they are right for it. A stored AI draft still
+   wins. The list order, the timer, the "why" line and the row's primary kind
+   do not change. Tested in section 10 of
+   `tests/layout-inbox-2026-10-12.test.js`, which seeds the E2E's customer (new
+   lead, text, a promise by Jo) on pinned local clocks (20:00, 23:29, 23:30:30,
+   23:40, seeded 23:59:20 and drawn 23:59:50, 00:05 next day), so the hour the
+   suite runs at and the time zone cannot change it. 20 new checks: 9 fail on
+   the old `inbox.js` (92 passed, 9 failed, in UTC and America/New_York), all
+   101 pass with the change in UTC, America/New_York and Pacific/Auckland, and
+   with the process clock set to 12:00, 23:45, 23:59:59.9 and 00:05 UTC. The E2E
+   spec is untouched: its pattern at line 126 already says what the rule says,
+   and it is now true at every hour. Its clock cannot be pinned (the seed
+   uses server time). Not run: the E2E, which needs the emulators.
+   `inbox.js` is loaded by the layout registry as `/pro/js/layouts/inbox.js`,
+   with no `?v=` anywhere (the registry's `script` pattern does not allow
+   one, and js is served `max-age=0, must-revalidate`), so there is no version
+   to bump; `asset-version-consistency` passes. `inbox.js` is not on the
+   start-up path; the boot-budget measure is the same before and after.
+2. **Still open, for Joe.** A customer with a team-bot draft waiting (the
+   Agent inbox) AND a text still gets "following up on your roof": the bot
+   draft is picked as the draft first, and `suggestFor` only uses a stored
+   text for an AI draft, not a bot draft. Same before and after; not changed,
+   because bot drafts get "Review in Agent inbox" instead of Send by design
+   and what their box should say is a separate decision. (Focus Mode has its
+   own wording rules in `layouts/focus.js`; not looked at.)
+3. **Three more suites pinned, and a fourth.** `ds-no-kpi-tiles`,
+   `ds-dash-registry` and `ds-safety-quick-wins` failed at midnight exactly as
+   section 3 says, and so did `ds-focus-startup` (section 3, last paragraph).
+   Each now takes "today" once, from one load-time `NOW`, and every page it
+   opens has its clock on noon of that day. No assertion changed. See the
+   table in section 3.
+4. **`ds-phone-fit`** was run unchanged at nine midnight positions and did not
+   fail; it picks its pages by id, not by date. Not changed.
+
+Still not proven: a real CI run across 00:00 UTC, and these suites on the
+repo's pinned Playwright browser (not installed here; the global 1.63.0 was
+used).
 
 ## 1. Daily Success flow batch 3
 
@@ -194,11 +242,12 @@ pressed.
 
 ### What this branch changes for the inbox
 
-Nothing. `docs/pro/js/layouts/inbox.js`,
-`tests/layout-inbox-2026-10-12.test.js` and `tests/e2e/inbox-layout.spec.js`
-are untouched. Which wording to keep is Joe's call.
+Option A, below: `docs/pro/js/layouts/inbox.js` and
+`tests/layout-inbox-2026-10-12.test.js` (see the update at the top).
+`tests/e2e/inbox-layout.spec.js` is untouched. (This section first said
+"Nothing", before Joe chose.)
 
-### Waiting on Joe
+### The decision (Joe): option A
 
 When a customer has just texted, called or come in as a new lead, and also has
 a follow-up due, which starter should the reply box show?
@@ -209,7 +258,7 @@ good time for a quick call?" for a new lead. "following up on your roof. Is
 now a good time to talk?" is used only when a follow-up is the only reason the
 customer is on the list. The wording is the same at any hour.
 
-- Size: line 282 of `inbox.js` becomes two lines (pick the first reason that
+- Size: line 282 of `inbox.js` (on main) becomes two lines (pick the first reason that
   is not a follow-up, fall back to today's choice when a follow-up is all
   there is). The order of the list, the timer and the "why" line do not
   change. A stored AI or team draft still wins.
@@ -233,8 +282,8 @@ Follow-up chip so the load order is settled, and expect the sentence the rule
 gives for the browser's time of day. That writes the time-of-day rule into
 the test.
 
-The recon recommends A. Either way the code change is small. It changes the
-words of a draft Joe sees and may send, so it is his decision.
+The recon recommended A, and Joe chose it. It changes the words of a draft Joe
+sees and may send, so it was his decision.
 
 Two shortcuts were looked at and rejected in the recon. Making the test also
 accept "following up on your roof" loosens it: that sentence is also what a
@@ -248,7 +297,8 @@ The same CI job runs five more Daily Success browser suites that take "today"
 when the file loads. None of them pins the page clock at all, so the page
 always uses the machine's real date. That is a different defect from flow
 batch 3, which had a pin that took the wrong date. There is no pin to correct
-with a one-word edit, so none of the five was changed.
+with a one-word edit, so none of the five was changed in the recon session.
+The three that can fail were pinned afterwards; see "Fixed afterwards" below.
 
 Each suite was run in place, unchanged, two ways: with the normal clock, and
 with the file loading 100 ms before midnight (Node and the browser moved by
@@ -297,16 +347,46 @@ Limits of this check: only two positions of midnight were tried (100 ms after
 load, and 12 s in for the two that passed). "Not seen to fail" rests on those
 runs plus the reading above. It is not a proof for every position.
 
-A fix for the three exposed suites would add a clock pin to each `open()`
-that takes its date from one load-time instant, and in `ds-dash-registry`
-make `ago()` count back from that same instant. Each needs its own check
-that nothing in the suite relies on the page clock moving. Not done here.
-
-Two more suites turned up in a grep for the same pattern. They were not run:
+Two more suites turned up in a grep for the same pattern:
 `ds-focus-startup-2026-11-29.test.js` (load-time `TODAY` on line 35, and its
 two pins on lines 137 and 138 start from a fresh `new Date()`, the shape flow
 batch 3 had) and `ds-phone-fit-2026-11-14.test.js` (load-time `TODAY` on line
-43, no pin).
+43, no pin). They were run afterwards; see below.
+
+### Fixed afterwards (same day)
+
+Each suite below was first run unchanged, then fixed, then run again, with the
+clock set so the suite file's first clock read returns the given time and
+runs on from there (Node and the page share the shift), `TZ=UTC` unless
+stated. Passed / failed:
+
+| Suite | Unchanged, loads 23:59:59.9 | Fixed: normal, 23:59:59.9, 00:00:00.1 | Fixed: midnight further into the run |
+|---|---|---|---|
+| `ds-no-kpi-tiles` | 10 / 1 ("the day page still draws its floor score"; the view stayed on the Dashboard, "TODAY FRI DEC 11") | 11 / 0 each | 11 / 0 at 23:59:59.3, :58.7, :58.1 |
+| `ds-dash-registry` | 52 / 3 (floors met counts at once; the Training streak tile and its line) | 55 / 0 each | 55 / 0 at 23:59:55, :50, :45, :40 |
+| `ds-safety-quick-wins` | 127 / 3 (the next open lands on today; the Today link; the 3/3 FLOORS MET contrast) | 130 / 0 each | 130 / 0 at 23:59:50, :40, :30, :20 |
+| `ds-focus-startup` | 50 / 2 (the morning and after-17:00 cases) when midnight falls in the first 4 s or so of the run (before line 137 reads the clock); 52 / 0 with midnight 10 s or more in | 52 / 0 each | 52 / 0 at 23:59:56, :50, :42, :34, :25 |
+| `ds-phone-fit` | 38 / 0; also 38 / 0 at 23:59:59, :57, :55, :53, :51, :49, :46, :42 | not changed | |
+
+Local midnight in America/New_York (loads 04:59:59.9 UTC) also passed for the
+four fixed suites: 11 / 0, 55 / 0, 130 / 0, 52 / 0.
+
+What changed, and nothing else (no assertion, no skip):
+
+- `ds-no-kpi-tiles`, `ds-dash-registry`: `NOW = new Date()` once; `TODAY`,
+  `YDAY` and (dash-registry) `ago()` count from it; the page's clock is
+  `page.clock.setFixedTime` on noon of that day. Both pass with a frozen
+  clock, normal and midnight.
+- `ds-safety-quick-wins`: the same `NOW`, `TODAY`, `YDAY`, and the seeded
+  workouts in section 7 count from the pin instead of the wall clock. The
+  page clock is NOT frozen here, because a frozen clock fails 4 checks (126
+  passed, 4 failed at a normal clock: a re-stamp that has to be newer than
+  the reset, and three error-log checks), and Playwright's `setSystemTime` still
+  fails 3 (it fakes `setTimeout`, and the error-log check throws from one). So
+  only the page's `Date` is moved: it starts at noon of the seeded day and
+  then runs. The offset is worked out once in Node, so a reload carries on.
+- `ds-focus-startup`: `NOW = new Date()` once; the two pins on lines 137 and
+  138 take their date from it (one-word edits, as in flow batch 3).
 
 ## How the midnight runs were made
 
@@ -323,18 +403,24 @@ process:
    browser context the same offset with an init script.
 4. Pointed `require('playwright')` at the global install.
 
+The follow-up runs (update, above) used a second preload, not committed. It
+sets the shift when the suite file first reads the clock, adds the same shift
+to every browser context with a plain `Date` override (not Playwright's
+clock, which fakes timers), points `require('playwright')` at the global
+1.63.0, and puts the demo server on a fixed port.
+
 The CI job logs were downloaded with `gh api` in the recon session and read
 again here. Job details (run, attempt, start time, result) were read with
 `gh api` in this session. Trace artifacts could not be downloaded.
 
 ## Follow-ups
 
-- Joe: option A or B for the inbox draft (section 2).
-- Pin the clock in `ds-dash-registry`, `ds-no-kpi-tiles` and
-  `ds-safety-quick-wins` (section 3), and look at `ds-focus-startup` and
-  `ds-phone-fit`.
-- After merge, look at one run of the flow batch 3 step that crosses 00:00
-  UTC.
+- Joe: what the starter reply should say for a customer with a team-bot draft
+  waiting and a text (update item 2). Option A itself is decided and done.
+- After merge, look at one run of the "Pro demo zero-network walk" job that
+  crosses 00:00 UTC (flow batch 3 and the four suites fixed above).
+- Not looked at: `ds-layouts-phone-fit-2026-10-25` (one clock read, line 27,
+  inside a function) and the Focus Mode wording in `layouts/focus.js`.
 
 Related: [SESSION-2026-11-09-ds-flow-batch-3](../projects/SESSION-2026-11-09-ds-flow-batch-3.md)
 (the session that added the flow test),
