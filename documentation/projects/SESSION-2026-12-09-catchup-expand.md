@@ -1,5 +1,18 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (round 2) — install dates and reviews re-read the job, and a deleted job's Undo
+
+A third review found that install dates and the two review answers still wrote over a value saved elsewhere, and their Undo then wiped it. The note below ("Undo of an optional answer keeps a change made elsewhere") was only half true for those three: Undo kept an edit made after the tap, but not one made between drawing the card and the tap. The suite now has 26 sections and 427 checks.
+
+**Fixes (each one has a check that failed first):**
+
+- **Install dates re-read the job first.** If both dates were saved elsewhere, Save writes nothing and says "This job already has install dates. Nothing changed." If a date the card did not show was saved since, Save writes nothing, says "The install dates were changed on the job since. Nothing changed." and redraws the card with the saved date. A date the card showed can still be changed by the owner, and Undo puts it back.
+- **Review asked and Review received re-read the job first.** If the job already says so, the tap writes nothing and says "This job already says a review was asked. Nothing changed." (or "This job already has a review.").
+- **Undo of an answer on a deleted job no longer sticks.** For an optional answer, a change order or a source answer, Undo of a job deleted elsewhere writes nothing, leaves the Undo list and says "Can't undo …: the job was deleted." Earlier entries can then be undone. Other failures still keep the entry for another try.
+- **New checks for five mutants that survived:** Undo when only the first of two fields was changed elsewhere, Sold by Undo putting back a name-only seller saved before the tap, and Undo of an answer, a change order or a source on a job no longer in the loaded list (archived elsewhere).
+
+The Sold by question for Jo below is still open; this round did not change that behaviour. No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
+
 ## Update 2026-12-10 (last) — a second mutation run, four more fixes
 
 A second mutation run (54 small breaks) and a review found more gaps. The suite now has 25 sections and 391 checks. Every break from that run fails it except two that change nothing you can see (below).

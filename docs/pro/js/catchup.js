@@ -407,6 +407,13 @@
         for (const id of (e.expenseIds || [])) await ex.removeExpense(id);
       }
     } catch (err) {
+      // A job deleted elsewhere can never be undone: its entry leaves the list, so earlier entries still can be.
+      if (err && err.code === 'not-found' && (e.kind === 'lead' || e.kind === 'co' || e.kind === 'source')) {
+        _progress.log = L().popLog(_progress.log);
+        await saveProgress();
+        toast('Can\'t undo "' + e.label + '": the job was deleted. Removed from the Undo list.', 'error');
+        return false;
+      }
       toast('Could not undo: ' + ((err && (err.code || err.message)) || 'error'), 'error');
       return false;
     }
@@ -786,18 +793,39 @@
         const st = sec.querySelector('[data-cu="inst-start"]'), fi = sec.querySelector('[data-cu="inst-finish"]');
         const r = L().installDatesPatch(st && st.value, fi && fi.value, N().ymd(Date.now()));
         if (!r.ok) { toast(r.reason === 'order' ? 'Start can\'t be after finish' : r.reason === 'future' ? 'Dates can\'t be in the future' : 'Pick at least one date', 'error'); return; }
-        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(leadById(id)), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Only dates the card showed are written over: one saved elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['installStartedOn', 'installFinishedOn']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).installDates) { toast('This job already has install dates. Nothing changed.', 'info'); render(); return; }
+        const shown = { installStartedOn: st, installFinishedOn: fi };
+        if (Object.keys(r.patch).some((k) => String(lead[k] == null ? '' : lead[k]) !== (shown[k].getAttribute('value') || ''))) {
+          toast('The install dates were changed on the job since. Nothing changed.', 'error'); render(); return;
+        }
+        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(lead), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'review-asked') {
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Only a job not yet marked asked is asked: one marked elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['reviewRequested', 'reviewRequestedAt']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).reviewAsked) { toast('This job already says a review was asked. Nothing changed.', 'info'); render(); return; }
         const patch = { reviewRequested: true };
-        if (await writeLead(id, patch, 'Review asked — ' + leadName(leadById(id)), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
+        if (await writeLead(id, patch, 'Review asked — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'review-got') {
         const p = L().reviewPatch(b.dataset.rating);
-        if (!p) return;
-        if (await writeLead(id, p, 'Review received — ' + leadName(leadById(id)), { wrote: p })) { toast('Saved ✓', 'success'); render(); }
+        const lead = leadById(id);
+        if (!p || !lead || !canWrite()) return;
+        // Only a job with no review is asked: one saved elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['reviewReceived', 'reviewRating']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).reviewReceived) { toast('This job already has a review. Nothing changed.', 'info'); render(); return; }
+        if (await writeLead(id, p, 'Review received — ' + leadName(lead), { wrote: p })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'add-co') {

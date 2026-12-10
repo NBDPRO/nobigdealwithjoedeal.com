@@ -1677,6 +1677,171 @@ const ok = T.ok;
     }
   }
 
+  // ── 26. Install dates and reviews re-read the job first; Undo edges (2026-12-10, round 2 fixer) ──
+  T.section('26. Install dates and reviews never write over a value saved elsewhere; Undo of a job not loaded, or deleted');
+  {
+    // The card was drawn with no install dates; both were then saved on the job page. The old card is filled in and saved.
+    const h = await open({ leads: [wonLead('L1')] });
+    Object.assign(h.fs.docs['leads/L1'], { installStartedOn: '2026-11-01', installFinishedOn: '2026-11-02' });
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('an old card: Save writes nothing over install dates saved elsewhere', h.leadWrites().length === 0 && h.log().length === 0
+      && h.fs.docs['leads/L1'].installStartedOn === '2026-11-01' && h.fs.docs['leads/L1'].installFinishedOn === '2026-11-02', JSON.stringify(h.fs.writes));
+    ok('…a plain message says so, and the job on screen has those dates and no question', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already has install dates. Nothing changed.', type: 'info' })
+      && h.lead('L1').installStartedOn === '2026-11-01' && h.lead('L1').installFinishedOn === '2026-11-02' && !h.$('[data-cu="save-inst"]'), JSON.stringify(h.toasts));
+  }
+  {
+    // Only the start was saved elsewhere (2026-11-02); the old card still shows no start. The owner types both and saves.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].installStartedOn = '2026-11-02';
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('an old card: Save writes nothing over a start date saved elsewhere since the card was drawn', h.leadWrites().length === 0 && h.log().length === 0
+      && h.fs.docs['leads/L1'].installStartedOn === '2026-11-02' && h.fs.docs['leads/L1'].installFinishedOn === undefined, JSON.stringify(h.fs.writes));
+    ok('…says so in plain words, and the card now shows the saved start', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'The install dates were changed on the job since. Nothing changed.', type: 'error' })
+      && h.lead('L1').installStartedOn === '2026-11-02' && !!h.$('[data-cu="inst-start"]') && h.$('[data-cu="inst-start"]').value === '2026-11-02', JSON.stringify(h.toasts));
+    h.reset();
+    h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('…the redrawn card saves the finish next to that start', h.leadWrites().length === 1 && JSON.stringify(h.leadWrites()[0].data) === JSON.stringify({ installStartedOn: '2026-11-02', installFinishedOn: '2026-11-05', updatedAt: h.TS }), JSON.stringify(h.fs.writes));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…and its Undo puts back the start saved elsewhere, not null', h.leadWrites().length === 1 && h.fs.docs['leads/L1'].installStartedOn === '2026-11-02' && h.fs.docs['leads/L1'].installFinishedOn === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    // The card showed a start (2026-11-01) and no finish; the owner corrects the start and adds the finish: that is allowed.
+    const h = await open({ leads: [wonLead('L1', { installStartedOn: '2026-11-01' })] });
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a start shown on the card can be changed by the owner', h.leadWrites().length === 1 && h.fs.docs['leads/L1'].installStartedOn === '2026-11-03' && h.fs.docs['leads/L1'].installFinishedOn === '2026-11-05', JSON.stringify(h.fs.writes));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…and Undo puts the shown start back', h.leadWrites().length === 1 && h.fs.docs['leads/L1'].installStartedOn === '2026-11-01' && h.fs.docs['leads/L1'].installFinishedOn === null, JSON.stringify(h.fs.writes));
+  }
+  {
+    // A 5-star review was saved elsewhere; the old card is tapped at 4 stars.
+    const h = await open({ leads: [wonLead('L1')] });
+    Object.assign(h.fs.docs['leads/L1'], { reviewReceived: true, reviewRating: 5 });
+    await h.tap('[data-cu="review-got"][data-rating="4"]');
+    ok('an old card: tapping 4★ writes nothing over a 5★ review saved elsewhere', h.leadWrites().length === 0 && h.log().length === 0 && h.fs.docs['leads/L1'].reviewRating === 5, JSON.stringify(h.fs.writes));
+    ok('…a plain message says so, and the question is gone', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already has a review. Nothing changed.', type: 'info' })
+      && h.lead('L1').reviewRating === 5 && !h.$('[data-cu="review-got"]'), JSON.stringify(h.toasts));
+  }
+  {
+    // "Review asked" was saved elsewhere (the date only, as a review-request sender stamps it).
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].reviewRequestedAt = { seconds: 7 };
+    await h.tap('[data-cu="review-asked"]');
+    ok('an old card: tapping "Yes, I asked" writes nothing when the job already says a review was asked', h.leadWrites().length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…a plain message says so, and the question is gone', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already says a review was asked. Nothing changed.', type: 'info' })
+      && !h.$('[data-cu="review-asked"]'), JSON.stringify(h.toasts));
+  }
+  for (const [what, sel, keys] of [['Install dates', '[data-cu="save-inst"]', 'installStartedOn,installFinishedOn'], ['Review asked', '[data-cu="review-asked"]', 'reviewRequested'], ['Review received', '[data-cu="review-got"][data-rating="4"]', 'reviewReceived,reviewRating']]) {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    const gd = h.ctx.getDoc;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; } return gd(ref); };
+    await h.tap(sel);
+    h.ctx.getDoc = gd;
+    ok(what + ': when the saved job cannot be read, nothing is written and "Could not save: unavailable"', h.leadWrites().length === 0 && h.log().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: unavailable', type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    h.reset();
+    await h.tap(sel);
+    ok(what + ': …a second tap with the job readable saves it', h.leadWrites().length === 1 && sortedKeys(h.leadWrites()[0].data) === (keys + ',updatedAt').split(',').sort().join(','), JSON.stringify(h.fs.writes));
+  }
+  {
+    // Install dates saved as a pair; then only the START is corrected elsewhere (the finish is the same): Undo keeps it.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05');
+    await h.tap('[data-cu="save-inst"]');
+    h.fs.docs['leads/L1'].installStartedOn = '2026-11-02';
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Install dates Undo after only the start was corrected elsewhere: nothing written, 2026-11-02 and 2026-11-05 stay', h.leadWrites().length === 0
+      && h.fs.docs['leads/L1'].installStartedOn === '2026-11-02' && h.fs.docs['leads/L1'].installFinishedOn === '2026-11-05', JSON.stringify(h.fs.writes));
+    ok('…it leaves the Undo list (also in the saved progress doc)', h.log().length === 0 && h.progressDoc().log.length === 0 && h.lastToast() && h.lastToast().type === 'error', JSON.stringify(h.toasts));
+  }
+  {
+    // Sold by Me, then only the seller's uid is changed elsewhere (the name is the same): Undo keeps it.
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
+    h.fs.docs['leads/L1'].soldByUid = 'u-rep3';
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Sold by Undo after only the uid was changed elsewhere: nothing written, u-rep3 stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].soldByUid === 'u-rep3' && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    // A name-only seller (no uid, an older job) was saved elsewhere before the tap. Whether the card should still ask
+    // is Jo's open question (session note); whatever the answer, Undo of the answer puts that name back, never null.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].soldByName = 'Pat Legacy';
+    await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('Undo of Sold by puts back a name saved elsewhere before the tap', u.length === 1 && u[0].data.soldByUid === null && u[0].data.soldByName === 'Pat Legacy'
+      && h.fs.docs['leads/L1'].soldByName === 'Pat Legacy' && h.log().length === 0, JSON.stringify(u));
+  }
+  {
+    // The job left the loaded list (archived elsewhere: the dashboard loads only live jobs) before Undo.
+    const cases = [
+      ['an optional answer', async (h) => h.tap('[data-cu="work-cat"][data-key="siding"]'), (d) => d.workCategory === null, 'Kind of work: siding'],
+      ['a change order', async (h) => { h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250'); return h.tap('[data-cu="add-co"]'); }, (d) => d.jobValue === 9800 && d.changeOrders === null, 'Change order Extra vent'],
+      ['a source answer', async (h) => h.tap('[data-cu="source"][data-key="google"]'), (d) => d.confirmedSource === null, 'Source google'],
+    ];
+    for (const [what, answer, undone, label] of cases) {
+      const h = await open({ leads: [wonLead('L1')] });
+      await answer(h);
+      h.ctx._leads = h.ctx._leads.filter((l) => l.id !== 'L1');
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      ok('Undo of ' + what + ' on a job no longer in the loaded list still undoes it (one write, "Undone")', h.leadWrites().length === 1 && undone(h.fs.docs['leads/L1']) && h.log().length === 0
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Undone: ' + label + ' — Dana Sample-L1', type: 'success' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    }
+  }
+  {
+    // The job was deleted elsewhere after the answer: its entry leaves the list, so the entry under it (an answer on
+    // another job, L0) can still be undone.
+    const earlier = { kind: 'lead', leadId: 'L0', undo: { jobType: null }, wrote: { jobType: 'cash' }, label: 'Paid by cash — Dana Sample-L0', at: NOW - DAY, by: UID };
+    const cases = [
+      ['an optional answer', async (h) => h.tap('[data-cu="work-cat"][data-key="siding"]'), 'Kind of work: siding'],
+      ['a change order', async (h) => { h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250'); return h.tap('[data-cu="add-co"]'); }, 'Change order Extra vent'],
+      ['a source answer', async (h) => h.tap('[data-cu="source"][data-key="google"]'), 'Source google'],
+    ];
+    for (const [what, answer, label] of cases) {
+      const h = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [earlier] } });
+      h.fs.docs['leads/L0'] = { jobType: 'cash' };
+      await answer(h);
+      ok(what + ' was logged on top of the earlier entry', h.log().length === 2 && h.lastLog().leadId === 'L1', JSON.stringify(h.log()));
+      delete h.fs.docs['leads/L1'];
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      ok('Undo of ' + what + ' on a deleted job: nothing written, the entry leaves the list (also in the saved progress doc), a plain message', h.leadWrites().length === 0 && h.log().length === 1 && h.progressDoc().log.length === 1
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "' + label + ' — Dana Sample-L1": the job was deleted. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      ok('…the next Undo undoes the earlier entry', h.leadWrites().length === 1 && h.leadWrites()[0].path === 'leads/L0' && h.fs.docs['leads/L0'].jobType === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+    }
+  }
+  {
+    // An older entry with no record of what it wrote (a close date): the delete shows up as the write's not-found.
+    const entry = { kind: 'lead', leadId: 'L9', undo: { closedAt: null, closedAtSource: null }, label: 'Close date 2026-11-01 — Dana Sample-L9', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [entry] } });
+    h.fs.failNext = { code: 'not-found' };
+    await h.tap('[data-cu="undo"]');
+    ok('an older entry whose job was deleted (the write says not-found) leaves the list with the plain message', h.leadWrites().length === 0 && h.log().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Close date 2026-11-01 — Dana Sample-L9": the job was deleted. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    // Any other failure still keeps the entry for another try.
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="work-cat"][data-key="siding"]');
+    h.fs.failNext = { code: 'unavailable' };
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo write that fails for another reason keeps the entry and says "Could not undo"', h.log().length === 1 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: unavailable', type: 'error' }), JSON.stringify(h.toasts));
+  }
+
   // ── Last: the fake refused every undefined the way the SDK does ───────
   T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');
   {
