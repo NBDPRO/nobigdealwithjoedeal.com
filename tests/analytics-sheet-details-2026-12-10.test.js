@@ -116,6 +116,7 @@ console.log('\nROW ORDER AND CAPTIONS');
     invoices: [
       { id: 'd1', invoiceNumber: '501', customerName: 'Dee Posit', status: 'partial', total: 10000, balanceDue: 6000, payments: [{ amount: 4000, at: iso }] },
       { id: 'n1', invoiceNumber: '502', customerName: 'Not Yet', status: 'paid', total: 300, balanceDue: 0, payments: [] },
+      { id: 'n2', invoiceNumber: '503', customerName: 'Nor Yet', status: 'paid', total: 200, balanceDue: 0, payments: [] },
     ],
   });
   const D = m.drill;
@@ -131,7 +132,7 @@ console.log('\nROW ORDER AND CAPTIONS');
   ok('a cost with no description and no category has no stray " · "', !!plain && !/^\s*·/.test(plain.s) && !/·\s*$/.test(plain.s), JSON.stringify(plain));
   const host = { innerHTML: '' };
   P.win.__renderDashboardHTML(host, m);
-  ok('the Revenue caption counts the part-paid deposit (money in), not the "paid" status', /from 1 invoice\b/.test(text(host.innerHTML)) && m.paidCount === 1 && D.revenue.rows.length === 1, (text(host.innerHTML).match(/from \d+ invoices?/) || [''])[0]);
+  ok('the Revenue caption counts the part-paid deposit (money in), not the "paid" status', /from 1 invoice\b/.test(text(host.innerHTML)) && m.paidCount === 2 && D.revenue.rows.length === 1, (text(host.innerHTML).match(/from \d+ invoices?/) || [''])[0]);
 }
 
 console.log('\nSUPPLIER NAME: THE EXPENSES SCREEN\'S (the newest cost\'s spelling)');
