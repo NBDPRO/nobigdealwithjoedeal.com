@@ -1564,11 +1564,22 @@
       if (++tries < 20) setTimeout(go, 250);
     })();
   }
+  // D4 (2026-12-10): the page the sheet's button opens starts at the top. A phone
+  // scrolls the document, a desktop the view's .view-scroll; goTo() keeps both.
+  function toTop(tg) {
+    try { window.scrollTo(0, 0); } catch (e) {}
+    var se = document.scrollingElement;
+    if (se) se.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+    var v = document.getElementById('view-' + tg), s = v && v.querySelector('.view-scroll');
+    if (v) v.scrollTop = 0;
+    if (s) s.scrollTop = 0;
+  }
   document.addEventListener('click', function (ev) {
     var AK = window.AnalyticsKPI || {};
     var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');
     if (dr || (ev.target.classList && ev.target.classList.contains('ak-dr-back'))) {
-      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); }
+      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage; AK.closeDrill(); window.goTo(tg); toTop(tg); if (stg) openStageFiltered(stg); }
       else AK.closeDrill();
       return;
     }

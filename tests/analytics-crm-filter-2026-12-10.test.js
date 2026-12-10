@@ -137,6 +137,37 @@ section('A source bar opens the CRM filtered to that source; the label counts th
   ok('turning the filter off clears the label', p.label() === '', p.label());
 }
 
+section('D4: the page the sheet\'s button opens starts at the top (phone and desktop)');
+{
+  // Jo's D4 (2026-12-10): phone screens open at the top. A phone scrolls the document; a desktop
+  // scrolls the view's .view-scroll. Analytics was scrolled down to its bars when the bar was tapped.
+  const p = makePage();
+  const scrolls = [];
+  p.ctx.scrollTo = (x, y) => { scrolls.push([x, y]); };
+  const se = p.document.documentElement;
+  p.document.scrollingElement = se;
+  const mk = (id) => {
+    const v = p.document.createElement('div'); v.setAttribute('id', id);
+    const s = p.document.createElement('div'); s.setAttribute('class', 'view-scroll');
+    v.appendChild(s); p.document.body.appendChild(v); return s;
+  };
+  const crmScroll = mk('view-crm');
+  const moneyScroll = mk('view-money');
+  const down = () => { se.scrollTop = 962; p.document.body.scrollTop = 962; crmScroll.scrollTop = 700; moneyScroll.scrollTop = 700; scrolls.length = 0; };
+  const atTop = () => (se.scrollTop === 0 || scrolls.some((xy) => xy[0] === 0 && xy[1] === 0)) && p.document.body.scrollTop === 0;
+  down();
+  p.click(bar(p, 'stage:new'));
+  p.click(goBtn(p));
+  ok('"Open CRM" from a stage list opens the CRM at the top of the page', p.ctx.goTos.join(',') === 'crm' && atTop(), JSON.stringify({ se: se.scrollTop, body: p.document.body.scrollTop, scrolls }));
+  ok('...and at the top of the CRM view\'s own scroller', crmScroll.scrollTop === 0, String(crmScroll.scrollTop));
+  down();
+  p.click(bar(p, 'unpaid'));
+  const go = goBtn(p);
+  ok('the Unpaid list\'s button is "Open Money"', !!go && /Open Money/.test(go.textContent));
+  p.click(go);
+  ok('"Open Money" opens Money at the top', p.ctx.goTos.slice(-1)[0] === 'money' && atTop() && moneyScroll.scrollTop === 0, JSON.stringify({ se: se.scrollTop, money: moneyScroll.scrollTop }));
+}
+
 section('The CRM file is still loading when "Open CRM" is tapped');
 {
   const p = makePage({ crmLate: true });
