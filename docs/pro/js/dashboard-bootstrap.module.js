@@ -3397,7 +3397,12 @@
       }
     }, 2400);
     // Render KPI analytics row on home dashboard (with margin card)
-    if (typeof renderKPIRow === 'function') setTimeout(() => {
+    // analytics-kpi.js (renderKPIRow) is lazy since 2026-12-10 (ScriptLoader
+    // 'analytics'; goTo('dash') asks for it). This step waits for it, and only
+    // while the Dashboard view's #kpiRow is mounted, so Home never fetches it.
+    // Once loaded, loadBundle resolves at once.
+    const _paintKpiRow = () => {
+      if (typeof renderKPIRow !== 'function') return;
       renderKPIRow();
       // Inject margin KPI card if profit data exists
       if (window.ProfitTracker?.getMarginKPICard) {
@@ -3412,7 +3417,8 @@
       // registers it (Globals Tranche 3 T3-C); a missing entry is a no-op.
       const _nbdReg = window.__NBD_CALL_REGISTRY;
       if (_nbdReg && typeof _nbdReg.renderDoorsVerifiedCard === 'function') _nbdReg.renderDoorsVerifiedCard();
-    }, 200);
+    };
+    setTimeout(() => { if (document.getElementById('kpiRow') && window.ScriptLoader) window.ScriptLoader.loadBundle('analytics').then(_paintKpiRow); }, 200);
     // Auto-check for review requests on recently closed jobs
     if (window.ReviewEngine?.checkAutoReviews) setTimeout(() => window.ReviewEngine.checkAutoReviews(), 3000);
     // Keep the Customers map layer in step with the book (no-op unless the

@@ -661,7 +661,9 @@ function goTo(name, params = {}) {
   if(name==='talk-tank')  { _lazyPreload.then(() => { if (window.TalkTank)  window.TalkTank.init();  }); }
   if(name==='calls')      { _lazyPreload.then(() => { if (window.NBDCallCenter) window.NBDCallCenter.init(); }); }
   if(name==='messaging')  { _lazyPreload.then(() => { if (window.NBDMessaging) window.NBDMessaging.init(); }); }
-  if(name==='board') { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); renderLeaderboard(); }
+  // analytics-kpi.js is lazy (ScriptLoader 'analytics', 2026-12-10): render once it is in. The two cards mount
+  // inside #analyticsContainer, so they still follow the render that owns it. The leaderboard does not wait.
+  if(name==='board') { _lazyPreload.then(() => { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); }); renderLeaderboard(); }
   if(name==='photos') {
     // Consolidation 2026-07-19: the skeleton system existed with zero
     // callers — the view booted on whatever was previously painted.
