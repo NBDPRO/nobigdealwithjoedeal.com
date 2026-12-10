@@ -89,7 +89,7 @@ async function renderLeaderboard(){
     const r = rep(l.userId || '(unknown)');
     r.won++;
     r.revenue += parseFloat(l.jobValue) || 0;
-    r.wonRows.push({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 });
+    r.wonRows.push(l);
   });
   // Teammate names from the company roster (team-names.js). Without it a rep
   // whose leads carry no repName showed as "Teammate Y6HCf6" — a uid fragment
@@ -134,7 +134,7 @@ async function renderLeaderboard(){
   const medals = ['🥇', '🥈', '🥉'];
   const maxWon = sorted[0]?.won || 1;
   window._lbDrill = {};
-  sorted.forEach(r => { window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: r.wonRows }; });
+  sorted.forEach(r => { window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: (r.wonRows || []).map(l => ({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 })) }; });
 
   const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
   lbEl.innerHTML = sorted.map((r, i) => {
@@ -163,15 +163,8 @@ async function renderLeaderboard(){
   }).join('');
   if (!lbEl._lbBound) {
     lbEl._lbBound = true;
-    const open = (ev) => {
-      const row = ev.target.closest && ev.target.closest('[data-lb-rep]');
-      if (!row || !window.AnalyticsKPI || !window.AnalyticsKPI.openDrillData) return;
-      const k = 'rep:' + row.getAttribute('data-lb-rep');
-      const d = window._lbDrill && window._lbDrill[k];
-      if (d) { ev.preventDefault(); window.AnalyticsKPI.openDrillData(k, d); }
-    };
-    lbEl.addEventListener('click', open);
-    lbEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') open(ev); });
+    lbEl.addEventListener('click', _lbTap);
+    lbEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') _lbTap(ev); });
   }
   // The looks breathe (idle, blink, a fidget every 9 s); a hidden view paints nothing (chibi v6).
   // The faces arrive one after another down the list, 90 ms apart (chibi wave 19).
@@ -179,6 +172,28 @@ async function renderLeaderboard(){
     const look = window.NBDTeamNames.avatarFor(cv.getAttribute('data-lb-face'));
     if (look) window.NBDChibi.animate(cv, window.NBDChibi.normalize(look), function () { return { pose: 'idle', crop: 'bust', popDelay: i * 90 }; });
   });
+}
+
+// A rep-row tap opens that rep's won jobs. analytics-kpi.js is lazy (ScriptLoader 'analytics'), so a tap before it
+// is in loads it first; one load at a time, and a failed one says so.
+function _lbTap(ev) {
+  const row = ev.target.closest && ev.target.closest('[data-lb-rep]');
+  if (!row) return;
+  const k = 'rep:' + row.getAttribute('data-lb-rep');
+  const d = window._lbDrill && window._lbDrill[k];
+  if (!d) return;
+  ev.preventDefault();
+  if (window.AnalyticsKPI) { window.AnalyticsKPI.openDrillData(k, d); return; }
+  if (_lbTap.busy) return;
+  _lbTap.busy = row;
+  row.setAttribute('aria-busy', 'true'); row.style.opacity = '.6';
+  const done = () => {
+    _lbTap.busy = null; row.removeAttribute('aria-busy'); row.style.opacity = '';
+    const AK = window.AnalyticsKPI;
+    if (AK && AK.openDrillData) AK.openDrillData(k, d);
+    else if (typeof showToast === 'function') showToast('Could not open the list. Check your signal and try again.', 'error');
+  };
+  Promise.resolve(window.ScriptLoader && window.ScriptLoader.loadBundle('analytics')).then(done, done);
 }
 
 // ══════════════════════════════════════════════

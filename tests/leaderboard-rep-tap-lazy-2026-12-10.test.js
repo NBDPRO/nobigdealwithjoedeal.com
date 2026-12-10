@@ -1,0 +1,183 @@
+/**
+ * tests/leaderboard-rep-tap-lazy-2026-12-10.test.js — a Leaderboard rep-row tap works before analytics-kpi.js is in.
+ *
+ * analytics-kpi.js is a lazy ScriptLoader bundle ('analytics') since 2026-12-10. The Leaderboard paints its rep
+ * rows without it, so a tap on a row has to load the bundle before it opens that rep's list of won jobs.
+ *
+ * Runs the real docs/pro/js/dashboard-api.js in a vm with a fake page and a fake ScriptLoader whose download
+ * finishes only when the test says so:
+ *   - not loaded yet: loadBundle('analytics') is asked once, and the list opens after it arrives;
+ *   - already loaded: the list opens at once, no download asked for;
+ *   - the download fails (resolves with no file, or rejects): nothing throws and the person is told;
+ *   - a second tap while it loads opens one list, not two;
+ *   - Enter on a focused row works the same as a tap.
+ * Made-up names and amounts only.
+ *
+ * Zero deps. Run: node tests/leaderboard-rep-tap-lazy-2026-12-10.test.js
+ */
+'use strict';
+const K = require('./lib/src-kit');
+const T = K.suite('LEADERBOARD REP TAP: loads the analytics file first when it is not there yet');
+const { ok, section } = T;
+
+const escaped = [];
+process.on('unhandledRejection', (e) => { escaped.push(String((e && e.message) || e)); });
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+
+const LEADS = [
+  { id: 'a1', userId: 'rep-1', repName: 'Pat Sample', name: 'Casey Testcase', address: '1 Example St', stage: 'closed', jobValue: 12000 },
+  { id: 'a2', userId: 'rep-1', repName: 'Pat Sample', name: 'Open Lead', stage: 'new', jobValue: 0 },
+  { id: 'b1', userId: 'rep-2', repName: 'Sam Demo', name: 'Drew Placeholder', address: '2 Sample Ave', stage: 'closed', jobValue: 8000 },
+];
+
+// mode: 'loaded' (the file is already in), 'late' (arrives when the test calls arrive()),
+// 'nofile' (the download "finishes" with no file — ScriptLoader.load never rejects), 'reject'.
+function makePage(mode, opts) {
+  const o = opts || {};
+  const listeners = {};
+  const rows = {};
+  const lbEl = {
+    id: 'lbRows', _html: '',
+    get innerHTML() { return this._html; },
+    set innerHTML(v) {
+      this._html = String(v);
+      (this._html.match(/data-lb-rep="[^"]*"/g) || []).forEach((m) => {
+        const owner = m.slice(13, -1);
+        const attrs = { 'data-lb-rep': owner };
+        rows[owner] = {
+          style: {},
+          getAttribute: (n) => (n in attrs ? attrs[n] : null),
+          setAttribute: (n, v2) => { attrs[n] = String(v2); },
+          removeAttribute: (n) => { delete attrs[n]; },
+          attrs,
+        };
+      });
+    },
+    addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
+    querySelectorAll: () => [],
+  };
+  const opened = [];
+  const toasts = [];
+  const asked = [];
+  let arrive = null;
+  const AK = { openDrillData: (k, d) => { opened.push({ k, d }); } };
+  const g = {
+    _leads: LEADS,
+    _user: { uid: 'rep-1', displayName: 'Pat Sample' },
+    document: { getElementById: (id) => (id === 'lbRows' ? lbEl : null) },
+    showToast: (msg, type) => { toasts.push({ msg: String(msg), type }); },
+    ScriptLoader: {
+      loadBundle: (name) => {
+        asked.push(name);
+        if (mode === 'reject') return Promise.reject(new Error('offline'));
+        if (mode === 'nofile') return Promise.resolve();
+        return new Promise((res) => { arrive = () => { ctx.AnalyticsKPI = AK; res(); }; });
+      },
+    },
+  };
+  if (mode === 'loaded') g.AnalyticsKPI = AK;
+  if (o.knocks) {
+    g._db = {};
+    g.collection = () => ({}); g.where = () => ({}); g.query = () => ({});
+    g.getDocs = async () => ({ size: o.knocks });
+  }
+  // loadInVm copies g into the page's global, so later changes go to ctx.
+  const ctx = K.loadInVm('docs/pro/js/dashboard-api.js', g);
+  const fire = (type, owner, extra) => {
+    const row = rows[owner];
+    let prevented = false;
+    const ev = Object.assign({
+      type, currentTarget: lbEl,
+      target: { closest: (sel) => (sel === '[data-lb-rep]' ? row || null : null) },
+      preventDefault: () => { prevented = true; },
+    }, extra || {});
+    (listeners[type] || []).forEach((fn) => fn(ev));
+    return { prevented };
+  };
+  return {
+    ctx, lbEl, rows, opened, toasts, asked,
+    render: () => ctx.renderLeaderboard(),
+    tap: (owner) => fire('click', owner),
+    key: (owner, key) => fire('keydown', owner, { key }),
+    arrive: () => { if (arrive) arrive(); },
+  };
+}
+
+(async () => {
+  section('Not loaded yet: one download, then the list opens');
+  {
+    const p = makePage('late');
+    await p.render();
+    ok('the Leaderboard paints a row per rep', !!p.rows['rep-1'] && !!p.rows['rep-2'], Object.keys(p.rows));
+    const r = p.tap('rep-1');
+    ok('the tap is taken (default prevented) before the file is in', r.prevented === true);
+    ok('loadBundle(\'analytics\') is asked once', p.asked.length === 1 && p.asked[0] === 'analytics', JSON.stringify(p.asked));
+    ok('no list yet while the file is on its way', p.opened.length === 0);
+    ok('the row shows it is busy while it loads', p.rows['rep-1'].attrs['aria-busy'] === 'true', JSON.stringify(p.rows['rep-1'].attrs));
+    const r2 = p.tap('rep-1');
+    p.tap('rep-2');
+    ok('a second tap while it loads asks for no second download', p.asked.length === 1, JSON.stringify(p.asked));
+    ok('the second tap is still taken (no stray default action)', r2.prevented === true);
+    p.arrive();
+    await settle();
+    ok('one list opens when the file arrives', p.opened.length === 1, JSON.stringify(p.opened.map((x) => x.k)));
+    ok('it is the first-tapped rep\'s list', p.opened[0] && p.opened[0].k === 'rep:rep-1');
+    const d = p.opened[0] && p.opened[0].d;
+    ok('the list carries that rep\'s won jobs: name, address, amount',
+      !!d && Array.isArray(d.rows) && d.rows.length === 1 && d.rows[0].t === 'Casey Testcase' && d.rows[0].s === '1 Example St' && d.rows[0].a === 12000,
+      JSON.stringify(d));
+    ok('the list is titled with the rep and opens the CRM', !!d && d.title === 'Pat Sample · won jobs' && d.go === 'crm');
+    ok('the row is no longer busy', !('aria-busy' in p.rows['rep-1'].attrs) && !p.rows['rep-1'].style.opacity, JSON.stringify(p.rows['rep-1'].attrs));
+    ok('nobody is told anything went wrong', p.toasts.length === 0, JSON.stringify(p.toasts));
+    p.tap('rep-2');
+    ok('after it is in, a tap opens at once with no new download', p.opened.length === 2 && p.opened[1].k === 'rep:rep-2' && p.asked.length === 1);
+  }
+
+  section('Already loaded: opens at once');
+  {
+    const p = makePage('loaded');
+    await p.render();
+    const r = p.tap('rep-2');
+    ok('the list opens in the same tick', p.opened.length === 1 && p.opened[0].k === 'rep:rep-2');
+    ok('no download is asked for', p.asked.length === 0);
+    ok('the default is prevented', r.prevented === true);
+    const r3 = p.key('rep-1', 'Enter');
+    ok('Enter on a focused row opens that rep\'s list', p.opened.length === 2 && p.opened[1].k === 'rep:rep-1' && r3.prevented === true);
+    const r4 = p.key('rep-1', 'Tab');
+    ok('other keys do nothing', p.opened.length === 2 && r4.prevented === false);
+    const r5 = p.tap('nobody');
+    ok('a tap outside a rep row does nothing', p.opened.length === 2 && r5.prevented === false);
+  }
+
+  section('The download fails: nothing throws, the person is told');
+  for (const mode of ['nofile', 'reject']) {
+    const p = makePage(mode);
+    await p.render();
+    let threw = null;
+    try { p.tap('rep-1'); } catch (e) { threw = e; }
+    await settle();
+    ok(mode + ': the tap does not throw', threw === null, threw && threw.message);
+    ok(mode + ': no list opens', p.opened.length === 0);
+    ok(mode + ': one plain message tells the person', p.toasts.length === 1 && /try again/i.test(p.toasts[0].msg) && p.toasts[0].type === 'error', JSON.stringify(p.toasts));
+    ok(mode + ': the row is not left busy', !('aria-busy' in p.rows['rep-1'].attrs) && !p.rows['rep-1'].style.opacity);
+    p.tap('rep-1');
+    await settle();
+    ok(mode + ': a later tap asks again', p.asked.length === 2, JSON.stringify(p.asked));
+  }
+
+  section('The viewer\'s door-knocks-only row');
+  {
+    const p = makePage('loaded', { knocks: 3 });
+    const LEADS_NONE = [];
+    p.ctx._leads = LEADS_NONE;
+    let threw = null;
+    try { await p.render(); } catch (e) { threw = e; }
+    ok('a row with knocks and no won jobs paints without an error', threw === null && !!p.rows['rep-1'], threw && threw.message);
+    p.tap('rep-1');
+    const d = p.opened[0] && p.opened[0].d;
+    ok('its list opens with no rows (not undefined)', !!d && Array.isArray(d.rows) && d.rows.length === 0, JSON.stringify(d));
+  }
+
+  ok('no promise rejection escaped', escaped.length === 0, escaped.join(' | '));
+  T.done();
+})();

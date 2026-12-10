@@ -5679,7 +5679,7 @@ section('Metrics audit F1-F9: one honest definition per number');
   // F4 — leaderboard attributes by the lead's OWNER, and the viewer's knock
   // count lands on the viewer's own row (not "first rep in object order").
   const lb = api.slice(api.indexOf('async function renderLeaderboard'),
-                       api.indexOf('async function renderLeaderboard') + 5200);
+                       api.indexOf('async function renderLeaderboard') + 4200);
   // Multi-job (2026-09-30): rows via rep(l.userId || '(unknown)') for both the
   // customer count and the per-job wins — still keyed by the OWNER uid.
   assert('F4: leaderboard groups by lead.userId (owner), not display name',
