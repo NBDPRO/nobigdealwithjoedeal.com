@@ -279,7 +279,10 @@
       p.folders = p.reasons.map(function (r) { return r.folder; });
       p.kinds = p.reasons.map(function (r) { return r.kind; });
       var withDraft = p.reasons.filter(function (r) { return r.draftText; })[0];
-      p.suggested = suggestFor(withDraft ? withDraft.kind : main.kind, p.name, withDraft && withDraft.draftText);
+      // The starter answers the customer's own message; the follow-up wording is for a
+      // customer whose ONLY reason to be here is a follow-up nudge (owner, 2026-12-10).
+      var said = p.reasons.filter(function (r) { return r.kind !== 'nudge'; })[0] || main;
+      p.suggested = suggestFor(withDraft ? withDraft.kind : said.kind, p.name, withDraft && withDraft.draftText);
       p.name = p.name || (p.phone ? fmtPhone(p.phone) : 'Unknown caller');
       out.push(p);
     });

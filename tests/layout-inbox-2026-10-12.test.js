@@ -13,6 +13,8 @@
  *   7. reads are bounded and each feed reports its own failure
  *   8. keys are guarded (typing, modifiers, dialogs); legend is on screen
  *   9. registry + css contract: lazy, solid surfaces, glass only in the rail
+ *  10. the starter reply answers the customer's own message, at any hour (the
+ *      follow-up wording only when a follow-up is the only reason); a saved draft wins
  *
  * Run: node tests/layout-inbox-2026-10-12.test.js
  */
@@ -228,6 +230,108 @@ console.log('\n9. registry + css');
     !/html\[data-layout="inbox"\] #mobile-nav \{ display: none/.test(css) && /html\.lk-overlay-on #mobile-nav \{ display: none !important; \}/.test(kitCss)
     && /K\.setOverlay\(rootEl, homeActive\(\)\)/.test(SRC));
   ok('sizes come from --tap', (css.match(/var\(--tap\)/g) || []).length >= 3);
+}
+
+// The starter reply answers the customer's own message (owner decision, "Answer their
+// message", 2026-12-10). "following up on your roof" is the wording only when a follow-up
+// nudge is the ONLY reason the customer is in the Inbox. The E2E (tests/e2e/inbox-layout.spec.js)
+// seeds a new lead + a text + a promise by Jo ("Reply today", an end-of-day follow-up) and used to
+// get the follow-up wording whenever its 23:59:59 deadline was the nearest one: 23:30 to 24:00
+// on the browser's clock, or any hour once the follow-up was overdue. Every clock below is a
+// pinned LOCAL time (new Date(y, m, d, h, mi)), so the hour this suite runs at, and the
+// time zone it runs in, cannot change a result.
+console.log('\n10. the starter reply answers the customer, at any hour');
+{
+  const at = (day, h, mi, s) => new Date(2026, 9, day, h, mi || 0, s || 0, 0).getTime();
+  const phone = '5135550188';
+  // One customer shaped like the E2E's: seeded at seedAt, the list drawn at drawAt.
+  function ivy(seedAt, drawAt, o) {
+    o = o || {};
+    // noNewLead: the customer is on file but is not a new web lead (so there is no new-lead reason)
+    const stage = o.noNewLead ? 'contacted' : 'new';
+    const lead = { id: 'E1', firstName: 'Ivy', lastName: 'Reply', phone: phone, stage: stage, _stageKey: stage, createdAt: seedAt };
+    const text = { id: 'txt_e2e', channel: 'text', leadId: 'E1', startedAtMs: seedAt - 12 * MIN, summary: 'Asked if someone can come Friday.', messageCount: 2, phoneDigits: phone, promises: [{ who: 'jo', text: 'Reply today' }] };
+    const promised = { leadId: 'E1', name: 'Ivy Reply', tasks: [], promises: ['Reply today'], overdue: !!o.dueYmd, dueYmd: o.dueYmd };
+    const items = L.buildItems({
+      now: drawAt,
+      leads: [lead],
+      groups: o.noText ? [] : HA.groupNeeds([text], drawAt),
+      plan: o.noNudge ? {} : { promised: [promised] },
+      aiDrafts: o.aiDrafts, agentDrafts: o.agentDrafts,
+    });
+    return items.filter((i) => i.key === 'lead:E1')[0];
+  }
+  // a new lead + a text + a follow-up due that day (seeded and drawn at the same minute)
+  const day = [
+    ['20:00', at(13, 20, 0)],
+    ['23:29:00, before the follow-up is the nearest deadline', at(13, 23, 29, 0)],
+    ['23:30:30, the first second it is', at(13, 23, 30, 30)],
+    ['23:40', at(13, 23, 40)],
+  ];
+  day.forEach(function (t) {
+    const row = ivy(t[1], t[1]);
+    ok(t[0] + ': the draft answers the new lead', !!row && /^Hi Ivy, thanks for reaching out about your roof\. When is a good time for a quick call\?$/.test(row.suggested), row && row.suggested);
+  });
+  {
+    const row = ivy(at(13, 23, 40), at(13, 23, 40));
+    ok('control: at 23:40 the scene really has a follow-up and it IS the nearest deadline', !!row && row.kinds.indexOf('nudge') !== -1 && row.primary === 'nudge', row && row.kinds.join());
+    ok('the list order, the "why" line and the timer still follow the nearest deadline (only the wording changed)', row.why.indexOf('You promised: Reply today') === 0 && row.replyByMs === at(13, 23, 59, 59) + 999, row.why + ' / ' + row.replyByMs);
+  }
+  {
+    const row = ivy(at(13, 23, 59, 20), at(13, 23, 59, 50));
+    ok('seeded 23:59:20, drawn 23:59:50: answers the new lead', /thanks for reaching out about your roof/.test(row.suggested), row.suggested);
+    const next = ivy(at(14, 0, 5), at(14, 0, 5));
+    ok('00:05 the next day: answers the new lead', /thanks for reaching out about your roof/.test(next.suggested), next.suggested);
+  }
+  {
+    const row = ivy(at(13, 22, 30), at(13, 22, 30), { noNewLead: true });
+    ok('22:30, no new-lead reason: answers the text', !!row && row.kinds.join() === 'nudge,text' && /^Hi Ivy, got your message\. When is a good time to talk\?$/.test(row.suggested), row && row.kinds.join() + ' / ' + row.suggested);
+  }
+  {
+    // an OVERDUE follow-up sorts before any fresh message, at any hour
+    const noon = at(13, 12, 0);
+    const row = ivy(noon, noon, { dueYmd: '2026-10-10', noNewLead: true });
+    ok('midday, follow-up overdue by days, a fresh text: the nudge is first, the draft answers the text', row.primary === 'nudge' && /^Hi Ivy, got your message\. /.test(row.suggested), row.primary + ' / ' + row.suggested);
+  }
+  {
+    // the other message kinds answer in their own words when a follow-up is also due
+    const now = at(13, 12, 0);
+    const lead = { id: 'M1', firstName: 'Max', lastName: 'Mixed', phone: '5135550177', stage: 'contacted', _stageKey: 'contacted' };
+    const stalled = { stalled: [{ leadId: 'M1', name: 'Max Mixed', daysLate: 2 }] };
+    const missedRow = { id: 'cube_m1', channel: 'call', leadId: 'M1', startedAtMs: now - 3 * HOUR, status: 'short', direction: 'inbound', phoneDigits: '5135550177' };
+    const withMissed = L.buildItems({ now, leads: [lead], groups: HA.groupNeeds([missedRow], now), plan: stalled })[0];
+    ok('a missed call + an overdue follow-up: the apology rule', withMissed.reasons.length === 2 && /^Hi Max, sorry I missed you\./.test(withMissed.suggested), withMissed.suggested);
+    const callRow = { id: 'cube_m2', channel: 'call', leadId: 'M1', startedAtMs: now - 3 * HOUR, status: 'noted', direction: 'inbound', phoneDigits: '5135550177', promises: [{ who: 'jo', text: 'Call back' }] };
+    const withCall = L.buildItems({ now, leads: [lead], groups: HA.groupNeeds([callRow], now), plan: stalled })[0];
+    ok('a call + an overdue follow-up: "got your message"', withCall.reasons.length === 2 && /^Hi Max, got your message\./.test(withCall.suggested), withCall.suggested + ' / ' + withCall.kinds.join());
+    const opened = L.buildItems({ now, leads: [lead], estimateRows: [{ leadId: 'M1', name: 'Max Mixed', opened: true, openedAtMs: now - 2 * HOUR, daysOut: 3, bucket: 'd2' }], plan: stalled })[0];
+    ok('an opened estimate + an overdue follow-up: the estimate wording', opened.reasons.length === 2 && /^Hi Max, just checking that you got the estimate/.test(opened.suggested), opened.suggested);
+  }
+
+  // a follow-up that is the ONLY reason keeps the follow-up wording
+  {
+    const now = at(13, 12, 0);
+    const lead = { id: 'N1', firstName: 'Nia', lastName: 'Nudge', phone: '5135550166', stage: 'contacted', _stageKey: 'contacted' };
+    const stalled = L.buildItems({ now, leads: [lead], plan: { stalled: [{ leadId: 'N1', name: 'Nia Nudge', daysLate: 3 }] } })[0];
+    ok('a stalled follow-up alone: "following up on your roof"', stalled.kinds.join() === 'nudge' && /^Hi Nia, following up on your roof\. Is now a good time to talk\?$/.test(stalled.suggested), stalled.kinds.join() + ' / ' + stalled.suggested);
+    const promised = L.buildItems({ now, leads: [lead], plan: { promised: [{ leadId: 'N1', name: 'Nia Nudge', tasks: [{ id: 't9', text: 'Send photos' }], promises: [], overdue: false }] } })[0];
+    ok('a task due today alone: "following up on your roof"', promised.kinds.join() === 'nudge' && /following up on your roof/.test(promised.suggested), promised.suggested);
+    const quiet = L.buildItems({ now, leads: [lead], estimateRows: [{ leadId: 'N1', name: 'Nia Nudge', opened: false, daysOut: 6, bucket: 'd5' }] })[0];
+    ok('a quiet estimate alone: "following up on your roof"', quiet.kinds.join() === 'nudge' && /following up on your roof/.test(quiet.suggested), quiet.suggested);
+    ok('control: the same follow-up with a text beside it is NOT worded as a follow-up', !/following up on your roof/.test(ivy(now, now, { noNewLead: true }).suggested));
+  }
+
+  // a saved draft still wins, even when the follow-up is the nearest deadline
+  {
+    const seed = at(13, 23, 40);
+    const ai = [{ id: 'dx', leadId: 'E1', status: 'pending', draftText: 'Hi Ivy, I can come Friday at 9. Does that work?', generatedAt: seed - 5 * MIN, inboundText: 'Can someone come Friday?' }];
+    const withAi = ivy(seed, seed, { aiDrafts: ai });
+    ok('a pending AI draft beats the message wording and the follow-up wording', withAi.suggested === ai[0].draftText && withAi.kinds.indexOf('nudge') !== -1, withAi.suggested);
+    const aloneAi = ivy(seed, seed, { aiDrafts: ai, noText: true, noNewLead: true });
+    ok('a pending AI draft + a follow-up and nothing else: the draft', aloneAi.kinds.join() === 'nudge,draft' && aloneAi.suggested === ai[0].draftText, aloneAi.kinds.join() + ' / ' + aloneAi.suggested);
+    const bare = ivy(seed, seed);
+    ok('control: without a draft the same customer gets the new-lead words', withAi.suggested !== bare.suggested && /thanks for reaching out/.test(bare.suggested));
+  }
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
