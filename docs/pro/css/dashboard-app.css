@@ -4934,6 +4934,27 @@ body {
   #mobile-nav { height:calc(62px + env(safe-area-inset-bottom, 0px))!important; padding-bottom:env(safe-area-inset-bottom, 0px)!important; }
   #mobile-more-menu { padding-bottom:calc(80px + env(safe-area-inset-bottom, 0px))!important; }
   header { padding-top:env(safe-area-inset-top, 0px)!important; }
+  /* 2026-12-10 (Jo, installed app on an iPhone): the header above is the only
+     thing that keeps the status-bar zone clear, and on a phone it scrolls away
+     with the page, so page content sat under the clock and battery on every
+     screen. This strip stays put. It is exactly as tall as the top inset, so it
+     is 0px in a browser tab, on Android and anywhere without a notch.
+     #0A0C0F is the header's base colour and the page's theme-color, so the
+     white status-bar text always reads.
+     z-index 1700: over the header (1000), the map controls (1001) and the
+     Deleted / Archived drawers (1500); under everything that pads for the inset
+     itself (layout surfaces 1800, #mobile-nav 1900, the More menu 2001, sheets,
+     modals). pointer-events:none keeps it paint only. html::before is the
+     wallpaper layer (my-skin.css) and body::after is Pixel Mode's scanlines;
+     html::after was free. scroll-padding-top makes scrollIntoView and anchor
+     jumps stop below the strip, not behind it. A new pinned bar on a phone must
+     sit at top:env(safe-area-inset-top) or it will be behind the strip.
+     Guard: tests/phone-status-bar-2026-12-10.test.js (Chromium, simulated inset). */
+  html::after { content:''; position:fixed; top:0; left:0; right:0; height:env(safe-area-inset-top, 0px); background:#0A0C0F; z-index:1700; pointer-events:none; }
+  html { scroll-padding-top:env(safe-area-inset-top, 0px); }
+  /* The Deleted / Archived drawers open from the very top of the screen and sit
+     under that strip, so their title and close button would be behind it. */
+  .deleted-drawer { padding-top:env(safe-area-inset-top, 0px); }
 
   /* ══ GLOBAL MOBILE TOUCH & SCROLL ══ */
   html { -webkit-text-size-adjust:100%; }
