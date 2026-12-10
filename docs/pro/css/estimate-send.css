@@ -55,7 +55,8 @@
 
 /* Estimate and customer dialogs (js/estimate-customer-link.js, 2026-12-10): one small
    dialog above the estimate builder (10000) and the New Estimate chooser (10020). */
-.ecl-back { z-index: 10030; }
+/* Above the Job Templates screen (#jtModal, 10500): the card opens from it too. */
+.ecl-back { z-index: 10510; }
 .ecl-dlg { max-width: 420px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .ecl-body { margin: 0 0 10px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 .ecl-rows { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }

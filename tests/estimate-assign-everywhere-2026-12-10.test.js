@@ -108,6 +108,11 @@ const ESTIMATES = () => ({
   E3: { userId: 'u1', leadId: 'L1', name: 'Elm gutters', owner: 'Devon Price', addr: '1 Elm St, Dayton, OH 45402', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101', grandTotal: 3400, createdAt: 5 },
 });
 
+// The Job Templates screens (job-templates-ui.js) run on these as well.
+const JT_FILES = ['docs/pro/js/job-templates-data.js', 'docs/pro/js/job-templates.js', 'docs/pro/js/invoice-pipeline.js', 'docs/pro/js/upgrade-library.js', 'docs/pro/js/upgrade-pricing.js'];
+const JT_IDS = ['jtModal', 'jtModalBody', 'jtModalFoot', 'jtStepLbl', 'jtUIStyles', 'jtEditModal', 'jtEstName', 'jtLeadSel', 'jtRunTotal', 'jtEditCard', 'jtUpgCard', 'jtCreateErr', 'jtLeadPickerRoot'];
+const K5 = 'jt_gi_k5_seamless_full';
+
 // More customers, for a long book (invented).
 const MANY = (n) => Array.from({ length: n }, (_, i) => ({ id: 'M' + i, firstName: 'Cust' + i, lastName: 'Book', address: (100 + i) + ' Bulk Ln, Dayton, OH 45402', email: 'c' + i + '@example.test', phone: '513-555-' + String(1000 + i) }));
 
@@ -117,11 +122,23 @@ function boot(opts) {
   const env = makePage();
   const W = env.win;
   const calls = [];       // every read, write, registry call and toast, in order
-  const B = { failWrite: null, failLeadRead: false, hangEstimateRead: false };
+  const B = { failWrite: null, failLeadRead: false, hangEstimateRead: false, leadReadMs: 1, mounts: [] };
   ENGINE.forEach((f) => runFile(env, f));
   env.sandbox.EstimateBuilderV2 = W.EstimateBuilderV2;
   runFile(env, LINK_FILE);
+  const listeners = {};
+  if (opts.jt) {
+    env.document.addEventListener = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); };
+    const plain = env.document.getElementById;
+    env.document.getElementById = (id) => {
+      const have = plain(id);
+      if (have || JT_IDS.indexOf(id) === -1) return have;
+      const e = env.document.createElement('div'); e.id = id; env.byId[id] = e; return e;
+    };
+    JT_FILES.forEach((f) => runFile(env, f));
+  }
   runFile(env, 'docs/pro/js/estimate-v2-ui.js');
+  if (opts.jt) runFile(env, 'docs/pro/js/job-templates-ui.js');
   env.sandbox.showToast = (m, t) => W.showToast(m, t);
   runFile(env, 'docs/pro/js/estimate-crm-ops.js');
   const L = W.NBDEstimateCustomerLink;
@@ -140,6 +157,7 @@ function boot(opts) {
   W.getDoc = async (ref) => {
     calls.push(['read', ref.path]);
     await tick(1);
+    if (/^leads\//.test(ref.path) && B.leadReadMs > 1) await tick(B.leadReadMs);
     if (B.hangEstimateRead && /^estimates\//.test(ref.path)) return new Promise(() => {});
     if (B.failLeadRead && /^leads\//.test(ref.path)) throw new Error('unavailable');
     const d = fsStore[ref.path];
@@ -189,6 +207,21 @@ function boot(opts) {
       updateDeal: (id, up) => { calls.push(['deal', id, clone(up)]); const d = deals.find((x) => x.id === id); if (d) Object.assign(d, up); return d; },
     };
   }
+  if (opts.jt) {
+    W._saveEstimate = async (payload) => {
+      calls.push(['saveEstimate', clone(payload)]);
+      await tick(1);
+      const id = 'Etpl' + (calls.filter((c) => c[0] === 'saveEstimate').length);
+      fsStore['estimates/' + id] = Object.assign({ userId: 'u1' }, clone(payload));
+      reload();
+      return id;
+    };
+    W._mintPortalUrl = async (leadId) => { calls.push(['mint', leadId, 'dashboard']); return 'https://example.test/pro/portal.html?token=TOK-' + leadId; };
+    if (opts.portalModule) W.CustomerPortal = { mintUrl: async (leadId) => { calls.push(['mint', leadId, 'customerPage']); return 'https://example.test/pro/portal.html?token=CP-' + leadId; } };
+    W.nbdPrompt = (m, u) => { calls.push(['prompt', u]); return Promise.resolve(); };
+    // The lead picker's contract (entity-resolver.js mountLeadPicker): the hidden input holds the id.
+    W.EntityResolver = { mountLeadPicker(root, o) { B.mounts.push(o); o.hiddenInput.value = o.initialLead ? o.initialLead.id : ''; } };
+  }
   const cards = [];       // every dialog the module asked to show
   const answers = [];     // their answers: an id, or (card) => id
   L.ask = (o) => {
@@ -208,8 +241,11 @@ function boot(opts) {
       return id;
     };
   }
+  const click = (action, id) => (listeners.click || []).forEach((fn) => fn({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id: id } }) } }));
   return Object.assign(B, {
-    env, W, L, V2: W.EstimateV2UI, calls, cards, answers, fs: fsStore, reload,
+    env, W, L, V2: W.EstimateV2UI, calls, cards, answers, fs: fsStore, reload, click, listeners,
+    body: () => (env.byId.jtModalBody ? env.byId.jtModalBody.innerHTML : ''),
+    startTemplate: (leadId) => { if (leadId !== undefined) W.JobTemplatesUI.openPicker({ leadId }); click('quick-use', K5); click('go-preview'); },
     writes: (re) => calls.filter((c) => c[0] === 'updateDoc' && (!re || re.test(c[1]))),
     toasts: () => calls.filter((c) => c[0] === 'toast').map((c) => c[1]),
     of: (k) => calls.filter((c) => c[0] === k),
@@ -506,6 +542,130 @@ async function main() {
     copyOf(N, false);
     await N.W.duplicateEstimateAction('E1');
     ok('a copy that was not made: the old words, no write', same(N.toasts(), ['Failed to duplicate']) && N.writes().length === 0, N.toasts());
+  });
+
+  await section('9. A job template saved with no customer asks first, and can attach one afterwards (NC-12, SADV-02)', async () => {
+    const T = boot({ jt: true });
+    T.startTemplate();
+    ok('fixture: the preview is up with no customer picked', /id="jtLeadSel"/.test(T.body()) && T.of('saveEstimate').length === 0, T.body().slice(0, 120));
+    T.answers.push('cancel');
+    T.click('create-estimate');
+    await tick(30);
+    ok('Create with no customer shows the customer card first, and nothing is saved yet', T.cards.length === 1 && T.of('saveEstimate').length === 0, T.cards.length);
+    const card = T.cards[0] || { buttons: [], rows: [] };
+    ok('the card can be skipped in words that say what happens', (card.buttons || []).some((b) => b.id === 'skip' && b.label === 'Create without a customer'), card.buttons);
+    ok('cancel stays on the preview: nothing saved, no success screen', T.of('saveEstimate').length === 0 && !/Estimate created/.test(T.body()));
+
+    T.answers.push('skip');
+    T.click('create-estimate');
+    await tick(60);
+    ok('"Create without a customer": saved once, with no customer', T.of('saveEstimate').length === 1 && !T.of('saveEstimate')[0][1].leadId, T.of('saveEstimate').map((c) => c[1].leadId));
+    ok('the success screen says it is not attached, and offers to attach', /Not attached to a customer yet\./.test(T.body()) && /data-jt-action="attach-customer"/.test(T.body()), T.body().slice(0, 400));
+    ok('…and there is no Send button yet (a send needs a customer)', !/data-jt-action="send-to-customer"/.test(T.body()));
+
+    T.answers.push('c:L2');
+    T.click('attach-customer');
+    await tick(80);
+    const est1 = T.of('saveEstimate').length ? 'Etpl1' : '';
+    ok('Attach a customer: the card, then the dashboard\'s own assign for this estimate', same(T.of('registry'), [['registry', est1, 'L2']]), T.of('registry'));
+    ok('he is told who it went to', T.toasts().some((m) => /^✓ Assigned to Glen$/.test(m)), T.toasts());
+    ok('the success screen now offers Send, and no longer says "not attached"', /data-jt-action="send-to-customer"/.test(T.body()) && !/Not attached to a customer yet/.test(T.body()) && !/attach-customer/.test(T.body()), T.body().slice(0, 400));
+
+    // Send: on the dashboard the link comes from the dashboard's own minter (V-01).
+    T.click('send-to-customer');
+    await tick(80);
+    ok('Send on the dashboard mints the link with the dashboard\'s minter, for this customer', same(T.of('mint'), [['mint', 'L2', 'dashboard']]), T.of('mint'));
+    const link = (T.of('prompt')[0] || [])[1] || '';
+    ok('the link opens this estimate with the new token', /estimate-view\.html\?token=TOK-L2&estimateId=Etpl1$/.test(link), link);
+    ok('the estimate is marked shared before the link goes out', T.writes(/^estimates\/Etpl1$/).some((c) => c[2].sharedWithHomeowner === true), T.writes(/^estimates\/Etpl1$/));
+
+    const P = boot({ jt: true, portalModule: true });
+    P.startTemplate('L3');
+    P.click('create-estimate');
+    await tick(60);
+    P.click('send-to-customer');
+    await tick(60);
+    ok('on the customer page (which has the portal module) its own minter is used', same(P.of('mint'), [['mint', 'L3', 'customerPage']]), P.of('mint'));
+
+    const N = boot({ jt: true });
+    N.W._mintPortalUrl = undefined;
+    N.startTemplate('L3');
+    N.click('create-estimate');
+    await tick(60);
+    N.click('send-to-customer');
+    await tick(30);
+    ok('with neither minter he is told, and nothing is shared', N.toasts().some((m) => /Portal module not loaded/.test(m)) && N.writes(/^estimates\//).every((c) => !c[2].sharedWithHomeowner), N.toasts());
+  });
+
+  await section('9a. A failed attach is said on the success screen itself (a toast sits under the templates screen)', async () => {
+    const T = boot({ jt: true });
+    T.registryFails = true;
+    T.startTemplate();
+    T.answers.push('skip');
+    T.click('create-estimate');
+    await tick(60);
+    T.answers.push('c:L2');
+    T.click('attach-customer');
+    await tick(60);
+    ok('the words are on the screen, in an alert', /role="alert">Failed to assign<\/div>/.test(T.body()), T.body().slice(-300));
+    ok('and he can try again: attach is still offered, Send is not', /attach-customer/.test(T.body()) && !/send-to-customer/.test(T.body()));
+    T.registryFails = false;
+    T.answers.push('c:L2');
+    T.click('attach-customer');
+    await tick(60);
+    ok('a second try works, and the old words are gone', /send-to-customer/.test(T.body()) && !/Failed to assign/.test(T.body()));
+    // SOURCE PIN 1 of 4: the card must sit above the templates screen, or it opens behind it.
+    const css = read('docs/pro/css/estimate-send.css'), ui = read('docs/pro/js/job-templates-ui.js');
+    const card = Number((/\.ecl-back\s*\{\s*z-index:\s*(\d+)/.exec(css) || [])[1]), modal = Number((/#jtModal\{[^}]*z-index:(\d+)/.exec(ui) || [])[1]);
+    ok('the customer card is stacked above the Job Templates screen', card > 0 && modal > 0 && card > modal, [card, modal]);
+  });
+
+  await section('9b. A template picked for a customer: saved with their name and address, no question asked', async () => {
+    const T = boot({ jt: true });
+    T.startTemplate('L3');
+    ok('fixture: the customer from the card is the picked one', T.mounts.length >= 1 && T.mounts[T.mounts.length - 1].initialLead && T.mounts[T.mounts.length - 1].initialLead.id === 'L3');
+    T.click('create-estimate');
+    await tick(60);
+    const p = (T.of('saveEstimate')[0] || [])[1] || {};
+    ok('no card: the customer is already chosen', T.cards.length === 0 && T.of('saveEstimate').length === 1);
+    ok('saved for them, with their name and address', p.leadId === 'L3' && p.owner === 'Caleb Ross' && /9 Pine St/.test(p.addr || ''), [p.leadId, p.owner, p.addr]);
+    ok('Send is offered, and attach is not', /data-jt-action="send-to-customer"/.test(T.body()) && !/attach-customer/.test(T.body()));
+  });
+
+  await section('9c. A customer who is not in this page\'s list is looked up, or dropped in words (V-7)', async () => {
+    const A = boot({ jt: true });
+    A.W._archivedLeads = [{ id: 'La', firstName: 'Ada', lastName: 'Old', address: '5 Old Rd, Dayton, OH 45402', archived: true }];
+    A.startTemplate('La');
+    await tick(40);
+    const last = A.mounts[A.mounts.length - 1];
+    ok('an archived customer is found and shown as the chosen one', !!last.initialLead && last.initialLead.id === 'La' && last.hiddenInput.value === 'La', A.mounts.map((m) => m.initialLead && m.initialLead.id));
+    A.click('create-estimate');
+    await tick(60);
+    const pa = (A.of('saveEstimate')[0] || [])[1] || {};
+    ok('saved for them with their name and address (not linked with a blank name)', A.cards.length === 0 && pa.leadId === 'La' && pa.owner === 'Ada Old' && /5 Old Rd/.test(pa.addr || ''), [pa.leadId, pa.owner, pa.addr]);
+
+    const G = boot({ jt: true });
+    G.startTemplate('Lgone');
+    ok('while it looks, the picker shows no customer and nothing is sent for one', G.mounts[G.mounts.length - 1].initialLead === null && G.mounts[G.mounts.length - 1].hiddenInput.value === '');
+    await tick(40);
+    ok('a customer that cannot be found: he is told in words', G.toasts().some((m) => m === 'Could not find that customer, so this estimate will not be attached. Pick a customer below.'), G.toasts());
+    G.answers.push('skip');
+    G.click('create-estimate');
+    await tick(60);
+    const pg = (G.of('saveEstimate')[0] || [])[1] || {};
+    ok('and the estimate is saved with no customer (not linked to one it could not show)', G.of('saveEstimate').length === 1 && !pg.leadId && !pg.owner, [pg.leadId, pg.owner]);
+
+    const S = boot({ jt: true });
+    S.leadReadMs = 60;
+    S.startTemplate('Lslow');
+    const mine = S.mounts[S.mounts.length - 1];
+    mine.hiddenInput.value = 'L2';
+    mine.onSelect({ id: 'L2', firstName: 'Glen', lastName: 'Hartley' });   // he picks someone while it looks
+    await tick(120);
+    ok('a late answer about the old customer never undoes what he picked', S.toasts().length === 0 && mine.hiddenInput.value === 'L2', S.toasts());
+    S.click('create-estimate');
+    await tick(60);
+    ok('…and the estimate goes to the one he picked', ((S.of('saveEstimate')[0] || [])[1] || {}).leadId === 'L2' && S.cards.length === 0);
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
