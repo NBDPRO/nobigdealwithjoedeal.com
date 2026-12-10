@@ -423,21 +423,24 @@
     if (!iframe || !iframe.contentWindow) return { ok: true, skipped: true };
 
     return new Promise(function (resolve) {
-      pendingFinalizeResolver = resolve;
       // Safety timeout — if widget never replies (script load failed,
       // for example) don't hang Save forever. Treat as skipped.
+      // 2026-12-10: this limit never fired. It checked that the slot still
+      // held `resolve`, but the slot was given a wrapper three lines later,
+      // so Save / Print / Download PDF did nothing at all, with no message,
+      // when the pad did not answer. The timer now ends its own wait whatever
+      // the slot holds (a second button may have taken it), and frees the
+      // slot only when it is still its own.
       const t = setTimeout(function () {
-        if (pendingFinalizeResolver === resolve) {
-          pendingFinalizeResolver = null;
-          resolve({ ok: true, skipped: true, timedOut: true });
-        }
+        if (pendingFinalizeResolver === onReply) pendingFinalizeResolver = null;
+        resolve({ ok: true, skipped: true, timedOut: true });
       }, 3000);
-      // Wrap resolver so timer is cleared on real reply
-      const realResolver = resolve;
-      pendingFinalizeResolver = function (payload) {
+      // The timer is cleared on a real reply
+      const onReply = function (payload) {
         clearTimeout(t);
-        realResolver(payload);
+        resolve(payload);
       };
+      pendingFinalizeResolver = onReply;
       try {
         iframe.contentWindow.postMessage({ __nbd_sig: 'finalize' }, '*');
       } catch (err) {

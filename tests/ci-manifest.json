@@ -1324,7 +1324,8 @@
     "site-publish-panel-stale-read-2026-11-27.test.js",
     "standalone-compat-relative-links-2026-12-10.test.js",
     "file-handoff-2026-12-10.test.js",
-    "standalone-compat-file-windows-2026-12-10.test.js"
+    "standalone-compat-file-windows-2026-12-10.test.js",
+    "doc-viewer-installed-pdf-2026-12-10.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
