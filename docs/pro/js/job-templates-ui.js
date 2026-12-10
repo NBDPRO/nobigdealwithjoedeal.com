@@ -913,7 +913,21 @@
       '.jt-warr{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--t,#e8eaf0);cursor:pointer;-webkit-tap-highlight-color:transparent;}',
       '@media (pointer:coarse){.jt-warr{min-height:44px;}}',
       '@media (max-width:640px){.jt-prop{padding:20px 14px;}.jt-prop table{font-size:12.5px;}.jt-prop th,.jt-prop td{padding-left:4px;padding-right:4px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){width:1%;white-space:nowrap;padding-left:0;padding-right:8px;}.jt-prop td:nth-child(3){color:#5b6b80;font-size:11px;}.jt-prop th:nth-child(2),.jt-prop td:nth-child(2){padding-right:3px;}.jt-prop td:first-child{padding-right:8px;}.jt-prop-scope h3{font-size:16px;}}',
-      '.jt-prop-logo{display:block;max-height:56px;max-width:240px;width:auto;height:auto;object-fit:contain;}',
+      // 72px, not 56: NBD's print logo is a three-line lockup and its two small
+      // lines were not readable at 56px on a 1x screen.
+      '.jt-prop-logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain;}',
+      // Letterhead: the date stays top-right beside the logo (or the masthead
+      // name) at every width; the compact legal name and the proposal kind run
+      // the full width under it. As a wrapping flex row, a name wider than the
+      // space beside the date pushed the date onto its own left-aligned line
+      // (NBD on phones up to 390px wide; wider screens for a long company name).
+      '.jt-prop-head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start;}',
+      '.jt-prop-head .jt-prop-co{min-width:0;overflow-wrap:anywhere;}',
+      '.jt-prop-head .jt-prop-co-sm,.jt-prop-head .jt-prop-kind{grid-column:1/-1;}',
+      '.jt-prop-head .jt-prop-meta{grid-column:2;grid-row:1;}',
+      // Phones, company with no logo: the masthead name takes the full width
+      // under the date (beside it, a long word had to break mid-word).
+      '@media (max-width:640px){.jt-prop-head .jt-prop-co{grid-column:1/-1;grid-row:2;}}',
       '.jt-createbar{max-width:820px;margin:16px auto 0;background:var(--s,#111418);border:1px solid var(--br,#2a2f35);border-radius:10px;padding:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}',
       '.jt-createbar .fld{flex:1;min-width:200px;}',
       '.jt-create-err{flex-basis:100%;font-size:13px;font-weight:700;color:var(--red,#ef4444);line-height:1.4;}',
@@ -1337,6 +1351,7 @@
       var res = resolveCurrent();
       state.lastResolved = res;
       var model = upgModel(res);
+      ensurePaperFonts();
       body.innerHTML = ratesNoteHtml(res) + renderPreview(res, model);
       _jtWireLeadPicker();
       foot.innerHTML =
@@ -2281,29 +2296,36 @@
     return (cp && (cp.companyName || cp.name)) || 'No Big Deal Home Solutions';
   }
 
-  // Logo src for the proposal letterhead. The tenant's own brand.logoUrl
-  // wins; only the NBD tenant falls back to the NBD asset — a non-NBD tenant
-  // with no logo gets none, never NBD's (cross-tenant leak guard, mirrors
-  // document-generator.js _logoSrc / review M1).
-  function brandLogo() {
-    var b = brandCtx();
-    if (b && b.logoUrl) return String(b.logoUrl);
-    var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    if (!isNbd) return '';
-    if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
-    return 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png';
-  }
-
-  // The proposal is white paper. The site-wide NBD logo (and its inlined data
-  // URI) has WHITE lettering for dark surfaces, so on paper "NO BIG" vanished and
-  // only "DEAL" showed. NBD gets the navy-lettered light-background file (same
-  // asset the portal and document generator use); a tenant's own uploaded logo
-  // is used as supplied.
+  // Logo src for the proposal letterhead (white paper). Same rule as
+  // document-generator.js _logoSrc, and NBD is decided FIRST: company-profile.js
+  // always hands NBD a default brand.logoUrl, and that file (nbd-logo.png, the
+  // site lockup) has WHITE lettering for dark headers, so a "logoUrl first"
+  // check printed only "DEAL" on paper (PR 3423 review, 2026-12-10).
+  //   NBD (no legalName, or the canonical one): the navy print logo that
+  //     nbd-logo-asset.js inlines (first in the estimates bundle), or the navy
+  //     light-background file if that script did not load.
+  //   Any other company: its own logo as supplied, or none. Never NBD's.
   function paperLogo() {
     var b = brandCtx();
-    if (b && b.logoUrl) return String(b.logoUrl);
     var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    return isNbd ? '/assets/images/nbd-logo-light-bg.png' : '';
+    if (!isNbd) return b.logoUrl ? String(b.logoUrl) : '';
+    if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
+    return '/assets/images/nbd-logo-light-bg.png';
+  }
+
+  // The paper's faces: Montserrat headings over Lato body, as on a generated
+  // customer document. dashboard.html and customer.html do not load either, so
+  // the first proposal painted asks for the same Google Fonts sheet
+  // document-generator.js links (one cached download for both). The /pro CSP
+  // allows fonts.googleapis.com and fonts.gstatic.com; offline, the fallback
+  // stack in the .jt-prop rules paints instead.
+  function ensurePaperFonts() {
+    if (document.getElementById('jtPaperFonts')) return;
+    var link = document.createElement('link');
+    link.id = 'jtPaperFonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap';
+    document.head.appendChild(link);
   }
 
   // Brand colors for the customer-facing proposal — primary (navy) titles the
@@ -2488,7 +2510,7 @@
     // giant wordmark competing with the logo). With no logo (e.g. a white-label
     // tenant that hasn't uploaded one) the legal name IS the masthead.
     // No inline onerror — CSP sets script-src-attr 'none'; the NBD logo src is
-    // same-origin (docs/assets/images/nbd-logo.png) so it resolves under img-src 'self'.
+    // a data: URI or same-origin (see paperLogo), both allowed by img-src.
     var brandBlock = logo
       ? '<img src="' + esc(logo) + '" alt="' + esc(coName) + '" ' +
           'class="jt-prop-logo">' +
@@ -2496,11 +2518,9 @@
       : '<div class="jt-prop-co" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>';
 
     return '<div class="jt-prop">' +
-      '<div class="jtx-dflex-jcspacebet-gap14px">' +
-        '<div>' +
-          brandBlock +
-          '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
-        '</div>' +
+      '<div class="jt-prop-head">' +
+        brandBlock +
+        '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
         '<div class="jt-prop-meta jtx-taright">' +
           esc(dateStr) +
           (tiersApplyNow() ? '<br>' + esc(TIER_LABELS[state.tier] || state.tier) + ' tier' : '') +
