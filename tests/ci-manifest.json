@@ -493,6 +493,7 @@
     "ai-vision-gate-2026-11-14.test.js",
     "lazy-ask-joe-actions-2026-11-08.test.js",
     "lazy-onboarding-tour-2026-11-08.test.js",
+    "analytics-lazy-load-2026-12-10.test.js",
     "lazy-kanban-context-menu-2026-11-08.test.js",
     "lazy-sort-customers-2026-11-08.test.js",
     "lazy-customer-review-handoff-2026-11-08.test.js",
