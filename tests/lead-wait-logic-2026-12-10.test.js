@@ -306,6 +306,10 @@ block('which leads are timed', () => {
   [['no createdAt', { createdAt: undefined }], ['a createdAt that cannot be read', { createdAt: 'soon' }], ['deleted', { deleted: true }], ['archived', { archived: true }], ['a _test lead', { _test: true }],
     ['end-to-end test data', { e2eTestData: true }], ['a prospect', { isProspect: true }], ['a sample lead', { isSample: true }], ['a sample by its meter', { meter: 'sample' }],
     ['an import by its meter', { meter: 'import' }], ['an import by its importedAt', { importedAt: ARR - DAY }]].forEach(([what, o]) => ok('not timed: ' + what, timed(o) === 0));
+  // A customer who asked not to be contacted is on no reply clock: there is nobody to reply to, and a red "Waiting" would only nag.
+  [['marked Do Not Contact', { doNotContact: true }], ['marked dnc', { dnc: true }], ['Do Not Contact stored as the text "true"', { doNotContact: 'true' }],
+    ['Do Not Contact stored as 1', { doNotContact: 1 }], ['dnc stored as the text "yes"', { dnc: 'yes' }]].forEach(([what, o]) => ok('not timed: ' + what, timed(o) === 0));
+  ok('control: a Do Not Contact flag that is off leaves it timed', [false, 'false', 'FALSE', 0, '0', 'no', 'off', '', null, undefined].every((v) => timed({ doNotContact: v }) === ARR && timed({ dnc: v }) === ARR));
   ok('control: flags that are off, and any other meter, leave it timed', timed({ deleted: false, archived: false, _test: false, e2eTestData: false, isProspect: false, isSample: false, meter: 'live', importedAt: null }) === ARR);
   ok('nothing that is not a lead is timed', [undefined, null, 'L1', 7].every((l) => LW.arrival(l) === 0));
 });
@@ -517,6 +521,7 @@ block('overdue: late and not parked (the parks Next steps applies)', () => {
   ok('a follow-up today or earlier, or one that is not a date, does not park', ['2026-12-08', '2026-12-01', 'next week', '', null, 20261209].every((f) => LW.overdue(late({ followUp: f }), O()) === true));
   ok('a Next steps hold that has not run out: parked, whatever action it names', ['*', 'call_back', 'send_estimate', undefined].every((a) => LW.overdue(late({ nextStepHold: { action: a, untilMs: NOW + 1, kind: 'snooze' } }), O()) === false));
   ok('a hold that has run out, or junk in its place, does not park', [{ action: '*', untilMs: NOW }, { action: '*' }, 'x', 7, null].every((h) => LW.overdue(late({ nextStepHold: h }), O()) === true));
+  ok('a customer marked Do Not Contact is never overdue, and has no status and no chip', [{ doNotContact: true }, { dnc: true }].every((f) => LW.overdue(late(f), O()) === false && LW.status(late(f), O()) === null && LW.chip(late(f), O()) === null) && LW.overdue(late({ doNotContact: false, dnc: false }), O()) === true);
   ok('a lost lead is never overdue', LW.overdue(late({ stage: 'lost', _stageKey: 'lost' }), O()) === false && LW.overdue(late({ stage: 'Lost', _stageKey: undefined }), O()) === false);
   ok('with no todayYmd, today comes from nowMs in the tenant zone (10:00 PM Tuesday in New York is already Wednesday in UTC)',
     LW.overdue(late({ followUp: '2026-12-09' }), O({ todayYmd: undefined })) === false && LW.overdue(late({ followUp: '2026-12-08' }), O({ todayYmd: undefined })) === true && LW.overdue(late({ followUp: '2026-12-09' }), O({ todayYmd: 'today' })) === false);
@@ -617,6 +622,8 @@ block('weekly: median first response by confirmed source, Monday to Sunday in th
   r = rep([wl('c1', T, 5, 'yelp'), wl('c2', T, 5, 'yelp', { deleted: true }), wl('c3', T, 5, 'yelp', { e2eTestData: true }), wl('c4', T, 5, 'yelp', { isProspect: true }), wl('c5', T, 5, 'yelp', { meter: 'import' }),
     wl('c6', T, 5, 'yelp', { importedAt: D(T) }), wl('c7', T, 5, 'yelp', { isSample: true }), wl('c8', T, 5, 'yelp', { archived: true }), { id: 'c9', confirmedSource: 'yelp' }, null, 'x'], wk);
   ok('only timed leads are counted: deleted, test, prospect, sample, archived, imported and undated leads are left out', r.total.leads === 1, JSON.stringify(r.total));
+  r = rep([wl('c1', T, 5, 'yelp'), wl('d1', T, 5, 'yelp', { doNotContact: true }), wl('d2', T, 5, 'yelp', { dnc: true })], wk);
+  ok('a lead marked Do Not Contact is left out of the week too', r.total.leads === 1, JSON.stringify(r.total));
   ok('a stamp earlier than createdAt is zero minutes, never a negative', rep([wl('e1', T, -10, 'yelp')], wk).total.medianMinutes === 0 && rep([wl('e1', T, -10, 'yelp')], wk).total.medianBusinessMinutes === 0);
 
   const night = wl('n', '2026-12-09T02:00:00Z', 604, 'yelp');               // Tue 9:00 PM, answered Wed 7:04 AM
