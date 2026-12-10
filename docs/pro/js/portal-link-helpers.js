@@ -529,7 +529,7 @@ Bookmark it; the link stays live as we work through the project.
     const go = () => window.NBDPortalPreviewShare && window.NBDPortalPreviewShare.attach(iframe, lead, _toast);
     if (window.NBDPortalPreviewShare) return go();
     const el = document.createElement('script');
-    el.src = '/pro/js/portal-preview-share.js?v=1';
+    el.src = '/pro/js/portal-preview-share.js?v=2';
     el.onload = go;
     document.head.appendChild(el);
   }

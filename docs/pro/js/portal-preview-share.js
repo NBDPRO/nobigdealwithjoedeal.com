@@ -34,7 +34,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = 'Share with homeowner';
-    btn.style.cssText = 'padding:6px 12px;border:0;border-radius:6px;background:#BD5728;color:#fff;font-weight:700;cursor:pointer;';
+    btn.style.cssText = 'padding:6px 12px;border:0;border-radius:6px;background:var(--orange,#BD5728);color:#fff;font-weight:700;cursor:pointer;';
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
