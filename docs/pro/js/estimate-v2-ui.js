@@ -4438,9 +4438,14 @@
     // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
     // estimate.hbs is the second lock: it prints a price only when linePricing is true.
     const linePricing = format === 'insurance-scope' || format === 'internal-view';
-    // The same no-price list the on-screen Customer Total copy prints: each line named once.
+    // The same no-price list the on-screen Customer Total copy prints: each line named once. A line at quantity 0
+    // with no price (EstimateFinalization.isZeroLine) is not work included: it is not named and not counted.
     const scopeNames = [];
+    const _ef = window.EstimateFinalization;
+    let workLineCount = 0;
     (estimate.lines || []).forEach((l) => {
+      if (_ef && typeof _ef.isZeroLine === 'function' && _ef.isZeroLine(l)) return;
+      workLineCount++;
       const description = l.name || l.description || '';
       const category = l.category || '';
       if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
@@ -4474,7 +4479,7 @@
     // with no material named gets no Material tile rather than a shingle.
     const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
     const stats = [
-      { label: 'Line Items',  value: String(scopeLineCount),  sub: 'in scope' },
+      { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).

@@ -319,6 +319,14 @@
     }
     return mat * (1 + markup) + lab;
   }
+  // A line the estimate carries at nothing: quantity 0 and no price (a dumpster size the job does not use, step
+  // flashing on a roof with no wall). The Itemized copy prints it with its "0 EA". The Customer Total copy names
+  // the work with no quantity beside it, so a name alone would read as work included: it leaves this line out.
+  function isZeroLine(l) {
+    const q = l ? l.quantity : null;
+    if (q == null || q === '' || Number(q) !== 0) return false;
+    return !Number(l.retailTotal) && !Number(l.lineTotal) && !Number(l.total) && !Number(l.materialTotal) && !Number(l.laborTotal);
+  }
 
   // ═════════════════════════════════════════════════════════
   // Per-tenant brand resolution (TenantContext — see company-profile.js)
@@ -1080,7 +1088,7 @@ ${footer}
       // Deduplicate by name
       const seen = new Set();
       lines.forEach(l => {
-        if (!l.name || seen.has(l.name)) return;
+        if (!l.name || seen.has(l.name) || isZeroLine(l)) return;
         seen.add(l.name);
         bullets.push({ cat: catDef.label, name: l.name, note: l.repNote || '' });
       });
@@ -1599,6 +1607,7 @@ ${orderLines}
     financeNote,
     formatEstimatePair,
     scopeData,
+    isZeroLine,
     formatInsuranceScope,
     formatRetailQuote,
     formatSingleQuote,

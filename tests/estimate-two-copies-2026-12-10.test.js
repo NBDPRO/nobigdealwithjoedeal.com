@@ -126,6 +126,8 @@ const fromLead = (st) => { st.customer.leadId = LEAD.id;
 
 const money = /\$\s?\d/;
 const cellTexts = (scope, sel) => (scope ? scope.$$(sel) : []).map((c) => flat(c.text));
+// A line the estimate carries at nothing: quantity 0 and no price of any kind.
+const lineAtZero = (l) => l.quantity === 0 && !l.lineTotal && !l.retailTotal && !l.materialTotal && !l.laborTotal;
 // Reading an Itemized copy: its labelled fields, its headings, every piece of text a reader sees, its summary rows.
 const fieldsOf = (doc) => doc.$$('.field').map((x) => ({ label: flat((x.$('label') || {}).text), value: flat((x.$('.v') || {}).text) }));
 const headings = (doc) => cellTexts(doc, 'h2');
@@ -168,11 +170,19 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     fill(app, edit);
     const cust = await click(app, 'retail-quote');
     const est = cust.estimate;
-    const names = Array.from(new Set(est.lines.map((l) => l.name)));
+    // The engine keeps a line the job has none of: step flashing on a roof with no wall, a dumpster size that does
+    // not fit. Quantity 0, no price. That is not work included, so this copy (names only, no quantity) leaves it out.
+    const atZero = est.lines.filter(lineAtZero), zeroNames = atZero.map((l) => l.name);
+    const names = Array.from(new Set(est.lines.filter((l) => !lineAtZero(l)).map((l) => l.name)));
     ok(label + ': the click asked the server for the estimate PDF (gate)', !!cust.server && cust.server.template === 'estimate' && est.priceMode === 'line-item' && names.length > 10 && est.total > 5000,
       JSON.stringify([cust.server && cust.server.template, est.priceMode, names.length, est.total]));
+    ok(label + ': the estimate carries lines at quantity 0 with no price, step flashing and a dumpster (gate)', ['RFG STPF-AL', 'DSP 20YD'].every((c) => atZero.some((l) => l.code === c)) && !zeroNames.some((n) => names.includes(n)),
+      atZero.map((l) => l.code + ' ' + l.quantity).join(' | '));
     const lines = (cust.payload && cust.payload.lines) || [];
     ok(label + ': payload lists the work (gate for the negatives below)', lines.length === names.length && names.every((n) => lines.some((l) => l.description === n)), lines.length + ' of ' + names.length);
+    ok(label + ': payload: a line at quantity 0 is not named as work included', !lines.some((l) => zeroNames.includes(l.description)), lines.map((l) => l.description).filter((d) => zeroNames.includes(d)).join(' | '));
+    ok(label + ': payload: the Line Items tile counts the work, not the lines at zero', (cust.payload.stats.find((s) => s.label === 'Line Items') || {}).value === String(est.lines.length - atZero.length),
+      JSON.stringify(cust.payload.stats.find((s) => s.label === 'Line Items')) + ' for ' + est.lines.length + ' lines, ' + atZero.length + ' at zero');
     const carriesPrice = lines.filter((l) => ['unitPrice', 'lineTotal', 'quantity', 'unit', 'code'].some((k) => k in l));
     ok(label + ': payload: no line carries a unit price, a line total, a quantity or a code', carriesPrice.length === 0, JSON.stringify(carriesPrice[0]));
     ok(label + ': payload: no Overhead & Profit row', !lines.some((l) => /overhead|profit/i.test(l.description)), lines.map((l) => l.description).filter((d) => /overhead|profit/i.test(d)).join(' | '));
@@ -188,6 +198,7 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     ok(label + ': server PDF: no money on any scope row', bodyCells.length >= names.length && !bodyCells.some((t) => money.test(t)), bodyCells.filter((t) => money.test(t)).slice(0, 3).join(' | '));
     ok(label + ': server PDF: no Overhead & Profit row anywhere', !/overhead\s*(&|and)\s*profit/i.test(pdf.$('#pdf').text));
     ok(label + ': server PDF: every scope line is still named', names.every((n) => bodyCells.some((t) => t.indexOf(n) === 0)), names.filter((n) => !bodyCells.some((t) => t.indexOf(n) === 0)).join(' | '));
+    ok(label + ': server PDF: a line at quantity 0 is not named', !zeroNames.some((n) => bodyCells.some((t) => t.indexOf(n) === 0)), zeroNames.filter((n) => bodyCells.some((t) => t.indexOf(n) === 0)).join(' | '));
     ok(label + ': server PDF: the Project Total and the Customer Total are the estimate total', flat(pdf.$('.total-amount').text) === dollars(est.total) && flat(pdf.$('.scope-box-total').text) === 'Customer Total: ' + dollars(est.total),
       flat(pdf.$('.total-amount').text) + ' | ' + flat(pdf.$('.scope-box-total') && pdf.$('.scope-box-total').text));
     const foot = cellTexts(table, 'tfoot td.totals-label');
@@ -199,6 +210,7 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     ok(label + ': on-screen copy rendered and lists the work (gate)', !!screen && /Pat Homeowner/.test(screen.html) && names.every((n) => items.some((t) => t.indexOf(n) > -1)));
     ok(label + ': on-screen copy: no price column, no money on a scope line, no Overhead or Profit', !screenHeads.some((h) => /price|line total|material|labor|qty/i.test(h)) && !items.some((t) => money.test(t)) && !/overhead|profit/i.test(flat(screen.$('body').text)),
       screenHeads.join(' | '));
+    ok(label + ': on-screen copy: a line at quantity 0 is not named', !zeroNames.some((n) => items.some((t) => t.indexOf(n) > -1)), zeroNames.filter((n) => items.some((t) => t.indexOf(n) > -1)).join(' | '));
 
     // The Itemized copy of the same estimate keeps every price.
     const item = await click(app, 'insurance-scope');
@@ -207,6 +219,9 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     ok(label + ': Itemized copy still shows Qty, Material, Labor and Line Total for every line', ['Qty', 'Material', 'Labor', 'Line Total'].every((h) => itemHeads.includes(h)) && itemMoney.length > names.length,
       itemHeads.join(' | ') + ' / ' + itemMoney.length + ' money cells');
     ok(label + ': Itemized copy still shows overhead and profit, and the same total', /Overhead \(\d+%\)/.test(item.screen.$('body').text) && /Profit \(\d+%\)/.test(item.screen.$('body').text) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
+    const itemRows = item.screen.$$('tbody tr').map((tr) => tr.$$('td').map((td) => flat(td.text))).filter((tds) => tds.length === 6);
+    ok(label + ': Itemized copy keeps the lines at zero, each with its 0 quantity beside it', atZero.every((l) => itemRows.some((tds) => tds[0] === l.code && /^0(\.0+)? /.test(tds[2]))),
+      atZero.map((l) => (itemRows.find((tds) => tds[0] === l.code) || []).slice(0, 3).join(' / ')).join(' | '));
   }
 
   // The template is the second lock: it prints a price only when the payload says this copy is itemized.
@@ -237,6 +252,31 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const pdf = serverDoc(cust.payload);
     ok('per-square: server PDF shows the five packages and no line table', pdf.$$('.tier-card').length === 5 && pdf.$('table.estimate-lines') === null && !/unit price|line total|overhead/i.test(pdf.$('#pdf').text));
     ok('per-square: on-screen copy shows no money on a scope line', cellTexts(cust.screen, 'li').length > 10 && !cellTexts(cust.screen, 'li').some((t) => money.test(t)));
+    const zeroNames = cust.estimate.lines.filter(lineAtZero).map((l) => l.name);
+    ok('per-square: on-screen copy does not name a line at quantity 0', zeroNames.length >= 2 && !zeroNames.some((n) => cellTexts(cust.screen, 'li').some((t) => t.indexOf(n) > -1)),
+      zeroNames.length + ' at zero; named: ' + zeroNames.filter((n) => cellTexts(cust.screen, 'li').some((t) => t.indexOf(n) > -1)).join(' | '));
+  }
+
+  // A roof template carries every dumpster size and the engine keeps the ones the job does not use at quantity 0.
+  // Saved, reopened and printed, the Customer Total copy names the work only.
+  {
+    const app = await boot({});
+    const JT = app.W.JobTemplates;
+    const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_sp_designer_shingle_full' }], { jobMode: 'cash' }), { addr: '1 Main St, Cincinnati OH', owner: 'Pat Homeowner' });
+    saved.id = 'est_zero_lines';
+    app.W._estimates = [saved];
+    app.V2.rehydrateFromSaved(saved.id);
+    const cust = await click(app, 'retail-quote');
+    const est = cust.estimate, atZero = est.lines.filter(lineAtZero), zeroNames = atZero.map((l) => l.name);
+    const work = Array.from(new Set(est.lines.filter((l) => !lineAtZero(l)).map((l) => l.name)));
+    ok('reopened roof template: priced by line, with dumpster sizes it does not use at quantity 0 (gate)', saved.builder === 'template' && est.priceMode === 'line-item' && est.total > 5000 && work.length > 10
+      && atZero.filter((l) => /^DSP /.test(l.code)).length >= 2 && !zeroNames.some((n) => work.includes(n)), atZero.map((l) => l.code + ' ' + l.quantity).join(' | '));
+    const pdfRows = cellTexts(serverDoc(cust.payload).$('table.estimate-lines'), 'tbody td');
+    const items = cellTexts(cust.screen, 'li');
+    ok('reopened roof template: the PDF names the work and no line at quantity 0', pdfRows.length === work.length && work.every((n) => pdfRows.some((t) => t.indexOf(n) === 0)) && !zeroNames.some((n) => pdfRows.some((t) => t.indexOf(n) === 0)),
+      pdfRows.length + ' rows for ' + work.length + ' lines of work; named at zero: ' + zeroNames.filter((n) => pdfRows.some((t) => t.indexOf(n) === 0)).join(' | '));
+    ok('reopened roof template: the on-screen copy names the work and no line at quantity 0', work.every((n) => items.some((t) => t.indexOf(n) > -1)) && !zeroNames.some((n) => items.some((t) => t.indexOf(n) > -1)),
+      zeroNames.filter((n) => items.some((t) => t.indexOf(n) > -1)).join(' | '));
   }
 
   // ════════════════════════════════════════════════════════════════════
