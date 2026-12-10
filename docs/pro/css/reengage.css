@@ -1,0 +1,39 @@
+/* reengage.css - the Call Center's "Re-engage" section (js/reengage-queue.js, 2026-12-10). Fetched with it on the
+   first Next steps render. Its rows reuse the Next steps row classes (phone-calls.css); only what differs is here. */
+.rq-sec { margin-top: 14px; }
+/* a draft's bracket hint is shown and hidden by the hidden attribute */
+.rq-sec [hidden] { display: none; }
+.rq-sec .cc-empty { padding: 8px 12px; }
+.rq-sec .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.rq-h { margin: 0 0 6px; }
+/* the company's setting: "Quiet after 21 days." and, for an owner or company admin, the editor */
+.rq-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.rq-set .btn { min-height: 44px; margin: 0; }
+.rq-set .rq-lbl { flex: 1 1 100%; margin: 0; }
+.rq-set-note { flex: 1 1 100%; }
+.rq-set-note:empty { margin-top: -8px; }
+.rq-lbl { display: block; margin: 8px 0 4px; font-size: 12px; font-weight: 700; color: var(--m); }
+/* 16px text: an iPhone zooms the page into any box with smaller text */
+.rq-text, .rq-days {
+  box-sizing: border-box; border-radius: 8px; font: inherit; font-size: 16px;
+  background: var(--s2, rgba(255,255,255,.05)); color: var(--t, inherit); border: 1px solid var(--br, rgba(255,255,255,.15));
+}
+.rq-text { display: block; width: 100%; min-height: 120px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
+.rq-text[readonly] { opacity: .85; }
+.rq-days { width: 96px; min-height: 44px; padding: 0 10px; }
+.rq-text:focus-visible, .rq-days:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
+/* one row: eight actions do not fit one line on a phone, so the three drafts take the first line and the rest wrap */
+.cc-nrow.rq-row .cc-row-acts { flex-wrap: wrap; }
+.cc-nrow.rq-row .cc-row-acts .btn { flex: 1 1 auto; min-width: 44px; }
+.cc-nrow.rq-row .cc-row-acts .rq-kind { flex: 1 1 calc(33.333% - 4px); min-width: 0; white-space: normal; line-height: 1.15; }
+/* source and last touch are read in full, not cut at two lines */
+.rq-row .cc-row-sum { display: block; overflow-wrap: anywhere; }
+.rq-row .cc-nopen-page { margin: 4px 0 0; }
+.rq-draft { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--br, rgba(255,255,255,.15)); }
+.rq-draft .pc-meta { margin-top: 6px; overflow-wrap: anywhere; }
+/* desktop: two columns of rows, like the Next steps rows above; an open draft and anything that is not a row span both */
+@media (min-width: 1024px) {
+  .cc-compact .rq-sec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .cc-compact .rq-sec > * { margin: 0; }
+  .cc-compact .rq-sec > :not(.rq-row), .cc-compact .rq-sec > .rq-row.is-open { grid-column: 1 / -1; }
+}
