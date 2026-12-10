@@ -131,6 +131,8 @@
     const show = _nbdDefaultsAllowed();
     btn.hidden = !show;
     if (note) note.hidden = !show;
+    // The two rates are written on the button here, for NBD only: the page every company loads names no NBD rate.
+    if (show) { const d = window._estimateScopeNbdDefaults(); btn.textContent = 'Fill NBD defaults ($' + d.extraLayer + ' per square, $' + d.fascia + ' per foot)'; }
   }
   document.addEventListener('click', function (e) {
     const t = e.target && e.target.closest ? e.target.closest('#cp_scope_nbdDefaults') : null;

@@ -285,6 +285,7 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
       document: { addEventListener() {}, getElementById(id) { return id === 'cp_scope_nbdDefaults' ? btn : (id === 'cp_scope_nbdDefaultsNote' ? note : null); } } };
     w.window = w;
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-settings.js'), 'utf8'), vm.createContext(w));
+    shownFor.label = btn.textContent;
     return btn.hidden === false && note.hidden === false;
   }
   ok('NBD owner sees the defaults button', shownFor({}, true) === true);
@@ -293,6 +294,9 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   ok('a rep, viewer or manager at NBD does not see it', ['sales_rep', 'viewer', 'manager'].every(r => shownFor({ role: r, companyId: 'nbd' }, true) === false));
   ok('a company with no legal name yet (its brand still looks like NBD) never sees it', shownFor({}, false, true) === false && shownFor({ role: 'company_admin', companyId: 'acme' }, false, true) === false);
   ok('who is signed in is not known yet: hidden, whatever the brand says', shownFor({}, true, true, false) === false);
+  // The two NBD rates are written on the button by the script, for NBD only. The page every company loads names no rate.
+  ok('NBD owner: the button names the two rates it fills', shownFor({}, true) === true && shownFor.label === 'Fill NBD defaults ($' + d.extraLayer + ' per square, $' + d.fascia + ' per foot)', String(shownFor.label));
+  ok('another company, and a company not known yet: the script writes no rate on the button', [shownFor({}, false), shownFor.label, shownFor({}, false, true), shownFor.label, shownFor({}, true, true, false), shownFor.label].every((v) => v === false || v === undefined));
   ok('more than 20 not-included lines are capped', fromForm({ ...blank, notIncluded: Array.from({ length: 30 }, (_, i) => 'item ' + i).join('\n') }, {}).write.notIncluded.length === 20);
 }
 
@@ -401,6 +405,8 @@ section('Settings words match what prints');
   const blankSweeps = S.sweepPasses({ estimateScope: { magneticSweepPasses: null } });
   ok('a blank sweeps box still prints a number, and the hint says which one', blankSweeps > 0 && new RegExp('sweeps\\D*\\b' + blankSweeps + '\\b', 'i').test(hint), 'prints ' + blankSweeps + '; hint: ' + hint);
   ok('the sweeps placeholder is that same number', dash.$('#cp_scope_sweepPasses').attrs.placeholder === String(blankSweeps));
+  const nbdBtn = dash.$('#cp_scope_nbdDefaults');
+  ok('the page ships the NBD defaults button hidden, with no dollar figure in its label', !!nbdBtn && 'hidden' in nbdBtn.attrs && /NBD defaults/.test(nbdBtn.text) && !/[$\d]/.test(nbdBtn.text), nbdBtn && nbdBtn.text);
   ok('a blank rate prints no rate, and the hint says so of rates only', !/\$/.test(S.changeOrderClause({})) && /blank rate/i.test(hint) && !/states no number/i.test(hint), hint);
 }
 
