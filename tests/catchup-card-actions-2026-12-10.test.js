@@ -657,5 +657,126 @@ const ok = T.ok;
     ok('…with no side effect', h.hookCalls() === 0 && h.fs.writes.filter((x) => x.op === 'add').length === 0);
   }
 
+  // ── 13. Finished stages: no Not a win, and no Undo can land there ────
+  // Entering these stages is what the server acts on: Install Done drafts the final invoice, Install Done /
+  // Final Photos / Warranty Repaired email the homeowner "the work is done", Crew Scheduled drafts the
+  // crew-date email. Catch-up must never cause such an entry (review H2).
+  const FINISHED = ['crew_scheduled', 'install_complete', 'final_photos', 'warranty_repaired'];
+  T.section('13. A job on a finished stage: no Not a win, one plain line, and nothing a tap can move onto that stage');
+  for (const st of FINISHED) {
+    const h = await open({ leads: [closedJob('L1', { stage: st, stageRole: ROLE_OF[st] })], roles: true, lostChoice: PRICE });
+    ok(st + ': the card shows without a Not a win button', !!h.$('[data-cu-card="job"][data-id="L1"]') && !h.$('[data-cu="not-win"]'));
+    ok(st + ': …and says "This job is finished. To mark it lost, open the job."', h.text('[data-cu-finished]') === 'This job is finished. To mark it lost, open the job.', h.text('[data-cu-finished]'));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1', { stage: 'install_complete', stageRole: 'won' })], roles: true, hooks: true, lostChoice: PRICE });
+    h.$('[data-cu="skip-job"]').setAttribute('data-cu', 'not-win');   // a stale or tampered button
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('a Not a win tap that reaches the handler anyway: no picker, no write, the plain line as a toast', h.prompt.calls.length === 0 && h.fs.writes.length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job is finished. To mark it lost, open the job.', type: 'info' }), JSON.stringify(h.toasts));
+  }
+  {
+    // An Undo entry saved before this fix has no snapshot; Undo used to move the job back with a fresh stage move.
+    const old = { kind: 'stage', leadId: 'L1', from: 'install_complete', label: 'Not a win: Dana Sample-L1', at: NOW - DAY, by: UID };
+    const lostNow = closedJob('L1', { stage: 'lost', stageRole: 'lost', lostReasonKey: 'price', lostReason: 'Price' });
+    const h = await open({ leads: [lostNow], roles: true, hooks: true, progress: { doneJobs: {}, log: [old] } });
+    await h.tap('[data-cu="undo"]');
+    ok('an old Undo entry with no snapshot never moves the job: no lead write, no side effect', h.leadWrites().length === 0 && h.hookCalls() === 0, JSON.stringify(h.fs.writes));
+    ok('…it leaves the Undo list and the owner is told where to fix it', h.log().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({
+      msg: 'Can\'t undo "Not a win: Dana Sample-L1" here. Open the job to set its stage. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    const forged = { kind: 'stage', leadId: 'L1', from: 'closed', label: 'Not a win: Dana Sample-L1', at: NOW - DAY, by: UID,
+      snap: { keys: ['stage', 'stageRole'], prev: { stage: 'install_complete', stageRole: 'won' }, token: '2026-12-09T13:00:00.000Z' } };
+    const lostNow = closedJob('L1', { stage: 'lost', stageRole: 'lost', stageHistory: [HIST0, { from: 'install_complete', to: 'lost', timestamp: '2026-12-09T13:00:00.000Z' }] });
+    const h = await open({ leads: [lostNow], roles: true, progress: { doneJobs: {}, log: [forged] } });
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo entry whose snapshot points at Install Done writes nothing and leaves the list', h.leadWrites().length === 0 && h.log().length === 0 && h.fs.docs['leads/L1'].stage === 'lost', JSON.stringify(h.fs.writes));
+  }
+  {
+    // Every button on every card, then Undo until the list is empty: no write ever sets a finished stage.
+    const leads = [closedJob('A1'), closedJob('A2', { stage: 'final_payment', stageRole: 'won' }), closedJob('A3', { stage: 'install_in_progress', stageRole: 'job' })]
+      .concat(FINISHED.map((st, i) => closedJob('F' + i, { stage: st, stageRole: ROLE_OF[st] })));
+    const h = await open({ leads, roles: true, hooks: true, lostChoice: PRICE });
+    const all = [];
+    for (let round = 0; round < 12; round++) {
+      const card = h.$('[data-cu-card="job"]');
+      if (!card) break;
+      const id = card.getAttribute('data-id');
+      for (const sel of ['[data-cu="work-cat"][data-key="siding"]', '[data-cu="paid-by"][data-key="cash"]', '[data-cu="source"][data-key="referral"]', '[data-cu="review-asked"]']) await h.tap(sel + '[data-id="' + id + '"]');
+      if (!(await h.tap('[data-cu="not-win"][data-id="' + id + '"]'))) await h.tap('[data-cu="skip-job"][data-id="' + id + '"]');
+    }
+    for (let i = 0; i < 40 && h.log().length; i++) await h.tap('[data-cu="undo"]');
+    h.fs.writes.forEach((w) => all.push(w));
+    const bad = all.filter((w) => w.path.indexOf('leads/') === 0 && w.data && FINISHED.indexOf(w.data.stage) !== -1);
+    ok('every tap and every Undo on a mixed deck: no lead write sets a finished stage', bad.length === 0, JSON.stringify(bad));
+    ok('…Not a win ran on the three open jobs and all three came back', all.filter((w) => w.op === 'tx-update').length === 3 && all.filter((w) => w.op === 'tx-set').length === 3
+      && ['A1', 'A2', 'A3'].every((id) => h.fs.docs['leads/' + id].stage !== 'lost'), JSON.stringify(all.filter((w) => w.op.indexOf('tx') === 0).map((w) => w.op + ' ' + w.path)));
+    ok('…and no stage-entry hook ever saw a finished stage', [h.hooks.drip, h.hooks.checklist, h.hooks.production].every((s) => s.calls.every((c) => FINISHED.indexOf(c[2]) === -1)) && h.hooks.beforeAfter.calls.length === 0,
+      JSON.stringify(h.hooks.checklist.calls));
+  }
+
+  // ── 14. A stage Undo that cannot run does not block the list ─────────
+  T.section('14. A Not a win Undo that cannot run says so plainly and leaves earlier entries undoable');
+  {
+    const h = await open({ leads: [closedJob('L1', { workCategory: undefined })], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="work-cat"][data-key="roof_repair"][data-id="L1"]');
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('two entries: kind of work, then Not a win', h.log().length === 2 && h.log()[0].kind === 'lead' && h.log()[1].kind === 'stage', JSON.stringify(h.log().map((e) => e.kind)));
+    // Someone moves the job on another phone after the Not a win.
+    const d = h.fs.docs['leads/L1'];
+    d.stage = 'closed'; d.stageHistory = d.stageHistory.concat([{ from: 'lost', to: 'closed', timestamp: '2026-12-10T13:05:00.000Z' }]);
+    const moved = clone(d);
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Undo of the Not a win: nothing written (the other phone\'s move stands)', h.leadWrites().length === 0 && JSON.stringify(h.fs.docs['leads/L1']) === JSON.stringify(moved), JSON.stringify(h.fs.writes));
+    ok('…"Can\'t undo …: the job was changed since. Open the job to set its stage. Removed from the Undo list."', JSON.stringify(h.lastToast()) === JSON.stringify({
+      msg: 'Can\'t undo "Not a win: Dana Sample-L1": the job was changed since. Open the job to set its stage. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…the entry left the list, also in the saved progress doc', h.log().length === 1 && h.progressDoc().log.length === 1 && h.progressDoc().log[0].kind === 'lead');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('the earlier entry (kind of work) can still be undone', h.leadWrites().length === 1 && h.leadWrites()[0].data.workCategory === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    h.reset();
+    h.fs.failNext = { code: 'unavailable' };
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo whose transaction fails: "Could not undo … (unavailable). Open the job to set its stage. Removed from the Undo list."', JSON.stringify(h.lastToast()) === JSON.stringify({
+      msg: 'Could not undo "Not a win: Dana Sample-L1" (unavailable). Open the job to set its stage. Removed from the Undo list.', type: 'error' }) && h.log().length === 0, JSON.stringify(h.toasts));
+    ok('…the job stays lost in Firestore and in memory (nothing half-undone)', h.fs.docs['leads/L1'].stage === 'lost' && h.lead('L1').stage === 'lost' && h.lead('L1')._stageRole === 'lost');
+  }
+
+  // ── 15. The busy flag around the lost-reason picker ──────────────────
+  T.section('15. While the lost-reason picker is open, other taps wait; cancel or an error frees the card');
+  {
+    const h = await open({ leads: [closedJob('L1', { workCategory: undefined })], roles: true, lostDeferred: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('a double tap on Not a win opens the picker once', h.prompt.calls.length === 1, String(h.prompt.calls.length));
+    await h.tap('[data-cu="work-cat"][data-key="roof_repair"][data-id="L1"]');
+    ok('another button while the picker is open writes nothing', h.fs.writes.length === 0, JSON.stringify(h.fs.writes));
+    await h.answerPicker(null);
+    ok('cancel: nothing written', h.fs.writes.length === 0);
+    await h.tap('[data-cu="work-cat"][data-key="roof_repair"][data-id="L1"]');
+    ok('…and the card works again after cancel', h.leadWrites().length === 1 && h.leadWrites()[0].data.workCategory === 'roof_repair', JSON.stringify(h.fs.writes));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostDeferred: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    await h.answerPicker(PRICE);
+    ok('a double tap then a pick: one stage move, one log entry', h.leadWrites().filter((w) => w.op === 'tx-update').length === 1 && h.log().length === 1, JSON.stringify(h.fs.writes.map((w) => w.op + ' ' + w.path)));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1', { reviewRequested: undefined })], roles: true, lostDeferred: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    await h.failPicker(new Error('picker broke'));
+    ok('the picker failing: nothing written, an error toast', h.fs.writes.length === 0 && h.lastToast() && h.lastToast().type === 'error', JSON.stringify(h.toasts));
+    await h.tap('[data-cu="review-asked"][data-id="L1"]');
+    ok('…and the card works again', h.leadWrites().length === 1 && h.leadWrites()[0].data.reviewRequested === true, JSON.stringify(h.fs.writes));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });

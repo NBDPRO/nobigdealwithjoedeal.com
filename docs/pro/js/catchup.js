@@ -721,7 +721,9 @@
         if (!lead || !canWrite()) return;
         if (L().notWinBlocked(lead)) { toast(NOT_WIN_FINISHED, 'info'); return; }
         // _busy stays on while the picker is open: a second tap or another button waits for it.
-        const choice = await window.NBDLostReason.prompt(lead);
+        let choice = null;
+        try { choice = await window.NBDLostReason.prompt(lead); }
+        catch (_) { toast('Reload the page and try again', 'error'); return; }
         if (!choice) return;
         if (await moveToLost(id, choice)) { toast('Moved to Lost ✓ (Undo is at the top)', 'success'); render(); }
         return;
