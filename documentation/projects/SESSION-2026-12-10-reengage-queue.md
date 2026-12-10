@@ -65,10 +65,12 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
 
 ## Before it ships
 
-- **Merge order.** This branch sets `call-center-view.js?v=43` in `script-loader.js` and `script-loader.js?v=286` on
-  `dashboard.html` and `customer.html`. The lead wait-time branch (`claude/lead-wait-sla-f1`) is assigned 42 and 285
-  for the same three lines. Whichever merges second keeps the higher numbers and re-runs
-  `tests/asset-version-consistency-2026-11-14.test.js`.
+- **Version numbers and merge order.** This branch sets `call-center-view.js?v=43` in `script-loader.js` and
+  `script-loader.js?v=298` on `dashboard.html` and `customer.html`. Other open PRs already hold `script-loader.js?v=`
+  282 to 287 and 296, so the lead wait-time branch (`claude/lead-wait-sla-f1`) takes 297 with `call-center-view.js?v=42`
+  and this one takes 298. Land that branch first; if this one goes first, the other keeps its own 297 on the page tags
+  and takes 43 or higher for `call-center-view.js`. Re-run `tests/asset-version-consistency-2026-11-14.test.js` on
+  whichever merges second.
 - **Changing one of the three lazy files later.** Bump its `?v=` in `REENGAGE_FILES` inside `call-center-view.js`,
   then the view's `?v=` in `script-loader.js`, then the loader's `?v=` on `dashboard.html` and `customer.html`.
 - Looked at in headless Chrome at 360, 390, 768, 1024 and 1280 px with the real script loader, on the default theme.
