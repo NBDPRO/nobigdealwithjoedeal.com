@@ -1,7 +1,8 @@
 /**
  * nbd-doc-viewer-export.js — the document viewer's PDF buttons.
  *
- * Loaded on the first tap (ScriptLoader 'docexport' bundle); nbd-doc-viewer.js
+ * ScriptLoader 'docexport' bundle. nbd-doc-viewer.js fetches it ahead of the
+ * first tap (a few seconds after start-up, and when a document opens) and
  * keeps a small stub that calls window.NBDDocViewerExport.pdf(env).
  *
  * BY PLATFORM

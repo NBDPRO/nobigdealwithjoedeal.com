@@ -593,9 +593,22 @@
     }
   }
 
+  // The PDF buttons' code (nbd-doc-viewer-export.js, ScriptLoader 'docexport'
+  // bundle) is fetched AHEAD of the first tap: a few seconds after start-up,
+  // and when a document opens. It was part of this file until 2026-12-10, so
+  // Download PDF worked with no signal once the PDF engine was in the offline
+  // store. Fetched only on the tap, the first Download PDF after an update
+  // failed with no signal. The loader never rejects and asks again after a
+  // failed fetch, so an early miss cannot spoil a later tap.
+  function loadPdfTools() {
+    if (window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
+      return window.ScriptLoader.loadBundle('docexport');
+    }
+  }
+  setTimeout(loadPdfTools, 4000);
+
   // Download PDF; in the installed iPhone app, Share PDF (and Preview PDF when
-  // `preview` is set). The work itself is in nbd-doc-viewer-export.js
-  // (ScriptLoader 'docexport' bundle, loaded on the first tap).
+  // `preview` is set). The work itself is in nbd-doc-viewer-export.js.
   async function handlePdf(ev, preview) {
     if (!currentContext) return;
     // Prefer the server-rendered PDF (higher fidelity than the client
@@ -622,9 +635,7 @@
       // when html2pdf itself is still to come.
       if (window._iosApp) flashStatus('Preparing PDF…');
       else if (typeof window.html2pdf !== 'function') flashStatus('Loading PDF engine…');
-      if (window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
-        await window.ScriptLoader.loadBundle('docexport');
-      }
+      await loadPdfTools();
       if (!window.NBDDocViewerExport) {
         flashStatus('PDF engine unavailable');
         if (typeof window.showToast === 'function') {
@@ -803,6 +814,7 @@
     }
 
     currentOverlay.classList.add('open');
+    loadPdfTools();
 
     // Esc closes (with same warn-then-allow flow)
     escHandler = (e) => {

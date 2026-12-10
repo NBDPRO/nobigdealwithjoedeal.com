@@ -412,7 +412,9 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     const w = world();
     w.openDoc();
     ok('installed iPhone: nothing in the footer says Print or Download', !w.footer().some((l) => /print|download/i.test(l)), JSON.stringify(w.footer()));
-    ok('...and the page drawer and the PDF tools are not fetched until a button is tapped', w.log.pdfjsLoads === 0 && w.asked('nbd-doc-viewer-export') === 0 && w.asked('/assets/vendor/') === 0, JSON.stringify(w.log.scripts));
+    await w.pass(5000);
+    // The buttons' own small file is fetched ahead of the tap (see the no-signal section below); the two big ones are not.
+    ok('...and the page drawer and the PDF engine are not fetched until a button is tapped', w.log.pdfjsLoads === 0 && w.asked('/assets/vendor/') === 0 && w.asked('nbd-doc-viewer-export') === 1, JSON.stringify(w.log.scripts));
   });
 
   // ════════════════════════════════════════════════════════════════════════
@@ -859,7 +861,7 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
       JSON.stringify(w.log.windows));
     ok(platform + ': ...with the status "✓ Opening PDF…"', w.pill().text === '✓ Opening PDF…', w.pill().text);
     await w.pass(1000);
-    ok(platform + ': ...and nothing is fetched or loaded for it', w.log.fetched.length === 0 && w.log.scripts.length === 0 && w.log.builds.length === 0, JSON.stringify(w.log.scripts));
+    ok(platform + ': ...and nothing is fetched or built for it (no PDF engine)', w.log.fetched.length === 0 && w.asked('/assets/vendor/') === 0 && w.log.builds.length === 0, JSON.stringify(w.log.scripts));
   });
   }
   await scene(async () => {
@@ -886,6 +888,71 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(1000);
     ok('desktop: Print still asks the frame to print, then tries its second window', w.log.posted.some((m) => m && m.__nbdv === 'print') && w.log.windows.length === 1 && w.log.windows[0][0] === '' && w.log.shares.length === 0,
       JSON.stringify({ posted: w.log.posted, windows: w.log.windows }));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  // The PDF buttons' code used to be part of the viewer, so it was on the page from start-up and Download PDF
+  // worked with no signal once the PDF engine had been used. Now that it is a separate file, it is fetched ahead
+  // of the first tap, so the browser has it (and the offline store keeps it) before anyone can tap with no signal.
+  section('The PDF buttons work with no signal: their code is fetched ahead of the first tap');
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    await w.pass(3750);
+    ok('nothing is fetched while the page is starting up', w.log.scripts.length === 0, JSON.stringify(w.log.scripts));
+    await w.pass(500);
+    ok('a few seconds after start-up the PDF buttons\' code is fetched, once, with no tap', w.asked('nbd-doc-viewer-export') === 1, JSON.stringify(w.log.scripts));
+    ok('...and nothing else: not the PDF engine, not the page drawer, not the share tools', w.log.scripts.length === 1 && w.log.pdfjsLoads === 0, JSON.stringify(w.log.scripts));
+    w.openDoc();
+    await w.pass(1000);
+    ok('...and opening a document does not fetch it again', w.asked('nbd-doc-viewer-export') === 1, JSON.stringify(w.log.scripts));
+  });
+  for (const platform of ['desktopTab', 'androidApp']) {
+  await scene(async () => {
+    // The signal goes after the page has loaded. The PDF engine is in the browser's offline store (it was used
+    // before); nothing else can be fetched any more.
+    let signal = true;
+    const w = world({ platform, script: (path) => (!signal && path.indexOf('/assets/vendor/') === -1 ? 'fail' : '') });
+    await w.pass(4500);
+    signal = false;
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok(platform + ': signal lost after the page loaded: Download PDF still makes the PDF and downloads it', w.log.builds.length === 1 && w.log.builds[0].kind === 'save' && w.log.linkClicks.length === 1
+      && w.pill().text === '✓ PDF downloaded', JSON.stringify({ builds: w.log.builds.length, pill: w.pill().text, toasts: w.log.toasts, scripts: w.log.scripts }));
+  });
+  }
+  await scene(async () => {
+    let signal = true;
+    const w = world({ platform: 'desktopTab', script: (path) => (!signal && path.indexOf('/assets/vendor/') === -1 ? 'fail' : '') });
+    w.openDoc();
+    await w.pass(250);
+    ok('a document opened in the first seconds fetches the PDF buttons\' code then, without waiting', w.asked('nbd-doc-viewer-export') === 1, JSON.stringify(w.log.scripts));
+    signal = false;
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok('...so losing signal with the document open does not stop Download PDF', w.log.builds.length === 1 && w.log.linkClicks.length === 1, JSON.stringify({ pill: w.pill().text, toasts: w.log.toasts }));
+    await w.pass(4000);
+    ok('...and it is fetched once in all', w.asked('nbd-doc-viewer-export') === 1, JSON.stringify(w.log.scripts));
+  });
+  await scene(async () => {
+    // No signal at start-up, signal back by the time of the tap: the early fetch failing must not spoil the tap.
+    const w = world({ platform: 'desktopTab', script: (path, nth) => (/nbd-doc-viewer-export/.test(path) && nth === 1 ? 'fail' : '') });
+    await w.pass(4500);
+    ok('no signal at start-up: the early fetch fails and nothing is said', w.asked('nbd-doc-viewer-export') === 1 && w.log.toasts.length === 0 && !w.pill().on, JSON.stringify(w.log.toasts));
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok('...and Download PDF, with signal back, asks again and downloads', w.asked('nbd-doc-viewer-export') >= 2 && w.log.builds.length === 1 && w.log.linkClicks.length === 1,
+      JSON.stringify({ scripts: w.log.scripts, pill: w.pill().text }));
+  });
+  await scene(async () => {
+    const w = world();
+    await w.pass(4500);
+    ok('installed iPhone: the PDF buttons\' code is fetched ahead of the first tap too', w.asked('nbd-doc-viewer-export') === 1 && w.log.pdfjsLoads === 0 && w.asked('/assets/vendor/') === 0, JSON.stringify(w.log.scripts));
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('...and Share PDF then shares the file as before', w.log.shares.length === 1 && !!w.sharedFile() && w.stayedPut(), JSON.stringify({ shares: w.log.shares.length }));
   });
 
   ok('nothing was left unhandled along the way', stray.length === 0, stray.map((e) => (e && e.stack) || String(e)).join('\n'));

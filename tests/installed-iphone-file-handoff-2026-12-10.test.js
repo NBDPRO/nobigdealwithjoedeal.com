@@ -24,6 +24,9 @@
  * Then the same document with the flag off, as an iPhone Safari tab and as a
  * desktop browser: the footer reads Print and Download PDF, and Download PDF
  * starts a real download under the name the iPhone shared.
+ * Last, a desktop browser under the CRM's real offline worker (/pro/sw.js):
+ * the PDF buttons' code reaches the offline store a few seconds after the page
+ * loads, with no tap, so Download PDF still downloads once the signal is gone.
  *
  * Same server and Chromium recipe as pdf-export-walk-2026-10-16. Chromium is
  * not an iPhone: this proves what the CRM asks for, not what iOS does with it.
@@ -393,6 +396,88 @@ async function enter(browser, O, platformName, onDashboard) {
         }
       });
     }
+
+    // ── no signal: the real offline worker, a desktop browser ──────────────
+    // The PDF buttons' code was part of the viewer until 2026-12-10, so Download PDF worked with no signal once
+    // the PDF engine was in the offline store. It is a separate file now. This part checks, with the CRM's real
+    // offline worker (/pro/sw.js), that the worker has that file before anyone taps: a bare page under /pro/
+    // with the real loader and viewer, an update (the store has the engine but not the new file), then no signal.
+    await part('8. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
+      const BARE = '/pro/pdf-offline-check';
+      const DOC = '<!doctype html><html><head><title>Invoice</title></head><body><h1>Invoice 1001</h1><p>Roof repair, one line.</p><p>Total $1,250.00</p></body></html>';
+      const site = await start({ port: Number(process.env.NBD_BARE_PORT || 0) });
+      const serve = site.server.listeners('request')[0];
+      let signal = true;
+      site.server.removeAllListeners('request');
+      site.server.on('request', (req, res) => {
+        if (!signal) { req.socket.destroy(); return; }
+        if (req.url.split('?')[0] !== BARE) { serve(req, res); return; }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('<!doctype html><html><head><meta charset="utf-8"><title>PDF with no signal</title><script defer src="js/script-loader.js"></script><script defer src="js/nbd-doc-viewer.js"></script></head><body></body></html>');
+      });
+      const ctx = await browser.newContext({ serviceWorkers: 'allow', acceptDownloads: true, viewport: { width: 1440, height: 900 } });
+      try {
+        await ctx.addInitScript(() => { window.__toasts = []; window.showToast = (msg, kind) => { window.__toasts.push((kind || '') + ': ' + msg); }; });
+        const page = await ctx.newPage();
+        const ready = () => waitFor(page, () => !!window.ScriptLoader && !!window.NBDDocViewer, null, 60000);
+        const stored = (what) => page.evaluate(async (pattern) => {
+          const hit = [];
+          for (const name of await caches.keys()) for (const req of await (await caches.open(name)).keys()) if (new RegExp(pattern).test(req.url)) hit.push(new URL(req.url).pathname);
+          return hit;
+        }, what);
+        const openDoc = async () => {
+          await page.evaluate((html) => { window.__toasts.length = 0; window.NBDDocViewer.open({ html: html, title: 'Invoice', filename: 'Invoice-1001.pdf' }); }, DOC);
+          await page.waitForSelector('#nbd-doc-viewer-overlay.open', { timeout: 30000 });
+        };
+        /** Click Download PDF; the file name of the download, or null after `ms`, with what the status line and the toasts said. */
+        const download = async (ms) => {
+          const got = page.waitForEvent('download', { timeout: ms }).then((d) => d.suggestedFilename(), () => null);
+          await page.evaluate(() => Array.prototype.find.call(document.querySelectorAll('#nbd-doc-viewer-overlay .nbdv-action-btn'), (b) => /Download PDF/.test(b.textContent)).click());
+          const file = await got;
+          await sleep(500);
+          return { file: file, said: await page.evaluate(() => ({ status: document.getElementById('nbdv-status').textContent, toasts: window.__toasts.slice() })) };
+        };
+
+        await page.goto(site.origin + BARE);
+        await page.evaluate(() => navigator.serviceWorker.register('/pro/sw.js', { scope: '/pro/' }).then(() => navigator.serviceWorker.ready).then(() => true));
+        for (let i = 0; i < 5; i++) {
+          await sleep(1500);
+          await page.reload();
+          await ready();
+          if (await page.evaluate(() => !!navigator.serviceWorker.controller)) break;
+        }
+        ok('the page runs under the CRM\'s offline worker', await page.evaluate(() => !!navigator.serviceWorker.controller));
+
+        // With signal: one Download PDF, so the PDF engine is in the offline store (as it is for anyone who has made a PDF before).
+        await openDoc();
+        const first = await download(90000);
+        ok('with signal, Download PDF downloads', first.file === 'Invoice-1001.pdf', first);
+        await waitFor(page, async () => { for (const name of await caches.keys()) for (const req of await (await caches.open(name)).keys()) if (/html2pdf/.test(req.url)) return true; return false; }, null, 20000).catch(() => {});
+        ok('...and the offline store now holds the PDF engine', (await stored('/assets/vendor/(jspdf|html2pdf)/')).length >= 2, await stored('/assets/vendor/'));
+
+        // The update: the store has never seen the new file. The page is loaded again, with signal.
+        await page.evaluate(async () => { for (const name of await caches.keys()) { const c = await caches.open(name); for (const req of await c.keys()) if (/nbd-doc-viewer-export/.test(req.url)) await c.delete(req); } });
+        ok('after an update the offline store does not have the PDF buttons\' code yet', (await stored('nbd-doc-viewer-export')).length === 0);
+        await page.reload();
+        await ready();
+        // Nothing is tapped and no document is opened: a plain wait.
+        let has = [];
+        for (let t = 0; t < 20000 && !has.length; t += 500) { await sleep(500); has = await stored('nbd-doc-viewer-export'); }
+        ok('a few seconds after the page loads, with no tap, the offline store has the PDF buttons\' code', has.length === 1, has);
+
+        signal = false;
+        if (site.server.closeAllConnections) site.server.closeAllConnections();
+        await openDoc();
+        const second = await download(45000);
+        ok('with no signal, Download PDF still downloads the PDF', second.file === 'Invoice-1001.pdf', second);
+        ok('...and says so, with no error', second.said.status === '✓ PDF downloaded' && !second.said.toasts.some((t) => /^error/.test(t)), second.said);
+      } finally {
+        await ctx.close().catch(() => {});
+        signal = false;
+        if (site.server.closeAllConnections) site.server.closeAllConnections();
+        await site.close().catch(() => {});
+      }
+    });
   } catch (e) {
     ok('the walk ran to the end', false, e && e.stack || e);
   } finally {

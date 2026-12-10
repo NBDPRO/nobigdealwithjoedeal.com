@@ -417,9 +417,10 @@
       '/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js',
       '/assets/vendor/html2pdf/0.14.0/html2pdf.nbd.min.js'
     ],
-    // The document viewer's PDF buttons (2026-12-10): loaded on the first tap
-    // of Download PDF, or of Share PDF / Preview PDF in the installed iPhone
-    // app (nbd-doc-viewer.js handlePdf). The engine above is loaded from the
+    // The document viewer's PDF buttons (2026-12-10): Download PDF, or Share
+    // PDF / Preview PDF in the installed iPhone app. nbd-doc-viewer.js fetches
+    // this a few seconds after start-up and when a document opens, ahead of
+    // the first tap (loadPdfTools). The engine above is loaded from the
     // export file only when a PDF has to be built. file-handoff.js is not
     // here: only the installed iPhone app uses it. It is a start-up tag there
     // (standalone-compat.js) and the export file asks for it again if that
