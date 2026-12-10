@@ -644,7 +644,7 @@
       }
       if (a === 'source') {
         const k = b.dataset.key;
-        if (!L().SOURCES.some((o) => o.key === k)) return;
+        if (!L().SOURCES.some((o) => o.key === k) || !canWrite()) return;
         const prev = (leadById(id) || {}).confirmedSource || null;
         const patch = { confirmedSource: k, confirmedSourceNote: null, confirmedSourceBy: uid(), confirmedSourceAt: ts() };
         try { await window.updateDoc(window.doc(db(), 'leads', id), Object.assign({}, patch, { updatedAt: ts() })); }
