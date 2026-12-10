@@ -10,6 +10,9 @@
  *   - a same-site address that is a file (…/guide.pdf) became a navigation of
  *     the app window
  *   - a tapped download link was left to the browser
+ *   - a tapped plain link to a same-site file (no download attribute) became a
+ *     navigation of the app window, and so did a same-site address with no
+ *     file extension that still answers with a file (/assets/…/LICENSE, /api/…)
  * On that platform only, each now goes to the file net (file-handoff.js, which
  * this file loads at start-up) and no window opens. Installed apps on Android
  * and desktop, and every ordinary browser tab, behave exactly as before.
@@ -186,6 +189,26 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     ok('...and is refused the same way before file-handoff.js has arrived', r === null && w.stayedPut());
   }
 
+  section('installed iPhone: a same-site address under /assets/ or /api/ is a file even with no extension');
+  for (const [given, resolved] of [
+    ['/assets/vendor/pdfjs/LICENSE', ORIGIN + '/assets/vendor/pdfjs/LICENSE'],
+    ['/api/social-media?k=reel-1', ORIGIN + '/api/social-media?k=reel-1'],
+    [ORIGIN + '/api/storm-report?lat=39.1&lon=-84.5', ORIGIN + '/api/storm-report?lat=39.1&lon=-84.5'],
+  ]) {
+    const w = world();
+    const r = w.win.open(given, '_blank');
+    ok(given + ' leaves the app where it is and opens no window', w.stayedPut(), JSON.stringify([w.log.native, w.log.went]));
+    ok(given + ' goes to the net as a full address', w.log.openBlob.join() === resolved && r === null, JSON.stringify(w.log.openBlob));
+  }
+  {
+    const w = world();
+    w.win.open('/pro/assets/overview', '_blank');
+    w.win.open('/pro/api/keys', '_blank');
+    w.win.open('/apidocs', '_blank');
+    ok('only at the top of the site: /pro/assets/…, /pro/api/… and /apidocs are still pages', w.log.went.join() === [ORIGIN + '/pro/assets/overview', ORIGIN + '/pro/api/keys', ORIGIN + '/apidocs'].join() && w.log.openBlob.length === 0,
+      JSON.stringify([w.log.went, w.log.openBlob]));
+  }
+
   section('installed iPhone: everything else is as it was');
   {
     const w = world();
@@ -254,6 +277,41 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     try { ev = w.tap(w.link(BLOB, 'Estimate.pdf')); } catch (e) { threw = e; }
     ok('before file-handoff.js has arrived the download is still stopped (no error, nothing followed)', !threw && ev && ev.defaultPrevented === true && w.log.went.length === 0, String(threw));
   }
+  // ════════════════════════════════════════════════════════════════════════
+  section('installed iPhone: a tapped plain link to a same-site file goes to the net');
+  for (const [given, resolved] of [
+    ['/guides/pdf/hail-photo-baseline-sheet.pdf', ORIGIN + '/guides/pdf/hail-photo-baseline-sheet.pdf'],
+    ['files/guide.PDF?dl=1', ORIGIN + '/pro/files/guide.PDF?dl=1'],
+    [ORIGIN + '/assets/photos/roof.jpg', ORIGIN + '/assets/photos/roof.jpg'],
+    ['/assets/vendor/zxing/LICENSE', ORIGIN + '/assets/vendor/zxing/LICENSE'],
+    ['/api/social-media?k=reel-1', ORIGIN + '/api/social-media?k=reel-1'],
+  ]) {
+    const w = world();
+    const ev = w.tap(w.link(given));
+    ok(given + ': the browser does not follow it and the app does not move', ev.defaultPrevented === true && w.stayedPut(), JSON.stringify([ev.defaultPrevented, w.log.went]));
+    ok(given + ': it goes to the net as a full address, once', w.log.openBlob.join() === resolved && w.log.anchors.length === 0, JSON.stringify(w.log.openBlob));
+  }
+  {
+    const w = world();
+    const a = w.link('/guides/pdf/hail-photo-baseline-sheet.pdf');
+    a.setAttribute('target', '_blank');
+    const ev = w.tap(a);
+    ok('the same with target="_blank" on the link', ev.defaultPrevented === true && w.stayedPut() && w.log.openBlob.length === 1, JSON.stringify([w.log.went, w.log.openBlob]));
+  }
+  {
+    const w = world({ net: 'none' });
+    let threw = null;
+    let ev = null;
+    try { ev = w.tap(w.link('/guides/pdf/hail-photo-baseline-sheet.pdf')); } catch (e) { threw = e; }
+    ok('before file-handoff.js has arrived the link is still stopped (no error, the app does not move)', !threw && ev && ev.defaultPrevented === true && w.stayedPut(), String(threw));
+  }
+  {
+    const w = world();
+    const evs = [w.tap(w.link('/pro/v1.2/customer')), w.tap(w.link('/sign.htm')), w.tap(w.link('/pro/HOW-TO.HTML')), w.tap(w.link('/pro/assets/overview'))];
+    ok('links to same-site pages still open in the app window', evs.every((e) => e.defaultPrevented)
+      && w.log.went.join() === [ORIGIN + '/pro/v1.2/customer', ORIGIN + '/sign.htm', ORIGIN + '/pro/HOW-TO.HTML', ORIGIN + '/pro/assets/overview'].join() && w.log.openBlob.length === 0, JSON.stringify(w.log.went));
+  }
+
   {
     const w = world();
     const page = w.tap(w.link('customer.html?id=7'));
@@ -278,6 +336,11 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     const evs = [w.tap(w.link('/api/social-media?k=reel-1', 'reel.mp4')), w.tap(w.link(BLOB)), w.tap(w.link(DATA_PDF))];
     ok('tapped download, blob: and data: links are left to the browser', evs.every((e) => !e.defaultPrevented) && w.log.went.length === 1);
     ok('the net is never called, even if its hooks exist', w.log.openBlob.length === 0 && w.log.anchors.length === 0);
+    const w2 = world({ platform: key });
+    const plain = w2.tap(w2.link('/guides/pdf/hail-photo-baseline-sheet.pdf'));
+    w2.win.open('/assets/vendor/pdfjs/LICENSE', '_blank');
+    ok('a plain link to a same-site file, and an /assets/ address with no extension, still open in the app window, as before', plain.defaultPrevented === true
+      && w2.log.went.join() === [ORIGIN + '/guides/pdf/hail-photo-baseline-sheet.pdf', ORIGIN + '/assets/vendor/pdfjs/LICENSE'].join() && w2.log.openBlob.length === 0, JSON.stringify(w2.log.went));
   }
 
   for (const key of ['iphoneTab', 'tab']) {
@@ -329,6 +392,18 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     a.click();
     await settle();
     ok('a hidden download link clicked by code is shared too, and never followed', w.log.shares.length === 1 && w.log.shares[0].files[0].name === 'jobs.csv' && w.stayedPut());
+  }
+
+  {
+    const w = world({ net: 'real' });
+    const ev = w.tap(w.link('/guides/pdf/hail-photo-baseline-sheet.pdf'));
+    await settle();
+    await settle();
+    const sent = w.log.shares[0] || {};
+    ok('a tapped plain link to a same-site PDF: the file is asked for, and when it cannot be fetched its address goes to the share sheet', ev.defaultPrevented
+      && w.log.fetched.join() === ORIGIN + '/guides/pdf/hail-photo-baseline-sheet.pdf' && w.log.shares.length === 1 && sent.url === ORIGIN + '/guides/pdf/hail-photo-baseline-sheet.pdf' && !sent.files,
+      JSON.stringify([w.log.fetched, w.log.shares]));
+    ok('...and the app window never moved', w.stayedPut(), JSON.stringify(w.log.went));
   }
 
   finished = true;

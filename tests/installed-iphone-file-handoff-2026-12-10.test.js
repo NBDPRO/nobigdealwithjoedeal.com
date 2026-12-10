@@ -23,6 +23,8 @@
  *      the document viewer; it used to ask for a new window.
  *   8. A message from the page never lies on a button: not on the viewer's
  *      footer, and not on the "Your PDF is ready" card.
+ *   9. A plain link to a file on this site (no download attribute) goes to
+ *      the share sheet as a file; the app window does not go to the file.
  *   And across all of it: no download, no new window, the page never changes
  *   address, no CSP violation, no uncaught error.
  * Then the same document with the flag off, as an iPhone Safari tab and as a
@@ -434,6 +436,26 @@ async function enter(browser, O, platformName, onDashboard) {
       await sleep(400);
     });
 
+    await part('9. a plain link to a file on this site', async () => {
+      // No CRM screen has such a link today (the guides are on the public site). One that is added later must
+      // not take the app's only window: without the check in standalone-compat.js this tap is a download.
+      await page.evaluate(() => {
+        const a = document.createElement('a');
+        a.id = 'walk-file-link';
+        a.href = '/guides/pdf/hail-photo-baseline-sheet.pdf';
+        a.textContent = 'Open the guide';
+        a.style.cssText = 'position:fixed;top:140px;left:20px;z-index:99999;padding:14px;background:#fff;color:#000';
+        document.body.appendChild(a);
+      });
+      const from = app.saw.length;
+      await app.tap('#walk-file-link');
+      const first = await app.next(from, (r) => r.kind === 'share' || r.kind === 'card', 15000);
+      ok('the file goes to the share sheet, as a PDF file under its own name', !!first && first.kind === 'share' && first.live && first.files === 1 && first.isFile && first.name === 'hail-photo-baseline-sheet.pdf' && first.head === '%PDF-', first);
+      await sleep(400);
+      ok('...and nothing was downloaded and the app window stayed on the customer', app.left.length === 0 && /\/pro\/explore\/customer\?id=sample-lead-01$/.test(page.url()), { left: app.left, at: page.url() });
+      await page.evaluate(() => { const a = document.getElementById('walk-file-link'); if (a) a.remove(); });
+    });
+
     await part('across the installed iPhone app walk', async () => {
       ok('nothing was downloaded, no window opened, the page never changed address', app.left.length === 0, app.left);
       ok('window.open was never asked for', !app.saw.some((r) => r.kind === 'window'), app.saw.filter((r) => r.kind === 'window'));
@@ -449,7 +471,7 @@ async function enter(browser, O, platformName, onDashboard) {
 
     // ── the flag off: every other platform keeps Download PDF ──────────────
     for (const [name, label] of [['iphoneTab', 'an iPhone Safari tab'], ['desktop', 'a desktop browser']]) {
-      await part('9. ' + label + ' (not the installed app)', async () => {
+      await part('10. ' + label + ' (not the installed app)', async () => {
         const tab = await enter(browser, O, name);
         try {
           ok(label + ': this page does not count as the installed iPhone app', await tab.page.evaluate(() => !window._iosApp));
@@ -482,7 +504,7 @@ async function enter(browser, O, platformName, onDashboard) {
     // the PDF engine was in the offline store. It is a separate file now. This part checks, with the CRM's real
     // offline worker (/pro/sw.js), that the worker has that file before anyone taps: a bare page under /pro/
     // with the real loader and viewer, an update (the store has the engine but not the new file), then no signal.
-    await part('10. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
+    await part('11. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
       const BARE = '/pro/pdf-offline-check';
       const DOC = '<!doctype html><html><head><title>Invoice</title></head><body><h1>Invoice 1001</h1><p>Roof repair, one line.</p><p>Total $1,250.00</p></body></html>';
       const site = await start({ port: Number(process.env.NBD_BARE_PORT || 0) });

@@ -248,6 +248,9 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
   // installs can get back from a file and keep everything as it was.
   const iosApp = window._iosApp = window.navigator.standalone === true && window.navigator.maxTouchPoints > 0;
   if (iosApp) document.head.appendChild(document.createElement('script')).src = '/pro/js/file-handoff.js?v=1';
+  // A same-site path that is a file, not a page: it ends in a file extension
+  // (/assets/x.pdf), or it is under /assets/ or /api/, where no page lives.
+  const isFile = /\.(?!html?$)\w+$|^\/(assets|api)\//i;
 
   window.open = function(url, target, features) {
     if (iosApp && /^(blob|data):/i.test(url)) {
@@ -264,8 +267,8 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
       try {
         const parsed = new URL(url, window.location.href);
         if (parsed.origin === window.location.origin) {
-          // A file, not a page (/assets/x.pdf): never the app's only window
-          if (iosApp && /\.(?!html?$)\w+$/i.test(parsed.pathname)) {
+          // A file, not a page: never the app's only window
+          if (iosApp && isFile.test(parsed.pathname)) {
             window._nbdOpenBlob?.(parsed.href);
             return null;
           }
@@ -377,7 +380,10 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
       const url = new URL(href, window.location.href);
       if (url.origin === window.location.origin) {
         e.preventDefault();
-        window.location.href = url.href;
+        // A plain link to a file (no download attribute): the installed
+        // iPhone app's only window never goes to it either (see section 2).
+        if (iosApp && isFile.test(url.pathname)) window._nbdOpenBlob?.(url.href);
+        else window.location.href = url.href;
       }
     } catch (err) {
       // Relative URL

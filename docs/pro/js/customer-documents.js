@@ -601,8 +601,8 @@
       var url = res && res.data && res.data.url;
       if (!url || !/^https:/i.test(url)) throw new Error('No link came back');
       if (inApp) {
-        if (!window.NBDDocViewer) throw new Error('Document viewer is not loaded');
-        var row = (window._customerDocs || []).filter(function (d) { return d.id === docId; })[0] || {};
+        if (!window.NBDDocViewer) throw new Error('reload the page');
+        var row = (window._customerDocs || []).find(function (d) { return d.id === docId; }) || {};
         window.NBDDocViewer.open({ url: url, title: row.typeName || row.name, filename: (row.name || 'Document').replace(/(\.pdf)?$/i, '.pdf') });
       } else if (tab && !tab.closed) { try { tab.opener = null; } catch (_) {} tab.location.href = url; }
       else window.location.href = url;
