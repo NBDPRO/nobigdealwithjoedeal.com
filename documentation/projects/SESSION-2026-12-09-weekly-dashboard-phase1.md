@@ -1,5 +1,44 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
+## Update 2026-12-10, review round 1 (read this first)
+
+Each fix has a failing test first: `tests/weekly-review-round1-2026-12-10.test.js` (new) and new cases in the weekly-tab,
+weekly-data, digest and lead-source-fixer suites. No ceiling changed; the weekly code stays in the lazy bundle.
+
+- **Rules finding closed.** The confirmed-source rule is now one `matches()` pattern and one `split()` key list with the
+  platform-admin test last (commits 3ec53c08b, c3fd4d657); `firestore-rules.confirmed-source` has 142 checks, 21 mutants killed.
+  The lead-source-fixer suite now compares the rule's pattern with the app's 18 keys both ways (a236ffba8).
+- **Same bookings window everywhere.** A week counts bookings that start on or after its look-back, 8 weeks before its Monday in
+  the company zone (`bookingsFromMs` in weekly-logic.js). The tab and the Monday digest both read from there, and a week ignores
+  older bookings however far back the tab has read, so going back and forth never changes Booked and the tab matches the digest.
+  A door-knock prospect booked before it was promoted now counts as booked.
+- **Zero-lead alert.** While a week has leads not confirmed yet it says "no confirmed leads that week (N leads not confirmed
+  yet)", never "no leads".
+- **Repeat jobs.** A job added the same week the customer came in is not a second new lead.
+- **Failed reads said.** The Weekly tab reads spend itself (`NBDWeeklyData.loadMonthlySpend`, null on a failed read): a failed
+  read says so, with no "Not connected" and no box. The tab says when repeat-customer jobs are still loading and redraws when
+  they arrive. The digest says "New-lead numbers unavailable this week (could not read bookings)." and, when the jobs read
+  failed, "Repeat-customer jobs could not be read, so the count may be low." The bell now names the new leads.
+- **Alert settings form.** A save no longer redraws the tab (focus and the phone keyboard stay, other boxes keep what is
+  typed); a value out of range (over 100%, over $1,000,000, negative, 1e400) is refused with a message instead of being saved
+  as "off"; an empty box still turns that alert off.
+- **Spend box.** It says on screen which month it saves ("Enter the December 2026 total"), each Save button names its
+  source for screen readers, and a typed figure survives a redraw.
+- **Review tab.** The referrer box reads "Door knock and Referral only"; a name typed before tapping another source is not
+  saved and the owner is told.
+- **Open, for Jo** (not changed here):
+  - New leads can only be confirmed once they have paid (the Review queue lists paying customers), so most recent weeks show
+    paid sources with 0 confirmed leads. Confirm new leads too, or show the intake source as a hint on the Weekly tab?
+  - A saved 0 means "cleared" today (`saveSpendMonth`: "0 clears it"; the Sunday review shows it blank), so a paused source
+    leaves the week across the month boundary "not entered" and the All sources spend blank. Should 0 mean "no spend this month"?
+  - Should every paid source always have a row (and a spend box) on the Weekly tab, even in a week with no confirmed leads?
+  - The bots' `lead_sources` tool (`functions/agent-mcp-logic.js` CONFIRMED_SOURCES) still knows only the first nine
+    sources; it is outside this branch.
+  - The referrer name is saved but no screen shows it yet.
+- **Superseded below:** Step 1's "Door knock now reads Door-to-door" (undone); Step 2's Eastern weeks and "booked =
+  inspectionDate set"; Step 3's per-device thresholds and "the digest is not built"; the Decisions line "Monday to Sunday,
+  Eastern" (it is the company's zone); the "Still open" rules item.
+
 ## Update 2026-12-10: what changed today (read this first)
 
 The 2026-12-10 review found the branch not ready to merge. Four passes fixed it, each test first. Steps 4 and 5 below are
