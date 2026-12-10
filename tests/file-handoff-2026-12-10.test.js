@@ -245,6 +245,26 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     ok('through all of it: no download, window or navigation', w.stayedPut());
   }
   {
+    const w = world({ shares: ['NotAllowedError', 'NotAllowedError', 'NotAllowedError', 'NotAllowedError', 'ok'] });
+    let done = null;
+    w.H.hand(pdf()).then((r) => { done = r; });
+    await settle();
+    const note = () => (w.dialogs()[0] ? w.dialogs()[0].querySelector('[role="status"]').textContent : '(no card)');
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('the share sheet refused once from the card: "The share sheet did not open. Tap Share PDF to try again."', note() === 'The share sheet did not open. Tap Share PDF to try again.', note());
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('refused a second time: the card also says where else the file can be had', note() === 'The share sheet still did not open. Tap Share PDF to try again, or open the CRM in Safari instead.', note());
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('...and keeps saying so, with both buttons still there', note() === 'The share sheet still did not open. Tap Share PDF to try again, or open the CRM in Safari instead.'
+      && w.dialogs().length === 1 && !!w.button('Share PDF') && !!w.button('Not now') && done === null, note());
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('...and a share that then works closes the card as usual', w.dialogs().length === 0 && !!done && done.how === 'shared');
+  }
+  {
     const w = world({ tapLive: false });
     let done = null;
     w.H.hand(pdf()).then((r) => { done = r; });

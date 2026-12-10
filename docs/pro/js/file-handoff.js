@@ -261,8 +261,9 @@
         share(data).then(() => finish('shared'), (e) => {
           busy = false;
           if (dismissed(e)) return;   // share sheet closed: the card stays, the file is still ready
+          // The second time it also names the other way to the file (the "cannot share" notice gives the same one).
+          note.textContent = 'The share sheet ' + (refused ? 'still ' : '') + 'did not open. Tap Share ' + noun + ' to try again' + (refused ? ', or open the CRM in Safari instead.' : '.');
           refused = true;
-          note.textContent = 'The share sheet did not open. Tap Share ' + noun + ' to try again.';
         });
       });
       shut = show(root, go, giveUp);
