@@ -133,7 +133,7 @@ t('Weekly tab is wired: tab button, spend box, owner-gated, weekly-logic loads b
   const fx = fs.readFileSync(pa.join(__dirname, '../docs/pro/js/lead-source-fixer.js'), 'utf8');
   assert.ok(/data-lsf-tab="weekly"/.test(fx) && /data-lsf-act="spend-save"/.test(fx) && /Not connected/.test(fx));
   const df = fs.readFileSync(pa.join(__dirname, '../docs/pro/js/dark-features.js'), 'utf8');
-  assert.ok(/leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/lead-source-fixer\.js/.test(df));
+  assert.ok(/leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/weekly-data\.js\?v=\d+',\s*'js\/lead-source-fixer\.js/.test(df));
 });
 t('server copy and digest wiring stay in step with the browser files', () => {
   const fs = require('fs'), pa = require('path');

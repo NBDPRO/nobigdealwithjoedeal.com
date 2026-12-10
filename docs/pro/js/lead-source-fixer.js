@@ -438,8 +438,8 @@
         var sp = await w.NBDNumbersData.loadSpend();
         st.spend = sp && sp.months ? sp.months : null;
       }
-      st.appts = (w.NBDNumbersData && typeof w.NBDNumbersData.loadAppointments === 'function') ? await w.NBDNumbersData.loadAppointments() : [];
-      if (w.NBDNumbersData && typeof w.NBDNumbersData.loadWeeklyAlerts === 'function') fromDoc(await w.NBDNumbersData.loadWeeklyAlerts());
+      st.appts = (w.NBDWeeklyData && typeof w.NBDWeeklyData.loadAppointments === 'function') ? await w.NBDWeeklyData.loadAppointments() : [];
+      if (w.NBDWeeklyData && typeof w.NBDWeeklyData.loadWeeklyAlerts === 'function') fromDoc(await w.NBDWeeklyData.loadWeeklyAlerts());
     } catch (e) {
       st.invoices = null; st.error = (e && e.message) || 'Could not load payments';
     }
@@ -512,7 +512,7 @@
   }
 
   // ── Weekly (2026-12-09): math lives in weekly-logic.js (loaded beside this file) ──
-  // Alert settings live in the owner-only owner_numbers/weekly_alerts doc (NBDNumbersData), so every device and the
+  // Alert settings live in the owner-only owner_numbers/weekly_alerts doc (NBDWeeklyData, weekly-data.js), so every device and the
   // Monday digest see the same numbers. The form keeps dollars; the doc keeps cents.
   function thresholds() {
     if (st.th) return st.th;
@@ -525,7 +525,7 @@
     t.zeroLeadSpend = !!(d && d.zeroLeadSpend);
   }
   function saveThresholds() {
-    var D = w.NBDNumbersData, t = thresholds();
+    var D = w.NBDWeeklyData, t = thresholds();
     if (!D || typeof D.saveWeeklyAlerts !== 'function') return;
     D.saveWeeklyAlerts({ costPerBookedMaxCents: Math.round((parseFloat(t.costPerBookedMaxCents) || 0) * 100), volumeDropPct: parseFloat(t.volumeDropPct) || 0, zeroLeadSpend: t.zeroLeadSpend })
       .then(function (ok) { if (!ok) toast('Could not save the alert settings. Only the owner can change them.', 'error'); });

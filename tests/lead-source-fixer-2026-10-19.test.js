@@ -240,7 +240,7 @@ function boot(opts) {
     createElement() { const n = { className: '', innerHTML: '', scrollTop: 0, setAttribute() {}, remove() { body.removeChild(n); } }; created.push(n); return n; },
     addEventListener(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
   };
-  const writes = [], reads = { invoices: 0, spend: 0 }, toasts = [];
+  const writes = [], reads = { invoices: 0, spend: 0, appts: 0, alerts: 0 }, toasts = [];
   const win = {
     document,
     _leads: opts.leads || [],
@@ -253,6 +253,8 @@ function boot(opts) {
       loadInvoices: async () => { reads.invoices++; return opts.invoices || []; },
     },
     NBDNumbersData: { loadSpend: async () => { reads.spend++; return opts.spend === undefined ? { months: {} } : opts.spend; } },
+    // The Weekly tab's reads (weekly-data.js, loaded in the same lazy bundle, 2026-12-10).
+    NBDWeeklyData: { loadAppointments: async () => { reads.appts++; return []; }, loadWeeklyAlerts: async () => { reads.alerts++; return null; } },
     addEventListener() {},
     showToast: (m, t) => toasts.push([m, t]),
     db: {}, doc: (db, c, id) => ({ c, id }), serverTimestamp: () => 'SERVER_TS',
@@ -305,6 +307,7 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       await until(() => /lsf-card/.test(e.overlay().innerHTML), 'first card');
       const h = e.overlay().innerHTML;
       ok('loads payments only now, once, and spend for the report', e.reads.invoices === 1 && e.reads.spend === 1);
+      ok('the Weekly reads (bookings, alert settings) come from NBDWeeklyData, once each', e.reads.appts === 1 && e.reads.alerts === 1);
       ok('shows ONE customer - the biggest payer - with collected dollars', (h.match(/lsf-card/g) || []).length === 1 && /Big Payer/.test(h) && !/Small Payer/.test(h) && /\$400\.00 collected/.test(h));
       ok('one big answer button per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 18);
       ok('the intake source is labelled a hint', /Intake said: Thumbtack \(a hint only/.test(h));
@@ -405,7 +408,7 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
   ok('dashboard: button ships hidden', /id="leadSourceFixerBtn"[^>]*\shidden/.test(html));
   // 2026-11-08: the file is the lazy 'leadsourcefixer' ScriptLoader bundle, registered and loaded by js/dark-features.js when the flag is on; no eager tag.
   const DF = fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8');
-  ok('dashboard: lazy bundle (no eager tag) + stylesheet', !/<script[^>]*src="js\/lead-source-fixer\.js/.test(html) && /leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/lead-source-fixer\.js\?v=\d+'\]/.test(DF) && /leadSourceFixer:\s*'leadsourcefixer'/.test(DF) && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/lead-source-fixer\.css/.test(html));
+  ok('dashboard: lazy bundle (no eager tag) + stylesheet', !/<script[^>]*src="js\/lead-source-fixer\.js/.test(html) && /leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/weekly-data\.js\?v=\d+',\s*'js\/lead-source-fixer\.js\?v=\d+'\]/.test(DF) && /leadSourceFixer:\s*'leadsourcefixer'/.test(DF) && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/lead-source-fixer\.css/.test(html));
   const css = fs.readFileSync(path.join(ROOT, 'docs/pro/css/lead-source-fixer.css'), 'utf8');
   ok('phone fit: 56px answer buttons, one column and card rows under 480px', /\.lsf-opt[^}]*min-height: 56px/.test(css) && /@media \(max-width: 480px\)[\s\S]*\.lsf-opts \{ grid-template-columns: 1fr/.test(css) && /\.lsf-table tr[\s\S]*display: block/.test(css));
   ok('rules: the field is owner-only and listed in the fixed source set', (() => {
