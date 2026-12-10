@@ -155,6 +155,16 @@ function makePage(mode, opts) {
     ok('a tap outside a rep row does nothing', p.opened.length === 2 && r5.prevented === false);
   }
 
+  section('Drawn twice (leave and come back, or a leads refresh): one tap still opens one list');
+  {
+    const p = makePage('loaded');
+    await p.render();
+    await p.render();
+    await p.render();
+    p.tap('rep-2');
+    ok('the row\'s tap handler is bound once, so one tap opens the list once', p.opened.length === 1, String(p.opened.length));
+  }
+
   section('The download fails: nothing throws, the person is told');
   for (const mode of ['nofile', 'reject']) {
     const p = makePage(mode);
@@ -225,6 +235,10 @@ function makePage(mode, opts) {
     { name: 'manager', claims: { role: 'manager', companyId: 'c1' }, other: true },
     { name: 'sales_rep', claims: { role: 'sales_rep', companyId: 'c1' }, other: false },
     { name: 'viewer', claims: { role: 'viewer', companyId: 'c1' }, other: false },
+    // No role is the owner only on a solo account (the canvasser rule): companyId missing or the person's own uid.
+    { name: 'solo owner (companyId is their uid)', claims: { companyId: 'rep-1' }, other: true },
+    { name: 'team member whose role reads empty', claims: { role: '', companyId: 'c1' }, other: false },
+    { name: 'team member whose role reads null', claims: { role: null, companyId: 'c1' }, other: false },
   ]) {
     const p = makePage('loaded', { claims: R.claims });
     await p.render();

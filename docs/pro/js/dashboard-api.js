@@ -135,7 +135,7 @@ async function renderLeaderboard(){
   const maxWon = sorted[0]?.won || 1;
   window._lbDrill = {};
   // A row opens its won jobs only when it has some, and (D6) another rep's only for the owner and managers.
-  const _c = window._userClaims || {}, _boss = _c.owner === true || !_c.role || ['owner', 'admin', 'company_admin', 'manager'].includes(_c.role);
+  const _boss = _lbBoss(uid);
   sorted.forEach(r => { if (r.won && (_boss || r.owner === uid)) window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: r.wonRows.map(l => ({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 })) }; });
 
   const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
@@ -177,6 +177,13 @@ async function renderLeaderboard(){
     const look = window.NBDTeamNames.avatarFor(cv.getAttribute('data-lb-face'));
     if (look) window.NBDChibi.animate(cv, window.NBDChibi.normalize(look), function () { return { pose: 'idle', crop: 'bust', popDelay: i * 90 }; });
   });
+}
+
+// D6: the owner and managers. No role is the owner only on a solo account (no companyId, or the
+// person's own uid), the canvasser rule in dashboard-bootstrap.module.js, as in analytics-kpi.js.
+function _lbBoss(uid) {
+  const c = window._userClaims || {};
+  return c.owner === true || (!c.role && (!c.companyId || c.companyId === uid)) || ['owner', 'admin', 'company_admin', 'manager'].includes(c.role);
 }
 
 // A rep-row tap opens that rep's won jobs. analytics-kpi.js is lazy (ScriptLoader 'analytics'), so a tap before it
