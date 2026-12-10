@@ -57,9 +57,9 @@
  * Everywhere else no prototype and no URL function is touched.
  *
  * LOADING. Not a start-up file on any other platform. standalone-compat.js adds it as a script tag
- * (/pro/js/file-handoff.js?v=N) when window._iosApp is true. A button that calls hand() itself loads it through
- * a script-loader.js bundle, added together with the first such button so no bundle sits unused; keep the two
- * ?v= the same. A second load is harmless (the guard on the first line below).
+ * (/pro/js/file-handoff.js?v=N) when window._iosApp is true, and nbd-doc-viewer-export.js asks for it again by the
+ * same address when that tag failed; keep the two ?v= the same. A second load is harmless (the guard on the first
+ * line below).
  */
 (function () {
   'use strict';

@@ -420,11 +420,11 @@
     // The document viewer's PDF buttons (2026-12-10): loaded on the first tap
     // of Download PDF, or of Share PDF / Preview PDF in the installed iPhone
     // app (nbd-doc-viewer.js handlePdf). The engine above is loaded from the
-    // export file only when a PDF has to be built. file-handoff.js is also a
-    // start-up tag in the installed iPhone app (standalone-compat.js): keep
-    // its ?v= the same in both places.
+    // export file only when a PDF has to be built. file-handoff.js is not
+    // here: only the installed iPhone app uses it. It is a start-up tag there
+    // (standalone-compat.js) and the export file asks for it again if that
+    // tag failed, so no other platform downloads it for a Download PDF.
     docexport: [
-      'js/file-handoff.js?v=1',
       'js/nbd-doc-viewer-export.js?v=1'
     ],
     // Warranty cert wizard — opened from the Docs view only.

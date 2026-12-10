@@ -232,9 +232,8 @@
   }
 
   /**
-   * file-handoff.js. The installed iPhone app puts it on the page at start-up, and the 'docexport' bundle names
-   * it too. The loader counts a file as loaded once its tag is on the page, even if that request failed, so
-   * when it is missing it is asked for once more here.
+   * file-handoff.js. The installed iPhone app puts it on the page at start-up (standalone-compat.js); no bundle
+   * names it, so no other platform downloads it. When that start-up request failed it is asked for once more here.
    */
   function handoff() {
     if (window.NBDFileHandoff) return Promise.resolve(window.NBDFileHandoff);

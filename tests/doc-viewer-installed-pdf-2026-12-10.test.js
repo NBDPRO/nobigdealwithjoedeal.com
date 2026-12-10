@@ -815,6 +815,8 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
       JSON.stringify([first, second, w.pill().text]));
     ok(platform + ': the toast reads "✓ PDF saved to downloads"', w.log.toasts.length === 1 && w.log.toasts[0].msg === '✓ PDF saved to downloads' && w.log.toasts[0].kind === 'success', JSON.stringify(w.log.toasts));
     ok(platform + ': no share sheet, no card, no window', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && w.log.windows.length === 0);
+    // The share tools are the installed iPhone app's: nobody else pays for them on the way to a download.
+    ok(platform + ': the share tools (file-handoff.js) are never fetched', w.asked('file-handoff') === 0, JSON.stringify(w.log.scripts));
   });
   }
   await scene(async () => {
