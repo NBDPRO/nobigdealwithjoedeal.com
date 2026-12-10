@@ -6,6 +6,7 @@
  * the real render-pdf.js helpers. No hand-made estimate shapes: every estimate here comes out of the builder.
  *
  *   A. Customer Total copy: no price on any line, on screen and in the server PDF. The Itemized copy keeps them.
+ *   B. Insurance additions: only on an insurance job, fed by fields the app really has, never a row of dashes.
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -37,13 +38,15 @@ const APP_FILES = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js
   'estimate-finalization.js', 'estimate-v2-ui.js'];
 
 function makeWindow() {
-  const byId = {};
+  const byId = {}, made = [];
   function el(tag) {
     const classes = new Set();
-    return { tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, disabled: false, firstChild: null, checked: false,
+    const node = { tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, disabled: false, firstChild: null, checked: false,
       classList: { add(c) { classes.add(c); }, remove(c) { classes.delete(c); }, contains(c) { return classes.has(c); }, toggle(c, on) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); } },
       appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; return ch; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
       querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, setSelectionRange() {}, remove() {} };
+    made.push(node);
+    return node;
   }
   const document = { head: el('head'), body: el('body'), createElement: el, getElementById(id) { return byId[id] || null; }, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
   const store = {};
@@ -53,14 +56,14 @@ function makeWindow() {
   const sandbox = { window: win, document, localStorage, navigator: { userAgent: 'node' }, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
     setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: (s) => String(s) }, location: { origin: 'https://example.test', hostname: 'x' } };
   vm.createContext(sandbox);
-  return { win, sandbox };
+  return { win, sandbox, made };
 }
 
 async function boot(profile) {
   const env = makeWindow();
   APP_FILES.forEach((f) => vm.runInContext(fileText('docs/pro/js/' + f), env.sandbox, { filename: f }));
   if (profile) await env.win._saveCompanyProfile(profile);
-  return { W: env.win, UI: env.win.EstimateV2UI, V2: env.win.EstimateV2UI._test, EF: env.win.EstimateFinalization };
+  return { W: env.win, UI: env.win.EstimateV2UI, V2: env.win.EstimateV2UI._test, EF: env.win.EstimateFinalization, made: env.made };
 }
 
 // A storm-claim reroof, the builder's default flow: these are catalog codes, the builder prices them.
@@ -108,8 +111,45 @@ try {
 const COMPANY = { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] };
 const serverDoc = (payload) => parseTags('<div id="pdf">' + Handlebars.compile(fileText('functions/print/templates/estimate.hbs'))(Object.assign({}, payload, { company: COMPANY })) + '</div>');
 
+// A lead as the CRM stores it (lead form in crm-leads.js): Damage Type and, when the paperwork preflight asked, roof age.
+const LEAD = { id: 'L1', firstName: 'Pat', lastName: 'Homeowner', address: '1 Main St, Cincinnati OH', damageType: 'Roof - Hail', roofAge: 14,
+  insCarrier: 'State Farm', claimNumber: 'CLM-1', policyNumber: 'POL-7', dateOfLoss: '2026-05-01', adjusterName: 'Alex Adjuster', deductibleOrOwedByHO: 1000 };
+// What prefillFromLead() leaves in the builder when the estimate is opened from that lead: the link, and the lead's
+// claim fields in the claim box. It does this on a cash job too.
+const fromLead = (st) => { st.customer.leadId = LEAD.id;
+  st.claim = Object.assign({}, NO_CLAIM, { carrier: LEAD.insCarrier, number: LEAD.claimNumber, policyNumber: LEAD.policyNumber, dateOfLoss: LEAD.dateOfLoss, adjuster: LEAD.adjusterName, deductible: LEAD.deductibleOrOwedByHO }); };
+
 const money = /\$\s?\d/;
 const cellTexts = (scope, sel) => (scope ? scope.$$(sel) : []).map((c) => flat(c.text));
+// Reading an Itemized copy: its labelled fields, its headings, every piece of text a reader sees, its summary rows.
+const fieldsOf = (doc) => doc.$$('.field').map((x) => ({ label: flat((x.$('label') || {}).text), value: flat((x.$('.v') || {}).text) }));
+const headings = (doc) => cellTexts(doc, 'h2');
+const wordsOf = (doc) => cellTexts(doc, 'title, h2, label, .v, .badge, .doc-title, .doc-total-lbl, th, td, .cat-hdr, .sig-line, .terms, p, li').join(' \n ');
+const cents = (t) => { const m = /(\d[\d,]*(?:\.\d+)?)/.exec(String(t)); if (!m) return null; const c = Math.round(parseFloat(m[1].replace(/,/g, '')) * 100); return /[−(-]/.test(String(t).replace(m[1], '')) ? -c : c; };
+// The summary table's rows are the ones whose label cell spans five columns.
+const summaryOf = (doc) => doc.$$('tr').map((tr) => { const tds = tr.$$('td'); return (tds.length === 2 && tds[0].attrs.colspan === '5') ? { label: flat(tds[0].text), value: flat(tds[1].text), grand: /grand-row/.test(tr.attrs.class || '') } : null; }).filter(Boolean);
+const INSURANCE_WORDS = /insurance scope|insurance restoration|\bRCV\b|replacement cost|claim information|claim number|net claim|damage observed|xactimate|\binsured\b|\bcarrier\b|\badjuster\b|date of loss|deductible|depreciation|actual cash value|repair estimate|pre-loss|insurer/i;
+// Does the money on an Itemized copy add up? Returns '' when it does, else what does not.
+function footing(doc, est) {
+  const rows = summaryOf(doc), find = (re) => rows.find((r) => re.test(r.label));
+  const sub = find(/^Subtotal$/), tax = find(/^Sales Tax/), adj = find(/^(Rounding|Minimum Job Charge Adjustment)$/), grand = rows.find((r) => r.grand);
+  if (!sub || !grand) return 'no Subtotal or no total row: ' + rows.map((r) => r.label).join(' | ');
+  const c = (r) => (r ? cents(r.value) : 0);
+  const bad = [];
+  if (c(sub) + c(tax) + c(adj) !== c(grand)) bad.push('Subtotal ' + sub.value + ' + tax ' + (tax ? tax.value : '0') + ' + adjustment ' + (adj ? adj.value : '0') + ' is not the total ' + grand.value);
+  if (c(grand) !== Math.round(est.total * 100)) bad.push('total row ' + grand.value + ' is not the estimate total ' + est.total);
+  const lit = find(/^Line Item Total/), oh = find(/^Overhead/), pr = find(/^Profit/);
+  const lineTotals = doc.$$('tbody tr').filter((tr) => !/cat-subtotal|grand-row/.test(tr.attrs.class || '') && tr.$$('td').length === 6).map((tr) => cents(flat(tr.$$('td')[5].text)));
+  if (lit) {
+    if (c(lit) + c(oh) + c(pr) !== c(sub)) bad.push('Line Item Total ' + lit.value + ' + Overhead ' + (oh && oh.value) + ' + Profit ' + (pr && pr.value) + ' is not the Subtotal ' + sub.value);
+    const sum = lineTotals.reduce((a, b) => a + (b || 0), 0);
+    if (Math.abs(sum - c(lit)) > lineTotals.length) bad.push('the printed line totals add to ' + (sum / 100) + ', not the Line Item Total ' + lit.value);
+  } else if (lineTotals.some((v) => v !== null) || oh || pr) {
+    bad.push('line prices or an O&P row print with no Line Item Total to add them to');
+  }
+  return bad.join('; ');
+}
+
 const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: c % 100 ? 2 : 0 }); };
 
 (async () => {
@@ -192,6 +232,44 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const pdf = serverDoc(cust.payload);
     ok('per-square: server PDF shows the five packages and no line table', pdf.$$('.tier-card').length === 5 && pdf.$('table.estimate-lines') === null && !/unit price|line total|overhead/i.test(pdf.$('#pdf').text));
     ok('per-square: on-screen copy shows no money on a scope line', cellTexts(cust.screen, 'li').length > 10 && !cellTexts(cust.screen, 'li').some((t) => money.test(t)));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('B. Insurance additions: only on an insurance job, from fields the app really has');
+  // ════════════════════════════════════════════════════════════════════
+  const ADDITION_LABELS = ['Cause of loss', 'Damage type', 'Claimed amount', 'Roof age', 'Policy notes'];
+  const additions = (doc) => fieldsOf(doc).filter((x) => ADDITION_LABELS.includes(x.label));
+  {
+    // An insurance job opened from a lead: the lead has a Damage Type and a roof age.
+    const app = await boot({});
+    fill(app, fromLead);
+    app.W._leads = [LEAD];
+    const item = await click(app, 'insurance-scope');
+    ok('insurance job: the Itemized copy rendered as an insurance scope (gate)', !!item.screen && item.estimate.mode === 'insurance' && headings(item.screen).includes('Claim Information'));
+    const rows = additions(item.screen);
+    ok('insurance job: the "Repair Estimate" block prints', headings(item.screen).includes('Repair Estimate'), headings(item.screen).join(' | '));
+    ok('insurance job: it prints what the lead has: damage type and roof age', rows.some((r) => r.label === 'Damage type' && r.value === 'Roof - Hail') && rows.some((r) => r.label === 'Roof age' && r.value === '14 years'), JSON.stringify(rows));
+    ok('insurance job: no row prints without a value (no dashes)', rows.length > 0 && rows.every((r) => r.value && !/^[—–-]+$/.test(r.value)), JSON.stringify(rows));
+    ok('insurance job: nothing the app does not collect is printed (cause of loss, claimed amount, policy notes)', !rows.some((r) => /Cause of loss|Claimed amount|Policy notes/.test(r.label)), JSON.stringify(rows));
+    const cust = await click(app, 'retail-quote');
+    ok('insurance job: the block stays off the Customer Total copy', !!cust.screen && !headings(cust.screen).includes('Repair Estimate'));
+  }
+  {
+    // An insurance job with no date of loss yet and no lead: still an insurance job.
+    const app = await boot({});
+    fill(app, (st) => { st.claim = Object.assign({}, NO_CLAIM, { carrier: 'State Farm' }); });
+    const item = await click(app, 'insurance-scope');
+    ok('insurance job, no date of loss: the block still prints (it follows the job, not one field)', item.estimate.mode === 'insurance' && headings(item.screen).includes('Repair Estimate'), headings(item.screen).join(' | '));
+    ok('insurance job, no date of loss: and it prints no empty rows', additions(item.screen).length === 0, JSON.stringify(additions(item.screen)));
+  }
+  {
+    // A cash job opened from a lead that has claim details on file.
+    const app = await boot({});
+    fill(app, (st) => { st.jobMode = 'cash'; fromLead(st); });
+    app.W._leads = [LEAD];
+    const item = await click(app, 'insurance-scope');
+    ok('cash job from a lead with a date of loss: rendered, and the claim box really holds the date (gate)', !!item.screen && item.estimate.mode === 'cash' && app.UI.getState().claim.dateOfLoss === '2026-05-01');
+    ok('cash job: no "Repair Estimate" block and no insurance rows', !headings(item.screen).includes('Repair Estimate') && additions(item.screen).length === 0, headings(item.screen).join(' | ') + ' / ' + JSON.stringify(additions(item.screen)));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -307,26 +307,21 @@
   // ── insurance version ──────────────────────────────────────────────────
 
   /**
-   * Extra rows for the itemized copy when the job is an insurance job.
-   * Returns null for a retail job so nothing insurance-shaped prints on it.
+   * The insurance additions for the itemized copy of an insurance job: the "repair estimate" wording and the
+   * facts the job really has. The caller decides whether the job is an insurance job (the estimate's own
+   * mode); this only lays out what it is handed. A fact with no value prints no row, never a dash.
    *
-   * @param {object} claim  { dateOfLoss, causeOfLoss, claimedAmount (dollars),
-   *                          roofAge, policyNotes }  (the lead's own fields)
+   * @param {object} facts  { damageType, roofAge }  the linked lead's Damage Type and roof age.
+   *   The spec also lists cause of loss, claimed amount and policy notes. Nothing in the app collects them,
+   *   so there is no row for them. The date of loss prints in Claim Information.
    */
-  function insuranceAdditions(claim) {
-    if (!_isObj(claim)) return null;
-    const date = claim.dateOfLoss ? String(claim.dateOfLoss).trim() : '';
-    const cause = claim.causeOfLoss ? String(claim.causeOfLoss).trim() : '';
-    const age = claim.roofAge !== undefined && claim.roofAge !== null && String(claim.roofAge).trim() !== '' ? String(claim.roofAge).trim() : '';
-    const notes = claim.policyNotes ? String(claim.policyNotes).trim() : '';
-    const amt = _posNum(claim.claimedAmount);
-    if (!date && !cause && !age && !notes && amt === null) return null;
+  function insuranceAdditions(facts) {
+    if (!_isObj(facts)) return null;
+    const str = (v) => (v === undefined || v === null) ? '' : String(v).trim();
+    const type = str(facts.damageType), age = str(facts.roofAge);
     const rows = [];
-    rows.push({ label: 'Date of loss', value: date || '—' });
-    rows.push({ label: 'Cause of loss', value: cause || '—' });
-    if (amt !== null) rows.push({ label: 'Claimed amount', value: centsToText(Math.round(amt * 100)) });
-    rows.push({ label: 'Roof age', value: age ? (/^\d+(\.\d+)?$/.test(age) ? age + ' years' : age) : '—' });
-    if (notes) rows.push({ label: 'Policy notes', value: notes });
+    if (type) rows.push({ label: 'Damage type', value: type });
+    if (age) rows.push({ label: 'Roof age', value: /^\d+(\.\d+)?$/.test(age) ? age + ' years' : age });
     return {
       title: 'Repair Estimate',
       intro: 'This repair estimate describes the work needed to restore the roof to its pre-loss condition, with measured quantities, code and condition expectations. Coverage decisions are made by your insurer.',

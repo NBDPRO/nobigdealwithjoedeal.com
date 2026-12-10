@@ -75,11 +75,15 @@ section('change-order rates (cents, never invented)');
 
 section('insurance additions');
 {
-  ok('retail job (no claim fields) -> nothing', S.insuranceAdditions({}) === null && S.insuranceAdditions(null) === null);
-  const a = S.insuranceAdditions({ dateOfLoss: '2026-05-01', causeOfLoss: 'Hail', claimedAmount: 18250, roofAge: 14 });
+  // The helper lays out facts. Whether the job is an insurance job is the formatter's call (the estimate's mode):
+  // see "wired into the real formatters" below and tests/estimate-two-copies-2026-12-10.test.js.
+  ok('nothing to lay out -> null; an insurance job with no facts gets the wording and no rows', S.insuranceAdditions(null) === null && S.insuranceAdditions({}).rows.length === 0);
+  const a = S.insuranceAdditions({ damageType: 'Roof - Hail', roofAge: 14 });   // the linked lead's Damage Type and roof age
   ok('uses "Repair Estimate" wording', a.title === 'Repair Estimate');
   const get = (l) => (a.rows.find(r => r.label === l) || {}).value;
-  ok('cause, claimed amount (dollars in, text out) and roof age', get('Cause of loss') === 'Hail' && get('Claimed amount') === '$18,250' && get('Roof age') === '14 years');
+  ok('damage type and roof age, as the lead has them', get('Damage type') === 'Roof - Hail' && get('Roof age') === '14 years' && a.rows.length === 2, JSON.stringify(a.rows));
+  ok('a fact with no value prints no row, never a dash; a roof age of 0 is a value', S.insuranceAdditions({ damageType: '  ', roofAge: null }).rows.length === 0
+    && S.insuranceAdditions({ roofAge: 0 }).rows.map(r => r.label + ' ' + r.value).join() === 'Roof age 0 years');
 }
 
 section('wired into the real formatters (vm)');
@@ -90,7 +94,8 @@ section('wired into the real formatters (vm)');
       NBD_COMPANY_PROFILE_DEFAULTS: {},
       _legal: () => profile,
       _brand: () => ({ legalName: 'Acme Roofing', displayName: 'Acme Roofing', seal: 'ACME', docPrefix: 'ACME', colors: {} }),
-      _isNbdBrandProfile: () => false
+      _isNbdBrandProfile: () => false,
+      _leads: [{ id: 'L1', damageType: 'Roof - Hail', roofAge: 14 }]
     };
     win.window = win;
     const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
@@ -98,9 +103,11 @@ section('wired into the real formatters (vm)');
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-finalization.js'), 'utf8'), ctx);
     return ctx.window.EstimateFinalization;
   }
-  const estimate = { lines: [{ name: 'Tear-off', category: 'tearoff', qty: 1, unit: 'SQ', matCost: 0, labCost: 100 }], total: 18250 };
-  const meta = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
-                 claim: { dateOfLoss: '2026-05-01', causeOfLoss: 'Hail', claimedAmount: 18250, roofAge: 14 } };
+  // An insurance job as the builder hands it over: the estimate carries its mode, the claim box its own fields, and
+  // the customer the link to the lead (the lead is found in window._leads).
+  const estimate = { mode: 'insurance', lines: [{ name: 'Tear-off', category: 'tearoff', qty: 1, unit: 'SQ', matCost: 0, labCost: 100 }], total: 18250 };
+  const meta = { customer: { name: 'Pat Homeowner', address: '1 Main St', leadId: 'L1' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
+                 claim: { carrier: 'State Farm', number: 'CLM-1', adjuster: '', dateOfLoss: '2026-05-01', deductible: 1000, acv: null, recoverableDepreciation: null, policyNumber: '' } };
   const rendered = (h) => typeof h === 'string' && h.length > 500 && /<html/i.test(h) && /Pat Homeowner/.test(h);
 
   // Tenant with its own rate and no NBD anything.
@@ -115,6 +122,9 @@ section('wired into the real formatters (vm)');
   ok('change order prints the tenant rate', /\$99 per sheet/.test(cust));
   ok('both copies carry the same total', /\$18,250/.test(cust) && /\$18,250/.test(item));
   ok('insurance block on the itemized copy only', /Repair Estimate/.test(item) && !/Repair Estimate/.test(cust));
+  ok('...with the lead\'s damage type and roof age, and no dash rows', item.indexOf('Damage type Roof - Hail') > -1 && item.indexOf('Roof age 14 years') > -1 && item.indexOf('Cause of loss') === -1);
+  const cashPair = load(tenant, true).formatEstimatePair(Object.assign({}, estimate, { mode: 'cash' }), meta);
+  ok('the same estimate as a cash job: no insurance block on either copy', rendered(cashPair.itemized.html) && text(cashPair.itemized.html).indexOf('Repair Estimate') === -1 && text(cashPair.customerTotal.html).indexOf('Repair Estimate') === -1);
 
   // Another tenant with nothing set: never NBD's wording, rates or brand.
   const other = load({}, true).formatEstimatePair(estimate, meta);

@@ -628,20 +628,26 @@
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
-  // Insurance additions for the itemized copy: cause of loss, claimed amount,
-  // roof age, policy notes, "repair estimate" wording. '' for a retail job.
-  function _insuranceAdditionsBlock(claim) {
+  // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
+  // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
+  function _isInsuranceJob(estimate) {
+    return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
+  }
+
+  // Insurance additions for the itemized copy of an insurance job (the caller checks the job, not a claim
+  // field): the "repair estimate" wording, plus what the linked lead really has, its Damage Type and its roof
+  // age. A fact the lead does not have prints no row.
+  function _insuranceAdditionsBlock(meta) {
     const S = window.NBDEstimateScope;
-    const add = S ? S.insuranceAdditions(claim) : null;
+    const lead = _quoteLead(meta) || {};
+    const add = S ? S.insuranceAdditions({ damageType: lead.damageType, roofAge: lead.roofAge }) : null;
     if (!add) return '';
-    // Date of loss already prints in Claim Information.
-    const rows = add.rows.filter(r => r.label !== 'Date of loss');
     return _scopeCss(NBD_ACCENT) + `
       <h2>${escapeHtml(add.title)}</h2>
-      <p class="scope-note">${escapeHtml(add.intro)}</p>
+      <p class="scope-note">${escapeHtml(add.intro)}</p>${add.rows.length ? `
       <div class="field-grid">
-        ${rows.map(r => `<div class="field"><label>${escapeHtml(r.label)}</label><div class="v">${escapeHtml(r.value)}</div></div>`).join('')}
-      </div>`;
+        ${add.rows.map(r => `<div class="field"><label>${escapeHtml(r.label)}</label><div class="v">${escapeHtml(r.value)}</div></div>`).join('')}
+      </div>` : ''}`;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -949,7 +955,7 @@
 </head><body>
 ${header}
 ${claimBlock}
-${_insuranceAdditionsBlock(claim)}
+${_isInsuranceJob(estimate) ? _insuranceAdditionsBlock(meta) : ''}
 <h2>Scope of Work</h2>
 ${scopeTables}
 ${summaryTable}
