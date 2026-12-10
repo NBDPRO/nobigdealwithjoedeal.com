@@ -18,7 +18,8 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
    #3413 take 67 or higher once #3429 lands); `dashboard-api.js?v=` (#3438 sets 12; if #3432 lands first it takes 15 or
    higher); `dashboard-main.js?v=7` and `dashboard-actions.js?v=25` (#3434 and #3435 both set them on different bytes, and
    with the same text on both sides git raises no conflict; the first session has already moved #3434 to
-   `dashboard-main.js?v=8` and `dashboard-actions.js?v=27`, so check that it still holds when either lands). CI cannot
+   `dashboard-main.js?v=8` and `dashboard-actions.js?v=27`, so check that it still holds when either lands);
+   `nbd-doc-viewer.js?v=13` (#3441 and #3422 both set it on different bytes; #3441 takes 14). CI cannot
    catch a number two PRs share: the asset-version test's bump-on-change check needs git history, which CI's shallow
    checkout lacks. Run it locally on the second PR after taking `main`.
 4. **The lead-rule follow-up.** The first session said it was restructuring the lead update rule for more headroom under
@@ -33,7 +34,7 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 ## Rules this session kept (and the next one should)
 
 - The heads in the session note's table were read at 22:46 UTC. The first session was still pushing (#3433, #3435, #3423
-  and #3434 moved while the note was written; #3440 opened). Compare each head with its pull request before trusting a
+  and #3434 moved while the note was written; #3440 and #3441 opened). Compare each head with its pull request before trusting a
   recipe, and read a "keep the PR's side" resolution per tag line, not per hunk.
 - No ceiling raised: the start-up gates pass against #3435's lowered ceilings (2,657,280 B, 199 script tags). New
   weekly and analytics code is lazy, not a new tag.

@@ -28,7 +28,8 @@ that has moved since is #3423, by one commit that changes a browser test only.
 | #3422 | Estimate scope standard | `f954ee3fc` | 296 | not touched |
 | #3440 | Estimates: the owner and managers can edit, assign and archive (opened 22:08 UTC) | `54195b27b` | none | not touched; rehearsed last, merges clean (edits `firestore.rules`, adds an INDEX line) |
 
-#3437 (a CI guard), #3438 and #3434 are other sessions' or the first session's and were not touched.
+#3437 (a CI guard), #3438, #3434 and #3441 (opened 22:53 UTC) are other sessions' or the first session's and were not
+touched; #3441 was not rehearsed.
 
 ## Merge order, and what each PR needs once the ones before it have landed
 
@@ -61,7 +62,8 @@ Collisions outside the train: `workout-coach.js?v=65` (set by #3429; #3405 also 
 `main` is 11: if #3432 lands first, #3438 takes 15 or higher); `dashboard-main.js?v=` and `dashboard-actions.js?v=`
 (#3434 first set the same 7 and 25 as #3435, on different bytes; the first session has since moved it to
 `dashboard-main.js?v=8` and `dashboard-actions.js?v=27`, above #3435's 7 and 25 and #3432's 26, so the current heads do
-not collide).
+not collide); **`nbd-doc-viewer.js?v=13`** (#3441 and #3422 both set it, on different bytes; #3422 comes first in the
+order, so #3441 takes 14. #3441's own `script-loader.js?v=287` is used by no other open PR).
 
 **Evening runs** (the first session's finding, not re-measured here). `Authed E2E (@shard2)` can fail between 23:30 and
 24:00 UTC and a `Pro demo zero-network walk` that crosses 00:00 UTC can fail (the clock note in #3433 explains why). Do not queue merges between 23:30 and 00:10 UTC
