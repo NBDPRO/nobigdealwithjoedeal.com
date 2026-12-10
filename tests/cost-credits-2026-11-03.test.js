@@ -359,8 +359,20 @@ const credit = (o) => cost(Object.assign({ entryType: 'credit' }, o || {}));
     } catch (err) { ok('customer-jobs.js loads in the sandbox: ' + err.message, false); }
   }
   {
-    const AK = fs.readFileSync(JS('analytics-kpi.js'), 'utf8');
-    ok('Analytics KPI: credit sign applied to totals, supplier and per-job direct', /cSign = e\.entryType === 'credit' \? -1 : 1/.test(AK) && /cSign \* \(parseInt\(e\.taxCents/.test(AK) && /expCreditsExceed/.test(AK));
+    // Run the real file: a credit (with its tax) comes off the totals, the supplier and the job's direct cost.
+    const wa = makeWin();
+    let M = null;
+    try {
+      loadInto(wa, 'analytics-kpi.js');
+      const today = new Date();
+      M = wa.AnalyticsKPI._test.computeFullAnalytics({ leads: [{ id: 'W1', _stageRole: 'won', stage: 'closed', jobValue: 1000 }], invoices: [], knocks: [], photos: [], estimates: [], expenses: [
+        { leadId: 'W1', costType: 'direct', supplier: 'ABC', amountCents: 50000, taxCents: 4000, date: today },
+        { leadId: 'W1', costType: 'direct', supplier: 'ABC', entryType: 'credit', amountCents: 10000, taxCents: 800, date: today },
+        { costType: 'overhead', supplier: 'Gas Co', entryType: 'credit', amountCents: 2000, date: today },
+      ] });
+    } catch (err) { ok('analytics-kpi.js loads in the sandbox: ' + err.message, false); }
+    ok('Analytics KPI: credit sign applied to totals, supplier and per-job direct', !!M && M.expTotalDollars === 412 && M.expDirectDollars === 432
+      && M.expSupplierLeaderboard.find((s) => s.supplier === 'ABC').cents === 43200 && M.expGrossMargin === 57 && M.expCreditsExceed === true);
     const LS = fs.readFileSync(JS('lead-source-roi.js'), 'utf8');
     ok('Lead source ROI: a marketing credit nets the source spend', /e\.entryType === 'credit' \? -c : c/.test(LS));
   }
