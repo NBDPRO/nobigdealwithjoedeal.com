@@ -170,7 +170,7 @@ Two reviewers checked the review fixes again. They found two real faults and nin
 
 ### Seen and not changed
 
-- For a few minutes during a deploy the page and the PDF function can be on different versions. A reviewer rendered both mixes. No price leaks either way. The Customer Total PDF can show the old column headings with a dash in each price cell, and the Internal View PDF from a tab left open can lose its prices until the tab is reloaded.
+- For a few minutes during a deploy the page and the PDF function can be on different versions. Both mixes were rendered. No price leaks either way. A new page on the old function: the Customer Total PDF shows the old column headings with a dash in each price cell. A tab left open on the old page: the Customer Total PDF lists "Overhead & Profit (20%)" as a line name with no amount, and the Internal View PDF loses its prices. A reload clears both.
 - Reset pressed in Settings before the lazy file lands: the scope boxes fill with the stored values when it lands. Nothing is lost.
 - Save pressed before the profile has loaded, with a scope box emptied: the stored value stays and the toast still says saved. Left as it is. It is the safe side of the fix that stops the erase.
 - A 21st not-included line is dropped on Save with no message. Older than the fixes.
