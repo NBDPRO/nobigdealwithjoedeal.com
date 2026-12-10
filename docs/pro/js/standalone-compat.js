@@ -8,6 +8,8 @@
  *  4. Scroll/keyboard issues on iOS
  *  5. nbdAlert / nbdConfirm / nbdPrompt — real promise-based modals, which is
  *     what call sites should use for anything that decides something
+ *  6. Files in the installed iPhone / iPad app — a download or a file window
+ *     replaces the app's only window; they go to file-handoff.js (section 2)
  *
  * CORRECTED 2026-09-03: this header used to read "alert() / confirm() /
  * prompt() — blocked in iOS standalone mode". That premise is not true and
@@ -235,32 +237,48 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
 
   const _origOpen = window.open;
 
+  // FILES IN THE INSTALLED iPHONE / iPAD APP (2026-12-10). That app has one
+  // window and no browser bar: a download, or a file opened "in a new tab",
+  // replaces the window and leaves no way back (the owner had to force close
+  // the CRM after "Download PDF"). There, and only there, a file goes to
+  // file-handoff.js instead: the phone's share sheet, or the in-app document
+  // viewer for a built page. That file is added here, at start-up. Until its
+  // two hooks (_nbdOpenBlob, _nbdHandOffAnchor) arrive the file is refused
+  // all the same: a dead tap beats a trapped app. Android and desktop
+  // installs can get back from a file and keep everything as it was.
+  const iosApp = window._iosApp = window.navigator.standalone === true && window.navigator.maxTouchPoints > 0;
+  if (iosApp) document.head.appendChild(document.createElement('script')).src = '/pro/js/file-handoff.js?v=1';
+
   window.open = function(url, target, features) {
-    // If it's a data URL or blob (document generation), use original
-    if (!url || url.startsWith('data:') || url.startsWith('blob:')) {
-      return _origOpen.call(window, url, target, features);
+    if (iosApp && /^(blob|data):/i.test(url)) {
+      window._nbdOpenBlob?.(url);
+      return null;
     }
 
-    // For tel:, mailto:, sms: links — use original (system handles these)
-    if (/^(tel:|mailto:|sms:)/.test(url)) {
-      return _origOpen.call(window, url, target, features);
-    }
-
-    // For same-origin URLs, navigate in-place instead of opening new tab.
-    // Resolved against the current PAGE, like the browser does: against the
-    // site root, 'how-to.html' from /pro/dashboard went to /how-to.html (404).
-    try {
-      const parsed = new URL(url, window.location.href);
-      if (parsed.origin === window.location.origin) {
-        // Same origin — navigate to it
-        window.location.href = parsed.href;
-        return window;
-      }
-    } catch (e) {
-      // Relative URL — navigate in place
-      if (!url.startsWith('http')) {
-        window.location.href = url;
-        return window;
+    // Nothing to open, a data: / blob: URL (document generation) and tel:,
+    // mailto:, sms: (the system handles these) go to the original, below.
+    if (url && !/^(data:|blob:|tel:|mailto:|sms:)/.test(url)) {
+      // For same-origin URLs, navigate in-place instead of opening new tab.
+      // Resolved against the current PAGE, like the browser does: against the
+      // site root, 'how-to.html' from /pro/dashboard went to /how-to.html (404).
+      try {
+        const parsed = new URL(url, window.location.href);
+        if (parsed.origin === window.location.origin) {
+          // A file, not a page (/assets/x.pdf): never the app's only window
+          if (iosApp && /\.(?!html?$)\w+$/i.test(parsed.pathname)) {
+            window._nbdOpenBlob?.(parsed.href);
+            return null;
+          }
+          // Same origin — navigate to it
+          window.location.href = parsed.href;
+          return window;
+        }
+      } catch (e) {
+        // Relative URL — navigate in place
+        if (!url.startsWith('http')) {
+          window.location.href = url;
+          return window;
+        }
       }
     }
 
@@ -340,9 +358,17 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
     // silently vanished into a navigation to the blob URL. Standalone-PWA
     // only (this whole listener is gated on isStandalone above), so this
     // never affected the site in a normal browser tab.
-    if (href.startsWith('#') || href.startsWith('javascript:') ||
-        href.startsWith('tel:') || href.startsWith('mailto:') || href.startsWith('sms:') ||
-        href.startsWith('blob:') || href.startsWith('data:') || a.hasAttribute('download')) {
+    //
+    // 2026-12-10: in the installed iPhone / iPad app that download would
+    // replace the app's only window (see section 2), so there the tap is
+    // stopped and the link goes to the file net.
+    const file = href.startsWith('blob:') || href.startsWith('data:') || a.hasAttribute('download');
+    if (file && iosApp) {
+      e.preventDefault();
+      window._nbdHandOffAnchor?.(a);
+    }
+    if (file || href.startsWith('#') || href.startsWith('javascript:') ||
+        href.startsWith('tel:') || href.startsWith('mailto:') || href.startsWith('sms:')) {
       return;
     }
 
@@ -360,5 +386,7 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
     }
   }, true);
 
-  console.log('[standalone-compat] Safari standalone patches active');
+  // (The "[standalone-compat] ... patches active" console line was removed
+  // here, 2026-12-10: its bytes help pay for the file patches above under the
+  // dashboard shipped-bytes ceiling.)
 })();
