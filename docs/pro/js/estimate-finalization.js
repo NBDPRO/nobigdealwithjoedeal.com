@@ -532,8 +532,10 @@
   // ═════════════════════════════════════════════════════════
   // Scope standard blocks (Dec 9, 2026 — estimate template rebuild).
   // Pure data comes from estimate-scope-standard.js (window.NBDEstimateScope);
-  // when that file is not loaded every block is '' and the documents print
-  // exactly what they did before.
+  // when that file is not loaded every block is '' and no scope block prints.
+  // One change does not depend on that file: the Customer Total copy prints
+  // Warranty before Payment Terms (it was the other way round), so it is not
+  // byte-identical to the old Retail Quote even then.
   // ═════════════════════════════════════════════════════════
 
   function _scopeProfile() {

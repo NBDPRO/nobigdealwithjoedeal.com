@@ -180,6 +180,9 @@ section('wired into the real formatters (vm)');
   const bare = load({}, false).formatRetailQuote(estimate, meta);
   ok('without the module the quote still renders (gate)', rendered(bare.html));
   ok('without the module no new blocks print', !/What Is Included|Subject to confirmation/.test(text(bare.html)));
+  // One change does not depend on the module: Warranty now prints before Payment Terms (it was the other way round).
+  const bareH2 = (bare.html.match(/<h2>[^<]+<\/h2>/g) || []).map((h) => h.replace(/<[^>]+>/g, ''));
+  ok('without the module the sections print in the new order: Warranty, then Payment Terms', bareH2.indexOf('Warranty') > 0 && bareH2.indexOf('Payment Terms') === bareH2.indexOf('Warranty') + 1, bareH2.join(' | '));
 
   section('server PDF: estimate.hbs prints the same scope data');
   {
