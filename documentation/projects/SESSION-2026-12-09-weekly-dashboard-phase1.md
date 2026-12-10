@@ -1,6 +1,29 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
-## Update 2026-12-10, review round 1 (read this first)
+## Update 2026-12-10, review round 2 (read this first)
+
+Each fix has a failing test first: `tests/weekly-review-round2-2026-12-10.test.js` (new). No ceiling changed; the
+changed code is in the lazy bundle (dark-features.js keeps its size: only its `?v=` tags moved, 5 to 6 and 10 to 11).
+
+- **Alerts follow a saved setting at once.** A threshold save redraws only the alerts list (its own region), so a new limit
+  shows its alert, and turning the zero-lead flag off removes it, without pressing Earlier or Later. The boxes are not redrawn.
+- **A typed spend figure belongs to its month.** The unsaved figure is kept per source AND month (`data-lsf-spendmo` on the
+  box), so a December figure is never pre-filled into the November box for the same source (one tap would have saved it as
+  November's).
+- **The Weekly tab's spend is its own.** It is kept apart from the Report tab's (`st.wkSpend`), so the modal's start-up read
+  (numbers-data answers a failed read with "nothing entered" and keeps that for 60 s) can no longer bring back "Not connected"
+  boxes over spend the Weekly read found.
+- **Repeat jobs of imported customers.** A new job for an imported customer in the week of the import is a new lead (both
+  weekly-logic copies, so the tab and the Monday digest): the import itself is never counted, so nothing counted it twice.
+- **Jobs not loaded.** The tab now says repeat-customer jobs are "still loading or could not be read ... the new-lead count may
+  be low". It cannot tell the two apart: jobs-store.js records only a successful load (outside this branch; question below).
+- **Tests.** The weekly-tab suite counts the Weekly spend read on its own (the old check passed before Try again was tapped);
+  new cases hold reads open (spend still loading, Earlier twice during the first bookings read), refuse "0" and "$0.004" as
+  limits, put the saved value back in the box after a failed save, show no referrer message after a failed save, and pin the
+  promoted-prospect same-week job and the bookings look-back for a Pacific company.
+- **Open, for Jo:** should jobs-store.js record a failed jobs load, so the tab can say "could not be read" alone?
+
+## Update 2026-12-10, review round 1
 
 Each fix has a failing test first: `tests/weekly-review-round1-2026-12-10.test.js` (new) and new cases in the weekly-tab,
 weekly-data, digest and lead-source-fixer suites. No ceiling changed; the weekly code stays in the lazy bundle.
