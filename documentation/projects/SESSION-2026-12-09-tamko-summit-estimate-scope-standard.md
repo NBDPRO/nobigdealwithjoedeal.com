@@ -20,7 +20,7 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 ## Not done yet (slice 2)
 
 - **Slice 2b (Settings fields).** Company Profile > Estimate scope: magnetic-sweep passes, extra-layer rate, fascia rate and the not-included list, saved to `companyProfile.estimateScope` in cents. Helpers live in `estimate-scope-settings.js`, lazy-loaded from `tenant-account-ui.js` (the `dashboard.html` script-tag cap is 200 and was already full); if they have not loaded, saving writes nothing for these fields. Decking stays under Payment Terms.
-- **A real PDF look (done 2026-12-09).** Rendered `estimate.hbs` through `buildDocHtml` (NBD tenant, scope and rates filled) and printed it with the same Chromium options as `htmlToPdf`: 6 pages, scope box on the summary page, What Is Included / Not Included / Change Orders on one clean page before Acceptance, no overflow or clipping, sweeps line and the `$99 / $45 / $8` change-order rates correct. Not judged here: logo and badge images (broken only because the sandbox has no network) and the pre-existing white space on the summary page. Still unrun: a call through the deployed `renderPdf` callable, which needs a signed-in session.
+- **A real PDF look (done 2026-12-09).** Rendered `estimate.hbs` through `buildDocHtml` (NBD tenant, scope and rates filled) and printed it with the same Chromium options as `htmlToPdf`: 6 pages, scope box on the summary page, What Is Included / Not Included / Change Orders on one clean page before Acceptance, no overflow or clipping, sweeps line and the `$99 / $45 / $8` change-order rates correct. Not judged here: logo and badge images (broken only because the sandbox has no network) and the pre-existing white space on the summary page. Still unrun: a call through the deployed `renderPdf` callable, which needs a signed-in session. **Corrected 2026-12-10:** with real fonts and the NBD letterhead the same PDF is 8 pages, and its first page holds only the letterhead; see the last update section.
 - Company Profile settings fields for the scope lines, sweep count, rates and not-included list (the data model reads `companyProfile.estimateScope`; nothing writes it from the UI yet). The Settings form follows a diff-against-defaults save in `dashboard-bootstrap.module.js` (`_cpReadFormToProfile`).
 - The form number in the NBD-2xx band is not stamped yet; the numbering decision is not written in the repo.
 - Magnetic sweep default of 2 passes is an assumption: confirm with Jo.
@@ -36,7 +36,7 @@ Joe attended the TAMKO Stronger Roofer Summit (Phoenix, Dec 6-9). Two build brie
 
 ## Test notes
 
-`five-tier-paperwork` and `deposit-rule` fail in this sandbox on a clean tree too (`functions/node_modules/handlebars` is not installed); they were not changed by this work.
+`five-tier-paperwork` and `deposit-rule` fail in this sandbox on a clean tree too (`functions/node_modules/handlebars` is not installed); they were not changed by this work. **Corrected 2026-12-10:** with the `functions/` dependencies installed both pass.
 
 ## Decisions from Jo's question waves (2026-12-09)
 
@@ -74,7 +74,8 @@ never reused (a new type adds one line at the bottom). Joe's rules: format NBD-2
 documents only** (another tenant prints no number); registry covers every type now, but only the **estimate (NBD-201)** and the
 **estimate scope page (NBD-202)** are stamped. The rest are stamped in a later PR once the attorney has reviewed the lien waiver,
 change order and cancellation notice. Only the browser estimate prints the stamp; the server PDF path does not carry the scope
-page, so it is not stamped. Joe asked for a JSON file; it is a small JS module instead so the print path can read it without a
+page, so it is not stamped. (**Corrected 2026-12-10:** the server PDF has carried the scope block since slice 2a, and no stamp
+prints anywhere yet; see the review-fix sections.) Joe asked for a JSON file; it is a small JS module instead so the print path can read it without a
 fetch (same single list). Test: `tests/form-numbers-2026-12-09.test.js`. The registry's number for each document type was
 assigned by me in a sensible order, not read from an existing library: Joe should confirm the order before it is stamped on more documents.
 
@@ -86,6 +87,7 @@ included") and approved by Joe: a **roof-replacement template** (id matches `ROO
 "Subject to confirmation" in job-neutral words, What Is Not Included (3 lines), and a job-neutral change-order promise with no dollar rates.
 Wording is in `estimate-scope-standard.js` (`SHORT_*`), readability-tested like the full block. An empty "What Is Included" heading no longer prints.
 Mockup renders were reviewed in chat. Open: the same wording is not yet carried into the server PDF path.
+**Closed 2026-12-10:** the server PDF prints the same block; a test compares the two for seven roof templates.
 Also found by audit: the estimate has no monthly-payment line. Decided: per-tier "estimated payment" line, off until a
 financing setting is on, lender rate and term entered in Settings, wording "Estimated payment, subject to credit approval. Not an offer of
 credit." **Built:** reuses the existing Settings `financingTiers` (months, APR); a tier with APR 0 means "rate set by the lender", so nothing prints. The line shows only when a tier has a real APR (0 < APR <= 40) and months (1-360): "As low as $X a month for N months at A% APR" on each tier card, plus the disclaimer once under the grid. NBD ships with APR 0, so nothing prints for NBD until real rates are entered. Math: standard amortization in cents (`monthlyPaymentCents`). Open: not yet in the server PDF path.
@@ -111,9 +113,38 @@ A review of PR #3422 at `dd3c1ab` found the items below. Each fix started with a
 
 ### Insurance jobs: the claim fields that really exist (recon, 2026-12-10)
 
-The itemized copy's "Repair Estimate" block (`insuranceAdditions` in `estimate-scope-standard.js`) reads `dateOfLoss`, `causeOfLoss`, `claimedAmount`, `roofAge` and `policyNotes`. Only the first exists on the claim object it is given. Rendering was left to the next change; this is the map it needs.
+The itemized copy's "Repair Estimate" block (`insuranceAdditions` in `estimate-scope-standard.js`) reads `dateOfLoss`, `causeOfLoss`, `claimedAmount`, `roofAge` and `policyNotes`. Only the first exists on the claim object it is given. Rendering was left to the next change; this is the map it needs. **Done 2026-12-10:** see the last update section.
 
 - **The estimate's claim object** (`state.claim` in `estimate-v2-ui.js`, saved on the estimate as `claim`, passed to the formatter as `meta.claim`): `carrier`, `number`, `adjuster`, `dateOfLoss`, `deductible`, `acv`, `recoverableDepreciation`, `policyNumber`. The builder has an input for each except `recoverableDepreciation`.
 - **Filled from the lead** by `prefillFromLead` in the same file: `insCarrier` to `carrier`, `claimNumber` to `number`, `policyNumber`, `dateOfLoss`, `adjusterName` to `adjuster`, `deductibleOrOwedByHO` to `deductible`.
 - **On the lead** (lead form in `crm-leads.js`, claim panel in `claim-core.js`): `damageType` (the closest thing to a cause of loss: "Roof - Hail", "Roof - Wind", "Fire", "Water" and so on), `claimStatus`, `insCarrier`, `claimNumber`, `claimFiledBy`, `policyNumber`, `policyHolder`, `dateOfLoss`, `dateDiscovered`, `carrierDecisionAt`, `estimateAmount`, `approvedAmount`, `deductibleOrOwedByHO`, `supplementStatus`, `scopeOfWork`, and the adjuster, claim handler and mortgage company contact fields. `roofAge` can be on a lead (the document preflight in `doc-preflight.js` asks for it and can save it there) but no lead form asks for it.
 - **Nowhere:** `causeOfLoss`, `claimedAmount`, `policyNotes`. Nothing collects or stores them.
+
+## Update 2026-12-10: review fixes (the rendered customer documents)
+
+The other half of the same review of PR #3422. Each fix started with a check that failed first. Where this section disagrees with a line above, this section is the current truth.
+
+- **The downloaded Customer Total PDF printed a price on every line.** Jo's rule for that copy is scope, total and packages, with no per-line pricing. The on-screen copy obeyed it. The PDF printed code, quantity, unit price and line total for each line, and an "Overhead & Profit (20%)" row. The PDF now lists the work by name, once each, above the same Subtotal, tax, rounding and total. Two locks: `_buildEstimatePayload` sends names only unless the format is the Itemized copy or the Internal View, and `estimate.hbs` prints a price only when the payload says `linePricing`. A per-square estimate sends no lines, as before; its packages carry the price.
+- **Insurance additions.** The "Repair Estimate" block printed whenever a date of loss was typed, on a cash job too, and it printed a row of dashes, because four of its five fields exist nowhere in the app. It now follows the job (`estimate.mode === 'insurance'`) and prints only what the app holds: the lead's Damage Type and roof age. No linked lead, or neither field: no block. Cause of loss, claimed amount and policy notes are not printed, because nothing collects them. The recon map above was the input.
+- **The Itemized copy of a cash job was still the Insurance Scope.** Title, badge, "Claim Information", "Insured", "RCV", deductible and net claim all printed on a job with no claim. A cash job now prints "Estimate", the badge "Itemized Estimate", "Property & Customer", "Estimate Total" and "Estimate Terms", with no claim words. An insurance job prints as before.
+- **The Itemized copy of a per-square estimate did not add up.** It printed line prices built from line costs, with overhead and profit rows, under a total that came from the package price. It now lists each line with its code and quantity, says the price is set by the package, and starts the summary at the package Subtotal.
+- **The delivery row did not add up either (older than this PR).** The delivery line is the one catalog line with a fixed customer price: $150 a job with overhead and profit in it, so a $125 row at 10% + 10%. The Itemized copy printed its cost plus the material markup, $343.75, and the line totals missed the Subtotal by $218.75. Every roof-replacement job template carries that line. The row now prints the price the pricing engine set. It reads the figures, not the fixed-price flag, because a reopened estimate replays saved rows that do not carry the flag. Found in the metal and flat roof proofs.
+- **The money check.** `tests/estimate-two-copies-2026-12-10.test.js` section D adds up the Itemized copy on 14 pricing paths (insurance and cash, by line and per square, with a pass-through fee, an upgrade, the job minimum, three tiers, the delivery line) and on three reopened roof templates.
+- **"Measured quantities" sat above order quantities.** Roof-area lines carry the waste factor: 28.5 measured squares print as 32.78. The copy now says "Measured roof area: 28.5 squares. Quantities figured from roof area include 15% for waste, so they are order quantities." No roof measurement, no sentence.
+- **A roof that is not shingles got shingle wording.** Jo's rule gives every roof-replacement template the full block. That includes standing seam, screw-down metal, TPO, modified bitumen and cedar, and three of the lines plus the confirmation box talked about shingles, starter and nailing patterns. When the roof-covering line is metal, low-slope, wood, tile or slate, those lines now read "Underlayment", "Flashings, vents and pipe boots" and "Fastening", in words that fit any roof, and the box says "product color". A shingle roof keeps the shingle wording. So does a roof whose covering line the app cannot tell. A company's own wording for a line still wins. The new wording reads at grade 8.6.
+- **The closing band could print alone on a last page.** Reproduced first, on 20 real documents (10 estimate shapes, for NBD and for another company), with real fonts and the same print options as `htmlToPdf`. Before: the band alone on the last page in 7 of 20, and 2 more with only the badge numbers and the band. The same on the renderer's own Chromium build (153) and on Playwright's (158). After: 0 of 20 on both, page counts unchanged. The fix is `functions/print/templates/estimate.css` (new): Acceptance, the badges and the band are kept together. Chromium does not carry "keep with the block before" back into a block that began on an earlier page, so `main` is `display: contents` for the estimate only. The other document types share the layout and were not changed.
+- **Stale words in the code.** The comment in `estimate-finalization.js` that said the documents are byte-identical without the scope module was wrong: the Customer Total copy prints Warranty before Payment Terms either way. Corrected, and a test now holds that order.
+
+### What was looked at
+
+Twelve PDFs made by the real builder and printed with Chromium, read page by page: an insurance estimate by line, a cash per-square estimate, a standing seam metal template and a TPO flat roof template, each as the Itemized copy, the downloaded Customer Total PDF and the on-screen Customer Total copy. They sit in the session scratch folder, not in the repo. NBD's downloaded PDF is 8 pages with real fonts and the NBD letterhead.
+
+### Not done, and found on the way (not changed here)
+
+- The closing-band fix was printed on a local copy of the renderer's Chromium, not through the deployed `renderPdf`. No painted CI check was added: it needs a browser job in `ci.yml`.
+- Every NBD estimate PDF starts with a page that holds only the letterhead: the cover's fixed height does not fit under it. Older than this PR. Another company's PDF is fine.
+- The PDF cover says "three tiers to choose from" and the summary headline says "Three ways to do this" on estimates with five packages, or with none. Older than this PR.
+- The PDF summary tile says "Material: GAF Timberline" on every roofing estimate that names no material, metal and flat roofs included. Older than this PR.
+- A line with a quantity of zero (the dumpster sizes a template does not use) is listed by name on the Customer Total copy. The template notes tell the rep to delete those lines.
+- A template's default 2,000 square feet prints as "(measured)". An estimate built by hand for work that is not a roof still gets the full roof block. The customer portal's saved-estimate export still prints line prices.
+- The Itemized copy can leave a category heading at the foot of a page, and its last page can hold the footer line alone.
