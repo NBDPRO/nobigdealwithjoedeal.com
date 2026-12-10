@@ -1,6 +1,15 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
-## Update 2026-12-10, review round 3 (read this first)
+## Update 2026-12-10, review round 4 (tests only)
+
+- Round 3's mutation recheck found spend-Save mutants no suite caught. Closed with new sections 9 to 14 of
+  `tests/weekly-review-round2-2026-12-10.test.js`: a week across two months saves the box's month; a refused save says so and
+  keeps the typed figure; the box is gone right after a Save; empty or zero saves nothing; 19.99 is 1999 cents; the Report tab
+  shows the saved ad spend. The fakes now act like production: the two spend reads return separate objects, and the
+  weekly-tab spend box reads its attributes as drawn. No product change, no `?v=` change. Round 3's open question for Jo
+  (below) still stands.
+
+## Update 2026-12-10, review round 3
 
 - **A spend Save saves the month its box shows.** Save took the month from the clock again, so a December box drawn late on
   Sunday and saved after midnight stored the figure as January's. It now reads the box's own `data-lsf-spendmo` (failing test

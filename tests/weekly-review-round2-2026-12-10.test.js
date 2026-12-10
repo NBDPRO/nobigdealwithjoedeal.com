@@ -25,7 +25,19 @@
  *      week of the import is a new lead; a promoted prospect's same-week job is
  *      not a second lead; the bookings look-back is in the company's zone;
  *   8. a spend Save saves the month its box shows, even when the clock has
- *      crossed into a new week (and month) between showing the box and Save.
+ *      crossed into a new week (and month) between showing the box and Save;
+ *   9. in a week across two months (November entered, December missing) the
+ *      Save writes the month the box shows (December), never the Monday's;
+ *  10. a refused spend save says so, claims nothing, and keeps the typed figure;
+ *  11. right after a Save, with no other action, the box is gone and the row
+ *      shows the figure (both spend copies updated, the tab repainted);
+ *  12. Save on an empty or zero box writes nothing;
+ *  13. dollars with cents save to the right cent (19.99 is 1999 cents);
+ *  14. after a Weekly Save the Report tab shows that source's ad spend.
+ *
+ * The two spend reads (NBDNumbersData.loadSpend for the Report tab,
+ * NBDWeeklyData.loadMonthlySpend for the Weekly tab) return separate objects,
+ * as they do in production, so a Save that updates only one copy is caught.
  *
  * Synthetic data only (public repo). Zero deps.
  * Run: node tests/weekly-review-round2-2026-12-10.test.js
@@ -94,11 +106,11 @@ function boot(o) {
     NBDNumbersData: {
       isOwner: () => true,
       loadSpend: async () => { calls.numbersSpendLoads++; return { months: o.numbersSpend === undefined ? (o.spend || {}) : o.numbersSpend }; },
-      saveSpendMonth: async (mo, key, cents) => { calls.spendSaves.push([mo, key, cents]); return true; },
+      saveSpendMonth: async (mo, key, cents) => { calls.spendSaves.push([mo, key, cents]); return o.saveSpendOk !== false; },
     },
     NBDWeeklyData: {
       loadAppointments: (fromMs) => { calls.appts.push(fromMs); return typeof o.appts === 'function' ? o.appts(calls.appts.length, fromMs) : Promise.resolve(o.appts || []); },
-      loadMonthlySpend: () => { calls.monthlySpendLoads++; return typeof o.monthlySpend === 'function' ? o.monthlySpend(calls.monthlySpendLoads) : Promise.resolve(o.spend || {}); },
+      loadMonthlySpend: () => { calls.monthlySpendLoads++; return typeof o.monthlySpend === 'function' ? o.monthlySpend(calls.monthlySpendLoads) : Promise.resolve(JSON.parse(JSON.stringify(o.spend || {}))); },  // its own object, as in production
       loadWeeklyAlerts: async () => { calls.alertsLoads++; return Object.assign({}, o.alerts || {}); },
       saveWeeklyAlerts: async (a) => { calls.alertSaves.push(a); return o.saveOk !== false; },
     },
@@ -314,7 +326,7 @@ const FB = 'Facebook / Instagram';
     ok('the toast names December 2026', e.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify(e.toasts));
     await e.act('wk-prev');
     const back = spendInput(e.html(), 'nextdoor');
-    ok('the typed December figure is cleared once saved (no box still holding 900)', !/value="900"/.test(back) && (rowCells(e.html(), 'Nextdoor') || {}).spend !== null, back || (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    ok('once December is saved, the previous week shows no box still holding 900',!/value="900"/.test(back) && (rowCells(e.html(), 'Nextdoor') || {}).spend !== null, back || (rowCells(e.html(), 'Nextdoor') || {}).spend);
 
     const s = boot({ leads, spend: {}, now: utc(2027, 1, 4, 4, 58) });
     await s.open(); await s.tab('weekly');
@@ -326,6 +338,81 @@ const FB = 'Facebook / Instagram';
     await f.act('spend-save', { 'data-lsf-src': 'nextdoor' });
     ok('a box without its month attribute still saves the week\'s month (no crash)', JSON.stringify(f.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify([f.calls.spendSaves, f.toasts]));
     ok('negative control: a Save in the same week saves December 2026 too', JSON.stringify(s.calls.spendSaves) === '[["2026-12","nextdoor",90000]]' && s.toasts.some((t) => t[0] === 'Saved December 2026 spend'), JSON.stringify([s.calls.spendSaves, s.toasts]));
+  }
+
+  // One Nextdoor lead early in the running week (Mon 2026-12-14 00:30 Eastern), no spend entered.
+  const ND = [{ id: 'n1', createdAt: utc(2026, 12, 14, 5, 30), confirmedSource: 'nextdoor' }];
+
+  section('9. a week across two months: the Save writes the month its box shows');
+  {
+    // Week Mon 2026-11-30 .. Sun 2026-12-06: November entered, December missing. The Monday's month is November.
+    const leads = [{ id: 'f1', createdAt: utc(2026, 12, 1, 15), confirmedSource: 'meta_ads' }];
+    const e = boot({ leads, spend: { '2026-11': { facebook: 300000 } } });
+    await e.open(); await e.tab('weekly'); await e.act('wk-prev'); await e.act('wk-prev');
+    const box = spendInput(e.html(), 'meta_ads');
+    ok('control: week 2026-11-30..2026-12-06, the box asks for December 2026', weekShown(e.html()) === '2026-11-30..2026-12-06' && /data-lsf-spendmo="2026-12"/.test(box) && /Enter the December 2026 total/.test((rowCells(e.html(), FB) || {}).spend || ''), weekShown(e.html()) + ' ' + box);
+    e.typeSpend('meta_ads', '3100');
+    await e.act('spend-save', { 'data-lsf-src': 'meta_ads' });
+    ok('the Save writes December 2026, never over the November figure', JSON.stringify(e.calls.spendSaves) === '[["2026-12","facebook",310000]]', JSON.stringify(e.calls.spendSaves));
+    ok('the toast names December 2026', e.toasts.some((t) => t[0] === 'Saved December 2026 spend') && !e.toasts.some((t) => /November/.test(t[0])), JSON.stringify(e.toasts));
+  }
+
+  section('10. a refused spend save');
+  {
+    const e = boot({ leads: ND, spend: {}, saveSpendOk: false });
+    await e.open(); await e.tab('weekly');
+    await e.typeIn({ 'data-lsf-spendinp': 'nextdoor', 'data-lsf-spendmo': '2026-12' }, '900');
+    e.typeSpend('nextdoor', '900');
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('control: the save was tried', JSON.stringify(e.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify(e.calls.spendSaves));
+    ok('an error toast, and no "Saved" toast', e.toasts.some((t) => t[1] === 'error') && !e.toasts.some((t) => /^Saved /.test(t[0])), JSON.stringify(e.toasts));
+    ok('the box is still there', !!spendInput(e.html(), 'nextdoor'), (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    await e.act('wk-prev'); await e.act('wk-next');
+    ok('and after a redraw it still holds the typed 900', /value="900"/.test(spendInput(e.html(), 'nextdoor')), spendInput(e.html(), 'nextdoor') || (rowCells(e.html(), 'Nextdoor') || {}).spend);
+  }
+
+  section('11. right after a Save the box is gone');
+  {
+    const e = boot({ leads: ND, spend: {} });
+    await e.open(); await e.tab('weekly');
+    ok('control: the Nextdoor box asks for December 2026', /data-lsf-spendmo="2026-12"/.test(spendInput(e.html(), 'nextdoor')), (rowCells(e.html(), 'Nextdoor') || {}).spend);
+    e.typeSpend('nextdoor', '900');
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('control: saved', JSON.stringify(e.calls.spendSaves) === '[["2026-12","nextdoor",90000]]', JSON.stringify(e.calls.spendSaves));
+    const sp = (rowCells(e.html(), 'Nextdoor') || {}).spend || '';
+    ok('with no other action, the box is gone and the row shows a dollar figure', !spendInput(e.html(), 'nextdoor') && /^\$\d/.test(sp) && !/Not connected/.test(sp), sp);
+  }
+
+  section('12. Save on an empty or zero box');
+  for (const v of ['', '0']) {
+    const e = boot({ leads: ND, spend: {} });
+    await e.open(); await e.tab('weekly');
+    e.typeSpend('nextdoor', v);
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('"' + v + '": nothing is saved and the owner is asked for dollars', e.calls.spendSaves.length === 0 && e.toasts.some((t) => t[1] === 'info' && /in dollars first/.test(t[0])), JSON.stringify([e.calls.spendSaves, e.toasts]));
+  }
+
+  section('13. dollars with cents');
+  {
+    const e = boot({ leads: ND, spend: {} });
+    await e.open(); await e.tab('weekly');
+    e.typeSpend('nextdoor', '19.99');
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    ok('19.99 saves 1999 cents, not 1998', JSON.stringify(e.calls.spendSaves) === '[["2026-12","nextdoor",1999]]', JSON.stringify(e.calls.spendSaves));
+  }
+
+  section('14. the Report tab after a Weekly Save');
+  {
+    const invoices = [{ leadId: 'n1', pays: [{ at: utc(2026, 12, 14, 5, 45), amount: 500 }] }];
+    const e = boot({ leads: ND.map((l) => Object.assign({ firstName: 'Test', lastName: 'Lead' }, l)), invoices, spend: {} });
+    await e.open(); await e.tab('report');
+    const row = () => { const h = e.html(), i = h.indexOf('data-label="Source">Nextdoor<'); return i < 0 ? '' : h.slice(i, h.indexOf('</tr>', i)); };
+    ok('control: before the Save the Report has a Nextdoor row with no ad spend', /data-label="Ad spend">—</.test(row()), row() || e.html().slice(0, 400));
+    await e.tab('weekly');
+    e.typeSpend('nextdoor', '900');
+    await e.act('spend-save', { 'data-lsf-src': 'nextdoor' });
+    await e.tab('report');
+    ok('after it, the Nextdoor ad spend is $900.00', /data-label="Ad spend">\$900\.00</.test(row()), row());
   }
 
   T.done();

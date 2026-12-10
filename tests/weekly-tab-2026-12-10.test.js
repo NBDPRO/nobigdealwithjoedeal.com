@@ -11,7 +11,8 @@
  *   2. the running week says it is not over; alerts come from the last full
  *      week, in dollars, with the screen's source names;
  *   3. a week that runs into a month with no spend says which month is missing,
- *      and its box saves THAT month;
+ *      and its box saves THAT month (read off the box as drawn), the toast
+ *      naming it;
  *   4. the tab, its reads and its data are for the owner only;
  *   5. a failed read of the alert settings or the bookings looks like a failed
  *      read (never blank, never 0), saving is blocked until a good read, and a
@@ -60,7 +61,9 @@ function boot(o) {
       Object.defineProperty(n, 'innerHTML', { get: () => inner, set: (v) => { inner = v; paints++; } });
       n.querySelector = (sel) => {
         const m = /data-lsf-spendinp="([^"]+)"/.exec(sel);
-        return m && new RegExp('data-lsf-spendinp="' + m[1] + '"').test(n.innerHTML) ? { value: inputs[m[1]] || '' } : null;
+        if (!m) return null;                             // the box as drawn, with its own attributes (as a browser reads them)
+        const tag = (new RegExp('<input[^>]*data-lsf-spendinp="' + m[1] + '"[^>]*>').exec(n.innerHTML) || [])[0];
+        return tag ? { value: inputs[m[1]] || '', getAttribute: (a) => { const v = new RegExp(' ' + a + '="([^"]*)"').exec(tag); return v ? v[1] : null; } } : null;
       };
       return n;
     },
@@ -84,7 +87,7 @@ function boot(o) {
     },
     NBDWeeklyData: {
       loadAppointments: async (fromMs) => { calls.appts.push(fromMs); return typeof o.appts === 'function' ? o.appts(calls.appts.length, fromMs) : (o.appts || []); },
-      loadMonthlySpend: async () => { calls.spendLoads++; calls.monthlySpendLoads++; return typeof o.spendRead === 'function' ? o.spendRead(calls.monthlySpendLoads) : (owner ? (o.spend || {}) : null); },
+      loadMonthlySpend: async () => { calls.spendLoads++; calls.monthlySpendLoads++; return typeof o.spendRead === 'function' ? o.spendRead(calls.monthlySpendLoads) : (owner ? JSON.parse(JSON.stringify(o.spend || {})) : null); },  // its own object, as weekly-data.js returns
       loadWeeklyAlerts: async () => { calls.alertsLoads++; return typeof o.alerts === 'function' ? o.alerts(calls.alertsLoads) : (o.alerts === undefined ? {} : o.alerts); },
       saveWeeklyAlerts: async (a) => { calls.alertSaves.push(a); return true; },
     },
@@ -190,6 +193,7 @@ const TOTAL = '<strong>All sources</strong>';
     e.typeSpend('meta_ads', '3100');
     await e.act('spend-save', { 'data-lsf-src': 'meta_ads' });
     ok('the box saves the MISSING month (2026-12), not the week\'s first month', JSON.stringify(e.calls.spendSaves) === '[["2026-12","facebook",310000]]', JSON.stringify(e.calls.spendSaves));
+    ok('and the toast names December 2026, not November', e.toasts.some((t) => t[0] === 'Saved December 2026 spend') && !e.toasts.some((t) => /November/.test(t[0])), JSON.stringify(e.toasts));
   }
 
   section('4. owner only');
