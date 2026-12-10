@@ -65,7 +65,8 @@ const serverSays = (body) => () => Promise.resolve({ ok: true, blob: () => Promi
  *   o.startup    'failed' = the start-up tag for file-handoff.js is on the page but the file never ran
  *   o.flagLate   true = window._iosApp is not set at start-up (the test sets it later)
  *   o.script     (path, nth) => 'fail' to make that script tag fail to load, 'hang' to make it never answer
- *   o.parser     'throws' = the browser's HTML parser throws (something nobody planned for)
+ *   o.parser     'throws' = the browser's HTML parser throws (something nobody planned for);
+ *                'unsafe' = the parsed document holds a script, a frame, and elements with on* and srcdoc attributes
  *   o.build      { ms, fails, never }: how the stand-in PDF engine behaves
  *   o.fetch      (url) => Response-like (default: every fetch is refused)
  *   o.shares     what each navigator.share call does, in order: 'ok' or an error name (default 'ok')
@@ -139,7 +140,7 @@ function world(o) {
   function html2pdf() {
     const prop = {};
     const run = (kind) => new Promise((resolve, reject) => {
-      const made = { kind, html: prop.src && prop.src.html, opt: prop.opt };
+      const made = { kind, html: prop.src && prop.src.html, left: prop.src && prop.src.left, opt: prop.opt };
       log.builds.push(made);
       const cover = doc.createElement('div');
       cover.className = 'html2pdf__overlay';
@@ -170,7 +171,20 @@ function world(o) {
   class Parser {
     parseFromString(html) {
       if (o.parser === 'throws') throw new Error('parser blew up');
-      const body = { html, firstChild: null, querySelectorAll: () => [], insertBefore() {}, cloneNode() { return { html }; } };
+      // 'unsafe': what a document with live content parses to. The copy handed to the PDF engine lists what is left in it.
+      let nodes = o.parser !== 'unsafe' ? [] : [
+        ['script', ['src']], ['iframe', ['src']], ['object', ['data']], ['embed', ['src']],
+        ['img', ['src', 'onerror', 'ONLOAD']], ['div', ['class', 'onclick', 'srcdoc']], ['a', ['href', 'OnMouseOver']],
+      ].map(([tag, names]) => {
+        const node = { tag, attributes: names.map((name) => ({ name })), remove() { nodes = nodes.filter((x) => x !== node); } };
+        node.removeAttribute = (name) => { node.attributes = node.attributes.filter((a) => a.name !== name); };
+        return node;
+      });
+      const body = {
+        html, firstChild: null, insertBefore() {},
+        querySelectorAll: (sel) => (sel === '*' ? nodes.slice() : nodes.filter((x) => sel.split(/,\s*/).indexOf(x.tag) !== -1)),
+        cloneNode() { return { html, left: nodes.map((x) => x.tag + ':' + x.attributes.map((a) => a.name).join(',')) }; },
+      };
       return { head: { querySelectorAll: () => [] }, body };
     }
   }
@@ -428,6 +442,7 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(2500);
     const file = w.sharedFile();
     ok('the share sheet is asked for once, with one file', w.log.shares.length === 1 && !!file && w.log.shares[0].files.length === 1, JSON.stringify({ shares: w.log.shares.length }));
+    ok('...the file and nothing else (no title, text or link beside it)', w.log.shares.length === 1 && Object.keys(w.log.shares[0]).join() === 'files', w.log.shares[0] && Object.keys(w.log.shares[0]).join());
     ok('...a PDF named as the document is', !!file && file.name === 'Smith-Estimate.pdf' && file.type === 'application/pdf', file && file.name + ' ' + file.type);
     ok('...with the bytes the PDF engine made', !!file && (await textOf(file)) === BUILT);
     ok('the PDF was made as a file, never as a download', w.log.builds.length === 1 && w.log.builds[0].kind === 'outputPdf:blob', JSON.stringify(w.log.builds.map((b) => b.kind)));
@@ -649,6 +664,30 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     await w.pass(2500);
     ok('...and with nothing changed since, Preview PDF shows that signed PDF without making it a third time', w.log.builds.length === 2 && !!w.sheet(), w.log.builds.length);
   });
+  await scene(async () => {
+    // This phone cannot share files, and the document has a PDF made by the server: the link is offered instead.
+    const w = world({ fetch: serverSays(FROM_SERVER), canShare: false });
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    const link = w.button('Share a link instead');
+    ok('a phone that cannot share files: the message offers to share the document\'s link instead', w.dialogs().length === 1 && !!link && w.log.shares.length === 0, JSON.stringify(w.dialogs().map((d) => d.textContent)));
+    w.tap(link);
+    await settle();
+    ok('...and that button shares the link to the server\'s PDF', w.log.shares.length === 1 && w.log.shares[0].url === SERVER_PDF && w.stayedPut(), JSON.stringify(w.log.shares));
+  });
+  for (const platform of ['iphoneApp', 'desktopTab']) {
+  await scene(async () => {
+    // A document carrying live content. The copy handed to the PDF engine has none of it left.
+    const w = world({ platform, parser: 'unsafe' });
+    w.openDoc();
+    w.tap(w.btn(platform === 'iphoneApp' ? 'Share PDF' : 'Download PDF'));
+    await w.pass(2500);
+    const left = (w.log.builds[0] && w.log.builds[0].left) || null;
+    ok(platform + ': scripts, frames, objects and embeds are taken out of the copy the PDF is made from', !!left && !left.some((x) => /^(script|iframe|object|embed):/.test(x)), JSON.stringify(left));
+    ok(platform + ': ...and so is every on* attribute and srcdoc, whatever its capitals; other attributes stay', !!left && left.join(' ') === 'img:src div:class a:href', JSON.stringify(left));
+  });
+  }
   await scene(async () => {
     // A document that is only a link (no page to build from), and the fetch is refused.
     const w = world();
