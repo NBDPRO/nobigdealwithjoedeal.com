@@ -85,8 +85,9 @@ const STAGES = { 'new': ['New', 'new'], contacted: ['Contacted', 'active'], insp
 /**
  * Boot the Call Center on the fake DOM. opts: uid, claims (null = not loaded yet), leads, calls (phone_calls rows),
  * profile (this tenant's companyProfile), tenant (whose saved profile is loaded; null = none yet), flags, brand,
- * platform, lazy ('none' no loader and no module | 'never' | 'pending' | 'real'), hook (false = the view without
- * its re-engage statement), realShare (the real phone-share.js), realProfile (the real company-profile.js).
+ * platform, lazy ('none' no loader and no module | 'never' | 'pending' | 'real'), lost (part of a file name whose
+ * first fetch fails), hook (false = the view without its re-engage statement), realShare (the real phone-share.js),
+ * realProfile (the real company-profile.js).
  */
 function boot(opts) {
   const o = opts || {};
@@ -99,7 +100,7 @@ function boot(opts) {
   // What the stubs answer. A test may change these between taps.
   const st = {
     tenant: 'tenant' in o ? o.tenant : uid, resolve: undefined, save: 'ok', share: { shared: true, via: 'sms' }, move: true,
-    confirm: true, check: { ok: true }, lazy: o.lazy || '', hold: null, updateFails: false, clipFails: false,
+    confirm: true, check: { ok: true }, lazy: o.lazy || '', lost: o.lost || '', hold: null, updateFails: false, clipFails: false,
   };
   const events = [], tripped = [], bus = {};
   const trip = (name) => () => { tripped.push(name); };
@@ -140,6 +141,7 @@ function boot(opts) {
     confirm: K.spy(async (q) => { events.push(['ask', q]); return st.confirm; }),
     load: K.spy((src) => {
       if (st.lazy === 'pending') return new Promise(() => {});
+      if (st.lost && src.indexOf(st.lost) !== -1) { st.lost = ''; return Promise.resolve(); }   // one fetch fails: the loader still resolves
       if (st.lazy === 'real' && /\.js(\?|$)/.test(src)) run(src.replace(/^\/pro\/js\//, '').replace(/\?.*$/, ''));
       return Promise.resolve();
     }),
@@ -277,6 +279,17 @@ async function block(title, fn) {
     S.ok('once the files arrive the section shows without another tap', !!real.sec() && same(real.ids(), QUIET), show(real.ids()));
     real.redraw(); real.redraw(); await real.settle();
     S.ok('...and nothing is fetched a second time', same(real.spies.load.calls.map((c) => c[0]), ASKED), show(real.spies.load.calls));
+
+    // One of the two scripts fails once (a dropped connection). The loader resolves either way, so the other file runs.
+    for (const lost of ['reengage-logic.js', 'reengage-queue.js']) {
+      const half = boot({ lazy: 'real', lost });
+      await half.open();
+      S.ok('control: when ' + lost + ' fails once, the first render draws no section', !half.sec() && half.html() === plain.html() && (!half.win.NBDReengage || !half.win.NBDReengageQueue));
+      half.redraw(); await half.settle();
+      S.ok('...the next render asks again, and the section shows once ' + lost + ' arrives', !!half.sec() && same(half.ids(), QUIET) && same(half.spies.load.calls.map((c) => c[0]), ASKED.concat(ASKED)), show(half.spies.load.calls));
+      half.redraw(); half.redraw(); await half.settle();
+      S.ok('...after which nothing more is fetched (' + lost + ')', same(half.spies.load.calls.map((c) => c[0]), ASKED.concat(ASKED)), show(half.spies.load.calls));
+    }
 
     const killed = boot({ flags: { reengageQueue: false } });
     await killed.open();
