@@ -542,6 +542,13 @@
     } catch (_) { return {}; }
   }
 
+  // Is the signed-in company the NBD platform tenant? Asked of company-profile.js (_isNbdPlatformTenant: the
+  // company key, never the brand). resolveBrand().isNbd is also true for any tenant that has not set a legal
+  // name yet, so it cannot gate something that is NBD's alone. Unknown is false.
+  function _isNbdPlatform() {
+    try { return typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) { return false; }
+  }
+
   // Classes for the scope-standard blocks, emitted with the blocks themselves (not
   // in buildBaseCss) so documents without them stay byte-identical, and with no
   // inline style attributes (the inline-style ratchet only goes down).
@@ -613,7 +620,7 @@
       </ul>` : ''}` : '';
     // Form number: No Big Deal's own documents only (the registry is NBD's), and only once Jo has confirmed
     // the number order: stampFor() answers '' until form-numbers.js ORDER_CONFIRMED is on.
-    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd) ? FN.stampFor('estimate_scope') : '';
+    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd && _isNbdPlatform()) ? FN.stampFor('estimate_scope') : '';
     const changeOrders = `
       <h2>Change Orders</h2>
       <p class="scope-note">${escapeHtml(D.changeOrders)}</p>${fmLabel ? `
@@ -992,7 +999,7 @@ ${footer}
     });
     const tiers = meta.tiers || null;  // Optional: { good, better, best } per-tier totals
     const _scope = _scopeBlocks(estimate, meta, _acc);
-    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd) ? window.NBDFormNumbers.stampFor('proposal') : '';
+    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd && _isNbdPlatform()) ? window.NBDFormNumbers.stampFor('proposal') : '';
 
     // Bullet-style scope summary (by category, no prices)
     const groups = groupByCategory(estimate.lines || []);

@@ -101,7 +101,9 @@
   };
 
   // "NBD defaults" (Jo, 2026-12-09): fills the two change-order rates for NBD only; the person still presses Save, so
-  // nothing is written from here. Shown to NBD's own owner or admin, never to another company.
+  // nothing is written from here. Shown to NBD's own owner or admin, never to another company. "NBD" is decided by
+  // the signed-in company (company-profile.js _isNbdPlatformTenant), not by the brand: a company that has not set a
+  // legal name yet has an NBD-looking brand. Not known yet means hidden.
   window._estimateScopeNbdDefaults = function () { return { extraLayer: '85', fascia: '14' }; };
   function _nbdDefaultsAllowed() {
     const W = window, c = W._userClaims || {}, uid = (W._user && W._user.uid) || '';
@@ -109,7 +111,7 @@
     const canEdit = role === 'company_admin' || role === 'admin' ||
       (role !== 'viewer' && role !== 'sales_rep' && role !== 'manager' && !!uid && (!c.companyId || c.companyId === uid));
     let nbd = false;
-    try { nbd = typeof W._isNbdBrandProfile === 'function' && W._isNbdBrandProfile() === true; } catch (e) { nbd = false; }
+    try { nbd = typeof W._isNbdPlatformTenant === 'function' && W._isNbdPlatformTenant() === true; } catch (e) { nbd = false; }
     return canEdit && nbd;
   }
   function _syncNbdDefaults() {

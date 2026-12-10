@@ -201,10 +201,13 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   const d = win._estimateScopeNbdDefaults();
   const dc = fromForm({ ...blank, extraLayer: d.extraLayer, fascia: d.fascia }, {});
   ok('the defaults are $85 per square and $14 per foot, as whole cents', dc.write && dc.write.changeOrderRates.extraLayerPerSquareCents === 8500 && dc.write.changeOrderRates.fasciaPerLinearFootCents === 1400, JSON.stringify(dc));
-  function shownFor(claims, nbd) {
+  // nbd: the signed-in company IS the NBD platform tenant. brandLooksNbd: what the brand alone says (true for any
+  // company that has not set a legal name yet). identityKnown false: company-profile.js has not answered yet.
+  function shownFor(claims, nbd, brandLooksNbd, identityKnown) {
     const btn = { hidden: true }, note = { hidden: true };
     const w = { console: { log() {}, warn() {}, error() {} }, addEventListener() {}, location: { hostname: 'x' },
-      _userClaims: claims, _user: { uid: 'u1' }, _isNbdBrandProfile: () => nbd,
+      _userClaims: claims, _user: { uid: 'u1' }, _isNbdBrandProfile: () => (brandLooksNbd === undefined ? nbd : brandLooksNbd),
+      _isNbdPlatformTenant: identityKnown === false ? undefined : () => nbd,
       document: { addEventListener() {}, getElementById(id) { return id === 'cp_scope_nbdDefaults' ? btn : (id === 'cp_scope_nbdDefaultsNote' ? note : null); } } };
     w.window = w;
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-settings.js'), 'utf8'), vm.createContext(w));
@@ -214,6 +217,8 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   ok('NBD company admin sees it', shownFor({ role: 'company_admin', companyId: 'nbd' }, true) === true);
   ok('another company never sees it (gate: the NBD owner case above shows it)', shownFor({}, false) === false && shownFor({ role: 'company_admin', companyId: 'acme' }, false) === false);
   ok('a rep, viewer or manager at NBD does not see it', ['sales_rep', 'viewer', 'manager'].every(r => shownFor({ role: r, companyId: 'nbd' }, true) === false));
+  ok('a company with no legal name yet (its brand still looks like NBD) never sees it', shownFor({}, false, true) === false && shownFor({ role: 'company_admin', companyId: 'acme' }, false, true) === false);
+  ok('who is signed in is not known yet: hidden, whatever the brand says', shownFor({}, true, true, false) === false);
   ok('more than 20 not-included lines are capped', fromForm({ ...blank, notIncluded: Array.from({ length: 30 }, (_, i) => 'item ' + i).join('\n') }, {}).write.notIncluded.length === 20);
 }
 

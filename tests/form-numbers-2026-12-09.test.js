@@ -7,7 +7,9 @@
  * document prints a form number, not even No Big Deal's. With it on, the estimate and
  * the estimate scope page print theirs for No Big Deal only; another tenant prints
  * none (negatives are gated by rendered() so a blank page cannot pass for "nothing
- * leaked").
+ * leaked"). "No Big Deal" means the signed-in company IS the NBD platform tenant
+ * (company-profile.js _isNbdPlatformTenant), never "the brand looks like NBD": a
+ * tenant that has not set a legal name yet has an NBD-looking brand.
  * Run: node tests/form-numbers-2026-12-09.test.js
  */
 'use strict';
@@ -55,7 +57,9 @@ t('every generator and library document type has a number', () => {
 const SHIPPED = fs.readFileSync(path.join(ROOT, 'docs/pro/js/form-numbers.js'), 'utf8');
 const SWITCHED_ON = SHIPPED.replace('var ORDER_CONFIRMED = false;', 'var ORDER_CONFIRMED = true;');
 function load(brand, switchOn) {
-  const win = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => ({}), _brand: () => brand, _isNbdBrandProfile: () => !brand.legalName };
+  // Signed in as NBD's own company exactly when the brand is NBD's. The no-legal-name tenant is tested below
+  // with the real company-profile.js.
+  const win = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => ({}), _brand: () => brand, _isNbdBrandProfile: () => !brand.legalName, _isNbdPlatformTenant: () => !brand.legalName };
   win.window = win;
   const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-scope-standard.js'), 'utf8'), ctx);
@@ -88,5 +92,35 @@ t('another tenant prints no NBD form number, switch off or on (rendered gate fir
     assert.ok(rendered(html));
     assert.ok(!anyFormNumber(html));
   });
+});
+
+// The REAL company-profile.js decides who is NBD. A company that never set brand.legalName resolves to NBD's
+// brand (company-profile.js _isNbdBrand), so the brand alone cannot be the gate.
+function loadReal(companyId, ownerUid) {
+  const store = {};
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const win = { addEventListener() {}, removeEventListener() {}, localStorage, __NBD_OWNER_UID: ownerUid, _userClaims: { companyId: companyId }, _user: { uid: companyId } };
+  win.window = win;
+  const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, document: undefined }));
+  ['company-profile.js', 'estimate-scope-standard.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js', f), 'utf8'), ctx));
+  vm.runInContext(SWITCHED_ON, ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-finalization.js'), 'utf8'), ctx);
+  return ctx.window;
+}
+t('a company with no legal name is not NBD: no form number, even with the switch on (real company-profile.js)', () => {
+  const w = loadReal('acme-owner-uid', 'nbd-owner-uid');
+  assert.strictEqual(w._isNbdBrandProfile(), true, 'gate: with no legal name the brand alone still says NBD');
+  assert.strictEqual(w._isNbdPlatformTenant(), false);
+  [w.EstimateFinalization.formatRetailQuote(estimate, meta).html, w.EstimateFinalization.formatSingleQuote(estimate, meta).html].forEach((html) => {
+    assert.ok(rendered(html));
+    assert.ok(!anyFormNumber(html), 'an NBD form number printed for a company that is not NBD');
+  });
+});
+t('...and NBD\'s own company still prints them with the switch on (so the check above is not a blank pass)', () => {
+  const w = loadReal('nbd-owner-uid', 'nbd-owner-uid');
+  assert.strictEqual(w._isNbdPlatformTenant(), true);
+  const html = w.EstimateFinalization.formatRetailQuote(estimate, meta).html;
+  assert.ok(rendered(html));
+  assert.ok(/Form NBD-202/.test(html) && /Form NBD-201/.test(html));
 });
 console.log('form-numbers: ' + n + ' passed');
