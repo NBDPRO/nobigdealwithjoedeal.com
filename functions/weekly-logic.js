@@ -162,7 +162,7 @@
   function isImported(l) { return l.importedAt != null || l.meter === 'import'; }
   /**
    * Every pipeline entry: { ms (null = undated), lead, repeat, imported }. One per counted lead (promotedAt,
-   * else createdAt) plus one per repeat job (origin 'add_job') from o.jobsByLead.
+   * else createdAt) plus one per repeat job (origin 'add_job', not deleted) from o.jobsByLead.
    */
   function entries(o, tz) {
     var out = [];
@@ -172,7 +172,7 @@
       out.push({ ms: promoted != null ? promoted : toMs(l.createdAt, tz), lead: l, repeat: false, imported: isImported(l) });
       var js = l.id != null ? own(o.jobsByLead, String(l.id)) : null;
       (Array.isArray(js) ? js : []).forEach(function (j) {
-        if (j && j.origin === 'add_job') out.push({ ms: toMs(j.createdAt, tz), lead: l, repeat: true, imported: false });
+        if (j && j.deleted !== true && j.origin === 'add_job') out.push({ ms: toMs(j.createdAt, tz), lead: l, repeat: true, imported: false });
       });
     });
     return out;

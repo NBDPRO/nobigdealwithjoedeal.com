@@ -291,7 +291,7 @@ t('f. a promoted prospect counts the week it was promoted; a repeat customer\'s 
     { id: 'P', confirmedSource: 'door_knock', createdAt: ms('2026-10-05T15:00:00Z'), promotedAt: { seconds: ms('2026-12-08T15:00:00Z') / 1000 } },
     { id: 'R', confirmedSource: 'referral', createdAt: ms('2025-06-01T15:00:00Z'), inspectionDate: ms('2025-06-03T15:00:00Z') },
   ];
-  const jobsByLead = { R: [{ id: 'j1', origin: 'add_job', createdAt: ms('2026-12-09T15:00:00Z') }, { id: 'j0', createdAt: ms('2026-12-09T15:00:00Z') }] };
+  const jobsByLead = { R: [{ id: 'j1', origin: 'add_job', createdAt: ms('2026-12-09T15:00:00Z') }, { id: 'j0', createdAt: ms('2026-12-09T15:00:00Z') }, { id: 'j2', origin: 'add_job', deleted: true, createdAt: ms('2026-12-10T15:00:00Z') }] };
   const o = { leads, jobsByLead, tz: TZ, isSourceKey: isKey, nowMs: ms('2027-01-20T12:00:00Z') };
   const dec = W.weekReport(Object.assign({ weekStart: '2026-12-07' }, o));
   assert.strictEqual(rowOf(dec, 'door_knock').leads, 1);
