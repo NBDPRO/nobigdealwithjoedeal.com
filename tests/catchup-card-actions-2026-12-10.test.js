@@ -25,7 +25,9 @@
  *   await h.tap('[data-cu="work-cat"][data-key="siding"]')  → true when the button was there
  *   h.$(sel) / h.$$(sel) / h.text(sel)   the rendered page
  *   h.leadWrites()   [{ op, path, data }] updates to leads/… (in order)
- *   h.fs             { writes, docs, failNext, txReads } — set failNext = { code } to make the next write throw
+ *   h.fs             { writes, docs, failNext, txReads } — set failNext = { code, message? } to make the next write throw
+ *                    (no message: a sentence that is not the code, as real Firestore errors have; every write
+ *                    holding undefined is refused the way the SDK does, and the suite fails at the end on any)
  *   h.lead(id)       the in-memory lead (window._leads)
  *   h.log()          the Undo log (progress doc state); h.lastLog()
  *   h.toasts         [{ msg, type }]; h.lastToast()
@@ -56,6 +58,28 @@ const STAGE_WRITE_RUNNABLE = '(function () {\n' + K.read('docs/pro/js/stage-writ
   + '\nglobalThis.__stageWrite = { commitStageChange, stageActor, undoBackfillCompletion, undoLostMove };\n})();';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// The Firestore SDK (not set up with ignoreUndefinedProperties) refuses a write holding undefined
+// anywhere in it, nested fields and arrays included. The fake refuses it the same way, and every
+// refusal is kept here: a swallowed one (saveProgress catches) still fails the suite at the end.
+const UNDEF_HITS = [];
+function undefinedAt(v, at) {
+  if (v === undefined) return at || '(the data)';
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { const p = undefinedAt(v[i], at + '[' + i + ']'); if (p) return p; } return null; }
+  // A plain object from this realm or the vm's (its prototype is an Object.prototype); Dates and sentinels are values.
+  const pr = v && typeof v === 'object' ? Object.getPrototypeOf(v) : undefined;
+  if (pr === null || (pr && Object.getPrototypeOf(pr) === null)) {
+    for (const k of Object.keys(v)) { const p = undefinedAt(v[k], at ? at + '.' + k : k); if (p) return p; }
+  }
+  return null;
+}
+function refuseUndefined(op, p, data) {
+  const where = undefinedAt(data, '');
+  if (!where) return;
+  UNDEF_HITS.push(op + ' ' + p + ': ' + where);
+  const e = new Error('Function ' + op + '() called with invalid data. Unsupported field value: undefined (found in field ' + where + ')');
+  e.code = 'invalid-argument';
+  throw e;
+}
 // The stage roles the app's pipeline gives these keys (crm-stages.js / functions/stage-roles.js).
 const ROLE_OF = {
   lost: 'lost', contract_signed: 'active', crew_scheduled: 'job', install_in_progress: 'job',
@@ -110,7 +134,8 @@ async function open(opts) {
   const maybeFail = () => {
     if (!fs.failNext) return;
     const f = fs.failNext; fs.failNext = null;
-    const e = new Error(f.message || f.code || 'fail'); e.code = f.code; throw e;
+    // A real Firestore error carries a sentence as its message, never just the code: code-reading code is checked for real.
+    const e = new Error(f.message || ('Simulated store failure for code ' + f.code)); e.code = f.code; throw e;
   };
   // arrayUnion appends (what Firestore does for a new element); every other value is stored as written.
   const apply = (p, data) => {
@@ -150,15 +175,15 @@ async function open(opts) {
     collection: (db, ...segs) => ({ path: segs.join('/') }),
     serverTimestamp: () => TS,
     arrayUnion: (...x) => ({ arrayUnion: x.length === 1 ? x[0] : x }),
-    updateDoc: async (ref, data) => { maybeFail(); fs.writes.push({ op: 'update', path: path(ref), data }); apply(path(ref), data); },
-    setDoc: async (ref, data) => { maybeFail(); fs.writes.push({ op: 'set', path: path(ref), data }); fs.docs[path(ref)] = data; },
+    updateDoc: async (ref, data) => { maybeFail(); refuseUndefined('updateDoc', path(ref), data); fs.writes.push({ op: 'update', path: path(ref), data }); apply(path(ref), data); },
+    setDoc: async (ref, data) => { maybeFail(); refuseUndefined('setDoc', path(ref), data); fs.writes.push({ op: 'set', path: path(ref), data }); fs.docs[path(ref)] = data; },
     getDoc: async (ref) => { const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => d }; },
-    addDoc: async (col, data) => { maybeFail(); fs.writes.push({ op: 'add', path: path(col), data }); return { id: 'added-' + fs.writes.length }; },
+    addDoc: async (col, data) => { maybeFail(); refuseUndefined('addDoc', path(col), data); fs.writes.push({ op: 'add', path: path(col), data }); return { id: 'added-' + fs.writes.length }; },
     runTransaction: async (db, fn) => { maybeFail(); return fn({
       get: async (ref) => { fs.txReads.push(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => (d ? clone(d) : d) }; },
-      update: (ref, data) => { fs.writes.push({ op: 'tx-update', path: path(ref), data }); apply(path(ref), data); },
+      update: (ref, data) => { refuseUndefined('Transaction.update', path(ref), data); fs.writes.push({ op: 'tx-update', path: path(ref), data }); apply(path(ref), data); },
       // set honours { merge: true } the way Firestore does (fields left out are kept); a plain set replaces.
-      set: (ref, data, opts) => { fs.writes.push({ op: 'tx-set', path: path(ref), data, opts }); if (opts && opts.merge) apply(path(ref), data); else fs.docs[path(ref)] = Object.assign({}, data); },
+      set: (ref, data, opts) => { refuseUndefined('Transaction.set', path(ref), data); fs.writes.push({ op: 'tx-set', path: path(ref), data, opts }); if (opts && opts.merge) apply(path(ref), data); else fs.docs[path(ref)] = Object.assign({}, data); },
     }); },
     stageRole,
     EmailDrip: o.hooks ? { onStageChange: hooks.drip } : undefined,
@@ -747,7 +772,7 @@ const ok = T.ok;
     const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
     await h.tap('[data-cu="not-win"][data-id="L1"]');
     h.reset();
-    h.fs.failNext = { code: 'unavailable' };
+    h.fs.failNext = { code: 'unavailable', message: 'Failed to get document because the client is offline.' };
     await h.tap('[data-cu="undo"]');
     // A dropped signal is not a reason to lose the only exact Undo: the entry stays so a second tap can run it.
     ok('an Undo whose transaction fails with a network error: "Could not undo … (unavailable). Try again." and the entry stays', JSON.stringify(h.lastToast()) === JSON.stringify({
@@ -1070,7 +1095,7 @@ const ok = T.ok;
     h.reset();
     await h.tap('[data-cu="undo"]');
     ok('change order Undo after the price was edited elsewhere: nothing written, the $12,000 stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].jobValue === 12000 && h.fs.docs['leads/L1'].changeOrders.length === 1, JSON.stringify(h.fs.writes));
-    ok('…leaves the Undo list and says why in plain words', h.log().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Change order Extra vent — Dana Sample-L1": the job price or its change orders were changed since. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…leaves the Undo list (also in the saved progress doc) and says why in plain words', h.log().length === 0 && h.progressDoc().log.length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Change order Extra vent — Dana Sample-L1": the job price or its change orders were changed since. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
     ok('…and the job on screen shows the saved $12,000', h.lead('L1').jobValue === 12000);
   }
   {
@@ -1104,7 +1129,7 @@ const ok = T.ok;
     h.reset();
     await h.tap('[data-cu="undo"]');
     ok('source Undo after a note was added elsewhere: nothing written, the note and answer stay', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].confirmedSourceNote === 'saw the truck on Main St' && h.fs.docs['leads/L1'].confirmedSource === 'google', JSON.stringify(h.fs.writes));
-    ok('…leaves the Undo list and says why', h.log().length === 0 && h.lastToast() && h.lastToast().msg === 'Can\'t undo "Source google — Dana Sample-L1": the source was changed since. Removed from the Undo list.', JSON.stringify(h.toasts));
+    ok('…leaves the Undo list (also in the saved progress doc) and says why', h.log().length === 0 && h.progressDoc().log.length === 0 && h.lastToast() && h.lastToast().msg === 'Can\'t undo "Source google — Dana Sample-L1": the source was changed since. Removed from the Undo list.', JSON.stringify(h.toasts));
   }
   {
     // (e) Source answered here, then a teammate re-confirmed the same answer elsewhere.
@@ -1339,6 +1364,203 @@ const ok = T.ok;
     await h.tap('[data-cu="undo"]');
     ok('change order Undo after an earlier one was deleted elsewhere: nothing written, the deleted one stays gone', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].changeOrders.length === 1 && h.fs.docs['leads/L1'].changeOrders[0].label === 'Fascia', JSON.stringify(h.fs.writes));
   }
+
+  // ── 24. Edges a second mutation run showed were unchecked (2026-12-10, round 1 fixer) ──
+  T.section('24. Change-order Undo with the same count and total, the retry codes, install dates, escaping, edges');
+  const CO_STALE = 'Can\'t undo "Change order Extra vent — Dana Sample-L1": the job price or its change orders were changed since. Removed from the Undo list.';
+  {
+    // Another phone swapped the change order for a different $250 one: same count, same job value.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.fs.docs['leads/L1'].changeOrders = [{ label: 'Gutter guard', cents: 25000, at: NOW + 3600000 }];
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('change order Undo after it was swapped elsewhere for another $250 one: nothing written, Gutter guard stays', h.leadWrites().length === 0
+      && h.fs.docs['leads/L1'].changeOrders.length === 1 && h.fs.docs['leads/L1'].changeOrders[0].label === 'Gutter guard' && h.fs.docs['leads/L1'].jobValue === 10050, JSON.stringify(h.fs.writes));
+    ok('…leaves the Undo list (also in the saved progress doc) and says why', h.log().length === 0 && h.progressDoc().log.length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: CO_STALE, type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    // The sold price was corrected on the job page after the change order; the job value was left alone.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.fs.docs['leads/L1'].originalJobValue = 9750;
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('change order Undo after the sold price was corrected elsewhere: nothing written, $9,750 stays', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].originalJobValue === 9750, JSON.stringify(h.fs.writes));
+    ok('…leaves the Undo list (also in the saved progress doc) and says why', h.log().length === 0 && h.progressDoc().log.length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: CO_STALE, type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    // Real Firestore errors carry the code and a sentence; the retry rule reads the code.
+    const RETRY = [['unavailable', 'Failed to get document because the client is offline.'], ['deadline-exceeded', 'Deadline expired before operation could complete.'],
+      ['aborted', 'Transaction failed: too much contention on these documents.'], ['cancelled', 'The operation was cancelled.'], ['resource-exhausted', 'Quota exceeded.']];
+    for (const [code, message] of RETRY) {
+      const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+      await h.tap('[data-cu="not-win"][data-id="L1"]');
+      h.reset();
+      h.fs.failNext = { code, message };
+      await h.tap('[data-cu="undo"]');
+      ok('a Not a win Undo that fails with ' + code + ' (a real message): "… (' + code + '). Try again." and the entry stays',
+        JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo "Not a win: Dana Sample-L1" (' + code + '). Try again.', type: 'error' }) && h.log().length === 1 && h.progressDoc().log.length === 1, JSON.stringify(h.toasts));
+    }
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="inst-start"]', '2026-12-10');
+    await h.tap('[data-cu="save-inst"]');
+    const w = h.leadWrites();
+    ok('an install that started today (no finish yet) is saved', w.length === 1 && sortedKeys(w[0].data) === 'installStartedOn,updatedAt' && w[0].data.installStartedOn === '2026-12-10'
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Saved ✓', type: 'success' }), JSON.stringify(h.toasts) + JSON.stringify(w));
+    const f = await open({ leads: [wonLead('L1')] });
+    f.type('[data-cu="inst-start"]', '2026-12-20');
+    await f.tap('[data-cu="save-inst"]');
+    ok('a start date in the future with no finish: nothing written, "Dates can\'t be in the future"', f.leadWrites().length === 0
+      && JSON.stringify(f.lastToast()) === JSON.stringify({ msg: 'Dates can\'t be in the future', type: 'error' }), JSON.stringify(f.toasts));
+    const g = await open({ leads: [wonLead('L1')] });
+    g.type('[data-cu="inst-start"]', '2026-11-03'); g.type('[data-cu="inst-finish"]', '2026-11-3');
+    await g.tap('[data-cu="save-inst"]');
+    ok('a finish date that is not a whole date: nothing written', g.leadWrites().length === 0, JSON.stringify(g.fs.writes));
+    const t = await open({ leads: [wonLead('L1')] });
+    t.type('[data-cu="inst-start"]', '2026-11-03T09:00');
+    await t.tap('[data-cu="save-inst"]');
+    ok('a start date with a time after it: nothing written', t.leadWrites().length === 0, JSON.stringify(t.fs.writes));
+    const s = await open({ leads: [wonLead('L1', { installStartedOn: '2026-11-03T09:00', installFinishedOn: '2026-11-04T17:00' })] });
+    ok('install dates stored with a time after them are still asked', !!s.$('[data-cu="save-inst"]'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { address: '<i>9 Elm</i>', installFinishedOn: 'x" data-evil="1' })] });
+    ok('an address with tags on the won-job card makes no element and shows as typed', !h.$('.cu-card i') && h.text('.cu-addr') === '<i>9 Elm</i>', h.text('.cu-addr'));
+    ok('…an install finish value with a quote makes no attribute', !h.$('[data-evil]'));
+    const lost = { id: 'X1', firstName: 'Lee', lastName: 'Lost', address: '<i>4 Oak</i>', stage: 'lost', createdAt: NOW - 20 * DAY, closedAt: NOW - DAY };
+    const l = await open({ leads: [lost] });
+    await l.tap('[data-cu="tab"][data-tab="lost"]');
+    ok('…and on the lost-reason card', !!l.$('[data-cu-card="lost"]') && !l.$('.cu-card i') && l.text('.cu-addr') === '<i>4 Oak</i>', l.text('.cu-card'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { jobValue: 9700, originalJobValue: 9800, changeOrders: [{ label: 'Credit', cents: -10000, at: 1 }] })] });
+    const li = h.text('.cu-list li') || '';
+    ok('a credit change order is listed as a minus, not as money added', li === 'Credit — −$100' || li === 'Credit — -$100', li);
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { workCategory: 'roofing' })] });
+    const pkg = h.$$('.cu-chip').filter((c) => /Package/.test(c.textContent));
+    ok('a kind of work outside the six (an old "roofing") still asks for the package', !!h.$('[data-cu="tier"]') && pkg.length === 1 && /cu-miss/.test(pkg[0].getAttribute('class')), pkg[0] && pkg[0].getAttribute('class'));
+  }
+  {
+    // Change orders on file but no sold price (old or hand-edited data): the sold price is worked out, in whole cents.
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }] })] });
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('no sold price on file: $10,050 less the $250 on file is kept as the sold price ($9,800), job value $10,150', w.length === 1 && w[0].data.originalJobValue === 9800 && w[0].data.jobValue === 10150, JSON.stringify(w));
+    const r = await open({ leads: [wonLead('L1', { jobValue: 10050, changeOrders: [{ label: 'Extra vent', cents: 25000.4, at: 1 }] })] });
+    r.type('[data-cu="co-label"]', 'Fascia'); r.type('[data-cu="co-amt"]', '100');
+    await r.tap('[data-cu="add-co"]');
+    ok('…a stored amount that is not whole cents is rounded first: sold price $9,800, not $9,799.996', r.leadWrites().length === 1 && r.leadWrites()[0].data.originalJobValue === 9800, JSON.stringify(r.fs.writes));
+  }
+  for (const [what, sel] of [['Paid by', '[data-cu="paid-by"][data-key="cash"]'], ['Source', '[data-cu="source"][data-key="yelp"]']]) {
+    const h = await open({ leads: [wonLead('L1')] });
+    const gd = h.ctx.getDoc;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; } return gd(ref); };
+    await h.tap(sel);
+    h.ctx.getDoc = gd;
+    ok(what + ': when the saved job cannot be read, nothing is written and "Could not save: unavailable"', h.leadWrites().length === 0 && h.log().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: unavailable', type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    const g = await open({ leads: [wonLead('L1')] });
+    delete g.fs.docs['leads/L1'];
+    await g.tap(sel);
+    ok(what + ': a job deleted since the card was drawn is not written back: "Could not save: not-found"', g.leadWrites().length === 0
+      && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: 'Could not save: not-found', type: 'error' }), JSON.stringify(g.toasts) + JSON.stringify(g.fs.writes));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    const sd = h.ctx.setDoc;
+    h.ctx.setDoc = async (ref, data) => { h.ctx.setDoc = sd; const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; };
+    await h.tap('[data-cu="work-cat"][data-key="siding"]');
+    ok('the answer is saved but the Undo log is not: the owner is told so', h.leadWrites().length === 1 && h.toasts.some((t) => t.msg === 'Saved — but the undo log could not be saved' && t.type === 'error'), JSON.stringify(h.toasts));
+  }
+  {
+    // Not a win and its Undo where the old values were stored as null: the keys come back as null, not dropped.
+    const h = await open({ leads: [closedJob('L1', { closedAt: null, lostReason: null })], roles: true, lostChoice: PRICE });
+    const before = clone(h.fs.docs['leads/L1']);
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    await h.tap('[data-cu="undo"]');
+    const after = h.fs.docs['leads/L1'];
+    ok('Not a win then Undo on a job with closedAt and lostReason stored as null: the document is back exactly, nulls included',
+      JSON.stringify(noUpdatedAt(after)) === JSON.stringify(before) && 'closedAt' in after && after.closedAt === null && 'lostReason' in after && after.lostReason === null, JSON.stringify(after));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { jobValue: '' })] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    ok('a job price saved as "" is "no price": "Add the job price first. Open the job to set it."', h.leadWrites().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Add the job price first. Open the job to set it.', type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    // Today's behaviour, which the owner has not decided on (see the session note): a job with only an old sold-by
+    // name and no uid is still asked, and a tap replaces the name; Undo puts the old name back.
+    const h = await open({ leads: [wonLead('L1', { soldByName: 'Old Rep' })] });
+    ok('[owner to confirm] a job with only an old sold-by name (no uid) is still asked "Sold by"', !!h.$('[data-cu="sold-by"]'));
+    await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
+    await h.tap('[data-cu="undo"]');
+    ok('[owner to confirm] …and Undo of that answer puts the old name back', h.fs.docs['leads/L1'].soldByName === 'Old Rep' && h.fs.docs['leads/L1'].soldByUid === null, JSON.stringify(h.fs.docs['leads/L1']));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { reviewRequested: 'yes', reviewReceived: 'yes' })] });
+    ok('review answers stored as text, not true, are still asked (both questions)', !!h.$('[data-cu="review-asked"]') && !!h.$('[data-cu="review-got"]'));
+  }
+  {
+    const long = 'Alexandria Montgomery-Fitzwilliam of the Northern Sales Team';
+    const h = await open({ leads: [wonLead('L1')], repNames: { 'u-long': long, 'u-blank': '' } });
+    ok('a teammate name over 40 characters is cut to 40 on its button', h.text('[data-cu="sold-by"][data-uid="u-long"]') === long.slice(0, 40), h.text('[data-cu="sold-by"][data-uid="u-long"]'));
+    ok('…a teammate with no name gets no button', !h.$('[data-cu="sold-by"][data-uid="u-blank"]'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', '  ' + 'x'.repeat(81) + '  '); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('a change-order description over 80 characters is stored cut to 80', w.length === 1 && w[0].data.changeOrders[0].label === 'x'.repeat(80), JSON.stringify(w));
+    const g = await open({ leads: [wonLead('L1')] });
+    g.type('[data-cu="co-label"]', '  Extra vent  '); g.type('[data-cu="co-amt"]', '250');
+    await g.tap('[data-cu="add-co"]');
+    ok('…spaces around a description are left out of the Undo label', g.lastLog() && g.lastLog().label === 'Change order Extra vent — Dana Sample-L1', g.lastLog() && g.lastLog().label);
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    delete h.fs.docs['leads/L1'];
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('a Not a win Undo on a job deleted since: nothing written, "Lead not found" is named', h.leadWrites().length === 0 && h.lastToast() && h.lastToast().msg.indexOf('(Lead not found)') !== -1, JSON.stringify(h.toasts));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { stage: 'install-complete' })] });
+    ok('a stage saved as "install-complete" (with a hyphen) is a finished stage: no Not a win', !!h.$('[data-cu-card="job"]') && !h.$('[data-cu="not-win"]') && !!h.$('[data-cu-finished]'));
+  }
+  {
+    // A page with no transactions: the lost move still runs, and its Undo entry has no snapshot (no undefined in the log).
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    h.ctx.runTransaction = undefined;
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    const saved = h.progressDoc() && h.progressDoc().log[0];
+    ok('Not a win with no transactions: the Undo entry is saved without a snapshot', h.fs.docs['leads/L1'].stage === 'lost' && !!saved && saved.kind === 'stage' && !('snap' in saved), JSON.stringify(saved));
+    ok('…and the owner is not told the Undo log failed', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Moved to Lost ✓ (Undo is at the top)', type: 'success' }) && !h.toasts.some((t) => /undo log/.test(t.msg)), JSON.stringify(h.toasts));
+  }
+
+  // ── Last: the fake refused every undefined the way the SDK does ───────
+  T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');
+  {
+    let err = null;
+    const h = await open({ leads: [wonLead('L1')] });
+    try { await h.ctx.updateDoc(h.ctx.doc(null, 'leads', 'L1'), { a: { b: [1, undefined] } }); } catch (e) { err = e; }
+    const hit = UNDEF_HITS.pop();
+    ok('the fake refuses a nested undefined the way the SDK does (invalid-argument, nothing stored)', !!err && err.code === 'invalid-argument' && /a\.b\[1\]/.test(err.message) && h.fs.writes.length === 0 && /a\.b\[1\]/.test(hit || ''), String(err && err.message));
+  }
+  ok('no write anywhere in this suite carried undefined', UNDEF_HITS.length === 0, UNDEF_HITS.join(' | '));
 
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
