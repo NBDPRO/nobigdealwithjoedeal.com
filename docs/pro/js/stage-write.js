@@ -433,8 +433,8 @@ export async function undoLostMove(id, snap) {
     const hist = Array.isArray(cur.stageHistory) ? cur.stageHistory : [];
     const last = hist[hist.length - 1];
     if (cur.stage !== 'lost' || !last || last.timestamp !== snap.token || last.to !== 'lost') throw new Error('UNDO_STALE');
-    // The whole document, so a field the lost move added can go away again
-    // (an update can only set it to null). Same values everywhere else.
+    // One set of the whole document read in this transaction: the fields the
+    // lost move added are left out, every other field is written back as read.
     const next = Object.assign({}, cur);
     snap.keys.forEach((k) => {
       if (has(snap.prev, k)) { next[k] = snap.prev[k]; restored[k] = snap.prev[k]; }

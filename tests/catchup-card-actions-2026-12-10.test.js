@@ -18,7 +18,7 @@
  *
  * Harness (for the suites that extend this file: add sections, never a
  * second suite):
- *   const h = await open({ leads: [...], collected, expenses, repNames, canWrite, lostChoice, noPicker, progress })
+ *   const h = await open({ leads: [...], collected, expenses, repNames, teamNames, canWrite, lostChoice, noPicker, progress })
  *     collected { leadId: dollars } = payments on file (NBDRevenue); expenses = job costs;
  *     progress = a saved owner_numbers/catchup doc { doneJobs, log } (an Undo entry after a reload);
  *     lostChoice = what the lost-reason picker resolves to (default null = cancelled).
@@ -144,6 +144,7 @@ async function open(opts) {
     _user: { uid: UID, displayName: 'Pat Owner', email: 'owner@example.test' },
     _currentUser: { uid: UID, email: 'owner@example.test' },
     _repNames: o.repNames,
+    _teamNames: o.teamNames,
     db: { fake: 'db' },
     doc: (db, ...segs) => ({ path: segs.join('/') }),
     collection: (db, ...segs) => ({ path: segs.join('/') }),
@@ -156,7 +157,8 @@ async function open(opts) {
     runTransaction: async (db, fn) => { maybeFail(); return fn({
       get: async (ref) => { fs.txReads.push(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => (d ? clone(d) : d) }; },
       update: (ref, data) => { fs.writes.push({ op: 'tx-update', path: path(ref), data }); apply(path(ref), data); },
-      set: (ref, data) => { fs.writes.push({ op: 'tx-set', path: path(ref), data }); fs.docs[path(ref)] = Object.assign({}, data); },
+      // set honours { merge: true } the way Firestore does (fields left out are kept); a plain set replaces.
+      set: (ref, data, opts) => { fs.writes.push({ op: 'tx-set', path: path(ref), data, opts }); if (opts && opts.merge) apply(path(ref), data); else fs.docs[path(ref)] = Object.assign({}, data); },
     }); },
     stageRole,
     EmailDrip: o.hooks ? { onStageChange: hooks.drip } : undefined,
@@ -1120,6 +1122,190 @@ const ok = T.ok;
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
     ok('source Undo of a teammate\'s entry: By is the signed-in owner, At the server time', u.length === 1 && u[0].data.confirmedSource === null && u[0].data.confirmedSourceBy === UID && u[0].data.confirmedSourceAt === h.TS, JSON.stringify(u));
+  }
+
+  // ── 23. Edges a mutation run showed were unchecked (2026-12-10 fixer) ──
+  T.section('23. Every Paid by key, money edges, one-day installs, escaping, answered questions, read-only taps');
+  for (const k of ['cash', 'finance']) {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="paid-by"][data-key="' + k + '"]');
+    const w = h.leadWrites();
+    ok('Paid by ' + k + ' writes jobType "' + k + '"', w.length === 1 && w[0].data.jobType === k && h.fs.docs['leads/L1'].jobType === k, JSON.stringify(w));
+    ok('…the lead in memory says ' + k + ', and Undo can put back null', h.lead('L1').jobType === k && JSON.stringify(h.lastLog().undo) === '{"jobType":null}', JSON.stringify(h.lastLog()));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Ridge cap'); h.type('[data-cu="co-amt"]', '19.99');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('$19.99 is stored as 1999 cents (rounded, not cut), job value $9,819.99', w.length === 1 && w[0].data.changeOrders[0].cents === 1999 && w[0].data.jobValue === 9819.99, JSON.stringify(w));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Big credit'); h.type('[data-cu="co-amt"]', '-9800.01');
+    await h.tap('[data-cu="add-co"]');
+    ok('a credit one cent bigger than a $9,800 job: nothing written, "That credit is bigger than the job price"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'That credit is bigger than the job price', type: 'error' }), JSON.stringify(h.toasts));
+    h.reset();
+    h.type('[data-cu="co-label"]', 'Full credit'); h.type('[data-cu="co-amt"]', '-9800');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('…a credit equal to the job price is taken: job value $0', w.length === 1 && w[0].data.jobValue === 0 && w[0].data.changeOrders[0].cents === -980000, JSON.stringify(w));
+    ok('…and the heading shows the net as a minus, not as money added', h.text('.cu-card').indexOf('Change orders — -$9,800 added') !== -1 || h.text('.cu-card').indexOf('Change orders — −$9,800 added') !== -1, h.text('.cu-card'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', '   '); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    ok('a change order labelled only with spaces: nothing written, "Say what changed"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Say what changed', type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    const PRICE_MSG = { msg: 'The job price isn\'t a plain number. Fix it on the job first.', type: 'error' };
+    for (const [jv, why] of [['-$500', 'text with a minus'], [-500, 'a negative number']]) {
+      const h = await open({ leads: [wonLead('L1', { jobValue: jv })] });
+      h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '1000');
+      await h.tap('[data-cu="add-co"]');
+      ok('job price as ' + why + ' + $1,000: nothing written, the plain-number message', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify(PRICE_MSG), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    }
+    const h = await open({ leads: [wonLead('L1', { jobValue: undefined })] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    ok('a job with no price: "Add the job price first. Open the job to set it."', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Add the job price first. Open the job to set it.', type: 'error' }), JSON.stringify(h.toasts));
+    const z = await open({ leads: [wonLead('L1', { jobValue: 0 })] });
+    z.type('[data-cu="co-label"]', 'Extra vent'); z.type('[data-cu="co-amt"]', '250');
+    await z.tap('[data-cu="add-co"]');
+    ok('a job priced at the number 0 + $250: job value 250', z.leadWrites().length === 1 && z.leadWrites()[0].data.jobValue === 250 && z.leadWrites()[0].data.originalJobValue === 0, JSON.stringify(z.fs.writes));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 9800, changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }, { label: 'Broken', cents: 'abc', at: 2 }] })] });
+    ok('a stored change order with no number in it is left out of the card: one line, $250 added', h.$$('.cu-list li').length === 1 && h.text('.cu-card').indexOf('Change orders — $250 added') !== -1, h.text('.cu-card'));
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('…and from the next total: $10,050 + $100 = $10,150', w.length === 1 && w[0].data.jobValue === 10150, JSON.stringify(w));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-03');
+    await h.tap('[data-cu="save-inst"]');
+    const w = h.leadWrites();
+    ok('a one-day install (start = finish) is saved with both dates', w.length === 1 && w[0].data.installStartedOn === '2026-11-03' && w[0].data.installFinishedOn === '2026-11-03' && h.lastToast().msg === 'Saved ✓', JSON.stringify(h.toasts) + JSON.stringify(w));
+    h.reset();
+    const h2 = await open({ leads: [wonLead('L1')] });
+    h2.type('[data-cu="inst-start"]', '2026-1-3'); h2.type('[data-cu="inst-finish"]', '2026-11-10');
+    await h2.tap('[data-cu="save-inst"]');
+    ok('a start date that is not a whole date: nothing written', h2.leadWrites().length === 0, JSON.stringify(h2.fs.writes));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    for (const r of ['0', '6']) {
+      h.reset();
+      h.$('[data-cu="review-got"][data-rating="5"]').setAttribute('data-rating', r);
+      await h.tap('[data-cu="review-got"][data-rating="' + r + '"]');
+      ok('a review rating of ' + r + ' writes nothing', h.leadWrites().length === 0, JSON.stringify(h.fs.writes));
+      h.$('[data-cu="review-got"][data-rating="' + r + '"]').setAttribute('data-rating', '5');
+    }
+  }
+  {
+    const a = await open({ leads: [wonLead('L1', { reviewRequestedAt: NOW - DAY })] });
+    ok('a job whose review request went out through the app is not asked "Review asked?" (6 left)', !a.$('[data-cu="review-asked"]') && a.text('details.cu-more summary') === 'More details (6)', a.text('details.cu-more summary'));
+    const b = await open({ leads: [wonLead('L1', { reviewRating: 4 })] });
+    ok('a job with a 4-star rating is not asked "Review received?" (6 left)', !b.$('[data-cu="review-got"]') && b.text('details.cu-more summary') === 'More details (6)', b.text('details.cu-more summary'));
+    const c = await open({ leads: [wonLead('L1', { confirmedSource: '  ', jobType: '  ' })] });
+    ok('a source or job type of only spaces counts as not answered: both are still asked', !!c.$('[data-cu="source"]') && !!c.$('[data-cu="paid-by"]') && c.text('details.cu-more summary') === 'More details (7)', c.text('details.cu-more summary'));
+  }
+  {
+    const g = await open({ leads: [wonLead('L1', { workCategory: 'gutters' })] });
+    ok('a gutters job is not asked for a package', !g.$('[data-cu="tier"]'));
+    const r = await open({ leads: [wonLead('L1', { workCategory: 'roof_replacement' })] });
+    ok('…a roof replacement is', !!r.$('[data-cu="tier"]'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')], teamNames: { 'u-t3': 'Tess Team' } });
+    ok('Sold by also offers the teammates the team list loaded', !!h.$('[data-cu="sold-by"][data-uid="u-t3"]') && h.text('[data-cu="sold-by"][data-uid="u-t3"]') === 'Tess Team');
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: null, confirmedSourceBy: 'u-rep2', confirmedSourceAt: { seconds: 1 } })] });
+    await h.tap('[data-cu="source"][data-key="yelp"]');
+    const w = h.leadWrites();
+    ok('a source written over an old empty answer is stamped by the signed-in uid at the server time', w.length === 1 && w[0].data.confirmedSourceBy === UID && w[0].data.confirmedSourceAt === h.TS, JSON.stringify(w));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { confirmedSourceNote: 'stale note on screen' })] });
+    delete h.fs.docs['leads/L1'].confirmedSourceNote;
+    await h.tap('[data-cu="source"][data-key="yelp"]');
+    ok('a field removed from the saved job since the screen loaded is removed on screen too', h.lead('L1').confirmedSourceNote === undefined, JSON.stringify(h.lead('L1')));
+  }
+  {
+    // Text from people and old data reaches the page escaped.
+    const lead = wonLead('L1', { firstName: '<i>Bo</i>', installStartedOn: 'x" data-evil="1', changeOrders: [{ label: '<i>vent</i>', cents: 100, at: 1 }], jobValue: 9801, originalJobValue: 9800 });
+    const h = await open({ leads: [lead, wonLead('L2" data-evil="2')], repNames: { 'u-rep2': '<i>Sam</i>' } });
+    ok('a name, a change-order label and a teammate name with tags make no element', !h.$('i'), h.$('i') && h.$('i').textContent);
+    ok('…a value with a quote makes no attribute', !h.$('[data-evil]'));
+    ok('…the text shows the tags as typed', h.text('.cu-name') === '<i>Bo</i> Sample-L1' && h.text('.cu-list li').indexOf('<i>vent</i>') === 0 && h.text('[data-cu="sold-by"][data-uid="u-rep2"]') === '<i>Sam</i>', h.text('.cu-card'));
+    await h.tap('[data-cu="review-asked"][data-id="L1"]');
+    ok('…and the Undo bar, which carries the name, makes no element either', !h.$('i') && h.text('.cu-undo-t') === 'Last: Review asked — <i>Bo</i> Sample-L1', h.text('.cu-undo-t'));
+  }
+  {
+    // A lead id with a quote in it (the second card) is escaped into data-id.
+    const h = await open({ leads: [wonLead('L2" data-evil="2')] });
+    ok('a lead id with a quote stays inside data-id', !h.$('[data-evil]') && !!h.$('[data-cu-card="job"]') && h.$('[data-cu-card="job"]').getAttribute('data-id') === 'L2" data-evil="2', h.$('[data-cu-card="job"]') && h.$('[data-cu-card="job"]').getAttribute('data-id'));
+  }
+  {
+    // Not a win: cancel shows nothing; the job type reaches the stage hooks; another error is named.
+    const c = await open({ leads: [closedJob('L1')], roles: true, lostChoice: null });
+    await c.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('cancelling the lost-reason picker shows no message at all', c.toasts.length === 0 && c.prompt.calls.length === 1, JSON.stringify(c.toasts));
+    const h = await open({ leads: [closedJob('L1', { jobType: 'insurance' })], roles: true, hooks: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('the job type reaches the stage-change checklist hook', JSON.stringify(h.hooks.checklist.calls) === JSON.stringify([['L1', 'closed', 'lost', 'insurance']]), JSON.stringify(h.hooks.checklist.calls));
+    const f = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    f.fs.failNext = { code: 'permission-denied', message: 'permission-denied' };
+    await f.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('a lost move refused by the server: "Could not move it: permission-denied", nothing logged', JSON.stringify(f.lastToast()) === JSON.stringify({ msg: 'Could not move it: permission-denied', type: 'error' }) && f.log().length === 0 && f.lead('L1').stage === 'closed', JSON.stringify(f.toasts));
+  }
+  {
+    // The board's own stamps differ from the raw stage (an old stage name, its own role names).
+    const h = await open({ leads: [closedJob('L1', { stage: 'Closed', _stageKey: 'closed', _stageRole: 'won_custom' })], lostChoice: PRICE });
+    delete h.fs.docs['leads/L1']._stageKey; delete h.fs.docs['leads/L1']._stageRole;   // the board's stamps live in memory only
+    h.ctx.stageRole = (k) => (k === 'lost' ? 'closed_lost' : ROLE_OF[k] || 'active');
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    const hist = h.fs.docs['leads/L1'].stageHistory;
+    ok('Not a win moves from the raw saved stage ("Closed")', h.lastLog() && h.lastLog().from === 'Closed' && hist[hist.length - 1].from === 'Closed', JSON.stringify(hist[hist.length - 1]));
+    ok('…and stamps the lost role the app names', h.lead('L1')._stageRole === 'closed_lost' && h.lead('L1').stageRole === 'closed_lost', JSON.stringify(h.lead('L1')));
+    await h.tap('[data-cu="undo"]');
+    ok('Undo puts back the exact board stamps held before (_stageKey "closed", _stageRole "won_custom")', h.lead('L1').stage === 'Closed' && h.lead('L1')._stageKey === 'closed' && h.lead('L1')._stageRole === 'won_custom', JSON.stringify(h.lead('L1')));
+  }
+  {
+    // A stage change made without a history entry (or with a history entry that is not the lost one).
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    h.fs.docs['leads/L1'].stage = 'contract_signed';
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('Not a win Undo after the stage was changed with no history entry: nothing written, it stays contract_signed', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].stage === 'contract_signed' && h.log().length === 0, JSON.stringify(h.fs.writes));
+    const h2 = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    await h2.tap('[data-cu="not-win"][data-id="L1"]');
+    const hist = h2.fs.docs['leads/L1'].stageHistory;
+    hist[hist.length - 1].to = 'closed';
+    h2.reset();
+    await h2.tap('[data-cu="undo"]');
+    ok('…and when the last history entry has the token but not "to lost": nothing written', h2.leadWrites().length === 0 && h2.fs.docs['leads/L1'].stage === 'lost', JSON.stringify(h2.fs.writes));
+    const entry = { kind: 'stage', leadId: 'L1', from: 'Install Complete', label: 'Not a win: Dana Sample-L1', mem: {}, snap: { keys: ['stage'], prev: { stage: 'Install Complete' }, token: 't' } };
+    const h3 = await open({ leads: [closedJob('L1', { stage: 'lost' })], progress: { doneJobs: {}, log: [entry] } });
+    await h3.tap('[data-cu="undo"]');
+    ok('…an Undo back onto a finished stage written the old way ("Install Complete") is refused', h3.leadWrites().length === 0 && h3.lastToast() && h3.lastToast().msg.indexOf('Can\'t undo "Not a win: Dana Sample-L1" here.') === 0, JSON.stringify(h3.toasts));
+  }
+  {
+    // A user who cannot write: no read of the saved job, and no picker.
+    const h = await open({ leads: [wonLead('L1')], canWrite: false, lostChoice: PRICE });
+    const gd = h.ctx.getDoc; let reads = 0;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) reads++; return gd(ref); };
+    await h.tap('[data-cu="paid-by"][data-key="cash"]');
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    await h.tap('[data-cu="not-win"]');
+    ok('a read-only user\'s Paid by and Change order taps read nothing', reads === 0, String(reads));
+    ok('…and Not a win opens no picker', h.prompt.calls.length === 0 && h.fs.writes.length === 0);
   }
 
   T.done();
