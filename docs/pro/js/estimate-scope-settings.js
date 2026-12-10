@@ -1,8 +1,9 @@
 /**
  * estimate-scope-settings.js — Settings > Company Profile > Estimate scope.
- * Dashboard-only (the customer page never loads it). Pure form <-> profile
- * mapping; the DOM glue is in dashboard-bootstrap.module.js. Loaded after
- * company-profile.js, before the settings tab can save.
+ * Dashboard-only (the customer page never loads it). The form <-> profile
+ * mapping and the glue for the four boxes. Loaded lazily from
+ * tenant-account-ui.js, a few requests after Settings opens, so the form can be
+ * filled, and Save pressed, before this file arrives (see "Form glue" below).
  */
 (function () {
   'use strict';
@@ -61,6 +62,44 @@
     };
   };
 
+  // ── Form glue (moved here from dashboard-bootstrap.module.js, 2026-12-10) ──
+  // The bootstrap module calls _estimateScopeFill when it fills the Company Profile form and
+  // _estimateScopeRead when Save is pressed. This file can arrive after the form was filled, so it also
+  // fills the boxes itself: when it loads, and when the server's copy of the profile lands.
+  // The rule for Save: a blank box clears a stored value only after the boxes have shown the profile
+  // loaded from the server. Before that a blank box means "not shown yet", so only typed values are written.
+  const _BOXES = { sweepPasses: 'cp_scope_sweepPasses', extraLayer: 'cp_scope_extraLayer', fascia: 'cp_scope_fascia', notIncluded: 'cp_scope_notIncluded' };
+  const _put = {};       // what this file last put in each box
+  let _shown = false;    // the boxes have shown the server's copy of the profile
+  function _fillBoxes(profile, all) {
+    const f = window._estimateScopeToForm(profile);
+    Object.keys(_BOXES).forEach(function (k) {
+      const el = document.getElementById(_BOXES[k]);
+      if (!el) return;
+      // all = the whole form is being refilled (tab opened, Reload, Reset). Otherwise a box the person typed in is left alone.
+      if (all || el.value === (_put[k] || '')) { el.value = f[k]; _put[k] = f[k]; }
+    });
+    _shown = window._companyProfileLoaded === true;
+  }
+  window._estimateScopeFill = function (profile) { _fillBoxes(profile, true); };
+  // The typed values only: every clear (null) is dropped.
+  function _setOnly(w) {
+    const out = {}, rates = {};
+    if (w.magneticSweepPasses != null) out.magneticSweepPasses = w.magneticSweepPasses;
+    Object.keys(w.changeOrderRates).forEach(function (k) { if (w.changeOrderRates[k] != null) rates[k] = w.changeOrderRates[k]; });
+    if (Object.keys(rates).length) out.changeOrderRates = rates;
+    if (w.notIncluded != null) out.notIncluded = w.notIncluded;
+    return Object.keys(out).length ? out : null;
+  }
+  window._estimateScopeRead = function () {
+    if (!document.getElementById(_BOXES.sweepPasses)) return { error: null, write: null };
+    const form = {};
+    Object.keys(_BOXES).forEach(function (k) { const el = document.getElementById(_BOXES[k]); form[k] = el ? el.value : ''; });
+    const res = window._estimateScopeFromForm(form, window._companyProfile && window._companyProfile.estimateScope);
+    if (res.write && !_shown) res.write = _setOnly(res.write);
+    return res;
+  };
+
   // "NBD defaults" (Jo, 2026-12-09): fills the two change-order rates for NBD only; the person still presses Save, so
   // nothing is written from here. Shown to NBD's own owner or admin, never to another company.
   window._estimateScopeNbdDefaults = function () { return { extraLayer: '85', fascia: '14' }; };
@@ -89,7 +128,7 @@
     if (fascia) fascia.value = d.fascia;
     if (typeof window.showToast === 'function') window.showToast('NBD defaults filled. Press Save to keep them.', 'info');
   });
-  window.addEventListener('nbd:company-profile-loaded', _syncNbdDefaults);
+  window.addEventListener('nbd:company-profile-loaded', function () { _syncNbdDefaults(); _fillBoxes(window._companyProfile, false); });
   const _prevTab = window.switchSettingsTab;
   if (typeof _prevTab === 'function' && !_prevTab.__scopeWrapped) {
     const wrapped = function () { const out = _prevTab.apply(this, arguments); try { _syncNbdDefaults(); } catch (e) { /* never break the tab switch */ } return out; };
@@ -98,5 +137,7 @@
     window.switchSettingsTab = wrapped;
   }
   try { _syncNbdDefaults(); } catch (e) { /* the tab hook shows it later */ }
+  // The form may have been filled before this file arrived: show the stored values now.
+  try { _fillBoxes(window._companyProfile, false); } catch (e) { /* the next form fill does it */ }
 
 })();
