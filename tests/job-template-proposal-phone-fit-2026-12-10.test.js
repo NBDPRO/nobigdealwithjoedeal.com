@@ -18,7 +18,8 @@
  *
  *   1. 320 px: three roof-replacement templates, the table and every Total end
  *      inside the paper's padding, nothing in a cell overflows it, no sideways scroll,
- *      and it stays readable (a capped number of Item words break mid-word, never a short one)
+ *      and it stays readable (no Item word breaks mid-word). Every check runs twice,
+ *      with the browser's text hinting off and fully on (the CI runner hints)
  *   1b. 320 px again in a much wider font (DejaVu Sans): the table still fits, because Item words
  *      break instead of pushing the Total out
  *   2. 360, 390 px and a desktop window: the same fit, and the phone-only rules
@@ -41,12 +42,14 @@ function ok(label, cond, detail) {
 const REROOF = ['jt_fr_full_redeck', 'jt_fr_asphalt_good', 'jt_fr_storm_claim'];
 
 // Fitting is not enough: the Item column gets what the four never-wrapping columns leave, so a
-// word that does not fit breaks mid-word ("Underlayme/nt"). At 320, in the pinned font below, a
-// word of twelve letters or fewer must stay whole, and no more different longer words may break
-// than do today: "Demobilization" in full_redeck, none in the other two. Without the Unit column's
-// own padding trim the three break 2, 1 and 1 (and "Underlayment" is one of them); without any
-// padding trim 2, 2 and 3; without the "Unit Price" header wrap "Underlayment" breaks in all three.
-const MAX_BROKEN = { jt_fr_full_redeck: 1, jt_fr_asphalt_good: 0, jt_fr_storm_claim: 0 };
+// word that does not fit breaks mid-word ("Underlayme/nt"). At 320, in the pinned font below, every
+// Item word of the three proposals must stay whole, with the text unhinted and with it fully hinted.
+// Measured: with the paper's side padding at 14 px (before this change) "Demobilization" broke in
+// full_redeck unhinted, and "Demobilization", "Underlayment" and "Documentation" broke across the
+// three hinted (2, 1 and 2 different words); at 10 px none break either way. Without the Unit
+// column's own padding trim the three break 2, 1 and 1 (and "Underlayment" is one of them) unhinted;
+// without the "Unit Price" header wrap "Underlayment" breaks in all three.
+const MAX_BROKEN = { jt_fr_full_redeck: 0, jt_fr_asphalt_good: 0, jt_fr_storm_claim: 0 };
 const SHORT_WORD = 12;
 
 // The paper names Lato / Montserrat, then Helvetica Neue and Arial. Left alone, fontconfig decides what
@@ -147,7 +150,7 @@ function measure() {
 
 (async () => {
   const srv = await start({ port: Number(process.env.PORT || 0) });
-  const browser = await chromium.launch();
+  let browser = null;   // one browser per text-hinting mode, see the loop below
   const open = async (w, face) => {
     const phone = w <= 768;
     const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 568 : 900 }, serviceWorkers: 'allow', reducedMotion: 'reduce', isMobile: phone, hasTouch: phone });
@@ -161,58 +164,67 @@ function measure() {
     return ctx;
   };
   try {
-    console.log('\n1. 320 px wide, a full reroof proposal');
-    {
-      const ctx = await open(320);
-      for (const id of REROOF) {
-        const { page, errs } = await openProposal(ctx, srv, id);
-        const m = await page.evaluate(measure);
-        const tag = id + ': ';
-        if (id === REROOF[0]) { const font = await paintedFont(ctx, page); ok('the paper\'s fallback paints in an Arial-metric font (the word counts below are measured in it)', /Liberation Sans|Arimo|Arial/.test(font), font); }
-        ok(tag + 'the proposal is one template with its price table', m.scopes === 1 && m.itemRows >= 5 && m.heads.join('|') === 'Item|Qty|Unit|Unit Price|Total', JSON.stringify({ scopes: m.scopes, rows: m.itemRows, heads: m.heads }));
-        ok(tag + 'the paper is the 300 px a 320 px phone leaves it', Math.round(m.paperW) === 300, m.paperW);
-        ok(tag + 'the table ends inside the paper\'s padding', m.tablePastContent <= 0.5, 'table is ' + m.tablePastContent.toFixed(1) + ' px past the content edge, ' + m.tablePastPaper.toFixed(1) + ' px past the paper');
-        ok(tag + 'every Total ends inside the paper\'s padding (nothing cut off)', m.totalPastContent <= 0.5, m.totalPastContent.toFixed(1) + ' px past the content edge, ' + m.totalPastPaper.toFixed(1) + ' px past the paper');
-        ok(tag + 'the totals block sits inside the paper', m.tots.length >= 1 && m.tots.every((r) => r <= 0.5), JSON.stringify(m.tots));
-        ok(tag + 'no cell\'s text spills out of its cell', m.spillingCells.length === 0, m.spillingCells.join(' | '));
-        ok(tag + 'nothing in the paper pokes out past it', m.pokingOut === 0, m.pokingOut + ' elements');
-        ok(tag + 'no more than ' + MAX_BROKEN[id] + ' different Item word(s) break mid-word', m.broken.length <= MAX_BROKEN[id], m.broken.length + ': ' + m.broken.join(' | '));
-        ok(tag + 'a word of ' + SHORT_WORD + ' letters or fewer is never broken', m.broken.every((w) => w.length > SHORT_WORD), m.broken.filter((w) => w.length <= SHORT_WORD).join(' | '));
-        ok(tag + 'the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
-        ok(tag + 'no page errors', errs.length === 0, errs.join(' | '));
-        await page.close();
+    // The CI runner's Chromium hints its text (every glyph advance rounds to a whole pixel, so words run
+    // wider); the machine the limits below were first measured on does not, and a phone differs again
+    // (iPhone: no hinting, Android: some). Every check runs in both, so one environment cannot hide
+    // what the other shows (the first CI run of this suite failed 4 word-break checks that way).
+    for (const hinting of ['none', 'full']) {
+      browser = await chromium.launch({ args: ['--font-render-hinting=' + hinting] });
+      console.log('\n=== text hinting: ' + hinting + ' ===');
+      console.log('\n1. 320 px wide, a full reroof proposal');
+      {
+        const ctx = await open(320);
+        for (const id of REROOF) {
+          const { page, errs } = await openProposal(ctx, srv, id);
+          const m = await page.evaluate(measure);
+          const tag = id + ': ';
+          if (id === REROOF[0]) { const font = await paintedFont(ctx, page); ok('the paper\'s fallback paints in an Arial-metric font (the word counts below are measured in it)', /Liberation Sans|Arimo|Arial/.test(font), font); }
+          ok(tag + 'the proposal is one template with its price table', m.scopes === 1 && m.itemRows >= 5 && m.heads.join('|') === 'Item|Qty|Unit|Unit Price|Total', JSON.stringify({ scopes: m.scopes, rows: m.itemRows, heads: m.heads }));
+          ok(tag + 'the paper is the 300 px a 320 px phone leaves it', Math.round(m.paperW) === 300, m.paperW);
+          ok(tag + 'the table ends inside the paper\'s padding', m.tablePastContent <= 0.5, 'table is ' + m.tablePastContent.toFixed(1) + ' px past the content edge, ' + m.tablePastPaper.toFixed(1) + ' px past the paper');
+          ok(tag + 'every Total ends inside the paper\'s padding (nothing cut off)', m.totalPastContent <= 0.5, m.totalPastContent.toFixed(1) + ' px past the content edge, ' + m.totalPastPaper.toFixed(1) + ' px past the paper');
+          ok(tag + 'the totals block sits inside the paper', m.tots.length >= 1 && m.tots.every((r) => r <= 0.5), JSON.stringify(m.tots));
+          ok(tag + 'no cell\'s text spills out of its cell', m.spillingCells.length === 0, m.spillingCells.join(' | '));
+          ok(tag + 'nothing in the paper pokes out past it', m.pokingOut === 0, m.pokingOut + ' elements');
+          ok(tag + 'no more than ' + MAX_BROKEN[id] + ' different Item word(s) break mid-word', m.broken.length <= MAX_BROKEN[id], m.broken.length + ': ' + m.broken.join(' | '));
+          ok(tag + 'a word of ' + SHORT_WORD + ' letters or fewer is never broken', m.broken.every((w) => w.length > SHORT_WORD), m.broken.filter((w) => w.length <= SHORT_WORD).join(' | '));
+          ok(tag + 'the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
+          ok(tag + 'no page errors', errs.length === 0, errs.join(' | '));
+          await page.close();
+        }
+        await ctx.close();
       }
-      await ctx.close();
-    }
 
-    console.log('\n1b. 320 px in a font much wider than Arial: the Item words give way, the table still fits');
-    {
-      const ctx = await open(320, WIDE_FONT);
-      const { page, errs } = await openProposal(ctx, srv, 'jt_fr_full_redeck');
-      const m = await page.evaluate(measure), font = await paintedFont(ctx, page);
-      ok('the paper paints in the wide font (DejaVu Sans)', /DejaVu Sans|Verdana/.test(font), font);
-      ok('the table and every Total end inside the paper\'s padding', m.scopes === 1 && m.tablePastContent <= 0.5 && m.totalPastContent <= 0.5, 'table ' + m.tablePastContent.toFixed(1) + ', total ' + m.totalPastContent.toFixed(1) + ' px past the content edge');
-      ok('no cell\'s text spills out of its cell, nothing pokes out of the paper', m.spillingCells.length === 0 && m.pokingOut === 0, m.spillingCells.join(' | ') + ' / ' + m.pokingOut + ' elements');
-      ok('the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
-      ok('no page errors', errs.length === 0, errs.join(' | '));
-      await ctx.close();
-    }
+      console.log('\n1b. 320 px in a font much wider than Arial: the Item words give way, the table still fits');
+      {
+        const ctx = await open(320, WIDE_FONT);
+        const { page, errs } = await openProposal(ctx, srv, 'jt_fr_full_redeck');
+        const m = await page.evaluate(measure), font = await paintedFont(ctx, page);
+        ok('the paper paints in the wide font (DejaVu Sans)', /DejaVu Sans|Verdana/.test(font), font);
+        ok('the table and every Total end inside the paper\'s padding', m.scopes === 1 && m.tablePastContent <= 0.5 && m.totalPastContent <= 0.5, 'table ' + m.tablePastContent.toFixed(1) + ', total ' + m.totalPastContent.toFixed(1) + ' px past the content edge');
+        ok('no cell\'s text spills out of its cell, nothing pokes out of the paper', m.spillingCells.length === 0 && m.pokingOut === 0, m.spillingCells.join(' | ') + ' / ' + m.pokingOut + ' elements');
+        ok('the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
+        ok('no page errors', errs.length === 0, errs.join(' | '));
+        await ctx.close();
+      }
 
-    console.log('\n2. 360, 390 px and a desktop window: still fits, and the 320 px rules stay out');
-    for (const w of [360, 390, 1280]) {
-      const ctx = await open(w);
-      const { page, errs } = await openProposal(ctx, srv, 'jt_fr_full_redeck');
-      const m = await page.evaluate(measure);
-      const tag = w + ' px: ';
-      ok(tag + 'the table and every Total end inside the paper', m.scopes === 1 && m.tablePastPaper <= 0.5 && m.totalPastPaper <= 0.5, 'table ' + m.tablePastPaper.toFixed(1) + ', total ' + m.totalPastPaper.toFixed(1) + ' px past the paper');
-      ok(tag + 'no cell\'s text spills out of its cell, nothing pokes out of the paper', m.spillingCells.length === 0 && m.pokingOut === 0, m.spillingCells.join(' | ') + ' / ' + m.pokingOut + ' elements');
-      ok(tag + 'no sideways scroll', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
-      ok(tag + 'Item words are left whole (no mid-word breaks, wrapping as before)', m.broken.length === 0 && m.itemWrap === 'normal', m.itemWrap + ' ' + m.broken.join(' | '));
-      ok(tag + '"Unit Price" stays on one line', m.upLines === 1, m.upLines + ' lines');
-      ok(tag + 'no page errors', errs.length === 0, errs.join(' | '));
-      await ctx.close();
+      console.log('\n2. 360, 390 px and a desktop window: still fits, and the 320 px rules stay out');
+      for (const w of [360, 390, 1280]) {
+        const ctx = await open(w);
+        const { page, errs } = await openProposal(ctx, srv, 'jt_fr_full_redeck');
+        const m = await page.evaluate(measure);
+        const tag = w + ' px: ';
+        ok(tag + 'the table and every Total end inside the paper', m.scopes === 1 && m.tablePastPaper <= 0.5 && m.totalPastPaper <= 0.5, 'table ' + m.tablePastPaper.toFixed(1) + ', total ' + m.totalPastPaper.toFixed(1) + ' px past the paper');
+        ok(tag + 'no cell\'s text spills out of its cell, nothing pokes out of the paper', m.spillingCells.length === 0 && m.pokingOut === 0, m.spillingCells.join(' | ') + ' / ' + m.pokingOut + ' elements');
+        ok(tag + 'no sideways scroll', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
+        ok(tag + 'Item words are left whole (no mid-word breaks, wrapping as before)', m.broken.length === 0 && m.itemWrap === 'normal', m.itemWrap + ' ' + m.broken.join(' | '));
+        ok(tag + '"Unit Price" stays on one line', m.upLines === 1, m.upLines + ' lines');
+        ok(tag + 'no page errors', errs.length === 0, errs.join(' | '));
+        await ctx.close();
+      }
+      await browser.close(); browser = null;
     }
-  } finally { await browser.close(); await srv.close(); }
+  } finally { if (browser) await browser.close(); await srv.close(); }
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
