@@ -54,7 +54,7 @@
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
     { key: 'referral', label: 'Referral' },
     { key: 'repeat', label: 'Repeat customer' },
-    { key: 'door_knock', label: 'Door-to-door' },
+    { key: 'door_knock', label: 'Door knock' },
     { key: 'google', label: 'Google' },
     { key: 'manufacturer_locator', label: 'Manufacturer locator' },
     { key: 'angi_homeadvisor', label: 'Angi / HomeAdvisor' },
@@ -242,13 +242,16 @@
     var s = String(r == null ? '' : r).replace(/\s+/g, ' ').trim();
     return s.length > REFERRER_MAX ? s.slice(0, REFERRER_MAX) : s;
   }
-  function answerPatch(sourceKey, note, uid, ts, referrer) {
+  // The referrer key is written only when it carries a name, or clears one the lead already has
+  // (clearReferrer), so an answer without a referrer is the same four fields as before 2026-12-09.
+  function answerPatch(sourceKey, note, uid, ts, referrer, clearReferrer) {
     if (sourceKey !== null && !isValidSource(sourceKey)) return null;
     if (!uid) return null;
     var n = cleanNote(note), ref = cleanReferrer(referrer);
     var keepRef = sourceKey && REFERRER_SOURCES.indexOf(sourceKey) >= 0 && ref;
-    return { confirmedSource: sourceKey, confirmedSourceNote: sourceKey && n ? n : null,
-      confirmedSourceReferrer: keepRef ? ref : null, confirmedSourceBy: uid, confirmedSourceAt: ts };
+    var p = { confirmedSource: sourceKey, confirmedSourceNote: sourceKey && n ? n : null, confirmedSourceBy: uid, confirmedSourceAt: ts };
+    if (keepRef || clearReferrer) p.confirmedSourceReferrer = keepRef ? ref : null;
+    return p;
   }
 
   function fmtMoney(cents) {
@@ -405,7 +408,8 @@
   if (w.NBDLeadSourceFixer) return;
 
   var overlay = null;
-  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0, th: null, appts: [] };
+  var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0,
+    th: null, thSaved: null, thState: '', appts: [], apptState: '', apptFrom: null };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -438,8 +442,6 @@
         var sp = await w.NBDNumbersData.loadSpend();
         st.spend = sp && sp.months ? sp.months : null;
       }
-      st.appts = (w.NBDWeeklyData && typeof w.NBDWeeklyData.loadAppointments === 'function') ? await w.NBDWeeklyData.loadAppointments() : [];
-      if (w.NBDWeeklyData && typeof w.NBDWeeklyData.loadWeeklyAlerts === 'function') fromDoc(await w.NBDWeeklyData.loadWeeklyAlerts());
     } catch (e) {
       st.invoices = null; st.error = (e && e.message) || 'Could not load payments';
     }
@@ -512,55 +514,129 @@
   }
 
   // ── Weekly (2026-12-09): math lives in weekly-logic.js (loaded beside this file) ──
-  // Alert settings live in the owner-only owner_numbers/weekly_alerts doc (NBDWeeklyData, weekly-data.js), so every device and the
-  // Monday digest see the same numbers. The form keeps dollars; the doc keeps cents.
-  function thresholds() {
-    if (st.th) return st.th;
-    return (st.th = { costPerBookedMaxCents: '', zeroLeadSpend: false, volumeDropPct: '' });
+  // Owner only (spend, cost per lead and alerts): the same test as the owner-only numbers (NBDNumbersData.isOwner).
+  // Alert settings live in the owner-only owner_numbers/weekly_alerts doc and the bookings come from appointments
+  // (NBDWeeklyData, weekly-data.js), read when the tab opens, never for anyone else. The form keeps dollars; the doc keeps cents.
+  function weeklyAllowed() { var D = w.NBDNumbersData; return !!(D && typeof D.isOwner === 'function' && D.isOwner()); }
+  // The company's zone (companyProfile.timezone, then timeZone: the house order), else Eastern. Never the device's.
+  function weeklyTz() {
+    var p = w._companyProfile || {}, z = [p.timezone, p.timeZone];
+    for (var i = 0; i < z.length; i++) {
+      if (typeof z[i] !== 'string' || !z[i] || z[i].length > 64) continue;
+      try { new Intl.DateTimeFormat('en-US', { timeZone: z[i] }); return z[i]; } catch (e) { /* not a zone */ }
+    }
+    return (w.NBDWeeklyLogic && w.NBDWeeklyLogic.DEFAULT_TZ) || 'America/New_York';
   }
-  function fromDoc(d) {
-    var t = thresholds();
-    t.costPerBookedMaxCents = d && d.costPerBookedMaxCents ? String(d.costPerBookedMaxCents / 100) : '';
-    t.volumeDropPct = d && d.volumeDropPct ? String(d.volumeDropPct) : '';
-    t.zeroLeadSpend = !!(d && d.zeroLeadSpend);
+  /** The week shown and, while it is still running, last week (whose alerts are shown instead). */
+  function wkView() {
+    var W = w.NBDWeeklyLogic, tz = weeklyTz(), now = Date.now();
+    var shown = W.weekBounds(W.addDays(W.dayOf(now, tz), 7 * st.weekOffset), tz), partial = now <= shown.endMs;
+    return { W: W, tz: tz, now: now, shown: shown, partial: partial, alertWeek: partial ? W.weekBounds(W.addDays(shown.from, -7), tz) : shown };
   }
-  function saveThresholds() {
-    var D = w.NBDWeeklyData, t = thresholds();
-    if (!D || typeof D.saveWeeklyAlerts !== 'function') return;
-    D.saveWeeklyAlerts({ costPerBookedMaxCents: Math.round((parseFloat(t.costPerBookedMaxCents) || 0) * 100), volumeDropPct: parseFloat(t.volumeDropPct) || 0, zeroLeadSpend: t.zeroLeadSpend })
-      .then(function (ok) { if (!ok) toast('Could not save the alert settings. Only the owner can change them.', 'error'); });
+  function formFrom(a) {
+    st.th = { costPerBookedMaxCents: a.costPerBookedMaxCents ? String(a.costPerBookedMaxCents / 100) : '',
+      volumeDropPct: a.volumeDropPct ? String(a.volumeDropPct) : '', zeroLeadSpend: a.zeroLeadSpend === true };
+  }
+  async function loadWeekly() {
+    var D = w.NBDWeeklyData;
+    if (!overlay || !weeklyAllowed() || !w.NBDWeeklyLogic || !D || typeof D.loadWeeklyAlerts !== 'function' || typeof D.loadAppointments !== 'function') return;
+    var from = wkView().alertWeek.startMs, jobs = [];
+    if (st.thState === '' || st.thState === 'failed') {
+      st.thState = 'loading';
+      jobs.push(Promise.resolve(D.loadWeeklyAlerts()).then(function (a) {
+        if (a) { st.thSaved = a; formFrom(a); st.thState = 'ok'; } else st.thState = 'failed';
+      }, function () { st.thState = 'failed'; }));
+    }
+    if (st.apptState !== 'loading' && (st.apptState !== 'ok' || from < st.apptFrom)) {
+      st.apptState = 'loading';
+      jobs.push(Promise.resolve(D.loadAppointments(from)).then(function (list) {
+        if (Array.isArray(list)) { st.appts = list; st.apptFrom = from; st.apptState = 'ok'; } else st.apptState = 'failed';
+      }, function () { st.apptState = 'failed'; }));
+    }
+    if (!jobs.length) return;
+    paint();
+    await Promise.all(jobs);
+    paint();
+    if (st.apptState === 'ok' && overlay && st.tab === 'weekly' && wkView().alertWeek.startMs < st.apptFrom) await loadWeekly();
+  }
+  /** Save one threshold the owner changed; nothing while the saved settings could not be read. */
+  function saveThreshold(k, el) {
+    var D = w.NBDWeeklyData, v;
+    if (st.thState !== 'ok' || !D || typeof D.saveWeeklyAlerts !== 'function') return;
+    if (k === 'zeroLeadSpend') v = !!el.checked;
+    else {
+      var n = parseFloat(String(el.value == null ? '' : el.value));
+      v = k === 'costPerBookedMaxCents' ? (n > 0 ? Math.round(n * 100) : null) : (n > 0 && n <= 100 ? Math.round(n) : null);
+    }
+    if (v === (st.thSaved[k] == null ? (k === 'zeroLeadSpend' ? false : null) : st.thSaved[k])) return;
+    var one = {}; one[k] = v;
+    Promise.resolve(D.saveWeeklyAlerts(one)).then(function (ok) {
+      if (ok) st.thSaved[k] = v;
+      else toast('Could not save the alert settings. Only the owner can change them.', 'error');
+      formFrom(st.thSaved); paint();
+    });
   }
   function spendInputKey(srcKey) { var k = SPEND_KEY[srcKey]; return Array.isArray(k) ? k[0] : (k || null); }
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function monthName(ym) { return MONTHS[+String(ym).slice(5, 7) - 1] + ' ' + String(ym).slice(0, 4); }
+  function weekInput(v) {
+    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
+      sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: v.now, tz: v.tz, weekStart: v.shown.from };
+  }
+  /** The month a spend box saves: the missing month of a week across two, else the week's Monday's month. */
+  function boxMonth(r, rep) { return r.spendMissingMonths && r.spendMissingMonths.length ? r.spendMissingMonths[0] : rep.week.from.slice(0, 7); }
+  function spendCell(r, rep) {
+    if (r.spendCents != null) return esc(fmtMoney(r.spendCents));
+    var key = spendInputKey(r.source);
+    if (!key) return '—';
+    var mo = boxMonth(r, rep), missing = r.spendMissingMonths && r.spendMissingMonths.length;
+    var text = missing ? esc(monthName(mo)) + ' not entered. ' + esc(fmtMoney(r.spendPartialCents || 0)) + ' is for the rest of the week.' : 'Not connected';
+    return '<div class="lsf-spend"><span>' + text + '</span><span class="lsf-spend-in"><input type="number" min="0" step="0.01" inputmode="decimal" class="lsf-note" placeholder="$ for the month" aria-label="' +
+      esc(labelOf(r.source)) + ' spend for ' + esc(monthName(mo)) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '"><button type="button" class="lsf-btn" data-lsf-act="spend-save" data-lsf-src="' +
+      esc(r.source) + '" aria-label="Save ' + esc(monthName(mo)) + ' spend">Save</button></span></div>';
+  }
   function weeklyHtml() {
     var W = w.NBDWeeklyLogic;
     if (!W) return '<p class="lsf-empty" role="alert">The weekly math did not load. Reload and try again.</p>';
-    var tz = companyTz(), now = Date.now();
-    var weekStart = W.addDays(W.mondayOf(W.dayOf(now, tz)), 7 * st.weekOffset);
-    var o = { leads: leads(), appointments: st.appts || [], spendMonths: st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; }, sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: now, tz: tz, weekStart: weekStart };
-    var rep = W.weekReport(o), th = thresholds();
-    var al = W.alerts({ report: rep, priorCounts: W.priorLeadCounts(o, rep.week.from), thresholds: {
-      costPerBookedMaxCents: Math.round((parseFloat(th.costPerBookedMaxCents) || 0) * 100), zeroLeadSpend: th.zeroLeadSpend, volumeDropPct: parseFloat(th.volumeDropPct) || 0 } });
-    var mo = rep.week.from.slice(0, 7);
+    if (!weeklyAllowed()) return '<p class="lsf-empty">The weekly numbers are for the account owner only.</p>';
+    var v = wkView(), o = weekInput(v), rep = W.weekReport(o), money = function (c) { return c == null ? '—' : esc(fmtMoney(c)); };
     var h = '<div class="lsf-filters"><button type="button" class="lsf-btn" data-lsf-act="wk-prev">‹ Earlier</button> ' +
       '<strong class="lsf-prog">' + esc(rep.week.from) + ' to ' + esc(rep.week.to) + ' (Mon to Sun)</strong> ' +
       '<button type="button" class="lsf-btn" data-lsf-act="wk-next"' + (st.weekOffset >= 0 ? ' disabled' : '') + '>Later ›</button></div>';
-    if (al.length) h += '<ul class="lsf-alerts" role="status">' + al.map(function (a) { return '<li>' + esc(a.message) + '</li>'; }).join('') + '</ul>';
+    if (rep.partial) h += '<p class="lsf-prog" role="status">This week is not over yet: ' + rep.daysCounted + ' of 7 days counted so far. Spend is for those days only.</p>';
+    if (st.thState === 'loading' || st.apptState === 'loading') return h + '<p class="lsf-empty" role="status">Loading the week…</p>';
+    var noBooked = st.apptState !== 'ok', retry = '<div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="wk-retry">Try again</button></div>';
+    if (noBooked) h += '<p class="lsf-empty" role="alert">Could not load bookings, so Booked is left blank. Try again.</p>' + retry;
+    if (st.thState === 'ok') {
+      var aw = v.partial ? W.weekReport(Object.assign({}, o, { weekStart: v.alertWeek.from })) : rep;
+      var al = W.alerts({ report: aw, priorCounts: W.priorLeadCounts(o, aw.week.from), thresholds: st.thSaved, labelOf: labelOf })
+        .filter(function (a) { return !(noBooked && a.type === 'costPerBooked'); });
+      if (al.length) {
+        h += '<h3 class="lsf-q">' + (v.partial ? 'Last week\'s alerts (' : 'Alerts for ') + esc(aw.week.from) + ' to ' + esc(aw.week.to) + (v.partial ? ')' : '') + '</h3>' +
+          '<ul class="lsf-alerts" role="status">' + al.map(function (a) { return '<li>' + esc(a.message) + '</li>'; }).join('') + '</ul>';
+      }
+    }
+    var t = rep.total;
     h += '<table class="lsf-table"><thead><tr><th>Source</th><th>Leads</th><th>Booked</th><th>Spend</th><th>Per lead</th><th>Per booked</th></tr></thead><tbody>' +
       rep.rows.map(function (r) {
-        var key = spendInputKey(r.source), money = function (c) { return c == null ? '—' : esc(fmtMoney(c)); };
-        var spend = r.spendCents != null ? esc(fmtMoney(r.spendCents))
-          : key ? 'Not connected <input type="number" min="0" step="0.01" class="lsf-note" aria-label="Spend for ' + esc(labelOf(r.source)) + ' in ' + esc(mo) + ', dollars" data-lsf-spendinp="' + esc(r.source) + '"> <button type="button" class="lsf-btn" data-lsf-act="spend-save" data-lsf-src="' + esc(r.source) + '">Save ' + esc(mo) + '</button>'
-          : '—';
-        return '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source">' + esc(labelOf(r.source)) + '</td><td data-label="Leads">' + r.leads + '</td><td data-label="Booked">' + r.booked + '</td><td data-label="Spend">' + spend +
-          '</td><td data-label="Per lead">' + money(r.costPerLeadCents) + '</td><td data-label="Per booked">' + money(r.costPerBookedCents) + '</td></tr>';
+        return '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source">' + esc(labelOf(r.source)) + '</td><td data-label="Leads">' + r.leads + '</td><td data-label="Booked">' + (noBooked ? '—' : r.booked) +
+          '</td><td data-label="Spend">' + spendCell(r, rep) + '</td><td data-label="Per lead">' + money(r.costPerLeadCents) + '</td><td data-label="Per booked">' + (noBooked ? '—' : money(r.costPerBookedCents)) + '</td></tr>';
       }).join('') +
-      '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source"><strong>All sources</strong></td><td data-label="Leads">' + rep.total.leads + '</td><td data-label="Booked">' + rep.total.booked + '</td><td data-label="Spend">' + (rep.total.spendCents == null ? 'Not connected' : esc(fmtMoney(rep.total.spendCents))) +
-      '</td><td data-label="Per lead">' + (rep.total.costPerLeadCents == null ? '—' : esc(fmtMoney(rep.total.costPerLeadCents))) + '</td><td data-label="Per booked">' + (rep.total.costPerBookedCents == null ? '—' : esc(fmtMoney(rep.total.costPerBookedCents))) + '</td></tr></tbody></table>';
-    h += '<h3 class="lsf-q">Alerts (blank = off, saved for your company)</h3><div class="lsf-filters">' +
-      '<label class="lsf-f">Cost per booked inspection above ($)<input type="number" min="0" step="1" class="lsf-note" data-lsf-th="costPerBookedMaxCents" value="' + esc(th.costPerBookedMaxCents) + '"></label>' +
-      '<label class="lsf-f">Leads down by (%) vs prior 4 weeks<input type="number" min="0" max="100" step="1" class="lsf-note" data-lsf-th="volumeDropPct" value="' + esc(th.volumeDropPct) + '"></label>' +
-      '<label class="lsf-f"><input type="checkbox" data-lsf-th="zeroLeadSpend"' + (th.zeroLeadSpend ? ' checked' : '') + '> Flag spend with zero leads</label></div>' +
-      '<p class="lsf-foot-note">Leads are counted by the day they came in. Booked = an inspection appointment is scheduled. Spend is the monthly amount you enter per platform, split across days in whole cents. Sources with no spend entered show "Not connected", never $0. Source is the one you confirmed, otherwise unconfirmed.</p>';
+      '<tr class="lsf-row"><td class="lsf-c-name" data-label="Source"><strong>All sources</strong></td><td data-label="Leads">' + t.leads + '</td><td data-label="Booked">' + (noBooked ? '—' : t.booked) +
+      '</td><td data-label="Spend">' + (t.spendCents != null ? esc(fmtMoney(t.spendCents)) : t.spendMissingMonths.length ? esc(t.spendMissingMonths.map(monthName).join(', ')) + ' not entered' : 'Not connected') +
+      '</td><td data-label="Per lead">' + money(t.costPerLeadCents) + '</td><td data-label="Per booked">' + (noBooked ? '—' : money(t.costPerBookedCents)) + '</td></tr></tbody></table>';
+    if (rep.imported) h += '<p class="lsf-foot-note">' + rep.imported + (rep.imported === 1 ? ' customer' : ' customers') + ' brought in by import this week ' + (rep.imported === 1 ? 'is' : 'are') + ' not counted as new leads.</p>';
+    if (rep.undated) h += '<p class="lsf-foot-note">' + rep.undated + (rep.undated === 1 ? ' lead has' : ' leads have') + ' no date we can read, so ' + (rep.undated === 1 ? 'it is' : 'they are') + ' not in any week.</p>';
+    h += '<h3 class="lsf-q">Alerts (blank = off, saved for your company)</h3>';
+    if (st.thState !== 'ok') h += '<p class="lsf-empty" role="alert">Could not load your alert settings. Try again.</p>' + (noBooked ? '' : retry);
+    else {
+      var th = st.th;
+      h += '<div class="lsf-filters">' +
+        '<label class="lsf-f">Cost per booked inspection above ($)<input type="number" min="0" step="1" class="lsf-note" data-lsf-th="costPerBookedMaxCents" value="' + esc(th.costPerBookedMaxCents) + '"></label>' +
+        '<label class="lsf-f">Leads down by (%) vs prior 4 weeks<input type="number" min="0" max="100" step="1" class="lsf-note" data-lsf-th="volumeDropPct" value="' + esc(th.volumeDropPct) + '"></label>' +
+        '<label class="lsf-f lsf-f-check"><input type="checkbox" data-lsf-th="zeroLeadSpend"' + (th.zeroLeadSpend ? ' checked' : '') + '> Flag spend with zero leads</label></div>';
+    }
+    h += '<p class="lsf-foot-note">Leads are counted by the day they came in, in your company\'s time zone (' + esc(v.tz) + '). Booked = an inspection appointment is scheduled. Spend is the monthly amount you enter per platform, split across days in whole cents. Sources with no spend entered show "Not connected", never $0. Source is the one you confirmed, otherwise unconfirmed. Alerts check full weeks only.</p>';
     return h;
   }
 
@@ -571,10 +647,10 @@
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'review' ? ' on' : '') + '" aria-selected="' + (st.tab === 'review') + '" data-lsf-tab="review">Review</button>' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'report' ? ' on' : '') + '" aria-selected="' + (st.tab === 'report') + '" data-lsf-tab="report">Report</button>' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'pages' ? ' on' : '') + '" aria-selected="' + (st.tab === 'pages') + '" data-lsf-tab="pages">Website pages</button>' +
-      '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'weekly' ? ' on' : '') + '" aria-selected="' + (st.tab === 'weekly') + '" data-lsf-tab="weekly">Weekly</button></div>';
+      (weeklyAllowed() ? '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'weekly' ? ' on' : '') + '" aria-selected="' + (st.tab === 'weekly') + '" data-lsf-tab="weekly">Weekly</button>' : '') + '</div>';
     if (st.loading) return h + '<p class="lsf-empty" role="status">Loading payments…</p>';
     if (st.error) return h + '<p class="lsf-empty" role="alert">' + esc(st.error) + '</p><div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="retry">Try again</button></div>';
-    return h + (st.tab === 'report' ? reportHtml() : st.tab === 'pages' ? pagesHtml() : st.tab === 'weekly' ? weeklyHtml() : reviewHtml());
+    return h + (st.tab === 'report' ? reportHtml() : st.tab === 'pages' ? pagesHtml() : st.tab === 'weekly' && weeklyAllowed() ? weeklyHtml() : reviewHtml());
   }
 
   function paint() {
@@ -588,6 +664,7 @@
     if (!available()) return false;
     if (overlay) { paint(); return true; }
     st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.referrer = ''; st.skipped = new Set();
+    st.weekOffset = 0; st.th = null; st.thSaved = null; st.thState = ''; st.appts = []; st.apptState = ''; st.apptFrom = null;
     overlay = doc.createElement('div');
     overlay.className = 'lsf-overlay';
     overlay.setAttribute('data-lsf-overlay', '1');
@@ -607,14 +684,17 @@
     if (!available()) return false;
     var db = w.db || w._db;
     if (!db || typeof w.updateDoc !== 'function' || typeof w.doc !== 'function') { toast('Could not save: the CRM is not ready, reload and try again', 'error'); return false; }
-    var patch = answerPatch(key, note, uid(), typeof w.serverTimestamp === 'function' ? w.serverTimestamp() : new Date(), referrer);
+    var l = leadById(id);
+    var patch = answerPatch(key, note, uid(), typeof w.serverTimestamp === 'function' ? w.serverTimestamp() : new Date(), referrer, !!(l && l.confirmedSourceReferrer));
     if (!patch) return false;
     try { await w.updateDoc(w.doc(db, 'leads', id), patch); } catch (e) {
       toast('Could not save: ' + ((e && e.code) || (e && e.message) || 'unknown error'), 'error');
       return false;
     }
-    var l = leadById(id);                                  // keep the in-memory board and the report in step
-    if (l) { l.confirmedSource = patch.confirmedSource; l.confirmedSourceNote = patch.confirmedSourceNote; l.confirmedSourceReferrer = patch.confirmedSourceReferrer; l.confirmedSourceBy = patch.confirmedSourceBy; }
+    if (l) {                                               // keep the in-memory board and the report in step
+      l.confirmedSource = patch.confirmedSource; l.confirmedSourceNote = patch.confirmedSourceNote; l.confirmedSourceBy = patch.confirmedSourceBy;
+      if ('confirmedSourceReferrer' in patch) l.confirmedSourceReferrer = patch.confirmedSourceReferrer;
+    }
     return true;
   }
 
@@ -641,14 +721,15 @@
   async function saveSpend(src) {
     var W = w.NBDWeeklyLogic, key = spendInputKey(src), D = w.NBDNumbersData;
     var inp = overlay && overlay.querySelector('[data-lsf-spendinp="' + src + '"]');
-    if (!W || !key || !D || !inp || !available()) return;
+    if (!W || !key || !D || !inp || !available() || !weeklyAllowed()) return;
     var cents = Math.round((parseFloat(inp.value) || 0) * 100);
     if (cents <= 0) { toast('Enter the month\'s spend in dollars first', 'info'); return; }
-    var tz = companyTz(), mo = W.addDays(W.mondayOf(W.dayOf(Date.now(), tz)), 7 * st.weekOffset).slice(0, 7);
+    var rep = W.weekReport(weekInput(wkView())), r = rep.rows.filter(function (x) { return x.source === src; })[0];
+    var mo = r ? boxMonth(r, rep) : rep.week.from.slice(0, 7);
     var ok = await D.saveSpendMonth(mo, key, cents);
     if (!ok) { toast('Could not save spend. Only the owner can enter it.', 'error'); return; }
     st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents;
-    toast('Saved ' + mo + ' spend', 'success');
+    toast('Saved ' + monthName(mo) + ' spend', 'success');
     paint();
   }
 
@@ -660,9 +741,10 @@
     if (!overlay || !available()) return;
     var act = t.getAttribute('data-lsf-act'), p = t.getAttribute('data-lsf-pick'), tab = t.getAttribute('data-lsf-tab');
     if (p) { pick(p).catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); }); return; }
-    if (tab) { st.tab = tab === 'report' || tab === 'pages' || tab === 'weekly' ? tab : 'review'; paint(); return; }
-    if (act === 'wk-prev') { st.weekOffset--; paint(); return; }
-    if (act === 'wk-next') { if (st.weekOffset < 0) st.weekOffset++; paint(); return; }
+    if (tab) { st.tab = tab === 'report' || tab === 'pages' || (tab === 'weekly' && weeklyAllowed()) ? tab : 'review'; paint(); if (st.tab === 'weekly') loadWeekly(); return; }
+    if (act === 'wk-prev') { st.weekOffset--; paint(); loadWeekly(); return; }
+    if (act === 'wk-next') { if (st.weekOffset < 0) st.weekOffset++; paint(); loadWeekly(); return; }
+    if (act === 'wk-retry') { loadWeekly(); return; }
     if (act === 'spend-save') { saveSpend(t.getAttribute('data-lsf-src')).catch(function (e) { toast('Could not save spend: ' + (e && e.message || 'unknown error'), 'error'); }); return; }
     if (act === 'close') close();
     else if (act === 'retry') loadData();
@@ -672,15 +754,15 @@
   doc.addEventListener('input', function (ev) {
     var el = ev.target;
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-note')) st.note = String(el.value || '').slice(0, NOTE_MAX);
-    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) {
-      var tk = el.getAttribute('data-lsf-th'), tt = thresholds();
-      tt[tk] = tk === 'zeroLeadSpend' ? !!el.checked : String(el.value || '').slice(0, 8);
+    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th') && st.thState === 'ok' && st.th) {
+      var tk = el.getAttribute('data-lsf-th');
+      st.th[tk] = tk === 'zeroLeadSpend' ? !!el.checked : String(el.value || '').slice(0, 8);
     }
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-referrer')) st.referrer = String(el.value || '').slice(0, REFERRER_MAX);
   });
   doc.addEventListener('change', function (ev) {
     var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-lsf-f');
-    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) { saveThresholds(); paint(); return; }
+    if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) { saveThreshold(el.getAttribute('data-lsf-th'), el); return; }
     if (overlay && f === 'range') { st.range = RANGES.some(function (r) { return r.key === el.value; }) ? el.value : 'all'; paint(); }
   });
   doc.addEventListener('keydown', function (ev) { if (overlay && ev.key === 'Escape') close(); });
