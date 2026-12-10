@@ -40,7 +40,8 @@
   // is flagged for Jo's confirmation in the Dec 9 session note.
   const DEFAULT_SWEEP_PASSES = 2;
 
-  // Tokens a line template may use: {squares} {sweepPasses} {permitWho}.
+  // Tokens a line template may use: {squares} {sweepPasses} {sweepTimes} {permitWho}.
+  // {sweepTimes} is the count with its word: "1 time", "3 times".
   // Wording rule from the spec: general product words ("underlayment"), never a
   // specific one ("synthetic felt") that could clash with an insurer's estimate.
   const DEFAULT_SCOPE_LINES = Object.freeze([
@@ -65,6 +66,11 @@
     { key: 'gutters', label: 'Gutters and downspouts',
       text: 'Gutters and downspouts are protected during the work. They are reused or replaced only where the scope says so.' }
   ]);
+
+  // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
+  // this one: the count alone, no made-up schedule.
+  const SWEEPS_COUNT_ONLY_TEXT = 'The property is swept with a magnetic roller {sweepTimes}.';
+  const MAX_SWEEP_PASSES = 10;   // the Settings form and firestore.rules allow 1 to 10
 
   // What is NOT included. Plain statements, editable per tenant
   // (estimateScope.notIncluded, an array of strings; [] removes the block).
@@ -169,12 +175,14 @@
     return (Number.isFinite(n) && n > 0) ? n : null;
   }
 
+  // A stored whole number from 1 up, capped at 10. Anything else (blank, true, "3", 2.5) reads as the default.
   function sweepPasses(profile) {
-    return _posInt(scopeSettings(profile).magneticSweepPasses) || DEFAULT_SWEEP_PASSES;
+    const v = scopeSettings(profile).magneticSweepPasses;
+    return (typeof v === 'number' && Number.isInteger(v) && v >= 1) ? Math.min(v, MAX_SWEEP_PASSES) : DEFAULT_SWEEP_PASSES;
   }
 
   function _fill(template, tokens) {
-    return String(template).replace(/\{(squares|sweepPasses|permitWho)\}/g, function (m, k) {
+    return String(template).replace(/\{(squares|sweepPasses|sweepTimes|permitWho)\}/g, function (m, k) {
       return tokens[k] == null ? '' : String(tokens[k]);
     });
   }
@@ -193,13 +201,15 @@
   function resolveScopeLines(profile, ctx) {
     ctx = ctx || {};
     const overrides = _isObj(scopeSettings(profile).lines) ? scopeSettings(profile).lines : {};
+    const passes = sweepPasses(profile);
     const tokens = {
-      sweepPasses: sweepPasses(profile),
+      sweepPasses: passes,
+      sweepTimes: passes === 1 ? '1 time' : passes + ' times',
       permitWho: DEFAULT_PERMIT_TEXT
     };
     const out = [];
     DEFAULT_SCOPE_LINES.forEach(function (def) {
-      let template = def.text;
+      let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }

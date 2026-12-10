@@ -39,6 +39,14 @@ section('standard scope lines');
   ok('sweeps line states a number (default 2)', /2 times/.test(lines.find(l => l.key === 'sweeps').text));
   ok('tenant sweep count wins', /3 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 3 } }, {}).find(l => l.key === 'sweeps').text));
   ok('junk sweep count falls back, never "0"', /2 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 0 } }, {}).find(l => l.key === 'sweeps').text));
+  // The default sentence lists two occasions, so it is only true for 2 passes. Any other count states the count alone.
+  const sweepsFor = (v, lines) => S.resolveScopeLines({ estimateScope: Object.assign({ magneticSweepPasses: v }, lines ? { lines } : {}) }, {}).find(l => l.key === 'sweeps').text;
+  ok('2 passes: the two-occasion sentence, word for word', sweepsFor(2) === 'The property is swept with a magnetic roller 2 times: once at the end of each tear-off day and once at final cleanup.', sweepsFor(2));
+  ok('1 pass reads "1 time" and lists no second occasion', sweepsFor(1) === 'The property is swept with a magnetic roller 1 time.', sweepsFor(1));
+  ok('3 and 10 passes state the count and no two-occasion list', sweepsFor(3) === 'The property is swept with a magnetic roller 3 times.' && sweepsFor(10) === 'The property is swept with a magnetic roller 10 times.', sweepsFor(3) + ' | ' + sweepsFor(10));
+  ok('a stored count above 10 reads as 10, the most the form and the rule allow', S.sweepPasses({ estimateScope: { magneticSweepPasses: 11 } }) === 10 && S.sweepPasses({ estimateScope: { magneticSweepPasses: 9999 } }) === 10);
+  ok('a stored count that is not a whole number above zero reads as the default', [true, '3', 2.5, -1, NaN, [4], {}].every(v => S.sweepPasses({ estimateScope: { magneticSweepPasses: v } }) === S.DEFAULT_SWEEP_PASSES));
+  ok('a company\'s own sweeps sentence still gets its count', sweepsFor(3, { sweeps: 'We sweep {sweepPasses} times.' }) === 'We sweep 3 times.' && sweepsFor(1, { sweeps: 'We sweep the yard {sweepTimes}.' }) === 'We sweep the yard 1 time.');
   ok('no squares known: no quantity line is invented', !S.resolveScopeLines({}, {}).some(l => l.key === 'quantity'));
   const edited = S.resolveScopeLines({ estimateScope: { lines: { cleanup: 'We haul it all away.', gutters: '' } } }, {});
   ok('tenant can reword a line', edited.find(l => l.key === 'cleanup').text === 'We haul it all away.');
