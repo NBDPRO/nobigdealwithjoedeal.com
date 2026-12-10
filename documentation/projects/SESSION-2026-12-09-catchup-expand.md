@@ -1,12 +1,24 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (round 5) — the year in the install-date message, "all 3 jobs are gone", and the Lost queue after Undo
+
+A recheck of round 4 found three small gaps. Nothing was written wrong in any of them; two were messages, one was a missing check. The suite now has 32 sections and 520 checks.
+
+**Fixes (each one has a check that failed first):**
+
+- **The install-date message names the year when it differs.** If the saved date is from another year than the date you typed, the message now says so: "This job now has a start of Nov 20, 2026, after that finish. Nothing changed." Before, it said "Nov 20" while the finish on screen said Nov 25, which looked wrong. When both dates are in the same year the message is the same as before ("a start of Nov 20").
+- **Undo of a lost reason when every job is gone counts them.** For "Same reason for all" on 3 jobs that are all deleted, Undo now says "Can't undo "Lost: Price on all (3)": all 3 jobs are gone, or you no longer have access to them. Removed from the Undo list." A one-job entry still says "the job is gone".
+- **A new check for a surviving mutant:** after Undo with one job deleted, that job is not put back in the Lost queue. The progress line reads "1 of 3 losses have a reason", and answering the cards in turn asks X1, then X3, then none. Before, a version of the code that put the deleted job back passed every check.
+
+No `?v=` changed: `catchup.js` is already past its `origin/main` version on this branch.
+
 ## Update 2026-12-10 (round 4) — Undo of a lost reason on a job that is gone, and the install-date message
 
 A recheck of round 3 found two more gaps. The suite now has 30 sections and 511 checks.
 
 **Fixes (each one has a check that failed first):**
 
-- **Undo of a lost reason skips a job that is gone.** A lost reason saved on the Lost tab (one job, or "Same reason for all") could never be undone once one of its jobs was deleted for good: every tap said "Could not undo: permission-denied" and every entry under it was stuck. Now Undo skips a job that is gone and puts the reason back on the rest. The entry leaves the list. The message says how many jobs went back and how many are gone, for example "Undid "Lost: Price on all (3)" on 2 jobs. 1 job is gone, or you no longer have access to it." If every job is gone it says "Can't undo …: the job is gone, or you no longer have access to it. Removed from the Undo list." A dropped signal still keeps the entry for another try.
+- **Undo of a lost reason skips a job that is gone.** A lost reason saved on the Lost tab (one job, or "Same reason for all") could never be undone once one of its jobs was deleted for good: every tap said "Could not undo: permission-denied" and every entry under it was stuck. Now Undo skips a job that is gone and puts the reason back on the rest. The entry leaves the list. The message says how many jobs went back and how many are gone, for example "Undid "Lost: Price on all (3)" on 2 jobs. 1 job is gone, or you no longer have access to it." If every job is gone it says "Can't undo …: the job is gone, or you no longer have access to it. Removed from the Undo list." (Round 5: with more than one job it now says "all N jobs are gone", see above.) A dropped signal still keeps the entry for another try.
 - **Install dates name the date that breaks the order.** If the same job's Catch-up card was used in another tab or on a second phone and saved a start after this card was drawn, and you type only a finish before it, Save now says "This job now has a start of Nov 20, after that finish. Nothing changed." (and the mirror: "This job now has a finish of Nov 5, before that start."). Before, it said "Start can't be after finish" while the Start box was empty. Nothing is written and what you typed stays. Two dates typed out of order still say "Start can't be after finish".
 - **A new check for a surviving mutant:** a typed finish wins over the finish the card showed when the order is checked (the mirror of the start check).
 

@@ -2041,6 +2041,8 @@ const ok = T.ok;
       ok('…and the message says how many went back and that one job is gone (an info, not a success)',
         JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Undid "Lost: Price on all (3)" on 2 jobs. 1 job is gone, or you no longer have access to it.', type: 'info' }), JSON.stringify(h.toasts));
       ok('…the Lost tab shows the two jobs as asked again', h.$$('[data-cu-card="lost"]').length >= 1 && h.text('.cu-undo-t') === 'Last: Paid by cash — Dana Sample-L0', h.text('.cu-undo-t'));
+      ok('…the deleted job is not put back in the queue: its copy in memory keeps its reason, "1 of 3 losses have a reason"',
+        h.lead('X2').lostReasonKey === 'price' && h.text('[data-cu-progress]') === '1 of 3 losses have a reason', JSON.stringify({ X2: h.lead('X2').lostReasonKey, progress: h.text('[data-cu-progress]') }));
       h.reset();
       await h.tap('[data-cu="undo"]');
       ok('…and the next Undo undoes the earlier entry', h.leadWrites().length === 1 && h.leadWrites()[0].path === 'leads/L0' && h.log().length === 0, JSON.stringify(h.fs.writes));
@@ -2057,8 +2059,8 @@ const ok = T.ok;
       const g = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [earlier, entry] } });
       g.fs.docs['leads/L0'] = { jobType: 'cash' };
       await g.tap('[data-cu="undo"]');
-      ok('every job gone: nothing written, the entry leaves the list, "the job is gone"', g.leadWrites().length === 0 && g.log().length === 1 && g.progressDoc().log.length === 1
-        && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: GONE('Lost: Price on all (3)'), type: 'error' }), JSON.stringify(g.toasts));
+      ok('every job gone: nothing written, the entry leaves the list, "all 3 jobs are gone"', g.leadWrites().length === 0 && g.log().length === 1 && g.progressDoc().log.length === 1
+        && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Lost: Price on all (3)": all 3 jobs are gone, or you no longer have access to them. Removed from the Undo list.', type: 'error' }), JSON.stringify(g.toasts));
     }
     for (const code of ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted']) {
       // A dropped signal is not "gone": the entry stays for another try.
@@ -2103,6 +2105,76 @@ const ok = T.ok;
     await h.tap('[data-cu="save-inst"]');
     ok('a finish shown on the card and changed after a new start: saved (the typed finish counts, not the old one)', h.leadWrites().length === 1
       && JSON.stringify(h.leadWrites()[0].data) === JSON.stringify({ installStartedOn: '2026-11-03', installFinishedOn: '2026-11-05', updatedAt: h.TS }), JSON.stringify(h.fs.writes) + JSON.stringify(h.toasts));
+  }
+
+  // ── 31. Install dates in two different years: the saved date carries its year (2026-12-10, round 5 fixer) ──
+  T.section('31. Install dates: a saved date from another year than the typed one is named with its year');
+  {
+    // A start of 2026-11-20 was saved elsewhere; on the old card the owner types a finish of 2025-11-25 (wrong year).
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].installStartedOn = '2026-11-20';
+    h.type('[data-cu="inst-finish"]', '2025-11-25');
+    await h.tap('[data-cu="save-inst"]');
+    ok('a typed finish a year before a start saved since: nothing written, "This job now has a start of Nov 20, 2026, after that finish. Nothing changed."',
+      h.leadWrites().length === 0 && h.log().length === 0 && h.fs.docs['leads/L1'].installFinishedOn === undefined
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job now has a start of Nov 20, 2026, after that finish. Nothing changed.', type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+    // The mirror: a finish of 2025-11-25 was saved elsewhere; the owner types a start of 2026-11-20.
+    const g = await open({ leads: [wonLead('L1')] });
+    g.fs.docs['leads/L1'].installFinishedOn = '2025-11-25';
+    g.type('[data-cu="inst-start"]', '2026-11-20');
+    await g.tap('[data-cu="save-inst"]');
+    ok('a typed start a year after a finish saved since: nothing written, "This job now has a finish of Nov 25, 2025, before that start. Nothing changed."',
+      g.leadWrites().length === 0 && g.log().length === 0 && g.fs.docs['leads/L1'].installStartedOn === undefined
+      && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: 'This job now has a finish of Nov 25, 2025, before that start. Nothing changed.', type: 'error' }), JSON.stringify(g.toasts) + JSON.stringify(g.fs.writes));
+    // No second phone: the card shows a start, the owner clears it and types a finish from the year before.
+    const c = await open({ leads: [wonLead('L1', { installStartedOn: '2026-11-20' })] });
+    c.type('[data-cu="inst-start"]', ''); c.type('[data-cu="inst-finish"]', '2025-11-25');
+    await c.tap('[data-cu="save-inst"]');
+    ok('a start shown on the card, cleared, and a finish from the year before typed: "This job now has a start of Nov 20, 2026, after that finish. Nothing changed."',
+      c.leadWrites().length === 0 && JSON.stringify(c.lastToast()) === JSON.stringify({ msg: 'This job now has a start of Nov 20, 2026, after that finish. Nothing changed.', type: 'error' }), JSON.stringify(c.toasts) + JSON.stringify(c.fs.writes));
+    // Across New Year: a start of 2026-01-05 saved since, a finish of 2025-12-30 typed.
+    const y = await open({ leads: [wonLead('L1')] });
+    y.fs.docs['leads/L1'].installStartedOn = '2026-01-05';
+    y.type('[data-cu="inst-finish"]', '2025-12-30');
+    await y.tap('[data-cu="save-inst"]');
+    ok('across New Year: "This job now has a start of Jan 5, 2026, after that finish. Nothing changed."', y.leadWrites().length === 0
+      && JSON.stringify(y.lastToast()) === JSON.stringify({ msg: 'This job now has a start of Jan 5, 2026, after that finish. Nothing changed.', type: 'error' }), JSON.stringify(y.toasts));
+  }
+
+  // ── 32. Lost-reason Undo with a job gone: the queue after it, and every job gone (2026-12-10, round 5 fixer) ──
+  T.section('32. Lost-reason Undo: a deleted job stays out of the Lost queue, and "all N jobs are gone" when every job is');
+  {
+    const lostJob = (id) => ({ id, firstName: 'Lee', lastName: 'Lost-' + id, address: id + ' Oak St', stage: 'lost', createdAt: NOW - 20 * DAY, closedAt: NOW - DAY });
+    const BACK = { lostReasonKey: null, lostReason: null, lostReasonNote: null };
+    {
+      // "Same reason for all" on three jobs, the middle one deleted for good, Undo; then the owner answers the cards in turn.
+      const h = await open({ leads: [lostJob('X1'), lostJob('X2'), lostJob('X3')], lostChoice: { key: 'price', note: '', fields: { lostReasonKey: 'price', lostReason: 'Price', lostReasonNote: null } } });
+      await h.tap('[data-cu="tab"][data-tab="lost"]');
+      await h.tap('[data-cu="lost-bulk"]');
+      delete h.fs.docs['leads/X2'];
+      await h.tap('[data-cu="undo"]');
+      const asked = [];
+      for (let i = 0; i < 4 && h.$('[data-cu-card="lost"]'); i++) {
+        asked.push(h.$('[data-cu-card="lost"]').getAttribute('data-id'));
+        await h.tap('[data-cu="lost-reason"][data-key="price"]');
+      }
+      ok('after the Undo the cards asked are exactly X1 then X3 (the deleted X2 is never asked)', JSON.stringify(asked) === JSON.stringify(['X1', 'X3']), JSON.stringify(asked));
+      ok('…then no Lost card is left: "3 of 3 losses have a reason", "Every loss has a reason ✓"', !h.$('[data-cu-card="lost"]')
+        && h.text('[data-cu-progress]') === '3 of 3 losses have a reason' && h.text('.cu-empty') === 'Every loss has a reason ✓', h.text('[data-cu-progress]') + ' | ' + h.text('.cu-empty'));
+    }
+    {
+      // A saved two-job entry with both jobs gone, and a saved one-job entry with its job gone.
+      const two = { kind: 'leads', label: 'Lost: Price on all (2)', items: ['X1', 'X2'].map((id) => ({ leadId: id, undo: BACK })), at: NOW - DAY, by: UID };
+      const h = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [two] } });
+      await h.tap('[data-cu="undo"]');
+      ok('two jobs, both gone: nothing written, the entry leaves the list, "all 2 jobs are gone"', h.leadWrites().length === 0 && h.log().length === 0 && h.progressDoc().log.length === 0
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Lost: Price on all (2)": all 2 jobs are gone, or you no longer have access to them. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+      const one = { kind: 'leads', label: 'Lost: Price — Lee Lost-X1 (1)', items: [{ leadId: 'X1', undo: BACK }], at: NOW - DAY, by: UID };
+      const g = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [one] } });
+      await g.tap('[data-cu="undo"]');
+      ok('one job, gone: the one-job wording stays, "the job is gone"', g.leadWrites().length === 0 && g.log().length === 0
+        && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: GONE('Lost: Price — Lee Lost-X1 (1)'), type: 'error' }), JSON.stringify(g.toasts));
+    }
   }
 
   // ── Last: the fake refused every undefined the way the SDK does ───────

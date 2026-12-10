@@ -314,8 +314,8 @@
     return snap.keys.every((k) => (has(snap.prev, k) ? JSON.stringify(d[k]) === JSON.stringify(snap.prev[k]) : !has(d, k)));
   }
 
-  /** '2026-11-05' -> 'Nov 5' (an ymd the caller checked). */
-  function dayText(ymd) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(ymd.slice(5, 7)) - 1] + ' ' + Number(ymd.slice(8, 10)); }
+  /** '2026-11-05' -> 'Nov 5', or 'Nov 5, 2026' when vs (the date it is compared with) is in another year (ymds the caller checked). */
+  function dayText(ymd, vs) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(ymd.slice(5, 7)) - 1] + ' ' + Number(ymd.slice(8, 10)) + (vs.slice(0, 4) !== ymd.slice(0, 4) ? ', ' + ymd.slice(0, 4) : ''); }
   function undoGoneText(e) { return 'Can\'t undo "' + e.label + '": the job is gone, or you no longer have access to it. Removed from the Undo list.'; }
   async function undoLast() {
     const e = L().lastEntry(_progress.log);
@@ -397,7 +397,8 @@
           _progress.log = L().popLog(_progress.log);
           await saveProgress();
           const back = items.length - gone;
-          toast(!back ? undoGoneText(e) : 'Undid "' + e.label + '" on ' + back + ' job' + (back === 1 ? '' : 's') + '. '
+          toast(!back ? (items.length > 1 ? 'Can\'t undo "' + e.label + '": all ' + items.length + ' jobs are gone, or you no longer have access to them. Removed from the Undo list.' : undoGoneText(e))
+            : 'Undid "' + e.label + '" on ' + back + ' job' + (back === 1 ? '' : 's') + '. '
             + (gone === 1 ? '1 job is gone, or you no longer have access to it.' : gone + ' jobs are gone, or you no longer have access to them.'), !back ? 'error' : 'info');
           return back > 0;
         }
@@ -825,8 +826,8 @@
         const s0 = r.patch.installStartedOn || lead.installStartedOn, f0 = r.patch.installFinishedOn || lead.installFinishedOn;
         // Both typed out of order never get here (installDatesPatch refused them): name the saved date that breaks it.
         if (L().isYmd(s0) && L().isYmd(f0) && s0 > f0) {
-          toast(r.patch.installStartedOn ? 'This job now has a finish of ' + dayText(f0) + ', before that start. Nothing changed.'
-            : 'This job now has a start of ' + dayText(s0) + ', after that finish. Nothing changed.', 'error');
+          toast(r.patch.installStartedOn ? 'This job now has a finish of ' + dayText(f0, s0) + ', before that start. Nothing changed.'
+            : 'This job now has a start of ' + dayText(s0, f0) + ', after that finish. Nothing changed.', 'error');
           return;
         }
         if (await writeLead(id, r.patch, 'Install dates — ' + leadName(lead), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
