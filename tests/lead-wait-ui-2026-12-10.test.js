@@ -698,6 +698,17 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const al = listOf(allLate);
     ok('65 late rows and nobody else: 60 drawn, no note, and it still says there are more', al.filter((x) => x.indexOf('row ') === 0).length === 60 && al.indexOf('note') === -1 && al[al.length - 1] === 'other:cc-empty' && /Showing the top 60 of 65\./.test(allLate.html()), JSON.stringify(al.slice(-2)));
 
+    // The note belongs over the rows it introduces: when the late group alone fills the 60 rows there are none under it.
+    ok('65 late rows and 5 more: the late rows fill the list, so the note does not stand over nothing', fl.indexOf('note') === -1 && fl[fl.length - 1] === 'other:cc-empty', JSON.stringify(fl.slice(-3)));
+    const exact = boot({ view: true, leads: many(60, 1) });
+    await show(exact);
+    const ex = listOf(exact);
+    ok('exactly 60 late rows and one more: 60 drawn, no note, and it says there is one more', ex.filter((x) => x.indexOf('row ') === 0).length === 60 && ex.indexOf('note') === -1 && ex[ex.length - 1] === 'other:cc-empty' && /Showing the top 60 of 61\./.test(exact.html()), JSON.stringify(ex.slice(-3)));
+    const room = boot({ view: true, leads: many(59, 1) });
+    await show(room);
+    const rm = listOf(room);
+    ok('59 late rows and one more: the note comes back, over that one row, and nothing says "more"', same(rm.slice(-2), ['note', 'row L:F0']) && rm.filter((x) => x.indexOf('row ') === 0).length === 60 && !/Showing the top/.test(room.html()), JSON.stringify(rm.slice(-3)));
+
     const cx = boot({ view: true, compact: true, leads: mk, calls: [patCall()] });
     await show(cx);
     ok('the compact layout draws the same list', same(listOf(cx), list), JSON.stringify(listOf(cx)));
