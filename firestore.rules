@@ -501,6 +501,16 @@ service cloud.firestore {
     // 300 chars at most, confirmedSourceBy == the caller, confirmedSourceAt ==
     // request.time (no backdating). Unchanged fields never trigger the check,
     // so ordinary lead saves by any writer are unaffected.
+    // 2026-12-09: nine more sources, and confirmedSourceReferrer (who referred
+    // them, or whose door knock it was): a string of 100 chars at most, only
+    // with door_knock or referral.
+    // 2026-12-10: written to cost as few evaluated expressions as it can. The
+    // leads update rule sits just under Firestore's limit of 1000 per request
+    // and every literal in a list counts as one, so the eighteen sources are
+    // ONE whole-string pattern (matches() tests the whole string; the anchors
+    // say so again) and the changed-key list is one split() string. Same
+    // meaning as the lists they replace. Add a source by adding it to the
+    // pattern, not by turning this back into a list.
     function confirmedSourceRoleOk() {
       return isAdmin() || isCompanyAdmin()
         || (request.auth.token.get('role', '') == ''
@@ -513,18 +523,15 @@ service cloud.firestore {
       let note = d.get('confirmedSourceNote', null);
       let ref = d.get('confirmedSourceReferrer', null);
       return (src == null
-              || (src is string && src in ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral',
-                                           'repeat', 'door_knock', 'google', 'manufacturer_locator',
-                                           'angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business',
-                                           'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail', 'other']))
+              || (src is string && src.matches('^(yelp|thumbtack_paid|thumbtack_direct|referral|repeat|door_knock|google|manufacturer_locator|angi_homeadvisor|meta_ads|nextdoor|google_lsa|google_business|yard_sign|storm_canvass|insurance_partner|direct_mail|other)$')))
         && (note == null || (note is string && note.size() <= 300))
-        && (ref == null || (ref is string && ref.size() <= 100 && src in ['door_knock', 'referral']))
+        && (ref == null || (ref is string && ref.size() <= 100 && (src == 'door_knock' || src == 'referral')))
         && d.get('confirmedSourceBy', null) == request.auth.uid
         && d.get('confirmedSourceAt', null) == request.time;
     }
     function confirmedSourceWriteOk() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-               .hasAny(['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'])
+               .hasAny('confirmedSource,confirmedSourceNote,confirmedSourceReferrer,confirmedSourceBy,confirmedSourceAt'.split(','))
         || (confirmedSourceRoleOk() && confirmedSourceShapeOk());
     }
 
