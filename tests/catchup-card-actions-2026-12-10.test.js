@@ -56,6 +56,11 @@ const STAGE_WRITE_RUNNABLE = '(function () {\n' + K.read('docs/pro/js/stage-writ
   + '\nglobalThis.__stageWrite = { commitStageChange, stageActor, undoBackfillCompletion };\n})();';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// The stage roles the app's pipeline gives these keys (crm-stages.js / functions/stage-roles.js).
+const ROLE_OF = {
+  lost: 'lost', contract_signed: 'active', crew_scheduled: 'job', install_in_progress: 'job',
+  install_complete: 'won', final_photos: 'won', final_payment: 'won', closed: 'won', warranty_repaired: 'won',
+};
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
 const sortedKeys = (o) => Object.keys(o || {}).sort().join(',');
 
@@ -107,8 +112,31 @@ async function open(opts) {
     const f = fs.failNext; fs.failNext = null;
     const e = new Error(f.message || f.code || 'fail'); e.code = f.code; throw e;
   };
-  const apply = (p, data) => { fs.docs[p] = Object.assign(fs.docs[p] || {}, data); };
-  const prompt = K.spy(async () => (o.lostChoice === undefined ? null : o.lostChoice));
+  // arrayUnion appends (what Firestore does for a new element); every other value is stored as written.
+  const apply = (p, data) => {
+    const cur = fs.docs[p] || {};
+    Object.keys(data).forEach((k) => {
+      const v = data[k];
+      if (v && typeof v === 'object' && 'arrayUnion' in v) cur[k] = (Array.isArray(cur[k]) ? cur[k] : []).concat([clone(v.arrayUnion)]);
+      else cur[k] = v;
+    });
+    fs.docs[p] = cur;
+  };
+  // lostDeferred: the picker stays open until the test calls h.answerPicker(choice) or h.failPicker(err).
+  let pickerOpen = null;
+  const prompt = K.spy(async () => {
+    if (o.lostDeferred) return new Promise((res, rej) => { pickerOpen = { res, rej }; });
+    return o.lostChoice === undefined ? null : o.lostChoice;
+  });
+  // roles: the app's own stamping (dashboard-bootstrap.module.js stamps _stageKey and _stageRole on
+  // every loaded lead; window.stageRole is what stage-write.js stamps stageRole with).
+  const stageRole = o.roles ? (k) => ROLE_OF[k] || 'active' : undefined;
+  if (o.roles) leads.forEach((l) => { l._stageKey = l.stage; l._stageRole = stageRole(l.stage); });
+  // hooks: the stage-change side effects stage-write.js calls (drip toast, checklist task, production,
+  // Before & After report) as spies, so a test can say which of them a tap set off.
+  const hooks = {
+    drip: K.spy(() => {}), checklist: K.spy(() => {}), production: K.spy(() => {}), beforeAfter: K.spy(async () => {}),
+  };
   const globals = {
     Date: clock.Date,
     Promise, setImmediate,
@@ -125,10 +153,16 @@ async function open(opts) {
     setDoc: async (ref, data) => { maybeFail(); fs.writes.push({ op: 'set', path: path(ref), data }); fs.docs[path(ref)] = data; },
     getDoc: async (ref) => { const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => d }; },
     addDoc: async (col, data) => { maybeFail(); fs.writes.push({ op: 'add', path: path(col), data }); return { id: 'added-' + fs.writes.length }; },
-    runTransaction: async (db, fn) => fn({
-      get: async (ref) => { fs.txReads.push(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => d }; },
+    runTransaction: async (db, fn) => { maybeFail(); return fn({
+      get: async (ref) => { fs.txReads.push(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => (d ? clone(d) : d) }; },
       update: (ref, data) => { fs.writes.push({ op: 'tx-update', path: path(ref), data }); apply(path(ref), data); },
-    }),
+      set: (ref, data) => { fs.writes.push({ op: 'tx-set', path: path(ref), data }); fs.docs[path(ref)] = Object.assign({}, data); },
+    }); },
+    stageRole,
+    EmailDrip: o.hooks ? { onStageChange: hooks.drip } : undefined,
+    StageChecklist: o.hooks ? { onStageChange: hooks.checklist } : undefined,
+    NBDProduction: o.hooks ? { onStageChange: hooks.production } : undefined,
+    NBDAutoBeforeAfter: o.hooks ? { onInstallComplete: hooks.beforeAfter } : undefined,
     showToast: (msg, type) => { toasts.push({ msg: String(msg), type: type || 'info' }); },
     NBDNumbersData: {
       isOwner: () => true,
@@ -159,7 +193,10 @@ async function open(opts) {
   document.body.appendChild(view);
 
   const h = {
-    ctx, dom, document, fs, toasts, TS, prompt, clock,
+    ctx, dom, document, fs, toasts, TS, prompt, clock, hooks,
+    async answerPicker(choice) { const p = pickerOpen; pickerOpen = null; if (p) p.res(choice); await settle(); },
+    async failPicker(err) { const p = pickerOpen; pickerOpen = null; if (p) p.rej(err); await settle(); },
+    hookCalls: () => hooks.drip.calls.length + hooks.checklist.calls.length + hooks.production.calls.length + hooks.beforeAfter.calls.length,
     $: (sel) => document.querySelector(sel),
     $$: (sel) => document.querySelectorAll(sel),
     text: (sel) => { const el = document.querySelector(sel); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; },
@@ -521,6 +558,103 @@ const ok = T.ok;
     const gone = ['work-cat', 'paid-by', 'sold-by', 'source', 'save-inst', 'review-asked', 'review-got'].filter((a) => h.$('[data-cu="' + a + '"]'));
     ok('…and none of the seven optional buttons', gone.length === 0, gone.join(', '));
     ok('…while Change orders and Not a win stay', !!h.$('[data-cu="add-co"]') && !!h.$('[data-cu="not-win"]'));
+  }
+
+  // ── 11. Not a win: the stage move ─────────────────────────────────────
+  // A won job the way the app holds it: a manual close date months ago, an install-complete date,
+  // a stage history, an answer already given on the card. The board's role stamping is on (roles).
+  const PRICE = { key: 'price', note: 'Too high', fields: { lostReasonKey: 'price', lostReason: 'Price — Too high', lostReasonNote: 'Too high' } };
+  const HIST0 = { from: 'install_complete', to: 'closed', timestamp: '2026-05-02T15:00:00.000Z', user: 'owner@example.test', by: UID };
+  const closedJob = (id, extra) => wonLead(id, Object.assign({
+    stage: 'closed', stageRole: 'won', closedAt: NOW - 300 * DAY, closedAtSource: 'manual', stageStartedAt: NOW - 200 * DAY,
+    installCompletedAt: NOW - 210 * DAY, stageHistory: [HIST0], workCategory: 'siding',
+  }, extra || {}));
+  const noUpdatedAt = (d) => { const c = Object.assign({}, d); delete c.updatedAt; return c; };
+
+  T.section('11. Not a win: the real stage move, the lead in memory, the screen and the log');
+  {
+    const h = await open({ leads: [closedJob('L1'), closedJob('L2')], roles: true, hooks: true, lostChoice: PRICE });
+    ok('the card on screen is L1', !!h.$('[data-cu-card="job"][data-id="L1"]'));
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    const w = h.leadWrites();
+    ok('one lead write, inside a transaction that read leads/L1 first', w.length === 1 && w[0].op === 'tx-update' && w[0].path === 'leads/L1' && h.fs.txReads.indexOf('leads/L1') !== -1, JSON.stringify(w));
+    const d = (w[0] && w[0].data) || {};
+    const ev = d.stageHistory && d.stageHistory.arrayUnion;
+    ok('commitStageChange ran from the lead\'s stage (closed) to lost: stage, stageRole, history', d.stage === 'lost' && d.stageRole === 'lost'
+      && ev && ev.from === 'closed' && ev.to === 'lost' && ev.by === UID && ev.lostReason === 'Price — Too high', JSON.stringify(d));
+    ok('…the three lost fields picked in the prompt reach the lead document', h.fs.docs['leads/L1'].lostReasonKey === 'price'
+      && h.fs.docs['leads/L1'].lostReason === 'Price — Too high' && h.fs.docs['leads/L1'].lostReasonNote === 'Too high', JSON.stringify(h.fs.docs['leads/L1']));
+    ok('…and the lost move stamps the close date and stage start (the board\'s lost move does the same)', d.closedAt === h.TS && d.stageStartedAt === h.TS);
+    const l = h.lead('L1');
+    ok('the lead in memory is lost the way the app stamps it (stage, _stageKey, _stageRole, stageRole, reason)', l.stage === 'lost' && l._stageKey === 'lost'
+      && l._stageRole === 'lost' && l.stageRole === 'lost' && l.lostReasonKey === 'price' && l.lostReason === 'Price — Too high', JSON.stringify(l));
+    ok('the card leaves the won deck at once: L2 is on screen, L1 is not', !h.$('[data-cu-card="job"][data-id="L1"]') && !!h.$('[data-cu-card="job"][data-id="L2"]'));
+    ok('…and the progress line counts one job', /of 1 job/.test(h.text('[data-cu-progress]') || ''), h.text('[data-cu-progress]'));
+    const e = h.lastLog();
+    ok('the log gets kind "stage" with the stage it came from', e && e.kind === 'stage' && e.leadId === 'L1' && e.from === 'closed' && e.label === 'Not a win: Dana Sample-L1', JSON.stringify(e));
+    ok('…saved to the progress doc', h.progressDoc() && h.progressDoc().log.length === 1 && h.progressDoc().log[0].kind === 'stage');
+    ok('…toast "Moved to Lost ✓ (Undo is at the top)"', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Moved to Lost ✓ (Undo is at the top)', type: 'success' }), JSON.stringify(h.toasts));
+    ok('a second tap cannot happen: no Not a win button for L1 is left on screen', !h.$('[data-cu="not-win"][data-id="L1"]'));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+    h.fs.docs['leads/L1'].stage = 'final_payment';   // someone moved it on another phone
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('STAGE_RACE_LOST: "Someone else moved this job first. Reload to see it."', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Someone else moved this job first. Reload to see it.', type: 'error' }), JSON.stringify(h.toasts));
+    ok('…nothing written to the lead, nothing logged', h.leadWrites().length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…and the lead in memory is untouched', h.lead('L1').stage === 'closed' && h.lead('L1')._stageRole === 'won' && !h.lead('L1').lostReasonKey);
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('cancelling the lost-reason prompt writes nothing', h.prompt.calls.length === 1 && h.fs.writes.length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE, noPicker: true });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('no lost-reason picker loaded: nothing written', h.fs.writes.length === 0 && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE, canWrite: false });
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    ok('a user who cannot write: nothing written, nothing logged, the lead stays won', h.fs.writes.length === 0 && h.log().length === 0 && h.lead('L1').stage === 'closed', JSON.stringify(h.fs.writes));
+  }
+
+  // ── 12. Undo of Not a win is a restore ───────────────────────────────
+  T.section('12. Undo of Not a win puts back exactly what the lost move changed, and nothing else happens');
+  let savedProgress = null, lostDoc = null;
+  {
+    const h = await open({ leads: [closedJob('L1')], roles: true, hooks: true, lostChoice: PRICE });
+    const before = clone(h.fs.docs['leads/L1']);
+    const memBefore = clone(h.lead('L1'));
+    await h.tap('[data-cu="not-win"][data-id="L1"]');
+    savedProgress = clone(h.progressDoc()); lostDoc = clone(h.fs.docs['leads/L1']);
+    h.reset();
+    const hooksBefore = h.hookCalls();
+    await h.tap('[data-cu="undo"]');
+    const w = h.leadWrites();
+    ok('Undo is one lead write and nothing else (no note, no task, no history entry)', w.length === 1 && h.fs.writes.filter((x) => x.path.indexOf('leads/') !== 0 && x.path.indexOf('owner_numbers') === -1).length === 0, JSON.stringify(h.fs.writes.map((x) => x.op + ' ' + x.path)));
+    const after = h.fs.docs['leads/L1'];
+    ok('the lead document is back exactly as before the tap (every field; only updatedAt is new)', JSON.stringify(noUpdatedAt(after)) === JSON.stringify(before) && after.updatedAt === h.TS,
+      JSON.stringify({ before, after }));
+    ok('…close date, install-complete date and stage start are the old ones (not today)', after.closedAt === NOW - 300 * DAY && after.installCompletedAt === NOW - 210 * DAY && after.stageStartedAt === NOW - 200 * DAY);
+    ok('…the lost fields are gone, not left as blanks', !('lostReasonKey' in after) && !('lostReason' in after) && !('lostReasonNote' in after), JSON.stringify(after));
+    ok('…the stage history is the one it had (the lost entry is taken off, no undo entry added)', JSON.stringify(after.stageHistory) === JSON.stringify([HIST0]), JSON.stringify(after.stageHistory));
+    ok('Undo set off no stage-change side effect (drip, checklist task, production, Before & After)', h.hookCalls() === hooksBefore, JSON.stringify({ drip: h.hooks.drip.calls, checklist: h.hooks.checklist.calls }));
+    ok('the lead in memory is back as it was, answers intact', JSON.stringify(h.lead('L1')) === JSON.stringify(memBefore), JSON.stringify({ now: h.lead('L1'), was: memBefore }));
+    ok('the card is back in the won deck', !!h.$('[data-cu-card="job"][data-id="L1"]'));
+    ok('the log is empty and the toast says what was undone', h.log().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Undone: Not a win: Dana Sample-L1', type: 'success' }), JSON.stringify(h.toasts));
+  }
+  {
+    // After a reload: the leads come back from Firestore (lost, stamped lost), the Undo entry from the progress doc.
+    const reloaded = Object.assign({ id: 'L1' }, clone(lostDoc));
+    const h = await open({ leads: [reloaded], roles: true, hooks: true, progress: savedProgress });
+    ok('after a reload the lost job is not in the won deck and Undo offers it', !h.$('[data-cu-card="job"][data-id="L1"]') && h.text('.cu-undo-t') === 'Last: Not a win: Dana Sample-L1', h.text('.cu-undo-t'));
+    await h.tap('[data-cu="undo"]');
+    const after = h.fs.docs['leads/L1'];
+    ok('…Undo after the reload restores the document exactly', JSON.stringify(noUpdatedAt(after)) === JSON.stringify(Object.assign({ id: 'L1' }, closedJob('L1'))), JSON.stringify(after));
+    ok('…and the card is back in the won deck, not the Lost deck', !!h.$('[data-cu-card="job"][data-id="L1"]') && h.lead('L1')._stageRole === 'won' && h.lead('L1').stage === 'closed', JSON.stringify(h.lead('L1')));
+    ok('…with no side effect', h.hookCalls() === 0 && h.fs.writes.filter((x) => x.op === 'add').length === 0);
   }
 
   T.done();
