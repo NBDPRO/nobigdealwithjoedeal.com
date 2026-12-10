@@ -428,6 +428,24 @@ async function main() {
       && C.el('v2shareStatus').textContent === 'Nothing was sent. Choose a customer, or send without one.', [h, C.saves(), C.el('v2shareStatus').textContent]);
   });
 
+  await section('4b. The customer chosen on the card decides the job: a Kentucky insurance customer still cannot be e-signed by email', async () => {
+    const KY = { id: 'K1', firstName: 'Kara', lastName: 'Bluegrass', address: '12 Derby Ln, Covington, KY 41011', email: 'kara@example.test', phone: '859-555-0140', claimNumber: 'CLM-0140', insCarrier: 'Sample Mutual' };
+    const B = boot({ leads: LEADS.concat([KY]) });
+    B.fs['leads/K1'] = Object.assign({}, KY); delete B.fs['leads/K1'].id;
+    await open(B, {});
+    B.typeIn({ name: 'Kara B', phone: '(859) 555-0140' });
+    B.price();
+    ok('(before a customer is chosen nothing marks it as a Kentucky insurance job)', B.el('v2signBtn').classList.contains('v2-ky-off') === false);
+    B.answers.push(rowId(/Kara Bluegrass/));
+    const r = await B.T.sendForSignature();
+    ok('the card was shown and the customer attached', B.cards.length === 1 && B.st().customer.leadId === 'K1' && B.st().claim.number === 'CLM-0140', [B.cards.length, B.st().customer.leadId, B.st().claim]);
+    ok('the request is refused after the choice: nothing saved, nothing sent', r === 'ky' && B.saves().length === 0 && B.of('callable').length === 0, [r, B.saves(), B.of('callable')]);
+    ok('with the Kentucky reason on the line', /^Kentucky insurance job:/.test(B.el('v2signStatus').textContent), B.el('v2signStatus').textContent);
+    // Sign on this phone carries the notices: it goes through for the same customer.
+    const s = await B.V2.signOnThisPhone();
+    ok('Sign on this phone still works for them', s !== 'failed' && B.saves().length === 1 && B.saves()[0].leadId === 'K1' && B.of('deal').length === 1, [s, B.saves()]);
+  });
+
   await section('5. A typed email the customer does not have is saved on the customer, then the estimate (CS-7, SAD-03, SP-04, V-1, V-02)', async () => {
     const B = boot();
     await open(B, { leadId: 'L2' });

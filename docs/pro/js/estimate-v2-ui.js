@@ -6394,6 +6394,13 @@
         if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
         return 'failed';
       }
+      // The customer just chosen may make this a Kentucky insurance job.
+      if (_kySigningBlocked()) {
+        closeTab(w);
+        say(KY_SIGN_MSG, 'error');
+        if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
+        return 'ky';
+      }
 
       // B2: if name/email missing and we have a linked lead, try to
       // auto-fill before complaining.
@@ -7330,7 +7337,12 @@
     const c = state.customer || {};
     const name = (c.name || '').trim();
     if (!name) { say('Add the customer name (Customer step) first.', 'error'); return null; }
+    // The customer comes first (2026-12-10): a deleted one cannot be sent for;
+    // with none, the card asks, worded for a send. "Send without a customer"
+    // is asked once per estimate, and the save below does not ask again.
     if (await _customerGone()) { say(MSG_DELETED_SEND, 'error'); return null; }
+    if ((await _ensureCustomer('send')) === 'cancel') { say(MSG_SEND_PICK, 'error'); return null; }
+    estimate = effectiveEstimate() || estimate;   // the customer's claim details may have filled in
     let prices = _dealPricesFor(estimate);
     if (!prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
     // Margin floor: every package this link offers (Jo, 2026-11-17), before the
@@ -7341,11 +7353,6 @@
     estimate = effectiveEstimate();
     prices = _dealPricesFor(estimate);
     if (!estimate || !prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
-
-    // The customer comes before the save (2026-12-10): with none, the card
-    // asks, worded for a send. "Send without a customer" is asked once per
-    // estimate, and the save below does not ask again.
-    if ((await _ensureCustomer('send')) === 'cancel') { say(MSG_SEND_PICK, 'error'); return null; }
 
     // 1. Save. Re-sending the same estimate updates it instead of adding a
     //    copy; save() pins it, runs the signed / changed-elsewhere checks and
