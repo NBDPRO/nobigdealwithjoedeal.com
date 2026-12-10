@@ -257,7 +257,7 @@ const quietLog = () => { const lines = []; return { lines, info: (m, d) => lines
     const out = await runMorningBrief({ db: makeDb(seed), env: { MORNING_BRIEF_ENABLED: 'true', RESEND_API_KEY: 're_test', EMAIL_FROM: 'NBD <jd@x.test>' }, nowMs: NOW, makeResend: s.makeResend, log: quietLog(), owner: OWNER });
     ok('flag "true" → exactly one email', out.status === 'sent' && s.sent.length === 1, JSON.stringify(out));
     ok('...to the OWNER\'s address, never a homeowner\'s', s.sent[0] && s.sent[0].to === 'jo@example.test' && !JSON.stringify(s.sent[0].to).includes('555'));
-    ok('...with html + text + the subject', s.sent[0] && /<!DOCTYPE html>/.test(s.sent[0].html) && /5 appointments today/.test(s.sent[0].text) && /^Today \(/.test(s.sent[0].subject));
+    ok('...with html + text + the subject', s.sent[0] && /<!DOCTYPE html>/.test(s.sent[0].html) && /5 appointments today/.test(s.sent[0].text) && /^\[NBD Pro System\] Today \(/.test(s.sent[0].subject));
     ok('...history reached the live email (balance from the tenant\'s invoices only)', s.sent[0] && s.sent[0].html.includes('Open balance: $1,350.50'), s.sent[0] && (s.sent[0].html.match(/Open balance[^<]*/) || [''])[0]);
   }
   {

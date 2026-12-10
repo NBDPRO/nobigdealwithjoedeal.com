@@ -25,6 +25,7 @@ const { logger } = require('firebase-functions/v2');
 const { Resend } = require('resend');
 const { Timestamp, getFirestore } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
+const SystemMail = require('./system-mail'); // [NBD Pro System] label for Jo's own digests (2026-12-10)
 const SR = require('./stage-roles');
 const WPR = require('./website-page-revenue');
 const AM = require('./agent-mcp-logic');
@@ -217,9 +218,9 @@ exports.monthlyMarketingReport = onSchedule(
     try {
       const resend = new Resend(RESEND_API_KEY.value());
       await resend.emails.send({
-        from: process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com',
+        from: SystemMail.systemFrom(process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com', process.env),
         to: REPORT_EMAILS,
-        subject: `📊 ${monthLabel} marketing report — ${a.totalLeads} leads`,
+        subject: SystemMail.systemSubject(`📊 ${monthLabel} marketing report — ${a.totalLeads} leads`),
         html: reportHtml(monthLabel, a),
       });
       logger.info('marketingReport: sent', { month: monthLabel, totalLeads: a.totalLeads });

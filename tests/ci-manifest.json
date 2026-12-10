@@ -1325,7 +1325,8 @@
     "system-mail-2026-12-10.test.js",
     "health-digest-alert-only-2026-12-10.test.js",
     "call-center-email-one-tap-2026-12-10.test.js",
-    "calls-email-new-or-due-2026-12-10.test.js"
+    "calls-email-new-or-due-2026-12-10.test.js",
+    "one-daily-digest-2026-12-10.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
