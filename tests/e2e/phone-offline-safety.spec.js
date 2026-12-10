@@ -186,7 +186,8 @@ test.describe('installed iPhone app — offline safety @shard3', () => {
     await forceStandalone(page);
     const badge = page.locator('#nbdSyncBadge');
     await expect(badge).toBeVisible({ timeout: 10_000 });
-    await expect(badge).toContainText(/waiting to sync/);
+    // Offline, the one indicator is the full-width strip, and it says how many are saved on the phone.
+    await expect(badge).toContainText(/saved on this phone/);
     await page.screenshot({ path: test.info().outputPath('offline-badge-390.png') });
 
     // The iOS kill: the page is gone; the app is reopened with no signal.
@@ -220,13 +221,22 @@ test.describe('installed iPhone app — offline safety @shard3', () => {
     expect(after.fromCache, 'the book came from the cache').toBe(true);
     expect(after.confirmed, 'a cache book is NOT treated as a confirmed load (sample data / import guards)').toBe(false);
     await expect(page.locator('#nbdSyncBadge')).toBeVisible({ timeout: 10_000 });
-    // Not hidden behind offline-banner.js's full-width notice, and on screen.
+    // On screen and inside 390px.
     await expect.poll(() => safeEvaluate(page, () => {
       const r = document.getElementById('nbdSyncBadge').getBoundingClientRect();
-      const ob = document.getElementById('nbd-offline-banner');
-      const under = ob ? ob.getBoundingClientRect().bottom : 0;
-      return r.top >= under - 1 && r.left >= 0 && r.right <= innerWidth && r.height > 0;
-    }), { timeout: 5_000, message: 'badge sits below the offline banner, inside 390px' }).toBe(true);
+      return r.top >= -1 && r.left >= 0 && r.right <= innerWidth && r.height > 0;
+    }), { timeout: 5_000, message: 'the sync indicator is on screen, inside 390px' }).toBe(true);
+    // ONE indicator: offline is the strip alone (no pill under it, no second live region), and the
+    // height it publishes as --nbd-top-chrome is its own. (A full-screen layout's own top-bar connection
+    // chip, [data-lk-sync], is not a second sync notice: Field, Crew, Mission, Inbox and Focus draw one.)
+    const notices = await safeEvaluate(page, () => Array.from(document.querySelectorAll('[role="status"], [aria-live]'))
+      .filter((el) => el.getClientRects().length > 0 && !el.hasAttribute('data-lk-sync') && /waiting to sync|saved on this phone|You.re offline|Weak signal/i.test(el.textContent || ''))
+      .map((el) => el.id));
+    expect(notices, 'one sync / connection notice is showing, not a strip plus a pill').toEqual(['nbdSyncBadge']);
+    await expect.poll(() => safeEvaluate(page, () => (
+      getComputedStyle(document.documentElement).getPropertyValue('--nbd-top-chrome').trim()
+      === document.getElementById('nbdSyncBadge').offsetHeight + 'px'
+    )), { timeout: 5_000, message: '--nbd-top-chrome is the strip height' }).toBe(true);
     await page.screenshot({ path: test.info().outputPath('offline-reloaded-390.png') });
     const overflow = await safeEvaluate(page, () => document.documentElement.scrollWidth - innerWidth);
     expect(overflow, 'no sideways scroll at 390px').toBeLessThanOrEqual(0);

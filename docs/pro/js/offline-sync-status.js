@@ -11,7 +11,10 @@
  *     this user, read from the SDK's own IndexedDB mutation queue — the one
  *     number that survives an app kill (there is no public SDK API for it).
  *     null when it cannot be known (memory cache, no IndexedDB, blocked).
- *   - a small fixed badge while that number is above zero.
+ *   - THE sync / connection indicator (one element, #nbdSyncBadge, one live region): a small pill while changes
+ *     wait on a working link, and a full-width strip across the top (.is-strip) when the phone is offline or the
+ *     signal is weak. It replaces offline-banner.js, which drew a second notice with its own count beside the
+ *     pill; now only one can exist and its number is pending() read at the moment it is painted.
  *   - settle(writePromise): for save handlers. A Firestore write promise only
  *     resolves when the SERVER acknowledges it, so offline an `await`ed save
  *     never finishes and the Save button spins forever. settle() resolves
@@ -33,12 +36,17 @@
   const POLL_MS = 4000;
   const SETTLE_MS = 4000;
   const COUNT_TIMEOUT_MS = 2000;
+  // Saves that have waited this long without the waiting count dropping, on a phone that says it is online, mean a
+  // weak signal: one bar of LTE is "online", and iOS has no connection API to say otherwise.
+  const WEAK_AFTER_MS = 30000;
   const SAVED_ON_PHONE = 'Saved on phone — will sync';
 
   let _count = null;        // last count read from the mutation queue
   let _hint = 0;            // writes settle() reported as queued, not yet acked
   let _waiting = false;     // a waitForPendingWrites() is in flight
   let _shellAsked = false;
+  let _since = 0;           // when the waiting count last moved (restarts when it drops); 0 = nothing waiting
+  let _last = 0;
 
   function _online() {
     return !(typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -123,19 +131,56 @@
     return Math.max(typeof _count === 'number' ? _count : 0, _hint);
   }
 
-  function _badgeText(n) {
-    const what = n > 0
-      ? n + ' change' + (n === 1 ? '' : 's') + ' waiting to sync'
-      : 'Changes waiting to sync';
-    return _online() ? what : what + ' · offline';
+  // A slow-link estimate alone is only trusted on a phone: Chrome on a desktop or a VPN can report 2g or a high
+  // round trip and would keep the strip up while idle.
+  function _phone() {
+    try { return !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches); } catch (_) { return false; }
+  }
+  function _weakLink() {
+    try {
+      const c = navigator.connection;
+      if (!c || !_phone()) return false;
+      if (c.effectiveType === 'slow-2g' || c.effectiveType === '2g') return true;
+      return typeof c.rtt === 'number' && c.rtt >= 1500;
+    } catch (_) { return false; }
+  }
+
+  // What the indicator is: 'offline' and 'weak' are the strip, 'syncing' the pill, '' nothing to say.
+  function _mode(now, n) {
+    if (!_online()) { _since = 0; _last = 0; return 'offline'; }   // the clock starts again on reconnect
+    // The clock measures saves NOT moving: it restarts whenever the waiting count drops (they are syncing), so a
+    // rep saving steadily on a good link never sees "weak signal".
+    if (n === 0) _since = 0;
+    else if (!_since || n < _last) _since = now;
+    _last = n;
+    if (_weakLink() || (n > 0 && now - _since >= WEAK_AFTER_MS)) return 'weak';
+    return n > 0 ? 'syncing' : '';
+  }
+
+  function _text(mode, n) {
+    const some = (n === 1 ? '1 change is' : n + ' changes are') + ' saved on this phone and will sync when ';
+    if (mode === 'syncing') return n + ' change' + (n === 1 ? '' : 's') + ' waiting to sync';
+    if (mode === 'offline') return n > 0 ? 'You\'re offline. ' + some + 'you reconnect.' : 'You\'re offline. Saves will queue and sync when you reconnect.';
+    return n > 0 ? 'Weak signal. ' + some + 'the signal improves.' : 'Weak signal. Saves may be slow; they are kept on this phone until they sync.';
+  }
+
+  // The strip's height (its padding already includes the notch) for the fixed things that must sit below it,
+  // as --nbd-top-chrome on :root: the top edge's counterpart of --nbd-bottom-chrome (fab-stack-coordinator.js).
+  // Removed, not set to 0, when there is no strip, so a reader's own var() fallback applies.
+  function _chrome(el) {
+    const st = document.documentElement && document.documentElement.style;
+    if (!st) return;
+    const h = el && el.offsetHeight;
+    if (h) st.setProperty('--nbd-top-chrome', h + 'px'); else st.removeProperty('--nbd-top-chrome');
   }
 
   function render() {
     if (typeof document === 'undefined' || !document.body) return;
-    let el = document.getElementById('nbdSyncBadge');
     const n = pending();
-    const show = n > 0;
-    if (!show) { if (el) el.hidden = true; return; }
+    const mode = _mode(Date.now(), n);
+    let el = document.getElementById('nbdSyncBadge');
+    // Hidden = emptied, so the next time it shows, the words are a change a live region announces.
+    if (!mode) { if (el) { el.hidden = true; if (el.textContent) el.textContent = ''; } _chrome(null); return; }
     if (!el) {
       el = document.createElement('div');
       el.id = 'nbdSyncBadge';
@@ -144,15 +189,14 @@
       el.setAttribute('aria-live', 'polite');
       document.body.appendChild(el);
     }
-    el.textContent = '⟳ ' + _badgeText(typeof _count === 'number' && _count > 0 ? _count : n);
-    el.classList.toggle('is-offline', !_online());
-    // Offline, offline-banner.js pins its notice across the top (above this
-    // badge's layer): sit just under it instead of behind it. offsetHeight,
-    // not the rect — the banner slides in with a transform.
-    const ob = document.getElementById('nbd-offline-banner');
-    if (ob && ob.offsetHeight) el.style.setProperty('--nbd-sync-top', (ob.offsetHeight + 6) + 'px');
-    else el.style.removeProperty('--nbd-sync-top');
+    const text = _text(mode, n);
+    // A live region announces a rewrite even of the same words: write only on a change.
+    if (el.textContent !== text) el.textContent = text;
+    const strip = mode !== 'syncing';
+    el.classList.toggle('is-strip', strip);
+    el.setAttribute('data-state', mode);
     el.hidden = false;
+    _chrome(strip ? el : null);
   }
 
   function _waitForServer() {
@@ -291,10 +335,14 @@
     window.addEventListener('DOMContentLoaded', _wrapToast);
     window.addEventListener('load', _wrapToast);
     window.addEventListener('online', () => { render(); refresh(); });
-    window.addEventListener('offline', () => { render(); setTimeout(render, 400); });
+    window.addEventListener('offline', render);
+    window.addEventListener('focus', render);   // not every browser fires online / offline on a bfcache restore
+    window.addEventListener('resize', render);  // the strip's height follows the width
+    try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', render); } catch (_) {}
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
     }
+    render();
     // First look shortly after boot (the queue a killed app left behind is
     // what Jo needs to see on reopening), then a light poll.
     setTimeout(_tick, 1500);

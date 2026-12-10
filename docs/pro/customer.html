@@ -108,9 +108,9 @@
   /* Status strip — ABOVE --z-toast by design (see dashboard-app.css for the
      full rationale): the offline banner annotates the save toasts, so it
      must outrank them and stay readable over an open modal. This page loads
-     offline-banner.js but NOT alert-health-banner.js, so only the status
-     token is mirrored here — same partial-mirror convention as the rest of
-     this block. */
+     offline-sync-status.js (it draws the strip) but NOT alert-health-banner.js,
+     so only the status token is mirrored here — same partial-mirror
+     convention as the rest of this block. */
   --z-banner-status:10006;
   --t-fast:.12s;
   --t-mid:.18s;
@@ -1642,7 +1642,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Numbers panel + required lost-reason sheet (2026-10-04). -->
 <link rel="stylesheet" href="css/numbers.css?v=4">
-<link rel="stylesheet" href="css/offline-sync.css?v=1">
+<link rel="stylesheet" href="css/offline-sync.css?v=2">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
      so it wins over nbd-mobile.css's !important button sizes. -->
@@ -3314,9 +3314,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      W150's stored dismiss/install state, so nobody gets re-nagged. -->
 <script defer src="/pro/js/pwa-install-nudge.js?v=6"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
-<script defer src="/pro/js/offline-sync-status.js?v=1"></script>
-<!-- W151: offline banner -->
-<script defer src="/pro/js/offline-banner.js?v=3"></script>
+<script defer src="/pro/js/offline-sync-status.js?v=2"></script>
 <!-- W144: Supplement engine + UI entry point. Estimate-supplement.js
      was already shipped but had no UI surface — supplement-ui.js
      wires the +Supplement button on customer-page estimate rows.

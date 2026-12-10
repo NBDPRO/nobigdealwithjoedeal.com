@@ -248,7 +248,7 @@
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Knowing your numbers (2026-10-04): Sunday review, lost-reason sheet, Reports panels, lead-source table. -->
 <link rel="stylesheet" href="css/numbers.css?v=4">
-<link rel="stylesheet" href="css/offline-sync.css?v=1">
+<link rel="stylesheet" href="css/offline-sync.css?v=2">
 <!-- Mobile job-detail Voice Intel tab (mirrors customer.html's #voiceIntelRoot). -->
 <link rel="stylesheet" media="print" data-late-css href="css/voice-intelligence.css?v=4">
 
@@ -7432,7 +7432,7 @@
 <script defer src="js/bottleneck-widget.js?v=2"></script>
 <script defer src="js/pwa-install-nudge.js?v=6"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
-<script defer src="js/offline-sync-status.js?v=1"></script>
+<script defer src="js/offline-sync-status.js?v=2"></script>
 <script defer src="js/data-export.js?v=5"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <script defer src="js/data-import.js?v=6"></script>
@@ -7699,9 +7699,6 @@
      still honors W150's stored dismiss/install state so nobody is
      re-nagged. -->
 
-<!-- W151: offline banner — shows a yellow strip across the top
-     when navigator.onLine === false. -->
-<script defer src="js/offline-banner.js?v=3"></script>
 <!-- Alert-delivery health: red strip for owners/admins when alert_outbox
      shows failed:* email/SMS deliveries in the last 48h (a dead Resend/
      Twilio key otherwise fails silently — email can't announce its own
