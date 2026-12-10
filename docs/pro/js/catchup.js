@@ -128,6 +128,14 @@
     await logAction({ kind: 'lead', label, leadId: id, undo: L().leadUndoPatch(before, keys) });
     return true;
   }
+  /** Copy these fields from the saved lead into the one on screen (the screen's copy can be old). */
+  async function refreshLead(l, keys) {
+    const s = await window.getDoc(window.doc(db(), 'leads', l.id));
+    if (!s.exists()) { const e = new Error('not-found'); e.code = 'not-found'; throw e; }
+    const d = s.data() || {};
+    keys.forEach((k) => { if (d[k] !== undefined) l[k] = d[k]; else delete l[k]; });
+    return l;
+  }
   async function writeLeads(ids, patch, label) {
     if (!canWrite()) return 0;
     const keys = Object.keys(patch);
@@ -715,7 +723,12 @@
         const row = b.parentNode;
         const lab = row.querySelector('[data-cu="co-label"]');
         const amt = row.querySelector('[data-cu="co-amt"]');
-        const r = L().addChangeOrder(leadById(id) || {}, lab && lab.value, amt && amt.value, Date.now());
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        // Build on the job as saved now: its price or change orders may have been edited on another page or phone.
+        try { await refreshLead(lead, ['jobValue', 'originalJobValue', 'changeOrders']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now());
         if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
         if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)))) { toast('Change order added ✓', 'success'); render(); }
         return;

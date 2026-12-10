@@ -114,7 +114,8 @@
   function changeOrdersCents(lead) { return changeOrdersOf(lead).reduce(function (s, c) { return s + Math.round(Number(c.cents)); }, 0); }
   /**
    * Add one change order. The sold price stays on record (originalJobValue, set once);
-   * jobValue becomes original + every change order, so booked revenue everywhere follows.
+   * jobValue becomes the job value saved now + this change order, so booked revenue everywhere
+   * follows and a price edited elsewhere after an earlier change order is kept.
    * → { ok, patch } where patch = { changeOrders, originalJobValue, jobValue } (dollars), or { ok:false, reason }.
    * A job with no price ('noprice') or one that is not plain money ('price') is refused: the price is never guessed.
    */
@@ -130,7 +131,7 @@
     if (cur === null || origCents === null) return { ok: false, reason: 'price' };
     var list = changeOrdersOf(l);
     var next = list.concat([{ label: text, cents: cents, at: nowMs || Date.now() }]);
-    var total = origCents + next.reduce(function (s, c) { return s + c.cents; }, 0);
+    var total = cur + cents;
     if (total < 0) return { ok: false, reason: 'negative' };
     return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
   }

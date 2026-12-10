@@ -898,5 +898,52 @@ const ok = T.ok;
     ok('a sold price on record that is not a plain number: refused, nothing written', h2.leadWrites().length === 0 && h2.lead('L1').originalJobValue === 'nine thousand', JSON.stringify(h2.fs.writes));
   }
 
+  // ── 19. A job value edited elsewhere (review finding M2) ──────────────
+  T.section('19. The next change order builds on the job value saved now, never on an old one');
+  {
+    const first = [{ label: 'Extra vent', cents: 25000, at: 1 }];
+    // The owner raised the price to $11,000 on the job page after the first change order (this screen saw it).
+    const h = await open({ leads: [wonLead('L1', { jobValue: 11000, originalJobValue: 9800, changeOrders: first })] });
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('$11,000 edited on the job + $100: job value $11,100 (not $9,800 + the change orders)', w.length === 1 && w[0].data.jobValue === 11100, JSON.stringify(w));
+    ok('…the sold price on record stays $9,800 and both lines are kept', w[0] && w[0].data.originalJobValue === 9800 && w[0].data.changeOrders.length === 2);
+  }
+  {
+    // This screen loaded $10,050; since then the job page saved $11,000 (the screen's copy is old).
+    const first = [{ label: 'Extra vent', cents: 25000, at: 1 }];
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 9800, changeOrders: first })] });
+    h.fs.docs['leads/L1'].jobValue = 11000;
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('an old copy on screen: the change order still builds on the saved $11,000 → $11,100', w.length === 1 && w[0].data.jobValue === 11100, JSON.stringify(w));
+    ok('…the lead in memory follows', h.lead('L1').jobValue === 11100);
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    const u = h.leadWrites();
+    ok('…and Undo puts back the saved $11,000, not the old $10,050', u.length === 1 && u[0].data.jobValue === 11000 && u[0].data.changeOrders.length === 1, JSON.stringify(u));
+  }
+  {
+    // A second change order was added on another phone since this screen loaded.
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 9800, changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }] })] });
+    h.fs.docs['leads/L1'].changeOrders = [{ label: 'Extra vent', cents: 25000, at: 1 }, { label: 'Drip edge', cents: 40000, at: 2 }];
+    h.fs.docs['leads/L1'].jobValue = 10450;
+    h.type('[data-cu="co-label"]', 'Fascia'); h.type('[data-cu="co-amt"]', '100');
+    await h.tap('[data-cu="add-co"]');
+    const w = h.leadWrites();
+    ok('a change order added on another phone is kept: three lines, $10,550', w.length === 1 && w[0].data.changeOrders.map((c) => c.label).join() === 'Extra vent,Drip edge,Fascia' && w[0].data.jobValue === 10550, JSON.stringify(w));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    const gd = h.ctx.getDoc;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('offline'); e.code = 'unavailable'; throw e; } return gd(ref); };
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.ctx.getDoc = gd;
+    ok('when the saved job cannot be read: nothing written, "Could not save: unavailable"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: unavailable', type: 'error' }), JSON.stringify(h.toasts));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });
