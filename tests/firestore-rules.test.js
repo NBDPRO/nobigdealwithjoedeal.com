@@ -69,6 +69,12 @@ async function run() {
   // withSecurityRulesDisabled again.
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    // Section 66 (2026-12-10, the estimate's customer): a fully populated customer for a solo
+    // owner and for a rep (s66Lead, declared with the section), and two small ones.
+    await setDoc(doc(db, 'leads/s66-solo'), s66Lead('s66solo', 's66solo'));
+    await setDoc(doc(db, 'leads/s66-rep'), s66Lead('t66rep', 'co-66x'));
+    await setDoc(doc(db, 'leads/s66-rep-small'), { userId: 't66rep', companyId: 'co-66x', name: 'ZZ_QA own', meter: 'manual' });
+    await setDoc(doc(db, 'leads/s66-vic-small'), { userId: 't66vic', companyId: 'co-66x', name: 'ZZ_QA viewer', meter: 'manual' });
     // Section 63 (S0, 2026-11-26): a website lead and a teammate's lead, for the provenance-on-update checks.
     await setDoc(doc(db, 'leads/s63-web'), { userId: 't63', companyId: 'co-63', name: 'ZZ_QA web', meter: 'manual', webLead: true, publicLeadKind: 'inspect' });
     await setDoc(doc(db, 'leads/s63-mate'), { userId: 't63mate', companyId: 'co-63', name: 'ZZ_QA mate', meter: 'manual' });
@@ -4184,6 +4190,72 @@ async function run() {
   console.log('  65: ' + s65Pass + ' review-ask-for-companies checks passed, ' + s65Fail.length + ' failed');
   if (s65Fail.length) {
     throw new Error('65 review ask for companies: ' + s65Fail.length + ' check(s) went the wrong way:\n    ' + s65Fail.join('\n    '));
+  }
+
+  // ─── 66. the estimate's customer (2026-12-10, docs/pro/js/estimate-customer-link.js
+  // applyContact): an email or phone typed in an estimate is saved on the customer by
+  // ONE small update: { email | phone + phoneDigits (+ altPhone or phone2) | address,
+  // altEmails: arrayUnion(…), updatedAt }. The leads update rule runs close to the
+  // 1000-expression limit, so every shape is written to a FULLY populated customer by
+  // each kind of writer the builder has. The deny is one the role guard decides
+  // (a rejection that reports the limit is counted apart and never passes as a deny),
+  // paired with an allow by the same writer.
+  function s66Lead(userId, companyId) {
+    return {
+      userId, companyId, name: 'ZZ_QA Pat Example', firstName: 'Pat', lastName: 'Example', stage: 'closed', stageRole: 'won', jobValue: 18250,
+      address: '12 Sample St, Cincinnati, OH 45202', phone: '5135550100', phoneDigits: '5135550100', email: 'pat@example.test',
+      source: 'Referral', jobType: 'insurance', customerId: 'ZZQ-0066', archived: false, deleted: false, meter: 'manual',
+      closedAt: new Date('2026-10-22T15:00:00Z'), stageStartedAt: new Date('2026-11-09T15:00:00Z'), soldTier: 'preferred', claimNumber: 'CLM-66', notes: 'x'.repeat(400),
+      scheduledStart: '08:00', scheduledEndDate: '2026-11-04', scheduledWeek: '2026-11-02', scheduledDurationMin: 480,
+      adjusterMeetingDate: '2026-10-20', adjusterMeetingStart: '13:30', portalNote: { text: 'Crew arrives Tuesday morning.', atMs: 1780000000000 },
+      contractFiledAt: '2026-10-22', permitFiledAt: '2026-10-25', aobFiledAt: '2026-10-22', warrantyCertFiledAt: '2026-11-10', cocFiledAt: '2026-11-09',
+      scope: 'reroof', openWarrantyClaimId: null, referralRewardStatus: 'paid', referralCode: 'PAT66', projectConsent: null,
+      primaryEstimateId: 'est66', lastEstimateAt: new Date('2026-10-01T15:00:00Z'), altPhone: '', lat: 39.1, lng: -84.5,
+      insCarrier: 'Sample Mutual', damageType: 'hail', claimStatus: 'Approved', followUp: '', secondOwnerName: 'Sam Example',
+      confirmedSource: 'referral', confirmedSourceBy: userId, confirmedSourceAt: new Date('2026-10-02T15:00:00Z'),
+      altEmails: ['older@example.test'],
+    };
+  }
+  let s66Pass = 0; const s66Fail = [];
+  const x66 = async (label, want, p) => {
+    let got;
+    try { await p; got = 'allow'; } catch (e) { got = /maximum of 1000 expressions/.test(String(e && e.message)) ? 'limit' : 'deny'; }
+    if (got === want) s66Pass++; else s66Fail.push(label + ' (wanted ' + want + ', got ' + got + ')');
+    console.log('    ' + got.toUpperCase() + '  ' + label);
+  };
+  const { arrayUnion: au66, serverTimestamp: now66 } = require('firebase/firestore');
+  const solo66 = env.authenticatedContext('s66solo', {}).firestore();
+  const rep66 = env.authenticatedContext('t66rep', { role: 'sales_rep', companyId: 'co-66x' }).firestore();
+  const mgr66 = env.authenticatedContext('t66mgr', { role: 'manager', companyId: 'co-66x' }).firestore();
+  const adm66x = env.authenticatedContext('t66adm', { role: 'company_admin', companyId: 'co-66x' }).firestore();
+  const vic66 = env.authenticatedContext('t66vic', { role: 'viewer', companyId: 'co-66x' }).firestore();
+  const writes66 = [
+    ['an email typed in the estimate: { email, updatedAt }', (n) => ({ email: 'typed' + n + '@example.test', updatedAt: now66() })],
+    ['a different email, the old one kept: { email, altEmails: arrayUnion, updatedAt }', (n) => ({ email: 'newer' + n + '@example.test', altEmails: au66('typed' + n + '@example.test'), updatedAt: now66() })],
+    ['a co-owner\'s email: { altEmails: arrayUnion, updatedAt }', (n) => ({ altEmails: au66('co' + n + '@example.test'), updatedAt: now66() })],
+    ['a different phone, the old one kept: { phone, phoneDigits, altPhone, updatedAt }', () => ({ phone: '(513) 555-0199', phoneDigits: '5135550199', altPhone: '5135550100', updatedAt: now66() })],
+    ['…or kept in the second slot: { phone, phoneDigits, phone2, updatedAt }', () => ({ phone: '(513) 555-0188', phoneDigits: '5135550188', phone2: '(513) 555-0199', updatedAt: now66() })],
+    ['an address typed in the estimate: { address, updatedAt }', () => ({ address: '14 Sample St, Cincinnati, OH 45202', updatedAt: now66() })],
+    ['all of it at once: { email, altEmails, phone, phoneDigits, altPhone, address, updatedAt }', (n) => ({ email: 'all' + n + '@example.test', altEmails: au66('newer' + n + '@example.test', 'co2-' + n + '@example.test'),
+      phone: '(513) 555-0177', phoneDigits: '5135550177', altPhone: '(513) 555-0188', address: '16 Sample St, Cincinnati, OH 45202', updatedAt: now66() })],
+  ];
+  let n66 = 0;
+  for (const [who, db66, id] of [['solo owner (no claims), own customer', solo66, 's66-solo'], ['sales_rep, own customer', rep66, 's66-rep'],
+    ['manager, a rep\'s customer', mgr66, 's66-rep'], ['company_admin, a rep\'s customer', adm66x, 's66-rep']]) {
+    n66++;
+    for (const [label, make] of writes66) await x66(who + ': ' + label, 'allow', updateDoc(doc(db66, 'leads/' + id), make(n66)));
+  }
+  // The write is not a way round the role guard: a viewer cannot make it, even on a
+  // customer it owns and can read. (A teammate's or another company's customer is
+  // rejected too, but today's rules answer that with the expression limit, which is
+  // not asserted here.)
+  const small66 = () => ({ email: 'typed@example.test', altEmails: au66('old@example.test'), updatedAt: now66() });
+  await x66('control: a sales_rep makes that write on its own (small) customer', 'allow', updateDoc(doc(rep66, 'leads/s66-rep-small'), small66()));
+  await x66('control: a viewer reads the customer it owns', 'allow', getDoc(doc(vic66, 'leads/s66-vic-small')));
+  await x66('a viewer cannot make that write on it', 'deny', updateDoc(doc(vic66, 'leads/s66-vic-small'), small66()));
+  console.log('  66: ' + s66Pass + ' estimate-customer write-back checks passed, ' + s66Fail.length + ' failed');
+  if (s66Fail.length) {
+    throw new Error('66 the estimate\'s customer: ' + s66Fail.length + ' check(s) went the wrong way:\n    ' + s66Fail.join('\n    '));
   }
 
   console.log('✓ All firestore rules tests passed');
