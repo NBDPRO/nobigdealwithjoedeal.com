@@ -521,6 +521,19 @@ Bookmark it; the link stays live as we work through the project.
     return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'preview=1' + frag;
   }
 
+  // The portal shows an estimate only once the rep has shared it, so a
+  // preview of a lead with a private estimate shows none. The banner that
+  // says so (and offers the share) lives in portal-preview-share.js, loaded
+  // only when a preview opens: this file is a dashboard boot script.
+  function _loadShareBanner(overlay, iframe, lead) {
+    const go = () => window.NBDPortalPreviewShare && window.NBDPortalPreviewShare.attach(iframe, lead, _toast);
+    if (window.NBDPortalPreviewShare) return go();
+    const el = document.createElement('script');
+    el.src = '/pro/js/portal-preview-share.js?v=1';
+    el.onload = go;
+    document.head.appendChild(el);
+  }
+
   function _openPreviewModal(url, lead) {
     _closePreviewModal(); // be defensive about double-opens
     url = _asPreviewUrl(url);
@@ -681,6 +694,7 @@ Bookmark it; the link stays live as we work through the project.
     // 3.5s timeout safety net for browsers that fully cancel the
     // navigation (no load + no error events).
     const iframe = overlay.querySelector('#nbd-portal-preview-iframe');
+    _loadShareBanner(overlay, iframe, lead);
     const stateEl = overlay.querySelector('#nbd-portal-preview-overlay-state');
     let resolved = false;
     function _showBlocked() {
