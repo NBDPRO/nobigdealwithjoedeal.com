@@ -303,6 +303,17 @@
     if (!canWrite()) return false;
     try {
       if (e.kind === 'lead') {
+        // An optional answer records what it wrote: Undo only while the job still has it, so a value set elsewhere since is kept.
+        if (e.wrote && typeof e.wrote === 'object') {
+          const keys = Object.keys(e.wrote);
+          const cur = await refreshLead(leadById(e.leadId) || { id: e.leadId }, keys);
+          if (keys.some((k) => cur[k] !== e.wrote[k])) {
+            _progress.log = L().popLog(_progress.log);
+            await saveProgress();
+            toast('Can\'t undo "' + e.label + '": it was changed on the job since. Removed from the Undo list.', 'error');
+            return false;
+          }
+        }
         await window.updateDoc(window.doc(db(), 'leads', e.leadId), Object.assign({}, e.undo, { updatedAt: ts() }));
         const l = leadById(e.leadId); if (l) Object.assign(l, e.undo);
       } else if (e.kind === 'co') {
@@ -701,8 +712,14 @@
       }
       if (a === 'work-cat') {
         const k = b.dataset.key;
-        if (!L().WORK_CATEGORIES.some((w) => w.key === k)) return;
-        if (await writeLead(id, { workCategory: k }, 'Kind of work: ' + k.replace(/_/g, ' ') + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        const lead = leadById(id);
+        if (!L().WORK_CATEGORIES.some((w) => w.key === k) || !lead || !canWrite()) return;
+        // Only a job with no kind of work is asked: one set elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['workCategory']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).workCategory) { toast('This job already has a kind of work. Nothing changed.', 'info'); render(); return; }
+        const patch = { workCategory: k };
+        if (await writeLead(id, patch, 'Kind of work: ' + k.replace(/_/g, ' ') + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'paid-by') {
@@ -713,14 +730,21 @@
         try { await refreshLead(lead, ['jobType']); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
         if (!L().extrasFor(lead).paidBy) { toast('This job already has a job type. Nothing changed.', 'info'); render(); return; }
-        if (await writeLead(id, { jobType: k }, 'Paid by ' + k + ' — ' + leadName(lead))) { toast('Saved ✓', 'success'); render(); }
+        const patch = { jobType: k };
+        if (await writeLead(id, patch, 'Paid by ' + k + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'sold-by') {
         const u = b.dataset.uid;
         const pick = repChoices().filter((r) => r.uid === u)[0];
-        if (!pick) return;
-        if (await writeLead(id, { soldByUid: pick.uid, soldByName: pick.name === 'Me' ? ((window._user && window._user.displayName) || 'Me') : pick.name }, 'Sold by ' + pick.name + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        const lead = leadById(id);
+        if (!pick || !lead || !canWrite()) return;
+        // Only a job with no seller is asked: one set elsewhere since this card was drawn is kept.
+        try { await refreshLead(lead, ['soldByUid', 'soldByName']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).soldBy) { toast('This job already says who sold it. Nothing changed.', 'info'); render(); return; }
+        const patch = { soldByUid: pick.uid, soldByName: pick.name === 'Me' ? ((window._user && window._user.displayName) || 'Me') : pick.name };
+        if (await writeLead(id, patch, 'Sold by ' + pick.name + ' — ' + leadName(lead), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'source') {
@@ -745,17 +769,18 @@
         const st = sec.querySelector('[data-cu="inst-start"]'), fi = sec.querySelector('[data-cu="inst-finish"]');
         const r = L().installDatesPatch(st && st.value, fi && fi.value, N().ymd(Date.now()));
         if (!r.ok) { toast(r.reason === 'order' ? 'Start can\'t be after finish' : r.reason === 'future' ? 'Dates can\'t be in the future' : 'Pick at least one date', 'error'); return; }
-        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        if (await writeLead(id, r.patch, 'Install dates — ' + leadName(leadById(id)), { wrote: r.patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'review-asked') {
-        if (await writeLead(id, { reviewRequested: true }, 'Review asked — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        const patch = { reviewRequested: true };
+        if (await writeLead(id, patch, 'Review asked — ' + leadName(leadById(id)), { wrote: patch })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'review-got') {
         const p = L().reviewPatch(b.dataset.rating);
         if (!p) return;
-        if (await writeLead(id, p, 'Review received — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        if (await writeLead(id, p, 'Review received — ' + leadName(leadById(id)), { wrote: p })) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'add-co') {

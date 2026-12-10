@@ -1551,6 +1551,81 @@ const ok = T.ok;
     ok('…and the owner is not told the Undo log failed', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Moved to Lost ✓ (Undo is at the top)', type: 'success' }) && !h.toasts.some((t) => /undo log/.test(t.msg)), JSON.stringify(h.toasts));
   }
 
+  // ── 25. The optional answers never overwrite or undo an edit made elsewhere (review, product bug) ──
+  T.section('25. Kind of work and Sold by re-read the job first; Undo of an optional answer keeps a value changed elsewhere');
+  {
+    // The card was drawn with no kind of work; since then the job was set to Gutters elsewhere.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].workCategory = 'gutters';
+    await h.tap('[data-cu="work-cat"][data-key="siding"]');
+    ok('an old card: tapping Siding writes nothing over the saved Gutters', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].workCategory === 'gutters' && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…the job on screen now says gutters and the question is gone', h.lead('L1').workCategory === 'gutters' && !h.$('[data-cu="work-cat"]'));
+    ok('…and a plain message says so', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already has a kind of work. Nothing changed.', type: 'info' }), JSON.stringify(h.toasts));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')], repNames: { 'u-rep2': 'Sam Rep' } });
+    Object.assign(h.fs.docs['leads/L1'], { soldByUid: 'u-rep3', soldByName: 'Rae Rep' });
+    await h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]');
+    ok('an old card: tapping Sold by Me writes nothing over a seller saved elsewhere', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].soldByUid === 'u-rep3' && h.fs.docs['leads/L1'].soldByName === 'Rae Rep' && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…the job on screen has that seller and the question is gone', h.lead('L1').soldByUid === 'u-rep3' && !h.$('[data-cu="sold-by"]'));
+    ok('…and a plain message says so', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already says who sold it. Nothing changed.', type: 'info' }), JSON.stringify(h.toasts));
+  }
+  for (const [what, sel] of [['Kind of work', '[data-cu="work-cat"][data-key="siding"]'], ['Sold by', '[data-cu="sold-by"][data-uid="' + UID + '"]']]) {
+    const h = await open({ leads: [wonLead('L1')] });
+    const gd = h.ctx.getDoc;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; } return gd(ref); };
+    await h.tap(sel);
+    h.ctx.getDoc = gd;
+    ok(what + ': when the saved job cannot be read, nothing is written and "Could not save: unavailable"', h.leadWrites().length === 0 && h.log().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: unavailable', type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+  }
+  {
+    // Answer, then the same field is changed elsewhere, then Undo: the change made elsewhere stays.
+    const cases = [
+      ['Paid by', async (h) => h.tap('[data-cu="paid-by"][data-key="insurance"]'), { jobType: 'warranty' }, 'Paid by insurance'],
+      ['Kind of work', async (h) => h.tap('[data-cu="work-cat"][data-key="siding"]'), { workCategory: 'gutters' }, 'Kind of work: siding'],
+      ['Sold by', async (h) => h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]'), { soldByUid: 'u-rep3', soldByName: 'Rae Rep' }, 'Sold by Me'],
+      ['Sold by (name only changed)', async (h) => h.tap('[data-cu="sold-by"][data-uid="' + UID + '"]'), { soldByName: 'Pat O.' }, 'Sold by Me'],
+      ['Install dates', async (h) => { h.type('[data-cu="inst-start"]', '2026-11-03'); h.type('[data-cu="inst-finish"]', '2026-11-05'); return h.tap('[data-cu="save-inst"]'); }, { installFinishedOn: '2026-11-06' }, 'Install dates'],
+      ['Review asked', async (h) => h.tap('[data-cu="review-asked"]'), { reviewRequested: false }, 'Review asked'],
+      ['Review received', async (h) => h.tap('[data-cu="review-got"][data-rating="4"]'), { reviewRating: 5 }, 'Review received'],
+    ];
+    for (const [what, answer, elsewhere, label] of cases) {
+      const h = await open({ leads: [wonLead('L1')] });
+      await answer(h);
+      ok(what + ': the answer was written and logged', h.leadWrites().length === 1 && h.log().length === 1, JSON.stringify(h.fs.writes));
+      Object.assign(h.fs.docs['leads/L1'], elsewhere);
+      const kept = clone(h.fs.docs['leads/L1']);
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      ok(what + ': Undo after it was changed elsewhere writes nothing, and the saved job stays as it is', h.leadWrites().length === 0 && JSON.stringify(h.fs.docs['leads/L1']) === JSON.stringify(kept), JSON.stringify(h.fs.writes));
+      ok(what + ': …leaves the Undo list (also in the saved progress doc) and says why', h.log().length === 0 && h.progressDoc().log.length === 0
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "' + label + ' — Dana Sample-L1": it was changed on the job since. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+      ok(what + ': …and the job on screen shows the saved value', Object.keys(elsewhere).every((k) => h.lead('L1')[k] === elsewhere[k]), JSON.stringify(h.lead('L1')));
+    }
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="paid-by"][data-key="cash"]');
+    const gd = h.ctx.getDoc;
+    h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; } return gd(ref); };
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    h.ctx.getDoc = gd;
+    ok('an optional-answer Undo that cannot read the job: nothing written, "Could not undo: unavailable", the entry stays', h.leadWrites().length === 0 && h.log().length === 1
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: unavailable', type: 'error' }), JSON.stringify(h.toasts));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…a second tap with the job readable undoes it', h.leadWrites().length === 1 && h.leadWrites()[0].data.jobType === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+  {
+    // An entry saved before entries recorded what they wrote still undoes as before.
+    const entry = { kind: 'lead', leadId: 'L1', undo: { workCategory: null }, label: 'Kind of work: siding — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1', { workCategory: 'siding' })], progress: { doneJobs: {}, log: [entry] } });
+    await h.tap('[data-cu="undo"]');
+    ok('an older optional-answer entry (no record of what it wrote) still undoes', h.leadWrites().length === 1 && h.leadWrites()[0].data.workCategory === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+  }
+
   // ── Last: the fake refused every undefined the way the SDK does ───────
   T.section('Every write in this suite is one the Firestore SDK accepts (no undefined anywhere in it)');
   {
