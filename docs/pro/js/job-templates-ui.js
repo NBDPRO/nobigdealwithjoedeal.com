@@ -917,8 +917,10 @@
       // Unit Price and Total never wrap) is wider than what is left inside its padding, so
       // the Total column ran past the paper (320px: 15-21px with web fonts, 22-31px with
       // fallback fonts). Let the header "Unit Price" wrap, break an over-long Item word only when it
-      // has to, and take a pixel or two from the cell padding.
-      '@media (max-width:359px){.jt-prop th,.jt-prop td{padding-left:3px;padding-right:3px;}.jt-prop td:first-child{padding-right:6px;overflow-wrap:anywhere;}.jt-prop th.num{white-space:normal;}}',
+      // has to, and take a pixel or two from the cell padding. The Unit column has its own
+      // padding above (nth-child out-ranks the general rule), so it is trimmed on its own: every
+      // pixel it gives back keeps one more Item word whole.
+      '@media (max-width:359px){.jt-prop th,.jt-prop td{padding-left:3px;padding-right:3px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){padding-right:4px;}.jt-prop td:first-child{padding-right:6px;overflow-wrap:anywhere;}.jt-prop th.num{white-space:normal;}}',
       // 72px, not 56: NBD's print logo is a three-line lockup and its two small
       // lines were not readable at 56px on a 1x screen.
       '.jt-prop-logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain;}',

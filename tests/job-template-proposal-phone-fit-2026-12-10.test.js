@@ -12,11 +12,15 @@
  * Layout needs a real engine, so this drives Chromium over the real sample
  * account (/pro/explore, served by tests/lib/demo-hosting-server.js with the
  * service worker running): open a roof-replacement job template, go to the
- * proposal, measure. Fonts are answered with the fallback stacks so the numbers
- * do not depend on the network (the paper names Montserrat and Lato).
+ * proposal, measure. Google Fonts is answered with a stylesheet that pins the
+ * paper's fallback face (it names Montserrat and Lato), so the numbers do not
+ * depend on the network or on the machine's fontconfig.
  *
  *   1. 320 px: three roof-replacement templates, the table and every Total end
- *      inside the paper's padding, nothing in a cell overflows it, no sideways scroll
+ *      inside the paper's padding, nothing in a cell overflows it, no sideways scroll,
+ *      and it stays readable (a capped number of Item words break mid-word, never a short one)
+ *   1b. 320 px again in a much wider font (DejaVu Sans): the table still fits, because Item words
+ *      break instead of pushing the Total out
  *   2. 360, 390 px and a desktop window: the same fit, and the phone-only rules
  *      stay out (Item words are not broken, "Unit Price" stays on one line)
  *
@@ -35,6 +39,39 @@ function ok(label, cond, detail) {
 // Roof replacement, as the library files them. full_redeck has the widest Qty
 // ("2300"), asphalt_good the widest Item word ("Demobilization").
 const REROOF = ['jt_fr_full_redeck', 'jt_fr_asphalt_good', 'jt_fr_storm_claim'];
+
+// Fitting is not enough: the Item column gets what the four never-wrapping columns leave, so a
+// word that does not fit breaks mid-word ("Underlayme/nt"). At 320, in the pinned font below, a
+// word of twelve letters or fewer must stay whole, and no more different longer words may break
+// than do today: "Demobilization" in full_redeck, none in the other two. Without the Unit column's
+// own padding trim the three break 2, 1 and 1 (and "Underlayment" is one of them); without any
+// padding trim 2, 2 and 3; without the "Unit Price" header wrap "Underlayment" breaks in all three.
+const MAX_BROKEN = { jt_fr_full_redeck: 1, jt_fr_asphalt_good: 0, jt_fr_storm_claim: 0 };
+const SHORT_WORD = 12;
+
+// The paper names Lato / Montserrat, then Helvetica Neue and Arial. Left alone, fontconfig decides what
+// "Helvetica Neue" is (one machine maps it to Inter, a stock runner has no such face and ends in
+// Arial = Liberation Sans), and word counts move with the font. So the stub stylesheet pins
+// "Helvetica Neue" to the Arial-metric font, and paintedFont() checks that it took.
+const ARIAL_METRIC =
+  '@font-face{font-family:"Helvetica Neue";font-weight:400;src:local("Liberation Sans"),local("Arimo"),local("Arial");}' +
+  '@font-face{font-family:"Helvetica Neue";font-weight:700;src:local("Liberation Sans Bold"),local("Arimo Bold"),local("Arial Bold");}';
+
+// The same stub with a font much wider than Arial: whether a word has to break at all depends on the
+// font, so the fit check is repeated in DejaVu Sans, where the Item words must give way.
+const WIDE_FONT =
+  '@font-face{font-family:"Helvetica Neue";font-weight:400;src:local("DejaVu Sans"),local("Verdana");}' +
+  '@font-face{font-family:"Helvetica Neue";font-weight:700;src:local("DejaVu Sans Bold"),local("Verdana Bold");}';
+
+// The family Chromium actually painted an Item cell in (the paper names Lato, then Helvetica Neue and Arial).
+async function paintedFont(ctx, page) {
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument');
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#jtModal .jt-prop tbody tr:not(.jt-prop-grp) td:first-child' });
+  const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+  return fonts.map((f) => f.familyName).join(', ');
+}
 
 // A fresh dashboard per proposal: the selection survives closing the modal,
 // so a second template would stack into the first one's proposal.
@@ -107,14 +144,14 @@ function measure() {
 (async () => {
   const srv = await start({ port: Number(process.env.PORT || 0) });
   const browser = await chromium.launch();
-  const open = async (w) => {
+  const open = async (w, face) => {
     const phone = w <= 768;
     const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 568 : 900 }, serviceWorkers: 'allow', reducedMotion: 'reduce', isMobile: phone, hasTouch: phone });
-    // Google Fonts answers empty: the paper paints in its fallback stacks, so the run needs no network.
+    // Google Fonts answers with the pinned fallback face: the paper paints in its fallback stacks, so the run needs no network.
     await ctx.route('**/*', (route) => {
       const u = route.request().url();
       if (u.startsWith(srv.origin + '/')) return route.continue();
-      if (/^https:\/\/fonts\.googleapis\.com\//.test(u)) return route.fulfill({ status: 200, contentType: 'text/css', body: '/* hermetic */' });
+      if (/^https:\/\/fonts\.googleapis\.com\//.test(u)) return route.fulfill({ status: 200, contentType: 'text/css', body: face || ARIAL_METRIC });
       return route.abort('blockedbyclient');
     });
     return ctx;
@@ -127,6 +164,7 @@ function measure() {
         const { page, errs } = await openProposal(ctx, srv, id);
         const m = await page.evaluate(measure);
         const tag = id + ': ';
+        if (id === REROOF[0]) { const font = await paintedFont(ctx, page); ok('the paper\'s fallback paints in an Arial-metric font (the word counts below are measured in it)', /Liberation Sans|Arimo|Arial/.test(font), font); }
         ok(tag + 'the proposal is one template with its price table', m.scopes === 1 && m.itemRows >= 5 && m.heads.join('|') === 'Item|Qty|Unit|Unit Price|Total', JSON.stringify({ scopes: m.scopes, rows: m.itemRows, heads: m.heads }));
         ok(tag + 'the paper is the 300 px a 320 px phone leaves it', Math.round(m.paperW) === 300, m.paperW);
         ok(tag + 'the table ends inside the paper\'s padding', m.tablePastContent <= 0.5, 'table is ' + m.tablePastContent.toFixed(1) + ' px past the content edge, ' + m.tablePastPaper.toFixed(1) + ' px past the paper');
@@ -134,10 +172,25 @@ function measure() {
         ok(tag + 'the totals block sits inside the paper', m.tots.length >= 1 && m.tots.every((r) => r <= 0.5), JSON.stringify(m.tots));
         ok(tag + 'no cell\'s text spills out of its cell', m.spillingCells.length === 0, m.spillingCells.join(' | '));
         ok(tag + 'nothing in the paper pokes out past it', m.pokingOut === 0, m.pokingOut + ' elements');
+        ok(tag + 'no more than ' + MAX_BROKEN[id] + ' different Item word(s) break mid-word', m.broken.length <= MAX_BROKEN[id], m.broken.length + ': ' + m.broken.join(' | '));
+        ok(tag + 'a word of ' + SHORT_WORD + ' letters or fewer is never broken', m.broken.every((w) => w.length > SHORT_WORD), m.broken.filter((w) => w.length <= SHORT_WORD).join(' | '));
         ok(tag + 'the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
         ok(tag + 'no page errors', errs.length === 0, errs.join(' | '));
         await page.close();
       }
+      await ctx.close();
+    }
+
+    console.log('\n1b. 320 px in a font much wider than Arial: the Item words give way, the table still fits');
+    {
+      const ctx = await open(320, WIDE_FONT);
+      const { page, errs } = await openProposal(ctx, srv, 'jt_fr_full_redeck');
+      const m = await page.evaluate(measure), font = await paintedFont(ctx, page);
+      ok('the paper paints in the wide font (DejaVu Sans)', /DejaVu Sans|Verdana/.test(font), font);
+      ok('the table and every Total end inside the paper\'s padding', m.scopes === 1 && m.tablePastContent <= 0.5 && m.totalPastContent <= 0.5, 'table ' + m.tablePastContent.toFixed(1) + ', total ' + m.totalPastContent.toFixed(1) + ' px past the content edge');
+      ok('no cell\'s text spills out of its cell, nothing pokes out of the paper', m.spillingCells.length === 0 && m.pokingOut === 0, m.spillingCells.join(' | ') + ' / ' + m.pokingOut + ' elements');
+      ok('the modal does not scroll sideways', m.sideways.body <= 0 && m.sideways.doc <= 0, JSON.stringify(m.sideways));
+      ok('no page errors', errs.length === 0, errs.join(' | '));
       await ctx.close();
     }
 
