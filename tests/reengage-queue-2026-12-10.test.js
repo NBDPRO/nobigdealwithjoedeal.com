@@ -1,0 +1,974 @@
+/**
+ * tests/reengage-queue-2026-12-10.test.js - the Call Center's "Re-engage" section on the Next steps tab
+ * (docs/pro/js/reengage-queue.js, reading docs/pro/js/reengage-logic.js, hooked into docs/pro/js/call-center-view.js).
+ *
+ * The REAL view, rules and screen run in a vm on the shared fake DOM, on a clock held at noon New York,
+ * 2026-12-10. Every tap is a real click event through the view's and the section's own listeners.
+ *
+ *   1. wiring      the three files are fetched on the first Next steps render and never at boot; with the module
+ *                  absent, slow, broken or switched off the screen is byte for byte what it was
+ *   2. the list    heading, count, days quiet, stage / town / phone, source, last touch; who is left out
+ *   3. row actions Done / Not this / Snooze / Undo write through the view's own handlers, with the right hold
+ *   4. Lost        moveCard(id, 'lost') once; the list is redrawn only when the move was committed
+ *   5. drafts      the three editable drafts, the consent gates, and the hand-off to the rep's own phone or mail
+ *   6. the real phone hand-off: the server is asked before Messages opens; a "no" opens nothing
+ *   7. names       the company and rep in a draft come from this tenant, through the real brand resolver
+ *   8. the setting who may change the number of days, what is accepted, and that a save cannot land on another company
+ *   9. two tenants, an account change, and the zone
+ *  10. nothing is sent or written by looking, opening or typing
+ *  11. every value from a lead, a tenant or a server reply is escaped
+ *  12. the stylesheet
+ *
+ * Run: node tests/reengage-queue-2026-12-10.test.js
+ */
+'use strict';
+
+const vm = require('vm');
+const K = require('./lib/src-kit');
+const R = require('../docs/pro/js/reengage-logic.js');
+const J = require('../docs/pro/js/ky-insurance-law.js');
+
+const S = K.suite('re-engage queue: the screen');
+const NOW = Date.parse('2026-12-10T17:00:00Z');   // noon in New York
+const DAY = 86400000;
+const ago = (d) => NOW - d * DAY;
+const JS = 'docs/pro/js/';
+const SHEET = 'docs/pro/css/reengage.css';
+const ASKED = ['/pro/css/reengage.css?v=1', '/pro/js/reengage-logic.js?v=1', '/pro/js/reengage-queue.js?v=1'];
+const HOOK = 'body += reengageSection(';
+const EASTERN = 'America/New_York';
+const SENT = 'Sent from your phone. Tap ✓ Done to clear them from this list.';
+const BAD_DAYS = 'Enter a whole number of days from 7 to 365.';
+
+function same(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && same(a[k], b[k]));
+}
+const show = (v) => { try { return JSON.stringify(v); } catch (_) { return String(v); } };
+
+// The view's text without its one re-engage statement: what the screen was before this feature. Rendering it
+// beside the real file proves the statement changes nothing while the module is absent or switched off.
+function withoutHook(text) {
+  const lines = text.split('\n');
+  const at = lines.map((l, i) => (l.indexOf(HOOK) !== -1 ? i : -1)).filter((i) => i !== -1);
+  if (at.length !== 1) throw new Error('expected the re-engage statement on exactly one line of call-center-view.js, found ' + at.length);
+  lines.splice(at[0], 1);
+  return lines.join('\n');
+}
+
+// One tenant's loaded leads. By the rules: STEP has a Next step (an estimate out 30 days), WON is closed, FRESH was
+// reached 5 days ago, DNC is marked Do Not Contact, OTHERS belongs to a teammate. The other five are quiet.
+function fixture(uid) {
+  const mine = (o) => Object.assign({ userId: uid, createdAt: ago(200) }, o);
+  return [
+    mine({ id: 'STEP', firstName: 'Sam', lastName: 'Step', stage: 'estimate_sent_cash', phone: '(859) 555-0120', stageStartedAt: ago(30) }),
+    mine({ id: 'DANA', firstName: 'Dana', lastName: 'Smith', stage: 'inspected', city: 'Florence', phone: '(859) 555-0111', email: 'dana@example.test',
+      tcpaConsent: true, tcpaConsentAt: ago(90), confirmedSource: 'google', lastContactedAt: ago(23), lastContactType: 'call' }),
+    mine({ id: 'XSS', firstName: '<img src=x onerror=alert(1)>', lastName: '"O\'Neil" & <b>Co</b>', stage: '<i>odd</i>', city: '<u>Town</u>', source: '<script>alert(2)</script>',
+      phone: '8595550133', email: 'x@example.test', tcpaConsent: true, tcpaConsentAt: ago(90), lastRepMessageAt: ago(25) }),
+    mine({ id: 'ED', firstName: 'Ed', lastName: 'Mail', stage: 'contacted', address: '9 Elm St, Covington, KY', email: 'ed@example.test', source: 'Yard sign', lastInboundAt: ago(30) }),
+    mine({ id: 'TEX', firstName: 'Tess', lastName: 'Text', stage: 'inspected', phone: '(859) 555-0144', lastContactedAt: ago(35), lastContactType: 'sms' }),
+    mine({ id: 'NOPE', firstName: 'Nia', lastName: 'Nope', stage: 'new', createdAt: ago(45) }),
+    mine({ id: 'WON', firstName: 'Will', lastName: 'Won', stage: 'closed', reviewRequested: true, stageStartedAt: ago(40), lastContactedAt: ago(40) }),
+    mine({ id: 'FRESH', firstName: 'Fay', lastName: 'Fresh', stage: 'inspected', lastContactedAt: ago(5) }),
+    mine({ id: 'DNC', firstName: 'Don', lastName: 'Nocall', stage: 'inspected', phone: '(859) 555-0155', doNotContact: true, lastContactedAt: ago(40) }),
+    { id: 'OTHERS', userId: 'OTHER', companyId: 'co1', firstName: 'Olga', lastName: 'Others', stage: 'inspected', lastContactedAt: ago(50), createdAt: ago(200) },
+  ];
+}
+const QUIET = ['DANA', 'XSS', 'ED', 'TEX', 'NOPE'];   // freshest first
+const STAGES = { 'new': ['New', 'new'], contacted: ['Contacted', 'active'], inspected: ['Inspected', 'active'], estimate_sent_cash: ['Estimate sent', 'active'], closed: ['Closed', 'won'], lost: ['Lost', 'lost'] };
+
+/**
+ * Boot the Call Center on the fake DOM. opts: uid, claims (null = not loaded yet), leads, calls (phone_calls rows),
+ * profile (this tenant's companyProfile), tenant (whose saved profile is loaded; null = none yet), flags, brand,
+ * platform, lazy ('none' no loader and no module | 'never' | 'pending' | 'real'), hook (false = the view without
+ * its re-engage statement), realShare (the real phone-share.js), realProfile (the real company-profile.js).
+ */
+function boot(opts) {
+  const o = opts || {};
+  class FakeDate extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(NOW); }
+    static now() { return NOW; }
+  }
+  const uid = o.uid || 'U';
+  const leads = o.leads || fixture(uid);
+  // What the stubs answer. A test may change these between taps.
+  const st = {
+    tenant: 'tenant' in o ? o.tenant : uid, resolve: undefined, save: 'ok', share: { shared: true, via: 'sms' }, move: true,
+    confirm: true, check: { ok: true }, lazy: o.lazy || '', hold: null, updateFails: false, clipFails: false,
+  };
+  const events = [], tripped = [], bus = {};
+  const trip = (name) => () => { tripped.push(name); };
+
+  const dom = K.makeDom();
+  const page = dom.document.createElement('div'); page.setAttribute('id', 'view-calls');
+  const screen = dom.document.createElement('div'); screen.setAttribute('class', 'view-scroll');
+  page.appendChild(screen); dom.document.body.appendChild(page);
+  let raw = '', paints = 0;
+  const inner = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(screen), 'innerHTML');
+  Object.defineProperty(screen, 'innerHTML', { configurable: true, get() { return raw; }, set(v) { raw = String(v); paints++; inner.set.call(this, v); } });
+
+  const rowsDb = { phone_text_days: [], phone_calls: o.calls || [] };
+  const spies = {
+    fetch: K.spy(async () => ({ ok: true })),
+    beacon: K.spy(() => true),
+    callable: K.spy((_f, name) => async (data) => { events.push(['callable', name, data]); return { data: data && data.action === 'check' ? st.check : { ok: true } }; }),
+    updateDoc: K.spy(async (ref, patch) => { events.push(['update', ref, patch]); if (st.hold) await st.hold; if (st.updateFails) throw new Error('offline'); }),
+    setDoc: K.spy(async () => {}),
+    toast: K.spy(),
+    resolve: K.spy(async () => (st.resolve === undefined ? st.tenant : st.resolve)),
+    save: K.spy(async (patch) => {
+      if (st.hold) await st.hold;
+      if (st.save === 'denied') throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+      if (st.save === 'down') throw new Error('network down');
+      if (st.save === 'ok') win._companyProfile = Object.assign({}, win._companyProfile, patch);
+      return win._companyProfile;   // 'silent': returns without having saved anything
+    }),
+    share: K.spy(async (a) => { events.push(['share', a]); if (st.hold) await st.hold; if (st.share === 'throw') throw new Error('share blew up'); return st.share; }),
+    move: K.spy(async (id, stage) => {
+      if (st.hold) await st.hold;
+      if (st.move === 'throw') throw new Error('move blew up');
+      if (st.move === true) leads.forEach((l) => { if (l.id === id) l.stage = stage; });
+      return st.move;
+    }),
+    clip: K.spy(async () => { if (st.clipFails) throw new Error('not allowed'); }),
+    assign: K.spy((href) => { events.push(['open', href]); }),
+    confirm: K.spy(async (q) => { events.push(['ask', q]); return st.confirm; }),
+    load: K.spy((src) => {
+      if (st.lazy === 'pending') return new Promise(() => {});
+      if (st.lazy === 'real' && /\.js(\?|$)/.test(src)) run(src.replace(/^\/pro\/js\//, '').replace(/\?.*$/, ''));
+      return Promise.resolve();
+    }),
+  };
+  const win = {
+    document: dom.document,
+    addEventListener: (type, f) => { (bus[type] = bus[type] || []).push(f); },
+    NBDFlags: { get: (n) => (o.flags && n in o.flags ? o.flags[n] : undefined) },
+    _userClaims: 'claims' in o ? o.claims : {}, _user: { uid, displayName: 'Riley Tester' }, _userSettings: {}, _leads: leads,
+    collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
+    getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => Object.assign({}, r) })) }),
+    location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls', assign: spies.assign },
+    _functions: {}, _httpsCallable: spies.callable,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    showToast: spies.toast, doc: (_db, col, id) => col + '/' + id, updateDoc: spies.updateDoc, setDoc: spies.setDoc, serverTimestamp: () => 'SERVER_TS',
+    STAGE_META: Object.keys(STAGES).reduce((m, k) => { m[k] = { label: STAGES[k][0] }; return m; }, {}),
+    stageRole: (k) => (STAGES[k] ? STAGES[k][1] : ''),
+    NBDJurisdiction: { resolveTimeZone: J.resolveTimeZone },
+    moveCard: spies.move, nbdConfirm: spies.confirm, fetch: spies.fetch,
+    navigator: { clipboard: { writeText: spies.clip }, sendBeacon: spies.beacon },
+    // Every way this CRM can send or push on its own. None may ever be reached from the section.
+    SmartFollowup: { executeSuggestion: trip('SmartFollowup.executeSuggestion') },
+    NBDComms: { sendSMS: trip('NBDComms.sendSMS'), sendEmail: trip('NBDComms.sendEmail') },
+    ReviewEngine: { sendReviewSMS: trip('ReviewEngine.sendReviewSMS'), sendReviewEmail: trip('ReviewEngine.sendReviewEmail') },
+    TemplatesLibrary: { pickAndRender: trip('TemplatesLibrary.pickAndRender') },
+    PortalLinkHelpers: { smsForLead: trip('PortalLinkHelpers.smsForLead') },
+    NBDWinback: { send: trip('NBDWinback.send') },
+  };
+  if (st.lazy !== 'none') win.ScriptLoader = { load: spies.load };
+  if (!o.realShare) win.NBDPhoneShare = { share: spies.share, mailtoHref: (email, subject, body) => 'mailto:' + email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body) };
+  if (!o.realProfile) {
+    win._companyProfile = o.profile || {};
+    win._companyProfileLoaded = st.tenant != null;
+    win._companyProfileLoadedKey = () => (win._companyProfileLoaded === true ? st.tenant : null);
+    win._resolveCompanyKey = spies.resolve;
+    win._saveCompanyProfile = spies.save;
+    win._brand = () => ('brand' in o ? o.brand : { displayName: 'Acme Roofing', legalName: 'Acme Roofing LLC' });
+    win._isNbdPlatformTenant = () => !!o.platform;
+    win.NBD_COMPANY_PROFILE_DEFAULTS = { brand: { displayName: 'Platform Co', legalName: 'Platform Co Home Solutions' } };
+  }
+
+  const sandbox = { window: win, document: dom.document, console, setTimeout, clearTimeout, Promise, URLSearchParams, Date: FakeDate, Object, Array, String, Number, JSON, Math, RegExp,
+    isFinite, CSS: { escape: (s) => String(s) }, history: { replaceState() {} }, navigator: win.navigator, fetch: spies.fetch, localStorage: win.localStorage };
+  win.history = sandbox.history;
+  vm.createContext(sandbox);
+  const run = (f, change) => vm.runInContext(change ? change(K.read(JS + f)) : K.read(JS + f), sandbox, { filename: f });
+  if (o.realProfile) {
+    // The real brand resolver. With no db yet, its save fills this tenant's profile in memory and writes nowhere.
+    if (o.platform) win.__NBD_OWNER_UID = uid;
+    run('company-profile.js');
+    if (o.brand) win._saveCompanyProfile({ brand: o.brand });
+  }
+  win.db = {};
+  if (o.realShare) run('phone-share.js');
+  ['call-center-filters-logic.js', 'call-center-loop-logic.js', 'next-step-logic.js', 'next-step-actions.js'].forEach((f) => run(f));
+  if (!st.lazy) { run('reengage-logic.js'); run('reengage-queue.js'); }
+  run('call-center-view.js', o.hook === false ? withoutHook : null);
+
+  const CC = win.NBDCallCenter;
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async () => { await flush(); await flush(); };
+  const all = (sel) => screen.querySelectorAll(sel);
+  const find = (sel) => screen.querySelector(sel);
+  const row = (id) => all('[data-rq-row]').filter((r) => r.getAttribute('data-rq-row') === id)[0] || null;
+  const inRow = (id, sel) => { const r = row(id); return r ? r.querySelector(sel) : null; };
+  const t = {
+    win, dom, CC, st, spies, events, tripped, leads, screen, settle, all, find, row, inRow, run,
+    lead: (id) => leads.filter((l) => l.id === id)[0],
+    html: () => raw,
+    paints: () => paints,
+    sec: () => find('.rq-sec'),
+    secHtml: () => { const i = raw.indexOf('<div class="rq-sec"'); return i < 0 ? '' : raw.slice(i); },
+    ids: () => all('[data-rq-row]').map((r) => r.getAttribute('data-rq-row')),
+    heading: () => { const h = find('.rq-h'); return h ? h.textContent : null; },
+    status: (id) => { const s = inRow(id, '[data-cc-status]'); return s ? s.textContent : null; },
+    note: () => { const n = find('.rq-set-note'); return n ? n.textContent : null; },
+    texts: (id, sel) => { const r = row(id); return r ? r.querySelectorAll(sel).map((e) => e.textContent) : []; },
+    open: async () => { await CC.reload(); CC.setFilter('nextsteps'); await settle(); },
+    redraw: () => CC.setFilter('nextsteps'),
+    tap: async (el) => { if (!el) throw new Error('tap: that control is not on the screen'); K.click(dom, el); await settle(); },
+    type: (el, text) => { if (!el) throw new Error('type: that box is not on the screen'); el.value = text; K.fire(dom, el, 'input'); },
+    emit: async (name) => { (bus[name] || []).slice().forEach((f) => f({ type: name })); await settle(); },
+    draft: (id, kind) => inRow(id, '[data-rq="draft"][data-rq-kind="' + kind + '"]'),
+    box: (id) => inRow(id, 'textarea'),
+    forged: (attrs) => { const b = dom.document.createElement('button'); Object.keys(attrs).forEach((k) => b.setAttribute(k, attrs[k])); screen.appendChild(b); return b; },
+  };
+  return t;
+}
+const off = (el) => !!el && el.hasAttribute('disabled');
+const draftOf = (lead, kind, company, rep, tz) => R.drafts(lead, { company, rep, nowMs: NOW, tz: tz || EASTERN }).filter((d) => d.id === kind)[0];
+const quietLead = (id, extra) => Object.assign({ id, userId: 'U', firstName: id, lastName: 'Quiet', stage: 'inspected', createdAt: ago(300), lastContactedAt: ago(25) }, extra || {});
+
+async function block(title, fn) {
+  S.section(title);
+  try { await fn(); } catch (e) { S.ok(title + ' (ran to the end)', false, (e && e.stack) || e); }
+}
+
+(async () => {
+  await block('1. wiring: fetched on the first Next steps render; nothing changes without the module', async () => {
+    const plain = boot({ hook: false, lazy: 'none' });
+    await plain.open();
+    S.ok('control: the screen before this feature lists the Next steps row and no section', /data-cc-nrow="L:STEP"/.test(plain.html()) && !plain.sec() && plain.html().length > 1000);
+
+    const absent = boot({ lazy: 'none' });
+    await absent.open();
+    S.ok('with no loader and no module the Next steps screen is byte for byte what it was', absent.html() === plain.html(), absent.html().length + ' vs ' + plain.html().length);
+
+    const never = boot({ lazy: 'never' });
+    await never.CC.reload();
+    never.CC.setFilter('all'); await never.settle();
+    never.CC.setFilter('attention'); await never.settle();
+    S.ok('no file is asked for at boot or on another tab', never.spies.load.calls.length === 0, show(never.spies.load.calls));
+    never.CC.setFilter('nextsteps'); await never.settle();
+    const asked = never.spies.load.calls.map((c) => c[0]);
+    S.ok('the first Next steps render asks for the stylesheet, the rules and the screen, in that order, once each', same(asked, ASKED), show(asked));
+    S.ok('each of those files ships under docs/', ASKED.every((p) => K.exists('docs' + p.split('?')[0])));
+    S.ok('a fetch that delivers nothing leaves the screen byte for byte what it was', never.html() === plain.html());
+    never.redraw(); await never.settle();
+    S.ok('...and the next render asks again (a failed fetch is retried)', same(never.spies.load.calls.map((c) => c[0]), ASKED.concat(ASKED)), show(never.spies.load.calls));
+
+    const early = boot({ lazy: 'never' });
+    early.CC.setFilter('nextsteps'); await early.settle();
+    const ready = boot();
+    ready.CC.setFilter('nextsteps'); await ready.settle();
+    S.ok('before the calls have loaded nothing is asked for and no section is drawn', early.spies.load.calls.length === 0 && !early.sec() && !ready.sec() && ready.html().indexOf('Loading calls') !== -1);
+
+    const slow = boot({ lazy: 'pending' });
+    await slow.open();
+    slow.redraw(); slow.redraw(); await slow.settle();
+    S.ok('while a fetch is still out, more renders ask for nothing more', slow.spies.load.calls.length === 1 && slow.html() === plain.html(), show(slow.spies.load.calls));
+
+    const real = boot({ lazy: 'real' });
+    await real.open();
+    S.ok('once the files arrive the section shows without another tap', !!real.sec() && same(real.ids(), QUIET), show(real.ids()));
+    real.redraw(); real.redraw(); await real.settle();
+    S.ok('...and nothing is fetched a second time', same(real.spies.load.calls.map((c) => c[0]), ASKED), show(real.spies.load.calls));
+
+    const killed = boot({ flags: { reengageQueue: false } });
+    await killed.open();
+    S.ok('switched off (reengageQueue: false): no section, and the screen is byte for byte what it was', !killed.sec() && killed.html() === plain.html());
+    const on = boot({ flags: { reengageQueue: true, somethingElse: false } });
+    await on.open();
+    S.ok('control: any other flag value leaves it on', !!on.sec());
+
+    const viewer = boot({ claims: { role: 'viewer', companyId: 'co1' } });
+    await viewer.open();
+    const asViewer = viewer.win.NBDReengageQueue.section({ leads: viewer.leads, calls: [], q: '', busy: {}, snoozeId: null, nowMs: NOW, todayYmd: '2026-12-10' });
+    S.ok('a viewer gets no section, on the screen or from the module itself', !viewer.sec() && asViewer === null, show(asViewer));
+    const owner = boot();
+    const asOwner = owner.win.NBDReengageQueue.section({ leads: owner.leads, calls: [], q: '', busy: {}, snoozeId: null, nowMs: NOW, todayYmd: '2026-12-10' });
+    S.ok('control: the same call for an owner answers { html, ids }', !!asOwner && typeof asOwner.html === 'string' && same(asOwner.ids, QUIET), show(asOwner && asOwner.ids));
+    const before = owner.win.NBDReengageQueue;
+    owner.run('reengage-queue.js');
+    S.ok('loading the file twice keeps the first copy', !!before && owner.win.NBDReengageQueue === before);
+
+    const pages = ['docs/pro/dashboard.html', 'docs/pro/customer.html'].map((p) => K.parseTags(K.read(p)));
+    const named = pages.map((p) => p.$$('script, link').filter((e) => /reengage/.test((e.attr('src') || '') + (e.attr('href') || ''))).length);
+    S.ok('neither page carries a tag for these files (no boot bytes)', same(named, [0, 0]), show(named));
+    const loader = K.stripJsComments(K.read(JS + 'script-loader.js'));
+    S.ok('...and the script loader lists none of them in a bundle', !/reengage/.test(loader));
+  });
+
+  await block('2. the list: who is in it and what a row says', async () => {
+    const t = boot();
+    await t.open();
+    const sec = t.sec(), list = t.find('.cc-list');
+    S.ok('the section is the last thing in the list, under the Next steps rows', !!sec && !!list && list.children[list.children.length - 1] === sec && !!list.querySelector('[data-cc-nrow]'));
+    S.ok('it is a labelled region', !!sec && sec.getAttribute('role') === 'region' && sec.getAttribute('aria-label') === 'Re-engage');
+    S.ok('the heading names the days and counts the leads', t.heading() === 'Re-engage (21+ days quiet) 5' && t.find('.rq-h .cc-count').textContent === '5', t.heading());
+    const note = t.find('.rq-sec .cc-rescue-note');
+    S.ok('the note says what the list is and that nothing sends', !!note && note.textContent === 'Open leads with no activity for 21 days or more, freshest first. Each draft is yours to edit; nothing is sent until you send it from your own phone or mail.', note && note.textContent);
+    S.ok('the quiet leads are listed freshest first', same(t.ids(), QUIET), show(t.ids()));
+    S.ok('a lead with a Next step stays a Next steps row and is not listed again', !t.row('STEP') && t.all('[data-cc-nrow]').length === 1);
+    S.ok('a closed job, a lead reached 5 days ago and a teammate\'s lead are not listed', !t.row('WON') && !t.row('FRESH') && !t.row('OTHERS'));
+    S.ok('a Do Not Contact lead is counted and not listed', !t.row('DNC') && sec.textContent.indexOf('1 marked Do Not Contact is left out.') !== -1, sec.textContent.slice(-200));
+
+    S.ok('a row: name and days quiet', same(t.texts('DANA', '.pc-who'), ['Dana Smith']) && same(t.texts('DANA', '.cc-next-due'), ['23 days quiet']), show(t.texts('DANA', '.cc-row-top')));
+    S.ok('a row: stage, town and phone', same(t.texts('DANA', '.cc-nrow-meta'), ['Inspected · Florence · (859) 555-0111']), show(t.texts('DANA', '.cc-nrow-meta')));
+    S.ok('a row: a confirmed source and the last touch with its day', same(t.texts('DANA', '.cc-row-sum'), ['Source: Google · Last touch: call, Nov 17']), show(t.texts('DANA', '.cc-row-sum')));
+    S.ok('a town read from the address; an intake source is marked not confirmed; an inbound message is a touch',
+      same(t.texts('ED', '.cc-nrow-meta'), ['Contacted · Covington']) && same(t.texts('ED', '.cc-row-sum'), ['Source: Yard sign (not confirmed) · Last touch: they reached out, Nov 10']), show(t.texts('ED', '.cc-row-sum')));
+    S.ok('a text logged on the customer page reads as a text', same(t.texts('TEX', '.cc-row-sum'), ['Source not confirmed · Last touch: text, Nov 5']), show(t.texts('TEX', '.cc-row-sum')));
+    S.ok('a lead nobody ever logged contact on says so without claiming there was none',
+      same(t.texts('NOPE', '.cc-next-due'), ['45 days quiet']) && same(t.texts('NOPE', '.cc-row-sum'), ['Source not confirmed · Last touch: no contact logged since it was added Oct 26']), show(t.texts('NOPE', '.cc-row-sum')));
+
+    const acts = t.inRow('DANA', '.cc-row-acts');
+    S.ok('a row: three drafts, Call, then the Next steps actions and Lost', !!acts && same(acts.children.map((c) => c.textContent), ['Project photo', 'Testimonial', 'Seasonal check', 'Call', '✓ Done', 'Snooze ▾', 'Not this', 'Lost…']), acts && show(acts.children.map((c) => c.textContent)));
+    S.ok('every button in the section is type="button"', t.all('.rq-sec button').length > 20 && t.all('.rq-sec button').every((b) => b.getAttribute('type') === 'button'));
+    const call = t.inRow('DANA', 'a.cc-reach');
+    S.ok('Call is a tel: link to their number, named for a screen reader', !!call && call.getAttribute('href') === 'tel:+18595550111' && call.getAttribute('aria-label') === 'Call Dana Smith');
+    S.ok('no Call link without a phone number', !t.inRow('ED', 'a.cc-reach') && !t.inRow('NOPE', 'a.cc-reach'));
+    const done = t.inRow('DANA', '[data-cc="ndone"]'), snooze = t.inRow('DANA', '[data-cc="nsnooze"]'), skip = t.inRow('DANA', '[data-cc="nskip"]');
+    S.ok('Done / Snooze / Not this are the view\'s own buttons, on the lead\'s stand-in id', [done, snooze, skip].every((b) => !!b && b.getAttribute('data-id') === 'L:DANA') && snooze.getAttribute('aria-expanded') === 'false' && skip.getAttribute('title') === 'Hide from this list for 30 days');
+    S.ok('the view names each action for a screen reader', !!done && done.getAttribute('aria-label') === 'Done for Dana Smith' && t.draft('DANA', 'season').getAttribute('aria-label') === 'Seasonal check for Dana Smith' && t.inRow('DANA', '[data-rq="lost"]').getAttribute('aria-label') === 'Lost for Dana Smith');
+    const link = t.inRow('DANA', 'a.cc-nopen-page');
+    S.ok('a row links to the customer page', !!link && link.getAttribute('href') === '/pro/customer.html?id=DANA' && link.textContent === 'Open customer page');
+    const slot = t.inRow('DANA', '[data-cc-status]');
+    S.ok('a row has the status line the view writes to', !!slot && slot.getAttribute('data-cc-status') === 'L:DANA' && slot.getAttribute('role') === 'status' && slot.textContent === '');
+    S.ok('a queue row is not a Next steps row (it does not open in place)', t.all('.rq-sec [data-cc-nrow]').length === 0 && t.all('.rq-sec [data-cc="nopen"]').length === 0);
+    S.ok('the settings line says the number', t.find('.rq-set') && t.find('.rq-set').textContent.indexOf('Quiet after 21 days.') === 0, t.find('.rq-set') && t.find('.rq-set').textContent);
+
+    // a call the view loaded for the lead is a touch, even when the lead's own stamps are old
+    const called = boot({ calls: [{ id: 'c1', userId: 'U', companyId: 'U', bucket: 'customer', direction: 'outbound', status: 'noted', startedAtMs: ago(1), durationSec: 60, promises: [], summary: 'talked', leadId: 'DANA', phoneDigits: '8595550111', handledAtMs: ago(1) }] });
+    await called.open();
+    S.ok('a call from yesterday takes the lead out of the queue', !called.row('DANA') && same(called.ids(), ['XSS', 'ED', 'TEX', 'NOPE']), show(called.ids()));
+
+    const stepCall = boot({ calls: [{ id: 'c9', userId: 'U', companyId: 'U', bucket: 'customer', direction: 'inbound', status: 'noted', startedAtMs: ago(25), durationSec: 60, promises: [], summary: 'asked for a call back', leadId: 'TEX', phoneDigits: '8595550144', nextStep: { action: 'call_back', why: 'They asked for a call back.', by: '' } }] });
+    await stepCall.open();
+    S.ok('a lead whose Next step comes from an open call is a Next steps row, not a queue row', !stepCall.row('TEX') && stepCall.all('[data-cc-nrow]').length === 2 && same(stepCall.ids(), ['DANA', 'XSS', 'ED', 'NOPE']), show(stepCall.ids()));
+
+    const kinds = boot({ leads: [
+      quietLead('MAIL', { lastContactType: 'Email' }),
+      quietLead('PLAIN', { lastContactedAt: ago(26) }),
+      quietLead('FILE', { lastContactedAt: ago(90), lastSharedAt: ago(27) }),
+      quietLead('MOVED', { lastContactedAt: ago(90), stageStartedAt: ago(28) }),
+      quietLead('OLD', { createdAt: ago(500), lastContactedAt: Date.parse('2025-11-17T17:00:00Z') }),
+      quietLead('SHORT', { phone: '555-0100', lastContactedAt: ago(100) }),
+      quietLead('ALT', { altPhone: '(859) 555-0177', lastContactedAt: ago(101) }),
+    ] });
+    await kinds.open();
+    const sums = ['MAIL', 'PLAIN', 'FILE', 'MOVED', 'OLD'].map((id) => kinds.texts(id, '.cc-row-sum')[0]);
+    S.ok('the other touches read: email, contact logged, file shared, stage moved; a touch from another year carries the year', same(sums, [
+      'Source not confirmed · Last touch: email, Nov 15', 'Source not confirmed · Last touch: contact logged, Nov 14', 'Source not confirmed · Last touch: file shared, Nov 13',
+      'Source not confirmed · Last touch: stage moved, Nov 12', 'Source not confirmed · Last touch: contact logged, Nov 17, 2025']), show(sums));
+    S.ok('...and a lead quiet for over a year is still listed, with its true count', same(kinds.texts('OLD', '.cc-next-due'), ['388 days quiet']), show(kinds.texts('OLD', '.cc-next-due')));
+    S.ok('a number that is not ten digits gets no Call link; a second number on file does', !!kinds.row('SHORT') && !kinds.inRow('SHORT', 'a.cc-reach') && !!kinds.inRow('ALT', 'a.cc-reach') && kinds.inRow('ALT', 'a.cc-reach').getAttribute('href') === 'tel:+18595550177');
+
+    const many = boot({ leads: Array.from({ length: 30 }, (_, i) => quietLead('Q' + String(i + 1).padStart(2, '0'), { lastContactedAt: ago(22 + i) })) });
+    await many.open();
+    S.ok('at most 25 rows, with the true total in the heading and a line that says so',
+      many.ids().length === 25 && many.ids()[0] === 'Q01' && many.ids()[24] === 'Q25' && many.heading() === 'Re-engage (21+ days quiet) 30' && many.sec().textContent.indexOf('Showing 25 of 30. Search to find someone else.') !== -1, many.heading());
+    many.type(many.find('#ccSearch'), 'q30'); await many.settle();
+    S.ok('the search reaches past the cap', same(many.ids(), ['Q30']) && many.heading() === 'Re-engage (21+ days quiet) 1', show(many.ids()));
+
+    t.type(t.find('#ccSearch'), 'dana'); await t.settle();
+    S.ok('the Call Center search narrows the queue by name', same(t.ids(), ['DANA']) && t.heading() === 'Re-engage (21+ days quiet) 1', show(t.ids()));
+    t.type(t.find('#ccSearch'), 'elm st'); await t.settle();
+    S.ok('...and by address', same(t.ids(), ['ED']), show(t.ids()));
+    t.type(t.find('#ccSearch'), 'zzz'); await t.settle();
+    S.ok('no match says so', t.ids().length === 0 && t.sec().textContent.indexOf('No quiet lead matches your search.') !== -1, t.sec().textContent);
+
+    const none = boot({ leads: [quietLead('NEW', { lastContactedAt: ago(2) })] });
+    await none.open();
+    S.ok('an empty queue says so and still shows the section', !!none.sec() && none.ids().length === 0 && none.heading() === 'Re-engage (21+ days quiet) 0' && none.sec().textContent.indexOf('No open lead has been quiet for 21 days or more.') !== -1, none.sec() && none.sec().textContent);
+  });
+
+  await block('3. row actions: Done, Not this, Snooze and Undo write through the view', async () => {
+    const t = boot();
+    await t.open();
+    await t.tap(t.inRow('DANA', '[data-cc="ndone"]'));
+    S.ok('✓ Done writes ONE update: a 7-day re_engage hold and today\'s contact stamp',
+      t.spies.updateDoc.calls.length === 1 && same(t.spies.updateDoc.calls[0], ['leads/DANA', { nextStepHold: { action: 're_engage', untilMs: NOW + 7 * DAY, kind: 'done' }, lastContactedAt: 'SERVER_TS' }]), show(t.spies.updateDoc.calls));
+    S.ok('...and the row leaves the queue', !t.row('DANA') && same(t.ids(), ['XSS', 'ED', 'TEX', 'NOPE']) && t.heading() === 'Re-engage (21+ days quiet) 4', show(t.ids()));
+    const toast = t.spies.toast.calls[0] && t.spies.toast.calls[0][0];
+    S.ok('...with the usual Undo toast', !!toast && toast.message === 'Done: Dana Smith' && typeof toast.undoAction === 'function', show(toast));
+    await toast.undoAction(); await t.settle();
+    S.ok('Undo puts the lead\'s three fields back and the row returns',
+      same(t.spies.updateDoc.calls[1], ['leads/DANA', { nextStepHold: null, lastContactedAt: ago(23), followUp: '' }]) && same(t.ids(), QUIET), show(t.spies.updateDoc.calls[1]));
+
+    await t.tap(t.inRow('ED', '[data-cc="nskip"]'));
+    S.ok('Not this writes a 30-day re_engage hold and no contact stamp',
+      same(t.spies.updateDoc.calls[2], ['leads/ED', { nextStepHold: { action: 're_engage', untilMs: NOW + 30 * DAY, kind: 'skip' } }]) && !t.row('ED'), show(t.spies.updateDoc.calls[2]));
+    S.ok('...and its toast reads right for this list', t.spies.toast.calls[1][0].message === 'Hidden for 30 days');
+
+    await t.tap(t.inRow('TEX', '[data-cc="nsnooze"]'));
+    const group = t.inRow('TEX', '.cc-nsnooze');
+    S.ok('Snooze opens the same three choices the Next steps rows offer', !!group && same(group.children.map((b) => [b.textContent, b.getAttribute('data-cc'), b.getAttribute('data-arg'), b.getAttribute('data-id')]),
+      [['Tomorrow', 'nsnoozeset', '1', 'L:TEX'], ['3 days', 'nsnoozeset', '3', 'L:TEX'], ['1 week', 'nsnoozeset', '7', 'L:TEX'], ['Cancel', 'nsnooze', null, 'L:TEX']]) && t.inRow('TEX', '[data-cc="nsnooze"]').getAttribute('aria-expanded') === 'true', group && show(group.children.map((b) => b.textContent)));
+    S.ok('...on that row only', t.all('.cc-nsnooze').length === 1);
+    await t.tap(t.inRow('TEX', '[data-cc="nsnoozeset"][data-arg="3"]'));
+    S.ok('a snooze writes the hold on every step and the follow-up date',
+      same(t.spies.updateDoc.calls[3], ['leads/TEX', { nextStepHold: { action: '*', untilMs: Date.parse('2026-12-13T00:00:00'), kind: 'snooze' }, followUp: '2026-12-13' }]) && !t.row('TEX'), show(t.spies.updateDoc.calls[3]));
+    S.ok('...and says until when', t.spies.toast.calls[2][0].message === 'Snoozed Tess Text to 2026-12-13');
+
+    await t.tap(t.find('[data-cc="ndone"][data-id="L:STEP"]'));
+    S.ok('control: Done on a Next steps row still holds that row\'s own step', same(t.spies.updateDoc.calls[4][1].nextStepHold, { action: 'follow_up_estimate', untilMs: NOW + 7 * DAY, kind: 'done' }), show(t.spies.updateDoc.calls[4]));
+    S.ok('each tap and the Undo was one lead write, and nothing else went out', t.spies.updateDoc.calls.length === 5 && t.spies.callable.calls.length === 0 && t.spies.share.calls.length === 0 && t.spies.setDoc.calls.length === 0);
+
+    const left = boot();
+    await left.open();
+    await left.tap(left.draft('DANA', 'season'));
+    await left.tap(left.inRow('DANA', '[data-rq="copy"]'));
+    S.ok('control: a draft is open on the row and its status line has words', left.all('.rq-draft').length === 1 && left.status('DANA') === 'Copied.');
+    await left.tap(left.inRow('DANA', '[data-cc="ndone"]'));
+    await left.spies.toast.calls[0][0].undoAction(); await left.settle();
+    S.ok('a lead that left the list and came back has no draft open and no old words', !!left.row('DANA') && left.all('.rq-draft').length === 0 && left.status('DANA') === '', left.status('DANA'));
+
+    const down = boot();
+    await down.open();
+    down.st.updateFails = true;
+    await down.tap(down.inRow('DANA', '[data-cc="ndone"]'));
+    S.ok('a write that does not land says so and keeps the row', down.status('DANA') === 'Could not save it. Try again.' && !!down.row('DANA') && down.spies.toast.calls.length === 0, down.status('DANA'));
+
+    const busy = boot();
+    await busy.open();
+    let release;
+    busy.st.hold = new Promise((r) => { release = r; });
+    await busy.tap(busy.inRow('DANA', '[data-cc="ndone"]'));
+    busy.redraw();
+    const held = busy.row('DANA') ? busy.row('DANA').querySelectorAll('button') : [];
+    S.ok('while a row\'s write is out, a redraw shows every one of its buttons disabled', held.length === 7 && held.every(off) && !off(busy.inRow('ED', '[data-cc="ndone"]')), held.map(off).join());
+    K.click(busy.dom, busy.draft('DANA', 'season')); K.click(busy.dom, busy.inRow('DANA', '[data-rq="lost"]'));
+    await busy.settle();
+    S.ok('...and a tap on one of them does nothing', busy.all('.rq-draft').length === 0 && busy.spies.move.calls.length === 0);
+    busy.st.hold = null; release(); await busy.settle();
+    S.ok('...and the row leaves once it lands', !busy.row('DANA') && busy.spies.updateDoc.calls.length === 1);
+  });
+
+  await block('4. Lost: the pipeline\'s own move, once', async () => {
+    const t = boot();
+    await t.open();
+    const n = t.paints();
+    await t.tap(t.inRow('DANA', '[data-rq="lost"]'));
+    S.ok('Lost calls moveCard(id, "lost") once', same(t.spies.move.calls, [['DANA', 'lost']]), show(t.spies.move.calls));
+    S.ok('a committed move redraws the list and the row is gone', t.paints() > n && !t.row('DANA') && same(t.ids(), ['XSS', 'ED', 'TEX', 'NOPE']), show(t.ids()));
+    S.ok('...and this file wrote nothing itself', t.spies.updateDoc.calls.length === 0 && t.spies.setDoc.calls.length === 0);
+    for (const id of ['WON', 'OTHERS', 'STEP', 'DNC', 'GONE']) await t.tap(t.forged({ 'data-rq': 'lost', 'data-rq-id': id }));
+    S.ok('a made-up Lost tap for a lead that is not in the list moves nobody', t.spies.move.calls.length === 1, show(t.spies.move.calls));
+
+    t.st.move = undefined;
+    const m = t.paints();
+    await t.tap(t.inRow('ED', '[data-rq="lost"]'));
+    S.ok('a move that was cancelled or refused redraws nothing and keeps the row', same(t.spies.move.calls[1], ['ED', 'lost']) && t.paints() === m && !!t.row('ED'));
+    t.st.move = false;
+    await t.tap(t.inRow('ED', '[data-rq="lost"]'));
+    S.ok('...and so does a plain false', t.spies.move.calls.length === 3 && t.paints() === m && !!t.row('ED'));
+    t.st.move = 'throw';
+    await t.tap(t.inRow('ED', '[data-rq="lost"]'));
+    S.ok('a move that throws keeps the row and says where to do it', !!t.row('ED') && /Open their page to mark them lost\.$/.test(t.status('ED') || ''), t.status('ED'));
+
+    let release;
+    t.st.move = true; t.st.hold = new Promise((r) => { release = r; });
+    K.click(t.dom, t.inRow('TEX', '[data-rq="lost"]')); K.click(t.dom, t.inRow('TEX', '[data-rq="lost"]'));
+    await t.settle();
+    const during = t.spies.move.calls.length;
+    t.st.hold = null; release(); await t.settle();
+    S.ok('a double tap is one move', during === 5 && t.spies.move.calls.length === 5 && same(t.spies.move.calls[4], ['TEX', 'lost']) && !t.row('TEX'), String(during));
+
+    const bare = boot();
+    delete bare.win.moveCard;
+    await bare.open();
+    await bare.tap(bare.inRow('DANA', '[data-rq="lost"]'));
+    S.ok('with no pipeline on the page it says where to do it instead', bare.status('DANA') === 'Open their page to mark them lost.' && !!bare.row('DANA'), bare.status('DANA'));
+  });
+
+  await block('5. drafts: three editable drafts, the consent gates, and the hand-off', async () => {
+    const t = boot();
+    await t.open();
+    const dana = t.lead('DANA');
+    S.ok('no draft is open to start with', t.all('.rq-draft').length === 0 && ['project', 'review', 'season'].every((k) => t.draft('DANA', k).getAttribute('aria-expanded') === 'false'));
+    t.draft('DANA', 'season').focus();
+    await t.tap(t.draft('DANA', 'season'));
+    const want = draftOf(dana, 'season', 'Acme Roofing', 'Riley');
+    S.ok('control: the rules give this tenant a winter draft with no part to fill in', /^Hi Dana, this is Riley with Acme Roofing\. Winter /.test(want.text) && !R.hasPlaceholder(want.text) && want.text.endsWith(R.STOP_LINE), want.text);
+    S.ok('Seasonal check opens that draft, in an editable box', t.all('.rq-draft').length === 1 && !!t.box('DANA') && t.box('DANA').textContent === want.text && !t.box('DANA').hasAttribute('readonly') && t.box('DANA').getAttribute('maxlength') === '600', t.box('DANA') && t.box('DANA').textContent);
+    const label = t.inRow('DANA', 'label');
+    S.ok('the box is labelled, and the group names the draft and the customer', !!label && label.textContent === 'Message (edit before you use it)' && label.getAttribute('for') === t.box('DANA').getAttribute('id') && t.inRow('DANA', '.rq-draft').getAttribute('aria-label') === 'Seasonal check draft for Dana Smith');
+    S.ok('its button says it is open, the other two do not, and the row is marked open', t.draft('DANA', 'season').getAttribute('aria-expanded') === 'true' && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'false' && t.row('DANA').classList.contains('is-open') && !t.row('ED').classList.contains('is-open'));
+    S.ok('keyboard focus stays on the button that opened it', t.dom.document.activeElement === t.draft('DANA', 'season'));
+    const go = () => ['sms', 'mail', 'copy'].map((a) => t.inRow('DANA', '[data-rq="' + a + '"]'));
+    S.ok('with consent, a phone and an email: Messages, Mail, Copy and Close', same(t.texts('DANA', '.rq-draft button'), ['Check and open in Messages', 'Open in Mail', 'Copy', 'Close']) && go().every((b) => !off(b)), show(t.texts('DANA', '.rq-draft button')));
+    S.ok('it says what the Messages button does', t.inRow('DANA', '.rq-draft').textContent.indexOf('Checks Do Not Text, consent and texting hours first, then opens Messages with this written. You press Send there.') !== -1);
+    S.ok('the bracket hint is hidden while nothing is left to fill in', !!t.inRow('DANA', '.rq-fill') && t.inRow('DANA', '.rq-fill').hasAttribute('hidden'));
+    S.ok('opening a draft wrote and sent nothing', t.spies.updateDoc.calls.length === 0 && t.spies.share.calls.length === 0 && t.spies.callable.calls.length === 0);
+
+    await t.tap(t.draft('DANA', 'project'));
+    const photo = draftOf(dana, 'project', 'Acme Roofing', 'Riley');
+    S.ok('another draft replaces it', t.all('.rq-draft').length === 1 && t.box('DANA').textContent === photo.text && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'true' && t.draft('DANA', 'season').getAttribute('aria-expanded') === 'false');
+    S.ok('a draft with a [part to fill in] cannot be handed off yet, and says why', go().every(off) && !t.inRow('DANA', '.rq-fill').hasAttribute('hidden') && t.inRow('DANA', '.rq-fill').textContent === 'Fill in the parts in [brackets] first.' && !off(t.inRow('DANA', '[data-rq="close"]')));
+    S.ok('the draft\'s own tip shows', same(t.texts('DANA', '.rq-hint'), [photo.hint]) && /Attach the photo in Messages/.test(photo.hint), show(t.texts('DANA', '.rq-hint')));
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('tapping a disabled hand-off does nothing', t.spies.share.calls.length === 0);
+    for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a }));
+    S.ok('...and neither does a made-up hand-off tap while a bracket remains', t.spies.share.calls.length === 0 && t.spies.clip.calls.length === 0);
+
+    const n = t.paints();
+    t.type(t.box('DANA'), 'Hi Dana, we just finished a roof on Oak St. Want to see it?');
+    S.ok('typing does not redraw (the caret stays put)', t.paints() === n);
+    S.ok('...and once no bracket is left the hand-offs open up and the hint goes', go().every((b) => !off(b)) && t.inRow('DANA', '.rq-fill').hasAttribute('hidden'));
+    t.type(t.box('DANA'), 'Hi Dana [name the street]');
+    S.ok('a bracket typed back in closes them again', go().every(off) && !t.inRow('DANA', '.rq-fill').hasAttribute('hidden'));
+    t.type(t.box('DANA'), '   ');
+    S.ok('an empty message cannot be handed off', go().every(off));
+    const typed = 'Hi Dana, edited by hand. <b>Oak St</b> & more';
+    t.type(t.box('DANA'), typed);
+    t.redraw(); t.redraw();
+    S.ok('what was typed survives a redraw from anywhere', t.box('DANA').textContent === typed && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'true' && go().every((b) => !off(b)), t.box('DANA').textContent);
+    await t.tap(t.inRow('ED', '[data-cc="nsnooze"]'));
+    S.ok('...and one from another row\'s button', !!t.inRow('ED', '.cc-nsnooze') && t.box('DANA').textContent === typed);
+
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('Check and open in Messages calls NBDPhoneShare.share once, with the edited text and the reengage source',
+      t.spies.share.calls.length === 1 && same(t.spies.share.calls[0][0], { text: typed, phone: '(859) 555-0111', leadId: 'DANA', preferSms: true, source: 'reengage' }), show(t.spies.share.calls));
+    S.ok('after the rep says it went out, the row says what to do next', t.status('DANA') === SENT, t.status('DANA'));
+    S.ok('a hand-off stamps nothing on the lead and the row stays', t.spies.updateDoc.calls.length === 0 && t.spies.setDoc.calls.length === 0 && !!t.row('DANA') && t.box('DANA').textContent === typed, show(t.spies.updateDoc.calls));
+    t.redraw();
+    S.ok('...and that line is still there after a redraw', t.status('DANA') === SENT);
+
+    t.st.share = { shared: true, via: 'email' };
+    await t.tap(t.inRow('DANA', '[data-rq="mail"]'));
+    S.ok('Open in Mail hands the email form to the same hand-off: their address, the draft\'s subject, no phone number',
+      same(t.spies.share.calls[1][0], { text: R.emailBody(typed), email: 'dana@example.test', subject: photo.subject, leadId: 'DANA', preferSms: true, source: 'reengage' }) && !('phone' in t.spies.share.calls[1][0]) &&
+      photo.subject.length > 5 && t.status('DANA') === 'Sent from your mail app. Tap ✓ Done to clear them from this list.', show(t.spies.share.calls[1]));
+
+    t.st.share = { shared: false, via: null, blocked: true, code: 'quiet_hours', reason: 'It is outside texting hours for <b>this</b> customer.' };
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a "no" from the check shows the reason, as words', t.status('DANA') === 'It is outside texting hours for <b>this</b> customer.' && t.all('.rq-sec b').length === 0, t.status('DANA'));
+    t.redraw();
+    S.ok('...still as words after a redraw', t.status('DANA') === 'It is outside texting hours for <b>this</b> customer.' && t.all('.rq-sec b').length === 0);
+    t.st.share = { shared: false, via: null, cancelled: true };
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a text the rep did not send says so and keeps the message', t.status('DANA') === 'Not sent. The message is still here.' && t.box('DANA').textContent === typed, t.status('DANA'));
+    t.st.share = { shared: false, via: null, needsTap: true };
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a hand-off that needs a fresh tap asks for one', t.status('DANA') === 'Tap the button again to open it.', t.status('DANA'));
+    t.st.share = 'throw';
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a hand-off that throws reads as not sent, and the buttons work again', t.status('DANA') === 'Not sent. The message is still here.' && go().every((b) => !off(b)), t.status('DANA'));
+
+    let release;
+    t.st.share = { shared: true, via: 'sms' }; t.st.hold = new Promise((r) => { release = r; });
+    const calls = t.spies.share.calls.length;
+    K.click(t.dom, t.inRow('DANA', '[data-rq="sms"]')); K.click(t.dom, t.inRow('DANA', '[data-rq="sms"]')); K.click(t.dom, t.inRow('DANA', '[data-rq="mail"]'));
+    K.click(t.dom, t.forged({ 'data-rq': 'sms' })); K.click(t.dom, t.forged({ 'data-rq': 'mail' }));
+    await t.settle();
+    S.ok('a double tap is one hand-off, and its buttons wait', t.spies.share.calls.length === calls + 1 && go().every(off), String(t.spies.share.calls.length - calls));
+    t.st.hold = null; release(); await t.settle();
+    S.ok('...then they come back', go().every((b) => !off(b)) && t.status('DANA') === SENT);
+
+    await t.tap(t.inRow('DANA', '[data-rq="copy"]'));
+    S.ok('Copy puts the edited text on the clipboard and says so', same(t.spies.clip.calls, [[typed]]) && t.status('DANA') === 'Copied.', show(t.spies.clip.calls));
+    t.st.clipFails = true;
+    await t.tap(t.inRow('DANA', '[data-rq="copy"]'));
+    S.ok('a clipboard that refuses says so', t.status('DANA') === 'Could not copy. Select the text and copy it.', t.status('DANA'));
+
+    t.type(t.box('DANA'), 'x'.repeat(700));
+    t.st.share = { shared: false, via: null, cancelled: true };
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a message is never longer than 600 characters when it leaves', t.spies.share.calls[t.spies.share.calls.length - 1][0].text === 'x'.repeat(600));
+
+    t.inRow('DANA', '[data-rq="close"]').focus();
+    await t.tap(t.inRow('DANA', '[data-rq="close"]'));
+    S.ok('Close shuts the draft and puts focus back on its button', t.all('.rq-draft').length === 0 && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'false' && t.dom.document.activeElement === t.draft('DANA', 'project') && !t.row('DANA').classList.contains('is-open'));
+    await t.tap(t.draft('DANA', 'review'));
+    await t.tap(t.draft('DANA', 'review'));
+    S.ok('tapping an open draft\'s button again closes it', t.all('.rq-draft').length === 0);
+
+    await t.tap(t.forged({ 'data-rq': 'draft', 'data-rq-id': 'OTHERS', 'data-rq-kind': 'season' }));
+    await t.tap(t.forged({ 'data-rq': 'draft', 'data-rq-id': 'WON', 'data-rq-kind': 'season' }));
+    await t.tap(t.forged({ 'data-rq': 'draft', 'data-rq-id': 'DANA', 'data-rq-kind': 'made-up' }));
+    S.ok('a made-up draft tap for a lead that is not in the list, or for a draft that does not exist, opens nothing', t.all('.rq-draft').length === 0);
+
+    // email only: no texting consent on file
+    await t.tap(t.draft('ED', 'season'));
+    const ed = t.lead('ED'), edWant = draftOf(ed, 'season', 'Acme Roofing', 'Riley');
+    S.ok('no texting consent on file: no Messages button; Mail and Copy only', same(t.texts('ED', '.rq-draft button'), ['Open in Mail', 'Copy', 'Close']), show(t.texts('ED', '.rq-draft button')));
+    S.ok('...the draft starts in its email form, without the STOP line', t.box('ED').textContent === R.emailBody(edWant.text) && t.box('ED').textContent.indexOf('STOP') === -1 && !t.box('ED').hasAttribute('readonly'), t.box('ED').textContent);
+    S.ok('...and it says why there is no text draft', t.inRow('ED', '.rq-draft').textContent.indexOf(R.textGate(ed).why) !== -1 && R.textGate(ed).why.length > 20);
+    t.st.share = { shared: true, via: 'email' }; t.st.clipFails = false;
+    const mailsBefore = t.spies.share.calls.length;
+    await t.tap(t.inRow('ED', '[data-rq="mail"]'));
+    const edMail = t.spies.share.calls[mailsBefore] && t.spies.share.calls[mailsBefore][0];
+    S.ok('...Open in Mail hands over exactly that, to their address, with no phone number', t.spies.share.calls.length === mailsBefore + 1 &&
+      same(edMail, { text: R.emailBody(edWant.text), email: 'ed@example.test', subject: edWant.subject, leadId: 'ED', preferSms: true, source: 'reengage' }), show(edMail));
+    await t.tap(t.inRow('ED', '[data-rq="copy"]'));
+    S.ok('...and Copy copies the email form', t.spies.clip.calls[t.spies.clip.calls.length - 1][0] === R.emailBody(edWant.text) && t.status('ED') === 'Copied.', t.status('ED'));
+    await t.tap(t.draft('ED', 'project'));
+    S.ok('...and the photo tip does not point at Messages', same(t.texts('ED', '.rq-hint'), ['Attach the photo to the email. Use one that homeowner said you could share.']), show(t.texts('ED', '.rq-hint')));
+    const sharesBefore = t.spies.share.calls.length;
+    await t.tap(t.forged({ 'data-rq': 'sms', 'data-rq-id': 'ED' }));
+    S.ok('a made-up Messages tap for that customer is refused with the reason, and nothing opens', t.spies.share.calls.length === sharesBefore && t.status('ED') === R.textGate(ed).why, t.status('ED'));
+
+    // a phone number but no written consent, and no email: talking points only
+    await t.tap(t.draft('TEX', 'season'));
+    const tex = t.lead('TEX');
+    S.ok('a phone number but no written texting consent and no email: no Messages, no Mail and no Copy', same(t.texts('TEX', '.rq-draft button'), ['Close']), show(t.texts('TEX', '.rq-draft button')));
+    S.ok('...the words are read-only talking points for a call', t.box('TEX').hasAttribute('readonly') && !t.box('TEX').hasAttribute('data-rq-in') && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === R.emailBody(draftOf(tex, 'season', 'Acme Roofing', 'Riley').text), t.box('TEX').textContent);
+    S.ok('...with both reasons', t.inRow('TEX', '.rq-draft').textContent.indexOf(R.textGate(tex).why) !== -1 && t.inRow('TEX', '.rq-draft').textContent.indexOf(R.emailGate(tex).why) !== -1 && /written texting consent/.test(R.textGate(tex).why));
+    const sent = t.spies.share.calls.length, copied = t.spies.clip.calls.length;
+    for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a, 'data-rq-id': 'TEX' }));
+    S.ok('made-up hand-off taps for that customer open and copy nothing', t.spies.share.calls.length === sent && t.spies.clip.calls.length === copied);
+    await t.tap(t.draft('NOPE', 'review'));
+    S.ok('no phone and no email at all: the same read-only talking points', same(t.texts('NOPE', '.rq-draft button'), ['Close']) && t.box('NOPE').hasAttribute('readonly') && t.all('.rq-draft').length === 1);
+
+    const bare = boot();
+    delete bare.win.NBDPhoneShare;
+    await bare.open();
+    await bare.tap(bare.draft('DANA', 'season'));
+    await bare.tap(bare.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('with no hand-off on the page it says so and does nothing else', bare.status('DANA') === 'Messages and Mail cannot be opened from this page.' && bare.spies.assign.calls.length === 0 && bare.spies.callable.calls.length === 0, bare.status('DANA'));
+  });
+
+  await block('6. the real phone hand-off: the server is asked first; a "no" opens nothing', async () => {
+    const t = boot({ realShare: true });
+    await t.open();
+    await t.tap(t.draft('DANA', 'season'));
+    const text = t.box('DANA').textContent;
+    await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
+    const kinds = t.events.map((e) => e[0] + (e[0] === 'callable' ? ':' + e[2].action : ''));
+    S.ok('the server check, then Messages, then "did it go out?", then the Comm Log row', same(kinds, ['callable:check', 'open', 'ask', 'callable:sent']), show(kinds));
+    S.ok('the check names the customer, their number and this source', same(t.events[0][2], { action: 'check', phone: '(859) 555-0111', leadId: 'DANA', recipient: 'homeowner', source: 'reengage' }) && t.events[0][1] === 'phoneTextAction', show(t.events[0]));
+    S.ok('Messages opens on the rep\'s own phone with the draft written (the iPhone-safe link)', t.events[1][1] === 'sms:8595550111?&body=' + encodeURIComponent(text), t.events[1][1]);
+    S.ok('the log row carries the same words and source', t.events[3][2].body === text && t.events[3][2].source === 'reengage' && t.events[3][2].leadId === 'DANA', show(t.events[3][2]));
+    S.ok('...and the row says what to do next; the lead itself is not written', t.status('DANA') === SENT && t.spies.updateDoc.calls.length === 0);
+
+    const no = boot({ realShare: true });
+    no.st.check = { ok: false, code: 'quiet_hours', reason: 'It is outside texting hours for this customer.' };
+    await no.open();
+    await no.tap(no.draft('DANA', 'season'));
+    await no.tap(no.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('a "no" from the server opens nothing, asks nothing and logs nothing', same(no.events.map((e) => e[0]), ['callable']) && no.spies.assign.calls.length === 0 && no.spies.confirm.calls.length === 0, show(no.events.map((e) => e[0])));
+    S.ok('...and the row shows the server\'s reason', no.status('DANA') === 'It is outside texting hours for this customer.', no.status('DANA'));
+
+    const unsent = boot({ realShare: true });
+    unsent.st.confirm = false;
+    await unsent.open();
+    await unsent.tap(unsent.draft('DANA', 'season'));
+    await unsent.tap(unsent.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('Messages opened but the rep says it did not go: nothing is logged', same(unsent.events.map((e) => e[0]), ['callable', 'open', 'ask']) && unsent.status('DANA') === 'Not sent. The message is still here.', unsent.status('DANA'));
+
+    const mail = boot({ realShare: true });
+    await mail.open();
+    await mail.tap(mail.draft('DANA', 'season'));
+    const body = R.emailBody(mail.box('DANA').textContent);
+    await mail.tap(mail.inRow('DANA', '[data-rq="mail"]'));
+    S.ok('Mail asks the server nothing and opens the rep\'s own mail app', same(mail.events.map((e) => e[0]), ['open', 'ask']) && mail.spies.callable.calls.length === 0, show(mail.events.map((e) => e[0])));
+    const href = mail.events[0][1];
+    S.ok('...with their address, the subject and the email form (no STOP line)', href === 'mailto:dana@example.test?subject=' + encodeURIComponent('Your roof this winter') + '&body=' + encodeURIComponent(body) && body.indexOf('STOP') === -1 && body.length > 40, href);
+    S.ok('...and asks whether the email went out', mail.events[1][1] === 'Did the email go out?' && mail.status('DANA') === 'Sent from your mail app. Tap ✓ Done to clear them from this list.', mail.status('DANA'));
+
+    const half = boot({ realShare: true });
+    await half.open();
+    await half.tap(half.draft('DANA', 'season'));
+    half.type(half.box('DANA'), 'Hi Dana ' + String.fromCharCode(0xD83D) + ' see you soon');
+    await half.tap(half.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('half an emoji in the typed text is dropped, so Messages still opens', half.events.length === 4 && half.events[1][1] === 'sms:8595550111?&body=' + encodeURIComponent('Hi Dana  see you soon'), show(half.events.map((e) => e[0])) + ' ' + half.status('DANA'));
+  });
+
+  await block('7. names: the company and the rep in a draft are this tenant\'s own', async () => {
+    const textFor = async (o) => {
+      const t = boot(o);
+      await t.open();
+      await t.tap(t.draft('DANA', 'season'));
+      return { t, text: t.box('DANA').textContent };
+    };
+    const named = await textFor({ realProfile: true, brand: { legalName: 'Oaks Roofing & Construction LLC', displayName: 'Oaks Roofing' } });
+    S.ok('a tenant with a name: its own display name', named.text.indexOf('Hi Dana, this is Riley with Oaks Roofing. ') === 0, named.text);
+    const legal = await textFor({ realProfile: true, brand: { legalName: 'Summit Exteriors LLC' } });
+    S.ok('a tenant with only a legal name: that name', legal.text.indexOf('Hi Dana, this is Riley with Summit Exteriors LLC. ') === 0, legal.text);
+
+    const platform = await textFor({ realProfile: true, platform: true, uid: 'PLAT' });
+    const defaults = platform.t.win.NBD_COMPANY_PROFILE_DEFAULTS.brand;
+    S.ok('control: the real resolver hands a tenant that never named itself the platform\'s own names', platform.t.win._brand().displayName === defaults.displayName && defaults.displayName.length > 3 && platform.t.win._isNbdPlatformTenant() === true);
+    S.ok('the platform\'s own tenant: its name', platform.text.indexOf('Hi Dana, this is Riley with ' + defaults.displayName + '. ') === 0, platform.text);
+
+    const unnamed = await textFor({ realProfile: true });
+    S.ok('control: this one is not the platform tenant, and the resolver still answers with the platform\'s names', unnamed.t.win._isNbdPlatformTenant() === false && unnamed.t.win._brand().displayName === defaults.displayName);
+    S.ok('another tenant that never named itself reads as "our team", never as the platform', unnamed.text.indexOf('Hi Dana, this is Riley with our team. ') === 0 && unnamed.text.indexOf(defaults.displayName) === -1 && unnamed.text.indexOf(defaults.legalName) === -1, unnamed.text);
+
+    const lost = boot();
+    delete lost.win._brand; delete lost.win._isNbdPlatformTenant;
+    await lost.open();
+    await lost.tap(lost.draft('DANA', 'season'));
+    S.ok('an identity that cannot be told reads as "our team"', lost.box('DANA').textContent.indexOf('Hi Dana, this is Riley with our team. ') === 0, lost.box('DANA').textContent);
+    const broken = boot({ brand: null });
+    broken.win._brand = () => { throw new Error('no brand'); };
+    await broken.open();
+    await broken.tap(broken.draft('DANA', 'season'));
+    S.ok('...and so does a brand that cannot be read', broken.box('DANA').textContent.indexOf('Hi Dana, this is Riley with our team. ') === 0);
+
+    const rep = boot();
+    rep.win._userSettings = { displayName: 'Sam Sales' };
+    await rep.open();
+    await rep.tap(rep.draft('DANA', 'season'));
+    S.ok('the rep is the first word of the name in their settings', rep.box('DANA').textContent.indexOf('Hi Dana, this is Sam with Acme Roofing. ') === 0, rep.box('DANA').textContent);
+    const anon = boot();
+    anon.win._user = { uid: 'U' };
+    await anon.open();
+    await anon.tap(anon.draft('DANA', 'season'));
+    S.ok('no name on the account: the company speaks', anon.box('DANA').textContent.indexOf('Hi Dana, this is Acme Roofing. ') === 0, anon.box('DANA').textContent);
+  });
+
+  await block('8. the setting: who may change the days, what is accepted, where a save may land', async () => {
+    const t = boot();
+    await t.open();
+    const change = t.find('[data-rq="change"]');
+    S.ok('an owner sees a Change button on the settings line', !!change && change.textContent === 'Change' && t.all('[data-rq-in="days"]').length === 0);
+    await t.tap(change);
+    const box = t.find('[data-rq-in="days"]');
+    S.ok('Change opens a number box holding today\'s value', !!box && box.getAttribute('type') === 'number' && box.getAttribute('value') === '21' && box.getAttribute('min') === '7' && box.getAttribute('max') === '365' && box.getAttribute('step') === '1' && box.getAttribute('inputmode') === 'numeric');
+    const label = t.find('.rq-set label');
+    S.ok('...with a visible label, Save, Cancel and a status line', !!label && label.getAttribute('for') === box.getAttribute('id') && label.textContent.length > 10 && !!t.find('[data-rq="save"]') && !!t.find('[data-rq="cancel"]') && t.find('.rq-set-note').getAttribute('role') === 'status' && !t.find('[data-rq="change"]'));
+    S.ok('...and focus moves into the box', t.dom.document.activeElement === box);
+
+    for (const bad of ['', '6', '366', '21.5', '-30', 'abc', '1e2', '0x20', '30 days', '9999']) {
+      t.type(t.find('[data-rq-in="days"]'), bad);
+      await t.tap(t.find('[data-rq="save"]'));
+      S.ok('"' + bad + '" is refused and nothing is saved', t.note() === BAD_DAYS && t.spies.save.calls.length === 0 && !!t.find('[data-rq-in="days"]'), t.note());
+    }
+    t.redraw();
+    S.ok('what was typed survives a redraw', t.find('[data-rq-in="days"]').getAttribute('value') === '9999', t.find('[data-rq-in="days"]').getAttribute('value'));
+
+    t.type(t.find('[data-rq-in="days"]'), ' 30 ');
+    await t.tap(t.find('[data-rq="save"]'));
+    S.ok('a good number saves the WHOLE map through _saveCompanyProfile, once', same(t.spies.save.calls, [[{ reengage: { days: 30 } }]]), show(t.spies.save.calls));
+    S.ok('...after asking which company this account resolves to', t.spies.resolve.calls.length === 1);
+    S.ok('...then the editor closes and says it saved', t.all('[data-rq-in="days"]').length === 0 && t.note() === 'Saved for your whole company.' && t.dom.document.activeElement === t.find('[data-rq="change"]'), t.note());
+    S.ok('...and the list follows the new number at once', t.heading() === 'Re-engage (30+ days quiet) 3' && same(t.ids(), ['ED', 'TEX', 'NOPE']) && t.find('.rq-set').textContent.indexOf('Quiet after 30 days.') === 0, t.heading());
+    S.ok('saving the setting touched no lead and called no function', t.spies.updateDoc.calls.length === 0 && t.spies.setDoc.calls.length === 0 && t.spies.callable.calls.length === 0);
+
+    await t.tap(t.find('[data-rq="change"]'));
+    t.type(t.find('[data-rq-in="days"]'), '45');
+    t.find('[data-rq="cancel"]').focus();
+    await t.tap(t.find('[data-rq="cancel"]'));
+    S.ok('Cancel closes it and saves nothing', t.all('[data-rq-in="days"]').length === 0 && t.spies.save.calls.length === 1 && t.heading() === 'Re-engage (30+ days quiet) 3' && t.dom.document.activeElement === t.find('[data-rq="change"]'));
+
+    // where a save may land
+    const editing = async (o) => { const x = boot(o); await x.open(); await x.tap(x.find('[data-rq="change"]')); x.type(x.find('[data-rq-in="days"]'), '30'); return x; };
+    const moved = await editing();
+    moved.st.resolve = 'OTHER-CO';
+    await moved.tap(moved.find('[data-rq="save"]'));
+    S.ok('the account now resolves to another company: nothing is written, and it says so', moved.spies.save.calls.length === 0 && moved.spies.resolve.calls.length === 1 && /Nothing was saved/.test(moved.note() || '') && moved.heading() === 'Re-engage (21+ days quiet) 5', moved.note());
+    const none = await editing();
+    none.st.resolve = null;
+    await none.tap(none.find('[data-rq="save"]'));
+    S.ok('no company resolves at all: nothing is written', none.spies.save.calls.length === 0 && /Nothing was saved/.test(none.note() || ''), none.note());
+    const swapped = await editing();
+    swapped.st.tenant = 'co2';
+    await swapped.tap(swapped.find('[data-rq="save"]'));
+    S.ok('another company\'s profile loaded under the open editor: nothing is written', swapped.spies.save.calls.length === 0);
+    const unloaded = await editing();
+    unloaded.win._companyProfileLoaded = false;
+    await unloaded.tap(unloaded.find('[data-rq="save"]'));
+    S.ok('the profile is no longer the loaded one: nothing is written', unloaded.spies.save.calls.length === 0);
+    const demoted = await editing();
+    demoted.win._userClaims = { role: 'sales_rep', companyId: 'U' };
+    await demoted.tap(demoted.find('[data-rq="save"]'));
+    S.ok('the role changed under the open editor: nothing is written', demoted.spies.save.calls.length === 0);
+    const late = await editing();
+    late.spies.resolve.calls.length = 0;
+    late.win._resolveCompanyKey = K.spy(async () => { late.st.tenant = 'co2'; return 'U'; });
+    await late.tap(late.find('[data-rq="save"]'));
+    S.ok('the company changes while the check is out: nothing is written', late.spies.save.calls.length === 0 && late.win._resolveCompanyKey.calls.length === 1);
+
+    const nodb = await editing();
+    delete nodb.win.db;
+    await nodb.tap(nodb.find('[data-rq="save"]'));
+    S.ok('with no database on the page nothing is written, and it is not called saved', nodb.spies.save.calls.length === 0 && /Nothing was saved/.test(nodb.note() || '') && nodb.heading() === 'Re-engage (21+ days quiet) 5', nodb.note());
+    const silent = await editing();
+    silent.st.save = 'silent';
+    await silent.tap(silent.find('[data-rq="save"]'));
+    S.ok('a save that returns without saving is reported as not saved', silent.spies.save.calls.length === 1 && silent.note() === 'That did not save. Try again.' && !!silent.find('[data-rq-in="days"]') && silent.heading() === 'Re-engage (21+ days quiet) 5', silent.note());
+    S.ok('...and the number typed is still in the box', silent.find('[data-rq-in="days"]').getAttribute('value') === '30');
+    const denied = await editing();
+    denied.st.save = 'denied';
+    await denied.tap(denied.find('[data-rq="save"]'));
+    S.ok('a save the rules refuse says who can change it', denied.note() === 'Only an owner or company admin can change this.' && denied.heading() === 'Re-engage (21+ days quiet) 5', denied.note());
+    const down = await editing();
+    down.st.save = 'down';
+    await down.tap(down.find('[data-rq="save"]'));
+    S.ok('a save that fails says it did not save', down.note() === 'That did not save. Try again.' && !!down.find('[data-rq-in="days"]'), down.note());
+    const twice = await editing();
+    let release;
+    twice.st.hold = new Promise((r) => { release = r; });
+    K.click(twice.dom, twice.find('[data-rq="save"]')); await twice.settle();
+    const waiting = ['save', 'cancel'].map((a) => off(twice.find('[data-rq="' + a + '"]'))).concat(off(twice.find('[data-rq-in="days"]')));
+    K.click(twice.dom, twice.find('[data-rq="save"]')); K.click(twice.dom, twice.find('[data-rq="cancel"]'));
+    K.click(twice.dom, twice.forged({ 'data-rq': 'save' })); K.click(twice.dom, twice.forged({ 'data-rq': 'cancel' })); await twice.settle();
+    twice.st.hold = null; release(); await twice.settle();
+    S.ok('a double tap on Save is one save, and the editor waits for it', twice.spies.save.calls.length === 1 && same(waiting, [true, true, true]) && twice.note() === 'Saved for your whole company.', show(waiting) + ' ' + twice.note());
+
+    const back = await editing();
+    back.win._userClaims = { role: 'sales_rep', companyId: 'U' };
+    back.redraw();
+    const hidden = back.all('[data-rq-in="days"]').length === 0;
+    back.win._userClaims = {};
+    back.redraw();
+    S.ok('an editor closed because the right went away does not reopen by itself when the right returns', hidden && back.all('[data-rq-in="days"]').length === 0 && !!back.find('[data-rq="change"]'));
+
+    // who may change it
+    const can = async (claims, o) => { const x = boot(Object.assign({ claims }, o || {})); await x.open(); return { x, section: !!x.sec(), button: !!x.find('[data-rq="change"]'), rows: x.ids().length }; };
+    const yes = [
+      ['a solo owner with no claims', {}, {}],
+      ['an owner whose company is their own uid', { companyId: 'U' }, {}],
+      ['an owner role on their own company', { role: 'owner', companyId: 'U' }, {}],
+      ['the platform admin', { owner: true, role: 'admin', companyId: 'U' }, {}],
+      ['a company admin', { role: 'company_admin', companyId: 'co1' }, { tenant: 'co1' }],
+    ];
+    for (const [who, claims, o] of yes) { const r = await can(claims, o); S.ok(who + ' may change the days', r.section && r.button, show(r.rows)); }
+    const no = [
+      ['a manager', { role: 'manager', companyId: 'co1' }, { tenant: 'co1' }],
+      ['a sales rep', { role: 'sales_rep', companyId: 'co1' }, { tenant: 'co1' }],
+      ['a team member with no role', { companyId: 'co1' }, { tenant: 'co1' }],
+      ['an owner role on someone else\'s company', { role: 'owner', companyId: 'co1' }, { tenant: 'co1' }],
+      ['a company admin with no company', { role: 'company_admin' }, {}],
+      ['a company admin while another company\'s profile is loaded', { role: 'company_admin', companyId: 'co1' }, { tenant: 'co2' }],
+      ['an account with no claims whose loaded company is not its own', {}, { tenant: 'co1' }],
+      ['anyone before the company profile has loaded', {}, { tenant: null }],
+      ['anyone before the claims have loaded', null, {}],
+    ];
+    for (const [who, claims, o] of no) {
+      const r = await can(claims, o);
+      S.ok(who + ' sees the list and the number, and no Change button', r.section && !r.button && r.rows > 0 && r.x.find('.rq-set').textContent.indexOf('Quiet after 21 days.') === 0, show(r));
+      await r.x.tap(r.x.forged({ 'data-rq': 'change' }));
+      r.x.type(r.x.forged({ 'data-rq-in': 'days' }), '30');
+      await r.x.tap(r.x.forged({ 'data-rq': 'save' }));
+      S.ok('...and made-up Change and Save taps open no editor and save nothing', r.x.all('.rq-set [data-rq-in="days"]').length === 0 && r.x.spies.save.calls.length === 0 && r.x.spies.resolve.calls.length === 0);
+    }
+    const admin = await can({ role: 'company_admin', companyId: 'co1' }, { tenant: 'co1' });
+    S.ok('a company admin also sees a teammate\'s quiet lead in their company', same(admin.x.ids(), QUIET.concat('OTHERS')), show(admin.x.ids()));
+    const rep = await can({ role: 'sales_rep', companyId: 'co1' }, { tenant: 'co1' });
+    S.ok('...a sales rep does not', same(rep.x.ids(), QUIET), show(rep.x.ids()));
+  });
+
+  await block('9. two tenants, an account change, and the zone', async () => {
+    const a = boot({ profile: { reengage: { days: 30 } } });
+    const b = boot({ profile: { reengage: { days: 60 } } });
+    const c = boot({ profile: { reengage: { days: '30' } } });
+    await a.open(); await b.open(); await c.open();
+    S.ok('a tenant set to 30 days gets its own list from the same leads', a.heading() === 'Re-engage (30+ days quiet) 3' && same(a.ids(), ['ED', 'TEX', 'NOPE']) && a.find('.rq-sec .cc-rescue-note').textContent.indexOf('Open leads with no activity for 30 days or more') === 0, a.heading());
+    S.ok('a tenant set to 60 gets none of them, and its empty line names its own number', b.heading() === 'Re-engage (60+ days quiet) 0' && b.sec().textContent.indexOf('No open lead has been quiet for 60 days or more.') !== -1, b.heading());
+    S.ok('a stored value that is not a whole number reads as 21', c.heading() === 'Re-engage (21+ days quiet) 5', c.heading());
+
+    // one tab, and the company under it changes
+    const t = boot();
+    await t.open();
+    await t.tap(t.draft('DANA', 'season'));
+    await t.tap(t.find('[data-rq="change"]'));
+    S.ok('control: a draft and the editor are both open', t.all('.rq-draft').length === 1 && t.all('[data-rq-in="days"]').length === 1);
+    await t.tap(t.inRow('DANA', '[data-rq="copy"]'));
+    S.ok('control: ...and that row has status words', t.status('DANA') === 'Copied.');
+    t.st.tenant = 'co2';
+    t.win._companyProfile = { reengage: { days: 22 } };
+    await t.emit('nbd:company-profile-loaded');
+    S.ok('another company\'s profile lands: the draft, its words and the editor are dropped, though the lead is still listed', !!t.row('DANA') && t.all('.rq-draft').length === 0 && t.status('DANA') === '' && t.all('[data-rq-in="days"]').length === 0, t.status('DANA'));
+    S.ok('...and the list is that company\'s number, with no reload', t.heading() === 'Re-engage (22+ days quiet) 5' && same(t.ids(), QUIET), t.heading() + ' ' + show(t.ids()));
+    t.st.tenant = 'co3';
+    t.win._companyProfile = { reengage: { days: 40 } };
+    await t.emit('nbd:company-profile-loaded');
+    S.ok('...and again for the next one', t.heading() === 'Re-engage (40+ days quiet) 1' && same(t.ids(), ['NOPE']), t.heading() + ' ' + show(t.ids()));
+
+    // the signed-in account changes and a stale button is tapped before any redraw
+    const s = boot();
+    await s.open();
+    await s.tap(s.draft('DANA', 'season'));
+    const staleLost = s.inRow('ED', '[data-rq="lost"]'), staleSms = s.inRow('DANA', '[data-rq="sms"]');
+    s.win._user = { uid: 'V', displayName: 'Vic Other' };
+    s.win._leads = [quietLead('VLEAD', { userId: 'V' }), Object.assign({}, s.lead('ED'), { userId: 'V' })];
+    K.click(s.dom, staleSms); K.click(s.dom, staleLost);
+    await s.settle();
+    S.ok('a stale button from the last account moves nobody and opens nothing', s.spies.move.calls.length === 0 && s.spies.share.calls.length === 0);
+    S.ok('...the open draft is gone and the list is the new account\'s', s.all('.rq-draft').length === 0 && same(s.ids(), ['VLEAD', 'ED']), show(s.ids()));
+
+    // the tenant's zone decides the day
+    const edge = [quietLead('EDGE', { lastContactedAt: Date.parse('2026-11-20T06:30:00Z') })];
+    const east = boot({ leads: edge });
+    const west = boot({ leads: edge, profile: { timeZone: 'America/Los_Angeles' } });
+    await east.open(); await west.open();
+    S.ok('a touch at 1:30 am Eastern on Nov 20 is 20 days ago for an Eastern tenant: not listed', east.ids().length === 0, show(east.ids()));
+    S.ok('...and 21 days ago for a Pacific tenant, where it was still Nov 19: listed, with their date', same(west.ids(), ['EDGE']) && same(west.texts('EDGE', '.cc-next-due'), ['21 days quiet']) && same(west.texts('EDGE', '.cc-row-sum'), ['Source not confirmed · Last touch: contact logged, Nov 19']), show(west.texts('EDGE', '.cc-row-sum')));
+  });
+
+  await block('10. nothing is sent or written by looking, opening a draft or typing', async () => {
+    const t = boot();
+    await t.open();
+    for (const id of QUIET) for (const kind of ['project', 'review', 'season']) {
+      await t.tap(t.draft(id, kind));
+      if (t.box(id) && !t.box(id).hasAttribute('readonly')) t.type(t.box(id), 'Typed for ' + id);
+    }
+    await t.tap(t.inRow('NOPE', '[data-rq="close"]'));
+    await t.tap(t.find('[data-rq="change"]'));
+    t.type(t.find('[data-rq-in="days"]'), '30');
+    await t.tap(t.find('[data-rq="cancel"]'));
+    await t.tap(t.inRow('DANA', '[data-cc="nsnooze"]'));
+    await t.tap(t.inRow('DANA', '[data-cc="nsnooze"]'));
+    t.type(t.find('#ccSearch'), 'a'); await t.settle();
+    t.type(t.find('#ccSearch'), ''); await t.settle();
+    for (let i = 0; i < 5; i++) t.redraw();
+    await t.emit('nbd:company-profile-loaded');
+    await new Promise((r) => setTimeout(r, 30));
+    const counts = { fetch: t.spies.fetch.calls.length, sendBeacon: t.spies.beacon.calls.length, httpsCallable: t.spies.callable.calls.length, updateDoc: t.spies.updateDoc.calls.length, setDoc: t.spies.setDoc.calls.length,
+      saveProfile: t.spies.save.calls.length, share: t.spies.share.calls.length, open: t.spies.assign.calls.length, clipboard: t.spies.clip.calls.length, moveCard: t.spies.move.calls.length, confirm: t.spies.confirm.calls.length, toast: t.spies.toast.calls.length };
+    S.ok('fifteen drafts opened, typing, the settings editor, a search and redraws: no fetch, beacon, callable, write, share or move', Object.keys(counts).every((k) => counts[k] === 0), show(counts));
+    S.ok('...and none of the CRM\'s own senders was reached', t.tripped.length === 0, show(t.tripped));
+    S.ok('control: it all rendered (five rows, one draft open at a time)', same(t.ids(), QUIET) && t.all('.rq-draft').length === 0 && t.paints() > 20);
+    await t.tap(t.inRow('DANA', '[data-cc="ndone"]'));
+    S.ok('control: the write spy does fire when a row action is tapped', t.spies.updateDoc.calls.length === 1);
+    t.win.fetch('x'); t.win.navigator.sendBeacon('x'); t.win._httpsCallable({}, 'x'); t.win.SmartFollowup.executeSuggestion();
+    S.ok('control: the other spies fire too', t.spies.fetch.calls.length === 1 && t.spies.beacon.calls.length === 1 && t.spies.callable.calls.length === 1 && t.tripped.length === 1);
+    const code = K.stripJsComments(K.read(JS + 'reengage-queue.js'));
+    S.ok('the screen file names no network call and none of the CRM\'s senders', !/\bfetch\s*\(|XMLHttpRequest|sendBeacon|httpsCallable|executeSuggestion|sendSMS|sendEmail|sendReview|pickAndRender|smsForLead|WebSocket|EventSource/.test(code));
+  });
+
+  await block('11. every value from a lead, a tenant or a server reply is escaped', async () => {
+    const hostile = quietLead('Q"><img src=y>', { firstName: 'Quote', lastName: 'Id', lastContactedAt: ago(60) });
+    const t = boot({ leads: fixture('U').concat([hostile]), brand: { displayName: '<i>Acme</i> & "Sons"' } });
+    t.win._user.displayName = '<u>Riley</u> Tester';
+    t.win.STAGE_META.inspected.label = '<b>Inspected</b>';
+    await t.open();
+    const who = t.texts('XSS', '.pc-who')[0];
+    S.ok('a name with markup shows as the words that were typed', who === '<img src=x onerror=alert(1)> "O\'Neil" & <b>Co</b>', who);
+    S.ok('...and so do the stage, the town and the source', same(t.texts('XSS', '.cc-nrow-meta'), ['<i>odd</i> · <u>Town</u> · (859) 555-0133']) && t.texts('XSS', '.cc-row-sum')[0].indexOf('Source: <script>alert(2)</script> (not confirmed) · ') === 0, show(t.texts('XSS', '.cc-row-sum')));
+    S.ok('a stage label from the tenant\'s settings is words too', same(t.texts('DANA', '.cc-nrow-meta'), ['<b>Inspected</b> · Florence · (859) 555-0111']));
+    await t.tap(t.draft('XSS', 'season'));
+    S.ok('the draft carries the tenant\'s and the rep\'s names as words', t.box('XSS').textContent.indexOf('Hi <img, this is <u>Riley</u> with <i>Acme</i> & "Sons". ') === 0, t.box('XSS').textContent);
+    S.ok('the draft group is named with the words', t.inRow('XSS', '.rq-draft').getAttribute('aria-label') === 'Seasonal check draft for <img src=x onerror=alert(1)> "O\'Neil" & <b>Co</b>');
+    t.type(t.box('XSS'), '</textarea><img src=z onerror=alert(3)>');
+    t.redraw();
+    S.ok('typed markup is repainted as the words that were typed', t.box('XSS').textContent === '</textarea><img src=z onerror=alert(3)>', t.box('XSS') && t.box('XSS').textContent);
+    S.ok('no element was made from any of it', t.all('.rq-sec img, .rq-sec script, .rq-sec i, .rq-sec u, .rq-sec b').length === 0 && t.all('img').length === 0 && t.ids().length === 6);
+    const out = t.secHtml();
+    S.ok('...and the HTML the section wrote holds no raw tag from the data', out.length > 2000 && !/<img|<script|<i>|<u>|<b>|<\/textarea><img/.test(out) && out.indexOf('data-rq-row="Q&quot;&gt;&lt;img src=y&gt;"') !== -1, out.slice(0, 300));
+    const tags = K.parseTags(out).all;
+    S.ok('the section carries no inline handler and no inline styling', tags.length > 60 && tags.every((e) => Object.keys(e.attrs).every((k) => !/^on/.test(k) && k !== 'style')));
+    S.ok('a profile holding markup where the number belongs reads as 21', (await (async () => { const x = boot({ profile: { reengage: { days: '<img src=q>' } } }); await x.open(); return x.heading(); })()) === 'Re-engage (21+ days quiet) 5');
+  });
+
+  await block('12. the stylesheet', async () => {
+    const rules = K.cssRules(K.read(SHEET));
+    const decl = (sel, media) => K.cssRule(rules, sel, media ? { media } : undefined) || {};
+    S.ok('the stylesheet has rules', rules.length >= 8, String(rules.length));
+    S.ok('anything marked hidden inside the section is not shown', decl('.rq-sec [hidden]').display === 'none');
+    const px = (v) => parseFloat(String(v || '0'));
+    S.ok('the message box is 16px text (an iPhone does not zoom) and tall enough to tap', px(decl('.rq-text')['font-size']) >= 16 && px(decl('.rq-text')['min-height']) >= 44, show(decl('.rq-text')));
+    S.ok('the number box is a 44px target with 16px text', px(decl('.rq-days')['min-height']) >= 44 && px(decl('.rq-days')['font-size']) >= 16, show(decl('.rq-days')));
+    S.ok('a row\'s buttons wrap instead of squeezing eight into one line', decl('.cc-nrow.rq-row .cc-row-acts')['flex-wrap'] === 'wrap', show(decl('.cc-nrow.rq-row .cc-row-acts')));
+    const bare = rules.filter((r) => Object.keys(r.decls).some((k) => /#[0-9a-f]{3,8}\b/i.test(String(r.decls[k]).replace(/var\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ''))));
+    S.ok('colours come from the theme: no colour is written outside a var() fallback', bare.length === 0, show(bare.map((r) => r.selectors)));
+    S.ok('every rule is scoped to this section\'s own classes', rules.every((r) => r.selectors.every((s) => /\.rq-/.test(s))), show(rules.filter((r) => !r.selectors.every((s) => /\.rq-/.test(s))).map((r) => r.selectors)));
+  });
+
+  S.done();
+  process.exit(S.failed ? 1 : 0);
+})().catch((e) => { console.log('  ✗ the suite crashed: ' + ((e && e.stack) || e)); console.log('\n' + S.passed + ' passed, ' + (S.failed + 1) + ' failed'); process.exit(1); });
