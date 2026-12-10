@@ -308,6 +308,26 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     ok("resolves { how: 'cancelled' }", r && r.how === 'cancelled', JSON.stringify(r));
     ok('no card, no message, no second attempt', w.dialogs().length === 0 && toasts.length === 0 && w.log.shares.length === 1 && w.stayedPut());
   }
+  {
+    // Two quick taps on a Share button: the second request arrives while the first share sheet is open, and the
+    // browser refuses it with InvalidStateError ("a share is already open"). Nothing failed, so no card.
+    const w = world({ shares: ['ok', 'InvalidStateError'] });
+    let a = null;
+    let b = null;
+    w.H.hand(pdf()).then((x) => { a = x; });
+    w.H.hand(pdf()).then((x) => { b = x; });
+    await settle();
+    ok('a second tap while the share sheet is open: no "ready" card is left behind', w.dialogs().length === 0 && !!a && a.how === 'shared' && !!b && b.how === 'cancelled' && w.log.shares.length === 2 && w.stayedPut(),
+      JSON.stringify({ a, b, cards: w.dialogs().length }));
+  }
+  {
+    const w = world({ shares: ['NotAllowedError', 'InvalidStateError'] });
+    w.H.hand(pdf());
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('the same refusal on the card\'s own button: the card stays and does not say the share sheet failed', w.dialogs().length === 1 && !/did not open/i.test(w.dialogs()[0].textContent), w.dialogs()[0] && w.dialogs()[0].textContent);
+  }
 
   // ════════════════════════════════════════════════════════════════════════
   section('(e) installed iPhone that cannot share files: a plain message, never a download');

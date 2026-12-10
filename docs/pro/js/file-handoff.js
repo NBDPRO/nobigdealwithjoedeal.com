@@ -145,7 +145,8 @@
   function share(data) {
     try { return Promise.resolve(nav().share(data)); } catch (e) { return Promise.reject(e); }
   }
-  const dismissed = (e) => !!e && e.name === 'AbortError';
+  // The share sheet was closed, or one is already open (a second tap on a Share button): nothing failed.
+  const dismissed = (e) => !!e && (e.name === 'AbortError' || e.name === 'InvalidStateError');
   /** False only when the browser says outright that the tap has gone stale. */
   function tapIsLive() {
     const ua = nav().userActivation;
