@@ -18,7 +18,7 @@ Independent reviewers checked the branch again. Fixed here, each with a failing 
 - **D6.** No role claim counts as the owner only on a solo account: no companyId, or companyId equal to the person's uid (the canvasser rule in `dashboard-bootstrap.module.js`). A team member whose role reads empty or null gets no cost list and no other rep's list. Not covered: a claims read that fails and leaves `{}` still looks like a solo owner.
 - **Analytics view while the file loads.** It says "Loading analytics…". If the download fails it says "Could not load Analytics. Check your signal and try again." Before, it was blank.
 
-Versions on this branch now: `analytics-kpi.js?v=22` (ScriptLoader `analytics` bundle), `money-dashboard.js?v=18` (`money` bundle), `crm.js?v=40`, `crm-pipeline.js?v=26`, `dashboard-api.js?v=13`, `dashboard-actions.js?v=26`; `script-loader.js?v=283` on both pages. Dashboard shipped local scripts: 2,648,781 of 2,657,280 B (8,499 B room). The blocking, template-deferred and customer-page figures in the table below are unchanged.
+Versions on this branch now: `analytics-kpi.js?v=22` (ScriptLoader `analytics` bundle), `money-dashboard.js?v=18` (`money` bundle), `crm.js?v=40`, `crm-pipeline.js?v=26`, `dashboard-api.js?v=13`, `dashboard-actions.js?v=26`; `script-loader.js?v=283` on both pages. Dashboard shipped local scripts: 2,648,838 of 2,657,280 B (8,442 B room). The blocking, template-deferred and customer-page figures in the table below are unchanged.
 
 Left for Jo (asked in the PR):
 
