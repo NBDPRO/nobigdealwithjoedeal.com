@@ -681,27 +681,39 @@
 
     const groups = groupByCategory(estimate.lines || []);
 
+    // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
+    // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
+    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
+    const insurance = _isInsuranceJob(estimate);
+
     // Header block
     const header = `
       <div class="hdr">
         <div>
           <div class="brand">${brandHeaderHtml(_b)}</div>
           <div class="sub">${escapeHtml(company.tagline)}</div>
-          <div class="badge">Insurance Restoration Scope</div>
+          <div class="badge">${insurance ? 'Insurance Restoration Scope' : 'Itemized Estimate'}</div>
         </div>
         <div class="doc-hdr">
-          <div class="doc-title">Insurance Scope</div>
+          <div class="doc-title">${insurance ? 'Insurance Scope' : 'Estimate'}</div>
           <div class="doc-date">${fmtDate(est.date)}</div>
           <div class="doc-date">Estimate #${escapeHtml(est.number || (_b.docPrefix ? _b.docPrefix + '-' : '') + Date.now())}</div>
           ${est.revision ? `<div class="doc-date">Revision ${escapeHtml(est.revision)}</div>` : ''}
-          <div class="doc-total-lbl">Scope Total (RCV)</div>
+          <div class="doc-total-lbl">${insurance ? 'Scope Total (RCV)' : 'Estimate Total'}</div>
           <div class="doc-total-val">${fmtMoneyBig(estimate.total)}</div>
         </div>
       </div>
     `;
 
     // Claim & property info
-    const claimBlock = `
+    const claimBlock = !insurance ? `
+      <h2>Property & Customer</h2>
+      <div class="field-grid">
+        <div class="field"><label>Customer</label><div class="v">${escapeHtml(customer.name || '—')}</div></div>
+        <div class="field"><label>Property Address</label><div class="v">${escapeHtml(customer.address || '—')}</div></div>
+        <div class="field"><label>Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
+      </div>
+    ` : `
       <h2>Claim Information</h2>
       <div class="field-grid">
         <div class="field"><label>Insured</label><div class="v">${escapeHtml(customer.name || '—')}</div></div>
@@ -839,8 +851,8 @@
       const label = (estimate.minJobApplied && adj > 0) ? 'Minimum Job Charge Adjustment' : 'Rounding';
       summaryRows.push([label, (adj < 0 ? '−' : '') + fmtMoney(Math.abs(adj))]);
     }
-    summaryRows.push(['REPLACEMENT COST VALUE (RCV)', fmtMoneyBig(rcv), 'grand']);
-    if (acv) {
+    summaryRows.push([insurance ? 'REPLACEMENT COST VALUE (RCV)' : 'ESTIMATE TOTAL', fmtMoneyBig(rcv), 'grand']);
+    if (insurance && acv) {
       summaryRows.push(['Actual Cash Value (ACV)', fmtMoneyBig(acv)]);
       summaryRows.push(['Recoverable Depreciation', fmtMoneyBig(depreciation || (rcv - acv))]);
     }
@@ -849,7 +861,7 @@
     // paper going to a homeowner and an adjuster, which reads as though the
     // carrier is owed money. Floor it at zero and say plainly what happened —
     // the RCV above is still the price, the homeowner just pays all of it.
-    if (deductible) {
+    if (insurance && deductible) {
       const netClaim = Math.max(0, rcv - deductible);
       summaryRows.push(['Less: Deductible', '(' + fmtMoneyBig(deductible) + ')']);
       summaryRows.push(['NET CLAIM', fmtMoneyBig(netClaim), 'grand']);
@@ -899,7 +911,7 @@
     const photoItems = (estimate.lines || []).filter(l => l.requiresPhoto);
     const photoSummary = photoItems.length ? `
       <h2>Photo Documentation Required</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code or adjuster review:</p>
+      <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code${insurance ? ' or adjuster review' : ''}:</p>
       <ul style="font-size:11px;color:#555;margin-left:20px;">
         ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs) || 'documentation')}</li>`).join('')}
       </ul>
@@ -917,14 +929,15 @@
         </div>
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Insured / Property Owner<br>
+          <div class="sig-line">${insurance ? 'Insured' : 'Customer'} / Property Owner<br>
                ${escapeHtml(customer.name || '')}<br>
                Date: ____________________</div>
         </div>
       </div>
 
       <div class="terms">
-        <strong>Scope Terms:</strong> This scope of work is prepared based on damage
+        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is valid for 30 days.
+        Items required by building code cite the code that applies.` : `<strong>Scope Terms:</strong> This scope of work is prepared based on damage
         observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
@@ -934,7 +947,7 @@
           : `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the local market.
         Code-required items cite applicable state and local residential codes and the
-        International Residential Code (IRC) where applicable.`}
+        International Residential Code (IRC) where applicable.`}`}
         Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
         ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.
       </div>
@@ -949,13 +962,13 @@
 
     const html = `<!DOCTYPE html>
 <html class="nbd-est-doc"><head><meta charset="UTF-8">
-<title>Insurance Scope — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
+<title>${insurance ? 'Insurance Scope' : 'Itemized Estimate'} — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
 ${header}
 ${claimBlock}
-${_isInsuranceJob(estimate) ? _insuranceAdditionsBlock(meta) : ''}
+${insurance ? _insuranceAdditionsBlock(meta) : ''}
 <h2>Scope of Work</h2>
 ${scopeTables}
 ${summaryTable}
@@ -967,6 +980,8 @@ ${footer}
 
     return {
       format: 'insurance-scope',
+      // What to call this copy on screen and in the file name.
+      title: insurance ? 'Insurance Scope' : 'Itemized Estimate',
       html,
       lineCount: (estimate.lines || []).length,
       codeRefCount: codeRequired.length,

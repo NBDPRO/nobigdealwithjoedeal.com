@@ -7,6 +7,7 @@
  *
  *   A. Customer Total copy: no price on any line, on screen and in the server PDF. The Itemized copy keeps them.
  *   B. Insurance additions: only on an insurance job, fed by fields the app really has, never a row of dashes.
+ *   C. The Itemized copy of a cash job is not titled or worded as an insurance scope.
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -270,6 +271,38 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const item = await click(app, 'insurance-scope');
     ok('cash job from a lead with a date of loss: rendered, and the claim box really holds the date (gate)', !!item.screen && item.estimate.mode === 'cash' && app.UI.getState().claim.dateOfLoss === '2026-05-01');
     ok('cash job: no "Repair Estimate" block and no insurance rows', !headings(item.screen).includes('Repair Estimate') && additions(item.screen).length === 0, headings(item.screen).join(' | ') + ' / ' + JSON.stringify(additions(item.screen)));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('C. The Itemized copy of a cash job is not an insurance scope');
+  // ════════════════════════════════════════════════════════════════════
+  {
+    const app = await boot({});
+    // The lead's carrier, claim number, date of loss and deductible sit in the claim box. The scope is the same
+    // reroof without its one insurance line ("Photo Documentation (Insurance)"): a line's own name is the rep's choice.
+    fill(app, (st) => { st.jobMode = 'cash'; fromLead(st); st.scope = REROOF.filter((c) => c !== 'LAB PHOTO').map((code) => ({ code })); });
+    app.W._leads = [LEAD];
+    const item = await click(app, 'insurance-scope');
+    const est = item.estimate, doc = item.screen;
+    ok('cash job: the Itemized copy rendered for the customer (gate)', !!doc && est.mode === 'cash' && est.priceMode === 'line-item' && est.lines.length >= REROOF.length - 1 && /Pat Homeowner/.test(wordsOf(doc)));
+    const hit = INSURANCE_WORDS.exec(wordsOf(doc));
+    ok('cash job: no insurance wording anywhere in the document', !hit, hit && hit[0]);
+    const chrome = [item.viewer.title, item.viewer.filename].join(' | ');
+    ok('cash job: the viewer title and the file name do not say insurance', !/insurance/i.test(chrome) && /itemized/i.test(chrome), chrome);
+    const fields = fieldsOf(doc);
+    ok('cash job: it names the customer, the property and who prepared it', ['Customer', 'Property Address', 'Prepared By'].every((l) => fields.some((x) => x.label === l && x.value && x.value !== '—')), JSON.stringify(fields));
+    ok('cash job: it is still the itemized copy: every line with quantity, material, labor and line total', ['Qty', 'Material', 'Labor', 'Line Total'].every((h) => cellTexts(doc, 'th').includes(h)) && cellTexts(doc, 'td.num').filter((t) => money.test(t)).length > est.lines.length);
+    ok('cash job: the header total and the summary total are the estimate total', flat(doc.$('.doc-total-val').text) === dollars(est.total) && footing(doc, est) === '', footing(doc, est));
+    ok('cash job: the customer signs as the customer', cellTexts(doc, '.sig-line').some((t) => /^Customer \/ Property Owner/.test(t)), cellTexts(doc, '.sig-line').join(' | '));
+  }
+  {
+    // The insurance job keeps its insurance scope.
+    const app = await boot({});
+    fill(app, asInsurance);
+    const item = await click(app, 'insurance-scope');
+    const doc = item.screen, rows = summaryOf(doc);
+    ok('insurance job: still titled Insurance Scope, with Claim Information, RCV and the net claim', flat(doc.$('.doc-title').text) === 'Insurance Scope' && headings(doc).includes('Claim Information')
+      && rows.some((r) => r.grand && /RCV/.test(r.label)) && rows.some((r) => r.label === 'NET CLAIM') && /insurance scope/i.test(item.viewer.title), rows.map((r) => r.label).join(' | '));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -5455,12 +5455,14 @@
         : '';
       // Tenant-resolved prefix (fallback render path; the server path above is
       // the primary one and is prefixed the same way).
-      const _estBase = (titleMap[format] || 'Estimate').replace(/\s+/g, '-')
+      // The formatter names the Itemized copy: an insurance scope only on an insurance job.
+      const _docTitle = (result && result.title) || titleMap[format] || 'Estimate';
+      const _estBase = _docTitle.replace(/\s+/g, '-')
         + '-' + new Date().toISOString().split('T')[0] + '.pdf';
       const _estName = window._tenantFileName ? await window._tenantFileName(_estBase) : _estBase;
       window.NBDDocViewer.open({
         html: result.html,
-        title: (titleMap[format] || 'Estimate') + titleSuffix,
+        title: _docTitle + titleSuffix,
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
