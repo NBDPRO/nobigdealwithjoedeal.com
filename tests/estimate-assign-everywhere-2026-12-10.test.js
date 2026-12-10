@@ -554,6 +554,11 @@ async function main() {
     await E.W.assignEstimateAction('E2');
     ok('with no customers at all the card still opens: it says so and offers a new customer', E.cards.length === 1 && labels(E.cards[0]).some((l) => /^No customers yet\.$/.test(l)) && rowsOf(E.cards[0]).some((r) => r.id === 'new'), labels(E.cards[0] || {}));
 
+    const Z = boot({ estimates: { E2: Object.assign({}, ESTIMATES().E2, { owner: '', addr: '', customerEmail: '', customerPhone: '' }) } });
+    await Z.W.assignEstimateAction('E2');
+    ok('an estimate that says nothing about who it is for: pick a customer, with no "new customer" row or hint to type one (nothing to make one from)',
+      Z.cards.length === 1 && !rowsOf(Z.cards[0]).some((r) => r.id === 'new') && !labels(Z.cards[0]).some((l) => /Type a name or an address/.test(l)) && rowsOf(Z.cards[0]).some((r) => /^c:/.test(r.id)), [rowsOf(Z.cards[0] || {}).map((r) => r.title).slice(0, 3), labels(Z.cards[0] || {})]);
+
     const P = boot();
     P.answers.push('c:L3');
     await P.W.assignEstimateAction('E2');

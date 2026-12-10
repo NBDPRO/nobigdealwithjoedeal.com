@@ -843,7 +843,8 @@
     var V2 = root.EstimateV2UI, lock = V2 && typeof V2.lockOf === 'function' ? V2.lockOf(est) : null;
     if (lock) return Promise.resolve({ ok: false, message: LOCKED[lock], kind: 'error' });
     var typed = est.leadId ? {} : { name: str(est.owner), address: str(est.addr), phone: str(est.customerPhone), email: str(est.customerEmail) };
-    var ctx = Object.assign({ typed: typed, browse: 100, unassign: !!est.leadId, noNew: !!est.leadId }, more || {});
+    // Nothing typed on the estimate: nothing to make a customer from, so no such row.
+    var ctx = Object.assign({ typed: typed, browse: 100, unassign: !!est.leadId, noNew: !!est.leadId || !(typed.name || typed.address) }, more || {});
     return api.suggest(ctx).then(function (pick) {
       if (pick && pick.createFailed) return { ok: false, message: 'The customer was not added, so the estimate is not attached yet.', kind: 'error' };
       if (!pick || pick.action === 'cancel' || pick.action === 'skip') return null;
