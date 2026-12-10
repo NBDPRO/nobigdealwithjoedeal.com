@@ -1,5 +1,24 @@
 # Session 2026-12-09 — Catch up my numbers: kind of work, paid by, change orders, not a win
 
+## Update 2026-12-10 (last) — a second mutation run, four more fixes
+
+A second mutation run (54 small breaks) and a review found more gaps. The suite now has 25 sections and 391 checks. Every break from that run fails it except two that change nothing you can see (below).
+
+**Fixes (each one has a check that failed first):**
+
+- **Kind of work and Sold by re-read the job first**, as Paid by and Source already did. If the job got a kind of work or a seller somewhere else since the card was drawn, the tap writes nothing and says "This job already has a kind of work. Nothing changed." (or "…says who sold it.").
+- **Undo of an optional answer keeps a change made elsewhere.** Kind of work, Paid by, Sold by, install dates and the two review answers now record what they wrote. Undo reads the job again and writes only if those fields still hold it. If not, it writes nothing, leaves the Undo list and says "Can't undo …: it was changed on the job since." Before, Paid by Undo could wipe a job type set on the job page. Entries saved before this change undo as before.
+- **Source Undo never writes back a blank answer.** An earlier answer of only spaces goes back as no answer (null). The rule refuses a blank key, so before, the entry would have stuck at the top of the Undo list.
+- **Not a win Undo after a lost reply.** If the restore was saved but the phone lost the reply, the next tap now sees the job already back and says "Undone". Before, it said the job was changed since and the screen stayed on Lost until a reload.
+
+**The test's fake Firestore now refuses undefined** anywhere in a write, as the real one does, and its errors carry a sentence, not just the code. Nothing in the app wrote undefined.
+
+**Two breaks still pass, on purpose:** deleting the "Nothing missing on this job ✓" line (a card is only drawn for a job with something missing, so the line never shows; left in place, not deleted) and deleting `_curJob = null` in the Not a win move (the next draw resets it anyway).
+
+**For Jo to decide:** a job with only an old "sold by" name and no teammate id is still asked "Sold by", and a tap replaces the old name (Undo puts it back). Should a name-only job be asked? Two checks marked "[owner to confirm]" pin today's behaviour until you say.
+
+No `?v=` changed in this round: `catchup.js` is already past its `origin/main` version on this branch, which is what the asset-version rule checks.
+
 ## Update 2026-12-10 (later) — a mutation run and a second review, three more fixes
 
 A mutation run (about 55 small breaks of `catchup.js`, `catchup-logic.js` and `stage-write.js`) and a second reviewer found gaps. The suite now has 23 sections, and every break but one fails it. The one left (Source Undo copying the saved note) cannot change what is written, because Undo now stops when a note is there.
