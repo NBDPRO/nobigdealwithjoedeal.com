@@ -6,7 +6,9 @@
  * The shipped file is run against a small stub DOM with held timers. Covers:
  *   A. flag off: nothing happens (and dark-features.js fetches the file only with the flag on)
  *   B. flag on, no saved bar: the tab takes Ask Joe's slot and html gets nbd-vr-tab
- *   C. flag on, a saved bar: the rep's bar is never touched
+ *   C. flag on, a saved bar: every saved tab stays (Ask Joe too) and the tab is ONE extra cell just before
+ *      More (2026-12-10; this case used to say a saved bar is never touched, see
+ *      visit-recorder-tab-saved-bar-2026-12-10.test.js for the rest of the saved-bar cases)
  *   D. the nav is repainted by the customizer: the tab comes back
  *   E. the unfiled badge and the recording state
  *   F. tap opens the round button's menu over the tab; hold 0.5 s records; while recording a tap
@@ -35,6 +37,7 @@ function El(tag) {
   e.getAttribute = (k) => (k in e.attrs ? e.attrs[k] : null);
   e.appendChild = (c) => { c.parentNode = e; e.children.push(c); return c; };
   e.replaceChild = (n, o) => { const i = e.children.indexOf(o); n.parentNode = e; e.children[i] = n; o.parentNode = null; return o; };
+  e.insertBefore = (n, ref) => { n.parentNode = e; e.children.splice(ref ? e.children.indexOf(ref) : e.children.length, 0, n); return n; };
   e.querySelector = (sel) => { const m = /^\.([\w-]+)$/.exec(sel); return m ? (function find(x) { for (const c of x.children) { if (c.classList.contains(m[1])) return c; const f = find(c); if (f) return f; } return null; })(e) : null; };
   e.closest = (sel) => { for (let x = e; x; x = x.parentNode) if (sel === '#' + x.id) return x; return null; };
   e.getBoundingClientRect = () => ({ left: 220, width: 60 });
@@ -53,6 +56,7 @@ function world(o) {
   const nav = reg(new El('div'), 'mobile-nav');
   const home = reg(new El('div'), 'mni-home'), joe = reg(new El('div'), 'mni-joe');
   nav.appendChild(home); nav.appendChild(joe);
+  if (o.more) nav.appendChild(reg(new El('div'), 'mni-more'));
   const bar = reg(new El('div'), 'nbd-vr-fab');
   const btn = new El('button'); btn.className = 'nbd-vr-fabbtn'; bar.appendChild(btn);
   const timers = []; let now = 1000000;
@@ -93,10 +97,11 @@ check('B: the tab replaces Ask Joe in the same slot', b.tab() && b.nav.children[
 check('B: html carries nbd-vr-tab so the round button is drawn away', b.doc.documentElement.classList.contains('nbd-vr-tab'));
 check('B: the tab is a labelled menu button with a badge slot', b.tab().attrs.role === 'button' && b.tab().attrs['aria-haspopup'] === 'menu' && !!b.doc.getElementById('mni-record-badge'));
 
-// ── C. a saved bar is never touched ────────────────────────────────────
+// ── C. a saved bar keeps every tab and gains the tab before More (2026-12-10) ──
 {
-  const c = world({ store: { nbd_mobile_tabs: '["dash","crm","create","joe"]' } });
-  check('C: a rep with a saved bar keeps Ask Joe, gets no tab and keeps the round button', !c.tab() && c.nav.children[1] === c.joe && !c.doc.documentElement.classList.contains('nbd-vr-tab'));
+  const c = world({ more: true, store: { nbd_mobile_tabs: '["dash","crm","create","joe"]' } });
+  check('C: a rep with a saved bar keeps Ask Joe and every other cell, gets the tab just before More, and the round button is drawn away',
+    c.nav.children.map((x) => x.id).join() === 'mni-home,mni-joe,mni-record,mni-more' && c.nav.children[1] === c.joe && c.doc.documentElement.classList.contains('nbd-vr-tab'));
 }
 
 // ── D. the customizer repaints the bar ─────────────────────────────────

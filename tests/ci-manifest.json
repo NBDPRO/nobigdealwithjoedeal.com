@@ -60,6 +60,7 @@
 
     "push-optin-waits-for-calm-2026-11-19.test.js",
     "visit-recorder-tab-2026-11-19.test.js",
+    "visit-recorder-tab-saved-bar-2026-12-10.test.js",
     "bottom-edge-queue-2026-11-19.test.js",
     "call-center-sorts-2026-11-20.test.js",
     "call-center-compact-2026-11-20.test.js",
