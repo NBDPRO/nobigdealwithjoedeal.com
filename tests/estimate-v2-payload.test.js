@@ -144,6 +144,31 @@ ok('single-quote+meta.tiers: lines still []', Array.isArray(sqT.lines) && sqT.li
 const rq = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
 ok('retail-quote+meta.tiers: tiers=true (GBB preserved)', rq.tiers === true && Array.isArray(rq.tierList) && rq.tierList.length === 3);
 
+// Monthly payment in the server PDF payload (scope standard 2026-12-09, review 2026-12-10). Each tier card carries the
+// line for ITS OWN total, worked out by the real helpers, and the disclaimer rides along once. Both are null until the
+// company sets a real APR.
+{
+  const S = require(path.join(__dirname, '..', 'docs/pro/js/estimate-scope-standard.js'));
+  const finWith = (profile) => {
+    const w = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => profile, _brand: () => ({}), _isNbdBrandProfile: () => false };
+    w.window = w;
+    const ctx = vm.createContext(Object.assign(w, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
+    ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js', f), 'utf8'), ctx));
+    return w.EstimateFinalization;
+  };
+  const withApr = { financingTiers: [{ months: 60, apr: 9.99 }] };
+  V2WIN.EstimateFinalization = finWith(withApr);
+  const pay = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
+  const want = [15000, 16500, 18500].map((t) => S.financeLine(withApr, t));
+  ok('payload: each tier card carries the payment for its own total', want.every(Boolean) && new Set(want).size === 3 && JSON.stringify(pay.tierList.map((t) => t.payLine)) === JSON.stringify(want));
+  ok('payload: the $16,500 card reads $350.50 a month for 60 months at 9.99% APR', pay.tierList[1].payLine === 'As low as $350.50 a month for 60 months at 9.99% APR');
+  ok('payload: the disclaimer rides along', pay.financeNote === 'Estimated payment, subject to credit approval. Not an offer of credit.');
+  V2WIN.EstimateFinalization = finWith({ financingTiers: [{ months: 60, apr: 0 }] });
+  const off = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
+  ok('payload: no real APR means no payment line and no disclaimer', off.tierList.length === 3 && off.tierList.every((t) => t.payLine === null) && off.financeNote === null);
+  delete V2WIN.EstimateFinalization;
+}
+
 // ════════════════════════════════════════════════════════════════════
 // 3A — save payload persists markup + per-line splits + O&P ladder
 // ════════════════════════════════════════════════════════════════════
