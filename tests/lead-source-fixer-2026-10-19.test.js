@@ -413,9 +413,14 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
   ok('dashboard: lazy bundle (no eager tag) + stylesheet', !/<script[^>]*src="js\/lead-source-fixer\.js/.test(html) && /leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/weekly-data\.js\?v=\d+',\s*'js\/lead-source-fixer\.js\?v=\d+'\]/.test(DF) && /leadSourceFixer:\s*'leadsourcefixer'/.test(DF) && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/lead-source-fixer\.css/.test(html));
   const css = fs.readFileSync(path.join(ROOT, 'docs/pro/css/lead-source-fixer.css'), 'utf8');
   ok('phone fit: 56px answer buttons, one column and card rows under 480px', /\.lsf-opt[^}]*min-height: 56px/.test(css) && /@media \(max-width: 480px\)[\s\S]*\.lsf-opts \{ grid-template-columns: 1fr/.test(css) && /\.lsf-table tr[\s\S]*display: block/.test(css));
-  ok('rules: the field is owner-only and listed in the fixed source set', (() => {
+  ok('rules: the field is owner-only and the rules\' one source pattern lists exactly the fixed source set', (() => {
     const r = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    return /function confirmedSourceWriteOk/.test(r) && /&& confirmedSourceWriteOk\(\)/.test(r) && P.SOURCE_KEYS.every((k) => r.indexOf("'" + k + "'") > 0);
+    // 2026-12-10: the eighteen sources are one whole-string matches() pattern in confirmedSourceShapeOk (fewer evaluated
+    // expressions than a list), so compare its alternatives with the app's list both ways: none missing, none extra.
+    const m = /src\.matches\('\^\(([a-z_|]+)\)\$'\)/.exec(r);
+    const inRules = m ? m[1].split('|').sort() : [];
+    return /function confirmedSourceWriteOk/.test(r) && /&& confirmedSourceWriteOk\(\)/.test(r) && !!m &&
+      JSON.stringify(inRules) === JSON.stringify(P.SOURCE_KEYS.slice().sort());
   })());
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
