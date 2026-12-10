@@ -964,6 +964,10 @@ async function block(title, fn) {
     S.ok('the message box is 16px text (an iPhone does not zoom) and tall enough to tap', px(decl('.rq-text')['font-size']) >= 16 && px(decl('.rq-text')['min-height']) >= 44, show(decl('.rq-text')));
     S.ok('the number box is a 44px target with 16px text', px(decl('.rq-days')['min-height']) >= 44 && px(decl('.rq-days')['font-size']) >= 16, show(decl('.rq-days')));
     S.ok('a row\'s buttons wrap instead of squeezing eight into one line', decl('.cc-nrow.rq-row .cc-row-acts')['flex-wrap'] === 'wrap', show(decl('.cc-nrow.rq-row .cc-row-acts')));
+    // Outside the opened Next steps detail this link is not a .btn, so nothing else colours it: left alone it is
+    // the browser's own link blue, 1.4:1 against the navy panel.
+    const page = decl('.rq-row .cc-nopen-page');
+    S.ok('the customer-page link takes the row\'s text colour, not the browser\'s link blue', /^(inherit|currentcolor|var\()/i.test(page.color || ''), show(page));
     const bare = rules.filter((r) => Object.keys(r.decls).some((k) => /#[0-9a-f]{3,8}\b/i.test(String(r.decls[k]).replace(/var\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ''))));
     S.ok('colours come from the theme: no colour is written outside a var() fallback', bare.length === 0, show(bare.map((r) => r.selectors)));
     S.ok('every rule is scoped to this section\'s own classes', rules.every((r) => r.selectors.every((s) => /\.rq-/.test(s))), show(rules.filter((r) => !r.selectors.every((s) => /\.rq-/.test(s))).map((r) => r.selectors)));
