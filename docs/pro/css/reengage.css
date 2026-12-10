@@ -28,7 +28,8 @@
 .cc-nrow.rq-row .cc-row-acts .rq-kind { flex: 1 1 calc(33.333% - 4px); min-width: 0; white-space: normal; line-height: 1.15; }
 /* source and last touch are read in full, not cut at two lines */
 .rq-row .cc-row-sum { display: block; overflow-wrap: anywhere; }
-.rq-row .cc-nopen-page { margin: 4px 0 0; }
+/* a link, not a ninth button: without a colour it is the browser's link blue, unreadable on the dark panel */
+.rq-row .cc-nopen-page { margin: 4px 0 0; color: inherit; text-decoration-color: var(--orange, #BD5728); }
 .rq-draft { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--br, rgba(255,255,255,.15)); }
 .rq-draft .pc-meta { margin-top: 6px; overflow-wrap: anywhere; }
 /* desktop: two columns of rows, like the Next steps rows above; an open draft and anything that is not a row span both */
