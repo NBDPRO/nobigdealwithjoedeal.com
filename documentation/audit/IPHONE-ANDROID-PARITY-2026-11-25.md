@@ -135,9 +135,12 @@ on a long screen (iOS can move fixed things while the keyboard is up).
 
 **Still open.**
 
-- Switching screens keeps the last screen's scroll position, so a screen can open
-  part-way down with its title behind the strip. Resetting to the top changes how every
-  screen switch feels, so it waits on Joe's answer.
+- ~~Switching screens keeps the last screen's scroll position, so a screen can open
+  part-way down with its title behind the strip.~~ **Decided 2026-12-10 (Jo: "Yes, open
+  at the top") and done:** `goTo()` in `dashboard-actions.js` scrolls the page to the top
+  when the open screen changes. Back/forward and the boot route (`skipHash`) and a tap on
+  the screen already open are left alone. Section 3 of
+  `tests/phone-status-bar-2026-12-10.test.js` checks it.
 - A new bar pinned to the top of a phone screen must sit at
   `top: env(safe-area-inset-top)`, or it will be behind the strip.
 - Not covered: the customer page (it pins its own header), Daily Success and the
