@@ -945,5 +945,32 @@ const ok = T.ok;
     ok('when the saved job cannot be read: nothing written, "Could not save: unavailable"', h.leadWrites().length === 0 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: unavailable', type: 'error' }), JSON.stringify(h.toasts));
   }
 
+  // ── 20. Paid by never overwrites a job type (review finding M3) ───────
+  T.section('20. "Paid by" is asked only when the job has no job type, and never overwrites one');
+  for (const jt of ['warranty', 'service']) {
+    const h = await open({ leads: [wonLead('L1', { jobType: jt })] });
+    ok('a ' + jt + ' job is not asked "Paid by" (6 optional questions, not 7)', !h.$('[data-cu="paid-by"]') && h.text('details.cu-more summary') === 'More details (6)', h.text('details.cu-more summary'));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { jobType: '' })] });
+    ok('an empty job type is still asked', !!h.$('[data-cu="paid-by"]'));
+  }
+  {
+    // The card was drawn with no job type; since then the job was set to Warranty on the job page.
+    const h = await open({ leads: [wonLead('L1')] });
+    h.fs.docs['leads/L1'].jobType = 'warranty';
+    await h.tap('[data-cu="paid-by"][data-key="insurance"]');
+    ok('an old card: tapping Insurance writes nothing over the saved Warranty', h.leadWrites().length === 0 && h.fs.docs['leads/L1'].jobType === 'warranty' && h.log().length === 0, JSON.stringify(h.fs.writes));
+    ok('…the job on screen now says warranty and the question is gone', h.lead('L1').jobType === 'warranty' && !h.$('[data-cu="paid-by"]'));
+    ok('…and a plain message says so', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'This job already has a job type. Nothing changed.', type: 'info' }), JSON.stringify(h.toasts));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1')] });
+    h.lead('L1').jobType = 'service';
+    h.fs.docs['leads/L1'].jobType = 'service';
+    await h.tap('[data-cu="paid-by"][data-key="cash"]');
+    ok('a job type already on the lead in memory is not overwritten either', h.leadWrites().length === 0 && h.lead('L1').jobType === 'service', JSON.stringify(h.fs.writes));
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -73,7 +73,8 @@
     var l = lead || {};
     return {
       workCategory: !keyIn(WORK_CATEGORIES, l.workCategory),
-      paidBy: !keyIn(PAID_BY, l.jobType),
+      // Any job type already set (warranty, service…) is the owner's answer: never asked over it.
+      paidBy: !hasText(l.jobType),
       soldBy: !l.soldByUid,
       source: !keyIn(SOURCES, l.confirmedSource),
       installDates: !isYmd(l.installStartedOn) || !isYmd(l.installFinishedOn),
@@ -81,6 +82,7 @@
       reviewReceived: !(l.reviewReceived === true || Number(l.reviewRating) > 0)
     };
   }
+  function hasText(v) { return typeof v === 'string' && v.trim() !== ''; }
   function isYmd(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
   function extrasOpenCount(lead) { var e = extrasFor(lead); return Object.keys(e).filter(function (k) { return e[k]; }).length; }
   /** Install dates as ymd strings: start not after finish, neither in the future. -> { ok, patch } | { ok:false, reason } */

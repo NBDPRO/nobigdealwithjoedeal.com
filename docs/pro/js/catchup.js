@@ -678,8 +678,13 @@
       }
       if (a === 'paid-by') {
         const k = b.dataset.key;
-        if (!L().PAID_BY.some((p) => p.key === k)) return;
-        if (await writeLead(id, { jobType: k }, 'Paid by ' + k + ' — ' + leadName(leadById(id)))) { toast('Saved ✓', 'success'); render(); }
+        const lead = leadById(id);
+        if (!L().PAID_BY.some((p) => p.key === k) || !lead || !canWrite()) return;
+        // Only a job with no job type is asked: one set on the job page since this card was drawn is kept.
+        try { await refreshLead(lead, ['jobType']); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        if (!L().extrasFor(lead).paidBy) { toast('This job already has a job type. Nothing changed.', 'info'); render(); return; }
+        if (await writeLead(id, { jobType: k }, 'Paid by ' + k + ' — ' + leadName(lead))) { toast('Saved ✓', 'success'); render(); }
         return;
       }
       if (a === 'sold-by') {
