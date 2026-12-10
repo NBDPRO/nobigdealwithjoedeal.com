@@ -314,6 +314,10 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
   // ════════════════════════════════════════════════════════════════════
   const FEE = { code: 'SVC MEASURE-RPT', desc: 'Aerial measurement report', amount: 75, source: 'measurement' };
   const UPGRADE = { code: 'UPG LG-AR', desc: 'Upgrade: gutter guard', quantity: 145, unit: 'LF', unitPrice: 12.5, retailTotal: 1812.5, upgradeCents: 181250, category: 'Upgrades', upgrade: true };
+  // The delivery line is the one catalog line with a fixed customer price: $150 a job with overhead and profit in it,
+  // so its row is $125 at the default 10% + 10%. It is not its cost plus the material markup.
+  const withDelivery = (st) => { st.scope = st.scope.concat([{ code: 'MAT DEL' }]); };
+  const deliveryAt125 = (e) => e.lines.some((l) => l.code === 'MAT DEL' && l.fixedRetail === 150 && Math.abs(l.retailTotal - 125) < 1e-9 && l.materialTotal === 275);
   const PATHS = [
     // label, the pricing path it must land on, the builder edit, and proof the edit really reached the price
     ['insurance, by line', 'line-item', null, (e) => e.mode === 'insurance'],
@@ -321,6 +325,8 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     ['insurance, with the per-square switch on (prices by line)', 'line-item', (st) => { st.mode = 'per-sq'; }, (e) => e.mode === 'insurance'],
     ['cash, by line', 'line-item', asCashLineItem, (e) => e.mode === 'cash'],
     ['cash, by line, with a pass-through fee', 'line-item', (st) => { asCashLineItem(st); st.passThru = [FEE]; }, (e) => e.lines.some((l) => l.code === FEE.code && l.lineTotal === 75)],
+    ['insurance, by line, with the fixed-price delivery line', 'line-item', withDelivery, (e) => e.mode === 'insurance' && deliveryAt125(e)],
+    ['cash, by line, with the fixed-price delivery line', 'line-item', (st) => { asCashLineItem(st); withDelivery(st); }, (e) => e.mode === 'cash' && deliveryAt125(e)],
     ['cash, by line, with an upgrade', 'line-item', (st) => { asCashLineItem(st); st.upgrades = [UPGRADE]; }, (e) => e.upgradeCents === 181250 && e.lines.some((l) => l.code === UPGRADE.code)],
     ['cash, by line, small job lifted to the job minimum', 'line-item', (st) => { asCashLineItem(st); st.scope = [{ code: 'RFG PIPE-LD' }]; st.minJobCharge = 2500; }, (e) => e.minJobApplied === true && e.total === 2500],
     ['cash, per square (economy)', 'per-sq', (st) => { asCashPerSquare(st); st.tier = 'economy'; }, (e) => e.tier === 'economy'],
@@ -351,6 +357,32 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
       && !doc.$$('tbody tr').some((tr) => tr.$$('td').length !== 2 && tr.$$('td').some((td) => money.test(td.text)) && !tr.$$('td')[0].attrs.colspan), heads.join(' | '));
     ok('per square: the summary starts from the package price, not from an overhead and profit ladder', !summaryOf(doc).some((r) => /Line Item Total|Overhead|Profit/.test(r.label)) && summaryOf(doc).some((r) => r.label === 'Subtotal'), summaryOf(doc).map((r) => r.label).join(' | '));
     ok('per square: the copy says the price is set by the package', /priced (by|per) (the )?(package|square)/i.test(wordsOf(doc)));
+  }
+  {
+    // The delivery row itself: one price across the row, and it is the row the summary was built on.
+    const app = await boot({});
+    fill(app, (st) => { asCashLineItem(st); withDelivery(st); });
+    const item = await click(app, 'insurance-scope');
+    const row = item.screen.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Material Delivery/.test(flat(tds[1].text)));
+    ok('built by line: the delivery row prints $125.00 for the material and for the line, not its cost marked up', deliveryAt125(item.estimate) && !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00',
+      row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+  }
+  // Every roof-replacement template carries that delivery line. A template estimate is saved, then reopened in the
+  // builder, and a reopened estimate replays its saved rows: the Itemized copy of one has to add up as well.
+  for (const [label, id] of [['asphalt reroof template', 'jt_fr_asphalt_good'], ['standing seam metal template', 'jt_sp_standing_seam_full'], ['TPO flat roof template', 'jt_sp_tpo_flat_full']]) {
+    const app = await boot({});
+    const JT = app.W.JobTemplates;
+    const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: id }], { jobMode: 'cash' }), { addr: '1 Main St, Cincinnati OH', owner: 'Pat Homeowner' });
+    saved.id = 'est_' + id;
+    app.W._estimates = [saved];
+    app.V2.rehydrateFromSaved(saved.id);
+    const item = await click(app, 'insurance-scope');
+    const est = item.estimate, doc = item.screen;
+    const row = doc ? doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Material Delivery/.test(flat(tds[1].text))) : null;
+    ok(label + ': reopened from its saved rows, priced by line, with the delivery line on it (gate)', saved.builder === 'template' && est.priceMode === 'line-item' && est.total > 5000
+      && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - 125) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
+    ok(label + ': the money adds up to the total', footing(doc, est) === '', footing(doc, est));
+    ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
   }
 
   // ════════════════════════════════════════════════════════════════════

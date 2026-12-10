@@ -281,10 +281,30 @@
   function lineLabTotal(l) {
     return l.laborTotal != null ? Number(l.laborTotal) : (Number(l.quantity) || 0) * (Number(l.laborCostPerUnit) || 0);
   }
+  // A row the engine did not price as cost plus markup: a fixed customer price
+  // (catalog 'MAT DEL', $150 a job with O&P in it, so a $125 row at 10% + 10%).
+  // The engine puts that row price on the line as retailTotal and builds the
+  // Financial Summary on it, so the row has to print it. Cost plus markup put
+  // $343.75 on that row and the scope stopped adding up to its Subtotal. This
+  // reads the figures, not the fixedRetail flag: a reopened estimate replays
+  // its saved rows, and they do not carry the flag. null = a cost-plus row.
+  function lineRowPrice(l, markup) {
+    const row = l.retailTotal != null ? Number(l.retailTotal) : NaN;
+    const mat = lineMatTotal(l);
+    const lab = lineLabTotal(l);
+    if (!isFinite(row) || (mat === 0 && lab === 0)) return null;
+    return Math.abs(row - (mat * (1 + markup) + lab)) >= 0.01 ? row : null;
+  }
   function lineMatRetailPerUnit(l, markup) {
+    const row = lineRowPrice(l, markup);
+    const qty = Number(l.quantity) || 0;
+    // Labor prints as-is beside it, so the material column holds the rest of the row price.
+    if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
   function lineRetailTotal(l, markup) {
+    const row = lineRowPrice(l, markup);
+    if (row != null) return row;
     const mat = lineMatTotal(l);
     const lab = lineLabTotal(l);
     // Pass-through / pre-priced line (e.g. the $75 aerial-measurement report, an
