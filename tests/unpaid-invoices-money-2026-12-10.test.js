@@ -150,7 +150,7 @@ ok('tapping an invoice row is left to the link (no handler stops it, no other vi
 // ─────────────────────────────────────────────────────────────────────────────
 // Money
 // ─────────────────────────────────────────────────────────────────────────────
-function moneyPage(invs, lds) {
+function moneyPage(invs, lds, withReminder) {
   const scrollEl = { innerHTML: '' };
   const snap = (name) => ({ docs: (name === 'invoices' ? invs : []).map((d) => ({ id: d.id, data: () => Object.assign({}, d) })) });
   const win = {
@@ -160,6 +160,7 @@ function moneyPage(invs, lds) {
     getDocs: (q) => Promise.resolve(snap(q.name)),
     doc: (db, coll, id) => ({ coll, id }), getDoc: () => Promise.resolve({ data: () => ({}) }),
   };
+  if (withReminder) win.NBDInvoiceReminder = { open() {} };
   win.window = win;
   const doc = {
     addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; },
@@ -199,6 +200,22 @@ const plain = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/
     ok('the others are marked as not overdue yet', (t.match(/Not overdue yet/g) || []).length === 3, t);
     ok('only overdue invoices offer "Move to Collections"', (q.match(/Move to Collections/g) || []).length === 2);
     ok('each name opens the customer page', q.indexOf('href="/pro/customer.html?id=L1"') >= 0 && q.indexOf('href="/pro/customer.html?id=L4%26x"') >= 0);
+  }
+
+  console.log('\nMONEY: A PAYMENT REMINDER ONLY FOR A LATE INVOICE');
+  {
+    // The reminder text says the invoice "was due <date>" and the sheet says
+    // "Nd overdue": offering it on a not-yet-due row would send a customer a
+    // past-due message for an invoice that is not due (review 2026-12-10).
+    const b = book();
+    const { MD, scrollEl } = moneyPage(b.invoices, b.leads, true);
+    await MD.refresh();
+    const q = queueHtml(scrollEl.innerHTML);
+    const rows = q.split('class="mdx-row-wrap"').slice(1);
+    const remindOn = (name) => rows.some((r) => r.indexOf(name) >= 0 && r.indexOf('NBDInvoiceReminder.open') >= 0);
+    ok('the two overdue invoices offer Remind', remindOn('Ann Ames') && remindOn('Bo Bell'));
+    ok('the three not-overdue invoices offer no Remind', !remindOn('Cy Cole') && !remindOn('Di Dow') && !remindOn('Lu Lane'),
+      rows.filter((r) => r.indexOf('NBDInvoiceReminder.open') >= 0).length + ' rows with Remind');
   }
 
   console.log('\nMONEY: A LONG LIST STAYS SHORT ON A PHONE');

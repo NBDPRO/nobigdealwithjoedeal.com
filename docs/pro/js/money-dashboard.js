@@ -705,7 +705,8 @@
             : '';
         // One-tap payment reminder (invoice-reminder.js): the rep sees and
         // edits the message, then taps Text or Email — nothing auto-sends.
-        if (q.id && window.NBDInvoiceReminder) {
+        // Late rows only: its text says the invoice "was due" (2026-12-10).
+        if (late && q.id && window.NBDInvoiceReminder) {
           actionHtml = '<button type="button" class="btn btn-ghost btn-sm mdx-btn-sm" data-action="module" data-target="NBDInvoiceReminder.open" data-arg="' + esc(q.id) + '">Remind</button> ' + actionHtml;
         }
         var dueJS = q.dueDate ? toJSDate(q.dueDate) : null;
