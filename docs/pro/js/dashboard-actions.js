@@ -663,7 +663,8 @@ function goTo(name, params = {}) {
   if(name==='messaging')  { _lazyPreload.then(() => { if (window.NBDMessaging) window.NBDMessaging.init(); }); }
   // analytics-kpi.js is lazy (ScriptLoader 'analytics', 2026-12-10): render once it is in. The two cards mount
   // inside #analyticsContainer, so they still follow the render that owns it. The leaderboard does not wait.
-  if(name==='board') { _lazyPreload.then(() => { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); }); renderLeaderboard(); }
+  // analytics-kpi.js is lazy: say so while it loads, and when it could not load.
+  if(name==='board') { const _ak = document.getElementById('analyticsContainer'); if(_ak && !window.AnalyticsKPI) _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Loading analytics…</div></div>'; _lazyPreload.then(() => { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); else if(_ak) _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Could not load Analytics</div><div class="ne-sub">Check your signal and try again.</div></div>'; if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); }); renderLeaderboard(); }
   if(name==='photos') {
     // Consolidation 2026-07-19: the skeleton system existed with zero
     // callers — the view booted on whatever was previously painted.
