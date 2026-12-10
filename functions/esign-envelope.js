@@ -152,14 +152,15 @@ function publicEnvelope(env, signer) {
   };
 }
 
-async function loadOwnedEnvelope(db, envelopeId, uid) {
+async function loadOwnedEnvelope(db, envelopeId, uid, claims) {
   if (typeof envelopeId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(envelopeId)) {
     throw new HttpsError('invalid-argument', 'Bad envelope id');
   }
   const snap = await db.doc(`esign_envelopes/${envelopeId}`).get();
   if (!snap.exists) throw new HttpsError('not-found', 'Envelope not found');
   const env = snap.data();
-  if (env.ownerUid !== uid) throw new HttpsError('permission-denied', 'Not your envelope');
+  // The sender, or (team access, 2026-12-10) a company_admin / manager of the envelope's company.
+  if (env.ownerUid !== uid && !ESL.staffOfRecord(claims, env)) throw new HttpsError('permission-denied', 'Not your envelope');
   return { ref: snap.ref, env };
 }
 
@@ -278,7 +279,7 @@ exports.createEsignEnvelope = onCall(
     const leadSnap = await db.doc(`leads/${leadId}`).get();
     if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
     const lead = leadSnap.data();
-    if (lead.userId !== uid) throw new HttpsError('permission-denied', 'Not your lead');
+    if (lead.userId !== uid && !ESL.staffOfRecord(request.auth.token, lead)) throw new HttpsError('permission-denied', 'Not your lead');
 
     // Refuse to overwrite an envelope that already exists — an envelope id
     // is minted client-side, and re-registering a SENT one would silently
@@ -375,7 +376,7 @@ exports.saveEsignFields = onCall(
 
     const { envelopeId, fields, signerName, signerEmail, title, signers, cancelFormsIncluded } = request.data || {};
     const db = getFirestore();
-    const { ref, env } = await loadOwnedEnvelope(db, envelopeId, uid);
+    const { ref, env } = await loadOwnedEnvelope(db, envelopeId, uid, request.auth.token);
 
     // A sent envelope's layout is part of what the signer was shown. Editing
     // it underneath a live link would change the document mid-signing.
@@ -442,7 +443,7 @@ exports.getEsignEnvelopeForOwner = onCall(
     await callableRateLimit(request, 'getEsignEnvelopeForOwner', 60, 60_000);
 
     const db = getFirestore();
-    const { env } = await loadOwnedEnvelope(db, request.data && request.data.envelopeId, uid);
+    const { env } = await loadOwnedEnvelope(db, request.data && request.data.envelopeId, uid, request.auth.token);
     if (!isOwnEnvelopePath(env.sourcePath, env.ownerUid, env.leadId, request.data.envelopeId)) {
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }
@@ -493,7 +494,7 @@ exports.sendEsignEnvelope = onCall(
 
     const { envelopeId, signerName, signerEmail, sendEmail, signers: signerInput, reminders } = request.data || {};
     const db = getFirestore();
-    const { ref, env } = await loadOwnedEnvelope(db, envelopeId, uid);
+    const { ref, env } = await loadOwnedEnvelope(db, envelopeId, uid, request.auth.token);
 
     // A contract envelope gets the Notice of Cancellation appended at signing
     // (submitEsignEnvelope), naming the company as the seller. Refuse to send
@@ -627,7 +628,8 @@ exports.sendEstimateEnvelope = onCall(
     const estSnap = await db.doc(`estimates/${estimateId}`).get();
     if (!estSnap.exists) throw new HttpsError('not-found', 'Estimate not found');
     const est = estSnap.data() || {};
-    if (est.userId !== uid) throw new HttpsError('permission-denied', 'Not your estimate');
+    // Team access (2026-12-10): the creator, or a company_admin / manager of the estimate's company.
+    if (est.userId !== uid && !ESL.staffOfRecord(request.auth.token, est)) throw new HttpsError('permission-denied', 'Not your estimate');
     // A signed estimate is sent again only to RE-SIGN a revision: it was
     // re-priced after signing, and the bills follow the signed price until
     // the homeowner signs the new one (review R6-2-2, Jo 2026-10-07). An
@@ -643,7 +645,8 @@ exports.sendEstimateEnvelope = onCall(
     const leadSnap = await db.doc(`leads/${leadId}`).get();
     if (!leadSnap.exists) throw new HttpsError('not-found', 'Customer not found');
     const lead = leadSnap.data() || {};
-    if (lead.userId !== uid) throw new HttpsError('permission-denied', 'Not your customer');
+    // ... and of the customer's company too, judged on its own.
+    if (lead.userId !== uid && !ESL.staffOfRecord(request.auth.token, lead)) throw new HttpsError('permission-denied', 'Not your customer');
 
     // Kentucky insurance job — refused server-side too (the builder hides the
     // button; this is the authority). Fail closed if the law module throws.
@@ -753,7 +756,9 @@ exports.sendEstimateEnvelope = onCall(
       try {
         const oldRef = db.doc(`esign_envelopes/${est.signatureEnvelopeId}`);
         const old = await oldRef.get();
-        if (old.exists && old.data().ownerUid === uid && old.data().status !== 'completed') {
+        // Whoever sent it: the previous envelope may be a teammate's (a manager's send, the rep's re-send), so it
+        // is the same ESTIMATE that counts. A forged signatureEnvelopeId naming another estimate's envelope still voids nothing.
+        if (old.exists && (old.data().ownerUid === uid || old.data().estimateId === estimateId) && old.data().status !== 'completed') {
           await IO.revokeLiveTokens(db, est.signatureEnvelopeId);
           await oldRef.set({
             status: 'voided', voidedAt: FieldValue.serverTimestamp(), remindNextAt: FieldValue.delete(),
@@ -819,7 +824,7 @@ exports.voidEsignEnvelope = onCall(
     await callableRateLimit(request, 'voidEsignEnvelope', 30, 60_000);
 
     const db = getFirestore();
-    const { ref, env } = await loadOwnedEnvelope(db, request.data && request.data.envelopeId, uid);
+    const { ref, env } = await loadOwnedEnvelope(db, request.data && request.data.envelopeId, uid, request.auth.token);
     if (env.status === 'completed') {
       throw new HttpsError('failed-precondition', 'A signed envelope cannot be voided.');
     }

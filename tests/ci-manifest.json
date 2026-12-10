@@ -993,6 +993,7 @@
     "dup-review.test.js",
     "public-funnel-ai-guard-2026-11-14.test.js",
     "photo-report-output-contract.test.js",
+    "esign-team-access-2026-12-10.test.js",
     "photo-report-builder.test.js",
     "photo-report-sharing.test.js",
     "session-revocation.test.js",
