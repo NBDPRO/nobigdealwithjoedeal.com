@@ -2850,44 +2850,52 @@ service cloud.firestore {
       // paymentTerms (clause set v1, review 2026-11-18, item 3): the numbers the printed clauses carry. Sanity bounds only
       // (never the legal ceilings): a real number per field, null/absent = unset, nothing else (no strings, booleans,
       // arrays, NaN or a stray key). The same bounds live in clause-set.js numOk.
-      function ptInt(t, k, lo, hi) {
-        return !(k in t) || t[k] == null || (t[k] is int && t[k] >= lo && t[k] <= hi);
+      // 2026-12-10: each value is read once (map.get, absent reads as null) and passed in, and the range is tried before
+      // the null test. The answers are the same. A full profile save was 3 comparisons short of Firestore's 1000-expression
+      // limit, and past the limit every Save is denied; tests/firestore-rules.estimate-scope-2026-12-09 holds the headroom.
+      function ptInt(v, lo, hi) {
+        return (v is int && v >= lo && v <= hi) || v == null;
       }
-      function ptNum(t, k, lo, hi) {
-        return !(k in t) || t[k] == null || ((t[k] is int || t[k] is float) && t[k] >= lo && t[k] <= hi);
+      function ptNum(v, lo, hi) {
+        return ((v is int || v is float) && v >= lo && v <= hi) || v == null;
       }
       function cpPtOk(d) {
-        return !('paymentTerms' in d) || d.paymentTerms == null || (d.paymentTerms is map
-          && d.paymentTerms.keys().hasOnly(['lateGraceDays', 'lateInterestPct', 'disputeDays', 'finalPaymentDays', 'punchListDays',
+        let t = d.get('paymentTerms', null);
+        return t == null || (t is map
+          && t.keys().hasOnly(['lateGraceDays', 'lateInterestPct', 'disputeDays', 'finalPaymentDays', 'punchListDays',
             'pauseNoticeDays', 'restockPct', 'cardFeePct', 'deckingPerSheetCents', 'deckingSheetsBeforeChangeOrder',
             'atticFreeCheckDays', 'claimNoticeDays'])
-          && ptInt(d.paymentTerms, 'lateGraceDays', 0, 365) && ptNum(d.paymentTerms, 'lateInterestPct', 0, 100)
-          && ptInt(d.paymentTerms, 'disputeDays', 0, 365) && ptInt(d.paymentTerms, 'finalPaymentDays', 0, 365)
-          && ptInt(d.paymentTerms, 'punchListDays', 0, 365) && ptInt(d.paymentTerms, 'pauseNoticeDays', 0, 365)
-          && ptNum(d.paymentTerms, 'restockPct', 0, 100) && ptNum(d.paymentTerms, 'cardFeePct', 0, 10)
-          && ptInt(d.paymentTerms, 'deckingPerSheetCents', 0, 100000) && ptInt(d.paymentTerms, 'deckingSheetsBeforeChangeOrder', 1, 200)
-          && ptInt(d.paymentTerms, 'atticFreeCheckDays', 1, 365) && ptInt(d.paymentTerms, 'claimNoticeDays', 0, 365));
+          && ptInt(t.get('lateGraceDays', null), 0, 365) && ptNum(t.get('lateInterestPct', null), 0, 100)
+          && ptInt(t.get('disputeDays', null), 0, 365) && ptInt(t.get('finalPaymentDays', null), 0, 365)
+          && ptInt(t.get('punchListDays', null), 0, 365) && ptInt(t.get('pauseNoticeDays', null), 0, 365)
+          && ptNum(t.get('restockPct', null), 0, 100) && ptNum(t.get('cardFeePct', null), 0, 10)
+          && ptInt(t.get('deckingPerSheetCents', null), 0, 100000) && ptInt(t.get('deckingSheetsBeforeChangeOrder', null), 1, 200)
+          && ptInt(t.get('atticFreeCheckDays', null), 1, 365) && ptInt(t.get('claimNoticeDays', null), 0, 365));
       }
-      // estimateScope (TAMKO summit scope standard, 2026-12-09): the estimate's scope settings. Same bounds as the Settings form
-      // (estimate-scope-settings.js): sweep passes 1 to 10, change-order rates in whole cents from 1 to 999999, at most 20
-      // not-included lines. Rules cannot loop, so each line's text length is the form's check. null/absent = unset.
-      function scRateOk(r, k) {
-        return !(k in r) || r[k] == null || (r[k] is int && r[k] >= 1 && r[k] <= 999999);
-      }
+      // estimateScope (TAMKO summit scope standard, 2026-12-09): the estimate's scope settings. Sweep passes 1 to 10,
+      // change-order rates in whole cents from 1 to 999999, at most 20 not-included lines, at most 40 custom line texts.
+      // The Settings form (estimate-scope-settings.js) checks first; these bounds hold whatever a client sends. Rules cannot
+      // loop, so how long each line's text is goes unchecked here. null/absent = unset. Each value is read once, as above.
       function scRatesOk(r) {
         return r == null || (r is map && r.keys().hasOnly(['extraLayerPerSquareCents', 'fasciaPerLinearFootCents'])
-          && scRateOk(r, 'extraLayerPerSquareCents') && scRateOk(r, 'fasciaPerLinearFootCents'));
+          && ptInt(r.get('extraLayerPerSquareCents', null), 1, 999999) && ptInt(r.get('fasciaPerLinearFootCents', null), 1, 999999));
+      }
+      function scListOk(l) {
+        return (l is list && l.size() <= 20) || l == null;
+      }
+      function scLinesOk(m) {
+        return (m is map && m.size() <= 40) || m == null;
+      }
+      function scMapOk(s) {
+        return s == null || (s is map
+          && s.keys().hasOnly(['magneticSweepPasses', 'changeOrderRates', 'notIncluded', 'lines'])
+          && ptInt(s.get('magneticSweepPasses', null), 1, 10)
+          && scRatesOk(s.get('changeOrderRates', null))
+          && scListOk(s.get('notIncluded', null))
+          && scLinesOk(s.get('lines', null)));
       }
       function cpScopeOk(d) {
-        return !('estimateScope' in d) || d.estimateScope == null || (d.estimateScope is map
-          && d.estimateScope.keys().hasOnly(['magneticSweepPasses', 'changeOrderRates', 'notIncluded', 'lines'])
-          && (!('magneticSweepPasses' in d.estimateScope) || d.estimateScope.magneticSweepPasses == null
-              || (d.estimateScope.magneticSweepPasses is int && d.estimateScope.magneticSweepPasses >= 1 && d.estimateScope.magneticSweepPasses <= 10))
-          && (!('changeOrderRates' in d.estimateScope) || scRatesOk(d.estimateScope.changeOrderRates))
-          && (!('notIncluded' in d.estimateScope) || d.estimateScope.notIncluded == null
-              || (d.estimateScope.notIncluded is list && d.estimateScope.notIncluded.size() <= 20))
-          && (!('lines' in d.estimateScope) || d.estimateScope.lines == null
-              || (d.estimateScope.lines is map && d.estimateScope.lines.size() <= 40)));
+        return scMapOk(d.get('estimateScope', null));
       }
       // create: a client may NOT seed a docPrefix/seal — those come from the
       // reserveCompanyPrefix callable only (both must be absent/null here).
