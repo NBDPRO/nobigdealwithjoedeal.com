@@ -284,6 +284,15 @@
     return J && typeof J.recordsFor === 'function' ? J.recordsFor(leads) : leads;
   }
 
+  // Decision D6 (2026-12-10): lists with cost detail or other reps' work open for
+  // the owner and managers only: the solo owner (no role claim), the company
+  // owner, company_admin, manager (and the platform admin). A sales rep or a
+  // viewer keeps the numbers and their own customers' lists.
+  function _seesTeam() {
+    var c = window._userClaims || {};
+    return c.owner === true || !c.role || ['owner', 'admin', 'company_admin', 'manager'].indexOf(c.role) !== -1;
+  }
+
   function computeKPIs() {
     var leads = window._leads || [];
     var recs = _jobRecs(leads);
@@ -802,6 +811,8 @@
     var loosePhotos = totalPhotos - photoRows.reduce(function (s, r) { return s + r.n; }, 0);
     if (loosePhotos > 0) photoRows.push({ t: 'Not on a customer', s: plural(loosePhotos, 'photo', 'photos'), a: null, n: loosePhotos, none: true });
     var costedIds = wonOrder.filter(function (id) { return directByJob[id] > 0; });
+    var boss = _seesTeam(), me = window._user && window._user.uid;
+    var myKnocks = boss ? knocks : knocks.filter(function (k) { return k.userId === me; });
     var drill = Object.assign(Object.create(null), {
       revenue: { title: 'Total revenue collected', go: 'money', goLabel: 'Open Money', rows: revenueRows },
       // Each invoice opens its customer's page (call, text, send the balance, mark it paid).
@@ -819,15 +830,18 @@
         rows: wonWithValue.map(function (l) { return leadRow(l, _kpiMoney(l.jobValue)); }) },
       estimates: { title: 'Estimates', go: 'est', goLabel: 'Open Estimates',
         rows: estimates.map(function (e) { return { t: e.customerName || e.clientName || e.name || e.title || 'Estimate', s: e.address || e.status || '', a: _estValue(e) }; }) },
-      // Every knock the tile counts, appointments first.
+      // Every knock the tile counts, appointments first (D6: a rep's own only).
       knocks: { title: 'Door knocks', go: 'd2d', goLabel: 'Open D2D',
-        sub: plural(totalKnocks, 'knock', 'knocks') + ' · ' + plural(appointments, 'appointment', 'appointments'),
-        rows: knocks.filter(isAppt).concat(knocks.filter(function (k) { return !isAppt(k); })).map(function (k) {
+        sub: plural(myKnocks.length, 'knock', 'knocks') + ' · ' + plural(myKnocks.filter(isAppt).length, 'appointment', 'appointments'),
+        rows: myKnocks.filter(isAppt).concat(myKnocks.filter(function (k) { return !isAppt(k); })).map(function (k) {
           var what = isAppt(k) ? 'Appointment set' : String(k.disposition || '').replace(/_/g, ' ');
           return { t: k.address || 'Door', s: [what.charAt(0).toUpperCase() + what.slice(1), k.repName].filter(Boolean).join(' · '), a: null };
         }) },
       photos: { title: 'Photos by customer', go: 'photos', goLabel: 'Open Photos',
-        sub: plural(totalPhotos, 'photo', 'photos') + ' · ' + plural(leadsWithPhotos.length, 'customer', 'customers'), rows: photoRows },
+        sub: plural(totalPhotos, 'photo', 'photos') + ' · ' + plural(leadsWithPhotos.length, 'customer', 'customers'), rows: photoRows }
+    });
+    // Cost and profit lists (D6): built for the owner and managers only.
+    if (boss) Object.assign(drill, {
       cogs: { title: 'Direct job costs', go: 'expenses', goLabel: 'Open Expenses',
         rows: expRows.filter(function (r, i) { return expenses[i].costType === 'direct'; }) },
       // One row per costed customer (costs are kept per customer); n = its won
@@ -844,7 +858,7 @@
         rows: expRows.filter(function (r, i) { return expenses[i].costType !== 'direct'; }) }
     });
     var drillSuppliers = Object.create(null);
-    expenses.forEach(function (e, i) {
+    if (boss) expenses.forEach(function (e, i) {
       var sk = supplierKey(e);
       (drillSuppliers[sk] = drillSuppliers[sk] || []).push(expRows[i]);
     });
@@ -952,7 +966,9 @@
     .ak-dr-ti { font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--t, #fff); }
     .ak-dr-su { font-size: 13px; color: var(--m, #8892A4); margin-top: 2px; }
     .ak-dr-x { min-width: 44px; min-height: 44px; border: 1px solid var(--br, #2a2d35); border-radius: 10px; background: transparent; color: var(--t, #fff); font-size: 18px; cursor: pointer; }
-    .ak-dr-bd { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px; }
+    .ak-dr-bd { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 16px; }
+    html.ak-dr-open, html.ak-dr-open body { overflow: hidden; }
+    .ak-dr-back { overscroll-behavior: contain; }
     .ak-dr-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--br, #2a2d35); }
     .ak-dr-link { min-height: 44px; color: inherit; text-decoration: none; }
     .ak-dr-link:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
@@ -1035,6 +1051,7 @@
   function closeDrill() {
     var o = document.getElementById('akDrill');
     if (o) o.remove();
+    document.documentElement.classList.remove('ak-dr-open');
     document.removeEventListener('keydown', drillKey, true);
   }
   function drillKey(ev) { if (ev.key === 'Escape') closeDrill(); }
@@ -1064,6 +1081,11 @@
       '<div class="ak-dr-bd">' + body + '</div>' +
       '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
     document.body.appendChild(o);
+    // The page behind stays put while the sheet is open (html.ak-dr-open).
+    document.documentElement.classList.add('ak-dr-open');
+    // The CRM's dialog contract (overlay-a11y.js): focus in, Tab kept inside,
+    // Escape closes, focus back to the tile or row that opened it.
+    if (window.nbdOverlay) { window.nbdOverlay.attach(o, { close: closeDrill }); return; }
     document.addEventListener('keydown', drillKey, true);
     var x = o.querySelector('.ak-dr-x');
     if (x) x.focus();
@@ -1179,13 +1201,17 @@
     var marginColor = m.expGrossMargin == null ? 'var(--t,#fff)'
       : m.expGrossMargin >= 40 ? 'var(--green,#2ECC8A)'
       : m.expGrossMargin >= 25 ? 'var(--orange,#BD5728)' : 'var(--red,#E5484D)';
+    // A tile or bar is tappable only when its list was built for this person (D6).
+    function tap(key, cls) {
+      return m.drill && m.drill[key] ? 'data-ak-drill="' + esc(key) + '" role="button" tabindex="0" class="' + cls + ' ak-tap"' : 'class="' + cls + '"';
+    }
     var supplierBarsHTML = '';
     var maxSup = (m.expSupplierLeaderboard[0] && m.expSupplierLeaderboard[0].cents) || 1;
     m.expSupplierLeaderboard.forEach(function (s) {
       var w = Math.max(Math.round((s.cents / maxSup) * 100), 4);
       var pctTotal = m.expTotalDollars > 0 ? Math.round((s.cents / 100) / m.expTotalDollars * 100) : 0;
       supplierBarsHTML +=
-        '<div class="ak-bar-row ak-tap" role="button" tabindex="0" data-ak-drill="' + esc('supplier:' + s.key) + '">' +
+        '<div ' + tap('supplier:' + s.key, 'ak-bar-row') + '>' +
           '<div class="ak-bar-label" title="' + esc(s.supplier) + '">' + esc(s.supplier) + '</div>' +
           '<div class="ak-bar-track"><div class="ak-bar-fill" style="width:' + w + '%;background:var(--orange,#BD5728);">' + formatCurrency(s.cents / 100) + '</div></div>' +
           '<div class="ak-bar-count">' + pctTotal + '%</div>' +
@@ -1193,22 +1219,22 @@
     });
     var expenseSectionHTML = m.expTotalDollars > 0 ? (
       '<div class="ak-grid">' +
-        '<div data-ak-drill="cogs" role="button" tabindex="0" class="ak-card ak-tap blue">' +
+        '<div ' + tap('cogs', 'ak-card blue') + '>' +
           '<div class="ak-lbl">Total COGS</div>' +
           '<div class="ak-val blue">' + formatCurrency(m.expDirectDollars) + '</div>' +
           '<div class="ak-sub">direct job costs · ' + formatCurrency(m.expTotalDollars) + ' all spend</div>' +
         '</div>' +
-        '<div data-ak-drill="margin" role="button" tabindex="0" class="ak-card ak-tap">' +
+        '<div ' + tap('margin', 'ak-card') + '>' +
           '<div class="ak-lbl">Gross Margin <span style="opacity:.55;font-weight:normal;">(won jobs)</span></div>' +
           '<div class="ak-val" style="color:' + marginColor + '">' + (m.expGrossMargin == null ? '—' : m.expGrossMargin + '%') + '</div>' +
           '<div class="ak-sub">' + m.expCostedJobs + ' of ' + m.expWonJobs + ' won jobs costed · before overhead</div>' +
         '</div>' +
-        '<div data-ak-drill="spendmonth" role="button" tabindex="0" class="ak-card ak-tap orange">' +
+        '<div ' + tap('spendmonth', 'ak-card orange') + '>' +
           '<div class="ak-lbl">Spend This Month</div>' +
           '<div class="ak-val orange">' + formatCurrency(m.expMonthDollars) + '</div>' +
           '<div class="ak-sub">materials, subs, overhead</div>' +
         '</div>' +
-        '<div data-ak-drill="overhead" role="button" tabindex="0" class="ak-card ak-tap">' +
+        '<div ' + tap('overhead', 'ak-card') + '>' +
           '<div class="ak-lbl">Overhead</div>' +
           '<div class="ak-val" style="color:var(--t,#fff)">' + formatCurrency(m.expOverheadDollars) + '</div>' +
           '<div class="ak-sub">operating costs (not per-job)</div>' +

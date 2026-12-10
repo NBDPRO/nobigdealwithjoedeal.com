@@ -76,7 +76,7 @@ function analyticsPage() {
     document: {
       addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); }, removeEventListener() {},
       getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; },
-      createElement() { return el(); }, body: { appendChild(e) { mounted.push(e); } }, head: el(), readyState: 'complete',
+      createElement() { return el(); }, body: { appendChild(e) { mounted.push(e); } }, head: el(), documentElement: el(), readyState: 'complete',
     },
     console: { log() {}, warn() {}, error() {} },
     setTimeout(fn, ms) { timers.push(ms); return timers.length; }, clearTimeout() {},

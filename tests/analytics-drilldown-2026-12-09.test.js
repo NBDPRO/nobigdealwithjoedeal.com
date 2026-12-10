@@ -52,7 +52,7 @@ function makePage() {
       addEventListener() {}, removeEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; },
       createElement() { return noop(); },
       body: { appendChild(el) { mounted.push(el); } },
-      head: noop(), readyState: 'complete',
+      head: noop(), documentElement: noop(), readyState: 'complete',
     },
     console: { log() {}, warn() {}, error() {} },
     setTimeout, clearTimeout, Date, Math, JSON, Object, Set,
