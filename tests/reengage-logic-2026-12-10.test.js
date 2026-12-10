@@ -83,6 +83,10 @@ function daysByParts(touchMs, nowMs, tz) {
 }
 let seed = 20261210;
 const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+/** One character that takes two UTF-16 units. Cut between them and what is left cannot be URL-encoded. */
+const EMOJI = String.fromCodePoint(0x1F44D);
+/** Can this text go into an sms: or mailto: link? (phone-share.js builds both with encodeURIComponent.) */
+const linkable = (s) => quiet(() => encodeURIComponent(s).length >= 0);
 
 // ════════════════════════════════════════════════════════════════════════════
 T.section('1. The tenant setting: config(profile)');
@@ -553,6 +557,10 @@ T.section('9. The row\'s source: sourceLabel(lead, o)');
   same('"unconfirmed" / "unlinked" (the fixer\'s own not-yet words) are not a confirmed source', [R.sourceLabel({ confirmedSource: 'unconfirmed', source: 'Yelp' }, real), R.sourceLabel({ confirmedSource: 'unlinked' }, real), R.sourceLabel({ confirmedSource: '' , source: 'Yelp' }), R.sourceLabel({ confirmedSource: 5, source: 'Yelp' })],
     ['Yelp (not confirmed)', 'Source not confirmed', 'Yelp (not confirmed)', 'Yelp (not confirmed)']);
   ok('a very long intake value is cut to one short line', R.sourceLabel({ source: 'x'.repeat(500) + '\n\nmore' }).length <= 40 + ' (not confirmed)'.length && !/\n/.test(R.sourceLabel({ source: 'a\nb' })));
+  const cutLabels = [R.sourceLabel({ confirmedSource: 'a'.repeat(59) + EMOJI + 'x' }), R.sourceLabel({ source: 'b'.repeat(39) + EMOJI + 'x' }),
+    R.sourceLabel({ confirmedSource: 'google' }, { labelOf: () => 'L'.repeat(59) + EMOJI + 'x' }), R.sourceLabel({ source: 'x' }, { normalize: () => 'n'.repeat(39) + EMOJI + 'x' })];
+  same('...a cut that lands inside an emoji stops before it, never half way through', cutLabels, ['A' + 'a'.repeat(58), 'b'.repeat(39) + ' (not confirmed)', 'L'.repeat(59), 'n'.repeat(39) + ' (not confirmed)']);
+  same('...so the label can always be put in a link, and a whole emoji that fits is kept', [cutLabels.map(linkable), R.sourceLabel({ source: 'Yard sign ' + EMOJI })], [[true, true, true, true], 'Yard sign ' + EMOJI + ' (not confirmed)']);
   const intakeOnly = deepFreeze({ id: 'L1', source: 'Google Ads' });
   same('the intake value is never copied into confirmedSource (the lead is only read)', [quiet(() => R.sourceLabel(intakeOnly, real)), 'confirmedSource' in intakeOnly], ['Google Ads (not confirmed)', false]);
 }
@@ -685,6 +693,20 @@ function wordingProblems(text) {
   ok('names of any length cannot push a text past 600 characters', longest.every((x) => x.text.length <= 600 && x.text.endsWith(STOP)), longest.map((x) => x.text.length));
   same('...a first name is cut at 30 characters, a rep\'s at 40, a company\'s at 80', longest[2].text.split(' Winter weather')[0], 'Hi ' + 'D'.repeat(30) + ', this is ' + 'S'.repeat(40) + ' with ' + 'C'.repeat(80) + '.');
   same('a name with line breaks or tabs in it becomes one line', R.drafts({ firstName: 'Dana' }, { company: 'Acme\n\tRoofing', rep: ' Sam\n', nowMs: NOW, tz: NY })[0].text.slice(0, 39), 'Hi Dana, this is Sam with Acme Roofing.');
+  // a cut through an emoji, or a name stored with half of one: the hand-off link would throw on it
+  const cutNames = [
+    R.drafts({ firstName: 'D'.repeat(29) + EMOJI + 'x' }, acme),
+    R.drafts(dana, { company: 'Acme Roofing', rep: 'S'.repeat(39) + EMOJI + 'x', nowMs: NOW, tz: NY }),
+    R.drafts(dana, { company: 'C'.repeat(79) + EMOJI + ' Roofing', rep: 'Sam', nowMs: NOW, tz: NY }),
+    R.drafts({ firstName: 'Dana' + EMOJI.charAt(0) }, { company: 'Acme ' + EMOJI.charAt(1) + ' Roofing', rep: EMOJI.charAt(1) + 'Sam' + EMOJI.charAt(0), nowMs: NOW, tz: NY }),
+  ];
+  same('a name cut inside an emoji, or stored with half of one, still gives drafts that fit in an sms: or mailto: link',
+    cutNames.map((set) => set.map((x) => linkable(x.text) === true && linkable(R.emailBody(x.text)) === true && linkable(x.subject) === true)), [[true, true, true], [true, true, true], [true, true, true], [true, true, true]]);
+  same('...the half is dropped and the rest of the name is kept', cutNames.map((set) => set[2].text.split(' Winter weather')[0]),
+    ['Hi ' + 'D'.repeat(29) + ', this is Sam with Acme Roofing.', 'Hi Dana, this is ' + 'S'.repeat(39) + ' with Acme Roofing.', 'Hi Dana, this is Sam with ' + 'C'.repeat(79) + '.', 'Hi Dana, this is Sam with Acme Roofing.']);
+  same('...a whole emoji is kept, at the very end of the room too', [intro({ firstName: 'Dana' + EMOJI }, { company: 'Acme Roofing' }), intro({ firstName: 'D'.repeat(28) + EMOJI + 'x' }, { company: 'Acme Roofing' }), intro(dana, { company: 'Acme ' + EMOJI + ' Roofing' })],
+    ['Hi Dana' + EMOJI + ', this is Acme Roofing.', 'Hi ' + 'D'.repeat(28) + EMOJI + ', this is Acme Roofing.', 'Hi Dana, this is Acme ' + EMOJI + ' Roofing.']);
+  ok('control: half an emoji really cannot go into a link, and a whole one can', linkable('Hi Dana' + EMOJI.charAt(0) + ', this is Sam.') !== true && linkable(EMOJI.charAt(1)) !== true && linkable('Hi Dana' + EMOJI) === true);
 
   const wd = watched({ id: 'L1', firstName: 'Dana', lastName: 'Smith', name: 'Dana Smith', hailHit: { at: stamp(ago(2)), sizeInches: 2 }, address: '12 Elm St', jobValue: 18000, notes: 'x', insCarrier: 'x', claimNumber: 'x' });
   R.drafts(wd.proxy, acme);
