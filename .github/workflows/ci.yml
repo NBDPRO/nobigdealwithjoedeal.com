@@ -1315,6 +1315,8 @@ jobs:
         run: |
           cd functions
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1401,6 +1403,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1444,6 +1448,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1487,6 +1493,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1680,6 +1688,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       # Chromium ONLY since 2026-10-24 (Jo's call). From 2026-09-08 this job
       # also installed webkit for the mobile-webkit project, and `--with-deps
       # webkit` pulls ~180 apt packages from a mirror that crawls: it ran this
@@ -1734,6 +1744,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright webkit
         run: |
           cd tests
@@ -1788,6 +1800,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       # NO bare `playwright` argument here — install the workspace AS PINNED,
       # the same two lines visual-regression and visual-brand-tokens use (and
       # which pass). `npm install … playwright` adds playwright@latest ON TOP of
@@ -1856,6 +1870,8 @@ jobs:
         run: |
           cd tests/visual
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests/visual
@@ -1902,6 +1918,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
