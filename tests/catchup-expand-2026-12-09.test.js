@@ -57,7 +57,12 @@ const LSF = require(path.join('..', 'docs/pro/js/lead-source-fixer.js'));
 const offered = L.SOURCES.map((x) => x.key);
 ok('every source key Catch-up offers is one the Lead Source Fixer offers', offered.length === 9 && offered.every((k) => LSF.SOURCE_KEYS.indexOf(k) !== -1), JSON.stringify(offered));
 const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
-const ruleKeys = (rules.match(/src in \[([^\]]+)\]/) || [, ''])[1].match(/'[a-z_]+'/g).map((x) => x.slice(1, -1));
+// The rule is a literal list where it stands today (src in ['yelp', ...]) and one anchored pattern once
+// PR #3424 lands (src.matches('^(yelp|...)$'), to stay under Firestore's 1000-expression limit). Read
+// whichever the tree has; a tree with neither gives no keys, so the check below fails instead of crashing.
+const ruleList = rules.match(/src in \[([^\]]+)\]/);
+const rulePattern = rules.match(/src\.matches\('\^\(([a-z_|]+)\)\$'\)/);
+const ruleKeys = ruleList ? (ruleList[1].match(/'[a-z_]+'/g) || []).map((x) => x.slice(1, -1)) : rulePattern ? rulePattern[1].split('|') : [];
 ok('...and one the firestore.rules confirmedSource list accepts', offered.every((k) => ruleKeys.indexOf(k) !== -1), JSON.stringify(ruleKeys));
 const allOpen = L.extrasFor({});
 ok('a bare job has every optional question open', Object.keys(allOpen).every((k) => allOpen[k]) && L.extrasOpenCount({}) === 7);
