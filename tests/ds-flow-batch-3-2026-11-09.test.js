@@ -45,7 +45,7 @@ async function open(browser, srv, opt) {
   page.setDefaultTimeout(5000);
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
-  const t = new Date(); t.setHours(o.hour, 0, 0, 0);
+  const t = new Date(NOW); t.setHours(o.hour, 0, 0, 0); // the date comes from NOW, not the wall clock, so a run that crosses midnight still opens on the seeded TODAY
   await page.clock.setFixedTime(t);
   const pages = (o.pages || [
     mkPage(2.5, YDAY, { 'fit-focus': 'Pull day', 'l-win': 'Signed the Miller roof', 'g-why': 'Miller family comes first' }),
@@ -650,7 +650,7 @@ const pageData = (page, dk) => page.evaluate((d) => { const p = JSON.parse(local
       const page = await ctx.newPage();
       page.setDefaultTimeout(5000);
       await page.route('**/pro/daily-success/js/' + file + '*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: src.replace(from, to) }));
-      const t = new Date(); t.setHours(10, 0, 0, 0); await page.clock.setFixedTime(t);
+      const t = new Date(NOW); t.setHours(10, 0, 0, 0); await page.clock.setFixedTime(t);
       const pgs = [mkPage(2.5, YDAY, {}), mkPage(1.5, TODAY, {})];
       await page.addInitScript(({ pgs }) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('nbd_dsp_v1', JSON.stringify(pgs)); } localStorage.setItem('nbd-welcome-seen', '1'); localStorage.setItem('nbd_ds_layout', 'classic'); }, { pgs });
       await page.goto(srv.origin + '/pro/daily-success/', { waitUntil: 'load' });
