@@ -685,6 +685,10 @@
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
     // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
     const insurance = _isInsuranceJob(estimate);
+    // A per-square price is the price of the package. The lines are the work it takes, not what the price is
+    // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
+    // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
+    const byPackage = estimate.priceMode === 'per-sq';
 
     // Header block
     const header = `
@@ -769,10 +773,10 @@
               ${repNote}
               ${codeRefsHtml}
             </td>
-            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>
+            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : `
             <td class="num">${fmtMoney(lineMatRetailPerUnit(line, markup))}</td>
             <td class="num">${fmtMoney(line.laborCostPerUnit)}</td>
-            <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>
+            <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>`}
           </tr>
         `;
       }).join('');
@@ -785,20 +789,20 @@
             <tr>
               <th style="width:100px;">Code</th>
               <th>Description</th>
-              <th class="num" style="width:70px;">Qty</th>
+              <th class="num" style="width:70px;">Qty</th>${byPackage ? '' : `
               <th class="num" style="width:75px;">Material</th>
               <th class="num" style="width:75px;">Labor</th>
-              <th class="num" style="width:90px;">Line Total</th>
+              <th class="num" style="width:90px;">Line Total</th>`}
             </tr>
           </thead>
           <tbody>
-            ${rows}
+            ${rows}${byPackage ? '' : `
             <tr class="cat-subtotal">
               <td></td>
               <td><strong>${escapeHtml(catDef.label)} Subtotal</strong></td>
               <td colspan="3"></td>
               <td class="num"><strong>${fmtMoney(catSubtotal)}</strong></td>
-            </tr>
+            </tr>`}
           </tbody>
         </table>
       `;
@@ -807,7 +811,7 @@
     // Grand "Line Item Total" — the sum of every category subtotal (retail,
     // pre-O&P). This is the anchor the Financial Summary's O&P ladder builds on,
     // so the visible scope always adds up to the RCV.
-    scopeTables += `
+    if (!byPackage) scopeTables += `
       <table>
         <tbody>
           <tr class="cat-subtotal grand-row">
@@ -833,7 +837,9 @@
     // and can follow the math to RCV. (B-8: replaces the old Material/Labor
     // aggregate rows, which showed retailed material yet didn't match the
     // cost-basis line totals.)
-    const summaryRows = [
+    const summaryRows = byPackage ? [
+      ['Subtotal', fmtMoney(estimate.subtotal)]
+    ] : [
       ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
       ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
       ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
@@ -948,8 +954,8 @@
         for the local market.
         Code-required items cite applicable state and local residential codes and the
         International Residential Code (IRC) where applicable.`}`}
-        Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
-        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.
+        ${byPackage ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
+        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.`}
       </div>
 
       <div class="footer">
@@ -969,7 +975,8 @@
 ${header}
 ${claimBlock}
 ${insurance ? _insuranceAdditionsBlock(meta) : ''}
-<h2>Scope of Work</h2>
+<h2>Scope of Work</h2>${byPackage ? _scopeCss(_acc) + `
+<p class="scope-note">This job is priced by the package, at one price per square of roof. The lines below are the work and materials it includes, with their quantities. The price is in the summary that follows.</p>` : ''}
 ${scopeTables}
 ${summaryTable}
 ${codeSummary}

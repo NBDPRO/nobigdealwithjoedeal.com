@@ -8,6 +8,7 @@
  *   A. Customer Total copy: no price on any line, on screen and in the server PDF. The Itemized copy keeps them.
  *   B. Insurance additions: only on an insurance job, fed by fields the app really has, never a row of dashes.
  *   C. The Itemized copy of a cash job is not titled or worded as an insurance scope.
+ *   D. The Itemized copy's Financial Summary adds up on every pricing path.
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -303,6 +304,50 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const doc = item.screen, rows = summaryOf(doc);
     ok('insurance job: still titled Insurance Scope, with Claim Information, RCV and the net claim', flat(doc.$('.doc-title').text) === 'Insurance Scope' && headings(doc).includes('Claim Information')
       && rows.some((r) => r.grand && /RCV/.test(r.label)) && rows.some((r) => r.label === 'NET CLAIM') && /insurance scope/i.test(item.viewer.title), rows.map((r) => r.label).join(' | '));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('D. The Itemized copy adds up on every pricing path');
+  // ════════════════════════════════════════════════════════════════════
+  const FEE = { code: 'SVC MEASURE-RPT', desc: 'Aerial measurement report', amount: 75, source: 'measurement' };
+  const UPGRADE = { code: 'UPG LG-AR', desc: 'Upgrade: gutter guard', quantity: 145, unit: 'LF', unitPrice: 12.5, retailTotal: 1812.5, upgradeCents: 181250, category: 'Upgrades', upgrade: true };
+  const PATHS = [
+    // label, the pricing path it must land on, the builder edit, and proof the edit really reached the price
+    ['insurance, by line', 'line-item', null, (e) => e.mode === 'insurance'],
+    ['insurance, by line, with a pass-through fee', 'line-item', (st) => { st.passThru = [FEE]; }, (e) => e.lines.some((l) => l.code === FEE.code && l.lineTotal === 75)],
+    ['insurance, with the per-square switch on (prices by line)', 'line-item', (st) => { st.mode = 'per-sq'; }, (e) => e.mode === 'insurance'],
+    ['cash, by line', 'line-item', asCashLineItem, (e) => e.mode === 'cash'],
+    ['cash, by line, with a pass-through fee', 'line-item', (st) => { asCashLineItem(st); st.passThru = [FEE]; }, (e) => e.lines.some((l) => l.code === FEE.code && l.lineTotal === 75)],
+    ['cash, by line, with an upgrade', 'line-item', (st) => { asCashLineItem(st); st.upgrades = [UPGRADE]; }, (e) => e.upgradeCents === 181250 && e.lines.some((l) => l.code === UPGRADE.code)],
+    ['cash, by line, small job lifted to the job minimum', 'line-item', (st) => { asCashLineItem(st); st.scope = [{ code: 'RFG PIPE-LD' }]; st.minJobCharge = 2500; }, (e) => e.minJobApplied === true && e.total === 2500],
+    ['cash, per square (economy)', 'per-sq', (st) => { asCashPerSquare(st); st.tier = 'economy'; }, (e) => e.tier === 'economy'],
+    ['cash, per square (better)', 'per-sq', asCashPerSquare, (e) => e.tier === 'better'],
+    ['cash, per square (beyond)', 'per-sq', (st) => { asCashPerSquare(st); st.tier = 'beyond'; }, (e) => e.tier === 'beyond'],
+    ['cash, per square, with a pass-through fee', 'per-sq', (st) => { asCashPerSquare(st); st.passThru = [FEE]; }, (e) => e.lines.some((l) => l.code === FEE.code && l.lineTotal === 75)],
+    ['cash, per square, small roof lifted to the job minimum', 'per-sq', (st) => { asCashPerSquare(st); st.measurements.rawSqft = 150; }, (e) => e.minJobApplied === true && e.total === 2500],
+  ];
+  for (const [label, priceMode, edit, proof] of PATHS) {
+    const app = await boot({});
+    fill(app, edit);
+    const item = await click(app, 'insurance-scope');
+    const est = item.estimate, doc = item.screen;
+    const names = Array.from(new Set(est.lines.map((l) => l.name)));
+    const said = cellTexts(doc, 'td');
+    ok(label + ': rendered on the expected pricing path, and every line is listed (gate)', !!doc && est.priceMode === priceMode && proof(est) && est.total > 0 && names.length > 0 && names.every((n) => said.some((t) => t.indexOf(n) === 0)),
+      est.priceMode + ' / tier ' + est.tier + ' / total ' + est.total + ' / min job ' + est.minJobApplied + ' / ' + names.filter((n) => !said.some((t) => t.indexOf(n) === 0)).join(' | '));
+    ok(label + ': the money adds up to the total', footing(doc, est) === '', footing(doc, est));
+    ok(label + ': the header total is the estimate total', flat(doc.$('.doc-total-val').text) === dollars(est.total), flat(doc.$('.doc-total-val').text) + ' vs ' + dollars(est.total));
+  }
+  {
+    // Per square: the price is the package, so the copy says so and still lists every line with its quantity.
+    const app = await boot({});
+    fill(app, asCashPerSquare);
+    const item = await click(app, 'insurance-scope');
+    const doc = item.screen, heads = cellTexts(doc, 'th');
+    ok('per square: lines keep their code and quantity; no per-line price is printed', heads.includes('Qty') && heads.includes('Code') && !heads.some((h) => /material|labor|line total/i.test(h))
+      && !doc.$$('tbody tr').some((tr) => tr.$$('td').length !== 2 && tr.$$('td').some((td) => money.test(td.text)) && !tr.$$('td')[0].attrs.colspan), heads.join(' | '));
+    ok('per square: the summary starts from the package price, not from an overhead and profit ladder', !summaryOf(doc).some((r) => /Line Item Total|Overhead|Profit/.test(r.label)) && summaryOf(doc).some((r) => r.label === 'Subtotal'), summaryOf(doc).map((r) => r.label).join(' | '));
+    ok('per square: the copy says the price is set by the package', /priced (by|per) (the )?(package|square)/i.test(wordsOf(doc)));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
