@@ -22,8 +22,9 @@
 //   - "SUBJECT TO CONFIRMATION" box and the INSURANCE additions (date and cause
 //     of loss, "repair estimate" wording, claimed amount, roof age).
 //
-// Money: rates are integer cents here. Estimate totals elsewhere are dollars;
-// dollarsToCents() is the one conversion, used at the settings boundary.
+// Money: rates are integer cents here. Estimate totals elsewhere are dollars.
+// The Settings form turns dollars into cents itself (estimate-scope-settings.js
+// _scopeCents); dollarsToCents() below has no caller outside the tests.
 //
 // Exposes window.NBDEstimateScope (browser) / module.exports (node tests).
 // ============================================================
@@ -179,8 +180,8 @@
     return (neg ? '-' : '') + '$' + whole + (rem ? '.' + (rem < 10 ? '0' : '') + rem : '');
   }
 
-  // Settings boundary: a dollars string ("85", "$85.50", "1,200") -> integer
-  // cents, or null for blank / non-numeric / not positive.
+  // A dollars string ("85", "$85.50", "1,200") -> integer cents, or null for
+  // blank / non-numeric / not positive. Not what Settings uses (see the header).
   function dollarsToCents(input) {
     if (input === null || input === undefined) return null;
     const s = String(input).replace(/[$,\s]/g, '');
@@ -270,7 +271,8 @@
   function resolveNotIncluded(profile) {
     const v = scopeSettings(profile).notIncluded;
     const src = Array.isArray(v) ? v : DEFAULT_NOT_INCLUDED;
-    return src.map(function (t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    // Text only. The rules cannot check each item, so a stored number or object is skipped, not printed.
+    return src.filter(function (t) { return typeof t === 'string'; }).map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
   }
 
   // ── change orders ──────────────────────────────────────────────────────

@@ -16,13 +16,23 @@
   // the estimate then states no sweep number beyond its default, no rate and the
   // standard not-included list. Written only when a box is filled in, or to clear
   // one that is set now, so a company that never touches it stores nothing.
+  // The form holds the bounds firestore.rules enforces (a rate is 1 to 999999 cents), so a value the rule would deny
+  // is stopped here with a message that names the box, instead of failing the whole Company Profile save.
+  const _MAX_RATE_CENTS = 999999;
+  const _MAX_LINE_CHARS = 300;   // one not-included line. The rules cannot check this, so the form is the only check.
   function _scopeCents(txt) {
-    const t = String(txt == null ? '' : txt).replace(/[$,\s]/g, '');
+    const t = String(txt == null ? '' : txt).replace(/[$\s]/g, '');
     if (t === '') return { cents: null };
-    if (!/^\d{1,6}(\.\d{1,2})?$/.test(t)) return { bad: true };
-    const parts = t.split('.');
+    // Digits, a comma only as a thousands separator ("1,200"), a dot before at most two decimals. "85,00" is refused:
+    // read as a thousands comma it would store a hundred times what was meant.
+    if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)) return { bad: true };
+    const parts = t.replace(/,/g, '').split('.');
     const c = Number(parts[0]) * 100 + (parts[1] ? Number((parts[1] + '0').slice(0, 2)) : 0);
+    if (c > _MAX_RATE_CENTS) return { bad: true, tooBig: true };
     return c > 0 ? { cents: c } : { bad: true };
+  }
+  function _rateError(name, r, like) {
+    return name + (r.tooBig ? ' rate must be 9,999.99 or less' : ' rate must be a dollar amount above zero, like ' + like);
   }
   window._estimateScopeFromForm = function (form, current) {
     const f = form || {};
@@ -30,17 +40,18 @@
     const nowRates = (now.changeOrderRates && typeof now.changeOrderRates === 'object') ? now.changeOrderRates : {};
     const layer = _scopeCents(f.extraLayer), fascia = _scopeCents(f.fascia);
     const errors = [];
-    if (layer.bad) errors.push('Extra layer rate must be a dollar amount above zero, like 42.50');
-    if (fascia.bad) errors.push('Fascia rate must be a dollar amount above zero, like 9.75');
+    if (layer.bad) errors.push(_rateError('Extra layer', layer, '42.50'));
+    if (fascia.bad) errors.push(_rateError('Fascia', fascia, '9.75'));
     const sweepTxt = String(f.sweepPasses == null ? '' : f.sweepPasses).trim();
     let sweep = null;
     if (sweepTxt !== '') {
       const n = Number(sweepTxt);
       if (Number.isInteger(n) && n >= 1 && n <= 10) sweep = n; else errors.push('Magnetic sweeps must be a whole number from 1 to 10');
     }
-    if (errors.length) return { error: errors[0], write: null };
     const lines = String(f.notIncluded == null ? '' : f.notIncluded).split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
     const notIncluded = lines.length ? lines.slice(0, 20) : null;
+    if (notIncluded && notIncluded.some(function (l) { return l.length > _MAX_LINE_CHARS; })) errors.push('Each not-included line must be ' + _MAX_LINE_CHARS + ' characters or fewer');
+    if (errors.length) return { error: errors[0], write: null };
     const hadAny = now.magneticSweepPasses != null || Array.isArray(now.notIncluded) ||
       nowRates.extraLayerPerSquareCents != null || nowRates.fasciaPerLinearFootCents != null;
     if (sweep === null && notIncluded === null && layer.cents === null && fascia.cents === null && !hadAny) return { error: null, write: null };
@@ -58,7 +69,7 @@
       sweepPasses: Number.isInteger(s.magneticSweepPasses) && s.magneticSweepPasses > 0 ? String(s.magneticSweepPasses) : '',
       extraLayer: money(r.extraLayerPerSquareCents),
       fascia: money(r.fasciaPerLinearFootCents),
-      notIncluded: Array.isArray(s.notIncluded) ? s.notIncluded.join('\n') : ''
+      notIncluded: Array.isArray(s.notIncluded) ? s.notIncluded.filter(function (l) { return typeof l === 'string'; }).join('\n') : ''
     };
   };
 

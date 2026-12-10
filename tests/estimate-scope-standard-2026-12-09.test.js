@@ -67,6 +67,10 @@ section('change-order rates (cents, never invented)');
   ok('dollars -> cents at the settings boundary', S.dollarsToCents('$1,200.5') === 120050 && S.dollarsToCents('85') === 8500);
   ok('blank / junk / zero -> null', S.dollarsToCents('') === null && S.dollarsToCents('abc') === null && S.dollarsToCents('0') === null);
   ok('cents -> text has no float drift', S.centsToText(1999) === '$19.99' && S.centsToText(100000) === '$1,000');
+  ok('cents under ten keep their leading zero ($1.05, never $1.5)', S.centsToText(105) === '$1.05' && S.centsToText(5) === '$0.05' && S.centsToText(110) === '$1.10' && S.centsToText(100) === '$1');
+  const fractional = { paymentTerms: { deckingPerSheetCents: 85.5 }, estimateScope: { changeOrderRates: { extraLayerPerSquareCents: 4250.5, fasciaPerLinearFootCents: 0.5 } } };
+  ok('a stored rate that is not whole cents is not printed', Object.values(S.changeOrderRates(fractional)).every(v => v === null) && !/\$/.test(S.changeOrderClause(fractional)), JSON.stringify(S.changeOrderRates(fractional)));
+  ok('stored not-included items that are not text are skipped, never printed as "[object Object]"', S.resolveNotIncluded({ estimateScope: { notIncluded: ['Paint.', 1, { a: 1 }, null, true, ['x'], '  ', 'Drywall.'] } }).join('|') === 'Paint.|Drywall.', S.resolveNotIncluded({ estimateScope: { notIncluded: ['Paint.', 1, { a: 1 }, null, true, ['x'], '  ', 'Drywall.'] } }).join('|'));
 }
 
 section('insurance additions');
@@ -199,6 +203,17 @@ section('Settings mapping (estimate-scope-settings.js): what the form writes');
   ok('what it writes is what the estimate prints', /\$42\.50 per square/.test(S.changeOrderClause({ estimateScope: filled.write })) && /3 times/.test(S.resolveScopeLines({ estimateScope: filled.write }, {}).find(l => l.key === 'sweeps').text));
   ok('junk is an error and writes nothing, never a silent clear', /Extra layer/.test(fromForm({ ...blank, extraLayer: 'abc' }, { magneticSweepPasses: 3 }).error) && fromForm({ ...blank, extraLayer: 'abc' }, { magneticSweepPasses: 3 }).write === null);
   ok('zero, negative and out-of-range are errors', ['0', '-5', '1e3'].every(v => fromForm({ ...blank, fascia: v }, {}).error) && fromForm({ ...blank, sweepPasses: '11' }, {}).error && fromForm({ ...blank, sweepPasses: '2.5' }, {}).error);
+  // The form holds the same rate bounds as firestore.rules (1 to 999999 cents). A value the rule would deny is stopped
+  // at the box with a message that names it, instead of failing the whole Company Profile save.
+  const rate = (v) => { const r = fromForm({ ...blank, extraLayer: v }, {}); return r.write ? r.write.changeOrderRates.extraLayerPerSquareCents : 'error: ' + r.error; };
+  ok('dollars to cents is exact: 19.99, 42.5, 0.07, 1,200 and the most the rule allows', rate('19.99') === 1999 && rate('42.5') === 4250 && rate('0.07') === 7 && rate('1,200') === 120000 && rate('$9,999.99') === 999999,
+    ['19.99', '42.5', '0.07', '1,200', '$9,999.99'].map(rate).join(' | '));
+  ok('a rate above $9,999.99 is an error that names the box and the limit', ['10000', '10,000.00', '999999.99', '12345678'].every(v => /^error: Extra layer rate must be 9,999\.99 or less$/.test(rate(v))), ['10000', '10,000.00', '999999.99', '12345678'].map(rate).join(' | '));
+  ok('a decimal comma is an error, never a hundred times the amount', ['85,00', '85,5', '1,20', ',5', '12,3456', '1,2,3'].every(v => /^error: Extra layer rate must be a dollar amount/.test(rate(v))), ['85,00', '85,5', '1,20', ',5', '12,3456', '1,2,3'].map(rate).join(' | '));
+  const longLine = fromForm({ ...blank, notIncluded: 'Short line.\n' + 'x'.repeat(301) }, {});
+  ok('a not-included line over 300 characters is an error and writes nothing', /300 characters/.test(longLine.error || '') && longLine.write === null, JSON.stringify(longLine).slice(0, 200));
+  ok('a line of exactly 300 characters saves whole', fromForm({ ...blank, notIncluded: 'x'.repeat(300) }, {}).write.notIncluded[0].length === 300);
+  ok('stored items that are not text do not reach the Settings box', toForm({ estimateScope: { notIncluded: ['Paint.', 1, { a: 1 }, null, 'Drywall.'] } }).notIncluded === 'Paint.\nDrywall.');
   const cleared = fromForm(blank, { magneticSweepPasses: 3, changeOrderRates: { extraLayerPerSquareCents: 4250 }, notIncluded: ['x'] });
   ok('emptying a stored value writes explicit nulls so it is cleared', cleared.write && cleared.write.magneticSweepPasses === null && cleared.write.changeOrderRates.extraLayerPerSquareCents === null && cleared.write.notIncluded === null, JSON.stringify(cleared));
   ok('...and a cleared sweep count falls back to the default, never "0"', /2 times/.test(S.resolveScopeLines({ estimateScope: cleared.write }, {}).find(l => l.key === 'sweeps').text));
