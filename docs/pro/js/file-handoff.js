@@ -154,7 +154,8 @@
 
   // ── the card and the preview sheet (DOM builders; classes only) ──────────
   const CSS = [
-    '.nbd-fh-back{position:fixed;inset:0;z-index:var(--z-overlay-top,10001);display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;background:rgba(0,0,0,.55);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}',
+    // Above the page's messages (--z-toast): one that arrives while a card is up must not lie on its buttons.
+    '.nbd-fh-back{position:fixed;inset:0;z-index:calc(var(--z-toast,10002) + 1);display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;background:rgba(0,0,0,.55);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}',
     '.nbd-fh-card{box-sizing:border-box;width:100%;max-width:360px;padding:20px;border-radius:14px;background:var(--s2,#1c1c1e);border:1px solid var(--br,rgba(255,255,255,.1));color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,\'Barlow\',sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5)}',
     '.nbd-fh-title{margin:0 0 6px;font-size:17px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}',
     '.nbd-fh-text{margin:0 0 4px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}',

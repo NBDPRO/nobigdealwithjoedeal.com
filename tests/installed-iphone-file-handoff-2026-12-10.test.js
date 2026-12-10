@@ -21,6 +21,8 @@
  *   6. The customer page's estimate export goes to the share sheet too.
  *   7. The Warranty Certificate button on an estimate opens the certificate in
  *      the document viewer; it used to ask for a new window.
+ *   8. A message from the page never lies on a button: not on the viewer's
+ *      footer, and not on the "Your PDF is ready" card.
  *   And across all of it: no download, no new window, the page never changes
  *   address, no CSP violation, no uncaught error.
  * Then the same document with the flag off, as an iPhone Safari tab and as a
@@ -189,6 +191,15 @@ async function enter(browser, O, platformName, onDashboard) {
       await w.tap('.nbd-fh-card button', 'Share');
       return { share: await w.next(at, (r) => r.kind === 'share' && r.live, 10000), card: first, direct: false };
     },
+    /** The visible buttons that something else lies on: the middle of a button and of each of its edges must be its own. */
+    covered: (selector) => page.evaluate((s) => Array.prototype.filter.call(document.querySelectorAll(s), (b) => getComputedStyle(b).display !== 'none').map((b) => {
+      const r = b.getBoundingClientRect();
+      const mx = r.left + r.width / 2, my = r.top + r.height / 2;
+      const over = [[mx, my], [mx, r.top + 4], [mx, r.bottom - 4], [r.left + 4, my], [r.right - 4, my]].map((at) => document.elementFromPoint(at[0], at[1])).filter((top) => !(top === b || b.contains(top)))[0];
+      return over === undefined ? '' : b.textContent + ' is under: ' + (over ? (over.id || over.className || over.tagName) + ' "' + (over.textContent || '').slice(0, 60) + '"' : 'nothing (off screen)');
+    }).filter(Boolean), selector),
+    /** The page's messages now on screen (the customer page's toasts). */
+    messages: () => page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#toastContainer > *'), (t) => t.textContent)),
     /** Close the viewer; a document that was not saved to the customer asks first (the app's own dialog): answer OK. */
     async closeViewer() {
       await w.tap('#nbdv-close');
@@ -381,6 +392,48 @@ async function enter(browser, O, platformName, onDashboard) {
       ok('the viewer\'s Close button closes it', await app.closeViewer());
     });
 
+    await part('8. a message from the page never lies on a button', async () => {
+      // A filed PDF opens in the viewer as a link (installed-iphone-open-buttons suite). This link cannot be
+      // fetched, so Preview PDF can only answer with a message; on a phone the page's messages sat on the footer.
+      await page.evaluate((u) => { window.NBDDocViewer.open({ url: u, title: 'Filed estimate', filename: 'Filed-estimate.pdf' }); }, O + '/pro/no-such-file.pdf');
+      await waitFor(page, () => !!document.querySelector('#nbd-doc-viewer-overlay.open') && /Your PDF is ready/.test((document.getElementById('nbdv-iframe') || {}).srcdoc || ''), null, 20000);
+      const words = await page.evaluate(() => document.getElementById('nbdv-iframe').srcdoc.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+      ok('a document that is only a link names the buttons that are there', /Tap Preview PDF below to look at it, or Share PDF/.test(words) && !/new tab|download/i.test(words), words);
+      ok('...and before any message, nothing lies on the footer buttons', (await app.covered('#nbd-doc-viewer-overlay .nbdv-action-btn')).length === 0);
+      await app.tap('#nbd-doc-viewer-overlay .nbdv-action-btn', 'Preview PDF');
+      await waitFor(page, () => Array.prototype.some.call(document.querySelectorAll('#toastContainer > *'), (t) => /can.t be shown here/.test(t.textContent)), null, 30000);
+      await sleep(400);   // its slide-in has ended
+      ok('Preview PDF answers "This PDF can’t be shown here. Tap Share PDF instead."', (await app.messages()).some((t) => t.indexOf('This PDF can’t be shown here. Tap Share PDF instead.') === 0), await app.messages());
+      const under = await app.covered('#nbd-doc-viewer-overlay .nbdv-action-btn');
+      ok('...and the message lies on none of the footer buttons', under.length === 0, under);
+      let from = app.saw.length;
+      await app.tap('#nbd-doc-viewer-overlay .nbdv-action-btn', 'Share PDF');
+      const link = await app.next(from, (r) => r.kind === 'share', 5000);
+      ok('...so a tap on Share PDF, with the message still up, reaches the share sheet', !!link && link.live && (await app.messages()).length >= 1, link);
+      await sleep(400);
+      ok('the viewer closes', await app.closeViewer());
+
+      // The "Your PDF is ready" card, with a message arriving while it is up. A plain timer longer than a tap
+      // lasts, so the file cannot go straight to the share sheet.
+      from = app.saw.length;
+      await page.evaluate((ms) => {
+        setTimeout(() => {
+          window.NBDFileHandoff.hand(new File(['%PDF-1.4 kept for the card'], 'Kept.pdf', { type: 'application/pdf' }));
+          window.showToast('Estimate PDF exported', 'success');
+        }, ms);
+      }, SLOWER_MS);
+      const card = await app.next(from, (r) => r.kind === 'card', SLOWER_MS + 5000);
+      await sleep(600);
+      ok('the "Your PDF is ready" card is up and a message arrived with it', !!card && /Your PDF is ready/.test(card.text) && (await app.messages()).indexOf('Estimate PDF exported✕') !== -1, { card, messages: await app.messages() });
+      const hidden = await app.covered('.nbd-fh-card button');
+      ok('the message lies on neither of the card\'s buttons', hidden.length === 0, hidden);
+      from = app.saw.length;
+      await app.tap('.nbd-fh-card button', 'Share PDF');
+      const s = await app.next(from, (r) => r.kind === 'share', 5000);
+      ok('...and one tap on the card shares the file', !!s && s.live && s.files === 1 && s.name === 'Kept.pdf', s);
+      await sleep(400);
+    });
+
     await part('across the installed iPhone app walk', async () => {
       ok('nothing was downloaded, no window opened, the page never changed address', app.left.length === 0, app.left);
       ok('window.open was never asked for', !app.saw.some((r) => r.kind === 'window'), app.saw.filter((r) => r.kind === 'window'));
@@ -396,7 +449,7 @@ async function enter(browser, O, platformName, onDashboard) {
 
     // ── the flag off: every other platform keeps Download PDF ──────────────
     for (const [name, label] of [['iphoneTab', 'an iPhone Safari tab'], ['desktop', 'a desktop browser']]) {
-      await part('8. ' + label + ' (not the installed app)', async () => {
+      await part('9. ' + label + ' (not the installed app)', async () => {
         const tab = await enter(browser, O, name);
         try {
           ok(label + ': this page does not count as the installed iPhone app', await tab.page.evaluate(() => !window._iosApp));
@@ -429,7 +482,7 @@ async function enter(browser, O, platformName, onDashboard) {
     // the PDF engine was in the offline store. It is a separate file now. This part checks, with the CRM's real
     // offline worker (/pro/sw.js), that the worker has that file before anyone taps: a bare page under /pro/
     // with the real loader and viewer, an update (the store has the engine but not the new file), then no signal.
-    await part('9. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
+    await part('10. a desktop browser that loses signal after the page loaded (the real offline worker)', async () => {
       const BARE = '/pro/pdf-offline-check';
       const DOC = '<!doctype html><html><head><title>Invoice</title></head><body><h1>Invoice 1001</h1><p>Roof repair, one line.</p><p>Total $1,250.00</p></body></html>';
       const site = await start({ port: Number(process.env.NBD_BARE_PORT || 0) });

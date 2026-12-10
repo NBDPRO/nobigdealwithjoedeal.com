@@ -208,6 +208,10 @@
     '.nbdv-pv-page canvas{display:block;width:100%;height:auto}',
     // Scrolling past the last page must not move the screen underneath: Back returns to it exactly as it was.
     '.nbd-fh-pages{overscroll-behavior:contain}',
+    // The page's messages ride a lane near the bottom of the screen, which on a phone is where the viewer's
+    // footer is: a message telling him to tap Share PDF lay on Share PDF. While the viewer is open the lane
+    // starts above the footer (watchFooter() measures it; the fallback is the dashboard's phone lane).
+    'body:has(#nbd-doc-viewer-overlay.open) #toastContainer{bottom:var(--nbdv-foot,calc(134px + env(safe-area-inset-bottom,0px)))!important}',
   ].join('\n');
 
   function ensureCss() {
@@ -216,6 +220,25 @@
     style.id = 'nbdv-export-css';
     style.textContent = CSS;
     document.head.appendChild(style);
+  }
+
+  /** Publish how far the top of the viewer's footer is from the bottom of the screen, whenever that changes. */
+  function watchFooter() {
+    const foot = document.querySelector('#nbd-doc-viewer-overlay .nbdv-footer');
+    if (!foot) return false;
+    new ResizeObserver(() => {
+      const top = foot.getBoundingClientRect().top;
+      if (top > 0) document.documentElement.style.setProperty('--nbdv-foot', (window.innerHeight - top + 12) + 'px');
+    }).observe(foot);
+    return true;
+  }
+  if (window._iosApp && typeof ResizeObserver === 'function' && typeof MutationObserver === 'function') {
+    ensureCss();
+    // The viewer builds its screen the first time it opens, which can be after this file has loaded.
+    if (!watchFooter()) {
+      const built = new MutationObserver(() => { if (watchFooter()) built.disconnect(); });
+      built.observe(document.body, { childList: true });
+    }
   }
 
   /** Keep one line on the viewer's status pill until the returned end() is called (with closing words, or none). */
