@@ -30,7 +30,8 @@ Fixed on every platform:
   about four seconds of the first load after an update.
 - **Download PDF while another document opens.** It carries on with the
   document on screen, as it did on `main`. (The first version dropped the tap
-  with nothing said.)
+  with nothing said.) One exception since the third pass: when the wait was for
+  a signature pad that did not answer, nothing is made for either document.
 - **No other platform downloads the iPhone share tools** (14.6 KB) on its first
   Download PDF any more.
 
@@ -46,7 +47,8 @@ Fixed in the installed iPhone app:
   and go to the share sheet.
 - A message from the page no longer lies on the buttons it talks about. While
   the viewer is open the message lane starts above the viewer's footer, and
-  the "Your PDF is ready" card sits above messages.
+  the "Your PDF is ready" card sits above messages. (Since the third pass it,
+  and the Preview sheet, also sit above every CRM overlay.)
 - A plain link to a file on this site, and a same-site file address with no
   file extension under `/assets/` or `/api/`, go to the share sheet instead
   of replacing the app window. No CRM screen has either today.
@@ -72,6 +74,79 @@ Reported and not changed:
   whose footer still offers Save to Customer.
 - A newer viewer file with an older loader file would blame the connection.
   The reviewer could not produce that mix and neither could we.
+
+## Update, night of 2026-12-10: the third pass (after the second review)
+
+Two more independent reviewers re-tested the repaired branch (`7dfaddfed`) and
+passed it with nits: nothing that stops the owner's story, and no defect above
+"low". They could not break the installed-iPhone flow in Chromium. Nothing was
+run on a real iPhone or in WebKit. Five things were repaired; each has a check
+that was run red first.
+
+- **The "Your PDF is ready" card and the Preview sheet hid behind CRM
+  overlays.** They sat at z-index 10003 and 10001; Month Close, the price book,
+  the lowes import, the agent inbox and others sit at 10050 to 10100 (payment
+  backfill 10080), the canvasser at 100001, so a download tapped inside one of
+  them showed nothing until the overlay closed. The sheet is now at 200000 and
+  the card at 200001: about 100,000 above the highest overlay found by
+  searching `docs/pro/css` and `docs/pro/js` (100001, `canvasser.css`) and
+  above the highest message (100000, `role-gate.js`), with the card above the
+  sheet. They stay under the app's own notices: the confirm dialog
+  (2147483000), `standalone-compat.js`'s notice (999999) and the load-status
+  banner (2147483646). Pinned in Chromium with stand-in overlays at 10050,
+  10100 and 100001, and with overlays and messages that come up AFTER the card
+  (an equal z-index would be won by the later one, which is how a one-line
+  mutant had survived). The real Month Close screen could not be opened on the
+  sample account (its flag is off), so the proof is stand-ins at its height.
+- **A signature pad that answered after 3 seconds produced an unsigned
+  Save, Print or Download PDF** with a normal success message, on every
+  platform (the 3 second limit started to work in the first repair pass, but
+  nothing read its result). Now a pad that has not answered by 3 seconds stops
+  the action and says "The signature box did not answer. Wait a moment and try
+  again." Save to Customer, Print, Download PDF, Share PDF and Preview PDF all
+  stop; nothing is saved, printed, downloaded or shared; a late answer is
+  ignored; the next tap works. A pad that answers within 3 seconds works as
+  before, and a document with no signature box still waits for nothing. If the
+  document left the screen in the meantime, no message appears over the next
+  one (so "another document opens while the pad is asked" now makes nothing
+  for either document; it used to download the new one).
+- **The last PDF and its document stayed in the app's memory** after the viewer
+  closed. The viewer now tells the export file to let go when it closes and
+  when another document opens (`NBDDocViewerExport.forget()`), and a PDF that
+  finishes after its document left the screen is not kept at all. A second
+  Share PDF of the same open document still reuses the kept file.
+- **Two guards had no test:** the card's Share button ignores a second tap
+  while the first share sheet is open (and so does the Preview sheet's), and
+  the card stays above a message that arrives after it. Both are pinned; the
+  double-tap pins were checked by taking the guard out (the suite goes red).
+
+Seen by the reviewers and left, on purpose:
+
+- **Offline within about 4 seconds of the first load after an update** (R-2,
+  D-RESIDUAL-OFFLINE): the PDF buttons' file is fetched 4 seconds after
+  start-up, so a rep who loses signal inside that window gets "PDF engine
+  unavailable" on the first Download PDF until the phone is online once. The
+  clean fix is to list the file in the service worker's install step, which
+  needs that worker's cache version raised; not done here.
+- **The first Share PDF on a slow build ends in the card** (D-FIRST-TAP-CARD):
+  one more tap. Whether iOS's tap window is as long as Chromium's is not
+  known (see "Still unknown").
+- **Long documents are softer** (D-LONGDOC-QUALITY), and a per-side canvas
+  limit of 16,384 pixels (if iOS has one) is not checked. Page-sized slices
+  would fix both; needs the phone first.
+- **At 320 px the footer's "Save to Customer" is cut off** (D-NIT-320): the
+  same on `main`; not caused by this change.
+- **A relative `#` now opens the current page, not the site root, on installed
+  non-iPhone apps** (R-5): only for a gallery photo whose address is not
+  http(s) (`dashboard-widgets.js` L861).
+- **Blank-window and external-link paths still outside the net**
+  (D-OTHER-BLANK-WINDOWS): the ten fallbacks and in-person signing under
+  "Follow-ups", and the plain `View` link in `customer-documents.js` for an
+  outside address. Not run on a phone.
+- **Wording** (D-NIT-WORDING: "Estimate PDF exported" before the sheet is
+  answered, a second PDF-button tap dropped while preparing, soft landscape
+  preview, "No save handler wired for this document"): as listed under
+  "Reported and not changed" above and in follow-ups 12 to 14.
 
 ## The cause
 
@@ -99,7 +174,9 @@ customer page's estimate export): they all click a hidden download link.
 A second, separate fault was found on the way: when a document had a signature
 box and the signature pad did not answer, the wait for it had a 3 second limit
 that could never fire. Save, Print and Download PDF then did nothing at all,
-with no message, on every platform.
+with no message, on every platform. (Fixed in the repair passes: the limit
+works, and a pad that has not answered by then stops the action with a message,
+see the third pass above.)
 
 ## What was proven, and what was only read
 
@@ -153,16 +230,20 @@ In the installed iPhone / iPad app:
   "The pages can't be shown here. Tap Share PDF to save, print or send the PDF."
   and Share PDF still works.
 - Every wait ends. The server copy gets 20 seconds, the whole job 90 seconds,
-  the signature pad 3 seconds. Any failure ends in a short plain message with
-  the buttons still working. The status never says "saved to downloads".
+  the signature pad 3 seconds (a pad that has not answered stops the action:
+  "The signature box did not answer. Wait a moment and try again."). Any
+  failure ends in a short plain message with the buttons still working. The
+  status never says "saved to downloads".
 - If a Print request reaches the viewer anyway, it goes to Share PDF (the share
   sheet has Print). It can never open a window.
 - The other downloads (CSV export, the customer page's estimate export) are
   caught by one safety net and go to the share sheet too.
 
 On every platform: the wait for the signature pad now really ends after 3
-seconds, and a PDF build that fails no longer leaves an invisible cover over
-the page.
+seconds, and when the pad has not answered by then Save to Customer, Print,
+Download PDF, Share PDF and Preview PDF stop and say so (nothing is saved,
+printed, downloaded or shared unsigned); a PDF build that fails no longer
+leaves an invisible cover over the page.
 
 ### Where the code is
 
@@ -174,7 +255,9 @@ the page.
   buttons' work for every platform, moved out of the start-up file, and the
   page drawing for Preview PDF. Fetched four seconds after start-up and
   whenever a document opens, ahead of the first tap (ScriptLoader `docexport`
-  bundle), so the buttons also work with no signal.
+  bundle), so the buttons also work with no signal. It keeps the last PDF for
+  a second Share PDF of the same open document and lets go of it when the
+  viewer closes or another document opens (`forget()`).
 - `docs/pro/js/nbd-doc-viewer.js`: the footer and a small stub.
 - `docs/pro/js/standalone-compat.js`: sets `window._iosApp`, loads
   `file-handoff.js` at start-up in the installed iPhone app, and keeps file
@@ -184,13 +267,16 @@ the page.
   filed PDF, Open signed PDF), `docs/pro/js/customer-bootstrap.module.js`
   (Warranty Certificate), `docs/pro/js/invoice-pipeline.js` (payment proof).
 
-Start-up size did not go up: the dashboard ships 2,684,804 bytes of start-up
-script (2,685,438 on `main`) and the customer page 1,416,282 (1,416,292 on
-`main`). One part of the dashboard figure did grow: the scripts that hold
-back the first paint are 88,852 bytes (88,406 on `main`), because
-`standalone-compat.js` grew. The test's limit for that part is 90,112, so
-1,260 bytes are left under it. These figures are the minified bytes the deploy
-ships, measured with the pinned minifier the budget test uses.
+Start-up size, as the minified bytes the deploy ships (measured with the
+pinned minifier the budget test uses; no limit was raised): the dashboard
+ships 2,684,978 bytes of start-up script (limit 2,685,952; 2,685,438 on
+`main`) and the customer page 1,416,456 (limit 1,418,240; 1,416,292 on
+`main`). The scripts that hold back the first paint are 88,852 bytes (limit
+90,112; 88,406 on `main`, the growth is `standalone-compat.js`). The third
+pass added 174 bytes to the dashboard and to the customer page (the viewer's
+stop-and-say-so message and its two hand-overs to the export file) and nothing
+to the first-paint part: 974 bytes are left under the dashboard limit, and the
+customer page is now 164 bytes above `main`.
 
 ## Check on a real iPhone (about two minutes)
 
@@ -334,11 +420,21 @@ From the repair pass:
 
 ## Tests
 
-- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (227 checks): the real
+- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (253 checks): the real
   viewer, script loader, hand-off and export files in a fake window, platform
-  by platform. On the code before the two buttons it fails 66.
-- `tests/installed-iphone-file-handoff-2026-12-10.test.js` (79 checks): the
-  sample account in Chromium with the installed-iPhone flags forced. Share PDF
+  by platform. On the code before the two buttons it fails 66. The third pass
+  rewrote the signature-pad checks (a silent pad stops the action and says so,
+  on every platform; an answer at 4.5 seconds is ignored; an answer at 1
+  second is used; a document with no signature box waits for nothing) and
+  added the checks that the kept PDF is let go; 27 of its checks fail on the
+  code before that pass, and each repair was also checked by undoing it by
+  hand (every one turned the suite red).
+- `tests/installed-iphone-file-handoff-2026-12-10.test.js` (97 checks): the
+  sample account in Chromium with the installed-iPhone flags forced. The third
+  pass added 18 (9 fail on the code before it): the card and the Preview sheet
+  are what a tap reaches inside stand-in overlays at 10050, 10100 and 100001
+  and under later ones and later messages, and stay under stand-ins at 999999
+  and 2147483000; undoing each z-index change by hand turned it red. Share PDF
   reaches the share sheet with a real PDF file; a slow build ends in the ready
   card; Preview PDF draws page 1 with ink on it and Back returns; the Warranty
   Certificate button opens the viewer; a message lies on no button; a plain
@@ -350,7 +446,8 @@ From the repair pass:
 - `tests/installed-iphone-open-buttons-2026-12-10.test.js` (49 checks): the
   four buttons that opened a blank window, in a fake window on three
   platforms.
-- `tests/file-handoff-2026-12-10.test.js`,
+- `tests/file-handoff-2026-12-10.test.js` (161 checks; the third pass pins the
+  double-tap guard of the card's and the sheet's Share button),
   `tests/standalone-compat-file-windows-2026-12-10.test.js`,
   `tests/standalone-compat-relative-links-2026-12-10.test.js`: the hand-off and
   the installed-app patches on their own.
