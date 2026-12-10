@@ -112,7 +112,11 @@ function world(o) {
     open: (...a) => { log.windows.push(a); return null; },
     fetch: (url) => { log.fetched.push(url); return o.fetch ? o.fetch(url) : Promise.reject(new TypeError('offline')); },
   };
-  if (o.viewer) globals.NBDDocViewer = { open: (opts) => { log.viewer.push(opts); } };
+  if (o.viewer) {
+    // Like the real viewer: one overlay, #nbd-doc-viewer-overlay, with the class "open" while a document is up.
+    const overlay = () => dom.document.getElementById('nbd-doc-viewer-overlay') || (() => { const v = makeEl('div'); v.id = 'nbd-doc-viewer-overlay'; v.setAttribute('id', v.id); return dom.document.body.appendChild(v); })();
+    globals.NBDDocViewer = { open: (opts) => { log.viewer.push(opts); overlay().classList.add('open'); }, close: () => { overlay().classList.remove('open'); } };
+  }
   const win = K.loadInVm(FILE, globals);
   const doc = dom.document;
   const anchor = (href, download) => { const a = doc.createElement('a'); if (href != null) a.href = href; if (download != null) a.download = download; return a; };
@@ -477,6 +481,20 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     w.win._nbdOpenBlob(u);
     await settle();
     ok('a blob: window holding HTML opens in the in-app document viewer', w.log.viewer.length === 1 && w.log.viewer[0].html === html && w.log.shares.length === 0 && w.stayedPut());
+  }
+  {
+    // close-board.js: when its window is refused it opens the viewer itself, with the deal's own title and file name.
+    const w = world({ viewer: true });
+    const html = '<!doctype html><html><body><h1>Deal preview</h1></body></html>';
+    w.win._nbdOpenBlob(w.win.URL.createObjectURL(new Blob([html], { type: 'text/html' })));
+    w.win.NBDDocViewer.open({ html, title: 'Deal Preview — Smith', filename: 'Deal-Smith.pdf' });
+    await settle();
+    ok('a caller that opens the viewer itself keeps its own title and file name (the net does not open a second copy over it)',
+      w.log.viewer.length === 1 && w.log.viewer[0].title === 'Deal Preview — Smith' && w.log.shares.length === 0 && w.stayedPut(), JSON.stringify(w.log.viewer.map((v) => v.title)));
+    w.win.NBDDocViewer.close();
+    w.win._nbdOpenBlob(w.win.URL.createObjectURL(new Blob([html], { type: 'text/html' })));
+    await settle();
+    ok('...and once that viewer is closed, the next built page opens in it as usual', w.log.viewer.length === 2 && w.log.viewer[1].html === html);
   }
   {
     const w = world({ viewer: true });

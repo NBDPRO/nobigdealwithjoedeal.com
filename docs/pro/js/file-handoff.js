@@ -413,7 +413,11 @@
     if (blob) {
       if (asWindow && bare(blob.type) === 'text/html' && window.NBDDocViewer && typeof blob.text === 'function') {
         return blob.text().then((html) => {
-          window.NBDDocViewer.open({ html: html, title: 'Document', filename: 'Document.pdf' });
+          // A caller that opens the viewer itself when its window is refused (close-board.js) has done so by
+          // now, with the document's own title and file name: leave that one up.
+          if (!doc.querySelector('#nbd-doc-viewer-overlay.open')) {
+            window.NBDDocViewer.open({ html: html, title: 'Document', filename: 'Document.pdf' });
+          }
           return { how: 'opened' };
         }).catch(() => ({ how: 'failed' }));
       }
