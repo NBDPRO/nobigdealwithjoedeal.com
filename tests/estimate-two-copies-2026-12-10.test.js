@@ -10,6 +10,7 @@
  *   C. The Itemized copy of a cash job is not titled or worded as an insurance scope.
  *   D. The Itemized copy's Financial Summary adds up on every pricing path.
  *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured".
+ *   F. A roof replacement that is not shingles gets the full scope block in words that fit the roof.
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -380,6 +381,53 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const btn = host ? parseTags('<div>' + host.innerHTML + '</div>').$('button[data-arg="insurance-scope"]') : null;
     ok('the Itemized copy button is on the builder (gate)', !!btn && /Itemized copy/.test(btn.text));
     ok('its hint does not promise measured quantities', !!btn && !!btn.attrs.title && !/measured/i.test(btn.attrs.title), btn && btn.attrs.title);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('F. A roof that is not shingles: the full scope block, in words that fit the roof');
+  // ════════════════════════════════════════════════════════════════════
+  // The scope block as a reader sees it, on screen (.scope-cover) and in the server PDF (.scope-box).
+  const scopeBlockOf = (doc) => ({ cover: flat((doc.$('.scope-cover') || doc.$('.scope-box') || {}).text), lines: cellTexts(doc, '.scope-list li') });
+  const SHINGLE_TALK = /shingle|starter|nailing pattern|^Nailing:/i;
+  // A job-template estimate the way the app makes one: the template library prices and saves it, the Estimates
+  // list reopens it in the builder, and the rep clicks the Customer Total copy.
+  async function templateCopy(id) {
+    const app = await boot({});
+    const JT = app.W.JobTemplates;
+    const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: id }], { jobMode: 'cash' }), { addr: '1 Main St, Cincinnati OH', owner: 'Pat Homeowner' });
+    saved.id = 'est_' + id;
+    app.W._estimates = [saved];
+    app.V2.rehydrateFromSaved(saved.id);
+    const cust = await click(app, 'retail-quote');
+    return { saved, est: cust.estimate, screen: scopeBlockOf(cust.screen), pdf: scopeBlockOf(serverDoc(cust.payload)) };
+  }
+  for (const [label, id] of [['standing seam metal', 'jt_sp_standing_seam_full'], ['screw-down metal', 'jt_sp_exposed_fastener_metal'], ['TPO flat roof', 'jt_sp_tpo_flat_full'],
+    ['modified bitumen low slope', 'jt_sp_modbit_lowslope'], ['cedar shake', 'jt_sp_cedar_shake_replacement']]) {
+    const t = await templateCopy(id);
+    ok(label + ': a real roof-replacement template, reopened and printed with the full block (gate)', t.saved.builder === 'template' && t.saved.sourceTemplates.join() === id && t.saved.warrantyKind === 'roof'
+      && t.est.total > 5000 && t.screen.lines.length >= 10 && t.pdf.lines.length >= 10 && /roof replacement/i.test(t.screen.cover), JSON.stringify([t.saved.warrantyKind, t.est.total, t.screen.lines.length, t.pdf.lines.length]));
+    const bad = [t.screen.cover].concat(t.screen.lines, [t.pdf.cover], t.pdf.lines).filter((x) => SHINGLE_TALK.test(x));
+    ok(label + ': no shingle wording in the scope block, on screen or in the PDF', bad.length === 0, bad.map((x) => x.slice(0, 90)).join(' || '));
+    ok(label + ': it still says how the roofing is fastened, what goes under it and what is replaced', ['Fastening:', 'Underlayment', 'Flashings'].every((w) => t.screen.lines.some((l) => l.indexOf(w) === 0)) && /product color/.test(t.screen.cover),
+      t.screen.lines.map((l) => l.split(':')[0]).join(' | '));
+    ok(label + ': screen and PDF print the same block', t.screen.lines.join('|') === t.pdf.lines.join('|') && t.pdf.cover.indexOf(t.screen.cover.split(' Customer Total')[0]) === 0);
+  }
+  for (const [label, id] of [['asphalt reroof', 'jt_fr_asphalt_better'], ['designer shingle', 'jt_sp_designer_shingle_full']]) {
+    const t = await templateCopy(id);
+    ok(label + ': a shingle roof keeps the shingle wording', t.saved.warrantyKind === 'roof' && t.screen.lines.some((l) => /^Nailing: Shingles are fastened/.test(l)) && /shingle color/.test(t.screen.cover)
+      && t.screen.lines.some((l) => /^Flashings, vents, pipe boots, ridge and starter:/.test(l)) && t.screen.lines.join('|') === t.pdf.lines.join('|'), t.screen.lines.map((l) => l.split(':')[0]).join(' | '));
+  }
+  {
+    // The same rule for an estimate built line by line in the builder: a standing seam scope, then the shingle reroof.
+    const app = await boot({});
+    fill(app, (st) => { asCashLineItem(st); st.scope = ['LAB TO1', 'RFG METAL-SS24', 'RFG SYN', 'RFG IWS', 'RFG DRPE-AL', 'DSP 20YD', 'LAB CLN-M'].map((code) => ({ code })); });
+    const metal = await click(app, 'retail-quote');
+    const mb = scopeBlockOf(metal.screen), mp = scopeBlockOf(serverDoc(metal.payload));
+    ok('built by line, standing seam: priced with a metal line and no shingle line (gate)', metal.estimate.lines.some((l) => l.code === 'RFG METAL-SS24' && l.lineTotal > 0) && mb.lines.length >= 10);
+    ok('built by line, standing seam: no shingle wording, on screen or in the PDF', ![mb.cover, mp.cover].concat(mb.lines, mp.lines).some((x) => SHINGLE_TALK.test(x)), mb.lines.filter((x) => SHINGLE_TALK.test(x)).join(' || ') + ' ' + mb.cover);
+    fill(app, asCashLineItem);
+    const shingle = scopeBlockOf((await click(app, 'retail-quote')).screen);
+    ok('built by line, shingle reroof: the shingle wording stays', shingle.lines.some((l) => /^Nailing: Shingles are fastened/.test(l)) && /shingle color/.test(shingle.cover));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -68,6 +68,18 @@
       text: 'Gutters and downspouts are protected during the work. They are reused or replaced only where the scope says so.' }
   ]);
 
+  // Three of the lines above speak of shingles, starter and nails. On a roof that is not shingles (metal, a
+  // low-slope membrane, wood, tile, slate) they are said in words that fit any roof system. Same keys, so a
+  // company's own wording for a line still wins.
+  const NON_SHINGLE_SCOPE_LINES = Object.freeze({
+    underlayment: { label: 'Underlayment',
+      text: 'The underlayment or base layers your roof system calls for are installed over the full deck before the new roofing goes on.' },
+    flashings: { label: 'Flashings, vents and pipe boots',
+      text: 'Flashings, roof vents and pipe boots are replaced with new material, not reused, unless the scope says otherwise.' },
+    nailing: { label: 'Fastening',
+      text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
+  });
+
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
   // this one: the count alone, no made-up schedule.
   const SWEEPS_COUNT_ONLY_TEXT = 'The property is swept with a magnetic roller {sweepTimes}.';
@@ -86,6 +98,10 @@
   // Wording of the box near the total.
   const SUBJECT_TO_CONFIRMATION_TEXT =
     'Subject to confirmation: final measurements, shingle color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
+
+  // The same box for a roof that is not shingles.
+  const NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT =
+    'Subject to confirmation: final measurements, product color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
 
   // ── helpers ────────────────────────────────────────────────────────────
 
@@ -209,6 +225,7 @@
    *
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
+   *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
    *   blanks a line by saving an empty string for its key. The measured-quantity
    *   line is added only when a real squares figure exists: it is never guessed.
@@ -223,7 +240,8 @@
       permitWho: DEFAULT_PERMIT_TEXT
     };
     const out = [];
-    DEFAULT_SCOPE_LINES.forEach(function (def) {
+    DEFAULT_SCOPE_LINES.forEach(function (std) {
+      const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
@@ -346,6 +364,7 @@
     DEFAULT_SWEEP_PASSES: DEFAULT_SWEEP_PASSES,
     DEFAULT_SCOPE_LINES: DEFAULT_SCOPE_LINES,
     SUBJECT_TO_CONFIRMATION_TEXT: SUBJECT_TO_CONFIRMATION_TEXT,
+    NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT: NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT,
     SHORT_NOT_INCLUDED: SHORT_NOT_INCLUDED,
     FINANCE_DISCLAIMER: FINANCE_DISCLAIMER,
     financeOffer: financeOffer,

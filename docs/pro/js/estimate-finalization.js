@@ -561,6 +561,20 @@
       '.scope-note{font-size:12px;color:#4C4C4D;}</style>';
   }
 
+  // What covers the roof on this estimate: 'shingle', 'other' (metal, a low-slope membrane, wood, tile, slate),
+  // or null when no line says. Read from the roof-covering line itself, by its catalog subcategory: a live line
+  // carries it, a reopened line is looked up by its code. A roof with any shingle line reads as shingle.
+  function _roofCovering(estimate) {
+    const cat = window.NBD_XACT_CATALOG, byCode = (cat && cat.byCode) || {};
+    let shingle = false, other = false;
+    ((estimate && estimate.lines) || []).forEach(l => {
+      const sub = String((l && (l.subcategory || (byCode[l.code] && byCode[l.code].sub))) || '');
+      if (/^shingles/.test(sub)) shingle = true;
+      else if (/^(metal|low-slope|wood|tile|slate)$/.test(sub)) other = true;
+    });
+    return shingle ? 'shingle' : (other ? 'other' : null);
+  }
+
   // The scope-standard CONTENT, as data. One source for the client HTML below and
   // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
   // two cannot drift. null when it does not apply: the module is not loaded, or
@@ -589,10 +603,12 @@
     const cp = _scopeProfile();
     const squares = S.squaresFromMeasurements(meta && meta.measurements);
     const customer = (meta && meta.customer) || {};
+    // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
+    const covering = _roofCovering(estimate);
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
-      subjectToConfirmation: S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares }).map(l => ({ label: l.label, text: l.text })),
+      subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };

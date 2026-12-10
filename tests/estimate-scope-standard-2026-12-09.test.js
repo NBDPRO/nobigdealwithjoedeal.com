@@ -54,6 +54,22 @@ section('standard scope lines');
   ok('defaults name no company, state or price', !lines.some(l => /NBD|No Big Deal|Kentucky|Ohio|\$\d/.test(l.text)));
   ok('measured squares come from rawSqft, not the waste-padded figure', S.squaresFromMeasurements({ rawSqft: 2850, waste: 1.17 }) === 28.5);
   ok('no measurement -> null', S.squaresFromMeasurements({}) === null);
+  // A roof that is not shingles (metal, a flat membrane, wood, tile, slate): the same lines, three of them reworded.
+  const other = S.resolveScopeLines({}, { squares: 28.5, covering: 'other' });
+  const line = (list, k) => list.find(l => l.key === k) || {};
+  const reworded = ['underlayment', 'flashings', 'nailing'];
+  ok('non-shingle roof: the same lines in the same order', other.map(l => l.key).join() === keys.join(), other.map(l => l.key).join());
+  ok('non-shingle roof: no line speaks of shingles, starter or a nailing pattern', !other.some(l => /shingle|starter|nailing/i.test(l.label + ' ' + l.text)), other.filter(l => /shingle|starter|nailing/i.test(l.label + ' ' + l.text)).map(l => l.label + ': ' + l.text).join(' | '));
+  ok('non-shingle roof: the three reworded lines, word for word',
+    line(other, 'underlayment').label === 'Underlayment' && line(other, 'underlayment').text === 'The underlayment or base layers your roof system calls for are installed over the full deck before the new roofing goes on.' &&
+    line(other, 'flashings').label === 'Flashings, vents and pipe boots' && line(other, 'flashings').text === 'Flashings, roof vents and pipe boots are replaced with new material, not reused, unless the scope says otherwise.' &&
+    line(other, 'nailing').label === 'Fastening' && line(other, 'nailing').text === 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.',
+    reworded.map(k => line(other, k).label + ': ' + line(other, k).text).join(' | '));
+  ok('non-shingle roof: every other line is the standard one', other.filter(l => !reworded.includes(l.key)).length === lines.length - 3 && other.filter(l => !reworded.includes(l.key)).every(l => l.label === line(lines, l.key).label && l.text === line(lines, l.key).text));
+  const own = S.resolveScopeLines({ estimateScope: { lines: { nailing: 'Panels are clipped to the deck.', flashings: '' } } }, { covering: 'other' });
+  ok('non-shingle roof: a company\'s own wording for a line still wins, and so does a line it removed', line(own, 'nailing').text === 'Panels are clipped to the deck.' && !own.some(l => l.key === 'flashings') && line(own, 'underlayment').label === 'Underlayment');
+  ok('a shingle roof, and a roof whose covering is not known, keep the standard wording', ['shingle', null, undefined, ''].every(c => S.resolveScopeLines({}, { squares: 28.5, covering: c }).map(l => l.label + l.text).join('|') === lines.map(l => l.label + l.text).join('|')));
+  ok('the subject-to-confirmation box has a wording with no shingle in it', !/shingle/i.test(S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT) && S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT === S.SUBJECT_TO_CONFIRMATION_TEXT.replace('shingle color', 'product color') && /shingle color/.test(S.SUBJECT_TO_CONFIRMATION_TEXT));
 }
 
 section('change-order rates (cents, never invented)');
@@ -143,20 +159,22 @@ section('wired into the real formatters (vm)');
 
   // Plain language: what the homeowner reads must be readable by a homeowner (spec: AI-readability check, run as a
   // measured reading level instead of an AI call). Rate figures filled so the change-order text is the longest version.
-  {
+  // Run on the standard wording and on the wording a roof that is not shingles gets.
+  [['', []], ['non-shingle roof: ', [{ name: 'Standing seam panels', subcategory: 'metal' }]]].forEach(([tag, roofLines]) => {
     const sd = load({ paymentTerms: { deckingPerSheetCents: 9900 }, estimateScope: { changeOrderRates: { extraLayerPerSquareCents: 8500, fasciaPerLinearFootCents: 1400 } } }, true)
-      .scopeData({ lines: [], total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
+      .scopeData({ lines: roofLines, total: 18250 }, { measurements: { rawSqft: 2850 }, customer: { address: '1 Main St' } });
+    ok(tag + 'the wording under test is the right one (gate)', /shingle/i.test(sd.subjectToConfirmation) === !tag && sd.included.some((i) => i.label === 'Fastening') === !!tag, sd.subjectToConfirmation);
     const strip = (x) => String(x).replace(/<[^>]+>/g, '');
     const full = [sd.oneLine, sd.subjectToConfirmation].concat(sd.included.map((i) => (i.label ? i.label + ': ' : '') + (i.text || ''))).concat(sd.notIncluded, [sd.changeOrders]).map(strip).join(' ');
     const syl = (w) => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return m ? m.length : 1; };
     const words = full.split(/\s+/).filter(Boolean);
     const sents = full.split(/[.!?;]+\s/).filter((x) => x.trim());
     const grade = 0.39 * words.length / sents.length + 11.8 * words.reduce((a, w) => a + syl(w), 0) / words.length - 15.59;
-    ok('readability gate: the scope text has real content (not an empty pass)', words.length > 200 && sents.length > 10, words.length + ' words');
-    ok('reading level is grade 10 or lower (Flesch-Kincaid ' + grade.toFixed(1) + ')', grade <= 10, grade.toFixed(1));
-    ok('no sentence runs past 35 words', Math.max.apply(null, sents.map((x) => x.split(/\s+/).length)) <= 35);
-    ok('no insider shorthand or leaked placeholder text', !/\b(SQ|LF|RCV|ACV|O&P|R&R|Xactimate|TODO|undefined|NaN|null)\b|\[object/.test(full));
-  }
+    ok(tag + 'readability gate: the scope text has real content (not an empty pass)', words.length > 200 && sents.length > 10, words.length + ' words');
+    ok(tag + 'reading level is grade 10 or lower (Flesch-Kincaid ' + grade.toFixed(1) + ')', grade <= 10, grade.toFixed(1));
+    ok(tag + 'no sentence runs past 35 words', Math.max.apply(null, sents.map((x) => x.split(/\s+/).length)) <= 35);
+    ok(tag + 'no insider shorthand or leaked placeholder text', !/\b(SQ|LF|RCV|ACV|O&P|R&R|Xactimate|TODO|undefined|NaN|null)\b|\[object/.test(full));
+  });
 
   // The scope file not loaded: the retail quote still renders, minus the new blocks.
   const bare = load({}, false).formatRetailQuote(estimate, meta);
@@ -281,17 +299,31 @@ section('job-template estimates: roof replacement gets the full block, everythin
   const rendered = (h) => typeof h === 'string' && h.length > 500 && /<html/i.test(h) && /Pat Homeowner/.test(h);
   const F = loadJt(true);
   const repair = F.formatRetailQuote(mk('jt_rr_shingle_5', '5-Shingle Roof Repair', 'repair'), meta).html;
-  const gutter = F.formatRetailQuote(mk('jt_gi_seamless_5', 'Seamless Gutter Install', 'gutters'), meta).html;
+  const gutter = F.formatRetailQuote(mk('jt_gi_k5_seamless_full', 'Seamless Gutter Install', 'gutter_system'), meta).html;
+  // The ids and kinds used in this section are ones the app ships. A made-up id only passed by luck of its prefix.
+  const jtWin = {}; jtWin.window = jtWin;
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/job-templates-data.js'), 'utf8'), vm.createContext(jtWin));
+  const kindOf = (id) => (jtWin.NBD_JOB_TEMPLATES.find((t) => t.id === id) || {}).warrantyKind;
+  ok('the template ids and kinds used here are real', kindOf('jt_rr_shingle_5') === 'repair' && kindOf('jt_gi_k5_seamless_full') === 'gutter_system' && kindOf('jt_fr_asphalt_good') === 'roof' && kindOf('jt_sp_standing_seam_full') === 'roof',
+    ['jt_rr_shingle_5', 'jt_gi_k5_seamless_full', 'jt_fr_asphalt_good', 'jt_sp_standing_seam_full'].map((id) => id + '=' + kindOf(id)).join(' '));
   [['repair', repair], ['gutter', gutter]].forEach(([n, h]) => {
     ok(n + ' template: rendered (gate)', rendered(h));
     const tx = text(h);
     ok(n + ' template: short block (not-included + change orders, no tear-off or dollar rate)', /What Is Not Included/.test(tx) && /Change Orders/.test(tx) && tx.includes(S.SHORT_CHANGE_ORDER_TEXT) && !/\$99|Magnetic|Nailing:|Underlayment and ice|What Is Included/.test(tx), tx.slice(0, 300));
     ok(n + ' template: cover line carries the template name and the total', /Pat Homeowner/.test(h) && /Subject to confirmation/.test(tx));
   });
-  const roofId = Object.keys({}).length || 'jt_fr_tearoff_full';
-  const full = F.formatRetailQuote(mk(roofId, 'Full Roof Replacement', 'roofing'), meta).html;
+  const full = F.formatRetailQuote(mk('jt_fr_asphalt_good', 'Full Roof Replacement', 'roof'), meta).html;
   ok('roof-replacement template: rendered (gate)', rendered(full));
   ok('roof-replacement template: full block (included list and the decking rate)', /What Is Included/.test(text(full)) && /\$99 per sheet/.test(text(full)));
+  // A roof replacement that is not shingles keeps the full block, said in words that fit its roof.
+  const includedOf = (h) => (text(h).split('What Is Included')[1] || '').split('What Is Not Included')[0];
+  const metalEst = mk('jt_sp_standing_seam_full', 'Standing Seam Metal Roof', 'roof');
+  metalEst.lines = [{ name: 'Standing seam metal panels', category: 'roofing', subcategory: 'metal', qty: 20, unit: 'SQ', matCost: 100, labCost: 200 }];
+  const metal = F.formatRetailQuote(metalEst, meta).html;
+  ok('metal roof-replacement template: rendered (gate)', rendered(metal));
+  ok('metal roof-replacement template: the full block is there (gate)', /Tear-off:/.test(includedOf(metal)) && /\$99 per sheet/.test(text(metal)), includedOf(metal).slice(0, 200));
+  ok('metal roof-replacement template: no shingle, starter or nailing wording in the block or its cover box', /Fastening:/.test(includedOf(metal)) && !/shingle|starter|Nailing:/i.test(includedOf(metal)) && /product color/.test(text(metal)) && !/shingle color/.test(text(metal)), includedOf(metal).slice(0, 600));
+  ok('shingle roof-replacement template: the standard wording is unchanged', /Nailing: Shingles are fastened/.test(includedOf(full)) && /shingle color/.test(text(full)), includedOf(full).slice(0, 300));
   const otherTenant = loadJt(false).formatRetailQuote(mk('jt_rr_shingle_5', '5-Shingle Roof Repair', 'repair'), meta).html;
   ok('other tenant repair: rendered (gate)', rendered(otherTenant));
   ok('other tenant repair: no NBD form number leaks', !/NBD-2\d\d|Form NBD/.test(otherTenant));
