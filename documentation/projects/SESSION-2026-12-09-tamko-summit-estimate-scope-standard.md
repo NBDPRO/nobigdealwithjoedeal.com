@@ -145,6 +145,34 @@ Twelve PDFs made by the real builder and printed with Chromium, read page by pag
 - Every NBD estimate PDF starts with a page that holds only the letterhead: the cover's fixed height does not fit under it. Older than this PR. Another company's PDF is fine.
 - The PDF cover says "three tiers to choose from" and the summary headline says "Three ways to do this" on estimates with five packages, or with none. Older than this PR.
 - The PDF summary tile says "Material: GAF Timberline" on every roofing estimate that names no material, metal and flat roofs included. Older than this PR.
-- A line with a quantity of zero (the dumpster sizes a template does not use) is listed by name on the Customer Total copy. The template notes tell the rep to delete those lines.
-- A template's default 2,000 square feet prints as "(measured)". An estimate built by hand for work that is not a roof still gets the full roof block. The customer portal's saved-estimate export still prints line prices.
+- A line with a quantity of zero (the dumpster sizes a template does not use) was listed by name on the Customer Total copy. **Fixed the same day:** see the repair round below.
+- A template's default 2,000 square feet prints as "(measured)" (an open question for Jo, see the repair round below). An estimate built by hand for work that is not a roof still gets the full roof block. The customer portal's saved-estimate export still prints line prices.
 - The Itemized copy can leave a category heading at the foot of a page, and its last page can hold the footer line alone.
+
+## Update 2026-12-10: the repair round (after two re-checks of the fixes)
+
+Two reviewers checked the review fixes again. They found two real faults and nine small notes. Each fix here started with a check that failed first. Where this section disagrees with a line above, this section is the current truth.
+
+- **A line at quantity 0 was named as work included.** The builder and the job templates carry lines at 0 for what a job does not use: the dumpster sizes that do not fit, step flashing with no wall, four lines on the designer shingle template. The Customer Total copy named them, on screen and in the PDF. A line with a quantity of 0 and no money on it is now left off that list (`EstimateFinalization.isZeroLine`). The PDF tile "Line Items in scope" no longer counts those lines on that copy. The Itemized copy and the Internal View still show the 0 rows. A line with a blank quantity is not a zero line.
+- **"Named in the package table" printed where there is no package table.** The underlayment line ended with that sentence on every document. It now prints only when the document shows package cards. A company's own wording for the line still wins.
+- **The count.** 30 estimates were built with the real builder, four customer documents each: the Customer Total copy and the single-price copy, on screen and as the page the PDF is printed from. Before: 70 of 120 named a zero line, and 70 printed the package sentence with no cards. After: 0 and 0. The sentence is on the 10 documents that have cards. All 150 documents (the Itemized copies too) were then printed with Chromium and read as text: no form number, no "PRO", no cost or margin words, no price columns on a customer copy.
+- **The backup title.** When the server PDF fails, the Customer Total copy opens from the on-screen page. That window was still titled "Retail Quote" and the file was named Retail-Quote. Both now say "Project Estimate", the same as the PDF.
+- **Two plurals.** "for 1 month" on the payment line and "1 year" for roof age.
+- **The hidden "NBD defaults" button.** The button is hidden for every company but NBD, but its label in the page carried NBD's two rates. The page now says "Fill NBD defaults". The lazy file adds the rates to the label only when it shows the button to NBD. The two numbers are still in `estimate-scope-settings.js`, which any browser can fetch. They are prices charged to a customer, not costs.
+- **Two tests got stronger.** `estimate-scope-settings-glue` now fills the whole form again over a typed value. `form-numbers` now covers a company that looks like NBD when nothing says whose company it is. Each was a gap that a broken copy of the code got through.
+- **A comment.** The comment on `_isInsuranceJob` said it is the same test the deposit rule uses. It is not on one kind of job: see the first question below.
+
+### Open questions for Jo
+
+- **A Kentucky claim lead priced in Cash mode.** The deposit rule counts the linked lead's claim. So the Customer Total copy says "Nothing is due at signing" and names the deductible. The Itemized copy follows the mode, so it prints "Estimate" with no claim words. Which one should both copies follow?
+- **"(measured)".** The first scope line says "(measured)" whenever the estimate has a roof area. A job template starts at 2,000 square feet, and a rep can type an area. Should the word print only when a measurement report is attached?
+- **The package sentence.** The on-screen package cards name no underlayment. The PDF cards name one for Preferred, Elite and Beyond, and none for Economy and Standard. Should the sentence stay, or should every card name the product?
+
+### Seen and not changed
+
+- For a few minutes during a deploy the page and the PDF function can be on different versions. A reviewer rendered both mixes. No price leaks either way. The Customer Total PDF can show the old column headings with a dash in each price cell, and the Internal View PDF from a tab left open can lose its prices until the tab is reloaded.
+- Reset pressed in Settings before the lazy file lands: the scope boxes fill with the stored values when it lands. Nothing is lost.
+- Save pressed before the profile has loaded, with a scope box emptied: the stored value stays and the toast still says saved. Left as it is. It is the safe side of the fix that stops the erase.
+- A 21st not-included line is dropped on Save with no message. Older than the fixes.
+- The homeowner's deal page ("What's included", the first 15 names, `_scopeNames` in `estimate-v2-ui.js`) still names lines at quantity 0. Older than this PR.
+- An Ohio per-square estimate with no linked lead: for a package over $25,000 the on-screen card says half is due at signing and the PDF says 10%. With a linked lead that has the address, both say 10%. The on-screen path does not give the deposit rule the job address. Older than this PR.
