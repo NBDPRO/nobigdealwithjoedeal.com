@@ -248,6 +248,8 @@
   // restamp the close and stage dates and set off the stage's side effects (2026-12-10 review H1/H2).
   const NOT_WIN_FINISHED = 'This job is finished. To mark it lost, open the job.';
   const UNDO_RETRY = ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted'];
+  // A job deleted elsewhere: production's rules answer permission-denied (they read the missing doc), the bare SDK not-found.
+  const UNDO_GONE = ['permission-denied', 'not-found', 'Lead not found'];
   const CO_FIELDS = ['jobValue', 'originalJobValue', 'changeOrders'];
   const SOURCE_FIELDS = ['confirmedSource', 'confirmedSourceNote', 'confirmedSourceReferrer', 'confirmedSourceBy', 'confirmedSourceAt'];
   const CO_REFUSED = {
@@ -312,6 +314,7 @@
     return snap.keys.every((k) => (has(snap.prev, k) ? JSON.stringify(d[k]) === JSON.stringify(snap.prev[k]) : !has(d, k)));
   }
 
+  function undoGoneText(e) { return 'Can\'t undo "' + e.label + '": the job is gone, or you no longer have access to it. Removed from the Undo list.'; }
   async function undoLast() {
     const e = L().lastEntry(_progress.log);
     if (!e) { toast('Nothing to undo', 'info'); return false; }
@@ -372,6 +375,7 @@
           if (UNDO_RETRY.indexOf(m) !== -1) { toast('Could not undo "' + e.label + '" (' + m + '). Try again.', 'error'); return false; }
           _progress.log = L().popLog(_progress.log);
           await saveProgress();
+          if (UNDO_GONE.indexOf(m) !== -1) { toast(undoGoneText(e), 'error'); return false; }
           toast((m === 'UNDO_STALE' ? 'Can\'t undo "' + e.label + '": the job was changed since.'
             : m === 'UNDO_UNAVAILABLE' ? 'Can\'t undo "' + e.label + '" here.'
               : 'Could not undo "' + e.label + '" (' + m + ').')
@@ -407,11 +411,11 @@
         for (const id of (e.expenseIds || [])) await ex.removeExpense(id);
       }
     } catch (err) {
-      // A job deleted elsewhere can never be undone: its entry leaves the list, so earlier entries still can be.
-      if (err && err.code === 'not-found' && (e.kind === 'lead' || e.kind === 'co' || e.kind === 'source')) {
+      // A job deleted elsewhere (or no longer readable) can never be undone: its entry leaves the list, so earlier entries still can be.
+      if (err && UNDO_GONE.indexOf(err.code) !== -1 && (e.kind === 'lead' || e.kind === 'co' || e.kind === 'source')) {
         _progress.log = L().popLog(_progress.log);
         await saveProgress();
-        toast('Can\'t undo "' + e.label + '": the job was deleted. Removed from the Undo list.', 'error');
+        toast(undoGoneText(e), 'error');
         return false;
       }
       toast('Could not undo: ' + ((err && (err.code || err.message)) || 'error'), 'error');

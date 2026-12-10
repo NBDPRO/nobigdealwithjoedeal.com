@@ -28,6 +28,10 @@
  *   h.fs             { writes, docs, failNext, txReads } — set failNext = { code, message? } to make the next write throw
  *                    (no message: a sentence that is not the code, as real Firestore errors have; every write
  *                    holding undefined is refused the way the SDK does, and the suite fails at the end on any)
+ *                    A lead that is not in fs.docs (deleted) answers the way production's rules do: getDoc, updateDoc
+ *                    and a transaction get() throw permission-denied (the rules read resource.data, which errors on a
+ *                    missing doc; measured on the emulator). open({ missingLeadsReadAsAbsent: true }) gives the bare
+ *                    SDK shape instead (getDoc exists() === false, updateDoc stores), for a test that needs it.
  *   h.lead(id)       the in-memory lead (window._leads)
  *   h.log()          the Undo log (progress doc state); h.lastLog()
  *   h.toasts         [{ msg, type }]; h.lastToast()
@@ -131,6 +135,11 @@ async function open(opts) {
   leads.forEach((l) => { fs.docs['leads/' + l.id] = clone(l); });
   if (o.progress) fs.docs['companies/co-test/owner_numbers/catchup'] = clone(o.progress);
   const path = (ref) => (ref && ref.path) || String(ref);
+  // Production (firestore.rules): a missing lead can't be read or updated: the rules error on resource.data.
+  const denyMissingLead = (p) => {
+    if (o.missingLeadsReadAsAbsent || p.indexOf('leads/') !== 0 || fs.docs[p]) return;
+    const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e;
+  };
   const maybeFail = () => {
     if (!fs.failNext) return;
     const f = fs.failNext; fs.failNext = null;
@@ -175,12 +184,12 @@ async function open(opts) {
     collection: (db, ...segs) => ({ path: segs.join('/') }),
     serverTimestamp: () => TS,
     arrayUnion: (...x) => ({ arrayUnion: x.length === 1 ? x[0] : x }),
-    updateDoc: async (ref, data) => { maybeFail(); refuseUndefined('updateDoc', path(ref), data); fs.writes.push({ op: 'update', path: path(ref), data }); apply(path(ref), data); },
+    updateDoc: async (ref, data) => { maybeFail(); denyMissingLead(path(ref)); refuseUndefined('updateDoc', path(ref), data); fs.writes.push({ op: 'update', path: path(ref), data }); apply(path(ref), data); },
     setDoc: async (ref, data) => { maybeFail(); refuseUndefined('setDoc', path(ref), data); fs.writes.push({ op: 'set', path: path(ref), data }); fs.docs[path(ref)] = data; },
-    getDoc: async (ref) => { const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => d }; },
+    getDoc: async (ref) => { denyMissingLead(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => d }; },
     addDoc: async (col, data) => { maybeFail(); refuseUndefined('addDoc', path(col), data); fs.writes.push({ op: 'add', path: path(col), data }); return { id: 'added-' + fs.writes.length }; },
     runTransaction: async (db, fn) => { maybeFail(); return fn({
-      get: async (ref) => { fs.txReads.push(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => (d ? clone(d) : d) }; },
+      get: async (ref) => { fs.txReads.push(path(ref)); denyMissingLead(path(ref)); const d = fs.docs[path(ref)]; return { exists: () => !!d, data: () => (d ? clone(d) : d) }; },
       update: (ref, data) => { refuseUndefined('Transaction.update', path(ref), data); fs.writes.push({ op: 'tx-update', path: path(ref), data }); apply(path(ref), data); },
       // set honours { merge: true } the way Firestore does (fields left out are kept); a plain set replaces.
       set: (ref, data, opts) => { refuseUndefined('Transaction.set', path(ref), data); fs.writes.push({ op: 'tx-set', path: path(ref), data, opts }); if (opts && opts.merge) apply(path(ref), data); else fs.docs[path(ref)] = Object.assign({}, data); },
@@ -249,6 +258,9 @@ async function open(opts) {
   await settle();
   return h;
 }
+
+/** What Undo says when the job is gone (deleted, or no longer readable by this user). */
+const GONE = (label) => 'Can\'t undo "' + label + '": the job is gone, or you no longer have access to it. Removed from the Undo list.';
 
 const T = K.suite('CATCH-UP CARD ACTIONS — the won-job card, clicked like a person (PR #3427)');
 const ok = T.ok;
@@ -788,8 +800,8 @@ const ok = T.ok;
     h.reset();
     h.fs.failNext = { code: 'permission-denied' };
     await h.tap('[data-cu="undo"]');
-    ok('an Undo refused for good (permission-denied) still leaves the list, so earlier entries stay undoable', JSON.stringify(h.lastToast()) === JSON.stringify({
-      msg: 'Could not undo "Not a win: Dana Sample-L1" (permission-denied). Open the job to set its stage. Removed from the Undo list.', type: 'error' }) && h.log().length === 0, JSON.stringify(h.toasts));
+    ok('an Undo refused for good (permission-denied) still leaves the list, so earlier entries stay undoable, and says the job is gone or out of reach',
+      JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE('Not a win: Dana Sample-L1'), type: 'error' }) && h.log().length === 0, JSON.stringify(h.toasts));
   }
 
   // ── 15. The busy flag around the lost-reason picker ──────────────────
@@ -1472,8 +1484,13 @@ const ok = T.ok;
     const g = await open({ leads: [wonLead('L1')] });
     delete g.fs.docs['leads/L1'];
     await g.tap(sel);
-    ok(what + ': a job deleted since the card was drawn is not written back: "Could not save: not-found"', g.leadWrites().length === 0
-      && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: 'Could not save: not-found', type: 'error' }), JSON.stringify(g.toasts) + JSON.stringify(g.fs.writes));
+    ok(what + ': a job deleted since the card was drawn is not written back (production answers permission-denied)', g.leadWrites().length === 0 && g.log().length === 0
+      && JSON.stringify(g.lastToast()) === JSON.stringify({ msg: 'Could not save: permission-denied', type: 'error' }), JSON.stringify(g.toasts) + JSON.stringify(g.fs.writes));
+    const a = await open({ leads: [wonLead('L1')], missingLeadsReadAsAbsent: true });
+    delete a.fs.docs['leads/L1'];
+    await a.tap(sel);
+    ok(what + ': …and where the read says the job is not there, nothing is written either: "Could not save: not-found"', a.leadWrites().length === 0 && a.log().length === 0
+      && JSON.stringify(a.lastToast()) === JSON.stringify({ msg: 'Could not save: not-found', type: 'error' }), JSON.stringify(a.toasts) + JSON.stringify(a.fs.writes));
   }
   {
     const h = await open({ leads: [wonLead('L1')] });
@@ -1535,7 +1552,8 @@ const ok = T.ok;
     delete h.fs.docs['leads/L1'];
     h.reset();
     await h.tap('[data-cu="undo"]');
-    ok('a Not a win Undo on a job deleted since: nothing written, "Lead not found" is named', h.leadWrites().length === 0 && h.lastToast() && h.lastToast().msg.indexOf('(Lead not found)') !== -1, JSON.stringify(h.toasts));
+    ok('a Not a win Undo on a job deleted since: nothing written, the entry leaves the list, "the job is gone"', h.leadWrites().length === 0 && h.log().length === 0
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE('Not a win: Dana Sample-L1'), type: 'error' }), JSON.stringify(h.toasts));
   }
   {
     const h = await open({ leads: [wonLead('L1', { stage: 'install-complete' })] });
@@ -1817,7 +1835,7 @@ const ok = T.ok;
       h.reset();
       await h.tap('[data-cu="undo"]');
       ok('Undo of ' + what + ' on a deleted job: nothing written, the entry leaves the list (also in the saved progress doc), a plain message', h.leadWrites().length === 0 && h.log().length === 1 && h.progressDoc().log.length === 1
-        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "' + label + ' — Dana Sample-L1": the job was deleted. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE(label + ' — Dana Sample-L1'), type: 'error' }), JSON.stringify(h.toasts));
       h.reset();
       await h.tap('[data-cu="undo"]');
       ok('…the next Undo undoes the earlier entry', h.leadWrites().length === 1 && h.leadWrites()[0].path === 'leads/L0' && h.fs.docs['leads/L0'].jobType === null && h.log().length === 0, JSON.stringify(h.fs.writes));
@@ -1830,7 +1848,7 @@ const ok = T.ok;
     h.fs.failNext = { code: 'not-found' };
     await h.tap('[data-cu="undo"]');
     ok('an older entry whose job was deleted (the write says not-found) leaves the list with the plain message', h.leadWrites().length === 0 && h.log().length === 0
-      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Can\'t undo "Close date 2026-11-01 — Dana Sample-L9": the job was deleted. Removed from the Undo list.', type: 'error' }), JSON.stringify(h.toasts));
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE('Close date 2026-11-01 — Dana Sample-L9'), type: 'error' }), JSON.stringify(h.toasts));
   }
   {
     // Any other failure still keeps the entry for another try.
@@ -1840,6 +1858,100 @@ const ok = T.ok;
     h.reset();
     await h.tap('[data-cu="undo"]');
     ok('an Undo write that fails for another reason keeps the entry and says "Could not undo"', h.log().length === 1 && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: unavailable', type: 'error' }), JSON.stringify(h.toasts));
+  }
+
+  // ── 27. Undo of a job that is gone, as production answers it ─────────
+  T.section('27. Undo of a job deleted elsewhere: production says permission-denied, and the entry still leaves the list');
+  {
+    // Measured on the emulator with the real rules: a deleted lead can't be read, updated or read in a transaction
+    // (permission-denied, never exists() === false). Each kind of Undo entry, with an earlier entry on L0 under it.
+    const earlier = { kind: 'lead', leadId: 'L0', undo: { jobType: null }, wrote: { jobType: 'cash' }, label: 'Paid by cash — Dana Sample-L0', at: NOW - DAY, by: UID };
+    const cases = [
+      ['an optional answer', (h) => h.tap('[data-cu="work-cat"][data-key="siding"]'), 'Kind of work: siding — Dana Sample-L1'],
+      ['a change order', (h) => { h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250'); return h.tap('[data-cu="add-co"]'); }, 'Change order Extra vent — Dana Sample-L1'],
+      ['a source answer', (h) => h.tap('[data-cu="source"][data-key="google"]'), 'Source google — Dana Sample-L1'],
+      ['a Not a win', (h) => h.tap('[data-cu="not-win"][data-id="L1"]'), 'Not a win: Dana Sample-L1'],
+    ];
+    for (const [what, answer, label] of cases) {
+      for (const shape of ['deleted (production rules)', 'deleted (a read that says it is not there)', 'still there but no longer readable']) {
+        const h = await open({ leads: [closedJob('L1', { workCategory: 'roofing' })], roles: true, lostChoice: PRICE, progress: { doneJobs: {}, log: [earlier] }, missingLeadsReadAsAbsent: shape.indexOf('not there') !== -1 });
+        h.fs.docs['leads/L0'] = { jobType: 'cash' };
+        await answer(h);
+        const top = h.lastLog();
+        const ok0 = h.log().length === 2 && top && top.leadId === 'L1';
+        let undo = null;
+        if (shape.indexOf('deleted') === 0) delete h.fs.docs['leads/L1'];
+        else {
+          // Access lost (the job moved to another company, or this user's role changed): every read of L1 is refused.
+          const deny = () => { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; return e; };
+          const gd = h.ctx.getDoc, rt = h.ctx.runTransaction;
+          h.ctx.getDoc = async (ref) => { if (ref.path === 'leads/L1') throw deny(); return gd(ref); };
+          h.ctx.runTransaction = async (db, fn) => rt(db, (tx) => fn(Object.assign({}, tx, { get: async (ref) => { if (ref.path === 'leads/L1') throw deny(); return tx.get(ref); } })));
+          undo = () => { h.ctx.getDoc = gd; h.ctx.runTransaction = rt; };
+        }
+        const kept = clone(h.fs.docs['leads/L1'] || null);
+        h.reset();
+        await h.tap('[data-cu="undo"]');
+        if (undo) undo();
+        ok('Undo of ' + what + ', job ' + shape + ': nothing written, the entry leaves the list (and the saved progress doc), "the job is gone, or you no longer have access to it"',
+          ok0 && h.leadWrites().length === 0 && JSON.stringify(h.fs.docs['leads/L1'] || null) === JSON.stringify(kept) && h.log().length === 1 && h.progressDoc().log.length === 1
+          && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE(label), type: 'error' }), JSON.stringify(h.toasts) + JSON.stringify(h.fs.writes));
+        ok('…the Undo bar now names the earlier entry', h.text('.cu-undo-t') === 'Last: Paid by cash — Dana Sample-L0', h.text('.cu-undo-t'));
+        h.reset();
+        await h.tap('[data-cu="undo"]');
+        ok('…and the next Undo undoes it', h.leadWrites().length === 1 && h.leadWrites()[0].path === 'leads/L0' && h.fs.docs['leads/L0'].jobType === null && h.log().length === 0, JSON.stringify(h.fs.writes));
+      }
+    }
+  }
+  {
+    // A dropped signal on the re-read is not "gone": the entry stays for another try, whatever the kind.
+    const cases = [
+      ['an optional answer', (h) => h.tap('[data-cu="work-cat"][data-key="siding"]')],
+      ['a change order', (h) => { h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250'); return h.tap('[data-cu="add-co"]'); }],
+      ['a source answer', (h) => h.tap('[data-cu="source"][data-key="google"]')],
+    ];
+    for (const [what, answer] of cases) {
+      for (const code of ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted']) {
+        const h = await open({ leads: [wonLead('L1')] });
+        await answer(h);
+        const gd = h.ctx.getDoc;
+        h.ctx.getDoc = async (ref) => { if (ref.path === 'leads/L1') { const e = new Error('Simulated network trouble.'); e.code = code; throw e; } return gd(ref); };
+        h.reset();
+        await h.tap('[data-cu="undo"]');
+        h.ctx.getDoc = gd;
+        ok('Undo of ' + what + ' whose re-read fails with ' + code + ': nothing written, the entry stays, "Could not undo: ' + code + '"', h.leadWrites().length === 0 && h.log().length === 1 && h.progressDoc().log.length === 1
+          && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: ' + code, type: 'error' }), JSON.stringify(h.toasts));
+      }
+    }
+    for (const code of ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted']) {
+      const h = await open({ leads: [closedJob('L1')], roles: true, lostChoice: PRICE });
+      await h.tap('[data-cu="not-win"][data-id="L1"]');
+      const rt = h.ctx.runTransaction;
+      h.ctx.runTransaction = async (db, fn) => rt(db, (tx) => fn(Object.assign({}, tx, { get: async () => { const e = new Error('Simulated network trouble.'); e.code = code; throw e; } })));
+      h.reset();
+      await h.tap('[data-cu="undo"]');
+      h.ctx.runTransaction = rt;
+      ok('Not a win Undo whose read fails with ' + code + ': the entry stays, "Try again"', h.leadWrites().length === 0 && h.log().length === 1
+        && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo "Not a win: Dana Sample-L1" (' + code + '). Try again.', type: 'error' }), JSON.stringify(h.toasts));
+    }
+  }
+  {
+    // An older entry with no record of what it wrote has no re-read: its write is what production refuses.
+    const entry = { kind: 'lead', leadId: 'L9', undo: { closedAt: null, closedAtSource: null }, label: 'Close date 2026-11-01 — Dana Sample-L9', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1')], progress: { doneJobs: {}, log: [entry] } });
+    await h.tap('[data-cu="undo"]');
+    ok('an older entry whose job was deleted (production refuses the write: permission-denied) leaves the list, "the job is gone"', h.leadWrites().length === 0 && h.log().length === 0
+      && h.progressDoc().log.length === 0 && !h.fs.docs['leads/L9'] && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: GONE('Close date 2026-11-01 — Dana Sample-L9'), type: 'error' }), JSON.stringify(h.toasts));
+  }
+  {
+    // A write refused for a reason that says nothing about the job (not permission-denied or not-found) keeps the entry.
+    const h = await open({ leads: [wonLead('L1')] });
+    await h.tap('[data-cu="work-cat"][data-key="siding"]');
+    h.fs.failNext = { code: 'invalid-argument' };
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo write refused for another reason (invalid-argument) keeps the entry: "Could not undo: invalid-argument"', h.log().length === 1
+      && JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: invalid-argument', type: 'error' }), JSON.stringify(h.toasts));
   }
 
   // ── Last: the fake refused every undefined the way the SDK does ───────
