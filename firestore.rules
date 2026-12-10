@@ -1646,8 +1646,11 @@ service cloud.firestore {
       // creator-only (both companyIds must be non-empty and equal). Whoever
       // changes leadId may point it only at a customer of the estimate's own
       // company (the customerIdTenantOk idea, applied to this field), so a
-      // manager cannot move a quote onto another tenant's customer. The creator
-      // branch is unchanged and short-circuits first.
+      // manager cannot move a quote onto another tenant's customer. The signing
+      // state the server mirrors onto the estimate (esign-io.js syncEstimate) is
+      // read-only for staff too: no client writes it (Duplicate strips it), and a
+      // manager who could set it would fake "signed" or cut the real contract off
+      // the estimate. The creator branch is unchanged and short-circuits first.
       function estimateStaffEdit() {
         let cid = request.auth.token.get('companyId', '');
         let after = request.resource.data.get('leadId', null);
@@ -1655,6 +1658,7 @@ service cloud.firestore {
           && request.auth.token.get('role', '') in ['company_admin', 'manager']
           && cid is string && cid != ''
           && resource.data.get('companyId', '') == cid
+          && didNotChange(['signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt'])
           && (after == resource.data.get('leadId', null)
               || after == null || after == ''
               || (after is string && after.size() <= 128 && after.matches('[^/]+')

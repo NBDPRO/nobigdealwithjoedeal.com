@@ -15,8 +15,11 @@
  * price stamps), so a manager's edit never takes ownership of the estimate. A
  * staff writer who changes leadId may point it only at a customer of the
  * estimate's own company (the leads rule's customerId check, applied to this
- * field). Archive is a soft delete (an update), so the hard-delete clause did
- * not need to change and stays creator-only.
+ * field). The signing state the server mirrors onto an estimate (signatureStatus,
+ * signatureProvider, signatureEnvelopeId, signatureUpdatedAt, signedAt) is
+ * read-only for staff; the creator's branch is unchanged. Archive is a soft
+ * delete (an update), so the hard-delete clause did not need to change and
+ * stays creator-only.
  *
  * Also checks the cost: a fully populated estimate update, with the lead read
  * a re-assign makes, must leave room under the 1000-expression limit.
@@ -97,6 +100,10 @@ async function run() {
   const noCompanyMgr = ctx('nocm', { role: 'manager' });       // a manager role but no company claim
   const emptyCompanyMgr = ctx('emcm', { role: 'manager', companyId: '' });
   const platform = ctx('root', { role: 'admin' });
+  const numberClaimMgr = ctx('numm', { role: 'manager', companyId: 5 });   // a non-string company claim
+  const anonMgr = env.authenticatedContext('anonm', { role: 'manager', companyId: 'co-a', firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  const customMgr = env.authenticatedContext('custm', { role: 'manager', companyId: 'co-a', firebase: { sign_in_provider: 'custom' } }).firestore();
+  const LONG128 = 'L'.repeat(128), LONG129 = 'L'.repeat(129);
   const { setDoc, updateDoc, deleteDoc, getDoc, doc, serverTimestamp } = require('firebase/firestore');
 
   const E = (db, id) => doc(db, 'estimates/' + id);
@@ -125,6 +132,8 @@ async function run() {
     await setDoc(doc(d, 'leads/leadLegacy'), { userId: 'eve', firstName: 'Old', lastName: 'Record' });
     await setDoc(doc(d, 'leads/leadA1/notes/n1'), { companyId: 'co-a', userId: 'alice', text: 'a note whose companyId matches' });
     await setDoc(doc(d, 'leads/leadSolo'), { userId: 'solo', companyId: 'solo', firstName: 'Solo', lastName: 'Cust' });
+    await setDoc(doc(d, 'leads/' + LONG128), { userId: 'alice', companyId: 'co-a', firstName: 'Long', lastName: 'Id' });
+    await setDoc(doc(d, 'leads/' + LONG129), { userId: 'alice', companyId: 'co-a', firstName: 'Longer', lastName: 'Id' });
   });
 
   const edit = (extra) => Object.assign({ name: 'Renamed', grandTotal: 13500, rows: [{ code: 'RFG', total: 13500 }], updatedAt: serverTimestamp() }, extra || {});
@@ -183,6 +192,28 @@ async function run() {
   await check('the creator still cannot change companyId (unchanged)', 'deny', updateDoc(E(alice, await mk('alice', 'co-a')), { companyId: 'co-b' }));
   await check('positive control: writing the same userId and companyId back is not a change', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a')), edit({ userId: 'alice', companyId: 'co-a' })));
 
+  // -- the signing state the SERVER mirrors onto the estimate (esign-io.js syncEstimate) is frozen for staff (review F5):
+  //    no client writes these (_duplicateEstimate strips them), and a manager who could set signatureStatus: 'signed' or
+  //    repoint signatureEnvelopeId would block a send ("already signed") or cut the real contract's status off the estimate.
+  //    The creator branch is unchanged (it never froze them).
+  console.log('server-mirrored signing state');
+  const signing = {
+    signatureStatus: 'signed', signatureProvider: 'forged', signatureEnvelopeId: 'env-forged',
+    signatureUpdatedAt: new Date('2026-12-02'), signedAt: new Date('2026-12-02'),
+  };
+  for (const [k, v] of Object.entries(signing)) {
+    await check('a manager cannot set ' + k + ' on a rep\'s estimate that has none', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a')), edit({ [k]: v })));
+    await check('a company_admin cannot set ' + k + ' on a rep\'s estimate that has none', 'deny', updateDoc(E(coAdmin, await mk('alice', 'co-a')), edit({ [k]: v })));
+    await check('a manager cannot change ' + k + ' once the server set it', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a', { [k]: k === 'signedAt' || k === 'signatureUpdatedAt' ? new Date('2026-11-20') : 'sent' })), edit({ [k]: v })));
+    await check('a manager cannot remove ' + k, 'deny', updateDoc(E(mgr, await mk('alice', 'co-a', { [k]: k === 'signedAt' || k === 'signatureUpdatedAt' ? new Date('2026-11-20') : 'sent' })), edit({ [k]: null })));
+    await check('the creator still writes ' + k + ' on their own estimate (unchanged: the creator branch never froze it)', 'allow', updateDoc(E(alice, await mk('alice', 'co-a')), edit({ [k]: v })));
+  }
+  const signedState = { signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-1', signatureUpdatedAt: new Date('2026-11-20') };
+  await check('positive control: a manager edits a rep\'s estimate that carries the server\'s signing state (the fields are untouched)', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), edit()));
+  await check('positive control: a manager writes the same signing state back unchanged (a whole-document save)', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), edit(signedState)));
+  await check('positive control: a manager archives a rep\'s estimate that carries the signing state', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), { deleted: true, deletedAt: serverTimestamp() }));
+  await check('positive control: a platform admin changes the signing state (as before)', 'allow', updateDoc(E(platform, await mk('alice', 'co-a', signedState)), edit({ signatureStatus: 'signed' })));
+
   // -- ASSIGN: a staff writer may point leadId only at a customer of the estimate's company
   console.log('assign (leadId)');
   await check('a manager assigns a rep\'s estimate to the rep\'s customer', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a')), { leadId: 'leadA1', addr: '1 Oak St', owner: 'Pat Home', updatedAt: serverTimestamp() }));
@@ -201,6 +232,17 @@ async function run() {
   await check('positive control: the same manager assigns it to a company customer', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', { leadId: 'leadB1' })), { leadId: 'leadA1' }));
   await check('positive control: the creator assigns their own estimate to their own customer', 'allow', updateDoc(E(alice, await mk('alice', 'co-a')), { leadId: 'leadA1' }));
   await check('positive control: a solo owner assigns their own estimate to their own customer', 'allow', updateDoc(E(solo, await mk('solo', 'solo')), { leadId: 'leadSolo' }));
+  // The claim and identity conditions of estimateStaffEdit, each defended on its own (review F4).
+  await check('a manager whose companyId claim is a NUMBER cannot edit an estimate whose companyId is the same number', 'deny', updateDoc(E(numberClaimMgr, await mk('alice', 5)), edit()));
+  await check('positive control: that estimate is editable by its creator (the number is not what blocks it)', 'allow', updateDoc(E(alice, await mk('alice', 5)), edit()));
+  await check('an anonymous-provider token that carries manager claims cannot edit a rep\'s estimate', 'deny', updateDoc(E(anonMgr, await mk('alice', 'co-a')), edit()));
+  await check('an anonymous-provider token with manager claims cannot assign it either', 'deny', updateDoc(E(anonMgr, await mk('alice', 'co-a')), { leadId: 'leadA1' }));
+  await check('positive control: the same claims on a normal (custom-provider) token edit it', 'allow', updateDoc(E(customMgr, await mk('alice', 'co-a')), edit()));
+  // leadId length: 128 characters is the most a customer id may be; a longer id that EXISTS with a matching company is still refused.
+  // (The path-shaped and non-string cases below are refused by the rules engine itself even without the rule's own filters, so
+  // they are belt and braces: the checks above pass either way, and the size check is what these two pin.)
+  await check('a manager assigns to a customer whose id is exactly 128 characters', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a')), { leadId: LONG128 }));
+  await check('a manager cannot assign to a customer whose id is 129 characters, even one that exists in the company', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a')), { leadId: LONG129 }));
   // KNOWN GAP, unchanged by this change and kept on purpose: the creator branch has
   // never checked leadId. A creator can still point their own estimate at another
   // company's customer; nothing in this change widens or narrows that. The send
