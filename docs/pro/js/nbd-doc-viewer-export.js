@@ -195,6 +195,10 @@
   const CSS = [
     // The viewer's status pill hides itself 2.5 s after each message; this keeps it up while a PDF is prepared.
     '.nbdv-status.nbdv-hold{display:block}',
+    // The viewer puts the pill 70 px up from the bottom of the screen. A phone's footer is taller than that, so
+    // a line held there would lie over the buttons: keep it just above the footer instead.
+    '.nbdv-body{position:relative}',
+    '.nbdv-status{bottom:12px}',
     '.nbdv-pv-count{position:sticky;top:0;z-index:1;box-sizing:border-box;width:max-content;max-width:100%;margin:0 auto 10px;padding:6px 14px;border-radius:999px;background:var(--s2,#1c1c1e);border:1px solid var(--br,rgba(255,255,255,.15));color:var(--t,#fff);font-size:14px;line-height:1.4;text-align:center}',
     '.nbdv-pv-page{box-sizing:border-box;display:grid;place-items:center;width:100%;max-width:900px;margin:0 auto 12px;padding:0;overflow:hidden;border-radius:4px;background:#fff;color:#4c4c4d;font-size:14px;line-height:1.4;text-align:center}',
     '.nbdv-pv-page canvas{display:block;width:100%;height:auto}',
