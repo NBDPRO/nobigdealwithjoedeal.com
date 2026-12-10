@@ -38,6 +38,11 @@
  *      at the scroll position of the screen just left; tapping the screen you are
  *      already on does not move the page; the browser's Back leaves the page alone
  *      (checked with the browser's own scroll restoration on and off).
+ *   4. The same for an in-page link to another screen (Home's "Plan Jobs", the
+ *      Money close-out list, the breadcrumb are <a href="#/...">): the browser
+ *      changes the hash itself, so it reaches the app as a hashchange, the same
+ *      event Back and Forward cause. The link opens Schedule at the top; Back
+ *      and Forward after it still leave the page where the browser puts it.
  *
  * Not covered here: real iOS / WebKit. This is Chromium with a simulated inset.
  *
@@ -349,6 +354,45 @@ const landing = (page) => page.evaluate(() => {
       ok('control: Home is scrolled 200px before Back', y === 200, 'scrollY ' + y);
       y = await back('crm');
       ok('Back (Home to Pipeline) does not scroll the page to the top', y === 200, 'scrollY ' + y);
+
+      ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
+      await s.ctx.close();
+    }
+
+    // ── 4. an in-page link to another screen ───────────────────────────────
+    console.log('4. phone: an in-page link opens another screen at the top; Back and Forward after it leave the page alone');
+    {
+      const s = await openSample(browser, ORIGIN, false);
+      const { page } = s;
+      await settle(page);
+      // The real link on Home, "N signed jobs need a week ... Plan Jobs": an <a href="#/schedule">, not a button.
+      const link = page.locator('a.pr-needs-link');
+      ok('control: Home shows the "Plan Jobs" link, a plain <a href="#/schedule">', (await link.count()) === 1 && (await link.getAttribute('href')) === '#/schedule');
+      await link.scrollIntoViewIfNeeded();
+      const homeY = await scrollY(page);
+      ok('control: Home is scrolled down to the link before the tap', homeY > 0, 'scrollY ' + homeY);
+
+      await link.tap();
+      await page.waitForFunction(() => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-schedule'; }, null, { timeout: 15000, polling: 100 });
+      await settle(page);
+      let y = await scrollY(page);
+      const range = await page.evaluate(() => document.scrollingElement.scrollHeight - window.innerHeight);
+      ok('control: Schedule is long enough that "not at the top" would show', range >= 150, 'scroll range ' + range);
+      ok('the link, Home to Schedule: Schedule opens at the top', y === 0, 'scrollY ' + y);
+
+      // History, as a user gets it. Chrome puts each page back where it was left; the app must not undo that.
+      const step = async (dir, view) => {
+        await page.evaluate((d) => history[d](), dir);
+        await page.waitForFunction((v) => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-' + v; }, view, { timeout: 15000, polling: 100 });
+        await settle(page);
+        return scrollY(page);
+      };
+      y = await scrollTo(page, 300);
+      ok('control: Schedule is scrolled 300px before Back', y === 300, 'scrollY ' + y);
+      y = await step('back', 'home');
+      ok('Back after the link brings Home back where it was left (the first entry, no hash)', y === homeY, 'scrollY ' + y + ', left at ' + homeY);
+      y = await step('forward', 'schedule');
+      ok('Forward to Schedule brings it back where it was left, not at the top', y === 300, 'scrollY ' + y);
 
       ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
       await s.ctx.close();
