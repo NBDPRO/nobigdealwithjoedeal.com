@@ -407,7 +407,7 @@
       'js/d2d-tracker-2026b.js?v=6'
     ],
     // PDF export libs (PR 2b2). Consumers: the doc-viewer's "Download PDF"
-    // (nbd-doc-viewer.js handlePdf -> window.html2pdf) and customer.html's
+    // (nbd-doc-viewer-export.js -> window.html2pdf) and customer.html's
     // estimate export (window.jspdf). 2026-10-16: jsPDF 4.2.1 + html2pdf 0.14.0
     // (security advisories). html2pdf is built by scripts/vendor-pdf-libs.js
     // WITHOUT its own jsPDF copy and uses window.jspdf, so jsPDF downloads once
@@ -416,6 +416,16 @@
     pdfexport: [
       '/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js',
       '/assets/vendor/html2pdf/0.14.0/html2pdf.nbd.min.js'
+    ],
+    // The document viewer's PDF buttons (2026-12-10): loaded on the first tap
+    // of Download PDF, or of Share PDF / Preview PDF in the installed iPhone
+    // app (nbd-doc-viewer.js handlePdf). The engine above is loaded from the
+    // export file only when a PDF has to be built. file-handoff.js is also a
+    // start-up tag in the installed iPhone app (standalone-compat.js): keep
+    // its ?v= the same in both places.
+    docexport: [
+      'js/file-handoff.js?v=1',
+      'js/nbd-doc-viewer-export.js?v=1'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [

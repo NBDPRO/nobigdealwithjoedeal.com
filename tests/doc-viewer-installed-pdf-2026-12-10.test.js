@@ -64,7 +64,8 @@ const serverSays = (body) => () => Promise.resolve({ ok: true, blob: () => Promi
  *   o.platform   a PLATFORMS key (default iphoneApp). `ios` is window._iosApp, as standalone-compat.js sets it.
  *   o.startup    'failed' = the start-up tag for file-handoff.js is on the page but the file never ran
  *   o.flagLate   true = window._iosApp is not set at start-up (the test sets it later)
- *   o.script     (path, nth) => 'fail' to make that script tag fail to load
+ *   o.script     (path, nth) => 'fail' to make that script tag fail to load, 'hang' to make it never answer
+ *   o.parser     'throws' = the browser's HTML parser throws (something nobody planned for)
  *   o.build      { ms, fails, never }: how the stand-in PDF engine behaves
  *   o.fetch      (url) => Response-like (default: every fetch is refused)
  *   o.shares     what each navigator.share call does, in order: 'ok' or an error name (default 'ok')
@@ -118,7 +119,9 @@ function world(o) {
     log.scripts.push(path);
     const nth = log.scripts.filter((x) => x === path).length;
     Promise.resolve().then(() => {
-      const fails = o.script && o.script(path, nth) === 'fail';
+      const plan = o.script ? o.script(path, nth) : '';
+      if (plan === 'hang') return;                                         // the request never answers
+      const fails = plan === 'fail';
       if (/^\/assets\/vendor\/jspdf\//.test(path)) { if (!fails) win.jspdf = {}; }
       else if (/^\/assets\/vendor\/html2pdf\//.test(path)) { if (!fails) win.html2pdf = html2pdf; }
       else if (fails || !K.exists('docs' + path)) { if (tag.onerror) tag.onerror(); return; }
@@ -166,6 +169,7 @@ function world(o) {
   }
   class Parser {
     parseFromString(html) {
+      if (o.parser === 'throws') throw new Error('parser blew up');
       const body = { html, firstChild: null, querySelectorAll: () => [], insertBefore() {}, cloneNode() { return { html }; } };
       return { head: { querySelectorAll: () => [] }, body };
     }
@@ -381,6 +385,507 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     ok('a required signature that is missing: a message names it, and no PDF is made', w.pill().text === 'Sign required: homeowner, rep'
       && w.log.toasts.some((t) => t.msg === 'Required signatures missing: homeowner, rep' && t.kind === 'error') && w.log.builds.length === 0, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
   });
+  await scene(async () => {
+    const w = world({ platform: 'iphoneApp' });
+    w.openDoc({ html: TO_SIGN });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(3250 + 2250);
+    ok('installed iPhone, pad silent: Share PDF still ends with the PDF ready', w.log.builds.length === 1 && w.dialogs().length === 1 && !!w.button('Share PDF'), JSON.stringify({ builds: w.log.builds.length, pill: w.pill() }));
+    ok('...and no status is left on screen', w.pill().on === false, JSON.stringify(w.pill()));
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('...one tap on the card sends it to the share sheet', w.log.shares.length === 1 && !!w.sharedFile(), w.log.shares.length);
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('The footer, by platform');
+  for (const platform of Object.keys(PLATFORMS)) {
+  await scene(async () => {
+    const w = world({ platform });
+    w.openDoc();
+    const labels = w.footer();
+    if (PLATFORMS[platform].ios) ok(platform + ': Save to Customer, Email, Share PDF, Preview PDF', sameFooter(labels, IPHONE_FOOTER), JSON.stringify(labels));
+    else ok(platform + ': Save to Customer, Email, Print, Download PDF (as today)', sameFooter(labels, DESKTOP_FOOTER), JSON.stringify(labels));
+  });
+  }
+  await scene(async () => {
+    const w = world();
+    w.openDoc();
+    ok('installed iPhone: nothing in the footer says Print or Download', !w.footer().some((l) => /print|download/i.test(l)), JSON.stringify(w.footer()));
+    ok('...and the page drawer and the PDF tools are not fetched until a button is tapped', w.log.pdfjsLoads === 0 && w.asked('nbd-doc-viewer-export') === 0 && w.asked('/assets/vendor/') === 0, JSON.stringify(w.log.scripts));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Installed iPhone — Share PDF: the PDF goes to the share sheet and the viewer stays');
+  await scene(async () => {
+    const w = world();
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await settle();
+    ok('a status shows at once: "Preparing PDF…"', w.pill().on && w.pill().text === 'Preparing PDF…', JSON.stringify(w.pill()));
+    await w.pass(2500);
+    const file = w.sharedFile();
+    ok('the share sheet is asked for once, with one file', w.log.shares.length === 1 && !!file && w.log.shares[0].files.length === 1, JSON.stringify({ shares: w.log.shares.length }));
+    ok('...a PDF named as the document is', !!file && file.name === 'Smith-Estimate.pdf' && file.type === 'application/pdf', file && file.name + ' ' + file.type);
+    ok('...with the bytes the PDF engine made', !!file && (await textOf(file)) === BUILT);
+    ok('the PDF was made as a file, never as a download', w.log.builds.length === 1 && w.log.builds[0].kind === 'outputPdf:blob', JSON.stringify(w.log.builds.map((b) => b.kind)));
+    ok('...with the page set-up the download uses', JSON.stringify(w.log.builds[0] && w.log.builds[0].opt) === JSON.stringify({
+      margin: [10, 10, 10, 10], filename: 'Smith-Estimate.pdf', image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
+    }), JSON.stringify(w.log.builds[0] && w.log.builds[0].opt));
+    ok('no download link was clicked, no window opened, the app window was not navigated', w.stayedPut(), JSON.stringify({ c: w.log.linkClicks.length, w: w.log.windows, n: w.log.navigations }));
+    ok('no card was needed and no status is left on screen', w.dialogs().length === 0 && w.pill().on === false, JSON.stringify(w.pill()));
+    ok('nothing on screen says "download"', !saysDownload(w), JSON.stringify(w.log.toasts));
+    ok('the viewer is still open', w.viewerOpen());
+    w.tap(w.doc.getElementById('nbdv-close'));
+    await settle();
+    ok('...and its Close button closes it', !w.viewerOpen());
+  });
+  await scene(async () => {
+    // The second tap: the PDF is already made, so the share sheet opens straight away.
+    const w = world();
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    w.tap(w.btn('Share PDF'));
+    await settle();
+    ok('a second tap shares the same PDF at once, without making it again', w.log.shares.length === 2 && w.log.builds.length === 1 && w.sharedFile(1) === w.sharedFile(0),
+      JSON.stringify({ shares: w.log.shares.length, builds: w.log.builds.length }));
+    w.openDoc({ html: PLAIN.replace('Smith', 'Jones'), filename: 'Jones-Estimate.pdf' });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    const third = w.sharedFile(2);
+    ok('another document gets its own PDF', w.log.builds.length === 2 && !!third && third.name === 'Jones-Estimate.pdf' && /Jones/.test(w.log.builds[1].html), JSON.stringify({ builds: w.log.builds.length }));
+  });
+  await scene(async () => {
+    // A slow build: the tap is too old to open the share sheet, so a card asks for one more tap.
+    const w = world({ build: { ms: 6000 } });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(5000);
+    ok('while the PDF is being made the status stays on screen', w.pill().on && w.pill().text === 'Preparing PDF…', JSON.stringify(w.pill()));
+    await w.pass(3500);
+    ok('two quick taps make one PDF', w.log.builds.length === 1, w.log.builds.length);
+    const d = w.dialogs();
+    const title = d[0] && w.doc.getElementById(d[0].getAttribute('aria-labelledby'));
+    ok('a slow build ends with the "Your PDF is ready" card', d.length === 1 && !!title && title.textContent === 'Your PDF is ready' && w.log.shares.length === 0, title && title.textContent);
+    ok('...and the status is gone', w.pill().on === false, JSON.stringify(w.pill()));
+    const go = w.button('Share PDF');
+    if (go) w.tap(go);
+    await settle();
+    ok('its Share PDF button opens the share sheet with the PDF', w.log.shares.length === 1 && !!w.sharedFile() && w.sharedFile().name === 'Smith-Estimate.pdf');
+    ok('the card closes, the viewer is still open, nothing replaced the app window', w.dialogs().length === 0 && w.viewerOpen() && w.stayedPut());
+  });
+  await scene(async () => {
+    const w = world({ build: { fails: true } });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('a PDF that cannot be made: a plain message, and no share sheet', w.pill().text === 'PDF failed' && w.log.toasts.some((t) => t.msg === 'PDF failed: canvas too large' && t.kind === 'error') && w.log.shares.length === 0,
+      w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+    ok("...and the PDF engine's see-through cover is taken off the page", w.covers().length === 0, w.covers().length);
+    await w.pass(3000);
+    ok('...and the message goes away by itself', w.pill().on === false, JSON.stringify(w.pill()));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('...and the button can be tapped again', w.log.builds.length === 2, w.log.builds.length);
+    ok('nothing replaced the app window', w.stayedPut() && w.viewerOpen());
+  });
+  await scene(async () => {
+    const w = world({ build: { never: true } });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(60000);
+    ok('a build that hangs: the status is still on screen after a minute', w.pill().on && w.pill().text === 'Preparing PDF…', JSON.stringify(w.pill()));
+    await w.pass(35000);
+    ok('...and it ends with a plain message, not a status that stays', w.log.toasts.length === 1 && w.log.toasts[0].kind === 'error' && /too long/i.test(w.log.toasts[0].msg), JSON.stringify(w.log.toasts));
+    ok("...with the PDF engine's cover unable to block taps", w.covers().every((c) => c.style.pointerEvents === 'none'), w.covers().length);
+    await w.pass(3000);
+    ok('...the status is gone', w.pill().on === false, JSON.stringify(w.pill()));
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('...and the button can be tapped again', w.log.builds.length === 2, w.log.builds.length);
+  });
+  await scene(async () => {
+    const w = world({ build: { ms: 4000 } });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(3000);
+    w.win.NBDDocViewer.close();
+    await w.pass(4000);
+    ok('the viewer closed while the PDF was being made: no share sheet and no card appear over the CRM', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0,
+      JSON.stringify({ shares: w.log.shares.length, dialogs: w.dialogs().length }));
+  });
+  await scene(async () => {
+    const w = world({ canShare: false });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('a phone that cannot share files: a plain message, no download, no window', w.dialogs().length === 1 && /can’t share files/.test(w.dialogs()[0].textContent) && w.log.shares.length === 0 && w.stayedPut(),
+      w.dialogs()[0] && w.dialogs()[0].textContent);
+  });
+  await scene(async () => {
+    const w = world({ script: (path) => (/html2pdf/.test(path) ? 'fail' : '') });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(1000);
+    ok('the PDF engine did not load: a plain message', w.pill().text === 'PDF engine unavailable' && w.log.toasts.some((t) => /check your connection/i.test(t.msg) && t.kind === 'error') && w.log.shares.length === 0, w.pill().text);
+    await w.pass(3000);
+    ok('...that goes away by itself', w.pill().on === false, JSON.stringify(w.pill()));
+  });
+  await scene(async () => {
+    const w = world({ script: (path) => (/nbd-doc-viewer-export/.test(path) ? 'fail' : '') });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(1000);
+    ok('the PDF buttons\' own file did not load: a plain message', w.pill().text === 'PDF engine unavailable' && w.log.toasts.some((t) => /check your connection/i.test(t.msg) && t.kind === 'error') && w.stayedPut(), w.pill().text);
+  });
+  await scene(async () => {
+    // file-handoff.js failed at start-up (its tag is on the page, so the loader counts it as loaded).
+    const w = world({ startup: 'failed' });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('the share tools missed start-up: they are asked for once more, and the PDF is shared', w.asked('file-handoff') === 1 && w.log.shares.length === 1 && !!w.sharedFile(), JSON.stringify({ asked: w.log.scripts, shares: w.log.shares.length }));
+    const w2 = world({ startup: 'failed', script: (path) => (/file-handoff/.test(path) ? 'fail' : '') });
+    w2.openDoc();
+    w2.tap(w2.btn('Share PDF'));
+    await w2.pass(2500);
+    ok('...and when they still cannot load: a plain message, nothing else', w2.log.toasts.length === 1 && w2.log.toasts[0].kind === 'error' && /check your connection/i.test(w2.log.toasts[0].msg)
+      && w2.log.builds.length === 0 && w2.stayedPut(), JSON.stringify(w2.log.toasts));
+    await w2.pass(3000);
+    ok('...and no status that stays', w2.pill().on === false, JSON.stringify(w2.pill()));
+  });
+  await scene(async () => {
+    // The share tools missed start-up and the second request for them never answers at all.
+    const w = world({ startup: 'failed', script: (path) => (/file-handoff/.test(path) ? 'hang' : '') });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(60000);
+    ok('the share tools never arrive: the status is still on screen after a minute', w.pill().on && w.pill().text === 'Preparing PDF…', JSON.stringify(w.pill()));
+    await w.pass(35000);
+    ok('...and it ends with a plain message', w.log.toasts.length === 1 && w.log.toasts[0].kind === 'error' && /too long/i.test(w.log.toasts[0].msg) && w.stayedPut(), JSON.stringify(w.log.toasts));
+    await w.pass(3000);
+    ok('...and no status that stays', w.pill().on === false, JSON.stringify(w.pill()));
+  });
+  await scene(async () => {
+    // Something nobody planned for goes wrong while the PDF is prepared.
+    const w = world({ parser: 'throws' });
+    w.openDoc();
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    ok('an unexpected error: a plain message, not a status that stays or a silent stop', w.pill().text === 'PDF failed' && w.log.toasts.length === 1 && w.log.toasts[0].kind === 'error' && /^PDF failed/.test(w.log.toasts[0].msg)
+      && w.log.shares.length === 0 && w.stayedPut(), w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+    await w.pass(3000);
+    ok('...the message goes away by itself', w.pill().on === false, JSON.stringify(w.pill()));
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    ok('...and the buttons still answer afterwards', w.log.toasts.length === 2 && !w.sheet(), JSON.stringify(w.log.toasts));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Installed iPhone — a document that has a PDF made by the server');
+  await scene(async () => {
+    const w = world({ fetch: serverSays(FROM_SERVER) });
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    const file = w.sharedFile();
+    ok("the server's PDF is fetched, once", w.log.fetched.length === 1 && w.log.fetched[0] === SERVER_PDF, JSON.stringify(w.log.fetched));
+    ok('...and shared as a file under the document\'s name', !!file && file.name === 'Smith-Estimate.pdf' && file.type === 'application/pdf' && (await textOf(file)) === FROM_SERVER, file && file.name);
+    ok('...the PDF engine is never loaded', w.asked('/assets/vendor/') === 0 && w.log.builds.length === 0, JSON.stringify(w.log.scripts));
+    ok('...and the link is not opened in a window', w.stayedPut(), JSON.stringify(w.log.windows));
+    w.tap(w.btn('Share PDF'));
+    await settle();
+    ok('a second tap shares it at once without fetching again', w.log.shares.length === 2 && w.log.fetched.length === 1, JSON.stringify({ shares: w.log.shares.length, fetched: w.log.fetched.length }));
+  });
+  await scene(async () => {
+    const w = world();   // every fetch is refused
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(2500);
+    const file = w.sharedFile();
+    ok('the fetch is refused: the PDF is made on the phone instead, and shared', w.log.fetched.length === 1 && w.log.builds.length === 1 && !!file && (await textOf(file)) === BUILT && w.stayedPut(),
+      JSON.stringify({ fetched: w.log.fetched.length, builds: w.log.builds.length }));
+  });
+  await scene(async () => {
+    const w = world({ fetch: () => new Promise(() => {}) });   // a fetch that never answers
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(20000 + 2500 + 500);
+    ok('the fetch never answers: after 20 seconds the PDF is made on the phone instead', w.log.builds.length === 1 && w.dialogs().length === 1 && w.pill().on === false, JSON.stringify({ builds: w.log.builds.length, dialogs: w.dialogs().length }));
+  });
+  await scene(async () => {
+    const w = world({ fetch: serverSays(FROM_SERVER) });
+    w.openDoc({ html: TO_SIGN, url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('a document signed here: the PDF is made from the signed copy, not fetched from the server', w.log.fetched.length === 0 && w.log.builds.length === 1 && w.log.builds[0].html === SIGNED && w.log.shares.length === 1,
+      JSON.stringify({ fetched: w.log.fetched.length, builds: w.log.builds.length }));
+  });
+  await scene(async () => {
+    // A document that is only a link (no page to build from), and the fetch is refused.
+    const w = world();
+    w.openDoc({ html: '', url: SERVER_PDF });
+    w.tap(w.btn('Share PDF'));
+    await w.pass(500);
+    ok('only a link, fetch refused: Share PDF shares the link', w.log.shares.length === 1 && w.log.shares[0].url === SERVER_PDF && !w.log.shares[0].files && w.stayedPut(), JSON.stringify(w.log.shares));
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(500);
+    ok('...and Preview PDF says plainly that it cannot be shown here', w.log.toasts.length === 1 && /Share PDF/.test(w.log.toasts[0].msg) && !w.sheet() && w.log.shares.length === 1 && w.stayedPut(), JSON.stringify(w.log.toasts));
+    await w.pass(3000);
+    ok('...with no status that stays', w.pill().on === false, JSON.stringify(w.pill()));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Installed iPhone — Preview PDF: the real pages, inside the app, with Back');
+  await scene(async () => {
+    const w = world({ pages: 5, dpr: 3 });
+    w.openDoc();
+    const preview = w.btn('Preview PDF');
+    w.tap(preview);
+    await w.pass(2500);
+    const sheet = w.sheet();
+    ok('a full-screen sheet opens over the viewer, named after the document', !!sheet && sheet.getAttribute('role') === 'dialog' && /Smith Estimate/.test(sheet.textContent), sheet && sheet.textContent);
+    ok('it has a Back button and a Share PDF button', !!w.button('Back') && !!sheet && sheet.querySelectorAll('button').some((b) => b.textContent === 'Share PDF'));
+    ok('the share sheet was not opened', w.log.shares.length === 0 && w.log.refusedShares === 0);
+    ok('the page drawer was fetched now, and only now', w.log.pdfjsLoads === 1);
+    const given = w.log.opened[0] && w.log.opened[0].data;
+    ok('it is given the bytes of the very PDF that Share PDF would send', !!given && Buffer.from(given).toString('latin1') === BUILT, given && given.length);
+    const boxes = w.pageBoxes();
+    ok('one page-shaped box per page, each named for a screen reader', boxes.length === 5 && boxes[0].getAttribute('aria-label') === 'Page 1 of 5' && boxes[4].getAttribute('aria-label') === 'Page 5 of 5', boxes.length);
+    ok('a line reads "Page 1 of 5"', w.pageLine() === 'Page 1 of 5', w.pageLine());
+    ok('page 1 is drawn on a canvas inside its box', w.log.drawn.length === 1 && w.log.drawn[0].n === 1 && !!boxes[0] && boxes[0].querySelectorAll('canvas').length === 1, JSON.stringify(w.log.drawn.map((d) => d.n)));
+    ok('...at the width of the screen, with the sharpness capped at 2x (a 3x phone)', w.log.drawn[0] && w.log.drawn[0].canvas.width === 720, w.log.drawn[0] && w.log.drawn[0].canvas.width);
+    ok('the other pages are not drawn yet', boxes.slice(1).every((b) => b.querySelectorAll('canvas').length === 0));
+
+    w.scroll(boxes[1], true);
+    w.scroll(boxes[2], true);
+    await settle();
+    ok('pages are drawn as they come near the screen', w.log.drawn.map((d) => d.n).join() === '1,2,3' && boxes[2].querySelectorAll('canvas').length === 1, w.log.drawn.map((d) => d.n).join());
+    ok('the line follows: "Page 3 of 5"', w.pageLine() === 'Page 3 of 5', w.pageLine());
+    const firstCanvas = w.log.drawn[0].canvas;
+    w.scroll(boxes[0], false);
+    await settle();
+    ok('a page that scrolls far away gives its memory back', firstCanvas.width === 0 && firstCanvas.height === 0 && boxes[0].querySelectorAll('canvas').length === 0, firstCanvas.width);
+    w.scroll(boxes[0], true);
+    await settle();
+    ok('...and is drawn again when it comes back', boxes[0].querySelectorAll('canvas').length === 1 && w.log.drawn.length === 4, w.log.drawn.length);
+
+    const shareInSheet = sheet.querySelectorAll('button').filter((b) => b.textContent === 'Share PDF')[0];
+    w.tap(shareInSheet);
+    ok('Share PDF on the sheet opens the share sheet inside that tap, with the PDF', w.log.shares.length === 1 && !!w.sharedFile() && w.sharedFile().name === 'Smith-Estimate.pdf');
+    await settle();
+
+    const live = w.log.drawn.map((d) => d.canvas).filter((c) => c.width > 0);
+    w.doc.activeElement = null;
+    w.tap(w.button('Back'));
+    await settle();
+    ok('Back takes the sheet away', !w.sheet() && w.dialogs().length === 0);
+    ok('...the viewer is exactly where it was', w.viewerOpen() && w.doc.getElementById('nbdv-title').textContent === 'Smith Estimate' && sameFooter(w.footer(), IPHONE_FOOTER));
+    ok('...with the Preview PDF button holding the focus', w.doc.activeElement === preview);
+    ok('...the PDF is let go of: document closed, page watchers stopped, canvases emptied', w.log.destroyed === 1 && w.log.observers.length > 0 && w.log.observers.every((io) => io.off) && live.length > 0 && live.every((c) => c.width === 0),
+      JSON.stringify({ destroyed: w.log.destroyed, off: w.log.observers.map((io) => io.off) }));
+    ok('nothing replaced the app window, and nothing says "download"', w.stayedPut() && !saysDownload(w));
+    w.tap(w.doc.getElementById('nbdv-close'));
+    await settle();
+    ok("the viewer's Close still works", !w.viewerOpen());
+  });
+  await scene(async () => {
+    const w = world({ dpr: 1 });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    ok('on a 1x screen the page is drawn at 1x', w.log.drawn[0] && w.log.drawn[0].canvas.width === 360, w.log.drawn[0] && w.log.drawn[0].canvas.width);
+    w.key('Escape');
+    await settle();
+    ok('Escape closes the preview and leaves the viewer open', !w.sheet() && w.viewerOpen());
+    w.tap(w.btn('Preview PDF'));
+    await settle();
+    ok('a second Preview opens at once, without making the PDF again', !!w.sheet() && w.log.builds.length === 1, w.log.builds.length);
+    w.tap(w.button('Back'));
+    w.tap(w.btn('Share PDF'));
+    await settle();
+    ok('...and Share PDF after a preview shares that same PDF at once', w.log.shares.length === 1 && w.log.builds.length === 1, JSON.stringify({ shares: w.log.shares.length, builds: w.log.builds.length }));
+  });
+  await scene(async () => {
+    const w = world({ pdfjs: 'slow', build: { ms: 1000 } });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2750);
+    ok('while the PDF is being made: "Preparing PDF…" stays on screen', w.pill().on && w.pill().text === 'Preparing PDF…' && !w.sheet(), JSON.stringify(w.pill()));
+    await w.pass(750);
+    ok('while the pages are on their way the sheet says so in plain words', !!w.sheet() && /Getting the pages ready/.test(w.pageLine()) && w.pill().on === false, w.pageLine());
+    w.tap(w.button('Back'));
+    w.pdfjsArrives();
+    await settle();
+    ok('Back before the pages arrive: nothing is drawn afterwards', w.log.drawn.length === 0 && !w.sheet() && w.viewerOpen());
+  });
+  await scene(async () => {
+    const w = world({ fetch: serverSays(FROM_SERVER) });
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(500);
+    const given = w.log.opened[0] && w.log.opened[0].data;
+    ok("a document with a server PDF: the preview shows the server's own pages", !!w.sheet() && !!given && Buffer.from(given).toString('latin1') === FROM_SERVER && w.log.builds.length === 0 && w.stayedPut());
+  });
+  await scene(async () => {
+    // pdf.js cannot load at all. (The real loader is left in place here: this test window cannot import modules.)
+    const w = world({ pdfjs: 'real' });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    const sheet = w.sheet();
+    ok('the page drawer cannot load: the sheet says so and points at Share PDF', !!sheet && /The pages can’t be shown here\. Tap Share PDF/.test(w.pagesArea().textContent), w.pagesArea() && w.pagesArea().textContent);
+    const shareInSheet = sheet && sheet.querySelectorAll('button').filter((b) => b.textContent === 'Share PDF')[0];
+    if (shareInSheet) w.tap(shareInSheet);
+    await settle();
+    ok('...Share PDF on the sheet still sends the PDF', w.log.shares.length === 1 && !!w.sharedFile());
+    ok('...and the PDF is never opened in a window, navigated to or downloaded', w.stayedPut());
+    w.tap(w.button('Back'));
+    await settle();
+    ok('...Back returns to the viewer', !w.sheet() && w.viewerOpen());
+  });
+  await scene(async () => {
+    const w = world({ pdfjs: 'fails' });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    ok('the page drawer fails to arrive: the same plain line', !!w.sheet() && /The pages can’t be shown here/.test(w.pagesArea().textContent) && w.stayedPut(), w.pagesArea() && w.pagesArea().textContent);
+  });
+  await scene(async () => {
+    const w = world({ badPages: [1] });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    ok('the first page cannot be drawn: the same plain line, and the PDF is let go of', !!w.sheet() && /The pages can’t be shown here/.test(w.pagesArea().textContent) && w.log.destroyed === 1 && w.pageBoxes().length === 0,
+      w.pagesArea() && w.pagesArea().textContent);
+  });
+  await scene(async () => {
+    const w = world({ badPages: [2] });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    const boxes = w.pageBoxes();
+    w.scroll(boxes[1], true);
+    w.scroll(boxes[2], true);
+    await settle();
+    ok('one later page cannot be drawn: that box says so, the rest are drawn', boxes.length === 3 && /can’t be shown/.test(boxes[1].textContent) && boxes[2].querySelectorAll('canvas').length === 1 && boxes[0].querySelectorAll('canvas').length === 1,
+      boxes[1] && boxes[1].textContent);
+  });
+  await scene(async () => {
+    const w = world({ canShare: false });
+    w.openDoc();
+    w.tap(w.btn('Preview PDF'));
+    await w.pass(2500);
+    ok('a phone that cannot share files can still preview', !!w.sheet() && w.log.drawn.length === 1 && !!w.button('Back'));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Installed iPhone — Print can never open a window');
+  await scene(async () => {
+    // Whatever the footer shows: here it was built before the app knew it was installed.
+    const w = world({ flagLate: true });
+    w.openDoc();
+    const print = w.btn('Print');
+    w.win._iosApp = true;
+    w.tap(print);
+    await w.pass(3500);
+    ok('a Print tap in the installed iPhone app opens no window', w.log.windows.length === 0, JSON.stringify(w.log.windows));
+    ok('...it hands the PDF to the share sheet (which has Print)', w.log.shares.length === 1 && !!w.sharedFile(), w.log.shares.length);
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  section('Everywhere else — Download PDF and Print are what they were');
+  for (const platform of ['desktopTab', 'desktopApp', 'macDockApp', 'androidApp', 'iphoneTab']) {
+  await scene(async () => {
+    const w = world({ platform });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    const first = w.pill().text;
+    await w.pass(1000);
+    const second = w.pill().text;
+    await w.pass(1500);
+    ok(platform + ': Download PDF makes the PDF and downloads it, once', w.log.builds.length === 1 && w.log.builds[0].kind === 'save' && w.log.linkClicks.length === 1
+      && w.log.linkClicks[0].download === 'Smith-Estimate.pdf', JSON.stringify({ builds: w.log.builds.map((b) => b.kind), clicks: w.log.linkClicks.length }));
+    ok(platform + ': the status reads "Loading PDF engine…", "Generating PDF...", "✓ PDF downloaded"', first === 'Loading PDF engine…' && second === 'Generating PDF...' && w.pill().text === '✓ PDF downloaded',
+      JSON.stringify([first, second, w.pill().text]));
+    ok(platform + ': the toast reads "✓ PDF saved to downloads"', w.log.toasts.length === 1 && w.log.toasts[0].msg === '✓ PDF saved to downloads' && w.log.toasts[0].kind === 'success', JSON.stringify(w.log.toasts));
+    ok(platform + ': no share sheet, no card, no window', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && w.log.windows.length === 0);
+  });
+  }
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok('the page set-up handed to the PDF engine is unchanged', JSON.stringify(w.log.builds[0] && w.log.builds[0].opt) === JSON.stringify({
+      margin: [10, 10, 10, 10], filename: 'Smith-Estimate.pdf', image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
+    }) && w.log.builds[0].html === PLAIN, JSON.stringify(w.log.builds[0] && w.log.builds[0].opt));
+    ok('the page drawer is never fetched', w.log.pdfjsLoads === 0);
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok('a second Download PDF makes and downloads it again (as today)', w.log.builds.length === 2 && w.log.linkClicks.length === 2, w.log.builds.length);
+  });
+  await scene(async () => {
+    // The PDF engine is already on the page (the customer page's estimate export loads it): as today, no "Loading" line.
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc();
+    await w.win.ScriptLoader.loadBundle('pdfexport');
+    await settle();
+    const said = [];
+    const flash = w.win.NBDDocViewer.flashStatus;
+    w.tap(w.btn('Download PDF'));
+    said.push(w.pill().text);
+    await w.pass(250);
+    said.push(w.pill().text);
+    await w.pass(2500);
+    said.push(w.pill().text);
+    ok('desktop, PDF engine already loaded: the status goes straight to "Generating PDF..." (no "Loading PDF engine…")', typeof flash === 'function' && said.join('|') === '|Generating PDF...|✓ PDF downloaded', JSON.stringify(said));
+    ok('...and the PDF is downloaded once', w.log.builds.length === 1 && w.log.linkClicks.length === 1, w.log.builds.length);
+  });
+  for (const platform of ['desktopTab', 'androidApp', 'iphoneTab']) {
+  await scene(async () => {
+    const w = world({ platform, fetch: serverSays(FROM_SERVER) });
+    w.openDoc({ url: SERVER_PDF });
+    w.tap(w.btn('Download PDF'));
+    ok(platform + ': a document with a server PDF opens it in a new tab, inside the click', w.log.windows.length === 1 && w.log.windows[0][0] === SERVER_PDF && w.log.windows[0][1] === '_blank' && w.log.windows[0][2] === 'noopener',
+      JSON.stringify(w.log.windows));
+    ok(platform + ': ...with the status "✓ Opening PDF…"', w.pill().text === '✓ Opening PDF…', w.pill().text);
+    await w.pass(1000);
+    ok(platform + ': ...and nothing is fetched or loaded for it', w.log.fetched.length === 0 && w.log.scripts.length === 0 && w.log.builds.length === 0, JSON.stringify(w.log.scripts));
+  });
+  }
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab', build: { fails: true } });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    await w.pass(2500);
+    ok('desktop, a PDF that cannot be made: the same message as today', w.pill().text === 'PDF failed' && w.log.toasts.length === 1 && w.log.toasts[0].msg === 'PDF failed: canvas too large' && w.log.toasts[0].kind === 'error',
+      w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+    ok("...and the PDF engine's see-through cover no longer stays over the page", w.covers().length === 0, w.covers().length);
+  });
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab', script: (path) => (/html2pdf/.test(path) ? 'fail' : '') });
+    w.openDoc();
+    w.tap(w.btn('Download PDF'));
+    await w.pass(1000);
+    ok('desktop, the PDF engine did not load: the same message as today', w.pill().text === 'PDF engine unavailable'
+      && w.log.toasts.length === 1 && w.log.toasts[0].msg === 'PDF engine failed to load — check your connection and try again.', w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+  });
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.openDoc();
+    w.tap(w.btn('Print'));
+    await w.pass(1000);
+    ok('desktop: Print still asks the frame to print, then tries its second window', w.log.posted.some((m) => m && m.__nbdv === 'print') && w.log.windows.length === 1 && w.log.windows[0][0] === '' && w.log.shares.length === 0,
+      JSON.stringify({ posted: w.log.posted, windows: w.log.windows }));
+  });
+
   ok('nothing was left unhandled along the way', stray.length === 0, stray.map((e) => (e && e.stack) || String(e)).join('\n'));
   finished = true;
   T.done();

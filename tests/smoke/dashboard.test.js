@@ -46,6 +46,7 @@ const syntaxFiles = [
   path.join(PRO_JS, 'estimate-v2-ui.js'),
   path.join(PRO_JS, 'estimate-finalization.js'),
   path.join(PRO_JS, 'nbd-doc-viewer.js'),
+  path.join(PRO_JS, 'nbd-doc-viewer-export.js'),
   // Boot-path prefs (de-moji, sizing, fonts, sidebar hidden-prefs) — a
   // parse error here silently kills every boot-applied UI pref at once.
   path.join(PRO_JS, 'dashboard-ui-prefs-boot.js'),
@@ -415,7 +416,8 @@ section('ScriptLoader contract');
 
   // PR 2b2 (perf): jsPDF + html2pdf (~1.1 MB) moved off the eager boot path into
   // the lazy `pdfexport` bundle, loaded on demand by the doc-viewer's PDF
-  // download handler (nbd-doc-viewer.js handlePdf).
+  // download handler (nbd-doc-viewer.js handlePdf; since 2026-12-10 its body
+  // lives in nbd-doc-viewer-export.js, loaded on the first tap).
   assert('PR 2b2: html2pdf is NOT eager in dashboard.html',
     !/cdnjs\.cloudflare\.com\/ajax\/libs\/html2pdf/.test(dashRaw),
     'html2pdf must not be an eager <script> in dashboard.html — it belongs in the pdfexport bundle');
@@ -427,8 +429,8 @@ section('ScriptLoader contract');
     /jspdf/i.test(pdfBundleSrc) && /html2pdf/i.test(pdfBundleSrc),
     'the pdfexport bundle must list jsPDF + html2pdf');
   assert('PR 2b2: doc-viewer handlePdf load-then-runs the pdfexport bundle',
-    /loadBundle\(['"]pdfexport['"]\)/.test(read(path.join(PRO_JS, 'nbd-doc-viewer.js'))),
-    'nbd-doc-viewer.js must ScriptLoader.loadBundle("pdfexport") before using html2pdf');
+    /loadBundle\(['"]pdfexport['"]\)/.test(read(path.join(PRO_JS, 'nbd-doc-viewer-export.js'))),
+    'nbd-doc-viewer-export.js must ScriptLoader.loadBundle("pdfexport") before using html2pdf');
 
   // PR 2b3 (perf): same pdfexport deferral applied to customer.html. jsPDF +
   // html2pdf (~1.1 MB) no longer eager — the two inline export handlers
@@ -479,10 +481,12 @@ section('H-2: iframe sandbox');
     !/allow-same-origin/.test(src.match(/sandbox[^'"]*['"][^'"]*['"]/)?.[0] || ''));
   assert('print listener injected via wrapWithPrintListener',
     /function wrapWithPrintListener/.test(src));
+  // The PDF path moved to nbd-doc-viewer-export.js (2026-12-10); same two checks, on that file.
+  const pdfSrc = read(path.join(PRO_JS, 'nbd-doc-viewer-export.js'));
   assert('PDF path uses DOMParser (no contentDocument access)',
-    /new DOMParser\(\)\.parseFromString/.test(src));
+    /new DOMParser\(\)\.parseFromString/.test(pdfSrc));
   assert('PDF path scrubs <script> and on* attrs',
-    /querySelectorAll\('script, iframe, object, embed'\)[\s\S]{0,200}removeAttribute/.test(src));
+    /querySelectorAll\('script, iframe, object, embed'\)[\s\S]{0,200}removeAttribute/.test(pdfSrc));
 }
 
 section('UI-B: send-for-signature (in-house e-sign) + badges');

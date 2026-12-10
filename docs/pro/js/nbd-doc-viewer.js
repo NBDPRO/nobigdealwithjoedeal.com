@@ -21,6 +21,11 @@
 //   - Email — opens mailto: with the doc link
 //   - Print — iframe.contentWindow.print()
 //   - Download PDF — html2pdf.js → file download (client-side)
+//   In the installed iPhone / iPad app (window._iosApp) those two are
+//   "Share PDF" and "Preview PDF" instead: that app has one window, and a
+//   download or a new tab replaces it with no way back (2026-12-10). The
+//   PDF work for every platform lives in nbd-doc-viewer-export.js, loaded
+//   on the first tap.
 //   - Close — warn-then-allow (confirm dialog if onSave hasn't fired)
 //
 // Security: the HTML is rendered inside an <iframe srcdoc> so any
@@ -333,8 +338,13 @@
 
     addBtn('💾 Save to Customer', 'primary', handleSave);
     addBtn('✉ Email', '', handleEmail);
-    addBtn('🖨 Print', '', handlePrint);
-    addBtn('📄 Download PDF', '', handlePdf);
+    if (window._iosApp) {
+      addBtn('📤 Share PDF', '', handlePdf);
+      addBtn('📄 Preview PDF', '', (ev) => handlePdf(ev, 1));
+    } else {
+      addBtn('🖨 Print', '', handlePrint);
+      addBtn('📄 Download PDF', '', handlePdf);
+    }
     // Signatures PR4: remote signing. Hidden by default; open() shows it
     // for signable docs (when the generator passes onSendForSignature).
     const _signBtn = addBtn('✍️ Send for Signature', '', handleSendForSignature);
@@ -537,6 +547,10 @@
   }
 
   async function handlePrint() {
+    // The installed iPhone app has no Print button (its footer has Share PDF,
+    // and the share sheet prints). Should a print request reach here anyway,
+    // it must never open the second window below.
+    if (window._iosApp) return handlePdf();
     const iframe = document.getElementById('nbdv-iframe');
     if (!iframe) return;
     // Finalize signatures first — unsigned canvases would otherwise
@@ -579,7 +593,10 @@
     }
   }
 
-  async function handlePdf() {
+  // Download PDF; in the installed iPhone app, Share PDF (and Preview PDF when
+  // `preview` is set). The work itself is in nbd-doc-viewer-export.js
+  // (ScriptLoader 'docexport' bundle, loaded on the first tap).
+  async function handlePdf(ev, preview) {
     if (!currentContext) return;
     // Prefer the server-rendered PDF (higher fidelity than the client
     // html2pdf render) when one was supplied — open it in a NEW TAB. Only the
@@ -587,24 +604,28 @@
     // Storage URL is fine and lets the browser's native viewer save/print it.
     // Skipped when the doc carries unsigned signature placeholders, since the
     // server PDF predates in-preview signing — those go through the client
-    // render below so the drawn signatures are captured in the download.
+    // render so the drawn signatures are captured in the download.
+    // Never in the installed iPhone app: a new tab there replaces the app's
+    // only window. The export file fetches the PDF and shares it instead.
     const _hasUnsignedSigs = typeof currentContext.html === 'string'
       && currentContext.html.indexOf('data-nbd-sig=') !== -1;
-    if (currentContext.pdfUrl && !_hasUnsignedSigs) {
+    if (currentContext.pdfUrl && !_hasUnsignedSigs && !window._iosApp) {
       try {
         window.open(currentContext.pdfUrl, '_blank', 'noopener');
         flashStatus('✓ Opening PDF…');
         return;
       } catch (e) { /* fall through to the client html2pdf render */ }
     }
-    // PR 2b2: html2pdf is lazy (ScriptLoader 'pdfexport' bundle, ~1.1 MB).
-    // Load it on the first PDF export, then continue. handlePdf is async.
-    if (typeof window.html2pdf !== 'function') {
-      flashStatus('Loading PDF engine…');
+    const ctx = currentContext;
+    if (!window.NBDDocViewerExport) {
+      // The same first line as before the move: "Loading PDF engine…" only
+      // when html2pdf itself is still to come.
+      if (window._iosApp) flashStatus('Preparing PDF…');
+      else if (typeof window.html2pdf !== 'function') flashStatus('Loading PDF engine…');
       if (window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
-        await window.ScriptLoader.loadBundle('pdfexport');
+        await window.ScriptLoader.loadBundle('docexport');
       }
-      if (typeof window.html2pdf !== 'function') {
+      if (!window.NBDDocViewerExport) {
         flashStatus('PDF engine unavailable');
         if (typeof window.showToast === 'function') {
           window.showToast('PDF engine failed to load — check your connection and try again.', 'error');
@@ -612,89 +633,15 @@
         return;
       }
     }
-    // Finalize signatures first so the PDF embeds the signed PNGs.
-    // handlePdf reads from currentContext.html, which finalize updates.
-    const fin = await finalizeSignaturesIfPresent();
-    if (fin && fin.ok === false) {
-      const missing = (fin.missing || []).join(', ');
-      flashStatus('Sign required: ' + missing);
-      if (typeof window.showToast === 'function') {
-        window.showToast('Required signatures missing: ' + missing, 'error');
-      }
-      return;
-    }
-    flashStatus('Generating PDF...');
-    // H-2: no more cross-origin iframe.contentDocument read. Build an
-    // off-screen clone from currentContext.html in the parent. Same
-    // visual result; no need for allow-same-origin on the iframe.
-    const html = currentContext && typeof currentContext.html === 'string'
-      ? currentContext.html : '';
-    if (!html) {
-      flashStatus('PDF failed: empty document');
-      return;
-    }
-    // Parse the full HTML string into a DocumentFragment so we can
-    // pull just the <body> content. We DO NOT inject user-generated
-    // HTML into the live DOM — html2pdf operates on a detached node.
-    const parsed = new DOMParser().parseFromString(html, 'text/html');
-    const body = parsed.body;
-    if (!body) {
-      flashStatus('PDF failed: empty document');
-      return;
-    }
-    // ── Preserve <head> <style> + <link rel="stylesheet"> ──────────
-    // html2pdf operates on the body subtree only. Without this, every
-    // generator that puts its CSS in <head> renders as an unstyled
-    // text dump in Download-PDF (photo-report, contracts, estimates,
-    // any future doc). Prepend the head's <style>/<link> nodes inside
-    // body so the cloned subtree carries its own styles.
-    const headStyleNodes = parsed.head
-      ? parsed.head.querySelectorAll('style, link[rel="stylesheet"]')
-      : [];
-    if (headStyleNodes.length) {
-      for (let i = headStyleNodes.length - 1; i >= 0; i--) {
-        body.insertBefore(headStyleNodes[i].cloneNode(true), body.firstChild);
-      }
-    }
-    // Defense in depth: strip any <script> / <iframe> / event-handler
-    // attrs before handing the tree to html2pdf. parseFromString marks
-    // script nodes inert, but html2pdf reparents the tree into the
-    // live DOM during rendering — that *could* re-activate them on
-    // some engines. This scrub makes that moot.
-    body.querySelectorAll('script, iframe, object, embed').forEach(n => n.remove());
-    body.querySelectorAll('*').forEach(el => {
-      for (const attr of Array.from(el.attributes)) {
-        if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
-        if (attr.name.toLowerCase() === 'srcdoc') el.removeAttribute(attr.name);
-      }
+    if (currentContext !== ctx) return;
+    await window.NBDDocViewerExport.pdf({
+      ctx: ctx,
+      finalize: finalizeSignaturesIfPresent,
+      flash: flashStatus,
+      isCurrent: () => currentContext === ctx,
+      preview: preview,
+      button: ev && ev.target
     });
-    const filename = currentContext.filename || 'Document.pdf';
-    const opt = {
-      margin: [10, 10, 10, 10],
-      filename: filename,
-      image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' },
-      jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' }
-    };
-    try {
-      // Clone the body so we don't mutate what the user is viewing.
-      // Wait briefly for images to load inside the clone — photo
-      // reports have external Firebase Storage URLs that need time.
-      const clone = body.cloneNode(true);
-      // Give images 2 seconds to load before generating PDF
-      await new Promise(r => setTimeout(r, 2000));
-      await window.html2pdf().set(opt).from(clone).save();
-      flashStatus('✓ PDF downloaded');
-      if (typeof window.showToast === 'function') {
-        window.showToast('✓ PDF saved to downloads', 'success');
-      }
-    } catch (e) {
-      console.error('[NBDDocViewer] PDF generation failed:', e);
-      flashStatus('PDF failed');
-      if (typeof window.showToast === 'function') {
-        window.showToast('PDF failed: ' + (e.message || 'unknown'), 'error');
-      }
-    }
   }
 
   // Re-entrancy latch for handleClose. Native confirm() froze the event loop,
