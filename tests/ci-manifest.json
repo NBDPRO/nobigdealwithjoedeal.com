@@ -1961,6 +1961,7 @@
     "ds-dash-registry-2026-11-29.test.js",
     "ds-focus-startup-2026-11-29.test.js",
     "crm-dashboard-sample-render-2026-10-26.test.js",
+    "schedule-phone-rows-2026-12-10.test.js",
     "crm-sample-boot-render-2026-10-26.test.js",
     "crm-home-boot-layout-shift-2026-10-26.test.js",
     "crm-overlay-keyboard-2026-10-26.test.js",

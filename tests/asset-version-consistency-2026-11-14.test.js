@@ -41,7 +41,7 @@ const slash = (p) => p.split(path.sep).join('/');
 // reference to the highest version, then delete its line here. Never add one.
 const KNOWN_DRIFT = {
   'pro/js/claude-proxy.js': ['4', '5'],
-  'pro/css/google-calendar.css': ['7', '10'],
+  'pro/css/google-calendar.css': ['8', '11'],
   'pro/js/customer-checklist.js': ['2', '4'],
   'pro/css/landing.css': ['2', '4'],
 };

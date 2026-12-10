@@ -1575,6 +1575,13 @@ jobs:
         run: |
           cd tests
           node crm-dashboard-sample-render-2026-10-26.test.js
+      # Schedule > Plan Jobs rows on the same sample account (review of the phone layout, 2026-12-10): at 320-430 px
+      # no date, time or number field is narrower than its own control, Save and Clear labels are centred, and the
+      # rows are unchanged after a visit to Expenses (its sub-payments.css also has a .sp-in). Same server, same Chromium.
+      - name: Run the Schedule phone rows check
+        run: |
+          cd tests
+          node schedule-phone-rows-2026-12-10.test.js
       # The sample account's boot (overnight pass 2 2026-10-26, crm-6): the Dashboard's
       # Today / Next best actions and Pipeline engagement panels render instead of
       # "Loading…", and the Call Center opens with no failure banner. Same server,
