@@ -795,15 +795,19 @@
         // (#594). So render an honest same-origin placeholder and let the user
         // open the PDF as a top-level navigation (never blocked) — via the
         // button here or the toolbar Download (both go through pdfUrl).
+        // In the installed iPhone app there is no tab to open and no Download:
+        // the note names the two footer buttons instead, and has no link (a
+        // tapped link to the PDF would take over the app's only window).
         iframe.removeAttribute('src');
         const _u = esc(opts.url);
+        const _ios = window._iosApp;
         iframe.srcdoc = `<!doctype html><meta charset="utf-8"><body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f4f5f7;color:#1f2937;text-align:center;">
           <div style="max-width:440px;padding:32px;">
             <div style="font-size:48px;margin-bottom:12px;">📄</div>
             <h2 style="margin:0 0 8px;font-size:18px;">Your PDF is ready</h2>
-            <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:#4b5563;">This document was generated as a high-fidelity PDF. Inline preview isn't available for server PDFs — open it in a new tab to view, print, or save.</p>
-            <a href="${_u}" target="_blank" rel="noopener" style="display:inline-block;background:#1A3057;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">Open PDF in new tab &#8599;</a>
-            <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">You can also use Download in the toolbar above.</p>
+            <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:#4b5563;">${_ios ? 'Tap Preview PDF below to look at it, or Share PDF to save, print or send it.' : 'This document was generated as a high-fidelity PDF. Inline preview isn\'t available for server PDFs — open it in a new tab to view, print, or save.'}</p>
+            ${_ios ? '' : `<a href="${_u}" target="_blank" rel="noopener" style="display:inline-block;background:#1A3057;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">Open PDF in new tab &#8599;</a>
+            <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">You can also use Download in the toolbar above.</p>`}
           </div>
         </body>`;
       } else {

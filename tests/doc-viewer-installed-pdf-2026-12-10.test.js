@@ -689,6 +689,26 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
   });
   }
   await scene(async () => {
+    // A document that is only a link (a Photo Report made by the server): the page inside the viewer is a short note.
+    const w = world();
+    w.openDoc({ html: '', url: SERVER_PDF });
+    const note = String(w.doc.getElementById('nbdv-iframe').srcdoc || '');
+    ok('only a link: the note inside the viewer says the PDF is ready', /Your PDF is ready/.test(note), note.slice(0, 200));
+    ok('...it points at the two buttons that are there: Preview PDF and Share PDF', /Preview PDF/.test(note) && /Share PDF/.test(note), note.replace(/\s+/g, ' ').slice(-400));
+    ok('...it does not speak of a new tab, a toolbar or a Download button (the installed app has none)', !/new tab|toolbar|download/i.test(note), note.replace(/\s+/g, ' ').slice(-400));
+    ok('...and it has no link that would open the PDF in a window', !/<a\b/i.test(note) && note.indexOf(SERVER_PDF) === -1, note.replace(/\s+/g, ' ').slice(-400));
+  });
+  for (const platform of ['desktopTab', 'androidApp', 'iphoneTab']) {
+  await scene(async () => {
+    const w = world({ platform });
+    w.openDoc({ html: '', url: SERVER_PDF + '?a=1&b=2' });
+    const note = String(w.doc.getElementById('nbdv-iframe').srcdoc || '');
+    ok(platform + ': only a link: the note is the one it was (open in a new tab, or Download)', note.indexOf('Inline preview isn\'t available for server PDFs — open it in a new tab to view, print, or save.') !== -1
+      && note.indexOf('<a href="' + SERVER_PDF + '?a=1&amp;b=2" target="_blank" rel="noopener"') !== -1 && note.indexOf('Open PDF in new tab &#8599;</a>') !== -1
+      && note.indexOf('You can also use Download in the toolbar above.') !== -1 && !/Preview PDF|Share PDF/.test(note), note.replace(/\s+/g, ' ').slice(-500));
+  });
+  }
+  await scene(async () => {
     // A document that is only a link (no page to build from), and the fetch is refused.
     const w = world();
     w.openDoc({ html: '', url: SERVER_PDF });
