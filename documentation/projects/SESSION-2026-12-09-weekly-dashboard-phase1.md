@@ -1,5 +1,46 @@
 # Weekly dashboard, Phase 1 (2026-12-09)
 
+## Update 2026-12-10: what changed today (read this first)
+
+The 2026-12-10 review found the branch not ready to merge. Four passes fixed it, each test first. Steps 4 and 5 below are
+out of date on the Monday digest: it no longer shows spend or alerts, and it reads only the owner's bookings (see below).
+
+- **Start-up bytes.** The Weekly tab's reads had gone into `numbers-data.js`, which loads at dashboard start-up, and the
+  dashboard went over its shipped boot budget. They now live in `weekly-data.js`, which only the lazy "Where customers came
+  from" bundle loads. Measured with the pinned esbuild 0.28.2, shipped local script bytes on the dashboard: this branch before
+  the fix 2,686,675 (723 over the 2,685,952 ceiling); now 2,685,536 (416 under); main 2,685,438. No ceiling changed.
+- **Weeks in the company's time zone.** A week is Monday 00:00 to Sunday 23:59:59.999 in the company's zone
+  (`companyProfile.timezone`, then `timeZone`, else America/New_York), never the phone's or the server's. The tab, the spend box
+  and the Monday digest all use it. The two 2026 clock-change weeks come out at 167 and 169 hours.
+- **What counts.** A new lead is a customer that entered the pipeline that week: `promotedAt` for a promoted door-knock prospect,
+  else `createdAt`, plus a repeat customer's new job (added with "Add job") in the week it was added. CSV imports, prospects,
+  deleted and test leads are not new leads; leads with no readable date are reported, not dropped. Booked = a live Cal.com
+  booking on the owner's own calendar (a lead whose bookings are all cancelled is not booked; no booking doc falls back to
+  `inspectionDate`). Only the 18 real source keys are sources; anything else is "Not confirmed yet". The tab and the digest
+  run the same `weekly-logic.js` on the same inputs, and a test compares them on one fixture.
+- **Owner only.** The Weekly tab shows only for the owner (`NBDNumbersData.isOwner()`); a company_admin who is not the owner
+  gets no tab and no owner-only read. The Monday digest goes to `agent_inbox`, which every company_admin can read, so it now
+  carries only last week's new leads and booked inspections, in total and by source, plus "Ad spend and lead alerts: open
+  Where customers came from, then Weekly (owner only)." Spend, cost per lead, cost per booked inspection, alert limits and
+  alert text are never written there, and the digest no longer reads the owner-only docs at all.
+- **Alert rules.** Each alert is off until the owner sets it: cost per booked inspection over a limit (or spend and leads with
+  nothing booked), spend with no leads, leads down by a set percent against the four weeks before. Alerts come only from a
+  finished week: while a week is running the tab says how many days are counted and shows last week's alerts. Alerts are in
+  dollars with the source's name. A week that runs into a month with no spend entered says which month is missing.
+- **Digest safety.** A source key such as `__proto__` can no longer pollute anything; the 2000-character inbox cap trims the
+  new lead section first, never the older sections; a failure in the weekly math drops only that section, says so, and is logged.
+- **Sunday review.** Facebook, Nextdoor, Google LSA and Direct Mail are now default paid sources: four more spend rows, and a
+  lead whose source is exactly one of them, with no lead cost and no spend for that month, now shows under "Paid-source leads
+  with no cost" (pinned in `tests/owner-weekly-digest-weekly-2026-12-10.test.js`).
+- **Still open.**
+  - The rules finding: the wider confirmed-source rule pushes the lead update rule over Firestore's 1000-expression limit on
+    booked leads. It is handled in a separate pass on `firestore.rules`.
+  - Bookings a rep makes on their own Cal.com are not counted as booked on either side. The owner's browser cannot read them,
+    so the digest no longer counts them either.
+  - If the dashboard's jobs load fails, the tab misses repeat jobs while the digest still counts them.
+  - Only 416 bytes of boot room are left: weekly code must stay in the lazy files.
+  - The PR description needs rewriting to match the branch.
+
 Task 2 of the TAMKO summit build. Spec: the "NBD Pro Weekly Dashboard: Build Brief" doc. This branch is separate from the estimate-scope work (a draft PR of its own); `analytics-kpi.js` is untouched.
 
 ## Decisions (Jo, 2026-12-09)
