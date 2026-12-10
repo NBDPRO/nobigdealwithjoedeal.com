@@ -30,6 +30,9 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 - No ceiling raised: the start-up gates pass against #3435's lowered ceilings (2,657,280 B, 199 script tags). New
   weekly and analytics code is lazy, not a new tag.
 - A PR that changes `script-loader.js` takes a `?v=` no other open PR uses (the table is in #3435's description).
+- A merge order is called safe only after the **whole** node bucket has passed on the rehearsed combined tree, not just
+  the gates and the start-up budget: a test in #3427 read a rule line #3424 rewrites, and only that run showed it (the
+  suite now reads both forms).
 - A fix that moves a bug instead of closing it goes to Jo as a question, not a fourth fix.
 - A prod script is a dry run unless Jo approves that run in chat. The reseal cost import (#3436) was a dry run only and
   cannot add one key; the one-key path is the Job Templates editor.

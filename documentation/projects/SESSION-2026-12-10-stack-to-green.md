@@ -21,7 +21,7 @@ notes (on their branches until they merge) hold the detail; this note holds what
 | #3423 | Job templates, phone polish | `481b76b68` | 284 | not touched |
 | #3436 | Portal preview share bar, duplicate-estimate fix, reseal cost dry run | `309cccae2` | 285 | tag renumbered, dry run, phone check |
 | #3424 | Weekly dashboard (steps 1 and 2) | `6d015dbfe` | none | weekly code off the start-up path, five review rounds, rules emulator |
-| #3427 | "Catch up my numbers": new questions, Not a win, Undo | `4cae57b0d` | 286 | 520-check test suite, five review rounds, rules acceptance |
+| #3427 | "Catch up my numbers": new questions, Not a win, Undo | `e6f8f7c1e` | 286 | 520-check test suite, five review rounds, rules acceptance, one test made to read #3424's rule (below) |
 | #3422 | Estimate scope standard | `f954ee3fc` | 296 | not touched |
 
 #3437 (a CI guard) and #3438 are other sessions' and were not touched.
@@ -30,7 +30,10 @@ notes (on their branches until they merge) hold the detail; this note holds what
 
 The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (all of them
 carry #3429's fix, and #3432 carries #3435) shows conflicts when it takes `main`. Rehearsed on the final heads in this
-order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422.
+order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422. On that
+combined tree the gates, the start-up budget, the whole node bucket (1332 of 1332 suites, after the #3427 test fix below)
+and all 50 emulator commands of CI's `firestore-rules` job pass (#3424 and #3422 both edit `firestore.rules`, in different
+collections). The browser (Playwright) jobs were not rehearsed; the merge queue runs them.
 
 | PR | After the earlier ones land |
 |---|---|
@@ -39,7 +42,7 @@ order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #
 | #3423 | The two pages: `script-loader.js?v=284`. |
 | #3436 | The two pages: `script-loader.js?v=285`. |
 | #3424 | Nothing. |
-| #3427 | The two pages (`script-loader.js?v=286`); `documentation/INDEX.md` (keep both lines). **Merge it after #3424.** |
+| #3427 | The two pages (`script-loader.js?v=286`); `documentation/INDEX.md` (keep both lines). **Merge it after #3424** (the solo owner's source answer is refused on a busy lead until #3424's rule is in). Its `catchup-expand` suite passes in either order: it reads the `confirmedSource` rule as a list (`main` today) or as #3424's one pattern. |
 | #3422 | The two pages (`script-loader.js?v=296`, and `dashboard-bootstrap.module.js?v=53`). **One real conflict:** the estimate bundle list in `script-loader.js` (it sits beside #3436's edit). Keep `estimate-crm-ops.js?v=4` from #3436 **and** #3422's `estimate-scope-standard.js?v=7`, `form-numbers.js?v=2`, `estimate-finalization.js?v=22`. Taking #3422's side whole would lower `estimate-crm-ops.js` to 3. |
 
 The rule behind the numbers (also in #3435's description): a PR that changes `script-loader.js` sets
@@ -128,6 +131,13 @@ a phone.
   that owns it is alive.
 - **A reviewer's "fix" can move the problem.** #3432's invoice name now follows Money, which splits two Analytics lists
   that read first and last name first. It is listed for Jo instead of changed a fourth time.
+- **A test read a line another PR rewrites (#3427 and #3424).** `tests/catchup-expand-2026-12-09.test.js` parsed the
+  `confirmedSource` rule as a list (`src in [...]`); #3424 turned that list into one `src.matches('^(...)$')` pattern to
+  stay under Firestore's 1000-expression limit, so on a tree holding both PRs the suite crashed (`null.map`). Each PR was
+  green on its own head, because CI on a PR cannot see the PRs beside it; the merge queue would have failed whichever one
+  went second. Only the full node bucket on the rehearsed combined tree found it (1331 of 1332). The suite now reads
+  either form (#3427, `e6f8f7c1e`; a key removed from either form, or neither form, fails it). Before calling a merge order
+  safe, run the **whole** node bucket on the combined tree, not only the gates and the start-up budget.
 - **Guards cannot be seen from one side.** Mutation reruns (break the shipped file, expect a red test, restore it) found
   gaps in #3424's spend Save and #3427's Undo that no review had; keep the runner and re-run it before every push.
 - **No `sleep` in a foreground command, and a `( ... ) &` inside a background call reports "completed" at once:** poll the
