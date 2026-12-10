@@ -554,7 +554,8 @@
 
     // Owed = not paid/draft/cancelled/void (isOwedInvoice). A voided Stripe
     // mirror carries balanceDue:0 and must not re-count its full total.
-    var unpaidInvoices = invoices.filter(isOwedInvoice);
+    // Only invoices with money still due count, the same set as Money's list.
+    var unpaidInvoices = invoices.filter(function (inv) { return owedDollarsOf(inv) > 0; });
     var unpaidAmount = unpaidInvoices.reduce(function (sum, inv) {
       return sum + owedDollarsOf(inv);
     }, 0);
@@ -803,8 +804,9 @@
     var costedIds = wonOrder.filter(function (id) { return directByJob[id] > 0; });
     var drill = Object.assign(Object.create(null), {
       revenue: { title: 'Total revenue collected', go: 'money', goLabel: 'Open Money', rows: revenueRows },
-      unpaid: { title: 'Unpaid invoices', go: 'money', goLabel: 'Open Collections', anchor: 'mdxCollections',
-        rows: unpaidInvoices.map(function (inv) { return invRow(inv, owedDollarsOf(inv)); }) },
+      // Each invoice opens its customer's page (call, text, send the balance, mark it paid).
+      unpaid: { title: 'Unpaid invoices', go: 'money', goLabel: 'Open Money',
+        rows: unpaidInvoices.map(function (inv) { var r = invRow(inv, owedDollarsOf(inv)); if (inv.leadId) r.h = '/pro/customer.html?id=' + encodeURIComponent(inv.leadId); return r; }) },
       pipeline: { title: 'Active pipeline', go: 'crm', goLabel: 'Open CRM',
         rows: activeLeads.map(function (l) { return leadRow(l, _kpiMoney(l.jobValue)); }) },
       // Exactly the jobs the rate counts, won first; each row says Won or Lost.
@@ -952,6 +954,8 @@
     .ak-dr-x { min-width: 44px; min-height: 44px; border: 1px solid var(--br, #2a2d35); border-radius: 10px; background: transparent; color: var(--t, #fff); font-size: 18px; cursor: pointer; }
     .ak-dr-bd { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px; }
     .ak-dr-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--br, #2a2d35); }
+    .ak-dr-link { min-height: 44px; color: inherit; text-decoration: none; }
+    .ak-dr-link:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
     .ak-dr-t { color: var(--t, #fff); font-size: 14px; font-weight: 600; }
     .ak-dr-s { color: var(--m, #8892A4); font-size: 12px; margin-top: 2px; }
     .ak-dr-a { color: var(--t, #fff); font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -1044,9 +1048,10 @@
     rows.sort(function (a, b) { return (b.a || 0) - (a.a || 0); });
     var shown = rows.slice(0, DRILL_MAX);
     var body = shown.length ? shown.map(function (r) {
-      return '<div class="ak-dr-row"><div><div class="ak-dr-t">' + esc(r.t) + '</div>' +
+      var tag = r.h ? 'a' : 'div';
+      return '<' + tag + ' class="ak-dr-row' + (r.h ? ' ak-dr-link" href="' + esc(r.h) : '') + '"><div><div class="ak-dr-t">' + esc(r.t) + '</div>' +
         (r.s ? '<div class="ak-dr-s">' + esc(r.s) + '</div>' : '') + '</div>' +
-        (r.a != null ? '<div class="ak-dr-a">' + moneyExact(r.a) + '</div>' : '') + '</div>';
+        (r.a != null ? '<div class="ak-dr-a">' + moneyExact(r.a) + '</div>' : '') + '</' + tag + '>';
     }).join('') : '<div class="ak-dr-empty">Nothing behind this number yet.</div>';
     if (rows.length > shown.length) body += '<div class="ak-dr-empty">Showing the top ' + DRILL_MAX + ' of ' + rows.length + '. Open the full page for the rest.</div>';
     var o = document.createElement('div');
@@ -1057,7 +1062,7 @@
       '<div class="ak-dr-su">' + esc(d.sub || (rows.length + (rows.length === 1 ? ' record' : ' records') + (hasAmt ? ' · ' + moneyExact(total) : ''))) + '</div></div>' +
       '<button type="button" class="ak-dr-x" data-ak-dr="close" aria-label="Close">\u2715</button></div>' +
       '<div class="ak-dr-bd">' + body + '</div>' +
-      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + (d.anchor ? ' data-ak-anchor="' + esc(d.anchor) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
+      '<div class="ak-dr-ft"><button type="button" class="ak-dr-go" data-ak-dr="go" data-ak-target="' + esc(d.go) + '"' + (d.stage ? ' data-ak-stage="' + esc(d.stage) + '"' : '') + '>' + esc(d.goLabel) + '</button></div></div>';
     document.body.appendChild(o);
     document.addEventListener('keydown', drillKey, true);
     var x = o.querySelector('.ak-dr-x');
@@ -1526,15 +1531,6 @@
   });
   // A stage list opens the CRM already filtered to that stage (the CRM's own
   // filterByStage). The CRM script may still be loading, so try for a few seconds.
-  // Money has no invoice list to filter; unpaid invoices are its Collections Queue, so scroll there once it has drawn.
-  function scrollToAnchor(id) {
-    var tries = 0;
-    (function go() {
-      var el = document.getElementById(id);
-      if (el) { el.scrollIntoView({ block: 'start' }); return; }
-      if (++tries < 20) setTimeout(go, 250);
-    })();
-  }
   function openStageFiltered(stage) {
     var tries = 0;
     (function go() {
@@ -1546,7 +1542,7 @@
     var AK = window.AnalyticsKPI || {};
     var dr = ev.target.closest && ev.target.closest('[data-ak-dr]');
     if (dr || (ev.target.classList && ev.target.classList.contains('ak-dr-back'))) {
-      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage, anc = dr.dataset.akAnchor; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); if (anc) scrollToAnchor(anc); }
+      if (dr && dr.dataset.akDr === 'go' && typeof window.goTo === 'function') { var tg = dr.dataset.akTarget, stg = dr.dataset.akStage; AK.closeDrill(); window.goTo(tg); if (stg) openStageFiltered(stg); }
       else AK.closeDrill();
       return;
     }
