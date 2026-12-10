@@ -142,24 +142,34 @@ const HUB_CODE = decomment(HUB);
 
 // ── 3. Assign is guarded against the dashboard-only registry entry ────
 {
+  // 2026-12-10: Assign no longer has its own picker in estimate-crm-ops.js. It
+  // shows the one customer card and calls NBDEstimateCustomerLink.assign
+  // (js/estimate-customer-link.js), so the guard moved with the call. Same rule:
+  // the registry entry is read into a local, checked with typeof, and the old
+  // words are shown when it is missing.
   const OPS = read('estimate-crm-ops.js');
   const OPS_CODE = decomment(OPS);
+  const LINK_CODE = decomment(read('estimate-customer-link.js'));
+  const ASSIGN = LINK_CODE.slice(LINK_CODE.indexOf('function assign('), LINK_CODE.indexOf('function clearOldCustomer('));
 
-  // Both call sites inside showAssignLeadPicker — the "Unassign" button and
-  // a lead row — must guard before calling into the registry.
-  const guardedCallRe =
-    /var _nbdReg = window\.__NBD_CALL_REGISTRY;\s*if \(!_nbdReg \|\| typeof _nbdReg\._assignEstimateToLead !== 'function'\) \{\s*showToast\([^)]*'error'\);\s*return;\s*\}\s*const ok = await _nbdReg\._assignEstimateToLead\(estimateId, (null|lead\.id)\);/g;
-  const guardedCalls = OPS_CODE.match(guardedCallRe) || [];
-  ok('both showAssignLeadPicker call sites guard _assignEstimateToLead before calling it',
-    guardedCalls.length === 2,
-    `found ${guardedCalls.length} guarded call sites, expected 2 (Unassign button + lead row click)`);
+  ok('estimate-crm-ops.js no longer calls _assignEstimateToLead at all: Assign goes through the customer card',
+    !/_assignEstimateToLead/.test(OPS_CODE) && /Link\.pickAndAssign\(id, src\)/.test(OPS_CODE),
+    'the one call site is in js/estimate-customer-link.js assign()');
+
+  const guard = /var reg = root && root\.__NBD_CALL_REGISTRY;\s*if \(!reg \|\| typeof reg\._assignEstimateToLead !== 'function'\) return Promise\.resolve\(no\(MSG_NO_ASSIGN\)\);/;
+  ok('the one call site of _assignEstimateToLead is guarded before it is called',
+    ASSIGN.length > 100 && guard.test(ASSIGN) && (LINK_CODE.match(/reg\._assignEstimateToLead\(/g) || []).length === 1
+      && ASSIGN.search(guard) < ASSIGN.indexOf('reg._assignEstimateToLead('),
+    'assign() must read the registry into reg, check typeof, and only then call reg._assignEstimateToLead');
 
   ok('no call site invokes _assignEstimateToLead straight off window.__NBD_CALL_REGISTRY (unguarded)',
-    !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(OPS_CODE),
-    'the guarded form reads the registry into _nbdReg first and calls _nbdReg._assignEstimateToLead — a direct window.__NBD_CALL_REGISTRY._assignEstimateToLead(...) call bypasses the guard and reintroduces the unhandled-rejection bug');
+    !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(OPS_CODE) && !/\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(LINK_CODE),
+    'the guarded form reads the registry into a local first — a direct window.__NBD_CALL_REGISTRY._assignEstimateToLead(...) call bypasses the guard and reintroduces the unhandled-rejection bug');
 
-  ok('a missing _assignEstimateToLead shows an error toast, not a silent no-op',
-    (OPS_CODE.match(/showToast\('Assign not available on this page/g) || []).length === 2);
+  ok('a missing _assignEstimateToLead shows the old error words, not a silent no-op (and no card is shown first)',
+    /var MSG_NO_ASSIGN = 'Assign not available on this page \\u2014 use the Dashboard estimates list';/.test(LINK_CODE)
+      && (LINK_CODE.match(/typeof reg\._assignEstimateToLead !== 'function'\) return Promise\.resolve\(\{ ok: false, message: MSG_NO_ASSIGN/g) || []).length === 1,
+    'pickAndAssign checks the registry before it opens the card; the test file estimate-assign-everywhere-2026-12-10 runs both');
 
   // Root cause stays true: _assignEstimateToLead is dashboard-bootstrap-only.
   // If a future migration moves/mirrors it onto customer-bootstrap.module.js

@@ -108,6 +108,9 @@ const ESTIMATES = () => ({
   E3: { userId: 'u1', leadId: 'L1', name: 'Elm gutters', owner: 'Devon Price', addr: '1 Elm St, Dayton, OH 45402', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101', grandTotal: 3400, createdAt: 5 },
 });
 
+// More customers, for a long book (invented).
+const MANY = (n) => Array.from({ length: n }, (_, i) => ({ id: 'M' + i, firstName: 'Cust' + i, lastName: 'Book', address: (100 + i) + ' Bulk Ln, Dayton, OH 45402', email: 'c' + i + '@example.test', phone: '513-555-' + String(1000 + i) }));
+
 // The page the Estimates list, Assign and the module live on.
 function boot(opts) {
   opts = opts || {};
@@ -119,6 +122,8 @@ function boot(opts) {
   env.sandbox.EstimateBuilderV2 = W.EstimateBuilderV2;
   runFile(env, LINK_FILE);
   runFile(env, 'docs/pro/js/estimate-v2-ui.js');
+  env.sandbox.showToast = (m, t) => W.showToast(m, t);
+  runFile(env, 'docs/pro/js/estimate-crm-ops.js');
   const L = W.NBDEstimateCustomerLink;
   L.leadSync = () => import(SYNC_URL);
 
@@ -402,6 +407,105 @@ async function main() {
     ok('while the customers are still loading it says so, and nothing is called missing', loading.filter((c) => /Loading customer/.test(c)).length === 2
       && loading.filter((c) => /not in your list/.test(c)).length === 0 && loading.filter((c) => /Customer archived/.test(c)).length === 0, loading);
     ok('a customer already in the list shows at once, even while it loads', loading.filter((c) => /Devon Price/.test(c)).length === 1);
+  });
+
+  await section('7. The Assign card: any customer, a new one from the estimate, or Unassign (NC-06, SADV-08)', async () => {
+    const A = boot();
+    A.W._leads = LEADS().concat(MANY(236));
+    await A.W.assignEstimateAction('E2');
+    const card = A.cards[0] || { rows: [], search: { onQuery: () => [] } };
+    const custRows = rowsOf(card).filter((r) => /^c:/.test(r.id));
+    ok('the card opened (no more "No customers available" stop) and nothing was written by opening it', !!card && A.writes().length === 0 && A.of('saveLead').length === 0 && A.of('registry').length === 0);
+    ok('a long book: 100 customers, then how many there are (not a silent cut-off)', custRows.length === 100 && labels(card).some((l) => /^Showing 100 of 240\./.test(l)), [custRows.length, labels(card)]);
+    ok('an estimate with no customer is offered a new customer made from what it says', rowsOf(card).some((r) => r.id === 'new' && /^New customer: Wendy Walkin$/.test(r.title)), rowsOf(card).map((r) => r.title).slice(0, 4));
+    ok('no Unassign row for an estimate that has no customer', !rowsOf(card).some((r) => r.id === 'unassign'));
+    const hit = await card.search.onQuery('caleb@example');
+    ok('the search finds a customer by email too', rowsOf({ rows: hit }).some((r) => r.id === 'c:L3'), hit);
+    const word = await card.search.onQuery('Cust17 ');
+    ok('and by name, then the rest of the list', rowsOf({ rows: word }).some((r) => r.id === 'c:M17'));
+
+    const E = boot();
+    E.W._leads = [];
+    await E.W.assignEstimateAction('E2');
+    ok('with no customers at all the card still opens: it says so and offers a new customer', E.cards.length === 1 && labels(E.cards[0]).some((l) => /^No customers yet\.$/.test(l)) && rowsOf(E.cards[0]).some((r) => r.id === 'new'), labels(E.cards[0] || {}));
+
+    const P = boot();
+    P.answers.push('c:L3');
+    await P.W.assignEstimateAction('E2');
+    ok('tapping a customer assigns, and says who', same(P.of('registry'), [['registry', 'E2', 'L3']]) && same(P.toasts(), ['✓ Assigned to Caleb']) && P.of('toast')[0][2] === 'success', P.toasts());
+
+    const N = boot();
+    N.answers.push('new');
+    await N.W.assignEstimateAction('E2');
+    const made = N.of('saveLead')[0];
+    ok('"New customer" makes one through the app\'s own save, from the name, address, phone and email on the estimate', N.of('saveLead').length === 1 && made[1].firstName === 'Wendy' && made[1].lastName === 'Walkin'
+      && made[1].email === 'wendy@example.test' && made[1].phone === '513-555-0177' && /77 Other St/.test(made[1].address), made);
+    ok('…and then attaches the estimate to it', N.of('registry').length === 1 && N.of('registry')[0][1] === 'E2' && /^Lnew/.test(N.of('registry')[0][2]) && /^✓ Assigned to Wendy$/.test(N.toasts()[0]), [N.of('registry'), N.toasts()]);
+
+    const R = boot();
+    R.saveLeadRefuses = true;
+    R.answers.push('new');
+    await R.W.assignEstimateAction('E2');
+    ok('if the app refuses the new customer the estimate is not attached, and he is told', R.of('registry').length === 0 && same(R.toasts(), ['The customer was not added, so the estimate is not attached yet.']) && R.of('toast')[0][2] === 'error', R.toasts());
+
+    const C = boot();
+    await C.W.assignEstimateAction('E2');
+    ok('cancel: nothing written, nothing said', C.writes().length === 0 && C.of('registry').length === 0 && C.toasts().length === 0 && C.of('saveLead').length === 0);
+
+    const U = boot();
+    U.answers.push('unassign');
+    await U.W.assignEstimateAction('E1');
+    const uc = U.cards[0] || { rows: [{ id: 'no-card', title: '' }] };
+    ok('an estimate with a customer: Unassign is the first row, and no "new customer" is offered over it', rowsOf(uc)[0].id === 'unassign' && /^✕ Unassign \(leave without customer\)$/.test(rowsOf(uc)[0].title) && !rowsOf(uc).some((r) => r.id === 'new'), rowsOf(uc).map((r) => r.title).slice(0, 3));
+    ok('…and it unassigns', same(U.of('registry'), [['registry', 'E1', null]]) && U.toasts()[0] === '✓ Estimate unassigned', U.toasts());
+
+    const S = boot({ estimates: { E2: Object.assign({}, ESTIMATES().E2, { signatureStatus: 'sent' }) } });
+    S.answers.push('c:L3');
+    await S.W.assignEstimateAction('E2');
+    ok('a signed or out-for-signature estimate: no card, a sentence, nothing written', S.cards.length === 0 && S.toasts().length === 1 && /out for signature/.test(S.toasts()[0]) && S.of('toast')[0][2] === 'error' && S.writes().length === 0, S.toasts());
+
+    const X = boot({ noRegistry: true });
+    await X.W.assignEstimateAction('E2');
+    ok('on a page that cannot assign (the customer page): no card, the old words', X.cards.length === 0 && X.toasts().length === 1 && /^Assign not available on this page/.test(X.toasts()[0]), X.toasts());
+
+    const V = boot();
+    V.W.NBDRole = { guard: () => false };
+    await V.W.assignEstimateAction('E2');
+    ok('a read-only role stops before anything shows', V.cards.length === 0 && V.calls.length === 0);
+  });
+
+  await section('8. A copy starts with no customer details (SAD-04)', async () => {
+    const copyOf = (B, ok2) => {
+      B.W._duplicateEstimate = async (id) => {
+        B.calls.push(['duplicate', id]);
+        if (!ok2) return null;
+        const src = B.fs['estimates/' + id];
+        const copy = Object.assign({}, src, { leadId: null, name: src.name + ' (copy)', userId: 'u1' });
+        B.fs['estimates/Ecopy'] = copy;
+        B.reload();
+        return 'Ecopy';
+      };
+    };
+    const B = boot();
+    copyOf(B, true);
+    await B.W.duplicateEstimateAction('E1');
+    const w = B.writes(/^estimates\//);
+    ok('one small write on the copy clears the first customer\'s name, address, email and phone', w.length === 1 && w[0][1] === 'estimates/Ecopy' && same(w[0][2], { owner: '', addr: '', customerEmail: '', customerPhone: '' }), w);
+    ok('the copy has no customer and none of their details', B.fs['estimates/Ecopy'].leadId === null && B.fs['estimates/Ecopy'].customerEmail === '' && B.fs['estimates/Ecopy'].owner === '' && B.fs['estimates/Ecopy'].addr === '');
+    ok('the list on the page says the same', (() => { const c = B.W._estimates.find((e) => e.id === 'Ecopy'); return !!c && c.owner === '' && c.customerPhone === ''; })());
+    ok('the numbers and the name carry over; the original is untouched', B.fs['estimates/Ecopy'].grandTotal === 12775 && /\(copy\)$/.test(B.fs['estimates/Ecopy'].name) && B.est('E1').customerEmail === 'devon@example.test' && B.writes(/^estimates\/E1$/).length === 0);
+    ok('success is said once', same(B.toasts(), ['✓ Estimate duplicated']) && B.of('toast')[0][2] === 'success', B.toasts());
+
+    const F = boot();
+    copyOf(F, true);
+    F.failWrite = /^estimates\//;
+    await F.W.duplicateEstimateAction('E1');
+    ok('if the clean-up does not land he is told the copy still has the first customer\'s details', same(F.toasts(), ['Copied, but the copy still has the first customer\'s details. Open the copy and clear them before you assign it.']) && F.of('toast')[0][2] === 'error', F.toasts());
+
+    const N = boot();
+    copyOf(N, false);
+    await N.W.duplicateEstimateAction('E1');
+    ok('a copy that was not made: the old words, no write', same(N.toasts(), ['Failed to duplicate']) && N.writes().length === 0, N.toasts());
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

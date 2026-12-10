@@ -836,6 +836,12 @@
   // The card, then assign. → the assign result, or null when he cancelled or skipped.
   function pickAndAssign(estimateId, est, more) {
     est = est || {};
+    var reg = root && root.__NBD_CALL_REGISTRY;
+    // The customer page cannot assign: say so before a card that leads nowhere.
+    if (!reg || typeof reg._assignEstimateToLead !== 'function') return Promise.resolve({ ok: false, message: MSG_NO_ASSIGN, kind: 'error' });
+    // A signed estimate on the list: no card to pick from (assign checks again on a fresh read).
+    var V2 = root.EstimateV2UI, lock = V2 && typeof V2.lockOf === 'function' ? V2.lockOf(est) : null;
+    if (lock) return Promise.resolve({ ok: false, message: LOCKED[lock], kind: 'error' });
     var typed = est.leadId ? {} : { name: str(est.owner), address: str(est.addr), phone: str(est.customerPhone), email: str(est.customerEmail) };
     var ctx = Object.assign({ typed: typed, browse: 100, unassign: !!est.leadId, noNew: !!est.leadId }, more || {});
     return api.suggest(ctx).then(function (pick) {
