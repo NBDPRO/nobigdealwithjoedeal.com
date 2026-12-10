@@ -246,7 +246,7 @@ const CUSTOMER = 'CUSTOMERTOKEN00000000ABC';   // the link sent to the homeowner
 const tokDoc = (extra) => Object.assign({ leadId: LEAD, ownerUid: REP, companyId: REP, mintedBy: REP, expiresAt: Timestamp.fromMillis(Date.now() + DAY), uses: 0, maxUses: 100 }, extra || {});
 const world = (tokens) => resetWorld(Object.assign({
   [`leads/${LEAD}`]: {
-    userId: REP, companyId: REP, firstName: 'Toni', lastName: 'Ewi', phone: '9498407238', stage: 'estimate_sent_cash',
+    userId: REP, companyId: REP, firstName: 'Tess', lastName: 'Harlow', phone: '5555550142', stage: 'estimate_sent_cash',
     // "something has been sent to this homeowner": opens the alert gate
     lastSharedAt: Timestamp.fromMillis(Date.now() - 3 * DAY), sharedDocId: 'doc-1',
   },
@@ -522,7 +522,7 @@ const callCreate = (data, who) => PORTAL.createPortalToken({ auth: { uid: (who |
     ok('customer-portal minter: no purpose -> an ordinary token', sent[0] && sent[0].data.ttlDays === 30 && !sent[0].data.purpose, JSON.stringify(sent[0]));
     ok('the eye button (CustomerPortal.preview) mints a PREVIEW token and opens it tagged ?preview=1', sent[1] && sent[1].data.purpose === 'preview' && opened.length === 1 && /[?&]preview=1/.test(opened[0][0]) && /token=MINTEDTOKEN123/.test(opened[0][0]), JSON.stringify([sent[1], opened]));
     // every other path here that mints a link for the homeowner stays an ordinary, tracked token
-    ctx.window._leads.push({ id: 'L1', firstName: 'Sam', lastName: 'Ewi', phone: '5555550100', email: 'sam@example.test' });
+    ctx.window._leads.push({ id: 'L1', firstName: 'Sam', lastName: 'Harlow', phone: '5555550100', email: 'sam@example.test' });
     ctx.window.location = {};
     sent.length = 0;
     await CP.generate('L1'); await CP.shareSMS('L1'); await CP.shareEmail('L1');
@@ -557,7 +557,7 @@ const callCreate = (data, who) => PORTAL.createPortalToken({ auth: { uid: (who |
   const ENVELOPE = 'env123456', SIGN_TOKEN = 'ESIGNTOKEN000000000AB';
   const signWorld = () => {
     world();
-    W.docs[`esign_envelopes/${ENVELOPE}`] = { ownerUid: REP, leadId: LEAD, estimateId: 'est-1', status: 'sent', title: 'Contract', signers: [{ id: 'signer', name: 'Toni', email: 'toni@example.test', status: 'pending' }], fields: [], pages: [] };
+    W.docs[`esign_envelopes/${ENVELOPE}`] = { ownerUid: REP, leadId: LEAD, estimateId: 'est-1', status: 'sent', title: 'Contract', signers: [{ id: 'signer', name: 'Tess', email: 'tess@example.test', status: 'pending' }], fields: [], pages: [] };
     W.docs[`esign_tokens/${SIGN_TOKEN}`] = { envelopeId: ENVELOPE, ownerUid: REP, leadId: LEAD, signerId: 'signer', status: 'pending', expiresAt: Timestamp.fromMillis(Date.now() + 5 * DAY) };
     Object.assign(W.docs['estimates/est-1'], { signatureProvider: 'nbd-esign', signatureEnvelopeId: ENVELOPE, signatureStatus: 'sent' });
   };
