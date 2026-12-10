@@ -11,7 +11,9 @@
  *   2. the bundle lists weekly-data.js before lead-source-fixer.js, and no
  *      eager dashboard tag loads it
  *   3. weekly-data.js keeps the checks the moved code had: owner only, the
- *      tenant's own doc, cleaned input, a failed read is null / [] not a throw
+ *      tenant's own doc, cleaned input, a failed read is null not a throw; the
+ *      bookings read is bounded by start time and a failed one is null, never [];
+ *      a save writes only the fields given (2026-12-10 review)
  *
  * Zero deps. Run: node tests/weekly-data-2026-12-10.test.js
  */
@@ -40,7 +42,7 @@ function fakeWin(o) {
     serverTimestamp: () => 'SERVER_TS',
     collection: (db, name) => ({ name }),
     where: (f, op, v) => ({ f, op, v }),
-    query: (c, w) => ({ c: c.name, w }),
+    query: (c, ...w) => ({ c: c.name, w }),
     getDocs: async (q) => {
       calls.queries.push(q);
       if (o.failRead) throw new Error('permission-denied');
@@ -91,8 +93,16 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
     ok('owner: saves cleaned values (bad numbers off, strings ignored) with who and when', await W.saveWeeklyAlerts({ costPerBookedMaxCents: -5, volumeDropPct: 250, zeroLeadSpend: 'yes' }) === true
       && calls.sets.length === 1 && calls.sets[0].path === ALERTS && calls.sets[0].data.costPerBookedMaxCents === null && calls.sets[0].data.volumeDropPct === null
       && calls.sets[0].data.zeroLeadSpend === false && calls.sets[0].data.updatedBy === 'u1' && calls.sets[0].data.updatedAt === 'SERVER_TS' && calls.sets[0].opt.merge === true);
-    const ap = await W.loadAppointments();
-    ok('owner: appointments are queried by the signed-in uid only', calls.queries.length === 1 && calls.queries[0].c === 'appointments' && calls.queries[0].w.f === 'userId' && calls.queries[0].w.v === 'u1' && Array.isArray(ap));
+    const FROM = Date.UTC(2026, 11, 7, 5);
+    const ap = await W.loadAppointments(FROM);
+    const q = calls.queries[0] || { w: [] };
+    ok('owner: appointments are queried by the signed-in uid only', calls.queries.length === 1 && q.c === 'appointments' && q.w[0].f === 'userId' && q.w[0].op === '==' && q.w[0].v === 'u1' && Array.isArray(ap));
+    ok('owner: and only those starting at or after the first week shown (bounded read)', q.w.length === 2 && q.w[1].f === 'startTime' && q.w[1].op === '>=' && Object.prototype.toString.call(q.w[1].v) === '[object Date]' && q.w[1].v.getTime() === FROM, JSON.stringify(q.w));
+    ok('no start given: no unbounded read', (await W.loadAppointments()) === null && calls.queries.length === 1);
+    calls.sets.length = 0;
+    ok('a save writes only the fields given (a changed threshold never blanks the others)', await W.saveWeeklyAlerts({ volumeDropPct: 25 }) === true
+      && calls.sets.length === 1 && Object.keys(calls.sets[0].data).sort().join() === 'updatedAt,updatedBy,volumeDropPct' && calls.sets[0].data.volumeDropPct === 25, JSON.stringify(calls.sets));
+    ok('a save with no known field writes nothing', await W.saveWeeklyAlerts({ bogus: 1 }) === false && calls.sets.length === 1);
   }
   {
     const { ctx, calls } = load(FILES, { uid: 'solo' });
@@ -102,7 +112,7 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
   for (const role of ['manager', 'sales_rep', 'viewer']) {
     const { ctx, calls } = load(FILES, { uid: 'u2', claims: { companyId: 'co1', role } });
     const W = ctx.NBDWeeklyData;
-    const r = [await W.loadWeeklyAlerts(), await W.saveWeeklyAlerts({ volumeDropPct: 30 }), await W.loadAppointments()];
+    const r = [await W.loadWeeklyAlerts(), await W.saveWeeklyAlerts({ volumeDropPct: 30 }), await W.loadAppointments(Date.UTC(2026, 11, 7))];
     ok(role + ': null / false / [] and no read or write at all', r[0] === null && r[1] === false && Array.isArray(r[2]) && r[2].length === 0
       && calls.gets.length === 0 && calls.sets.length === 0 && calls.queries.length === 0);
   }
@@ -113,8 +123,9 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
   {
     const { ctx } = load(FILES, { uid: 'u1', failRead: true, failWrite: true });
     const W = ctx.NBDWeeklyData;
-    const r = [await W.loadWeeklyAlerts(), await W.saveWeeklyAlerts({}), await W.loadAppointments()];
-    ok('a refused read or write resolves to null / false / [], never a throw', r[0] === null && r[1] === false && Array.isArray(r[2]) && r[2].length === 0);
+    const r = [await W.loadWeeklyAlerts(), await W.saveWeeklyAlerts({ volumeDropPct: 30 }), await W.loadAppointments(Date.UTC(2026, 11, 7))];
+    ok('a refused read or write resolves to null / false, never a throw', r[0] === null && r[1] === false);
+    ok('a refused bookings read is null (a failed read), never [] (which would show 0 booked)', r[2] === null, JSON.stringify(r[2]));
   }
   T.done();
 })().catch((e) => { console.log('  ✗ threw: ' + (e && e.stack)); process.exitCode = 1; });
