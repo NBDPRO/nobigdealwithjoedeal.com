@@ -18,7 +18,10 @@
  *
  * Harness (for the suites that extend this file: add sections, never a
  * second suite):
- *   const h = await open({ leads: [...], collected, expenses, repNames, canWrite, lostChoice })
+ *   const h = await open({ leads: [...], collected, expenses, repNames, canWrite, lostChoice, noPicker, progress })
+ *     collected { leadId: dollars } = payments on file (NBDRevenue); expenses = job costs;
+ *     progress = a saved owner_numbers/catchup doc { doneJobs, log } (an Undo entry after a reload);
+ *     lostChoice = what the lost-reason picker resolves to (default null = cancelled).
  *   await h.tap('[data-cu="work-cat"][data-key="siding"]')  → true when the button was there
  *   h.$(sel) / h.$$(sel) / h.text(sel)   the rendered page
  *   h.leadWrites()   [{ op, path, data }] updates to leads/… (in order)
@@ -97,6 +100,7 @@ async function open(opts) {
   const winListeners = {};
   const leads = (o.leads || []).map(clone);
   leads.forEach((l) => { fs.docs['leads/' + l.id] = clone(l); });
+  if (o.progress) fs.docs['companies/co-test/owner_numbers/catchup'] = clone(o.progress);
   const path = (ref) => (ref && ref.path) || String(ref);
   const maybeFail = () => {
     if (!fs.failNext) return;
@@ -473,6 +477,25 @@ const ok = T.ok;
         (there ? '' : 'button not on screen; ') + JSON.stringify(h.fs.writes) + ' ' + JSON.stringify(h.toasts));
     }
     ok('…and the lead in memory is untouched', JSON.stringify(h.lead('L1')) === JSON.stringify(wonLead('L1')), JSON.stringify(h.lead('L1')));
+  }
+  {
+    const entry = { kind: 'source', leadId: 'L1', prev: null, label: 'Source referral — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'referral' })], canWrite: false, progress: { doneJobs: {}, log: [entry] } });
+    ok('a saved Undo entry shows in the Undo bar after a reload', h.text('.cu-undo-t') === 'Last: Source referral — Dana Sample-L1', h.text('.cu-undo-t'));
+    await h.tap('[data-cu="undo"]');
+    ok('…a read-only user tapping Undo writes nothing and keeps the entry', h.fs.writes.length === 0 && h.log().length === 1, JSON.stringify(h.fs.writes));
+  }
+  {
+    const entry = { kind: 'source', leadId: 'L1', prev: 'yelp', label: 'Source referral — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const h = await open({ leads: [wonLead('L1', { confirmedSource: 'referral' })], progress: { doneJobs: {}, log: [entry] } });
+    h.fs.failNext = { code: 'unavailable' };
+    await h.tap('[data-cu="undo"]');
+    ok('an Undo whose write fails says "Could not undo" and keeps the entry', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not undo: unavailable', type: 'error' }) && h.log().length === 1, JSON.stringify(h.toasts));
+    ok('…and the lead keeps its answer', h.lead('L1').confirmedSource === 'referral');
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('tapping Undo again (write works) puts the logged "yelp" back with a fresh stamp', h.leadWrites().length === 1 && h.leadWrites()[0].data.confirmedSource === 'yelp'
+      && h.leadWrites()[0].data.confirmedSourceBy === UID && h.leadWrites()[0].data.confirmedSourceAt === h.TS && h.lead('L1').confirmedSource === 'yelp', JSON.stringify(h.fs.writes));
   }
 
   // ── 10. Optional questions: only while empty, never toward "jobs done" ─
