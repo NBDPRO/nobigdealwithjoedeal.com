@@ -1501,8 +1501,23 @@ ${orderLines}
     };
   }
 
+  // The monthly-payment line for one tier and the one-time disclaimer, for the server PDF payload
+  // (estimate-v2-ui.js _buildEstimatePayload). Same helpers the on-screen tier cards use; '' when
+  // the tenant has no real APR set (the line is off by default).
+  function financeFor(totalDollars) {
+    const S = window.NBDEstimateScope;
+    if (!S || typeof S.financeLine !== 'function') return '';
+    return S.financeLine(_scopeProfile(), totalDollars) || '';
+  }
+  function financeNote() {
+    const S = window.NBDEstimateScope;
+    return (S && typeof S.financeOffer === 'function' && S.financeOffer(_scopeProfile())) ? S.FINANCE_DISCLAIMER : '';
+  }
+
   window.EstimateFinalization = {
     formatEstimate,
+    financeFor,
+    financeNote,
     formatEstimatePair,
     scopeData,
     formatInsuranceScope,

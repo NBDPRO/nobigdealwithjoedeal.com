@@ -4373,6 +4373,8 @@
           total: tierTotal,
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
+          // Per-tier monthly payment (off until the tenant sets a real APR); same helper as the on-screen cards.
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -4535,6 +4537,7 @@
       summary,
       stats,
       tierList,
+      financeNote: (tierList && window.EstimateFinalization && window.EstimateFinalization.financeNote) ? (window.EstimateFinalization.financeNote() || null) : null,
       tiers: tierList ? true : false, // template gates on truthy
       lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : lines,
       subtotal: Number(estimate.subtotal || 0),

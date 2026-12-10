@@ -164,6 +164,10 @@ section('wired into the real formatters (vm)');
       ok('sweeps line states the number', /2 times/.test(withScope));
       const without = render(base);
       ok('no scope in the payload: the PDF is as before (gate: rendered)', srv(without) && !/What Is Included|Change Orders|Customer Total:|Subject to confirmation/.test(without));
+      const tierBase = Object.assign({}, base, { tiers: true, tierList: [{ name: 'Standard', subtitle: 's', total: 12000, features: ['f'], payLine: 'As low as $210/mo for 72 months' }] });
+      const tierTxt = render(Object.assign({}, tierBase, { financeNote: 'Estimated payment, subject to credit approval. Not an offer of credit.' }));
+      ok('server PDF: a tier card prints its monthly line and the disclaimer prints once', /As low as \$210\/mo/.test(tierTxt) && (tierTxt.match(/Not an offer of credit/g) || []).length === 1, tierTxt.slice(0, 200));
+      ok('server PDF: no payLine or financeNote means neither prints', !/As low as|Not an offer of credit/.test(render(Object.assign({}, tierBase, { tierList: [{ name: 'Standard', subtitle: 's', total: 12000, features: ['f'] }] }))));
       const escapedDoc = parseTags('<div>' + EST(Object.assign({}, base, { scope: { oneLine: '<b>x</b>', subjectToConfirmation: 's', customerTotal: '$1', included: [], notIncluded: [], changeOrders: '' } })) + '</div>');
       ok('payload text is escaped, never raw HTML', escapedDoc.$$('b').length === 0 && /<b>x<\/b>/.test(escapedDoc.$('div').text));
     }

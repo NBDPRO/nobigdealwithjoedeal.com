@@ -737,6 +737,16 @@ p:last-child { margin-bottom: 0; }
   color: var(--nbd-ink-muted);
   margin-bottom: var(--s-3);
 }
+.tier-pay {
+  font-size: 8.5pt;
+  color: var(--nbd-ink-muted);
+  margin-bottom: var(--s-3);
+}
+.tier-pay-note {
+  font-size: 8pt;
+  color: var(--nbd-ink-muted);
+  margin: var(--s-3) 0 0;
+}
 .tier-features {
   list-style: none;
   padding: 0;

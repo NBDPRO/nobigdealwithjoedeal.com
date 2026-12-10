@@ -92,12 +92,14 @@
       <div class="tier-sub">{{this.subtitle}}</div>
       <div class="tier-price">{{money this.total}}</div>
       {{#if this.priceNote}}<div class="tier-price-note">{{this.priceNote}}</div>{{/if}}
+      {{#if this.payLine}}<div class="tier-pay">{{this.payLine}}</div>{{/if}}
       <ul class="tier-features">
         {{#each this.features}}<li>{{this}}</li>{{/each}}
       </ul>
     </div>
     {{/each}}
   </div>
+  {{#if financeNote}}<p class="tier-pay-note">{{financeNote}}</p>{{/if}}
 </section>
 {{/if}}
 
