@@ -31,7 +31,12 @@
  *         behind it;
  *      d. the Deleted leads drawer's title and close button start below the zone.
  *   2. The same phone with no inset (a browser tab, Android): nothing is painted
- *      over the page and scrollIntoView still lands at the very top.
+ *      over the page and scrollIntoView still lands at the very top; the Deleted
+ *      leads drawer has no top padding (with the installed-app rules live too).
+ *   3. Opening a screen on a phone (Jo, 2026-12-10, "open at the top"): switching to
+ *      another screen with the bottom bar or the More menu opens it at the top, not
+ *      at the scroll position of the screen just left; tapping the screen you are
+ *      already on does not move the page; the browser's Back leaves the page alone.
  *
  * Not covered here: real iOS / WebKit. This is Chromium with a simulated inset.
  *
@@ -126,6 +131,20 @@ async function go(page, view, standalone) {
   if (standalone) await forceStandalone(page);
   await page.evaluate(() => window.scrollTo(0, 0));
 }
+
+// Wait until the open screen's height stops changing (it renders late), as go() does.
+async function settle(page) {
+  let last = -1;
+  let same = 0;
+  for (let i = 0; i < 40 && same < 4; i++) {
+    await page.waitForTimeout(150);
+    const h = await page.evaluate(() => document.scrollingElement.scrollHeight);
+    if (h === last) same++; else { same = 0; last = h; }
+  }
+}
+
+const activeView = (page) => page.evaluate(() => (document.querySelector('.view.active') || {}).id || '');
+const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
 
 async function scrollTo(page, y) {
   await page.evaluate((yy) => new Promise((done) => { window.scrollTo(0, yy); requestAnimationFrame(() => requestAnimationFrame(done)); }), y);
@@ -255,6 +274,70 @@ const landing = (page) => page.evaluate(() => {
       await go(page, 'board', false);
       const land = await landing(page);
       ok('Analytics: scrollIntoView({block:"start"}) still lands at the very top', land.found && land.scrollY > 0 && Math.abs(land.top) <= 1, JSON.stringify(land));
+
+      // The Deleted leads drawer pads for the inset; with none it pads for nothing. In a browser tab the
+      // installed-app rule is not live, so it is checked again with those rules switched on (an installed
+      // Android app: display-mode standalone, no inset), where env(safe-area-inset-top) must resolve to 0.
+      await go(page, 'crm', false);
+      await page.evaluate(() => { document.querySelector('[data-fn="openDeletedDrawer"]').click(); });
+      await page.waitForFunction(() => { const d = document.getElementById('deletedDrawer'); return !!d && d.classList.contains('open') && d.getBoundingClientRect().left <= 0.5; }, null, { timeout: 8000, polling: 100 });
+      const drawerPad = () => page.evaluate(() => getComputedStyle(document.getElementById('deletedDrawer')).paddingTop);
+      const padTab = await drawerPad();
+      ok('the Deleted leads drawer has no padding at the top when there is no inset', padTab === '0px', padTab);
+      const rewrote = await forceStandalone(page);
+      const padApp = await drawerPad();
+      ok('and none with the installed-app rules live and no inset', rewrote > 0 && padApp === '0px', 'rewrote ' + rewrote + ', padding-top ' + padApp);
+      ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
+      await s.ctx.close();
+    }
+
+    // ── 3. opening a screen: at the top (Jo, 2026-12-10, "open at the top") ──
+    console.log('3. phone: another screen opens at the top; the same screen and Back leave the page where it is');
+    {
+      const s = await openSample(browser, ORIGIN, false);
+      const { page } = s;
+      const SCROLLED = 400;
+      // Tap a tab or menu entry and wait until its screen is open and has stopped changing height.
+      const tapTo = async (selector, view) => {
+        await page.locator(selector).tap();
+        await page.waitForFunction((v) => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-' + v; }, view, { timeout: 15000, polling: 100 });
+        await settle(page);
+      };
+      await settle(page);
+
+      let y = await scrollTo(page, SCROLLED);
+      ok('control: Home is scrolled ' + SCROLLED + 'px before the switch', y === SCROLLED, 'scrollY ' + y);
+      await tapTo('#mni-crm', 'crm');
+      y = await scrollY(page);
+      ok('bottom bar, Home to Pipeline: Pipeline opens at the top', y === 0, 'scrollY ' + y);
+
+      y = await scrollTo(page, 300);
+      ok('control: Pipeline is scrolled 300px before the switch', y === 300, 'scrollY ' + y);
+      await tapTo('#mni-dash', 'home');
+      y = await scrollY(page);
+      ok('bottom bar, Pipeline to Home: Home opens at the top', y === 0, 'scrollY ' + y);
+
+      await scrollTo(page, SCROLLED);
+      await page.locator('#mni-dash').tap();
+      await page.waitForTimeout(500);
+      await settle(page);
+      y = await scrollY(page);
+      ok('tapping the screen you are already on does not move the page', (await activeView(page)) === 'view-home' && y === SCROLLED, 'scrollY ' + y);
+
+      await page.locator('#mni-more').tap();
+      await page.waitForFunction(() => document.getElementById('mobile-more-menu').classList.contains('open'), null, { timeout: 5000, polling: 100 });
+      await tapTo('#mobile-more-menu .mm-item[data-target="schedule"]', 'schedule');
+      y = await scrollY(page);
+      ok('More menu, Home to Schedule: Schedule opens at the top', y === 0, 'scrollY ' + y);
+
+      y = await scrollTo(page, 300);
+      ok('control: Schedule is scrolled 300px before Back', y === 300, 'scrollY ' + y);
+      await page.evaluate(() => history.back());
+      await page.waitForFunction(() => { const a = document.querySelector('.view.active'); return !!a && a.id === 'view-home'; }, null, { timeout: 15000, polling: 100 });
+      await settle(page);
+      y = await scrollY(page);
+      ok('the browser Back leaves the page alone: Home is not forced to the top', y > 0, 'scrollY ' + y);
+
       ok('no page error', s.pageErrors.length === 0, s.pageErrors.join(' | '));
       await s.ctx.close();
     }
