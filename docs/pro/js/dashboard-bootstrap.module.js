@@ -6486,6 +6486,8 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
+    if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6799,7 +6801,15 @@
   };
 
   const _saveCompanyProfileSettings = async function () {
+    // Estimate scope boxes -> { error, write }, read by the lazy estimate-scope-settings.js.
+    // Until that file has loaded nothing is written for them, so a stored value is never cleared.
+    const scopeRes = typeof window._estimateScopeRead === 'function' ? window._estimateScopeRead() : { error: null, write: null };
+    if (scopeRes.error) {
+      if (typeof showToast === 'function') showToast(scopeRes.error, 'error');
+      return;
+    }
     const overrides = _cpReadFormToProfile();
+    if (scopeRes.write) overrides.estimateScope = scopeRes.write;
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');

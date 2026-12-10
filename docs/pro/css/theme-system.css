@@ -124,7 +124,7 @@
    in Presentation Mode), portal.html, and the photo report PDFs all
    render with the same warm cream + orange brand. */
 :root[data-theme="presentation"] {
-  --orange:#BD5728; --ob:#ff8420; --og:rgba(189,87,40,.10);
+  --orange:#BD5728; --ob:#A14A22; --og:rgba(189,87,40,.10);
   --bg:#faf8f5;     --s:#ffffff;   --s2:#f0ede7; --s3:#fdf6ed;
   --br:rgba(26,22,18,.10);
   --t:#1a1612;      --m:#6b6357;

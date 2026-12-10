@@ -168,7 +168,7 @@
         -webkit-tap-highlight-color: transparent;
         touch-action: manipulation;
       }
-      .nbdv-close:hover { background: #ff8420; border-color: #ff8420; }
+      .nbdv-close:hover { background: #A14A22; border-color: #A14A22; }
       .nbdv-close:active { transform: scale(.95); }
       .nbdv-body {
         flex: 1;
@@ -226,8 +226,8 @@
         border-color: var(--orange,#BD5728);
       }
       .nbdv-action-btn.primary:hover {
-        background: #ff8420;
-        border-color: #ff8420;
+        background: #A14A22;
+        border-color: #A14A22;
         color: #fff;
       }
       .nbdv-action-btn:disabled {

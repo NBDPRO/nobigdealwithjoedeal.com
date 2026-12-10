@@ -443,7 +443,7 @@
         -webkit-tap-highlight-color:transparent;
         touch-action:manipulation;
       }
-      .v2-close:hover { background:var(--ob,#ff8420); border-color:var(--ob,#ff8420); }
+      .v2-close:hover { background:var(--ob,#A14A22); border-color:var(--ob,#A14A22); }
       .v2-close:active { transform:scale(.95); }
       .v2-body {
         flex:1; display:grid;
@@ -1350,8 +1350,8 @@
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
-            <button type="button" data-action="finalize" data-arg="insurance-scope">📋 Insurance Scope</button>
-            <button type="button" data-action="finalize" data-arg="retail-quote">💼 Retail Quote</button>
+            <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with its quantity, for the insurer and the file">📋 Itemized copy</button>
+            <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
@@ -4373,6 +4373,8 @@
           total: tierTotal,
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
+          // Per-tier monthly payment (off until the tenant sets a real APR); same helper as the on-screen cards.
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -4432,6 +4434,22 @@
         lineTotal:   retail,
       };
     });
+    // Which copy is this (Joe, 2026-12-09)? Only the itemized formats carry a price on each line. The Customer
+    // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
+    // estimate.hbs is the second lock: it prints a price only when linePricing is true.
+    const linePricing = format === 'insurance-scope' || format === 'internal-view';
+    // The same no-price list the on-screen Customer Total copy prints: each line named once. A line at quantity 0
+    // with no price (EstimateFinalization.isZeroLine) is not work included: it is not named and not counted.
+    const scopeNames = [];
+    const _ef = window.EstimateFinalization;
+    let workLineCount = 0;
+    (estimate.lines || []).forEach((l) => {
+      if (_ef && typeof _ef.isZeroLine === 'function' && _ef.isZeroLine(l)) return;
+      workLineCount++;
+      const description = l.name || l.description || '';
+      const category = l.category || '';
+      if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
+    });
     // Overhead & Profit as its own row, so the visible lines foot to the
     // subtotal — the same Line Item Total → +O&P → Subtotal ladder the signed
     // insurance scope shows (Σ retail lines == retailBeforeOHP by identity).
@@ -4461,7 +4479,7 @@
     // with no material named gets no Material tile rather than a shingle.
     const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
     const stats = [
-      { label: 'Line Items',  value: String(scopeLineCount),  sub: 'in scope' },
+      { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
@@ -4485,7 +4503,9 @@
         ? 'Pick the level that fits your budget and how long you want the roof to last. Our recommendation is flagged.'
         : isSingleQuote
           ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
-          : 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.',
+          : linePricing
+            ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
+            : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
     };
 
     const validUntilMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
@@ -4535,8 +4555,10 @@
       summary,
       stats,
       tierList,
+      financeNote: (tierList && window.EstimateFinalization && window.EstimateFinalization.financeNote) ? (window.EstimateFinalization.financeNote() || null) : null,
       tiers: tierList ? true : false, // template gates on truthy
-      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : lines,
+      linePricing,
+      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : (linePricing ? lines : scopeNames),
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
@@ -4586,6 +4608,16 @@
           })()
           : (jobWarranty || null),
       },
+      // Scope standard (TAMKO summit, 2026-12-09): one-line scope + Customer Total,
+      // what is / is not included, change orders. The SAME data the on-screen
+      // formatters print (EstimateFinalization.scopeData), so the PDF cannot drift
+      // from the preview. null for a Job Template estimate or without the module.
+      scope: (function () {
+        const ef = window.EstimateFinalization;
+        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
+        return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
+      })(),
       notes: null,
     };
   }
@@ -5317,6 +5349,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // Measured roof area (rawSqft) for the scope standard's quantity line.
+      measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -5418,7 +5452,8 @@
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       const titleMap = {
         'insurance-scope': 'Insurance Scope',
-        'retail-quote': 'Retail Quote',
+        // The Customer Total copy. Same title as the server path above; the button has not said "Retail Quote" since 2026-12-09.
+        'retail-quote': 'Project Estimate',
         'single-quote': 'Quote',
         'internal-view': 'Internal Estimate View'
       };
@@ -5427,12 +5462,14 @@
         : '';
       // Tenant-resolved prefix (fallback render path; the server path above is
       // the primary one and is prefixed the same way).
-      const _estBase = (titleMap[format] || 'Estimate').replace(/\s+/g, '-')
+      // The formatter names the Itemized copy: an insurance scope only on an insurance job.
+      const _docTitle = (result && result.title) || titleMap[format] || 'Estimate';
+      const _estBase = _docTitle.replace(/\s+/g, '-')
         + '-' + new Date().toISOString().split('T')[0] + '.pdf';
       const _estName = window._tenantFileName ? await window._tenantFileName(_estBase) : _estBase;
       window.NBDDocViewer.open({
         html: result.html,
-        title: (titleMap[format] || 'Estimate') + titleSuffix,
+        title: _docTitle + titleSuffix,
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
