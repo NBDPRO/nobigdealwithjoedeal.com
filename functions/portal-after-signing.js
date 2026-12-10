@@ -237,10 +237,18 @@ function dealLinkRefusal(a) {
   return { status: 410, code: 'already_signed', message: ALREADY_SIGNED_MSG };
 }
 
+// How many of a lead's portal_tokens docs the two link-reuse reads (deal-acceptance
+// portalUrlForLead, portal-moments portalLinkFor) take. The read is an unindexed
+// equality read in document-id order, nothing deletes the docs, and every Preview tap
+// leaves one that portalUrlFor then skips, so a window of 20 could be all previews and
+// miss the live link. A typical lead has a handful; read wide and filter in memory.
+const TOKEN_READ_LIMIT = 500;
+
 /**
  * The homeowner's portal link to show on the refusal: an existing live portal
- * token for THIS lead and owner (never a new one is minted here).
- * @param {object[]} tokens [{ id, leadId, ownerUid, expiresAtMs, uses, maxUses, revoked }]
+ * token for THIS lead and owner (never a new one is minted here). A Preview
+ * token (purpose 'preview', the rep's own look) is never handed to a homeowner.
+ * @param {object[]} tokens [{ id, leadId, ownerUid, purpose, expiresAtMs, uses, maxUses }]
  */
 function portalUrlFor(tokens, leadId, ownerUid, nowMs) {
   const now = Number(nowMs) || 0;
@@ -267,4 +275,5 @@ module.exports = {
   paidSummaryFor,
   dealLinkRefusal,
   portalUrlFor,
+  TOKEN_READ_LIMIT,
 };

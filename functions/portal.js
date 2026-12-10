@@ -894,6 +894,11 @@ exports.getHomeownerPortalView = onRequest(
         logger.warn('portal in-house sign link failed', { err: err && err.message });
       }
     }
+    // A rep's Preview is not the homeowner: esign.html marks the envelope
+    // 'viewed' (with the opener's IP) the moment it loads, and the signing
+    // certificate prints that as the signer's first view. So the preview never
+    // carries the live single-use link; the card falls back to "Check your email".
+    if (tok.purpose === 'preview') signUrl = null;
 
     // Project progress — see ./homeowner-progress.js. This view and
     // submitCustomerRating both resolve through it, so the rating card can

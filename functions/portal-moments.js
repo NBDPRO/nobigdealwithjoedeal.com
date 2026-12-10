@@ -140,7 +140,7 @@ function claimId(leadId, m) {
 /** A live portal link with >= 7 days left, else a fresh 30-day one. */
 async function portalLinkFor(db, leadId, lead) {
   const PAS = require('./portal-after-signing');
-  const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(20).get();
+  const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get();
   const rows = qs.docs.map((d) => {
     const x = d.data() || {};
     return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid, purpose: x.purpose,
