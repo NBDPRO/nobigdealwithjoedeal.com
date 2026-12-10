@@ -139,8 +139,12 @@ on a long screen (iOS can move fixed things while the keyboard is up).
   part-way down with its title behind the strip.~~ **Decided 2026-12-10 (Jo: "Yes, open
   at the top") and done:** `goTo()` in `dashboard-actions.js` scrolls the page to the top
   when the open screen changes. Back/forward and the boot route (`skipHash`) and a tap on
-  the screen already open are left alone. Section 3 of
-  `tests/phone-status-bar-2026-12-10.test.js` checks it.
+  the screen already open are left alone. An in-page link to another screen
+  (`<a href="#/schedule">`: Home's "Plan Jobs", the Money close-out list, the
+  breadcrumb) reaches the app as a `hashchange`, the same event Back causes, so
+  `dashboard-main.js` marks a clicked link's hash and scrolls to the top when that hash
+  is the one that changed. Sections 3 and 4 of
+  `tests/phone-status-bar-2026-12-10.test.js` check it.
 - A new bar pinned to the top of a phone screen must sit at
   `top: env(safe-area-inset-top)`, or it will be behind the strip.
 - Not covered: the customer page (it pins its own header), Daily Success and the
