@@ -7,10 +7,11 @@
 //
 //   - STANDARD SCOPE LINES: preparation, tear-off, underlayment, flashings,
 //     nailing, magnetic sweeps (a stated number), ventilation, permit,
-//     cleanup, gutters, and a real measured quantity. Every line is an
-//     editable template (Company Profile -> estimateScope.lines.<key>), so a
-//     tenant words its own. Defaults are tenant-neutral: no company name, no
-//     jurisdiction, no price.
+//     cleanup, gutters, and a real measured quantity. A stored
+//     estimateScope.lines.<key> rewords or removes a line, but Settings has no
+//     screen for that yet: a company can change the sweep count and the
+//     not-included list, and the other sentences are platform wording.
+//     Defaults are tenant-neutral: no company name, no jurisdiction, no price.
 //   - CHANGE-ORDER CLAUSE: decking / extra layer / fascia rates are the
 //     tenant's own numbers, stored in CENTS. Decking is the ONE existing
 //     paymentTerms.deckingPerSheetCents (Settings > Payment Terms; the contract's

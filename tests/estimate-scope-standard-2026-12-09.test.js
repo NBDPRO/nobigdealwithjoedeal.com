@@ -290,5 +290,16 @@ section('estimated monthly payment (financingTiers: real APR only, whole cents)'
   ok('lender-set rate (apr 0): tier cards render but print no payment or disclaimer', ren(off) && !/As low as|Not an offer of credit/.test(text(off)));
 }
 
+section('Settings words match what prints');
+{
+  const dash = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8'));
+  const hintEl = dash.$('#cp_scope_hint');
+  const hint = hintEl ? hintEl.text.replace(/\s+/g, ' ') : '';
+  const blankSweeps = S.sweepPasses({ estimateScope: { magneticSweepPasses: null } });
+  ok('a blank sweeps box still prints a number, and the hint says which one', blankSweeps > 0 && new RegExp('sweeps\\D*\\b' + blankSweeps + '\\b', 'i').test(hint), 'prints ' + blankSweeps + '; hint: ' + hint);
+  ok('the sweeps placeholder is that same number', dash.$('#cp_scope_sweepPasses').attrs.placeholder === String(blankSweeps));
+  ok('a blank rate prints no rate, and the hint says so of rates only', !/\$/.test(S.changeOrderClause({})) && /blank rate/i.test(hint) && !/states no number/i.test(hint), hint);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
