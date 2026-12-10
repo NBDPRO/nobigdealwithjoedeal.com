@@ -68,3 +68,25 @@ the dashboard's shipped boot bytes went over the ceiling. They moved to `docs/pr
 before `lead-source-fixer.js`. The owner test and the tenant key still come from `NBDNumbersData`. `numbers-data.js` is back to
 main's bytes and `?v=2`, so the `field-wrap-review-velocity` pin from Step 4 is back to main's too.
 Guard: `tests/weekly-data-2026-12-10.test.js`.
+
+## Update 2026-12-10: Weekly tab review fixes
+
+- **Week and month in the company's zone.** The tab reads `companyProfile.timezone`, then `timeZone` (the house order), and
+  falls back to America/New_York, never the device's zone; the spend box picks its month the same way. The Website pages tab
+  still uses its old `companyTz()` (unchanged).
+- **Owner only.** The Weekly tab shows only when `NBDNumbersData.isOwner()` is true (the owner-only numbers test). A
+  company_admin who is not the owner can still use Review / Report / Website pages but sees no Weekly tab and reads nothing
+  owner-only. Alert settings and bookings are read when the Weekly tab opens, not on every open of the fixer.
+- **Failed reads look failed.** A failed alert-settings read shows "Could not load your alert settings. Try again." and
+  nothing can be saved until a good read; a change saves only that one field (`saveWeeklyAlerts` writes only the fields it is
+  given). A failed bookings read leaves Booked blank with a Try again button, never 0. The bookings read starts at the first
+  week shown (`appointments` where `userId` and `startTime >=`, the existing index).
+- **Partial numbers say so.** The running week says how many days are counted and shows last week's alerts; a week that runs
+  into a month with no spend names the missing month and its box saves that month; undated leads and imported customers are
+  reported.
+- **The Review flow is back to main's behaviour.** "Door knock" keeps its label (the 2026-12-09 rename to "Door-to-door" is
+  undone), and an answer without a referrer writes the same four fields as before; `confirmedSourceReferrer` is written only
+  with a name, or as null to clear one the lead already has. The nine new sources and the referrer box stay (they are what the
+  wider source list and the referrer decision need).
+- Tests: `tests/weekly-tab-2026-12-10.test.js` (the real file in a vm, re-run under TZ=America/Los_Angeles and Asia/Tokyo),
+  `tests/weekly-data-2026-12-10.test.js`, `tests/lead-source-fixer-2026-10-19.test.js`.
