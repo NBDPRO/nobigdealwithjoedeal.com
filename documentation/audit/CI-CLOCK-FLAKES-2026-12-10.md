@@ -20,51 +20,48 @@ Line numbers are for `origin/main` at `535a6aeb2`.
 
 ## Update (2026-12-10, later): the follow-ups are done on this branch
 
-Joe chose option A ("Answer their message") for section 2. The recon
-sections below are kept as they were, except where they said "not changed",
-"waits on Joe" or "not done here"; those are corrected in place.
+Joe chose option A ("Answer their message") for section 2. The sections below
+are the recon, kept as written except where they said "not changed", "waits
+on Joe" or "not done here", or were no longer true (section 2's "Does this
+reach real users?" and the Follow-ups list). Those are corrected in place.
 
-1. **Inbox wording.** In `docs/pro/js/layouts/inbox.js` (`buildItems`, lines
-   282 to 285 now) the starter reply is worded after the first reason that is
-   not a follow-up nudge, and after the first reason when a follow-up is all
-   there is. The two code lines are the ones the recon gave; the code around
-   them was read again and they are right for it. A stored AI draft still
-   wins. The list order, the timer, the "why" line and the row's primary kind
-   do not change. Tested in section 10 of
-   `tests/layout-inbox-2026-10-12.test.js`, which seeds the E2E's customer (new
-   lead, text, a promise by Jo) on pinned local clocks (20:00, 23:29, 23:30:30,
-   23:40, seeded 23:59:20 and drawn 23:59:50, 00:05 next day), so the hour the
-   suite runs at and the time zone cannot change it. 20 new checks: 9 fail on
-   the old `inbox.js` (92 passed, 9 failed, in UTC and America/New_York), all
-   101 pass with the change in UTC, America/New_York and Pacific/Auckland, and
-   with the process clock set to 12:00, 23:45, 23:59:59.9 and 00:05 UTC. The E2E
-   spec is untouched: its pattern at line 126 already says what the rule says,
-   and it is now true at every hour. Its clock cannot be pinned (the seed
-   uses server time). Not run: the E2E, which needs the emulators.
-   `inbox.js` is loaded by the layout registry as `/pro/js/layouts/inbox.js`,
-   with no `?v=` anywhere (the registry's `script` pattern does not allow
-   one, and js is served `max-age=0, must-revalidate`), so there is no version
-   to bump; `asset-version-consistency` passes. `inbox.js` is not on the
-   start-up path; the boot-budget measure is the same before and after.
-2. **Still open, for Joe.** A customer with a team-bot draft waiting (the
-   Agent inbox) AND a text still gets "following up on your roof": the bot
-   draft is picked as the draft first, and `suggestFor` only uses a stored
-   text for an AI draft, not a bot draft. Same before and after; not changed,
-   because bot drafts get "Review in Agent inbox" instead of Send by design
-   and what their box should say is a separate decision. (Focus Mode has its
-   own wording rules in `layouts/focus.js`; not looked at.)
-3. **Three more suites pinned, and a fourth.** `ds-no-kpi-tiles`,
-   `ds-dash-registry` and `ds-safety-quick-wins` failed at midnight exactly as
-   section 3 says, and so did `ds-focus-startup` (section 3, last paragraph).
-   Each now takes "today" once, from one load-time `NOW`, and every page it
-   opens has its clock on noon of that day. No assertion changed. See the
-   table in section 3.
+1. **Inbox wording.** `docs/pro/js/layouts/inbox.js`, `buildItems` (lines 282
+   to 285): the starter reply answers the first reason that is not a
+   follow-up nudge, and the first reason when a follow-up is all there is. A
+   stored draft's own words win, an AI draft's or a team bot's (item 2). List
+   order, timer, "why" line and primary kind do not change. Tested in section
+   10 of `tests/layout-inbox-2026-10-12.test.js` on pinned local clocks
+   (20:00 to 00:05 next day, including 23:30:30 and 23:59:20 seeded / 23:59:50
+   drawn). 27 checks are new; 14 fail on the old `inbox.js` (94 passed, 14
+   failed). All 108 pass in UTC, America/New_York and Pacific/Auckland, and
+   with the process clock at 12:00, 23:45, 23:59:59.9 and 00:05 UTC. The E2E
+   is untouched (its line 126 pattern is now true at every hour) and not run
+   (it needs the emulators). No `?v=` to bump: the layout registry loads
+   `inbox.js` as a bare path.
+2. **Team-bot drafts.** The first version of this update left this open for
+   Joe. A customer with a team-bot draft (Agent inbox) still got "following
+   up on your roof", fresh text or not, because `suggestFor` used a stored
+   text only for an AI draft. Option A already says "a stored AI or team draft
+   still wins", so this was the code falling short of the decision. Fixed with
+   one condition in `suggestFor` (line 110) and 5 checks that failed first
+   (103 passed, 5 failed; then 108 / 0). Buttons are unchanged: a row whose
+   only draft is a bot's still says "Review in Agent inbox", not Send. With an
+   AI draft and a bot draft both waiting, the one due first shows. A draft
+   with no text still gets the general sentence; the writers read
+   (`buildTextDraft`, `buildEmailDraft`, `ai-texting.js`) refuse an empty text.
+3. **Four more suites pinned.** `ds-no-kpi-tiles`, `ds-dash-registry`,
+   `ds-safety-quick-wins` and `ds-focus-startup` failed at midnight as section
+   3 says. Each takes "today" once, from a load-time `NOW`. The first three
+   open every page with the page's clock on noon of that day (frozen for the
+   first two; `ds-safety-quick-wins` moves only the page's `Date`, which then
+   runs). `ds-focus-startup` pins only its two opens that already pinned a time
+   (08:00 and 18:30). No assertion changed.
 4. **`ds-phone-fit`** was run unchanged at nine midnight positions and did not
    fail; it picks its pages by id, not by date. Not changed.
 
-Still not proven: a real CI run across 00:00 UTC, and these suites on the
-repo's pinned Playwright browser (not installed here; the global 1.63.0 was
-used).
+Still not proven: a real CI run across 00:00 UTC, the E2E, and these suites
+on the repo's pinned Playwright browser (not installed here; the global
+1.63.0 was used).
 
 ## 1. Daily Success flow batch 3
 
@@ -232,13 +229,13 @@ It is not proven and nothing here acts on it.
 
 ### Does this reach real users?
 
-Yes, mildly, on the Triage Inbox layout only. A customer who texts, calls or
-comes in as a new lead late in the evening, with a follow-up due that day,
-gets the general "following up on your roof" starter instead of one that
-answers their message. By reading (not run), the same holds at any hour for a
-customer who already has an overdue follow-up, because a past due date sorts
-before any fresh message. It is a draft. Nothing is sent until Send is
-pressed.
+Before this branch: yes, mildly, on the Triage Inbox layout only. A customer
+who texts, calls or comes in as a new lead late in the evening, with a
+follow-up due that day, got the general "following up on your roof" starter
+instead of one that answers their message. By reading (not run), the same held
+at any hour for a customer who already had an overdue follow-up, because a
+past due date sorts before any fresh message. It is a draft. Nothing is sent
+until Send is pressed. Fixed on this branch (see the update at the top).
 
 ### What this branch changes for the inbox
 
@@ -261,7 +258,8 @@ customer is on the list. The wording is the same at any hour.
 - Size: line 282 of `inbox.js` (on main) becomes two lines (pick the first reason that
   is not a follow-up, fall back to today's choice when a follow-up is all
   there is). The order of the list, the timer and the "why" line do not
-  change. A stored AI or team draft still wins.
+  change. A stored AI or team draft still wins (true for the team draft only
+  from the second fix on this branch; see update item 2).
 - The E2E stays exactly as written and becomes true at every hour.
 - Checked on a scratch copy of `inbox.js` in this session, not on the repo:
   the repro above passes at all eight times. A unit check written for it
@@ -415,8 +413,6 @@ again here. Job details (run, attempt, start time, result) were read with
 
 ## Follow-ups
 
-- Joe: what the starter reply should say for a customer with a team-bot draft
-  waiting and a text (update item 2). Option A itself is decided and done.
 - After merge, look at one run of the "Pro demo zero-network walk" job that
   crosses 00:00 UTC (flow batch 3 and the four suites fixed above).
 - Not looked at: `ds-layouts-phone-fit-2026-10-25` (one clock read, line 27,
