@@ -474,6 +474,7 @@ function goTo(name, params = {}) {
   _hydrateViewTemplate(name);
 
   // Update UI
+  const _prevView = document.querySelector('.view.active');
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.ni').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.crm-sec-btn').forEach(btn => btn.classList.remove('active'));
@@ -488,6 +489,11 @@ function goTo(name, params = {}) {
   if (!view && name !== 'crm') { goTo('crm'); return; }
   if(view) view.classList.add('active');
   if(nav)  nav.classList.add('active');
+  // On a phone the whole page scrolls, so a new screen opened at the previous
+  // one's scroll position (Jo, 2026-12-10: open at the top). After the hash
+  // write above, so the history entry keeps the old position for Back; not for
+  // Back/forward/boot (skipHash) or for the screen that is already open.
+  if (!params.skipHash && view && view !== _prevView) window.scrollTo(0, 0);
 
   // Highlight active secondary toolbar tab
   const secBtns = document.querySelectorAll('.crm-sec-btn');
