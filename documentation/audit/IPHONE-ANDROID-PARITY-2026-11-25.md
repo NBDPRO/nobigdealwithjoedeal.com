@@ -71,3 +71,74 @@ Pinned by `tests/iphone-parity-2026-11-25.test.js` (fails on the pre-fix code).
   Chromium.
 - iPad reports itself as a Mac, so the `/Mobi|Android/` share gate in
   `customer-bootstrap.module.js` skips the share sheet there.
+
+## Update 2026-12-10: the scrolled page under the clock
+
+Joe's report: in the installed iPhone app, page content slides under the clock and
+battery once you scroll. Analytics, Catch up and Schedule were named.
+
+**The gap the 11-25 pass left.** That pass fixed sheets and dialogs. It did not look at
+the page itself after a scroll. On a phone the whole document scrolls. The dark top bar
+is the only thing that pads for the top inset, and it is not pinned, so it scrolls away.
+The installed app draws the page under a see-through status bar (`black-translucent`),
+so after any scroll the page's own content sits under the clock. Every screen does
+this, Home and CRM included. They only look right at the very top.
+
+**The fix** is three rules in the phone block of `docs/pro/css/dashboard-app.css`
+("SAFE AREA INSETS"), each built on `env(safe-area-inset-top)`, so each is 0px in a
+browser tab, on Android and anywhere without a notch:
+
+- `html::after` is a fixed strip exactly as tall as the top inset, in the top bar's
+  base colour `#0A0C0F`. It takes no taps (`pointer-events:none`).
+- `html` gets `scroll-padding-top` of the same height, so `scrollIntoView` and anchor
+  jumps stop below the strip and not behind it.
+- The Deleted and Archived drawers get `padding-top` of the same height. They open from
+  the very top of the screen and sit under the strip. Their title and close button
+  were under the clock before, and the strip would have hidden them.
+
+The strip is at `z-index:1700`. That is over the top bar (1000), the map controls
+(1001) and the two drawers (1500), and under everything that pads for the inset itself:
+the full-screen layouts (1800), the bottom tabs (1900), the More menu (2001), sheets
+and modals. Fullscreen board has a button at the top with z-index 1000, but its toggle
+is hidden on phones.
+
+Pinned by `tests/phone-status-bar-2026-12-10.test.js`: 16 passed and 12 failed before
+the fix, 28 passed after. Seven one-rule mutations of the fix each turn it red.
+
+**What was verified, and how.** Chromium 158 on the sample account (`/pro/explore`), at
+390x844. The notch was simulated with CDP `Emulation.setSafeAreaInsetsOverride` (59px
+top, 34px bottom). The installed-app CSS was applied by rewriting the
+`@media (display-mode: standalone)` rules in place, because Chromium does not emulate
+`display-mode`.
+
+- With the inset, the 59px under the clock is one solid colour after scrolling on
+  Home, Analytics, Catch up, Schedule and CRM. Before, it held 220 to 1001 colours.
+- With no inset, 33 screenshot pairs are byte-identical with and without the change:
+  a phone browser tab, a 1280x800 desktop, and a phone with the installed-app rules
+  and a 0px inset; five screens at two scroll offsets each, plus the open drawer.
+- The other layouts, with the inset: Field, Crew, Focus, Mission and Inbox are
+  pixel-identical. Island, Bento and OS change only inside the 59px zone. The More
+  menu is pixel-identical.
+
+**Not verified.** Nothing ran on a real iPhone or on WebKit. Worth a look on the phone:
+scroll Schedule and Analytics, open CRM > Tools > Deleted leads, and type in a field low
+on a long screen (iOS can move fixed things while the keyboard is up).
+
+**Known look changes, only with a top inset.**
+
+- At the top of the page in light mode the strip is `#0A0C0F` and the bar row under it
+  renders `rgb(18,20,23)`, 8 levels lighter. In dark mode the two differ by 0 to 2.
+- With a wallpaper skin or the liveops theme the top bar is see-through. The zone above
+  it is now solid dark, no longer frosted. The clock reads better on it.
+- A `scroll-margin-top` adds to the new scroll padding. `.cc-card.cc-focus` (72px)
+  lands 72px plus the inset down in the installed app.
+
+**Still open.**
+
+- Switching screens keeps the last screen's scroll position, so a screen can open
+  part-way down with its title behind the strip. Resetting to the top changes how every
+  screen switch feels, so it waits on Joe's answer.
+- A new bar pinned to the top of a phone screen must sit at
+  `top: env(safe-area-inset-top)`, or it will be behind the strip.
+- Not covered: the customer page (it pins its own header), Daily Success and the
+  Workout app.
