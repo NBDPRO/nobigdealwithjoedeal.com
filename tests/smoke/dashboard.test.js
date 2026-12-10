@@ -417,7 +417,8 @@ section('ScriptLoader contract');
   // PR 2b2 (perf): jsPDF + html2pdf (~1.1 MB) moved off the eager boot path into
   // the lazy `pdfexport` bundle, loaded on demand by the doc-viewer's PDF
   // download handler (nbd-doc-viewer.js handlePdf; since 2026-12-10 its body
-  // lives in nbd-doc-viewer-export.js, loaded on the first tap).
+  // lives in nbd-doc-viewer-export.js, fetched a few seconds after start-up and
+  // when a document opens, so the tap works with no signal).
   assert('PR 2b2: html2pdf is NOT eager in dashboard.html',
     !/cdnjs\.cloudflare\.com\/ajax\/libs\/html2pdf/.test(dashRaw),
     'html2pdf must not be an eager <script> in dashboard.html — it belongs in the pdfexport bundle');

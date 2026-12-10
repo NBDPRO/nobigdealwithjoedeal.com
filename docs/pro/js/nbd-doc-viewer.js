@@ -24,8 +24,8 @@
 //   In the installed iPhone / iPad app (window._iosApp) those two are
 //   "Share PDF" and "Preview PDF" instead: that app has one window, and a
 //   download or a new tab replaces it with no way back (2026-12-10). The
-//   PDF work for every platform lives in nbd-doc-viewer-export.js, loaded
-//   on the first tap.
+//   PDF work for every platform lives in nbd-doc-viewer-export.js, fetched
+//   ahead of the first tap (see loadPdfTools).
 //   - Close — warn-then-allow (confirm dialog if onSave hasn't fired)
 //
 // Security: the HTML is rendered inside an <iframe srcdoc> so any

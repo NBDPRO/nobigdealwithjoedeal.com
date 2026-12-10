@@ -12,6 +12,67 @@ needed.**
 Related: [IPHONE-ANDROID-PARITY-2026-11-25](IPHONE-ANDROID-PARITY-2026-11-25.md)
 (the earlier installed-app findings).
 
+## Update, later on 2026-12-10: the repair pass
+
+Two independent reviewers tested the change before it went up for review and
+reported twenty things. This is what changed because of them. The sections
+below were corrected in place where they had gone stale. Still nobody had an
+iPhone: every result is Chromium with the installed-iPhone flags forced, or a
+fake window in Node.
+
+Fixed on every platform:
+
+- **Download PDF with no signal.** The PDF buttons' code had moved to a file
+  fetched on the first tap, so a rep who lost signal after the page loaded got
+  "PDF engine unavailable" where `main` downloaded. The file is now fetched
+  four seconds after start-up and again whenever a document opens, so the
+  offline store has it before anyone taps. What is left: signal lost within
+  about four seconds of the first load after an update.
+- **Download PDF while another document opens.** It carries on with the
+  document on screen, as it did on `main`. (The first version dropped the tap
+  with nothing said.)
+- **No other platform downloads the iPhone share tools** (14.6 KB) on its first
+  Download PDF any more.
+
+Fixed in the installed iPhone app:
+
+- A document that is only a link no longer says "Open PDF in new tab" and
+  "use Download in the toolbar". It names the two buttons that are there.
+- **View** on a filed PDF (customer page, Documents) opens in the in-app
+  viewer. It used to open a blank window and, if the phone refused that, send
+  the app's only window to the PDF: the dead end Joe reported.
+- **Warranty Certificate** on an estimate opens in the in-app viewer.
+  **Open signed PDF** and **View** on a payment's proof skip the blank window
+  and go to the share sheet.
+- A message from the page no longer lies on the buttons it talks about. While
+  the viewer is open the message lane starts above the viewer's footer, and
+  the "Your PDF is ready" card sits above messages.
+- A plain link to a file on this site, and a same-site file address with no
+  file extension under `/assets/` or `/api/`, go to the share sheet instead
+  of replacing the app window. No CRM screen has either today.
+- A long document is drawn less sharply when full sharpness would need a
+  drawing surface over 16 million pixels (six pages and up). This lowers a
+  risk. It is not proof: see "Still unknown".
+- A double tap on Share PDF leaves no "ready" card behind when the phone
+  answers the second request with "a share is already open". When sharing
+  keeps failing, the card now names another way: "open the CRM in Safari
+  instead".
+
+Reported and not changed:
+
+- A tap on Share PDF or Preview PDF while the other one is still preparing is
+  dropped with nothing said. It needs a small design (remember the last
+  choice, or dim both buttons), not a one-line fix.
+- Preview pages are not redrawn when the phone is turned, so they look soft in
+  landscape. Cosmetic.
+- Older wording: "Click OK" on a phone, "No save handler wired for this
+  document", and "exported" before the share sheet has been used. Changing
+  them changes other platforms or costs start-up bytes. The second is easier
+  to reach now: a filed PDF and the warranty certificate open in the viewer,
+  whose footer still offers Save to Customer.
+- A newer viewer file with an older loader file would blame the connection.
+  The reviewer could not produce that mix and neither could we.
+
 ## The cause
 
 The CRM installed on an iPhone Home Screen has **one window and no browser
@@ -111,16 +172,25 @@ the page.
   installed only in the installed iPhone app.
 - `docs/pro/js/nbd-doc-viewer-export.js` (`window.NBDDocViewerExport`): the PDF
   buttons' work for every platform, moved out of the start-up file, and the
-  page drawing for Preview PDF. Loaded on the first tap (ScriptLoader
-  `docexport` bundle).
+  page drawing for Preview PDF. Fetched four seconds after start-up and
+  whenever a document opens, ahead of the first tap (ScriptLoader `docexport`
+  bundle), so the buttons also work with no signal.
 - `docs/pro/js/nbd-doc-viewer.js`: the footer and a small stub.
 - `docs/pro/js/standalone-compat.js`: sets `window._iosApp`, loads
   `file-handoff.js` at start-up in the installed iPhone app, and keeps file
-  addresses out of `window.open`.
+  addresses out of `window.open` and out of tapped links.
+- The buttons that used to open a blank window, each with its own check for
+  the installed iPhone app: `docs/pro/js/customer-documents.js` (View on a
+  filed PDF, Open signed PDF), `docs/pro/js/customer-bootstrap.module.js`
+  (Warranty Certificate), `docs/pro/js/invoice-pipeline.js` (payment proof).
 
-Start-up size went down, not up: the dashboard ships 2,684,435 bytes of
-start-up script (2,685,438 on `main`) and the customer page 1,415,289
-(1,416,292 on `main`).
+Start-up size did not go up: the dashboard ships 2,684,804 bytes of start-up
+script (2,685,438 on `main`) and the customer page 1,416,282 (1,416,292 on
+`main`). One part of the dashboard figure did grow: the scripts that hold
+back the first paint are 88,852 bytes (88,406 on `main`), because
+`standalone-compat.js` grew. The test's limit for that part is 90,112, so
+1,260 bytes are left under it. These figures are the minified bytes the deploy
+ships, measured with the pinned minifier the budget test uses.
 
 ## Check on a real iPhone (about two minutes)
 
@@ -145,10 +215,18 @@ has the new version.
 6. On the customer page tap the small export button on an estimate row (the
    tray with an arrow), and in the CRM list tap **Export CSV**. Each should
    open the share sheet. Neither should leave the app.
-7. Tell us: the iOS version (Settings, General, About), which estimate format
-   you used, and for any step that went wrong, the step number and a
-   screenshot. If the app ever shows a page with no buttons again, force close
-   it and tell us which step did it.
+7. On the customer page, under Documents, tap **View** on a filed PDF. It
+   should open inside the app with **Share PDF** and **Preview PDF** along the
+   bottom. Tap both. If Preview PDF says the PDF cannot be shown, tell us.
+8. Tap the shield button (Warranty Certificate) on an estimate row. The
+   certificate should open inside the app the same way.
+9. If you have a long document (six pages or more, for example a long
+   Insurance Scope), tap Share PDF on it, save it to Files, and check that
+   every page has its content.
+10. Tell us: the iOS version (Settings, General, About), which estimate format
+    you used, and for any step that went wrong, the step number and a
+    screenshot. If the app ever shows a page with no buttons again, force close
+    it and tell us which step did it.
 
 ## Still unknown (needs the phone, or production)
 
@@ -162,29 +240,47 @@ has the new version.
 3. Whether the storage bucket lets the site fetch a signed PDF link. If it does
    not, the PDF is built on the phone instead (fine); a document that is only a
    link is then shared as a link, and Preview PDF says it cannot be shown.
+   View on a filed PDF now depends on this too: its link is good for ten
+   minutes.
 4. Whether a long document builds on the phone at all. The builder draws the
-   whole document on one canvas and iPhones cap canvas size. If it fails he
-   gets "PDF failed" and a message, not a dead end.
+   whole document on one surface, and iPhones are widely reported to refuse one
+   over 16,777,216 pixels (that figure was not measured here). At full
+   sharpness that is passed at six pages. Since the repair pass a document that
+   long is drawn less sharply to stay under 16 million. Whether that is enough
+   on his phone needs a six-page and a twelve-page document on the phone. If a
+   build fails he gets "PDF failed" and a message, not a dead end.
 5. What `window.open('')` and `window.print()` do in the installed app. This
    decides the follow-ups below about Print and in-person signing.
-6. On the customer page, whether "View" on a filed PDF opens with a Done button
-   or strands him.
+6. What the phone does with a blank window. This no longer decides anything for
+   View on a filed PDF, the Warranty Certificate, Open signed PDF or a payment's
+   proof (none of them asks for one in the installed iPhone app now). It still
+   decides in-person signing and the dormant fallbacks under "Follow-ups".
 7. If pdf.js once failed to load on a bad connection, whether the next
    Preview PDF tap works without restarting the app. In Chromium it does.
+8. What the phone answers to a second share request while the share sheet is
+   open. The double-tap fix assumes the name the web standard gives it
+   (InvalidStateError). If the phone uses another, the "ready" card can still
+   be left behind after a double tap; it is harmless.
+9. Whether his iOS has the two browser features the message-lane fix uses
+   (CSS `:has()`, iOS 15.4 and newer; ResizeObserver, iOS 13.4 and newer). On
+   an older phone messages sit where they did before.
 
 ## Follow-ups (not in this change)
 
 From the design, in order:
 
 1. After the phone check, because today's behaviour there is unknown and may be
-   acceptable: `customer-documents.js` L597 (assigns an outside PDF link to the
-   app's window), `invoice-pipeline.js` L4171, and the buttons that open a
-   window after a wait (`dashboard-api.js` L304, `expenses.js` L726,
-   `price-import.js` L258). Move them to fetch the file, then hand it over.
-2. Documents written into a blank popup: `customer-bootstrap.module.js` L4071
-   (the customer-page Warranty Certificate) should open in the viewer; so
-   should the ten dormant fallbacks (`supplement-ui.js` L830, `maps-routing.js`
-   L3056, L3118, L3484, L4694, `warranty-cert.js` L546, `photo-report.js` L316,
+   acceptable: the buttons that open a window after a wait (`dashboard-api.js`
+   L304, `expenses.js` L726, `price-import.js` L258). Move them to fetch the
+   file, then hand it over. (Done in the repair pass, for the installed iPhone
+   app: `customer-documents.js` View on a filed PDF, which assigned an outside
+   PDF link to the app's window, and Open signed PDF; `invoice-pipeline.js`
+   payment proof.)
+2. Documents written into a blank popup. The customer-page Warranty
+   Certificate now opens in the viewer in the installed iPhone app (repair
+   pass). Still to do: ten dormant fallbacks that only run when the in-app
+   viewer is missing (`supplement-ui.js` L830, `maps-routing.js` L3056,
+   L3118, L3484, L4694, `warranty-cert.js` L546, `photo-report.js` L316,
    `estimates.js` L1022, `document-generator.js` L1413,
    `estimate-finalization.js` L1366). Decide what the installed app does with
    `window.open('')` and `about:blank` once the phone check shows what iOS
@@ -208,31 +304,52 @@ Found while testing this change:
 
 7. On the customer page, the "Rendering Invoice…" toast lies over the viewer's
    footer buttons for about 5 seconds on a phone (measured at 390 px). It did
-   before this change too. The buttons work once it fades.
+   before this change too. The buttons work once it fades. Fixed in the
+   installed iPhone app by the repair pass (messages start above the footer
+   while the viewer is open); other phones are as before.
 8. Outside the installed iPhone app, the viewer's status line still sits over
    the footer buttons on a phone for 2.5 seconds after each message. In the
-   installed app it moves above the footer from the first Share PDF or
-   Preview PDF tap.
+   installed app it sits above the footer.
 9. In a link-only document the placeholder inside the preview still has an
-   "Open PDF in new tab" link.
+   "Open PDF in new tab" link. Fixed in the installed iPhone app by the repair
+   pass; other platforms keep the link.
 10. Preview PDF draws pages at twice the screen width at most, so text goes
     soft when pinched in a long way. Share PDF gives the full-quality file.
 11. The CI job that runs the browser walks (`pro-demo-zero-network`, 30 minute
-    limit) gains two runs of the new walk, about a minute each on a quiet
-    machine.
+    limit) gains two runs of the new walk, about a minute and a half each on a
+    quiet machine.
+
+From the repair pass:
+
+12. The viewer offers Save to Customer on documents that have nothing to save
+    (a filed PDF, the warranty certificate, a link-only document) and answers
+    "No save handler wired for this document". Hide the button there, or say
+    it plainly.
+13. A tap on Share PDF or Preview PDF while the other is still preparing is
+    dropped with nothing said.
+14. Preview pages are not redrawn when the phone is turned.
+15. Same-site file addresses with no extension outside `/assets/` and `/api/`
+    (`/calendar/…`, `/tenant-logo/…`, `/deal/…/photo/…`) would still replace
+    the app window if a CRM screen ever opened one. None does.
 
 ## Tests
 
-- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (158 checks): the real
+- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (227 checks): the real
   viewer, script loader, hand-off and export files in a fake window, platform
   by platform. On the code before the two buttons it fails 66.
-- `tests/installed-iphone-file-handoff-2026-12-10.test.js` (55 checks): the
+- `tests/installed-iphone-file-handoff-2026-12-10.test.js` (79 checks): the
   sample account in Chromium with the installed-iPhone flags forced. Share PDF
   reaches the share sheet with a real PDF file; a slow build ends in the ready
-  card; Preview PDF draws page 1 with ink on it and Back returns; no download,
-  no new window, the page never changes address, no security-policy violation;
-  with the flag off (an iPhone Safari tab, a desktop browser) Download PDF
-  still downloads. Runs in CI on the readable files and on the minified build.
+  card; Preview PDF draws page 1 with ink on it and Back returns; the Warranty
+  Certificate button opens the viewer; a message lies on no button; a plain
+  link to a file goes to the share sheet; no download, no new window, the page
+  never changes address, no security-policy violation; with the flag off (an
+  iPhone Safari tab, a desktop browser) Download PDF still downloads; and a
+  desktop browser under the real offline worker still downloads after the
+  signal is cut. Runs in CI on the readable files and on the minified build.
+- `tests/installed-iphone-open-buttons-2026-12-10.test.js` (49 checks): the
+  four buttons that opened a blank window, in a fake window on three
+  platforms.
 - `tests/file-handoff-2026-12-10.test.js`,
   `tests/standalone-compat-file-windows-2026-12-10.test.js`,
   `tests/standalone-compat-relative-links-2026-12-10.test.js`: the hand-off and
