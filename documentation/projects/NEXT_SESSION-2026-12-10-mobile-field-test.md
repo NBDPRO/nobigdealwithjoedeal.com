@@ -48,8 +48,10 @@ the next session needs to act on it.
   `git apply` fails (`--3way` hides it).
 - `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down. Exact figures from the test's
   own measure (pinned esbuild): the base commit had 514 B of headroom on the dashboard (2,685,438 B of 2,685,952) and 1,948 B on the customer page
-  (1,416,292 B of 1,418,240), both pages at their script-tag ceilings (200/200 and 128/128). This branch measures 2,681,865 B (4,087 B of headroom,
-  199 tags) and 1,413,682 B (4,558 B, 127 tags): one more boot tag fits on each, and no ceiling was touched.
+  (1,416,292 B of 1,418,240), both pages at their script-tag ceilings (200/200 and 128/128). This PR takes 3,573 B off the dashboard's boot scripts and
+  2,610 B off the customer page's (base commit against this branch, before any later `main` change) and one boot tag off each (199/200 and 127/128).
+  With `main` at `81fdf2c` merged in, the totals are 2,682,209 B (3,743 B of headroom) and 1,414,026 B (4,214 B); other PRs move those. No ceiling
+  was touched.
 
 ## Left on purpose
 
