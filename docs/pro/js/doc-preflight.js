@@ -1862,7 +1862,7 @@
             { key: 'payment2Date', label: 'Payment 2 Date', type: 'date',
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'paymentTerms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Payments are non-refundable once work has begun. Late payments subject to 1.5% monthly finance charge.',
+              source: 'literal:Payments are non-refundable once work has begun. Late payments subject to simple interest at 8% per year (not compounded).',
               persist: PERSIST.DOCUMENT }
           ]
         }

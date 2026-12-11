@@ -464,10 +464,20 @@ function sanitizeExtraction(raw) {
 // Under 2 s is a line blip. (Before the fix this was 10 s: people sat through
 // dead air first, so short silent calls looked like pocket-dials.)
 const SILENT_WAITED_SECONDS = 2;
+// A "silent" call this long is almost never silence: Thursday's greeting is
+// about 6 s, and nobody holds a dead line for most of a minute. It is a call
+// whose transcript never reached us (the webhook came before Bland finished it
+// and the fetch for Bland's copy failed). 2026-12-11: such a call used to land
+// as "Hung up — call back?" with no email or push; now it alerts, and the
+// label says to listen to the recording.
+const LONG_SILENT_SECONDS = 45;
 function silentExtraction(call) {
   const words = call ? transcriptWordCount(call) : 0;
-  const waited = !!call && (Number(call.durationSec) || 0) >= SILENT_WAITED_SECONDS;
-  return Object.assign(sanitizeExtraction({ caller_type: 'silent', confidence: 'high', issue: '' }), { spoke: words > 0 || waited });
+  const secs = call ? (Number(call.durationSec) || 0) : 0;
+  const waited = secs >= SILENT_WAITED_SECONDS;
+  const out = Object.assign(sanitizeExtraction({ caller_type: 'silent', confidence: 'high', issue: '' }), { spoke: words > 0 || waited });
+  if (words === 0 && secs >= LONG_SILENT_SECONDS) out.long_silent = true;
+  return out;
 }
 
 // The company's own phones, tenant-scoped: thursday_config/{companyId}.ownerNumbers,
@@ -499,7 +509,6 @@ function applyCallOverrides(extraction, call, opts) {
 // first strong platform word wins, then referral words, then generic web.
 const SOURCE_RULES = [
   [/thumb\s*tack/i, 'Thumbtack'],
-  [/\byelp\b/i, 'Yelp'],
   [/\bangi\b|angie'?s?\s*list|home\s*advisor/i, 'Angi'],
   [/storm\s*alert/i, 'Storm Alert'],
   [/\bgoogle\b|\bgbp\b|google\s*maps/i, 'Google'],
@@ -721,6 +730,10 @@ function decideRoute(extraction, match) {
 
   // Someone said "Hello?" and hung up: a real missed caller. Inbox row, no
   // alerts (these are also pocket-dials and robocalls often enough).
+  if (type === 'silent' && ex.long_silent) {
+    // No words reached us on a long call: never file it quietly (silentExtraction).
+    return Object.assign(base, { action: 'inbox', notifyPush: true, notifyEmail: true, label: 'No transcript — listen to the recording' });
+  }
   if (type === 'silent' && ex.spoke) {
     return Object.assign(base, { action: 'inbox', label: 'Hung up — call back?' });
   }
@@ -941,7 +954,7 @@ function whoLine(ex, call) {
 // ≤ 300 chars: name · town · issue · URGENT · link. Bland's SMS and Twilio
 // both split longer bodies into multiple billed segments.
 function buildSmsText(args) {
-  const ex = args.extraction;
+  const ex = args.extraction || sanitizeExtraction({});
   const call = args.call;
   const route = args.route;
   const link = args.leadId ? CUSTOMER_URL + encodeURIComponent(args.leadId) : INBOX_URL;
@@ -956,7 +969,7 @@ function buildSmsText(args) {
 }
 
 function buildPush(args) {
-  const ex = args.extraction;
+  const ex = args.extraction || sanitizeExtraction({});
   const call = args.call;
   const title = (ex.urgent ? '🚨 URGENT · ' : '') + 'Thursday: ' + args.route.label;
   const body = str(whoLine(ex, call) + (ex.town ? ', ' + ex.town : '') + ' — ' + shortIssue(ex, call), 180);
@@ -1105,7 +1118,7 @@ module.exports = {
   verifyBlandSignature, bearerMatches,
   normalizeCall, buildPendingCallDoc, thursdayHoldReason, isThursdayCall, isEffectivelySilent, transcriptWordCount,
   buildExtractionRequest, extractionHeaders, parseExtractionResponse, ExtractionError,
-  sanitizeExtraction, silentExtraction, applyCallOverrides, ownerNumbersFor, OWNER_NUMBERS_DEFAULT, mapHeardAboutToSource,
+  sanitizeExtraction, silentExtraction, LONG_SILENT_SECONDS, applyCallOverrides, ownerNumbersFor, OWNER_NUMBERS_DEFAULT, mapHeardAboutToSource,
   isProxyLead, parseStreet, splitCallerName, matchLeads, displayName,
   decideRoute, buildLeadDoc, buildTask, buildActivity, callNotes, leadNotesPointer,
   buildSmsText, buildPush, buildEmail, fmtDuration,
