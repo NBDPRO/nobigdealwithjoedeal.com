@@ -15,26 +15,39 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
-## Update 2026-12-11 (04:30 UTC): #3452 raises two start-up ceilings; that is Jo's call, and it goes after the stack
+## Update 2026-12-11 (about 04:35 UTC): the customer page's start-up room is shared, and #3452 asks to raise two ceilings
 
 #3452 (the Dec 10 live-test fixes, a draft that another session of Jo's opened at about 04:20 UTC) raises the dashboard
 `localBytes` ceiling from 2623 to 2625 KB and the customer page's `shippedLocalBytes` ceiling from 1385 to 1387 KB, both
 marked "pending Jo's OK". This stack's brief was no raise, so none of its pull requests does that, and this session changed
-nothing on #3452: what follows is information for the decision. Shipped bytes with the pinned esbuild, on its head
-`ba25d5552` (its 04:25 commit moved none of them):
+nothing on #3452: what follows is information for Jo's decision. Every open PR that changes shipped start-up bytes was
+merged alone onto `main` (`bc3189991`) and measured with the pinned esbuild, then the same ones were merged in turn onto the
+rehearsed combined tree (scratch trees, nothing pushed; #3452 at `ba25d5552`). Ceilings are in brackets:
 
-| Tree | Dashboard local (ceiling) | Dashboard blocking | Customer local (ceiling) |
+| Alone on `main` | Dashboard local | Dashboard blocking | Customer local |
 |---|---|---|---|
-| `main` at `bc3189991` | 2,685,782 (2,685,952) | 88,406 | 1,416,636 (1,418,240) |
-| `main` + #3452 | 2,687,311 (2,688,000 as #3452 raises it) | 88,785 | 1,419,856 (1,420,288 as raised) |
-| the combined tree below | 2,650,650 (2,657,280) | 88,545 | 1,417,293 (1,418,240) |
-| the combined tree + #3452 | 2,652,179 (2,657,280) | 88,924 | **1,420,513 (1,420,288 as raised)** |
+| `main` itself | 2,685,782 (2,685,952) | 88,406 (90,112) | 1,416,636 (1,418,240) |
+| the stack, #3440 and this PR | -35,132 | +139 | +657 |
+| #3438 | -3,573 | 0 | **-2,610** |
+| #3441 | -330 | +446 | +294 |
+| #3448 | 0 | 0 | +1,049 |
+| #3434 | +339 | 0 | 0 |
+| #3452 | +1,529 | +379 | +3,220 |
+| all of them on the combined tree | 2,648,615 (2,657,280) | 89,370 (90,112) | **1,419,246 (1,418,240)** |
 
-- **After the stack lands**, the dashboard raise is not needed (#3435 frees about 39 KB there and the sum fits with 5,101 B
-  to spare). The customer page ends 225 B over even the raised 1387 KB, and that is the one failing check ("customer:
-  shipped local script bytes"). It needs 1388 KB (1,421,312 B) or about 225 B less in #3452.
-- **If #3452 lands first**, the stack has 432 B of customer room left and adds 657 B there (#3436 421, #3432 97, #3435 78,
-  #3422 61), so #3436 fails the budget in the queue.
+#3425, #3431, #3442, #3443 and #3451 change no shipped start-up bytes. #3405, #3412 and #3413 conflict with `main` in the
+Workout Coach files, and #3444 conflicts with `main` in `script-loader.js` itself and in both pages, not only in the tags.
+
+- **Only the customer page is short**, and only if every one of them lands: 1,006 B over today's ceiling and 1,042 B under
+  the 1387 KB (1,420,288 B) that #3452 asks for. #3452's dashboard raise is not needed once #3435 is in (without #3435,
+  `main` has 170 B of room, and #3434 fails the budget on its own).
+- **#3438 is the lever.** It is an earlier draft (opened 20:27 UTC on 10 Dec, 27 checks green) and gives back 2,610 B on the
+  customer page. With it in, #3452 on top of the stack ends at 1,417,903 B, 337 B under today's ceiling, so no raise;
+  without it #3452 on the stack ends at 1,420,513 B, 225 B over even 1387 KB. #3448 right after the stack, without #3438,
+  is 102 B over today's ceiling too (1,417,293 + 1,049).
+- **Order, as far as the budget goes:** #3435 before anything that adds to the dashboard, #3438 before the PRs that add to
+  the customer page, #3448 and #3452 last. If #3441, #3448 and #3452 all land, the last of them needs either Jo's raise
+  (1387 KB covers it) or about 1,006 B trimmed.
 - **Cache numbers.** #3452 leaves `script-loader.js` alone. Only `crm-pipeline.js` has both sides changing bytes under
   different numbers (`main` 24, #3432 26, #3452 60): if #3452 lands second it keeps 60; if it lands first, #3432 takes 61,
   not `main`'s 60, because 60 would already be serving #3452's bytes alone. Its other numbers (nine assets at 60) match no
@@ -42,8 +55,7 @@ nothing on #3452: what follows is information for the decision. Shipped bytes wi
 - **Conflicts** where #3452 meets the combined tree: the two pages' tag lines (mechanical) and the `localBytes` line of the
   boot-budget test (#3435 lowers it to 2595, #3452 raises it to 2625).
 
-So #3452 goes after #3435, with its customer ceiling (or a trim) settled by Jo. Its owner session was sent these numbers
-as information only.
+Its owner session was sent the first version of these numbers as information only.
 
 ## Update 2026-12-11 (03:10 UTC): `main` took 282, so #3435 is 283 and #3432 is 289
 
