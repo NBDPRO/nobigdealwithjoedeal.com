@@ -6,6 +6,10 @@
 .rq-sec .cc-empty { padding: 8px 12px; }
 .rq-sec .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .rq-h { margin: 0 0 6px; }
+/* The view prints "No next steps right now" / "No one matches." when it lists no Next steps row of its own. With queue rows
+   under it that reads as "nothing is listed", so it is hidden then, and only then: the "Showing the top 60 of N" line that
+   sits there when the view does list rows is true. Without :has() support the sentence simply stays. */
+.cc-list:not(:has([data-cc-nrow])) > .cc-empty:has(+ .rq-some) { display: none; }
 /* the company's setting: "Quiet after 21 days." and, for an owner or company admin, the editor */
 .rq-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
 .rq-set .btn { min-height: 44px; margin: 0; }

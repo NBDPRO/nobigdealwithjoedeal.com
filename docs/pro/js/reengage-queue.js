@@ -208,6 +208,8 @@
     var dis = d.busy || !d.text.trim() || gap ? ' disabled' : '';
     // With no texting consent the draft goes by email, so the photo tip must not point at Messages.
     var hint = !use || !d.hint ? '' : tg.ok ? d.hint : d.hint.replace('in Messages', 'to the email');
+    // With no email address either, "Use the email draft or call them." / "Call or email them." point at a draft that is not there.
+    var textWhy = tg.ok || eg.ok ? tg.why : tg.why.replace(/ (?:Use the email draft or call them|Call or email them)\.$/, ' Call them.');
     return '<div class="rq-draft" data-hold-redraw role="group" aria-label="' + esc(d.label + ' draft for ' + name) + '">' +
       '<label class="rq-lbl" for="rqText-' + esc(id) + '">' + (use ? 'Message (edit before you use it)' : 'What to say on a call') + '</label>' +
       '<textarea class="rq-text" id="rqText-' + esc(id) + '" rows="5"' + (use ? ' maxlength="' + MAX_TEXT + '" data-rq-in="text"' : ' readonly') + '>' + esc(d.text) + '</textarea>' +
@@ -218,7 +220,7 @@
       (eg.ok ? '<button type="button" class="btn ' + (tg.ok ? 'btn-ghost' : 'btn-orange') + ' pc-play" id="rqMail-' + esc(id) + '" data-rq="mail"' + dis + '>Open in Mail</button>' : '') +
       (use ? '<button type="button" class="btn btn-ghost pc-play" id="rqCopy-' + esc(id) + '" data-rq="copy"' + dis + '>Copy</button>' : '') +
       '<button type="button" class="btn btn-ghost pc-play" id="rqClose-' + esc(id) + '" data-rq="close">Close</button></div>' +
-      '<div class="pc-meta">' + (tg.ok ? 'Checks Do Not Text, consent and texting hours first, then opens Messages with this written. You press Send there.' : esc(tg.why)) + '</div>' +
+      '<div class="pc-meta">' + (tg.ok ? 'Checks Do Not Text, consent and texting hours first, then opens Messages with this written. You press Send there.' : esc(textWhy)) + '</div>' +
       '<div class="pc-meta">' + (eg.ok ? 'Mail opens your own mail app with this written. You press Send there.' : esc(eg.why)) + '</div></div>';
   }
   function rowHtml(row, o, kinds, tz, nowMs) {
@@ -290,7 +292,8 @@
     }
     if (editor && (!canEdit() || editor.tenant !== loadedTenant())) editor = null;
     var kinds = R.drafts(null, { nowMs: nowMs, tz: tz });
-    var html = '<div class="rq-sec" role="region" aria-label="Re-engage">' +
+    // rq-some: there are rows under this heading (the stylesheet hides the view's own "nothing is listed" sentence above them)
+    var html = '<div class="rq-sec' + (res.rows.length ? ' rq-some' : '') + '" role="region" aria-label="Re-engage">' +
       '<div class="cc-ncalls-h rq-h">Re-engage (' + days + '+ days quiet) <span class="cc-count">' + res.total + '</span></div>' +
       '<div class="cc-empty cc-rescue-note">Open leads with no activity for ' + days + ' days or more, freshest first. Each draft is yours to edit; nothing is sent until you send it from your own phone or mail.</div>' +
       settingsHtml(days) +

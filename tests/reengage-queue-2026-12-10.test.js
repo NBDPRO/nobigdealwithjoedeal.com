@@ -232,7 +232,7 @@ function boot(opts) {
     html: () => raw,
     paints: () => paints,
     sec: () => find('.rq-sec'),
-    secHtml: () => { const i = raw.indexOf('<div class="rq-sec"'); return i < 0 ? '' : raw.slice(i); },
+    secHtml: () => { const i = raw.indexOf('<div class="rq-sec'); return i < 0 ? '' : raw.slice(i); },   // the class list may go on (rq-some)
     ids: () => all('[data-rq-row]').map((r) => r.getAttribute('data-rq-row')),
     heading: () => { const h = find('.rq-h'); return h ? h.textContent : null; },
     lines: () => all('.rq-sec .cc-empty').map((e) => e.textContent).slice(1),   // the section's plain lines, after its note
@@ -500,6 +500,22 @@ async function block(title, fn) {
     await callOnly.tap(callOnly.draft('BOTH', 'season'));
     const both = callOnly.inRow('BOTH', '.rq-draft').textContent;
     S.ok('control: with an email address on file the same sentence still points at the email draft', both.indexOf(R.textGate(callOnly.lead('BOTH')).why) !== -1 && both.indexOf('Use the email draft or call them.') !== -1, both.slice(-300));
+    // the other two reasons for no text draft end "Call or email them."
+    const noMail = boot({ leads: [
+      quietLead('SAID', { phone: '(859) 555-0170', tcpaConsent: false, lastContactedAt: ago(30) }),
+      quietLead('OPTED', { phone: '(859) 555-0171', doNotText: true, lastContactedAt: ago(31) }),
+      quietLead('OPTMAIL', { phone: '(859) 555-0172', doNotText: true, email: 'o@example.test', lastContactedAt: ago(32) }),
+    ] });
+    await noMail.open();
+    for (const id of ['SAID', 'OPTED']) {
+      await noMail.tap(noMail.draft(id, 'season'));
+      const words = noMail.inRow(id, '.rq-draft').textContent;
+      S.ok('a customer who said no to texts / is on Do Not Text, with no email address: "Call them.", not "Call or email them." (' + id + ')',
+        words.indexOf('so there is no text draft. Call them.') !== -1 && words.indexOf('Call or email them') === -1, words.slice(-260));
+    }
+    await noMail.tap(noMail.draft('OPTMAIL', 'season'));
+    const optMail = noMail.inRow('OPTMAIL', '.rq-draft').textContent;
+    S.ok('control: the same customer with an email address on file is still told to call or email', optMail.indexOf(R.textGate(noMail.lead('OPTMAIL')).why) !== -1 && optMail.indexOf('Call or email them.') !== -1, optMail.slice(-260));
   });
 
   await block('3. row actions: Done, Not this, Snooze and Undo write through the view', async () => {

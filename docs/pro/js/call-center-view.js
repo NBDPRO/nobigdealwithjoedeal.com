@@ -381,9 +381,10 @@
   // Fetched on the first Next steps render; absent or off: no section. Its rows have no step, so ✓ Done / Snooze /
   // Not this reach holdStep through stand-ins in state.nextRows.
   var REENGAGE_FILES = ['/pro/css/reengage.css?v=1', '/pro/js/reengage-logic.js?v=1', '/pro/js/reengage-queue.js?v=1'];
-  var reengageAsked = false;
+  var reengageAsked = false, reengageShown = 0;   // reengageShown: the rows the last section drew, for the screen-reader count
   function reengageSection(L) {
     var Q = window.NBDReengageQueue;
+    reengageShown = 0;
     if (!Q || typeof Q.section !== 'function' || !window.NBDReengage) {   // the loader resolves on a failed fetch, so either file can be the one missing
       var SL = window.ScriptLoader;
       if (!reengageAsked && SL && typeof SL.load === 'function') {
@@ -399,6 +400,7 @@
     try { out = Q.section({ leads: L, calls: state.calls, q: state.q, busy: state.busy, snoozeId: state.nextSnooze, nowMs: Date.now(), todayYmd: todayYmd() }); } catch (_) { out = null; }
     if (!out) return '';
     (out.ids || []).forEach(function (id) { state.nextRows['L:' + id] = { id: 'L:' + id, leadId: id, reengage: true }; });
+    reengageShown = (out.ids || []).length;
     return out.html || '';
   }
   function filtersNow() { return FILTERS.filter(function (f) { return !f[3] || f[3](); }); }
@@ -1035,7 +1037,7 @@
     }
     else body = rows.slice(0, 150).map(function (c) { return CX ? compactCall(c, L) : renderCall(c, L); }).join('') +
       (rows.length > 150 ? '<div class="cc-empty">Showing the ' + (FX && flt.sort === 'old' ? 'oldest' : 'newest') + ' 150. Search or filter to narrow it down.</div>' : '');
-    if (state.loaded && state.filter === 'nextsteps' && nextOn()) body += reengageSection(L);
+    if (state.loaded && state.filter === 'nextsteps' && nextOn()) { body += reengageSection(L); shownN += reengageShown; }
     if (state.loaded && state.cappedBefore) body = capBanner() + body;
     if (state.loaded && readProblems().length) body = readBanner() + body;
     var hadFocus = document.activeElement && document.activeElement.id === 'ccSearch';
