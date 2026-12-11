@@ -15,7 +15,9 @@
  */
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const K = require('./lib/src-kit');
 
 const FILE = 'docs/pro/js/reengage-logic.js';
@@ -310,13 +312,32 @@ T.section('5. Open leads: isOpenLead(lead, roleOf)');
   same('a built-in stage a tenant re-roled to won is closed for that tenant', R.isOpenLead(st({ stage: 'inspected', _stageKey: 'inspected', _stageRole: 'won' })), false);
   const asked = [];
   const roleOf = (k) => { asked.push(k); return k === 'went_cold' ? 'lost' : 'active'; };
-  same('with no stamped role the caller\'s role function is asked, with the stage',
+  same('with no stamped role the caller\'s role function is asked, with the stage as stored and then in snake_case (once, when they are the same)',
     [R.isOpenLead(st({ _stageKey: 'went_cold', stage: 'Went Cold' }), roleOf), R.isOpenLead(st({ stage: 'Went Cold' }), roleOf), R.isOpenLead(st({ stage: 'inspected' }), roleOf), asked],
-    [false, false, true, ['went_cold', 'went_cold', 'inspected']]);
+    [false, false, true, ['went_cold', 'Went Cold', 'went_cold', 'inspected']]);
   asked.length = 0;
   same('...and not asked at all when the lead carries its role', [R.isOpenLead(st({ stage: 'went_cold', _stageRole: 'active' }), roleOf), asked], [true, []]);
   same('...one that throws or answers nonsense leaves the name to decide', [R.isOpenLead(st({ stage: 'inspected' }), () => { throw new Error('no pipeline'); }), R.isOpenLead(st({ stage: 'inspected' }), () => 'banana'), R.isOpenLead(st({ stage: 'lost' }), () => 'banana')], [true, true, false]);
   same('a lead with no stage yet is open; nothing at all is not a lead', [R.isOpenLead(st({})), R.isOpenLead(null), R.isOpenLead(undefined), R.isOpenLead('x')], [true, false, false, false]);
+
+  // An older record carries no stamped role, and its stage is a display name an older version of the CRM wrote ("Closed Won").
+  // The page's role function (crm-stages.js) knows that name as written; it does not know its snake_case form, "closed_won",
+  // which reads as a new lead there. So it is asked with the stage as stored first (final review, 2026-12-11).
+  const realRole = (() => {
+    const src = fs.readFileSync(path.join(PRO_JS, 'crm-stages.js'), 'utf8').replace(/export\s+function\s+/g, 'function ').replace(/export\s+const\s+/g, 'const ') + '\nthis.__out = { stageRole };';
+    const box = { console: console, window: {} };
+    vm.runInNewContext(src, box, { filename: 'crm-stages.js' });
+    return box.__out.stageRole;
+  })();
+  const openWith = (stage) => R.isOpenLead(st({ stage: stage }), realRole);
+  same('with the page\'s own role function: Closed Won, Closed Lost and In Progress (a job) are not open, in any case',
+    ['Closed Won', 'closed won', 'CLOSED WON', 'Closed Lost', 'In Progress', 'in progress', 'Complete'].map(openWith), [false, false, false, false, false, false, false]);
+  same('...and the open ones stay open: new, inspected, estimate sent, and a stage no list knows',
+    ['New', 'New Lead', 'Inspected', 'Estimate Sent', 'Contacted', 'Negotiating', 'Went cold'].map(openWith), [true, true, true, true, true, true, true]);
+  same('...a spelling that closes the lead wins over one that does not, and a role function that throws on one spelling still answers on the other',
+    [R.isOpenLead(st({ stage: 'Went Cold' }), (k) => (k === 'went_cold' ? 'lost' : 'active')), R.isOpenLead(st({ stage: 'Went Cold' }), (k) => (k === 'Went Cold' ? 'lost' : 'active')),
+      R.isOpenLead(st({ stage: 'Went Cold' }), (k) => { if (k === 'Went Cold') throw new Error('no such stage'); return 'lost'; })], [false, false, false]);
+  same('...and one that never says closed keeps the lead open', [R.isOpenLead(st({ stage: 'Went Cold' }), () => 'active'), R.isOpenLead(st({ stage: 'Went Cold' }), () => 'new'), R.isOpenLead(st({ stage: 'Went Cold' }), () => '')], [true, true, true]);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
