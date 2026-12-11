@@ -549,9 +549,47 @@ async function main() {
     const N = boot();
     const r = await N.L.assign('E2', 'L3');
     ok('with the Close Board not loaded the assign still works', r.ok === true && N.of('deal').length === 0);
-    const U = boot({ deals: [{ id: 'D1', estimateId: 'E1', leadId: 'L1' }] });
+    const U = boot({ deals: [{ id: 'D1', estimateId: 'E1', leadId: 'L1', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101' }] });
     await U.L.assign('E1', null);
-    ok('unassigning does not touch the deal', U.of('deal').length === 0);
+    ok('unassigning takes the customer off the open deal too, so a send without a customer does not go to the first one (DS-4)',
+      same(U.of('deal'), [['deal', 'D1', { leadId: null, customerEmail: '', customerPhone: '' }]]) && U.of('confirm').length === 0, [U.of('deal'), U.of('confirm')]);
+  });
+
+  await section('4b. A homeowner link that was already shared stays with the customer it was made for: ask before moving (DS-4)', async () => {
+    const shared = (leadId) => [{ id: 'D1', estimateId: 'E1', leadId, sentAt: '2026-12-01T10:00:00.000Z' }];
+    const B = boot({ deals: shared('L1') });
+    B.confirmAnswer = false;
+    const no = await B.L.assign('E1', 'L2');
+    ok('moving it asks first, in plain words', B.of('confirm').length === 1 && /^A homeowner link for this estimate was already sent\. If you move the estimate, that link stays with the first customer\. Move it anyway\?$/.test(B.of('confirm')[0][1]), B.of('confirm'));
+    ok('a no moves nothing and says nothing is wrong', no === null && B.of('registry').length === 0 && B.writes().length === 0 && B.of('deal').length === 0 && B.est('E1').leadId === 'L1', [no, B.calls]);
+    B.confirmAnswer = true;
+    const yes = await B.L.assign('E1', 'L2');
+    ok('a yes moves it, and the open deal follows', yes.ok === true && B.est('E1').leadId === 'L2' && same(B.of('deal'), [['deal', 'D1', { leadId: 'L2' }]]), [yes, B.of('deal')]);
+    const U = boot({ deals: shared('L1') });
+    U.confirmAnswer = false;
+    const un = await U.L.assign('E1', null);
+    ok('unassigning asks the same, and a no leaves everything', un === null && U.of('confirm').length === 1 && U.of('registry').length === 0 && U.writes().length === 0, [un, U.calls]);
+    const S = boot({ deals: shared('L1') });
+    S.confirmAnswer = false;
+    const same1 = await S.L.assign('E1', 'L1');
+    ok('assigning to the customer it already has asks nothing', same1.ok === true && S.of('confirm').length === 0);
+    const O = boot({ deals: shared(null) });
+    O.confirmAnswer = false;
+    const orphan = await O.L.assign('E1', 'L2');
+    ok('a link sent when the estimate had no customer asks too (it stays unattached)', orphan === null && O.of('confirm').length === 1 && O.of('registry').length === 0, orphan);
+    const V = boot({ deals: [{ id: 'D1', estimateId: 'E1', leadId: 'L1' }] });
+    V.confirmAnswer = false;
+    const free = await V.L.assign('E1', 'L2');
+    ok('a deal nobody has been sent is moved with no question', free.ok === true && V.of('confirm').length === 0 && same(V.of('deal'), [['deal', 'D1', { leadId: 'L2' }]]), [free, V.of('deal')]);
+    const N = boot();
+    N.confirmAnswer = false;
+    const none = await N.L.assign('E1', 'L2');
+    ok('with the Close Board not loaded there is nothing to ask about', none.ok === true && N.of('confirm').length === 0);
+    const D = boot({ deals: shared('L1') });
+    D.W.nbdConfirm = undefined;
+    D.W.confirm = (m) => { D.calls.push(['confirm', m]); return false; };
+    const nat = await D.L.assign('E1', 'L2');
+    ok('in a browser tab (no nbdConfirm) the question is still asked, and honoured', nat === null && D.of('confirm').length === 1 && D.of('registry').length === 0, nat);
   });
 
   await section('5. Failures are said in words, and a missing customer stops before anything is written', async () => {

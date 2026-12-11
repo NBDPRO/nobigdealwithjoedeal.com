@@ -775,7 +775,22 @@
     (Array.isArray(list) ? list : []).forEach(function (e) { if (e && String(e.id) === id) Object.assign(e, patch); });
   }
 
+  // A homeowner link that was already shared (the open deal has a sentAt) belongs
+  // to the customer it was made for: moving the estimate does not move it. Ask
+  // before moving or unassigning. → a promise of true (go on) or false.
+  var MSG_LINK_SENT = 'A homeowner link for this estimate was already sent. If you move the estimate, that link stays with the first customer. Move it anyway?';
+  function openDeal(estimateId) {
+    var CB = root && root.CloseBoard;
+    try { return CB && typeof CB.findOpenDealForEstimate === 'function' ? CB.findOpenDealForEstimate(estimateId) : null; } catch (_) { return null; }
+  }
+  function sharedLinkOk(estimateId, leadId) {
+    var d = openDeal(estimateId);
+    if (!d || !d.sentAt || String(d.leadId || '') === (leadId || '')) return Promise.resolve(true);
+    return Promise.resolve((root.nbdConfirm || function (m) { return root.confirm(m); })(MSG_LINK_SENT));
+  }
+
   // → { ok, message, kind, customer?, leadId? }. leadId null = Unassign.
+  // null when he was asked about a link already sent and said no.
   // opts = { customer }: the record the card showed (a customer just made from
   // the estimate may not be in the list yet).
   function assign(estimateId, leadId, opts) {
@@ -797,9 +812,13 @@
       var lock = V2.lockOf(est);
       if (lock) return no(LOCKED[lock]);
 
-      var target = !leadId ? Promise.resolve({ status: 'live', customer: null })
-        : (opts.customer && String(opts.customer.id) === leadId ? Promise.resolve({ status: statusOf(opts.customer), customer: opts.customer }) : resolveCustomer(leadId));
+      var target = sharedLinkOk(estimateId, leadId).then(function (go) {
+        if (!go) return null;
+        if (!leadId) return { status: 'live', customer: null };
+        return opts.customer && String(opts.customer.id) === leadId ? { status: statusOf(opts.customer), customer: opts.customer } : resolveCustomer(leadId);
+      });
       return target.then(function (t) {
+        if (!t) return null;
         if (leadId && (t.status === 'deleted' || t.status === 'missing')) return no('Could not find that customer.');
         if (leadId && t.status === 'unknown') return no('Could not load that customer. Try again.');
         var customer = t.customer;
@@ -829,12 +848,13 @@
             })() : Promise.resolve(true);
 
             return copied.then(function (copyOk) {
-              // The deal made before this estimate had a customer.
+              // The open deal follows the estimate: the customer it was made for, or none.
               var CB = root.CloseBoard;
-              if (leadId && CB && typeof CB.findOpenDealForEstimate === 'function' && typeof CB.updateDeal === 'function') {
+              if (CB && typeof CB.updateDeal === 'function') {
                 try {
-                  var d = CB.findOpenDealForEstimate(estimateId);
-                  if (d && d.leadId !== leadId) CB.updateDeal(d.id, { leadId: leadId });
+                  var d = openDeal(estimateId);
+                  if (d && leadId && d.leadId !== leadId) CB.updateDeal(d.id, { leadId: leadId });
+                  else if (d && !leadId && d.leadId) CB.updateDeal(d.id, { leadId: null, customerEmail: '', customerPhone: '' });
                 } catch (_) { /* the deal is refreshed the next time the estimate is sent */ }
               }
               return clearOldCustomer(prev, before, est).then(function () {
