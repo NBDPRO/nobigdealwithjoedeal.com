@@ -57,7 +57,8 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
   - The editor (owner, admin, company admin only) saves the whole map through `_saveCompanyProfile` with the usual
     guards and says "Saved." only when the profile really holds the new values.
 - **Loading:** `home-strips.js` registers and kicks the `leadwait` bundle; the Call Center asks for it by name. With
-  the module absent the Next steps list renders byte-for-byte as before.
+  the module absent the Next steps list renders byte-for-byte as before. A lost logic file is asked for again on the
+  next draw, and a loader that throws cannot blank the list.
 
 ## Files
 
@@ -75,6 +76,9 @@ adjusted an assertion they satisfy), except two nits written down instead: this 
 (fixed above) and the stale role after an in-page account switch (a known limit below). The PR description lists what
 each round changed. Worth keeping here:
 
+- Time, tenant and outreach: a follow-up date parks a lead by the Call Center's own Eastern day (`todayYmd`), not the
+  browser's. Call rows count only for the signed-in account's own uid, so another account on the same page never
+  answers a lead. The "nothing is sent" test also watches windows, navigation, links and the clipboard.
 - Chip words clear 4.5:1 on all 208 themes (the engine's 207 and the stylesheet's 82 together) in both modes, except
   five light-mode combinations, the themes' own gold and green text tokens: waiting on easter (3.45), sakura (3.69),
   frosted (3.98) and lofi (4.21), answered on ghost (3.87). Measured in Chrome on the real stylesheets on a kanban card,
