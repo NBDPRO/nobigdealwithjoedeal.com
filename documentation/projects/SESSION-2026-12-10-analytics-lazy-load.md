@@ -1,7 +1,7 @@
 # Analytics file off the start-up path (2026-12-10)
 
 > **Update 2026-12-10 (later):** this work now ships inside the Analytics branch (PR #3432). There `analytics-kpi.js` is
-> `?v=22` and `script-loader.js` is `?v=283`. The customer page is 1,416,467 B, with 1,773 B of room. The
+> `?v=23` and `script-loader.js` is `?v=283`. The customer page is 1,416,467 B, with 1,773 B of room. The
 > "short empty gap" described under "What a person can notice" is gone: `goTo('board')` shows "Loading analytics…"
 > while the file loads, and says it could not load if the download fails. The current figures are in
 > [SESSION-2026-12-09-analytics-drilldown](SESSION-2026-12-09-analytics-drilldown.md).
@@ -9,6 +9,16 @@
 Branch `claude/analytics-lazy-load-1781000013`. The ask: stop loading `docs/pro/js/analytics-kpi.js` when the CRM
 dashboard starts, and load it the first time the Analytics & Leaderboard view opens. The Analytics view has to look and
 work as it did.
+
+## Follow-up (2026-12-10): warm the bundle when idle
+
+`dashboard-main.js` (deferred, `?v=` 6 to 7) now asks ScriptLoader for the `analytics` bundle once, after the page has
+loaded and gone idle (`requestIdleCallback`, 5 s at most), unless the device is offline or has Data Saver on, so a
+device that has been online once has the file for an offline first open; the ceiling is untouched, the cost is 462 B
+shipped (2,646,226 to 2,646,688 B, leaving 10,592 B under the 2,657,280 B ceiling, 7,060 B once the three open chains
+land). `tests/analytics-warm-up-2026-12-10.test.js` covers it, and on the sample account the file is requested about
+150 ms after the load event with Analytics never opened, opening Analytics adds no second request, and it still opens
+offline afterwards.
 
 ## What moved
 
@@ -20,7 +30,7 @@ work as it did.
   listener in the same file did not need a change. It already skips the render while the module is missing.
 - `docs/pro/js/dashboard-bootstrap.module.js`, the KPI-row step of `loadLeads()`: it waits for the bundle before it
   paints, and only while `#kpiRow` is on the page.
-- `?v=` bumps: `script-loader.js` 281 to 282 (in `dashboard.html` and `customer.html`), `dashboard-actions.js` 24 to
+- `?v=` bumps: `script-loader.js` 281 to 283 (in `dashboard.html` and `customer.html`; the update at the end says why not 282), `dashboard-actions.js` 24 to
   25, `dashboard-bootstrap.module.js` 51 to 52. `analytics-kpi.js` itself did not change. It stays at 14, and the
   number now lives in the bundle entry in `script-loader.js`.
 
@@ -174,9 +184,10 @@ that calls into the module. After this change is on main, that chain needs:
    comment, with no tag. Their other edits on that page stay (`crm.js` 39, `dashboard-api.js` 12).
 2. **`docs/pro/js/script-loader.js`:** put the new number in the bundle entry instead: `'js/analytics-kpi.js?v=18'`
    under `analytics`. Their `money-dashboard.js?v=16` edit stays.
-3. **`script-loader.js?v=`:** both sides wrote 282, so git merges it without a word, but their branch still changes
-   `script-loader.js` against the new main. Bump it to the next free number in `dashboard.html` and `customer.html`
-   (283 or higher, depending on what else has merged).
+3. **`script-loader.js?v=`:** this change writes 283. A branch that writes 283 too merges without a word, but its
+   `script-loader.js` is a different file, so it needs its own number. Bump it to the next free number in
+   `dashboard.html` and `customer.html`: one above what main has when it lands, and not a number another open
+   pull request already uses.
 4. **`docs/pro/js/dashboard-api.js`, the rep-row click in `renderLeaderboard()`:** the leaderboard paints before the
    module may have arrived, and their handler returns early when `window.AnalyticsKPI` is missing, so an early tap
    would do nothing. Look up the row and its data first, call `ev.preventDefault()` in the same tick, then open the
@@ -203,3 +214,11 @@ that calls into the module. After this change is on main, that chain needs:
    `node tests/analytics-drilldown-2026-12-09.test.js` and `node tests/smoke.test.js`.
 
 Nothing else in that chain reads the module from outside the file.
+
+## Update 2026-12-11: the loader number is 283, not 282
+
+The contract-defaults change (#3445) reached main with `script-loader.js?v=282` before this change did, and the
+Thursday change (#3446) edited the same file under that number. Both sides writing 282 on different loader files is
+the case git merges without a word, so this branch merged main in and writes 283 in `dashboard.html` and
+`customer.html`. The loader file is main's plus this change's `analytics` entry. The other tags are as they were:
+`analytics-kpi.js?v=14`, `dashboard-actions.js?v=25`, `dashboard-bootstrap.module.js?v=52`.
