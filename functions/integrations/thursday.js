@@ -465,7 +465,7 @@ async function notifyAll(ref, data, ctx) {
   if (Object.keys(results).length) await ref.update(results);
 }
 
-exports._test = { notifyAll, extract, hydrateInto }; // test seam (tests/ping-volume-2026-10-13.test.js): the quiet-hours hold
+exports._test = { notifyAll, extract, hydrateInto, alertProcessingFailure }; // test seam (tests/ping-volume-2026-10-13.test.js): the quiet-hours hold
 exports._test.processCall = (ref, data) => processCall(ref, data); // tests/thursday-kill-switch-2026-11-25.test.js (processCall is defined below)
 
 // ── Processing trigger ──────────────────────────────────────────────────────
@@ -504,6 +504,41 @@ function hydrateInto(call, fresh, keep) {
     if (empty && v != null && v !== '') out[k] = v;
   }
   return out;
+}
+
+// The route for a call that could not be read or filed: the inbox, with the
+// email and push (a call must never vanish).
+function fallbackRoute(label) {
+  return {
+    action: 'inbox', leadId: null, possibleMatches: [], urgent: false, createTask: false,
+    notifyPush: true, notifyEmail: true, notifySms: false, label,
+  };
+}
+
+// Last resort when processCall itself threw (2026-12-11): the call is marked
+// failed, and Jo still gets the email and push with what Bland sent, unless
+// a reprocess asked for no alerts. Never throws.
+async function alertProcessingFailure(ref, data, err) {
+  try {
+    // Re-read: an alert that already went out before the throw is not sent twice.
+    const snap = await ref.get().catch(() => null);
+    const cur = snap && snap.exists ? Object.assign({}, data, snap.data() || {}) : data;
+    if (!cur || cur.notify === 'suppress') return;
+    const companyId = String(data.companyId || T.NBD_OWNER_UID);
+    const cfg = await loadConfig(companyId);
+    const call = Object.assign({}, data.call || {});
+    const route = fallbackRoute('Needs review — processing failed');
+    await notifyAll(ref, cur, {
+      cfg, route, call,
+      bodyArgs: {
+        extraction: null, call, route, leadId: null,
+        recordingSaved: !!data.recordingPath,
+        extractionError: 'processing-failed: ' + String(err && err.message || err).slice(0, 120),
+      },
+    });
+  } catch (e) {
+    logger.error('thursday: failure alert not sent', { doc: ref && ref.id, err: e && e.message });
+  }
 }
 
 async function processCall(ref, data) {
@@ -566,16 +601,26 @@ async function processCall(ref, data) {
   // + push with Bland's summary) — a call must never vanish.
   let route;
   let match = { confidence: 'none', possible: [] };
+  let effects = { leadId: null, taskId: null };
+  let routeError = null;
   if (extraction) {
-    match = T.matchLeads({ companyId, extraction, call, leads: await loadCompanyLeads(companyId) });
-    route = T.decideRoute(extraction, match);
+    // 2026-12-11: a throw here (the lead read, a lead / task / activity write)
+    // used to skip step 6, so the call was marked failed and Jo got no email
+    // or push. Now the call drops to the inbox and still alerts.
+    try {
+      match = T.matchLeads({ companyId, extraction, call, leads: await loadCompanyLeads(companyId) });
+      route = T.decideRoute(extraction, match);
+      effects = await applyRoute({ route, extraction, call, companyId, ownerUid });
+    } catch (e) {
+      routeError = String(e && e.message || e).slice(0, 200);
+      logger.error('thursday: filing failed — sent to the inbox', { callId: call.callId, err: routeError });
+      route = Object.assign(fallbackRoute('Needs review — could not file it'), { urgent: !!extraction.urgent });
+      effects = { leadId: null, taskId: null };
+    }
   } else {
-    route = {
-      action: 'inbox', leadId: null, possibleMatches: [], urgent: false, createTask: false,
-      notifyPush: true, notifyEmail: true, notifySms: false, label: 'Needs review',
-    };
+    route = fallbackRoute('Needs review');
   }
-  const effects = extraction ? await applyRoute({ route, extraction, call, companyId, ownerUid }) : { leadId: null, taskId: null };
+  if (routeError) update.routeError = routeError;
 
   Object.assign(update, {
     extraction: extraction || null,
@@ -597,7 +642,7 @@ async function processCall(ref, data) {
     startedAt: call.startedAt ? new Date(call.startedAt) : (data.startedAt || null),
     durationSec: call.durationSec || 0,
     reviewed: route.action === 'log_only' ? true : !!data.reviewed && data.status === 'reprocess',
-    status: extraction ? 'processed' : 'failed',
+    status: extraction && !routeError ? 'processed' : 'failed',
     processedAt: FieldValue.serverTimestamp(),
   });
   await ref.update(update);
@@ -652,6 +697,7 @@ exports.thursdayCallProcess = onDocumentWritten(
             doc: ref.id, err: w && w.message, processErr: String(e && e.message || e).slice(0, 200),
           });
         });
+      await alertProcessingFailure(ref, data, e);
     }
   }
 );
