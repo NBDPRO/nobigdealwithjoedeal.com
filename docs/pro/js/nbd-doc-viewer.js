@@ -496,8 +496,10 @@
     flashStatus('Saving...');
     // Finalize signatures first if any are present and required ones
     // are still unsigned. The widget reply tells us what's missing.
+    const ctx = currentContext;
     const fin = await finalizeSignaturesIfPresent();
     if (fin && fin.ok === false) {
+      if (fin.message && currentContext !== ctx) return;
       const missing = (fin.missing || []).join(', ');
       flashStatus(fin.message || 'Sign required: ' + missing);
       if (typeof window.showToast === 'function') {
@@ -557,8 +559,10 @@
     if (!iframe) return;
     // Finalize signatures first — unsigned canvases would otherwise
     // print as empty boxes, and the print dialog can't roll back.
+    const ctx = currentContext;
     const fin = await finalizeSignaturesIfPresent();
     if (fin && fin.ok === false) {
+      if (fin.message && currentContext !== ctx) return;
       const missing = (fin.missing || []).join(', ');
       flashStatus(fin.message || 'Sign required: ' + missing);
       if (typeof window.showToast === 'function') {
@@ -700,7 +704,7 @@
       escHandler = null;
     }
     currentContext = null;
-    window.NBDDocViewerExport?.forget();
+    window.NBDDocViewerExport?.forget?.();
   }
 
   // ─── Public open() ───────────────────────────────────────
@@ -729,7 +733,7 @@
       document.body.appendChild(currentOverlay);
     }
 
-    window.NBDDocViewerExport?.forget();
+    window.NBDDocViewerExport?.forget?.();
     currentContext = {
       html: opts.html || null,
       url:  opts.url  || null,

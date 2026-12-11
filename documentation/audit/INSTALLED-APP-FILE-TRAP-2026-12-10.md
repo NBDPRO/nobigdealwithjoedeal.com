@@ -108,8 +108,10 @@ that was run red first.
   ignored; the next tap works. A pad that answers within 3 seconds works as
   before, and a document with no signature box still waits for nothing. If the
   document left the screen in the meantime, no message appears over the next
-  one (so "another document opens while the pad is asked" now makes nothing
-  for either document; it used to download the new one).
+  one, for Download PDF, Share PDF and Preview PDF (so "another document opens
+  while the pad is asked" now makes nothing for either document; it used to
+  download the new one). Save to Customer and Print did not have that guard
+  until 2026-12-11: see "Last small repairs" below.
 - **The last PDF and its document stayed in the app's memory** after the viewer
   closed. The viewer now tells the export file to let go when it closes and
   when another document opens (`NBDDocViewerExport.forget()`), and a PDF that
@@ -147,6 +149,51 @@ Seen by the reviewers and left, on purpose:
   answered, a second PDF-button tap dropped while preparing, soft landscape
   preview, "No save handler wired for this document"): as listed under
   "Reported and not changed" above and in follow-ups 12 to 14.
+
+### Last small repairs (2026-12-11, after the final review)
+
+The final independent review found five small things. Nothing was run on a
+real iPhone or in WebKit.
+
+- **The stale-message guard now covers Save to Customer and Print too**
+  (D-STALE-MSG-SAVE-PRINT). The third pass said "no message appears over the
+  next one" as if it held for every button; it held for Download PDF, Share PDF
+  and Preview PDF only. Save and Print still showed "The signature box did not
+  answer. Wait a moment and try again." (status line and error toast) over a
+  document that was closed or replaced while the pad was being asked. Now they
+  take the document on screen before the wait and say nothing when it is no
+  longer the one on screen. A real "Sign required" reply from the pad is still
+  shown as before. Pinned in `tests/doc-viewer-installed-pdf-2026-12-10.test.js`
+  (closed, another document opened, and the control: still open, the message
+  appears); 4 of those checks fail on the code before.
+- **CRM messages and banners wait under the Preview sheet and the "Your PDF is
+  ready" card while one is open** (D-TOASTS-UNDER-SHEET), by design. The toast
+  lane (10002), the role-gate message (100000) and the two status banners
+  (offline 10006, lead-alert 10007) sit below the sheet (200000) and the card
+  (200001), so a message raised while one is up shows when it closes. The sheet
+  and the card carry their own status line for what happens inside them. The
+  confirm dialog (2147483000), the `.sa-overlay` notice (999999) and the
+  load-status banner (2147483646) stay above them, so an app notice is never
+  hidden.
+- **`NBDDocViewerExport?.forget?.()`** (D-FORGET-OPTIONAL-CALL): the viewer now
+  tolerates an export file that has no `forget`. That can only happen if a
+  phone has an older cached `nbd-doc-viewer-export.js` (from before the third
+  pass) next to the new viewer. It cannot happen today because nothing from this
+  PR has shipped; it costs 4 bytes and keeps a cache mix from throwing in
+  `open()` and `close()`. Pinned by a check that opens, replaces and closes a
+  document with an export object that has no `forget` (fails on the code
+  before).
+- **Two guards that had no test are pinned.** The Preview sheet's Share PDF
+  button works again after a failed share and after a successful one (so the
+  `busy` flag is let go on both paths), and a second action's wait for the
+  signature pad is not freed by the first one's 3 second limit (Save, then
+  Download PDF 1.5 s later, the pad answers at 3.2 s: the second one makes the
+  signed PDF). Each was checked by undoing it by hand in a scratch copy: the
+  suite goes red.
+- **Start-up size:** this adds 130 bytes to the dashboard (2,685,108 of
+  2,685,952 shipped, 844 left) and to the customer page (1,416,586 of
+  1,418,240), and nothing to the first-paint part (88,852 of 90,112).
+  No limit was raised and no `?v=` changed (nothing from this PR has shipped).
 
 ## The cause
 
@@ -275,8 +322,10 @@ ships 2,684,978 bytes of start-up script (limit 2,685,952; 2,685,438 on
 90,112; 88,406 on `main`, the growth is `standalone-compat.js`). The third
 pass added 174 bytes to the dashboard and to the customer page (the viewer's
 stop-and-say-so message and its two hand-overs to the export file) and nothing
-to the first-paint part: 974 bytes are left under the dashboard limit, and the
-customer page is now 164 bytes above `main`.
+to the first-paint part: 974 bytes were left under the dashboard limit, and the
+customer page was 164 bytes above `main`. The last small repairs (2026-12-11)
+added 130 more: 844 bytes are left under the dashboard limit, and the customer
+page is 294 bytes above `main`.
 
 ## Check on a real iPhone (about two minutes)
 
@@ -420,7 +469,8 @@ From the repair pass:
 
 ## Tests
 
-- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (253 checks): the real
+- `tests/doc-viewer-installed-pdf-2026-12-10.test.js` (269 checks, 253 before
+  the last small repairs): the real
   viewer, script loader, hand-off and export files in a fake window, platform
   by platform. On the code before the two buttons it fails 66. The third pass
   rewrote the signature-pad checks (a silent pad stops the action and says so,
@@ -446,8 +496,10 @@ From the repair pass:
 - `tests/installed-iphone-open-buttons-2026-12-10.test.js` (49 checks): the
   four buttons that opened a blank window, in a fake window on three
   platforms.
-- `tests/file-handoff-2026-12-10.test.js` (161 checks; the third pass pins the
-  double-tap guard of the card's and the sheet's Share button),
+- `tests/file-handoff-2026-12-10.test.js` (166 checks, 161 before the last
+  small repairs; the third pass pins the double-tap guard of the card's and
+  the sheet's Share button, the last repairs pin that the sheet's button works
+  again after a failed and after a successful share),
   `tests/standalone-compat-file-windows-2026-12-10.test.js`,
   `tests/standalone-compat-relative-links-2026-12-10.test.js`: the hand-off and
   the installed-app patches on their own.

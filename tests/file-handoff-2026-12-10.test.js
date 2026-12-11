@@ -399,6 +399,36 @@ process.on('exit', () => { if (!finished) { console.log('FAILED: the suite stopp
     await settle();
     ok("...and Back then closes it: { how: 'shared' }", !!r && r.how === 'shared' && !w.doc.querySelector('.nbd-fh-sheet'), JSON.stringify(r));
   }
+  {
+    // The preview sheet's Share PDF button after a failed attempt can be tapped again (the guard is let go).
+    const w = world({ shares: ['open', 'ok'] });
+    let r = null;
+    w.H.hand(pdf(), { preview: true, title: 'Smith estimate' }).then((x) => { r = x; });
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    w.log.open[0].fail(refusal('NotAllowedError'));
+    await settle();
+    ok('a share that failed: the sheet says the share sheet did not open', /did not open/i.test(w.doc.querySelector('.nbd-fh-sheet').textContent) && w.log.shares.length === 1, w.doc.querySelector('.nbd-fh-sheet').textContent);
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('the preview sheet\'s Share PDF button works again after a share that failed', w.log.shares.length === 2, w.log.shares.length);
+    w.tap(w.button('Back'));
+    await settle();
+    ok("...and that second share counts: Back closes it with { how: 'shared' }", !!r && r.how === 'shared', JSON.stringify(r));
+  }
+  {
+    // ...and after a share that worked: a second Share PDF on the same sheet asks for the share sheet again.
+    const w = world({ shares: ['ok', 'ok'] });
+    w.H.hand(pdf(), { preview: true, title: 'Smith estimate' });
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    w.tap(w.button('Share PDF'));
+    await settle();
+    ok('the preview sheet\'s Share PDF button works again after a share that worked: a second share asks for the share sheet again', w.log.shares.length === 2, w.log.shares.length);
+    ok('...and the sheet stays up until Back', !!w.doc.querySelector('.nbd-fh-sheet'));
+  }
 
   // ════════════════════════════════════════════════════════════════════════
   section('(e) installed iPhone that cannot share files: a plain message, never a download');

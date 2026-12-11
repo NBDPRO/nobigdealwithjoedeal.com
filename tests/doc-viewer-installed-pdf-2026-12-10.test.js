@@ -381,6 +381,25 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
       JSON.stringify({ saved: saved.length, builds: w.log.builds.length, toasts: w.log.toasts }));
   });
   await scene(async () => {
+    // Save, then Download PDF 1.5 seconds later: the second one takes the pad's place in line, and the pad answers at
+    // 3.2 seconds, after the first one's 3 second limit has run out. That limit must not free the second one's place:
+    // the answer is the second one's, so it makes the signed PDF. (The first one still stops with its message.)
+    const w = world({ platform: 'desktopTab' });
+    const saved = [];
+    w.openDoc({ html: TO_SIGN, onSave: (ctx) => { saved.push(ctx.html); } });
+    w.tap(w.btn('Save to Customer'));
+    await w.pass(1500);
+    w.tap(w.btn('Download PDF'));
+    await w.pass(1700);                                                   // 3.2 seconds after the first tap
+    w.padAnswers({ __nbd_sig: 'finalized', ok: true, html: SIGNED, signers: ['homeowner'] });
+    await w.pass(2500);
+    ok('Save then Download PDF, the pad answers at 3.2 s: the second one makes the signed PDF and downloads it',
+      w.log.builds.length === 1 && w.log.builds[0].html === SIGNED && w.log.linkClicks.length === 1 && w.log.toasts.some((t) => t.msg === '✓ PDF saved to downloads'),
+      JSON.stringify({ builds: w.log.builds.map((b) => b.html), clicks: w.log.linkClicks.length, toasts: w.log.toasts }));
+    ok('...the first one (Save) stopped at its own 3 seconds with the message, and saved nothing',
+      saved.length === 0 && w.log.toasts.filter((t) => t.msg === NO_PAD && t.kind === 'error').length === 1, JSON.stringify({ saved: saved.length, toasts: w.log.toasts }));
+  });
+  await scene(async () => {
     const w = world({ platform: 'desktopTab' });
     const kept = [];
     w.openDoc({ html: TO_SIGN, onPersistFinalized: (html, signers) => { kept.push({ html, signers }); } });
@@ -1321,6 +1340,49 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     ok('installed iPhone: another document opened while the signature pad was being asked: no PDF is made', w.log.builds.length === 0, JSON.stringify(w.log.builds.map((b) => b.html)));
     ok('...nothing pops up (no message about the old document\'s signature box either), and no status stays', w.log.shares.length === 0 && w.log.refusedShares === 0 && w.dialogs().length === 0 && w.log.toasts.length === 0 && !w.pill().on && w.stayedPut(),
       JSON.stringify({ pill: w.pill(), toasts: w.log.toasts }));
+  });
+
+  // Save and Print follow the same rule as Download PDF: the message about a silent signature box belongs to the
+  // document it was asked about. Closed, or another document opened, before the 3 seconds are up: no message and no
+  // toast over what is on screen now. With the document still open the message still appears.
+  for (const action of ['Save to Customer', 'Print']) {
+    for (const how of ['the viewer closes', 'another document opens', 'the document stays open']) {
+      await scene(async () => {
+        const w = world({ platform: 'desktopTab' });
+        const saved = [];
+        w.openDoc({ html: TO_SIGN, onSave: (ctx) => { saved.push(ctx.html); } });
+        w.tap(w.btn(action));
+        await w.pass(1000);                                 // waiting for the signature pad, which never answers
+        if (how === 'the viewer closes') w.win.NBDDocViewer.close();
+        else if (how === 'another document opens') w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+        await w.pass(2500);                                 // 3.5 seconds after the tap
+        const said = w.log.toasts.filter((t) => t.msg === NO_PAD).length;
+        if (how === 'the document stays open') {
+          ok(action + ' (' + how + '): the message appears, in the status and as an error toast', said === 1 && w.log.toasts[0].kind === 'error' && w.pill().text === NO_PAD, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+        } else {
+          ok(action + ' (' + how + '): no message over what is on screen now, in the status or as a toast', said === 0 && w.log.toasts.length === 0 && w.pill().text !== NO_PAD, w.pill().text + ' ' + JSON.stringify(w.log.toasts));
+        }
+        ok(action + ' (' + how + '): nothing is saved or printed', saved.length === 0 && !w.log.posted.some((m) => m && m.__nbdv === 'print') && w.log.windows.length === 0, JSON.stringify({ saved: saved.length, posted: w.log.posted, windows: w.log.windows.length }));
+      });
+    }
+  }
+
+  // An older export file (cached on the phone) can lack forget(): the viewer opens, opens another document and
+  // closes all the same. Calls run back to back so the export file the viewer asks for cannot arrive in between.
+  await scene(async () => {
+    const w = world({ platform: 'desktopTab' });
+    w.win.NBDDocViewerExport = { pdf() {} };
+    let threw = '';
+    let opened = false;
+    try {
+      w.openDoc();
+      w.openDoc({ html: OTHER, title: 'Jones Invoice', filename: 'Jones-Invoice.pdf' });
+      opened = w.viewerOpen();
+      w.win.NBDDocViewer.close();
+    } catch (e) { threw = String((e && e.message) || e); }
+    ok('an export object with no forget(): the viewer opens, opens another document and closes without an error', threw === '' && opened && !w.viewerOpen(), threw + ' ' + opened);
+    await settle();
+    ok('...and nothing was logged or left unhandled', w.log.errors.length === 0 && stray.length === 0, JSON.stringify(w.log.errors));
   });
 
   ok('nothing was left unhandled along the way', stray.length === 0, stray.map((e) => (e && e.stack) || String(e)).join('\n'));
