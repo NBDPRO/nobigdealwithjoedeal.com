@@ -95,6 +95,7 @@
     "asset-version-consistency-2026-11-14.test.js",
     "missed-call-reply-2026-10-15.test.js",
     "thursday-crm-tighten-2026-12-11.test.js",
+    "thursday-crm-gaps-2-2026-12-11.test.js",
     "csp-report-noise-2026-10-15.test.js",
     "public-intake-hardening-2026-10-15.test.js",
     "lead-gateway-probe-2026-11-26.test.js",
