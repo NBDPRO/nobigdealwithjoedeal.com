@@ -7,8 +7,9 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 
 ## Do next, in order
 
-1. **Jo reviews and merges, in this order:** #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422 (then #3440,
-   which merges clean after them). Every PR is a draft. After each merge the next PR takes `main`; the session note's
+1. **Jo reviews and merges, in this order** (#3429 is on `main`; the order follows the loader numbers, see the update at the
+   top of the session note): #3433, #3435 (283), #3423 (284), #3436 (285), #3424, #3427 (286), #3432 (289), #3422 (296)
+   (then #3440, which merges clean after them; #3441, 287, is the first session's and was not rehearsed). Every PR is a draft. After each merge the next PR takes `main`; the session note's
    table says exactly what that conflicts on and which side to keep (it is always a cache number or a deliberate change in
    that PR, with one real conflict in #3422). #3424 must go before #3427. Do not queue a merge between 23:30 and
    00:10 UTC.
@@ -38,7 +39,8 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
   recipe, and read a "keep the PR's side" resolution per tag line, not per hunk.
 - No ceiling raised: the start-up gates pass against #3435's lowered ceilings (2,657,280 B, 199 script tags). New
   weekly and analytics code is lazy, not a new tag.
-- A PR that changes `script-loader.js` takes a `?v=` no other open PR uses (the table is in #3435's description).
+- A PR that changes `script-loader.js` takes a `?v=` no other open PR uses and above `main`'s, never `main`'s own (the table
+  is in #3435's description; `main` took 282 under #3435 on 2026-12-11).
 - A merge order is called safe only after the **whole** node bucket has passed on the rehearsed combined tree, not just
   the gates and the start-up budget: a test in #3427 read a rule line #3424 rewrites, and only that run showed it (the
   suite now reads both forms).

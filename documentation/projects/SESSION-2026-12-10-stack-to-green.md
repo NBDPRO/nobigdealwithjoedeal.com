@@ -15,12 +15,42 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-11 (03:10 UTC): `main` took 282, so #3435 is 283 and #3432 is 289
+
+What the update below warned about happened. #3445 (02:00 UTC), #3446 (02:05) and #3447 (02:08) reached `main` while #3435
+was still a draft, and #3429 landed at 01:44. `main`'s loader is `script-loader.js?v=282` now, on a loader file with #3445's
+and #3446's edits, and #3435 also said 282 on a different loader file. The two pages read the same on both sides, so git
+raised no conflict: the queue would have merged #3435 clean and shipped a third loader file under 282. Nothing was merged,
+approved or deployed by the agent.
+
+- **#3435 writes 283** (head `52f4c6747`: `main` through #3447 merged in without a conflict, then one commit for the number
+  and its note).
+- **#3432 writes 289** (it also said 283). It now carries #3435's new head (two conflicts, resolved: `dashboard.html` keeps
+  #3432's `dashboard-actions.js?v=26` and #3435's `dashboard-main.js?v=7`, and `tests/ci-manifest.json` keeps both lists), so
+  after #3435 is squashed it conflicts with `main` in eight files and the `dashboard-main.js?v=7` exception is gone. Head
+  `f3a9fa8c6`.
+- **The order and numbers now:** #3433 (none), #3435 **283**, #3423 284, #3436 285, #3424 (none), #3427 286, [#3441 287, the
+  first session's, not rehearsed], #3432 **289**, #3422 296, #3440 (none), then this PR. The first session keeps 288 for a
+  branch it has not pushed; #3442, #3443 and #3444 hold 297 to 299. The rule is unchanged: a PR whose own number is not above
+  `main`'s takes a free number above it, never `main`'s.
+- **Rehearsed again** on the heads below: squash merges in that order on a scratch tree cut from `main` at `81fdf2cf7`
+  (nothing pushed). Every loader-tag conflict is the mechanical kind (keep the PR's own, higher number); #3432 and #3422
+  meet the hunks listed in their rows. On that tree the gates, smoke, the start-up budget and the whole node bucket
+  pass (1337 of 1337 suites; #3422's loader hunk was resolved by hand as its row says). No rules or index file changed
+  on `main` since the emulator rehearsal, so its 51 commands were not run again; the browser (Playwright) jobs were not
+  rehearsed, CI runs them on each head and the merge queue runs them again.
+- **Two collisions with `main` in other sessions' pull requests** were found at about 02:50 UTC and had been fixed on
+  their own branches by 03:01 UTC. **#3442** set `call-center-view.js?v=42` on different bytes than `main` (#3446 put 42
+  there) and took 45. **#3448** (opened 02:14 UTC) set `script-loader.js?v=282` on a loader file that differed from
+  `main`'s by two lines (its tag lines matched `main`'s, so git would not have flagged it) and no longer changes the
+  loader. Repeat the check when either lands.
+
 ## Update 2026-12-11 (01:45 UTC): pull requests opened after the rehearsal
 
 Jo took #3429 out of draft at 01:33 UTC. No other head in the table has moved (read at 01:34 UTC; #3441, which is not in
 the table, moved to `c46bbaa61` with its cache numbers unchanged). Five pull requests were opened after the rehearsal and
 are not in it: #3442, #3443 and #3444 (loader numbers 297, 298, 299) and #3445 and #3446 (both 282). Their cache numbers
-were checked against every open head, and two collide with the stack:
+were checked against every open head, and two collide with the stack (both were real; the update above says what happened):
 
 - **`script-loader.js?v=282`** is set by #3435, #3445 and #3446, each on a different loader file. Merged in turn on a
   scratch tree, #3446 (or #3445) before #3435 gives no conflict at all and a third loader file under 282. So #3445 and #3446
@@ -38,8 +68,8 @@ rehearsed.
 |---|---|---|---|---|
 | #3429 | Workout Coach weekly window uses the app's day (the one suite red on `main`) | `a3d4b5a18` | n/a | already on `main`'s tip, ceiling raise taken out, CI green |
 | #3433 | CI clock pin for the midnight flake, an Inbox reply-box fix, an audit note | `7ff6cebe3` | n/a | carries #3429; green at `8ae0e5c17`, the first session then added five commits and 27 of 27 checks are green on `7ff6cebe3` |
-| #3435 | `analytics-kpi.js` out of the start-up path (lowers a ceiling), plus an idle warm-up of that file | `649fd54bc` | 282 | carries #3429; green at `b313f0464`, the first session then added the warm-up (CI on the new head: see its page), loader-number merge note |
-| #3432 | The one Analytics PR: tap a tile or bar for the records behind it (holds #3426, #3430) | `e57422651` | 283 | adopts #3435's bundle, three review rounds |
+| #3435 | `analytics-kpi.js` out of the start-up path (lowers a ceiling), plus an idle warm-up of that file | `52f4c6747` | 283 | green at `b313f0464` (it carried #3429, now on `main`), the first session then added the warm-up; on 2026-12-11 `main` took 282 under it, so this session merged `main` in and moved it to 283; merge note rewritten |
+| #3432 | The one Analytics PR: tap a tile or bar for the records behind it (holds #3426, #3430) | `f3a9fa8c6` | 289 | adopts #3435's bundle, three review rounds; on 2026-12-11 it merged #3435's new head in and moved from 283 to 289 |
 | #3423 | Job templates, phone polish | `11f72ac31` | 284 | not touched (the first session added a 320 px proposal fix, a CI step, a font pin and a hinting fix for that step's check; rehearsed at `df0c43551`, the later commits applied to that tree and re-checked) |
 | #3436 | Portal preview share bar, duplicate-estimate fix, reseal cost dry run | `309cccae2` | 285 | tag renumbered, dry run, phone check |
 | #3424 | Weekly dashboard (steps 1 and 2) | `6d015dbfe` | none | weekly code off the start-up path, five review rounds, rules emulator |
@@ -52,10 +82,10 @@ touched; #3441 was not rehearsed.
 
 ## Merge order, and what each PR needs once the ones before it have landed
 
-The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (all of them
-carry #3429's fix, and #3432 carries #3435) shows conflicts when it takes `main`. Rehearsed on the heads in the table in
-this order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #3423, #3436, #3424, #3427, #3422, #3440, then
-this note's PR. On that combined tree the gates, the start-up budget, the whole node bucket (1336 of 1336 suites, after the
+The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (#3432
+carries #3435) shows conflicts when it takes `main`. Rehearsed on the heads in the table in this order on a scratch branch
+(nothing pushed; 2026-12-11, #3429 having landed): #3433, #3435, #3423, #3436, #3424, #3427, #3432, #3422, #3440, then this
+note's PR. On the 2026-12-10 combined tree (it had #3429 and put #3432 second) the gates, the start-up budget, the whole node bucket (1336 of 1336 suites, after the
 #3427 test fix below) and all 51 emulator commands of CI's `firestore-rules` job pass (#3424, #3422 and #3440 each edit
 `firestore.rules`, in different places; #3440's `estimate-team-access` suite and #3422's `estimate-scope` suite are among
 the 51). The browser (Playwright) jobs were not rehearsed; the merge queue runs them. As a check on this table itself,
@@ -65,19 +95,20 @@ from this PR's own three files.
 
 | PR | After the earlier ones land |
 |---|---|
-| #3429, #3433, #3435 | Nothing. Each merges clean. |
-| #3432 | **Seven files; #3432's side wins every hunk except three: `main`'s `dashboard-main.js?v=7`, and keep both in #3435's session note and in `tests/ci-manifest.json`. A keep-both puts `main`'s lines first, then the PR's.** `dashboard.html`: take `script-loader.js?v=283` and `dashboard-actions.js?v=26` from #3432 but **keep `main`'s `dashboard-main.js?v=7`** (#3435's idle warm-up; #3432's side still says 6 and would roll it back, shipping the new bytes under the old tag). `customer.html` (`script-loader.js?v=283`). `script-loader.js` (`analytics-kpi.js?v=23`). `dashboard-actions.js` (the three-line "Loading analytics…" block). `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check and adds "could not load"). #3435's session note: **keep both** (#3435's new "Follow-up: warm the bundle when idle" section and #3432's update paragraph). `tests/ci-manifest.json`: keep both. |
+| #3433, #3435 | Nothing. Each merges clean (#3429 is on `main`). |
 | #3423 | The two pages: `script-loader.js?v=284`. |
 | #3436 | The two pages: `script-loader.js?v=285`. |
 | #3424 | Nothing. |
 | #3427 | The two pages (`script-loader.js?v=286`); `documentation/INDEX.md` (keep both lines, `main`'s first). **Merge it after #3424** (the solo owner's source answer is refused on a busy lead until #3424's rule is in). Its `catchup-expand` suite passes in either order: it reads the `confirmedSource` rule as a list (`main` today) or as #3424's one pattern. |
+| #3432 | **Eight files; #3432's side wins every hunk except two: keep both in `documentation/INDEX.md` and `tests/ci-manifest.json`, `main`'s lines first, then the PR's.** It carries #3435's head (merged in on 2026-12-11), so it conflicts only where it changed what #3435 changed. `dashboard.html` (`script-loader.js?v=289` and `dashboard-actions.js?v=26`; `dashboard-main.js?v=7` is the same on both sides). `customer.html` (`script-loader.js?v=289`). `script-loader.js` (`analytics-kpi.js?v=23`). `dashboard-actions.js` (the three-line "Loading analytics…" block). `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check and adds "could not load"). #3435's session note (#3432's "Update 2026-12-10 (later)" paragraph at the top stays). |
 | #3422 | The two pages (`script-loader.js?v=296`, and `dashboard-bootstrap.module.js?v=53`). **One real conflict:** the estimate bundle list in `script-loader.js` (it sits beside #3436's edit). Keep `estimate-crm-ops.js?v=4` from #3436 **and** #3422's `estimate-scope-standard.js?v=7`, `form-numbers.js?v=2`, `estimate-finalization.js?v=22`. Taking #3422's side whole would lower `estimate-crm-ops.js` to 3. |
 
 The rule behind the numbers (also in #3435's description): a PR that changes `script-loader.js` sets
 `script-loader.js?v=` in both `dashboard.html` and `customer.html` to a number no other open PR uses and above `main`'s
 at the moment it merges. Two PRs with one number and different loader bytes merge with no conflict and ship the second
-loader under a tag browsers have cached; CI does not catch it. If the order changes, each PR that now comes later takes
-`main`'s number plus one.
+loader under a tag browsers have cached; CI does not catch it. If the order changes, each PR that now comes later takes a
+free number above `main`'s at that moment, never `main`'s own (on 2026-12-11 `main` took 282 while #3435 still said 282: git
+saw the same two lines on both sides and would have merged it clean).
 
 Collisions outside the train: `workout-coach.js?v=65` (set by #3429; #3405 also sets 65 on different bytes and #3412 and
 #3413 set 66, so after #3429 lands they take 66 and 67 or higher); `dashboard-api.js?v=` (#3432 sets 14, #3438 sets 12,
@@ -97,18 +128,22 @@ fonts-unifont`) fails an Authed E2E job before any test runs: re-run the failed 
 
 ## Start-up budget (pinned esbuild 0.28.2, `tests/dashboard-boot-budget-2026-10-03.test.js`)
 
-`main` measures 2,685,438 B of dashboard script against a 2,685,952 B ceiling. #3435 frees 39,212 B and **lowers** the
-ceiling to 2,657,280 B (script tags 200 to 199). No PR in the stack raises any ceiling; #3429 had raised two
+`main` (at `81fdf2cf7`) measures 2,685,782 B of dashboard script against a 2,685,952 B ceiling: 170 B of room, because
+#3445 added 344 B to each page (it was 2,685,438 B). Until #3435 lands, a PR that adds more than 170 B to the dashboard
+start-up path fails the budget in the queue, which is one more reason #3435 goes second. #3435 frees 39,212 B and
+**lowers** the ceiling to 2,657,280 B (script tags 200 to 199). No PR in the stack raises any ceiling; #3429 had raised two
 readable-source fallback ceilings in its first commit and `a3d4b5a` takes that out (one commit to revert if Jo wants it
 back; those gates only run on a machine without the pinned esbuild). The combined tree of the nine PRs, #3440 and this
-note's PR, resolved as in the table above (#3435's idle warm-up added 462 B to the dashboard):
+note's PR, resolved as in the table above (#3435's idle warm-up added 462 B to the dashboard). Measured after each squash,
+every step of the train stays under the ceiling in force at that step: the dashboard stays at `main`'s 2,685,782 B through
+#3433, drops to 2,647,032 B at #3435, then only grows (2,647,453 at #3436, 2,650,255 at #3432, 2,650,650 at #3422):
 
 | Shipped bytes | Combined tree | Ceiling | Room |
 |---|---|---|---|
-| Dashboard, all local scripts | 2,650,306 | 2,657,280 | 6,974 |
+| Dashboard, all local scripts | 2,650,650 | 2,657,280 | 6,630 |
 | Dashboard, blocking scripts | 88,545 | 90,112 | 1,567 |
 | Dashboard, template-deferred | 73,218 | 74,752 | 1,534 |
-| Customer page, all local scripts | 1,416,949 | 1,418,240 | 1,291 |
+| Customer page, all local scripts | 1,417,293 | 1,418,240 | 947 |
 | Customer page, blocking scripts | 15,779 | 16,384 | 605 |
 
 The weekly dashboard's data code (#3424) is in the lazy `leadsourcefixer` bundle and Analytics (#3432) is the lazy
