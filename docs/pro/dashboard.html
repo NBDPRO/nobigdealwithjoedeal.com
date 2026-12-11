@@ -40,7 +40,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/follow-up-board.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dol-fill.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/d2d-storm.css?v=2">
-<link rel="stylesheet" href="css/phone-calls.css?v=20">
+<link rel="stylesheet" href="css/phone-calls.css?v=21">
 <style id="theme-system-noop">
 /* Theme variables now live in css/theme-system.css. This stub keeps the
    #theme-system id reachable for any DOM lookup that still expects a
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=281"></script>
+<script src="js/script-loader.js?v=282"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -4430,7 +4430,7 @@
               <div class="sf"><label>Proposal Validity Window (days)</label>
                 <input type="number" id="cp_proposalValidityDays" placeholder="30" min="1" max="365"></div>
               <div class="sf"><label>Late Payment Charge (free text)</label>
-                <input type="text" id="cp_latePaymentChargeText" placeholder="1.5% monthly finance charge"></div>
+                <input type="text" id="cp_latePaymentChargeText" placeholder="simple interest rate of 8% per year (not compounded)"></div>
             </div>
             <div class="sf"><label>Limitation of Liability</label>
               <textarea id="cp_limitationOfLiability" rows="2"></textarea></div>
@@ -7582,7 +7582,7 @@
 <script defer src="js/review-engine.js?v=11"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=14"></script>
+<script defer src="js/company-profile.js?v=15"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
