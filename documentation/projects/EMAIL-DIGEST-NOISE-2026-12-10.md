@@ -93,7 +93,9 @@ Related: [NOTIFICATION-POLICY-2026-10-18](NOTIFICATION-POLICY-2026-10-18.md)
   case the ladder email is also left unlabelled: it is then the only reminder.
 - **Real-time email, after this change:** new-lead alerts and the Thursday call
   summaries (untouched), plus the alarms below. Storm alerts and the other
-  interrupts are untouched.
+  interrupts are untouched. Thursday's filing-failure and no-transcript alerts,
+  which landed on `main` on 2026-12-11 after this branch was cut, are alarms of
+  the same kind: real-time and unlabelled.
 
 ### 4. Routing (`functions/system-mail.js`)
 
@@ -108,8 +110,9 @@ Related: [NOTIFICATION-POLICY-2026-10-18](NOTIFICATION-POLICY-2026-10-18.md)
 - **Not labelled, on purpose:** new-lead alerts and the Thursday call summaries
   (real-time), anything to a customer or tenant (weekly digest, dormant-lead
   nudges, anniversary touches, review requests), and the alarms: backup did not
-  run, AI paused, and **"Your phone did not get the alert"**. An alarm filed
-  into a folder is an alarm nobody sees.
+  run, AI paused, **"Your phone did not get the alert"**, and Thursday's
+  filing-failure and no-transcript alerts. An alarm filed into a folder is an
+  alarm nobody sees.
 - `buildBrief` and its flag-off goldens are unchanged: the label is added at the
   send site only.
 
