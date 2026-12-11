@@ -585,6 +585,25 @@ block('weekly: median first response by confirmed source, Monday to Sunday in th
   const edge = wl('z', '2026-12-14T05:30:00Z', 6, 'yelp');                  // Sunday 11:30 PM in Chicago, Monday 12:30 AM in New York
   ok('the week edge follows the tenant zone', rep([edge], { tz: 'America/Chicago', weekStart: '2026-12-07' }).total.leads === 1 && rep([edge], { weekStart: '2026-12-07' }).total.leads === 0 && rep([edge], { weekStart: '2026-12-14' }).total.leads === 1);
 
+  // The Weekly tab files a lead under the day it entered the pipeline: promotedAt (a prospect made a customer; createdAt stays
+  // the day the prospect was made), else createdAt (#3424 weekly-logic.js). The median follows, so one lead is in one week on both
+  // screens. How long the lead waited still runs from createdAt (final review, 2026-12-11).
+  const knock = wl('kn', '2026-12-04T15:00:00Z', 0, 'yelp', { promotedAt: Z(D('2026-12-08T19:00:00Z')) });   // made Fri 10:00 AM ET, promoted Tue 2:00 PM ET
+  ok('a prospect promoted next week is absent from the week it was made and counted once in the week it was promoted',
+    rep([knock], { weekStart: '2026-11-30' }).total.leads === 0 && rep([knock], { weekStart: '2026-11-30' }).rows.length === 0 &&
+    rep([knock], { weekStart: '2026-12-07' }).total.leads === 1 && row(rep([knock], { weekStart: '2026-12-07' }), 'yelp').leads === 1);
+  ok('...and its minutes still run from createdAt: a knock made when the prospect was made is 0 minutes, a call 45 minutes after it is 45',
+    rep([knock], { weekStart: '2026-12-07' }).total.medianMinutes === 0 &&
+    rep([wl('kn', '2026-12-04T15:00:00Z', null, 'yelp', { promotedAt: Z(D('2026-12-08T19:00:00Z')), phone: '859-555-0101' })], { weekStart: '2026-12-07', calls: [call({ leadId: 'kn', startedAtMs: D('2026-12-04T15:45:00Z') })] }).total.medianMinutes === 45);
+  ok('...a promotion stamp that cannot be read (still on its way to the server, empty, text, zero) leaves the lead in its createdAt week',
+    [null, '', 'soon', 0, { _methodName: 'serverTimestamp' }, NaN].every((v) => rep([wl('kn', '2026-12-04T15:00:00Z', 5, 'yelp', { promotedAt: v })], { weekStart: '2026-11-30' }).total.leads === 1 && rep([wl('kn', '2026-12-04T15:00:00Z', 5, 'yelp', { promotedAt: v })], { weekStart: '2026-12-07' }).total.leads === 0));
+  ok('...promoted in the week it was made: one lead, counted once; a Timestamp-shaped stamp reads like a date',
+    rep([wl('kn', '2026-12-08T15:00:00Z', 5, 'yelp', { promotedAt: Z(D('2026-12-09T15:00:00Z')) })], wk).total.leads === 1 &&
+    rep([wl('kn', '2026-12-04T15:00:00Z', 5, 'yelp', { promotedAt: { seconds: D('2026-12-08T19:00:00Z') / 1000, nanoseconds: 0 } })], { weekStart: '2026-12-07' }).total.leads === 1);
+  ok('...the promotion day follows the tenant zone too: Sunday 11:30 PM in Chicago is Monday in New York',
+    rep([wl('kn', '2026-12-01T15:00:00Z', 5, 'yelp', { promotedAt: '2026-12-14T05:30:00Z' })], { tz: 'America/Chicago', weekStart: '2026-12-07' }).total.leads === 1 &&
+    rep([wl('kn', '2026-12-01T15:00:00Z', 5, 'yelp', { promotedAt: '2026-12-14T05:30:00Z' })], { weekStart: '2026-12-14' }).total.leads === 1);
+
   ok('an even count is the mean of the two middle values: 10, 20, 30, 100 gives 25', rep(many([100, 10, 30, 20], 'yelp'), wk).total.medianMinutes === 25);
   ok('an odd count is the middle value: 5, 15, 45 gives 15', rep(many([45, 5, 15], 'yelp'), wk).total.medianMinutes === 15);
   ok('the minutes are not rounded: 90 seconds is 1.5', rep([wl('q', T, 1.5, 'yelp')], wk).total.medianMinutes === 1.5 && rep([wl('q', T, 1.5, 'yelp')], wk).total.medianBusinessMinutes === 1.5);
