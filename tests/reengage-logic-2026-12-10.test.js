@@ -368,6 +368,25 @@ T.section('6. Who is in the queue: eligible(lead, o), one case per rule');
   same('...today is the day the caller passes; without one it is today in the tenant\'s zone',
     [inQ({ followUp: '2026-12-10' }, { todayYmd: '2026-12-11' }), inQ({ followUp: '2026-12-11' }, { todayYmd: undefined }), inQ({ followUp: '2026-12-09' }, { todayYmd: undefined }), inQ({ followUp: '2026-12-10' }, { todayYmd: 'today' })], [true, false, true, false]);
 
+  // The view's Snooze (call-center-view.js holdStep) writes two things: a hold that ends at the start of the day it names
+  // (NS.holdFor('snooze', ...)) and that same day as followUp. Next steps lets the lead back on that day (it parks only on
+  // followUp > today), so the toast "Snoozed Dana to 2026-12-11" has to mean the same here, not one day later (final review, 2026-12-11).
+  const EST = (ymd) => Date.parse(ymd + 'T05:00:00Z');          // midnight Eastern, standard time
+  const snoozedTo = (ymd, midnight, over) => Object.assign({ nextStepHold: NS.holdFor('snooze', null, NOW, midnight === undefined ? EST(ymd) : midnight), followUp: ymd }, over || {});
+  const at9 = (ymd) => ({ nowMs: Date.parse(ymd + 'T14:00:00Z'), todayYmd: undefined });   // 9:00 a.m. Eastern that day
+  same('a Snooze keeps the lead out while it runs: tomorrow, 3 days, a week', ['2026-12-11', '2026-12-13', '2026-12-17'].map((d) => inQ(snoozedTo(d))), [false, false, false]);
+  same('...and the lead is back ON the day the toast names, not the day after',
+    [inQ(snoozedTo('2026-12-11'), at9('2026-12-11')), inQ(snoozedTo('2026-12-13'), at9('2026-12-13')), inQ(snoozedTo('2026-12-17'), at9('2026-12-17'))], [true, true, true]);
+  same('...and is still out the morning before that', [inQ(snoozedTo('2026-12-13'), at9('2026-12-12')), inQ(snoozedTo('2026-12-17'), at9('2026-12-16'))], [false, false]);
+  same('...from a phone set to Pacific time (its midnight is 3 a.m. Eastern) the lead is back that day too', inQ(snoozedTo('2026-12-11', Date.parse('2026-12-11T08:00:00Z')), at9('2026-12-11')), true);
+  // Snoozed on Friday 2026-10-30 to Monday 2026-11-02: the clocks went back on the Sunday, so Eastern midnight is 05:00Z, not 04:00Z.
+  const fallBack = { nextStepHold: NS.holdFor('snooze', null, Date.parse('2026-10-30T16:00:00Z'), Date.parse('2026-11-02T05:00:00Z')), followUp: '2026-11-02', lastContactedAt: stamp(Date.parse('2026-09-01T16:00:00Z')) };
+  same('...across the fall-back weekend: back on Monday morning, still out on the Sunday', [inQ(fallBack, { nowMs: Date.parse('2026-11-02T14:00:00Z'), todayYmd: undefined }), inQ(fallBack, { nowMs: Date.parse('2026-11-01T14:00:00Z'), todayYmd: undefined })], [true, false]);
+  same('...a follow-up typed for today is still a plan: out, with no snooze or after an old snooze that named another day',
+    [inQ({ followUp: '2026-12-10' }), inQ({ nextStepHold: NS.holdFor('snooze', null, NOW - 4 * DAY, EST('2026-12-08')), followUp: '2026-12-10' })], [false, false]);
+  same('...a hold that is not a snooze never gives its end day back (Done and Not this write no follow-up date, so a typed one stands)',
+    [inQ({ nextStepHold: { action: 'call_back', untilMs: EST('2026-12-10'), kind: 'done' }, followUp: '2026-12-10' }), inQ({ nextStepHold: { action: 're_engage', untilMs: EST('2026-12-10'), kind: 'skip' }, followUp: '2026-12-10' })], [false, false]);
+
   same('a lead with a Next step of its own is not in (it is on the list above)', [inQ({}, { hasStep: () => true }), inQ({}, { hasStep: () => false }), inQ({}, { hasStep: undefined }), inQ({}, { hasStep: () => { throw new Error('rules broke'); } })], [false, true, true, false]);
 
   same('no dates at all: not in (nothing says how long it has been quiet)', inQ({ createdAt: null, stageStartedAt: null, lastContactedAt: null }), false);
