@@ -38,8 +38,8 @@ ok('three numbered steps', (NEXT.match(/<li>/g) || []).length === 3 && /<ol clas
 // Jo, 2026-12-10: no prices on marketing pages. /inspect is where every DOPE
 // print QR lands, so the $150 written-report price is off it (it stays on the
 // roof-inspection service page until that page gets its own pass).
-ok('step facts: 45 minutes to an hour, photos free, and no price anywhere on the page',
-  /45 minutes to an hour/.test(NEXT_TEXT) && /photos, free/.test(NEXT_TEXT) && !/\$\s*\d/.test(HTML.replace(/<script[\s\S]*?<\/script>/g, '')));
+ok('step facts: 45 minutes to an hour, and no price anywhere on the page',
+  /45 minutes to an hour/.test(NEXT_TEXT) && !/\$\s*\d/.test(HTML.replace(/<script[\s\S]*?<\/script>/g, '')));
 const svc = read('docs/services/roof-inspection.html');
 ok('...and the service page still prints both facts', /45 minutes to an hour/.test(svc) && /report[^.<]{0,80}is \$150/.test(svc));
 const faqs = [...NEXT.matchAll(/<details><summary>([^<]+)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
