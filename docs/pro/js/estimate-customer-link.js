@@ -715,6 +715,44 @@
     return { customerEmail: pick(customer.email, est.customerEmail), customerPhone: pick(customer.phone, est.customerPhone) };
   }
 
+  // The estimate's name just repeats its customer: the builder names an
+  // estimate by the address, or "<name> estimate".
+  function squash(v) { return str(v).toLowerCase().replace(/\s+/g, ' '); }
+  function nameIsTheirs(est) {
+    est = est || {};
+    var n = squash(est.name);
+    if (!n) return false;
+    var street = squash(String(est.addr || '').split(',')[0]);
+    return [squash(est.owner), squash(est.addr), street].some(function (v) { return v.length >= 3 && n.indexOf(v) !== -1; });
+  }
+  // What a copy, or an estimate that has left its customer, keeps of them:
+  // nothing. Their claim details and photos are theirs too, and a name that
+  // only repeats them is dropped (the next save names it for the new customer).
+  function blankDetails(est) {
+    var out = { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [] };
+    if (nameIsTheirs(est)) out.name = '';
+    return out;
+  }
+  // What the estimate should hold once it belongs to customer (null = nobody).
+  // The customer's own name, address, email and phone win; where they have
+  // none, what was typed on an estimate that had no customer stays, and an
+  // estimate moved from ANOTHER customer keeps nothing of the first.
+  function carryDetails(est, customer) {
+    est = est || {};
+    var moved = !!est.leadId && !(customer && customer.id != null && String(est.leadId) === String(customer.id));
+    if (moved && !customer) return blankDetails(est);
+    var c = carryContact(est, customer);
+    var out = {
+      customerEmail: c.customerEmail, customerPhone: c.customerPhone,
+      owner: displayName(customer) || (moved ? '' : str(est.owner)),
+      addr: displayAddress(customer) || (moved ? '' : str(est.addr)),
+      claim: moved ? null : (est.claim || null),
+      photos: moved ? [] : (Array.isArray(est.photos) ? est.photos : [])
+    };
+    if (moved && nameIsTheirs(est)) out.name = '';
+    return out;
+  }
+
   function readDoc(coll, id) {
     if (!root || !root.db || typeof root.getDoc !== 'function' || typeof root.doc !== 'function') return Promise.resolve(null);
     var read;
@@ -775,10 +813,15 @@
             if (landed !== true) return no('Failed to ' + verb);
             var out = { ok: true, kind: 'success', customer: customer, leadId: leadId };
 
-            // The customer's email and phone ride with the estimate (a send goes to them).
-            var want = leadId ? carryContact(est, customer) : { customerEmail: '', customerPhone: '' };
+            // The customer's own details ride with the estimate (a send goes to them),
+            // and nothing of the customer it left stays. Compared with the estimate as
+            // the dashboard's assign left it (it already wrote a listed customer's name
+            // and address).
+            var want = carryDetails(est, leadId ? customer : null);
+            var cur = listOf('_estimates').filter(function (e) { return e && String(e.id) === estimateId; })[0] || est;
+            function held(k) { return k === 'claim' ? (cur.claim || null) : (k === 'photos' ? (Array.isArray(cur.photos) ? cur.photos : []) : str(cur[k])); }
             var data = {};
-            ['customerEmail', 'customerPhone'].forEach(function (k) { if (want[k] !== str(est[k])) data[k] = want[k]; });
+            Object.keys(want).forEach(function (k) { if (JSON.stringify(want[k]) !== JSON.stringify(held(k))) data[k] = want[k]; });
             var copied = Object.keys(data).length ? (function () {
               var mem2 = {}; Object.keys(data).forEach(function (k) { mem2[k] = data[k]; });
               if (typeof root.serverTimestamp === 'function') data.updatedAt = root.serverTimestamp();
@@ -872,7 +915,7 @@
     contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload,
     peekCustomer: peekCustomer, resolveCustomer: resolveCustomer,
     suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact,
-    carryContact: carryContact, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
+    carryContact: carryContact, nameIsTheirs: nameIsTheirs, blankDetails: blankDetails, carryDetails: carryDetails, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
   };
   return api;
 });

@@ -276,5 +276,43 @@ section('J. what Assign carries onto the estimate (NC-07, SAD-04)', () => {
   ok('a record that is not a string is ignored', same(carryContact({}, { id: 'X', email: 7, phone: { a: 1 } }), { customerEmail: '', customerPhone: '' }));
 });
 
+section('K. what an estimate keeps when it is copied or leaves its customer (F3, DS-1, DS-2, DS-3)', () => {
+  const nameIsTheirs = fn('nameIsTheirs'), blankDetails = fn('blankDetails'), carryDetails = fn('carryDetails');
+  const devon = { id: 'L1', owner: 'Devon Price', addr: '1 Elm St, Dayton, OH 45402', customerEmail: 'devon@example.test', customerPhone: '(513) 555-0101',
+    claim: { carrier: 'Example Mutual', number: 'CLM-1', deductible: 1000 }, photos: [{ id: 'p1', url: 'https://example.test/p1.jpg' }] };
+  // The name the builder gives an estimate is the address, or "<name> estimate".
+  ok('a name that is the address is the customer\'s', nameIsTheirs(Object.assign({}, devon, { name: '1 Elm St, Dayton, OH 45402' })) === true);
+  ok('and so is that name with a suffix, in any case', nameIsTheirs(Object.assign({}, devon, { name: '1 ELM ST, Dayton, OH 45402 (copy)' })) === true);
+  ok('a name with the customer\'s name in it is theirs', nameIsTheirs(Object.assign({}, devon, { name: 'Devon Price estimate' })) === true);
+  ok('the street alone is theirs too', nameIsTheirs(Object.assign({}, devon, { name: '1 Elm St' })) === true);
+  ok('a name the rep chose is not', nameIsTheirs(Object.assign({}, devon, { name: 'Full tear-off, two layers' })) === false);
+  ok('a name with nothing to match, or no name, is not', nameIsTheirs({ name: 'Anything' }) === false && nameIsTheirs(Object.assign({}, devon, { name: '' })) === false && nameIsTheirs(null) === false);
+  ok('a very short customer name does not blank every name that happens to contain it', nameIsTheirs({ name: 'Plan B roof', owner: 'B' }) === false);
+
+  // A copy: nothing of the first customer.
+  const blank = blankDetails(Object.assign({}, devon, { name: '1 Elm St, Dayton, OH 45402' }));
+  ok('a copy loses name, address, email, phone, claim details and photos', same(blank, { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [], name: '' }), blank);
+  ok('a name the rep chose stays on the copy', !('name' in blankDetails(Object.assign({}, devon, { name: 'Full tear-off' }))));
+
+  // Moved or unassigned: the same, then the new customer's own.
+  const none = { id: 'L9' };
+  ok('unassigned: nothing of the old customer is left', same(carryDetails(Object.assign({}, devon, { leadId: 'L1', name: 'Devon Price estimate' }), null), blankDetails(Object.assign({}, devon, { name: 'Devon Price estimate' }))));
+  const moved = carryDetails(Object.assign({}, devon, { leadId: 'L1', name: '1 Elm St, Dayton, OH 45402' }), { id: 'L5', firstName: 'Gwen', lastName: 'Park', address: '5 Fir Ln, Dayton, OH 45402', email: 'gwen@example.test', phone: '513-555-0105' });
+  ok('moved to another customer: theirs name, address, email and phone; none of the first one\'s claim, photos or name',
+    same(moved, { customerEmail: 'gwen@example.test', customerPhone: '513-555-0105', owner: 'Gwen Park', addr: '5 Fir Ln, Dayton, OH 45402', claim: null, photos: [], name: '' }), moved);
+  const movedBare = carryDetails(Object.assign({}, devon, { leadId: 'L1', name: 'Full tear-off' }), none);
+  ok('moved to a customer with no name, address or contact: nothing of the first one is left, the chosen name stays',
+    same(movedBare, { customerEmail: '', customerPhone: '', owner: '', addr: '', claim: null, photos: [] }), movedBare);
+  // Never attached: what was typed is the rep's own and stays where the customer has nothing.
+  const walk = { owner: 'Wendy Walkin', addr: '77 Other St', customerEmail: 'wendy@example.test', customerPhone: '513-555-0177', name: '77 Other St', claim: { carrier: 'Example Mutual' }, photos: [{ id: 'p', url: 'u' }] };
+  const attached = carryDetails(walk, { id: 'L5', firstName: 'Gwen', lastName: 'Park', address: '', email: '', phone: '' });
+  ok('an estimate with no customer keeps its typed name, address, contact, claim and photos where the customer has none',
+    same(attached, { customerEmail: 'wendy@example.test', customerPhone: '513-555-0177', owner: 'Gwen Park', addr: '77 Other St', claim: { carrier: 'Example Mutual' }, photos: [{ id: 'p', url: 'u' }] }), attached);
+  const again = carryDetails(Object.assign({}, devon, { leadId: 'L1' }), { id: 'L1', firstName: 'Devon', lastName: 'Price', address: '1 Elm St, Dayton, OH 45402', email: 'devon@example.test', phone: '(513) 555-0101' });
+  ok('assigned again to the same customer: the claim and photos stay', same(again.claim, devon.claim) && same(again.photos, devon.photos) && !('name' in again), again);
+  ok('a customer known by one name field only is used as it is', carryDetails({}, { id: 'L6', name: 'Caleb Ross', street: '9 Pine St', city: 'Dayton', state: 'OH', zip: '45402' }).owner === 'Caleb Ross');
+  ok('no estimate at all', same(carryDetails(null, null), { customerEmail: '', customerPhone: '', owner: '', addr: '', claim: null, photos: [] }));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }

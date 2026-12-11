@@ -33,8 +33,11 @@ async function duplicateEstimateAction(id) {
   const newId = await window._duplicateEstimate(id);
   if (!newId) { showToast('Failed to duplicate', 'error'); return; }
   // The copy has no customer, so it starts with none of the first one's details
-  // either (a send would otherwise go to them).
-  const clean = { owner: '', addr: '', customerEmail: '', customerPhone: '' };
+  // either (a send would otherwise go to them): name, address, email, phone,
+  // claim details and photos, and a name that only repeats them.
+  const Link = window.NBDEstimateCustomerLink;
+  const clean = (Link && typeof Link.blankDetails === 'function') ? Link.blankDetails(src)
+    : { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [] };
   let cleared = false;
   try {
     if (window.db && typeof window.doc === 'function' && typeof window.updateDoc === 'function') {

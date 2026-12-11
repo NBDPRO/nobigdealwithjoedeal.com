@@ -431,7 +431,7 @@ async function main() {
     const r = await B.L.assign('E1', null);
     ok('unassigned', r.ok === true && r.message === '✓ Estimate unassigned', r);
     ok('the estimate has no customer and no customer details', B.est('E1').leadId === null && B.est('E1').customerEmail === '' && B.est('E1').customerPhone === '', B.est('E1'));
-    ok('the name and the property address are left (they describe the job)', B.est('E1').owner === 'Devon Price' && /1 Elm St/.test(B.est('E1').addr));
+    ok('the first customer\'s name and address are gone too, so a later attach cannot keep them (DS-2); a name the rep chose stays', B.est('E1').owner === '' && B.est('E1').addr === '' && B.est('E1').name === 'Elm roof', B.est('E1'));
     ok('the old customer\'s main estimate is cleared, and so is the job value that came from it', B.lead('L1').primaryEstimateId === null && B.lead('L1').jobValue === null, B.lead('L1'));
     const clear = B.writes(/^leads\/L1$/);
     ok('only those two keys were written to the old customer', clear.length >= 1 && clear.every((c) => Object.keys(c[2]).every((k) => k === 'primaryEstimateId' || k === 'jobValue')), clear);
@@ -466,6 +466,77 @@ async function main() {
     const O = boot({ leadDocs: { L1: own({ primaryEstimateId: 'E3', jobValue: 3400 }) } });
     await O.L.assign('E1', 'L2');
     ok('an estimate that was not the main one leaves the customer alone', O.writes(/^leads\/L1$/).length === 0, O.writes(/^leads\//));
+  });
+
+  await section('3c. Unassign leaves nothing of the old customer on the estimate (DS-2)', async () => {
+    const theirs = { name: '1 Elm St, Dayton, OH 45402', claim: { carrier: 'Example Mutual', number: 'CLM-1', adjuster: 'Ada Adjuster', deductible: 1000 }, photos: [{ id: 'p1', url: 'https://example.test/p1.jpg' }] };
+    const B = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, theirs) } });
+    const r = await B.L.assign('E1', null);
+    const e = B.est('E1');
+    ok('unassigned', r.ok === true && e.leadId === null, r);
+    ok('no name, address, email or phone of the old customer is left', e.owner === '' && e.addr === '' && e.customerEmail === '' && e.customerPhone === '', e);
+    ok('their claim details and their photos are gone', e.claim === null && same(e.photos, []), [e.claim, e.photos]);
+    ok('a name that only repeated their address is gone, so the next save names it for the new customer', e.name === '', e.name);
+    const mem = B.W._estimates.find((x) => x.id === 'E1');
+    ok('the list the page holds says the same', mem.owner === '' && mem.claim === null && mem.name === '', mem);
+    const w = B.writes(/^estimates\/E1$/);
+    ok('one small write on the estimate', w.length >= 1 && w.every((c) => Object.keys(c[2]).every((k) => ['leadId', 'updatedAt', 'owner', 'addr', 'name', 'customerEmail', 'customerPhone', 'claim', 'photos'].indexOf(k) !== -1)), w);
+    // Reopened and attached to the right customer: nothing of the first one comes back.
+    const again = await B.L.assign('E1', 'L3');
+    ok('then assigned to the right customer: theirs alone', again.ok === true && B.est('E1').owner === 'Caleb Ross' && /9 Pine St/.test(B.est('E1').addr) && B.est('E1').customerEmail === 'caleb@example.test' && B.est('E1').claim === null, B.est('E1'));
+  });
+
+  await section('3d. Assign puts the card\'s customer on the estimate even when the dashboard\'s list does not hold them (DS-3)', async () => {
+    const ARCH = { id: 'A1', firstName: 'Erin', lastName: 'Shelved', address: '5 Fir Ln, Dayton, OH 45402', email: 'erin@example.test', phone: '513-555-0105', archived: true };
+    const claim = { carrier: 'Example Mutual', number: 'CLM-1', deductible: 1000 };
+    const A = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, { claim, photos: [{ id: 'p1', url: 'u' }], name: 'Devon Price estimate' }) } });
+    const r = await A.L.assign('E1', 'A1', { customer: ARCH });
+    const e = A.est('E1');
+    ok('an archived customer: assigned', r.ok === true && e.leadId === 'A1', r);
+    ok('their name, address, email and phone are on the estimate, not the old customer\'s', e.owner === 'Erin Shelved' && e.addr === '5 Fir Ln, Dayton, OH 45402' && e.customerEmail === 'erin@example.test' && e.customerPhone === '513-555-0105', e);
+    ok('none of the first customer\'s claim details, photos or name', e.claim === null && same(e.photos, []) && e.name === '', e);
+
+    const N = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1) } });
+    N.W._leads.push({ id: 'Z1', firstName: 'Zed', lastName: 'NoAddress', email: 'zed@example.test', phone: '' });
+    N.fs['leads/Z1'] = { firstName: 'Zed', lastName: 'NoAddress', email: 'zed@example.test', phone: '' };
+    await N.L.assign('E1', 'Z1');
+    ok('a customer with no address: the first customer\'s address does not stay', N.est('E1').owner === 'Zed NoAddress' && N.est('E1').addr === '', N.est('E1'));
+
+    const O = boot();
+    const only = { id: 'N1', name: 'Caleb Ross', street: '9 Pine St', city: 'Dayton', state: 'OH', zip: '45402', email: 'caleb@example.test' };
+    await O.L.assign('E1', 'N1', { customer: only });
+    ok('a record kept as one name and a street, city, state and zip: both come across', O.est('E1').owner === 'Caleb Ross' && O.est('E1').addr === '9 Pine St, Dayton, OH 45402', O.est('E1'));
+
+    const W = boot();
+    const walk = await W.L.assign('E2', 'L4');
+    ok('an estimate that had no customer keeps its typed address where the customer has none of their own to give', walk.ok === true && W.est('E2').owner === 'Nora Bare' && /4 Ash Ct/.test(W.est('E2').addr), W.est('E2'));
+    const P = boot({ estimates: { E2: Object.assign({}, ESTIMATES().E2, { claim, photos: [{ id: 'p', url: 'u' }] }) } });
+    await P.L.assign('E2', 'L4');
+    ok('and keeps its own claim details and photos (they were typed for this job)', same(P.est('E2').claim, claim) && P.est('E2').photos.length === 1, P.est('E2'));
+  });
+
+  await section('8b. A copy for another house starts without the first customer\'s claim details, photos and name (F3, DS-1)', async () => {
+    const claim = { carrier: 'Example Mutual', number: 'CLM-TEST-0001', adjuster: 'Ada Adjuster', policyNumber: 'POL-TEST-77', deductible: 1000 };
+    const photos = [{ id: 'p1', url: 'https://example.test/p1.jpg' }];
+    const run = async (name) => {
+      const B = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, { name, claim, photos }) } });
+      B.W._duplicateEstimate = async (id) => {
+        const src = B.fs['estimates/' + id];
+        B.fs['estimates/Ecopy'] = Object.assign({}, src, { leadId: null, name: src.name + ' (copy)', userId: 'u1' });
+        B.reload();
+        return 'Ecopy';
+      };
+      await B.W.duplicateEstimateAction('E1');
+      return B;
+    };
+    const A = await run('1 Elm St, Dayton, OH 45402');
+    const c = A.fs['estimates/Ecopy'];
+    ok('no claim details and no photos on the copy', c.claim === null && same(c.photos, []), [c.claim, c.photos]);
+    ok('a name that is the first customer\'s address is gone', c.name === '', c.name);
+    ok('the original keeps all of it', A.est('E1').claim.number === 'CLM-TEST-0001' && A.est('E1').photos.length === 1 && A.est('E1').name === '1 Elm St, Dayton, OH 45402', A.est('E1'));
+    const K = await run('Full tear-off');
+    ok('a name the rep chose stays, with (copy)', K.fs['estimates/Ecopy'].name === 'Full tear-off (copy)', K.fs['estimates/Ecopy'].name);
+    ok('the copy is saved as one write', K.writes(/^estimates\/Ecopy$/).length === 1 && A.writes(/^estimates\/Ecopy$/).length === 1);
   });
 
   await section('4. The open deal for the estimate gets the customer (V-05)', async () => {
@@ -626,7 +697,7 @@ async function main() {
     copyOf(B, true);
     await B.W.duplicateEstimateAction('E1');
     const w = B.writes(/^estimates\//);
-    ok('one small write on the copy clears the first customer\'s name, address, email and phone', w.length === 1 && w[0][1] === 'estimates/Ecopy' && same(w[0][2], { owner: '', addr: '', customerEmail: '', customerPhone: '' }), w);
+    ok('one small write on the copy clears the first customer\'s name, address, email, phone, claim details and photos', w.length === 1 && w[0][1] === 'estimates/Ecopy' && same(w[0][2], { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [] }), w);
     ok('the copy has no customer and none of their details', B.fs['estimates/Ecopy'].leadId === null && B.fs['estimates/Ecopy'].customerEmail === '' && B.fs['estimates/Ecopy'].owner === '' && B.fs['estimates/Ecopy'].addr === '');
     ok('the list on the page says the same', (() => { const c = B.W._estimates.find((e) => e.id === 'Ecopy'); return !!c && c.owner === '' && c.customerPhone === ''; })());
     ok('the numbers and the name carry over; the original is untouched', B.fs['estimates/Ecopy'].grandTotal === 12775 && /\(copy\)$/.test(B.fs['estimates/Ecopy'].name) && B.est('E1').customerEmail === 'devon@example.test' && B.writes(/^estimates\/E1$/).length === 0);
