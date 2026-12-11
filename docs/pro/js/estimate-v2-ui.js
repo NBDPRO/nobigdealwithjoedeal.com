@@ -4242,7 +4242,7 @@
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
   let _openGen = 0;           // bumped by every open() and close()
-  let _drawTrip = false;      // "Draw it on the map" left from the estimate in memory
+  let _drawTrip = null;       // "Draw it on the map" left from the estimate in memory: { uid, at }
   let _remoteLooking = false; // the cross-device copy is being read: no push yet
 
   function _userId() { return (window._user && window._user.uid) || ''; }
@@ -4550,7 +4550,7 @@
   // sends a drawing back through open({ importMeasurements }). The flag covers
   // the same page; the ticket covers a page reload on the way (two hours).
   function markDrawTrip() {
-    _drawTrip = true;
+    _drawTrip = { uid: _userId(), at: Date.now() };
     const c = state.customer || {};
     try {
       sessionStorage.setItem(DRAW_TICKET_KEY, JSON.stringify({
@@ -4563,13 +4563,13 @@
     } catch (e) { /* storage blocked: the flag still covers this page */ }
   }
   function _clearDrawTrip() {
-    _drawTrip = false;
+    _drawTrip = null;
     try { sessionStorage.removeItem(DRAW_TICKET_KEY); } catch (e) {}
   }
   // → { here: true } (the estimate is still in memory), { estimateId, leadId,
   // address } from a fresh ticket, or null. One use.
   function _takeDrawTrip() {
-    const here = _drawTrip;
+    const here = !!_drawTrip && _drawTrip.uid === _userId() && Date.now() - _drawTrip.at < DRAW_TICKET_TTL_MS;
     let t = null;
     try { t = JSON.parse(sessionStorage.getItem(DRAW_TICKET_KEY) || 'null'); } catch (e) { t = null; }
     _clearDrawTrip();

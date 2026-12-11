@@ -611,7 +611,7 @@ async function main() {
     R.st().jobMode = 'cash';
     ok('Send for Signature is refused the same way (it saves first): nothing saved, nothing sent',
       (await R.T.sendForSignature()) === 'failed' && R.saves().length === 0 && !R.calls.some((c) => c[0] === 'callable')
-      && /did not save/.test(R.el('v2signStatus').textContent), [R.saves(), R.el('v2signStatus').textContent]);
+      && /moved to a different customer/.test(R.el('v2signStatus').textContent) && / Nothing was sent\.$/.test(R.el('v2signStatus').textContent), [R.saves(), R.el('v2signStatus').textContent]);
     // The builder's own change of customer is not "moved".
     const O = boot();
     await open(O, {});
@@ -708,6 +708,45 @@ async function main() {
     D.V2.close();
     await open(D, { importMeasurements: { rawSqft: 2000 } });
     ok('a new estimate started in between drops the trip: the drawing opens a new estimate', !D.st().customer.leadId && D.sstore[TICKET_KEY] === undefined && D.st().measurements.rawSqft === 2000, D.st().customer);
+  });
+
+  await section('17b. A trip flag left in memory expires after two hours and belongs to one user (SK-03)', async () => {
+    const realNow = Date.now;
+    const later = (ms) => { Date.now = () => realNow() + ms; };
+    try {
+      const A = boot();
+      await open(A, { leadId: 'L1' });
+      A.price(); A.type({ phone: '5135550199' });
+      A.V2.markDrawTrip();
+      A.V2.close();
+      later(3 * 60 * 60 * 1000);
+      A.answers.push('new');
+      await open(A, { importMeasurements: { rawSqft: 2650 } });
+      ok('three hours later a drawing is not applied silently: the unsaved estimate is asked about, and "new" gives a blank one',
+        A.asked.length === 1 && !A.st().customer.leadId && !A.st().customer.phone && A.st().scope.length === 0 && A.st().measurements.rawSqft === 2650, [A.asked.length, A.st().customer, A.st().scope.length]);
+      Date.now = realNow;
+
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      B.V2.markDrawTrip();
+      B.V2.close();
+      later(60 * 60 * 1000);
+      await open(B, { importMeasurements: { rawSqft: 2100 } });
+      ok('within the two hours it still comes back to the same estimate', B.st().customer.leadId === 'L1' && B.st().scope.length === 1 && B.st().measurements.rawSqft === 2100, B.st().customer);
+      Date.now = realNow;
+
+      const C = boot();
+      await open(C, { leadId: 'L1' });
+      C.price();
+      C.V2.markDrawTrip();
+      C.V2.close();
+      C.W._user = { uid: 'u2' };
+      C.answers.push('new');
+      await open(C, { importMeasurements: { rawSqft: 2300 } });
+      ok('another user signed in on this page is asked, and gets a blank estimate, not the first user\'s',
+        C.asked.length === 1 && !C.st().customer.leadId && C.st().scope.length === 0 && C.st().measurements.rawSqft === 2300, [C.asked.length, C.st().customer]);
+    } finally { Date.now = realNow; }
   });
 
   await section('18. Kept drafts: this user\'s only, capped, opened without the pin, deleted on request', async () => {
