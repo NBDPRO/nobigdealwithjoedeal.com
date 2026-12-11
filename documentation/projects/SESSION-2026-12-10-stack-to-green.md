@@ -15,6 +15,23 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-11 (01:45 UTC): pull requests opened after the rehearsal
+
+Jo took #3429 out of draft at 01:33 UTC. No other head in the table has moved (read at 01:34 UTC; #3441, which is not in
+the table, moved to `c46bbaa61` with its cache numbers unchanged). Five pull requests were opened after the rehearsal and
+are not in it: #3442, #3443 and #3444 (loader numbers 297, 298, 299) and #3445 and #3446 (both 282). Their cache numbers
+were checked against every open head, and two collide with the stack:
+
+- **`script-loader.js?v=282`** is set by #3435, #3445 and #3446, each on a different loader file. Merged in turn on a
+  scratch tree, #3446 (or #3445) before #3435 gives no conflict at all and a third loader file under 282. So #3445 and #3446
+  must not land before #3435, and each needs a free number above the loader's number on `main` when it lands (300 and 301
+  are free today).
+- **`call-center-view.js?v=42`** is set by #3442 and #3446 on different bytes (#3443 holds 43 and #3444 holds 44; 45 is free).
+
+After the ten rehearsed PRs, each of the five meets one conflict hunk in each of the two pages (the loader tag) and #3445
+also one in `documentation/INDEX.md` (keep both lines, `main`'s first). Their tests, gates and start-up bytes were not
+rehearsed.
+
 ## The stack at hand-off
 
 | PR | What it is | Head | `script-loader.js?v=` | This session |
