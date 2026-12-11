@@ -572,15 +572,15 @@
 
   /**
    * Does the lead belong on the "uncontacted past the limit" list? Late, and not parked: not snoozed, no follow-up date
-   * after today, no Next steps hold still running (whatever step it names) and not lost. These are the parks
-   * next-step-logic.js applies (fromLead, held), so the count agrees with what Next steps lists.
+   * after today, no Next steps hold still running (whatever step it names). These are the parks next-step-logic.js
+   * applies (fromLead, held), so the count agrees with what Next steps lists. Only a lead still in New has a status, so
+   * a lost one never gets this far.
    * o = { nowMs, cfg, tz, calls, todayYmd }; todayYmd defaults to the day of nowMs in the tenant's zone.
    */
   function overdue(lead, o) {
     const s = status(lead, o);
     if (!s || s.state !== 'late') return false;
     const now = o.nowMs;
-    if (stageOf(lead._stageKey || lead.stage) === 'lost') return false;
     if (toMs(lead.snoozedUntil) > now) return false;
     const hold = lead.nextStepHold;
     if (hold && typeof hold === 'object' && toMs(hold.untilMs) > now) return false;
@@ -610,11 +610,15 @@
    * Built to take the same options object the Weekly tab hands its own week report: tz defaults to America/New_York;
    * the week is the one holding weekStart ('YYYY-MM-DD', any day of it; RangeError when given and not a real date) or,
    * without one, nowMs (RangeError when neither is usable: this file never asks the clock). A lead belongs to the week
-   * its createdAt day falls in. Its row is confirmedSource when isSourceKey(confirmedSource) says so, else
-   * 'unconfirmed'; with no isSourceKey any non-empty text is its own source. Rows sort by lead count, then by name.
-   * Options it does not know are ignored, and it carries no source list of its own.
+   * of the day it entered the pipeline, the day the Weekly tab files it under: promotedAt (a prospect made a customer),
+   * else createdAt. How long it waited still runs from createdAt. Its row is confirmedSource when isSourceKey(confirmedSource)
+   * says so, else 'unconfirmed'; with no isSourceKey any non-empty text is its own source. Rows sort by lead count, then by
+   * name. Options it does not know are ignored, and it carries no source list of its own.
    *
-   * Unlike that week report, only timed leads are counted (arrival(lead) > 0): imports and samples are out.
+   * Unlike that week report, only timed leads are counted (arrival(lead) > 0): archived, Do Not Contact, sample, import
+   * and prospect leads are out, and a repeat customer's new job is not a lead here (it has no first response to time).
+   * A row's `leads` here is therefore not the tab's `leads` for the same source; take the medians from this and the
+   * counts from the tab.
    *
    *   responded  reached at a known time     untimed  reached, time not pinned     waiting  nobody has reached them
    *   leads === responded + untimed + waiting
@@ -647,8 +651,11 @@
     const lo = (monday - 2) * DAY, hi = (sunday + 3) * DAY;
     for (let i = 0; i < leads.length; i++) {
       const l = leads[i], a = arrival(l);
-      if (!a || a < lo || a > hi) continue;
-      const day = wall(a, zone).day;
+      if (!a) continue;
+      // Filed the way the Weekly tab files it: the day it entered the pipeline (promotedAt, a prospect made a customer), else createdAt.
+      const filed = toMs(l.promotedAt) || a;
+      if (filed < lo || filed > hi) continue;
+      const day = wall(filed, zone).day;
       if (day < monday || day > sunday) continue;
       const raw = l.confirmedSource;
       const source = typeof raw === 'string' && raw && (pick ? pick(raw) : true) ? raw : 'unconfirmed';
