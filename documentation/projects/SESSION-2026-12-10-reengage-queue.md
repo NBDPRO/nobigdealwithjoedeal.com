@@ -26,11 +26,11 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
   follow-up.
 - The templates state no job, review, weather or price on their own: the rep fills the brackets. No links.
 - Texts are offered only with written texting consent on file (the Call Brief rule); otherwise the email draft, or
-  talking points for a call. Today most leads have no recorded consent, so most rows will offer email or a call.
+  words for a call. Today most leads have no recorded consent, so most rows will offer email or a call.
 - A hand-off stamps nothing; the rep taps ✓ Done.
 - Open in Mail needs a readable unsubscribe register. Mail opens in the rep's own app, where no server can refuse it,
-  so a register that cannot be read (offline, a read error) counts as "maybe unsubscribed" and gets no Mail hand-off.
-  The text and call routes are unaffected.
+  so a register that cannot be read (offline, a read error, or a company that cannot be told) counts as "maybe
+  unsubscribed" and gets no Mail hand-off. The text and call routes are unaffected.
 - A greeting uses the first name only when it reads as a name. A web-form first name such as a link, a price or a
   digit string gets "Hi," instead.
 - On by default; off with `feature_flags/_default.reengageQueue = false`.
@@ -51,8 +51,19 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
     (Do Not Text, consent, texting hours), opens the rep's own Messages, and logs the text only after the rep says it
     went out ("message sent"). Before Mail opens, the company's unsubscribe register (`email_suppressions`, one
     document per company and address, the one the customer page already uses) is read; a hit, or a read that fails,
-    stops it. With no consent and no email the box holds talking points for a call. It is editable like the others
-    (the rep fills the brackets in as they talk), with no Messages, Mail or Copy button, only Close.
+    stops it. The register is looked up under the company claim the server files it under, or the rep's own uid only
+    when the company profile in memory is the rep's own; claims that name no company while another company's profile is
+    loaded cannot be told, and count as a failed read. When the read comes back, the lead's address and flags are looked
+    at again: a customer who was flagged, or whose address changed, while it was out gets no Mail.
+  - With no consent and no email the box holds words for a call: the same greeting, the project and testimonial
+    wordings without the promise of a photo or a pasted review (nothing can be attached or pasted into a call), and no
+    STOP line. It is editable like the others (the rep fills the brackets in as they talk), with no Messages, Mail or
+    Copy button, only Close.
+  - Opened from the keyboard, a draft puts the cursor in its box (the box sits after the row's other buttons, and the
+    days editor already does this). A tap or a click leaves it on the button, so a phone's keyboard does not rise over the
+    draft. Escape is not bound: it would throw away typed words, and Close and Cancel are there. When the view redraws
+    the whole screen on an event of its own, the new box gets the cursor back where the rep was (`keepCaret` /
+    `putCaret`), and only a box that has the cursor is touched.
   - The greeting takes the first name only when it reads as a name (`firstNameOf` in `reengage-logic.js`).
   - Enter in the days box saves, as the Go key of a phone's number pad expects. The same checks as the Save button apply
     (the feature on, not a viewer, the rules loaded, the account unchanged).
@@ -83,8 +94,8 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
 - New: `docs/pro/js/reengage-logic.js`, `docs/pro/js/reengage-queue.js`, `docs/pro/css/reengage.css`.
 - Edited: `docs/pro/js/call-center-view.js`; version digits in `script-loader.js`, `dashboard.html` and
   `customer.html`; `tests/ci-manifest.json`; `tests/lib/outbound-template-scan.js` (the drafts are customer wording).
-- Tests: `tests/reengage-logic-2026-12-10.test.js` (the rules) and `tests/reengage-queue-2026-12-10.test.js` (the
-  real view on a fake DOM).
+- Tests: `tests/reengage-logic-2026-12-10.test.js` (the rules, 317 checks) and `tests/reengage-queue-2026-12-10.test.js`
+  (the real view on a fake DOM, 378 checks).
 
 ## Review (final round, 2026-12-11)
 
@@ -103,11 +114,42 @@ test first (a red test commit, then the fix):
   then the snake_case form, and a won, lost or in-production answer from either takes the lead out. A name that cannot
   be decided by its words ("Approved") stays open.
 
+## Review (round 4, 2026-12-11)
+
+A last wave (outreach-state, fuzz, code and browser lenses, plus a combined-tree check with the lead wait-time branch)
+read the hand-off and the draft box again. Each confirmed finding got a red test first, then the fix; the new checks
+were mutation-tested (17 deliberate breakages of the fix lines, all caught except one that is equivalent: the redraw-side
+focus check repeats the put-back's own).
+
+- **Register key.** The unsubscribe register was looked up under `companyId || uid`. When the claims had loaded as `{}`
+  (what the dashboard leaves after a thrown claims read) a company member got their own uid, found an empty register
+  and could open Mail for an address on the company's list. With no company claim the uid is now used only when the
+  company profile in memory is the rep's own; otherwise the key is unknown and the answer is "cannot check".
+- **The lead changing while the register was read.** The gate was checked when the rep tapped. It is checked again when
+  the read comes back, against the lead as it is then: flagged (Do Not Contact, an unsubscribe) or an address that moved
+  (or went) in between means no Mail. A closed or replaced draft was already handled.
+- **Keyboard into the box.** Opening a draft from the keyboard left the cursor on the button, one Tab per button away
+  from the box. It now moves into the box. A tap or a click does not, so a phone's keyboard stays down until the rep
+  taps the box.
+- **Cursor kept across a redraw.** The view redraws the screen on events of its own, which made a new box with the
+  cursor at the start of the words, mid-sentence. The place (and a selection) is put back.
+- **Focus ring on the two boxes.** The page's ring colour is written with `:where()` and so has no weight; the global
+  `:focus-visible` rule in `nbd-mobile.css` (plain orange, loaded later) won, and the ring on the message box and the
+  days box was 2.84:1 on the dark panel. `reengage.css` now names the colour for those two boxes (`--ui-focus`). Measured
+  again with the real stylesheets in headless Chrome by a pixel diff of the focused and blurred box: 4.92:1 and 4.89:1 on
+  the default dark theme, 16.64:1 on the light one. The buttons in a row keep the shared button ring, the same as on
+  Next steps rows (2.84:1 on dark; not changed here).
+- **Windows high-contrast mode.** The open draft's button is marked by an orange border, orange-tinted words and a bold
+  label. That mode replaces the colours, and every button is bold there, so nothing told the open one apart. A 3 px
+  border in `forced-colors` does.
+- **Words for a call.** The call-only box repeated the SMS words ("Sending a photo...", "sent us this after we
+  finished: [paste their review]"), which a rep cannot do on a call. It has its own words now (`call` on each draft).
+
 ## Before it ships
 
 - **Version numbers and merge order.** This branch sets `call-center-view.js?v=43` in `script-loader.js` and
   `script-loader.js?v=298` on `dashboard.html` and `customer.html`. Main is at 282 and 42. Other open PRs hold
-  `script-loader.js?v=` 283 to 287, 296 and 299 (PR 3444 holds 299, and `call-center-view.js?v=44`), so the lead
+  `script-loader.js?v=` 283 to 287, 289, 296 and 299 (PR 3444 holds 299, and `call-center-view.js?v=44`), so the lead
   wait-time branch (`claude/lead-wait-sla-f1`) takes 297 with `call-center-view.js?v=45` and this one takes 298 and 43.
   Whichever of the two merges second conflicts on those three tag lines only: keep the higher number on each and
   re-run `tests/asset-version-consistency-2026-11-14.test.js`. PR 3444 also edits `call-center-view.js`; its hunks and
@@ -118,8 +160,9 @@ test first (a red test commit, then the fix):
   A second pass built pages from the real renderer and the real stylesheets, in the default dark theme and the light
   one, at 320, 360, 390, 414, 768 and 1100 px, and measured them. The empty-sentence rule hides the sentence only
   when it would be false and leaves "Showing the top 60 of N" alone. The count chip reads at 6.1:1 (dark) and 5.1:1
-  (light). The focus ring on the days box and the message box is the page's own (4.9:1 and 16.6:1; the first
-  version's plain orange was 2.8:1 on dark). The message box is never cut off (238 px tall at 320, 198 px from 360
+  (light). The focus ring on the days box and the message box takes the page's ring colour through a rule of its own
+  in `reengage.css` (4.9:1 on dark and 16.6:1 on light, measured on the final stylesheets; round 4 above explains why
+  the page's own rule did not reach them). The message box is never cut off (238 px tall at 320, 198 px from 360
   up), no row scrolls sideways, and the row buttons' labels sit centred.
 - Not tried on a real phone: the hand-off into Messages and Mail, the iOS keyboard, Safari, the installed app. Not
   run either: a screen reader, and the Firestore rules emulator for saving `reengage.days` (the rules let an owner
@@ -137,6 +180,16 @@ test first (a red test commit, then the fix):
   - The view's Snooze names its day in Eastern time but ends the hold at midnight of that day on the phone's own clock.
     On a phone east of Eastern (an Atlantic-zone phone) that midnight falls on the Eastern day before the one named,
     so the lead keeps the old answer here: back a day later than Next steps shows it, never earlier.
-- Found, not fixed here (it is how `main` already behaves): the view's own Snooze counts days as 24-hour blocks from
-  now (`ymdIn` in `call-center-view.js`), so a snooze tapped within an hour of midnight, across a clock change, can
-  land a day off. Re-engage rows use that same Snooze path.
+  - Escape does not close an open draft. It would throw away what was typed; Close is the button for that.
+  - The kill switch (`feature_flags/_default.reengageQueue = false`) takes the section away and stops its behaviour,
+    but the three lazy files are still downloaded. Taking them off the wire too would mean reading the flag before the
+    view asks the loader for them.
+  - The words for a call are fixed text. Tenant-stored wording for all the drafts is the follow-up named above.
+- Found, not fixed here (it is how `main` already behaves):
+  - The view's own Snooze counts days as 24-hour blocks from now (`ymdIn` in `call-center-view.js`), so a snooze tapped
+    within an hour of midnight, across a clock change, can land a day off. Re-engage rows use that same Snooze path.
+  - A double tap on ✓ Done, Not this or Snooze writes the hold twice (the second write is the same value, and each
+    shows its own Undo toast). The write is the shared view's `holdStep`, which marks the row busy but does not look
+    at that mark on the way in; plain Next steps rows behave the same.
+  - On the narrowest phones (360 px and under) the view's Snooze picker clips its "Tomorrow" label: `nbd-mobile.css`
+    forces the padding of `.btn-ghost` with `!important`. The rects are the same on the view's own rows.
