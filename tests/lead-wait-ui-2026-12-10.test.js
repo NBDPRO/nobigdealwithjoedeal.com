@@ -128,6 +128,8 @@ function cardEl(t, where, id, job) {
 const chipsIn = (el) => (el ? el.querySelectorAll('[data-lw-chip]') : []);
 function chipOn(t, where, id, job) { const list = chipsIn(cardEl(t, where, id, job)); return list.length === 1 ? list[0] : null; }
 const allChips = (t) => t.d.querySelectorAll('[data-lw-chip]');
+/** What a sighted rep reads on a chip: its text without the part that is only for a screen reader (the .lw-sr span). */
+const words = (el) => (el ? el.children.filter((c) => !c.attrs || String(c.className).split(/\s+/).indexOf('lw-sr') === -1).map((c) => c.textContent).join('') : null);
 const pillOf = (t) => t.d.querySelector('#nav-calls .lw-nav');
 const pillShows = (t) => { const p = pillOf(t); return p && p.hidden !== true ? p.textContent : null; };
 
@@ -333,20 +335,20 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const k = chipOn(t, 'board', 'W1');
     ok('kanban card: one chip inside .kc-tags, after the tags already there', !!k && k.parentNode === cardEl(t, 'board', 'W1').querySelector('.kc-tags') && k.parentNode.children[0].className === 'kc-tag' && k.parentNode.children[k.parentNode.children.length - 1] === k);
     ok('it is a span with its own classes (never kc-tag) and the marker attribute', !!k && k.tagName === 'SPAN' && k.className === 'lw-chip lw-waiting' && k.hasAttribute('data-lw-chip'), k && k.className);
-    ok('its words, title and label are the pure module\'s', !!k && k.textContent === w1.text && k.getAttribute('title') === w1.title && k.getAttribute('aria-label') === w1.text + '. ' + w1.title, k && k.getAttribute('aria-label'));
+    ok('its words and title are the pure module\'s, and it has no aria-label (a bare span cannot be named; its words are its content)', !!k && k.textContent === w1.text && k.getAttribute('title') === w1.title && !k.hasAttribute('aria-label'), k && k.getAttribute('aria-label'));
     ok('the title says when it arrived, the reply clock and when it is due', /^Arrived Thu 11:54 AM\. Reply clock: 15 min, 7:00 AM to 8:00 PM ET\. Due by Thu 12:09 PM\.$/.test(w1.title), w1.title);
     const l = chipOn(t, 'list', 'W1'), c = chipOn(t, 'cards', 'W1');
     ok('desktop list row: the chip is inside td.cl-name', !!l && l.parentNode === cardEl(t, 'list', 'W1').querySelector('td.cl-name') && l.textContent === 'Waiting 6 min');
     ok('phone list card: the chip is inside .cl-card-meta', !!c && c.parentNode === cardEl(t, 'cards', 'W1').querySelector('.cl-card-meta') && c.textContent === 'Waiting 6 min');
     const late = chipOn(t, 'board', 'L1'), later = chipOn(t, 'board', 'L2'), ans = chipOn(t, 'board', 'A1'), snz = chipOn(t, 'board', 'SNZ');
-    ok('past the limit: the late class, the same words, a title that says so', !!late && late.className === 'lw-chip lw-late' && late.textContent === 'Waiting 42 min' && / Past the limit\.$/.test(late.getAttribute('title')), late && late.className + ' | ' + late.textContent);
-    ok('a long wait reads in hours', !!later && later.className === 'lw-chip lw-late' && later.textContent === 'Waiting 3 h');
+    ok('past the limit: the late class, the same words, a title that says so', !!late && late.className === 'lw-chip lw-late' && words(late) === 'Waiting 42 min' && / Past the limit\.$/.test(late.getAttribute('title')), late && late.className + ' | ' + words(late));
+    ok('a long wait reads in hours', !!later && later.className === 'lw-chip lw-late' && words(later) === 'Waiting 3 h');
     ok('an answered lead shows how long the answer took', !!ans && ans.className === 'lw-chip lw-answered' && ans.textContent === 'Answered in 4 min');
-    ok('a snoozed lead still shows its wait (the chip does not hide a parked lead)', !!snz && snz.className === 'lw-chip lw-late' && snz.textContent === 'Waiting 60 min');
+    ok('a snoozed lead still shows its wait (the chip does not hide a parked lead)', !!snz && snz.className === 'lw-chip lw-late' && words(snz) === 'Waiting 60 min');
     let wrong = [];
     t.leads.forEach((lead) => SURFACES.forEach((where) => {
       const want = said(lead, t.leads), got = chipOn(t, where, lead.id), n = chipsIn(cardEl(t, where, lead.id)).length;
-      if (want ? !(got && n === 1 && got.textContent === want.text && got.className === 'lw-chip lw-' + want.state && got.getAttribute('title') === want.title) : n !== 0) wrong.push(where + ' ' + lead.id);
+      if (want ? !(got && n === 1 && words(got) === want.text && got.className === 'lw-chip lw-' + want.state && got.getAttribute('title') === want.title) : n !== 0) wrong.push(where + ' ' + lead.id);
     }));
     ok('every lead on every surface shows exactly what the pure module says, or nothing', wrong.length === 0, wrong.join(', '));
     ok('no chip: a lead older than 30 days, an imported lead, a card whose lead is not loaded', ['OLD', 'IMP', 'ZZZ'].every((id) => SURFACES.every((where) => chipsIn(cardEl(t, where, id)).length === 0)));
@@ -374,7 +376,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     t.d.querySelector('#board').innerHTML = boardHtml(CARD_IDS);   // the kanban drew its columns again: no event at all
     ok('control: a board drawn again has no chips', chipsIn(t.d.querySelector('#board')).length === 0);
     const r2 = t.settle();
-    ok('the observer puts the chips back (through requestAnimationFrame), then stops', r2 >= 1 && chipsIn(t.d.querySelector('#board')).length === 5 && chipOn(t, 'board', 'L1').textContent === 'Waiting 42 min', r2 + ' rounds');
+    ok('the observer puts the chips back (through requestAnimationFrame), then stops', r2 >= 1 && chipsIn(t.d.querySelector('#board')).length === 5 && words(chipOn(t, 'board', 'L1')) === 'Waiting 42 min', r2 + ' rounds');
     const home = cardEl(t, 'board', 'W1').querySelector('.kc-tags');
     const twin = t.d.createElement('span'); twin.setAttribute('data-lw-chip', ''); twin.className = 'lw-chip lw-late'; twin.textContent = 'stale';
     home.appendChild(twin);
@@ -400,17 +402,17 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('at 14 minutes it is still waiting', chip.textContent === 'Waiting 14 min' && chip.className === 'lw-chip lw-waiting', chip.textContent);
     ok('control: 2 leads are past the limit so far', pillShows(t) === '2', String(pillShows(t)));
     t.clock.tick(MIN); t.settle();
-    ok('at the 15-minute limit it turns late: class, title and count', chipOn(t, 'board', 'W1') === chip && chip.className === 'lw-chip lw-late' && chip.textContent === 'Waiting 15 min' && / Past the limit\.$/.test(chip.getAttribute('title')) && pillShows(t) === '3', chip.className + ' | ' + chip.textContent + ' | ' + pillShows(t));
+    ok('at the 15-minute limit it turns late: class, title and count', chipOn(t, 'board', 'W1') === chip && chip.className === 'lw-chip lw-late' && words(chip) === 'Waiting 15 min' && / Past the limit\.$/.test(chip.getAttribute('title')) && pillShows(t) === '3', chip.className + ' | ' + words(chip) + ' | ' + pillShows(t));
     ok('...on the list row and the phone card too', chipOn(t, 'list', 'W1').className === 'lw-chip lw-late' && chipOn(t, 'cards', 'W1').className === 'lw-chip lw-late');
     t.d.hidden = true;
     t.clock.tick(5 * MIN); t.settle();
-    ok('a hidden tab is left alone: the tick does nothing', chip.textContent === 'Waiting 15 min', chip.textContent);
+    ok('a hidden tab is left alone: the tick does nothing', words(chip) === 'Waiting 15 min', words(chip));
     t.d.hidden = false;
     t.onDoc('visibilitychange'); t.clock.tick(300); t.settle();
-    ok('coming back to the tab catches up at once', chip.textContent === 'Waiting 20 min', chip.textContent);
+    ok('coming back to the tab catches up at once', words(chip) === 'Waiting 20 min', words(chip));
     t.d.hidden = true; t.clock.tick(3 * MIN); t.d.hidden = false;
     t.clock.tick(MIN); t.settle();
-    ok('...and without that event the next tick catches up', chip.textContent === 'Waiting 24 min', chip.textContent);
+    ok('...and without that event the next tick catches up', words(chip) === 'Waiting 24 min', words(chip));
 
     const night = Date.parse('2026-12-11T02:30:00Z');   // 9:30 PM in New York: closed since 8:00 PM
     const n = boot({ now: night, cards: ['P1', 'P2'], leads: [
@@ -465,7 +467,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     t.ctx._user = { uid: 'V' };
     t.win('nbd:company-profile-loaded'); t.clock.tick(300); t.settle();
     const l1 = chipOn(t, 'board', 'L1');
-    ok('another account signs in: the last account\'s call answers nobody, L1 is waiting again', !!l1 && l1.className === 'lw-chip lw-late' && l1.textContent === 'Waiting 42 min', l1 && l1.textContent);
+    ok('another account signs in: the last account\'s call answers nobody, L1 is waiting again', !!l1 && l1.className === 'lw-chip lw-late' && words(l1) === 'Waiting 42 min', words(l1));
     ok('...and the count beside Call Center is back to 2', pillShows(t) === '2', String(pillShows(t)));
     t.ctx.NBDHomeAttention = { lastRows: [row('V')] };
     t.win('nbd:attention-loaded'); t.clock.tick(300); t.settle();
@@ -473,11 +475,11 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const none = boot();
     none.ctx.NBDHomeAttention = { lastRows: [{ id: 'c1', leadId: 'L1', direction: 'outbound', status: 'noted', startedAtMs: NOW - 40 * MIN }] };
     none.win('nbd:attention-loaded'); none.clock.tick(300); none.settle();
-    ok('a row that does not say whose it is answers nobody', chipOn(none, 'board', 'L1').textContent === 'Waiting 42 min', chipOn(none, 'board', 'L1').textContent);
+    ok('a row that does not say whose it is answers nobody', words(chipOn(none, 'board', 'L1')) === 'Waiting 42 min', words(chipOn(none, 'board', 'L1')));
     const anon = boot({ user: null });
     anon.ctx.NBDHomeAttention = { lastRows: [row('U')] };
     anon.win('nbd:attention-loaded'); anon.clock.tick(300); anon.settle();
-    ok('nobody signed in: no row is anyone\'s', chipOn(anon, 'board', 'L1').textContent === 'Waiting 42 min', chipOn(anon, 'board', 'L1').textContent);
+    ok('nobody signed in: no row is anyone\'s', words(chipOn(anon, 'board', 'L1')) === 'Waiting 42 min', words(chipOn(anon, 'board', 'L1')));
   });
 
   await block('5. the kill switch: feature_flags leadWait === false', async () => {
@@ -526,7 +528,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ok('_leads = ' + JSON.stringify(bad) + ': nothing throws, nothing is painted', allChips(b).length === 0 && typeof b.UI.refresh === 'function');
     }
     const odd = boot({ cards: ['W1', 'L1'], leads: () => [null, 7, 'x', {}, { id: '' }, { id: 'W1', stage: 'new', createdAt: NOW - 6 * MIN }, { id: 'L1', stage: 'new', createdAt: { seconds: (NOW - 42 * MIN) / 1000 } }] });
-    ok('rows that are not leads are skipped; a Firestore-style createdAt is read', chipOn(odd, 'board', 'W1') !== null && chipOn(odd, 'board', 'L1').textContent === 'Waiting 42 min');
+    ok('rows that are not leads are skipped; a Firestore-style createdAt is read', chipOn(odd, 'board', 'W1') !== null && words(chipOn(odd, 'board', 'L1')) === 'Waiting 42 min');
     const noHelper = boot({ sw: false });
     ok('without schedule-window.js there is no clock: no chip, no count, no error', allChips(noHelper).length === 0 && pillShows(noHelper) === null);
   });
@@ -575,7 +577,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const t = boot({ cards: ['W1'], leads: () => ids.map((id, i) => ({ id: id, stage: 'new', createdAt: NOW - (20 + i) * MIN })).concat([{ id: 'W1', stage: 'new', createdAt: NOW - 6 * MIN }]) });
     ids.forEach((id) => { const card = t.d.createElement('div'); card.className = 'k-card'; card.setAttribute('data-id', id); const tags = t.d.createElement('div'); tags.className = 'kc-tags'; card.appendChild(tags); t.d.querySelector('#board').appendChild(card); });
     const rounds = t.settle();
-    const got = t.d.querySelectorAll('#board .k-card').filter((e) => ids.indexOf(e.getAttribute('data-id')) !== -1).map((e) => { const c = chipsIn(e); return c.length === 1 ? c[0].textContent : 'x' + c.length; });
+    const got = t.d.querySelectorAll('#board .k-card').filter((e) => ids.indexOf(e.getAttribute('data-id')) !== -1).map((e) => { const c = chipsIn(e); return c.length === 1 ? words(c[0]) : 'x' + c.length; });
     ok('lead ids with quotes, angle brackets, spaces or object-prototype names each get their own chip', rounds >= 1 && same(got, ['Waiting 20 min', 'Waiting 21 min', 'Waiting 22 min', 'Waiting 23 min', 'Waiting 24 min']), JSON.stringify(got));
     ok('...and they are counted (5 past the limit)', pillShows(t) === '5', String(pillShows(t)));
   });
@@ -714,8 +716,8 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('control: with the old branch put back the same window draws the old list (no line, no heading, the old order)',
       same(listOf(ref), ['note', 'row c_cb', 'row L:W1', 'row L:L1', 'row L:L2', 'row L:A1', 'row L:IMP']), JSON.stringify(listOf(ref)));
     const l2 = rowChip(t, 'L:L2'), pat = rowChip(t, 'c_cb'), w1 = rowChip(t, 'L:W1'), a1 = rowChip(t, 'L:A1');
-    ok('each row carries its chip in .cc-row-top (painted after the view drew)', !!l2 && l2.className === 'lw-chip lw-late' && l2.textContent === 'Waiting 3 h' && !!w1 && w1.className === 'lw-chip lw-waiting' && !!a1 && a1.textContent === 'Answered in 4 min');
-    ok('a row that stands on a call finds its lead through the loaded calls', !!pat && pat.className === 'lw-chip lw-late' && pat.textContent === 'Waiting 50 min', pat && pat.textContent);
+    ok('each row carries its chip in .cc-row-top (painted after the view drew)', !!l2 && l2.className === 'lw-chip lw-late' && words(l2) === 'Waiting 3 h' && !!w1 && w1.className === 'lw-chip lw-waiting' && !!a1 && a1.textContent === 'Answered in 4 min');
+    ok('a row that stands on a call finds its lead through the loaded calls', !!pat && pat.className === 'lw-chip lw-late' && words(pat) === 'Waiting 50 min', words(pat));
     ok('an untimed lead\'s row has no chip', rowChip(t, 'L:IMP') === null && !!rowEl(t, 'L:IMP'));
     const tops = ['c_cb', 'L:L2', 'L:L1', 'L:W1'].map((id) => rowEl(t, id).querySelector('.cc-row-top').children.map((e) => String(e.className || '').split(' ')[0]));
     ok('the chip sits beside the name, ahead of the due line', tops.every((o) => o[0] === 'pc-who' && o[1] === 'lw-chip' && (o.length === 2 || (o.length === 3 && o[2] === 'cc-next-due'))) && tops.some((o) => o.length === 3), JSON.stringify(tops));
@@ -872,7 +874,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('Next steps asks once, however often it draws while the files are on their way', t.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait').length === 1 && listOf(t)[0] === 'note', JSON.stringify(t.ctx.ScriptLoader.calls));
     await flush(); t.settle();
     ok('the files arrive: the view draws itself again, now with the heading', !!t.UI && same(listOf(t).slice(0, 4), ['strip', 'heading', 'row L:L2', 'row L:L1']), JSON.stringify(listOf(t)));
-    ok('...and the rows get their chips', !!rowChip(t, 'L:L2') && rowChip(t, 'L:L2').textContent === 'Waiting 3 h');
+    ok('...and the rows get their chips', !!rowChip(t, 'L:L2') && words(rowChip(t, 'L:L2')) === 'Waiting 3 h');
     ok('it does not ask again once the module is in', (t.CC.setFilter('nextsteps'), t.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait').length === 1));
 
     const flaky = boot(lazy);
@@ -1203,7 +1205,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const n0 = a.t.draws();
     a.t.clock.tick(3 * MIN); a.t.settle();
     ok('three ticks with the same leads past the limit: the view is not drawn again', a.set.calls.length === 0 && a.t.draws() === n0, a.set.calls.length + ' calls, ' + (a.t.draws() - n0) + ' draws');
-    ok('...while the chips on its rows keep counting', rowChip(a.t, 'L:W1').textContent === 'Waiting 9 min' && rowChip(a.t, 'L:L1').textContent === 'Waiting 45 min');
+    ok('...while the chips on its rows keep counting', rowChip(a.t, 'L:W1').textContent === 'Waiting 9 min' && words(rowChip(a.t, 'L:L1')) === 'Waiting 45 min');
     a.t.clock.tick(6 * MIN); a.t.settle();
     ok('W1 passes the limit: exactly one setFilter("nextsteps")', a.set.calls.length === 1 && a.set.calls[0][0] === 'nextsteps' && a.t.draws() === n0 + 1, JSON.stringify(a.set.calls));
     ok('...and the list lifts it into the group', same(listOf(a.t), ['strip', 'heading', 'row L:L2', 'row L:L1', 'row L:W1', 'note', 'row L:A1', 'row L:IMP']) && text1(K.parseTags(a.t.html()).$('.lw-h')) === 'Uncontacted > 15 min (3)', JSON.stringify(listOf(a.t)));
@@ -1292,7 +1294,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('nor is it with the flag set to false', off.set.calls.length === 0);
     const solo = boot();
     solo.clock.tick(15 * MIN); solo.settle();
-    ok('no Call Center loaded at all: the tick just repaints the chips', chipOn(solo, 'board', 'W1').textContent === 'Waiting 21 min');
+    ok('no Call Center loaded at all: the tick just repaints the chips', words(chipOn(solo, 'board', 'W1')) === 'Waiting 21 min');
   });
 
   await block('17. nothing is sent, and no lead is written', async () => {
@@ -1345,6 +1347,10 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ok('.lw-' + s + ' takes its text and background from the theme', !!r && /var\(--/.test(r.color || '') && /var\(--/.test(r.background || ''), JSON.stringify(r));
     });
     ok('late is red and answered is green, by the theme\'s own variables', /--red\b/.test(rule('.lw-chip.lw-late').background) && /--green\b/.test(rule('.lw-chip.lw-answered').background));
+    // A late chip shows the same words as a waiting one; for a screen reader it also says "past the limit" in a span that is
+    // out of sight but not out of the page (display:none and visibility:hidden would take it away from the reader too).
+    const srRule = rule('.lw-sr');
+    ok('.lw-sr is out of sight but not out of the page: out of the flow, 1px, clipped, never display:none or visibility:hidden', !!srRule && srRule.position === 'absolute' && srRule.width === '1px' && srRule.height === '1px' && srRule.overflow === 'hidden' && /^rect\(/.test(srRule.clip || '') && !('display' in srRule) && !('visibility' in srRule), JSON.stringify(srRule));
     ok('.lw-nav hides with the hidden attribute (its own display would beat the default rule)', !!rule('.lw-nav') && !!rule('.lw-nav[hidden]') && rule('.lw-nav[hidden]').display === 'none');
     // The collapsed rail hides every child of an entry but its icon, with !important; the repo's own counts come back there as
     // corner pills (kanban-force.css, visual audit 2026-07-19), because a count nobody can see there was a bug. So does this one.
@@ -1423,6 +1429,65 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ok(sel + ': the words clear 4.5:1 on every theme and surface (11px bold is small text)', !!d && !!worst && bad.length === 0, bad.slice(0, 6).join('; ') + (bad.length > 6 ? ' ... ' + bad.length + ' in all' : ''));
       ok(sel + ': ...and it stays the quiet chip: no bolder a colour than the page text itself', !!d && !/^var\(--t\)$/.test(String(d.color).trim()), d && d.color);
     });
+  });
+
+  await block('19. what a screen reader hears: a late chip says so, and a Next steps row is described by its chip', async () => {
+    const t = boot();
+    const late = chipOn(t, 'board', 'L1'), wait = chipOn(t, 'board', 'W1'), ans = chipOn(t, 'board', 'A1');
+    const hiddenIn = (c) => (c ? c.querySelectorAll('.lw-sr') : []);
+    ok('control: a late, a waiting and an answered chip on the board', !!late && !!wait && !!ans && late.className === 'lw-chip lw-late' && wait.className === 'lw-chip lw-waiting' && ans.className === 'lw-chip lw-answered');
+    ok('a late chip reads "Waiting 42 min, past the limit": the words on show, then the same chip\'s hidden words', late.textContent === 'Waiting 42 min, past the limit' && words(late) === 'Waiting 42 min' && hiddenIn(late).length === 1 && hiddenIn(late)[0].textContent === ', past the limit', late.textContent);
+    ok('a waiting or an answered chip reads exactly what it shows: nothing is hidden in it', [wait, ans].every((c) => c.textContent === words(c) && hiddenIn(c).length === 0));
+    ok('the hidden words are plain text a reader reaches: no aria-hidden, no role', !hiddenIn(late)[0].hasAttribute('aria-hidden') && !hiddenIn(late)[0].hasAttribute('role'));
+    ok('no chip has an aria-label or a role (a bare span cannot be named); the title stays as its description', allChips(t).every((c) => !c.hasAttribute('aria-label') && !c.hasAttribute('role') && (c.getAttribute('title') || '').length > 0));
+    ok('...on every surface: the list row and the phone card say it too', ['list', 'cards'].every((where) => chipOn(t, where, 'L1').textContent === 'Waiting 42 min, past the limit' && hiddenIn(chipOn(t, where, 'W1')).length === 0));
+    ok('a chip outside Next steps describes nothing and has no id', allChips(t).every((c) => !c.hasAttribute('id')));
+
+    // W1 turns late as the clock runs: the same element gets the hidden words, and a second paint writes nothing
+    t.clock.tick(9 * MIN); t.settle();
+    ok('a chip that turns late at the limit gets the hidden words on the same element', chipOn(t, 'board', 'W1') === wait && wait.className === 'lw-chip lw-late' && wait.textContent === 'Waiting 15 min, past the limit' && hiddenIn(wait).length === 1, wait.textContent);
+    t.quiet(); t.UI.refresh();
+    ok('painting it again writes nothing', t.log.length === 0, t.log.join(', '));
+    t.clock.tick(MIN); t.settle();
+    ok('a minute later the words on show move and the hidden words stay: one hidden span, never two', wait.textContent === 'Waiting 16 min, past the limit' && hiddenIn(wait).length === 1, wait.textContent);
+    // L1 is reached: it stops being late, and the hidden words go with it
+    t.leads[1].firstRespondedAt = NOW - 38 * MIN;
+    t.clock.tick(3000); t.UI.refresh(); t.settle();
+    ok('a late chip that turns answered loses its hidden words, on the same element', chipOn(t, 'board', 'L1') === late && late.className === 'lw-chip lw-answered' && late.textContent === 'Answered in 4 min' && hiddenIn(late).length === 0, late.className + ' | ' + late.textContent);
+
+    // Next steps rows (the real view): the row's button is named "Open <name>", and a button's label replaces what is inside it
+    const v = boot({ view: true, leads: () => leadSet().concat([PAT()]), calls: [patCall()] });
+    await show(v);
+    const btnOf = (id) => { const r = rowEl(v, id); return r ? r.querySelector('.cc-row-main') : null; };
+    const byId = (id) => v.d.querySelectorAll('[data-lw-chip]').filter((c) => c.getAttribute('id') === id);
+    const rows = ['L:L2', 'c_cb', 'L:L1', 'L:W1', 'L:A1'];
+    const chips = rows.map((id) => rowChip(v, id)), btns = rows.map(btnOf);
+    ok('control: five rows, each with a chip and a button', chips.every(Boolean) && btns.every(Boolean), JSON.stringify(rows.map((id, i) => [id, !!chips[i], !!btns[i]])));
+    ok('each row\'s button is described by its chip: aria-describedby is the id of that chip', rows.every((id, i) => !!chips[i].getAttribute('id') && btns[i].getAttribute('aria-describedby') === chips[i].getAttribute('id')), JSON.stringify(btns.map((b) => b.getAttribute('aria-describedby'))));
+    ok('...and every id is the one chip\'s: no two chips share one', new Set(chips.map((c) => c.getAttribute('id'))).size === chips.length && chips.every((c) => byId(c.getAttribute('id')).length === 1), JSON.stringify(chips.map((c) => c.getAttribute('id'))));
+    ok('what a reader gets from the description is the chip\'s whole text: the wait, and "past the limit" for a late one', chips[0].textContent === 'Waiting 3 h, past the limit' && chips[2].textContent === 'Waiting 42 min, past the limit' && chips[3].textContent === 'Waiting 6 min' && chips[4].textContent === 'Answered in 4 min', JSON.stringify(chips.map((c) => c.textContent)));
+    ok('the button\'s own label is the view\'s, word for word', btns[0].getAttribute('aria-label') === 'Open Lou Later' && btns[2].getAttribute('aria-label') === 'Open Lee Late' && btns[3].getAttribute('aria-label') === 'Open Wes Waiting', JSON.stringify(btns.map((b) => b.getAttribute('aria-label'))));
+    ok('a row with no chip has no description (the imported lead)', !!btnOf('L:IMP') && btnOf('L:IMP').getAttribute('aria-describedby') === null);
+    ok('the chip is still inside the button, beside the name, and takes no clicks', chips.every((c, i) => btns[i].contains(c) && c.parentNode.className === 'cc-row-top' && Object.keys(c.listeners).length === 0));
+    v.quiet();
+    ok('painting again writes nothing (ids and descriptions are written once)', v.settle() === 0 && v.log.length === 0, v.log.join(', '));
+    v.clock.tick(5 * MIN); v.settle();
+    ok('the chip counts on and keeps its id; the button keeps pointing at it', rowChip(v, 'L:L2') === chips[0] && words(chips[0]) === 'Waiting 3 h' && btns[0].getAttribute('aria-describedby') === chips[0].getAttribute('id') && words(chips[3]) === 'Waiting 11 min');
+    // someone else's description on the same button stays
+    btns[3].setAttribute('aria-describedby', 'x-help ' + chips[3].getAttribute('id'));
+    v.quiet(); v.UI.refresh();
+    ok('a description someone else put on the button stays; the chip\'s id is not added twice', btns[3].getAttribute('aria-describedby') === 'x-help ' + chips[3].getAttribute('id') && v.log.length === 0, btns[3].getAttribute('aria-describedby') + ' | ' + v.log.join(', '));
+    btns[3].setAttribute('aria-describedby', 'x-help');
+    v.UI.refresh(); v.settle();
+    ok('...and the chip is put back after it, once', btns[3].getAttribute('aria-describedby') === 'x-help ' + chips[3].getAttribute('id'), btns[3].getAttribute('aria-describedby'));
+    // L1 is reached by something this page cannot time: its chip goes, and the button stops pointing at nothing
+    v.leads.filter((l) => l.id === 'L1')[0].lastContactedAt = NOW - 30 * MIN;
+    v.clock.tick(3000); v.UI.refresh(); v.settle();
+    ok('a chip that goes takes its description off the button, and the rest stay', rowChip(v, 'L:L1') === null && btnOf('L:L1') === btns[2] && btns[2].getAttribute('aria-describedby') === null && btns[0].getAttribute('aria-describedby') === chips[0].getAttribute('id') && btns[3].getAttribute('aria-describedby') === 'x-help ' + chips[3].getAttribute('id'), JSON.stringify(btns.map((b) => b.getAttribute('aria-describedby'))));
+    btns[3].setAttribute('aria-describedby', 'x-help ' + chips[3].getAttribute('id'));
+    v.leads.filter((l) => l.id === 'W1')[0].lastContactedAt = NOW - 5 * MIN;
+    v.clock.tick(3000); v.UI.refresh(); v.settle();
+    ok('...and someone else\'s description is the only one left on a button whose chip went', rowChip(v, 'L:W1') === null && btns[3].getAttribute('aria-describedby') === 'x-help', btns[3].getAttribute('aria-describedby'));
   });
 
   await flush();
