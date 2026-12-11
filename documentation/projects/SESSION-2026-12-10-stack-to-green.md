@@ -11,7 +11,9 @@ opened the PRs (#3422 to #3435, #3437, and #3440 at 22:08 UTC); this session mad
 descriptions and session notes (on their branches until they merge) hold the detail; this note holds what is only true of
 the stack as a whole. That first session kept pushing while this one worked (#3433, #3435, #3423 and #3434 each moved after the
 first version of this note), so the rehearsal below was run again on the heads in the table. The only head in the table
-that has moved since is #3423, by one commit that changes a browser test only.
+that has moved since is #3423 (two commits: a font pin in its phone-fit test, then a hinting fix that trims the paper's side
+padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
+node bucket run again (1336 of 1336; start-up bytes unchanged).
 
 ## The stack at hand-off
 
@@ -21,7 +23,7 @@ that has moved since is #3423, by one commit that changes a browser test only.
 | #3433 | CI clock pin for the midnight flake, an Inbox reply-box fix, an audit note | `7ff6cebe3` | n/a | carries #3429; green at `8ae0e5c17`, the first session then added five commits and 27 of 27 checks are green on `7ff6cebe3` |
 | #3435 | `analytics-kpi.js` out of the start-up path (lowers a ceiling), plus an idle warm-up of that file | `649fd54bc` | 282 | carries #3429; green at `b313f0464`, the first session then added the warm-up (CI on the new head: see its page), loader-number merge note |
 | #3432 | The one Analytics PR: tap a tile or bar for the records behind it (holds #3426, #3430) | `e57422651` | 283 | adopts #3435's bundle, three review rounds |
-| #3423 | Job templates, phone polish | `37aa2591a` | 284 | not touched (the first session added a 320 px proposal fix, a CI step and a font pin for that step's check; rehearsed at `df0c43551`) |
+| #3423 | Job templates, phone polish | `11f72ac31` | 284 | not touched (the first session added a 320 px proposal fix, a CI step, a font pin and a hinting fix for that step's check; rehearsed at `df0c43551`, the later commits applied to that tree and re-checked) |
 | #3436 | Portal preview share bar, duplicate-estimate fix, reseal cost dry run | `309cccae2` | 285 | tag renumbered, dry run, phone check |
 | #3424 | Weekly dashboard (steps 1 and 2) | `6d015dbfe` | none | weekly code off the start-up path, five review rounds, rules emulator |
 | #3427 | "Catch up my numbers": new questions, Not a win, Undo | `e6f8f7c1e` | 286 | 520-check test suite, five review rounds, rules acceptance, one test made to read #3424's rule (below) |
@@ -39,16 +41,19 @@ this order on a scratch branch (nothing pushed): #3429, #3433, #3435, #3432, #34
 this note's PR. On that combined tree the gates, the start-up budget, the whole node bucket (1336 of 1336 suites, after the
 #3427 test fix below) and all 51 emulator commands of CI's `firestore-rules` job pass (#3424, #3422 and #3440 each edit
 `firestore.rules`, in different places; #3440's `estimate-team-access` suite and #3422's `estimate-scope` suite are among
-the 51). The browser (Playwright) jobs were not rehearsed; the merge queue runs them.
+the 51). The browser (Playwright) jobs were not rehearsed; the merge queue runs them. As a check on this table itself,
+two agents replayed the squash merges by hand from the table alone (scratch worktrees, nothing pushed, ten PRs without
+this one): both met only the conflicts listed below, and both ended on the same tree as the rehearsal, file for file apart
+from this PR's own three files.
 
 | PR | After the earlier ones land |
 |---|---|
 | #3429, #3433, #3435 | Nothing. Each merges clean. |
-| #3432 | **Seven files; #3432's side wins every hunk except two spots.** `dashboard.html`: take `script-loader.js?v=283` and `dashboard-actions.js?v=26` from #3432 but **keep `main`'s `dashboard-main.js?v=7`** (#3435's idle warm-up; #3432's side still says 6 and would roll it back, shipping the new bytes under the old tag). `customer.html` (`script-loader.js?v=283`). `script-loader.js` (`analytics-kpi.js?v=23`). `dashboard-actions.js` (the three-line "Loading analytics…" block). `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check and adds "could not load"). #3435's session note: **keep both** (#3435's new "Follow-up: warm the bundle when idle" section and #3432's update paragraph). `tests/ci-manifest.json`: keep both. |
+| #3432 | **Seven files; #3432's side wins every hunk except three: `main`'s `dashboard-main.js?v=7`, and keep both in #3435's session note and in `tests/ci-manifest.json`. A keep-both puts `main`'s lines first, then the PR's.** `dashboard.html`: take `script-loader.js?v=283` and `dashboard-actions.js?v=26` from #3432 but **keep `main`'s `dashboard-main.js?v=7`** (#3435's idle warm-up; #3432's side still says 6 and would roll it back, shipping the new bytes under the old tag). `customer.html` (`script-loader.js?v=283`). `script-loader.js` (`analytics-kpi.js?v=23`). `dashboard-actions.js` (the three-line "Loading analytics…" block). `tests/analytics-lazy-load-2026-12-10.test.js` (#3432 deliberately replaces #3435's "nothing renders before the file is in" check and adds "could not load"). #3435's session note: **keep both** (#3435's new "Follow-up: warm the bundle when idle" section and #3432's update paragraph). `tests/ci-manifest.json`: keep both. |
 | #3423 | The two pages: `script-loader.js?v=284`. |
 | #3436 | The two pages: `script-loader.js?v=285`. |
 | #3424 | Nothing. |
-| #3427 | The two pages (`script-loader.js?v=286`); `documentation/INDEX.md` (keep both lines). **Merge it after #3424** (the solo owner's source answer is refused on a busy lead until #3424's rule is in). Its `catchup-expand` suite passes in either order: it reads the `confirmedSource` rule as a list (`main` today) or as #3424's one pattern. |
+| #3427 | The two pages (`script-loader.js?v=286`); `documentation/INDEX.md` (keep both lines, `main`'s first). **Merge it after #3424** (the solo owner's source answer is refused on a busy lead until #3424's rule is in). Its `catchup-expand` suite passes in either order: it reads the `confirmedSource` rule as a list (`main` today) or as #3424's one pattern. |
 | #3422 | The two pages (`script-loader.js?v=296`, and `dashboard-bootstrap.module.js?v=53`). **One real conflict:** the estimate bundle list in `script-loader.js` (it sits beside #3436's edit). Keep `estimate-crm-ops.js?v=4` from #3436 **and** #3422's `estimate-scope-standard.js?v=7`, `form-numbers.js?v=2`, `estimate-finalization.js?v=22`. Taking #3422's side whole would lower `estimate-crm-ops.js` to 3. |
 
 The rule behind the numbers (also in #3435's description): a PR that changes `script-loader.js` sets
@@ -65,7 +70,9 @@ Collisions outside the train: `workout-coach.js?v=65` (set by #3429; #3405 also 
 not collide); **`nbd-doc-viewer.js?v=13`** (#3441 and #3422 both set it, on different bytes; #3422 comes first in the
 order, so #3441 takes 14. #3441's own `script-loader.js?v=287` is used by no other open PR).
 
-**Evening runs** (the first session's finding, not re-measured here). `Authed E2E (@shard2)` can fail between 23:30 and
+**Evening runs** (the first session's finding; the runs of 10 Dec fit it: `Authed E2E (emulators, @shard2)` failed on
+#3423's `11f72ac31` (job 23:37 to 23:49 UTC) and on #3438 (23:30 to 23:43), and passed on #3440 (22:35 to 22:47) and #3441
+(23:11 to 23:24)). `Authed E2E (@shard2)` can fail between 23:30 and
 24:00 UTC and a `Pro demo zero-network walk` that crosses 00:00 UTC can fail (the clock note in #3433 explains why). Do not queue merges between 23:30 and 00:10 UTC
 (6:30 to 7:10 pm Eastern). The first session's later commits on #3433 are said to fix the Inbox wording behind the `@shard2`
 failure; that was not re-measured here, so keep the hold until a night run has passed with #3433 merged. A runner install fault ("Install Playwright chromium", `E: Unable to locate package

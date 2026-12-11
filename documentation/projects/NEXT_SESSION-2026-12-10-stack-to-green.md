@@ -33,7 +33,7 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 
 ## Rules this session kept (and the next one should)
 
-- The heads in the session note's table were read at 22:46 UTC. The first session was still pushing (#3433, #3435, #3423
+- The heads in the session note's table were read at 22:46 UTC (#3423's at 23:41). The first session was still pushing (#3433, #3435, #3423
   and #3434 moved while the note was written; #3440 and #3441 opened). Compare each head with its pull request before trusting a
   recipe, and read a "keep the PR's side" resolution per tag line, not per hunk.
 - No ceiling raised: the start-up gates pass against #3435's lowered ceilings (2,657,280 B, 199 script tags). New
