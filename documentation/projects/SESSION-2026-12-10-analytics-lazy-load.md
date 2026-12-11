@@ -1,7 +1,7 @@
 # Analytics file off the start-up path (2026-12-10)
 
 > **Update 2026-12-10 (later):** this work now ships inside the Analytics branch (PR #3432). There `analytics-kpi.js` is
-> `?v=23` and `script-loader.js` is `?v=289`. The customer page is 1,416,467 B, with 1,773 B of room. The
+> `?v=23` and `script-loader.js` is `?v=289`. The customer page is 1,416,811 B, with 1,429 B of room (2026-12-11). The
 > "short empty gap" described under "What a person can notice" is gone: `goTo('board')` shows "Loading analytics…"
 > while the file loads, and says it could not load if the download fails. The current figures are in
 > [SESSION-2026-12-09-analytics-drilldown](SESSION-2026-12-09-analytics-drilldown.md).
