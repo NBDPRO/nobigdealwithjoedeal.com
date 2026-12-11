@@ -420,7 +420,7 @@
       return { id: id, label: label, hint: hint, text: intro + body + ' ' + STOP_LINE, subject: subject };
     }
     return [
-      draft('project', 'Project photo', 'Attach the photo in Messages. Use one that homeowner said you could share.',
+      draft('project', 'Project photo', 'Attach the photo in Messages. Use one that the homeowner said you could share.',
         'We just finished [what the job was] on [street or neighborhood], not far from you. Sending a photo of how it turned out in case it helps you picture yours. Happy to answer any questions.',
         'A job we just finished near you'),
       draft('review', 'Testimonial', 'Paste a real review from a customer with a similar job.',

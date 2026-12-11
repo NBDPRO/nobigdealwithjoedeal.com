@@ -27,7 +27,6 @@
 .rq-text { display: block; width: 100%; min-height: 200px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
 /* a whole draft with its STOP line is 8 lines on a 360px phone and 10 on a 320px one: the last lines are not left to scroll */
 @media (max-width: 359px) { .rq-text { min-height: 240px; } }
-.rq-text[readonly] { opacity: .85; }
 .rq-days { width: 96px; min-height: 44px; padding: 0 10px; }
 /* no focus ring of its own here: the page's (ui-primitives.css, --ui-focus) clears 3:1 on every theme, plain orange does not */
 /* one row: eight actions do not fit one line on a phone, so the three drafts take the first line and the rest wrap */

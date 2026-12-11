@@ -24,7 +24,7 @@
   var MAX_TEXT = 600;                        // the draft box's cap, and the most a hand-off carries
   var DEBT_MS = 400;                         // how long after the rep leaves a box a list that was held back is drawn
   var NO_SOURCE = 'Source not confirmed';    // reengage-logic.js sourceLabel's sentence for a lead with no source
-  var TOUCH = { call: 'call', text: 'text', email: 'email', contact: 'contact logged', reply: 'your reply', customer: 'they reached out', file: 'file shared', stage: 'stage moved' };
+  var TOUCH = { call: 'call', text: 'text', email: 'email', contact: 'contact logged', reply: 'message sent', customer: 'they reached out', file: 'file shared', stage: 'stage moved' };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var SENT_TEXT = 'Sent from your phone. Tap ✓ Done to clear them from this list.';
   var SENT_MAIL = 'Sent from your mail app. Tap ✓ Done to clear them from this list.';
@@ -37,6 +37,8 @@
   var CANNOT_SAVE = 'You cannot change this right now. Nothing was saved.';
   var UNSUBSCRIBED = 'They unsubscribed from email, so Mail was not opened.';
   var CANNOT_CHECK = 'Could not check the email unsubscribe list, so Mail was not opened. Try again, or call them.';
+  var FILL_FIRST = 'Fill in the parts in [brackets] first.';
+  var FILL_CALL = 'Fill in the parts in [brackets] as you talk.';
 
   // What is open on the screen. It belongs to one signed-in account and one loaded company: sameAccount() drops
   // all of it when either changes, so nothing typed or opened for one company is ever shown under another.
@@ -212,9 +214,10 @@
     var textWhy = tg.ok || eg.ok ? tg.why : tg.why.replace(/ (?:Use the email draft or call them|Call or email them)\.$/, ' Call them.');
     return '<div class="rq-draft" data-hold-redraw role="group" aria-label="' + esc(d.label + ' draft for ' + name) + '">' +
       '<label class="rq-lbl" for="rqText-' + esc(id) + '">' + (use ? 'Message (edit before you use it)' : 'What to say on a call') + '</label>' +
-      '<textarea class="rq-text" id="rqText-' + esc(id) + '" rows="5"' + (use ? ' maxlength="' + MAX_TEXT + '" data-rq-in="text"' : ' readonly') + '>' + esc(d.text) + '</textarea>' +
+      // The box is editable on a call script too: its [brackets] are the rep's to fill in. Only a text or an email has a hand-off.
+      '<textarea class="rq-text" id="rqText-' + esc(id) + '" rows="5" maxlength="' + MAX_TEXT + '" data-rq-in="text"' + (gap ? ' aria-describedby="rqFill-' + esc(id) + '"' : '') + '>' + esc(d.text) + '</textarea>' +
       (hint ? '<div class="pc-meta rq-hint">' + esc(hint) + '</div>' : '') +
-      (use ? '<div class="pc-meta rq-fill"' + (gap ? '' : ' hidden') + '>Fill in the parts in [brackets] first.</div>' : '') +
+      '<div class="pc-meta rq-fill" id="rqFill-' + esc(id) + '"' + (gap ? '' : ' hidden') + '>' + (use ? FILL_FIRST : FILL_CALL) + '</div>' +
       '<div class="cc-row-acts pc-actions">' +
       (tg.ok ? '<button type="button" class="btn btn-orange pc-play" id="rqSms-' + esc(id) + '" data-rq="sms"' + dis + '>Check and open in Messages</button>' : '') +
       (eg.ok ? '<button type="button" class="btn ' + (tg.ok ? 'btn-ghost' : 'btn-orange') + ' pc-play" id="rqMail-' + esc(id) + '" data-rq="mail"' + dis + '>Open in Mail</button>' : '') +
@@ -242,7 +245,7 @@
       '<span class="cc-row-sum">' + esc(sum) + '</span></div>' +
       '<div class="cc-row-acts pc-actions">' +
       kinds.map(function (k) {
-        return '<button type="button" class="btn btn-ghost pc-play rq-kind" id="rqDraft-' + esc(k.id + '-' + id) + '" data-rq="draft" data-rq-id="' + esc(id) + '" data-rq-kind="' + esc(k.id) + '" aria-expanded="' + (open && draft.kind === k.id) + '"' + dis + '>' + esc(k.label) + '</button>';
+        return '<button type="button" class="btn btn-ghost pc-play rq-kind" id="rqDraft-' + esc(k.id + '-' + id) + '" data-rq="draft" data-rq-id="' + esc(id) + '" data-rq-kind="' + esc(k.id) + '" aria-expanded="' + (open && draft.kind === k.id) + '"' + (open && draft.kind === k.id ? ' aria-controls="rqText-' + esc(id) + '"' : '') + dis + '>' + esc(k.label) + '</button>';
       }).join('') +
       (tel.length === 10 ? '<a class="btn btn-ghost pc-play cc-reach" href="tel:+1' + tel + '" aria-label="' + esc('Call ' + name) + '">Call</a>' : '') +
       '<button type="button" class="btn btn-ghost pc-play" data-cc="ndone" data-id="' + esc(sid) + '"' + dis + '>✓ Done</button>' +
@@ -362,8 +365,10 @@
     if (!wrap) return;
     var gap = rules().hasPlaceholder(draft.text), stuck = draft.busy || !draft.text.trim() || gap;
     wrap.querySelectorAll('[data-rq="sms"],[data-rq="mail"],[data-rq="copy"]').forEach(function (b) { flag(b, 'disabled', stuck); });
-    var fill = wrap.querySelector('.rq-fill');
+    var fill = wrap.querySelector('.rq-fill'), box = wrap.querySelector('textarea');
     if (fill) flag(fill, 'hidden', !gap);
+    // A line that is hidden is still read out if the box points at it, so the box points at it only while it shows.
+    if (box && fill && fill.id) { if (gap) box.setAttribute('aria-describedby', fill.id); else box.removeAttribute('aria-describedby'); }
   }
   function paintEditor() {
     document.querySelectorAll('#view-calls .rq-set [data-rq="save"],#view-calls .rq-set [data-rq="cancel"],#view-calls .rq-set [data-rq-in="days"]')
@@ -560,6 +565,15 @@
     if (!sameAccount()) { rerender(); return; }
     if (kind === 'text' && draft && !draft.busy) { draft.text = clean(String(t.value == null ? '' : t.value)); paintDraft(); }
     else if (kind === 'days' && editor && !editor.busy) editor.value = String(t.value == null ? '' : t.value).slice(0, 12);
+  });
+  // Enter in the days box is Save, as the Go key of a phone's number pad expects.
+  document.addEventListener('keydown', function (e) {
+    var t = e && e.target;
+    if (!e || e.key !== 'Enter' || e.isComposing || !t || !t.getAttribute || t.getAttribute('data-rq-in') !== 'days' || !t.closest || !t.closest('#view-calls')) return;
+    e.preventDefault();
+    if (!sameAccount()) { rerender(); return; }
+    if (off() || isViewer() || !rules()) return;
+    saveDays();
   });
   // A company profile landed: it may be another company's (drop what was open) or bring this one's number and zone.
   // For the same account it waits while the rep types in another box, like a save that comes back late.
