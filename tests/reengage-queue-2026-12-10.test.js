@@ -11,6 +11,7 @@
  *   3. row actions Done / Not this / Snooze / Undo write through the view's own handlers, with the right hold
  *   4. Lost        moveCard(id, 'lost') once; the list is redrawn only when the move was committed
  *   5. drafts      the three editable drafts, the consent gates, and the hand-off to the rep's own phone or mail
+ *  5b. Open in Mail asks the company's unsubscribe register first; an answer it cannot get is not a "no"
  *   6. the real phone hand-off: the server is asked before Messages opens; a "no" opens nothing
  *   7. names       the company and rep in a draft come from this tenant, through the real brand resolver
  *   8. the setting who may change the number of days, what is accepted, and that a save cannot land on another company
@@ -24,6 +25,7 @@
 'use strict';
 
 const vm = require('vm');
+const nodeCrypto = require('crypto');
 const K = require('./lib/src-kit');
 const R = require('../docs/pro/js/reengage-logic.js');
 const J = require('../docs/pro/js/ky-insurance-law.js');
@@ -101,6 +103,7 @@ function boot(opts) {
   const st = {
     tenant: 'tenant' in o ? o.tenant : uid, resolve: undefined, save: 'ok', share: { shared: true, via: 'sms' }, move: true,
     confirm: true, check: { ok: true }, lazy: o.lazy || '', lost: o.lost || '', hold: null, updateFails: false, clipFails: false,
+    registry: [], regFails: false, regHold: null,   // the unsubscribe register: the documents on it, a read that fails, a read that stays out
   };
   const events = [], tripped = [], bus = {};
   const trip = (name) => () => { tripped.push(name); };
@@ -137,6 +140,7 @@ function boot(opts) {
       return st.move;
     }),
     clip: K.spy(async () => { if (st.clipFails) throw new Error('not allowed'); }),
+    getDoc: K.spy(async (ref) => { events.push(['lookup', ref]); if (st.regHold) await st.regHold; if (st.regFails) throw new Error('offline'); return { exists: () => st.registry.indexOf(ref) !== -1 }; }),
     assign: K.spy((href) => { events.push(['open', href]); }),
     confirm: K.spy(async (q) => { events.push(['ask', q]); return st.confirm; }),
     load: K.spy((src) => {
@@ -156,6 +160,7 @@ function boot(opts) {
     location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls', assign: spies.assign },
     _functions: {}, _httpsCallable: spies.callable,
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    getDoc: spies.getDoc, crypto: nodeCrypto.webcrypto, TextEncoder,
     showToast: spies.toast, doc: (_db, col, id) => col + '/' + id, updateDoc: spies.updateDoc, setDoc: spies.setDoc, serverTimestamp: () => 'SERVER_TS',
     STAGE_META: Object.keys(STAGES).reduce((m, k) => { m[k] = { label: STAGES[k][0] }; return m; }, {}),
     stageRole: (k) => (STAGES[k] ? STAGES[k][1] : ''),
@@ -665,6 +670,90 @@ async function block(title, fn) {
     S.ok('with no hand-off on the page it says so and does nothing else', bare.status('DANA') === 'Messages and Mail cannot be opened from this page.' && bare.spies.assign.calls.length === 0 && bare.spies.callable.calls.length === 0, bare.status('DANA'));
   });
 
+  await block('5b. Open in Mail asks the unsubscribe register first; an answer it cannot get is not a "no"', async () => {
+    const refOf = (tenant, email) => 'email_suppressions/' + tenant + '__' + nodeCrypto.createHash('sha256').update(email).digest('hex');
+    const UNSUB = 'They unsubscribed from email, so Mail was not opened.';
+    const UNSURE = 'Could not check the email unsubscribe list, so Mail was not opened. Try again, or call them.';
+    const MAILED = 'Sent from your mail app. Tap ✓ Done to clear them from this list.';
+    const mailTap = (t, id) => t.tap(t.inRow(id || 'DANA', '[data-rq="mail"]'));
+    const opened = async (o, id) => { const t = boot(o); await t.open(); await t.tap(t.draft(id || 'DANA', 'season')); return t; };
+    const shares = (t) => t.spies.share.calls.length;
+    const looked = (t) => t.spies.getDoc.calls.map((c) => c[0]);
+    const mailOn = (t) => !off(t.inRow('DANA', '[data-rq="mail"]'));
+
+    const a = await opened({});
+    await mailTap(a);
+    S.ok('not on the register: Mail is opened', shares(a) === 1 && a.status('DANA') === MAILED, a.status('DANA'));
+    S.ok('...after one read of one document: this tenant (the uid of a solo owner) and the SHA-256 of the lower-cased address', same(looked(a), [refOf('U', 'dana@example.test')]), show(looked(a)));
+    S.ok('...and the read came first', a.events.map((e) => e[0]).join() === 'lookup,share', a.events.map((e) => e[0]).join());
+
+    const b = await opened({});
+    b.st.registry = [refOf('U', 'dana@example.test')];
+    await mailTap(b);
+    S.ok('on the register: nothing is opened and the row says why', shares(b) === 0 && b.status('DANA') === UNSUB, b.status('DANA'));
+    S.ok('...the draft stays open with its text, and the buttons come back', !!b.box('DANA') && ['sms', 'mail', 'copy'].every((x) => !off(b.inRow('DANA', '[data-rq="' + x + '"]'))));
+    await b.tap(b.inRow('DANA', '[data-rq="sms"]'));
+    S.ok('...texting is another channel with its own server check: still handed off', shares(b) === 1 && b.spies.share.calls[0][0].leadId === 'DANA' && 'phone' in b.spies.share.calls[0][0] && looked(b).length === 1);
+    b.redraw();
+    S.ok('...and the words survive a redraw as words', b.status('DANA') === SENT && b.all('.rq-sec b').length === 0, b.status('DANA'));
+
+    const c = await opened({});
+    c.st.regFails = true;
+    await mailTap(c);
+    S.ok('the read fails: nothing is opened and the row says it could not check', shares(c) === 0 && c.status('DANA') === UNSURE && mailOn(c), c.status('DANA'));
+    c.st.regFails = false;
+    await mailTap(c);
+    S.ok('...once the list can be read, the same button opens it', shares(c) === 1 && c.status('DANA') === MAILED, c.status('DANA'));
+
+    const d = await opened({ claims: null });
+    await mailTap(d);
+    S.ok('claims not loaded (which company is not known): no read, nothing opened', looked(d).length === 0 && shares(d) === 0 && d.status('DANA') === UNSURE, d.status('DANA'));
+    const e = await opened({});
+    delete e.win.getDoc;
+    await mailTap(e);
+    S.ok('no way to read the register on this page: nothing is opened', shares(e) === 0 && e.status('DANA') === UNSURE, e.status('DANA'));
+    const e2 = await opened({});
+    e2.win.crypto = undefined;
+    await mailTap(e2);
+    S.ok('no SHA-256 on this page: nothing is opened', shares(e2) === 0 && looked(e2).length === 0 && e2.status('DANA') === UNSURE, e2.status('DANA'));
+    const e3 = await opened({});
+    e3.win.getDoc = () => { throw new Error('sync failure'); };
+    await mailTap(e3);
+    S.ok('a read that throws at once is the same: nothing is opened', shares(e3) === 0 && e3.status('DANA') === UNSURE, e3.status('DANA'));
+
+    const f = await opened({ claims: { role: 'company_admin', companyId: 'co1' } });
+    f.st.registry = [refOf('co1', 'dana@example.test')];
+    await mailTap(f);
+    S.ok('a member of a company: the register is read under the company key, not the uid', same(looked(f), [refOf('co1', 'dana@example.test')]) && shares(f) === 0 && f.status('DANA') === UNSUB, show(looked(f)));
+    const g = await opened({ claims: { role: 'company_admin', companyId: 'co1' } });
+    g.st.registry = [refOf('U', 'dana@example.test')];   // filed under the uid, which is not this company's key
+    await mailTap(g);
+    S.ok('...another tenant\'s entry for the same address does not stop this one', shares(g) === 1);
+
+    const h = await opened({ leads: [quietLead('MIA', { firstName: 'Mia', email: ' Mia@Example.TEST ', tcpaConsent: false })] }, 'MIA');
+    h.st.registry = [refOf('U', 'mia@example.test')];
+    await mailTap(h, 'MIA');
+    S.ok('the address is trimmed and lower-cased before it is hashed', shares(h) === 0 && h.status('MIA') === UNSUB && same(looked(h), [refOf('U', 'mia@example.test')]), show(looked(h)));
+
+    let release;
+    const i = await opened({});
+    i.st.regHold = new Promise((r) => { release = r; });
+    K.click(i.dom, i.inRow('DANA', '[data-rq="mail"]')); K.click(i.dom, i.inRow('DANA', '[data-rq="mail"]')); K.click(i.dom, i.inRow('DANA', '[data-rq="sms"]'));
+    await i.settle();
+    S.ok('while the read is out the buttons wait, and a second tap is no second read', looked(i).length === 1 && shares(i) === 0 && ['sms', 'mail', 'copy'].every((x) => off(i.inRow('DANA', '[data-rq="' + x + '"]'))), looked(i).length + ' reads');
+    i.st.regHold = null; release(); await i.settle();
+    S.ok('...it comes back clear: Mail opens once and the buttons return', shares(i) === 1 && i.status('DANA') === MAILED && mailOn(i));
+
+    const j = await opened({});
+    let free;
+    j.st.regHold = new Promise((r) => { free = r; });
+    K.click(j.dom, j.inRow('DANA', '[data-rq="mail"]')); await j.settle();
+    j.win._user = { uid: 'OTHER', displayName: 'Someone Else' };
+    j.st.regHold = null; free(); await j.settle();
+    S.ok('the account changed while the read was out: nothing is opened and the draft is gone', shares(j) === 0 && j.all('.rq-draft').length === 0 && j.status('DANA') === '', show([shares(j), j.status('DANA')]));
+    S.ok('nothing was written or sent by any of this', j.spies.updateDoc.calls.length + a.spies.updateDoc.calls.length + b.spies.updateDoc.calls.length === 0 && a.tripped.length + b.tripped.length + j.tripped.length === 0 && a.spies.callable.calls.length === 0);
+  });
+
   await block('6. the real phone hand-off: the server is asked first; a "no" opens nothing', async () => {
     const t = boot({ realShare: true });
     await t.open();
@@ -955,8 +1044,8 @@ async function block(title, fn) {
     await t.emit('nbd:company-profile-loaded');
     await new Promise((r) => setTimeout(r, 30));
     const counts = { fetch: t.spies.fetch.calls.length, sendBeacon: t.spies.beacon.calls.length, httpsCallable: t.spies.callable.calls.length, updateDoc: t.spies.updateDoc.calls.length, setDoc: t.spies.setDoc.calls.length,
-      saveProfile: t.spies.save.calls.length, share: t.spies.share.calls.length, open: t.spies.assign.calls.length, clipboard: t.spies.clip.calls.length, moveCard: t.spies.move.calls.length, confirm: t.spies.confirm.calls.length, toast: t.spies.toast.calls.length };
-    S.ok('fifteen drafts opened, typing, the settings editor, a search and redraws: no fetch, beacon, callable, write, share or move', Object.keys(counts).every((k) => counts[k] === 0), show(counts));
+      saveProfile: t.spies.save.calls.length, getDoc: t.spies.getDoc.calls.length, share: t.spies.share.calls.length, open: t.spies.assign.calls.length, clipboard: t.spies.clip.calls.length, moveCard: t.spies.move.calls.length, confirm: t.spies.confirm.calls.length, toast: t.spies.toast.calls.length };
+    S.ok('fifteen drafts opened, typing, the settings editor, a search and redraws: no fetch, beacon, callable, write, unsubscribe-register read, share or move', Object.keys(counts).every((k) => counts[k] === 0), show(counts));
     S.ok('...and none of the CRM\'s own senders was reached', t.tripped.length === 0, show(t.tripped));
     S.ok('control: it all rendered (five rows, one draft open at a time)', same(t.ids(), QUIET) && t.all('.rq-draft').length === 0 && t.paints() > 20);
     await t.tap(t.inRow('DANA', '[data-cc="ndone"]'));
