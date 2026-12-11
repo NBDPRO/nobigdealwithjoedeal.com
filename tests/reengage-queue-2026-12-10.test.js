@@ -8,6 +8,8 @@
  *   1. wiring      the three files are fetched on the first Next steps render and never at boot; with the module
  *                  absent, slow, broken or switched off the screen is byte for byte what it was
  *   2. the list    heading, count, days quiet, stage / town / phone, source, last touch; who is left out
+ *  2b. the screen around the section: the view's own "nothing here" sentence above queue rows, and what the live
+ *                  region announces
  *   3. row actions Done / Not this / Snooze / Undo write through the view's own handlers, with the right hold
  *   4. Lost        moveCard(id, 'lost') once; the list is redrawn only when the move was committed
  *   5. drafts      the three editable drafts, the consent gates, and the hand-off to the rep's own phone or mail
@@ -436,6 +438,70 @@ async function block(title, fn) {
       planned.ids().length === 0 && planned.sec().textContent.indexOf('No quiet lead') === -1 && same(planned.lines(), ['1 marked Do Not Contact is left out.', NO_MATCH]), show(planned.lines()));
   });
 
+  await block('2b. the screen around the section: what the view says above it, and what it announces', async () => {
+    // The view prints "No next steps right now" / "No one matches." when no Next steps row is listed. With queue rows
+    // under it that sentence reads as "nothing is listed". The stylesheet hides it (this fake DOM has no CSS engine, so
+    // the rule's text is pinned in block 12, and here the page it depends on): the section says it has rows, and the
+    // sentence is the element just before it.
+    const live = (t) => { const e = t.dom.document.getElementById('ccLive'); return e ? e.textContent : null; };
+    const before = (t) => { const kids = t.find('.cc-list').children, at = kids.indexOf(t.sec()); return at > 0 ? kids[at - 1] : null; };
+    const classes = (el) => String((el && el.getAttribute('class')) || '').split(/\s+/);
+    const NEXT_NONE = 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.';
+
+    const quietOnly = boot({ leads: [quietLead('QA', { lastContactedAt: ago(25) }), quietLead('QB', { lastContactedAt: ago(40) })] });
+    await quietOnly.open();
+    S.ok('quiet leads and no Next steps row: the view says there are no next steps, and the section right under it says it has rows',
+      classes(quietOnly.sec()).indexOf('rq-some') !== -1 && !!before(quietOnly) && before(quietOnly).textContent === NEXT_NONE && classes(before(quietOnly)).indexOf('cc-empty') !== -1,
+      quietOnly.sec() && quietOnly.sec().getAttribute('class') + ' / ' + (before(quietOnly) && before(quietOnly).textContent));
+    S.ok('...and the live region counts the rows on screen, not 0', live(quietOnly) === 'Showing 2 calls, Next steps', live(quietOnly));
+
+    const t = boot();
+    await t.open();
+    S.ok('a Next steps row above and queue rows below: the section has the class, and the live region counts both lists', classes(t.sec()).indexOf('rq-some') !== -1 && live(t) === 'Showing 6 calls, Next steps', live(t));
+    t.type(t.find('#ccSearch'), 'dana'); await t.settle();
+    S.ok('a search that only a queue row matches: the view says "No one matches." right above that row, and the live region says 1', same(t.ids(), ['DANA']) && before(t) && before(t).textContent === 'No one matches.' && classes(t.sec()).indexOf('rq-some') !== -1 && live(t) === 'Showing 1 call, Next steps', before(t) && before(t).textContent + ' / ' + live(t));
+    t.type(t.find('#ccSearch'), 'zzz'); await t.settle();
+    S.ok('a search nothing matches: no row, so the section does not claim any (the view\'s own sentence is true and stays)', t.ids().length === 0 && classes(t.sec()).indexOf('rq-some') === -1 && live(t) === 'Showing 0 calls, Next steps', t.sec().getAttribute('class') + ' / ' + live(t));
+
+    const none = boot({ leads: [quietLead('NEW', { lastContactedAt: ago(2) })] });
+    await none.open();
+    S.ok('nothing quiet and nothing due: no class on the section, the view\'s sentence stays, the live region says 0', classes(none.sec()).indexOf('rq-some') === -1 && !!before(none) && before(none).textContent === NEXT_NONE && live(none) === 'Showing 0 calls, Next steps', live(none));
+
+    const many = boot({ leads: Array.from({ length: 30 }, (_, i) => quietLead('M' + String(i + 1).padStart(2, '0'), { lastContactedAt: ago(22 + i) })) });
+    await many.open();
+    S.ok('the live region counts the rows drawn (the cap is 25), not the lead total', many.ids().length === 25 && live(many) === 'Showing 25 calls, Next steps', live(many));
+
+    // 62 Next steps rows: the view cuts the list at 60 and says so just above the section. That line is true and has
+    // to stay, so the stylesheet may only hide the sentence that appears when there is no Next steps row at all.
+    const steps = Array.from({ length: 62 }, (_, i) => ({ id: 'S' + String(i + 1).padStart(2, '0'), userId: 'U', firstName: 'Step', lastName: 'No' + (i + 1), stage: 'estimate_sent_cash', stageStartedAt: ago(30), createdAt: ago(200), phone: '(859) 555-0120' }));
+    const capped = boot({ leads: steps.concat([quietLead('QC', { lastContactedAt: ago(30) })]) });
+    await capped.open();
+    S.ok('control: with the list cut at 60 the line above the section is "Showing the top 60 of 62", and Next steps rows are on the screen',
+      capped.all('[data-cc-nrow]').length === 60 && !!before(capped) && before(capped).textContent === 'Showing the top 60 of 62. Search to find someone else.' && same(capped.ids(), ['QC']), before(capped) && before(capped).textContent);
+    S.ok('...and the live region says 61 (60 Next steps rows and the one queue row)', live(capped) === 'Showing 61 calls, Next steps', live(capped));
+    S.ok('a queue row is not a view row: it carries no data-cc-nrow (the stylesheet tells the two apart by that attribute)', capped.all('.rq-sec [data-cc-nrow]').length === 0 && capped.all('.rq-sec .cc-nrow').length === 1);
+
+    // what the live region says with the module absent or switched off is what it said before this feature
+    const plain = boot({ hook: false, lazy: 'none' });
+    await plain.open();
+    const absent = boot({ lazy: 'none' });
+    await absent.open();
+    const killed = boot({ flags: { reengageQueue: false } });
+    await killed.open();
+    S.ok('with the module absent or switched off the live region says what it said before (1 Next steps row)', live(plain) === 'Showing 1 call, Next steps' && live(absent) === live(plain) && live(killed) === live(plain), [live(plain), live(absent), live(killed)].join(' | '));
+
+    // a person who cannot call anyone gets only the words that are true: no consent and no email address
+    const callOnly = boot({ leads: [quietLead('CALL', { phone: '(859) 555-0166', lastContactedAt: ago(30) }), quietLead('BOTH', { phone: '(859) 555-0167', email: 'both@example.test', lastContactedAt: ago(31) })] });
+    await callOnly.open();
+    await callOnly.tap(callOnly.draft('CALL', 'season'));
+    const says = callOnly.inRow('CALL', '.rq-draft').textContent;
+    S.ok('a phone number, no texting consent and no email: it says to call them, and does not send them to an email draft that does not exist',
+      says.indexOf('Call them.') !== -1 && says.indexOf('Use the email draft') === -1 && says.indexOf('so there is no text draft') !== -1 && says.indexOf(R.emailGate(callOnly.lead('CALL')).why) !== -1, says.slice(-400));
+    await callOnly.tap(callOnly.draft('BOTH', 'season'));
+    const both = callOnly.inRow('BOTH', '.rq-draft').textContent;
+    S.ok('control: with an email address on file the same sentence still points at the email draft', both.indexOf(R.textGate(callOnly.lead('BOTH')).why) !== -1 && both.indexOf('Use the email draft or call them.') !== -1, both.slice(-300));
+  });
+
   await block('3. row actions: Done, Not this, Snooze and Undo write through the view', async () => {
     const t = boot();
     await t.open();
@@ -667,7 +733,9 @@ async function block(title, fn) {
     const tex = t.lead('TEX');
     S.ok('a phone number but no written texting consent and no email: no Messages, no Mail and no Copy', same(t.texts('TEX', '.rq-draft button'), ['Close']), show(t.texts('TEX', '.rq-draft button')));
     S.ok('...the words are read-only talking points for a call', t.box('TEX').hasAttribute('readonly') && !t.box('TEX').hasAttribute('data-rq-in') && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === R.emailBody(draftOf(tex, 'season', 'Acme Roofing', 'Riley').text), t.box('TEX').textContent);
-    S.ok('...with both reasons', t.inRow('TEX', '.rq-draft').textContent.indexOf(R.textGate(tex).why) !== -1 && t.inRow('TEX', '.rq-draft').textContent.indexOf(R.emailGate(tex).why) !== -1 && /written texting consent/.test(R.textGate(tex).why));
+    // With no email address either, "Use the email draft or call them." would point at a draft that is not there.
+    const callThem = R.textGate(tex).why.replace(/ Use the email draft or call them\.$/, ' Call them.');
+    S.ok('...with both reasons, the first ending "Call them." (there is no email draft to use)', callThem !== R.textGate(tex).why && t.inRow('TEX', '.rq-draft').textContent.indexOf(callThem) !== -1 && t.inRow('TEX', '.rq-draft').textContent.indexOf(R.emailGate(tex).why) !== -1 && /written texting consent/.test(R.textGate(tex).why));
     const sent = t.spies.share.calls.length, copied = t.spies.clip.calls.length;
     for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a, 'data-rq-id': 'TEX' }));
     S.ok('made-up hand-off taps for that customer open and copy nothing', t.spies.share.calls.length === sent && t.spies.clip.calls.length === copied);
@@ -1241,6 +1309,11 @@ async function block(title, fn) {
     // the browser's own link blue, 1.4:1 against the navy panel.
     const page = decl('.rq-row .cc-nopen-page');
     S.ok('the customer-page link takes the row\'s text colour, not the browser\'s link blue', /^(inherit|currentcolor|var\()/i.test(page.color || ''), show(page));
+    // The view prints "No next steps right now" / "No one matches." when it lists no Next steps row. Under queue rows
+    // that is false, so it is hidden when the section has rows, and only when the view lists none: the "Showing the
+    // top 60 of N" line that sits in the same place when it lists some is true and stays.
+    const HIDE = '.cc-list:not(:has([data-cc-nrow])) > .cc-empty:has(+ .rq-some)';
+    S.ok('the view\'s "nothing here" sentence is hidden above queue rows, and only when the view lists no Next steps row', decl(HIDE).display === 'none', show(decl(HIDE)));
     const bare = rules.filter((r) => Object.keys(r.decls).some((k) => /#[0-9a-f]{3,8}\b/i.test(String(r.decls[k]).replace(/var\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ''))));
     S.ok('colours come from the theme: no colour is written outside a var() fallback', bare.length === 0, show(bare.map((r) => r.selectors)));
     S.ok('every rule is scoped to this section\'s own classes', rules.every((r) => r.selectors.every((s) => /\.rq-/.test(s))), show(rules.filter((r) => !r.selectors.every((s) => /\.rq-/.test(s))).map((r) => r.selectors)));
