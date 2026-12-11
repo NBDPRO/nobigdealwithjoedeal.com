@@ -1327,7 +1327,8 @@ async function block(title, fn) {
     S.ok('the customer-page link takes the row\'s text colour, not the browser\'s link blue', /^(inherit|currentcolor|var\()/i.test(page.color || ''), show(page));
     // (round 2 of the review: how the section looks on a phone and on each theme)
     S.ok('the heading\'s count is not dimmed: the view\'s .cc-count at .85 opacity is under 4.5:1 on the light themes', decl('.rq-h .cc-count').opacity === '1', show(decl('.rq-h .cc-count')));
-    S.ok('the message box is tall enough for a whole draft on a phone (the seasonal one with its STOP line is 8 lines at 390px)', px(decl('.rq-text')['min-height']) >= 190, show(decl('.rq-text')));
+    S.ok('the message box is tall enough for a whole draft on a phone (the longest, with its STOP line, is 8 lines at 360px and 10 at 320px; measured in Chromium)',
+      px(decl('.rq-text')['min-height']) >= 200 && px(decl('.rq-text', '(max-width:359px)')['min-height']) >= 240, show(decl('.rq-text')) + ' ' + show(decl('.rq-text', '(max-width:359px)')));
     S.ok('the boxes draw no focus ring of their own: the page\'s (ui-primitives.css, clears 3:1 on every theme) applies, where plain --orange was 2.8:1 on the dark panel',
       !rules.some((r) => r.selectors.some((x) => /:focus/.test(x))) && /:where\([^{]*\binput\b[^{]*\btextarea\b[^{]*\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ui-focus\)/.test(K.read('docs/pro/css/ui-primitives.css')) && /ui-primitives\.css/.test(K.read('docs/pro/dashboard.html')),
       show(rules.filter((r) => r.selectors.some((x) => /:focus/.test(x))).map((r) => r.selectors)));

@@ -6,6 +6,8 @@
 .rq-sec .cc-empty { padding: 8px 12px; }
 .rq-sec .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .rq-h { margin: 0 0 6px; }
+/* the view dims its .cc-count to .85, which is under 4.5:1 on the light themes */
+.rq-h .cc-count { opacity: 1; }
 /* The view prints "No next steps right now" / "No one matches." when it lists no Next steps row of its own. With queue rows
    under it that reads as "nothing is listed", so it is hidden then, and only then: the "Showing the top 60 of N" line that
    sits there when the view does list rows is true. Without :has() support the sentence simply stays. */
@@ -22,14 +24,20 @@
   box-sizing: border-box; border-radius: 8px; font: inherit; font-size: 16px;
   background: var(--s2, rgba(255,255,255,.05)); color: var(--t, inherit); border: 1px solid var(--br, rgba(255,255,255,.15));
 }
-.rq-text { display: block; width: 100%; min-height: 120px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
+.rq-text { display: block; width: 100%; min-height: 200px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
+/* a whole draft with its STOP line is 8 lines on a 360px phone and 10 on a 320px one: the last lines are not left to scroll */
+@media (max-width: 359px) { .rq-text { min-height: 240px; } }
 .rq-text[readonly] { opacity: .85; }
 .rq-days { width: 96px; min-height: 44px; padding: 0 10px; }
-.rq-text:focus-visible, .rq-days:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
+/* no focus ring of its own here: the page's (ui-primitives.css, --ui-focus) clears 3:1 on every theme, plain orange does not */
 /* one row: eight actions do not fit one line on a phone, so the three drafts take the first line and the rest wrap */
 .cc-nrow.rq-row .cc-row-acts { flex-wrap: wrap; }
-.cc-nrow.rq-row .cc-row-acts .btn { flex: 1 1 auto; min-width: 44px; }
+.cc-nrow.rq-row .cc-row-acts .btn { flex: 1 1 auto; min-width: 44px; justify-content: center; }
 .cc-nrow.rq-row .cc-row-acts .rq-kind { flex: 1 1 calc(33.333% - 4px); min-width: 0; white-space: normal; line-height: 1.15; }
+/* "23 days quiet" stays whole: a long name is cut with an ellipsis instead */
+.rq-row .cc-next-due { flex: none; white-space: nowrap; }
+/* the draft that is open: the three look alike otherwise */
+.rq-kind[aria-expanded="true"] { border-color: var(--orange, #BD5728); color: var(--ui-accent-text, var(--t, inherit)); font-weight: 700; }
 /* source and last touch are read in full, not cut at two lines */
 .rq-row .cc-row-sum { display: block; overflow-wrap: anywhere; }
 /* a link, not a ninth button: without a colour it is the browser's link blue, unreadable on the dark panel */
