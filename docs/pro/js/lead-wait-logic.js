@@ -48,6 +48,12 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function str(v) { try { return v == null ? '' : String(v); } catch (_) { return ''; } }
   function isMs(v) { return typeof v === 'number' && v > 0 && v <= MAX_MS; }
+  /** A yes in any shape a flag is stored in (true, 1, "true", "yes"); not false, 0, "no", "off" or "". Same reading as the Re-engage queue. */
+  function flagged(v) {
+    if (typeof v !== 'string') return !!v;
+    const t = v.trim().toLowerCase();
+    return !(t === '' || t === 'false' || t === '0' || t === 'no' || t === 'n' || t === 'off');
+  }
 
   // ── a moment, in any shape a lead stores one ────────────────────────────────────────────────────────────────────
   // A date alone, or a date and time that names its zone (Z or +hh:mm). A date and time with no zone is refused: the
@@ -288,12 +294,14 @@
   // ── which leads are timed ───────────────────────────────────────────────────────────────────────────────────────
   /**
    * When the lead arrived (createdAt), or 0 for a lead that is not timed: no readable createdAt, deleted, archived, a
-   * test or sample lead, a prospect, or an import (a backlog "arrives" at import time and was never waiting on a reply).
+   * test or sample lead, a prospect, an import (a backlog "arrives" at import time and was never waiting on a reply) or
+   * a customer marked Do Not Contact (nobody is to reply, so a clock on them would only nag).
    */
   function arrival(lead) {
     if (!lead || typeof lead !== 'object') return 0;
     if (lead.deleted === true || lead.archived || lead._test || lead.e2eTestData || lead.isProspect || lead.isSample) return 0;
     if (lead.meter === 'sample' || lead.meter === 'import' || lead.importedAt) return 0;
+    if (flagged(lead.doNotContact) || flagged(lead.dnc)) return 0;
     return toMs(lead.createdAt);
   }
 
