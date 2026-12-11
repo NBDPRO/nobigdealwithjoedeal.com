@@ -19,8 +19,9 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
 - "Open" means not won, not lost and not an in-production job. "Last activity" is the newest logged call, text,
   contact, reply, customer message, shared file or stage move. It is never the record's `updatedAt`.
 - Days are calendar days in the tenant's zone (Eastern by default).
-- A lead with a Next step, a follow-up date today or later, a snooze, or a step dismissed in the last 7 / 30 days is
-  not in the queue. Do Not Contact leads are counted, not listed.
+- A lead with a Next step, a follow-up date set for today or later, a snooze, or a step dismissed in the last 7 / 30
+  days is not in the queue. The date a Snooze names is where that snooze ends: once its hold is over the lead is back
+  on that day, here as in Next steps. Do Not Contact leads are counted, not listed.
 - "Editable templates" means each suggestion opens as an editable draft. Tenant-stored template wording is a
   follow-up.
 - The templates state no job, review, weather or price on their own: the rep fills the brackets. No links.
@@ -85,16 +86,32 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
 - Tests: `tests/reengage-logic-2026-12-10.test.js` (the rules) and `tests/reengage-queue-2026-12-10.test.js` (the
   real view on a fake DOM).
 
+## Review (final round, 2026-12-11)
+
+Fuzzing, outreach-state, code, browser and claims reviewers read this branch again. Each confirmed finding was fixed
+test first (a red test commit, then the fix):
+
+- **A snoozed lead came back a day late.** The view's Snooze writes the day it names as `followUp`, with a hold that
+  ends at the start of that day. The queue read that date as a plan "for today or later", so a lead snoozed to Monday
+  stayed out of the queue all of Monday although Next steps showed it back. A Snooze's own date (`kind: 'snooze'`, the
+  hold's end day equal to the date) now parks nothing once the hold is over. Tested across a clock change as well.
+- **Leftover words in the first-name box.** The greeting turned away links, prices and digit strings but let
+  "undefined", "null", "NaN", "None", "Unknown" and "In-house" through ("Hi undefined,"). They get "Hi," now. A real
+  name that only starts the same ("Nan", "Nolan", "Noelle", "Una") is still a name.
+- **An older lead with no stamped role and a display-name stage** ("Closed Won", "In Progress", "Closed Lost") read as
+  open, because the role function only knows the snake_case spelling. It is now asked with the stage as stored first,
+  then the snake_case form, and a won, lost or in-production answer from either takes the lead out. A name that cannot
+  be decided by its words ("Approved") stays open.
+
 ## Before it ships
 
 - **Version numbers and merge order.** This branch sets `call-center-view.js?v=43` in `script-loader.js` and
-  `script-loader.js?v=298` on `dashboard.html` and `customer.html`. Other open PRs already hold `script-loader.js?v=`
-  282 to 287, 296 and 299 (PR 3444 holds 299, and `call-center-view.js?v=44`), so the lead wait-time branch
-  (`claude/lead-wait-sla-f1`) takes 297 with `call-center-view.js?v=42` and this one takes 298. Land that branch first;
-  if this one goes first, the other keeps its own 297 on the page tags and takes 43 or higher for
-  `call-center-view.js`. Re-run `tests/asset-version-consistency-2026-11-14.test.js` on whichever merges second. PR
-  3444 also edits `call-center-view.js`; its hunks and this branch's three merge without a conflict, only the loader
-  tags collide.
+  `script-loader.js?v=298` on `dashboard.html` and `customer.html`. Main is at 282 and 42. Other open PRs hold
+  `script-loader.js?v=` 283 to 287, 296 and 299 (PR 3444 holds 299, and `call-center-view.js?v=44`), so the lead
+  wait-time branch (`claude/lead-wait-sla-f1`) takes 297 with `call-center-view.js?v=45` and this one takes 298 and 43.
+  Whichever of the two merges second conflicts on those three tag lines only: keep the higher number on each and
+  re-run `tests/asset-version-consistency-2026-11-14.test.js`. PR 3444 also edits `call-center-view.js`; its hunks and
+  this branch's three merge without a conflict, only the loader tags collide.
 - **Changing one of the three lazy files later.** Bump its `?v=` in `REENGAGE_FILES` inside `call-center-view.js`,
   then the view's `?v=` in `script-loader.js`, then the loader's `?v=` on `dashboard.html` and `customer.html`.
 - Looked at in headless Chrome at 360, 390, 768, 1024 and 1280 px with the real script loader, on the default theme.
@@ -117,6 +134,9 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
   - Opening a second draft discards what was typed in the first.
   - A company profile that lands while the rep is typing in another box waits until they leave it.
   - "Last touch" can wrap a long date across two lines on the narrowest phones. It is a date, not an overflow.
+  - The view's Snooze names its day in Eastern time but ends the hold at midnight of that day on the phone's own clock.
+    On a phone east of Eastern (an Atlantic-zone phone) that midnight falls on the Eastern day before the one named,
+    so the lead keeps the old answer here: back a day later than Next steps shows it, never earlier.
 - Found, not fixed here (it is how `main` already behaves): the view's own Snooze counts days as 24-hour blocks from
   now (`ymdIn` in `call-center-view.js`), so a snooze tapped within an hour of midnight, across a clock change, can
   land a day off. Re-engage rows use that same Snooze path.
