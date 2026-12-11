@@ -1,0 +1,179 @@
+---
+name: nbd-explainer
+description: Make a 9:16 homeowner-education explainer short (Reels, Shorts, TikTok) for No Big Deal Home Solutions with explainroo, in NBD's locked brand look and inside Ohio UPPA and Kentucky KRS 367.628 rules. Use when Joe asks for an NBD explainer, a roofing/siding/gutter education video, a short or reel on a home-exterior topic, or "run the nbd-explainer skill on <topic>".
+---
+
+# NBD explainer shorts (explainroo)
+
+One episode = one homeowner-education idea, 110 to 130 words, a 9:16 MP4 with
+a local voice, word-timed motion graphics in the NBD look, and a soft music
+bed. Service area: Greater Cincinnati, SW Ohio and Northern Kentucky.
+
+Files in this skill:
+
+- `brand/nbd-look.json`: the explainroo look (off-white sheet, navy ink,
+  orange accent, Bebas Neue display, Montserrat body).
+- `brand/nbd-kit.js`: scene helpers (`stage`, `hook`, `beat`, `chip`,
+  `shingles` diagram, `closing` CTA card). Palette constants live in `NBD`.
+- `compliance-check.mjs`: the brand and compliance gate. A FAIL stops the
+  episode.
+- `examples/seal-strips/`: the first episode (seal strips and wind creases),
+  a working template for `script.md`, `scenes.js` and `video.json`.
+
+Run explainroo as `npx --yes explainroo …` (no global install).
+
+## HARD COMPLIANCE RULES (every episode, no exceptions)
+
+These apply to the narration, every word on screen, captions, the title,
+the cover and the post text.
+
+1. **Homeowner education and contractor inspection voice ONLY.** Strict Ohio
+   UPPA (R.C. 3951.01(B), 3951.02) and Kentucky KRS 367.628 (2026 SB 153).
+   - Never claim to handle, negotiate or manage an insurance claim.
+   - Never advertise meeting the adjuster or adjuster meetings.
+   - No assignment of benefits (AOB), no deductible waivers, no rebates,
+     no "we'll cover your deductible" in any form.
+   - No outcome promises: nothing about getting a claim approved, paid,
+     covered, a free roof, or a guaranteed result.
+   - Insurance may only come up as general homeowner education ("your policy
+     is between you and your insurer"). When in doubt, leave insurance out.
+2. **Never use the word "matching"** (or match, mismatch). Frame every
+   repair-or-replace decision around **shingle compatibility, availability
+   and repairability**.
+3. **Never use "Licensed" or "Licensed & Insured".**
+4. **Never mention Yelp.**
+5. **Never show or say prices, costs, margins or warranty durations.** No
+   dollar figures, no "per square", no "free", no "lifetime", no "X-year
+   warranty".
+6. **CTA, always:** `nobigdealwithjoedeal.com/inspect` (phone:
+   859-420-7382), both in the script and on the closing card.
+7. Inspection and repair language stays honest: say what an inspection looks
+   for and what usually happens, never that a fix is easy or certain.
+
+`compliance-check.mjs` catches the common slips, but it is a backstop. Read
+the script and every on-screen string against these rules yourself before
+the voice step and again before the final render.
+
+## Steps
+
+### 0. Environment (once per machine)
+
+1. `npx --yes explainroo docs` and read it.
+2. `npx --yes explainroo doctor` must show Node.js v20.11+, ffmpeg and Chrome
+   or Chromium as `ready`.
+3. Install only what is missing. `npx --yes explainroo doctor --fetch` gets
+   the local Kokoro voice runtime, the voice model and the Whisper
+   speech-check model into explainroo's own cache (user level, about 860 MB).
+   For Chrome, `npx playwright install chromium-headless-shell` (user level)
+   or set `EXPLAINROO_CHROME`. **Ask Joe before any sudo, apt, winget,
+   brew or other system-level install.**
+4. If a download is refused by the network (a cloud session can block
+   huggingface.co or the Chrome download host), stop and tell Joe which host
+   and which part. Do not try other hosts. Render on his own PC instead.
+
+### 1. Create the project
+
+Work outside the repo so renders are never committed (in a cloud session:
+`/mnt/project-files/nbd-explainer/videos/<slug>`). Then:
+
+```bash
+npx --yes explainroo init <dir>/<slug> --format vertical-short --size reels --title "<Title>"
+cd <dir>/<slug>
+rm format.js format.md
+cp <repo>/.claude/skills/nbd-explainer/brand/nbd-kit.js .
+cp <repo>/.claude/skills/nbd-explainer/brand/nbd-look.json assets/
+mkdir -p assets/fonts
+cp <repo>/docs/assets/fonts/bebas-neue-400-latin.woff2 <repo>/docs/assets/fonts/montserrat-400-latin.woff2 assets/fonts/
+cp <repo>/.claude/skills/nbd-explainer/examples/seal-strips/video.json .
+```
+
+Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
+`"theme": "assets/nbd-look.json"`, `"size": "reels"` (9:16),
+`"captions": "bold"`, `"watermark": false` and the `brand` and `fonts` blocks.
+
+### 2. Script (`script.md`)
+
+- **110 to 130 words** (count shown words; the URL and phone each count as
+  one). Check with `npx --yes explainroo voice . --estimate` too.
+- **One clear homeowner-education idea per sentence.** Short sentences, 6 to
+  14 words, everyday words, a technical word explained the first time.
+- **Contractor voice only:** an owner who inspects roofs explaining what he
+  sees. First line is the hook (stakes or the question), no greeting.
+- Scenes: `hook {lead=0}` → 3 or 4 teaching scenes → a mid-video turn
+  ("Here's the part that matters.") → `cta {hold=1.5}`.
+- A `[#marker]` before every picture change, at most 2 seconds apart.
+- `*stars*` on one or two keywords per sentence (orange in captions).
+- Say the URL and phone with `{shown|spoken}`:
+  `{nobigdealwithjoedeal.com/inspect|no big deal with joe deal dot com slash inspect}`
+  and `{859-420-7382|eight five nine, four two zero, seven three eight two}`.
+- No dashes between phrases, no filler ("just", "really", "simply").
+
+Run `node <repo>/.claude/skills/nbd-explainer/compliance-check.mjs .` now.
+Fix every FAIL before you make the voice.
+
+### 3. Voice first, with word timestamps
+
+`npx --yes explainroo voice .` makes the narration with **Kokoro, free and
+local** (voice `am_michael`, set in `video.json`), and Whisper writes a
+timestamp for every word. No key, no account, nothing leaves the machine.
+Fix any word the speech check could not confirm with `{shown|spoken}` and run
+it again. `npx --yes explainroo words .` lists each word's time for cueing.
+A paid voice (ElevenLabs, Cartesia) needs Joe's yes first, because it costs
+money and sends the script out.
+
+### 4. Visuals (`scenes.js`)
+
+Code-rendered 9:16 motion graphics, one function per scene, every element
+timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
+
+- `stage(s)` first in every scene: flat off-white `#f5f3ef` with a faint
+  drafting grid.
+- `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, there
+  on frame 0 (it is the cover).
+- `shingles(s, { state })`: crisp front-view architectural diagram of 3-tab
+  courses, driven by `seal`, `lift`, `fold`, `crease`, `crack` from 0 to 1
+  (use `s.p('#marker', dur)`). Draw new diagrams the same way: navy line
+  work on off-white, orange only for the one thing the sentence is about.
+- `beat(s, icon, label)`, `chip(s, text)` and `s.short.sticker` for one fact
+  per cue; `closing(s, title, lines)` for the CTA card.
+- Style: clean editorial motion graphics. Flat fills, thin rules, no
+  gradients, no photos, no stock art, no emoji.
+- **Locked palette only:** navy `#1a3057` (dark `#12223d`), orange
+  `#bd5728`, off-white `#f5f3ef`, white `#ffffff`, grey `#4c4c4d`, rule
+  `#dfe2e7`. Never `#e8720c` or `#f08030` (retired oranges). Named colors
+  `blue`, `orange`, `ink`, `gray` map to the palette through the look.
+- Words stay inside `s.safe`; text at least 48 px.
+
+### 5. Music bed
+
+`"music": { "style": "calm", "volume": 0.3 }` in `video.json`: explainroo's
+own free music, ducked under the voice. `"sfx": "minimal"`. Only use another
+music file if Joe owns the rights, and put its credit in the post text.
+
+### 6. Visual check before the final render
+
+1. `node <repo>/.claude/skills/nbd-explainer/compliance-check.mjs .`: must
+   pass.
+2. `npx --yes explainroo check .`: fix every error and warning.
+3. `npx --yes explainroo sheet . --large` makes the contact sheet
+   (`out/sheet.jpg`), and `npx --yes explainroo still . hook@0` the cover.
+   Open both and look like a viewer. Reject and fix:
+   - clipped or cut-off text, text under the captions or off `s.safe`;
+   - any off-brand color, wrong font (Bebas Neue display, Montserrat body);
+   - a visual that appears before or after its word (mistimed), or more than
+     2 seconds with no change;
+   - anything that breaks a HARD COMPLIANCE RULE.
+4. Re-run the sheet after every fix.
+
+### 7. Render and verify
+
+`npx --yes explainroo render .` writes the final 9:16 MP4 in `out/`, with
+subtitles and a cover. Then `npx --yes explainroo verify .` must end in
+"passed". Copy the MP4 and `out/sheet.jpg` to
+`/mnt/project-files/nbd-explainer/` (cloud) or Joe's NBD video folder.
+
+### 8. Report to Joe
+
+The MP4 path, the contact sheet, the length, what `verify` said, and
+anything you could not check. Never post or upload a video
+(`publish`, `share`, Metricool, social) without Joe's yes on that exact post.
