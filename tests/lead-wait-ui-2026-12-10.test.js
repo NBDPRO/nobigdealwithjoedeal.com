@@ -153,7 +153,7 @@ function instrument(dom, log, page) {
 
 /** A ScriptLoader that runs a bundle's docs/pro files in the window, the way the real one does, a promise later. */
 function makeLoader(getCtx) {
-  const SL = { bundles: {}, calls: [], ran: [], failNext: 0 };
+  const SL = { bundles: {}, calls: [], ran: [], failNext: 0, dropOnce: [], done: new Set() };
   SL.loadBundle = function (name) {
     SL.calls.push(name);
     const list = SL.bundles[name];
@@ -161,6 +161,10 @@ function makeLoader(getCtx) {
     if (SL.failNext > 0) { SL.failNext--; return Promise.resolve(); }   // a fetch that never arrived: it resolves, nothing ran
     return Promise.resolve().then(() => {
       list.forEach((entry) => {
+        const lost = SL.dropOnce.indexOf(entry);
+        if (lost !== -1) { SL.dropOnce.splice(lost, 1); return; }   // this one request never arrived; the loader still resolves, the others ran
+        if (SL.done.has(entry)) return;                              // the real loader never runs a file it already holds
+        SL.done.add(entry);
         const file = 'docs/pro/' + String(entry).replace(/\?.*$/, '');
         SL.ran.push(entry);
         if (file.slice(-3) === '.js') vm.runInContext(K.read(file), getCtx(), { filename: file });
@@ -809,6 +813,23 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('nextSteps throws: the same bytes, and the list still draws', (await draw(absent, (t) => { t.ctx.NBDLeadWaitUI = { nextSteps() { throw new Error('boom'); } }; })).html() === main);
     ok('nextSteps answers nothing: the same bytes', (await draw(absent, (t) => { t.ctx.NBDLeadWaitUI = { nextSteps() { return undefined; } }; })).html() === main);
     ok('a NBDLeadWaitUI with no nextSteps: the same bytes', (await draw(absent, (t) => { t.ctx.NBDLeadWaitUI = {}; })).html() === main);
+    // The loader is the one call the view makes that is not inside the module: asking it must never take the list down.
+    let asks = 0, thrown = null, why = '';
+    try {
+      thrown = await draw(Object.assign({ loader: true }, absent), (t) => {
+        t.ctx.ScriptLoader.bundles.leadwait = BUNDLE.slice();
+        t.ctx.ScriptLoader.loadBundle = () => { asks++; throw new Error('offline'); };
+      });
+    } catch (e) { why = String((e && e.message) || e); }
+    ok('the loader throws when it is asked for the module: the same bytes, and the list still draws', !!thrown && thrown.html() === main, why || (thrown && thrown.html().length) + ' vs ' + main.length);
+    if (thrown) {
+      thrown.CC.setFilter('nextsteps');
+      ok('...and a throw counts as a failed ask: the next draw asks again', asks === 2 && thrown.html() === main, String(asks));
+    }
+    // and with the screen file in but the logic file missing, the view does not hand it the list
+    let used = 0;
+    const noLogic = await draw(absent, (t) => { t.ctx.NBDLeadWaitUI = { nextSteps() { used++; return { head: '<div class="lw-h">X</div>', late: [], rest: [] }; } }; });
+    ok('a screen with no logic behind it is not asked to split the list', used === 0 && noLogic.html() === main, 'asked ' + used + ' times');
     const withIt = await draw({});
     ok('control: with the module on, the bytes differ (the heading is there)', withIt.html() !== main && /lw-h/.test(withIt.html()));
     const gone = await draw(absent);
@@ -863,6 +884,28 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('...and the next draw asks again', flaky.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait').length === 2);
     await flush(); flaky.settle();
     ok('...which brings the heading', !!flaky.UI && listOf(flaky)[1] === 'heading', JSON.stringify(listOf(flaky).slice(0, 3)));
+
+    // The three files are three requests. When only the middle one (the logic) is lost, the screen file still runs and the
+    // module's global is there, but nothing it draws can work: the next draw must ask for the missing file, not take the
+    // screen file for the whole bundle.
+    const half = boot(lazy);
+    half.ctx.ScriptLoader.bundles.leadwait = BUNDLE.slice();
+    half.ctx.ScriptLoader.dropOnce = [BUNDLE[1]];
+    await show(half); await flush(); half.settle();
+    const askedHalf = () => half.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait').length;
+    ok('the logic request is lost: the screen file runs without it, and the list is as before', !!half.UI && !half.ctx.NBDLeadWait && listOf(half)[0] === 'note' && askedHalf() === 1, JSON.stringify([!!half.UI, !!half.ctx.NBDLeadWait, listOf(half).slice(0, 2), askedHalf()]));
+    ok('...nothing is drawn from a module that has no logic: no chip on a card, no count', allChips(half).length === 0 && !pillShows(half));
+    half.CC.setFilter('nextsteps');
+    ok('...and the next draw asks for the bundle again', askedHalf() === 2, String(askedHalf()));
+    await flush(); half.settle();
+    ok('...which brings the logic, and then the heading and the chips', !!half.ctx.NBDLeadWait && listOf(half)[1] === 'heading' && !!rowChip(half, 'L:L2'), JSON.stringify(listOf(half).slice(0, 3)));
+    ok('...and then it stops asking', (half.CC.setFilter('nextsteps'), askedHalf() === 2));
+    const stuck = boot(lazy);
+    stuck.ctx.ScriptLoader.bundles.leadwait = BUNDLE.slice();
+    stuck.ctx.ScriptLoader.dropOnce = [BUNDLE[1], BUNDLE[1], BUNDLE[1]];
+    await show(stuck); await flush(); stuck.settle();
+    stuck.CC.setFilter('nextsteps'); await flush(); stuck.settle();
+    ok('a file that keeps failing is asked for once per draw, never in a loop', stuck.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait').length === 2 && !stuck.ctx.NBDLeadWait, JSON.stringify(stuck.ctx.ScriptLoader.calls.filter((x) => x === 'leadwait')));
 
     const away = boot(lazy);
     away.ctx.ScriptLoader.bundles.leadwait = BUNDLE.slice();
