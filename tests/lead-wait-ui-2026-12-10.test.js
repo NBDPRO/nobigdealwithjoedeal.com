@@ -1111,6 +1111,28 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       s.t.clock.tick(MIN); s.t.settle();
       ok('...and once it lifts the list is drawn again, once, regrouped', s.set.calls.length === 1 && listOf(s.t).indexOf('row L:W1') < listOf(s.t).indexOf('note') && s.again.calls.length === 0, s.set.calls.length + ' calls, ' + JSON.stringify(listOf(s.t)));
     }
+    // hands on the list: a press, a touch, the pointer moving over it, the wheel or a key inside the Call Center holds the
+    // redraw back for 2.5 seconds, so the rows never move between a rep's aim and the tap (W1 crosses the limit at the 9th tick)
+    const hands = [['a pointer press', 'pointerdown'], ['the pointer moving over it', 'pointermove'], ['a mouse press', 'mousedown'], ['a touch', 'touchstart'], ['a finger moving', 'touchmove'], ['the wheel', 'wheel'], ['a key', 'keydown']];
+    for (const [name, type] of hands) {
+      const h = await scene({});
+      h.t.clock.tick(8 * MIN + 59000);
+      K.fire(h.t.dom, h.t.q('.cc-list'), type);
+      h.t.clock.tick(1000);
+      ok('held back while the rep\'s hands are on the list: ' + name + ' one second before the tick', h.set.calls.length === 0, h.set.calls.length + ' calls');
+      h.t.clock.tick(MIN); h.t.settle();
+      ok('...and the next tick, with nothing touched for a minute, draws it once, regrouped', h.set.calls.length === 1 && listOf(h.t).indexOf('row L:W1') < listOf(h.t).indexOf('note'), h.set.calls.length + ' calls');
+    }
+    const earlier = await scene({});
+    earlier.t.clock.tick(8 * MIN + 55000);
+    K.fire(earlier.t.dom, earlier.t.q('.cc-list'), 'pointerdown');
+    earlier.t.clock.tick(5000);
+    ok('a press five seconds before the tick is old enough: it draws at once', earlier.set.calls.length === 1, earlier.set.calls.length + ' calls');
+    const outside = await scene({});
+    outside.t.clock.tick(8 * MIN + 59000);
+    K.fire(outside.t.dom, outside.t.d.querySelector('#board'), 'pointerdown');
+    outside.t.clock.tick(1000);
+    ok('a press outside the Call Center does not hold it back', outside.set.calls.length === 1, outside.set.calls.length + ' calls');
     // these do not hold it back
     const btn = await scene({});
     btn.t.q('[data-cc="ndone"]').focus();
