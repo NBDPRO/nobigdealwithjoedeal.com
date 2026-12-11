@@ -612,6 +612,23 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('no toast, no notification, no app-icon badge, no sound', [t, v, early].every((x) => x.sp.toast.calls.length + x.sp.notify.calls.length + x.sp.badge.calls.length + x.sp.audio.calls.length === 0));
   });
 
+  await block('9b. the follow-up park uses the day the Call Center uses, in any tenant zone', async () => {
+    // 06:00 UTC on Dec 11 is 1:00 AM Friday in New York (the Call Center's day: Dec 11) and 10:00 PM Thursday in Los Angeles (Dec 10).
+    const at = Date.parse('2026-12-11T06:00:00Z');
+    const mk = () => [
+      { id: 'P1', firstName: 'Pia', lastName: 'Tomorrow', stage: 'new', createdAt: Date.parse('2026-12-10T18:00:00Z'), followUp: '2026-12-11', phone: '(513) 555-0301' },   // 10 AM in LA, ten open hours ago; a follow-up dated "tomorrow" there
+      { id: 'P2', firstName: 'Pat', lastName: 'Ahead', stage: 'new', createdAt: Date.parse('2026-12-10T18:05:00Z'), followUp: '2026-12-12', phone: '(513) 555-0302' },       // ahead of both days
+      { id: 'P3', firstName: 'Pam', lastName: 'Plain', stage: 'new', createdAt: Date.parse('2026-12-10T18:10:00Z'), phone: '(513) 555-0303' },                                 // no follow-up at all
+    ];
+    const group = (t) => { const l = listOf(t), from = l.indexOf('heading'), to = l.indexOf('note'); return from < 0 ? [] : l.slice(from + 1, to < 0 ? l.length : to).sort(); };
+    const run = async (zone) => { const t = boot({ view: true, now: at, zone: zone, leads: mk, lastRows: [] }); await show(t); return t; };
+    const east = await run(ET), west = await run('America/Los_Angeles');
+    ok('control, Eastern tenant: P1 (follow-up today) and P3 are past the limit and P2 (ahead) is parked', pillShows(east) === '2' && same(group(east), ['row L:P1', 'row L:P3']) && listOf(east).indexOf('row L:P2') === -1, pillShows(east) + ' | ' + listOf(east).join(','));
+    ok('Los Angeles tenant: the Call Center still lists P1 (its day is Dec 11), so the count and the group list P1 too', pillShows(west) === '2' && same(group(west), ['row L:P1', 'row L:P3']), pillShows(west) + ' | ' + listOf(west).join(','));
+    ok('...and P2, dated ahead of both days, is in neither the list nor the count', listOf(west).indexOf('row L:P2') === -1);
+    ok('...the heading says what the count says', text1(headOf(west.UI.nextSteps(stepRows(west.leads))).$('.lw-h')) === 'Uncontacted > 15 min (2)', text1(headOf(west.UI.nextSteps(stepRows(west.leads))).$('.lw-h')));
+  });
+
   await block('10. NBDLeadWaitUI.nextSteps(rows): the split the Call Center prints', async () => {
     const t = boot();
     const by = {}; t.leads.forEach((l) => { by[l.id] = l; });
