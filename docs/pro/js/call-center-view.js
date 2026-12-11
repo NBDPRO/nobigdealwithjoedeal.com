@@ -86,6 +86,16 @@
   // filed, confirmed and reprocessed from the Thursday inbox on Home, so its
   // card offers only what callCenterAction takes for it (Handled, labels, tasks).
   function isThu(c) { return !!c && c.source === 'thursday'; }
+  // 2026-12-11: a Thursday card plays her recording (saved by the server,
+  // streamed by getThursdayRecording; the projection has no storagePath) and
+  // shows what she wrote down: best time, carrier, claim #, language. The
+  // first callNotes line repeats the summary, so it is left off.
+  function thuAudio(c) { return isThu(c) && !c.storagePath && !!c.hasThursdayRecording && !!c.thursdayCallId && !isViewer(); }
+  function thuNotes(c) {
+    var lines = String(c.callNotes || '').split('\n').slice(1).filter(function (l) { return l.trim(); });
+    if (!lines.length) return '';
+    return '<ul class="pc-meta cc-thu-facts">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+  }
   var THU_NOTE = '<div class="pc-meta cc-thu-note">Thursday took this call. File it, confirm the customer or add a promise from the Thursday inbox on Home.</div>';
   // Call to Close P0 (2026-11-09): 'draft' | 'confirm' | '' for "Draft from
   // this call" (functions/call-brief-logic.js canActOnCall + humanFiledProblem; the server re-checks).
@@ -686,7 +696,7 @@
     var textBack = (!c.handledAtMs && c.replyDraft && SMS_HREF_RE.test(String(c.replyDraft.smsHref || '')))
       ? '<a class="btn btn-ghost pc-play cc-reach cc-textback" href="' + esc(iosSafeSms(c.replyDraft.smsHref)) + '" data-cc-reach="textback">💬 Text back</a>' : '';
     var actions = textBack + reachButtons(c, lead);
-    if (c.storagePath) actions += '<button type="button" class="btn btn-ghost pc-play" data-cc="play" data-id="' + esc(c.id) + '">▶ Play</button>';
+    if (c.storagePath || thuAudio(c)) actions += '<button type="button" class="btn btn-ghost pc-play" data-cc="play" data-id="' + esc(c.id) + '">▶ Play</button>';
     if (lead) actions += '<a class="btn btn-ghost pc-play cc-link" href="/pro/customer.html?id=' + encodeURIComponent(c.leadId) + '">Open ' + esc(leadName(lead)) + '</a>';
     var thu = isThu(c);
     if (!isViewer()) {
@@ -716,7 +726,7 @@
       '<div class="pc-chips">' + chips + '</div>' +
       (c.summary ? '<div class="pc-summary">' + esc(c.summary) + '</div>' : '') + nextStepRow(c, lead) + promises +
       (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') +
-      (status ? '<div class="pc-meta">' + esc(status) + '</div>' : '') + (thu && !isViewer() ? THU_NOTE : '') +
+      (status ? '<div class="pc-meta">' + esc(status) + '</div>' : '') + (thu && !isViewer() ? thuNotes(c) + THU_NOTE : '') +
       fileRow(c) + suggestRow(c) + mergeRow(c) +
       '<div class="pc-actions">' + actions + '</div>' +
       '<div class="cc-attach" data-cc-attach="' + esc(c.id) + '" hidden></div>' +
@@ -1135,13 +1145,28 @@
   async function play(id) {
     var c = byId(id);
     var slot = document.querySelector('[data-cc-audio="' + CSS.escape(id) + '"]');
-    if (!c || !slot || !c.storagePath) return;
+    if (!c || !slot || !(c.storagePath || thuAudio(c))) return;
     if (!state.blobUrls[id]) {
       status(id, 'Loading recording…');
       try {
-        var st = await import(STORAGE_SDK);
-        var blob = await st.getBlob(st.ref(window.storage, c.storagePath));
-        state.blobUrls[id] = URL.createObjectURL(blob);
+        if (c.storagePath) {
+          var st = await import(STORAGE_SDK);
+          var blob = await st.getBlob(st.ref(window.storage, c.storagePath));
+          state.blobUrls[id] = URL.createObjectURL(blob);
+        } else {
+          // Thursday's recording, in 5 MB parts (as customer-calls.js plays it).
+          var chunks = [], type = 'audio/mpeg', parts = 1;
+          for (var part = 0; part < parts; part++) {
+            var r = await callable('getThursdayRecording', { callId: c.thursdayCallId, part: part });
+            parts = r.parts || 1;
+            type = r.contentType || type;
+            var bin = atob(r.base64);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            chunks.push(bytes);
+          }
+          state.blobUrls[id] = URL.createObjectURL(new Blob(chunks, { type: type }));
+        }
         status(id, '');
       } catch (e) {
         status(id, 'Could not load the recording' + (e && e.message ? ': ' + e.message : '') + '.');
