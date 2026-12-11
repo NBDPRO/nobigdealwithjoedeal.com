@@ -61,6 +61,8 @@
   var KICKERS = {
     'yard-sign': 'Saw my sign on your street?',
     'banner-neighbor': 'Saw my sign on your street?',
+    'banner': 'Saw my banner?',
+    'banner2': 'Saw my banner?',
     'hanger': 'Got my door hanger?',
     'card': 'Thanks for keeping my card.'
   };

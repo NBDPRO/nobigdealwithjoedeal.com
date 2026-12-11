@@ -104,6 +104,8 @@ function run(search) {
 
 [['?utm_source=yard-sign&utm_medium=qr', 'Saw my sign on your street?'],
  ['?utm_source=banner-neighbor', 'Saw my sign on your street?'],
+ ['?utm_source=banner', 'Saw my banner?'],
+ ['?utm_source=banner2', 'Saw my banner?'],
  ['?utm_source=hanger', 'Got my door hanger?'],
  ['?utm_source=card', 'Thanks for keeping my card.']].forEach(([q, line]) => {
   const r = run(q);
