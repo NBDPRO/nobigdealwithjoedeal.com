@@ -151,7 +151,9 @@ exports.getAdminAnalytics = onCall(
       const tokSnap = await db.collection('portal_tokens')
         .where('mintedAt', '>=', since).get();
       const tokens = tokSnap.docs.map(d => d.data())
-        .filter(t => !repUids || repUids.includes(t.ownerUid));
+        .filter(t => !repUids || repUids.includes(t.ownerUid))
+        // A rep's own Preview mints a one-day token of its own: not a link sent to a homeowner, its opens not homeowner opens.
+        .filter(t => t.purpose !== 'preview');
       linksMinted30d = tokens.length;
       portalViews30d = tokens.reduce((s, t) => s + (t.uses || 0), 0);
     } catch (e) { /* index may not exist yet */ }

@@ -494,10 +494,10 @@ document.getElementById('prBulkDelete').addEventListener('click', async () => {
 // fresh, revocable 30-day portal token via the createPortalToken
 // callable and return the /pro/portal.html?token= URL. Side-effect free;
 // copyForLead owns the clipboard + recordShare.
-window._mintPortalUrl = async function (leadId) {
+window._mintPortalUrl = async function (leadId, purpose) {
   if (!leadId) throw new Error('No lead selected');
   const call = httpsCallable(fns, 'createPortalToken');
-  const res = await call({ leadId, ttlDays: 30 });
+  const res = await call({ leadId, ttlDays: 30, purpose });
   const token = res && res.data && res.data.token;
   if (!token) throw new Error('No token returned');
   return location.origin + '/pro/portal.html?token=' + encodeURIComponent(token);

@@ -393,12 +393,12 @@ window._revokePortalLink = async function (leadId) {
 // through here (the createPortalToken callable) or it dies at runtime.
 // Side-effect free: no clipboard, no SMS, no share recording — the caller owns
 // what happens next, and the caller owns calling PortalLinkHelpers.recordShare.
-window._mintPortalUrl = async function (leadId) {
+window._mintPortalUrl = async function (leadId, purpose) {
   if (!leadId) throw new Error('No lead selected');
   const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
   const fns = mod.getFunctions();
   const call = mod.httpsCallable(fns, 'createPortalToken');
-  const res = await call({ leadId, ttlDays: 30 });
+  const res = await call({ leadId, ttlDays: 30, purpose });
   const token = res && res.data && res.data.token;
   if (!token) throw new Error('No token returned');
   return location.origin + '/pro/portal.html?token=' + encodeURIComponent(token);

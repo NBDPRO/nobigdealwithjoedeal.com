@@ -535,7 +535,8 @@ section('photo-review.html has zero inline scripts (CSP-safe)');
   assert('photo-review.html loads portal-link-helpers.js',
     /<script\s+src="js\/portal-link-helpers\.js/.test(review));
   assert('photo-review.js defines window._mintPortalUrl via createPortalToken',
-    /window\._mintPortalUrl = async function \(leadId\)/.test(reviewJs)
+    /window\._mintPortalUrl = async function \(leadId, purpose\)/.test(reviewJs)
+    && /call\(\{ leadId, ttlDays: 30, purpose \}\)/.test(reviewJs)
     && /httpsCallable\(fns, 'createPortalToken'\)/.test(reviewJs)
     && /const fns = getFunctions\(app\);/.test(reviewJs)
     && /connectEmulatorsIfLocal\(\{[^}]*functions: fns[^}]*\}\)/.test(reviewJs)

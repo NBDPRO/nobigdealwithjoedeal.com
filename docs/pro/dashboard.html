@@ -245,10 +245,11 @@
 <link rel="stylesheet" href="css/game-card.css?v=5">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/materials-list.css?v=1">
+<link rel="stylesheet" href="css/buying-intent-strike.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Knowing your numbers (2026-10-04): Sunday review, lost-reason sheet, Reports panels, lead-source table. -->
 <link rel="stylesheet" href="css/numbers.css?v=4">
-<link rel="stylesheet" href="css/offline-sync.css?v=1">
+<link rel="stylesheet" href="css/offline-sync.css?v=2">
 <!-- Mobile job-detail Voice Intel tab (mirrors customer.html's #voiceIntelRoot). -->
 <link rel="stylesheet" media="print" data-late-css href="css/voice-intelligence.css?v=4">
 
@@ -6399,7 +6400,7 @@
 <script defer src="js/dashboard-state.js?v=13"></script>
 <!-- uid → teammate display name for the leaderboards (window.NBDTeamNames). -->
 <script defer src="js/team-names.js?v=2"></script>
-<script defer src="js/dashboard-api.js?v=11"></script>
+<script defer src="js/dashboard-api.js?v=12"></script>
 <!-- Durable offline photo queue. Loaded EAGERLY and ahead of the lazy
      `photos` bundle on purpose: photo-engine.js only arrives when the rep
      opens a photos view, but a photo queued before a bfcache reload has to
@@ -7425,14 +7426,14 @@
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
 <script defer src="js/agent-bots-settings.js?v=6"></script>
-<script defer src="js/buying-intent-strike.js?v=3"></script>
+<script defer src="js/buying-intent-strike.js?v=4"></script>
 <script defer src="js/lead-dedup.js?v=4"></script>
 <script defer src="js/dup-review.js?v=1"></script>
 <script defer src="js/global-search.js?v=3"></script>
 <script defer src="js/bottleneck-widget.js?v=2"></script>
 <script defer src="js/pwa-install-nudge.js?v=6"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
-<script defer src="js/offline-sync-status.js?v=1"></script>
+<script defer src="js/offline-sync-status.js?v=2"></script>
 <script defer src="js/data-export.js?v=5"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <script defer src="js/data-import.js?v=6"></script>
@@ -7448,7 +7449,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=7"></script>
+<script defer src="js/dark-features.js?v=8"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7458,7 +7459,7 @@
      Pipeline is entered or a card / chip menu is first opened, so this tag has
      always run first. Keep this one eager: the deploy joins eager tags, so a
      bundle entry for it would run it twice. -->
-<script defer src="js/portal-link-helpers.js?v=4"></script>
+<script defer src="js/portal-link-helpers.js?v=5"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
 <script defer src="js/templates-library.js?v=4"></script>
@@ -7699,9 +7700,6 @@
      still honors W150's stored dismiss/install state so nobody is
      re-nagged. -->
 
-<!-- W151: offline banner — shows a yellow strip across the top
-     when navigator.onLine === false. -->
-<script defer src="js/offline-banner.js?v=3"></script>
 <!-- Alert-delivery health: red strip for owners/admins when alert_outbox
      shows failed:* email/SMS deliveries in the last 48h (a dead Resend/
      Twilio key otherwise fails silently — email can't announce its own

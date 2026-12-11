@@ -876,10 +876,10 @@ async function refuseIfSigned(db, tx, t, room) {
 async function portalUrlForLead(db, tok) {
   if (!tok || typeof tok.leadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(tok.leadId)) return null;
   try {
-    const qs = await db.collection('portal_tokens').where('leadId', '==', tok.leadId).limit(20).get();
+    const qs = await db.collection('portal_tokens').where('leadId', '==', tok.leadId).limit(PAS.TOKEN_READ_LIMIT).get();
     const rows = qs.docs.map((d) => {
       const x = d.data() || {};
-      return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid,
+      return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid, purpose: x.purpose,
         expiresAtMs: x.expiresAt && x.expiresAt.toMillis ? x.expiresAt.toMillis() : 0,
         uses: x.uses, maxUses: x.maxUses };
     });
