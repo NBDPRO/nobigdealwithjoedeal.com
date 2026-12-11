@@ -36,12 +36,12 @@ ok('the section sits after the form, before the tagline bar',
   NEXT.length > 0 && HTML.indexOf('id="inspectSuccess"') < HTML.indexOf('class="ins-next"') && HTML.indexOf('class="ins-next"') < HTML.indexOf('class="tagline-bar"'));
 ok('three numbered steps', (NEXT.match(/<li>/g) || []).length === 3 && /<ol class="ins-steps">/.test(NEXT));
 // Jo, 2026-12-10: no prices on marketing pages. /inspect is where every DOPE
-// print QR lands, so the $150 written-report price is off it (it stays on the
-// roof-inspection service page until that page gets its own pass).
+// print QR lands, so the $150 written-report price is off it, and (2026-12-11)
+// off the roof-inspection service page too.
 ok('step facts: 45 minutes to an hour, and no price anywhere on the page',
   /45 minutes to an hour/.test(NEXT_TEXT) && !/\$\s*\d/.test(HTML.replace(/<script[\s\S]*?<\/script>/g, '')));
 const svc = read('docs/services/roof-inspection.html');
-ok('...and the service page still prints both facts', /45 minutes to an hour/.test(svc) && /report[^.<]{0,80}is \$150/.test(svc));
+ok('...and the service page keeps the time but drops the $150', /45 minutes to an hour/.test(svc) && !/\$150/.test(svc));
 const faqs = [...NEXT.matchAll(/<details><summary>([^<]+)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
 ok('four FAQ questions, native <details>', faqs.length === 4, faqs.map((f) => f[0]));
 const ans = (q) => (faqs.find((f) => f[0] === q) || [])[1] || '';
