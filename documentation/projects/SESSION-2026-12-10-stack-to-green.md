@@ -15,6 +15,36 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-11 (04:30 UTC): #3452 raises two start-up ceilings; that is Jo's call, and it goes after the stack
+
+#3452 (the Dec 10 live-test fixes, a draft that another session of Jo's opened at about 04:20 UTC) raises the dashboard
+`localBytes` ceiling from 2623 to 2625 KB and the customer page's `shippedLocalBytes` ceiling from 1385 to 1387 KB, both
+marked "pending Jo's OK". This stack's brief was no raise, so none of its pull requests does that, and this session changed
+nothing on #3452: what follows is information for the decision. Shipped bytes with the pinned esbuild, on its head
+`ba25d5552` (its 04:25 commit moved none of them):
+
+| Tree | Dashboard local (ceiling) | Dashboard blocking | Customer local (ceiling) |
+|---|---|---|---|
+| `main` at `bc3189991` | 2,685,782 (2,685,952) | 88,406 | 1,416,636 (1,418,240) |
+| `main` + #3452 | 2,687,311 (2,688,000 as #3452 raises it) | 88,785 | 1,419,856 (1,420,288 as raised) |
+| the combined tree below | 2,650,650 (2,657,280) | 88,545 | 1,417,293 (1,418,240) |
+| the combined tree + #3452 | 2,652,179 (2,657,280) | 88,924 | **1,420,513 (1,420,288 as raised)** |
+
+- **After the stack lands**, the dashboard raise is not needed (#3435 frees about 39 KB there and the sum fits with 5,101 B
+  to spare). The customer page ends 225 B over even the raised 1387 KB, and that is the one failing check ("customer:
+  shipped local script bytes"). It needs 1388 KB (1,421,312 B) or about 225 B less in #3452.
+- **If #3452 lands first**, the stack has 432 B of customer room left and adds 657 B there (#3436 421, #3432 97, #3435 78,
+  #3422 61), so #3436 fails the budget in the queue.
+- **Cache numbers.** #3452 leaves `script-loader.js` alone. Only `crm-pipeline.js` has both sides changing bytes under
+  different numbers (`main` 24, #3432 26, #3452 60): if #3452 lands second it keeps 60; if it lands first, #3432 takes 61,
+  not `main`'s 60, because 60 would already be serving #3452's bytes alone. Its other numbers (nine assets at 60) match no
+  open PR.
+- **Conflicts** where #3452 meets the combined tree: the two pages' tag lines (mechanical) and the `localBytes` line of the
+  boot-budget test (#3435 lowers it to 2595, #3452 raises it to 2625).
+
+So #3452 goes after #3435, with its customer ceiling (or a trim) settled by Jo. Its owner session was sent these numbers
+as information only.
+
 ## Update 2026-12-11 (03:10 UTC): `main` took 282, so #3435 is 283 and #3432 is 289
 
 What the update below warned about happened. #3445 (02:00 UTC), #3446 (02:05) and #3447 (02:08) reached `main` while #3435

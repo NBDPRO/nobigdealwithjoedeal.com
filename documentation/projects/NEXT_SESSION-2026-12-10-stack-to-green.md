@@ -9,10 +9,11 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 
 1. **Jo reviews and merges, in this order** (#3429 is on `main`; the order follows the loader numbers, see the update at the
    top of the session note): #3433, #3435 (283), #3423 (284), #3436 (285), #3424, #3427 (286), #3432 (289), #3422 (296)
-   (then #3440, which merges clean after them; #3441, 287, is the first session's and was not rehearsed). Every PR is a draft. After each merge the next PR takes `main`; the session note's
-   table says exactly what that conflicts on and which side to keep (it is always a cache number or a deliberate change in
-   that PR, with one real conflict in #3422). #3424 must go before #3427. Do not queue a merge between 23:30 and
-   00:10 UTC.
+   (then #3440, which merges clean after them; #3441, 287, is the first session's and was not rehearsed). Every PR is a
+   draft. After each merge the next PR takes `main`; the session note's table says exactly what that conflicts on and which
+   side to keep (it is always a cache number or a deliberate change in that PR, with one real conflict in #3422). #3424
+   must go before #3427. Do not queue a merge between 23:30 and 00:10 UTC. #3452 (another session's, which raises two
+   start-up ceilings pending Jo's OK) goes after #3435: see the 04:30 update in the session note.
 2. **When a PR's checks show `Install Playwright chromium` failing** with `E: Unable to locate package fonts-unifont`,
    it is a runner fault: wait for the whole run to finish, then re-run only the failed jobs. #3437 adds a guard for it.
 3. **Tell the owners of the PRs that collide with this stack.** `workout-coach.js?v=65` (#3405 takes 66 and #3412 and
