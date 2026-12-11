@@ -42,6 +42,7 @@
   var note = '';       // the line under the editor, kept while it is open
   var seen;            // the company whose profile was in memory when this file last looked
   var touchedAt = 0;   // when the rep last pressed, touched, scrolled or typed inside the Call Center
+  var owed = false;    // the list still shows a closed editor: a save landed while the rep was typing in another box
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -255,21 +256,25 @@
   /**
    * The list is drawn again when the overdue set is not the one last handed out, and only when that cannot cost the
    * rep anything: the tab is on screen, nobody is typing in it, no row is open, snoozing or being dated, the editor
-   * is closed, no recording is playing and no hand has been on the list for 2.5 seconds (a tap aimed a moment ago must
-   * never land on the row that took its place). It never reloads the calls.
+   * is closed, no recording is playing, nothing in the view carries data-hold-redraw (an open draft does) and no hand
+   * has been on the list for 2.5 seconds (a tap aimed a moment ago must never land on the row that took its place).
+   * A debt left by a late save (owed) is paid the same way, at the first moment all of that allows. It never reloads
+   * the calls.
    */
   function regroup() {
     var C = w.NBDCallCenter, st = C && C._state, m = model;
-    if (!st || !m || m.off || !m.LW || !m.loaded || isViewer() || m.sig === handed) return;
+    if (!st || !m || m.off || !m.LW || !m.loaded || isViewer() || (m.sig === handed && !owed)) return;
     if (st.loaded !== true || st.filter !== 'nextsteps' || st.nextSnooze || st.nextSched || st.nextOpen || editor || doc.hidden) return;
     if (Date.now() - touchedAt < QUIET_MS) return;
     var view = doc.querySelector(VIEW);
     if (!view || (' ' + String(view.className || '') + ' ').indexOf(' active ') === -1) return;
+    if (view.querySelector('[data-hold-redraw]')) return;   // something on the list (an open draft) asks not to be moved
     var a = doc.activeElement, tag = a && a.tagName ? String(a.tagName).toUpperCase() : '';
     if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (a && a.isContentEditable === true)) && view.contains(a)) return;
     var players = view.querySelectorAll('audio');
     for (var i = 0; i < players.length; i++) if (players[i].paused === false && !players[i].ended) return;
     handed = m.sig;   // set first: a list that never asks back is not drawn twice
+    owed = false;
     rerender();
   }
   function hhmm(min) { return min === 1440 ? '00:00' : pad2(Math.floor(min / 60)) + ':' + pad2(min % 60); }
@@ -312,6 +317,7 @@
     if (editor && !canEdit()) { editor = null; note = ''; }
     var m = model = build();
     handed = m.sig;
+    owed = false;
     var late = [], rest = [], list = Array.isArray(rows) ? rows : [];
     for (var i = 0; i < list.length; i++) {
       var r = list[i], id = null;
@@ -323,6 +329,23 @@
   }
 
   // ── the reply clock editor ──────────────────────────────────────────────────────────────────────────────────────
+  /** A text box of the Call Center has the cursor and it is not one of this editor's own: the rep is typing something else. */
+  function typingElsewhere() {
+    try {
+      var a = doc.activeElement, view = doc.querySelector(VIEW), tag = a && a.tagName ? String(a.tagName).toUpperCase() : '';
+      if (!a || !view || !view.contains(a)) return false;
+      if (!(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable === true)) return false;
+      return !a.closest('.lw-strip');
+    } catch (_) { return false; }
+  }
+  /** The cursor is nowhere in particular, or still in this editor's line: only then may a late save put it back on Change. */
+  function cursorIsFree() {
+    try {
+      var a = doc.activeElement;
+      if (!a || a === doc.body) return true;
+      return !!(a.closest && a.closest(VIEW + ' .lw-strip'));
+    } catch (_) { return false; }
+  }
   function focusOn(sel) {
     try { var el = doc.querySelector(VIEW + ' ' + sel); if (el && typeof el.focus === 'function') el.focus(); } catch (_) { /* focus is a courtesy */ }
   }
@@ -408,8 +431,19 @@
       var mine = editor === e;
       if (mine) { editor = null; note = ''; }
       model = null;
+      // This can land long after the tap. If the rep has gone on to type in another box, that box keeps its caret and
+      // the list is not drawn over it: the new numbers are painted on the chips and the count, the line says Saved where
+      // it is, and the closed editor is drawn when they step out (or at the next tick). If the cursor is on a button
+      // elsewhere the list is still drawn, because the editor has to close, but the cursor is left where it is.
+      if (typingElsewhere()) {
+        owed = true;
+        try { refresh(); } catch (_) { /* the save stands whatever the repaint does */ }
+        if (mine) say(SAY.saved);
+        return;
+      }
+      var free = cursorIsFree();
       try { rerender(); refresh(); } catch (_) { /* the save stands whatever the repaint does */ }
-      if (mine) { sayLater(SAY.saved); focusOn('#lwEdit'); }
+      if (mine) { sayLater(SAY.saved); if (free) focusOn('#lwEdit'); }
     }, function (err) {
       // The company check or the write itself failed: nothing was saved (the profile's save rolls its memory back).
       e.busy = false;
@@ -436,6 +470,8 @@
     var act = btn.getAttribute('data-lw');
     if (act === 'edit') openEditor(); else if (act === 'cancel') cancelEditor(); else if (act === 'save') save();
   });
+  // A debt left by a late save is paid when the rep steps out of the box they were typing in (once the quiet period is over).
+  doc.addEventListener('focusout', function () { if (owed) setTimeout(regroup, QUIET_MS + 100); }, true);
   // Note when a hand is on the Call Center (a hint for regroup() only: it changes nothing and takes no click).
   function touched(ev) {
     var now = Date.now();

@@ -1103,7 +1103,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     leave(a, search); a.clock.tick(3000); a.settle();
     ok('stepping out of the box draws the list, once: the editor closed, the new clock, regrouped', a.set.calls.length === 1 && !a.q('[data-lw-in="sla"]') && !!a.q('[data-lw="edit"]') && /^Reply clock: 45 min/.test(a.q('.lw-strip').textContent) && same(listOf(a).slice(0, 4), ['strip', 'heading', 'row L:L2', 'note']), a.set.calls.length + ' calls, ' + JSON.stringify(listOf(a)));
     ok('...and it does not pull the cursor onto Change', a.d.activeElement !== a.q('[data-lw="edit"]'));
-    a.clock.tick(5 * MIN); a.settle();
+    a.clock.tick(2 * MIN); a.settle();   // (L1 reaches the new 45 minute limit at the third minute: that would be a regroup of its own)
     ok('...and nothing more is owed after that', a.set.calls.length === 1);
 
     // a textarea somewhere in the view (a message being written)
