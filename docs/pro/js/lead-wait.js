@@ -21,6 +21,7 @@
 
   var DAY = 86400000;
   var VIEW = '#view-calls';
+  var QUIET_MS = 2500;   // how long the rep's hands must be off the Call Center before its list is drawn again by the clock
   // Where a chip goes: the card, then the place inside it.
   var HOSTS = [['.k-card[data-id]', '.kc-tags'], ['tr.crm-list-row[data-id]', 'td.cl-name'], ['.cl-card[data-id]', '.cl-card-meta']];
   var NEEDS = ['config', 'sanitize', 'toMs', 'callBook', 'status', 'chip', 'overdue', 'hoursLabel'];
@@ -40,6 +41,7 @@
   var editor = null;   // the open reply clock editor: { company, sla, open, close, busy }
   var note = '';       // the line under the editor, kept while it is open
   var seen;            // the company whose profile was in memory when this file last looked
+  var touchedAt = 0;   // when the rep last pressed, touched, scrolled or typed inside the Call Center
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -247,12 +249,14 @@
   /**
    * The list is drawn again when the overdue set is not the one last handed out, and only when that cannot cost the
    * rep anything: the tab is on screen, nobody is typing in it, no row is open, snoozing or being dated, the editor
-   * is closed and no recording is playing. It never reloads the calls.
+   * is closed, no recording is playing and no hand has been on the list for 2.5 seconds (a tap aimed a moment ago must
+   * never land on the row that took its place). It never reloads the calls.
    */
   function regroup() {
     var C = w.NBDCallCenter, st = C && C._state, m = model;
     if (!st || !m || m.off || !m.LW || !m.loaded || isViewer() || m.sig === handed) return;
     if (st.loaded !== true || st.filter !== 'nextsteps' || st.nextSnooze || st.nextSched || st.nextOpen || editor || doc.hidden) return;
+    if (Date.now() - touchedAt < QUIET_MS) return;
     var view = doc.querySelector(VIEW);
     if (!view || (' ' + String(view.className || '') + ' ').indexOf(' active ') === -1) return;
     var a = doc.activeElement, tag = a && a.tagName ? String(a.tagName).toUpperCase() : '';
@@ -425,6 +429,16 @@
     if (!btn || !btn.closest(VIEW)) return;
     var act = btn.getAttribute('data-lw');
     if (act === 'edit') openEditor(); else if (act === 'cancel') cancelEditor(); else if (act === 'save') save();
+  });
+  // Note when a hand is on the Call Center (a hint for regroup() only: it changes nothing and takes no click).
+  function touched(ev) {
+    var now = Date.now();
+    if (now - touchedAt < 250) return;
+    var t = ev && ev.target;
+    try { if (t && typeof t.closest === 'function' && t.closest(VIEW)) touchedAt = now; } catch (_) { /* a hint only */ }
+  }
+  ['pointerdown', 'pointermove', 'mousedown', 'touchstart', 'touchmove', 'wheel', 'keydown'].forEach(function (type) {
+    doc.addEventListener(type, touched, { capture: true, passive: true });
   });
   // What is typed lives here, so it survives the Call Center drawing itself again.
   ['input', 'change'].forEach(function (type) {
