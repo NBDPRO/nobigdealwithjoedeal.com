@@ -33,8 +33,11 @@ the next session needs to act on it.
 ## Merge notes
 
 - The PR changes `functions/**`, so the push-to-main deploy runs the Cloud Functions step as well as hosting.
-- CI: the one real red is `coach-4-screens-2026-11-30`, which is red on `main` itself; PR 3429 fixes it. The unit job's log is cut off at the
-  end (`run-test-manifest.js` prints per-suite groups and then exits), but its stderr `FAILED:` line lists every failed suite and is complete.
+- CI: the one real red on the earlier heads was `coach-4-screens-2026-11-30`, which was red on `main` itself; PR 3429 fixed it (merged
+  2026-12-11, 01:44 UTC) and this branch has merged that `main`. A second, unrelated red: the `Brand-token visual assertions` job failed once in its
+  Playwright install step (`apt` got HTTP 403 from `packages.microsoft.com`, so no test ran) and passed on the heads before and after it. The unit
+  job's log is cut off at the end (`run-test-manifest.js` prints per-suite groups and then exits), but its stderr `FAILED:` line lists every failed
+  suite and is complete.
   A second red seen late on 2026-12-10 is not this PR: `tests/e2e/inbox-layout.spec.js:81` (Authed E2E shard 2) fails for any run that reaches
   it between 23:30 and 23:59:59 UTC (the seeded lead's end-of-day "You promised" nudge outranks its web-lead reason, so the draft is the generic
   one; it failed the same way on an unrelated PR at 23:38 UTC and passes after midnight). Re-run the job, or push, outside that window. Shard 3,

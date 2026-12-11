@@ -165,7 +165,7 @@
       for (var k in o) {
         var r = o[k];
         if (!r || !isFinite(r[0] + r[1])) continue;
-        if (r[0] > n && r[1] <= n) r = [Math.min(r[1], n), r[1]]; // stamped in the future (a clock that was ahead): the strike came after the view it covered, not tomorrow. A view that is itself ahead (the clock was stepped back) leaves the record as written
+        if (r[0] > n && r[1] <= n) r = [r[1], r[1]]; // stamped in the future (a clock that ran ahead, or was set back since): the strike came after the view it covered, not tomorrow. A view that is itself ahead (the clock was stepped back) leaves the record as written
         if (!(s[k] && s[k][0] > r[0])) s[k] = r;
       }
     });
@@ -173,7 +173,7 @@
   }
   function rec(id, v) {
     var s = ld(), n = Date.now(), k;
-    s[id] = [n, v];
+    s[id] = [Math.max(n, v), v]; // never earlier than the view it covers: a clock set back while the card was up would date it a day early, and the prune below would drop it once the clock is right
     for (k in s) if (n - s[k][0] > FRESH_WINDOW_MS + COOL) delete s[k]; // can no longer suppress anything
     mem = s;
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}

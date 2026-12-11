@@ -496,6 +496,32 @@ console.log('\n5. nothing re-fires: blocked storage, cold start, 300 customers, 
   back.cycle('focus');
   const tessCards = back.strikes.filter((s) => s.includes('Tess Fixture')).length;
   ok('a clock set back a day and corrected again does not make a customer strike twice for the same view (Tess, Bob and Cy once each)', back.strikes.length === 3 && tessCards === 1, back.strikes.length + ' strikes, Tess ' + tessCards);
+  // The same step-back with the card still ON SCREEN: the dismissal itself runs on the wrong clock. close() stamps Date.now(), a day EARLIER
+  // than the view the record covers, and once the clock is right again another customer's write prunes it (a stamp older than 6 h 30 min)
+  // while the view is still fresh. A record's stamp is never earlier than the view it covers.
+  const up = makeWorld({ phone: true, ls: 'ok', leads: [LEAD, CY], estimates: [est('E1', 18000, 1)] });
+  up.cycle('focus');                                                                                                       // Tess strikes and her card stays up
+  up.advance(-24 * H);                                                                                                     // the date is set back a day while it is on screen
+  press(up.cards()[0], 'x'); up.advance(300);                                                                              // …and she is dismissed by that clock
+  const upRec = (up.persisted() || {}).L1;
+  ok('a card dismissed while the date is a day behind is stamped no earlier than the view it covers', Array.isArray(upRec) && upRec[0] >= upRec[1], JSON.stringify(upRec));
+  up.advance(24 * H + 5 * MIN);                                                                                            // the clock is right again
+  up.win._estimates = [est('E1', 18000, 1), { id: 'E3', leadId: 'L3', total: 7000, viewedAt: new Date(up.now() - MIN).toISOString() }];
+  up.cycle('focus'); dismiss(up);                                                                                          // Cy strikes: his write prunes whatever is old
+  up.cycle('focus');
+  const upTess = up.strikes.filter((s) => s.includes('Tess Fixture')).length;
+  ok('…and once the clock is right again she does not strike a second time for the same view (Tess and Cy once each)', up.strikes.length === 2 && upTess === 1, up.strikes.length + ' strikes, Tess ' + upTess);
+  // The edge of the future-stamp repair: two customers dismissed in the SAME millisecond share a stamp that is exactly "now". A stamp equal to
+  // the clock is not ahead of it, so the second write must leave the first customer's record alone (repairing it would count its cooldown
+  // from her 25 min old view and end it 25 min early).
+  const twin = makeWorld({ phone: false, ls: 'ok', leads: [LEAD, BOB], estimates: [est('E1', 18000, 25), est('E2', 5000, 1, 'L2')] });
+  twin.cycle('focus');
+  const pair = twin.cards(), tessC = pair.find((c) => textOf(c).includes('Tess')), bobC = pair.find((c) => textOf(c).includes('Bob'));
+  press(tessC, 'x'); press(bobC, 'x'); twin.advance(300);                                                                  // both dismissed in one millisecond
+  twin.advance(10 * MIN);
+  twin.win._estimates = [{ id: 'E1b', leadId: 'L1', total: 18000, viewedAt: new Date(twin.now() - MIN).toISOString() }];   // Tess is viewing again, inside her 30 min
+  twin.cycle('focus');
+  ok('two customers dismissed in the same millisecond: the first one\'s new view 10 min later is still inside her cooldown and stays quiet', pair.length === 2 && twin.strikes.length === 2 && twin.cards().length === 0, pair.length + ' cards, ' + twin.strikes.length + ' strikes, ' + twin.cards().length + ' on screen');
 
   // The cooldown mirrors the server's FRESH_VIEW_COOLDOWN_MS (30 min, functions/customer-audit.js): to the second.
   const S = NOW - 40 * MIN;

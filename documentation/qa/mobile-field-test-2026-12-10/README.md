@@ -20,7 +20,7 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
 | Suite | Assertions | Red on the base commit |
 |---|---|---|
 | `portal-preview-not-a-view-2026-12-10` | 75 | 34 |
-| `buying-intent-strike-one-card-2026-12-10` | 167 | 109 |
+| `buying-intent-strike-one-card-2026-12-10` | 170 | 111 |
 | `offline-one-indicator-2026-12-10` | 136 | 99 |
 | `visit-recorder-tab-saved-bar-2026-12-10` | 103 | 16, then it crashes at the first dock measurement (there is no dock to measure) |
 
@@ -30,7 +30,9 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
 (strike); coming back to a locked phone no longer shows "Weak signal" for minutes nobody watched (offline). A review of that round's own code then
 found one regression in the strike repair and it is fixed too, with two tests that were red first: the repair now leaves a record alone when
 the view it covers is itself ahead of the clock (a clock stepped back a day), because rewriting it let the next prune drop the record and the same
-view struck again.
+view struck again. A third look found the same loop through the write side: a card dismissed while the clock was stepped back was stamped a day
+early, and the next customer's write pruned it. That is fixed too, with three more assertions that were red first (a record is now never stamped
+earlier than the view it covers).
 
 ## 1. Portal preview counted as a customer view
 
@@ -80,9 +82,14 @@ view struck again.
   cooldown stamp dated in the future (a device clock that was once wrong) counts from the view it covered instead of silencing the customer until
   the clock catches up. That repair only applies while the covered view is not itself in the future: after a clock stepped back a day, both
   numbers are ahead, the record stays as written, and the view it covers is still not struck twice (the first version of the repair rewrote the
-  stamp to the wrong clock reading, the next prune then dropped the record, and the same view struck again).
-- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 167 behavioural assertions, a 48-mutant check with no survivors (run on the
-  157-assertion version; the three later fixes each have a test that was red first). Real
+  stamp to the wrong clock reading, the next prune then dropped the record, and the same view struck again). The mirror case is fixed the same way:
+  a card dismissed while the clock was stepped back used to be stamped a day earlier than the view it covers, the next customer's write pruned it as
+  old, and the same view struck again. A record is now stamped `max(now, view)`, so its stamp is never earlier than its view and the prune horizon
+  (6 h + 30 min from the stamp) always outlives the fresh window.
+- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 170 behavioural assertions, a 48-mutant check with no survivors (run on the
+  157-assertion version; each later fix has a test that was red first), then an 18-mutant check of the record logic (`ld`, `rec`, the prune
+  horizon and the strike test) on the final version: 17 killed, and the survivor (`r[1] <= n` read as `<`) differs only for a view dated the very
+  millisecond of "now", where either reading is defensible. Real
   Chromium on the sample dashboard: 390x844 55/55, 360x740 54/54, 430x932 54/54, desktop 1280x800 50/50, tablet 820x1180 and landscape 844x390 54/54
   each, plus the repair proofs (27/27 at four widths, 36/36 landscape and tablet matrix, theme sweep).
 - **Not covered.**
@@ -94,9 +101,12 @@ view struck again.
     card says "A customer is viewing your portal" and Call answers "No phone number on this lead".
   - CSS relative colour (the Call label flip) needs Safari 16.4 / Chrome 119 or later; older browsers keep the fixed fallback, which is the old
     behaviour.
-  - A device clock stepped back by many hours while a card is on screen, then the card dismissed: that card's own record is written by the wrong
-    clock. The repair above keeps it from striking the same view twice; it cannot know the right time (any cooldown kept by the device clock has
-    this limit).
+  - The memory trusts the device clock, and nothing in the page can tell a wrong clock from elapsed time. A clock set forward by 6.5 h or more
+    while a card is dismissed makes that write prune the other customers' records as old, so they strike again once the clock is corrected. A stamp
+    written while the clock ran ahead survives a later step back, so a genuinely new view inside that stretch is held back until the inflated
+    cooldown ends. A right clock stepped back by less than the age of the view a record covers rewrites that record to the view's time, which
+    shortens its cooldown (that rewrite predates this PR). A clock stepped back a day and corrected again, with the card up or already dismissed, no
+    longer strikes the same view twice (both pinned above); closing the rest needs a trusted time source.
 
 ## 3. Two sync banners with different counts
 
@@ -119,10 +129,15 @@ view struck again.
 - **Not covered.**
   - `offline-manager.js` still owns a separate sticky warning (`#nbd-offline-banner`, z-index 99000, "offline items were lost") that paints over the strip when it appears. The alert-health banners paint over it too. Measured in the last review: on the customer page the sticky warning (102 px) completely covers the strip (94 to 96 px across two runs) until its x is tapped; the owner/admin alert-health banner (48 to 80 px) hides the strip and every header control at 360x740 and in landscape, half-clips the strip's first line on a notched phone, and on a phone without a notch covers the top 16 px of a strike card. The strip itself never overlaps a strike card.
   - While the strip is up, the header controls under it (notifications, profile menu) cannot be tapped, and in pill mode the pill sits over the clock and bell icons. The deleted banner had the same position and z-index, so this is not new, but it now also applies to the "weak" case.
-  - `--nbd-top-chrome` is republished on each redraw (the 4 s poll, `resize`, `focus`, `online` / `offline`), so a change that moves the strip
-    without any of those, a safe-area inset change on its own, waits for the next poll, and nothing observes the strip's size.
-  - On themes with a dark `--gold` (the light-background ones, at least five, among them daylight, paper and ink) the strip text sits at 2.70
-    to 3.75:1 (the same ratio the old banner had).
+  - `--nbd-top-chrome` is republished on each redraw (the 4 s poll, `resize`, `focus`, `online` / `offline`, a `navigator.connection` `change`, and
+    the page becoming visible again), so a change that moves the strip without any of those, a safe-area inset change on its own, waits for the
+    next poll, and nothing observes the strip's size.
+  - The strip paints `#1a1a1a` on `var(--gold)`, as the old banner did. `theme-system.css` has five light themes under 4.5:1 for that pair (daylight
+    2.70, poke-center and chalk-line 2.94, paper 3.54, ink 3.75) and the theme engine has eleven light-mode rows under it (brutalist 1.79 up to
+    avatar-air 4.34). On the dashboard, though, `theme-bridge.css` pins `--gold` to the orange accent on `body`: scratch pages built with the
+    dashboard's stylesheet order measured 8.10:1 for seven themes in light mode (brutalist, daylight, ink, paper, minimalist, avatar-air,
+    nbd-original), and the customer page, which pins `nbd-original`, measured 9.08:1 (5.46:1 in Presentation Mode), in headless Chrome. No page
+    found here shows the low case, so nothing was changed for it; a page that put the strip over a static light theme without that bridge would.
   - The e2e spec edit (`tests/e2e/phone-offline-safety.spec.js`) ran green in CI's e2e shard 3 (185 tests) on the pushed head.
   - `#nbd-offline-banner` is also the id of the sticky warning above, so an assertion of "no `#nbd-offline-banner`" false-positives on the customer page.
   - Nothing ran on WebKit.
@@ -137,7 +152,7 @@ view struck again.
   40 px-step scroll sweep (flag off, saved bar, 42 calls owed; re-measured in the final review) the circle's box overlaps a Call / Maps / Handled
   button at about 91% of positions at 390x844 (92% at 360x740, 91% at 430x932), covers at least a quarter of one at about 24% (390x844), and a tap
   aimed at a button or a line of text would land on the circle at about 6% (390x844). Over the glyphs of ordinary text (not button labels) the circle
-  overlaps at about 5% (4% at 360 and 430). An earlier draft quoted "text overlap at 86% / 95% / 79%"; that came from a harness that counted the
+  overlaps at about 5% (4% at 360 and 430). An earlier draft quoted a "text overlap" of 79 to 95%; that came from a harness that counted the
   label glyphs inside those buttons with box rectangles, two later runs did not reproduce it, and it is withdrawn. The same overlap exists on every
   phone view, not only Home.
 - **The fix already existed, and never reached Jo's phone.** 2026-11-19 (Jo's call): `visit-recorder-tab.js` puts a Record cell in the bottom nav and the
@@ -175,8 +190,8 @@ view struck again.
 - Strike card: publish `--nbd-top-chrome` from the alert-health banner; preempt a stale card when an overlay opens; give View a label-in-name
   accessible name and pause the 45 s timer on hover and focus.
 - Offline: let `offline-manager.js`'s sticky warning and the alert-health banners stack with the strip (`alert-health-banner.js` also ignores the
-  safe-area top inset, so its text sits under the notch); observe the strip's size instead of polling; fix the strip contrast on the themes with a
-  dark `--gold`.
+  safe-area top inset, so its text sits under the notch); observe the strip's size instead of polling; check the strip's contrast on any page that
+  shows it over a static light theme without the dashboard's `--gold` bridge (section 3).
 - `.view-scroll`'s 80 px bottom padding double-counts the nav that `body` padding already reserves: about 110 px of dead space after the last row
   (`visit-recorder.css`).
 - Portal: the admin tile now skips preview tokens, but the `portal_tokens` purge above would also stop the 500-document link-reuse reads from growing.
@@ -188,7 +203,7 @@ view struck again.
   not-on-window list in `tests/smoke/dashboard.test.js`.
 - `scripts/run-test-manifest.js` FLOORS is stale by 31 (a warning only; never edit FLOORS per PR).
 - `docs/pro/dashboard.html` is one inline `style=` literal under its ratchet ceiling (816 against 817); that slack predates this PR.
-- `coach-4-screens-2026-11-30` is red on `main` (PR 3429 fixes it); not touched here.
+- `coach-4-screens-2026-11-30` was red on `main` until PR 3429 fixed it (merged 2026-12-11, 01:44 UTC); not touched here.
 - `tests/e2e/inbox-layout.spec.js:81` ("thanks for reaching out|got your message") is a time-of-day failure that is not in this PR: for a run that
   reaches it between 23:30 and 23:59:59 UTC, `buildItems` in `docs/pro/js/layouts/inbox.js` ranks the seeded lead's "You promised" nudge
   (due at the end of the day) above its web-lead reason (due 30 minutes after creation), so the draft is the generic "following up on your roof"
