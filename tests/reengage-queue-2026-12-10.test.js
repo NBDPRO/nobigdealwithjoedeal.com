@@ -15,6 +15,8 @@
  *   6. the real phone hand-off: the server is asked before Messages opens; a "no" opens nothing
  *   7. names       the company and rep in a draft come from this tenant, through the real brand resolver
  *   8. the setting who may change the number of days, what is accepted, and that a save cannot land on another company
+ *  8b. a save still out when the account changes (nothing is said on the next account's screen) or when the rep has
+ *                  gone on to type in another box (their cursor and the list are left alone); the hold markers
  *   9. two tenants, an account change, and the zone
  *  10. nothing is sent or written by looking, opening or typing
  *  11. every value from a lead, a tenant or a server reply is escaped
@@ -112,9 +114,17 @@ function boot(opts) {
   const page = dom.document.createElement('div'); page.setAttribute('id', 'view-calls');
   const screen = dom.document.createElement('div'); screen.setAttribute('class', 'view-scroll');
   page.appendChild(screen); dom.document.body.appendChild(page);
+  // The view puts the caret back at the end of the Search box after it draws (the fake box has no selection to set).
+  const ELEMENT = Object.getPrototypeOf(screen);
+  if (typeof ELEMENT.setSelectionRange !== 'function') ELEMENT.setSelectionRange = function () {};
   let raw = '', paints = 0;
   const inner = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(screen), 'innerHTML');
-  Object.defineProperty(screen, 'innerHTML', { configurable: true, get() { return raw; }, set(v) { raw = String(v); paints++; inner.set.call(this, v); } });
+  Object.defineProperty(screen, 'innerHTML', { configurable: true, get() { return raw; }, set(v) {
+    raw = String(v); paints++; inner.set.call(this, v);
+    // a drawn Search box starts with the value its markup carries, as a real one does (the view reads its length to put the caret back)
+    const box = this.querySelector('#ccSearch');
+    if (box && typeof box.value !== 'string') box.value = box.getAttribute('value') || '';
+  } });
 
   const rowsDb = { phone_text_days: [], phone_calls: o.calls || [] };
   const spies = {
@@ -976,6 +986,137 @@ async function block(title, fn) {
     S.ok('a company admin also sees a teammate\'s quiet lead in their company', same(admin.x.ids(), QUIET.concat('OTHERS')), show(admin.x.ids()));
     const rep = await can({ role: 'sales_rep', companyId: 'co1' }, { tenant: 'co1' });
     S.ok('...a sales rep does not', same(rep.x.ids(), QUIET), show(rep.x.ids()));
+  });
+
+  await block('8b. a save that is still out when the account changes, or when the rep has gone on to another box', async () => {
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const DEBT_WAIT = 700;   // more than the screen's wait after a box is left
+    const editing = async (o) => { const x = boot(o); await x.open(); await x.tap(x.find('[data-rq="change"]')); x.type(x.find('[data-rq-in="days"]'), '30'); return x; };
+    /** The editor open on a typed 30 and its save out on a slow connection, until land() lets it come back. */
+    const out = async (o) => {
+      const x = await editing(o);
+      x.st.hold = new Promise((r) => { x.release = r; });
+      x.set = K.spy(x.CC.setFilter); x.CC.setFilter = x.set;
+      K.click(x.dom, x.find('[data-rq="save"]')); await x.settle();
+      return x;
+    };
+    const land = async (x) => { x.st.hold = null; x.release(); await x.settle(); };
+    const leave = async (x, box) => { box.blur(); K.fire(x.dom, box, 'focusout'); await pause(DEBT_WAIT); };
+
+    // another account is on the screen when the save comes back
+    const swap = async (change) => { const x = await out(); change(x); await x.emit('nbd:company-profile-loaded'); await land(x); return x; };
+    const other = await swap((x) => { x.win._user = { uid: 'V', displayName: 'Vic Other' }; x.st.tenant = 'co2'; x.win._companyProfile = { reengage: { days: 22 } }; x.win._leads = [quietLead('VLEAD', { userId: 'V', lastContactedAt: ago(100) })]; });
+    S.ok('control: the other company\'s screen is drawn, with its own settings line', same(other.ids(), ['VLEAD']) && other.note() !== null, show(other.ids()));
+    S.ok('the account and the company change while the save is out: no words about that save on the next account\'s settings line, and no editor', other.note() === '' && other.all('[data-rq-in="days"]').length === 0, other.note());
+    const sameCo = await swap((x) => { x.win._user = { uid: 'V', displayName: 'Vic Other' }; x.win._leads = [quietLead('VLEAD', { userId: 'V', lastContactedAt: ago(100) })]; });
+    S.ok('another user of the same company signs in while the save is out: the save still stands, and "Saved" is not announced on their screen', sameCo.spies.save.calls.length === 1 && same(sameCo.ids(), ['VLEAD']) && sameCo.note() === '', sameCo.note());
+    const early = await editing();
+    let freeEarly;
+    early.win._resolveCompanyKey = K.spy(async () => { await new Promise((r) => { freeEarly = r; }); return 'U'; });
+    K.click(early.dom, early.find('[data-rq="save"]')); await early.settle();
+    early.win._user = { uid: 'V', displayName: 'Vic Other' }; early.st.tenant = 'co2'; early.win._companyProfile = { reengage: { days: 22 } }; early.win._leads = [quietLead('VLEAD', { userId: 'V', lastContactedAt: ago(100) })];
+    await early.emit('nbd:company-profile-loaded');
+    freeEarly(); await early.settle();
+    S.ok('...and the same when the account changes during the company check: nothing is written, and nothing is said on the next account\'s screen', early.spies.save.calls.length === 0 && early.note() === '' && same(early.ids(), ['VLEAD']), early.note());
+
+    // the rep has gone to the Search box while the save was out
+    const a = await out();
+    const search = a.find('#ccSearch'); search.focus();
+    const drawn = a.paints();
+    await land(a);
+    S.ok('the save lands and is stored: the profile holds the new number', a.spies.save.calls.length === 1 && a.win._companyProfile.reengage.days === 30);
+    S.ok('the Search box keeps the cursor', a.dom.document.activeElement === search);
+    S.ok('the list is not drawn again under it', a.set.calls.length === 0 && a.paints() === drawn, a.set.calls.length + ' calls');
+    S.ok('the line says Saved, where it already is', a.note() === 'Saved for your whole company.', a.note());
+    await leave(a, search);
+    S.ok('stepping out of the box draws the list, once: the editor closed, the new number, the new list', a.set.calls.length === 1 && a.all('[data-rq-in="days"]').length === 0 && !!a.find('[data-rq="change"]') && a.heading() === 'Re-engage (30+ days quiet) 3' && a.note() === 'Saved for your whole company.', a.set.calls.length + ' calls, ' + a.heading());
+    S.ok('...and it does not pull the cursor onto Change', a.dom.document.activeElement !== a.find('[data-rq="change"]'));
+    await pause(DEBT_WAIT);
+    S.ok('...and nothing more is owed after that', a.set.calls.length === 1);
+
+    // a draft's message box is being typed in
+    const b = await out();
+    await b.tap(b.draft('DANA', 'season'));
+    const msg = b.box('DANA'); msg.focus(); b.type(msg, 'Hi Dana, a few words of my own.');
+    b.set.calls.length = 0;
+    await land(b);
+    S.ok('a message box with the cursor is left alone too: no draw, the cursor and the words kept, Saved where the line is', b.set.calls.length === 0 && b.dom.document.activeElement === msg && msg.value === 'Hi Dana, a few words of my own.' && b.note() === 'Saved for your whole company.', b.set.calls.length + ' calls, ' + b.note());
+
+    // a save that failed, with the rep typing elsewhere: say so where the line is, and leave the editor usable
+    const bad = await out();
+    bad.st.save = 'down';
+    bad.find('#ccSearch').focus();
+    await land(bad);
+    S.ok('a failed save with the cursor elsewhere: nothing is drawn, the words are on the line, and the editor is usable again where it is', bad.set.calls.length === 0 && bad.note() === 'That did not save. Try again.' && !!bad.find('[data-rq-in="days"]') && !off(bad.find('[data-rq="save"]')) && !off(bad.find('[data-rq-in="days"]')), bad.note());
+
+    // nobody steps out of the box: the next draw by the view pays what is owed
+    const d = await out();
+    d.find('#ccSearch').focus();
+    await land(d);
+    d.find('#ccSearch').blur();
+    d.CC.setFilter('nextsteps'); await d.settle();
+    const after = d.set.calls.length;
+    K.fire(d.dom, d.find('#ccSearch'), 'focusout'); await pause(DEBT_WAIT);
+    S.ok('a draw by the view itself pays the debt: the editor is closed, and no second draw follows', after === 1 && d.set.calls.length === 1 && d.all('[data-rq-in="days"]').length === 0 && d.note() === 'Saved for your whole company.', after + ' / ' + d.set.calls.length);
+
+    // the rep is back in a box when the wait is over: it waits for the next time they step out
+    const e2 = await out();
+    e2.find('#ccSearch').focus();
+    await land(e2);
+    const again = e2.find('#ccSearch');
+    again.blur(); K.fire(e2.dom, again, 'focusout'); again.focus();
+    await pause(DEBT_WAIT);
+    S.ok('stepping out and straight back into a box draws nothing yet', e2.set.calls.length === 0 && e2.dom.document.activeElement === again, e2.set.calls.length + ' calls');
+    await leave(e2, again);
+    S.ok('...and it is drawn once they do step out', e2.set.calls.length === 1 && e2.all('[data-rq-in="days"]').length === 0);
+
+    // a button elsewhere had the cursor: the editor still has to close, but the cursor is not pulled onto Change
+    const f = await out();
+    f.inRow('DANA', '[data-cc="ndone"]').focus();
+    await land(f);
+    S.ok('a button elsewhere: the list is drawn (the editor must close) and the cursor is not pulled onto Change', f.set.calls.length === 1 && f.all('[data-rq-in="days"]').length === 0 && f.dom.document.activeElement !== f.find('[data-rq="change"]') && f.note() === 'Saved for your whole company.', f.set.calls.length + ' calls');
+
+    // the controls: the cursor is still in the editor's own box, or nowhere at all
+    const g = await out();
+    g.find('[data-rq-in="days"]').focus();
+    await land(g);
+    S.ok('control: the cursor in the editor\'s own box: drawn at once, Saved, and the cursor goes back to Change', g.set.calls.length === 1 && g.all('[data-rq-in="days"]').length === 0 && g.note() === 'Saved for your whole company.' && g.dom.document.activeElement === g.find('[data-rq="change"]'), g.set.calls.length + ' calls, ' + g.note());
+    const h = await out();
+    h.dom.document.activeElement = null;
+    await land(h);
+    S.ok('control: the cursor nowhere in particular: drawn at once, Saved, cursor on Change', h.set.calls.length === 1 && h.note() === 'Saved for your whole company.' && h.dom.document.activeElement === h.find('[data-rq="change"]'), h.set.calls.length + ' calls');
+
+    // a company profile landing for the same account while the rep is typing in the Search box
+    const p = boot();
+    await p.open();
+    p.set = K.spy(p.CC.setFilter); p.CC.setFilter = p.set;
+    const typing = p.find('#ccSearch'); typing.focus();
+    await p.emit('nbd:company-profile-loaded');
+    S.ok('a profile lands for the same account while the rep types in the Search box: the list is not drawn under them', p.set.calls.length === 0 && p.dom.document.activeElement === typing, p.set.calls.length + ' calls');
+    await leave(p, typing);
+    S.ok('...it is drawn when they step out', p.set.calls.length === 1);
+    const q = boot();
+    await q.open();
+    q.set = K.spy(q.CC.setFilter); q.CC.setFilter = q.set;
+    q.find('#ccSearch').focus();
+    q.win._user = { uid: 'V', displayName: 'Vic Other' }; q.win._leads = [quietLead('VLEAD', { userId: 'V', lastContactedAt: ago(100) })];
+    await q.emit('nbd:company-profile-loaded');
+    S.ok('control: another account\'s profile lands while the rep types: drawn at once (the last account\'s rows cannot stay)', q.set.calls.length === 1 && same(q.ids(), ['VLEAD']), q.set.calls.length + ' calls ' + show(q.ids()));
+
+    // what the Call Center's reply-clock code reads before it draws the list by its clock
+    const m = boot();
+    await m.open();
+    S.ok('nothing open: nothing in the section asks for the list to be left alone', m.all('[data-hold-redraw]').length === 0);
+    await m.tap(m.draft('DANA', 'season'));
+    S.ok('an open draft asks for it', same(m.all('[data-hold-redraw]').map((e) => e.getAttribute('class')), ['rq-draft']), show(m.all('[data-hold-redraw]').map((e) => e.getAttribute('class'))));
+    m.st.share = { shared: true, via: 'sms' }; m.st.hold = new Promise((r) => { m.release = r; });
+    K.click(m.dom, m.inRow('DANA', '[data-rq="sms"]')); await m.settle();
+    S.ok('...and still does while its hand-off is out', m.all('[data-hold-redraw]').length === 1 && m.all('.rq-draft').length === 1);
+    m.st.hold = null; m.release(); await m.settle();
+    await m.tap(m.find('[data-rq="change"]'));
+    S.ok('an open days editor asks for it too', same(m.all('[data-hold-redraw]').map((e) => e.getAttribute('class')).sort(), ['pc-meta rq-set', 'rq-draft']), show(m.all('[data-hold-redraw]').map((e) => e.getAttribute('class'))));
+    await m.tap(m.find('[data-rq="cancel"]')); await m.tap(m.inRow('DANA', '[data-rq="close"]'));
+    S.ok('both closed: nothing asks for it', m.all('[data-hold-redraw]').length === 0);
   });
 
   await block('9. two tenants, an account change, and the zone', async () => {
