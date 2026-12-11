@@ -4306,6 +4306,10 @@ async function run() {
     ['Assign carries the customer\'s contact: { customerEmail, customerPhone, updatedAt }', () => ({ customerEmail: 'glen@example.test', customerPhone: '(513) 555-0102', updatedAt: now66() })],
     ['Unassign clears it: { customerEmail: \'\', customerPhone: \'\', updatedAt }', () => ({ customerEmail: '', customerPhone: '', updatedAt: now66() })],
     ['a copy starts with no customer details: { owner, addr, customerEmail, customerPhone } all empty', () => ({ owner: '', addr: '', customerEmail: '', customerPhone: '' })],
+    // Repair pass (2026-12-11): a copy or an unassigned estimate also drops the first customer's claim,
+    // photos and a name that only repeats them; Assign puts the card's customer on the estimate.
+    ['a copy or Unassign leaves nothing of the first customer: { owner, addr, customerEmail, customerPhone, claim: null, photos: [], name: \'\', updatedAt }', () => ({ owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [], name: '', updatedAt: now66() })],
+    ['Assign puts the customer on it: { owner, addr, customerEmail, customerPhone, claim: null, photos: [], updatedAt }', () => ({ owner: 'Glen Hartley', addr: '2 Oak St, Dayton, OH 45402', customerEmail: 'glen@example.test', customerPhone: '(513) 555-0102', claim: null, photos: [], updatedAt: now66() })],
   ];
   for (const [who, db67, id] of [['solo owner, own estimate', solo67, 's67-est-solo'], ['sales_rep, own estimate', rep67, 's67-est-rep']]) {
     for (const [label, make] of estWrites67) await x67(who + ': ' + label, 'allow', updateDoc(doc(db67, 'estimates/' + id), make()));
@@ -4322,6 +4326,10 @@ async function run() {
   await x67('sales_rep: …or a teammate\'s customer in the same company', 'allow', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealTo67('s67-mate')));
   await x67('sales_rep: never a customer of another company', 'deny', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealTo67('s67-other')));
   await x67('solo owner: never someone else\'s customer', 'deny', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealTo67('s67-other')));
+  // Unassign takes the customer off the open deal (repair pass, 2026-12-11): no customer, no contact.
+  const dealClear67 = () => ({ leadId: null, customerEmail: '', customerPhone: '', updatedAt: '2026-12-11T15:00:00.000Z' });
+  await x67('solo owner: Unassign takes the customer off its open deal: { leadId: null, customerEmail, customerPhone, updatedAt }', 'allow', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealClear67()));
+  await x67('sales_rep: the same on its open deal', 'allow', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealClear67()));
   console.log('  67: ' + s67Pass + ' assign / unassign / duplicate checks passed, ' + s67Fail.length + ' failed');
   if (s67Fail.length) {
     throw new Error('67 assign, unassign and duplicate: ' + s67Fail.length + ' check(s) went the wrong way:\n    ' + s67Fail.join('\n    '));
