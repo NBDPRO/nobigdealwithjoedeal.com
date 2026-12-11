@@ -39,8 +39,11 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
     cached formatters and bounded loops (400 days).
   - `firstContact`, `status`, `chip`, `overdue`. Overdue skips the same parks Next steps does (snooze, a later
     follow-up date, a running hold, lost), so the sidebar count and the list agree.
-  - `medianFirstResponseBySource(o)` takes the same options object as the Weekly tab's week report. Its cohort is
-    timed leads only (imports and samples are out), and a lead still waiting never counts as zero.
+  - `medianFirstResponseBySource(o)` takes the same options object as the Weekly tab's week report, and files a lead
+    under the same week the tab does: the day it entered the pipeline (`promotedAt`, else `createdAt`). How long it
+    waited still runs from `createdAt`. Its cohort is timed leads only (archived, Do Not Contact, sample, import and
+    prospect leads are out, and so is a repeat customer's new job), so a row's lead count is not the tab's: take the
+    medians from this and the counts from the tab. A lead still waiting never counts as zero.
 - **Screen** (`docs/pro/js/lead-wait.js`, `window.NBDLeadWaitUI`, plus `docs/pro/css/lead-wait.css`):
   - Chips on kanban cards, desktop list rows, phone list cards and Next steps rows (never on job cards):
     "Waiting 6 min", red once past the limit, "After hours" or "..., paused" outside hours, "Answered in 4 min"
@@ -48,7 +51,9 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
     for screen readers, and a Next steps row's button is described by its chip (`aria-describedby`).
   - A count beside Call Center in the sidebar (`lw-nav`, its own element): new leads past the limit. Hidden at 0 and
     for viewers. In the collapsed sidebar it is a small ring in the bottom corner of the icon (the Call Center's own
-    count has the top corner), as the repo's other rail counts are.
+    count has the top corner), as the repo's other rail counts are. In the open sidebar it sits at the right edge, and
+    while the Call Center's red count is showing it perches on the phone icon's top corner instead, because the row
+    has no room for both beside the label.
   - Next steps: a "Reply clock" line, then the late rows under "Uncontacted > N min (n)", longest wait first, then
     the usual list. The minute tick regroups only when the overdue set changed and nobody is typing, a row is open,
     the editor is open, a recording is playing, a box or draft is marked `data-hold-redraw`, or the rep's hands were
@@ -67,12 +72,12 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
   branch), `docs/pro/js/script-loader.js`, `docs/pro/dashboard.html` and `docs/pro/customer.html` (version bumps
   only), `tests/ci-manifest.json`.
 
-## Review (two rounds on 2026-12-10 and 2026-12-11)
+## Review (three rounds, 2026-12-10 and 2026-12-11)
 
-Independent reviewers (time, tenant isolation, outreach, regression, ask-fit and security lenses) read this branch. Every
-confirmed finding was fixed test first (a red test commit, then the fix), except two nits that are written down instead:
-this note's old wording of first contact (fixed above) and the stale role after an in-page account switch (a known limit
-below). What changed because of them:
+Independent reviewers (time, tenant isolation, outreach, regression, ask-fit and security lenses, then code, fuzzing and
+a real browser) read this branch. Every confirmed finding was fixed test first (a red test commit, then the fix), except
+two nits that are written down instead: this note's old wording of first contact (fixed above) and the stale role after
+an in-page account switch (a known limit below). What changed because of them:
 
 - **Time:** a follow-up date parks a lead by the Call Center's own Eastern day (its `todayYmd`), not the browser's.
 - **Tenant:** call rows count only for the signed-in account's own uid, so another account on the same page never
@@ -91,15 +96,35 @@ below). What changed because of them:
   A row with a chip can be 42 to 45 px tall when the chip or the due label drops to a second line.
 - **Chip colour:** the plain and the paused chip words mix the theme's muted colour half-way to its text colour. They
   clear 4.5:1 on all 82 themes across the five surfaces a chip sits on (worst 4.79; it was 2.89). The other three states
-  keep the repo's own `--ui-*-text` tokens: on the default dark kanban card "Answered" measures 4.47:1 and late 4.50:1,
-  and a few novelty themes (easter, ghost, gameboy-dmg) are under 4.5:1 for waiting, answered or late. Left as the
-  tokens' own behaviour.
+  keep the repo's own `--ui-*-text` tokens. That sweep covered the 82 themes in `theme-system.css`, not the 207 the theme
+  engine can paint, and on a kanban card the palette's saturated surface sank a chip's words to 1.96:1 (avatar-fire,
+  my-hero-academia, spongebob and others). Each chip now mixes its tint into the theme's own surface (`var(--s)`), so it
+  paints one solid colour of its own. Measured in Chrome on the real stylesheets over all 208 themes in both modes, on a
+  kanban card, a list row, a phone card and a Next steps row: late and paused have none under 4.5:1 (worst 4.80 and
+  4.54), and the default dark card's late and answered chips went from 4.50 and 4.47 to 5.06 and 5.15. Five
+  combinations are left, the themes' own gold and green text tokens in light mode: waiting on easter (3.45), sakura
+  (3.69), frosted (3.98) and lofi (4.21), answered on ghost (3.87). Left as the tokens' own behaviour.
 - **Collapsed sidebar:** the count used to vanish there while the repo shows its other counts there on purpose. It is
   now a corner ring (box 16 px tall, no overlap with the Call Center badge on either theme).
+- **Open sidebar:** with the Call Center's red count showing, the row (icon, label, red count) has no room for a second
+  ring. At the Comfortable and Large UI sizes the row cut the ring off (by 6.5 and 13.2 px), and at every size a ring
+  that shrank let two digits cross its own stroke. The ring now never shrinks, and beside the red count it perches on
+  the phone icon's top corner. Measured at the four UI sizes with 1, 12, 99 and 150 waiting: nothing is cut off, the
+  digits stay inside the ring and the red count is never touched.
 - **Screen readers:** a late chip read the same as a waiting one and the chip was invisible inside a Next steps row's
   button (an `aria-label` stands in for what is inside a button). Now: hidden words for a late chip, no `aria-label` on
   a bare span, and the button described by its chip. Chrome's accessibility tree gives "Open Lee Late" the description
-  "Waiting 42 min, past the limit".
+  "Waiting 42 min , past the limit" (a space where the two spans meet, in the tree only; the page's own text has none).
+- **Forced colours:** Windows high contrast paints every chip alike and drops box-shadows, which took the late chip's
+  ring, its only cue besides colour. It gets a 2 px outline of its own text colour there.
+- **Weekly median:** it filed a promoted prospect under the week it was created, not the week it entered the
+  pipeline, so its cohort differed from the Weekly tab's. It now files by `promotedAt` as the tab does, and its header
+  says which leads are out.
+- **Loader numbers:** `call-center-view.js?v=42` was also held by another open PR (since merged). Two PRs with the same
+  tag on different bytes merge with no conflict and ship the new bytes under a cached tag, so this branch uses 45.
+- **Tests for what a mutant could remove:** the clock's redraw stays parked while the reply clock editor is open with
+  focus on its Save button, not in a box. `overdue()` lost a lost-stage check no input can reach (a lead still in New
+  has no lost role).
 
 ## Before it ships
 
@@ -111,10 +136,16 @@ below). What changed because of them:
   Both skip the same parked leads, but a late lead for which the engine returns no row is counted in the sidebar and
   missing from the group. A search typed into the Call Center narrows the group, not the count.
 - Known limit: the row wrap needs `:has()`. A browser without it keeps the old single-line row (long names shorten).
-  In the collapsed sidebar the ring sits beside the phone icon and can touch its edge by a few pixels, depending on
-  the platform's emoji font.
+- Known limit: in the collapsed sidebar the ring covers the lower part of the phone icon (about 7 px of it), and a
+  count of 100 or more loses the ring's left edge there. In the open sidebar beside the red count, 100 or more waiting
+  reaches the top of the label's first letter (about 5 px wide and 3 px tall at most), and at the Large UI size even two
+  digits touch the top of the label's line box by about 1 px.
 - Known limit: after an account switch inside an open page, the role that decides who sees the count and the Change
   button can be the previous account's for a few seconds. The Firestore rules decide who may save, so no write goes
   through for the wrong role.
+- Version numbers: this branch sets `script-loader.js?v=297` on `dashboard.html` and `customer.html` and
+  `call-center-view.js?v=45` in `script-loader.js`. The re-engage branch holds 298 and 43, the email digest 299 and 44,
+  the estimate scope standard 296. Whichever of this and the re-engage branch merges second conflicts only on those
+  three tag lines: keep the higher number on each and run `tests/asset-version-consistency-2026-11-14.test.js`.
 - Jo to confirm the assumptions above, in particular hours counting seven days a week.
 - Wire `medianFirstResponseBySource` into the Weekly tab once PR #3424 lands.
