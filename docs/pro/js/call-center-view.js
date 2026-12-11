@@ -306,15 +306,19 @@
   // bundle at boot; asking again here gives a failed fetch its retry. Absent or off: null, and the list is unchanged.
   var leadWaitAsked = false;
   function leadWaitSplit(rows) {
+    // The bundle is three requests (the stylesheet, the logic, the screen). The screen alone does nothing, so it is the
+    // module only while the logic it stands on is in too.
     var U = window.NBDLeadWaitUI;
-    if (U && typeof U.nextSteps === 'function') { try { return U.nextSteps(rows) || null; } catch (_) { return null; } }
+    if (U && window.NBDLeadWait && typeof U.nextSteps === 'function') { try { return U.nextSteps(rows) || null; } catch (_) { return null; } }
     var SL = window.ScriptLoader;
     if (!leadWaitAsked && SL && SL.bundles && SL.bundles.leadwait && typeof SL.loadBundle === 'function') {
       leadWaitAsked = true;
-      Promise.resolve(SL.loadBundle('leadwait')).then(function () {
-        if (!window.NBDLeadWaitUI) { leadWaitAsked = false; return; }
-        if (state.loaded && state.filter === 'nextsteps') render();
-      }, function () { leadWaitAsked = false; });
+      try {
+        Promise.resolve(SL.loadBundle('leadwait')).then(function () {
+          if (!window.NBDLeadWaitUI || !window.NBDLeadWait) { leadWaitAsked = false; return; }
+          if (state.loaded && state.filter === 'nextsteps') render();
+        }, function () { leadWaitAsked = false; });
+      } catch (_) { leadWaitAsked = false; }
     }
     return null;
   }
