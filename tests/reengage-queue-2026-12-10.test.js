@@ -160,7 +160,9 @@ function boot(opts) {
     location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls', assign: spies.assign },
     _functions: {}, _httpsCallable: spies.callable,
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    getDoc: spies.getDoc, crypto: nodeCrypto.webcrypto, TextEncoder,
+    // SHA-256 as the page asks for it, answered in the same turn: the real one runs on a thread and would make these taps race the settle()
+    getDoc: spies.getDoc, TextEncoder,
+    crypto: { subtle: { digest: async (_alg, data) => { const h = nodeCrypto.createHash('sha256').update(Buffer.from(data.buffer, data.byteOffset, data.byteLength)).digest(); return h.buffer.slice(h.byteOffset, h.byteOffset + h.byteLength); } } },
     showToast: spies.toast, doc: (_db, col, id) => col + '/' + id, updateDoc: spies.updateDoc, setDoc: spies.setDoc, serverTimestamp: () => 'SERVER_TS',
     STAGE_META: Object.keys(STAGES).reduce((m, k) => { m[k] = { label: STAGES[k][0] }; return m; }, {}),
     stageRole: (k) => (STAGES[k] ? STAGES[k][1] : ''),
@@ -750,7 +752,7 @@ async function block(title, fn) {
     K.click(j.dom, j.inRow('DANA', '[data-rq="mail"]')); await j.settle();
     j.win._user = { uid: 'OTHER', displayName: 'Someone Else' };
     j.st.regHold = null; free(); await j.settle();
-    S.ok('the account changed while the read was out: nothing is opened and the draft is gone', shares(j) === 0 && j.all('.rq-draft').length === 0 && j.status('DANA') === '', show([shares(j), j.status('DANA')]));
+    S.ok('the account changed while the read was out: nothing is opened, the draft is gone and no words are on the next account\'s screen', shares(j) === 0 && j.all('.rq-draft').length === 0 && j.all('[data-cc-status]').every((el) => el.textContent === ''), show([shares(j), j.all('[data-cc-status]').map((el) => el.textContent)]));
     S.ok('nothing was written or sent by any of this', j.spies.updateDoc.calls.length + a.spies.updateDoc.calls.length + b.spies.updateDoc.calls.length === 0 && a.tripped.length + b.tripped.length + j.tripped.length === 0 && a.spies.callable.calls.length === 0);
   });
 
@@ -787,10 +789,10 @@ async function block(title, fn) {
     await mail.tap(mail.draft('DANA', 'season'));
     const body = R.emailBody(mail.box('DANA').textContent);
     await mail.tap(mail.inRow('DANA', '[data-rq="mail"]'));
-    S.ok('Mail asks the server nothing and opens the rep\'s own mail app', same(mail.events.map((e) => e[0]), ['open', 'ask']) && mail.spies.callable.calls.length === 0, show(mail.events.map((e) => e[0])));
-    const href = mail.events[0][1];
+    S.ok('Mail reads the unsubscribe register, asks the server nothing else and opens the rep\'s own mail app', same(mail.events.map((e) => e[0]), ['lookup', 'open', 'ask']) && mail.spies.callable.calls.length === 0, show(mail.events.map((e) => e[0])));
+    const href = mail.events[1][1];
     S.ok('...with their address, the subject and the email form (no STOP line)', href === 'mailto:dana@example.test?subject=' + encodeURIComponent('Your roof this winter') + '&body=' + encodeURIComponent(body) && body.indexOf('STOP') === -1 && body.length > 40, href);
-    S.ok('...and asks whether the email went out', mail.events[1][1] === 'Did the email go out?' && mail.status('DANA') === 'Sent from your mail app. Tap ✓ Done to clear them from this list.', mail.status('DANA'));
+    S.ok('...and asks whether the email went out', mail.events[2][1] === 'Did the email go out?' && mail.status('DANA') === 'Sent from your mail app. Tap ✓ Done to clear them from this list.', mail.status('DANA'));
 
     const half = boot({ realShare: true });
     await half.open();

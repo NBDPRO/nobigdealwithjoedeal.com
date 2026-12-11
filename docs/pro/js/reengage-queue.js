@@ -5,7 +5,8 @@
  * 21 unless an owner changes it), freshest first, and offers three drafts per lead: a project photo, a testimonial
  * and a seasonal check. The rep edits a draft and hands it to their own Messages or Mail app, where they press
  * Send. Nothing in this file sends, schedules or logs a message, and it writes to no lead: Done / Snooze / Not this
- * are the Call Center's own buttons and handlers, and Lost is the pipeline's own moveCard.
+ * are the Call Center's own buttons and handlers, and Lost is the pipeline's own moveCard. The one read it makes
+ * of its own is a single document of the company's email unsubscribe register, when the rep taps Open in Mail.
  *
  *   NBDReengageQueue.section(o)   { html, ids } for call-center-view.js, or null when there is nothing to draw
  *                                 (switched off, a viewer, or the rules are not loaded).
@@ -33,6 +34,8 @@
   var NOT_SAVED = 'That did not save. Try again.';
   var MOVED = 'Your company changed while this was open. Nothing was saved.';
   var CANNOT_SAVE = 'You cannot change this right now. Nothing was saved.';
+  var UNSUBSCRIBED = 'They unsubscribed from email, so Mail was not opened.';
+  var CANNOT_CHECK = 'Could not check the email unsubscribe list, so Mail was not opened. Try again, or call them.';
 
   // What is open on the screen. It belongs to one signed-in account and one loaded company: sameAccount() drops
   // all of it when either changes, so nothing typed or opened for one company is ever shown under another.
@@ -123,6 +126,33 @@
   function repName() {
     var u = window._user || {}, s = window._userSettings || {};
     return String(s.displayName || u.displayName || '').trim().split(/\s+/)[0] || '';
+  }
+  /** The key the company's unsubscribe register files under: the company claim, or the uid of a solo owner. '' until the claims have loaded. */
+  function registerKey() {
+    var c = window._userClaims;
+    if (c == null || typeof c !== 'object') return '';
+    return String(c.companyId || myUid() || '');
+  }
+  function sha256Hex(text) {
+    return window.crypto.subtle.digest('SHA-256', new window.TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  /**
+   * Is this address on the company's unsubscribe register (email_suppressions, one document per address, the key the
+   * customer page and Docs to review use)? 'yes', 'no', or 'unknown' when it could not be read. Mail opens in the rep's
+   * own app, where no server can refuse it, so this read is the only check that an unsubscribe is honoured: an answer
+   * that cannot be had is never taken for a "no".
+   */
+  function unsubscribed(email) {
+    var w = window, e = String(email || '').trim().toLowerCase(), key = registerKey();
+    if (!e || !key || !(w.crypto && w.crypto.subtle) || typeof w.TextEncoder !== 'function' || !w.db || typeof w.doc !== 'function' || typeof w.getDoc !== 'function') return Promise.resolve('unknown');
+    try {
+      return sha256Hex(e)
+        .then(function (h) { return w.getDoc(w.doc(w.db, 'email_suppressions', key + '__' + h)); })
+        .then(function (snap) { return snap && typeof snap.exists === 'function' ? (snap.exists() ? 'yes' : 'no') : 'unknown'; })
+        .catch(function () { return 'unknown'; });
+    } catch (_) { return Promise.resolve('unknown'); }
   }
   function leadName(l) { return ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.address || 'Customer'; }
   function fmtPhone(d) {
@@ -374,12 +404,20 @@
       }
       d.busy = true;
       paintDraft();
-      var r = null;
-      try { r = await ps.share(args); } catch (_) { r = null; }
+      var r = null, stop = '';
+      if (act === 'mail') {
+        var known = await unsubscribed(email);
+        // The rep may have changed account, or closed this draft, while the register was being read.
+        if (!sameAccount()) { rerender(); return; }
+        if (draft !== d) { d.busy = false; return; }
+        stop = known === 'yes' ? UNSUBSCRIBED : known === 'no' ? '' : CANNOT_CHECK;
+      }
+      if (!stop) { try { r = await ps.share(args); } catch (_) { r = null; } }
       d.busy = false;
-      words = r && r.shared === true ? (act === 'sms' ? SENT_TEXT : SENT_MAIL)
-        : r && r.needsTap ? 'Tap the button again to open it.'
-          : r && (r.blocked || r.reason) ? String(r.reason || NOT_SENT) : NOT_SENT;
+      words = stop ? stop
+        : r && r.shared === true ? (act === 'sms' ? SENT_TEXT : SENT_MAIL)
+          : r && r.needsTap ? 'Tap the button again to open it.'
+            : r && (r.blocked || r.reason) ? String(r.reason || NOT_SENT) : NOT_SENT;
     }
     if (!sameAccount()) { rerender(); return; }
     paintDraft();
