@@ -630,6 +630,28 @@ function wordingProblems(text) {
   same('...the first word of the first name, as the other drafts in the CRM do', [intro({ firstName: '  Mary Ann ' }, { company: 'Acme Roofing' }), intro({ firstName: 'José' }, { company: 'Acme Roofing' }), intro({ firstName: "O'Brien-Smith" }, { company: 'Acme Roofing' })],
     ['Hi Mary, this is Acme Roofing.', 'Hi José, this is Acme Roofing.', "Hi O'Brien-Smith, this is Acme Roofing."]);
   same('...only firstName is used for the greeting (never a guess from another field)', intro({ name: 'Dana Smith', lastName: 'Smith', customerName: 'Dana', address: '12 Elm St' }, { company: 'Acme Roofing' }), 'Hi, this is Acme Roofing.');
+  // The first-name box takes whatever a lead typed. Only what reads as a name goes into a customer message.
+  const TRIPS_WORDING = ['http://bit.ly/abc', 'www.spam.example', '$$$FREE$$$', '$500', 'Insurance', 'Claims', 'claim', 'guarantee', 'Guaranteed.', 'Free', 'DISCOUNT', 'Licensed', 'Deductible', 'http'];
+  const NOT_A_NAME = ['bit.ly/x', 'click.here', 'a@b.co', 'www', '<b>Dana</b>', 'Dana&Co', '100%', 'Dana:', 'Dana,', 'Dana/Sam', 'x=1', 'Dana2', '2Pac', 'Dana—Smith', '-Dana', '(Dana)', 'Dana#1', 'Dana_Smith', '"Dana"'];
+  const NOT_NAMES = TRIPS_WORDING.concat(NOT_A_NAME);
+  same('...a first name that is a link, an address, a price or a word the drafts never say is left out: "Hi,"',
+    NOT_NAMES.map((n) => quiet(() => intro({ id: 'L1', firstName: n }, { company: 'Acme Roofing', rep: 'Sam' }))),
+    NOT_NAMES.map(() => 'Hi, this is Sam with Acme Roofing.'));
+  const nameProblems = [];
+  NOT_NAMES.forEach((n) => R.drafts({ id: 'L1', firstName: n }, { company: 'Acme Roofing', rep: 'Sam', nowMs: NOW, tz: NY }).forEach((dr) => {
+    wordingProblems(dr.text).concat(wordingProblems(dr.subject), wordingProblems(R.emailBody(dr.text))).forEach((p) => nameProblems.push(n + ' / ' + dr.id + ': ' + p));
+  }));
+  ok('...so every draft, subject and email form built from them passes every wording rule', nameProblems.length === 0, nameProblems.slice(0, 6));
+  same('...only the first word counts: a name followed by a link keeps the name, a link followed by a name keeps nothing',
+    [intro({ firstName: 'Dana http://bit.ly/abc' }, { company: 'Acme Roofing' }), intro({ firstName: 'http://bit.ly/abc Dana' }, { company: 'Acme Roofing' }), intro({ firstName: 'Free Dana' }, { company: 'Acme Roofing' })],
+    ['Hi Dana, this is Acme Roofing.', 'Hi, this is Acme Roofing.', 'Hi, this is Acme Roofing.']);
+  const REAL_NAMES = ['Dana', "O'Brien-Smith", 'Mary-Jo', 'José', 'Zoë', 'Renée', 'D’Angelo', 'J.', 'Ann', 'Claire', 'Freeman', '王芳', 'Дмитрий', 'Nguyễn'];
+  same('...real names (accents, hyphens, apostrophes, initials, other alphabets) are left as they were; only whole banned words are refused, so "Freeman" stays',
+    REAL_NAMES.map((n) => intro({ firstName: n }, { company: 'Acme Roofing' })),
+    REAL_NAMES.map((n) => 'Hi ' + n + ', this is Acme Roofing.'));
+  // each detector above must be able to fire, or the table proves nothing
+  same('control: put straight into a greeting, each link, price and banned word breaks a wording rule (so the check above can fail)',
+    TRIPS_WORDING.map((n) => wordingProblems('Hi ' + n + ', this is Sam with Acme Roofing.').length > 0), TRIPS_WORDING.map(() => true));
   same('...a company name that ends in a period is not given a second one', [intro(dana, { company: 'Acme Roofing Inc.', rep: 'Sam' }), intro(dana, { company: 'Roofs R Us!' })], ['Hi Dana, this is Sam with Acme Roofing Inc.', 'Hi Dana, this is Roofs R Us!']);
   same('...an empty, blank or non-text company or rep is treated as not given', [intro(dana, { company: '   ', rep: '  ' }), intro(dana, { company: null, rep: null }), intro(dana, { company: 42, rep: {} }), quiet(() => R.drafts(dana)[0].text.slice(0, 26)), quiet(() => R.drafts(dana, null)[0].text.slice(0, 26))],
     ['Hi Dana, this is our team.', 'Hi Dana, this is our team.', 'Hi Dana, this is our team.', 'Hi Dana, this is our team.', 'Hi Dana, this is our team.']);
