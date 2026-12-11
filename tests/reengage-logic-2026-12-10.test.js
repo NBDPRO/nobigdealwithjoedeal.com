@@ -652,7 +652,9 @@ function wordingProblems(text) {
   // The first-name box takes whatever a lead typed. Only what reads as a name goes into a customer message.
   const TRIPS_WORDING = ['http://bit.ly/abc', 'www.spam.example', '$$$FREE$$$', '$500', 'Insurance', 'Claims', 'claim', 'guarantee', 'Guaranteed.', 'Free', 'DISCOUNT', 'Licensed', 'Deductible', 'http'];
   const NOT_A_NAME = ['bit.ly/x', 'click.here', 'a@b.co', 'www', '<b>Dana</b>', 'Dana&Co', '100%', 'Dana:', 'Dana,', 'Dana/Sam', 'x=1', 'Dana2', '2Pac', 'Dana—Smith', '-Dana', '(Dana)', 'Dana#1', 'Dana_Smith', '"Dana"'];
-  const NOT_NAMES = TRIPS_WORDING.concat(NOT_A_NAME);
+  // What an import or a script leaves in the box when it had no name to put there (final review, 2026-12-11).
+  const LEFTOVER = ['undefined', 'UNDEFINED', 'null', 'NaN', 'None', 'Unknown', 'In-house', 'Inhouse'];
+  const NOT_NAMES = TRIPS_WORDING.concat(NOT_A_NAME, LEFTOVER);
   same('...a first name that is a link, an address, a price or a word the drafts never say is left out: "Hi,"',
     NOT_NAMES.map((n) => quiet(() => intro({ id: 'L1', firstName: n }, { company: 'Acme Roofing', rep: 'Sam' }))),
     NOT_NAMES.map(() => 'Hi, this is Sam with Acme Roofing.'));
@@ -664,8 +666,8 @@ function wordingProblems(text) {
   same('...only the first word counts: a name followed by a link keeps the name, a link followed by a name keeps nothing',
     [intro({ firstName: 'Dana http://bit.ly/abc' }, { company: 'Acme Roofing' }), intro({ firstName: 'http://bit.ly/abc Dana' }, { company: 'Acme Roofing' }), intro({ firstName: 'Free Dana' }, { company: 'Acme Roofing' })],
     ['Hi Dana, this is Acme Roofing.', 'Hi, this is Acme Roofing.', 'Hi, this is Acme Roofing.']);
-  const REAL_NAMES = ['Dana', "O'Brien-Smith", 'Mary-Jo', 'José', 'Zoë', 'Renée', 'D’Angelo', 'J.', 'Ann', 'Claire', 'Freeman', '王芳', 'Дмитрий', 'Nguyễn'];
-  same('...real names (accents, hyphens, apostrophes, initials, other alphabets) are left as they were; only whole banned words are refused, so "Freeman" stays',
+  const REAL_NAMES = ['Dana', "O'Brien-Smith", 'Mary-Jo', 'José', 'Zoë', 'Renée', 'D’Angelo', 'J.', 'Ann', 'Claire', 'Freeman', '王芳', 'Дмитрий', 'Nguyễn', 'Nan', 'Nolan', 'Noelle', 'Una'];
+  same('...real names (accents, hyphens, apostrophes, initials, other alphabets) are left as they were; only whole banned words are refused, so "Freeman" stays (and "Nan" is a name; only the exact "NaN" is not)',
     REAL_NAMES.map((n) => intro({ firstName: n }, { company: 'Acme Roofing' })),
     REAL_NAMES.map((n) => 'Hi ' + n + ', this is Acme Roofing.'));
   // each detector above must be able to fire, or the table proves nothing
