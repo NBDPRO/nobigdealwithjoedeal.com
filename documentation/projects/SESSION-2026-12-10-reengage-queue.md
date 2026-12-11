@@ -24,15 +24,17 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
   on that day, here as in Next steps. Do Not Contact leads are counted, not listed.
 - "Editable templates" means each suggestion opens as an editable draft. Tenant-stored template wording is a
   follow-up.
-- The templates state no job, review, weather or price on their own: the rep fills the brackets. No links.
+- The templates state no specific job, review, weather event or price on their own: the rep fills the brackets. No
+  links.
 - Texts are offered only with written texting consent on file (the Call Brief rule); otherwise the email draft, or
   words for a call. Today most leads have no recorded consent, so most rows will offer email or a call.
 - A hand-off stamps nothing; the rep taps ✓ Done.
 - Open in Mail needs a readable unsubscribe register. Mail opens in the rep's own app, where no server can refuse it,
   so a register that cannot be read (offline, a read error, or a company that cannot be told) counts as "maybe
   unsubscribed" and gets no Mail hand-off. The text and call routes are unaffected.
-- A greeting uses the first name only when it reads as a name. A web-form first name such as a link, a price or a
-  digit string gets "Hi," instead.
+- A greeting uses the first name unless it is a link, a price, a digit string or a leftover word such as "undefined"
+  or "None"; those get "Hi," instead. A placeholder a web form might hold ("Homeowner", "TBD") is not caught: the rep
+  edits the draft before it goes out.
 - On by default; off with `feature_flags/_default.reengageQueue = false`.
 
 ## How it works
@@ -99,8 +101,9 @@ Assumptions (a headless run, so the safer reading was taken each time; Jo has no
 
 ## Review (final round, 2026-12-11)
 
-Fuzzing, outreach-state, code, browser and claims reviewers read this branch again. Each confirmed finding was fixed
-test first (a red test commit, then the fix):
+Fuzzing, outreach-state, code, browser and claims reviewers read this branch again. Each confirmed finding has a red
+test commit ahead of its fix (three fix commits also adjusted an assertion they satisfy: the hand-off order, the name
+rule and the call words):
 
 - **A snoozed lead came back a day late.** The view's Snooze writes the day it names as `followUp`, with a hold that
   ends at the start of that day. The queue read that date as a plan "for today or later", so a lead snoozed to Monday
