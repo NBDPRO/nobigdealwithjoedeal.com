@@ -709,6 +709,20 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     const rm = listOf(room);
     ok('59 late rows and one more: the note comes back, over that one row, and nothing says "more"', same(rm.slice(-2), ['note', 'row L:F0']) && rm.filter((x) => x.indexOf('row ') === 0).length === 60 && !/Showing the top/.test(room.html()), JSON.stringify(rm.slice(-3)));
 
+    // A customer who asked not to be contacted is on no reply clock: no chip, not in the group, not in the count.
+    const dncLeads = () => leadSet().concat([
+      { id: 'DNC', firstName: 'Dee', lastName: 'Noreach', stage: 'new', createdAt: NOW - 90 * MIN, doNotContact: true, phone: '(513) 555-0301' },
+      { id: 'DNC2', firstName: 'Dan', lastName: 'Stop', stage: 'new', createdAt: NOW - 80 * MIN, dnc: true, phone: '(513) 555-0302' }]);
+    const dnc = boot({ view: true, leads: dncLeads });
+    await show(dnc);
+    const dl = listOf(dnc);
+    ok('Do Not Contact leads: their rows stay in the tab, below the note, with no chip', !!rowEl(dnc, 'L:DNC') && !!rowEl(dnc, 'L:DNC2') && rowChip(dnc, 'L:DNC') === null && rowChip(dnc, 'L:DNC2') === null &&
+      dl.indexOf('row L:DNC') > dl.indexOf('note') && dl.indexOf('row L:DNC2') > dl.indexOf('note'), JSON.stringify(dl));
+    ok('...and the heading and the count beside Call Center still say 2, the two who can be reached',
+      text1(K.parseTags(dnc.html()).$('.cc-list .lw-h')) === 'Uncontacted > 15 min (2)' && pillShows(dnc) === '2', text1(K.parseTags(dnc.html()).$('.cc-list .lw-h')) + ' / ' + pillShows(dnc));
+    const dncPage = boot({ cards: ['DNC', 'DNC2', 'L1'], leads: dncLeads });
+    ok('...and no card on the board, the list or the phone wears a chip for them (L1 still does)', SURFACES.every((where) => !chipOn(dncPage, where, 'DNC') && !chipOn(dncPage, where, 'DNC2') && !!chipOn(dncPage, where, 'L1')));
+
     const cx = boot({ view: true, compact: true, leads: mk, calls: [patCall()] });
     await show(cx);
     ok('the compact layout draws the same list', same(listOf(cx), list), JSON.stringify(listOf(cx)));
