@@ -4528,7 +4528,8 @@
                 // prompt "Use this new estimate's $0 instead?" — which reads as a
                 // broken estimate rather than a warning, and clicking through
                 // wiped the deal's value from the kanban, KPIs and leaderboard.
-                if (!_canStampJobValue(newVal)) {
+                // Same amount already on the customer: nothing to choose, move the pointer only.
+                if (!_canStampJobValue(newVal) || newVal === existingVal) {
                   await updateDoc(leadRef, {
                     primaryEstimateId: ref2.id,
                     lastEstimateAt: serverTimestamp(),

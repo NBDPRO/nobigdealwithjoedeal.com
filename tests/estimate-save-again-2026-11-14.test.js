@@ -397,11 +397,12 @@ async function main() {
     const helpers = (h !== -1 && at - h < 2000) ? boot.slice(h, at) : '';
     const CER = require(path.join(ROOT, 'functions', 'customer-estimate-rows.js'));
     async function run({ leads, estimates, store, data, editId, failLeadWrite }) {
-      const writes = []; const toastsM = [];
+      const writes = []; const toastsM = []; const asks = [];
       const db = Object.assign({}, store || {});
       Object.keys(leads || {}).forEach((k) => { db['leads/' + k] = Object.assign({}, leads[k]); });
       const win = { _editingEstimateId: editId, _estimates: estimates || [], _user: { uid: 'u1' }, _userClaims: {},
-        showToast: (m) => toastsM.push(m) };
+        showToast: (m) => toastsM.push(m),
+        nbdConfirm: (m) => { asks.push(m); return Promise.resolve(false); } };
       const api = {
         window: win, db: {},
         doc: (_db, col, id) => ({ path: col + '/' + id }),
@@ -423,7 +424,7 @@ async function main() {
       const names = Object.keys(api);
       const save = new Function(...names, helpers + '\nreturn async (data) => ' + body + ';')(...names.map((k) => api[k]));
       const ret = await save(data);
-      return { ret, writes, db, win, toasts: toastsM };
+      return { ret, writes, db, win, toasts: toastsM, asks };
     }
     if (body) {
       const a = await run({ leads: { L1: { jobValue: 0 } }, editId: 'E1', data: { leadId: 'L1', grandTotal: 16200 } });
@@ -445,6 +446,15 @@ async function main() {
       ok('create: lead stamp fails → warning set too', f.ret === 'NEW' && !!f.win._saveEstimateWarning);
       const g = await run({ leads: { L1: { primaryEstimateId: 'E1', jobValue: 16200 } }, editId: 'E1', data: { leadId: 'L1', grandTotal: 16200 } });
       ok('a clean save clears the warning', g.win._saveEstimateWarning == null);
+      // A new estimate for a customer whose job value is ALREADY that amount (Save as copy,
+      // a re-quote at the same price): nothing to choose, so no question, and the pointer moves.
+      const h = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 16200 } }, editId: null, data: { leadId: 'L1', grandTotal: 16200 } });
+      ok('create, same amount as the customer\'s job value → no question asked', h.asks.length === 0, JSON.stringify(h.asks));
+      ok('… and the new estimate still becomes the customer\'s current one',
+        h.db['leads/L1'].primaryEstimateId === 'NEW' && h.db['leads/L1'].jobValue === 16200, JSON.stringify(h.writes));
+      const i = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, editId: null, data: { leadId: 'L1', grandTotal: 16200 } });
+      ok('create, a different amount → the question is still asked', i.asks.length === 1 && /\$9,000/.test(i.asks[0]) && /\$16,200/.test(i.asks[0]), JSON.stringify(i.asks));
+      ok('… and a "no" leaves the customer alone', i.db['leads/L1'].primaryEstimateId === 'E9' && i.db['leads/L1'].jobValue === 9000);
     }
     const la = 'async function loadEstimates()';
     const li = boot.indexOf(la);
