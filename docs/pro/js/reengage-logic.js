@@ -249,13 +249,17 @@
   }
   function ahead(v, nowMs) { return typeof v === 'number' ? v > nowMs : toMs(v) > nowMs; }
   // Parked = the rep already has a plan: a snooze still running, a step dismissed and still held (ANY action: a
-  // step just dismissed must not drop the lead straight into this queue), or a follow-up date today or later.
+  // step just dismissed must not drop the lead straight into this queue), or a follow-up date today or later. The view's
+  // Snooze writes the day it names as followUp too, and its hold ends at the start of that day: that date is where the
+  // snooze ends (the lead is back on it, as in Next steps), not a plan the rep made, so it parks nothing once the hold is over.
   function parked(lead, env) {
     if (ahead(lead.snoozedUntil, env.nowMs)) return true;
     var hold = lead.nextStepHold;
     if (hold && typeof hold === 'object' && ahead(hold.untilMs, env.nowMs)) return true;
     var due = typeof lead.followUp === 'string' ? ymdOf(lead.followUp) : ymdIn(toMs(lead.followUp), env.tz);
-    return !!due && due >= env.today;
+    if (!due) return false;
+    if (hold && typeof hold === 'object' && hold.kind === 'snooze' && ymdIn(toMs(hold.untilMs), env.tz) === due) return false;
+    return due >= env.today;
   }
   function callback(v) { return typeof v === 'function' ? v : null; }
   // What a caller's callback says about one lead. One that throws gets the answer that keeps the lead out.
