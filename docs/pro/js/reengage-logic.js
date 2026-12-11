@@ -223,10 +223,20 @@
     if (typeof lead._stageRole === 'string' && has(ROLES, lead._stageRole)) return lead._stageRole;
     if (typeof lead.stageRole === 'string' && has(ROLES, lead.stageRole)) return lead.stageRole;
     if (typeof roleOf === 'function') {
-      try {
-        var r = roleOf(lead._stageKey || stageName(lead.stage));
-        if (typeof r === 'string' && has(ROLES, r)) return r;
-      } catch (_) { /* no role: the stage name decides */ }
+      // A role function knows a stage by the name it was saved under: "Closed Won" (an older display name) but not its
+      // snake_case form, "closed_won", which it reads as a new lead. So ask with the stage as stored first, then in
+      // snake_case. An answer that closes the lead wins (this fails toward keeping a customer out); else the first role named.
+      var stored = lead._stageKey || lead.stage, spellings = [stored], snake = stageName(stored), found = '';
+      if (snake !== stored) spellings.push(snake);
+      for (var i = 0; i < spellings.length; i++) {
+        try {
+          var r = roleOf(spellings[i]);
+          if (typeof r !== 'string' || !has(ROLES, r)) continue;
+          if (r === 'won' || r === 'lost' || r === 'job') return r;
+          if (!found) found = r;
+        } catch (_) { /* no role for this spelling: the next one, then the stage name, decides */ }
+      }
+      return found;
     }
     return '';
   }
