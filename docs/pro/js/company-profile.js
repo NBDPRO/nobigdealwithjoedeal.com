@@ -106,7 +106,7 @@
       'Any changes to the scope of work must be documented in writing and agreed upon before proceeding. Change orders will adjust pricing and timeline accordingly.',
 
     disputeResolutionClause:
-      'In the event of dispute, both parties agree to attempt resolution through good faith negotiation. If negotiation fails, disputes shall be resolved through mediation or binding arbitration under Kentucky law.',
+      'In the event of dispute, both parties agree to attempt resolution through good faith negotiation. If negotiation does not resolve it, both parties will try mediation before filing suit, sharing the mediator\'s fee equally. Either party may file in court to protect a deadline, to record or enforce a lien, or in small claims court. Kentucky law governs this agreement.',
 
     entireAgreementClause:
       'This contract constitutes the entire agreement between parties and supersedes all prior negotiations, representations, or agreements. Any modifications must be made in writing and signed by both parties.',
@@ -134,7 +134,7 @@
     limitationOfLiability:
       "NBD's total liability shall not exceed the contract price. This proposal is valid for 30 days from date of issue.",
 
-    latePaymentChargeText: '1.5% monthly finance charge',
+    latePaymentChargeText: 'simple interest rate of 8% per year (not compounded)',
 
     /* PAYMENT TERMS (clause set v1, flag docClauseSetV1): the numbers the clauses print; equals
        clause-set.js NBD_PAYMENT_TERMS_DEFAULTS. Other tenants get them blank (_resolveLegal). */
@@ -912,7 +912,7 @@
     cancellationProposalShort:
       'You have the right to cancel this agreement within 3 days of signature without penalty, as permitted by applicable state law.',
     disputeResolutionClause:
-      'In the event of dispute, both parties agree to attempt resolution through good faith negotiation. If negotiation fails, disputes shall be resolved through mediation or binding arbitration under the laws of the state in which the work is performed.',
+      'In the event of dispute, both parties agree to attempt resolution through good faith negotiation. If negotiation does not resolve it, both parties will try mediation before filing suit, sharing the mediator\'s fee equally. Either party may file in court to protect a deadline, to record or enforce a lien, or in small claims court. The laws of the state in which the work is performed govern this agreement.',
     codeJurisdiction: 'applicable state and local building codes',
     serviceArea: ''
   };
