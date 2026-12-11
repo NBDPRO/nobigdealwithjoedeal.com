@@ -422,26 +422,30 @@
     return NAME_SHAPE.test(first) && !DOMAIN_LIKE.test(first) && first !== 'NaN' && !NEVER_A_NAME.test(first.replace(/['\u2019.-]/g, '')) ? first : '';
   }
   /**
-   * The three drafts a rep starts from: [{ id, label, hint, text, subject }], ids project, review, season.
+   * The three drafts a rep starts from: [{ id, label, hint, text, subject, call }], ids project, review, season.
    * ctx = { company, rep, nowMs, tz }, all resolved by the caller: this file never names a company of its own
-   * (none given reads as "our team"). text is the SMS form and ends with the STOP line. A fact only the rep knows
-   * is a [bracketed] part the rep must replace: no job, review, weather, price or link is ever stated here.
+   * (none given reads as "our team"). text is the SMS form and ends with the STOP line; call is what to say on a call
+   * (the same greeting and no STOP line, and nothing that promises a photo or asks for a pasted review: nothing can be
+   * attached or pasted into a call). A fact only the rep knows is a [bracketed] part the rep must replace: no job,
+   * review, weather, price or link is ever stated here.
    */
   function drafts(lead, ctx) {
     var c = ctx && typeof ctx === 'object' ? ctx : {};
     var first = firstNameOf(lead), rep = nameText(c.rep, 40), company = nameText(c.company, 80) || NO_COMPANY;
     var intro = (first ? 'Hi ' + first : 'Hi') + ', this is ' + (rep ? rep + ' with ' : '') + company + (/[.!?]$/.test(company) ? ' ' : '. ');
     var when = season(c.nowMs, c.tz);
-    function draft(id, label, hint, body, subject) {
-      return { id: id, label: label, hint: hint, text: intro + body + ' ' + STOP_LINE, subject: subject };
+    function draft(id, label, hint, body, subject, spoken) {
+      return { id: id, label: label, hint: hint, text: intro + body + ' ' + STOP_LINE, subject: subject, call: intro + (spoken || body) };
     }
     return [
       draft('project', 'Project photo', 'Attach the photo in Messages. Use one that the homeowner said you could share.',
         'We just finished [what the job was] on [street or neighborhood], not far from you. Sending a photo of how it turned out in case it helps you picture yours. Happy to answer any questions.',
-        'A job we just finished near you'),
+        'A job we just finished near you',
+        'We just finished [what the job was] on [street or neighborhood], not far from you. I can show you how it turned out if that would help you picture yours. Happy to answer any questions.'),
       draft('review', 'Testimonial', 'Paste a real review from a customer with a similar job.',
         'A homeowner in [their town] with a project like yours sent us this after we finished: "[paste their review]". If it would help to hear how their job went, just ask.',
-        'What a neighbor said about their project'),
+        'What a neighbor said about their project',
+        'A homeowner in [their town] with a project like yours told us [what they said about their job]. If it would help to hear how their job went, just ask.'),
       draft('season', 'Seasonal check', '',
         when ? SEASON_LINES[when] + ' If you would like yours looked at, I can come by. What day works for you?'
           : 'If you would like your roof looked at, I can come by. What day works for you?',

@@ -50,6 +50,7 @@
   var losing = Object.create(null);   // lead ids with a Lost move still out
   var seen = null;      // { uid, tenant } as last looked at
   var owed = false;     // the list still shows a settings editor that has finished: its save came back while the rep typed in another box
+  var caret = null;     // { d, from, to, dir }: where the cursor was in the open draft's box when the screen was redrawn, until it is put back
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -71,7 +72,7 @@
     } catch (_) { return ''; }
   }
   function forget() {
-    draft = null; editor = null; said = null; setNote = ''; owed = false;
+    draft = null; editor = null; said = null; setNote = ''; owed = false; caret = null;
     listed = Object.create(null); losing = Object.create(null);
   }
   /** Is this still the account and company the screen state was built for? If not, the state is dropped. */
@@ -131,11 +132,18 @@
     var u = window._user || {}, s = window._userSettings || {};
     return String(s.displayName || u.displayName || '').trim().split(/\s+/)[0] || '';
   }
-  /** The key the company's unsubscribe register files under: the company claim, or the uid of a solo owner. '' until the claims have loaded. */
+  /**
+   * The key the company's unsubscribe register files under, '' when it cannot be told: the company claim (the server files the
+   * register under that same claim), or the uid of a solo owner. Claims with no company are a solo owner's only while the company
+   * profile in memory is that owner's own: {} is also what a failed read of the claims leaves behind, and a member of a company
+   * would then look up a register of their own, find it empty, and open Mail for an address on the company's list.
+   */
   function registerKey() {
     var c = window._userClaims;
     if (c == null || typeof c !== 'object') return '';
-    return String(c.companyId || myUid() || '');
+    if (c.companyId) return String(c.companyId);
+    var me = myUid();
+    return me && loadedTenant() === me ? me : '';
   }
   function sha256Hex(text) {
     return window.crypto.subtle.digest('SHA-256', new window.TextEncoder().encode(text)).then(function (buf) {
@@ -294,6 +302,7 @@
       if (said && !listed[said.id]) said = null;
     }
     if (editor && (!canEdit() || editor.tenant !== loadedTenant())) editor = null;
+    keepCaret();
     var kinds = R.drafts(null, { nowMs: nowMs, tz: tz });
     // rq-some: there are rows under this heading (the stylesheet hides the view's own "nothing is listed" sentence above them)
     var html = '<div class="rq-sec' + (res.rows.length ? ' rq-some' : '') + '" role="region" aria-label="Re-engage">' +
@@ -374,18 +383,41 @@
     document.querySelectorAll('#view-calls .rq-set [data-rq="save"],#view-calls .rq-set [data-rq="cancel"],#view-calls .rq-set [data-rq-in="days"]')
       .forEach(function (el) { flag(el, 'disabled', !!(editor && editor.busy)); });
   }
+  /**
+   * The view redraws the whole screen on events of its own (flags loading, a label changing), and a redraw makes a new message
+   * box. The view gives the new box the cursor, but at the start of the words: where the rep was typing is kept here when the
+   * section is built, and put back as soon as the screen has been drawn. Only a box that has the cursor is looked after.
+   */
+  function keepCaret() {
+    var d = draft, box = d ? document.getElementById('rqText-' + d.id) : null;
+    // (a redraw already waiting to put one back holds the right place: a box drawn since then has not been given it yet)
+    if (caret || !box || document.activeElement !== box || typeof box.selectionStart !== 'number' || typeof box.selectionEnd !== 'number') return;
+    caret = { d: d, from: box.selectionStart, to: box.selectionEnd, dir: box.selectionDirection };
+    Promise.resolve().then(putCaret);
+  }
+  function putCaret() {
+    var c = caret, box = c && draft === c.d ? document.getElementById('rqText-' + c.d.id) : null;
+    caret = null;
+    if (!box || document.activeElement !== box || typeof box.setSelectionRange !== 'function') return;
+    try { box.setSelectionRange(c.from, c.to, typeof c.dir === 'string' ? c.dir : undefined); } catch (_) { /* a box that takes no selection */ }
+  }
   function openDraft(lead, kind) {
     var R = rules(), tz = zone();
     var d = R.drafts(lead, { company: companyName(), rep: repName(), nowMs: Date.now(), tz: tz }).filter(function (x) { return x.id === kind; })[0];
     if (!d) return null;
-    // No texting consent on file: the draft starts in its email form (no STOP line), or as talking points.
-    return { id: String(lead.id), kind: kind, label: d.label, hint: d.hint, subject: d.subject, text: R.textGate(lead).ok ? d.text : R.emailBody(d.text), busy: false };
+    // No texting consent on file: the draft starts in its email form (no STOP line). With no email either it is what to say on a
+    // call, which has words of its own: nothing can be attached or pasted into a call.
+    var text = R.textGate(lead).ok ? d.text : R.emailGate(lead).ok ? R.emailBody(d.text) : typeof d.call === 'string' ? d.call : R.emailBody(d.text);
+    return { id: String(lead.id), kind: kind, label: d.label, hint: d.hint, subject: d.subject, text: text, busy: false };
   }
-  function toggleDraft(id, kind) {
+  function toggleDraft(id, kind, byKey) {
     var lead = leadFor(id);
     if (!lead) return;
     draft = draft && draft.id === id && draft.kind === kind ? null : openDraft(lead, kind);
     rerender();
+    // Opened from the keyboard, the box is the next thing to use and it sits after the row's other buttons: the cursor goes
+    // there, as it does into the days box. A tap or a click leaves it on the button (a phone's keyboard would rise over the draft).
+    if (draft && byKey) focusOn('rqText-' + id);
   }
   function closeDraft() {
     var d = draft;
@@ -438,7 +470,10 @@
         // The rep may have changed account, or closed this draft, while the register was being read.
         if (!sameAccount()) { rerender(); return; }
         if (draft !== d) { d.busy = false; return; }
-        stop = known === 'yes' ? UNSUBSCRIBED : known === 'no' ? '' : CANNOT_CHECK;
+        // ...or the customer may have changed: the answer is about the address and the flags the lead had when the rep tapped.
+        var now = leadFor(d.id), again = now ? R.emailGate(now) : { ok: false, why: NOT_SENT };
+        stop = !again.ok ? again.why : String(now.email || '').trim() !== email ? NOT_SENT
+          : known === 'yes' ? UNSUBSCRIBED : known === 'no' ? '' : CANNOT_CHECK;
       }
       if (!stop) { try { r = await ps.share(args); } catch (_) { r = null; } }
       d.busy = false;
@@ -550,7 +585,7 @@
     if (!sameAccount()) { rerender(); return; }
     if (off() || isViewer() || !rules()) return;
     var act = b.getAttribute('data-rq');
-    if (act === 'draft') toggleDraft(b.getAttribute('data-rq-id'), b.getAttribute('data-rq-kind'));
+    if (act === 'draft') toggleDraft(b.getAttribute('data-rq-id'), b.getAttribute('data-rq-kind'), e.detail === 0);
     else if (act === 'close') closeDraft();
     else if (act === 'sms' || act === 'mail' || act === 'copy') handOff(act);
     else if (act === 'lost') lose(b.getAttribute('data-rq-id'));
