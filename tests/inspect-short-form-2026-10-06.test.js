@@ -148,7 +148,9 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     ok('...and carries no story / email / referral', !('story' in d) && !('email' in d) && !('referralCode' in d));
     ok('calendar → headline "Pick your time"', r.els.insThanksTitle.textContent === 'Pick your time');
     ok('...Pick My Time shown, prefilled, as a link (no window.open)', r.els.insPickTime.hidden === false && /^https:\/\/cal\.com\/nobigdeal\/roof-inspection\?name=Pat/.test(r.els.insPickTime.attrs.href) && r.opened.length === 0, r.els.insPickTime);
-    ok('...and the add-details step is mounted without a scheduling question', r.els.insDetails.hidden === false && r.els.insXIntake._html === 'block:insX:{"sched":false}');
+    // Jo, 2026-12-10: no insurance-claim wording on what QR visitors see, so the
+    // thank-you step drops the "Insurance claim?" question too.
+    ok('...and the add-details step is mounted without a scheduling or insurance question', r.els.insDetails.hidden === false && r.els.insXIntake._html === 'block:insX:{"sched":false,"insurance":false}');
 
     r.els['f-story'].value = 'Shingles off after the storm';
     r.els['f-email'].value = 'pat@example.com';
