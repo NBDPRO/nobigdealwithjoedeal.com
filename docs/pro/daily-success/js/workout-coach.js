@@ -373,7 +373,7 @@
     if (!live && s.program && s.program.profiles.length > 1) body = gymChipsHtml(s, 'Gym') + body;
     if (!live) body = fatigueHtml(s, all) + body;
     const meta = [];
-    const d7 = new Date(), from = new Date(d7.getFullYear(), d7.getMonth(), d7.getDate() - 6);
+    const [ty, tm, td] = String(today()).split('-').map(Number), from = new Date(ty, tm - 1, td - 6);
     const fk = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
     if (s.workoutsPerWeek && window.NBDWeeklyTargets) {
       const WT = window.NBDWeeklyTargets;
