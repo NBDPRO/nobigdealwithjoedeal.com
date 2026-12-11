@@ -1075,6 +1075,13 @@ async function block(title, fn) {
     const stray = forgedKey.forged({ 'data-rq-in': 'days' });
     K.fire(forgedKey.dom, stray, 'keydown', { key: 'Enter' }); await forgedKey.settle();
     S.ok('a viewer\'s made-up days box saves nothing', forgedKey.spies.save.calls.length === 0 && forgedKey.spies.resolve.calls.length === 0);
+    const flags = { reengageQueue: true };
+    const flipped = await editing({ flags });
+    flags.reengageQueue = false;
+    K.fire(flipped.dom, flipped.find('[data-rq-in="days"]'), 'keydown', { key: 'Enter' }); await flipped.settle();
+    S.ok('...and Enter saves nothing once the feature has been switched off under an open editor (Save does not either)', flipped.spies.save.calls.length === 0 && flipped.spies.resolve.calls.length === 0, show(flipped.spies.save.calls));
+    await flipped.tap(flipped.find('[data-rq="save"]'));
+    S.ok('control: the Save button is as inert then', flipped.spies.save.calls.length === 0);
 
     const back = await editing();
     back.win._userClaims = { role: 'sales_rep', companyId: 'U' };
