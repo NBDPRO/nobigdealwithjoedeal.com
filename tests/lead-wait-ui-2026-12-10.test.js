@@ -435,9 +435,9 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('control: L1 and L2 are late, 2 on the count', chipOn(t, 'board', 'L1').className === 'lw-chip lw-late' && pillShows(t) === '2');
     // Home's call rows arrive: a call the rep placed 2 minutes after L1 came in, and one to L2's number filed on nobody
     t.ctx.NBDHomeAttention = { lastRows: [
-      { id: 'c1', leadId: 'L1', direction: 'outbound', status: 'noted', startedAtMs: NOW - 40 * MIN },
-      { id: 'c2', leadId: null, phoneDigits: '5135550103', direction: 'outbound', status: 'noted', startedAtMs: NOW - 170 * MIN },
-      { id: 'c3', leadId: 'W1', direction: 'inbound', status: 'short', startedAtMs: NOW - 5 * MIN },   // a missed call from the customer is not a reply
+      { id: 'c1', userId: 'U', leadId: 'L1', direction: 'outbound', status: 'noted', startedAtMs: NOW - 40 * MIN },
+      { id: 'c2', userId: 'U', leadId: null, phoneDigits: '5135550103', direction: 'outbound', status: 'noted', startedAtMs: NOW - 170 * MIN },
+      { id: 'c3', userId: 'U', leadId: 'W1', direction: 'inbound', status: 'short', startedAtMs: NOW - 5 * MIN },   // a missed call from the customer is not a reply
     ] };
     t.win('nbd:attention-loaded'); t.clock.tick(300); t.settle();
     const a = chipOn(t, 'board', 'L1'), b = chipOn(t, 'board', 'L2');
@@ -445,6 +445,32 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('a call to the lead\'s number, filed on nobody, answers it too', !!b && b.className === 'lw-chip lw-answered' && b.textContent === 'Answered in 10 min', b && b.textContent);
     ok('a missed call from the customer leaves the lead waiting', chipOn(t, 'board', 'W1').className === 'lw-chip lw-waiting');
     ok('the count follows: nobody is past the limit now', pillShows(t) === null, String(pillShows(t)));
+  });
+
+  await block('4b. Home\'s call rows are the signed-in account\'s: another account on the same page never borrows them', async () => {
+    // Home reads its rows with where('userId', '==', uid) and keeps them until it counts again; an in-place sign-in
+    // as someone else (another tab) swaps window._user, the leads and the profile, but not those rows.
+    const row = (uid) => ({ id: 'c1', userId: uid, leadId: 'L1', direction: 'outbound', status: 'noted', startedAtMs: NOW - 40 * MIN });
+    const t = boot();
+    t.ctx.NBDHomeAttention = { lastRows: [row('U')] };
+    t.win('nbd:attention-loaded'); t.clock.tick(300); t.settle();
+    ok('control: the signed-in rep\'s own call answers L1 (L2 is still late: 1 on the count)', chipOn(t, 'board', 'L1').textContent === 'Answered in 2 min' && pillShows(t) === '1', chipOn(t, 'board', 'L1').textContent + ' / ' + pillShows(t));
+    t.ctx._user = { uid: 'V' };
+    t.win('nbd:company-profile-loaded'); t.clock.tick(300); t.settle();
+    const l1 = chipOn(t, 'board', 'L1');
+    ok('another account signs in: the last account\'s call answers nobody, L1 is waiting again', !!l1 && l1.className === 'lw-chip lw-late' && l1.textContent === 'Waiting 42 min', l1 && l1.textContent);
+    ok('...and the count beside Call Center is back to 2', pillShows(t) === '2', String(pillShows(t)));
+    t.ctx.NBDHomeAttention = { lastRows: [row('V')] };
+    t.win('nbd:attention-loaded'); t.clock.tick(300); t.settle();
+    ok('rows Home counted for the new account are used', chipOn(t, 'board', 'L1').textContent === 'Answered in 2 min' && pillShows(t) === '1', chipOn(t, 'board', 'L1').textContent + ' / ' + pillShows(t));
+    const none = boot();
+    none.ctx.NBDHomeAttention = { lastRows: [{ id: 'c1', leadId: 'L1', direction: 'outbound', status: 'noted', startedAtMs: NOW - 40 * MIN }] };
+    none.win('nbd:attention-loaded'); none.clock.tick(300); none.settle();
+    ok('a row that does not say whose it is answers nobody', chipOn(none, 'board', 'L1').textContent === 'Waiting 42 min', chipOn(none, 'board', 'L1').textContent);
+    const anon = boot({ user: null });
+    anon.ctx.NBDHomeAttention = { lastRows: [row('U')] };
+    anon.win('nbd:attention-loaded'); anon.clock.tick(300); anon.settle();
+    ok('nobody signed in: no row is anyone\'s', chipOn(anon, 'board', 'L1').textContent === 'Waiting 42 min', chipOn(anon, 'board', 'L1').textContent);
   });
 
   await block('5. the kill switch: feature_flags leadWait === false', async () => {
