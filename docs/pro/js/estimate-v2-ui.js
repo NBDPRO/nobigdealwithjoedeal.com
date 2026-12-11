@@ -4724,11 +4724,15 @@
     state.customer.leadId = id;
     state._custGone = false;
     state._cust = { id, status: (customer && customer.archived === true) ? 'archived' : 'live', customer: customer || null, p: null };
+    const dedBefore = state.claim ? state.claim.deductible : null;
     if (customer) _fillFromCustomer(id, customer);
     try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
     const L = _custMod();
     const name = (L && customer && (L.displayName(customer) || L.displayAddress(customer))) || 'this customer';
-    _toast(created ? 'New customer ' + name + ' added and attached.' : 'Attached to ' + name + '.', 'success');
+    // The record's deductible moves the deposit, so say when it was filled in.
+    const dedNow = state.claim ? state.claim.deductible : null;
+    const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
+    _toast(created ? 'New customer ' + name + ' added and attached.' + ded : 'Attached to ' + name + '.' + ded, 'success');
   }
 
   // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only

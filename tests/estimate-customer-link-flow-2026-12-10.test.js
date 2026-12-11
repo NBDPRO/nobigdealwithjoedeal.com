@@ -289,6 +289,29 @@ async function main() {
     ok('the line under the header names the customer', B.line() === 'Attached to Devon Price' && !B.addShown(), B.line());
   });
 
+  await section('1a. A customer picked on the card brings their deductible: the rep is told (DS-6)', async () => {
+    const NINA = { id: 'L8', firstName: 'Nina', lastName: 'Cho', address: '3 Fir Ln, Dayton, OH 45402', email: 'nina@example.test', phone: '513-555-0188', deductibleOrOwedByHO: 1500 };
+    const B = boot();
+    B.W._leads.push(Object.assign({}, NINA));
+    await open(B, {});
+    B.typeIn({ name: 'Nina C', phone: '513.555.0188' });
+    B.price();
+    B.answers.push(rowId(/Nina Cho/));
+    await B.V2.save();
+    ok('the deductible comes from the customer record', B.st().claim.deductible === 1500, B.st().claim);
+    ok('and the toast says so, in one sentence with the attach', B.toasts().some((t) => t === 'Attached to Nina Cho. Deductible set to $1,500 from the customer record.'), B.toasts());
+
+    const C = boot();
+    C.W._leads.push(Object.assign({}, NINA));
+    await open(C, {});
+    C.typeIn({ name: 'Nina C', phone: '513.555.0188' });
+    C.st().claim.deductible = 1000;
+    C.price();
+    C.answers.push(rowId(/Nina Cho/));
+    await C.V2.save();
+    ok('a deductible the rep already has is kept, and the toast does not mention one', C.st().claim.deductible === 1000 && C.toasts().some((t) => t === 'Attached to Nina Cho.'), [C.st().claim, C.toasts()]);
+  });
+
   await section('1b. The card finds a customer by email or address too, shows archived ones, and can search', async () => {
     const B = boot();
     await open(B, {});
