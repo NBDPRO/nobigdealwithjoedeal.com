@@ -1442,6 +1442,12 @@
       "must reference a registered dispatch target (no dead control).",
       "Dependency-free require() of functions/storm-proof-logic.js + static guard."
     ],
+    "live-test-fixes-2026-12-11.test.js": [
+      "Dec 10 live-test fixes: claim facts read out of notes (two carriers = a",
+      "flag, never a guess), open-task dedupe + carrier-conflict flag on the",
+      "voice consumer, the carrier-grounded call prompt, the nosw probe, and",
+      "the invoice/closed-job/confirm/loading/drawer hooks. Fictional fixtures."
+    ],
     "voice-consumer.test.js": [
       "Voice→CRM consumer: the transform that turns a call summary into tasks /",
       "insurance backfill must NEVER overwrite a rep-entered insurance field",

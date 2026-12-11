@@ -1635,6 +1635,8 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
     const btn = { getAttribute: () => 'sms', addEventListener: (ev, fn) => { handler = fn; }, disabled: false };
     const host = { querySelectorAll: (s) => (s === '[data-csf-action]' ? [btn] : []), querySelector: () => ({ textContent: 'Hi' }) };
     const win = {
+      ScriptLoader: { load: async () => {} },
+      NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) }, // the review sheet (send-confirm.js): confirmed
       SmartFollowup: { computeSuggestion: () => ({ draft: 'x' }), executeSuggestion: async () => QUEUED, recordOutcome: () => {} },
       PortalLinkHelpers: { smsForLead: () => calls.push('smsForLead'), emailForLead: () => calls.push('emailForLead') },
     };

@@ -446,7 +446,9 @@ function renderLeads(leads, filtered){
       ? '$' + Math.round(pipeVal/1000) + 'K'
       : '$' + pipeVal;
   const _subLineEl = document.getElementById('crmSubLine');
-  if (_subLineEl) {
+  // Leave the header's "Loading customers…" alone until the first book has landed: a render before then used to paint
+  // "0 customers" over a book of hundreds (Jo's live test, 2026-12-10).
+  if (_subLineEl && (all.length || window._leadsLoaded || window._loadLeadsExhausted)) {
     _subLineEl.innerHTML =
       '<span class="crm-stat-num">' + _realCount + '</span>' +
       '<span class="crm-stat-word"> customers</span>' +
