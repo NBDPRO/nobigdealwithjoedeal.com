@@ -344,6 +344,9 @@ const tick = () => new Promise((r) => setImmediate(r));
         querySelector: () => ({ textContent: 'Hi Sam, quick check-in.' }),
       };
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ draft: 'x' }),
           executeSuggestion: async () => result,
@@ -407,6 +410,9 @@ const tick = () => new Promise((r) => setImmediate(r));
       const sfWin = { NBDComms: h.NBDComms };
       const exec = execFactory(sfWin, () => null, (id, o) => outcomes.push(id), () => 'Sam Lee');
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ action: 'email', channel: 'email', draft: 'x' }),
           executeSuggestion: exec,

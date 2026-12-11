@@ -39,7 +39,7 @@ async function until(fn, what) {
 }
 
 // ── A/B. the card, run for real (same harness as deposit-draft-2026-10-03) ──
-async function renderCard(docs, claims, uid) {
+async function renderCard(docs, claims, uid, showVoided) {
   const src = read('docs/pro/js/customer-tasks-ui.js');
   const a = src.indexOf('window.loadInvoices = async function');
   const b = src.indexOf('\n};\n', a);
@@ -50,7 +50,7 @@ async function renderCard(docs, claims, uid) {
     auth: { currentUser: { uid: uid || 'zzqa-owner' } }, db: {}, _userClaims: claims || {},
     collection: () => ({}), query: () => ({}), where: () => ({}),
     getDocs: async () => ({ docs: docs.map((d) => ({ id: d.id, data: () => Object.assign({}, d) })) }),
-    nbdTitleCount: () => {},
+    nbdTitleCount: () => {}, _nbdShowVoidInv: showVoided === true,
   });
   vm.createContext(ctx);
   vm.runInContext(fnSrc, ctx);
@@ -134,7 +134,10 @@ Object.assign(global.window, {
 
   console.log('\nB. void status and the Void button');
   {
-    const html = await renderCard([{ id: 'v1', leadId: 'zzqa-lead', status: 'void', total: 40, balanceDue: 40, payments: [] }]);
+    // Voided invoices are folded behind a toggle by default (2026-12-11); the toggle on shows them.
+    const hidden = await renderCard([{ id: 'v1', leadId: 'zzqa-lead', status: 'void', total: 40, balanceDue: 40, payments: [] }]);
+    ok('a void invoice is hidden by default, with a "Show 1 voided invoice" toggle', !hidden.includes('invoice-status void') && hidden.includes('Show 1 voided invoice'));
+    const html = await renderCard([{ id: 'v1', leadId: 'zzqa-lead', status: 'void', total: 40, balanceDue: 40, payments: [] }], {}, 'zzqa-owner', true);
     ok('a void invoice reads "void", not "draft"', /class="invoice-status void">void</.test(html));
     ok('…and offers no Mark Paid', !/NBDCustomerInvoices\.markPaid" data-arg="v1"/.test(html));
   }

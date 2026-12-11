@@ -143,11 +143,11 @@
 
     const smsBtnHtml = `
       <button class="${cls(smsPrimary, phone)}" type="button" data-csf-action="sms"
-        title="Send SMS with the draft below">💬 SMS</button>`;
+        title="Review, then send the draft below">💬 SMS</button>`;
 
     const emailBtnHtml = `
       <button class="${cls(emailPrimary, email)}" type="button" data-csf-action="email"
-        title="Compose email with the draft below">📧 Email</button>`;
+        title="Review, then send the draft below">📧 Email</button>`;
 
     const dismissBtnHtml = `
       <button class="csf-btn csf-dismiss" type="button" data-csf-action="dismiss"
@@ -157,7 +157,7 @@
     const draftHtml = draft ? `
       <div class="csf-draft">
         <div class="csf-draft-label">
-          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email buttons send this draft
+          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email buttons open it for review first
         </div>
         <div data-csf-draft class="csf-draft-text">${escapeHtml(draft)}</div>
       </div>` : '';
@@ -188,6 +188,23 @@
   }
 
   function wireActions(host, lead) {
+    // Review before it sends (Jo's live test, 2026-12-10: the AI's SMS / Email buttons sent the draft on the tap). The sheet
+    // (js/send-confirm.js, lazy) shows who and what, lets the rep edit, and sends nothing until Send. null = not confirmed
+    // (cancelled, or the sheet could not load): the caller sends nothing.
+    const _confirmSend = async (channel, lead, draft) => {
+      const first = String(lead.firstName || '').trim();
+      const email = channel === 'email';
+      try {
+        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=1');
+        return await window.NBDSendConfirm.ask({
+          channel: channel,
+          name: ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name,
+          to: String((email ? lead.email : lead.phone) || '').trim(),
+          draft: draft || ('Hi' + (first ? ' ' + first : '') + (email ? ',\n\nWanted to check in on your project. When is a good time to connect?\n' : ', checking in on your project — any questions?')),
+          subject: 'Quick note about your roof project' + (first ? ', ' + first : '')
+        });
+      } catch (e) { return null; }
+    };
     host.querySelectorAll('[data-csf-action]').forEach(btn => {
       btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
@@ -203,11 +220,14 @@
         if (action === 'sms' || action === 'email') {
           btn.disabled = true;
           try {
+            const channel = action === 'email' ? 'email' : 'sms';
+            const okd = await _confirmSend(channel, lead, draftText);
+            if (!okd) return;
             if (window.SmartFollowup && typeof window.SmartFollowup.executeSuggestion === 'function') {
-              const channel = action === 'email' ? 'email' : 'sms';
               const result = await window.SmartFollowup.executeSuggestion(lead, liveSug, {
                 channel: channel,
-                draft: draftText || null,
+                draft: okd.draft,
+                subject: okd.subject,
               });
               // A platform REFUSAL (success:false, mode 'platform') is final on
               // BOTH channels — NBDComms owns the whole outcome and has already

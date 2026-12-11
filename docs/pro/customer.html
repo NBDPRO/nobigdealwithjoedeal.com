@@ -47,7 +47,7 @@
 <!-- Sentry must register before any other script that might throw, so
      uncaught errors from Firebase init / page boot get captured. -->
 <script defer src="js/sentry-config.js?v=2"></script>
-<script defer src="js/sentry-init.js?v=2"></script>
+<script defer src="js/sentry-init.js?v=60"></script>
 <!-- NBDStore — tiny pub/sub state store. Loaded early so any
      downstream script that wants to subscribe can do so on first
      run. See docs/pro/js/state-store.js. -->
@@ -1191,6 +1191,7 @@ body.nbd-photo-reorder .nbd-photo-item.drop-after {
 .summary-value {
   font-size:16px; font-weight:700; color:var(--orange);
 }
+.summary-sub { font-size:10px; color:var(--m); }
 
 /* PHOTO GALLERY PHASES */
 .photo-phase {
@@ -1614,7 +1615,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" href="css/job-closeout.css?v=1">
 <link rel="stylesheet" href="css/promise.css?v=2">
-<link rel="stylesheet" href="css/customer-header.css?v=1">
+<link rel="stylesheet" href="css/customer-header.css?v=60">
 <link rel="stylesheet" href="css/invoice-pipeline.css?v=8">
 <link rel="stylesheet" href="css/supplement.css?v=1">
 <link rel="stylesheet" href="css/customer-bootstrap.css?v=1">
@@ -2934,7 +2935,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      loss or a storm lead; an open lead paints nothing from it). -->
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <script defer src="js/customer-numbers.js?v=2"></script>
-<script defer src="js/customer-tasks-ui.js?v=58"></script>
+<script defer src="js/customer-tasks-ui.js?v=60"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=2"></script>
 <script defer src="js/promise-ui.js?v=4"></script>
@@ -3009,7 +3010,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
 <script defer src="js/post-job-drafts-logic.js?v=1"></script>
 <script defer src="js/job-closeout.js?v=2"></script>
-<script defer src="js/customer-checklist.js?v=4"></script>
+<script defer src="js/customer-checklist.js?v=60"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
      coarse claimStatus via window.ClaimCore.claimStatusFromStage. -->
@@ -3018,7 +3019,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-window.js?v=2"></script>
 <script defer src="js/claim-core.js?v=6"></script>
 <script defer src="js/insurance-claim.js?v=8"></script>
-<script defer src="js/offline-manager.js?v=10"></script>
+<script defer src="js/offline-manager.js?v=60"></script>
 <script defer src="js/customer-dnd-upload.js?v=3"></script>
 <script defer src="js/customer-quick-action-bar.js?v=5"></script>
 <!-- Wave 35/36: lead-snooze must load before the banner since the
@@ -3046,7 +3047,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/lead-score.js?v=2"></script>
 <!-- W137: Customer-page score chip + breakdown panel -->
 <script defer src="js/lead-score-panel.js?v=2"></script>
-<script defer src="js/customer-smart-followup-panel.js?v=3"></script>
+<script defer src="js/customer-smart-followup-panel.js?v=60"></script>
 <!-- T-2: AI texting rep UI — surfaces pending /leads/{id}/ai_drafts -->
 <script defer src="js/customer-ai-drafts-panel.js?v=5"></script>
 <!-- share-gallery.js is NOT loaded here anymore. Its only caller on this
