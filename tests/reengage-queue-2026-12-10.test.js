@@ -129,6 +129,8 @@ function boot(opts) {
     // a drawn Search box starts with the value its markup carries, as a real one does (the view reads its length to put the caret back)
     const box = this.querySelector('#ccSearch');
     if (box && typeof box.value !== 'string') box.value = box.getAttribute('value') || '';
+    // a drawn message box has its cursor at the start of the words, as a real one does until something moves it
+    this.querySelectorAll('textarea').forEach((x) => { x.selectionStart = 0; x.selectionEnd = 0; });
   } });
 
   const rowsDb = { phone_text_days: [], phone_calls: o.calls || [] };
@@ -994,6 +996,15 @@ async function block(title, fn) {
     const search = away.find('#ccSearch'); search.focus();
     away.redraw(); await away.settle();
     S.ok('the cursor is somewhere else when the screen is redrawn: the new box is not given a selection and does not take the cursor', away.box('DANA').selectionSets === undefined && away.dom.document.activeElement === away.find('#ccSearch'), show([away.box('DANA').selectionSets, away.dom.document.activeElement && away.dom.document.activeElement.id]));
+
+    const stolen = boot();
+    await stolen.open();
+    await stolen.tap(kind(stolen));
+    stolen.box('DANA').focus(); stolen.box('DANA').selectionStart = 5; stolen.box('DANA').selectionEnd = 9;
+    stolen.redraw();                         // the view draws the new box and gives it the cursor...
+    stolen.find('#ccSearch').focus();        // ...and before the cursor is put back, it is somewhere else
+    await stolen.settle();
+    S.ok('the cursor went elsewhere before it could be put back: no selection is set on a box that does not have it (some browsers move the cursor there when one is)', stolen.box('DANA').selectionSets === undefined && stolen.dom.document.activeElement === stolen.find('#ccSearch'));
 
     const gone = boot();
     await gone.open();
