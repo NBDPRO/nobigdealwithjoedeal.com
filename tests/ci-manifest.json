@@ -483,6 +483,8 @@
     "reputation-2026-10-19.test.js",
     "invoice-followups-2026-10-20.test.js",
     "speed-to-lead-2026-10-19.test.js",
+    "lead-wait-logic-2026-12-10.test.js",
+    "lead-wait-ui-2026-12-10.test.js",
     "estimate-follow-board-2026-10-19.test.js",
     "dark-features-lazy-2026-11-08.test.js",
     "st-f30-2026-11-08.test.js",
