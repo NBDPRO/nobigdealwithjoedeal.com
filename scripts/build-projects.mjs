@@ -1392,7 +1392,6 @@ footer p{color:rgba(255,255,255,.7);font-size:.75rem;line-height:1.7}footer a{co
 .nbd-social a.s-fb:hover{background:#1877f2}
 .nbd-social a.s-ig:hover{background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}
 .nbd-social a.s-gg:hover{background:#4285f4}
-.nbd-social a.s-yelp:hover{background:#d32323}
 .nbd-social svg{width:15px;height:15px;display:block}
 @media(max-width:640px){.nbd-social{margin-left:0;margin-top:8px;display:flex;gap:8px}}
 .nbd-social{flex-wrap:wrap}
