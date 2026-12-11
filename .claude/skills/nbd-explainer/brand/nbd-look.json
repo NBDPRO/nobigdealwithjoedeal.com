@@ -1,0 +1,22 @@
+{
+  "extends": "editorial",
+  "name": "nbd-editorial",
+  "bg": "#f5f3ef",
+  "ink": "#1a3057",
+  "muted": "#4c4c4d",
+  "surface": "#ffffff",
+  "accent": "orange",
+  "colors": {
+    "orange": "#bd5728",
+    "blue": "#1a3057",
+    "ink": "#12223d",
+    "gray": "#4c4c4d"
+  },
+  "fonts": {
+    "display": { "family": "Bebas Neue", "weight": 400 },
+    "body": { "family": "Montserrat", "weight": 400 }
+  },
+  "background": "plain",
+  "transition": "push",
+  "music": "calm"
+}
