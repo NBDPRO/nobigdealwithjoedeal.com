@@ -20,7 +20,9 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
 - First contact: a first-response stamp (the Speed to lead feature writes it) wins outright, even over earlier
   evidence. Without one it is the earliest of a door knock, a matched call (placed, or inbound and answered), the first
   move out of New, or a logged touch. A missed inbound call or an inbound text is not contact, but the server's
-  last-contact stamp from one still counts as contacted (the CRM's existing meaning).
+  last-contact stamp from one still counts as contacted (the CRM's existing meaning). A day of texts filed from the
+  phone (`phone_text_days`) has no direction, so it is never read as contact; a text the rep logs counts through the
+  last-touch stamp, as contacted but untimed.
 - A time is shown only when the data pins it. A last-touch stamp later than arrival proves contact, not when, so
   that lead gets no chip and counts as "untimed" in the weekly numbers.
 - Imported and sample leads are not timed. A lead made from a call or at the door counts as answered at once. A lead
@@ -75,9 +77,10 @@ Assumptions (headless run, the safer reading was chosen; Jo to confirm):
 ## Review (three rounds, 2026-12-10 and 2026-12-11)
 
 Independent reviewers (time, tenant isolation, outreach, regression, ask-fit and security lenses, then code, fuzzing and
-a real browser) read this branch. Every confirmed finding was fixed test first (a red test commit, then the fix), except
-two nits that are written down instead: this note's old wording of first contact (fixed above) and the stale role after
-an in-page account switch (a known limit below). What changed because of them:
+a real browser) read this branch. Every confirmed finding has a red test commit ahead of its fix (two fix commits also
+adjusted an assertion they satisfy), except two nits that are written down instead: this note's old wording of first
+contact (fixed above) and the stale role after an in-page account switch (a known limit below). What changed because of
+them:
 
 - **Time:** a follow-up date parks a lead by the Call Center's own Eastern day (its `todayYmd`), not the browser's.
 - **Tenant:** call rows count only for the signed-in account's own uid, so another account on the same page never
@@ -99,7 +102,8 @@ an in-page account switch (a known limit below). What changed because of them:
   keep the repo's own `--ui-*-text` tokens. That sweep covered the 82 themes in `theme-system.css`, not the 207 the theme
   engine can paint, and on a kanban card the palette's saturated surface sank a chip's words to 1.96:1 (avatar-fire,
   my-hero-academia, spongebob and others). Each chip now mixes its tint into the theme's own surface (`var(--s)`), so it
-  paints one solid colour of its own. Measured in Chrome on the real stylesheets over all 208 themes in both modes, on a
+  paints one solid colour of its own. Measured in Chrome on the real stylesheets over all 208 themes (the engine's 207
+  and the stylesheet's 82 together) in both modes, on a
   kanban card, a list row, a phone card and a Next steps row: late and paused have none under 4.5:1 (worst 4.80 and
   4.54), and the default dark card's late and answered chips went from 4.50 and 4.47 to 5.06 and 5.15. Five
   combinations are left, the themes' own gold and green text tokens in light mode: waiting on easter (3.45), sakura
