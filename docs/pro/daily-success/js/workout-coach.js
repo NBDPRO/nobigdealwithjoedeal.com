@@ -373,7 +373,9 @@
     if (!live && s.program && s.program.profiles.length > 1) body = gymChipsHtml(s, 'Gym') + body;
     if (!live) body = fatigueHtml(s, all) + body;
     const meta = [];
-    const [ty, tm, td] = String(today()).split('-').map(Number), from = new Date(ty, tm - 1, td - 6);
+    // The 7-day window starts from today() (the app's day), the same day it ends on; it used the device clock, so the two
+    // could disagree (and a test that pins today() found an empty week).
+    const tk = today().split('-').map(Number), from = new Date(tk[0], tk[1] - 1, tk[2] - 6);
     const fk = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
     if (s.workoutsPerWeek && window.NBDWeeklyTargets) {
       const WT = window.NBDWeeklyTargets;
