@@ -114,6 +114,9 @@ each round changed. Worth keeping here:
   - After an account switch inside an open page, the role that decides who sees the count and the Change button can be
     the previous account's for a few seconds. The Firestore rules decide who may save, so no write goes through for the
     wrong role.
+  - The kill switch (`feature_flags/_default.leadWait = false`) hides the chips, the group and the count, and the Call
+    Center renders as before, but the three files are still downloaded at boot: the flag is read inside them, and it is
+    not known that early.
 - Version numbers: this branch sets `script-loader.js?v=297` on `dashboard.html` and `customer.html` and
   `call-center-view.js?v=45` in `script-loader.js`. The re-engage branch holds 298 and 43, the email digest 299 and 44,
   the estimate scope standard 296. Whichever of this and the re-engage branch merges second conflicts only on those
