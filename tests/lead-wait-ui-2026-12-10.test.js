@@ -1346,15 +1346,83 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     });
     ok('late is red and answered is green, by the theme\'s own variables', /--red\b/.test(rule('.lw-chip.lw-late').background) && /--green\b/.test(rule('.lw-chip.lw-answered').background));
     ok('.lw-nav hides with the hidden attribute (its own display would beat the default rule)', !!rule('.lw-nav') && !!rule('.lw-nav[hidden]') && rule('.lw-nav[hidden]').display === 'none');
-    ok('...and in the collapsed sidebar, like the other entries\' labels', !!rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*') && /^none/.test(rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*').display));
+    // The collapsed rail hides every child of an entry but its icon, with !important; the repo's own counts come back there as
+    // corner pills (kanban-force.css, visual audit 2026-07-19), because a count nobody can see there was a bug. So does this one.
+    const railPill = rule('body.sidebar-collapsed .sidebar .ni > .lw-nav:not([hidden])', '*');
+    ok('...and in the collapsed sidebar it is a corner pill like the other counts, not hidden', !!railPill && /^block\b/.test(railPill.display || '') && /!important/.test(railPill.display || '') && railPill.position === 'absolute' && !rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*'), JSON.stringify(railPill));
+    ok('...in the bottom corner, because the Call Center\'s own badge has the top one', !!railPill && /^\d+px$/.test(railPill.bottom || '') && /^\d+px$/.test(railPill.right || '') && !railPill.top, JSON.stringify(railPill));
+    ok('...and a count of 0 (hidden) never shows there as an empty pill: every rule for the collapsed rail leaves out [hidden]', rules.filter((r) => r.selectors.some((sel) => /sidebar-collapsed/.test(sel))).length > 0 && rules.every((r) => r.selectors.every((sel) => !/sidebar-collapsed/.test(sel) || /:not\(\[hidden\]\)/.test(sel))), JSON.stringify(rules.filter((r) => r.selectors.some((sel) => /sidebar-collapsed/.test(sel))).map((r) => r.selectors)));
     const chipInRow = rule('.cc-row-top .lw-chip'), dueBesideChip = rule('.cc-row-top .lw-chip + .cc-next-due');
     ok('in a Call Center row the chip stays beside the name, and the due line keeps its width (a long name is what shortens)', !!chipInRow && chipInRow['margin-right'] === 'auto' && !!dueBesideChip && dueBesideChip.flex === 'none' && chip.flex === 'none', JSON.stringify([chipInRow, dueBesideChip]));
+    // On a 360px phone the chip (74-113px) used to take that room from the name: "Jennifer Tho…", "Maria Gonzal…". A row that
+    // carries a chip may now wrap instead, so the chip or the due line drops to a second line and the name stays whole.
+    const wrapRow = rule('.cc-row-top:has(> .lw-chip)');
+    ok('a row that carries a chip wraps rather than cutting the name short', !!wrapRow && wrapRow['flex-wrap'] === 'wrap', JSON.stringify(wrapRow));
+    ok('...and when the due line drops to a line of its own it stays at the right edge', !!dueBesideChip && dueBesideChip['margin-left'] === 'auto', JSON.stringify(dueBesideChip));
+    ok('...only for rows with a chip: no rule wraps the Call Center\'s other rows', rules.every((r) => !('flex-wrap' in r.decls) || r.selectors.every((sel) => /lw-/.test(sel))), JSON.stringify(rules.filter((r) => 'flex-wrap' in r.decls).map((r) => r.selectors)));
     ok('the editor\'s buttons and boxes are 44px tall', ['.lw-btn', '.lw-in'].every((sel) => { const r = rule(sel); return !!r && r['min-height'] === '44px'; }));
     const values = rules.reduce((out, r) => out.concat(Object.keys(r.decls).map((k) => [k, r.decls[k], r.selectors.join(',')])), []);
     ok('no hex colour: every colour is a theme variable', values.every((v) => !/#[0-9a-fA-F]{3,8}\b/.test(v[1])), JSON.stringify(values.filter((v) => /#[0-9a-fA-F]{3,8}\b/.test(v[1]))));
     ok('no transition or animation of its own', values.every((v) => !/^(transition|animation)/.test(v[0])));
-    ok('nothing is forced with !important', values.every((v) => !/!important/.test(v[1])), JSON.stringify(values.filter((v) => /!important/.test(v[1]))));
+    const forced = values.filter((v) => /!important/.test(v[1]));
+    ok('nothing is forced with !important, but the collapsed rail\'s count (that rail hides every entry\'s children with !important; its own counts beat it the same way)', forced.length === 1 && forced[0][0] === 'display' && /sidebar-collapsed/.test(forced[0][2]), JSON.stringify(forced));
     ok('every rule is one of this feature\'s (.lw-*), or places its chip inside a card', rules.every((r) => r.selectors.every((sel) => /\.lw-/.test(sel))), JSON.stringify(rules.filter((r) => !r.selectors.every((sel) => /\.lw-/.test(sel))).map((r) => r.selectors)));
+  });
+
+  await block('18b. the paused chip\'s words are readable (4.5:1) on every theme and surface the chip can sit on', async () => {
+    const cssRules = K.cssRules(K.read(P.css));
+    const themeCss = K.read('docs/pro/css/theme-system.css');
+    const hex = (h) => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map((x) => x + x).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+    const themes = {};
+    for (const t of themeCss.matchAll(/:root\[data-theme="([^"]+)"\]\s*\{([^}]*)\}/g)) {
+      const v = themes[t[1]] || (themes[t[1]] = {});
+      for (const d of t[2].matchAll(/(--[a-z0-9]+):\s*([^;]+);/g)) v[d[1]] = d[2].trim();
+    }
+    // a colour as {c:[r,g,b], a}; var() with its fallback, color-mix(in srgb) with transparent, hex and rgb()/rgba()
+    const splitTop = (s) => { const out = []; let depth = 0, cur = ''; for (const ch of s) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()); };
+    function val(expr, tok, depth) {
+      if (depth > 8) return null;
+      expr = String(expr).trim();
+      let m;
+      if ((m = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]+))?\)$/.exec(expr))) return tok[m[1]] !== undefined ? val(tok[m[1]], tok, depth + 1) : (m[2] ? val(m[2], tok, depth + 1) : null);
+      if (expr === 'transparent') return { c: [0, 0, 0], a: 0 };
+      if ((m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(expr))) return { c: hex(m[1]), a: 1 };
+      if ((m = /^rgba?\(([^)]+)\)$/.exec(expr))) { const p = m[1].split(',').map(parseFloat); return { c: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 }; }
+      if ((m = /^color-mix\(\s*in srgb\s*,([\s\S]+)\)$/.exec(expr))) {
+        const parts = splitTop(m[1]).map((x) => { const q = /^([\s\S]+?)(?:\s+(\d+(?:\.\d+)?)%)?$/.exec(x); return { v: val(q[1], tok, depth + 1), p: q[2] === undefined ? null : parseFloat(q[2]) / 100 }; });
+        if (parts.length !== 2 || !parts[0].v || !parts[1].v) return null;
+        let p0 = parts[0].p, p1 = parts[1].p;
+        if (p0 === null && p1 === null) { p0 = 0.5; p1 = 0.5; } else if (p0 === null) p0 = 1 - p1; else if (p1 === null) p1 = 1 - p0;
+        const a = parts[0].v.a * p0 + parts[1].v.a * p1;
+        if (a === 0) return { c: [0, 0, 0], a: 0 };
+        const c = [0, 1, 2].map((i) => (parts[0].v.c[i] * parts[0].v.a * p0 + parts[1].v.c[i] * parts[1].v.a * p1) / a);
+        return { c, a };
+      }
+      return null;
+    }
+    const lum = (c) => { const n = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * n(c[0]) + 0.7152 * n(c[1]) + 0.0722 * n(c[2]); };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const over = (top, under) => [0, 1, 2].map((i) => top.c[i] * top.a + under[i] * (1 - top.a));
+    const ruleOf = (sel) => { const r = cssRules.filter((x) => x.selectors.indexOf(sel) !== -1)[0]; return r ? r.decls : null; };
+    const names = Object.keys(themes);
+    ok('control: the theme sheet parses (many themes, the default and the light one among them)', names.length >= 60 && !!themes['nbd-original'] && !!themes.paper, String(names.length));
+    ['.lw-chip', '.lw-chip.lw-paused'].forEach((sel) => {
+      const d = ruleOf(sel);
+      let worst = null, bad = [];
+      names.forEach((n) => {
+        const tok = Object.assign({}, themes[n]);
+        ['--bg', '--s', '--s2', '--s3', '--paper'].forEach((sk) => {
+          if (tok[sk] === undefined) return;
+          const under = val(tok[sk], tok, 0), text = val(d.color, tok, 0), back = val(d.background, tok, 0);
+          if (!under || !text || !back || under.a !== 1) { bad.push(n + ' ' + sk + ' unreadable colour'); return; }
+          const r = ratio(text.c, over(back, under.c));
+          if (!worst || r < worst.r) worst = { r, n, sk };
+          if (r < 4.5) bad.push(n + ' ' + sk + ' ' + r.toFixed(2));
+        });
+      });
+      ok(sel + ': the words clear 4.5:1 on every theme and surface (11px bold is small text)', !!d && !!worst && bad.length === 0, bad.slice(0, 6).join('; ') + (bad.length > 6 ? ' ... ' + bad.length + ' in all' : ''));
+      ok(sel + ': ...and it stays the quiet chip: no bolder a colour than the page text itself', !!d && !/^var\(--t\)$/.test(String(d.color).trim()), d && d.color);
+    });
   });
 
   await flush();
