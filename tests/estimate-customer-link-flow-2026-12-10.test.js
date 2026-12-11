@@ -824,6 +824,16 @@ async function main() {
     ok('a save refused for no line items leaves the button usable', empty == null && D.el('v2saveBtn').disabled === false && !/Saving/.test(D.el('v2saveBtn').textContent), [D.el('v2saveBtn').disabled, D.el('v2saveBtn').textContent]);
   });
 
+  await section('16c. A customer whose only number is a mobile number: the builder fills it (CS-8, F6)', async () => {
+    const B = boot();
+    B.W._leads.push({ id: 'L7', firstName: 'Mara', lastName: 'Lowe', address: '8 Ash Ct, Dayton, OH 45402', email: 'mara@example.test', phone: '', mobilePhone: '513-555-0107' });
+    await open(B, { leadId: 'L7' });
+    ok('the phone box is filled from the mobile number', B.st().customer.name === 'Mara Lowe' && B.st().customer.phone === '513-555-0107', B.st().customer);
+    B.price();
+    await B.V2.save();
+    ok('saving writes nothing to the customer and the estimate carries the number', B.writes().length === 0 && B.saves()[0].customerPhone === '513-555-0107', [B.writes(), B.saves()]);
+  });
+
   await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
     const B = boot();
     await open(B, { leadId: 'L1' });

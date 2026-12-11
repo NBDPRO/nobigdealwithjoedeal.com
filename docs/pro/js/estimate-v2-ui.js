@@ -6579,7 +6579,8 @@
     // already started typing.
     if (!state.customer.name    && name)          state.customer.name    = name;
     if (!state.customer.email   && lead.email)    state.customer.email   = lead.email;
-    if (!state.customer.phone   && lead.phone)    state.customer.phone   = lead.phone;
+    const phone = L ? L.phoneOf(lead) : lead.phone;
+    if (!state.customer.phone   && phone)         state.customer.phone   = phone;
     if (!state.customer.address && address)       state.customer.address = address;
     state.customer.leadId = leadId;
     // Claim fields too — insurance mode gets filled in if the lead

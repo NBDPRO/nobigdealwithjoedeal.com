@@ -90,6 +90,13 @@
   function phonesOf(c) {
     return PHONE_KEYS.map(function (k) { return normPhone(c[k]); }).filter(Boolean);
   }
+  // The number to show for a customer: the main one, else the first kept under
+  // another key (second, alternate, mobile, secondary). Text only.
+  function phoneOf(c) {
+    c = c || {};
+    for (var i = 1; i < PHONE_KEYS.length; i++) { if (str(c[PHONE_KEYS[i]])) return str(c[PHONE_KEYS[i]]); }
+    return '';
+  }
   function emailsOf(c) {
     return [c.email].concat(Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
   }
@@ -161,7 +168,7 @@
     else plan.askReplace.email = { from: cE, to: tE };
 
     var tP = str(typed.phone), cP = str(c.phone), nP = normPhone(tP);
-    if (!tP) { if (cP) plan.take.phone = cP; }
+    if (!tP) { if (phoneOf(c)) plan.take.phone = phoneOf(c); }
     else if (!nP || phonesOf(c).indexOf(nP) !== -1) { /* not a full number, or already on the record */ }
     else if (!cP) (touched.phone ? plan.fill : plan.askFill).phone = tP;
     else if (phoneSlot(c, cP) === null) plan.blocked.phone = { from: cP, to: tP };
@@ -712,7 +719,7 @@
     est = est || {}; customer = customer || {};
     var keep = !est.leadId || (customer.id != null && String(est.leadId) === String(customer.id));
     function pick(mine, typed) { return str(mine) || (keep ? str(typed) : ''); }
-    return { customerEmail: pick(customer.email, est.customerEmail), customerPhone: pick(customer.phone, est.customerPhone) };
+    return { customerEmail: pick(customer.email, est.customerEmail), customerPhone: pick(phoneOf(customer), est.customerPhone) };
   }
 
   // The estimate's name just repeats its customer: the builder names an
@@ -935,7 +942,7 @@
     contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload,
     peekCustomer: peekCustomer, resolveCustomer: resolveCustomer,
     suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact,
-    carryContact: carryContact, nameIsTheirs: nameIsTheirs, blankDetails: blankDetails, carryDetails: carryDetails, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
+    carryContact: carryContact, phoneOf: phoneOf, nameIsTheirs: nameIsTheirs, blankDetails: blankDetails, carryDetails: carryDetails, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
   };
   return api;
 });

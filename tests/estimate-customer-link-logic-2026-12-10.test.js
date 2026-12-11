@@ -314,5 +314,23 @@ section('K. what an estimate keeps when it is copied or leaves its customer (F3,
   ok('no estimate at all', same(carryDetails(null, null), { customerEmail: '', customerPhone: '', owner: '', addr: '', claim: null, photos: [] }));
 });
 
+section('L. a customer whose only number is kept under another key (CS-8, F6)', () => {
+  const phoneOf = fn('phoneOf'), carryContact = fn('carryContact'), contactPlan = fn('contactPlan');
+  ok('the main number comes first, then the second, the alternate, the mobile, the secondary',
+    phoneOf({ phone: '513-555-0101', mobilePhone: '513-555-0107' }) === '513-555-0101'
+    && phoneOf({ phone: ' ', phone2: '513-555-0102', altPhone: '513-555-0103' }) === '513-555-0102'
+    && phoneOf({ altPhone: '513-555-0103', mobilePhone: '513-555-0107' }) === '513-555-0103'
+    && phoneOf({ mobilePhone: '513-555-0107', secondaryPhone: '513-555-0108' }) === '513-555-0107'
+    && phoneOf({ secondaryPhone: '513-555-0108' }) === '513-555-0108');
+  ok('nothing, or something that is not text, gives an empty string', phoneOf({}) === '' && phoneOf(null) === '' && phoneOf({ phone: 5135550101, mobilePhone: null }) === '');
+  const mobileOnly = { id: 'L7', firstName: 'Mara', lastName: 'Lowe', email: 'mara@example.test', phone: '', mobilePhone: '513-555-0107' };
+  ok('Assign carries that number onto the estimate', same(carryContact({}, mobileOnly), { customerEmail: 'mara@example.test', customerPhone: '513-555-0107' }));
+  ok('a blank phone on the estimate takes it when the estimate is saved', contactPlan({ email: 'mara@example.test', phone: '' }, mobileOnly, {}).take.phone === '513-555-0107');
+  ok('the same number typed again is already on the record: no write, no question',
+    same(contactPlan({ email: 'mara@example.test', phone: '(513) 555-0107' }, mobileOnly, { phone: true }), { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} }));
+  ok('a different number typed is saved as the main one, with no question when it was typed now',
+    contactPlan({ email: 'mara@example.test', phone: '513-555-0190' }, mobileOnly, { phone: true }).fill.phone === '513-555-0190');
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
