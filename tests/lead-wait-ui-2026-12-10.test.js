@@ -203,6 +203,7 @@ function boot(opts) {
   const sp = {
     fetch: K.spy(async () => ({ ok: true, json: async () => ({}) })), beacon: K.spy(() => true), callable: K.spy(),
     update: K.spy(async () => {}), set: K.spy(async () => {}), toast: K.spy(), badge: K.spy(async () => {}), notify: K.spy(), audio: K.spy(), sender: K.spy(),
+    open: K.spy(() => null), nav: K.spy(), clip: K.spy(async () => {}),
   };
   const leads = typeof o.leads === 'function' ? o.leads() : (o.leads || leadSet(now));
   const rowsDb = { phone_text_days: [], phone_calls: o.calls || [] };
@@ -243,7 +244,8 @@ function boot(opts) {
     },
     NBDJurisdiction: { resolveTimeZone: (p) => { co.zoneAsks.push(p); return o.zone !== undefined ? (typeof o.zone === 'function' ? o.zone(p) : o.zone) : ((p && p.zone) || ET); } },
     // every way out of the page is a spy
-    fetch: sp.fetch, navigator: { sendBeacon: sp.beacon, setAppBadge: sp.badge, clearAppBadge: sp.badge, onLine: true },
+    fetch: sp.fetch, navigator: { sendBeacon: sp.beacon, setAppBadge: sp.badge, clearAppBadge: sp.badge, onLine: true, clipboard: { writeText: sp.clip } },
+    open: sp.open,
     _functions: {}, _httpsCallable: (_f, name) => async (data) => { sp.callable(name, data); return { data: { ok: true } }; },
     updateDoc: sp.update, setDoc: sp.set, showToast: sp.toast,
     Notification: function () { sp.notify(); }, Audio: function () { sp.audio(); },
@@ -255,7 +257,7 @@ function boot(opts) {
     // what the Call Center view needs around it (as tests/call-next-step-card-2026-12-03.test.js stubs it)
     NBDTriageDeck: { open() {} }, db: {}, collection: (_d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
     getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => Object.assign({}, r) })) }),
-    location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls' }, localStorage: { getItem: () => null, setItem() {} },
+    location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls', assign: (u) => sp.nav('assign', u), replace: (u) => sp.nav('replace', u), reload: () => sp.nav('reload'), set href(v) { sp.nav('href', v); }, get href() { return ''; } }, localStorage: { getItem: () => null, setItem() {} },
     doc: (_db, col, id) => col + '/' + id, serverTimestamp: () => 'SERVER_TS', CSS: { escape: (s) => String(s) }, history: { replaceState() {} },
   };
   if (!o.noFlags) g.NBDFlags = { get: (n) => flags[n] };
@@ -1173,18 +1175,27 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('setDoc: 0 calls', sp.set.calls.length === 0);
     ok('no text, email, review ask or template send', sp.sender.calls.length === 0, JSON.stringify(sp.sender.calls));
     ok('no toast, notification, app-icon badge or sound', sp.toast.calls.length + sp.notify.calls.length + sp.badge.calls.length + sp.audio.calls.length === 0);
+    ok('no window.open, and no navigation (location.assign, replace, reload or an href)', sp.open.calls.length === 0 && sp.nav.calls.length === 0, JSON.stringify(sp.open.calls.concat(sp.nav.calls)));
+    ok('nothing is copied to the clipboard', sp.clip.calls.length === 0);
+    const mine = t.d.querySelectorAll('.lw-chip, .lw-nav, .lw-strip, .lw-clock, .lw-edit, .lw-field, .lw-h, .lw-status, .lw-label, .lw-btn, .lw-in');
+    ok('control: the selector finds the feature\'s own elements', mine.length > 5, String(mine.length));
+    ok('none of them is a link, carries an href or holds a link (no tel:, sms: or mailto: to tap)', mine.every((el) => String(el.tagName).toLowerCase() !== 'a' && !el.hasAttribute('href') && !el.querySelector('a')));
     ok('no settings save either (the editor was cancelled)', t.co.saves.length === 0);
     ok('the leads are exactly as they were loaded', JSON.stringify(t.leads) === before);
     // positive control: the same spies do fire when something really writes
     vm.runInContext('fetch("/x"); navigator.sendBeacon("/y");', t.ctx);
     ok('control: the fetch and sendBeacon spies fire when called from the page', sp.fetch.calls.length === 1 && sp.beacon.calls.length === 1);
+    vm.runInContext('open("/x"); location.assign("/y"); location.href = "/z"; navigator.clipboard.writeText("c");', t.ctx);
+    ok('control: the open, navigation and clipboard spies fire when called from the page', sp.open.calls.length === 1 && sp.nav.calls.length === 2 && sp.clip.calls.length === 1, JSON.stringify([sp.open.calls.length, sp.nav.calls.length, sp.clip.calls.length]));
     const done = t.q('[data-cc="ndone"]');
     t.click(done); await flush();
     ok('control: the view\'s own Done button writes the lead through updateDoc, and the spy sees it', sp.update.calls.length === 1 && /^leads\//.test(String(sp.update.calls[0][0])), JSON.stringify(sp.update.calls.map((c) => c[0])));
     // the source names none of the ways out (comments stripped)
-    const uiSrc = K.stripJsComments(K.read(P.ui));
-    const WAYS_OUT = /\bfetch\s*\(|sendBeacon|httpsCallable|XMLHttpRequest|WebSocket|EventSource|executeSuggestion|sendSMS|sendEmail|pickAndRender|smsForLead|ReviewEngine|\b(?:updateDoc|setDoc|addDoc|deleteDoc|getDocs?|onSnapshot)\b|Notification|setAppBadge|showToast|new Audio/;
-    ok('lead-wait.js names no network call, no Firestore call, no send and no notification', !WAYS_OUT.test(uiSrc));
+    const uiSrc = K.stripJsComments(K.read(P.ui)), logicSrc = K.stripJsComments(K.read(P.logic));
+    const WAYS_OUT = /\bfetch\s*\(|sendBeacon|httpsCallable|XMLHttpRequest|WebSocket|EventSource|executeSuggestion|sendSMS|sendEmail|pickAndRender|smsForLead|ReviewEngine|\b(?:updateDoc|setDoc|addDoc|deleteDoc|getDocs?|onSnapshot)\b|Notification|setAppBadge|showToast|new Audio|\bopen\s*\(|\blocation\b|\bhref\b|\b(?:mailto|tel|sms):|clipboard|\.click\s*\(|\.submit\s*\(/;
+    ok('control: the scan catches window.open, location, an href, mailto:, tel:, sms:, the clipboard and a click', ['window.open("x")', 'location.assign("y")', 'a.href = "z"', '"mailto:a@b.c"', '"tel:+1"', '"sms:+1"', 'navigator.clipboard.writeText(t)', 'a.click()'].every((src) => WAYS_OUT.test(src)));
+    ok('lead-wait.js names no network call, no Firestore call, no send, no notification, no window.open, no location, no link or clipboard', !WAYS_OUT.test(uiSrc), (uiSrc.match(WAYS_OUT) || [])[0]);
+    ok('lead-wait-logic.js (the pure part) names none of them either', !WAYS_OUT.test(logicSrc), (logicSrc.match(WAYS_OUT) || [])[0]);
   });
 
   await block('18. the stylesheet', async () => {
