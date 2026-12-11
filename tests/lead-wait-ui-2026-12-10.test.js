@@ -1235,6 +1235,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ['a row is opened', (t) => { t.CC._state.nextOpen = 'L:L1'; }, (t) => { t.CC._state.nextOpen = null; }],
       ['the calls have not loaded', (t) => { t.CC._state.loaded = false; }, (t) => { t.CC._state.loaded = true; }],
       ['the reply clock editor is open', (t) => { t.click(t.q('[data-lw="edit"]')); }, (t) => { t.click(t.q('[data-lw="cancel"]')); }],
+      ['the reply clock editor is open with focus on its Save button, not in a box (no field guards it then)', (t) => { t.click(t.q('[data-lw="edit"]')); t.q('#lwSave').focus(); }, (t) => { t.click(t.q('[data-lw="cancel"]')); }],
       ['something in the view asks not to be moved (data-hold-redraw, as an open draft does)', (t) => { const x = t.d.createElement('div'); x.setAttribute('data-hold-redraw', ''); t.mount.appendChild(x); t.fx = x; }, (t) => { t.mount.removeChild(t.fx); }],
     ];
     for (const [name, hold, lift] of blockers) {
