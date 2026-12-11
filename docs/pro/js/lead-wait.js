@@ -86,6 +86,10 @@
   /** Who is signed in on this page right now ('' when nobody is). */
   function uidNow() { try { var u = w._user && w._user.uid; return u ? String(u) : ''; } catch (_) { return ''; } }
   function count(list) { return Array.isArray(list) ? list.length : -1; }
+  /** The day Next steps counts as today when it parks a lead for a later follow-up (call-center-view.js todayYmd(): always Eastern). */
+  function callCenterDay(ms) {
+    try { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (_) { return ''; }
+  }
 
   // ── the model ───────────────────────────────────────────────────────────────────────────────────────────────────
   /** Read the page once: which leads get a chip, and which of them are past the limit and not parked. */
@@ -105,7 +109,9 @@
     if (rows.length) rows = rows.filter(function (r) { return !!me && !!r && r.userId === me; });
     // The book walks every lead's numbers (shared lines), so it is only built when there are calls to ask about.
     if (rows.length) { try { book = LW.callBook(rows, leads); } catch (_) { book = []; } }
-    var o = { nowMs: at, cfg: m.cfg, tz: m.tz, calls: book };
+    // The reply clock runs in the tenant's zone, but "parked until a later day" is decided by the Call Center's own day, so
+    // the count and the group agree with the list it prints whatever zone this tenant is in.
+    var o = { nowMs: at, cfg: m.cfg, tz: m.tz, calls: book, todayYmd: callCenterDay(at) };
     // Only a lead created inside the waiting window can have a chip: skip the rest before any clock work.
     var floor = at - (LW.WAITING_DAYS || 30) * DAY;
     for (var i = 0; i < leads.length; i++) {
