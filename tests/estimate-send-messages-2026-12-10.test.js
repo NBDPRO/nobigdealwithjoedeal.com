@@ -1,0 +1,637 @@
+#!/usr/bin/env node
+/**
+ * tests/estimate-send-messages-2026-12-10.test.js — when a send is refused or a
+ * link cannot be made, the app says what went wrong, in plain words.
+ *
+ * Reported live (2026-12-10): "have issues sending an estimate I just created".
+ * Behind it, refusals that said nothing useful:
+ *   SP-12   the refusal under Save / Send for Signature was a 10px line the
+ *           "Estimate saved" toast covered, and a refused Sign Now showed no toast
+ *   SP-11   every link failure read "Could not create the accept link — try again"
+ *   SPV-04  a deal that did not save, or a page that did not upload, still
+ *           reached "Link ready", and the homeowner got a link that would not open
+ *   SP-08, V-03, V-4  an Ohio insurance job whose address has no state was called a
+ *           "Kentucky insurance job"; the server judges by the address saved on the
+ *           customer while the builder judged by the typed one
+ *   SPV-03  Send to homeowner / Sign on this phone, refused because the estimate is
+ *           out for signature, answered about "Save again"
+ *   SPV-07  Email on a Close Board deal with no customer said "Platform email failed"
+ *
+ * Behaviour: the real estimate-v2-ui.js and estimate-customer-link.js run on the
+ * real engines in a vm (the harness of tests/estimate-customer-link-flow-2026-12-10.test.js),
+ * and the real close-board.js runs in a vm with stubbed Firebase modules (the harness of
+ * tests/failopen-destructive-false-success-2026-09-18.test.js). The signature request is
+ * answered by the REAL Kentucky classifier the server uses (functions/ky-insurance-law.js),
+ * on the customer record as the fake Firestore holds it at that moment.
+ * Every name, number and address here is invented.
+ *
+ * Run: node tests/estimate-send-messages-2026-12-10.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const kit = require('./lib/src-kit');
+
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const ServerKy = require(path.join(ROOT, 'functions', 'ky-insurance-law.js'));
+let passed = 0, failed = 0;
+const fails = [];
+function ok(label, cond, detail) {
+  if (cond) { console.log('  ✓ ' + label); passed++; }
+  else {
+    console.log('  ✗ ' + label + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500) : ''));
+    failed++; fails.push(label);
+  }
+}
+async function section(title, fn) {
+  console.log('\n' + title);
+  try { await fn(); } catch (e) { ok(title + ' — ran', false, e && e.stack); }
+}
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+const flush = async (n) => { for (let i = 0; i < (n || 20); i++) await tick(); };
+const ts = (ms) => ({ toMillis: () => ms });
+
+// The words (design section 8.4).
+const DEAL_NOT_SAVED = 'The deal could not be saved, so no link was made. Check your connection and try again.';
+const PAGE_NOT_UPLOADED = 'The estimate page did not upload, so no link was made. Check your connection and try again.';
+const NO_CONNECTION = 'No connection, so the link was not made. Try again when you have signal.';
+const KY_UNKNOWN_TYPED = 'We cannot tell which state this job is in, so e-mail signing is off. Add the city, state and ZIP to the address.';
+const KY_NOT_LOADED = 'The signing rules did not load. Reload the page and try again.';
+const KY_NOTE = 'Kentucky insurance job: sign on this phone or with the generated contract — both carry the KRS 367.624 notices and the cancellation form. E-mail e-signature is off for this job.';
+const KY_SIGN_MSG = 'Kentucky insurance job: e-mail e-signature does not include the KRS 367.624 notices. Use "Sign on this phone" or "Generate contract" — both carry the notices and the cancellation form.';
+const OUT_HOMEOWNER = 'This estimate is out for signature, so a homeowner link cannot be made for it. Use Send for Signature to send the signing request again.';
+const OUT_PHONE = 'This estimate is out for signature, so it cannot be signed here. Use Send for Signature to send the signing request again.';
+const SAVE_AGAIN_OUT = 'This estimate is out for signature, so Save again won\'t change it: the homeowner is signing the version you sent. Tap Send for Signature to send this version, or Save as copy to keep it separate.';
+const NO_CUSTOMER_EMAIL = 'This deal has no customer, so it cannot be sent from the app. Opening your mail app.';
+const savedText = (name) => 'The address saved on ' + name + '\'s record has no state or ZIP, so e-mail signing is off. Fix the address on the customer, then try again.';
+
+// ═══════════════════════════════════════════════════════════════════
+// A. the builder: the real estimate-v2-ui.js and the real link module in a vm
+// ═══════════════════════════════════════════════════════════════════
+const LINK_FILE = 'docs/pro/js/estimate-customer-link.js';
+const CODE = 'RFG SYN';
+const FILES = [
+  'docs/pro/js/estimate-config.js', 'docs/pro/js/ky-insurance-law.js', 'docs/pro/js/deposit-rule.js',
+  'docs/pro/js/product-data.js', 'docs/pro/js/roofivent-catalog.js', 'docs/pro/js/estimate-labor-catalog.js',
+  'docs/pro/js/estimate-builder-v2.js', 'docs/pro/js/estimate-catalog-xactimate.js', 'docs/pro/js/estimate-logic-engine.js',
+  'docs/pro/js/care-plan-discount.js', 'docs/pro/js/customer-estimate-rows.js',
+  'docs/pro/js/estimate-finalization.js',
+];
+const SRC = {};
+FILES.concat(['docs/pro/js/estimate-v2-ui.js', LINK_FILE]).forEach((f) => { SRC[f] = read(f); });
+
+function makeSandbox() {
+  const byId = {};
+  function el(tag) {
+    const classes = new Set();
+    const node = {
+      tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '',
+      style: {}, dataset: {}, disabled: false, hidden: false, firstChild: null, checked: false, parentNode: null, options: [],
+      _kids: [], _on: {}, _scrolled: 0,
+      classList: { add(c) { classes.add(c); }, remove(c) { classes.delete(c); }, contains(c) { return classes.has(c); }, toggle(c, on) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); } },
+      appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; if (ch) { ch.parentNode = node; node._kids.push(ch); } return ch; },
+      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
+      addEventListener(t, fn) { (node._on[t] = node._on[t] || []).push(fn); }, removeEventListener() {},
+      querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, insertBefore(n) { return n; },
+      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {}, scrollIntoView() { node._scrolled++; },
+      remove() { if (node.id && byId[node.id] === node) delete byId[node.id]; if (node.parentNode) node.parentNode._kids = node.parentNode._kids.filter((k) => k !== node); },
+    };
+    return node;
+  }
+  const document = { head: el('head'), body: el('body'), createElement: el, activeElement: null,
+    getElementById(id) { if (id === 'estV2Modal') return byId[id] || null; if (!byId[id]) { byId[id] = el('div'); byId[id].id = id; } return byId[id]; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
+  const store = {};
+  const mkStore = (s) => ({ getItem(k) { return Object.prototype.hasOwnProperty.call(s, k) ? s[k] : null; }, setItem(k, v) { s[k] = String(v); }, removeItem(k) { delete s[k]; } });
+  const localStorage = mkStore(store);
+  const sessionStorage = mkStore({});
+  const location = { origin: 'https://example.test', pathname: '/pro/dashboard.html', search: '', hash: '', href: 'https://example.test/pro/dashboard.html' };
+  const logs = [];
+  const win = { localStorage, sessionStorage, document, location, innerWidth: 390 };
+  win.window = win;
+  win.matchMedia = () => ({ matches: false });
+  const rec = (...a) => { logs.push(a.map((x) => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch (_) { return String(x); } })())).join(' ')); };
+  const sandbox = { window: win, document, localStorage, sessionStorage, location, navigator: { userAgent: 'node' },
+    console: { log: rec, warn: rec, error: rec, info: rec, debug: rec },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: (s) => String(s) }, URLSearchParams, Event: function (t) { this.type = t; } };
+  vm.createContext(sandbox);
+  return { win, sandbox, store, byId, document, logs };
+}
+
+// The customers this page has loaded.
+const LEADS = [
+  { id: 'L1', firstName: 'Devon', lastName: 'Price', address: '1 Elm St, Dayton, OH 45402', email: 'devon@example.test', phone: '(513) 555-0101' },
+  { id: 'L2', firstName: 'Glen', lastName: 'Hartley', address: '2 Oak St, Dayton, OH 45402', email: '', phone: '513-555-0102' },
+  // saved address with no state or ZIP
+  { id: 'LN', firstName: 'Nora', lastName: 'Nostate', address: '8 Birch Rd', email: 'nora@example.test', phone: '513-555-0111' },
+  // saved address with no state in it, but the state and ZIP kept in their own fields
+  { id: 'LS', firstName: 'Sol', lastName: 'Split', address: '9 Cedar Ln', state: 'OH', zip: '45040', email: 'sol@example.test', phone: '513-555-0113' },
+  // no address at all
+  { id: 'LB', firstName: 'Bo', lastName: 'Blank', email: 'bo@example.test', phone: '513-555-0112' },
+  { id: 'K1', firstName: 'Kara', lastName: 'Bluegrass', address: '12 Derby Ln, Covington, KY 41011', email: 'kara@example.test', phone: '859-555-0140' },
+];
+
+function boot(opts) {
+  opts = opts || {};
+  const env = makeSandbox();
+  const W = env.win;
+  FILES.forEach((f) => vm.runInContext(SRC[f], env.sandbox, { filename: path.basename(f) }));
+  env.sandbox.EstimateBuilderV2 = W.EstimateBuilderV2;
+  vm.runInContext(SRC[LINK_FILE], env.sandbox, { filename: 'estimate-customer-link.js' });
+  vm.runInContext(SRC['docs/pro/js/estimate-v2-ui.js'], env.sandbox, { filename: 'estimate-v2-ui.js' });
+  const calls = [];
+  const cards = [];
+  const answers = [];
+  const L = W.NBDEstimateCustomerLink;
+  L.ask = (o) => {
+    cards.push(o);
+    const a = answers.shift();
+    const v = typeof a === 'function' ? a(o) : (a === undefined ? (o && o.escId !== undefined ? o.escId : null) : a);
+    return Promise.resolve(v);
+  };
+  const fsStore = {};
+  LEADS.forEach((l) => { const d = Object.assign({}, l); delete d.id; fsStore['leads/' + l.id] = d; });
+  W.db = {};
+  W._user = { uid: 'u1' };
+  W.doc = (_db, ...segs) => ({ path: segs.join('/') });
+  W.getDoc = async (ref) => {
+    await tick(1);
+    const d = fsStore[ref.path];
+    return { exists: () => !!d, data: () => (/^leads\//.test(ref.path) ? JSON.parse(JSON.stringify(d || {})) : Object.assign({}, d)), id: ref.path.split('/').pop() };
+  };
+  W.setDoc = async (ref, data) => { fsStore[ref.path] = JSON.parse(JSON.stringify(data)); };
+  W.deleteDoc = async (ref) => { delete fsStore[ref.path]; };
+  W.serverTimestamp = () => 'ts';
+  W.arrayUnion = (...v) => ({ __union: v });
+  W.updateDoc = async (ref, data) => {
+    calls.push(['updateDoc', ref.path, JSON.parse(JSON.stringify(data))]);
+    await tick(1);
+    const d = fsStore[ref.path] = fsStore[ref.path] || {};
+    Object.keys(data).forEach((k) => {
+      const v = data[k];
+      if (v && v.__union) d[k] = (Array.isArray(d[k]) ? d[k] : []).concat(v.__union.filter((x) => (d[k] || []).indexOf(x) === -1));
+      else d[k] = v;
+    });
+  };
+  W.showToast = (m, t) => { calls.push(['toast', m, t]); };
+  W.nbdConfirm = async (m) => { calls.push(['confirm', m]); return true; };
+  W.open = () => { calls.push(['tab']); return { closed: false, location: {}, close() { calls.push(['tab-closed']); } }; };
+  W._estimates = [];
+  W._leads = LEADS.map((l) => Object.assign({}, l));
+  W._archivedLeads = [];
+  let clock = 1000;
+  W._saveEstimate = async (payload) => {
+    const editId = W._editingEstimateId || null;
+    clock += 10;
+    await Promise.resolve();
+    const data = JSON.parse(JSON.stringify(payload));
+    if (editId) {
+      calls.push(['save', { kind: 'update', id: editId, leadId: data.leadId }]);
+      if (fsStore['estimates/' + editId]) Object.assign(fsStore['estimates/' + editId], data, { updatedAt: ts(clock) });
+      W._editingEstimateId = null;
+      return editId;
+    }
+    const id = 'est_' + (Object.keys(fsStore).filter((k) => /^estimates\//.test(k)).length + 1);
+    calls.push(['save', { kind: 'create', id, leadId: data.leadId }]);
+    fsStore['estimates/' + id] = Object.assign({ id, userId: W._user.uid }, data, { createdAt: ts(clock), updatedAt: ts(clock) });
+    W._estimates.push(fsStore['estimates/' + id]);
+    return id;
+  };
+  W._functions = {};
+  // The server: the customer's email must be on record, and the Kentucky test
+  // (the server's own classifier) judges by the customer record AS IT IS NOW.
+  W._httpsCallable = (_f, name) => async (arg) => {
+    const est = fsStore['estimates/' + (arg && arg.estimateId)] || {};
+    const lead = fsStore['leads/' + est.leadId] || null;
+    const fail = (code, msg) => { const e = new Error(msg); e.code = code; return e; };
+    const onRecord = (e) => !!lead && [lead.email].concat(lead.altEmails || []).some((x) => typeof x === 'string' && x.trim().toLowerCase() === String(e).trim().toLowerCase());
+    const bad = ((arg && arg.signers) || []).filter((s) => s && s.email && !onRecord(s.email));
+    const j = lead ? ServerKy.classifyLead(lead, est) : null;
+    const refused = bad.length > 0 || !j || j.kyInsurance === true;
+    calls.push(['callable', name, JSON.parse(JSON.stringify(arg)), { refused, kentucky: !!(j && j.kyInsurance) }]);
+    if (!j || j.kyInsurance === true) throw fail('failed-precondition', 'Kentucky insurance job: e-mail e-signature does not include the KRS 367.624 notices.');
+    if (bad.length) throw fail('failed-precondition', 'That email isn\'t on this customer\'s record.');
+    return { data: { ok: true, emailed: arg.sendEmail !== false, link: 'https://example.test/pro/esign.html?t=LINK' } };
+  };
+  W.CloseBoard = opts.closeBoard || {
+    createFromEstimate: (est, lead) => { calls.push(['deal', est.id, lead && lead.id]); return { id: 'deal_' + est.id }; },
+    getAcceptLink: async (deal) => 'https://example.test/deal/' + deal.id,
+    markShared: () => {},
+  };
+  env.document.getElementById('v2shareBox').hidden = true;
+  env.document.getElementById('v2saveCopyBtn').hidden = true;
+  const V2 = W.EstimateV2UI;
+  const modal = () => env.document.getElementById('estV2Modal');
+  return {
+    env, W, V2, L, T: V2._test, calls, cards, answers, fs: fsStore,
+    st: () => V2.getState(),
+    el: (id) => env.document.getElementById(id),
+    of: (kind) => calls.filter((c) => c[0] === kind),
+    saves: () => calls.filter((c) => c[0] === 'save').map((c) => c[1]),
+    writes: () => calls.filter((c) => c[0] === 'updateDoc' && /^leads\//.test(c[1])),
+    toasts: () => calls.filter((c) => c[0] === 'toast').map((c) => c[1]),
+    toastsOf: (text) => calls.filter((c) => c[0] === 'toast' && c[1] === text),
+    price: (sqft) => { const s = V2.getState(); s.jobMode = 'cash'; s.measurements.rawSqft = sqft || 2000; if (!s.scope.some((x) => x.code === CODE)) V2.addToScope(CODE); },
+    // An insurance job (the builder's default kind), priced.
+    insure: (sqft) => { const s = V2.getState(); s.jobMode = 'insurance'; s.claim.carrier = 'Sample Mutual'; s.claim.number = 'CLM-0001'; s.measurements.rawSqft = sqft || 2000; if (!s.scope.some((x) => x.code === CODE)) V2.addToScope(CODE); },
+    typeIn: (c) => Object.keys(c).forEach((k) => {
+      const input = { dataset: { customer: k }, value: c[k], tagName: 'INPUT' };
+      (modal()._on.input || []).forEach((fn) => fn({ type: 'input', target: input, isTrusted: true }));
+    }),
+    html: () => (modal() || {}).innerHTML || '',
+  };
+}
+const open = (B, o) => { B.W.openEstimateV2Builder(o); return tick(15); };
+
+// ═══════════════════════════════════════════════════════════════════
+// B. close-board.js in a vm, with the Firebase modules stubbed
+// ═══════════════════════════════════════════════════════════════════
+const CB_RAW = read('docs/pro/js/close-board.js');
+const CB_SRC = CB_RAW.replace(/\bimport\(/g, '__testImport(');
+const FIRESTORE_URL = '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
+const FUNCTIONS_URL = '/assets/vendor/firebase/10.12.2/firebase-functions.js';
+const STORAGE_URL = '/assets/vendor/firebase/10.12.2/firebase-storage.js';
+const QUIET = { log() {}, warn() {}, error() {} };
+
+function fullDeal(over) {
+  const tier = (p) => ({ label: 'T', price: p, lineItems: [], description: 'd' });
+  return Object.assign({
+    id: 'd1', status: 'draft', createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
+    expiresAt: '2099-01-01T00:00:00Z', customerName: 'Pat Homeowner', customerEmail: 'pat@example.test',
+    customerPhone: '5135550100', address: '1 Main St, Dayton, OH 45402', leadId: 'L1', userId: 'u1',
+    tiers: { good: tier(9000), better: tier(11000), best: tier(15000) },
+    selectedProducts: [], warranty: 'Lifetime Workmanship Warranty', insuranceClaim: false,
+    repName: 'Rep', repPhone: '', repEmail: '', notes: '', viewCount: 0,
+  }, over || {});
+}
+function snapOf(docs) {
+  const list = (docs || []).map((d) => JSON.parse(JSON.stringify(d)));
+  return { empty: list.length === 0, size: list.length, metadata: { fromCache: false, hasPendingWrites: false }, forEach(cb) { list.forEach((d) => cb({ id: d.id, data: () => d })); } };
+}
+function loadCB(opts) {
+  opts = opts || {};
+  const LS = { 'nbd_deal_rooms:u1': JSON.stringify(opts.deals || []) };
+  const calls = { toasts: [], emails: [], callables: [], uploads: [], writes: [] };
+  const makeEl = () => ({
+    _html: '', get innerHTML() { return this._html; }, set innerHTML(v) { this._html = String(v); },
+    textContent: '', style: {}, dataset: {}, onclick: null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {},
+    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
+  });
+  const els = {};
+  const FNS = { name: 'functions-instance' };
+  const firestore = {
+    doc: (db, col, id) => ({ path: col + '/' + id }),
+    setDoc: async (ref, data) => { calls.writes.push(ref.path); if (opts.syncThrows) throw Object.assign(new Error('sync failed'), { code: 'unavailable' }); },
+    updateDoc: async (ref, data) => { calls.writes.push(ref.path); if (opts.syncThrows) throw Object.assign(new Error('sync failed'), { code: 'unavailable' }); },
+    deleteDoc: () => Promise.resolve(),
+    getDocs: () => Promise.resolve(snapOf((opts.deals || []).filter((d) => d.userId === 'u1'))),
+    query: () => ({}), collection: () => ({}), where: () => ({}),
+  };
+  const storage = {
+    ref: (st, p) => ({ path: p }),
+    uploadString: async (r) => { calls.uploads.push(r.path); if (opts.uploadThrows) throw Object.assign(new Error('network'), { code: 'storage/retry-limit-exceeded' }); },
+    getDownloadURL: async (r) => 'https://storage.example.test/' + r.path,
+  };
+  const mintCallable = (fns, name) => async (payload) => {
+    calls.callables.push(name);
+    if (opts.mintError) throw Object.assign(new Error(opts.mintError.message || 'raw server text'), { code: opts.mintError.code });
+    return { data: { acceptUrl: 'https://nobigdealwithjoedeal.com/deal/tok_' + payload.dealId, a2pApproved: true } };
+  };
+  const sandbox = {
+    console: QUIET, JSON, Math, Date, Number, String, Array, Object, RegExp, Boolean, Error, Promise, Set, Map,
+    isNaN, parseFloat, parseInt, encodeURIComponent,
+    setTimeout: () => 0, clearTimeout: () => {},
+    localStorage: { getItem: (k) => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); }, removeItem: (k) => { delete LS[k]; } },
+    document: { getElementById: (id) => (els[id] = els[id] || makeEl()), createElement: makeEl, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+    navigator: {},
+    __testImport: async (spec) => {
+      if (spec === FIRESTORE_URL) return firestore;
+      if (spec === STORAGE_URL) return storage;
+      if (spec === FUNCTIONS_URL) return { getFunctions: () => FNS, httpsCallable: mintCallable };
+      if (spec === './nbd-emulator-connect.js') return { connectEmulatorsIfLocal: async () => {} };
+      throw new Error('unexpected import in test: ' + spec);
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.showToast = (m, k) => calls.toasts.push({ m: String(m), k });
+  sandbox.open = () => null;
+  sandbox._db = { name: 'db' };
+  if (!opts.noStorage) sandbox._storage = { name: 'storage' };
+  sandbox._user = { uid: 'u1', email: 'rep@example.test' };
+  sandbox._userClaims = { companyId: 'c1' };
+  sandbox._functions = FNS; sandbox._httpsCallable = mintCallable;
+  sandbox.NBDComms = { sendEmail: async (o) => { calls.emails.push(o); return { success: true, mode: o.forceHandoff ? 'mailto' : 'platform' }; }, sendSMS: async () => ({ success: true }) };
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(CB_SRC, ctx, { filename: 'close-board.js' });
+  const CB = sandbox.CloseBoard;
+  CB.init();
+  return { CB, calls, deal: (id) => CB.getDeals().find((d) => d.id === id), toastTexts: () => calls.toasts.map((t) => t.m) };
+}
+
+async function main() {
+  await section('0. the harness: the real builder, the real module and the real close-board', async () => {
+    const B = boot();
+    ok('the builder and the module loaded', !!(B.V2 && B.T && B.L));
+    const t = loadCB({ deals: [fullDeal()] });
+    await flush();
+    ok('close-board.js loaded and holds the seeded deal', !!t.deal('d1') && typeof t.CB.getAcceptLink === 'function');
+    ok('the server\'s classifier is the one under test', typeof ServerKy.classifyLead === 'function');
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  await section('1. SP-12: the line under Save and Send for Signature is readable, and every error is also a toast', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    const doc = kit.parseTags(B.html());
+    ['v2saveStatus', 'v2signStatus'].forEach((id) => {
+      const e = doc.byId(id);
+      ok('#' + id + ' is a v2-status line with no inline style', !!e && e.classes.indexOf('v2-status') !== -1 && !e.has('style'), e && e.attrs);
+    });
+    const css = kit.cssRule(read('docs/pro/css/estimate-send.css'), '.v2-status');
+    ok('.v2-status is 13px, not the 10px it was', !!css && css['font-size'] === '13px' && /^1\.[3-6]/.test(css['line-height'] || ''), css);
+
+    // An e-mail send refused because there is no email on file.
+    const E = boot();
+    await open(E, { leadId: 'L2' });
+    E.price();
+    const r = await E.T.sendForSignature();
+    const t1 = 'Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.';
+    ok('a refusal is on the line', r === 'failed' && E.el('v2signStatus').textContent === t1, [r, E.el('v2signStatus').textContent]);
+    ok('...and is also ONE error toast, so the Saved toast cannot hide it', E.toastsOf(t1).length === 1 && E.toastsOf(t1)[0][2] === 'error', E.calls.filter((c) => c[0] === 'toast'));
+    ok('...and the line is scrolled into view', E.el('v2signStatus')._scrolled >= 1, E.el('v2signStatus')._scrolled);
+
+    // Present → Sign Now (in person) refused.
+    const S = boot();
+    await open(S, { leadId: 'L1' });
+    S.price();
+    S.el('v2coEmail').value = 'sam@example.test';   // an email with no name
+    const rs = await S.T.sendForSignature({ inPerson: true });
+    const t2 = 'Co-owner needs a name and an email (or clear both).';
+    ok('a refused Sign Now says so on the line', rs === 'failed' && S.el('v2signStatus').textContent === t2, [rs, S.el('v2signStatus').textContent]);
+    ok('...and as a toast (the presentation had closed on it)', S.toastsOf(t2).length === 1, S.calls.filter((c) => c[0] === 'toast'));
+
+    // The Kentucky refusal is one toast, not two.
+    const K = boot();
+    await open(K, { leadId: 'K1' });
+    K.insure();
+    const rk = await K.T.sendForSignature();
+    ok('a Kentucky refusal is ONE toast with the Kentucky sentence', rk === 'ky' && K.toastsOf(KY_SIGN_MSG).length === 1 && K.el('v2signStatus').textContent === KY_SIGN_MSG, [rk, K.calls.filter((c) => c[0] === 'toast')]);
+
+    // A save that cannot start.
+    const N = boot();
+    await open(N, { leadId: 'L1' });
+    await N.V2.save();
+    ok('a save with nothing to price says so on the line and as a toast', N.el('v2saveStatus').textContent === 'Add line items to the scope first.' && N.toastsOf('Add line items to the scope first.').length === 1,
+      [N.el('v2saveStatus').textContent, N.toasts()]);
+
+    // A good result is not an error toast.
+    const G = boot();
+    await open(G, { leadId: 'L1' });
+    G.price();
+    await G.V2.save();
+    ok('a saved estimate raises the plain "Estimate saved" toast, with no Firestore in it', G.toasts().indexOf('✓ Estimate saved') !== -1 && !G.toasts().some((m) => /Firestore/.test(m)), G.toasts());
+    ok('...and no error toast', !G.calls.some((c) => c[0] === 'toast' && c[2] === 'error'), G.calls.filter((c) => c[0] === 'toast'));
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  await section('2. SP-11, SPV-04: the link is made only when the deal and its page reached the server, and a failure says why', async () => {
+    // The whole way through works: one upload, one link.
+    const G = loadCB({ deals: [fullDeal()] });
+    await flush();
+    const url = await G.CB.getAcceptLink(G.deal('d1'));
+    ok('control: with the deal saved and the page uploaded, the link is made', url === 'https://nobigdealwithjoedeal.com/deal/tok_d1' && G.calls.uploads.length === 1 && G.calls.callables.length === 1, [url, G.calls]);
+
+    // The deal did not save.
+    const S = loadCB({ deals: [fullDeal()], syncThrows: true });
+    await flush();
+    const noSync = await S.CB.getAcceptLink(S.deal('d1'));
+    ok('the deal did not save: no link, nothing uploaded, the server is not asked', noSync === null && S.calls.uploads.length === 0 && S.calls.callables.length === 0, S.calls);
+    ok('...and the rep is told, as an error', S.calls.toasts.some((t) => t.m === DEAL_NOT_SAVED && t.k === 'error'), S.calls.toasts);
+
+    // The page did not upload.
+    const U = loadCB({ deals: [fullDeal()], uploadThrows: true });
+    await flush();
+    const noUp = await U.CB.getAcceptLink(U.deal('d1'));
+    ok('the page did not upload: no link, the server is not asked', noUp === null && U.calls.callables.length === 0, U.calls);
+    ok('...and the rep is told, as an error', U.calls.toasts.some((t) => t.m === PAGE_NOT_UPLOADED && t.k === 'error'), U.calls.toasts);
+    ok('...the old catch-all is not what he reads', !U.toastTexts().some((m) => /Could not create the accept link/.test(m)), U.toastTexts());
+
+    // A page with no storage at all cannot be uploaded either.
+    const NS = loadCB({ deals: [fullDeal()], noStorage: true });
+    await flush();
+    const noStore = await NS.CB.getAcceptLink(NS.deal('d1'));
+    ok('no storage on the page: no link either, with the upload sentence', noStore === null && NS.calls.callables.length === 0 && NS.toastTexts().indexOf(PAGE_NOT_UPLOADED) !== -1, [noStore, NS.toastTexts()]);
+
+    // Each error the server can answer.
+    const table = [
+      ['permission-denied', 'You do not have permission to make a link for this estimate.', 'error'],
+      ['functions/permission-denied', 'You do not have permission to make a link for this estimate.', 'error'],
+      ['not-found', 'The saved deal could not be found. Save the estimate and try again.', 'error'],
+      ['functions/not-found', 'The saved deal could not be found. Save the estimate and try again.', 'error'],
+      ['unavailable', NO_CONNECTION, 'error'],
+      ['functions/unavailable', NO_CONNECTION, 'error'],
+      ['deadline-exceeded', NO_CONNECTION, 'error'],
+      ['resource-exhausted', 'Too many links in a short time. Wait a minute and try again.', 'error'],
+      ['internal', 'The link could not be made. Try again.', 'error'],
+      ['functions/unauthenticated', 'The link could not be made. Try again.', 'error'],
+      [undefined, 'The link could not be made. Try again.', 'error'],
+      ['failed-precondition', 'This deal is already accepted. (server text)', 'info'],
+      ['functions/failed-precondition', 'This deal is already accepted. (server text)', 'info'],
+    ];
+    for (const [code, want, kind] of table) {
+      const t = loadCB({ deals: [fullDeal()], mintError: { code, message: 'This deal is already accepted. (server text)' } });
+      await flush();
+      const u = await t.CB.getAcceptLink(t.deal('d1'));
+      const hit = t.calls.toasts.filter((x) => x.m === want);
+      ok('server answer ' + code + ' -> "' + want.slice(0, 48) + '…" (' + kind + '), no link', u === null && hit.length === 1 && hit[0].k === kind, t.calls.toasts);
+      ok('   ...and nothing else is toasted for it', t.calls.toasts.length === 1, t.calls.toasts);
+    }
+
+    // The builder: a link that was not made never reaches "Link ready".
+    const B = boot({ closeBoard: { createFromEstimate: (est) => ({ id: 'deal_' + est.id }), getAcceptLink: async () => null, markShared: () => {} } });
+    await open(B, { leadId: 'L1' });
+    B.price();
+    const r = await B.V2.sendToHomeowner();
+    ok('Send to homeowner with no link: it failed, and "Link ready" was never said', r === 'failed' && !/Link ready/.test(B.el('v2shareStatus').textContent)
+      && B.el('v2shareStatus').textContent === 'Could not create the link — see the message and try again.' && B.el('v2shareBox').hidden === true, [r, B.el('v2shareStatus').textContent]);
+    ok('...and that is a toast too', B.toastsOf('Could not create the link — see the message and try again.').length === 1, B.toasts());
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  await section('3. SP-08, V-03: an address with no state is not called "Kentucky"; e-mail signing stays off (fail closed)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.insure();
+    B.typeIn({ name: 'Walk Inn', address: '77 Nowhere Ln' });
+    B.T.applyKySigningGate();
+    ok('insurance, no state: e-mail signing is off', B.T.kySigningBlocked() === true && B.el('v2signBtn').classList.contains('v2-ky-off'));
+    ok('the note says the state cannot be told and what to add, not "Kentucky"', B.el('v2kyNote').hidden === false && B.el('v2kyNote').textContent === KY_UNKNOWN_TYPED, B.el('v2kyNote').textContent);
+    ok('the Kentucky contract button is hidden (it cannot be made for an unknown state)', B.el('v2kyContractBtn').hidden === true);
+    const r = await B.T.sendForSignature();
+    ok('Send for Signature says the same thing, and sends nothing', r === 'ky' && B.el('v2signStatus').textContent === KY_UNKNOWN_TYPED && B.of('callable').length === 0 && B.saves().length === 0, [r, B.el('v2signStatus').textContent]);
+    ok('...as one toast', B.toastsOf(KY_UNKNOWN_TYPED).length === 1, B.toasts());
+    ok('...and no card was asked first', B.cards.length === 0, B.cards.length);
+
+    // Typing the full address turns it on, with no redraw in between.
+    B.typeIn({ address: '77 Nowhere Ln, Mason, OH 45040' });
+    ok('a full Ohio address turns e-mail signing on as it is typed', B.T.kySigningBlocked() === false && !B.el('v2signBtn').classList.contains('v2-ky-off') && !B.el('v2cosign').classList.contains('v2-ky-off'));
+    ok('...and takes the note and the contract button away', B.el('v2kyNote').hidden === true && B.el('v2kyContractBtn').hidden === true);
+    B.typeIn({ address: '77 Nowhere Ln, Mason' });
+    ok('deleting the state turns it off again', B.T.kySigningBlocked() === true && B.el('v2signBtn').classList.contains('v2-ky-off') && B.el('v2kyNote').textContent === KY_UNKNOWN_TYPED);
+
+    // A real Kentucky address keeps today's words and today's contract button.
+    B.typeIn({ address: '12 Dixie Hwy, Florence, KY 41042' });
+    ok('a Kentucky address keeps the Kentucky note and the contract button', B.T.kySigningBlocked() === true && B.el('v2kyNote').hidden === false && B.el('v2kyNote').textContent === KY_NOTE && B.el('v2kyContractBtn').hidden === false, B.el('v2kyNote').textContent);
+    const rk = await B.T.sendForSignature();
+    ok('...and the Kentucky sentence is what a refusal says', rk === 'ky' && B.el('v2signStatus').textContent === KY_SIGN_MSG, B.el('v2signStatus').textContent);
+
+    // Cash jobs are not touched by any of this (no claim on it, so nothing marks it as insurance).
+    const P = boot();
+    await open(P, {});
+    P.price();
+    P.typeIn({ name: 'Walk Inn', address: '77 Nowhere Ln' });
+    ok('a cash job with no state is not blocked', P.T.kySigningBlocked() === false && P.el('v2kyNote').hidden === true && P.el('v2signBtn').classList.contains('v2-ky-off') === false);
+
+    // The law module did not load: still fail closed, and the reason is not "Kentucky".
+    const M = boot();
+    await open(M, {});
+    M.insure();
+    M.typeIn({ address: '77 Nowhere Ln, Mason, OH 45040' });
+    M.W.NBDJurisdiction = undefined;
+    M.T.applyKySigningGate();
+    ok('without the signing rules: blocked, with its own note and no contract button', M.T.kySigningBlocked() === true && M.el('v2kyNote').textContent === KY_NOT_LOADED && M.el('v2kyContractBtn').hidden === true, M.el('v2kyNote').textContent);
+  });
+
+  await section('4. V-4: the builder judges by the address saved on the customer, as the server does, and says so', async () => {
+    // A customer whose saved address has no state; the rep types the full one.
+    const B = boot();
+    await open(B, { leadId: 'LN' });
+    B.insure();
+    ok('the builder took the saved address', B.st().customer.address === '8 Birch Rd', B.st().customer.address);
+    B.T.applyKySigningGate();
+    ok('blocked, and the note names the saved address as the thing to fix', B.T.kySigningBlocked() === true && B.el('v2kyNote').textContent === savedText('Nora Nostate'), B.el('v2kyNote').textContent);
+    B.typeIn({ address: '8 Birch Rd, Mason, OH 45040' });
+    ok('typing the full address in the estimate does NOT turn signing on: the server would refuse it', B.T.kySigningBlocked() === true && B.el('v2kyNote').textContent === savedText('Nora Nostate'), B.el('v2kyNote').textContent);
+    const r = await B.T.sendForSignature();
+    ok('Send for Signature refuses with the same sentence, before anything is saved or sent', r === 'ky' && B.el('v2signStatus').textContent === savedText('Nora Nostate') && B.of('callable').length === 0 && B.saves().length === 0 && B.writes().length === 0, [r, B.el('v2signStatus').textContent]);
+    ok('the Kentucky contract button stays hidden', B.el('v2kyContractBtn').hidden === true);
+    ok('the saved address was NOT overwritten (only a blank one is ever filled)', B.fs['leads/LN'].address === '8 Birch Rd', B.fs['leads/LN']);
+    // The same estimate, sent anyway, is refused by the server for the same reason: the two agree.
+    B.fs['estimates/probe'] = { leadId: 'LN', mode: 'insurance' };
+    ok('(the server\'s own classifier refuses this customer too)', ServerKy.classifyLead(B.fs['leads/LN'], B.fs['estimates/probe']).kyInsurance === true);
+
+    // A saved record that keeps its state and ZIP apart is fine.
+    const S = boot();
+    await open(S, { leadId: 'LS' });
+    S.insure();
+    S.T.applyKySigningGate();
+    ok('a saved address with its state and ZIP in their own fields passes, as it does on the server', S.T.kySigningBlocked() === false && ServerKy.classifyLead(S.fs['leads/LS'], { mode: 'insurance' }).kyInsurance === false);
+
+    // The saved address decides, but a Kentucky address typed over it still holds the job back (it may be the real one).
+    const Y = boot();
+    await open(Y, { leadId: 'L1' });
+    Y.insure();
+    Y.T.applyKySigningGate();
+    ok('a complete saved Ohio address: e-mail signing is on', Y.T.kySigningBlocked() === false && Y.el('v2kyNote').hidden === true);
+    Y.typeIn({ address: '12 Dixie Hwy, Florence, KY 41042' });
+    ok('a Kentucky address typed over it turns e-mail signing off, with the Kentucky note and contract button', Y.T.kySigningBlocked() === true && Y.el('v2kyNote').textContent === KY_NOTE && Y.el('v2kyContractBtn').hidden === false, Y.el('v2kyNote').textContent);
+
+    // The customer has no address at all: the typed one decides, and is saved on the customer before the request.
+    const C = boot();
+    await open(C, { leadId: 'LB' });
+    C.insure();
+    C.typeIn({ address: '12 Elm St, Mason, OH 45040' });
+    ok('no saved address: the typed Ohio address turns signing on', C.T.kySigningBlocked() === false && !C.el('v2signBtn').classList.contains('v2-ky-off'));
+    const rc = await C.T.sendForSignature();
+    const call = C.of('callable')[0];
+    const w = C.writes();
+    ok('the request went through', rc === 'sent' && !!call && call[3].refused === false, [rc, call]);
+    ok('the typed address was put on the customer record first, as one small write', w.length === 1 && w[0][1] === 'leads/LB' && w[0][2].address === '12 Elm St, Mason, OH 45040'
+      && Object.keys(w[0][2]).sort().join() === 'address,updatedAt', w);
+    ok('...before the signature request was made', C.calls.findIndex((c) => c[0] === 'updateDoc') < C.calls.findIndex((c) => c[0] === 'callable'));
+    ok('...and the rep is told', C.toasts().indexOf('Saved this address on Bo Blank\'s customer record.') !== -1, C.toasts());
+    ok('the server saw an Ohio address on the customer (its own test passes)', ServerKy.classifyLead(C.fs['leads/LB'], { mode: 'insurance' }).kyInsurance === false);
+    // A plain Save does not write the address.
+    const P = boot();
+    await open(P, { leadId: 'LB' });
+    P.price();
+    P.typeIn({ address: '12 Elm St, Mason, OH 45040' });
+    await P.V2.save();
+    ok('a plain Save leaves the customer\'s address alone (only a signature request needs it there)', P.writes().length === 0 && P.saves().length === 1, [P.writes(), P.saves()]);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  await section('5. SPV-03: an estimate that is out for signature says what to do instead, per button', async () => {
+    async function outForSignature() {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      const id = await B.V2.save();
+      B.fs['estimates/' + id].signatureStatus = 'sent';
+      B.calls.length = 0;
+      return { B, id };
+    }
+    const a = await outForSignature();
+    const rh = await a.B.V2.sendToHomeowner();
+    ok('Send to homeowner: refused, with its own sentence on the save line and as a toast', rh === 'failed' && a.B.el('v2saveStatus').textContent === OUT_HOMEOWNER && a.B.toastsOf(OUT_HOMEOWNER).length === 1, [rh, a.B.el('v2saveStatus').textContent, a.B.toasts()]);
+    ok('...nothing was saved, no deal was made', a.B.saves().length === 0 && a.B.of('deal').length === 0, a.B.calls);
+    ok('...the old "Save again" sentence is not what he reads', !a.B.toasts().some((m) => /Save again/.test(m)), a.B.toasts());
+    ok('...and the line under the button still says nothing was sent', a.B.el('v2shareStatus').textContent === 'The estimate did not save — nothing was sent.', a.B.el('v2shareStatus').textContent);
+
+    const b = await outForSignature();
+    const rp = await b.B.V2.signOnThisPhone();
+    ok('Sign on this phone: its own sentence', rp === 'failed' && b.B.el('v2saveStatus').textContent === OUT_PHONE && b.B.toastsOf(OUT_PHONE).length === 1, [rp, b.B.el('v2saveStatus').textContent, b.B.toasts()]);
+    ok('...nothing was saved, no deal was made', b.B.saves().length === 0 && b.B.of('deal').length === 0, b.B.calls);
+
+    const c = await outForSignature();
+    const rs = await c.B.V2.save();
+    ok('the Save button keeps its own sentence', rs == null && c.B.el('v2saveStatus').textContent === SAVE_AGAIN_OUT && c.B.toastsOf(SAVE_AGAIN_OUT).length === 1, [rs, c.B.el('v2saveStatus').textContent]);
+    ok('...and a later homeowner link does not inherit the other button\'s wording', c.B.toasts().indexOf(OUT_HOMEOWNER) === -1);
+    const rh2 = await c.B.V2.sendToHomeowner();
+    ok('(after a Save refusal, Send to homeowner still gets its own)', rh2 === 'failed' && c.B.toastsOf(OUT_HOMEOWNER).length === 1, c.B.toasts());
+    const rs2 = await c.B.V2.save();
+    ok('(and the Save button, tried again, still gets its own)', rs2 == null && c.B.toastsOf(SAVE_AGAIN_OUT).length === 2, c.B.toasts());
+
+    // Send for Signature is allowed to replace the envelope: not refused.
+    const d = await outForSignature();
+    const rr = await d.B.T.sendForSignature();
+    ok('Send for Signature on an out-for-signature estimate is unchanged: it re-sends', rr === 'sent' && d.B.of('callable').length === 1, [rr, d.B.toasts()]);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  await section('6. SPV-07: Email on a Close Board deal with no customer goes to the mail app and says so truthfully', async () => {
+    const N = loadCB({ deals: [fullDeal({ id: 'n1', leadId: '' })] });
+    await flush();
+    await N.CB.sendEmail('n1');
+    ok('the e-mail is handed straight to the mail app (the platform is not tried and refused)', N.calls.emails.length === 1 && N.calls.emails[0].forceHandoff === true, N.calls.emails);
+    ok('...and it carries the real link', /\/deal\/tok_n1/.test(N.calls.emails[0].body || ''), N.calls.emails[0]);
+    ok('...the rep is told why, in plain words', N.toastTexts().indexOf(NO_CUSTOMER_EMAIL) !== -1, N.toastTexts());
+    ok('...with no "Platform email failed" in sight', !N.toastTexts().some((m) => /Platform email failed/.test(m)));
+    ok('...and the deal is stamped sent as before', N.deal('n1').status === 'sent' && N.deal('n1').sentVia === 'email', N.deal('n1'));
+
+    const U = loadCB({ deals: [fullDeal({ id: 'n2', leadId: null })] });
+    await flush();
+    await U.CB.sendEmail('n2');
+    ok('a deal with a null customer id is handled the same way', U.calls.emails.length === 1 && U.calls.emails[0].forceHandoff === true && U.toastTexts().indexOf(NO_CUSTOMER_EMAIL) !== -1, U.calls.emails);
+
+    const W = loadCB({ deals: [fullDeal({ id: 'w1', leadId: 'L1' })] });
+    await flush();
+    await W.CB.sendEmail('w1');
+    ok('a deal WITH a customer still goes through the platform first', W.calls.emails.length === 1 && !W.calls.emails[0].forceHandoff && W.calls.emails[0].leadId === 'L1', W.calls.emails);
+    ok('...and says nothing about a missing customer', W.toastTexts().indexOf(NO_CUSTOMER_EMAIL) === -1, W.toastTexts());
+
+    // No link, no e-mail, and no hand-off message either.
+    const F = loadCB({ deals: [fullDeal({ id: 'f1', leadId: '' })], uploadThrows: true });
+    await flush();
+    await F.CB.sendEmail('f1');
+    ok('when the link cannot be made nothing is handed off and the no-customer message is not shown', F.calls.emails.length === 0 && F.toastTexts().indexOf(NO_CUSTOMER_EMAIL) === -1, [F.calls.emails, F.toastTexts()]);
+  });
+
+  console.log('\n──────────────────────────────────────────────────');
+  console.log(passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
+}
+main().catch((e) => { console.error(e); process.exit(1); });

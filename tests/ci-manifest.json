@@ -666,6 +666,7 @@
     "estimate-customer-link-flow-2026-12-10.test.js",
     "estimate-customer-link-server-2026-12-10.test.js",
     "estimate-assign-everywhere-2026-12-10.test.js",
+    "estimate-send-messages-2026-12-10.test.js",
     "deal-packet-2026-10-04.test.js",
     "materials-list-2026-10-02.test.js",
     "dol-suggested-badge-2026-10-02.test.js",

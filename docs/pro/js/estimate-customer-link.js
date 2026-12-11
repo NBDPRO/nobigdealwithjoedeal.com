@@ -673,6 +673,7 @@
               after = Object.assign({}, c, patch.set, { altEmails: patch.altEmailsAll });
               var e = !!patch.set.email, p = !!patch.set.phone;
               if (e || p) out.notes.push({ text: 'Saved this ' + (e && p ? 'email and phone number' : (e ? 'email' : 'phone number')) + ' on ' + who + '\'s customer record.', kind: 'success' });
+              if (patch.set.address) out.notes.push({ text: 'Saved this address on ' + who + '\'s customer record.', kind: 'success' });
               if (co && patch.altEmailsAdd.some(function (x) { return normEmail(x) === normEmail(co); })) {
                 out.notes.push({ text: 'Saved the co-owner\'s email on ' + who + '\'s customer record.', kind: 'success' });
               }

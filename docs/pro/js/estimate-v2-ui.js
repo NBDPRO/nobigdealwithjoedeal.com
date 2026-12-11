@@ -1735,6 +1735,8 @@
         if (el.dataset.customer === 'address') {
           const measureAddr = document.getElementById('v2measureAddr');
           if (measureAddr && !measureAddr.value) measureAddr.value = el.value;
+          // The address decides whether e-mail signing is on (Kentucky gate).
+          _applyKySigningGate();
         }
         saveDraftDebounced();
         return;
@@ -4768,7 +4770,11 @@
     const id = _leadIdNow();
     if (!L || typeof L.syncContact !== 'function' || !id) return null;
     const c = state.customer || {};
-    const r = await L.syncContact({ leadId: id, typed: { email: c.email, phone: c.phone }, touched: state._typed || {}, coEmail: coEmail || '', must: !!must });
+    // A signature request also puts the typed address on a customer that has none:
+    // the server judges the Kentucky rule by the customer's address.
+    const typed = { email: c.email, phone: c.phone };
+    if (must) typed.address = c.address;
+    const r = await L.syncContact({ leadId: id, typed, touched: state._typed || {}, coEmail: coEmail || '', must: !!must });
     if (String(c.email || '').trim() !== r.email) c.email = r.email;
     if (String(c.phone || '').trim() !== r.phone) c.phone = r.phone;
     if (r.customer && state._cust && state._cust.id === id) state._cust.customer = r.customer;
@@ -6109,6 +6115,10 @@
     'Try again in a moment, or use Save as copy.';
   const SAVE_AGAIN_MOVED = 'This estimate was moved to a different customer since you opened it, so nothing was saved. ' +
     'Open it again from the Estimates list, or use Save as copy.';
+  const OUT_HOMEOWNER = 'This estimate is out for signature, so a homeowner link cannot be made for it. ' +
+    'Use Send for Signature to send the signing request again.';
+  const OUT_PHONE = 'This estimate is out for signature, so it cannot be signed here. ' +
+    'Use Send for Signature to send the signing request again.';
   async function _pinSavedEstimate(opts) {
     const id = window._v2SavedEstimateId || null;
     const editing = window._editingEstimateId || null;
@@ -6143,7 +6153,8 @@
     // the old customer's name and contact on it (NC-05, 2026-12-10).
     if (mine && mine.leadId !== undefined && (est.leadId || null) !== mine.leadId) return refuse(SAVE_AGAIN_MOVED);
     if (lock && !(mine && mine.lock === lock) && !(lock === 'out' && opts.resend)) {
-      return refuse(lock === 'signed' ? SAVE_AGAIN_SIGNED : SAVE_AGAIN_OUT);
+      // The Save button says "Save again"; the two buttons that save first say what to do instead.
+      return refuse(lock === 'signed' ? SAVE_AGAIN_SIGNED : (_dealFrom === 'homeowner' ? OUT_HOMEOWNER : (_dealFrom === 'phone' ? OUT_PHONE : SAVE_AGAIN_OUT)));
     }
     const nowMs = _estimateStampMs(est);
     const changed = !!(mine && mine.ms != null && nowMs != null && nowMs > mine.ms);
@@ -6369,8 +6380,9 @@
     // for these jobs, this refuses if reached anyway, and the server refuses
     // too (sendEstimateEnvelope).
     if (_kySigningBlocked()) {
-      say(KY_SIGN_MSG, 'error', true);
-      if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
+      const why = _kyRefusal();
+      say(why, 'error', true);
+      if (typeof window.showToast === 'function') window.showToast(why, 'warning');
       return 'ky';
     }
 
@@ -6399,8 +6411,9 @@
       // The customer just chosen may make this a Kentucky insurance job.
       if (_kySigningBlocked()) {
         closeTab(w);
-        say(KY_SIGN_MSG, 'error', true);
-        if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
+        const why = _kyRefusal();
+        say(why, 'error', true);
+        if (typeof window.showToast === 'function') window.showToast(why, 'warning');
         return 'ky';
       }
 
@@ -7131,13 +7144,23 @@
         || null;
     } catch (_) { return null; }
   }
-  // The lead as the builder currently has it: the rep's typed address and
-  // claim fields over the stored lead's.
+  // The address saved on a customer record ('' when it has none).
+  function _savedAddressOf(lead) {
+    if (!lead) return '';
+    const L = _custMod();
+    return String(lead.address || lead.propertyAddress || '').trim()
+      || ((L && typeof L.displayAddress === 'function') ? L.displayAddress(lead) : '');
+  }
+  // The lead as the builder currently has it. The server judges by the address
+  // saved on the customer, so that one counts when there is one; the typed
+  // address counts where the customer has none (it is saved there before a
+  // signature request). The claim fields are the rep's.
   function _kySigningLead() {
-    const lead = Object.assign({}, _linkedLeadForSigning() || {});
+    const saved = _linkedLeadForSigning();
+    const lead = Object.assign({}, saved || {});
     const c = state.customer || {};
     const cl = state.claim || {};
-    if (c.address) lead.address = c.address;
+    if (c.address && !_savedAddressOf(saved)) lead.address = c.address;
     if (cl.number) lead.claimNumber = cl.number;
     if (cl.carrier) lead.insCarrier = cl.carrier;
     return lead;
@@ -7147,23 +7170,71 @@
   function _kyClassification() {
     const J = window.NBDJurisdiction;
     if (!J || typeof J.classifyLead !== 'function') return null;
-    try { return J.classifyLead(_kySigningLead(), { jobMode: state.jobMode }); } catch (_) { return null; }
+    try {
+      const lead = _kySigningLead();
+      const j = J.classifyLead(lead, { jobMode: state.jobMode });
+      // The saved address decides, as on the server. An address typed here that
+      // is in Kentucky still holds an insurance job back: it may be the real one.
+      const typed = String((state.customer || {}).address || '').trim();
+      if (j && j.insurance && !j.kentucky && typed && typed !== String(lead.address || '').trim()) {
+        const jt = J.classifyLead(Object.assign({}, lead, { address: typed }), { jobMode: state.jobMode });
+        if (jt && jt.kentucky) return jt;
+      }
+      return j;
+    } catch (_) { return null; }
   }
   function _kySigningBlocked() {
     const j = _kyClassification();
     return !j || j.kyInsurance === true;
   }
+
+  // Why e-mail signing is off, in words that name the real reason:
+  //   'ky'          a Kentucky insurance job
+  //   'unknown'     an insurance job whose state cannot be read (fail closed)
+  //   'not-loaded'  the signing rules did not load (fail closed)
+  //   'ok'          not blocked
+  const KY_NOTE = 'Kentucky insurance job: sign on this phone or with the generated contract — both carry the ' +
+    'KRS 367.624 notices and the cancellation form. E-mail e-signature is off for this job.';
+  const KY_UNKNOWN_TYPED = 'We cannot tell which state this job is in, so e-mail signing is off. ' +
+    'Add the city, state and ZIP to the address.';
+  const KY_NOT_LOADED = 'The signing rules did not load. Reload the page and try again.';
+  function _kyCase() {
+    const j = _kyClassification();
+    if (!j) return 'not-loaded';
+    if (j.kyInsurance !== true) return 'ok';
+    return j.kentucky ? 'ky' : 'unknown';
+  }
+  // The sentence for the note under the buttons.
+  function _kyNoteText(kind) {
+    if (kind === 'not-loaded') return KY_NOT_LOADED;
+    if (kind === 'unknown') {
+      const saved = _linkedLeadForSigning();
+      if (!_savedAddressOf(saved)) return KY_UNKNOWN_TYPED;
+      const L = _custMod();
+      const who = (L && typeof L.displayName === 'function' && L.displayName(saved)) || 'this customer';
+      return 'The address saved on ' + who + '\'s record has no state or ZIP, so e-mail signing is off. ' +
+        'Fix the address on the customer, then try again.';
+    }
+    return KY_NOTE;
+  }
+  // The sentence for a refused Send for Signature.
+  function _kyRefusal() {
+    const kind = _kyCase();
+    return kind === 'ky' || kind === 'ok' ? KY_SIGN_MSG : _kyNoteText(kind);
+  }
   function _applyKySigningGate() {
     if (typeof document === 'undefined' || !document.getElementById) return;
-    const blocked = _kySigningBlocked();
+    const kind = _kyCase();
+    const blocked = kind !== 'ok';
     const sign = document.getElementById('v2signBtn');
     if (sign && sign.classList) sign.classList.toggle('v2-ky-off', blocked);
     const co = document.getElementById('v2cosign');
     if (co && co.classList) co.classList.toggle('v2-ky-off', blocked);
     const note = document.getElementById('v2kyNote');
-    if (note) note.hidden = !blocked;
+    if (note) { note.hidden = !blocked; if (blocked) note.textContent = _kyNoteText(kind); }
+    // The contract carries the Kentucky notices: only a Kentucky job can have it.
     const kc = document.getElementById('v2kyContractBtn');
-    if (kc) kc.hidden = !blocked;
+    if (kc) kc.hidden = kind !== 'ky';
   }
 
   // The generated contract (document-generator.js) — it prints the Kentucky
@@ -7338,6 +7409,7 @@
   }
 
   let _dealBusy = false;
+  let _dealFrom = '';   // which button is saving first: 'homeowner' | 'phone' ('' = the Save button)
   let _lastShare = null;
 
   // Steps 1–3. Resolves { deal, url } or null (the reason is on `say`).
@@ -7553,6 +7625,7 @@
   async function sendToHomeowner() {
     if (_dealBusy) return 'busy';
     _dealBusy = true;
+    _dealFrom = 'homeowner';
     const btn = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('v2sendHoBtn') : null;
     const say = _statusSetter('v2shareStatus');
     if (btn) btn.disabled = true;
@@ -7570,6 +7643,7 @@
       return await _shareNative(true);
     } finally {
       _dealBusy = false;
+      _dealFrom = '';
       if (btn) btn.disabled = false;
     }
   }
@@ -7577,6 +7651,7 @@
   async function signOnThisPhone() {
     if (_dealBusy) return 'busy';
     _dealBusy = true;
+    _dealFrom = 'phone';
     const say = _statusSetter('v2signStatus');
     // Open the tab INSIDE the tap — Safari blocks window.open after an await.
     // Not when a question about the customer comes first (the tab would cover
@@ -7600,6 +7675,7 @@
       return 'link';
     } finally {
       _dealBusy = false;
+      _dealFrom = '';
     }
   }
 
