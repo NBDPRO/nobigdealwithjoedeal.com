@@ -1018,6 +1018,11 @@ async function block(title, fn) {
     await early.emit('nbd:company-profile-loaded');
     freeEarly(); await early.settle();
     S.ok('...and the same when the account changes during the company check: nothing is written, and nothing is said on the next account\'s screen', early.spies.save.calls.length === 0 && early.note() === '' && same(early.ids(), ['VLEAD']), early.note());
+    const failed = await out();
+    failed.st.save = 'down';
+    failed.win._user = { uid: 'V', displayName: 'Vic Other' }; failed.win._leads = [quietLead('VLEAD', { userId: 'V', lastContactedAt: ago(100) })];
+    await land(failed);   // nothing has told the screen about the new account yet: the failed save is the first to notice
+    S.ok('...and when the save fails after the account changed and before anything was drawn: the next account sees no words about it', failed.note() === '' && same(failed.ids(), ['VLEAD']) && failed.all('[data-rq-in="days"]').length === 0, failed.note());
 
     // the rep has gone to the Search box while the save was out
     const a = await out();

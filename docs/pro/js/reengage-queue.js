@@ -22,6 +22,7 @@
   if (window.NBDReengageQueue) return;
 
   var MAX_TEXT = 600;                        // the draft box's cap, and the most a hand-off carries
+  var DEBT_MS = 400;                         // how long after the rep leaves a box a list that was held back is drawn
   var NO_SOURCE = 'Source not confirmed';    // reengage-logic.js sourceLabel's sentence for a lead with no source
   var TOUCH = { call: 'call', text: 'text', email: 'email', contact: 'contact logged', reply: 'your reply', customer: 'they reached out', file: 'file shared', stage: 'stage moved' };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -46,6 +47,7 @@
   var listed = Object.create(null);   // lead ids in the section as last drawn
   var losing = Object.create(null);   // lead ids with a Lost move still out
   var seen = null;      // { uid, tenant } as last looked at
+  var owed = false;     // the list still shows a settings editor that has finished: its save came back while the rep typed in another box
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -67,7 +69,7 @@
     } catch (_) { return ''; }
   }
   function forget() {
-    draft = null; editor = null; said = null; setNote = '';
+    draft = null; editor = null; said = null; setNote = ''; owed = false;
     listed = Object.create(null); losing = Object.create(null);
   }
   /** Is this still the account and company the screen state was built for? If not, the state is dropped. */
@@ -190,7 +192,7 @@
     var note = '<span class="rq-set-note" role="status">' + esc(setNote) + '</span>';
     if (editor && can) {
       var dis = editor.busy ? ' disabled' : '';
-      return '<div class="pc-meta rq-set"><label class="rq-lbl" for="rqDays">Days with no activity before a lead is listed here (7 to 365)</label>' +
+      return '<div class="pc-meta rq-set" data-hold-redraw><label class="rq-lbl" for="rqDays">Days with no activity before a lead is listed here (7 to 365)</label>' +
         '<input type="number" class="rq-days" id="rqDays" min="7" max="365" step="1" inputmode="numeric" data-rq-in="days" value="' + esc(editor.value) + '"' + dis + '>' +
         '<button type="button" class="btn btn-orange pc-play" id="rqSave" data-rq="save"' + dis + '>Save</button>' +
         '<button type="button" class="btn btn-ghost pc-play" id="rqCancel" data-rq="cancel"' + dis + '>Cancel</button>' + note + '</div>';
@@ -206,7 +208,7 @@
     var dis = d.busy || !d.text.trim() || gap ? ' disabled' : '';
     // With no texting consent the draft goes by email, so the photo tip must not point at Messages.
     var hint = !use || !d.hint ? '' : tg.ok ? d.hint : d.hint.replace('in Messages', 'to the email');
-    return '<div class="rq-draft" role="group" aria-label="' + esc(d.label + ' draft for ' + name) + '">' +
+    return '<div class="rq-draft" data-hold-redraw role="group" aria-label="' + esc(d.label + ' draft for ' + name) + '">' +
       '<label class="rq-lbl" for="rqText-' + esc(id) + '">' + (use ? 'Message (edit before you use it)' : 'What to say on a call') + '</label>' +
       '<textarea class="rq-text" id="rqText-' + esc(id) + '" rows="5"' + (use ? ' maxlength="' + MAX_TEXT + '" data-rq-in="text"' : ' readonly') + '>' + esc(d.text) + '</textarea>' +
       (hint ? '<div class="pc-meta rq-hint">' + esc(hint) + '</div>' : '') +
@@ -262,6 +264,7 @@
     var R = rules(), NS = window.NBDNextStep;
     if (off() || isViewer() || !R || typeof R.list !== 'function' || !NS || typeof NS.forPerson !== 'function') { forget(); return null; }
     sameAccount();
+    owed = false;   // this render draws what was held back
     var nowMs = typeof opt.nowMs === 'number' ? opt.nowMs : Date.now();
     var tz = zone(), days = R.config(window._companyProfile).days;
     var calls = Array.isArray(opt.calls) ? opt.calls : [], q = typeof opt.q === 'string' ? opt.q.trim() : '';
@@ -308,6 +311,23 @@
   function focusOn(id) {
     var el = document.getElementById(id);
     if (el && typeof el.focus === 'function') { try { el.focus(); } catch (_) { /* nothing to focus */ } }
+  }
+  /** A text box of the Call Center has the cursor and it is not the days box: the rep is typing something else. */
+  function typingElsewhere() {
+    try {
+      var a = document.activeElement, view = document.getElementById('view-calls'), tag = a && a.tagName ? String(a.tagName).toUpperCase() : '';
+      if (!a || !view || !view.contains(a)) return false;
+      if (!(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable === true)) return false;
+      return !a.closest('.rq-set');
+    } catch (_) { return false; }
+  }
+  /** The cursor is nowhere in particular, or still in the days editor: only then may a late save put it back on Change. */
+  function cursorIsFree() {
+    try {
+      var a = document.activeElement;
+      if (!a || a === document.body) return true;
+      return !!(a.closest && a.closest('#view-calls .rq-set'));
+    } catch (_) { return false; }
   }
   function flag(el, name, on) { if (on) el.setAttribute(name, ''); else el.removeAttribute(name); }
   /** A lead the section is showing, read fresh from the loaded leads. null for anyone else. */
@@ -487,11 +507,32 @@
       words = denied(err) ? 'Only an owner or company admin can change this.' : NOT_SAVED;
     }
     e.busy = false;
-    if (saved || gone) { if (editor === e) editor = null; }
+    // The account or company may have changed while this was out (sameAccount() drops the open editor when it does).
+    // The screen now belongs to someone else: none of these words are theirs, and no editor of ours is left to close.
+    if (editor !== e || !sameAccount()) { rerender(); return; }
+    if (saved || gone) editor = null;
     setNote = '';
+    var told = saved ? 'Saved for your whole company.' : words;
+    // This can land long after the tap. If the rep has gone on to type in another box, that box keeps its caret and the
+    // list is not drawn over it: the words go on the line where it is, and the finished editor is drawn when they step
+    // out of the box (or at the next render). If the cursor is on a button elsewhere the list is still drawn, because
+    // the editor has to close, but the cursor is left where it is.
+    if (typingElsewhere()) {
+      owed = true;
+      if (editor) paintEditor();
+      saySet(told);
+      return;
+    }
+    var free = cursorIsFree();
     rerender();
-    saySet(saved ? 'Saved for your whole company.' : words);
-    focusOn(editor ? 'rqDays' : 'rqChange');
+    saySet(told);
+    if (free) focusOn(editor ? 'rqDays' : 'rqChange');
+  }
+  /** Draw what was held back, once the rep is out of the box that held it. */
+  function payDebt() {
+    if (!owed || typingElsewhere()) return;
+    owed = false;
+    rerender();
   }
 
   document.addEventListener('click', function (e) {
@@ -518,7 +559,13 @@
     else if (kind === 'days' && editor && !editor.busy) editor.value = String(t.value == null ? '' : t.value).slice(0, 12);
   });
   // A company profile landed: it may be another company's (drop what was open) or bring this one's number and zone.
-  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:company-profile-loaded', function () { sameAccount(); rerender(); });
+  // For the same account it waits while the rep types in another box, like a save that comes back late.
+  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:company-profile-loaded', function () {
+    if (sameAccount() && typingElsewhere()) { owed = true; return; }
+    rerender();
+  });
+  // Stepping out of the box a held-back draw was waiting for pays it, after a short wait (a tap on a button is still arriving).
+  document.addEventListener('focusout', function () { if (owed) setTimeout(payDebt, DEBT_MS); }, true);
 
   window.NBDReengageQueue = { section: section };
 })();
