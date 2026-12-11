@@ -375,6 +375,17 @@ async function main() {
       && /Type a name or an address in the estimate to make a new customer\./.test(textOf(D.cards[0])), D.cards[0] && textOf(D.cards[0]));
   });
 
+  await section('2b. The builder closed while the card was open and "New customer" was tapped: the rep is told where the customer went (SK-08)', async () => {
+    const B = boot();
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    B.answers.push((card) => { B.V2.close(); return rowId(/^New customer: Wendy Walkin$/)(card); });
+    const id = await B.V2.save();
+    ok('the customer was made (the create had already run) and nothing was saved or attached', B.of('saveLead').length === 1 && !id && B.saves().length === 0 && !B.st().customer.leadId, [B.of('saveLead').length, id, B.saves()]);
+    ok('and the rep is told the customer exists but is not on this estimate', B.toasts().some((t) => t === 'The customer was added, but this estimate was closed first. Find them in your customers.'), B.toasts());
+  });
+
   await section('3. "Save without a customer" is asked once per estimate, also for a send (NC-09)', async () => {
     const B = boot();
     await open(B, {});

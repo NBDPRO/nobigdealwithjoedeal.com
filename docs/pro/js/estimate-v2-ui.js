@@ -4756,7 +4756,10 @@
       typed: { name: c.name, address: c.address, phone: c.phone, email: c.email },
       hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title, beforeCreate: _keepWorkNow,
     });
-    if (gen !== _openGen) return 'cancel';   // the builder was closed or reopened under the card
+    if (gen !== _openGen) {   // the builder was closed or reopened under the card
+      if (r.action === 'create') _toast('The customer was added, but this estimate was closed first. Find them in your customers.', 'warning');
+      return 'cancel';
+    }
     if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
     if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create'); return 'ok'; }
     if (r.createFailed) _toast('The customer was not added, so the estimate is not attached yet.', 'warning');
