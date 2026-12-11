@@ -1,2 +1,4 @@
 # SKILLS_LOG
-No GitHub skill/tool candidates adopted yet. Local tooling installed outside repo: lighthouse 12.8.2, sharp (tools dir).
+Until 2026-12-11: no GitHub skill/tool candidates adopted. Local tooling installed outside repo: lighthouse 12.8.2, sharp (tools dir).
+2026-12-11: power-stack skills vendored (draft PR, pending Jo's OK): gstack-review, gstack-plan, blast-radius, principle-prove-it-works, principle-fix-root-causes, diagnosing-bugs, tdd, codebase-design, grilling, grill-me. Pins and what was left out: .claude/skills/THIRD-PARTY.md.
+2026-12-11: second list vendored (draft PR, pending Jo's OK): Superpowers brainstorming, writing-plans, executing-plans, subagent-driven-development, requesting/receiving-code-review, verification-before-completion, dispatching-parallel-agents, using-git-worktrees, finishing-a-development-branch; Anthropic docx, pdf, pptx, xlsx, frontend-design, webapp-testing, doc-coauthoring, skill-creator; planning-with-files (no hooks). Left out and the 7-trending verdicts: documentation/audit/POWER-STACK-SKILLS-2-2026-12-11.md.

@@ -256,8 +256,9 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
         filed.add(f.name); if (key) filed.add(key); // its twin later in this run is a re-upload
         // One call record (roadmap step 17C): a call Thursday also took is
         // linked to its phone_calls/thursday_<id> projection, one card not two.
+        let thuLink = null;
         if (callDoc.phoneDigits) {
-          try { await require('./thursday-projection').linkCubeRow({ db, cube: Object.assign({ id: docRef.id }, callDoc), log: logger }); }
+          try { thuLink = await require('./thursday-projection').linkCubeRow({ db, cube: Object.assign({ id: docRef.id }, callDoc), log: logger }); }
           catch (e) { logger.warn('call_center_thursday_link_failed', { id: docRef.id, err: e && e.message }); }
         }
         // Speed-to-lead auto-text (2026-10-15): dark unless
@@ -271,7 +272,8 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
           const auto = await MessagingControls.automationStatus(db, 'missedCallAutotext', 'sms', true);
           if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun) {
             const r = await require('./missed-call-autotext').maybeAutoTextMissedCall({
-              db, call: Object.assign({ id: docRef.id }, callDoc), nowMs, tenantKey: OWNER, send: sendAutoText, logger,
+              // Linked to Thursday's copy just above: she answered, so no auto-text.
+              db, call: Object.assign({ id: docRef.id }, callDoc, thuLink ? { thursdayProjectionId: thuLink.projectionId } : {}), nowMs, tenantKey: OWNER, send: sendAutoText, logger,
             });
             if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
           }
