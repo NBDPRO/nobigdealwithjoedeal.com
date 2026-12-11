@@ -1442,12 +1442,18 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     const body = `Hi ${deal.customerName || 'there'},\n\nThank you for giving us the opportunity to earn your business! I've put together your personalized roof estimate.\n\nView your options here: ${shareUrl}\n\nYou can compare packages, see financing options, and digitally sign — all from your phone.\n\nBest,\n${deal.repName || ''}\n${brand}\n${deal.repPhone || ''}`;
 
     if (window.NBDComms && typeof window.NBDComms.sendEmail === 'function') {
+      // The server only sends to an address on a customer record, so a deal
+      // with no customer would be refused (422) and the rep would read
+      // "Platform email failed". Say why, and go straight to the mail app.
+      const noCustomer = !deal.leadId;
+      if (noCustomer && window.showToast) window.showToast('This deal has no customer, so it cannot be sent from the app. Opening your mail app.', 'info');
       const result = await window.NBDComms.sendEmail({
         to: deal.customerEmail,
         subject: subject,
         body: body,
         leadId: deal.leadId || null,
         kind: 'proposal', // transactional: the estimate/accept link for this deal
+        forceHandoff: noCustomer,
       });
       if (result && result.success) {
         updateDeal(dealId, { status: DEAL_STATUS.SENT, sentAt: new Date().toISOString(), sentVia: 'email' });
@@ -1459,6 +1465,15 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     }
   }
 
+  // What the server's answer to "make a link" means to a rep (not the raw code).
+  const LINK_ERRORS = {
+    'permission-denied': 'You do not have permission to make a link for this estimate.',
+    'not-found': 'The saved deal could not be found. Save the estimate and try again.',
+    'unavailable': 'No connection, so the link was not made. Try again when you have signal.',
+    'deadline-exceeded': 'No connection, so the link was not made. Try again when you have signal.',
+    'resource-exhausted': 'Too many links in a short time. Wait a minute and try again.',
+  };
+
   // Build the first-party ACCEPT link for a deal: upload the interactive HTML
   // to Storage, then mint a single-use token via createDealAcceptToken. The
   // homeowner opens /deal/<token> (served same-origin by getDealRoom) and can
@@ -1469,10 +1484,21 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       if (window.showToast) window.showToast('Sign in required to create a share link', 'error');
       return null;
     }
-    try { await syncDealToFirestore(deal); } catch (_) {}
+    // The link is only worth making when the server can read the deal AND its
+    // page; both used to be fire-and-forget, so a rep with no signal got a
+    // link whose page was empty (2026-12-10). Each failure says which step.
+    let synced = false;
+    try { synced = await syncDealToFirestore(deal); } catch (_) {}
+    if (!synced) {
+      if (window.showToast) window.showToast('The deal could not be saved, so no link was made. Check your connection and try again.', 'error');
+      return null;
+    }
     const html = _dealHtmlOrToast(deal);
     if (html == null) return null;
-    await uploadDealPage(deal, html); // → deal_rooms/<uid>/<dealId>.html
+    if (!(await uploadDealPage(deal, html))) { // → deal_rooms/<uid>/<dealId>.html
+      if (window.showToast) window.showToast('The estimate page did not upload, so no link was made. Check your connection and try again.', 'error');
+      return null;
+    }
     // Load the Functions SDK ourselves when no other feature has yet. This
     // used to bail with "Sign in required" whenever window._functions /
     // _httpsCallable were unset — and nothing sets them at dashboard boot
@@ -1506,9 +1532,12 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     } catch (e) {
       console.error('createDealAcceptToken failed:', e);
       // An accepted deal gets no new link (deal-acceptance.js DONE_STATUSES) —
-      // say so, rather than "try again", which never succeeds.
-      const done = e && /failed-precondition/.test(String(e.code || ''));
-      if (window.showToast) window.showToast(done ? (e.message || 'This deal is already accepted.') : 'Could not create the accept link — try again', done ? 'info' : 'error');
+      // say so, rather than "try again", which never succeeds. Every other
+      // answer names its own cause (SDK codes arrive as "functions/<code>").
+      const code = String((e && e.code) || '').replace(/^functions\//, '');
+      const done = code === 'failed-precondition';
+      const said = LINK_ERRORS[code] || 'The link could not be made. Try again.';
+      if (window.showToast) window.showToast(done ? (e.message || 'This deal is already accepted.') : said, done ? 'info' : 'error');
       return null;
     }
   }
