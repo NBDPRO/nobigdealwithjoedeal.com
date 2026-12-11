@@ -355,6 +355,8 @@ async function block(title, fn) {
     S.ok('a town read from the address; an intake source is marked not confirmed; an inbound message is a touch',
       same(t.texts('ED', '.cc-nrow-meta'), ['Contacted · Covington']) && same(t.texts('ED', '.cc-row-sum'), ['Source: Yard sign (not confirmed) · Last touch: they reached out, Nov 10']), show(t.texts('ED', '.cc-row-sum')));
     S.ok('a text logged on the customer page reads as a text', same(t.texts('TEX', '.cc-row-sum'), ['Source not confirmed · Last touch: text, Nov 5']), show(t.texts('TEX', '.cc-row-sum')));
+    S.ok('an outbound message stamp (the rep\'s own or an automatic nudge) reads "message sent", not "your reply"',
+      /Last touch: message sent, Nov 15$/.test(t.texts('XSS', '.cc-row-sum')[0] || '') && t.sec().textContent.indexOf('your reply') === -1, show(t.texts('XSS', '.cc-row-sum')));
     S.ok('a lead nobody ever logged contact on says so without claiming there was none',
       same(t.texts('NOPE', '.cc-next-due'), ['45 days quiet']) && same(t.texts('NOPE', '.cc-row-sum'), ['Source not confirmed · Last touch: no contact logged since it was added Oct 26']), show(t.texts('NOPE', '.cc-row-sum')));
 
@@ -640,6 +642,8 @@ async function block(title, fn) {
     await t.tap(t.draft('DANA', 'project'));
     const photo = draftOf(dana, 'project', 'Acme Roofing', 'Riley');
     S.ok('another draft replaces it', t.all('.rq-draft').length === 1 && t.box('DANA').textContent === photo.text && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'true' && t.draft('DANA', 'season').getAttribute('aria-expanded') === 'false');
+    S.ok('the button of the open draft says what it controls (its box); the other two say nothing', t.draft('DANA', 'project').getAttribute('aria-controls') === 'rqText-DANA' && !!t.dom.document.getElementById('rqText-DANA') && !t.draft('DANA', 'review').hasAttribute('aria-controls') && !t.draft('DANA', 'season').hasAttribute('aria-controls'));
+    S.ok('while a [bracket] is left the box is described by the line that says to fill it in', t.box('DANA').getAttribute('aria-describedby') === 'rqFill-DANA' && !!t.dom.document.getElementById('rqFill-DANA') && t.dom.document.getElementById('rqFill-DANA').textContent === 'Fill in the parts in [brackets] first.', t.box('DANA').getAttribute('aria-describedby'));
     S.ok('a draft with a [part to fill in] cannot be handed off yet, and says why', go().every(off) && !t.inRow('DANA', '.rq-fill').hasAttribute('hidden') && t.inRow('DANA', '.rq-fill').textContent === 'Fill in the parts in [brackets] first.' && !off(t.inRow('DANA', '[data-rq="close"]')));
     S.ok('the draft\'s own tip shows', same(t.texts('DANA', '.rq-hint'), [photo.hint]) && /Attach the photo in Messages/.test(photo.hint), show(t.texts('DANA', '.rq-hint')));
     await t.tap(t.inRow('DANA', '[data-rq="sms"]'));
@@ -651,8 +655,9 @@ async function block(title, fn) {
     t.type(t.box('DANA'), 'Hi Dana, we just finished a roof on Oak St. Want to see it?');
     S.ok('typing does not redraw (the caret stays put)', t.paints() === n);
     S.ok('...and once no bracket is left the hand-offs open up and the hint goes', go().every((b) => !off(b)) && t.inRow('DANA', '.rq-fill').hasAttribute('hidden'));
+    S.ok('...and the box is no longer described by a line that is not shown (a screen reader reads a hidden line it is pointed at)', !t.box('DANA').hasAttribute('aria-describedby'), t.box('DANA').getAttribute('aria-describedby'));
     t.type(t.box('DANA'), 'Hi Dana [name the street]');
-    S.ok('a bracket typed back in closes them again', go().every(off) && !t.inRow('DANA', '.rq-fill').hasAttribute('hidden'));
+    S.ok('a bracket typed back in closes them again', go().every(off) && !t.inRow('DANA', '.rq-fill').hasAttribute('hidden') && t.box('DANA').getAttribute('aria-describedby') === 'rqFill-DANA');
     t.type(t.box('DANA'), '   ');
     S.ok('an empty message cannot be handed off', go().every(off));
     const typed = 'Hi Dana, edited by hand. <b>Oak St</b> & more';
@@ -739,7 +744,7 @@ async function block(title, fn) {
     await t.tap(t.inRow('ED', '[data-rq="copy"]'));
     S.ok('...and Copy copies the email form', t.spies.clip.calls[t.spies.clip.calls.length - 1][0] === R.emailBody(edWant.text) && t.status('ED') === 'Copied.', t.status('ED'));
     await t.tap(t.draft('ED', 'project'));
-    S.ok('...and the photo tip does not point at Messages', same(t.texts('ED', '.rq-hint'), ['Attach the photo to the email. Use one that homeowner said you could share.']), show(t.texts('ED', '.rq-hint')));
+    S.ok('...and the photo tip does not point at Messages', same(t.texts('ED', '.rq-hint'), ['Attach the photo to the email. Use one that the homeowner said you could share.']), show(t.texts('ED', '.rq-hint')));
     const sharesBefore = t.spies.share.calls.length;
     await t.tap(t.forged({ 'data-rq': 'sms', 'data-rq-id': 'ED' }));
     S.ok('a made-up Messages tap for that customer is refused with the reason, and nothing opens', t.spies.share.calls.length === sharesBefore && t.status('ED') === R.textGate(ed).why, t.status('ED'));
@@ -748,7 +753,7 @@ async function block(title, fn) {
     await t.tap(t.draft('TEX', 'season'));
     const tex = t.lead('TEX');
     S.ok('a phone number but no written texting consent and no email: no Messages, no Mail and no Copy', same(t.texts('TEX', '.rq-draft button'), ['Close']), show(t.texts('TEX', '.rq-draft button')));
-    S.ok('...the words are read-only talking points for a call', t.box('TEX').hasAttribute('readonly') && !t.box('TEX').hasAttribute('data-rq-in') && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === R.emailBody(draftOf(tex, 'season', 'Acme Roofing', 'Riley').text), t.box('TEX').textContent);
+    S.ok('...the words are the talking points for a call, in a box that can be edited', !t.box('TEX').hasAttribute('readonly') && t.box('TEX').getAttribute('data-rq-in') === 'text' && t.box('TEX').getAttribute('maxlength') === '600' && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === R.emailBody(draftOf(tex, 'season', 'Acme Roofing', 'Riley').text), t.box('TEX').textContent);
     // With no email address either, "Use the email draft or call them." would point at a draft that is not there.
     const callThem = R.textGate(tex).why.replace(/ Use the email draft or call them\.$/, ' Call them.');
     S.ok('...with both reasons, the first ending "Call them." (there is no email draft to use)', callThem !== R.textGate(tex).why && t.inRow('TEX', '.rq-draft').textContent.indexOf(callThem) !== -1 && t.inRow('TEX', '.rq-draft').textContent.indexOf(R.emailGate(tex).why) !== -1 && /written texting consent/.test(R.textGate(tex).why));
@@ -756,7 +761,20 @@ async function block(title, fn) {
     for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a, 'data-rq-id': 'TEX' }));
     S.ok('made-up hand-off taps for that customer open and copy nothing', t.spies.share.calls.length === sent && t.spies.clip.calls.length === copied);
     await t.tap(t.draft('NOPE', 'review'));
-    S.ok('no phone and no email at all: the same read-only talking points', same(t.texts('NOPE', '.rq-draft button'), ['Close']) && t.box('NOPE').hasAttribute('readonly') && t.all('.rq-draft').length === 1);
+    S.ok('no phone and no email at all: the same editable talking points', same(t.texts('NOPE', '.rq-draft button'), ['Close']) && !t.box('NOPE').hasAttribute('readonly') && t.all('.rq-draft').length === 1);
+    // a call script has [parts to fill in] too (a town, a review): they have to be fillable, and the box says so
+    const FILL_CALL = 'Fill in the parts in [brackets] as you talk.';
+    S.ok('a call script with a [part to fill in] says so, in words that fit a call', !t.inRow('NOPE', '.rq-fill').hasAttribute('hidden') && t.inRow('NOPE', '.rq-fill').textContent === FILL_CALL && t.box('NOPE').getAttribute('aria-describedby') === 'rqFill-NOPE', t.inRow('NOPE', '.rq-fill') && t.inRow('NOPE', '.rq-fill').textContent);
+    const calling = t.paints();
+    t.type(t.box('NOPE'), 'A homeowner in Union with a project like yours sent us a review. Want to hear it?');
+    S.ok('...typing in it keeps what was typed, redraws nothing, and the line goes once no bracket is left', t.paints() === calling && t.inRow('NOPE', '.rq-fill').hasAttribute('hidden') && !t.box('NOPE').hasAttribute('aria-describedby'));
+    t.redraw();
+    S.ok('...what was typed survives a redraw', t.box('NOPE').textContent === 'A homeowner in Union with a project like yours sent us a review. Want to hear it?');
+    t.type(t.box('NOPE'), 'Hi [name]');
+    S.ok('...and a bracket typed back in brings the line back', !t.inRow('NOPE', '.rq-fill').hasAttribute('hidden'));
+    const handed = t.spies.share.calls.length, clipped = t.spies.clip.calls.length;
+    for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a, 'data-rq-id': 'NOPE' }));
+    S.ok('an editable call script still has no hand-off: made-up taps open and copy nothing', t.spies.share.calls.length === handed && t.spies.clip.calls.length === clipped && same(t.texts('NOPE', '.rq-draft button'), ['Close']));
 
     const bare = boot();
     delete bare.win.NBDPhoneShare;
@@ -1028,6 +1046,35 @@ async function block(title, fn) {
     K.click(twice.dom, twice.forged({ 'data-rq': 'save' })); K.click(twice.dom, twice.forged({ 'data-rq': 'cancel' })); await twice.settle();
     twice.st.hold = null; release(); await twice.settle();
     S.ok('a double tap on Save is one save, and the editor waits for it', twice.spies.save.calls.length === 1 && same(waiting, [true, true, true]) && twice.note() === 'Saved for your whole company.', show(waiting) + ' ' + twice.note());
+
+    // Enter in the days box is Save (a phone's "Go" key)
+    const enter = await editing();
+    const pressed = K.fire(enter.dom, enter.find('[data-rq-in="days"]'), 'keydown', { key: 'Enter' }); await enter.settle();
+    S.ok('Enter in the days box saves it, the way the Save button does', pressed.defaultPrevented === true && same(enter.spies.save.calls, [[{ reengage: { days: 30 } }]]) && enter.note() === 'Saved for your whole company.' && enter.all('[data-rq-in="days"]').length === 0, enter.note() + ' ' + show(enter.spies.save.calls));
+    const wrong = await editing();
+    wrong.type(wrong.find('[data-rq-in="days"]'), '6');
+    K.fire(wrong.dom, wrong.find('[data-rq-in="days"]'), 'keydown', { key: 'Enter' }); await wrong.settle();
+    S.ok('...a number that is not accepted is refused the same way, and nothing is saved', wrong.note() === BAD_DAYS && wrong.spies.save.calls.length === 0);
+    const other = await editing();
+    for (const k of ['a', 'Tab', 'Escape', ' ']) K.fire(other.dom, other.find('[data-rq-in="days"]'), 'keydown', { key: k });
+    await other.settle();
+    S.ok('...no other key saves', other.spies.save.calls.length === 0 && !!other.find('[data-rq-in="days"]'));
+    const typingText = await editing();
+    await typingText.tap(typingText.draft('DANA', 'season'));
+    const newline = K.fire(typingText.dom, typingText.box('DANA'), 'keydown', { key: 'Enter' }); await typingText.settle();
+    S.ok('...and Enter in a message box is a new line, not a save', newline.defaultPrevented === false && typingText.spies.save.calls.length === 0);
+    const held = await editing();
+    let free;
+    held.st.hold = new Promise((r) => { free = r; });
+    K.fire(held.dom, held.find('[data-rq-in="days"]'), 'keydown', { key: 'Enter' }); await held.settle();
+    K.fire(held.dom, held.find('[data-rq-in="days"]'), 'keydown', { key: 'Enter' }); await held.settle();
+    held.st.hold = null; free(); await held.settle();
+    S.ok('...Enter pressed twice while the save is out is one save', held.spies.save.calls.length === 1 && held.note() === 'Saved for your whole company.', held.spies.save.calls.length + ' ' + held.note());
+    const forgedKey = boot({ claims: { role: 'viewer', companyId: 'co1' } });
+    await forgedKey.open();
+    const stray = forgedKey.forged({ 'data-rq-in': 'days' });
+    K.fire(forgedKey.dom, stray, 'keydown', { key: 'Enter' }); await forgedKey.settle();
+    S.ok('a viewer\'s made-up days box saves nothing', forgedKey.spies.save.calls.length === 0 && forgedKey.spies.resolve.calls.length === 0);
 
     const back = await editing();
     back.win._userClaims = { role: 'sales_rep', companyId: 'U' };

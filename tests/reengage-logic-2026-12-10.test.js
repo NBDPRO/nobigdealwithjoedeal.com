@@ -590,7 +590,7 @@ function wordingProblems(text) {
   same('three drafts, in this order', three.map((x) => x.id), ['project', 'review', 'season']);
   same('each is { id, label, hint, text, subject }', three.map((x) => Object.keys(x).sort().join()), ['hint,id,label,subject,text', 'hint,id,label,subject,text', 'hint,id,label,subject,text']);
   same('labels', three.map((x) => x.label), ['Project photo', 'Testimonial', 'Seasonal check']);
-  same('hints (the seasonal one needs none)', three.map((x) => x.hint), ['Attach the photo in Messages. Use one that homeowner said you could share.', 'Paste a real review from a customer with a similar job.', '']);
+  same('hints (the seasonal one needs none)', three.map((x) => x.hint), ['Attach the photo in Messages. Use one that the homeowner said you could share.', 'Paste a real review from a customer with a similar job.', '']);
   same('the exact words for a named tenant: project',
     three[0].text, 'Hi Dana, this is Sam with Acme Roofing. We just finished [what the job was] on [street or neighborhood], not far from you. Sending a photo of how it turned out in case it helps you picture yours. Happy to answer any questions. Reply STOP to opt out.');
   same('the exact words for a named tenant: review',
