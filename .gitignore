@@ -101,3 +101,9 @@ docs/pagefind/
 
 # Scratch logs written by local scripts, never committed
 scratch-*.log
+
+# Working files written by the planning-with-files and superpowers
+# (executing-plans / subagent-driven-development) skills in .claude/skills/.
+# Session scratch only; never commit it (this repo is public).
+.planning/
+.superpowers/
