@@ -579,12 +579,14 @@ async function main() {
     ok('Send to homeowner: refused, with its own sentence on the save line and as a toast', rh === 'failed' && a.B.el('v2saveStatus').textContent === OUT_HOMEOWNER && a.B.toastsOf(OUT_HOMEOWNER).length === 1, [rh, a.B.el('v2saveStatus').textContent, a.B.toasts()]);
     ok('...nothing was saved, no deal was made', a.B.saves().length === 0 && a.B.of('deal').length === 0, a.B.calls);
     ok('...the old "Save again" sentence is not what he reads', !a.B.toasts().some((m) => /Save again/.test(m)), a.B.toasts());
-    ok('...and the line under the button still says nothing was sent', a.B.el('v2shareStatus').textContent === 'The estimate did not save — nothing was sent.', a.B.el('v2shareStatus').textContent);
+    ok('...and the line under the button says why, and that nothing was sent (F7)', a.B.el('v2shareStatus').textContent === OUT_HOMEOWNER + ' Nothing was sent.', a.B.el('v2shareStatus').textContent);
+    ok('...without a second, vaguer toast on top of the first', !a.B.toasts().some((m) => /did not save/.test(m)), a.B.toasts());
 
     const b = await outForSignature();
     const rp = await b.B.V2.signOnThisPhone();
     ok('Sign on this phone: its own sentence', rp === 'failed' && b.B.el('v2saveStatus').textContent === OUT_PHONE && b.B.toastsOf(OUT_PHONE).length === 1, [rp, b.B.el('v2saveStatus').textContent, b.B.toasts()]);
     ok('...nothing was saved, no deal was made', b.B.saves().length === 0 && b.B.of('deal').length === 0, b.B.calls);
+    ok('...and its own line says why and that nothing was sent (F7)', b.B.el('v2signStatus').textContent === OUT_PHONE + ' Nothing was sent.', b.B.el('v2signStatus').textContent);
 
     const c = await outForSignature();
     const rs = await c.B.V2.save();
@@ -594,6 +596,21 @@ async function main() {
     ok('(after a Save refusal, Send to homeowner still gets its own)', rh2 === 'failed' && c.B.toastsOf(OUT_HOMEOWNER).length === 1, c.B.toasts());
     const rs2 = await c.B.V2.save();
     ok('(and the Save button, tried again, still gets its own)', rs2 == null && c.B.toastsOf(SAVE_AGAIN_OUT).length === 2, c.B.toasts());
+
+    // A signed estimate cannot be sent for signature again: the line under that button says why.
+    const g = await outForSignature();
+    g.B.fs['estimates/' + g.id].signatureStatus = 'signed';
+    const rg = await g.B.T.sendForSignature();
+    ok('Send for Signature on a signed estimate: refused, the line says why and that nothing was sent (F7)',
+      rg === 'failed' && g.B.of('callable').length === 0 && /^The homeowner signed this estimate/.test(g.B.el('v2signStatus').textContent) && / Nothing was sent\.$/.test(g.B.el('v2signStatus').textContent),
+      [rg, g.B.el('v2signStatus').textContent]);
+    // The next try is not blamed on an old reason.
+    const g2 = await outForSignature();
+    g2.B.fs['estimates/' + g2.id].signatureStatus = 'signed';
+    await g2.B.T.sendForSignature();
+    g2.B.fs['estimates/' + g2.id].signatureStatus = 'sent';
+    const rg2 = await g2.B.T.sendForSignature();
+    ok('(and once it can go, the old reason is gone)', rg2 === 'sent' && !/Nothing was sent/.test(g2.B.el('v2signStatus').textContent), [rg2, g2.B.el('v2signStatus').textContent]);
 
     // Send for Signature is allowed to replace the envelope: not refused.
     const d = await outForSignature();

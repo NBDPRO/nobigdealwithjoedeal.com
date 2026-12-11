@@ -6070,8 +6070,16 @@
     });
     return _saveRun;
   }
+  // Why the last save was refused, in the words the rep was already shown. The
+  // line under Send / Sign says it too (F7); cleared at the start of every save.
+  let _saveWhy = '';
+  function _notSaved(say) {
+    if (_saveWhy) say(_saveWhy + ' Nothing was sent.', 'error', true);   // the toast came with the refusal
+    else say('The estimate did not save — nothing was sent.', 'error');
+  }
   async function _saveOnce(opts) {
     _savedIdOut = null;
+    _saveWhy = '';
     const pinned = await _pinSavedEstimate(opts);
     if (pinned === false) return null;
     try { await _saveInner(opts); }
@@ -6143,6 +6151,7 @@
     // edit id no longer skips these checks: _saveInner sets it aside.)
     if (!id) return null;
     const refuse = (msg) => {
+      _saveWhy = msg;
       const el = document.getElementById('v2saveStatus');
       if (el) { el.textContent = msg; el.style.color = 'var(--red,#c53030)'; }
       if (typeof window.showToast === 'function') window.showToast(msg, 'warning');
@@ -6487,7 +6496,7 @@
       // re-sending replaces the envelope, so "out for signature" is allowed.
       say('Saving the estimate…');
       const estimateId = await save({ resend: true, contactDone: true });
-      if (!estimateId) { closeTab(w); say('The estimate did not save — nothing was sent.', 'error'); return 'failed'; }
+      if (!estimateId) { closeTab(w); _notSaved(say); return 'failed'; }
 
       // 2. Send.
       say(inPerson ? 'Preparing the contract…' : 'Sending the contract…');
@@ -7461,7 +7470,7 @@
     //    clears the edit id afterwards so it can't leak into the next session.
     say('Saving the estimate…');
     const estimateId = await save();
-    if (!estimateId) { say('The estimate did not save — nothing was sent.', 'error'); return null; }
+    if (!estimateId) { _notSaved(say); return null; }
 
     // 2. The Close Board engine loads with its view; load it here if needed.
     if ((!window.CloseBoard || typeof window.CloseBoard.getAcceptLink !== 'function')
