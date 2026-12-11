@@ -179,11 +179,19 @@
         var reg = window.__NBD_CALL_REGISTRY;
         if (reg && reg.logCommunication) reg.logCommunication(lid(), 'call', 'Called ' + (lead.secondaryContactName || 'secondary contact') + ' at ' + (lead.secondaryContactPhone || ''));
       } else if (act === 'sec') {
-        var nm = window.prompt('Decision-maker / property manager name', lead.secondaryContactName || '');
-        if (nm == null) return;
-        var role = window.prompt('Role (e.g. property manager, spouse, tenant)', lead.secondaryContactRole || '');
-        var ph = window.prompt('Phone', lead.secondaryContactPhone || '');
-        await patchLead({ secondaryContactName: String(nm).trim().slice(0, 80), secondaryContactRole: String(role || '').trim().slice(0, 60), secondaryContactPhone: String(ph || '').trim().slice(0, 30) });
+        // Inline form (no native prompt): name, role, phone.
+        var row = el.closest('.nlf-row');
+        if (!row) return;
+        row.innerHTML = '<input class="nlf-in" data-f="n" placeholder="Name" maxlength="80" aria-label="Contact name" value="' + esc(lead.secondaryContactName || '') + '">' +
+          '<input class="nlf-in" data-f="r" placeholder="Role (property manager, spouse…)" maxlength="60" aria-label="Contact role" value="' + esc(lead.secondaryContactRole || '') + '">' +
+          '<input class="nlf-in" data-f="p" type="tel" placeholder="Phone" maxlength="30" aria-label="Contact phone" value="' + esc(lead.secondaryContactPhone || '') + '">' +
+          '<button type="button" class="doc-btn" data-nlf="secsave">Save</button> <button type="button" class="doc-btn" data-nlf="seccancel">Cancel</button>';
+      } else if (act === 'seccancel') {
+        apply(lead);
+      } else if (act === 'secsave') {
+        var r2 = el.closest('.nlf-row');
+        var g = function (k) { var i = r2.querySelector('[data-f="' + k + '"]'); return i ? String(i.value || '').trim() : ''; };
+        await patchLead({ secondaryContactName: g('n').slice(0, 80), secondaryContactRole: g('r').slice(0, 60), secondaryContactPhone: g('p').slice(0, 30) });
         toast('Contact saved'); apply(window._currentLead);
       } else if (act === 'attach') {
         var o = (card._orphans || [])[Number(el.getAttribute('data-i'))];

@@ -26,4 +26,4 @@ Source: Jo's Dec 10 live test (NBD-0133, NBD-0256, NBD-0223). Code, UI and test 
 - Sentry policy (cap, once-per-5-min pageload) and `nosw.txt` semantics.
 - Orphan-estimate heuristic (name or street match, own estimates only).
 - Task dedupe covers the voice consumer and the customer-page add only; smart-follow-up, promise, quick-capture and lead-event creators are not deduped.
-- Secondary contact is edited through prompts for now, not the Edit Customer modal.
+- Secondary contact is edited through a small inline form on the card, not the Edit Customer modal.

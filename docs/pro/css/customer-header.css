@@ -117,4 +117,5 @@
 .nlf { display:flex; flex-direction:column; gap:6px; }
 .nlf[hidden] { display:none; }
 .nlf-row { font-size:13px; line-height:1.4; }
-.nlf-warn { color:#b45309; }
+.nlf-warn { color:var(--orange); }
+.nlf-in { font:inherit; padding:6px 8px; margin:0 6px 6px 0; max-width:100%; }
