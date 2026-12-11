@@ -242,6 +242,7 @@
 
   var _open = [];   // dialogs on screen, the top one last
   var _seq = 0;
+  var TAP_GUARD_MS = 500;   // see tooSoon() in ask()
 
   function el(doc, tag, cls, text) {
     var n = doc.createElement(tag);
@@ -278,6 +279,11 @@
       back.appendChild(box);
       var me = { back: back };
       var done = false;
+      // A reflex double tap on Save lands where a row has just appeared. For
+      // the first half second a finger's tap only looks; a click made by code
+      // (isTrusted false) is not held back.
+      var shownAt = 0;
+      function tooSoon(ev) { return !!ev && ev.isTrusted === true && Date.now() - shownAt < TAP_GUARD_MS; }
 
       function finish(id) {
         if (done) return;
@@ -314,7 +320,7 @@
       function button(cls, label, id) {
         var b = el(doc, 'button', cls, label);
         b.setAttribute('type', 'button');
-        b.addEventListener('click', function () { finish(id); });
+        b.addEventListener('click', function (ev) { if (!tooSoon(ev)) finish(id); });
         return b;
       }
 
@@ -385,9 +391,10 @@
         box.appendChild(bar);
       }
 
-      back.addEventListener('click', function (ev) { if (ev && ev.target === back) finish(escId); });
+      back.addEventListener('click', function (ev) { if (ev && ev.target === back && !tooSoon(ev)) finish(escId); });
       doc.addEventListener('keydown', onKey, true);
       _open.push(me);
+      shownAt = Date.now();
       doc.body.appendChild(back);
       if (!first && list && list.children.length) {
         var r0 = list.children[0];

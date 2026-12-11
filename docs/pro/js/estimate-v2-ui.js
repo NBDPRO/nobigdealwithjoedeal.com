@@ -6053,11 +6053,28 @@
   // failed read refuses. opts.resend: Send for Signature, which replaces the
   // envelope, may update an estimate that is out for signature.
   // opts.contactDone: the caller already put the typed contact on the customer.
-  async function save(opts) {
+  // A second tap while one save is running (a slow signal: the customer
+  // question and write come before the estimate's own write) joins that save
+  // and gets its estimate, never a second one (repair F1, 2026-12-11).
+  let _saveRun = null;
+  function save(opts) {
+    if (_saveRun) return _saveRun;
+    if (_copyBusy) return Promise.resolve(null);
+    const btn = document.getElementById('v2saveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    _saveRun = _saveOnce(opts || {}).finally(() => {
+      _saveRun = null;
+      // Nothing saved: the button is usable again. A saved one is left to
+      // _saveInner, which shows "Saved" and frees it after two seconds.
+      if (btn && !_savedIdOut) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
+    });
+    return _saveRun;
+  }
+  async function _saveOnce(opts) {
     _savedIdOut = null;
-    const pinned = await _pinSavedEstimate(opts || {});
+    const pinned = await _pinSavedEstimate(opts);
     if (pinned === false) return null;
-    try { await _saveInner(opts || {}); }
+    try { await _saveInner(opts); }
     finally { if (pinned && window._editingEstimateId === pinned) window._editingEstimateId = null; }
     return _savedIdOut;
   }
@@ -6178,7 +6195,7 @@
   // the original left as it is. After it, Save updates the copy.
   let _copyBusy = false;
   async function saveAsCopy() {
-    if (_copyBusy) return null; // a double tap makes ONE copy
+    if (_copyBusy || _saveRun) return null; // a double tap makes ONE copy; a save in flight is not raced
     _copyBusy = true;
     const copyBtn = document.getElementById('v2saveCopyBtn');
     if (copyBtn) copyBtn.disabled = true;
@@ -6386,17 +6403,19 @@
       return 'ky';
     }
 
-    // Margin floor: an under-floor job needs an owner's or admin's confirm first.
-    if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
-
-    // The signing tab opens INSIDE the tap (Safari blocks window.open after an
-    // await), unless a question about the customer is about to be asked: the
-    // tab would cover it, and "Sign on this device" below opens the page.
-    let w = null;
-    if (inPerson && !_customerQuestionDue('sign')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
+    // Busy from the first await: a second tap while the margin question or the
+    // customer card is up must not start a second request (repair F1).
     _signBusy = true;
     if (btn) btn.disabled = true;
+    let w = null;
     try {
+      // Margin floor: an under-floor job needs an owner's or admin's confirm first.
+      if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
+
+      // The signing tab opens INSIDE the tap (Safari blocks window.open after an
+      // await), unless a question about the customer is about to be asked: the
+      // tab would cover it, and "Sign on this device" below opens the page.
+      if (inPerson && !_customerQuestionDue('sign')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
       // The customer comes first (2026-12-10): a deleted one cannot be sent
       // for; with none, the card asks who is signing (no way round it: the
       // signed contract is filed on the customer).

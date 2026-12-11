@@ -783,6 +783,58 @@ async function main() {
     ok('no name, email, phone or address in any console line', leaked.length === 0, leaked.concat(B.logs.filter((l) => PRIVATE.some((p) => l.indexOf(p) !== -1)).slice(0, 2)));
   });
 
+  // ── Repair pass (2026-12-11): what three skeptics found, each failing first ──
+
+  await section('16. A second tap on Save while the customer is being written makes no second estimate (F1, SK-02)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L2' });
+    B.typeIn({ email: 'glen.new@example.test' });
+    B.price();
+    // A slow signal: the customer write takes a while to settle.
+    const fast = B.W.updateDoc;
+    B.W.updateDoc = async (ref, d) => { await tick(250); return fast(ref, d); };
+    const a = B.V2.save();
+    await tick(60);
+    const btn = B.el('v2saveBtn');
+    ok('the button says it is working and cannot be tapped again while the customer is written', btn.disabled === true && /Saving/.test(btn.textContent), [btn.disabled, btn.textContent]);
+    const b = B.V2.save();
+    B.tap('save');
+    const [ia, ib] = await Promise.all([a, b]);
+    await tick(20);
+    ok('three taps make one estimate', B.saves().length === 1 && B.saves()[0].kind === 'create', B.saves());
+    ok('the second tap gets the first one\'s estimate, not nothing', !!ia && ia === ib, [ia, ib]);
+    ok('and the customer is written once', B.writes().length === 1, B.writes());
+    ok('no stray job-value or unsaved question is left open', B.of('confirm').length === 0, B.of('confirm'));
+    await tick(2100);
+    ok('afterwards the button can be used again', btn.disabled === false, [btn.disabled, btn.textContent]);
+    const c = await B.V2.save();
+    ok('a later save is a normal save again (it updates the same estimate)', !!c && B.saves().length === 2 && B.saves()[1].kind === 'update', B.saves());
+
+    const C = boot();
+    await open(C, {});
+    C.typeIn({ name: 'No Card' });
+    C.price();
+    C.answers.push(btnId(/^Cancel$/));
+    const none = await C.V2.save();
+    ok('a save the rep cancels leaves the button usable', none == null && C.el('v2saveBtn').disabled === false && !/Saving/.test(C.el('v2saveBtn').textContent), [C.el('v2saveBtn').disabled, C.el('v2saveBtn').textContent]);
+
+    const D = boot();
+    await open(D, { leadId: 'L1' });
+    const empty = await D.V2.save();
+    ok('a save refused for no line items leaves the button usable', empty == null && D.el('v2saveBtn').disabled === false && !/Saving/.test(D.el('v2saveBtn').textContent), [D.el('v2saveBtn').disabled, D.el('v2saveBtn').textContent]);
+  });
+
+  await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    B.price();
+    const p1 = B.T.sendForSignature();
+    const p2 = B.T.sendForSignature();
+    const r = await Promise.all([p1, p2]);
+    ok('one request went out and the second tap was told it is busy', B.of('callable').length === 1 && r.indexOf('busy') !== -1, [B.of('callable').length, r]);
+    ok('one estimate was saved', B.saves().length === 1, B.saves());
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {
@@ -863,6 +915,33 @@ async function main() {
     (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
     r = await p;
     ok('Esc is Cancel: nothing attached, nothing created', !!r && r.action === 'cancel' && made.length === 1, r);
+
+    // A reflex double tap on Save: the second tap lands where a row has just appeared (F2).
+    const settle = (ms) => new Promise((res) => setTimeout(res, ms));
+    p = A.suggest({ typed: { name: 'Devon P', phone: '513.555.0101' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    const rowNow = () => buttons().find((b) => /Devon Price/.test(b.textContent));
+    fire(rowNow(), 'click', { isTrusted: true });
+    fire(buttons().find((b) => b.textContent === 'Save without a customer'), 'click', { isTrusted: true });
+    fire(top(), 'click', { isTrusted: true, target: top() });
+    let settled = false;
+    p.then(() => { settled = true; });
+    await tick(20);
+    ok('real taps in the first moments after the card opens do nothing: the card stays', !settled && !!top() && /Who is this estimate for\?|Looks like a customer/.test(top().textContent), settled);
+    await settle(560);
+    fire(top(), 'click', { isTrusted: true, target: top() });
+    await tick(5);
+    ok('the backdrop tap, a moment later, still cancels', (await p).action === 'cancel');
+    p = A.suggest({ typed: { name: 'Devon P', phone: '513.555.0101' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await settle(560);
+    fire(rowNow(), 'click', { isTrusted: true });
+    r = await p;
+    ok('a tap once the person has had time to read it attaches', !!r && r.action === 'attach' && r.id === 'L1', r);
+    p = A.suggest({ typed: { name: 'Devon P', phone: '513.555.0101' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    fire(rowNow(), 'click');   // code, not a finger: a click that is not trusted
+    r = await p;
+    ok('a click made by code is not held back', !!r && r.action === 'attach', r);
   });
 
   console.log('\n══════════════════════════════════════════════════');
