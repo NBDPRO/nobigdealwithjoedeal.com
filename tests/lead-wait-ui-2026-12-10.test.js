@@ -1348,6 +1348,19 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ok('.lw-' + s + ' takes its text and background from the theme', !!r && /var\(--/.test(r.color || '') && /var\(--/.test(r.background || ''), JSON.stringify(r));
     });
     ok('late is red and answered is green, by the theme\'s own variables', /--red\b/.test(rule('.lw-chip.lw-late').background) && /--green\b/.test(rule('.lw-chip.lw-answered').background));
+    // A tint with nothing under it lets whatever the surface paints show through. A kanban card paints the palette's surface2, which on
+    // the saturated novelty themes (avatar-fire, my-hero-academia, spongebob...) sank the late chip's text to 1.96:1; the sweep that
+    // found it covered 82 themes of the 207 the theme engine can paint. Each chip mixes its tint into the theme's own surface
+    // (var(--s)) instead, so it paints one solid colour of its own, whatever it sits on.
+    ['.lw-chip', '.lw-chip.lw-waiting', '.lw-chip.lw-late', '.lw-chip.lw-paused', '.lw-chip.lw-answered'].forEach((sel) => {
+      const r = rule(sel);
+      ok(sel + ' mixes its tint into the theme\'s own surface (var(--s)), so a card\'s saturated colour cannot sink its text', !!r && /^color-mix\(in srgb,\s*var\(--[a-z]+\)\s+\d+%,\s*var\(--s\)\)$/.test(r.background || ''), r && r.background);
+    });
+    // The late chip's ring is a box-shadow, and forced colours (Windows high contrast) paints every chip alike and drops shadows: without
+    // an outline there, a late chip on a card reads exactly like a waiting one (final review, 2026-12-11).
+    const forcedLate = rule('.lw-chip.lw-late', '(forced-colors:active)');
+    ok('in forced colours a late chip keeps its ring as an outline of its own text colour (box-shadow does not survive there)', !!forcedLate && /^\d+px solid currentColor$/.test(forcedLate.outline || '') && /^-?\d+px$/.test(forcedLate['outline-offset'] || ''), JSON.stringify(forcedLate));
+    ok('...and it is the only rule in that mode: waiting, paused and answered are told apart by their words', rules.filter((r) => r.media && /forced-colors/.test(r.media)).length === 1 && rules.filter((r) => r.media && /forced-colors/.test(r.media))[0].selectors.join() === '.lw-chip.lw-late', JSON.stringify(rules.filter((r) => r.media && /forced-colors/.test(r.media)).map((r) => r.selectors)));
     // A late chip shows the same words as a waiting one; for a screen reader it also says "past the limit" in a span that is
     // out of sight but not out of the page (display:none and visibility:hidden would take it away from the reader too).
     const srRule = rule('.lw-sr');
@@ -1357,7 +1370,15 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     // corner pills (kanban-force.css, visual audit 2026-07-19), because a count nobody can see there was a bug. So does this one.
     const railPill = rule('body.sidebar-collapsed .sidebar .ni > .lw-nav:not([hidden])', '*');
     ok('...and in the collapsed sidebar it is a corner pill like the other counts, not hidden', !!railPill && /^block\b/.test(railPill.display || '') && /!important/.test(railPill.display || '') && railPill.position === 'absolute' && !rule('body.sidebar-collapsed .sidebar .ni > .lw-nav', '*'), JSON.stringify(railPill));
-    ok('...in the bottom corner, because the Call Center\'s own badge has the top one', !!railPill && /^\d+px$/.test(railPill.bottom || '') && /^\d+px$/.test(railPill.right || '') && !railPill.top, JSON.stringify(railPill));
+    ok('...in the bottom corner, because the Call Center\'s own badge has the top one (top:auto, so the rule below for the open sidebar never stretches it)', !!railPill && /^\d+px$/.test(railPill.bottom || '') && /^\d+px$/.test(railPill.right || '') && (!railPill.top || railPill.top === 'auto'), JSON.stringify(railPill));
+    // Final review, 2026-12-11: in the open sidebar the row (200px, the icon, "Call Center", the Call Center's red count) has no room
+    // for a second ring beside that count: at the larger UI sizes it was cut off by the row, and at every size a ring that shrank
+    // let two digits cross its own stroke. It never shrinks, and beside the red count it perches on the phone icon's corner.
+    const navBase = rule('.lw-nav'), perch = rule('.nbadge:not(.dn) + .lw-nav');
+    ok('.lw-nav never shrinks: a squeezed ring let its digits cross the stroke', !!navBase && navBase.flex === 'none', JSON.stringify(navBase));
+    ok('...beside the Call Center\'s red count it is taken out of the row, at the top, with no auto margin pushing it to the right edge', !!perch && perch.position === 'absolute' && perch.top === '0' && /^0 0 0 \d+px$/.test(perch.margin || '') && !/auto/.test(perch.margin || '') && !('margin-left' in perch), JSON.stringify(perch));
+    ok('...a count that is small enough for the corner: 10px type, no side padding past 4px', !!perch && /^10px$/.test(perch['font-size'] || '') && /^0 4px$/.test(perch.padding || ''), JSON.stringify(perch));
+    ok('...and nothing else in the sheet places it in the row beside that count', rules.filter((r) => r.selectors.some((sel) => /\.nbadge/.test(sel))).length === 1, JSON.stringify(rules.filter((r) => r.selectors.some((sel) => /\.nbadge/.test(sel))).map((r) => r.selectors)));
     ok('...and a count of 0 (hidden) never shows there as an empty pill: every rule for the collapsed rail leaves out [hidden]', rules.filter((r) => r.selectors.some((sel) => /sidebar-collapsed/.test(sel))).length > 0 && rules.every((r) => r.selectors.every((sel) => !/sidebar-collapsed/.test(sel) || /:not\(\[hidden\]\)/.test(sel))), JSON.stringify(rules.filter((r) => r.selectors.some((sel) => /sidebar-collapsed/.test(sel))).map((r) => r.selectors)));
     const chipInRow = rule('.cc-row-top .lw-chip'), dueBesideChip = rule('.cc-row-top .lw-chip + .cc-next-due');
     ok('in a Call Center row the chip stays beside the name, and the due line keeps its width (a long name is what shortens)', !!chipInRow && chipInRow['margin-right'] === 'auto' && !!dueBesideChip && dueBesideChip.flex === 'none' && chip.flex === 'none', JSON.stringify([chipInRow, dueBesideChip]));
