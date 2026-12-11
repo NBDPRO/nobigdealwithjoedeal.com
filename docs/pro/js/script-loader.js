@@ -231,9 +231,9 @@
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=44',
-      'js/document-generator-templates.js?v=33',
+      'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=29',
+      'js/doc-preflight.js?v=30',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -531,7 +531,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=41'
+      'js/call-center-view.js?v=42'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
