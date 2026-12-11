@@ -81,14 +81,16 @@
     } catch (_) { return ''; }
   }
   function callRows() { try { var A = w.NBDHomeAttention; return A ? A.lastRows : undefined; } catch (_) { return undefined; } }
+  /** Who is signed in on this page right now ('' when nobody is). */
+  function uidNow() { try { var u = w._user && w._user.uid; return u ? String(u) : ''; } catch (_) { return ''; } }
   function count(list) { return Array.isArray(list) ? list.length : -1; }
 
   // ── the model ───────────────────────────────────────────────────────────────────────────────────────────────────
   /** Read the page once: which leads get a chip, and which of them are past the limit and not parked. */
   function build() {
-    var LW = logic(), leads = w._leads, at = Date.now();
+    var LW = logic(), leads = w._leads, at = Date.now(), me = uidNow();
     var m = {
-      at: at, LW: LW, leads: leads, n: count(leads), profile: w._companyProfile, rows: callRows(), off: off(), loaded: w._leadsLoaded === true,
+      at: at, LW: LW, leads: leads, n: count(leads), profile: w._companyProfile, rows: callRows(), uid: me, off: off(), loaded: w._leadsLoaded === true,
       cfg: null, tz: '', chips: new Map(), late: new Map(), sig: '[]',
     };
     if (!LW || m.off) return m;
@@ -96,6 +98,9 @@
     m.tz = zoneOf(m.profile);
     if (!m.loaded || !Array.isArray(leads)) return m;
     var rows = Array.isArray(m.rows) ? m.rows : [], book = [];
+    // Home keeps its rows until it counts again, so after another account signs in on this page they are still the last
+    // account's. Home reads each one with where('userId', '==', uid): only a row that says it is this account's is used.
+    if (rows.length) rows = rows.filter(function (r) { return !!me && !!r && r.userId === me; });
     // The book walks every lead's numbers (shared lines), so it is only built when there are calls to ask about.
     if (rows.length) { try { book = LW.callBook(rows, leads); } catch (_) { book = []; } }
     var o = { nowMs: at, cfg: m.cfg, tz: m.tz, calls: book };
@@ -123,7 +128,7 @@
    */
   function fresh() {
     var m = model, at = Date.now();
-    return !!m && m.leads === w._leads && m.n === count(w._leads) && m.profile === w._companyProfile && m.rows === callRows() &&
+    return !!m && m.leads === w._leads && m.n === count(w._leads) && m.profile === w._companyProfile && m.rows === callRows() && m.uid === uidNow() &&
       m.off === off() && m.loaded === (w._leadsLoaded === true) && m.LW === logic() && at >= m.at && at - m.at < 2000;
   }
   /**
