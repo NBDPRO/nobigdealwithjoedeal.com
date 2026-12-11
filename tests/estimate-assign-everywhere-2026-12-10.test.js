@@ -823,6 +823,16 @@ async function main() {
     T.click('attach-customer');
     await tick(60);
     ok('a second try works, and the old words are gone', /send-to-customer/.test(T.body()) && !/Failed to assign/.test(T.body()));
+    // Whatever words come back are text on that screen, never markup (SK-04).
+    const X = boot({ jt: true });
+    X.startTemplate();
+    X.answers.push('skip');
+    X.click('create-estimate');
+    await tick(60);
+    X.W.NBDEstimateCustomerLink.pickAndAssign = async () => ({ ok: false, message: 'Pat <img src=x onerror=1> & co' });
+    X.click('attach-customer');
+    await tick(60);
+    ok('the words on the screen are escaped', /role="alert">Pat &lt;img src=x onerror=1&gt; &amp; co<\/div>/.test(X.body()) && !/<img/.test(X.body()), X.body().slice(-300));
     // SOURCE PIN 1 of 4: the card must sit above the templates screen, or it opens behind it.
     const css = read('docs/pro/css/estimate-send.css'), ui = read('docs/pro/js/job-templates-ui.js');
     const card = Number((/\.ecl-back\s*\{\s*z-index:\s*(\d+)/.exec(css) || [])[1]), modal = Number((/#jtModal\{[^}]*z-index:(\d+)/.exec(ui) || [])[1]);

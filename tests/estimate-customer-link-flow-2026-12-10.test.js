@@ -888,6 +888,7 @@ async function main() {
           setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
           addEventListener(t, fn) { (n.listeners[t] = n.listeners[t] || []).push(fn); },
           removeEventListener(t, fn) { n.listeners[t] = (n.listeners[t] || []).filter((f) => f !== fn); },
+          querySelectorAll(sel) { const tags = String(sel).split(',').map((t) => t.trim().toUpperCase()); return all(n).slice(1).filter((x) => tags.indexOf(x.tagName) !== -1); },
           focus() { doc.activeElement = n; }, contains(x) { for (let p = x; p; p = p.parentNode) if (p === n) return true; return false; },
         };
         Object.defineProperty(n, 'textContent', { get() { return n._text + n.children.map((c) => c.textContent).join(''); }, set(v) { n._text = String(v); n.children = []; } });
@@ -956,9 +957,26 @@ async function main() {
     ok('the skip button resolves skip and creates nothing', !!r && r.action === 'skip' && made.length === 1 && before === 0, r);
     p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Save without a customer' });
     await tick(5);
-    (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
+    const said = [];
+    (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() { said.push('p'); }, stopPropagation() { said.push('s'); }, stopImmediatePropagation() { said.push('i'); } }));
     r = await p;
     ok('Esc is Cancel: nothing attached, nothing created', !!r && r.action === 'cancel' && made.length === 1, r);
+    ok('and that Esc is the card\'s alone: it does not also close the builder under it', said.join('') === 'psi', said);
+
+    // Tab stays inside the card (SK-04): from the last button to the first, and back with Shift.
+    p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    const focusable = () => all(top()).filter((n) => n.tagName === 'BUTTON' || n.tagName === 'INPUT');
+    const tab = (shift) => { let stopped = false; (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Tab', shiftKey: !!shift, preventDefault() { stopped = true; }, stopPropagation() {} })); return stopped; };
+    const fl = focusable();
+    fl[fl.length - 1].focus();
+    ok('Tab from the last control goes to the first', tab(false) === true && sb.document.activeElement === fl[0], fl.length);
+    fl[0].focus();
+    ok('Shift+Tab from the first control goes to the last', tab(true) === true && sb.document.activeElement === fl[fl.length - 1]);
+    fl[0].focus();
+    ok('Tab in the middle is left to the browser', tab(false) === false && sb.document.activeElement === fl[0]);
+    (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }));
+    await p;
 
     // A reflex double tap on Save: the second tap lands where a row has just appeared (F2).
     const settle = (ms) => new Promise((res) => setTimeout(res, ms));

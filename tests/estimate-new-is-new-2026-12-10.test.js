@@ -749,6 +749,69 @@ async function main() {
     } finally { Date.now = realNow; }
   });
 
+  await section('17c. The Draw ticket is used only by its own user, within two hours (SK-04)', async () => {
+    const seed = boot();
+    await open(seed, { leadId: 'L1' });
+    seed.price();
+    const id = await seed.V2.save();
+    const ticket = (extra) => JSON.stringify(Object.assign({ uid: 'u1', estimateId: id, leadId: 'L1', address: '', at: Date.now() }, extra || {}));
+    const reload = async (t) => {
+      const R = boot(seed.carry());
+      R.sstore[TICKET_KEY] = t;
+      await open(R, { importMeasurements: { rawSqft: 1800 } });
+      return R;
+    };
+    const fresh = await reload(ticket());
+    ok('(control) the user\'s own fresh ticket brings the estimate back', fresh.W._v2SavedEstimateId === id && fresh.st().customer.leadId === 'L1' && fresh.st().measurements.rawSqft === 1800, [fresh.W._v2SavedEstimateId, fresh.st().customer]);
+    const old = await reload(ticket({ at: Date.now() - 3 * 60 * 60 * 1000 }));
+    ok('the user\'s own ticket, three hours old, is ignored: a new estimate', old.W._v2SavedEstimateId == null && !old.st().customer.leadId && old.st().measurements.rawSqft === 1800, [old.W._v2SavedEstimateId, old.st().customer]);
+    const foreign = await reload(ticket({ uid: 'someone-else' }));
+    ok('another user\'s fresh ticket is ignored: a new estimate', foreign.W._v2SavedEstimateId == null && !foreign.st().customer.leadId && foreign.st().measurements.rawSqft === 1800, [foreign.W._v2SavedEstimateId, foreign.st().customer]);
+    const bare = await reload(ticket({ uid: undefined }));
+    ok('a ticket with no user on it is ignored too', bare.W._v2SavedEstimateId == null && !bare.st().customer.leadId, [bare.W._v2SavedEstimateId, bare.st().customer]);
+  });
+
+  await section('17d. While the question is on screen a second open does nothing; an untouched call-brief estimate is not unsaved work (SK-04)', async () => {
+    const slot = JSON.stringify({ uid: 'u1', mode: 'line-item', tier: 'better', jobMode: 'cash', county: '', measurements: { rawSqft: 2100, pitch: 6, waste: 1.15 }, scope: [{ code: CODE, overrides: {} }],
+      customer: { name: 'Devon Price', address: '1 Elm St, Dayton, OH 45402', phone: '5135550101', email: 'devon@example.test', leadId: 'L1' }, savedAt: Date.now() - 2 * 60 * 1000 });
+    const B = boot({ store: { [DRAFT_KEY]: slot } });
+    let release = null;
+    B.answers.push(() => new Promise((res) => { release = res; }));
+    await open(B, {});
+    ok('(the question is up)', B.asked.length === 1 && !!release, B.asked.length);
+    B.answers.push('new');
+    await open(B, { leadId: 'L2' });
+    ok('a second open while it is up asks nothing more and changes nothing', B.asked.length === 1 && B.blank(), [B.asked.length, B.st().customer]);
+    release('continue');
+    await tick(15);
+    ok('the answer still lands on the first open', B.st().customer.name === 'Devon Price' && B.asked.length === 1, [B.st().customer, B.asked.length]);
+
+    const C = boot(null, { callLib: true });
+    await open(C, { leadId: 'L1', callPrefill: { callId: 'cube_A9', brief: { v: 1, fields: { jobType: { value: 'cash', quote: 'I will pay myself', conf: 'said' }, workKind: { value: 'repair', quote: 'just fix it', conf: 'said' } },
+      scope: { service: { value: 'Flashing repair', quote: 'the flashing' }, mentions: {}, mentionQuotes: {}, saidQuantities: [] }, promises: [], objections: [], people: [], flags: {}, drafts: {} } } });
+    await tick(30);
+    ok('(the call\'s choices are on)', C.st().workKind === 'repair' && C.T.callPrefill.applied().length > 0, [C.st().workKind, C.T.callPrefill.applied().length]);
+    ok('still open and untouched: not unsaved work', C.T.isDirty() === false);
+    await open(C, {});
+    ok('so a New Estimate asks nothing', C.asked.length === 0, C.asked.length);
+  });
+
+  await section('18a. Another user cannot open a kept draft by its id (SK-04)', async () => {
+    const K = boot();
+    await open(K, {});
+    K.type(WALKIN); K.price();
+    K.V2.close();
+    K.answers.push('new');
+    await open(K, {});
+    const kept = K.V2.keptDrafts();
+    ok('(one kept draft for the first user)', kept.length === 1, kept);
+    const O = boot({ store: K.store }, { uid: 'u2' });
+    await open(O, { keptDraftId: kept[0].id });
+    ok('another user opening it by id gets a blank estimate, not the first user\'s work', O.blank() && O.st().scope.length === 0, O.st().customer);
+    const back = boot({ store: K.store });
+    ok('and it is still there for its owner', back.V2.keptDrafts().length === 1, back.V2.keptDrafts().length);
+  });
+
   await section('18. Kept drafts: this user\'s only, capped, opened without the pin, deleted on request', async () => {
     const B = boot();
     ok('keptDrafts / showKeptDrafts are exposed', typeof B.V2.keptDrafts === 'function' && typeof B.V2.showKeptDrafts === 'function');
