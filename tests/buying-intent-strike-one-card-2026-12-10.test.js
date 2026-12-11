@@ -476,6 +476,26 @@ console.log('\n5. nothing re-fires: blocked storage, cold start, 300 customers, 
   // that "has not happened yet": it must not silence the customer for as long as it stays ahead of the clock.
   ok('a record stamped a day in the FUTURE does not silence the customer: a view 40 min after the one it covered strikes', rule({ L1: [NOW + 24 * H, NOW - 41 * MIN] }, 1) === 1);
   ok('…while a view inside the 30 min after the view it covered is still dropped', rule({ L1: [NOW + 24 * H, NOW - 10 * MIN] }, 1) === 0);
+  // A clock stepped BACK is not a clock that was ahead: the view the record covers is itself ahead of the clock. That record has to
+  // stay exactly as it was written. If another customer's strike dated it by the wrong clock, the 6 h 30 min prune horizon (which
+  // runs from the stamp) would delete it once the clock was right again, while its view was still fresh, and the view would strike twice.
+  const BOB = { id: 'L2', firstName: 'Bob', phone: '2', stage: 'estimate sent' }, CY = { id: 'L3', firstName: 'Cy', phone: '3', stage: 'estimate sent' };
+  const ahead = { L1: [NOW + 24 * H - 1000, NOW + 24 * H - MIN] };
+  const wrongClock = makeWorld({ phone: true, ls: 'ok', leads: [LEAD, BOB], estimates: [est('E2', 5000, 1, 'L2')], localInit: { [STORE_KEY]: JSON.stringify(ahead) } });
+  wrongClock.cycle('focus');
+  const keptL1 = JSON.stringify((wrongClock.persisted() || {}).L1);
+  ok('a record whose strike AND covered view are both ahead of the clock is written back exactly as it was when another customer strikes', showsOne(wrongClock, 'Bob is viewing your $5K estimate') && keptL1 === JSON.stringify(ahead.L1), keptL1);
+  const back = makeWorld({ phone: true, ls: 'ok', leads: [LEAD, BOB, CY], estimates: [est('E1', 18000, 1)] });
+  back.cycle('focus'); dismiss(back);                                                                                      // Tess strikes on the right clock
+  back.advance(-24 * H);                                                                                                   // the date is set back a day
+  back.win._estimates = [{ id: 'E2', leadId: 'L2', total: 5000, viewedAt: new Date(back.now() - MIN).toISOString() }];     // Bob is "viewing" by that clock
+  back.cycle('focus'); dismiss(back);
+  back.advance(24 * H + 5 * MIN);                                                                                          // the clock is right again
+  back.win._estimates = [est('E1', 18000, 1), { id: 'E3', leadId: 'L3', total: 7000, viewedAt: new Date(back.now() - MIN).toISOString() }];
+  back.cycle('focus'); dismiss(back);                                                                                      // Cy strikes: his write prunes whatever is old
+  back.cycle('focus');
+  const tessCards = back.strikes.filter((s) => s.includes('Tess Fixture')).length;
+  ok('a clock set back a day and corrected again does not make a customer strike twice for the same view (Tess, Bob and Cy once each)', back.strikes.length === 3 && tessCards === 1, back.strikes.length + ' strikes, Tess ' + tessCards);
 
   // The cooldown mirrors the server's FRESH_VIEW_COOLDOWN_MS (30 min, functions/customer-audit.js): to the second.
   const S = NOW - 40 * MIN;

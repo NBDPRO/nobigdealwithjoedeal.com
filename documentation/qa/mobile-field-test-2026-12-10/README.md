@@ -20,14 +20,17 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
 | Suite | Assertions | Red on the base commit |
 |---|---|---|
 | `portal-preview-not-a-view-2026-12-10` | 75 | 34 |
-| `buying-intent-strike-one-card-2026-12-10` | 165 | 109 |
+| `buying-intent-strike-one-card-2026-12-10` | 167 | 109 |
 | `offline-one-indicator-2026-12-10` | 136 | 99 |
 | `visit-recorder-tab-saved-bar-2026-12-10` | 103 | 16, then it crashes at the first dock measurement (there is no dock to measure) |
 
 The last review round (three independent lenses on the pushed head) added small fixes, each with a test that was red first: a rep's
 Preview no longer stamps the read receipt on the rep's own messages, and the admin "homeowner opens" tile skips preview tokens (portal);
 a lead whose id is a word like `constructor` gets its card, and a cooldown stamp dated in the future no longer silences a customer
-(strike); coming back to a locked phone no longer shows "Weak signal" for minutes nobody watched (offline).
+(strike); coming back to a locked phone no longer shows "Weak signal" for minutes nobody watched (offline). A review of that round's own code then
+found one regression in the strike repair and it is fixed too, with two tests that were red first: the repair now leaves a record alone when
+the view it covers is itself ahead of the clock (a clock stepped back a day), because rewriting it let the next prune drop the record and the same
+view struck again.
 
 ## 1. Portal preview counted as a customer view
 
@@ -66,7 +69,7 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
   on a wide screen; the rest wait their turn. A customer strikes once per 30-minute cooldown, remembered in `localStorage` key `nbd_bis_v2` (opaque
   lead ids and two timestamps, no names or phones) with an in-memory copy for when storage throws (iOS "Block All Cookies"). Full-width card up to 420
   px with safe-area gutters and 44 px targets. The pure `detectFreshViews` / `pickFreshViewNotifs` code is untouched, and the module's shipped size
-  drops from 8,052 to 7,090 bytes.
+  drops from 8,052 to 7,099 bytes.
 - **Review fixes worth knowing.** A portal-open alert carries no name or phone (`functions/estimate-view-alert.js`, `doc-link-ping.js`), so the card
   learns both from the lead the rep already has loaded; before, Call was dead on that card. The card sits at `--z-overlay - 1` (9999) and a fresh view
   waits while the command palette or any `nbdModal` is open, instead of covering their controls and burning its 45 seconds unseen. A short landscape
@@ -75,9 +78,11 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
   ago" for a view of 5 minutes or more, "Call now" only for a fresh one. The last review round added two more: a lead whose own id is a word like
   `constructor` or `toString` gets its card (the memory map inherited those names from `Object.prototype` and read them as "already struck"), and a
   cooldown stamp dated in the future (a device clock that was once wrong) counts from the view it covered instead of silencing the customer until
-  the clock catches up.
-- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 165 behavioural assertions, a 48-mutant check with no survivors (run on the
-  157-assertion version; the two later fixes each have a test that was red first). Real
+  the clock catches up. That repair only applies while the covered view is not itself in the future: after a clock stepped back a day, both
+  numbers are ahead, the record stays as written, and the view it covers is still not struck twice (the first version of the repair rewrote the
+  stamp to the wrong clock reading, the next prune then dropped the record, and the same view struck again).
+- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 167 behavioural assertions, a 48-mutant check with no survivors (run on the
+  157-assertion version; the three later fixes each have a test that was red first). Real
   Chromium on the sample dashboard: 390x844 55/55, 360x740 54/54, 430x932 54/54, desktop 1280x800 50/50, tablet 820x1180 and landscape 844x390 54/54
   each, plus the repair proofs (27/27 at four widths, 36/36 landscape and tablet matrix, theme sweep).
 - **Not covered.**
@@ -89,6 +94,9 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
     card says "A customer is viewing your portal" and Call answers "No phone number on this lead".
   - CSS relative colour (the Call label flip) needs Safari 16.4 / Chrome 119 or later; older browsers keep the fixed fallback, which is the old
     behaviour.
+  - A device clock stepped back by many hours while a card is on screen, then the card dismissed: that card's own record is written by the wrong
+    clock. The repair above keeps it from striking the same view twice; it cannot know the right time (any cooldown kept by the device clock has
+    this limit).
 
 ## 3. Two sync banners with different counts
 
@@ -109,10 +117,12 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
   appearing about 32 s after the pill, and `--nbd-top-chrome` equal to the strip's height (94 px at 390 with a 47 px inset, 47 px at 360, 106 px at
   430, 32 px in landscape). The two scripts the page loaded (6,374 + 4,018 shipped bytes) are now one of 7,730, so every page that loaded both ships 2,662 bytes less.
 - **Not covered.**
-  - `offline-manager.js` still owns a separate sticky warning (`#nbd-offline-banner`, z-index 99000, "offline items were lost") that paints over the strip when it appears. The alert-health banners paint over it too. Measured in the last review: on the customer page the sticky warning (102 px) completely covers the strip (96 px) until its x is tapped; the owner/admin alert-health banner (48 to 80 px) hides the strip and every header control at 360x740 and in landscape, half-clips the strip's first line on a notched phone, and on a phone without a notch covers the top 16 px of a strike card. The strip itself never overlaps a strike card.
+  - `offline-manager.js` still owns a separate sticky warning (`#nbd-offline-banner`, z-index 99000, "offline items were lost") that paints over the strip when it appears. The alert-health banners paint over it too. Measured in the last review: on the customer page the sticky warning (102 px) completely covers the strip (94 to 96 px across two runs) until its x is tapped; the owner/admin alert-health banner (48 to 80 px) hides the strip and every header control at 360x740 and in landscape, half-clips the strip's first line on a notched phone, and on a phone without a notch covers the top 16 px of a strike card. The strip itself never overlaps a strike card.
   - While the strip is up, the header controls under it (notifications, profile menu) cannot be tapped, and in pill mode the pill sits over the clock and bell icons. The deleted banner had the same position and z-index, so this is not new, but it now also applies to the "weak" case.
-  - `--nbd-top-chrome` follows the 4 s poll, so it lags after a safe-area inset change (an orientation turn), and nothing observes the strip's size.
-  - On five dark themes with a dark `--gold` the strip text sits at 2.70 to 3.75:1 (the same ratio the old banner had).
+  - `--nbd-top-chrome` is republished on each redraw (the 4 s poll, `resize`, `focus`, `online` / `offline`), so a change that moves the strip
+    without any of those, a safe-area inset change on its own, waits for the next poll, and nothing observes the strip's size.
+  - On themes with a dark `--gold` (the light-background ones, at least five, among them daylight, paper and ink) the strip text sits at 2.70
+    to 3.75:1 (the same ratio the old banner had).
   - The e2e spec edit (`tests/e2e/phone-offline-safety.spec.js`) ran green in CI's e2e shard 3 (185 tests) on the pushed head.
   - `#nbd-offline-banner` is also the id of the sticky warning above, so an assertion of "no `#nbd-offline-banner`" false-positives on the customer page.
   - Nothing ran on WebKit.
@@ -123,7 +133,7 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
   (the red unfiled badge overhangs to x 76), inside the content lane (Home text starts at x ~41, cards at x 24). On phones the document is the scroller,
   so every row scrolls under a fixed circle at some scroll position.
 - **Padding already works where padding can work.** `visit-recorder.css` reserves 80 + 74 + safe-area px under every `.view-scroll`: measured
-  end-of-list clearance is +137.8 px (390x844), +104.2 px (360x740), +137.8 px (430x932). What Jo photographed is the stationary mid-scroll state. Over a
+  end-of-list clearance is about 138 px (390x844), 104 px (360x740) and 138 px (430x932). What Jo photographed is the stationary mid-scroll state. Over a
   40 px-step scroll sweep (flag off, saved bar, 42 calls owed; re-measured in the final review) the circle's box overlaps a Call / Maps / Handled
   button at about 91% of positions at 390x844 (92% at 360x740, 91% at 430x932), covers at least a quarter of one at about 24% (390x844), and a tap
   aimed at a button or a line of text would land on the circle at about 6% (390x844). Over the glyphs of ordinary text (not button labels) the circle
@@ -164,8 +174,9 @@ a lead whose id is a word like `constructor` gets its card, and a cooldown stamp
   definition of "viewing now".
 - Strike card: publish `--nbd-top-chrome` from the alert-health banner; preempt a stale card when an overlay opens; give View a label-in-name
   accessible name and pause the 45 s timer on hover and focus.
-- Offline: let `offline-manager.js`'s sticky warning and the alert-health banners stack with the strip; observe the strip's size instead of polling;
-  fix the strip contrast on the five dark-`--gold` themes.
+- Offline: let `offline-manager.js`'s sticky warning and the alert-health banners stack with the strip (`alert-health-banner.js` also ignores the
+  safe-area top inset, so its text sits under the notch); observe the strip's size instead of polling; fix the strip contrast on the themes with a
+  dark `--gold`.
 - `.view-scroll`'s 80 px bottom padding double-counts the nav that `body` padding already reserves: about 110 px of dead space after the last row
   (`visit-recorder.css`).
 - Portal: the admin tile now skips preview tokens, but the `portal_tokens` purge above would also stop the 500-document link-reuse reads from growing.

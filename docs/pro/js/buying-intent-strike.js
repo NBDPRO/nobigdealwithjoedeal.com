@@ -165,7 +165,7 @@
       for (var k in o) {
         var r = o[k];
         if (!r || !isFinite(r[0] + r[1])) continue;
-        if (r[0] > n) r = [Math.min(r[1], n), r[1]]; // stamped in the future (a clock that was wrong): the strike came after the view it covered, not tomorrow
+        if (r[0] > n && r[1] <= n) r = [Math.min(r[1], n), r[1]]; // stamped in the future (a clock that was ahead): the strike came after the view it covered, not tomorrow. A view that is itself ahead (the clock was stepped back) leaves the record as written
         if (!(s[k] && s[k][0] > r[0])) s[k] = r;
       }
     });
