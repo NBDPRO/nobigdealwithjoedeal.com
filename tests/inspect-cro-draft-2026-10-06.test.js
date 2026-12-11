@@ -35,9 +35,11 @@ const NEXT_TEXT = NEXT.replace(/<[^>]+>/g, ' ').replace(/&rsquo;/g, '’').repla
 ok('the section sits after the form, before the tagline bar',
   NEXT.length > 0 && HTML.indexOf('id="inspectSuccess"') < HTML.indexOf('class="ins-next"') && HTML.indexOf('class="ins-next"') < HTML.indexOf('class="tagline-bar"'));
 ok('three numbered steps', (NEXT.match(/<li>/g) || []).length === 3 && /<ol class="ins-steps">/.test(NEXT));
-ok('step facts match the roof-inspection page: 45 minutes to an hour, $150 report',
-  // Jo, 2026-10-14: the photos are free; the $150 is only for the formal written report.
-  /45 minutes to an hour/.test(NEXT_TEXT) && /\$150 is only for a formal written photo report/.test(NEXT_TEXT));
+// Jo, 2026-12-10: no prices on marketing pages. /inspect is where every DOPE
+// print QR lands, so the $150 written-report price is off it (it stays on the
+// roof-inspection service page until that page gets its own pass).
+ok('step facts: 45 minutes to an hour, and no price anywhere on the page',
+  /45 minutes to an hour/.test(NEXT_TEXT) && !/\$\s*\d/.test(HTML.replace(/<script[\s\S]*?<\/script>/g, '')));
 const svc = read('docs/services/roof-inspection.html');
 ok('...and the service page still prints both facts', /45 minutes to an hour/.test(svc) && /report[^.<]{0,80}is \$150/.test(svc));
 const faqs = [...NEXT.matchAll(/<details><summary>([^<]+)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
@@ -46,8 +48,11 @@ const ans = (q) => (faqs.find((f) => f[0] === q) || [])[1] || '';
 // Jo, 2026-10-14: being home is preferred (attic check) but not required.
 ok('"Do I need to be home?" = Jo\'s 2026-10-14 wording, word for word',
   ans('Do I need to be home?') === 'Being home is preferred so Joe can check the attic, but it&rsquo;s not required. You&rsquo;re welcome to walk it with Joe.');
-const ins = ans('What about insurance?');
-ok('insurance answer uses the allowed wording', /document it with photos/.test(ins) && /meet your adjuster/.test(ins), ins);
+// Jo, 2026-12-10: no insurance-claim or adjuster wording in marketing copy.
+// The insurance FAQ became a "will he sell me a roof" answer built from facts
+// the page already prints (straight answer, hiring is up to you).
+ok('no insurance FAQ; the fourth question is the no-pressure answer',
+  !faqs.some((f) => /insurance|adjuster|claim/i.test(f[0] + f[1])) && /Hiring him is up to you/.test(ans('Will Joe try to sell me a roof?')), faqs.map((f) => f[0]));
 ok('no claim-handling / outcome promises anywhere in the section',
   !/handle your claim|we handle|get (it|your claim) (approved|paid)|insurance (will|should) (pay|cover)|free roof|deductible|insurance specialist|public adjuster/i.test(NEXT_TEXT), NEXT_TEXT);
 ok('no "Licensed" and no founding year', !/licensed/i.test(NEXT_TEXT) && !/(since|founded|est\.?)\s*(19|20)\d\d/i.test(NEXT_TEXT));
