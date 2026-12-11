@@ -1301,7 +1301,7 @@
   // Left = Later; ⋯ = snooze 1 / 3 / 7 days, call or text them, open the
   // customer, mark the whole call handled. A call with no customer gets a
   // "file on a customer" picker on its card. Every action has an Undo.
-  // The email links here: dashboard.html?open=promises[&item=<callId>]#calls.
+  // The email links here: dashboard.html?open=promises[&item=<callId>[&do=done|snooze1|snooze3|snooze7]]#calls.
   var promises = { items: [], counts: null, loaded: false, denied: false, loading: false, error: false };
 
   // The never-forget chain at a glance (2026-10-12 audit): owner / admin only,
@@ -1491,6 +1491,39 @@
   function snoozeOpt(g, days, label) {
     return { label: label, act: eachItem(g, function () { return ['snooze', 'unsnooze', { days: days }]; }) };
   }
+  // The deck's Done: a call with a follow-up task ticks the task, one without is marked handled.
+  function doneAct(g) {
+    return eachItem(g, function (p) { return p.hasTask ? ['taskDone', 'taskUndone'] : ['handled', 'unhandled']; });
+  }
+
+  // One tap from the email (2026-12-10): ?open=promises&item=<callId>&do=done|snooze1|snooze3|snooze7.
+  // Runs the deck's own Done / snooze on THAT call as the signed-in user (callCenterAction, the
+  // same server rules and roles as the deck) and shows the usual Undo toast. The link itself
+  // changes nothing: a mail scanner that fetches it has no session, so it can never act.
+  var EMAIL_DAYS = { snooze1: 1, snooze3: 3, snooze7: 7 };
+  function isEmailAction(w) { return w === 'done' || Object.prototype.hasOwnProperty.call(EMAIL_DAYS, w); }
+  function emailActionFor(what, g) {
+    if (what === 'done') return { verb: 'Done', act: doneAct(g) };
+    var days = isEmailAction(what) ? EMAIL_DAYS[what] : 0;
+    return days ? { verb: days === 1 ? 'Snoozed until tomorrow' : 'Snoozed ' + (days === 7 ? 'a week' : days + ' days'), act: snoozeOpt(g, days, '').act } : null;
+  }
+  function plainToast(message) {
+    if (typeof window.showToast === 'function') window.showToast(message, 'info');
+  }
+  async function runEmailAction(itemId, what) {
+    var p = promises.items.filter(function (x) { return x.callId === itemId; })[0];
+    if (!p) { plainToast('That one is already cleared - nothing left to do.'); return; }
+    var opt = isViewer() ? null : emailActionFor(what, { items: [p] });
+    if (!opt) return openPromiseDeck(itemId);
+    try {
+      var r = await opt.act();
+      undoToast(opt.verb + ': ' + (p.who || 'that call'), r && r.undo ? function () { return r.undo().then(function () { promises.loaded = false; loadPromises(); load(); }); } : null);
+    } catch (e) {
+      plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.');
+      return;
+    }
+    promises.loaded = false; loadPromises(); load();
+  }
 
   function openPromiseDeck(startId) {
     if (!window.NBDTriageDeck) return;
@@ -1509,7 +1542,7 @@
         var tasks = g.items.every(function (p) { return p.hasTask; });
         return {
           label: g.items.length > 1 ? '✓ Done (all ' + g.items.length + ')' : (tasks ? '✓ Done' : '✓ Handled'),
-          act: eachItem(g, function (p) { return p.hasTask ? ['taskDone', 'taskUndone'] : ['handled', 'unhandled']; }),
+          act: doneAct(g),
         };
       },
       left: { label: 'Later' },
@@ -1641,7 +1674,7 @@
     b.disabled = false;
   });
 
-  // Deep link from the email: ?open=promises[&item=<callId>].
+  // Deep link from the email: ?open=promises[&item=<callId>[&do=<one tap action>]].
   // One call's card (2026-10-03): ?call=<callId> — the urgent push, callWatch
   // with one person, the sweep email's names. Opens the tab the call shows
   // on (Needs attention when it is still open, else All), scrolls its card
@@ -1694,8 +1727,10 @@
     }
     if (q.get('open') !== 'promises') return;
     var item = q.get('item') || '';
+    // do= only means something with an item, and only these four words (anything else just opens the deck).
+    var what = /^[A-Za-z0-9_-]{5,140}$/.test(item) && isEmailAction(q.get('do')) ? q.get('do') : '';
     try {
-      q.delete('open'); q.delete('item');
+      q.delete('open'); q.delete('item'); q.delete('do');
       var rest = q.toString();
       history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
     } catch (_) {}
@@ -1709,8 +1744,8 @@
     };
     var tries = 0;
     (function wait() {
-      if (promises.loaded && window.NBDTriageDeck && splashGone()) return openPromiseDeck(item);
-      if (promises.denied || ++tries > 60) return;
+      if (promises.loaded && window.NBDTriageDeck && splashGone()) return what ? runEmailAction(item, what) : openPromiseDeck(item);
+      if (promises.denied || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
       setTimeout(wait, 250);
     })();
   }

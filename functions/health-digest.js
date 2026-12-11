@@ -12,8 +12,17 @@
  *   - photo upload counts (rough volume proxy)
  *   - customerAuditEvents volume (homeowner engagement proxy)
  *
- * Scheduled daily at 14:00 UTC (= 9am Eastern). Drops a single row
- * into email_queue/ which the existing emailQueueWorker drains.
+ * Runs daily at 14:00 UTC (= 9am Eastern) but is QUIET unless it has news
+ * (2026-12-10; it used to email every day, healthy or not, with a ~50-row
+ * table of cron gates):
+ *   - an ALERT when a problem is new or has changed shape (a newly failed
+ *     queue row, a PDF renderer that stopped, a spend spike). A standing
+ *     problem is not re-sent daily: the problem set is kept in
+ *     integrations/healthDigest and compared on the next run;
+ *   - a WEEKLY summary on Mondays (UTC): the full report, and the proof the
+ *     alert path is alive when a whole week brought no alert.
+ * Either one drops a single row into email_queue/ which the existing
+ * emailQueueWorker drains, labelled [NBD Pro System] (system-mail.js).
  *
  * Disabled by default. Flip on by:
  *   firebase functions:config:set health.digest_enabled="true"  (legacy)
@@ -26,9 +35,9 @@ const { onSchedule } = require('./integrations/heartbeat'); // heartbeat-wrapped
 const { logger } = require('firebase-functions/v2');
 const { Timestamp, getFirestore, FieldPath } = require('firebase-admin/firestore');
 const { FieldValue } = require('firebase-admin/firestore');
-const { gateStatus } = require('./cron-gates');
 const AiSpend = require('./ai-spend');
 const Scorecard = require('./ops-scorecard');
+const SystemMail = require('./system-mail');
 
 // Destination — single recipient, the platform owner. Could become a
 // multi-recipient allowlist if we ever onboard ops staff.
@@ -340,13 +349,115 @@ function renderEmailQueueSection(q) {
   return '<div style="font-size:13px;margin-bottom:14px;">' + line + '</div>';
 }
 
-function renderCronGatesSection() {
-  const rows = gateStatus(process.env).map((g) =>
-    '<tr><td style="padding:4px 12px;font-family:monospace;font-size:11px;">' + escHtml(g.name) + '</td>' +
-    '<td style="padding:4px 12px;font-family:monospace;font-size:11px;color:#666;">' + escHtml(g.file) + '</td>' +
-    '<td style="padding:4px 12px;text-align:right;color:' + (g.on ? '#2e7d32' : '#999') + ';">' + (g.on ? 'ON' : 'off') + '</td></tr>'
-  ).join('');
-  return '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;"><thead><tr style="text-align:left;color:#888;text-transform:uppercase;letter-spacing:.06em;font-size:10px;"><th style="padding:6px 12px;">Gate</th><th style="padding:6px 12px;">Function</th><th style="padding:6px 12px;text-align:right;">State</th></tr></thead><tbody>' + rows + '</tbody></table>';
+// ── Alert-only + weekly (2026-12-10) ─────────────────────────────────────
+// What counts as news. Spend today is ~$0.06 a day on average with a busiest
+// day of $0.46 (measured 2026-12-10), and ai-gate.js's breaker trips near
+// $1.38 a day. A dollar in a day is ~16x normal and warns BEFORE the breaker
+// pauses AI; Vision spend uses the same bar. Tune here, not in the env.
+const SPIKE_AI_USD = 1.0;
+const SPIKE_VISION_USD = 1.0;
+const WEEKLY_UTC_DAY = 1; // Monday
+const STATE_DOC = 'integrations/healthDigest';
+
+function aiSpendSpike(aiSpend) {
+  const usd = aiSpend && aiSpend.yesterday ? Number(aiSpend.yesterday.usdMicros || 0) / 1e6 : 0;
+  return usd >= SPIKE_AI_USD ? { usd, dayKey: String(aiSpend.dayKey || '') } : null;
+}
+function visionSpendSpike(vision, nowMs) {
+  const usd = Number((vision && vision.userTotal) || 0);
+  return usd >= SPIKE_VISION_USD ? { usd, dayKey: new Date(nowMs).toISOString().slice(0, 10) } : null;
+}
+
+// Everything abnormal right now: [{ key, sig, line }]. `key` groups an issue
+// for the subject and the alert body; `sig` is what the next run compares, so
+// it names the SHAPE of the problem (a new failed email row changes the sig, a
+// failed row that was already there does not). emailQueueBad() is the single
+// definition of a bad queue, so the subject, the body and this list agree.
+function healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, nowMs }) {
+  const out = [];
+  if (renderPdfBroken(renderPdf)) {
+    out.push({ key: 'render-pdf', sig: 'render-pdf', line: 'Every server PDF render failed in the last 24h (stage ' + (renderPdf.lastFailStage || 'unknown') + ').' });
+  }
+  if (emailQueueBad(emailQueue)) {
+    if (!emailQueue) out.push({ key: 'email-queue', sig: 'email-queue-unreadable', line: 'Email queue counts could not be read.' });
+    if (emailQueue && emailQueue.failed > 0) out.push({ key: 'email-queue', sig: 'email-queue-failed:' + emailQueue.failed, line: 'Email queue: ' + emailQueue.failed + ' failed for good (never retried).' });
+    if (emailQueue && emailQueue.pending >= EMAIL_QUEUE_BACKLOG_WARN) out.push({ key: 'email-queue', sig: 'email-queue-backlog', line: 'Email queue: ' + emailQueue.pending + ' pending (the worker is not draining).' });
+  }
+  if (imagePipe && imagePipe.genuineRecent) {
+    out.push({ key: 'image-pipeline', sig: 'image-pipeline:' + (imagePipe.lastGenuineAtIso || ''), line: 'Photo variants were orphaned in the last 24h (no photo doc matched).' });
+  }
+  const ai = aiSpendSpike(aiSpend);
+  if (ai) out.push({ key: 'ai-spend', sig: 'ai-spend:' + ai.dayKey, line: 'AI spend spike: ' + fmtUsd(ai.usd) + ' on ' + ai.dayKey + ' (a normal day is cents).' });
+  const vis = visionSpendSpike(vision, nowMs);
+  if (vis) out.push({ key: 'vision-spend', sig: 'vision-spend:' + vis.dayKey, line: 'Vision spend spike: ' + fmtUsd(vis.usd) + ' in the last 24h.' });
+  return out;
+}
+
+// What this run does: 'weekly' (Monday UTC, or 8+ days since the last one so a
+// missed Monday catches up), 'alert' (a problem that was not in the last run's
+// set), or 'quiet'. state = integrations/healthDigest ({ sigs, weeklyYmd }), or
+// null when it has never been written or could not be read: then everything
+// bad counts as new, because a repeat beats a lost alert.
+function planDigest({ issues, state, nowMs }) {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const sigs = issues.map((i) => i.sig).sort();
+  const seen = new Set(state && Array.isArray(state.sigs) ? state.sigs : []);
+  const fresh = sigs.filter((s) => !seen.has(s));
+  const lastWeekly = state && typeof state.weeklyYmd === 'string' ? state.weeklyYmd : '';
+  const daysSince = lastWeekly ? Math.floor((Date.parse(today + 'T00:00:00Z') - Date.parse(lastWeekly + 'T00:00:00Z')) / 86400000) : null;
+  const weekly = lastWeekly !== today && (new Date(nowMs).getUTCDay() === WEEKLY_UTC_DAY || (daysSince !== null && daysSince >= 8));
+  const changed = !state || (Array.isArray(state.sigs) ? state.sigs.join('|') : '') !== sigs.join('|') || weekly;
+  return { mode: weekly ? 'weekly' : fresh.length ? 'alert' : 'quiet', weekly, fresh, sigs, today, nextState: { sigs, weeklyYmd: weekly ? today : lastWeekly }, changed };
+}
+
+// The subject names what is wrong, never the numbers that were fine: the old
+// "$0.00 Vision · 0 photos" told Jo nothing on 364 days of the year. The
+// warning expressions are the ones the subject has always carried.
+function subjectFor({ weekly, issues, imagePipe, renderPdf, emailQueue }) {
+  const spike = issues.some((i) => i.key === 'ai-spend' || i.key === 'vision-spend');
+  return SystemMail.systemSubject((weekly ? 'Weekly health summary' + (issues.length ? '' : ' · all clear') : 'Health alert')
+    + (imagePipe && imagePipe.genuineRecent ? ' · ⚠ pipeline orphan' : '')
+    // In the subject because the body went unread for eleven weeks while this
+    // path was 100% down; a warning only inside the email is not a warning.
+    + (renderPdfBroken(renderPdf) ? ' · ⚠ PDF renders failing' : '')
+    + (emailQueueBad(emailQueue) ? ' · ⚠ email queue' : '')
+    + (spike ? ' · ⚠ spend spike' : ''));
+}
+
+// The Image Pipeline block (shared by the weekly report and the alert).
+function renderImagePipelineSection(imagePipe) {
+  return imagePipe.genuineRecent
+    ? '<div style="font-size:13px;margin-bottom:8px;color:#c0392b;"><strong>⚠ Orphaned variants in the last 24h</strong> — a photo got WebP variants but no /photos doc matched its storagePath (last: <code style="font-size:11px;">' + escHtml(imagePipe.lastGenuinePath) + '</code> at ' + escHtml(imagePipe.lastGenuineAtIso) + '). Lifetime genuine orphans: <strong>' + fmtNum(imagePipe.noDocMatched) + '</strong>. Sweep with <code>scripts/backfill-photos-variants.js</code>.</div>'
+    : '<div style="font-size:13px;margin-bottom:8px;">No orphaned variants in the last 24h. Lifetime: <strong>' + fmtNum(imagePipe.noDocMatched) + '</strong> genuine · <strong>' + fmtNum(imagePipe.noDocMatchedD2d) + '</strong> d2d docless-by-design.</div>';
+}
+
+// The line at the top of the weekly report: all clear, or what needs a look.
+function renderStatusSection(issues) {
+  if (!issues.length) return '<div style="font-size:13px;margin-bottom:14px;color:#2e7d32;"><strong>All clear.</strong> Nothing needs attention.</div>';
+  return '<div style="font-size:13px;margin-bottom:14px;color:#c0392b;"><strong>Needs a look:</strong><ul style="margin:4px 0 0 18px;padding:0;">'
+    + issues.map((i) => '<li>' + escHtml(i.line) + '</li>').join('') + '</ul></div>';
+}
+
+const H3 = 'font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;';
+const section = (title, html) => '<h3 style="' + H3 + '">' + title + '</h3>' + html;
+
+// The ALERT email: what is wrong, and the one section for each thing that is.
+// Healthy sections are left out on purpose; they ride in the Monday summary.
+function buildAlertBody({ issues, periodLabel, vision, renderPdf, imagePipe, emailQueue, aiSpend }) {
+  const keys = new Set(issues.map((i) => i.key));
+  return [
+    '<div style="font-family:-apple-system,system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a1612;">',
+    '<h2 style="font-size:18px;margin:0 0 4px;letter-spacing:.04em;text-transform:uppercase;color:#bd5728;">NBD Pro · Health Alert</h2>',
+    '<div style="color:#888;font-size:12px;margin-bottom:18px;">' + escHtml(periodLabel) + '</div>',
+    renderStatusSection(issues),
+    keys.has('email-queue') ? section('Email Queue', renderEmailQueueSection(emailQueue === undefined ? null : emailQueue)) : '',
+    keys.has('render-pdf') ? section('Server PDF Renderer', renderPdfSection(renderPdf)) : '',
+    keys.has('image-pipeline') ? section('Image Pipeline', renderImagePipelineSection(imagePipe)) : '',
+    keys.has('ai-spend') ? section('AI Spend', renderAiSpendSection(aiSpend === undefined ? null : aiSpend)) : '',
+    keys.has('vision-spend') ? section('Vision AI Spend', '<div style="font-size:13px;margin-bottom:8px;"><strong>' + fmtUsd(vision.userTotal) + '</strong> across <strong>' + fmtNum(vision.userCount) + '</strong> Vision calls in the last 24h.</div>') : '',
+    '<div style="margin-top:24px;padding-top:14px;border-top:1px solid #ddd;font-size:11px;color:#888;">You get this only when a problem is new or has changed, plus a full summary every Monday. A problem that is still there is not re-sent daily. Source: <code>functions/health-digest.js</code>. To pause: unset HEALTH_DIGEST_ENABLED in the function env.</div>',
+    '</div>',
+  ].join('\n');
 }
 
 // "AI spend yesterday / this month" (functions/ai-spend.js counters), with the
@@ -359,7 +470,8 @@ function renderAiSpendSection(aiSpend) {
     + '<div style="font-size:12px;color:#666;margin-bottom:14px;">This month by feature: ' + (top || '—') + '</div>';
 }
 
-function buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, periodLabel, aiSpend, scorecard, emailQueue }) {
+function buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, periodLabel, aiSpend, scorecard, emailQueue, title, issues, windowLabel }) {
+  const win = windowLabel || 'the last 24h';
   const topLeadsRows = vision.topLeads.length
     ? vision.topLeads.map(l =>
         '<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;font-family:monospace;font-size:11px;">' + l.leadId.slice(0, 14) + '…</td>' +
@@ -384,8 +496,9 @@ function buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, p
 
   return [
     '<div style="font-family:-apple-system,system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a1612;">',
-    '<h2 style="font-size:18px;margin:0 0 4px;letter-spacing:.04em;text-transform:uppercase;color:#bd5728;">NBD Pro · Health Digest</h2>',
+    '<h2 style="font-size:18px;margin:0 0 4px;letter-spacing:.04em;text-transform:uppercase;color:#bd5728;">' + escHtml(title || 'NBD Pro · Health Digest') + '</h2>',
     '<div style="color:#888;font-size:12px;margin-bottom:18px;">' + periodLabel + '</div>',
+    issues ? renderStatusSection(issues) : '',
 
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Email Queue</h3>',
     renderEmailQueueSection(emailQueue === undefined ? null : emailQueue),
@@ -396,15 +509,12 @@ function buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, p
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Weekly Scorecard — Bots &amp; Thursday</h3>',
     Scorecard.scorecardHtml(scorecard || null),
 
-    '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Cron Gates</h3>',
-    renderCronGatesSection(),
-
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Vision AI Spend</h3>',
-    '<div style="font-size:13px;margin-bottom:8px;"><strong>' + fmtUsd(vision.userTotal) + '</strong> across <strong>' + fmtNum(vision.userCount) + '</strong> Vision calls in the last 24h.</div>',
+    '<div style="font-size:13px;margin-bottom:8px;"><strong>' + fmtUsd(vision.userTotal) + '</strong> across <strong>' + fmtNum(vision.userCount) + '</strong> Vision calls in ' + win + '.</div>',
     '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;"><thead><tr style="text-align:left;color:#888;text-transform:uppercase;letter-spacing:.06em;font-size:10px;"><th style="padding:6px 12px;">Top Leads (lifetime)</th><th style="padding:6px 12px;text-align:right;">Spend</th><th style="padding:6px 12px;text-align:right;">Calls</th></tr></thead><tbody>' + topLeadsRows + '</tbody></table>',
 
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Stripe Webhook Activity</h3>',
-    '<div style="font-size:13px;margin-bottom:8px;"><strong>' + fmtNum(stripe.total) + '</strong> events processed in the last 24h.</div>',
+    '<div style="font-size:13px;margin-bottom:8px;"><strong>' + fmtNum(stripe.total) + '</strong> events processed in ' + win + '.</div>',
     '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;"><tbody>' + stripeTypeRows + '</tbody></table>',
 
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Anthropic Token Usage (today)</h3>',
@@ -418,14 +528,12 @@ function buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, p
     '</div>',
 
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Image Pipeline</h3>',
-    imagePipe.genuineRecent
-      ? '<div style="font-size:13px;margin-bottom:8px;color:#c0392b;"><strong>⚠ Orphaned variants in the last 24h</strong> — a photo got WebP variants but no /photos doc matched its storagePath (last: <code style="font-size:11px;">' + escHtml(imagePipe.lastGenuinePath) + '</code> at ' + escHtml(imagePipe.lastGenuineAtIso) + '). Lifetime genuine orphans: <strong>' + fmtNum(imagePipe.noDocMatched) + '</strong>. Sweep with <code>scripts/backfill-photos-variants.js</code>.</div>'
-      : '<div style="font-size:13px;margin-bottom:8px;">No orphaned variants in the last 24h. Lifetime: <strong>' + fmtNum(imagePipe.noDocMatched) + '</strong> genuine · <strong>' + fmtNum(imagePipe.noDocMatchedD2d) + '</strong> d2d docless-by-design.</div>',
+    renderImagePipelineSection(imagePipe),
 
     '<h3 style="font-size:14px;color:#1a1612;margin:18px 0 8px;border-bottom:2px solid #bd5728;padding-bottom:4px;">Server PDF Renderer</h3>',
     renderPdfSection(renderPdf),
 
-    '<div style="margin-top:24px;padding-top:14px;border-top:1px solid #ddd;font-size:11px;color:#888;">Auto-generated daily. Source: <code>functions/health-digest.js</code>. To pause: unset HEALTH_DIGEST_ENABLED in the function env.</div>',
+    '<div style="margin-top:24px;padding-top:14px;border-top:1px solid #ddd;font-size:11px;color:#888;">Weekly summary (Mondays); a separate alert goes out when a problem is new or changed. Source: <code>functions/health-digest.js</code>. To pause: unset HEALTH_DIGEST_ENABLED in the function env.</div>',
     '</div>'
   ].join('\n');
 }
@@ -462,23 +570,66 @@ exports.healthDigestCron = onSchedule(
       // silence, not as a false alarm — same convention as the gathers above.
       gatherRenderPdf(db, cutoffMs).catch(e => { logger.warn('health_digest.render_pdf_failed', e.message); return { attempted: false, okCount: 0, failCount: 0, failRecent: false, okRecent: false, neverOk: false, lastFailStage: '', lastFailErr: '', lastFailAtIso: '', lastOkAtIso: '' }; }),
     ]);
-    const [aiSpend, scorecard, emailQueue] = await Promise.all([
+    const [aiSpend, emailQueue] = await Promise.all([
       AiSpend.readAiSpend(db, now).catch(e => { logger.warn('health_digest.ai_spend_failed', e.message); return null; }),
-      Scorecard.gatherScorecard(db, now).catch(e => { logger.warn('health_digest.scorecard_failed', e.message); return null; }),
       gatherEmailQueue(db).catch(e => { logger.warn('health_digest.email_queue_failed', e.message); return null; }),
     ]);
 
-    const periodLabel = cutoff.toUTCString() + ' → ' + new Date(now).toUTCString();
-    const bodyHtml = buildEmailBody({ vision, stripe, api, activity, imagePipe, renderPdf, periodLabel, aiSpend, scorecard, emailQueue });
-    const subject = 'NBD Pro · Health Digest · ' + fmtUsd(vision.userTotal) + ' Vision · ' + fmtNum(activity.photos) + ' photos'
-      + (imagePipe.genuineRecent ? ' · ⚠ pipeline orphan' : '')
-      // In the subject because the body went unread for eleven weeks while this
-      // path was 100% down; a warning only inside the email is not a warning.
-      + (renderPdfBroken(renderPdf) ? ' · ⚠ PDF renders failing' : '')
-      + (emailQueueBad(emailQueue) ? ' · ⚠ email queue' : '');
+    // Is there news? (alert-only + weekly, 2026-12-10). The stored state is the
+    // problem set the last run already told Jo about; a failed read is "no
+    // state", i.e. say it again rather than lose it.
+    const issues = healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, nowMs: now });
+    let state = null;
+    try { const s = await db.doc(STATE_DOC).get(); state = s.exists ? s.data() : null; }
+    catch (e) { logger.warn('health_digest.state_read_failed', e && e.message); }
+    const plan = planDigest({ issues, state, nowMs: now });
+    const saveState = async () => {
+      try { await db.doc(STATE_DOC).set(Object.assign({}, plan.nextState, { updatedAtMs: now }), { merge: false }); }
+      catch (e) { logger.warn('health_digest.state_write_failed', e && e.message); }
+    };
 
+    if (plan.mode === 'quiet') {
+      // Nothing new and not Monday: no email, no push. Keep the stored set
+      // current so a problem that clears and comes back alerts again.
+      if (plan.changed) await saveState();
+      logger.info('health_digest.quiet', { standingIssues: issues.length });
+      return;
+    }
+
+    let report = { vision, stripe, api, activity };
+    let scorecard = null;
+    if (plan.weekly) {
+      // The Monday report: volume over the week (the alert-day numbers are
+      // 24h), and the scorecard, which only the report needs.
+      const weekCutoff = now - 7 * WINDOW_MS;
+      const [vision7, stripe7, activity7, sc] = await Promise.all([
+        gatherVisionSpend(db, weekCutoff).catch(e => { logger.warn('health_digest.vision_week_failed', e.message); return vision; }),
+        gatherStripe(db, weekCutoff).catch(e => { logger.warn('health_digest.stripe_week_failed', e.message); return stripe; }),
+        gatherActivity(db, weekCutoff).catch(e => { logger.warn('health_digest.activity_week_failed', e.message); return activity; }),
+        Scorecard.gatherScorecard(db, now).catch(e => { logger.warn('health_digest.scorecard_failed', e.message); return null; }),
+      ]);
+      report = { vision: vision7, stripe: stripe7, api, activity: activity7 };
+      scorecard = sc;
+    }
+
+    const periodLabel = plan.weekly
+      ? 'Week ending ' + new Date(now).toUTCString()
+      : cutoff.toUTCString() + ' → ' + new Date(now).toUTCString();
+    const subject = subjectFor({ weekly: plan.weekly, issues, imagePipe, renderPdf, emailQueue });
+    const bodyHtml = plan.weekly
+      ? buildEmailBody(Object.assign({}, report, { imagePipe, renderPdf, periodLabel, aiSpend, scorecard, emailQueue, title: 'NBD Pro · Weekly Health Summary', issues, windowLabel: 'the last 7 days' }))
+      : buildAlertBody({ issues, periodLabel, vision, renderPdf, imagePipe, emailQueue, aiSpend });
+    const issueText = issues.length ? issues.map((i) => i.line).join(' ') : 'All clear.';
+    const bodyPlain = plan.weekly
+      ? 'Weekly health summary, ' + periodLabel + ' — ' + issueText + ' Last 7 days: Vision ' + fmtUsd(report.vision.userTotal) + ', ' + fmtNum(report.activity.photos) + ' photo uploads, ' + fmtNum(report.stripe.total) + ' Stripe events.'
+        + (aiSpend ? ' ' + AiSpend.aiSpendLine(aiSpend) + '.' : '')
+      : 'Health alert, ' + periodLabel + ' — ' + issueText;
+
+    // The push / bell still fires, but only for a problem it has not already
+    // told Jo about (the three failures owner-notify has always carried).
     const alert = digestAlert({ renderPdf, emailQueue, imagePipe });
-    if (alert) {
+    const pushed = new Set(['render-pdf', 'email-queue', 'image-pipeline']);
+    if (alert && issues.some((i) => pushed.has(i.key) && plan.fresh.indexOf(i.sig) !== -1)) {
       try { await require('./owner-notify').notifyOwner(db, alert); }
       catch (e) { logger.warn('health_digest.owner_notify_failed', e && e.message); }
     }
@@ -487,16 +638,19 @@ exports.healthDigestCron = onSchedule(
       to: RECIPIENT,
       subject,
       bodyHtml,
-      bodyPlain: 'Health digest for ' + periodLabel + ' — Vision ' + fmtUsd(vision.userTotal) + ', ' + fmtNum(activity.photos) + ' photo uploads, ' + fmtNum(stripe.total) + ' Stripe events.'
-        + (aiSpend ? ' ' + AiSpend.aiSpendLine(aiSpend) + '.' : ''),
+      bodyPlain,
       kind: 'health_digest',
       // The emailQueueWorker query filters on status=='pending'; a doc
       // without it is never claimed, so the digest silently never sends.
       status: 'pending',
       createdAt: FieldValue.serverTimestamp(),
     });
+    // After the queue write, so a failed write is retried tomorrow, not forgotten.
+    await saveState();
 
     logger.info('health_digest.queued', {
+      mode: plan.mode,
+      issues: issues.map((i) => i.sig),
       visionUsd: vision.userTotal,
       stripeEvents: stripe.total,
       photoUploads: activity.photos,
@@ -509,4 +663,4 @@ exports.healthDigestCron = onSchedule(
   }
 );
 
-exports._test = { buildEmailBody, fmtUsd, fmtNum, escHtml, gatherImagePipeline, gatherRenderPdf, renderPdfBroken, renderPdfSection, renderCronGatesSection, renderAiSpendSection, gatherEmailQueue, emailQueueBad, renderEmailQueueSection, digestAlert };
+exports._test = { buildEmailBody, buildAlertBody, subjectFor, healthIssues, planDigest, aiSpendSpike, visionSpendSpike, SPIKE_AI_USD, SPIKE_VISION_USD, STATE_DOC, fmtUsd, fmtNum, escHtml, gatherImagePipeline, gatherRenderPdf, renderPdfBroken, renderPdfSection, renderAiSpendSection, gatherEmailQueue, emailQueueBad, renderEmailQueueSection, digestAlert };

@@ -782,7 +782,10 @@ const URGENT_WINDOW_MS = 36 * 3600 * 1000;
 const SWEEP_EMAIL_SHOW = 15;
 const APP = 'https://nobigdealwithjoedeal.com/pro/';
 const DECK_URL = APP + 'dashboard.html?open=promises#calls';
-const deckItemUrl = (callId) => APP + 'dashboard.html?open=promises&item=' + encodeURIComponent(callId) + '#calls';
+// act (2026-12-10): done | snooze1 | snooze3 | snooze7. The CRM page runs it as the signed-in
+// user (call-center-view.js deepLink) and offers Undo; this link alone changes nothing.
+const EMAIL_ACTIONS = [['done', '✓ Done'], ['snooze1', '💤 Tomorrow'], ['snooze3', '3 days'], ['snooze7', '1 week']];
+const deckItemUrl = (callId, act) => APP + 'dashboard.html?open=promises&item=' + encodeURIComponent(callId) + (act ? '&do=' + act : '') + '#calls';
 
 function collectSweepItems({ calls, tasksByCallId, nowMs, todayYmd }) {
   const tasks = tasksByCallId instanceof Map ? tasksByCallId : new Map(Object.entries(tasksByCallId || {}));
@@ -1049,11 +1052,16 @@ function escHtml(s) {
 }
 
 /** The sweep email. Internal (Jo only); every value escaped. */
-function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines }) {
+function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines, fresh }) {
   const n = items.length;
+  // fresh = { openTotal }: this email lists only what is new or due today (the 15:15
+  // email, 2026-12-10); openTotal counts everything still open, which is not repeated.
+  const still = fresh && fresh.openTotal > n ? fresh.openTotal - n : 0;
   const shown = items.slice(0, SWEEP_EMAIL_SHOW);
   const more = n - shown.length;
-  const subject = (items.some((i) => i.kind === 'urgent') ? '🚨 ' : '') + 'Calls: ' + n + ' thing' + (n === 1 ? '' : 's') + ' you said you\'d do' + (slot === 'pm' ? ' (afternoon check)' : '');
+  const subject = (items.some((i) => i.kind === 'urgent') ? '🚨 ' : '') + (fresh
+    ? 'Calls: ' + n + ' new or due today'
+    : 'Calls: ' + n + ' thing' + (n === 1 ? '' : 's') + ' you said you\'d do') + (slot === 'pm' ? ' (afternoon check)' : '');
   const label = { urgent: 'Urgent', due: 'Due', nofile: 'No customer on file', promise: 'Promised' };
   const count = (k) => items.filter((i) => i.kind === k).length;
   const isNewLead = (i) => i.kind === 'nofile' && i.callType === 'lead' && !i.suggest;
@@ -1071,11 +1079,16 @@ function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines
   const warn = promiseCheckFailed ? 'Could not check your promise tasks just now - this list may be missing some. This is NOT an all-clear.' : '';
   const when = (ms) => ms ? new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const quiet = Array.isArray(quietLines) ? quietLines.filter(Boolean) : [];
-  const btn = '<a href="' + escHtml(DECK_URL) + '" style="display:inline-block;background:#BD5728;color:#fff;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:8px;font-size:15px">Work through all ' + n + ', one at a time →</a>';
+  const btn = '<a href="' + escHtml(DECK_URL) + '" style="display:inline-block;background:#BD5728;color:#fff;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:8px;font-size:15px">' + (still ? 'Open all ' + fresh.openTotal + ' in the Call Center' : 'Work through all ' + n + ', one at a time') + ' →</a>';
+  // One tap from the email: Done / snooze, run by the CRM as you (a promise TASK row has no
+  // call to act on, so it keeps its "Open the customer" link only).
+  const actionRow = (i) => i.kind === 'promise' ? '' : '<div style="margin-top:6px;font-size:13px;color:#666">' +
+    EMAIL_ACTIONS.map(([a, label]) => '<a href="' + escHtml(deckItemUrl(i.callId, a)) + '" style="color:#BD5728;font-weight:700;text-decoration:none">' + label + '</a>').join(' &nbsp;·&nbsp; ') + '</div>';
   const html = '<div style="font-family:Arial,sans-serif;max-width:620px;color:#111">' +
     '<h2 style="margin:0 0 6px">' + escHtml(subject) + '</h2>' +
     (warn ? '<p style="margin:0 0 10px;color:#b91c1c;font-size:13px;font-weight:700">' + escHtml(warn) + '</p>' : '') +
-    '<p style="margin:0 0 10px;color:#555;font-size:13px">From your recorded calls, ' + escHtml(todayYmd) + (breakdown ? ': ' + escHtml(breakdown) : '') + '. Swipe each one done, later or snooze — it drops off.</p>' +
+    '<p style="margin:0 0 10px;color:#555;font-size:13px">From your recorded calls, ' + escHtml(todayYmd) + (breakdown ? ': ' + escHtml(breakdown) : '') + '. ' +
+      (fresh ? 'Only what is new since your last digest, or due today' + (still ? ' (' + still + ' more ' + (still === 1 ? 'is' : 'are') + ' still open and not repeated here)' : '') + '. Tap Done or a snooze under any one: it drops off.' : 'Swipe each one done, later or snooze — it drops off.') + '</p>' +
     '<p style="margin:0 0 16px">' + btn + '</p>' +
     shown.map((i) => '<div style="border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:0 0 10px">' +
       '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:' + (i.kind === 'urgent' ? '#b91c1c' : '#c2410c') + '">' + escHtml(label[i.kind]) + (i.due ? ' · ' + escHtml(i.due) : '') + '</div>' +
@@ -1084,14 +1097,17 @@ function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines
       (i.summary ? '<div style="font-size:13px;color:#444">' + escHtml(i.summary) + '</div>' : '') +
       (hint(i) ? '<div style="font-size:13px;color:#1d4ed8;margin-top:4px">' + escHtml(hint(i)) + '</div>' : '') +
       '<div style="margin-top:6px;font-size:13px"><a href="' + escHtml(doUrl(i)) + '" style="color:#BD5728;font-weight:700">' + (i.kind === 'promise' ? 'Open the customer' : 'Do it') + ' →</a></div>' +
+      actionRow(i) +
       '</div>').join('') +
     (more > 0 ? '<p style="margin:4px 0 0;font-size:14px"><a href="' + escHtml(DECK_URL) + '" style="color:#BD5728;font-weight:700">+ ' + more + ' more — open the list →</a></p>' : '') +
     (quiet.length ? '<div style="margin:12px 0 0;font-size:13px;color:#555"><strong>Repeat unknown numbers</strong>' + quiet.map((l) => '<div>' + escHtml(l) + '</div>').join('') + '</div>' : '') +
     '</div>';
   const text = subject + (breakdown ? '\n' + breakdown : '') + (warn ? '\n' + warn : '') + '\n\nWork through them one at a time: ' + DECK_URL + '\n\n' +
     shown.map((i) => '- [' + label[i.kind] + (i.due ? ' ' + i.due : '') + '] ' + i.who + ': ' +
-      (i.promises.length ? i.promises.join('; ') : i.summary) + '\n  ' + doUrl(i)).join('\n') +
+      (i.promises.length ? i.promises.join('; ') : i.summary) + '\n  ' + doUrl(i) +
+      (i.kind === 'promise' ? '' : '\n  Done: ' + deckItemUrl(i.callId, 'done') + '\n  Snooze 3 days: ' + deckItemUrl(i.callId, 'snooze3'))).join('\n') +
     (more > 0 ? '\n\n+ ' + more + ' more: ' + DECK_URL : '') +
+    (still ? '\n\n' + still + ' more ' + (still === 1 ? 'is' : 'are') + ' still open and not repeated here: ' + DECK_URL : '') +
     (quiet.length ? '\n\nRepeat unknown numbers:\n' + quiet.map((l) => '- ' + l).join('\n') : '');
   return { subject, html, text };
 }

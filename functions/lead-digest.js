@@ -15,6 +15,7 @@ const { Resend } = require('resend');
 const { Timestamp, getFirestore } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
 const Absorb = require('./morning-brief-absorb');
+const SystemMail = require('./system-mail'); // [NBD Pro System] label for Jo's own digests (2026-12-10)
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -117,11 +118,11 @@ exports.dailyLeadDigest = onSchedule(
 
     try {
       const resend = new Resend(RESEND_API_KEY.value());
-      const from = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
+      const from = SystemMail.systemFrom(process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com', process.env);
       await resend.emails.send({
         from,
         to: DIGEST_EMAILS,
-        subject: `☀️ ${rows.length} lead${rows.length === 1 ? '' : 's'} in the last 24h`,
+        subject: SystemMail.systemSubject(`☀️ ${rows.length} lead${rows.length === 1 ? '' : 's'} in the last 24h`),
         html,
       });
       logger.info('leadDigest: sent', { count: rows.length });
