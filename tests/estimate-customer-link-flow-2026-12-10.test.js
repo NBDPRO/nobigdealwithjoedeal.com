@@ -981,6 +981,17 @@ async function main() {
     fire(rowNow(), 'click', { isTrusted: true });
     r = await p;
     ok('a tap once the person has had time to read it attaches', !!r && r.action === 'attach' && r.id === 'L1', r);
+    // The second tap of a double tap lands on what the card uncovered (F9): a finger's click is
+    // swallowed for a moment after the card closes, a click made by code is not, and then it ends.
+    let stopped = 0;
+    const ghost = (trusted) => (sb.document.listeners.click || []).slice().forEach((fn) => fn({ type: 'click', isTrusted: trusted, target: sb.document.body, preventDefault() {}, stopPropagation() { stopped++; } }));
+    ghost(true);
+    ok('a finger\'s second tap right after the card closed does not reach the page behind it', stopped === 1, stopped);
+    ghost(false);
+    ok('a click made by code still goes through', stopped === 1, stopped);
+    await settle(560);
+    ghost(true);
+    ok('a moment later the page takes taps again, and nothing is left listening', stopped === 1 && !(sb.document.listeners.click || []).length, [stopped, (sb.document.listeners.click || []).length]);
     p = A.suggest({ typed: { name: 'Devon P', phone: '513.555.0101' }, allowSkip: true, skipLabel: 'Save without a customer' });
     await tick(5);
     fire(rowNow(), 'click');   // code, not a finger: a click that is not trusted

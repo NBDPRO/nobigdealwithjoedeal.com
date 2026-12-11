@@ -292,6 +292,20 @@
       var shownAt = 0;
       function tooSoon(ev) { return !!ev && ev.isTrusted === true && Date.now() - shownAt < TAP_GUARD_MS; }
 
+      // The second tap of a double tap lands on what the card uncovered. For half
+      // a second after a finger closes it, a finger's click goes nowhere; a click
+      // made by code is not held back.
+      function holdGhost(ev) {
+        if (!ev || ev.isTrusted !== true) return;
+        function stop(e) {
+          if (!e || e.isTrusted !== true) return;
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        }
+        doc.addEventListener('click', stop, true);
+        setTimeout(function () { doc.removeEventListener('click', stop, true); }, TAP_GUARD_MS);
+      }
+
       function finish(id) {
         if (done) return;
         done = true;
@@ -327,7 +341,7 @@
       function button(cls, label, id) {
         var b = el(doc, 'button', cls, label);
         b.setAttribute('type', 'button');
-        b.addEventListener('click', function (ev) { if (!tooSoon(ev)) finish(id); });
+        b.addEventListener('click', function (ev) { if (!tooSoon(ev)) { finish(id); holdGhost(ev); } });
         return b;
       }
 
@@ -398,7 +412,7 @@
         box.appendChild(bar);
       }
 
-      back.addEventListener('click', function (ev) { if (ev && ev.target === back && !tooSoon(ev)) finish(escId); });
+      back.addEventListener('click', function (ev) { if (ev && ev.target === back && !tooSoon(ev)) { finish(escId); holdGhost(ev); } });
       doc.addEventListener('keydown', onKey, true);
       _open.push(me);
       shownAt = Date.now();
