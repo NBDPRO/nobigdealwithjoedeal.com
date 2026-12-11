@@ -4,7 +4,8 @@
  * The words and the numbers come from lead-wait-logic.js (window.NBDLeadWait). This file reads what the page already
  * holds (window._leads, the company profile, Home's call rows) and paints three things:
  *   - a chip on a new lead's card: the kanban card, the desktop list row, the phone list card and a Call Center
- *     Next steps row. A chip is text. It takes no clicks.
+ *     Next steps row. A chip is text. It takes no clicks. A late chip also says "past the limit" to a screen reader, and a
+ *     Next steps row's button (whose aria-label hides what is inside it) is described by its chip.
  *   - a count beside "Call Center" in the sidebar: the new leads past the reply limit. Hidden at 0 and for a viewer.
  *   - nextSteps(rows): the "Uncontacted > N min" group the Call Center prints on its Next steps tab, with the reply
  *     clock line and, for an owner or a company admin, the editor for it.
@@ -24,6 +25,8 @@
   var QUIET_MS = 2500;   // how long the rep's hands must be off the Call Center before its list is drawn again by the clock
   // Where a chip goes: the card, then the place inside it.
   var HOSTS = [['.k-card[data-id]', '.kc-tags'], ['tr.crm-list-row[data-id]', 'td.cl-name'], ['.cl-card[data-id]', '.cl-card-meta']];
+  var LATE_SAY = ', past the limit';   // what a reader hears after a late chip's words; the eye has the red and the ring
+  var CHIP_ID = /^lw-c\d+$/;           // the ids this file gives a chip that describes a Next steps button
   var NEEDS = ['config', 'sanitize', 'toMs', 'callBook', 'status', 'chip', 'overdue', 'hoursLabel'];
   var SAY = {
     role: 'Only an owner or company admin can change the reply clock.',
@@ -43,6 +46,7 @@
   var seen;            // the company whose profile was in memory when this file last looked
   var touchedAt = 0;   // when the rep last pressed, touched, scrolled or typed inside the Call Center
   var owed = false;    // the list still shows a closed editor: a save landed while the rep was typing in another box
+  var chipSeq = 0;     // the last number used in a chip's id
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -154,24 +158,59 @@
   }
 
   // ── chips and the sidebar count ─────────────────────────────────────────────────────────────────────────────────
-  /** One chip in `host`, made or brought up to date. Nothing is written when it already reads right. */
-  function put(host, c, before) {
+  /** What a reader hears on a chip: its words, and for a late one that it is past the limit (a span the eye never sees). */
+  function heard(c) { return c.text + (c.state === 'late' ? LATE_SAY : ''); }
+  function setWords(chip, c) {
+    chip.textContent = c.text;
+    if (c.state !== 'late') return;
+    var sr = doc.createElement('span');
+    sr.className = 'lw-sr';
+    sr.textContent = LATE_SAY;
+    chip.appendChild(sr);
+  }
+  /** The ids a button names as its description, not counting the ones this file gave. */
+  function describedByOthers(button) {
+    return String(button.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (t) { return t && !CHIP_ID.test(t); });
+  }
+  /**
+   * A Next steps row's button carries an aria-label ("Open Lee Late"), and a label stands in for what is inside the
+   * button, so a screen reader never reached the chip in it. The button is described by its chip instead: the wait,
+   * and "past the limit" for a late one. The label stays the view's own; a description someone else put there stays too.
+   */
+  function describe(button, chip) {
+    var id = chip.getAttribute('id');
+    if (!id) { id = 'lw-c' + (++chipSeq); chip.setAttribute('id', id); }
+    var want = describedByOthers(button).concat(id).join(' ');
+    if (button.getAttribute('aria-describedby') !== want) button.setAttribute('aria-describedby', want);
+  }
+  /** A chip is about to leave: its button stops pointing at it. */
+  function undescribe(chip) {
+    var id = chip.getAttribute('id'), button = chip.parentNode && chip.parentNode.parentNode;
+    if (!id || !CHIP_ID.test(id) || !button || typeof button.getAttribute !== 'function' || button.getAttribute('aria-describedby') === null) return;
+    var rest = describedByOthers(button).join(' ');
+    if (rest) { if (button.getAttribute('aria-describedby') !== rest) button.setAttribute('aria-describedby', rest); } else button.removeAttribute('aria-describedby');
+  }
+  function isRowButton(e) { return !!e && typeof e.className === 'string' && /(^|\s)cc-row-main(\s|$)/.test(e.className); }
+  /**
+   * One chip in `host`, made or brought up to date; `button` is the Next steps row button the host sits in, if it is one.
+   * Nothing is written when it already reads right.
+   */
+  function put(host, c, before, button) {
     var chip = host.querySelector('[data-lw-chip]');
-    var cls = 'lw-chip lw-' + c.state, label = c.text + '. ' + c.title;
+    var cls = 'lw-chip lw-' + c.state;
     if (!chip) {
       chip = doc.createElement('span');
       chip.setAttribute('data-lw-chip', '');
       chip.className = cls;
-      chip.textContent = c.text;
+      setWords(chip, c);
       chip.setAttribute('title', c.title);
-      chip.setAttribute('aria-label', label);
       if (before && before.parentNode === host) host.insertBefore(chip, before); else host.appendChild(chip);
-      return chip;
+    } else {
+      if (chip.className !== cls) chip.className = cls;
+      if (chip.textContent !== heard(c)) setWords(chip, c);
+      if (chip.getAttribute('title') !== c.title) chip.setAttribute('title', c.title);
     }
-    if (chip.className !== cls) chip.className = cls;
-    if (chip.textContent !== c.text) chip.textContent = c.text;
-    if (chip.getAttribute('title') !== c.title) chip.setAttribute('title', c.title);
-    if (chip.getAttribute('aria-label') !== label) chip.setAttribute('aria-label', label);
+    if (button) describe(button, chip);
     return chip;
   }
   /** The count inside the sidebar's Call Center entry. Its own element: never the Call Center's badge. */
@@ -225,12 +264,16 @@
             leadId = byCall.get(rowId);
           }
           var chip = leadId == null ? null : m.chips.get(leadId), top = chip ? rows[i].querySelector('.cc-row-top') : null;
-          // Beside the name, ahead of the due line.
-          if (top) kept.add(put(top, chip, top.querySelector('.cc-next-due')));
+          // Beside the name, ahead of the due line; the row's button is described by it.
+          if (top) kept.add(put(top, chip, top.querySelector('.cc-next-due'), isRowButton(top.parentNode) ? top.parentNode : null));
         }
       }
       var all = doc.querySelectorAll('[data-lw-chip]');
-      for (i = 0; i < all.length; i++) if (!kept.has(all[i]) && all[i].parentNode) all[i].parentNode.removeChild(all[i]);
+      for (i = 0; i < all.length; i++) {
+        if (kept.has(all[i]) || !all[i].parentNode) continue;
+        undescribe(all[i]);
+        all[i].parentNode.removeChild(all[i]);
+      }
       paintCount(m);
     } catch (_) { /* a paint never breaks the page */ }
   }

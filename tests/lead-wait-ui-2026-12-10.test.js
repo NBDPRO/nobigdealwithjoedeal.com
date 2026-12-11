@@ -1480,14 +1480,16 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     btns[3].setAttribute('aria-describedby', 'x-help');
     v.UI.refresh(); v.settle();
     ok('...and the chip is put back after it, once', btns[3].getAttribute('aria-describedby') === 'x-help ' + chips[3].getAttribute('id'), btns[3].getAttribute('aria-describedby'));
-    // L1 is reached by something this page cannot time: its chip goes, and the button stops pointing at nothing
-    v.leads.filter((l) => l.id === 'L1')[0].lastContactedAt = NOW - 30 * MIN;
-    v.clock.tick(3000); v.UI.refresh(); v.settle();
-    ok('a chip that goes takes its description off the button, and the rest stay', rowChip(v, 'L:L1') === null && btnOf('L:L1') === btns[2] && btns[2].getAttribute('aria-describedby') === null && btns[0].getAttribute('aria-describedby') === chips[0].getAttribute('id') && btns[3].getAttribute('aria-describedby') === 'x-help ' + chips[3].getAttribute('id'), JSON.stringify(btns.map((b) => b.getAttribute('aria-describedby'))));
-    btns[3].setAttribute('aria-describedby', 'x-help ' + chips[3].getAttribute('id'));
+    // A chip goes when the page can no longer say honestly how long the wait was (a lead reached at a time nothing pins).
+    // Neither W1 nor A1 is past the limit, so the list is not drawn again and the very same buttons are still there.
     v.leads.filter((l) => l.id === 'W1')[0].lastContactedAt = NOW - 5 * MIN;
+    v.leads.filter((l) => l.id === 'A1')[0].firstRespondedAt = null;
+    v.leads.filter((l) => l.id === 'A1')[0].lastContactedAt = NOW - 100 * MIN;
     v.clock.tick(3000); v.UI.refresh(); v.settle();
-    ok('...and someone else\'s description is the only one left on a button whose chip went', rowChip(v, 'L:W1') === null && btns[3].getAttribute('aria-describedby') === 'x-help', btns[3].getAttribute('aria-describedby'));
+    ok('control: both chips are gone and the rows and their buttons are the same elements', rowChip(v, 'L:W1') === null && rowChip(v, 'L:A1') === null && btnOf('L:W1') === btns[3] && btnOf('L:A1') === btns[4]);
+    ok('a chip that goes takes its own id off its button: someone else\'s description stays', btns[3].getAttribute('aria-describedby') === 'x-help', btns[3].getAttribute('aria-describedby'));
+    ok('...and a button with nothing else on it ends with no aria-describedby at all', btns[4].getAttribute('aria-describedby') === null && !btns[4].hasAttribute('aria-describedby'));
+    ok('...the rows still carrying a chip are untouched', btns[0].getAttribute('aria-describedby') === chips[0].getAttribute('id') && btns[1].getAttribute('aria-describedby') === chips[1].getAttribute('id') && btns[2].getAttribute('aria-describedby') === chips[2].getAttribute('id'), JSON.stringify(btns.map((b) => b.getAttribute('aria-describedby'))));
   });
 
   await flush();

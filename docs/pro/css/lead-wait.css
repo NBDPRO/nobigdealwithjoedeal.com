@@ -8,6 +8,7 @@ td.cl-name .lw-chip{margin-top:4px;}
 .cc-row-top .lw-chip{margin-right:auto;}
 .cc-row-top:has(> .lw-chip){flex-wrap:wrap;}
 .cc-row-top .lw-chip + .cc-next-due{flex:none;margin-left:auto;}
+.lw-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;}
 .lw-nav{margin-left:auto;min-width:18px;padding:1px 6px;border:1px solid currentColor;border-radius:var(--ui-radius-pill, 999px);color:var(--ui-danger-text, var(--red));font-size:var(--ui-fs-label, 11px);font-weight:var(--ui-fw-bold, 700);line-height:1.4;text-align:center;font-variant-numeric:tabular-nums;}
 .nbadge:not(.dn) + .lw-nav{margin-left:4px;}
 .lw-nav[hidden]{display:none;}
