@@ -628,7 +628,7 @@ function wordingProblems(text) {
   const acme = { company: 'Acme Roofing', rep: 'Sam', nowMs: NOW, tz: NY };
   const three = R.drafts(dana, acme);
   same('three drafts, in this order', three.map((x) => x.id), ['project', 'review', 'season']);
-  same('each is { id, label, hint, text, subject }', three.map((x) => Object.keys(x).sort().join()), ['hint,id,label,subject,text', 'hint,id,label,subject,text', 'hint,id,label,subject,text']);
+  same('each is { id, label, hint, text, subject, call }', three.map((x) => Object.keys(x).sort().join()), ['call,hint,id,label,subject,text', 'call,hint,id,label,subject,text', 'call,hint,id,label,subject,text']);
   same('labels', three.map((x) => x.label), ['Project photo', 'Testimonial', 'Seasonal check']);
   same('hints (the seasonal one needs none)', three.map((x) => x.hint), ['Attach the photo in Messages. Use one that the homeowner said you could share.', 'Paste a real review from a customer with a similar job.', '']);
   same('the exact words for a named tenant: project',
@@ -638,6 +638,15 @@ function wordingProblems(text) {
   same('the exact words for a named tenant: season (December is winter)',
     three[2].text, 'Hi Dana, this is Sam with Acme Roofing. Winter weather is hard on a roof, and small problems are easier to fix before they turn into leaks. If you would like yours looked at, I can come by. What day works for you? Reply STOP to opt out.');
   same('subjects', three.map((x) => x.subject), ['A job we just finished near you', 'What a neighbor said about their project', 'Your roof this winter']);
+  // (final review wave) What the rep says on a call is not the written draft read aloud: nothing can be sent from a call, so a line
+  // that promises a photo, or asks the rep to paste a review, makes no sense there.
+  same('the exact words for a call: project',
+    three[0].call, 'Hi Dana, this is Sam with Acme Roofing. We just finished [what the job was] on [street or neighborhood], not far from you. I can show you how it turned out if that would help you picture yours. Happy to answer any questions.');
+  same('the exact words for a call: review',
+    three[1].call, 'Hi Dana, this is Sam with Acme Roofing. A homeowner in [their town] with a project like yours told us [what they said about their job]. If it would help to hear how their job went, just ask.');
+  same('the exact words for a call: season is the written draft without its STOP line', three[2].call, R.emailBody(three[2].text));
+  same('a call has no STOP line, promises nothing to be sent, and asks for nothing to be pasted',
+    three.map((x) => [String(x.call).indexOf('STOP') === -1, /\b(sending|sent you|attach|paste|this after we finished)\b|photo of/i.test(String(x.call)), /^Hi Dana, this is Sam with Acme Roofing\. /.test(String(x.call))]), [[true, false, true], [true, false, true], [true, false, true]]);
   same('the STOP line is exported, and every text ends with it', [R.STOP_LINE, three.every((x) => x.text.endsWith(STOP))], ['Reply STOP to opt out.', true]);
 
   const seasonText = (when, tz) => R.drafts(dana, { company: 'Acme Roofing', rep: 'Sam', nowMs: when, tz: tz || NY })[2];
@@ -728,13 +737,16 @@ function wordingProblems(text) {
     if (rep) ctx.rep = rep;
     for (const dr of R.drafts(first ? { id: 'L1', firstName: first } : { id: 'L1' }, ctx)) {
       const where = [s, t.tag, first || 'no name', rep || 'no rep', dr.id].join(' / ');
-      const bad = wordingProblems(dr.text).concat(wordingProblems(dr.subject).map((b) => 'subject: ' + b)).concat(wordingProblems(R.emailBody(dr.text)).map((b) => 'email: ' + b));
+      const bad = wordingProblems(dr.text).concat(wordingProblems(dr.subject).map((b) => 'subject: ' + b)).concat(wordingProblems(R.emailBody(dr.text)).map((b) => 'email: ' + b)).concat(wordingProblems(String(dr.call)).map((b) => 'call: ' + b));
       if (!dr.text.endsWith(STOP)) bad.push('no STOP line');
       if (dr.text.length > 600) bad.push('longer than 600');
       if (dr.text.indexOf(first ? 'Hi ' + first + ', this is ' : 'Hi, this is ') !== 0) bad.push('greeting');
       if (dr.text.indexOf('this is ' + (rep ? rep + ' with ' : '') + (t.company || 'our team') + '. ') === -1) bad.push('intro');
       if (!t.nbd) NBD_ONLY.forEach((n) => { if ((dr.text + ' ' + dr.subject).toLowerCase().indexOf(n.toLowerCase()) !== -1) bad.push('names NBD: ' + n); });
       if (marks(dr.text).length !== (dr.id === 'season' ? 0 : 2)) bad.push('placeholders');
+      if (typeof dr.call !== 'string' || dr.call.length > 600 || dr.call.indexOf('STOP') !== -1 || marks(dr.call).length !== (dr.id === 'season' ? 0 : 2)) bad.push('call words');
+      if (typeof dr.call === 'string' && dr.call.indexOf(first ? 'Hi ' + first + ', this is ' : 'Hi, this is ') !== 0) bad.push('call greeting');
+      if (!t.nbd && typeof dr.call === 'string') NBD_ONLY.forEach((n) => { if (dr.call.toLowerCase().indexOf(n.toLowerCase()) !== -1) bad.push('call names NBD: ' + n); });
       if (!dr.subject || dr.subject.length > 60 || R.hasPlaceholder(dr.subject)) bad.push('subject');
       if (dr.id === 'season' && dr.subject !== 'Your roof this ' + s) bad.push('season subject');
       if (bad.length) broken.push(where + ': ' + bad.join(', '));

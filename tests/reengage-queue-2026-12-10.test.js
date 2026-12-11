@@ -14,6 +14,8 @@
  *   4. Lost        moveCard(id, 'lost') once; the list is redrawn only when the move was committed
  *   5. drafts      the three editable drafts, the consent gates, and the hand-off to the rep's own phone or mail
  *  5b. Open in Mail asks the company's unsubscribe register first; an answer it cannot get is not a "no"
+ *  5c. the message box: the cursor goes into it when a draft is opened from the keyboard, and keeps its place when the view
+ *                  redraws the screen under it
  *   6. the real phone hand-off: the server is asked before Messages opens; a "no" opens nothing
  *   7. names       the company and rep in a draft come from this tenant, through the real brand resolver
  *   8. the setting who may change the number of days, what is accepted, and that a save cannot land on another company
@@ -116,9 +118,10 @@ function boot(opts) {
   const page = dom.document.createElement('div'); page.setAttribute('id', 'view-calls');
   const screen = dom.document.createElement('div'); screen.setAttribute('class', 'view-scroll');
   page.appendChild(screen); dom.document.body.appendChild(page);
-  // The view puts the caret back at the end of the Search box after it draws (the fake box has no selection to set).
+  // The view puts the caret back at the end of the Search box after it draws (the fake box has no selection of its own:
+  // this keeps what was set, so a test can see where the cursor was put and how many times).
   const ELEMENT = Object.getPrototypeOf(screen);
-  if (typeof ELEMENT.setSelectionRange !== 'function') ELEMENT.setSelectionRange = function () {};
+  if (typeof ELEMENT.setSelectionRange !== 'function') ELEMENT.setSelectionRange = function (from, to) { this.selectionStart = from; this.selectionEnd = to; this.selectionSets = (this.selectionSets || 0) + 1; };
   let raw = '', paints = 0;
   const inner = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(screen), 'innerHTML');
   Object.defineProperty(screen, 'innerHTML', { configurable: true, get() { return raw; }, set(v) {
@@ -632,7 +635,7 @@ async function block(title, fn) {
     const label = t.inRow('DANA', 'label');
     S.ok('the box is labelled, and the group names the draft and the customer', !!label && label.textContent === 'Message (edit before you use it)' && label.getAttribute('for') === t.box('DANA').getAttribute('id') && t.inRow('DANA', '.rq-draft').getAttribute('aria-label') === 'Seasonal check draft for Dana Smith');
     S.ok('its button says it is open, the other two do not, and the row is marked open', t.draft('DANA', 'season').getAttribute('aria-expanded') === 'true' && t.draft('DANA', 'project').getAttribute('aria-expanded') === 'false' && t.row('DANA').classList.contains('is-open') && !t.row('ED').classList.contains('is-open'));
-    S.ok('keyboard focus stays on the button that opened it', t.dom.document.activeElement === t.draft('DANA', 'season'));
+    S.ok('after a tap or a click the cursor stays on the button that opened it (the keyboard case is in block 5c)', t.dom.document.activeElement === t.draft('DANA', 'season'));
     const go = () => ['sms', 'mail', 'copy'].map((a) => t.inRow('DANA', '[data-rq="' + a + '"]'));
     S.ok('with consent, a phone and an email: Messages, Mail, Copy and Close', same(t.texts('DANA', '.rq-draft button'), ['Check and open in Messages', 'Open in Mail', 'Copy', 'Close']) && go().every((b) => !off(b)), show(t.texts('DANA', '.rq-draft button')));
     S.ok('it says what the Messages button does', t.inRow('DANA', '.rq-draft').textContent.indexOf('Checks Do Not Text, consent and texting hours first, then opens Messages with this written. You press Send there.') !== -1);
@@ -753,13 +756,20 @@ async function block(title, fn) {
     await t.tap(t.draft('TEX', 'season'));
     const tex = t.lead('TEX');
     S.ok('a phone number but no written texting consent and no email: no Messages, no Mail and no Copy', same(t.texts('TEX', '.rq-draft button'), ['Close']), show(t.texts('TEX', '.rq-draft button')));
-    S.ok('...the words are the talking points for a call, in a box that can be edited', !t.box('TEX').hasAttribute('readonly') && t.box('TEX').getAttribute('data-rq-in') === 'text' && t.box('TEX').getAttribute('maxlength') === '600' && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === R.emailBody(draftOf(tex, 'season', 'Acme Roofing', 'Riley').text), t.box('TEX').textContent);
+    S.ok('...the words are the talking points for a call, in a box that can be edited', !t.box('TEX').hasAttribute('readonly') && t.box('TEX').getAttribute('data-rq-in') === 'text' && t.box('TEX').getAttribute('maxlength') === '600' && t.inRow('TEX', 'label').textContent === 'What to say on a call' && t.box('TEX').textContent === draftOf(tex, 'season', 'Acme Roofing', 'Riley').call, t.box('TEX').textContent);
     // With no email address either, "Use the email draft or call them." would point at a draft that is not there.
     const callThem = R.textGate(tex).why.replace(/ Use the email draft or call them\.$/, ' Call them.');
     S.ok('...with both reasons, the first ending "Call them." (there is no email draft to use)', callThem !== R.textGate(tex).why && t.inRow('TEX', '.rq-draft').textContent.indexOf(callThem) !== -1 && t.inRow('TEX', '.rq-draft').textContent.indexOf(R.emailGate(tex).why) !== -1 && /written texting consent/.test(R.textGate(tex).why));
     const sent = t.spies.share.calls.length, copied = t.spies.clip.calls.length;
     for (const a of ['sms', 'mail', 'copy']) await t.tap(t.forged({ 'data-rq': a, 'data-rq-id': 'TEX' }));
     S.ok('made-up hand-off taps for that customer open and copy nothing', t.spies.share.calls.length === sent && t.spies.clip.calls.length === copied);
+    // (final review wave) A call is not a message: nothing can be attached or pasted into it, so its words are its own.
+    for (const [k, silly] of [['project', /photo of|sending/i], ['review', /paste|after we finished/i]]) {
+      await t.tap(t.draft('TEX', k));
+      const spoken = draftOf(tex, k, 'Acme Roofing', 'Riley').call;
+      S.ok('the ' + k + ' draft for a call: the box holds the words for a call, which promise nothing to be sent and ask for nothing to be pasted',
+        typeof spoken === 'string' && spoken.length > 40 && t.box('TEX').textContent === spoken && !silly.test(t.box('TEX').textContent) && t.inRow('TEX', 'label').textContent === 'What to say on a call', t.box('TEX').textContent);
+    }
     await t.tap(t.draft('NOPE', 'review'));
     S.ok('no phone and no email at all: the same editable talking points', same(t.texts('NOPE', '.rq-draft button'), ['Close']) && !t.box('NOPE').hasAttribute('readonly') && t.all('.rq-draft').length === 1);
     // a call script has [parts to fill in] too (a town, a review): they have to be fillable, and the box says so
@@ -866,6 +876,132 @@ async function block(title, fn) {
     j.st.regHold = null; free(); await j.settle();
     S.ok('the account changed while the read was out: nothing is opened, the draft is gone and no words are on the next account\'s screen', shares(j) === 0 && j.all('.rq-draft').length === 0 && j.all('[data-cc-status]').every((el) => el.textContent === ''), show([shares(j), j.all('[data-cc-status]').map((el) => el.textContent)]));
     S.ok('nothing was written or sent by any of this', j.spies.updateDoc.calls.length + a.spies.updateDoc.calls.length + b.spies.updateDoc.calls.length === 0 && a.tripped.length + b.tripped.length + j.tripped.length === 0 && a.spies.callable.calls.length === 0);
+
+    // (final review wave) Which register is this? Claims with no company in them read as a solo owner's, but {} is also what a failed
+    // read of the claims leaves behind, and then a member of company co1 would look their own uid up, find nothing, and open Mail
+    // for an address on the company's list. The company profile that is loaded says whose register it is.
+    const k1 = await opened({ claims: {}, tenant: 'co1' });
+    k1.st.registry = [refOf('co1', 'dana@example.test')];
+    await mailTap(k1);
+    S.ok('no company in the claims while the loaded profile is a company\'s: the register is not read under the uid, and nothing is opened', looked(k1).length === 0 && shares(k1) === 0 && k1.status('DANA') === UNSURE && mailOn(k1), show(looked(k1)) + ' ' + k1.status('DANA'));
+    const k2 = await opened({ claims: {}, tenant: null });
+    await mailTap(k2);
+    S.ok('no company in the claims and no company profile loaded yet (a member and a solo owner look alike): no read, nothing opened', looked(k2).length === 0 && shares(k2) === 0 && k2.status('DANA') === UNSURE, show(looked(k2)) + ' ' + k2.status('DANA'));
+    k2.st.tenant = 'U'; k2.win._companyProfileLoaded = true;
+    await mailTap(k2);
+    S.ok('...once the profile has loaded as this account\'s own, the same button reads the uid\'s register and opens Mail', same(looked(k2), [refOf('U', 'dana@example.test')]) && shares(k2) === 1 && k2.status('DANA') === MAILED, show(looked(k2)));
+    const k3 = await opened({ claims: { role: 'company_admin', companyId: 'co1' }, tenant: 'OTHER' });
+    k3.st.registry = [refOf('co1', 'dana@example.test')];
+    await mailTap(k3);
+    S.ok('control: a company claim is the key whatever profile happens to be in memory (the server files the register under that claim)', same(looked(k3), [refOf('co1', 'dana@example.test')]) && shares(k3) === 0 && k3.status('DANA') === UNSUB, show(looked(k3)));
+
+    // The lead can change while the register is being read. The answer is about the address and the flags it had when the rep tapped.
+    const during = async (change) => {
+      const t = await opened({});
+      let free;
+      t.st.regHold = new Promise((r) => { free = r; });
+      K.click(t.dom, t.inRow('DANA', '[data-rq="mail"]')); await t.settle();
+      change(t.lead('DANA'));
+      t.st.regHold = null; free(); await t.settle();
+      return t;
+    };
+    const flagged = await during((l) => { l.emailUnsubscribed = true; });
+    S.ok('flagged as unsubscribed while the register was being read: nothing is opened, the row says the gate\'s own words, and the buttons come back',
+      shares(flagged) === 0 && flagged.status('DANA') === R.emailGate({ email: 'dana@example.test', emailUnsubscribed: true }).why && mailOn(flagged), flagged.status('DANA'));
+    const moved = await during((l) => { l.email = 'dana.new@example.test'; });
+    S.ok('the address changed while it was being read: Mail is not opened for the address that was checked, and the row says it was not sent',
+      shares(moved) === 0 && moved.status('DANA') === 'Not sent. The message is still here.' && mailOn(moved), moved.status('DANA'));
+    await mailTap(moved);
+    S.ok('...a second tap checks the new address and opens Mail to it',
+      same(looked(moved), [refOf('U', 'dana@example.test'), refOf('U', 'dana.new@example.test')]) && shares(moved) === 1 && moved.spies.share.calls[0][0].email === 'dana.new@example.test' && moved.status('DANA') === MAILED, show(looked(moved)));
+    const noMail = await during((l) => { l.email = ''; });
+    S.ok('the address was taken off while it was being read: nothing is opened, and the row says there is no address',
+      shares(noMail) === 0 && noMail.status('DANA') === R.emailGate({ email: '' }).why, noMail.status('DANA'));
+    S.ok('nothing was written or sent by any of those', [k1, k2, k3, flagged, moved, noMail].every((x) => x.spies.updateDoc.calls.length === 0 && x.tripped.length === 0 && x.spies.callable.calls.length === 0));
+
+    // A slow answer for a draft that is no longer the one on the screen (a gap the suite let through: the line that stops it could be deleted).
+    for (const how of ['closed', 'replaced by another customer\'s draft']) {
+      const t = await opened({});
+      let free;
+      t.st.regHold = new Promise((r) => { free = r; });
+      K.click(t.dom, t.inRow('DANA', '[data-rq="mail"]')); await t.settle();
+      if (how === 'closed') await t.tap(t.inRow('DANA', '[data-rq="close"]'));
+      else await t.tap(t.draft('ED', 'season'));
+      t.st.regHold = null; free(); await t.settle();
+      S.ok('the draft was ' + how + ' while the register was being read: the answer opens nothing and puts no words on any row',
+        shares(t) === 0 && t.all('[data-cc-status]').every((el) => el.textContent === '') && t.all('.rq-draft').length === (how === 'closed' ? 0 : 1), show(t.all('[data-cc-status]').map((el) => el.textContent)));
+    }
+
+    // A Mail button drawn before the customer was flagged: the tap asks the gate again (the Messages button has the same test above).
+    for (const flag of ['emailOptOut', 'emailUnsubscribed', 'doNotContact']) {
+      const t = await opened({});
+      t.lead('DANA')[flag] = true;   // after the draft was drawn, with no redraw
+      await mailTap(t);
+      S.ok('a Mail button drawn before the customer was flagged (' + flag + '): the tap asks again, reads nothing and opens nothing',
+        looked(t).length === 0 && shares(t) === 0 && t.status('DANA') === R.emailGate(t.lead('DANA')).why && t.status('DANA').length > 20, t.status('DANA'));
+    }
+  });
+
+  await block('5c. the message box: the cursor goes into it from the keyboard, and keeps its place when the view redraws', async () => {
+    const kind = (t) => t.draft('DANA', 'season');
+    // Enter or Space on a button is a click with no pointer behind it: detail 0. A tap or a mouse click has detail 1.
+    const key = boot();
+    await key.open();
+    kind(key).focus();
+    K.fire(key.dom, kind(key), 'click', { detail: 0 }); await key.settle();
+    S.ok('opened from the keyboard: the cursor goes into the message box (it is eight buttons further on), so typing and Tab start from the words',
+      key.all('.rq-draft').length === 1 && key.dom.document.activeElement === key.box('DANA') && key.box('DANA').getAttribute('id') === 'rqText-DANA', key.dom.document.activeElement && key.dom.document.activeElement.id);
+    await key.tap(key.inRow('DANA', '[data-rq="close"]'));
+    S.ok('...Close gives the cursor back to the button that opened it', key.all('.rq-draft').length === 0 && key.dom.document.activeElement === kind(key));
+    kind(key).focus();
+    K.fire(key.dom, kind(key), 'click', { detail: 0 }); await key.settle();
+    kind(key).focus();
+    K.fire(key.dom, kind(key), 'click', { detail: 0 }); await key.settle();
+    S.ok('...and the same key on the open draft\'s button closes it and leaves the cursor on the button', key.all('.rq-draft').length === 0 && key.dom.document.activeElement === kind(key));
+    const another = boot();
+    await another.open();
+    await another.tap(kind(another));
+    another.draft('DANA', 'project').focus();
+    K.fire(another.dom, another.draft('DANA', 'project'), 'click', { detail: 0 }); await another.settle();
+    S.ok('...choosing another draft from the keyboard moves the cursor into that draft\'s box', another.all('.rq-draft').length === 1 && another.dom.document.activeElement === another.box('DANA') && another.draft('DANA', 'project').getAttribute('aria-expanded') === 'true');
+
+    const tap = boot();
+    await tap.open();
+    kind(tap).focus();
+    K.fire(tap.dom, kind(tap), 'click', { detail: 1 }); await tap.settle();
+    S.ok('opened by a tap or a click: the cursor stays on the button (a phone\'s keyboard does not rise over the draft before it has been read)', tap.all('.rq-draft').length === 1 && tap.dom.document.activeElement === kind(tap) && tap.dom.document.activeElement !== tap.box('DANA'));
+
+    // The view redraws the whole screen on events of its own (flags loading, a label changing). A redraw makes a new box: the view
+    // gives it the cursor, but at the start of the words. Where the rep was is kept and put back.
+    const r = boot();
+    await r.open();
+    await r.tap(kind(r));
+    const old = r.box('DANA');
+    old.focus(); old.selectionStart = 14; old.selectionEnd = 20;
+    r.redraw(); await r.settle();
+    const fresh = r.box('DANA');
+    S.ok('control: the redraw made a new box, and the view gave it the cursor', !!fresh && fresh !== old && r.dom.document.activeElement === fresh);
+    S.ok('a redraw by the view while the rep is in the message box: the new box has the same selection (typing goes on where it was, not at the start)', fresh.selectionStart === 14 && fresh.selectionEnd === 20 && fresh.selectionSets === 1, show([fresh.selectionStart, fresh.selectionEnd, fresh.selectionSets]));
+    fresh.selectionStart = fresh.selectionEnd = 31;
+    r.redraw(); r.redraw(); await r.settle();
+    S.ok('...and again after more redraws, from where it is now', r.box('DANA').selectionStart === 31 && r.box('DANA').selectionEnd === 31 && r.dom.document.activeElement === r.box('DANA'), show([r.box('DANA').selectionStart, r.box('DANA').selectionEnd]));
+    S.ok('...the draft and its words are as they were', r.all('.rq-draft').length === 1 && r.box('DANA').textContent === draftOf(r.lead('DANA'), 'season', 'Acme Roofing', 'Riley').text);
+
+    const away = boot();
+    await away.open();
+    await away.tap(kind(away));
+    away.box('DANA').selectionStart = 5; away.box('DANA').selectionEnd = 5;
+    const search = away.find('#ccSearch'); search.focus();
+    away.redraw(); await away.settle();
+    S.ok('the cursor is somewhere else when the screen is redrawn: the new box is not given a selection and does not take the cursor', away.box('DANA').selectionSets === undefined && away.dom.document.activeElement === away.find('#ccSearch'), show([away.box('DANA').selectionSets, away.dom.document.activeElement && away.dom.document.activeElement.id]));
+
+    const gone = boot();
+    await gone.open();
+    await gone.tap(kind(gone));
+    gone.box('DANA').focus(); gone.box('DANA').selectionStart = 5; gone.box('DANA').selectionEnd = 9;
+    gone.win._leads.forEach((l) => { if (l.id === 'DANA') l.lastContactedAt = NOW - 2 * 86400000; });   // the lead is touched: it leaves the list, and its draft with it
+    gone.redraw(); await gone.settle();
+    S.ok('the lead left the list while the rep was in its box: no draft, and no selection is put anywhere', gone.all('.rq-draft').length === 0 && gone.all('textarea').every((x) => x.selectionSets === undefined) && !gone.row('DANA'));
   });
 
   await block('6. the real phone hand-off: the server is asked first; a "no" opens nothing', async () => {
@@ -1383,15 +1519,25 @@ async function block(title, fn) {
     S.ok('the heading\'s count is not dimmed: the view\'s .cc-count at .85 opacity is under 4.5:1 on the light themes', decl('.rq-h .cc-count').opacity === '1', show(decl('.rq-h .cc-count')));
     S.ok('the message box is tall enough for a whole draft on a phone (the longest, with its STOP line, is 8 lines at 360px and 10 at 320px; measured in Chromium)',
       px(decl('.rq-text')['min-height']) >= 200 && px(decl('.rq-text', '(max-width:359px)')['min-height']) >= 240, show(decl('.rq-text')) + ' ' + show(decl('.rq-text', '(max-width:359px)')));
-    S.ok('the boxes draw no focus ring of their own: the page\'s (ui-primitives.css, clears 3:1 on every theme) applies, where plain --orange was 2.8:1 on the dark panel',
-      !rules.some((r) => r.selectors.some((x) => /:focus/.test(x))) && /:where\([^{]*\binput\b[^{]*\btextarea\b[^{]*\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ui-focus\)/.test(K.read('docs/pro/css/ui-primitives.css')) && /ui-primitives\.css/.test(K.read('docs/pro/dashboard.html')),
-      show(rules.filter((r) => r.selectors.some((x) => /:focus/.test(x))).map((r) => r.selectors)));
+    // (final review wave) The page's own ring (ui-primitives.css, --ui-focus) is written with :where(), so it has no weight: the global
+    // :focus-visible of nbd-mobile.css (plain #bd5728, read later in dashboard.html) wins over it, and a text box got 2.84:1 on the
+    // default dark theme. The two boxes name the page's colour themselves, and only the colour: its width and offset stay the page's.
+    const ringRule = rules.filter((r) => r.selectors.some((x) => /:focus/.test(x)));
+    S.ok('the two boxes take the page\'s focus colour in a rule of their own (the global ring after it is plain orange, 2.84:1 on the default dark theme)',
+      ringRule.length === 1 && same(ringRule[0].selectors.slice().sort(), ['.rq-sec .rq-days:focus-visible', '.rq-sec .rq-text:focus-visible']) && same(Object.keys(ringRule[0].decls), ['outline-color']) && /^var\(--ui-focus,\s*#fff\)$/.test(ringRule[0].decls['outline-color']),
+      show(ringRule.map((r) => [r.selectors, r.decls])));
+    S.ok('...--ui-focus is the page\'s own token, and nothing later than ui-primitives.css in the dashboard redefines it',
+      /--ui-focus:\s*color-mix\(/.test(K.read('docs/pro/css/ui-primitives.css')) && /ui-primitives\.css/.test(K.read('docs/pro/dashboard.html')) && !/--ui-focus\s*:/.test(K.read('docs/assets/css/nbd-mobile.css')));
     const btn = decl('.cc-nrow.rq-row .cc-row-acts .btn');
     S.ok('a button that grows to fill its line keeps its label in the middle (the Call Center\'s .btn is inline-flex: text-align does not centre it)', btn['justify-content'] === 'center', show(btn));
     const due = decl('.rq-row .cc-next-due');
     S.ok('"23 days quiet" stays on one line beside the name', due['white-space'] === 'nowrap' && due.flex === 'none', show(due));
     const open = decl('.rq-kind[aria-expanded="true"]');
     S.ok('the draft that is open shows it: an orange border and bold, in text that clears 4.5:1', /--orange/.test(open['border-color'] || '') && open['font-weight'] === '700' && /^var\(--ui-accent-text/.test(open.color || ''), show(open));
+    // Windows high-contrast mode replaces the border colour and the text colour that mark it, and every button is bold already.
+    const openForced = decl('.rq-kind[aria-expanded="true"]', '(forced-colors: active)');
+    S.ok('...and in forced-colors mode a thicker border still shows which one is open (colour and weight are not the cue there)', openForced['border-width'] === '3px', show(openForced));
+    S.ok('...that rule is the only one in that mode', rules.filter((r) => r.media && /forced-colors/.test(String(r.media))).length === 1);
     // The view prints "No next steps right now" / "No one matches." when it lists no Next steps row. Under queue rows
     // that is false, so it is hidden when the section has rows, and only when the view lists none: the "Showing the
     // top 60 of N" line that sits in the same place when it lists some is true and stays.
