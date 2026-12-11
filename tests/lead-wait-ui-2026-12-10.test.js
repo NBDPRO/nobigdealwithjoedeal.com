@@ -230,6 +230,7 @@ function boot(opts) {
     // company-profile.js's save, as it behaves: memory first, then the write; no database or no tenant = no write, no error
     _saveCompanyProfile: async (over) => {
       co.saves.push(clone(over));
+      if (co.gate) await co.gate;   // a slow connection: the write is out until the test lets it land
       if (co.mode === 'noop') return ctx._companyProfile;
       const before = ctx._companyProfile;
       const tenant = ctx.db ? await ctx._resolveCompanyKey() : null;
@@ -1072,6 +1073,80 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
     ok('no _saveCompanyProfile on the page: it says it could not save, nothing throws', /Could not save/.test(says(missing)) && missing.co.writes.length === 0, says(missing));
   });
 
+  await block('15b. a save that lands late does not draw over a box the rep has moved on to, or take their cursor', async () => {
+    const says = (t) => { const line = t.q('[data-lw-status]'); return line ? line.textContent : ''; };
+    /** The editor open on a typed 45 and its save out on a slow connection, until land() lets it come back. */
+    const out = async (o) => {
+      const t = boot(Object.assign({ view: true }, o));
+      await show(t);
+      t.click(t.q('[data-lw="edit"]'));
+      t.type(t.q('[data-lw-in="sla"]'), '45');
+      t.co.gate = new Promise((r) => { t.release = r; });
+      t.set = K.spy(t.CC.setFilter); t.CC.setFilter = t.set;
+      t.click(t.q('[data-lw="save"]'));
+      await flush();
+      return t;
+    };
+    const land = async (t) => { t.release(); await flush(); t.clock.tick(100); t.settle(); };
+    const leave = (t, box) => { box.blur(); K.fire(t.dom, box, 'focusout'); };
+
+    // the rep has gone to the Search box while the save was out
+    const a = await out({});
+    const search = a.q('#ccSearch'); search.focus();
+    const drawn = a.draws();
+    await land(a);
+    ok('the save lands and is stored: the profile holds the new clock', a.co.writes.length === 1 && a.ctx._companyProfile.leadWait.slaMinutes === 45);
+    ok('the Search box keeps the cursor', a.d.activeElement === search);
+    ok('the list is not drawn again under it', a.set.calls.length === 0 && a.draws() === drawn, a.set.calls.length + ' calls');
+    ok('the line says Saved, where it already is', /^Saved\./.test(says(a)), says(a));
+    ok('the chips and the count already use the new clock (L1 is back inside 45 minutes)', chipOn(a, 'board', 'L1').className === 'lw-chip lw-waiting' && pillShows(a) === '1', chipOn(a, 'board', 'L1').className + ' ' + pillShows(a));
+    leave(a, search); a.clock.tick(3000); a.settle();
+    ok('stepping out of the box draws the list, once: the editor closed, the new clock, regrouped', a.set.calls.length === 1 && !a.q('[data-lw-in="sla"]') && !!a.q('[data-lw="edit"]') && /^Reply clock: 45 min/.test(a.q('.lw-strip').textContent) && same(listOf(a).slice(0, 4), ['strip', 'heading', 'row L:L2', 'note']), a.set.calls.length + ' calls, ' + JSON.stringify(listOf(a)));
+    ok('...and it does not pull the cursor onto Change', a.d.activeElement !== a.q('[data-lw="edit"]'));
+    a.clock.tick(5 * MIN); a.settle();
+    ok('...and nothing more is owed after that', a.set.calls.length === 1);
+
+    // a textarea somewhere in the view (a message being written)
+    const b = await out({});
+    const area = b.d.createElement('textarea'); b.mount.appendChild(area); area.focus();
+    await land(b);
+    ok('a textarea with the cursor is left alone as well: no draw, cursor kept', b.set.calls.length === 0 && b.d.activeElement === area && !!b.q('[data-lw-in="sla"]'));
+
+    // nobody steps out with a focusout (the tab is left, or the page is scrolled): the next minute pays what is owed
+    const c = await out({});
+    c.q('#ccSearch').focus();
+    await land(c);
+    c.q('#ccSearch').blur();
+    c.clock.tick(MIN); c.settle();
+    ok('no focusout at all: the next minute tick draws it, once', c.set.calls.length === 1 && !c.q('[data-lw-in="sla"]'), c.set.calls.length + ' calls');
+
+    // the Call Center draws the list itself first: nothing is owed any more
+    const d = await out({});
+    d.q('#ccSearch').focus();
+    await land(d);
+    d.q('#ccSearch').blur();
+    d.CC.setFilter('nextsteps'); d.settle();
+    const after = d.set.calls.length;
+    K.fire(d.dom, d.q('#ccSearch'), 'focusout'); d.clock.tick(5000); d.clock.tick(MIN); d.settle();
+    ok('a draw by the view itself pays the debt: no second draw', after === 1 && d.set.calls.length === 1 && !d.q('[data-lw-in="sla"]'), after + ' / ' + d.set.calls.length);
+
+    // a button elsewhere had the cursor: the editor still has to close, but the cursor is not pulled onto Change
+    const e = await out({});
+    const done = e.q('[data-cc="ndone"]'); done.focus();
+    await land(e);
+    ok('a button elsewhere: the list is drawn (the editor must close) and the cursor is not pulled onto Change', e.set.calls.length === 1 && !e.q('[data-lw-in="sla"]') && e.d.activeElement !== e.q('[data-lw="edit"]'), e.set.calls.length + ' calls');
+
+    // the control: the cursor is still in the editor's own box, or nowhere at all
+    const g = await out({});
+    g.q('[data-lw-in="sla"]').focus();
+    await land(g);
+    ok('control: the cursor in the editor\'s own box: drawn at once, Saved, and the cursor goes back to Change', g.set.calls.length === 1 && !g.q('[data-lw-in="sla"]') && /^Saved\./.test(says(g)) && g.d.activeElement === g.q('[data-lw="edit"]'), g.set.calls.length + ' calls, ' + says(g));
+    const h = await out({});
+    h.d.activeElement = null;
+    await land(h);
+    ok('control: the cursor nowhere in particular: drawn at once, Saved, cursor on Change', h.set.calls.length === 1 && /^Saved\./.test(says(h)) && h.d.activeElement === h.q('[data-lw="edit"]'), h.set.calls.length + ' calls');
+  });
+
   await block('16. the minute tick draws the list again only when the overdue set changed', async () => {
     /** The Call Center open on Next steps, with setFilter and reload watched. W1 crosses the limit 9 minutes in. */
     const scene = async (o) => {
@@ -1115,6 +1190,7 @@ const text1 = (el) => (el ? el.text.replace(/\s+/g, ' ').trim() : null);
       ['a row is opened', (t) => { t.CC._state.nextOpen = 'L:L1'; }, (t) => { t.CC._state.nextOpen = null; }],
       ['the calls have not loaded', (t) => { t.CC._state.loaded = false; }, (t) => { t.CC._state.loaded = true; }],
       ['the reply clock editor is open', (t) => { t.click(t.q('[data-lw="edit"]')); }, (t) => { t.click(t.q('[data-lw="cancel"]')); }],
+      ['something in the view asks not to be moved (data-hold-redraw, as an open draft does)', (t) => { const x = t.d.createElement('div'); x.setAttribute('data-hold-redraw', ''); t.mount.appendChild(x); t.fx = x; }, (t) => { t.mount.removeChild(t.fx); }],
     ];
     for (const [name, hold, lift] of blockers) {
       const s = await scene({});
