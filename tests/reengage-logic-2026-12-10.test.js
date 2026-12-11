@@ -726,8 +726,11 @@ function wordingProblems(text) {
     cutNames.map((set) => set.map((x) => linkable(x.text) === true && linkable(R.emailBody(x.text)) === true && linkable(x.subject) === true)), [[true, true, true], [true, true, true], [true, true, true], [true, true, true]]);
   same('...the half is dropped and the rest of the name is kept', cutNames.map((set) => set[2].text.split(' Winter weather')[0]),
     ['Hi ' + 'D'.repeat(29) + ', this is Sam with Acme Roofing.', 'Hi Dana, this is ' + 'S'.repeat(39) + ' with Acme Roofing.', 'Hi Dana, this is Sam with ' + 'C'.repeat(79) + '.', 'Hi Dana, this is Sam with Acme Roofing.']);
-  same('...a whole emoji is kept, at the very end of the room too', [intro({ firstName: 'Dana' + EMOJI }, { company: 'Acme Roofing' }), intro({ firstName: 'D'.repeat(28) + EMOJI + 'x' }, { company: 'Acme Roofing' }), intro(dana, { company: 'Acme ' + EMOJI + ' Roofing' })],
-    ['Hi Dana' + EMOJI + ', this is Acme Roofing.', 'Hi ' + 'D'.repeat(28) + EMOJI + ', this is Acme Roofing.', 'Hi Dana, this is Acme ' + EMOJI + ' Roofing.']);
+  same('...a whole emoji is kept in a company or rep name, at the very end of the room too; stuck to a first name it is not a name, so that greeting is just "Hi,"',
+    [intro({ firstName: 'Dana' + EMOJI }, { company: 'Acme Roofing' }), intro({ firstName: 'D'.repeat(28) + EMOJI + 'x' }, { company: 'Acme Roofing' }), intro(dana, { company: 'Acme ' + EMOJI + ' Roofing' }),
+      intro(dana, { company: 'C'.repeat(78) + EMOJI + 'x' }), intro(dana, { company: 'Acme Roofing', rep: 'S'.repeat(38) + EMOJI + 'x' })],
+    ['Hi, this is Acme Roofing.', 'Hi, this is Acme Roofing.', 'Hi Dana, this is Acme ' + EMOJI + ' Roofing.',
+      'Hi Dana, this is ' + 'C'.repeat(78) + EMOJI + '.', 'Hi Dana, this is ' + 'S'.repeat(38) + EMOJI + ' with Acme Roofing.']);
   ok('control: half an emoji really cannot go into a link, and a whole one can', linkable('Hi Dana' + EMOJI.charAt(0) + ', this is Sam.') !== true && linkable(EMOJI.charAt(1)) !== true && linkable('Hi Dana' + EMOJI) === true);
 
   const wd = watched({ id: 'L1', firstName: 'Dana', lastName: 'Smith', name: 'Dana Smith', hailHit: { at: stamp(ago(2)), sizeInches: 2 }, address: '12 Elm St', jobValue: 18000, notes: 'x', insCarrier: 'x', claimNumber: 'x' });

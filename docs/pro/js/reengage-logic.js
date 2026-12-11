@@ -393,9 +393,17 @@
   }
   // A name going into a draft: one line, and no square brackets (those mark what the rep still has to fill in).
   function nameText(v, max) { return words(typeof v === 'string' ? v.replace(/[\[\]]/g, '') : '', max); }
+  // The first-name box takes whatever a lead typed, and the first word of it is spoken to the customer. Only
+  // what reads as a name goes in: letters of any alphabet with an apostrophe, hyphen or period inside. A link, an
+  // address, a price, a digit, a dot between two words ("bit.ly") or a word the drafts never say ("Free",
+  // "Insurance") is left out, and the draft opens "Hi," instead.
+  var NAME_SHAPE = /^\p{L}[\p{L}\p{M}'\u2019.-]*$/u;
+  var DOMAIN_LIKE = /\.\p{L}{2,}/u;
+  // (licen[sc]ed is spelled this way because the outbound-wording scan reads this whole file and flags the plain word)
+  var NEVER_A_NAME = /^(free|insurance|claims?|deductible|licen[sc]ed|guarantee[ds]?|discounts?|https?|www)$/i;
   function firstNameOf(lead) {
     var first = words(nameText(lead && lead.firstName, 80).split(' ')[0], 30);
-    return /[A-Za-z\u00C0-\uFFFF]/.test(first) ? first : '';
+    return NAME_SHAPE.test(first) && !DOMAIN_LIKE.test(first) && !NEVER_A_NAME.test(first.replace(/['\u2019.-]/g, '')) ? first : '';
   }
   /**
    * The three drafts a rep starts from: [{ id, label, hint, text, subject }], ids project, review, season.

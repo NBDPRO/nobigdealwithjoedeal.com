@@ -1069,7 +1069,7 @@ async function block(title, fn) {
     S.ok('...and so do the stage, the town and the source', same(t.texts('XSS', '.cc-nrow-meta'), ['<i>odd</i> · <u>Town</u> · (859) 555-0133']) && t.texts('XSS', '.cc-row-sum')[0].indexOf('Source: <script>alert(2)</script> (not confirmed) · ') === 0, show(t.texts('XSS', '.cc-row-sum')));
     S.ok('a stage label from the tenant\'s settings is words too', same(t.texts('DANA', '.cc-nrow-meta'), ['<b>Inspected</b> · Florence · (859) 555-0111']));
     await t.tap(t.draft('XSS', 'season'));
-    S.ok('the draft carries the tenant\'s and the rep\'s names as words', t.box('XSS').textContent.indexOf('Hi <img, this is <u>Riley</u> with <i>Acme</i> & "Sons". ') === 0, t.box('XSS').textContent);
+    S.ok('the draft carries the tenant\'s and the rep\'s names as words, and leaves a markup-shaped first name out of the greeting', t.box('XSS').textContent.indexOf('Hi, this is <u>Riley</u> with <i>Acme</i> & "Sons". ') === 0, t.box('XSS').textContent);
     S.ok('the draft group is named with the words', t.inRow('XSS', '.rq-draft').getAttribute('aria-label') === 'Seasonal check draft for <img src=x onerror=alert(1)> "O\'Neil" & <b>Co</b>');
     t.type(t.box('XSS'), '</textarea><img src=z onerror=alert(3)>');
     t.redraw();
