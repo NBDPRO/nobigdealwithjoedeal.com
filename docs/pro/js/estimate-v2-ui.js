@@ -1388,7 +1388,7 @@
           <button id="v2saveCopyBtn" type="button" class="btn btn-ghost v2-save-copy" data-action="save-copy" hidden>
             📄 Save as copy
           </button>
-          <div id="v2saveStatus" style="font-size:10px;color:var(--m,#888);margin-top:6px;text-align:center;"></div>
+          <div id="v2saveStatus" class="v2-status"></div>
 
           <div class="v2-section">E-Signature</div>
           <button id="v2signPhoneBtn" type="button" class="btn btn-ghost v2-sign-phone" data-action="sign-on-phone">
@@ -1410,7 +1410,7 @@
             style="width:100%;justify-content:center;padding:12px;margin-bottom:6px;border-color:var(--orange,#BD5728);color:var(--orange,#BD5728);">
             ✍️ Send for Signature
           </button>
-          <div id="v2signStatus" style="font-size:10px;color:var(--m,#888);text-align:center;"></div>
+          <div id="v2signStatus" class="v2-status"></div>
         </div>
       </div>
 
@@ -3857,7 +3857,7 @@
     const role = MF.callerRole();
     const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
     const tell = (msg) => {
-      if (typeof say === 'function') say(msg, 'error');
+      if (typeof say === 'function') say(msg, 'error', true);
       if (typeof window.showToast === 'function') window.showToast(msg, 'warning');
     };
     const chosen = String(estimate.tier || state.tier || '');
@@ -6205,8 +6205,10 @@
     opts = opts || {};
     const statusEl = document.getElementById('v2saveStatus');
     const btn = document.getElementById('v2saveBtn');
-    const setStatus = (msg, color) => {
+    const setStatus = (msg, color, toasted) => {
       if (statusEl) { statusEl.textContent = msg; statusEl.style.color = color || 'var(--m,#888)'; }
+      // A red line is an error: also a toast, and the line scrolled into view.
+      if (color === 'var(--red,#c53030)' && msg) { if (!toasted) _toast(msg, 'error'); _lineIntoView(statusEl); }
     };
 
     // Guard: no scope. 3B: a clean reopen re-saves the faithful replay so the
@@ -6223,7 +6225,7 @@
     if (_cfgS && typeof _cfgS.checkTierShingles === 'function') {
       const chk = _cfgS.checkTierShingles(state.tier, _v2ScopeItems());
       if (!chk.ok) {
-        setStatus(chk.problems[0], 'var(--red,#c53030)');
+        setStatus(chk.problems[0], 'var(--red,#c53030)', true);
         if (window.showToast) window.showToast(chk.problems[0], 'error');
         return;
       }
@@ -6317,7 +6319,7 @@
           + (custNote ? ' ' + custNote : ''),
           (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
         if (typeof window.showToast === 'function') {
-          window.showToast('✓ Estimate saved to Firestore', 'success');
+          window.showToast('✓ Estimate saved', 'success');
         }
         if (custNote) _toast(custNote, 'warning');
         if (btn) { btn.textContent = '✓ Saved — Save Again?'; }
@@ -6367,7 +6369,7 @@
     // for these jobs, this refuses if reached anyway, and the server refuses
     // too (sendEstimateEnvelope).
     if (_kySigningBlocked()) {
-      say(KY_SIGN_MSG, 'error');
+      say(KY_SIGN_MSG, 'error', true);
       if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
       return 'ky';
     }
@@ -6390,14 +6392,14 @@
       const who = await _ensureCustomer('sign');
       if (who === 'cancel' || who === 'skip') {
         closeTab(w);
-        say(MSG_SIGN_PICK, 'error');
+        say(MSG_SIGN_PICK, 'error', true);
         if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
         return 'failed';
       }
       // The customer just chosen may make this a Kentucky insurance job.
       if (_kySigningBlocked()) {
         closeTab(w);
-        say(KY_SIGN_MSG, 'error');
+        say(KY_SIGN_MSG, 'error', true);
         if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
         return 'ky';
       }
@@ -7230,12 +7232,20 @@
     return Object.keys(out).length ? out : null;
   }
 
+  // The line under a button. An error on it is also a toast and the line is
+  // scrolled into view: on a phone the line is small and the "saved" toast sat
+  // on top of it (2026-12-10). `toasted`: the caller raises its own toast.
+  function _lineIntoView(el) {
+    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' }); } catch (_) { /* a closed builder */ }
+  }
   function _statusSetter(id) {
-    return (msg, kind) => {
+    return (msg, kind, toasted) => {
       const el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+      if (kind === 'error' && msg && !toasted) _toast(msg, 'error');
       if (!el) return;
       el.textContent = msg || '';
       if (el.classList) el.classList.toggle('v2-status-err', kind === 'error');
+      if (kind === 'error' && msg) _lineIntoView(el);
     };
   }
 

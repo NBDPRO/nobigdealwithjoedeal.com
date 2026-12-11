@@ -53,6 +53,11 @@
 /* …and really hidden while there is no saved estimate to copy: .btn sets display, which beats the hidden attribute (2026-12-10). */
 .btn.btn-ghost.v2-save-copy[hidden] { display: none; }
 
+/* Estimate builder: the line under Save and under Send for Signature (2026-12-10). It was a
+   10px inline style that the "Estimate saved" toast sat on, so a refusal could not be read. */
+.v2-status { font-size: 13px; line-height: 1.4; color: var(--m, #888); text-align: center; }
+#v2saveStatus.v2-status { margin-top: 6px; }
+
 /* Estimate and customer dialogs (js/estimate-customer-link.js, 2026-12-10): one small
    dialog above the estimate builder (10000) and the New Estimate chooser (10020). */
 /* Above the Job Templates screen (#jtModal, 10500): the card opens from it too. */
