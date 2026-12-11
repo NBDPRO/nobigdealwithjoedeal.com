@@ -88,9 +88,9 @@ all caught except one equivalent: the redraw-side focus check repeats the put-ba
 the rounds. Worth keeping here:
 
 - **A snoozed lead came back a day late.** The view's Snooze writes the day it names as `followUp`, with a hold that ends
-  at the start of that day, and the queue read that date as a plan "for today or later". A Snooze's own date (`kind:
-  'snooze'`, the hold's end day equal to the date) now parks nothing once the hold is over, so the lead is back on the
-  day the toast names, as in Next steps. Tested across a clock change as well.
+  at the start of that day, and the queue read that date as a plan "for today or later". A Snooze's own date (a hold
+  with `kind: 'snooze'` whose end day equals the date) now parks nothing once the hold is over, so the lead is back on
+  the day the toast names, as in Next steps. Tested across a clock change as well.
 - **Greeting and stage.** "undefined", "null", "NaN", "None", "Unknown" and "In-house" in the first-name box now get "Hi,"
   ("Nolan", "Una" and other real names that start the same stay names). A lead with no stamped role and a display-name
   stage ("Closed Won", "In Progress") read as open; the stage as stored is now asked first, then the snake_case form.
