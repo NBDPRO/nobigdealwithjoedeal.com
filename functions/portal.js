@@ -2627,7 +2627,8 @@ exports.getPortalMessages = onRequest(
       });
 
       // Mark unread rep messages as read by the homeowner. Best-effort.
-      if (repMessageRefs.length > 0) {
+      // A rep's own Preview loads this same thread; the rep is not the homeowner, so a preview token stamps nothing.
+      if (repMessageRefs.length > 0 && tok.purpose !== 'preview') {
         try {
           const batch = db.batch();
           repMessageRefs.forEach(ref => batch.update(ref, { readByRecipient: true }));

@@ -19,10 +19,15 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
 
 | Suite | Assertions | Red on the base commit |
 |---|---|---|
-| `portal-preview-not-a-view-2026-12-10` | 70 | 32 |
-| `buying-intent-strike-one-card-2026-12-10` | 157 | 108 |
-| `offline-one-indicator-2026-12-10` | 124 | 89 |
+| `portal-preview-not-a-view-2026-12-10` | 75 | 34 |
+| `buying-intent-strike-one-card-2026-12-10` | 165 | 109 |
+| `offline-one-indicator-2026-12-10` | 136 | 99 |
 | `visit-recorder-tab-saved-bar-2026-12-10` | 103 | 16, then it crashes at the first dock measurement (there is no dock to measure) |
+
+The last review round (three independent lenses on the pushed head) added small fixes, each with a test that was red first: a rep's
+Preview no longer stamps the read receipt on the rep's own messages, and the admin "homeowner opens" tile skips preview tokens (portal);
+a lead whose id is a word like `constructor` gets its card, and a cooldown stamp dated in the future no longer silences a customer
+(strike); coming back to a locked phone no longer shows "Weak signal" for minutes nobody watched (offline).
 
 ## 1. Portal preview counted as a customer view
 
@@ -34,14 +39,19 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   browser cannot opt out; only the exact string `'preview'` counts. A preview open records no view, sends no alert and does not spend the throttle;
   it still spends a use. Reuse of an existing link never hands a preview token to a homeowner (`portal-after-signing`, `deal-acceptance`,
   `portal-moments` filters), the photo-review screen mints its link the same way, and a preview page shows no e-sign link.
-- **Tests.** `tests/portal-preview-not-a-view-2026-12-10.test.js`: 70 behavioural assertions (real handlers over a fake Firestore, and end to end
+- **Also skipped for a preview token** (found in the last review round): the read receipt that `getPortalMessages` stamps on the rep's own unread
+  messages ("the homeowner has now seen them"), and the Team Manager's "N homeowner opens" tile, which summed `uses` over every token including the
+  rep's own Preview docs.
+- **Tests.** `tests/portal-preview-not-a-view-2026-12-10.test.js`: 75 behavioural assertions (real handlers over a fake Firestore, and end to end
   through the real strike code). Three independent reviews (security, completeness, regression and mutation) found the live e-sign link in preview,
   the crowded token-read window (now 500), and a third minter; all fixed.
 - **Not covered.** A rep who opens a link they themselves copied or texted is indistinguishable from the customer. A preview URL a rep forwards to a
   customer is untracked for up to 24 h, then answers 410. Deal-room, remote-sign, document-link and report-share URLs opened by hand have no
   preview affordance. Other portal actions taken inside a preview (request a callback, rating, message, photo upload, e-sign) still create real
   records. Stamps written before the fix stay until a real open overwrites them. `portal_tokens` documents are never deleted (a TTL or purge is an
-  infrastructure follow-up). The preview page footer says "active for 1 more day" (cosmetic).
+  infrastructure follow-up), and every Preview tap leaves one, so the two link-reuse reads (`deal-acceptance.js`, `portal-moments.js`) now read up to 500
+  token documents per lead instead of 20 (an unindexed equality read; it grows with Preview taps until a purge exists). The preview page footer says
+  "active for 1 more day" (cosmetic).
 - **Needs a deploy.** The change is in `functions/`, so it takes effect when the Cloud Functions deploy, not with hosting alone.
 
 ## 2. Six identical "viewing your..." cards
@@ -56,14 +66,18 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   on a wide screen; the rest wait their turn. A customer strikes once per 30-minute cooldown, remembered in `localStorage` key `nbd_bis_v2` (opaque
   lead ids and two timestamps, no names or phones) with an in-memory copy for when storage throws (iOS "Block All Cookies"). Full-width card up to 420
   px with safe-area gutters and 44 px targets. The pure `detectFreshViews` / `pickFreshViewNotifs` code is untouched, and the module's shipped size
-  drops from 8,052 to 7,023 bytes.
+  drops from 8,052 to 7,090 bytes.
 - **Review fixes worth knowing.** A portal-open alert carries no name or phone (`functions/estimate-view-alert.js`, `doc-link-ping.js`), so the card
   learns both from the lead the rep already has loaded; before, Call was dead on that card. The card sits at `--z-overlay - 1` (9999) and a fresh view
   waits while the command palette or any `nbdModal` is open, instead of covering their controls and burning its 45 seconds unseen. A short landscape
   phone gets one card (the cap query also matches `max-height: 500px`). A fading card is not tappable. The Call label flips black or white against
   the live `--green` (496 theme and mode rows at 4.5:1 or better; the fixed `#04150d` stays as the fallback). The sub line now says "Viewed N min
-  ago" for a view of 5 minutes or more, "Call now" only for a fresh one.
-- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 157 behavioural assertions, a 48-mutant check with no survivors. Real
+  ago" for a view of 5 minutes or more, "Call now" only for a fresh one. The last review round added two more: a lead whose own id is a word like
+  `constructor` or `toString` gets its card (the memory map inherited those names from `Object.prototype` and read them as "already struck"), and a
+  cooldown stamp dated in the future (a device clock that was once wrong) counts from the view it covered instead of silencing the customer until
+  the clock catches up.
+- **Tests.** `tests/buying-intent-strike-one-card-2026-12-10.test.js`: 165 behavioural assertions, a 48-mutant check with no survivors (run on the
+  157-assertion version; the two later fixes each have a test that was red first). Real
   Chromium on the sample dashboard: 390x844 55/55, 360x740 54/54, 430x932 54/54, desktop 1280x800 50/50, tablet 820x1180 and landscape 844x390 54/54
   each, plus the repair proofs (27/27 at four widths, 36/36 landscape and tablet matrix, theme sweep).
 - **Not covered.**
@@ -87,15 +101,20 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   one function of the clock and the queue: offline, weak (the waiting count has not dropped for 30 s on a phone that says it is online, or
   `navigator.connection` reports 2G or a round trip of 1.5 s or more, which iOS never does), syncing, or none. The number is `pending()` read at the moment the element is painted. The strip publishes its height
   as `--nbd-top-chrome` on `:root` so the strike cards and anything else pinned to the top clear it.
-- **Tests.** `tests/offline-one-indicator-2026-12-10.test.js`: 124 behavioural assertions (the old weak-signal suite is ported into it), a
-  46-mutant check where 43 are killed and 3 are equivalent. Real Chromium at 360, 390, 430 and landscape on the customer page: one amber strip,
+  The clock also starts again when the page comes back after a long time unwatched (a locked phone, another app in front): it measures saves that
+  did not move while someone could see them, so minutes in a pocket no longer read as "weak signal" on the first redraw after returning.
+- **Tests.** `tests/offline-one-indicator-2026-12-10.test.js`: 136 behavioural assertions (the old weak-signal suite is ported into it), a
+  46-mutant check where 43 are killed and 3 are equivalent (run before the last fix, which has its own red-first tests and a 500-sequence model
+  check). Real Chromium at 360, 390, 430 and landscape on the customer page: one amber strip,
   appearing about 32 s after the pill, and `--nbd-top-chrome` equal to the strip's height (94 px at 390 with a 47 px inset, 47 px at 360, 106 px at
-  430, 32 px in landscape). The dashboard's shipped script bytes drop by 2,745.
+  430, 32 px in landscape). The two scripts the page loaded (6,374 + 4,018 shipped bytes) are now one of 7,730, so every page that loaded both ships 2,662 bytes less.
 - **Not covered.**
-  - `offline-manager.js` still owns a separate sticky warning (`#nbd-offline-banner`, z-index 99000, "offline items were lost") that paints over the strip when it appears. The alert-health banners paint over it too.
+  - `offline-manager.js` still owns a separate sticky warning (`#nbd-offline-banner`, z-index 99000, "offline items were lost") that paints over the strip when it appears. The alert-health banners paint over it too. Measured in the last review: on the customer page the sticky warning (102 px) completely covers the strip (96 px) until its x is tapped; the owner/admin alert-health banner (48 to 80 px) hides the strip and every header control at 360x740 and in landscape, half-clips the strip's first line on a notched phone, and on a phone without a notch covers the top 16 px of a strike card. The strip itself never overlaps a strike card.
+  - While the strip is up, the header controls under it (notifications, profile menu) cannot be tapped, and in pill mode the pill sits over the clock and bell icons. The deleted banner had the same position and z-index, so this is not new, but it now also applies to the "weak" case.
   - `--nbd-top-chrome` follows the 4 s poll, so it lags after a safe-area inset change (an orientation turn), and nothing observes the strip's size.
   - On five dark themes with a dark `--gold` the strip text sits at 2.70 to 3.75:1 (the same ratio the old banner had).
-  - The e2e spec edit (`tests/e2e/phone-offline-safety.spec.js`) can only run in CI's e2e shard.
+  - The e2e spec edit (`tests/e2e/phone-offline-safety.spec.js`) ran green in CI's e2e shard 3 (185 tests) on the pushed head.
+  - `#nbd-offline-banner` is also the id of the sticky warning above, so an assertion of "no `#nbd-offline-banner`" false-positives on the customer page.
   - Nothing ran on WebKit.
 
 ## 4. Record button over Home content
@@ -104,9 +123,13 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   (the red unfiled badge overhangs to x 76), inside the content lane (Home text starts at x ~41, cards at x 24). On phones the document is the scroller,
   so every row scrolls under a fixed circle at some scroll position.
 - **Padding already works where padding can work.** `visit-recorder.css` reserves 80 + 74 + safe-area px under every `.view-scroll`: measured
-  end-of-list clearance is +137.8 px (390x844), +104.2 px (360x740), +137.8 px (430x932). What Jo photographed is the stationary mid-scroll state: over a
-  40 px-step scroll sweep the circle overlaps text at 86% of positions at 390x844 (95% at 360x740, 79% at 430x932) and covers at least a quarter of a
-  Call / Maps / Handled button at 24%. The same overlap exists on every phone view, not only Home.
+  end-of-list clearance is +137.8 px (390x844), +104.2 px (360x740), +137.8 px (430x932). What Jo photographed is the stationary mid-scroll state. Over a
+  40 px-step scroll sweep (flag off, saved bar, 42 calls owed; re-measured in the final review) the circle's box overlaps a Call / Maps / Handled
+  button at about 91% of positions at 390x844 (92% at 360x740, 91% at 430x932), covers at least a quarter of one at about 24% (390x844), and a tap
+  aimed at a button or a line of text would land on the circle at about 6% (390x844). Over the glyphs of ordinary text (not button labels) the circle
+  overlaps at about 5% (4% at 360 and 430). An earlier draft quoted "text overlap at 86% / 95% / 79%"; that came from a harness that counted the
+  label glyphs inside those buttons with box rectangles, two later runs did not reproduce it, and it is withdrawn. The same overlap exists on every
+  phone view, not only Home.
 - **The fix already existed, and never reached Jo's phone.** 2026-11-19 (Jo's call): `visit-recorder-tab.js` puts a Record cell in the bottom nav and the
   round button goes away. It is dark behind the Firestore flag `recordVisitTab`, and it refused every account with a saved nav bar. Jo's phone has a saved
   bar (HOME, CRM, JOB TEMPLATES, D2D, MORE), so even with the flag on the shipped code declined and the overlap numbers were identical.
@@ -114,7 +137,12 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   matching the launcher's (Classic, Bento, or no layout stamped). It follows `layoutchange` and customizer repaints. While docked the round button is
   invisible, `tabindex="-1"` and `aria-hidden`, and it comes back at 769 px and wider. A label-fit guard keeps the Record label from touching its
   neighbours (re-measured on width change and when fonts finish loading). Enter and Space work, and the long-press protections match the round button's.
-  Still dark. Tests: `tests/visit-recorder-tab-saved-bar-2026-12-10.test.js` (103 assertions, 73 of 74 mutants killed);
+  Still dark. **This is dark on merge: nothing changes on Jo's phone until the flag is set**, and the padding or inset Jo's report asked for was
+  deliberately not added (the end-of-list clearance above already works; no padding can fix a mid-scroll overlap).
+- **What changed for accounts that never saved a bar** (also dark): the same file now applies the layout gate to the default-bar path too (the Record
+  cell is no longer drawn in Island, Field, Focus, Inbox, Mission, Crew and OS, where the nav is hidden), and the cell gained keyboard access
+  (`tabindex=0`, Enter and Space), the hidden round button's `tabindex` and `aria-hidden`, and the long-press guard. These are inseparable from the
+  saved-bar cell in `visit-recorder-tab.js` but they are more than the report asked for, so Jo can accept or strip them. Tests: `tests/visit-recorder-tab-saved-bar-2026-12-10.test.js` (103 assertions, 73 of 74 mutants killed);
   `visit-recorder-tab-2026-11-19` case C is flipped on purpose (a saved bar used to be a refusal).
 - **To turn it on for Jo's phone** (agents never write prod): in Firestore set `feature_flags/{jo's uid}` field `recordVisitTab: true`
   (`feature_flags/_default` widens it to everyone). Then reload the CRM on the phone. There is no in-app switch: `prod-flags-panel.js` shows
@@ -124,7 +152,9 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
 - **Not covered.** Flag-off accounts and desktop (769 px and wider) keep the round button, so the overlap stays there by design. The Record cell is
   3.5 px taller than its neighbours; the light-theme and reduced-motion recording cue is unstyled; `deadNavTaps` in the e2e specs will flag
   `#mni-record`; the bar reflows from five to six cells when the lazy bundle lands. These are listed in the dated section of the phone-layout
-  sweep. Not measured on a real iPhone (Chromium with emulated safe-area insets).
+  sweep. Kanban full screen on a phone with the flag on hides the bottom nav (`kanban-force.css`) while `visit-recorder.css` has already hidden the
+  round button, so no Record control shows there (derived from the CSS, not driven in a browser; it already applies to default-bar accounts with the
+  flag on, and saved-bar accounts are newly exposed to it). Not measured on a real iPhone (Chromium with emulated safe-area insets).
 
 ## Follow-ups noticed, not done (none of them is in this PR)
 
@@ -138,7 +168,20 @@ Red-before / green-after, measured on the untouched base commit (`535a6ae`) with
   fix the strip contrast on the five dark-`--gold` themes.
 - `.view-scroll`'s 80 px bottom padding double-counts the nav that `body` padding already reserves: about 110 px of dead space after the last row
   (`visit-recorder.css`).
-- `scripts/run-test-manifest.js` FLOORS is stale by 30 (a warning only; never edit FLOORS per PR).
+- Portal: the admin tile now skips preview tokens, but the `portal_tokens` purge above would also stop the 500-document link-reuse reads from growing.
+- Record dock: kanban full screen on a phone leaves no Record control once the flag is on (see section 4); the cell, the long-press guard and the
+  hidden round button's `tabindex` / `aria-hidden` are all still dark.
+- References to the deleted `offline-banner.js` that were left as they were (history or a comment, nothing runs them): the comment in
+  `docs/pro/css/dashboard-app.css` ("offline-banner exists to EXPLAIN the toasts"), row VW-307 in `overnight/crm/inventory/views.md`,
+  `documentation/projects/SESSION-2026-11-14-wave1-field-daily.md`, `documentation/archive/WAVES.md`, and the harmless `NBDOfflineBanner` name in a
+  not-on-window list in `tests/smoke/dashboard.test.js`.
+- `scripts/run-test-manifest.js` FLOORS is stale by 31 (a warning only; never edit FLOORS per PR).
 - `docs/pro/dashboard.html` is one inline `style=` literal under its ratchet ceiling (816 against 817); that slack predates this PR.
 - `coach-4-screens-2026-11-30` is red on `main` (PR 3429 fixes it); not touched here.
+- `tests/e2e/inbox-layout.spec.js:81` ("thanks for reaching out|got your message") is a time-of-day failure that is not in this PR: for a run that
+  reaches it between 23:30 and 23:59:59 UTC, `buildItems` in `docs/pro/js/layouts/inbox.js` ranks the seeded lead's "You promised" nudge
+  (due at the end of the day) above its web-lead reason (due 30 minutes after creation), so the draft is the generic "following up on your roof"
+  line. Reproduced against the untouched base logic (09:00 to 23:29 passes, 23:31 to 23:59 fails); it failed the same way on this PR and on an
+  unrelated one at 23:33 and 23:38 UTC, and passes again after midnight. A fix is to give the seeded person one deterministic primary reason or
+  to pin the clock in the spec.
 - A real-iPhone pass of all four fixes (the Record dock once the flag is on), and VoiceOver on the strike card and the sync strip.

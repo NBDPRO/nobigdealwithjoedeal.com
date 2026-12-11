@@ -332,6 +332,34 @@ const only = (w) => { const v = w.indicators(); return v.length === 1 ? v[0] : n
     await w.advance(8000);             // 36 s after: a poll has run since the 30 s mark
     one = only(w);
     ok(name + ': ...and the strip once 30 s have passed since the reconnect', !!one && one.strip && /Weak signal\. 3 changes are saved on this phone/.test(one.text), JSON.stringify(w.indicators()));
+
+    // A phone in a pocket: the page is suspended, no timers run, and the 30 s measure saves that did not move while
+    // being WATCHED. Coming back, the first redraw (iOS can fire 'focus' before 'visibilitychange') must not call the
+    // minutes nobody looked at a weak signal.
+    const hide = () => { w.doc.visibilityState = 'hidden'; (w.doc.listeners.visibilitychange || []).slice().forEach((f) => f({ type: 'visibilitychange' })); };
+    const show = () => { w.doc.visibilityState = 'visible'; };
+    const visible = () => (w.doc.listeners.visibilitychange || []).slice().forEach((f) => f({ type: 'visibilitychange' }));
+    w = world(page); w.queue(2); w.boot();
+    await w.advance(6000);
+    one = only(w);
+    ok(name + ': (setup) 2 saves waiting on a good link: the pill', !!one && !one.strip && /2 changes waiting to sync/.test(one.text), JSON.stringify(w.indicators()));
+    hide(); await w.advance(300000); show();   // five minutes away
+    w.fire('focus');
+    one = only(w);
+    ok(name + ': back after 5 minutes away, the first redraw (focus): the pill, not "Weak signal" for minutes nobody watched', !!one && !one.strip && /2 changes waiting to sync/.test(one.text), JSON.stringify(w.indicators()));
+    visible(); await w.advance(250);
+    one = only(w);
+    ok(name + ': ...and the queue read that follows agrees (still 2 waiting): still the pill', !!one && !one.strip && /2 changes waiting to sync/.test(one.text), JSON.stringify(w.indicators()));
+    await w.advance(34000);
+    one = only(w);
+    ok(name + ': ...and once they have really sat unmoved for 30 s of being watched: the strip', !!one && one.strip && /Weak signal\. 2 changes are saved on this phone/.test(one.text), JSON.stringify(w.indicators()));
+    w = world(page); w.queue(2); w.boot();
+    await w.advance(6000);
+    hide(); await w.advance(300000); w.drain(); show();   // it synced while the phone was away
+    w.fire('focus');
+    ok(name + ': the queue emptied while away: the first redraw is not a "Weak signal" strip', !w.indicators().some((v) => v.strip), JSON.stringify(w.indicators()));
+    visible(); await w.advance(1000);
+    ok(name + ': ...and once the queue is read again there is nothing to say', w.indicators().length === 0, JSON.stringify(w.indicators()));
   }
 
   section('the one count — pending() is the larger of the queue rows and the saves settle() still waits on');

@@ -39,6 +39,9 @@
   // Saves that have waited this long without the waiting count dropping, on a phone that says it is online, mean a
   // weak signal: one bar of LTE is "online", and iOS has no connection API to say otherwise.
   const WEAK_AFTER_MS = 30000;
+  // The 30 s above counts saves that did not move while the page was being WATCHED. A page nobody looked at for this
+  // long (a locked phone, another app in front) ran no poll, so the clock starts again when it is back.
+  const UNWATCHED_MS = 3 * POLL_MS;
   const SAVED_ON_PHONE = 'Saved on phone — will sync';
 
   let _count = null;        // last count read from the mutation queue
@@ -47,6 +50,7 @@
   let _shellAsked = false;
   let _since = 0;           // when the waiting count last moved (restarts when it drops); 0 = nothing waiting
   let _last = 0;
+  let _seen = 0;            // when the indicator was last worked out
 
   function _online() {
     return !(typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -147,6 +151,8 @@
 
   // What the indicator is: 'offline' and 'weak' are the strip, 'syncing' the pill, '' nothing to say.
   function _mode(now, n) {
+    if (_seen && now - _seen > UNWATCHED_MS) _since = 0;
+    _seen = now;
     if (!_online()) { _since = 0; _last = 0; return 'offline'; }   // the clock starts again on reconnect
     // The clock measures saves NOT moving: it restarts whenever the waiting count drops (they are syncing), so a
     // rep saving steadily on a good link never sees "weak signal".

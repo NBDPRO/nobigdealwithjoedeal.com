@@ -215,6 +215,7 @@ const PORTAL = require(fnPath('portal.js'));
 const AUDIT = require(fnPath('customer-audit.js'));
 const DEAL = require(fnPath('deal-acceptance.js'));
 const PAS = require(fnPath('portal-after-signing.js'));
+const ADMIN = require(fnPath('handlers/admin.js'));
 const STRIKE = require(path.join(ROOT, 'docs/pro/js/buying-intent-strike.js'));
 
 function mkRes() {
@@ -570,6 +571,31 @@ const callCreate = (data, who) => PORTAL.createPortalToken({ auth: { uid: (who |
   ok('a rep\'s preview of the same estimate is handed no signing link anywhere in the view', r.statusCode === 200 && r.body.estimate && !r.body.estimate.signUrl && JSON.stringify(r.body).indexOf('esign.html') === -1 && JSON.stringify(r.body).indexOf(SIGN_TOKEN) === -1, JSON.stringify(r.body && r.body.estimate && r.body.estimate.signUrl));
   ok('...the page still shows that a signature is awaited (its card falls back to "Check your email")', r.body.estimate.signatureStatus === 'sent', JSON.stringify(r.body.estimate && r.body.estimate.signatureStatus));
   ok('...and nothing about the envelope changed', W.docs[`esign_envelopes/${ENVELOPE}`].status === 'sent' && !W.docs[`esign_envelopes/${ENVELOPE}`].viewedAt && W.docs[`esign_tokens/${SIGN_TOKEN}`].status === 'pending');
+
+  // ========================================================================
+  console.log('\n9. what else counts a homeowner: the read receipt on the rep\'s messages, and the admin "homeowner opens" tile');
+  // ========================================================================
+  // getPortalMessages stamps readByRecipient on the rep's unread messages ("the homeowner is now seeing them"), and the
+  // preview page loads that same thread on mount. The rep is not the homeowner.
+  const MSG = `leads/${LEAD}/portal_messages/m1`;
+  const unreadRepMsg = () => ({ source: 'rep', text: 'We can start Monday.', readByRecipient: false, createdAt: Timestamp.fromMillis(Date.now() - 3600e3) });
+  world(); W.docs[MSG] = unreadRepMsg();
+  r = await post(PORTAL.getPortalMessages, { token: PREVIEW });
+  ok('a preview still lists the thread (200, one message)', r.statusCode === 200 && r.body && r.body.messages.length === 1, String(r.statusCode));
+  ok('...and does not mark the rep\'s own message "read by the homeowner"', W.docs[MSG].readByRecipient === false, JSON.stringify(W.docs[MSG]));
+  world(); W.docs[MSG] = unreadRepMsg();
+  r = await post(PORTAL.getPortalMessages, { token: CUSTOMER });
+  ok('CONTROL: the homeowner\'s own token does stamp the read receipt', r.statusCode === 200 && W.docs[MSG].readByRecipient === true, JSON.stringify(W.docs[MSG]));
+  // The Team Manager tile: "N homeowner opens" is the sum of portal_tokens.uses over the month's links.
+  const asAdmin = () => ADMIN.getAdminAnalytics({ auth: { uid: 'admin-1', token: { role: 'admin' } }, data: {} });
+  const mintedAt = Timestamp.fromMillis(Date.now() - DAY);
+  const homeownerLink = tokDoc({ uses: 2, mintedAt, expiresAt: Timestamp.fromMillis(Date.now() + 30 * DAY) });
+  world({ [`portal_tokens/${CUSTOMER}`]: homeownerLink });
+  let stats = await asAdmin();
+  ok('CONTROL: one homeowner link opened twice reads 1 link, 2 opens', stats.portal.linksMinted30d === 1 && stats.portal.portalViews30d === 2, JSON.stringify(stats.portal));
+  world({ [`portal_tokens/${CUSTOMER}`]: homeownerLink, [`portal_tokens/${PREVIEW}`]: tokDoc({ purpose: 'preview', uses: 4, mintedAt }) });
+  stats = await asAdmin();
+  ok('a rep\'s own Preview doc and its 4 opens are neither a link sent nor homeowner opens: the tile still reads 1 link, 2 opens', stats.portal.linksMinted30d === 1 && stats.portal.portalViews30d === 2, JSON.stringify(stats.portal));
 
   // ========================================================================
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

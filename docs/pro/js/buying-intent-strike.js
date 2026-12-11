@@ -155,14 +155,19 @@
   // followed its last strike (the server drops views inside that window too:
   // FRESH_VIEW_COOLDOWN_MS, functions/customer-audit.js) and is newer than the
   // view the last card covered.
-  // A lead id can come from a notification (a user can plant their own): the maps keyed by one (cards, and by in scan()) have no prototype, so "__proto__" is just a key.
+  // A lead id can come from a notification (a user can plant their own): the maps keyed by one (cards, by in scan(), and the record map ld() builds) have no prototype, so "__proto__" is just a key.
   var D = document, SID = 'nbd-buying-intent-stack', KEY = 'nbd_bis_v2', COOL = 18e5, mem = {}, cards = Object.create(null), tm;
 
   function ld() {
-    var s = {}, a;
+    var s = Object.create(null), a, n = Date.now();
     try { a = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     [a, mem].forEach(function (o) {
-      for (var k in o) { var r = o[k]; if (r && isFinite(r[0] + r[1]) && !(s[k] && s[k][0] > r[0])) s[k] = r; }
+      for (var k in o) {
+        var r = o[k];
+        if (!r || !isFinite(r[0] + r[1])) continue;
+        if (r[0] > n) r = [Math.min(r[1], n), r[1]]; // stamped in the future (a clock that was wrong): the strike came after the view it covered, not tomorrow
+        if (!(s[k] && s[k][0] > r[0])) s[k] = r;
+      }
     });
     return s;
   }

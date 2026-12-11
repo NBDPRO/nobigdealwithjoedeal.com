@@ -33,22 +33,29 @@ the next session needs to act on it.
 ## Merge notes
 
 - The PR changes `functions/**`, so the push-to-main deploy runs the Cloud Functions step as well as hosting.
-- CI is red on one suite only: `coach-4-screens-2026-11-30`, which is red on `main` itself; PR 3429 fixes it. The unit job's log is cut off at the
+- CI: the one real red is `coach-4-screens-2026-11-30`, which is red on `main` itself; PR 3429 fixes it. The unit job's log is cut off at the
   end (`run-test-manifest.js` prints per-suite groups and then exits), but its stderr `FAILED:` line lists every failed suite and is complete.
+  A second red seen late on 2026-12-10 is not this PR: `tests/e2e/inbox-layout.spec.js:81` (Authed E2E shard 2) fails for any run that reaches
+  it between 23:30 and 23:59:59 UTC (the seeded lead's end-of-day "You promised" nudge outranks its web-lead reason, so the draft is the generic
+  one; it failed the same way on an unrelated PR at 23:38 UTC and passes after midnight). Re-run the job, or push, outside that window. Shard 3,
+  which runs the edited `phone-offline-safety.spec.js`, was green (185 tests).
 - Asset versions moved: `offline-sync-status.js?v=2`, `offline-sync.css?v=2`, `buying-intent-strike.js?v=4`, `visit-recorder-tab.js?v=2` through
   `dark-features.js?v=8`, plus the portal files. A new `css/buying-intent-strike.css?v=1` link sits after `css/materials-list.css` in
   `dashboard.html`. Do not put a new `<link>` within three lines of `css/offline-sync.css`: another patch's context window overlaps and a plain
   `git apply` fails (`--3way` hides it).
-- `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down (exact headroom, dashboard 472 B to
-  4,246 B, customer page 1,896 B to 4,641 B); script tags are 199/200 on the dashboard and 127/128 on the customer page, so one more boot tag
-  fits on each and no ceiling was touched.
+- `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down. Exact figures from the test's
+  own measure (pinned esbuild): the base commit had 514 B of headroom on the dashboard (2,685,438 B of 2,685,952) and 1,948 B on the customer page
+  (1,416,292 B of 1,418,240), both pages at their script-tag ceilings (200/200 and 128/128). This branch measures 2,681,856 B (4,096 B of headroom,
+  199 tags) and 1,413,682 B (4,558 B, 127 tags): one more boot tag fits on each, and no ceiling was touched.
 
 ## Left on purpose
 
 - Forwarded preview URLs, other token surfaces and in-preview actions (portal), the alert-health banner and sticky offline warning stacking, the
   strike card's no-preemption and accessibility details, the Record cell's rough edges: all listed in the QA note's follow-ups.
-- `scripts/run-test-manifest.js` FLOORS (stale by 30; a warning only, never edited per PR) and the pre-existing slack of one `style=` literal on
+- `scripts/run-test-manifest.js` FLOORS (stale by 31; a warning only, never edited per PR) and the pre-existing slack of one `style=` literal on
   `dashboard.html`.
+- Kanban full screen on a phone with the flag on leaves no Record control, and references to the deleted `offline-banner.js` remain in a CSS comment
+  and a few old notes (all listed in the QA note's follow-ups).
 
 ## Lessons
 

@@ -472,6 +472,10 @@ console.log('\n5. nothing re-fires: blocked storage, cold start, 300 customers, 
   ok('a view after the cooldown ended strikes', rule({ L1: [NOW - 40 * MIN, NOW - 41 * MIN] }, 1) === 1);
   ok('…but a view that happened INSIDE the cooldown stays quiet even after it ended', rule({ L1: [NOW - 40 * MIN, NOW - 41 * MIN] }, 25) === 0);
   ok('no record: strike', rule({}, 1) === 1);
+  // A stamp from the future (the device clock was wrong when it was written and has been corrected since) is not a strike
+  // that "has not happened yet": it must not silence the customer for as long as it stays ahead of the clock.
+  ok('a record stamped a day in the FUTURE does not silence the customer: a view 40 min after the one it covered strikes', rule({ L1: [NOW + 24 * H, NOW - 41 * MIN] }, 1) === 1);
+  ok('…while a view inside the 30 min after the view it covered is still dropped', rule({ L1: [NOW + 24 * H, NOW - 10 * MIN] }, 1) === 0);
 
   // The cooldown mirrors the server's FRESH_VIEW_COOLDOWN_MS (30 min, functions/customer-audit.js): to the second.
   const S = NOW - 40 * MIN;
@@ -630,7 +634,17 @@ console.log('\n9. the card is built from text nodes, with no inline styles, and 
     const evil = { id: 'evil', type: 'estimate_viewed', leadId: id, estimateId: 'EX', customerName: 'Evil', customerPhone: '(000) 000-0000', estimateAmount: 99999, createdAt: ts(NOW - 5000) };
     const p = makeWorld({ phone: true, ls: 'ok', leads: [LEAD], estimates: [est('E1', 18000, 1)], notifications: [evil] });
     p.cycle('focus');
-    ok('a notification whose leadId is "' + id + '" writes nothing onto Object.prototype and does not stop the real customer\'s card', p.proto() === ',,,' && showsOne(p, 'Tess Fixture is viewing your $18K estimate'), p.proto() + ' / ' + titles(p).join(' | '));
+    const planted = titles(p).join(' | ');
+    dismiss(p); p.cycle('focus');
+    ok('a notification whose leadId is "' + id + '" writes nothing onto Object.prototype, gets its own card like any customer, and does not stop the real customer\'s card behind it',
+      p.proto() === ',,,' && /^🔥 Evil is viewing/.test(planted) && showsOne(p, 'Tess Fixture is viewing your $18K estimate'), p.proto() + ' / ' + planted + ' / ' + titles(p).join(' | '));
+  }
+  // ...and a lead whose own id is such a word is a customer like any other: one card, once (not none, not one per refocus).
+  for (const id of ['constructor', 'toString', 'hasOwnProperty', 'valueOf', 'isPrototypeOf', '__proto__']) {
+    const odd = { id, firstName: 'Odd', lastName: 'Fixture', phone: '5555550199', stage: 'estimate sent', lastPortalOpenAt: minsAgo(1) };
+    const o = makeWorld({ phone: true, ls: 'ok', leads: [odd] });
+    o.cycle('focus'); o.cycle('focus');
+    ok('a lead whose own id is "' + id + '" gets its one card', showsOne(o, 'Odd Fixture is viewing your portal') && o.strikes.length === 1, titles(o).join(' | ') + ' / ' + o.strikes.length + ' strikes');
   }
 }
 
