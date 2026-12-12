@@ -32,6 +32,9 @@ function openEditCustomerModal() {
   // Planned week (2026-09-29) — shown only while there is no exact day.
   const _sw = document.getElementById('editScheduledWeek');
   if (_sw) _sw.value = lead.scheduledDate ? '' : (lead.scheduledWeek || '');
+  // Pipeline stage + "invoiced outside the CRM" (2026-12-12 live test;
+  // customer-stage-invoice.js builds and fills those fields).
+  if (window.NBDCustomerStageInvoice) window.NBDCustomerStageInvoice.fill(lead);
   // nbdModal owns visibility + Esc/backdrop close (batch-4 consolidation).
   window.nbdModal.open('editCustomerModal');
 }
@@ -144,6 +147,12 @@ async function saveCustomerEdits() {
       if (_d.length < 10 || _d.length > 15) { _bad('Phone needs at least 10 digits.', 'editPhone'); return; }
     }
     if (updates.jobValue < 0) { _bad('Job value can’t be negative.', 'editJobValue'); return; }
+    // Stage + outside invoice (customer-stage-invoice.js). The invoice rides
+    // this save; a changed stage moves AFTER it, through progressStage, so it
+    // gets the same gate, confirm and Undo as every other stage move.
+    const _si = window.NBDCustomerStageInvoice ? window.NBDCustomerStageInvoice.read(window._currentLead) : {};
+    if (_si.error) { _bad(_si.error, _si.focus); return; }
+    if ('externalInvoice' in _si) updates.externalInvoice = _si.externalInvoice;
     // Install day + arrival window (2026-09-29). Written only when the field
     // is on the page — an older cached modal has no date input, and writing
     // '' from a missing one would wipe a date set on the dashboard.
@@ -200,6 +209,9 @@ async function saveCustomerEdits() {
     }
     closeEditCustomerModal();
     if (typeof showToast === 'function') showToast('Customer info updated', 'success');
+    if (_si.stage && typeof window.progressStage === 'function') {
+      try { await window.progressStage(_si.stage); } catch (e) { console.warn('[editCustomer] stage move failed', e && e.message); }
+    }
   } catch(e) {
     console.error('Save failed:', e);
     if (typeof showToast === 'function') showToast('Failed to save: ' + e.message, 'error');

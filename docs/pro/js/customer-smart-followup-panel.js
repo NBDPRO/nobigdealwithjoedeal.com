@@ -74,9 +74,7 @@
     const message = 'Send this ' + how + ' to ' + name + ' at ' + (what.to || '?') + '?\n'
       + (what.subject ? '\nSubject: ' + what.subject + '\n' : '')
       + '\n' + (what.text || '');
-    if (typeof window.nbdConfirm === 'function') {
-      return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
-    }
+    if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
     return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
   }
 

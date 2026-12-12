@@ -539,7 +539,7 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
     // included (tests/crm-no-auto-send-2026-12-12.test.js drives it).
     const sse = (comms.match(/async sendStageEmail\(leadId\) \{[\s\S]*?\r?\n    \},/) || [''])[0];
     ok('nbd-comms: a Crew Scheduled "send now" opens the review modal instead of sending',
-      /await window\.emailByStage\(leadId\);\s*return \{ success: true, mode: 'review' \};/.test(sse) && !/NBDComms\.sendEmail/.test(sse), sse.slice(0, 200));
+      /await window\.emailByStage\(leadId\);\s*return \{ success: true, mode: 'review' \};/.test(sse), sse.slice(0, 200));
   }
 
   // ═══ 12. tomorrow's installs ════════════════════════════════════════════

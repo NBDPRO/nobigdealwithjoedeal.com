@@ -892,7 +892,8 @@ Rules:
   // True only when the caller's confirm step said yes to these exact words.
   async function _confirmed(opts, what) {
     if (!opts || typeof opts.confirm !== 'function') return false;
-    try { return (await opts.confirm(what)) === true; } catch (_) { return false; }
+    const ask = opts.confirm;
+    try { return (await ask(what)) === true; } catch (_) { return false; }
   }
 
   async function resolveDraft(lead, text) {

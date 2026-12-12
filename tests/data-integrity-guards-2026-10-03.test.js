@@ -229,8 +229,10 @@ function makeDb() {
       showToast: (o) => rec.toasts.push(o), console: { warn() {}, log() {} },
     };
     vm.createContext(sb);
-    vm.runInContext(lift(CP, '_leadHasInvoice') + '\n' + lift(CP, '_offerInvoiceOnWin') + '\nglobalThis.__o = _offerInvoiceOnWin;', sb);
-    rec.ret = await sb.__o({ id: 'L1', firstName: 'Pat', lastName: 'Q' });
+    // 2026-12-12: _offerInvoiceOnWin first asks _externallyInvoiced (a job
+    // billed outside the CRM gets no offer), so it is lifted too.
+    vm.runInContext(lift(CP, '_externallyInvoiced') + '\n' + lift(CP, '_leadHasInvoice') + '\n' + lift(CP, '_offerInvoiceOnWin') + '\nglobalThis.__o = _offerInvoiceOnWin;', sb);
+    rec.ret = await sb.__o(Object.assign({ id: 'L1', firstName: 'Pat', lastName: 'Q' }, (opts && opts.lead) || {}));
     return rec;
   }
   {
@@ -246,6 +248,10 @@ function makeDb() {
   {
     const r = await offer([], { fail: true });
     ok('invoice check failed → still offers (never silently skips)', r.ret === true && r.toasts.length === 1);
+  }
+  {
+    const r = await offer([], { lead: { externalInvoice: { number: 'INV-88', date: '2026-12-01', amountCents: 45000 } } });
+    ok('won and marked invoiced outside the CRM → no offer (2026-12-12)', r.ret === false && r.toasts.length === 0);
   }
   ok('moveCard offers it after a commit that entered a won stage',
     /const \{ historyEvent, enteredWon \} = await commitStageChange\(/.test(CP) && /if \(enteredWon\) _offerInvoiceOnWin\(lead\);/.test(CP));

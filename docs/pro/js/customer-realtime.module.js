@@ -41,9 +41,7 @@
     const who = portalReplyName(leadId);
     const possessive = who === 'the homeowner' ? "the homeowner's" : who + "'s";
     const message = 'Send this to ' + possessive + ' portal? They\'ll see it.\n\n"' + text + '"';
-    if (typeof window.nbdConfirm === 'function') {
-      return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
-    }
+    if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
     return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
   }
 

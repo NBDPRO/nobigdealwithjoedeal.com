@@ -17,6 +17,8 @@
     "lead-form-notes-timeline-2026-12-12.test.js",
     "load-status-banner-2026-12-12.test.js",
     "push-optin-dismiss-2026-12-12.test.js",
+    "add-job-stage-address-dates-2026-12-12.test.js",
+    "jobs-stages-live-test-2026-12-12.test.js",
     "ds-safety-logic-2026-11-29.test.js",
     "ds-streaks-logic-2026-11-29.test.js",
     "ds-layout-focus-2026-11-29.test.js",

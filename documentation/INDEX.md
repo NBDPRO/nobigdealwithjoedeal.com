@@ -727,6 +727,7 @@ Standalone reports: [phone-audit-2026-09-25](qa/phone-audit-2026-09-25.md) · [t
 
 Campaign folders (each has its own STATUS / BUG-LOG / CLEANUP):
 
+- [crm-live-test-2026-12-12](qa/crm-live-test-2026-12-12/BUG-LOG.md) — Joe's Dec 12 live CRM test: 19 items (12 fixed, 5 partial, 2 not reproduced): every job keeps its own card, Closed moves ask new job or reopen, typed city kept, billed-outside-the-CRM fields, no auto-send, load banner; decisions for Joe
 - [credentials-page-2026-10-13](qa/credentials-page-2026-10-13/README.md) — the /credentials page + generated strip (homepage, /about): what shipped, 390 px check, the IKO fields Jo still owes
 - [never-forget-2026-10-13](qa/never-forget-2026-10-13/FINDINGS.md) — adversarial sweep of Today/labels/promises/callWatch; 5 fixed, ranked open findings
 - [crm-header-compact-2026-10-13](qa/crm-header-compact-2026-10-13/README.md) — phone CRM header made compact (first card 588 px to 413 px at 390x844): tabs one row, banner one line, stats + card style one row; before/after shots

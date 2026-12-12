@@ -19,6 +19,8 @@
  *                                     any other job is written directly
  *   NBDJobs.add(lead, fields)         a new job for this customer
  *
+ * (Superseded 2026-12-12 for the BOARD — every job now keeps its own card;
+ * see cardsFor. The rule below still decides promotion.)
  * Jo (J3, 2026-09-30): "show the new job only if we've already collected
  * full payment and the other job is officially closed out, otherwise we can
  * have two open job cards." So a customer shows ONE CARD PER OPEN JOB; with
@@ -45,6 +47,7 @@
     'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
     'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
     'installCompletedAt',
+    'externalInvoice',
   ];
 
   const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis()
@@ -77,14 +80,13 @@
       c._jobTitle = j.title || null;
       return c;
     };
-    // The active job is judged on the LEAD's fields (the mirror may lag a beat).
-    const effective = list.map((j) => (j.id === activeId ? Object.assign({}, j, pick(lead)) : j));
-    const open = effective.filter(isOpen);
-    if (open.length) return open.map(toCard);
-    const newest = effective.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt))[0];
-    return [toCard(newest)];
+    // Jo (2026-12-12 live test) replaces J3's "hide the finished job": after
+    // "+ Add job" the closed, paid $450 job vanished from the board. "Every
+    // job should keep its own card and stage." So EVERY job gets a card, in
+    // its own column (a done job sits in Closed or Lost); isOpen still decides
+    // which job the server promotes to active.
+    return list.map(toCard);
   }
-  function pick(lead) { const o = {}; JOB_FIELDS.forEach((f) => { if (lead[f] !== undefined) o[f] = lead[f]; }); return o; }
 
   /**
    * PURE. Every job of these customers as a card-shaped record — for MONEY
@@ -219,7 +221,32 @@
     return id;
   }
 
-  const api = { JOB_FIELDS, isOpen, cardsFor, routeFor, records, recordsFor, load, loadLead, forLead, update, add, loadedAt: () => loadedAt };
+  // Jo's live test (2026-12-12): "Moving a Closed customer back to an
+  // earlier stage reopens the old job instead of starting a new one." PURE:
+  // is this move a Closed job going back to an open stage? Then the caller
+  // asks "start a new job, or reopen this one?" before writing anything.
+  // A warranty stage is not a new job (it is the closed job's own follow-up),
+  // and Lost / another won stage is not "back".
+  function isReopenMove(fromKey, toKey, roleOf) {
+    if (fromKey !== 'closed' || !toKey || toKey === 'closed') return false;
+    if (/^warranty/.test(String(toKey))) return false;
+    let r = null;
+    try { r = typeof roleOf === 'function' ? roleOf(toKey) : null; } catch (_) { r = null; }
+    if (r) return r === 'new' || r === 'active' || r === 'job';
+    return toKey !== 'lost';
+  }
+
+  // A new job for this customer, at `stage` (the closed job is left as it is).
+  async function startNewJobAt(lead, stage, opts) {
+    const o = opts || {};
+    const fields = { title: String(o.title || 'New job').slice(0, 120), stage: String(stage) };
+    fields.stageRole = o.stageRole || (fields.stage === 'new' ? 'new' : 'active');
+    const jt = o.jobType || (lead && lead.jobType);
+    if (jt) fields.jobType = jt;
+    return add(lead, fields);
+  }
+
+  const api = { JOB_FIELDS, isOpen, cardsFor, routeFor, records, recordsFor, load, loadLead, forLead, update, add, isReopenMove, startNewJobAt, loadedAt: () => loadedAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDJobs = api;
 })(typeof window !== 'undefined' ? window : null);

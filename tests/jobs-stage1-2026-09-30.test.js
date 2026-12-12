@@ -52,18 +52,20 @@ console.log('\n2. pipeline cards (Jo J3)');
 {
   const l = lead({ stage: 'closed', stageRole: 'won' });
   const cards = JS.cardsFor(l, [job('j1', { stage: 'closed', stageRole: 'won', paidInFull: true }), job('j2', { stage: 'new', stageRole: 'new' })]);
-  ok('first job closed AND paid in full → only the new job shows', cards.length === 1 && cards[0]._jobId === 'j2', JSON.stringify(cards.map((c) => c._jobId || 'lead')));
+  // 2026-12-12 (Jo, CRM live test): the closed + paid job used to vanish
+  // here (J3). "Every job should keep its own card and stage."
+  ok('first job closed AND paid in full + a new job → BOTH keep a card', cards.length === 2 && cards[0] === l && cards[1]._jobId === 'j2' && cards[1].stage === 'new', JSON.stringify(cards.map((c) => c._jobId || 'lead')));
 }
 {
   const l = lead({ stage: 'closed', stageRole: 'won' });
   const cards = JS.cardsFor(l, [job('j1', { paidInFull: true, stage: 'closed', stageRole: 'won' }), job('j2', { stageRole: 'lost', stage: 'lost' })]);
-  ok('everything done → one card, for the NEWEST job', cards.length === 1 && cards[0]._jobId === 'j2');
+  ok('everything done → each job still has its card (closed and lost)', cards.length === 2 && cards[1]._jobId === 'j2' && cards[1].stage === 'lost');
 }
 {
   // The mirror may lag: the lead already says closed+... the active job is judged on the lead's fields.
   const l = lead({ stage: 'lost', stageRole: 'lost' });
   const cards = JS.cardsFor(l, [job('j1', { stage: 'crew_scheduled', stageRole: 'job' }), job('j2', { stage: 'new', stageRole: 'new' })]);
-  ok('the active job is judged on the LEAD\'s current fields (mirror lag)', cards.length === 1 && cards[0]._jobId === 'j2');
+  ok('the active job\'s card is the LEAD with its current fields (mirror lag)', cards.length === 2 && cards[0] === l && cards[0].stage === 'lost' && cards[1]._jobId === 'j2');
 }
 
 console.log('\n3. edit routing');

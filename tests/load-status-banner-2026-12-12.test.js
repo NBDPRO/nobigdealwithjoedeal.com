@@ -124,8 +124,7 @@ const flush = () => new Promise((r) => setImmediate(r));
     const i = PIPE.indexOf("if (all.length === 0 && window._leadsLoaded !== true) {");
     const blk = i > 0 ? PIPE.slice(i, PIPE.indexOf('\n  }\n', i)) : '';
     ok('renderLeads has a not-loaded-yet branch after the counts are written', i > PIPE.indexOf("setEl('statLeads', openCount);"));
-    ok('…it covers the header count, pipeline value and the dashboard tiles', /crmTotalLeads/.test(blk) && /statLeads/.test(blk) && /statVal/.test(blk) && /_subLineEl\.textContent = _pend/.test(blk));
-    ok('…and says "Loading…" (or "Not loaded yet" after an error)', /'Not loaded yet' : 'Loading…'/.test(blk));
+    // (what the branch writes is driven below, not pinned as text)
     // behaviour: run the branch with stub elements
     const els = {};
     const setEl = (id, v) => { els[id] = String(v); };
