@@ -52,6 +52,18 @@ function makeDb(w) {
     const has = store.has(p);
     return { exists: has, id: idOf(p), ref: docRef(p), data: () => (has ? JSON.parse(JSON.stringify(store.get(p))) : undefined) };
   }
+  // set(..., {merge:true}) merges nested maps, as Firestore does (a plain
+  // object inside a plain object merges key by key; anything else replaces).
+  function mergeDeep(base, patch) {
+    const out = Object.assign({}, base || {});
+    for (const k of Object.keys(patch || {})) {
+      const v = patch[k];
+      const plain = (x) => x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
+      out[k] = plain(v) && plain(out[k]) ? mergeDeep(out[k], v) : v;
+    }
+    return out;
+  }
+
   function docRef(p) {
     return {
       id: idOf(p),
@@ -63,7 +75,7 @@ function makeDb(w) {
       },
       async set(data, o) {
         w.events.push('set:' + p);
-        store.set(p, Object.assign({}, (o && o.merge && store.get(p)) || {}, data));
+        store.set(p, o && o.merge ? mergeDeep(store.get(p), data) : Object.assign({}, data));
       },
       async update(data) {
         w.events.push('update:' + p);
@@ -122,7 +134,7 @@ function makeDb(w) {
       const tx = {
         get: (ref) => ref.get(),
         create: (ref, d) => { if (store.has(ref.path)) { const e = new Error('6 ALREADY_EXISTS'); e.code = 6; throw e; } store.set(ref.path, Object.assign({}, d)); },
-        set: (ref, d, o) => { store.set(ref.path, Object.assign({}, (o && o.merge && store.get(ref.path)) || {}, d)); },
+        set: (ref, d, o) => { store.set(ref.path, o && o.merge ? mergeDeep(store.get(ref.path), d) : Object.assign({}, d)); },
         update: (ref, d) => { store.set(ref.path, Object.assign({}, store.get(ref.path) || {}, d)); },
       };
       return fn(tx);
@@ -153,6 +165,8 @@ function makeWorld(opts) {
     store: new Map(Object.entries(Object.assign({}, opts.noControls ? {} : OPEN_CONTROLS, opts.docs || {}))),
     events: [],
     twilioCalls: [],
+    twilioClients: [],
+    twilioCallClients: [],
     twilioAccepted: [],
     aiDrafts: [],
     logs: { error: [], warn: [], info: [] },
@@ -218,11 +232,15 @@ function makeWorld(opts) {
         throw new HttpsError('permission-denied', 'Owner or admin access required');
       },
     },
-    twilio: Object.assign(() => ({
+    // Each client records how it was built (account SID, token, options) in
+    // w.twilioClients, and each create its client's args in w.twilioCallClients
+    // (2026-12-12: whose account a text went through).
+    twilio: Object.assign((...clientArgs) => (w.twilioClients.push(clientArgs), {
       messages: {
         create: async (msg) => {
           w.events.push('twilio-create');
           w.twilioCalls.push(msg);
+          w.twilioCallClients.push(clientArgs);
           const sid = 'SM-test-' + w.twilioCalls.length;
           // twilioAccepted: Twilio took the message, THEN the error reached us
           // (a socket reset after the request) — it is on Twilio's list.

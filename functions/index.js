@@ -558,6 +558,13 @@ Object.assign(exports, emailUnsubscribeFunctions);
 // which every send path calls. See functions/sms-dnc.js.
 exports.manageSmsCompliance = require('./sms-dnc').manageSmsCompliance;
 
+// A company's own texting sender (2026-12-12): its Twilio subaccount, A2P
+// brand, campaign and number, set up step by step by a platform admin, and
+// the inbound webhook for texts to that number. Dark behind
+// TENANT_TEXT_SENDERS_ENABLED. See functions/tenant-text-sender-fns.js.
+exports.textSender = require('./tenant-text-sender-fns').textSender;
+exports.tenantSmsInbound = require('./tenant-text-sender-fns').tenantSmsInbound;
+
 // The ONE kill switch for every customer-facing send (2026-10-19, A2P live):
 // messaging_controls/global, fail closed, Jo-only callable, audit-logged.
 // See functions/messaging-controls.js + messaging-controls-fns.js.

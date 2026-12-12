@@ -547,7 +547,8 @@
     tenantsettings: [
       'js/tenant-rules-settings.js?v=1',
       'js/tenant-account-ui.js?v=17',
-      'js/sms-compliance-settings.js?v=2',
+      'js/text-sender-onboarding.js?v=1',
+      'js/sms-compliance-settings.js?v=3',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
     ],

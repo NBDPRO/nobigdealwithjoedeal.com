@@ -73,6 +73,9 @@
   function switchHtml(s) {
     if (!s) return '';
     if (s.needsRegistration) {
+      // A company's own texting number (2026-12-12): where it stands, and the
+      // form once the platform takes applications (text-sender-onboarding.js).
+      if (window.NBDTextSender && typeof window.NBDTextSender.panelHtml === 'function') return window.NBDTextSender.panelHtml(s);
       return `<div class="panel mb-md">
         <div class="panel-hdr"><div><div class="panel-label">Texting</div><div class="panel-title">Texting needs registration — coming soon</div></div></div>
         <div class="panel-body"><div class="body-13">Texts from the CRM are paused for your company until your own texting registration is set up. Calls and email still work.</div></div>
