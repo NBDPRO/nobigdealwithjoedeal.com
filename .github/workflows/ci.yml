@@ -737,6 +737,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-supco-test 'node firestore-rules.supplements-company.test.js'
+      # Estimate team access (2026-12-10, owner's decision): company_admin / manager edit, assign and archive ANY estimate of their company; reps only their own; a manager cannot take ownership or move a quote to another tenant's customer; expression cost measured. Own file.
+      - name: Run estimate-team-access rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-estteam-test 'node firestore-rules.estimate-team-access-2026-12-10.test.js'
       # Reputation review log (2026-10-19): review_log/{leadId}, owner/company_admin only. Own file.
       - name: Run review-log rules tests under emulator
         run: |
