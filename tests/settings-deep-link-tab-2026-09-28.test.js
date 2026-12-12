@@ -84,7 +84,7 @@ function runSettings(params, panels) {
     querySelector: () => null,
     body: U, documentElement: U,
   };
-  const win = { location: { hash: '' }, _userPlan: 'pro', localStorage: U };
+  const win = { location: { hash: '' }, _userPlan: 'pro', localStorage: U, scrollTo() {} };
   const ctx = {
     window: win, document: doc, console: { log() {}, warn() {}, error() {} },
     location: win.location, localStorage: U,

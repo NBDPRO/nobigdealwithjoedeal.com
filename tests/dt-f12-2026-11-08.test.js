@@ -69,6 +69,7 @@ function rig() {
     query: (...a) => a,
     onSnapshot: (q, next) => { counts.listen++; win._next = next; return () => { counts.unsub++; }; },
     dispatchEvent() {},
+    scrollTo() {},
   };
   const state = win._D2DState = {
     currentRep: { userId: 'mgr', role: 'manager', companyId: 'co-a' },
@@ -85,6 +86,7 @@ function rig() {
     document: {
       getElementById: (id) => (/^view-/.test(id) ? el(id) : null),
       querySelectorAll: () => [],
+      querySelector: () => null,
     },
     localStorage: { getItem: () => '1', setItem() {} },
     CustomEvent: function CustomEvent(t, o) { this.type = t; this.detail = o && o.detail; },
