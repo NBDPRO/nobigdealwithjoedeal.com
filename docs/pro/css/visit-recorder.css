@@ -47,6 +47,15 @@ html.nbd-vr-bar-on #view-home .view-scroll{ padding-bottom:calc(74px + env(safe-
      can scroll clear of it (a Settings > Estimates warning's last line sat under
      it at 412 px, caught by the phone-views E2E). Home keeps the rule above. */
   html.nbd-vr-bar-on .view-scroll{ padding-bottom:calc(80px + 74px + env(safe-area-inset-bottom, 0px)) !important; }
+  /* Catch up my numbers is a one-card-at-a-time task screen: the round button sat over
+     its left-aligned cards on a phone (Joe, 2026-12-09). Recording stays one tap away in the menu.
+     Phones only, the bottom nav's own breakpoint: a desktop keeps the button over the sidebar's foot.
+     Not with the Record tab (html.nbd-vr-tab, below): the button is already invisible then, and this
+     wrapper has to stay for the tab's menu (2026-12-10: the tab dimmed the screen and showed no menu). */
+  html:not(.nbd-vr-tab) body:has(#view-catchup.active) .nbd-vr-fab{ display:none; }
+  /* No button there, so Catch up keeps the nav's room only. :where() leaves this at the weight of the
+     rule above, so the sample account's own rule (demo-mode.css: its strip floats higher) still wins. */
+  html.nbd-vr-bar-on .view-scroll:where(#catchUpScroll){ padding-bottom:calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 .nbd-vr-fabbtn{
   position:relative; width:56px; height:56px; padding:0; margin:0;

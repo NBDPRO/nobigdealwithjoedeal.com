@@ -1968,6 +1968,7 @@
     "crm-home-boot-layout-shift-2026-10-26.test.js",
     "crm-overlay-keyboard-2026-10-26.test.js",
     "layouts-visual-audit-2026-10-19.test.js",
+    "record-tab-catchup-2026-12-10.test.js",
     "public-intake.test.js",
     "referral-rewards.test.js",
     "smoke.test.js",
