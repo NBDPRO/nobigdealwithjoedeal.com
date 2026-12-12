@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=13" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=12" as="script">
 <link rel="preload" href="js/crm.js?v=38" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5705,7 +5705,7 @@
                nine Thumbtack leads became 'Online' on 2026-09-06.
                Yelp was taken out on 2026-12-12 (the owner dropped Yelp). A lead
                still stored as 'Yelp' is read as 'Other' (dashboard-bootstrap
-               loadLeads, editLead in crm-portal-bridge.js, numbers-logic.js
+               loadLeads and numbers-logic.js
                SOURCE_ALIASES), so it opens as Other and saves as Other. -->
           <option value="Door Knock">Door Knock</option>
           <option value="Storm Canvass">Storm Canvass</option>
@@ -7412,7 +7412,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=9"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=13"></script>
+<script defer src="js/crm-portal-bridge.js?v=12"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it

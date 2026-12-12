@@ -3170,7 +3170,7 @@
       // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
       // as 'Other' on every board, report and picker, and the next save of the
       // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
-      const _legacySrc = (l) => { if (l && typeof l.source === 'string' && /^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
+      const _legacySrc = (l) => { if (/^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
         .map(d => _legacySrc({id:d.id,...d.data()}))
         .filter(l => !l.deleted)

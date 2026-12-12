@@ -134,7 +134,8 @@
     'homeadvisor': 'HomeAdvisor', 'home advisor': 'HomeAdvisor',
     'online': 'Online', '': 'Unknown', 'other': 'Other',
     // LEGACY (2026-12-12): the owner dropped Yelp. A lead stored as 'Yelp' reads as
-    // Other in every report, and the lead pickers re-save it as 'Other'.
+    // Other in every report, and the lead pickers re-save it as 'Other'. Spend saved
+    // under the old 'yelp' key is folded into 'other' when it loads (numbers-data.js).
     'yelp': 'Other'
   };
   /**
@@ -152,30 +153,12 @@
   /** Spend is entered against these by default (owners can add more). */
   var PAID_SOURCES = ['Thumbtack', 'Angi', 'HomeAdvisor', 'Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail'];
   function spendKey(source) { return normalizeSource(source).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
-  // LEGACY spend keys (2026-12-12): monthly spend saved under a retired key is READ as
-  // the key it folds into (old Yelp spend counts as Other's). Never offered for entry;
-  // saving the successor key for that month clears the retired one (spendPatch), so
-  // the month's total is never counted twice.
-  var LEGACY_SPEND_KEYS = { yelp: 'other' };
-  function foldSpendKey(k) { return Object.prototype.hasOwnProperty.call(LEGACY_SPEND_KEYS, k) ? LEGACY_SPEND_KEYS[k] : k; }
-  /** Cents entered for `key` in one month's row, legacy keys that fold into it included. */
-  function monthSpend(row, key) {
-    var r = row || {}, c = Number(r[key]) || 0;
-    Object.keys(LEGACY_SPEND_KEYS).forEach(function (old) { if (LEGACY_SPEND_KEYS[old] === key && old !== key) c += Number(r[old]) || 0; });
-    return c;
-  }
-  /** The month fields to write for one source: its key, and 0 over any legacy key folding into it. */
-  function spendPatch(key, cents) {
-    var p = {}; p[key] = cents;
-    Object.keys(LEGACY_SPEND_KEYS).forEach(function (old) { if (LEGACY_SPEND_KEYS[old] === key && old !== key) p[old] = 0; });
-    return p;
-  }
   function isPaidSource(source, spend) {
     var n = normalizeSource(source);
     if (PAID_SOURCES.indexOf(n) !== -1) return true;
     var months = (spend && spend.months) || {};
     var k = spendKey(n);
-    return Object.keys(months).some(function (m) { return monthSpend(months[m], k) > 0; });
+    return Object.keys(months).some(function (m) { return Number((months[m] || {})[k]) > 0; });
   }
 
   /**
@@ -192,9 +175,9 @@
     var ms = toMs(lead && lead.createdAt);
     if (!ms) return { cents: 0, basis: 'none' };
     var mk = monthKey(ms), sk = spendKey(lead.source);
-    var mSpend = monthSpend(((spend && spend.months) || {})[mk], sk);
+    var monthSpend = Number((((spend && spend.months) || {})[mk] || {})[sk]) || 0;
     var n = ((monthLeadCounts || {})[mk] || {})[sk] || 0;
-    if (mSpend > 0 && n > 0) return { cents: Math.round(mSpend / n), basis: 'monthly' };
+    if (monthSpend > 0 && n > 0) return { cents: Math.round(monthSpend / n), basis: 'monthly' };
     return { cents: 0, basis: 'none' };
   }
   function monthLeadCounts(leads) {
@@ -222,13 +205,13 @@
       var ms = toMs(l.createdAt);
       var mk = ms ? monthKey(ms) : '';
       var sk = spendKey(l.source);
-      if (mk && monthSpend(months[mk], sk) > 0) return; // covered by the bill
+      if (mk && Number((months[mk] || {})[sk]) > 0) return; // covered by the bill
       var c = dollarsToCents(l.leadCost);
       if (c > 0) perLead[sk] = (perLead[sk] || 0) + c;
     });
     Object.keys(months).forEach(function (mk) {
       var row = months[mk] || {};
-      Object.keys(row).forEach(function (sk) { var c = Number(row[sk]) || 0; var k = foldSpendKey(sk); if (c > 0) entered[k] = (entered[k] || 0) + c; });
+      Object.keys(row).forEach(function (sk) { var c = Number(row[sk]) || 0; if (c > 0) entered[sk] = (entered[sk] || 0) + c; });
     });
     var out = {};
     Object.keys(perLead).forEach(function (k) { out[k] = (out[k] || 0) + perLead[k]; });
@@ -300,7 +283,7 @@
     }).map(function (l) {
       var ms = toMs(l.createdAt);
       var mk = ms ? monthKey(ms) : '';
-      return { lead: l, month: mk, covered: !!(mk && monthSpend(months[mk], spendKey(l.source)) > 0) };
+      return { lead: l, month: mk, covered: !!(mk && Number((months[mk] || {})[spendKey(l.source)]) > 0) };
     });
   }
 
@@ -705,7 +688,6 @@
     closeRate: closeRate, fmtRate: fmtRate,
     toMs: toMs, dollarsToCents: dollarsToCents, fmtMoney: fmtMoney, monthKey: monthKey, ymd: ymd, bookedCents: bookedCents,
     normalizeSource: normalizeSource, PAID_SOURCES: PAID_SOURCES, spendKey: spendKey, isPaidSource: isPaidSource,
-    LEGACY_SPEND_KEYS: LEGACY_SPEND_KEYS, foldSpendKey: foldSpendKey, monthSpend: monthSpend, spendPatch: spendPatch,
     leadCostOf: leadCostOf, monthLeadCounts: monthLeadCounts, spendBySource: spendBySource, sourceTable: sourceTable,
     missingLeadCost: missingLeadCost, parseSpendCsv: parseSpendCsv,
     costsNeeded: costsNeeded, saleDateMs: saleDateMs, salesBetween: salesBetween, needsCloseDate: needsCloseDate,

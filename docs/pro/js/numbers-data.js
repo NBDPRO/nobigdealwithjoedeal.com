@@ -44,6 +44,9 @@
       var snap = await window.getDoc(ownerDoc('lead_spend'));
       var d = snap && snap.exists() ? (snap.data() || {}) : {};
       _spend = { months: (d.months && typeof d.months === 'object') ? d.months : {} };
+      // LEGACY (2026-12-12, Yelp dropped): spend saved under the old 'yelp' key counts as
+      // Other's, so every reader sees one Other number; saving Other zeroes 'yelp' (below).
+      for (var m in _spend.months) { var r = _spend.months[m]; if (r && r.yelp != null) { r.other = (+r.other || 0) + (+r.yelp || 0); delete r.yelp; } }
     } catch (e) {
       _spend = { months: {} };
     }
@@ -67,17 +70,12 @@
       return false;
     }
   }
-  /** The fields one source's month writes: its key, plus 0 over a legacy key that folds into it (numbers-logic spendPatch). */
-  function _fields(key, cents) {
-    var N = window.NBDNumbers;
-    if (N && typeof N.spendPatch === 'function') return N.spendPatch(key, cents);
-    var p = {}; p[key] = cents; return p;
-  }
   /** One month, one source: cents (0 clears it). */
   async function saveSpendMonth(month, key, cents) {
     if (!/^\d{4}-\d{2}$/.test(String(month)) || !/^[a-z0-9_]{1,40}$/.test(String(key))) return false;
     var c = Math.max(0, Math.round(Number(cents) || 0));
-    var patch = {}; patch[month] = _fields(key, c);
+    var patch = {}; patch[month] = {}; patch[month][key] = c;
+    if (key === 'other') patch[month].yelp = 0;   // the legacy Yelp spend loaded into Other's (loadSpend)
     return _writeMonths(patch);
   }
   /** CSV import: { 'YYYY-MM': cents } for one source, replacing those months. */
@@ -86,7 +84,8 @@
     var patch = {};
     Object.keys(byMonth || {}).forEach(function (m) {
       if (!/^\d{4}-\d{2}$/.test(m)) return;
-      patch[m] = _fields(key, Math.max(0, Math.round(Number(byMonth[m]) || 0)));
+      patch[m] = {}; patch[m][key] = Math.max(0, Math.round(Number(byMonth[m]) || 0));
+      if (key === 'other') patch[m].yelp = 0;
     });
     if (!Object.keys(patch).length) return false;
     return _writeMonths(patch);

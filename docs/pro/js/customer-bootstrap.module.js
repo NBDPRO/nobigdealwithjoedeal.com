@@ -583,7 +583,7 @@ async function loadCustomerData(id) {
 
     // LEGACY (2026-12-12, Yelp dropped): source 'Yelp' reads as 'Other' here as on
     // the dashboard (dashboard-bootstrap.module.js loadLeads), so a save writes 'Other'.
-    if (lead && typeof lead.source === 'string' && /^\s*yelp\s*$/i.test(lead.source)) lead.source = 'Other';
+    if (lead && /^\s*yelp\s*$/i.test(lead.source)) lead.source = 'Other';
 
     // CRITICAL: Populate window._leads so external modules can find this lead
     window._leads = [lead];
