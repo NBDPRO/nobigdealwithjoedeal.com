@@ -145,6 +145,15 @@ Still open:
 
 6. Smaller items found on the way: claim status "Filed" vs "Claim Filed" don't match; portal-link sends from `PortalLinkHelpers` have no confirm; a dead `sendStageNow` delegate; nav layout between 769 and 900 px.
 
+## Startup size (boot budget)
+
+The fixes added about 13.4 KB of minified code to the dashboard's startup scripts and 5.8 KB to the customer page's. Both pages were already within a few hundred bytes of their ceilings in `tests/dashboard-boot-budget-2026-10-03.test.js`, so the shipped-byte gates failed. The ceilings stay as they are. Two files that do nothing before a tap now load on first use instead:
+
+- **Dashboard:** `data-import.js` (the CSV importer, about 18 KB shipped) is the lazy `leadimport` bundle. A `window.openLeadImport` stub in `dashboard-actions.js` loads it on the first Import tap, then calls it.
+- **Customer page:** `photo-editor.js` (about 60 KB shipped) loads on the first photo tap. A `window.NBDPhotoEditor` stand-in in `customer-photo-report-lazy.js` loads it, then forwards the call.
+
+With esbuild 0.28.2: dashboard 2619 KB of 2623 KB, customer page 1332 KB of 1385 KB. Test: `tests/boot-weight-import-editor-2026-12-12.test.js`; `tests/smoke/photo-damage-canon.test.js` now checks the editor loads on demand.
+
 ## Test runs
 
 - `node scripts/check-js-syntax.js`: pass.

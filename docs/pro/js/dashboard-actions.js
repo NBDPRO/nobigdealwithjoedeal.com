@@ -121,6 +121,28 @@ function tourWantedAtBoot() {
 if (tourLoader() && tourWantedAtBoot()) {
   try { window.ScriptLoader.loadBundle('tour'); } catch (e) {}
 }
+// CSV lead import (boot weight, 2026-12-12): js/data-import.js is the lazy
+// 'leadimport' ScriptLoader bundle, registered here like 'tour' above. Nothing
+// in it runs before a rep taps Import (it only defines window.openLeadImport),
+// so this stub stands in at boot: it loads the bundle, the importer's own
+// assignment replaces the stub as it runs, and the stub then calls it. Guarded
+// on typeof, so the sample account's openLeadImport (demo-sdk/real-account.js)
+// is never replaced. A failed fetch leaves the stub in place and says so.
+if (typeof window.openLeadImport !== 'function') {
+  const leadImportStub = function () {
+    const args = arguments;
+    const run = function () {
+      const fn = window.openLeadImport;
+      if (typeof fn === 'function' && fn !== leadImportStub) return fn.apply(window, args);
+      if (typeof showToast === 'function') showToast('Could not load the importer. Check your connection and tap Import again.', 'error');
+    };
+    const sl = window.ScriptLoader;
+    if (!sl || typeof sl.loadBundle !== 'function') return run();
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=6'];
+    return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
+  };
+  window.openLeadImport = leadImportStub;
+}
 function openDecisionPicker() {
   // NEW-D15: the decision-engine bundle is lazy and wired (in script-loader's
   // VIEW_BUNDLES) only to aitree/understand — never to #/joe, where the

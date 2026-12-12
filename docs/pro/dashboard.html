@@ -6440,7 +6440,7 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=14"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=26"></script>
+<script defer src="js/dashboard-actions.js?v=27"></script>
 <script defer src="js/dashboard-main.js?v=6"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7446,7 +7446,8 @@
 <script defer src="js/offline-sync-status.js?v=1"></script>
 <script defer src="js/data-export.js?v=5"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
-<script defer src="js/data-import.js?v=6"></script>
+<!-- The CSV lead importer (data-import.js) loads on the first Import tap
+     (2026-12-12, boot weight): dashboard-actions.js holds the openLeadImport stub. -->
 <script defer src="js/activity-feed.js?v=5"></script>
 <!-- Single owner of kanban filter state. MUST load before the two filter
      modules below: each registers with it at init, and without it they
