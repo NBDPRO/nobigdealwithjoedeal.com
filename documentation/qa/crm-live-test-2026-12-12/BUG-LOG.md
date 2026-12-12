@@ -99,7 +99,7 @@ Update 2026-12-12 (later): Joe went with the suggested answers to decisions 1 to
 
 ### P2-7 Service pipeline Final Payment stage: fixed
 - **Change:** the service board shows the existing Final Payment stage between Install Complete and Closed (`VIEW_SERVICE` in `crm-stages.js`). It already counts as paid for review asks.
-- **Follow-up (decision 3):** a new **Invoiced** stage (`invoiced`, "Invoice out, awaiting payment") sits before Final Payment on the service and jobs boards. Like Collections, it counts as won but never as paid, so review asks, closeout and the paid-in-full rule still wait for Final Payment. Its actions are a payment reminder (drafted, not sent) and "Paid in Full". The server mirrors match (`stage-roles.js`, `job-spine-logic.js`, `homeowner-progress.js`, `doc-link-logic.js`, `storm-outreach-logic.js`, `paid-in-full.js`, kept byte-identical with `review-engine.js`).
+- **Follow-up (decision 3):** a new **Invoiced** stage (`invoiced`, "Invoice out, awaiting payment") sits before Final Payment on the service and jobs boards. Like Collections, it counts as won but never as paid, so review asks, closeout and the paid-in-full rule still wait for Final Payment. Its actions are the existing log-only "Send Payment Reminder" (it records the reminder and sends nothing) and "Paid in Full". The server mirrors match (`stage-roles.js`, `job-spine-logic.js`, `homeowner-progress.js`, `doc-link-logic.js`, `storm-outreach-logic.js`, `paid-in-full.js`, kept byte-identical with `review-engine.js`).
 - **Test:** `tests/invoiced-stage-2026-12-12.test.js`; stage-list pins updated in `crm-stages-roles`, `dashboard-stage-tiles-2026-10-03`, `kanban-filter-unification` and others.
 
 ### P2-8 Add Lead: two save buttons, several stage dropdowns: fixed
