@@ -221,3 +221,10 @@ async function saveCustomerEdits() {
 }
 
 // Backdrop click + Esc dismiss are handled by nbdModal (batch-4 consolidation).
+
+// Stage field, outside-invoice fields and the clickable stage badge (2026-12-12).
+// Loaded here through ScriptLoader rather than its own customer.html tag (the
+// page is at its boot script-tag ceiling). Both callers above null-guard it.
+if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+  Promise.resolve(window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=2')).catch(function () { /* Edit Info keeps its other fields */ });
+}

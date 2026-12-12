@@ -3271,9 +3271,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Double-booking warning under the schedule picker (Google Calendar free/busy). -->
 <script defer src="js/google-calendar-ui.js?v=8"></script>
-<!-- Stage field, outside-invoice fields and the clickable stage badge (2026-12-12). Before the modal script, which fills and reads them. -->
-<script defer src="js/customer-stage-invoice.js?v=2"></script>
-<script defer src="js/customer-edit-modal.js?v=7"></script>
+<!-- The stage field, outside-invoice fields and clickable stage badge (customer-stage-invoice.js, 2026-12-12) load from customer-edit-modal.js through ScriptLoader, off the boot tag budget. -->
+<script defer src="js/customer-edit-modal.js?v=8"></script>
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->
