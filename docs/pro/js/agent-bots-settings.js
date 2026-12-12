@@ -75,9 +75,21 @@
     return out;
   }
 
+  // Where a key runs, picked when it is minted (createAgentKey platform; the
+  // values are functions/agent-mcp-logic.js KEY_PLATFORMS). A per-platform
+  // pause (agent_settings.pausedPlatforms) matches this tag, so a Grok bot's
+  // key made with no pick ('other') kept running through a Grok pause.
+  const PLATFORMS = [['grok', 'Grok'], ['claude', 'Claude'], ['local', 'On my own computer'], ['other', 'Other']];
+  const PLATFORM_LABELS = { grok: 'Grok', claude: 'Claude', local: 'On my own computer', other: 'Other', server: 'The CRM itself', unknown: 'No platform tag' };
+  function platformPicker(botId) {
+    return '<label class="ab-label" for="abPlat-' + esc(botId) + '">Runs on</label>' +
+      '<select class="ab-input" id="abPlat-' + esc(botId) + '">' +
+      PLATFORMS.map((p) => '<option value="' + p[0] + '"' + (p[0] === 'other' ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select>';
+  }
+
   function keyRows(ks) {
     return (ks || []).map((k) => '<div class="ab-key-row"><span class="ab-mono">' + esc(k.prefix) + '…</span>' +
-      '<span class="ab-meta">made ' + esc(when(k.createdAt)) + ' · last used ' + esc(when(k.lastUsedAt)) + '</span>' +
+      '<span class="ab-meta">' + esc(PLATFORM_LABELS[k.platform] || 'no platform tag') + ' · made ' + esc(when(k.createdAt)) + ' · last used ' + esc(when(k.lastUsedAt)) + '</span>' +
       '<button type="button" class="ab-link-btn" data-ab-act="revoke" data-ab-id="' + esc(k.id) + '">Revoke</button></div>').join('');
   }
 
@@ -102,6 +114,7 @@
       '<div class="ab-chips">' + tools + '</div>' +
       (b.routeTo ? '<div class="ab-meta">Notifies: ' + (b.routeTo === 'creator' ? 'the person who made it' : 'the company owner') + '</div>' : '') +
       keyRows(ks) +
+      (d.enabled && d.planOk ? platformPicker(b.botId) : '') +
       '<div class="ab-row">' + (d.enabled && d.planOk ? '<button type="button" class="ab-btn" data-ab-act="mkkey" data-ab-id="' + esc(b.botId) + '">' + (ks.length ? 'New key' : 'Create key') + '</button>' : '') +
       (b.custom ? '<button type="button" class="ab-btn is-danger" data-ab-act="rmbot" data-ab-id="' + esc(b.botId) + '">Remove bot</button>' : '') + '</div></div>';
   }
@@ -257,7 +270,8 @@
         const card = r && r.botId && document.querySelector('[data-ab-bot="' + r.botId + '"]');
         if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
       } else if (a === 'mkkey') {
-        _fresh = await callable('createAgentKey', { botId: id });
+        const plat = document.getElementById('abPlat-' + id);
+        _fresh = await callable('createAgentKey', { botId: id, platform: plat && plat.value ? plat.value : 'other' });
         await load();
         const f = document.getElementById('abFresh');
         if (f && f.scrollIntoView) f.scrollIntoView({ block: 'start' });
@@ -334,5 +348,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.NBDAgentBots = { open: openTab, load, pageHtml, exampleConfig, groupKeys, TOOL_LABELS };
+  window.NBDAgentBots = { open: openTab, load, pageHtml, exampleConfig, groupKeys, TOOL_LABELS, PLATFORMS };
 })();
