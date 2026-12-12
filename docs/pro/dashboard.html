@@ -63,8 +63,8 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=9" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=24" as="script">
+<link rel="preload" href="js/crm-leads.js?v=10" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=25" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=288"></script>
+<script src="js/script-loader.js?v=289"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,13 +162,13 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=51"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=52"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
 <link rel="stylesheet" href="css/dashboard-app.css?v=33">
-<link rel="stylesheet" href="css/ui-primitives.css?v=18">
+<link rel="stylesheet" href="css/ui-primitives.css?v=19">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
 <link rel="stylesheet" media="print" data-late-css href="css/rep-os.css?v=1">
@@ -203,7 +203,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/storm-center.css?v=7">
 <link rel="stylesheet" href="css/my-skin.css?v=7">
 <!-- Kanban force CSS — extracted to css/kanban-force.css (Rock 4 Phase 2c). -->
-<link rel="stylesheet" href="css/kanban-force.css?v=9" id="kanban-force-css-link">
+<link rel="stylesheet" href="css/kanban-force.css?v=10" id="kanban-force-css-link">
 <!-- v5→DS theme bridge — extracted to css/theme-bridge.css (Rock 4 Phase 2d). -->
 <link rel="stylesheet" href="css/theme-bridge.css?v=9" id="nbd-theme-bridge-link">
 <!-- Surface styles for Shape & Depth (Clay, Liquid Glass, Skeuo, Spatial). -->
@@ -1061,7 +1061,7 @@
       </div>
       
       <div class="sgrid">
-        <div class="stat-card cp" data-action="goTo" data-target="crm"><div class="stat-icon si-b">👥</div><div><div class="stat-val" id="statLeads">0</div><div class="stat-lbl">Active Leads</div></div></div>
+        <div class="stat-card cp" data-action="goTo" data-target="crm"><div class="stat-icon si-b">👥</div><div><div class="stat-val" id="statLeads">…</div><div class="stat-lbl">Active Leads</div></div></div>
         <div class="stat-card cp" data-action="goTo" data-target="est"><div class="stat-icon si-p">📋</div><div><div class="stat-val" id="statEsts">0</div><div class="stat-lbl">Estimates</div></div></div>
         <div class="stat-card cp" data-action="goTo" data-target="crm"><div class="stat-icon si-g">💰</div><div><div class="stat-val" id="statVal" style="color:var(--green);font-size:18px;">$0</div><div class="stat-lbl">Pipeline Value</div></div></div>
         <div class="stat-card cp" data-action="goTo" data-target="crm"><div class="stat-icon" style="color:var(--green);">🏆</div><div><div class="stat-val" id="statClosed" style="color:var(--green);font-size:18px;">$0</div><div class="stat-lbl" title="Job value of won jobs — booked, not collected (Money shows collected)">Booked Value</div></div></div>
@@ -1939,7 +1939,7 @@
       <!-- LEFT: tiny page label + inline stat -->
       <div class="crm-hdr-label">
         <span class="crm-hdr-title">Pipeline</span>
-        <span class="crm-hdr-stat" id="crmSubLine">0 leads · $0 pipeline</span>
+        <span class="crm-hdr-stat" id="crmSubLine">Loading…</span>
       </div>
 
       <!-- CENTER: search + type filter -->
@@ -2285,7 +2285,12 @@
     <div id="followUpAlertsWrap" style="display:none;padding:0 16px 8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span id="followUpAlertsLabel" style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange));">Follow-ups Due</span>
-        <button data-action="call" data-fn="hideFollowUpAlerts" style="background:none;border:1px solid var(--br);color:var(--m);padding:4px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:inherit;">Dismiss</button>
+        <!-- Collapsed to this one line by default so the list stays above the
+             fold; Show/Hide is wired in crm-pipeline.js (2026-12-12). -->
+        <span class="fa-head-acts">
+          <button type="button" id="followUpAlertsToggle" class="fa-head-btn" aria-expanded="false" aria-controls="followUpAlerts">Show</button>
+          <button data-action="call" data-fn="hideFollowUpAlerts" style="background:none;border:1px solid var(--br);color:var(--m);padding:4px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:inherit;">Dismiss</button>
+        </span>
       </div>
       <div id="followUpAlerts"></div>
     </div>
@@ -5797,7 +5802,7 @@
         <span class="m-modal-bar-eyebrow">CRM</span>
         <span class="m-modal-bar-title" id="leadModalTitle">Add Lead</span>
       </div>
-      <button class="m-modal-bar-action" id="leadModalSave" data-action="call" data-fn="saveLead" aria-label="Save lead">Save</button>
+      <button class="m-modal-bar-action" id="leadModalSave" data-action="call" data-fn="saveLead" aria-label="Save lead">Save lead</button>
     </div>
     <div class="merr" id="mErr"></div><div class="mok" id="mOk"></div>
     <div class="mrow">
@@ -5815,7 +5820,7 @@
       <div class="mfield"><label>Email</label><input type="email" id="lEmail" placeholder="john@email.com"></div>
     </div>
     <div class="mrow">
-      <div class="mfield"><label>Stage</label>
+      <div class="mfield"><label for="lStage">Pipeline stage</label>
         <!-- The options below are the BUILT-IN pipeline only, kept as the
              pre-module fallback. openLeadModal calls refreshStageOptions
              (via __NBD_CALL_REGISTRY) on every open and replaces them with the resolved tenant pipeline —
@@ -5908,7 +5913,7 @@
       <div class="mfield"><label>Source</label>
         <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Yelp</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
       </div>
-      <div class="mfield"><label>Referral Code <span class="mlabel-hint" style="opacity:.6;font-weight:400;">(if referred)</span></label>
+      <div class="mfield"><label>Referral Code <span class="mlabel-hint">(if referred)</span></label>
         <input type="text" id="lReferralCode" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
       </div>
     </div>
@@ -5936,7 +5941,7 @@
       <div class="mfield"><label>Date of Loss</label><input type="date" id="lDateOfLoss"></div>
     </div>
     <div class="mrow">
-      <div class="mfield"><label>Claim Status</label>
+      <div class="mfield"><label for="lClaimStatus">Claim status <span class="mlabel-hint">(doesn’t move the pipeline stage)</span></label>
         <select id="lClaimStatus">
           <option value="No Claim">No Claim Yet</option>
           <option value="Claim Filed">Claim Filed</option>
@@ -5950,8 +5955,8 @@
       <div class="mfield"><label>Follow-Up Date</label><input type="date" id="lFollowUp"></div>
     </div>
     <div class="mrow">
-      <div class="mfield"><label>Job Value ($)</label><input type="number" id="lJobValue" placeholder="12500" min="0"></div>
-      <div class="mfield"><label>Lead Cost ($)</label><input type="number" id="lLeadCost" placeholder="51.96" min="0" step="0.01"></div>
+      <div class="mfield"><label>Job Value ($)</label><input type="number" id="lJobValue" placeholder="Total job price" min="0"></div>
+      <div class="mfield"><label>Lead Cost ($)</label><input type="number" id="lLeadCost" placeholder="What this lead cost you" min="0" step="0.01"></div>
     </div>
     <div class="mfield"><label>Insurance Carrier</label><input type="text" id="lInsCarrier" placeholder="State Farm, Nationwide..."></div>
 
@@ -5981,11 +5986,11 @@
         <div class="mfield"><label for="lCarrierDecisionAt">Carrier decision</label><input type="date" id="lCarrierDecisionAt" title="Date the insurer's written coverage decision arrived. Kentucky insurance jobs: payment can be asked for 5 business days later (KRS 367.626)."></div>
       </div>
       <div class="mrow">
-        <div class="mfield"><label>Estimate Amount ($)</label><input type="number" id="lEstimateAmount" placeholder="18500" min="0"></div>
-        <div class="mfield"><label>Deductible ($)</label><input type="number" id="lDeductible" placeholder="1500" min="0"></div>
+        <div class="mfield"><label>Estimate Amount ($)</label><input type="number" id="lEstimateAmount" placeholder="Insurance estimate total" min="0"></div>
+        <div class="mfield"><label>Deductible ($)</label><input type="number" id="lDeductible" placeholder="Homeowner’s deductible" min="0"></div>
       </div>
       <div class="mrow">
-        <div class="mfield"><label>Supplement Status</label>
+        <div class="mfield"><label for="lSupplementStatus">Supplement status <span class="mlabel-hint">(doesn’t move the pipeline stage)</span></label>
           <select id="lSupplementStatus">
             <option value="">N/A</option>
             <option value="needed">Needed</option>
@@ -6017,10 +6022,10 @@
       <div style="font-size:10px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);margin-bottom:8px;font-weight:600;">Financing Details</div>
       <div class="mrow">
         <div class="mfield"><label>Finance Company</label><input type="text" id="lFinanceCompany" placeholder="Acorn Finance, Hearth..."></div>
-        <div class="mfield"><label>Loan Amount ($)</label><input type="number" id="lLoanAmount" placeholder="15000" min="0"></div>
+        <div class="mfield"><label>Loan Amount ($)</label><input type="number" id="lLoanAmount" placeholder="Amount financed" min="0"></div>
       </div>
       <div class="mrow">
-        <div class="mfield"><label>Loan Status</label>
+        <div class="mfield"><label for="lLoanStatus">Loan status <span class="mlabel-hint">(doesn’t move the pipeline stage)</span></label>
           <select id="lLoanStatus">
             <option value="">Not Started</option>
             <option value="prequal_sent">Pre-Qual Sent</option>
@@ -6107,7 +6112,7 @@
       <div class="nap-body" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
     </div>
 
-    <button class="msave" data-action="call" data-fn="saveLead" id="leadSaveBtn">Save Lead</button>
+    <button class="msave" data-action="call" data-fn="saveLead" id="leadSaveBtn">Save lead</button>
   </div>
 </div>
 
@@ -6433,8 +6438,8 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=13"></script>
-<script defer src="js/dashboard-ui.js?v=15"></script>
-<script defer src="js/dashboard-actions.js?v=24"></script>
+<script defer src="js/dashboard-ui.js?v=16"></script>
+<script defer src="js/dashboard-actions.js?v=25"></script>
 <script defer src="js/dashboard-main.js?v=6"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7094,11 +7099,16 @@
       <div id="repMsgThread" style="max-height:52vh;min-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:14px;">
         <div id="repMsgEmpty" style="color:var(--m);font-size:13px;text-align:center;padding:32px 12px;">No messages yet. The homeowner can message you from their portal link.</div>
       </div>
-      <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Reply to the homeowner…" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
-      <div style="display:flex;gap:10px;align-items:center;">
-        <button id="repMsgSend" type="button" class="btn btn-orange" disabled style="opacity:0.55;">Send reply</button>
-        <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
-      </div>
+      <!-- Same outlined "to the homeowner" block as customer.html; Send asks first. -->
+      <section class="rep-msg-compose" aria-labelledby="repMsgComposeTitle">
+        <div id="repMsgComposeTitle" class="rep-msg-compose-title">✉️ Message to the homeowner</div>
+        <div class="rep-msg-compose-note">They will see this in their portal. Not an internal note.</div>
+        <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Write to the homeowner. They will see this in their portal." aria-labelledby="repMsgComposeTitle" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <button id="repMsgSend" type="button" class="btn btn-ghost rep-msg-send" disabled style="opacity:0.55;">Send to homeowner…</button>
+          <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
+        </div>
+      </section>
     </div>
     <!-- Voice Intel — mounts the SAME initVoiceIntel() customer.html uses,
          via the voice-intel-dashboard-bridge.module.js window.VoiceIntel
@@ -7393,22 +7403,22 @@
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
-<script defer src="js/today-plan.js?v=10"></script>
-<script defer src="js/crm-leads.js?v=9"></script>
+<script defer src="js/today-plan.js?v=11"></script>
+<script defer src="js/crm-leads.js?v=10"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
 <script defer src="js/photo-cache.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=6"></script>
+<script defer src="js/jobs-store.js?v=7"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=2"></script>
-<script defer src="js/crm-pipeline.js?v=24"></script>
+<script defer src="js/crm-pipeline.js?v=25"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
      users/{uid}/fcmTokens so the backend reminder/lead pushes have recipients.
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
-<script defer src="js/push-registration.js?v=9"></script>
+<script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
 <script defer src="js/crm-portal-bridge.js?v=12"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
@@ -7416,7 +7426,7 @@
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
      on the first Pipeline render, when the banner's mount (inside tpl-view-crm) exists. -->
 <script defer src="js/crm.js?v=38"></script>
-<script defer src="js/crm-list-view.js?v=10"></script>
+<script defer src="js/crm-list-view.js?v=11"></script>
 <script defer src="js/tasks.js?v=13"></script>
 <script defer src="js/storm-time.js?v=1"></script>
 <script defer src="js/dol-fill.js?v=3"></script>
@@ -7462,7 +7472,7 @@
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
 <script defer src="js/templates-library.js?v=4"></script>
-<script defer src="js/smart-followup.js?v=6"></script>
+<script defer src="js/smart-followup.js?v=7"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=2"></script>
 <!-- W139: Hot-lead threshold-crossing alert -->
@@ -7503,7 +7513,7 @@
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
 <script defer src="js/icons.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=7"></script>
+<script defer src="js/nbd-comms.js?v=8"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=2"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
@@ -7741,4 +7751,4 @@
      banner script is a plain (non-module) classic script that browsers cache
      hard, so shipping the fix without bumping it leaves every warm cache
      showing the old false error. -->
-<script src="js/dashboard-load-status-banner.js?v=4"></script>
+<script src="js/dashboard-load-status-banner.js?v=6"></script>

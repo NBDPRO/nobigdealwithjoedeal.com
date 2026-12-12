@@ -493,3 +493,27 @@ html { -webkit-text-size-adjust: 100%; }
     --ui-line-strong: color-mix(in srgb, var(--t) 75%, transparent) !important;
   }
 }
+
+/* The portal reply box (customer.html Messages tab and the dashboard job
+   sheet, same ids). Live test 2026-12-12: it read like the internal note
+   box beside it. Outlined in blue, never the orange note button, and
+   titled as a message the homeowner reads. */
+.rep-msg-compose { border: 2px dashed var(--blue, #4a9eff); border-radius: 10px; padding: 12px; }
+.rep-msg-compose-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.rep-msg-compose-note { font-size: 11px; color: var(--m); margin-bottom: 8px; }
+.rep-msg-send { border: 1px solid var(--blue, #4a9eff); }
+
+/* 2026-12-12 (CRM live test): Add Lead status selects say they don't move the stage. */
+.mlabel-hint { opacity: .6; font-weight: 400; }
+/* Record page stage control + "invoiced outside the CRM" (customer-stage-invoice.js, 2026-12-12). */
+.csi-hint { font-size: 11px; color: var(--m); margin-top: 4px; }
+.csi-inv { border: 1px solid var(--br); border-radius: 10px; padding: 10px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.csi-inv > legend { padding: 0 4px; }
+.csi-stage-btn { cursor: pointer; }
+.csi-stage-btn:hover, .csi-stage-btn:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: 2px; }
+
+/* Add job sheet (customer-jobs-add.js, live test 2026-12-12): its fields and labels, moved out of inline styles. */
+.cj-label { display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--m,#9ca3af); margin:12px 0 5px; }
+.cj-field { width:100%; box-sizing:border-box; padding:10px; border-radius:8px; border:1px solid var(--br,#333); background:var(--s2,#1a1a1a); color:inherit; font-size:16px; }
+.cj-field-area { resize:vertical; }
+.cj-hint { font-size:11px; color:var(--m,#9ca3af); margin-top:4px; }

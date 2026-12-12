@@ -23,6 +23,10 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
   let _detailsOpen = false;
   let _dismissedByUser = false;
   let _shownAt = null;
+  // A Retry the rep tapped is in flight: the button keeps "Retrying…" (and
+  // stays disabled) until loadLeads settles, instead of the next 1s tick
+  // handing back a live Retry mid-load (2026-12-12 live test).
+  let _retrying = false;
   // The html last written. _render runs every second; rewriting the buttons
   // each time swapped the node under the pointer between mousedown and click,
   // so a tap on × was lost and needed a second one (2026-11-16).
@@ -89,7 +93,13 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     // Invisible to anyone with data, which is why it survived: the owner's
     // account has always had leads, so count > 0 was always true for him.
     const loadedOk = loaded && !err;
-    return { loaded, loadedOk, count, err, retry, exhausted, hasData, online };
+    // cacheShown — the board is painted from the on-device cache and the server
+    // re-read is still on its way (dashboard-bootstrap.module.js sets
+    // _leadsFromCache and leaves _leadsLoaded false until the server answers).
+    // That is "loaded, refreshing", not "Data not loaded": the cards are on
+    // screen. It used to show the pill over a full board after the 6s grace.
+    const cacheShown = !loaded && !err && window._leadsFromCache === true;
+    return { loaded, loadedOk, count, err, retry, exhausted, hasData, online, cacheShown };
   }
 
   function _ensureBanner() {
@@ -97,12 +107,9 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     banner = document.createElement('div');
     banner.id = 'nbd-load-status';
     // Bottom-right corner pill. Lower z-index than dialogs but above the
-    // page chrome. On mobile we clear the 62px nav bar.
-    const mobileBottom = (window.matchMedia && window.matchMedia('(max-width: 768px)').matches)
-      ? 'calc(72px + env(safe-area-inset-bottom, 0px))'
-      : 'calc(16px + env(safe-area-inset-bottom, 0px))';
+    // page chrome. On mobile we clear the 62px nav bar (_place, on every show).
     banner.style.cssText =
-      'position:fixed;right:16px;bottom:' + mobileBottom + ';z-index:2147483646;' +
+      'position:fixed;right:16px;z-index:2147483646;' +
       'max-width:300px;background:#1a1a1a;color:#fff;' +
       'padding:10px 12px;border-radius:10px;' +
       'font:12px/1.3 -apple-system,system-ui,sans-serif;' +
@@ -110,6 +117,7 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
       'border:1px solid rgba(255,255,255,.15);border-left:3px solid #f80;' +
       'display:none;transition:opacity .2s,transform .2s;';
     banner.setAttribute('role', 'status');
+    _place(banner);
     _html = '';
     // One listener on the pill, not one per rebuilt button.
     banner.addEventListener('click', (e) => {
@@ -124,27 +132,50 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     return banner;
   }
 
+  // The bottom offset was computed once, when the pill was first built, so a
+  // window resized across 768px kept the other width's offset: the pill sat
+  // 72px up a desktop window, or on top of the phone's nav bar.
+  function _place(b) {
+    const phone = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+    b.style.bottom = phone
+      ? 'calc(72px + env(safe-area-inset-bottom, 0px))'
+      : 'calc(16px + env(safe-area-inset-bottom, 0px))';
+  }
+
   function _retry() {
-    if (typeof window.loadLeads !== 'function') return;
+    if (typeof window.loadLeads !== 'function' || _retrying) return;
     window._loadLeadsSlowAttempt = 0;
     window._loadLeadsExhausted = false;
     window._loadLeadsNextRetryAt = null;
-    if (banner) {
-      const btn = banner.querySelector('.nbd-ls-retry');
-      if (btn) { btn.textContent = '↻ Retrying…'; btn.disabled = true; }
-    }
-    _html = ''; // the next tick hands the Retry button back, as before
+    _retrying = true;
+    _render(); // one write: the pill now reads "↻ Retrying…", Retry disabled
+    const done = () => { _retrying = false; _render(); };
+    let p;
+    try { p = window.loadLeads(); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p)
+      .catch(e => console.warn('user retry failed:', e && e.message))
+      .then(done);
+  }
 
-    window.loadLeads().catch(e => console.warn('user retry failed:', e.message));
+  // Fade the pill out and remove THAT node. The old timer removed whatever
+  // `banner` was 250ms later, so a pill rebuilt in that window was the one
+  // removed, and the faded one was reused at opacity 0 — an invisible pill
+  // still taking taps in the corner, while the visible one vanished.
+  function _fadeOut() {
+    const node = banner;
+    if (!node) return;
+    banner = null;
+    _html = '';
+    _shownAt = null;
+    node.style.opacity = '0';
+    node.style.transform = 'translateY(20px)';
+    node.style.pointerEvents = 'none';
+    setTimeout(() => { node.remove(); }, 250);
   }
 
   function _dismiss() {
     _dismissedByUser = true;
-    if (banner) {
-      banner.style.opacity = '0';
-      banner.style.transform = 'translateY(20px)';
-      setTimeout(() => { if (banner) { banner.remove(); banner = null; } }, 250);
-    }
+    _fadeOut();
   }
 
   // A full-screen overlay owns the screen while it's up. This banner is
@@ -182,11 +213,13 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     // and claiming otherwise is the difference between "you have no leads yet"
     // and "this product is broken" on someone's first ever screen.
     if (s.loadedOk) {
-      if (banner) {
-        banner.style.opacity = '0';
-        banner.style.transform = 'translateY(20px)';
-        setTimeout(() => { if (banner) { banner.remove(); banner = null; } }, 250);
-      }
+      _fadeOut();
+      return;
+    }
+    // Painted from the device cache, server re-read pending: the board is on
+    // screen, so no "Data not loaded" pill (see cacheShown in _state).
+    if (s.cacheShown) {
+      _fadeOut();
       return;
     }
 
@@ -207,6 +240,7 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
       b.style.display = 'block';
       b.style.opacity = '1';
       b.style.transform = 'none';
+      _place(b);
       _shownAt = Date.now();
     }
     b.style.borderLeftColor = s.exhausted ? '#dc2626' : '#f80';
@@ -238,7 +272,7 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
       '<div style="display:flex;align-items:center;gap:8px;">' +
         '<span class="nbd-ls-spin" style="display:inline-block;width:10px;height:10px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:nbd-ls-spin 0.8s linear infinite;flex-shrink:0;"></span>' +
         '<span style="flex:1;font-weight:600;font-size:12px;">Data not loaded</span>' +
-        '<button class="nbd-ls-retry" type="button" style="background:#f80;color:#fff;border:none;border-radius:5px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">Retry</button>' +
+        '<button class="nbd-ls-retry" type="button"' + (_retrying ? ' disabled' : '') + ' style="background:#f80;color:#fff;border:none;border-radius:5px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">' + (_retrying ? '↻ Retrying…' : 'Retry') + '</button>' +
         '<button class="nbd-ls-details-toggle" type="button" aria-label="Details" style="background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:50%;width:22px;height:22px;font-size:11px;line-height:1;cursor:pointer;padding:0;">?</button>' +
         '<button class="nbd-ls-close" type="button" aria-label="Dismiss" style="background:none;border:none;color:rgba(255,255,255,.7);font-size:18px;line-height:1;cursor:pointer;padding:0 2px;">×</button>' +
       '</div>' +

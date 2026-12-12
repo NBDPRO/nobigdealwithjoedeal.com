@@ -138,6 +138,37 @@ function _followUpDueText(v) {
   return 'Due ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+// Collapsed by default (2026-12-12 live test): up to five rows sat above the
+// board and pushed the list below the fold. The strip is one line now,
+// "N Follow-ups Due · Show · Dismiss"; Show opens the rows, and the choice
+// holds for the rest of the day (kept in memory too, for blocked storage).
+const _FU_OPEN_KEY = 'nbd_crm_followup_open';
+let _fuOpenMem = null; // the day string it was opened on, '' = closed, null = unset
+function _followUpOpen() {
+  const today = new Date().toLocaleDateString('en-CA');
+  if (_fuOpenMem !== null) return _fuOpenMem === today;
+  try { return localStorage.getItem(_FU_OPEN_KEY) === today; } catch (_) { return false; }
+}
+function _syncFollowUpToggle(box) {
+  const open = _followUpOpen();
+  box.style.display = open ? '' : 'none';
+  const t = document.getElementById('followUpAlertsToggle');
+  if (!t) return;
+  t.textContent = open ? 'Hide' : 'Show';
+  t.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (t.getAttribute('data-fu-bound')) return;
+  t.setAttribute('data-fu-bound', '1');
+  t.addEventListener('click', () => {
+    const today = new Date().toLocaleDateString('en-CA');
+    _fuOpenMem = _followUpOpen() ? '' : today;
+    try {
+      if (_fuOpenMem) localStorage.setItem(_FU_OPEN_KEY, today);
+      else localStorage.removeItem(_FU_OPEN_KEY);
+    } catch (_) {}
+    _syncFollowUpToggle(document.getElementById('followUpAlerts') || box);
+  });
+}
+
 function _renderFollowUpRows(box, overdue) {
   _fuLast = { box, overdue };
   const phone = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
@@ -476,6 +507,16 @@ function renderLeads(leads, filtered){
   setEl('statVal',   '$'+pipeVal.toLocaleString());
   setEl('statClosed','$'+closedRev.toLocaleString());
   const lb=document.getElementById('leadBadge'); if(lb) lb.textContent=all.length;
+  // Not loaded yet is not zero (2026-12-12 live test). Before the first read
+  // answers, `all` is [] and the header read "0 customers · $0 pipeline" (and
+  // Active Leads 0) as if the book were empty. Nothing to count yet → say so.
+  // A board painted from the device cache has rows, so it keeps its counts.
+  if (all.length === 0 && window._leadsLoaded !== true) {
+    const _pend = window._loadLeadsLastError ? 'Not loaded yet' : 'Loading…';
+    ['crmTotalLeads', 'crmPipeVal', 'statLeads', 'statVal', 'statClosed'].forEach((id) => setEl(id, '…'));
+    if (lb) lb.textContent = '…';
+    if (_subLineEl) _subLineEl.textContent = _pend;
+  }
 
   // Dashboard "Lead Stages" tiles — every lead counts in exactly ONE tile,
   // decided by crm-stages.js dashboardTileFor (role first, then the Simple
@@ -611,6 +652,7 @@ function renderLeads(leads, filtered){
       const label = document.getElementById('followUpAlertsLabel');
       if (label) label.textContent = overdue.length + ' Follow-up' + (overdue.length === 1 ? '' : 's') + ' Due';
       _renderFollowUpRows(alertBox, overdue);
+      _syncFollowUpToggle(alertBox);
       alertWrap.style.display = narrowed ? 'none' : 'block';
     } else { alertWrap.style.display='none'; }
   }
@@ -1920,6 +1962,44 @@ function _stageWriteMod() {
 // path applies that make sense per job (viewer, same-stage no-op, required
 // fields for the destination), written through NBDJobs.update to
 // leads/{id}/jobs/{jobId}. → true when the move committed.
+// Jo's live test (2026-12-12): a Closed job dragged back to an earlier stage
+// asks first. Yes → a NEW job at that stage, the closed one is kept (with its
+// payment, dates and card). No → a second ask to reopen the closed job, the
+// old behaviour. Cancelling both cancels the move.
+// → 'new' | 'reopen' | 'cancel'
+async function _askNewJobOrReopen(stageKey) {
+  const name = (typeof window.stageLabel === 'function' && window.stageLabel(stageKey)) || stageKey;
+  const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+  if (await ask('This job is Closed. Start a NEW job for this customer at "' + name + '"?\n\nThe closed job stays as it is, with its own card.')) return 'new';
+  if (await ask('Reopen the closed job and move it back to "' + name + '" instead?')) return 'reopen';
+  return 'cancel';
+}
+
+// The new job for _askNewJobOrReopen's yes. Its stage gate is the same as
+// a move's: a stage that needs fields the new job doesn't have yet is refused.
+async function _startNewJobAt(lead, stageKey, jobType) {
+  const J = window.NBDJobs;
+  const role = typeof window.stageRole === 'function' ? window.stageRole(stageKey) : undefined;
+  if (typeof window.missingRequiredFields === 'function') {
+    const missing = window.missingRequiredFields({ jobType: jobType || lead.jobType, stage: stageKey }) || [];
+    if (missing.length) {
+      const lbl = (f) => (typeof window.requiredFieldLabel === 'function' ? window.requiredFieldLabel(f) : f);
+      if (typeof showToast === 'function') showToast('A new job can\u2019t start there yet. It needs: ' + missing.map(lbl).join(', ') + '. Start it at an earlier stage.', 'error');
+      return false;
+    }
+  }
+  try {
+    await J.startNewJobAt(lead, stageKey, { stageRole: role, jobType: jobType || lead.jobType });
+    if (typeof showToast === 'function') showToast('New job started. The closed job is kept.', 'success');
+    renderLeads(window._leads, window._filteredLeads);
+    return true;
+  } catch (e) {
+    console.warn('[moveCard] new job failed', e && e.code, e && e.message);
+    if (typeof showToast === 'function') showToast('Could not start the new job. Try again.', 'error');
+    return false;
+  }
+}
+
 async function _moveJobCard(lead, jobId, newStage, isDrag) {
   const J = window.NBDJobs;
   if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return false;
@@ -1929,6 +2009,11 @@ async function _moveJobCard(lead, jobId, newStage, isDrag) {
   const fromKey = norm(card.stage || 'new');
   const toKey = norm(newStage);
   if (fromKey === toKey) return false;
+  if (typeof J.isReopenMove === 'function' && J.isReopenMove(fromKey, toKey, window.stageRole)) {
+    const pick = await _askNewJobOrReopen(newStage);
+    if (pick === 'cancel') { if (typeof showToast === 'function') showToast('Move canceled', 'info'); return false; }
+    if (pick === 'new') return _startNewJobAt(lead, newStage, card.jobType);
+  }
   if (typeof window.missingRequiredFields === 'function') {
     const missing = window.missingRequiredFields(Object.assign({}, card, { stage: newStage })) || [];
     if (missing.length) {
@@ -1997,18 +2082,27 @@ async function _leadHasInvoice(leadId) {
   }
 }
 
+// Billed outside the CRM (Jo's live test, 2026-12-12): Edit Info and the
+// Add job sheet save externalInvoice { number, date, amountCents } on the job.
+// Same rule as customer-stage-invoice.js isInvoiced.
+function _externallyInvoiced(lead) {
+  const e = lead && lead.externalInvoice;
+  return !!(e && typeof e === 'object' && (e.number || e.date || Number(e.amountCents) > 0));
+}
+
 // After a move onto a won stage: no invoice yet → a toast with a
 // "Create invoice" button (invoice-pipeline.js createInvoiceUI). Revenue is
 // still collected payments only — this just stops a won job going unbilled.
 async function _offerInvoiceOnWin(lead) {
   try {
     if (!lead || !lead.id) return false;
+    if (_externallyInvoiced(lead)) return false;
     const IP = window.InvoicePipeline;
     if (!IP || typeof IP.createInvoiceUI !== 'function' || typeof showToast !== 'function') return false;
     if ((await _leadHasInvoice(lead.id)) === true) return false;
     const who = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.address || 'this job';
     showToast({
-      message: 'Won — ' + who + ' has no invoice yet.',
+      message: 'Won — ' + who + ' has no invoice in the CRM yet. Billed it elsewhere? Mark it in Edit Info on their record.',
       type: 'info',
       duration: 12000,
       undoText: 'Create invoice',
@@ -2069,6 +2163,19 @@ async function moveCard(id, newStage, opts){
   if (lead.userId && _meUid && lead.userId !== _meUid && _myRole !== 'admin' && !_mcStaff) {
     if (typeof showToast === 'function') showToast("This lead belongs to a teammate — only its owner can move it.", 'info');
     return;
+  }
+
+  // ─── Closed job moved back (2026-12-12) ───
+  // A new job, or reopen this one? Asked before anything is written.
+  {
+    const _J = window.NBDJobs;
+    const _norm = window.normalizeStage || ((x) => x);
+    const _from = _norm(lead._stageKey || lead.stage || 'new');
+    if (_J && typeof _J.isReopenMove === 'function' && _J.isReopenMove(_from, _norm(newStage), window.stageRole)) {
+      const pick = await _askNewJobOrReopen(newStage);
+      if (pick === 'cancel') { if (typeof showToast === 'function') showToast('Move canceled', 'info'); return; }
+      if (pick === 'new') return _startNewJobAt(lead, newStage, lead.jobType);
+    }
   }
 
   // ─── Prospect status-change trap ───
@@ -2369,9 +2476,43 @@ async function moveCard(id, newStage, opts){
  * pattern but leaves `stage` alone; resolveColumn() handles cross-track
  * display in the kanban. We log a timeline note so the change is auditable.
  */
-async function changeLeadType(id, newType){
+// Jo's live test (2026-12-12) said a job type change put the job back at New.
+// The write below never touches the stage, so the likely cause is the board:
+// a stage with no column on the new type's board is shown in the closest one
+// (resolveColumn). PURE: the note that says so, or '' when the stage has its
+// own column there.
+function _typeChangeStageNote(stageKey, newType, newLabel) {
+  if (!stageKey || typeof window.stageOptionsForType !== 'function') return '';
+  let opts = [];
+  try { opts = window.stageOptionsForType(newType) || []; } catch (_) { return ''; }
+  if (!opts.length || opts.some((o) => o && o.value === stageKey)) return '';
+  const name = (typeof window.stageLabel === 'function' && window.stageLabel(stageKey)) || stageKey;
+  return ' Its stage is still ' + name + ', which has no column on the ' + newLabel + ' board, so the card shows in the closest one.';
+}
+
+async function changeLeadType(id, newType, opts){
   const lead = (window._leads||[]).find(l=>l.id===id);
   if(!lead) return;
+  // A card for one of the customer's OTHER jobs changes that job's type, not
+  // the active job's (2026-12-12: the right-click menu passed only the lead
+  // id, so a second job's card retyped the first job).
+  const _jid = opts && opts.jobId ? String(opts.jobId) : '';
+  if (_jid && _jid !== lead.activeJobId && window.NBDJobs && typeof window.NBDJobs.update === 'function') {
+    if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return;
+    const _vt = Object.keys(window.JOB_TYPE_META || {});
+    if (_vt.length && !_vt.includes(newType)) { if (typeof showToast === 'function') showToast(`Unknown classification: ${newType}`, 'error'); return; }
+    const _lbl = (window.JOB_TYPE_META?.[newType]?.label) || newType;
+    try {
+      const _job = (window.NBDJobs.forLead(lead.id) || []).find((j) => j.id === _jid) || {};
+      await window.NBDJobs.update(lead, _jid, { jobType: newType });
+      renderLeads(window._leads, window._filteredLeads);
+      if (typeof showToast === 'function') showToast('This job is now ' + _lbl + '.' + _typeChangeStageNote(_job.stage, newType, _lbl), 'success');
+    } catch (e) {
+      console.warn('[changeLeadType] job update failed', e && e.code, e && e.message);
+      if (typeof showToast === 'function') showToast('Could not change that job. Try again.', 'error');
+    }
+    return;
+  }
   if(lead._pending){ if(typeof showToast==='function') showToast('Change in progress...','info'); return; }
 
   // Same guard as moveCard (manager edit rights, 2026-07): viewers are
@@ -2446,7 +2587,7 @@ async function changeLeadType(id, newType){
       } catch(_){}
     }, 1000);
 
-    if(typeof showToast==='function') showToast(`Classification → ${newLabel}`, 'success');
+    if(typeof showToast==='function') showToast(`Classification → ${newLabel}.` + _typeChangeStageNote(lead._stageKey || lead.stage, newType, newLabel), 'success');
   } catch(e){
     console.error('changeLeadType error', e);
     lead.jobType = oldType || undefined;

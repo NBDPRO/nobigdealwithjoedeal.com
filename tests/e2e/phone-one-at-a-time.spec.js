@@ -176,7 +176,8 @@ test.describe('phone: one at a time @shard3', () => {
     await safeEvaluate(page, async () => { if (typeof window._loadLeads === 'function') await window._loadLeads(); else if (typeof window.loadLeads === 'function') await window.loadLeads(); });
     await page.waitForFunction((want) => (window._leads || []).some((l) => l.id === want), id, { timeout: 30_000 });
     expect(await forceStandalone(page)).toBeGreaterThan(200);
-    await page.evaluate(() => { window.goTo && window.goTo('crm'); if (typeof window.renderLeads === 'function') window.renderLeads(window._leads, null); });
+    // The follow-up strip opens collapsed (2026-12-12); open it for today, as Show does.
+    await page.evaluate(() => { try { localStorage.setItem('nbd_crm_followup_open', new Date().toLocaleDateString('en-CA')); } catch (_) {} window.goTo && window.goTo('crm'); if (typeof window.renderLeads === 'function') window.renderLeads(window._leads, null); });
     const open = page.locator('#followUpAlerts .fa-deck');
     await expect(open, 'the Follow-ups Due list offers One at a time').toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(500);

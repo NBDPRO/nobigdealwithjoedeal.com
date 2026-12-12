@@ -535,8 +535,11 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
     ok('the real template: the job\'s time and days, "the crew"; no "7-8 AM", "1-2 days" or "installation team"', built && /around 7:30 am/.test(built.body) && /2 days/.test(built.body)
       && /the crew/i.test(built.body) && !/7-8 AM|1-2 days|installation team|our team/i.test(built.body), built && built.body);
     const comms = fs.readFileSync(path.join(JS, 'nbd-comms.js'), 'utf8');
-    ok('nbd-comms: a Crew Scheduled "send now" opens the review modal instead of sending', /DRAFT_ONLY_STAGES = \['crew_scheduled'\]/.test(comms)
-      && /DRAFT_ONLY_STAGES\.includes\(built\.stage\)\) \{\s*window\.emailByStage\(leadId\);\s*return \{ success: true, mode: 'review' \};/.test(comms));
+    // Live test 2026-12-12: every stage is draft-only now, Crew Scheduled
+    // included (tests/crm-no-auto-send-2026-12-12.test.js drives it).
+    const sse = (comms.match(/async sendStageEmail\(leadId\) \{[\s\S]*?\r?\n    \},/) || [''])[0];
+    ok('nbd-comms: a Crew Scheduled "send now" opens the review modal instead of sending',
+      /await window\.emailByStage\(leadId\);\s*return \{ success: true, mode: 'review' \};/.test(sse), sse.slice(0, 200));
   }
 
   // ═══ 12. tomorrow's installs ════════════════════════════════════════════

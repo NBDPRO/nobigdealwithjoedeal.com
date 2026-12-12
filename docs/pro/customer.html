@@ -1610,7 +1610,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 }
 
 </style>
-<link rel="stylesheet" href="css/ui-primitives.css?v=18">
+<link rel="stylesheet" href="css/ui-primitives.css?v=19">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" href="css/job-closeout.css?v=1">
 <link rel="stylesheet" href="css/promise.css?v=2">
@@ -2185,7 +2185,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
              "Open larger editor" link above for multi-paragraph
              entries. -->
         <div id="quickNoteWrap" style="background:var(--s2);border:1px solid var(--br);border-radius:8px;padding:8px 10px;margin-bottom:12px;">
-          <textarea id="quickNoteInput" rows="2" maxlength="2000" placeholder="Quick note — what just happened on the call?"
+          <textarea id="quickNoteInput" rows="2" maxlength="2000" placeholder="Internal note (only your team sees it): what just happened on the call?" aria-label="Internal note, only your team sees it"
             style="
               width:100%;background:transparent;border:none;outline:none;
               color:var(--t);font-family:inherit;font-size:13px;line-height:1.5;
@@ -2195,7 +2195,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:10px;color:var(--m);">Cmd/Ctrl+Enter</span>
               <button id="quickNoteSend" type="button" class="btn btn-orange" data-action="quickAddNote"
-                style="font-size:11px;padding:6px 14px;-webkit-tap-highlight-color:transparent;">Send</button>
+                title="Saves an internal note. The homeowner never sees it."
+                style="font-size:11px;padding:6px 14px;-webkit-tap-highlight-color:transparent;">Save note</button>
             </div>
           </div>
         </div>
@@ -2572,11 +2573,18 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div id="repMsgThread" style="max-height:480px;min-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:14px;">
           <div id="repMsgEmpty" style="color:var(--m);font-size:13px;text-align:center;padding:32px 12px;">No messages yet. The homeowner can message you from their portal link.</div>
         </div>
-        <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Reply to the homeowner…" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
-        <div style="display:flex;gap:10px;align-items:center;">
-          <button id="repMsgSend" type="button" class="btn btn-orange" disabled style="opacity:0.55;">Send reply</button>
-          <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
-        </div>
+        <!-- Live test 2026-12-12: this box read like the internal note boxes.
+             It is its own outlined block now, says who reads it, and Send
+             asks first (customer-realtime.module.js confirmPortalReply). -->
+        <section class="rep-msg-compose" aria-labelledby="repMsgComposeTitle">
+          <div id="repMsgComposeTitle" class="rep-msg-compose-title">✉️ Message to the homeowner</div>
+          <div class="rep-msg-compose-note">They will see this in their portal. Not an internal note.</div>
+          <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Write to the homeowner. They will see this in their portal." aria-labelledby="repMsgComposeTitle" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button id="repMsgSend" type="button" class="btn btn-ghost rep-msg-send" disabled style="opacity:0.55;">Send to homeowner…</button>
+            <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
+          </div>
+        </section>
       </details>
     </div>
   </div>
@@ -2889,7 +2897,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      html2pdf (~1.1 MB combined) no longer load at boot — they fetch via the
      `pdfexport` bundle on the first PDF export (exportCustomer* handlers +
      NBDDocViewer.handlePdf, which already load-then-runs the bundle). -->
-<script defer src="js/script-loader.js?v=288"></script>
+<script defer src="js/script-loader.js?v=289"></script>
 <script defer src="js/icons.js"></script>
 <!-- Canonical modal driver — window.nbdModal owns open/close + Esc/backdrop
      for every .modal-bg on this page (batch-4 modal consolidation). Loaded
@@ -2917,7 +2925,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=1"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=9"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=41"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=42"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -2938,7 +2946,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=2"></script>
 <script defer src="js/promise-ui.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=7"></script>
+<script defer src="js/nbd-comms.js?v=8"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=2"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
@@ -2966,8 +2974,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/invoice-supplement-chip-logic.js?v=1"></script>
 <script defer src="js/yard-signs-logic.js?v=3"></script>
 <script defer src="js/customer-yard-sign-chip.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=6"></script>
-<script defer src="js/customer-jobs.js?v=4"></script>
+<script defer src="js/jobs-store.js?v=7"></script>
+<script defer src="js/customer-jobs.js?v=5"></script>
 <script defer src="js/stripe-ledger-customer.js?v=1"></script>
 <!-- PR 2b3: html2pdf is LAZY — NBDDocViewer.handlePdf loads the `pdfexport`
      ScriptLoader bundle on demand (~1.1 MB off the customer-page boot path). -->
@@ -3041,12 +3049,12 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-sibling-snooze.js?v=2"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/templates-library.js?v=4"></script>
-<script defer src="js/smart-followup.js?v=6"></script>
+<script defer src="js/smart-followup.js?v=7"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=2"></script>
 <!-- W137: Customer-page score chip + breakdown panel -->
 <script defer src="js/lead-score-panel.js?v=2"></script>
-<script defer src="js/customer-smart-followup-panel.js?v=3"></script>
+<script defer src="js/customer-smart-followup-panel.js?v=4"></script>
 <!-- T-2: AI texting rep UI — surfaces pending /leads/{id}/ai_drafts -->
 <script defer src="js/customer-ai-drafts-panel.js?v=5"></script>
 <!-- share-gallery.js is NOT loaded here anymore. Its only caller on this
@@ -3263,7 +3271,9 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Double-booking warning under the schedule picker (Google Calendar free/busy). -->
 <script defer src="js/google-calendar-ui.js?v=8"></script>
-<script defer src="js/customer-edit-modal.js?v=5"></script>
+<!-- Stage field, outside-invoice fields and the clickable stage badge (2026-12-12). Before the modal script, which fills and reads them. -->
+<script defer src="js/customer-stage-invoice.js?v=1"></script>
+<script defer src="js/customer-edit-modal.js?v=7"></script>
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->

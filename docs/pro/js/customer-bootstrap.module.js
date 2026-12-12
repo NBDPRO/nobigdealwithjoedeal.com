@@ -2528,6 +2528,27 @@ window.progressStage = async function(target, opts) {
   if (!next) return;
   const { nextStage, label } = next;
 
+  // Closed job moved back (Jo's live test, 2026-12-12): a NEW job at that
+  // stage, or reopen this one? Same two asks as the board (crm-pipeline.js
+  // _askNewJobOrReopen). Cancelling both cancels the move.
+  const _J = window.NBDJobs;
+  if (_J && typeof _J.isReopenMove === 'function' && _J.isReopenMove(current, nextStage, window.stageRole)) {
+    const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    if (await _ask(`This job is Closed. Start a NEW job for this customer at "${label}"?\n\nThe closed job stays as it is, with its own card.`)) {
+      try {
+        await _J.startNewJobAt({ ...lead, id: window._customerId || lead.id }, nextStage, {
+          stageRole: typeof window.stageRole === 'function' ? window.stageRole(nextStage) : undefined,
+          jobType: lead.jobType,
+        });
+        if (window.showToast) window.showToast('New job started. The closed job is kept.', 'success');
+      } catch (_newJobErr) {
+        if (window.showToast) window.showToast('Could not start the new job. Try again.', 'error');
+      }
+      return;
+    }
+    if (!(await _ask(`Reopen the closed job and move it back to "${label}" instead?`))) return;
+  }
+
   // 3-day cancellation window (2026-10-04): a move that starts the work
   // (materials ordered, crew scheduled, …) before lead.cancelBy says so in
   // the confirm. Warn, never block — "Move" still moves.

@@ -398,6 +398,10 @@ export const VIEW_SERVICE = [
   S.SERVICE_APPROVED,
   S.INSTALL_IN_PROGRESS,
   S.INSTALL_COMPLETE,
+  // Jo's live test (2026-12-12): a service job had nowhere to sit between
+  // "work done" and "Closed" while the invoice was out. Final Payment is the
+  // shared stage the other tracks already use for that wait.
+  S.FINAL_PAYMENT,
   S.CLOSED,
   S.LOST,
 ];

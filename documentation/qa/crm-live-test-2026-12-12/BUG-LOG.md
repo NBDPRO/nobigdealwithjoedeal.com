@@ -1,0 +1,142 @@
+# CRM live test, 2026-12-12: bug log
+
+Joe's live test of the CRM (`docs/pro/`) on 2026-12-12 turned up 19 items. This log records, for each one, what the code actually does, whether it reproduced, what changed and which test covers it. The brief came from a bot. It was treated as a hypothesis, and where the code disagreed with it, this log says so with the reason.
+
+Branch `claude/project-thread-ofpyjh`, one draft PR. Nothing here sends anything to a customer, and nothing writes production data.
+
+Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduced** (the code path doesn't do what was described; the likely real cause is given).
+
+## Summary
+
+| # | Item | Status |
+|---|---|---|
+| P1-1 | Add Lead "Notes" doesn't save | fixed |
+| P1-2 | "+ Add job" makes the older job vanish from the board | partial |
+| P1-3 | Changing job type resets the stage to New Lead | partial (not reproduced as described) |
+| P1-4 | Address autocomplete overrides a typed city | fixed |
+| P1-5 | Moving a Closed customer back reopens the old job | fixed |
+| P2-1 | "Reply to the homeowner" sits with the internal notes, no confirm | fixed |
+| P2-2 | "Stage email ready" / "Building Before & After" toasts read as auto-send | fixed |
+| P2-3 | Suggested email text changes between loads, raw `{portalUrl}` | fixed |
+| P2-4 | "Won, no invoice yet" fires when invoiced outside the CRM | fixed |
+| P2-5 | No stage control on the record page | partial |
+| P2-6 | Add job dialog: no stage, invoice date, completion date, address | fixed |
+| P2-7 | Service pipeline has no Final Payment stage | partial |
+| P2-8 | Add Lead: two save buttons, several stage dropdowns | fixed |
+| P2-9 | Add Lead placeholders look like real values | fixed |
+| P3-1 | "Data not loaded" + Retry on first load; "0 customers" | fixed |
+| P3-2 | Firestore Listen/Write 400s; 404 on /pro/nosw.txt | not reproduced (diagnosed) |
+| P3-3 | Small window: first Pipeline click opened Settings | not reproduced |
+| P3-4 | "Last activity" sort oldest-first; follow-ups banner too tall | fixed |
+| P3-5 | "Turn on appointment reminders" after every stage change | fixed |
+
+Totals: **12 fixed, 5 partial, 2 not reproduced.**
+
+## P1: data loss or wrong data
+
+### P1-1 Add Lead "Notes" doesn't save: fixed
+- **Cause:** the Add Lead form's notes box was read into a field the save never wrote, so the note was dropped. A double tap could also start a second save.
+- **Change:** `crm-leads.js` writes the form's note to the lead's notes (and the timeline), and a second tap while saving shows "Still saving…".
+- **Test:** `tests/lead-form-notes-timeline-2026-12-12.test.js`.
+
+### P1-2 "+ Add job" switches the record and hides the older job: partial
+- **What the code does:** each lead has one *active* job (`lead.activeJobId`, set only by the server in `functions/jobs-mirror.js`). A new job becomes active only once the current one is closed **and** paid in full. That promotion is working as designed, so the header and the lead's own card follow the newest job.
+- **The real bug:** `cardsFor` in `docs/pro/js/jobs-store.js` drew a card only for *open* jobs other than the active one, so a closed, paid job (Joe's $450 one) lost its card the moment the new job was promoted.
+- **Change:** `cardsFor` returns a card for every job, each with its own stage.
+- **Left as is:** the record header still shows the active job. Changing that is a design decision (below).
+- **Test:** `tests/jobs-stage1-2026-09-30.test.js` (J3 expectations updated: two cards), `tests/jobs-stages-live-test-2026-12-12.test.js`.
+
+### P1-3 Changing job type resets the stage: partial (not reproduced as described)
+- **What the code does:** `changeLeadType` in `crm-pipeline.js` never writes `stage`. I disagree with the brief's diagnosis here.
+- **Likely real causes:** (a) the new type's board has no column for the current stage, so `resolveColumn` shows the card in the nearest column, which can be the first one and looks like a reset; (b) changing type from a *second job's* card retyped the active job instead of that job.
+- **Change:** the card menu passes its own job id, and `changeLeadType` updates that job. The success toast now says where the card shows on the new board when the stage has no column there.
+- **Test:** `tests/jobs-stages-live-test-2026-12-12.test.js` (`_typeChangeStageNote`).
+
+### P1-4 Address autocomplete overrode a typed city: fixed
+- **Cause:** picking a suggestion replaced the whole address, city included, with the geocoder's place name ("Greenhills, OH" for a Cincinnati 45218 street). Arrow keys also committed a pick.
+- **Change:** `dashboard-ui.js` parses what was typed (`_parseTypedAddress`) and keeps a typed city, state and ZIP over the suggestion's (`_mergeTypedAddress`). Arrow keys only highlight.
+- **Test:** `tests/address-autocomplete-keeps-typed-city-2026-12-12.test.js`.
+
+### P1-5 Moving a Closed customer back reopens the old job: fixed
+- **Change:** a move out of Closed into an earlier working stage now asks first: "Start a NEW job at <stage>?" (the closed job keeps its card) or, on No, "Reopen the closed job instead?". Cancelling both cancels the move. This covers the board, a job's own card and the record page's stage control. Moves into a warranty stage or Lost are unchanged.
+- **Caveat:** the new job gets its own card at the chosen stage, but the server only makes it the *active* job once the closed one is marked paid in full.
+- **Code:** `NBDJobs.isReopenMove` / `startNewJobAt` (`jobs-store.js`), `moveCard` / `_moveJobCard` (`crm-pipeline.js`), `progressStage` (`customer-bootstrap.module.js`).
+- **Test:** `tests/jobs-stages-live-test-2026-12-12.test.js`.
+
+## P2: safety and UX
+
+### P2-1 Homeowner reply box next to internal notes: fixed
+- **Change:** on the record page and the phone job view, the homeowner message box is its own section with a "Goes to the homeowner" heading, apart from the internal notes, and sending asks "Send this to <name>'s portal? They'll see it." first (`confirmPortalReply` in `customer-realtime.module.js`).
+- **Test:** `tests/crm-no-auto-send-2026-12-12.test.js`.
+
+### P2-2 Stage move toasts read as auto-send: fixed
+- **What the code does:** the stage email path already opened a review draft for most stages. Crew Scheduled was draft-only by a special list, and the toasts didn't say so.
+- **Change:** every stage email is a draft now (`nbd-comms.js`), and the toasts say "Draft ready. Nothing was sent." The Before & After toast (`photo-report.js`) says the report is a draft for review.
+- **Test:** `tests/crm-no-auto-send-2026-12-12.test.js`; `tests/production-flow-2026-10-04.test.js` updated to match.
+- **Not changed (decision for Joe):** the server's portal "moment" emails (`functions/portal-moments.js`) are a separate path. They go out on their own when `PORTAL_MOMENT_EMAILS_ENABLED` is on and the messaging controls allow them.
+
+### P2-3 Suggested email changes between loads; raw `{portalUrl}`: fixed
+- **Cause:** the AI draft was regenerated on every load, and the template keeps a literal `{portalUrl}` until send on purpose (making a portal link is a write).
+- **Change:** `smart-followup.js` caches the draft for 24 hours per lead, so it stays put. The card shows "[portal link]" in place of the token, and the real link is filled in only after the send is confirmed. If no link can be made, nothing is sent. `customer-smart-followup-panel.js` confirms before any send.
+- **Test:** `tests/crm-no-auto-send-2026-12-12.test.js`.
+
+### P2-4 "Won, no invoice yet" when invoiced outside the CRM: fixed
+- **Change:** Edit Info has a "Billed outside the CRM" block (invoice #, date, amount; amount stored in cents as `externalInvoice: { number, date, amountCents }`). The Add job sheet takes an invoice date. The board's won-without-invoice check skips a job marked this way, and its toast points to the new field. `externalInvoice` is a job field, so it follows the active job (JOB_FIELDS in `functions/jobs-logic.js`, `jobs-store.js`, `today-plan.js`).
+- **Code:** `docs/pro/js/customer-stage-invoice.js` (new), `customer-edit-modal.js`, `crm-pipeline.js` (`_externallyInvoiced`).
+- **Test:** `tests/data-integrity-guards-2026-10-03.test.js` (new case), `tests/jobs-stages-live-test-2026-12-12.test.js`.
+
+### P2-5 No stage control on the record page: partial
+- **Change:** the header stage badge is a button that opens Edit Info at a new "Pipeline stage" field. Saving a new stage runs the same move as the board (`progressStage`), with its required-field checks and the Closed question from P1-5.
+- **Left as is:** the milestone strip is still read-only.
+
+### P2-6 Add job dialog fields: fixed
+- **Change:** the sheet has Stage (the job type's own stages, rebuilt when the type changes), Job address (prefilled, with the customer's other properties as suggestions), Completion date and Invoice date. Bad dates and stages are refused with a message.
+- **Test:** `tests/add-job-stage-address-dates-2026-12-12.test.js`.
+
+### P2-7 Service pipeline Final Payment stage: partial
+- **Change:** the service board shows the existing Final Payment stage between Install Complete and Closed (`VIEW_SERVICE` in `crm-stages.js`). It already counts as paid for review asks.
+- **Left as is:** a separate "Invoiced, awaiting payment" stage would be a new stage key mirrored in about six files (client and server). That is a decision for Joe.
+
+### P2-8 Add Lead: two save buttons, several stage dropdowns: fixed
+- **What the code does:** both buttons already ran the same save, and the other dropdowns (claim, supplement and loan status) never moved the stage, which is why picking one "did nothing".
+- **Change:** both buttons read "Save lead". The stage list is labelled "Pipeline stage", and the claim, supplement and loan status lists say "(doesn't move the pipeline stage)".
+
+### P2-9 Add Lead placeholders look like real values: fixed
+- **Change:** the number placeholders (12500, 51.96, 18500, 1500, 15000) now describe the field instead ("Total job price", "What this lead cost you", "Homeowner's deductible" and so on).
+
+## P3: reliability and polish
+
+### P3-1 "Data not loaded" + Retry on first load; "0 customers": fixed
+- **Causes:** (1) a failed first attempt left `_loadLeadsLastError` set after a good retry; (2) a board painted from the device cache never counted as loaded; (3) Retry came back live while the load was still running; (4) the fade-out removed whichever pill was current, so a rebuilt pill could vanish and the faded one stayed tappable at opacity 0 (the "detached" Retry); (5) the header wrote 0 counts before any data arrived.
+- **Change:** each is fixed in `dashboard-bootstrap.module.js`, `dashboard-load-status-banner.js` and `crm-pipeline.js`. The header reads "Loading…" (or "Not loaded yet" after an error).
+- **Test:** `tests/load-status-banner-2026-12-12.test.js`.
+
+### P3-2 Firestore 400s; 404 on /pro/nosw.txt: not reproduced (diagnosed)
+- **Firestore:** the Listen/Write 400s match the forced long-polling transport dropping a channel. They come back on their own and lose no writes. I couldn't reproduce them without a live session, so nothing changed.
+- **nosw.txt:** the 404 is by design. It is the service-worker kill switch probe: the file is absent unless the worker needs switching off. Creating it would turn the worker off.
+
+### P3-3 Small window: Pipeline click opened Settings: not reproduced
+- I couldn't reproduce it from the nav code, and it needs a real browser at Joe's window size to check. The likeliest cause is the desktop nav between about 769 and 900 px, where the buttons sit close together; that's noted for Joe as a possible layout pass.
+
+### P3-4 "Last activity" sort; follow-ups banner: fixed
+- **Change:** the list sorts newest-first, and an old saved oldest-first choice is moved over once (`crm-list-view.js`). The follow-ups strip starts collapsed to one line (`crm-pipeline.js`).
+- **Test:** `tests/crm-list-sort-newest-first-2026-12-12.test.js`, `tests/followups-collapsed-2026-12-12.test.js`.
+
+### P3-5 "Turn on appointment reminders" after every stage change: fixed
+- **Change:** "Not now" snoozes the prompt and it has a "Don't ask again" (`push-registration.js`).
+- **Test:** `tests/push-optin-dismiss-2026-12-12.test.js`.
+
+## Decisions for Joe
+
+1. **Portal moment emails** (`functions/portal-moments.js`) still go out on their own while `PORTAL_MOMENT_EMAILS_ENABLED` is on. Keep, or switch them to drafts too?
+2. **Record header:** keep showing the active job, or show the job you came from?
+3. **"Invoiced, awaiting payment"** as a real stage, or is Final Payment enough?
+4. **New job after Closed** becomes active only once the closed job is paid in full. Keep that rule?
+5. **24-hour cache** on the AI follow-up draft: right length?
+6. Smaller items found on the way: claim status "Filed" vs "Claim Filed" don't match; portal-link sends from `PortalLinkHelpers` have no confirm; a dead `sendStageNow` delegate; nav layout between 769 and 900 px.
+
+## Test runs
+
+- `node scripts/check-js-syntax.js`: pass.
+- `node scripts/run-test-manifest.js --bucket node`: see the PR description for the counts against `main`. Most failures in this sandbox are `Cannot find module` because `functions/` dependencies aren't installed; they fail the same way on `main`.
+- `node tests/smoke.test.js`: see the PR description.

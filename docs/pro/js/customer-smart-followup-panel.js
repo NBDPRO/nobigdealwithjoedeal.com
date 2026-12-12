@@ -65,6 +65,19 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
+  // The confirm step before a text or email goes (executeSuggestion calls it
+  // with the final words). In-tab nbdConfirm (standalone-compat.js's copy
+  // takes a plain string), native confirm() as a fallback, else no.
+  function confirmSend(lead, what) {
+    const name = (((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()) || lead.name || 'this customer';
+    const how = what.channel === 'email' ? 'email' : 'text';
+    const message = 'Send this ' + how + ' to ' + name + ' at ' + (what.to || '?') + '?\n'
+      + (what.subject ? '\nSubject: ' + what.subject + '\n' : '')
+      + '\n' + (what.text || '');
+    if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
+    return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
+  }
+
   // ─── Render ──────────────────────────────────────────────────────
   // W114: render-once-then-enrich pattern. The heuristic suggestion
   // appears instantly (no waiting on the network), then we kick off
@@ -127,6 +140,10 @@
     const email = String(lead.email || '').trim();
     const channel = sug.channel || 'sms';
     const draft = sug.draft || '';
+    // Live test 2026-12-12: the card showed the raw "{portalUrl}" token. A
+    // portal link is minted (a write) only when the draft is sent, so the
+    // card names it in words; the confirm step shows the real link.
+    const shownDraft = draft.split('{portalUrl}').join('[portal link]');
 
     // Determine which channel button is the primary.
     // Primary = the suggestion's channel (tinted in the priority tone);
@@ -157,9 +174,9 @@
     const draftHtml = draft ? `
       <div class="csf-draft">
         <div class="csf-draft-label">
-          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email buttons send this draft
+          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email show it to you before anything sends
         </div>
-        <div data-csf-draft class="csf-draft-text">${escapeHtml(draft)}</div>
+        <div data-csf-draft class="csf-draft-text">${escapeHtml(shownDraft)}</div>
       </div>` : '';
 
     host.innerHTML = `
@@ -183,6 +200,9 @@
           ${dismissBtnHtml}
         </div>
       </div>`;
+    // The draft as written (token intact) for the send; the card shows it
+    // with "[portal link]" in its place.
+    host.__csfDraft = draft;
     host.style.display = '';
     wireActions(host, lead);
   }
@@ -198,7 +218,8 @@
           ? window.SmartFollowup.computeSuggestion(lead) : null;
         // Draft currently rendered in the panel (escape-safe textContent).
         const draftEl = host.querySelector('[data-csf-draft]');
-        const draftText = draftEl ? (draftEl.textContent || '').trim() : (liveSug && liveSug.draft) || '';
+        const draftText = typeof host.__csfDraft === 'string' ? host.__csfDraft.trim()
+          : draftEl ? (draftEl.textContent || '').trim() : (liveSug && liveSug.draft) || '';
 
         if (action === 'sms' || action === 'email') {
           btn.disabled = true;
@@ -208,6 +229,7 @@
               const result = await window.SmartFollowup.executeSuggestion(lead, liveSug, {
                 channel: channel,
                 draft: draftText || null,
+                confirm: (what) => confirmSend(lead, what),
               });
               // A platform REFUSAL (success:false, mode 'platform') is final on
               // BOTH channels — NBDComms owns the whole outcome and has already
@@ -223,8 +245,21 @@
               // local pre-flight failures (comms not loaded, a missing
               // contact field, no result) keep the helper fallback — nothing
               // was refused there.
+              //
+              // Live test 2026-12-12: the fallback runs only where nothing was
+              // tried (comms not loaded, a missing contact field). Not after a
+              // No on the confirm, not when the portal link couldn't be made
+              // (the helper would send a different message), and not on an
+              // unknown outcome: a second, different message the rep never
+              // saw is exactly what the confirm step exists to stop.
               const refused = !!result && result.success === false && result.mode === 'platform';
-              if ((!result || result.success === false) && !refused) {
+              const localOnly = !!result && result.success === false
+                && ['comms-unavailable', 'no-phone', 'no-email'].indexOf(result.error) !== -1;
+              if (result && result.success === false && result.message && !refused
+                  && typeof window.showToast === 'function') {
+                window.showToast(result.message, 'error');
+              }
+              if (localOnly && !refused) {
                 // Fallback: portal-link helpers (prefilled native client).
                 if (action === 'sms' && window.PortalLinkHelpers
                     && typeof window.PortalLinkHelpers.smsForLead === 'function') {

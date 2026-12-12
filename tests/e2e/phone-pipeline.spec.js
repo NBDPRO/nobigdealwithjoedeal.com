@@ -486,6 +486,8 @@ test.describe('phone pipeline @audit', () => {
   test('a rotate re-renders the list and the follow-up rows for the new width; the pipeline never comes back blank (nav polish #2)', async () => {
     test.setTimeout(120_000);
     const saved = await safeEvaluate(page, () => { try { return localStorage.getItem('nbd-crm-view-mode'); } catch (_) { return null; } });
+    // The follow-up strip opens collapsed (2026-12-12); open it for today, as Show does.
+    await safeEvaluate(page, () => { try { localStorage.setItem('nbd_crm_followup_open', new Date().toLocaleDateString('en-CA')); } catch (_) {} });
     // Counts can move under a live refresh (the book is shared), so the
     // list is checked by this run's own Installing lead as well as by count.
     const state = () => safeEvaluate(page, (id) => {
@@ -601,7 +603,8 @@ test.describe('phone pipeline @audit', () => {
   });
 
   test('follow-up rows fit a phone, and search results come first (pipeline#6, #7)', async () => {
-    await safeEvaluate(page, () => { try { localStorage.removeItem('nbd_crm_followup_hidden'); } catch (_) {} if (window.renderLeads) window.renderLeads(window._leads); });
+    // The strip opens collapsed (2026-12-12); open it for today, as Show does.
+    await safeEvaluate(page, () => { try { localStorage.removeItem('nbd_crm_followup_hidden'); localStorage.setItem('nbd_crm_followup_open', new Date().toLocaleDateString('en-CA')); } catch (_) {} if (window.renderLeads) window.renderLeads(window._leads); });
     await safeWaitForFunction(page, () => getComputedStyle(document.getElementById('followUpAlertsWrap')).display !== 'none', { timeout: 10_000 });
     await toTop(page);
     await quietToasts(page);

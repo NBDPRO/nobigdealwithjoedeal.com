@@ -3206,6 +3206,11 @@
       // must not act on it. The cards still render; a re-read is scheduled
       // for when the server can answer.
       window._leadsFromCache = _anyFromCache;
+      // The read answered, so an earlier failed attempt no longer describes the
+      // board. The error was only ever cleared on an account switch, so a cold-
+      // start failure followed by a good retry kept the "Data not loaded" pill
+      // up (and the CRM diagnostic armed) over a loaded board (2026-12-12).
+      window._loadLeadsLastError = null;
       if (!_anyFromCache) { window._leadsLoaded = true; _leadsCacheRetries = 0; }
       else _scheduleServerLeadsReload();
       _leadsCacheUid = finalUid;

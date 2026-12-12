@@ -745,21 +745,20 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     },
   };
 
-  // Stage emails that only ever open as a draft for review (never a direct send).
-  const DRAFT_ONLY_STAGES = ['crew_scheduled'];
-
   // ── EmailDrip ──────────────────────────────────────────────────
-  // Stage-change toast: Review opens the modal; Send now builds the
-  // stage template and posts via platform NBDComms (no auto-send on move).
+  // Stage-change toast (a hint, never a send) and sendStageEmail, which only
+  // opens the stage email as a draft in the review modal. Nothing here sends.
   window.EmailDrip = {
     async onStageChange(leadId, oldStageKey, newStageKey) {
       if (!leadId || !newStageKey) return;
       if (oldStageKey === newStageKey) return;
       if (newStageKey === 'lost' || newStageKey === 'closed') return;
       try {
-        const hasTemplate = !!(window.emailSystem
-          && window.emailSystem.stageTemplates
-          && window.emailSystem.stageTemplates[newStageKey]);
+        // emailSystem (email_system.js) loads on customer.html only. There a
+        // stage with no template of its own gets no toast; on the dashboard it
+        // is unknown, so the toast offers a draft and promises nothing.
+        const es = window.emailSystem;
+        if (es && es.stageTemplates && !es.stageTemplates[newStageKey]) return;
         let lead = (window._leads || []).find(l => l.id === leadId);
         if (!lead && window.db && window.getDoc && window.doc) {
           try {
@@ -789,9 +788,14 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         // working "Send now" button would still not send. Whether that
         // subsystem should be reachable from the dashboard is a product call,
         // not something to paper over with a button that no-ops.
-        const msg = `📧 Stage email ready for ${name} — open their customer page to review.`;
+        //
+        // Live test 2026-12-12 (Joe): "Stage email ready" read as if an email
+        // had gone, or was about to. Nothing is sent or queued on a stage
+        // move; the email is only written when he opens it, and it waits for
+        // his Send. The toast says so.
+        const msg = `📧 Nothing was sent. You can draft a stage email for ${name} from their customer page.`;
         if (typeof window.showToast === 'function') {
-          window.showToast(msg, hasTemplate ? 'success' : 'info');
+          window.showToast(msg, 'info');
         }
       } catch (e) {
         console.warn('EmailDrip.onStageChange failed:', e && e.message);
@@ -799,43 +803,22 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     },
 
     /**
-     * Build the stage template for a lead and send via NBDComms.
-     * Used by the toast "Send now" button and email_system hooks.
+     * Open the lead's stage email as a DRAFT in the review modal
+     * (email_system.js emailByStage). It never sends: Joe reads it and taps
+     * Send himself.
+     *
+     * Live test 2026-12-12: this used to post straight through
+     * NBDComms.sendEmail for every stage but Crew Scheduled (the first
+     * draft-only stage, production flow 2026-10-04). Its only caller is the
+     * data-nc-action="sendStageNow" delegate below, and no markup carries
+     * that attribute any more (the toast buttons were dropped), so no live
+     * path sent. Kept, draft-only, so any future button can't send either.
      */
     async sendStageEmail(leadId) {
       if (!leadId) return { success: false, error: 'no-lead' };
-      if (typeof window.emailByStage === 'function' && typeof window.emailSystem?.buildStageEmail === 'function') {
-        const built = await window.emailSystem.buildStageEmail(leadId);
-        if (!built || !built.to) {
-          if (window.showToast) window.showToast('No customer email for this lead', 'error');
-          return { success: false, error: 'no-email' };
-        }
-        // Crew Scheduled is ALWAYS a draft (production flow, 2026-10-04): it
-        // tells a homeowner a day and a time, so Jo reads it and taps Send
-        // himself in the review modal. Never sent from here.
-        if (DRAFT_ONLY_STAGES.includes(built.stage)) {
-          window.emailByStage(leadId);
-          return { success: true, mode: 'review' };
-        }
-        if (!window.NBDComms || typeof window.NBDComms.sendEmail !== 'function') {
-          // Fall back to review modal.
-          if (typeof window.emailByStage === 'function') window.emailByStage(leadId);
-          return { success: false, error: 'comms-unavailable' };
-        }
-        return window.NBDComms.sendEmail({
-          to: built.to,
-          subject: built.subject,
-          body: built.body,
-          leadId: leadId,
-          kind: window.NBDComms.emailKindForStage(built.stage),
-        });
-      }
-      // buildStageEmail missing — open review modal instead.
-      if (typeof window.emailByStage === 'function') {
-        window.emailByStage(leadId);
-        return { success: true, mode: 'review' };
-      }
-      return { success: false, error: 'no-emailByStage' };
+      if (typeof window.emailByStage !== 'function') return { success: false, error: 'no-emailByStage' };
+      await window.emailByStage(leadId);
+      return { success: true, mode: 'review' };
     },
   };
 })();

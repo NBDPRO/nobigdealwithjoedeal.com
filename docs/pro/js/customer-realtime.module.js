@@ -22,6 +22,29 @@
     return d.toLocaleString(undefined, opts);
   }
 
+  // Who the homeowner is, for the confirm line. customer.html keeps the open
+  // lead on window._currentLead; the dashboard's job sheet looks it up in
+  // window._leads by id. Falls back to "the homeowner".
+  export function portalReplyName(leadId) {
+    const nameOf = (l) => l ? (((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.name || '') : '';
+    const cur = window._currentLead;
+    if (cur && (!cur.id || cur.id === leadId) && nameOf(cur)) return nameOf(cur);
+    const hit = Array.isArray(window._leads) ? window._leads.find((l) => l && l.id === leadId) : null;
+    return nameOf(hit) || 'the homeowner';
+  }
+
+  // The confirm step before replyToPortalMessage. In-tab nbdConfirm (both
+  // pages load it; standalone-compat.js's copy takes a plain string, so a
+  // string is passed) with a native confirm() fallback. Resolves true only
+  // on an explicit yes.
+  export function confirmPortalReply(leadId, text) {
+    const who = portalReplyName(leadId);
+    const possessive = who === 'the homeowner' ? "the homeowner's" : who + "'s";
+    const message = 'Send this to ' + possessive + ' portal? They\'ll see it.\n\n"' + text + '"';
+    if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
+    return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
+  }
+
   /**
    * Mount the portal-messages thread for ONE lead.
    *
@@ -146,9 +169,25 @@
       sendBtn.style.opacity = has ? '1' : '0.55';
     }
 
+    // Live test 2026-12-12: the homeowner reply posted on the FIRST click,
+    // right next to the internal note box. It now asks first: the homeowner
+    // sees this in their portal, so Cancel (or Esc) leaves the text in the
+    // box and sends nothing. `asking` stops a double-click opening two.
+    let asking = false;
+
     async function onSend() {
       const text = textEl.value.trim();
-      if (!text) return;
+      if (!text || asking) return;
+      asking = true;
+      let yes = false;
+      try {
+        yes = await confirmPortalReply(leadId, text);
+      } catch (_) { yes = false; }
+      asking = false;
+      if (!yes) {
+        if (statusEl) { statusEl.textContent = 'Not sent.'; statusEl.style.color = ''; }
+        return;
+      }
       sendBtn.disabled = true;
       const origLabel = sendBtn.textContent;
       sendBtn.textContent = 'Sending…';
