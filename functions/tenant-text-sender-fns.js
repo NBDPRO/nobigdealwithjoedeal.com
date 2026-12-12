@@ -42,6 +42,7 @@ const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { requireTeamAdmin } = require('./handlers/_shared');
+const { callableRateLimit } = require('./shared');
 const { secretValue } = require('./integrations/_shared');
 const TextingGate = require('./sms-texting-gate');
 const OptOut = require('./sms-optout');
@@ -119,6 +120,7 @@ async function readSender(db, companyId) {
 async function handleTextSender(request, deps) {
   deps = deps || {};
   const caller = callerOf(request);
+  await callableRateLimit(request, 'textSender', 30, 60_000);
   const data = request.data || {};
   const action = typeof data.action === 'string' ? data.action : '';
   const db = deps.db || getFirestore();

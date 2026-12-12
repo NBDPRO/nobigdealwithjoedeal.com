@@ -3774,6 +3774,24 @@ async function run() {
   await assertFails(deleteDoc(doc(coAdmin, 'sms_settings/co-a')));
   console.log('  56: sms_settings client read / create / update / delete all denied');
 
+  // 56b. text_senders / text_sender_audit — a company's own texting sender
+  //      (its EIN, its Twilio subaccount and number) and the admin step log
+  //      (2026-12-12). Server only (textSender). A client write could point a
+  //      company's texts at another number or skip the review; a read would
+  //      show the EIN. Denied for everyone, the company's own admin included.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'text_senders/co-a'), { companyId: 'co-a', application: { ein: '123456789' } });
+    await setDoc(doc(ctx.firestore(), 'text_sender_audit/a1'), { companyId: 'co-a', action: 'approve' });
+  });
+  await assertFails(getDoc(doc(coAdmin, 'text_senders/co-a')));
+  await assertFails(getDoc(doc(alice,   'text_senders/co-a')));
+  await assertFails(setDoc(doc(coAdmin, 'text_senders/co-b'), { companyId: 'co-b', approvedAtMs: 1 }));
+  await assertFails(updateDoc(doc(coAdmin, 'text_senders/co-a'), { approvedAtMs: 1, fromE164: '+18595550100' }));
+  await assertFails(deleteDoc(doc(coAdmin, 'text_senders/co-a')));
+  await assertFails(getDoc(doc(coAdmin, 'text_sender_audit/a1')));
+  await assertFails(setDoc(doc(coAdmin, 'text_sender_audit/a2'), { companyId: 'co-a', action: 'approve' }));
+  console.log('  56b: text_senders and text_sender_audit client read / write all denied');
+
   // 57. ai_drafts status moves (review R2-3-3, 2026-10-06). onAiDraftApproved
   //     texts the homeowner on → approved, so a rep may set 'approved' ONLY
   //     from 'pending' — never from sent / failed / approved / dismissed (a

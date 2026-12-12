@@ -216,6 +216,7 @@ function makeWorld(opts) {
     },
     './shared': {
       requirePaidSubscription: async () => ({ ok: true, plan: 'growth' }),
+      callableRateLimit: async (_req, name) => { (w.rateLimits = w.rateLimits || []).push(name); },
       viewOnlyRefusal: (d) => (d && d.role === 'viewer'
         ? { status: 403, body: { error: 'Your role is view-only', code: 'view_only' } } : null),
     },

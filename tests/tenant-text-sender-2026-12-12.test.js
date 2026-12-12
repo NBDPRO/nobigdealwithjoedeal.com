@@ -251,6 +251,7 @@ function callable(w, mod, token, data, deps) {
     const applied = await callable(w, mod, OWNER, { action: 'submitApplication', application: APP });
     ok('the owner applies → status applied', applied.status === 'applied', JSON.stringify(applied));
     const st = await callable(w, mod, REP, { action: 'getStatus' });
+    ok('every textSender call is rate limited', (w.rateLimits || []).length >= 4 && w.rateLimits.every((n) => n === 'textSender'), JSON.stringify(w.rateLimits));
     ok('any member reads the status; the full EIN never comes back', st.status === 'applied' && JSON.stringify(st).indexOf('123456789') === -1);
     ok('the company owner cannot run admin actions', await throwsCode(() => callable(w, mod, OWNER, { action: 'adminApprove', companyId: CO }), 'permission-denied') === true);
     ok('a step before approval → failed-precondition', await throwsCode(() => callable(w, mod, PADMIN, { action: 'adminRunStep', companyId: CO, step: 'subaccount' }), 'failed-precondition') === true);
