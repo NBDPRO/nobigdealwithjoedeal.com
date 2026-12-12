@@ -94,6 +94,8 @@
     "canvasser-mode-2026-10-16.test.js",
     "asset-version-consistency-2026-11-14.test.js",
     "missed-call-reply-2026-10-15.test.js",
+    "thursday-crm-tighten-2026-12-11.test.js",
+    "thursday-crm-gaps-2-2026-12-11.test.js",
     "csp-report-noise-2026-10-15.test.js",
     "public-intake-hardening-2026-10-15.test.js",
     "lead-gateway-probe-2026-11-26.test.js",
@@ -1016,6 +1018,7 @@
     "contact-tap-2026-11-26.test.js",
     "lead-submit-failure-signal-2026-11-25.test.js",
     "roof-check-merge-2026-11-25.test.js",
+    "dope-qr-redirects-2026-12-11.test.js",
     "repair-or-replace-2026-11-28.test.js",
     "how-old-is-my-roof-2026-11-28.test.js",
     "pro-claims-honesty-2026-09-13.test.js",
@@ -1324,7 +1327,12 @@
     "send-window-2026-11-22.test.js",
     "cron-manifest-2026-11-22.test.js",
     "website-page-revenue-2026-11-26.test.js",
-    "site-publish-panel-stale-read-2026-11-27.test.js"
+    "site-publish-panel-stale-read-2026-11-27.test.js",
+    "standalone-compat-relative-links-2026-12-10.test.js",
+    "file-handoff-2026-12-10.test.js",
+    "standalone-compat-file-windows-2026-12-10.test.js",
+    "doc-viewer-installed-pdf-2026-12-10.test.js",
+    "installed-iphone-open-buttons-2026-12-10.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
@@ -1952,6 +1960,7 @@
     "marketing-polish-contract.test.js",
     "pro-demo-zero-network-2026-10-06.test.js",
     "pdf-export-walk-2026-10-16.test.js",
+    "installed-iphone-file-handoff-2026-12-10.test.js",
     "crm-layouts-render-2026-10-15.test.js",
     "ds-day-rollover-2026-11-14.test.js",
     "ds-layouts-phone-fit-2026-10-25.test.js",

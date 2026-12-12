@@ -75,6 +75,8 @@ async function projectThursdayCall({ db, docId, data, log }) {
   const cur = snap && snap.exists ? (snap.data() || {}) : null;
   const stripped = !!(cur && cur.retention && cur.retention.transcriptStrippedAtMs);
   const next = TP.buildProjection(data, docId, { stripped, captureOff: await captureOffFor(db, data) });
+  // A call-back promise marked kept stays kept through a reprocess.
+  if (next && Array.isArray(next.promises) && next.promises.length) next.promises = TP.keepPromiseMarks(next.promises, cur && cur.promises);
   // Skip a write that changes nothing (the notify update after processing).
   const curSlice = cur ? Object.fromEntries(Object.keys(next).map((k) => [k, cur[k] === undefined ? null : cur[k]])) : null;
   const same = !!cur && TP.sameProjection(curSlice, Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === undefined ? null : v])));

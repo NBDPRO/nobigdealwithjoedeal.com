@@ -17,6 +17,9 @@
  *      'automated': a "no" on ANY of this tenant's forms for this number wins
  *      unless a later stamped "yes" supersedes it; no inbound exemption)
  *   3. the company's texting master switch (sms-texting-gate.js)
+ *   3b. Thursday answered (2026-12-11): the Cube row is linked to her copy,
+ *      or a thursday_calls doc from the same number started near it, so the
+ *      caller already spoke to her: no text
  *   4. THE CLAIM: missed_call_autotext/{tenant}__{digits10}, one transaction:
  *      refuses inside 24 h of the last auto-text to this number, else stamps
  *      lastSentAtMs BEFORE Twilio is called. A send that fails after its claim
@@ -57,6 +60,19 @@ async function maybeAutoTextMissedCall(args) {
     const companyProfile = lead ? await SendWindow.profileFor(db, lead, tenantKey) : null;
     const plan = R.planAutoText({ env, call, lead, nowMs, companyProfile });
     if (!plan.send) return done(plan.reason);
+
+    // Thursday took this call (2026-12-11): no "sorry I missed you" after the
+    // caller just talked to her. An unreadable answer is no text.
+    if (R.thursdayAnswered(call, [])) return done('thursday_answered');
+    let thuRows;
+    try {
+      const snap = await db.collection('thursday_calls').where('fromDigits', '==', R.digits10(call.phoneDigits)).limit(20).get();
+      thuRows = snap.docs.map((d) => d.data() || {});
+    } catch (e) {
+      log.warn('missed_call_autotext_thursday_check_failed', { callId: call.id, err: e && e.message });
+      return done('thursday_check_failed');
+    }
+    if (R.thursdayAnswered(call, thuRows)) return done('thursday_answered');
 
     const opt = await OptOut.isOptedOut(db, plan.to, { companyId: tenantKey, timeoutMs: OptOut.READ_TIMEOUT_MS });
     if (opt.optedOut) return done('opted_out');

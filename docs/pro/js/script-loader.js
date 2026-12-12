@@ -222,14 +222,14 @@
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=44',
-      'js/document-generator-templates.js?v=33',
+      'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=29',
+      'js/doc-preflight.js?v=30',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=21',
+      'js/customer-documents.js?v=22',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -407,7 +407,7 @@
       'js/d2d-tracker-2026b.js?v=6'
     ],
     // PDF export libs (PR 2b2). Consumers: the doc-viewer's "Download PDF"
-    // (nbd-doc-viewer.js handlePdf -> window.html2pdf) and customer.html's
+    // (nbd-doc-viewer-export.js -> window.html2pdf) and customer.html's
     // estimate export (window.jspdf). 2026-10-16: jsPDF 4.2.1 + html2pdf 0.14.0
     // (security advisories). html2pdf is built by scripts/vendor-pdf-libs.js
     // WITHOUT its own jsPDF copy and uses window.jspdf, so jsPDF downloads once
@@ -416,6 +416,17 @@
     pdfexport: [
       '/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js',
       '/assets/vendor/html2pdf/0.14.0/html2pdf.nbd.min.js'
+    ],
+    // The document viewer's PDF buttons (2026-12-10): Download PDF, or Share
+    // PDF / Preview PDF in the installed iPhone app. nbd-doc-viewer.js fetches
+    // this a few seconds after start-up and when a document opens, ahead of
+    // the first tap (loadPdfTools). The engine above is loaded from the
+    // export file only when a PDF has to be built. file-handoff.js is not
+    // here: only the installed iPhone app uses it. It is a start-up tag there
+    // (standalone-compat.js) and the export file asks for it again if that
+    // tag failed, so no other platform downloads it for a Download PDF.
+    docexport: [
+      'js/nbd-doc-viewer-export.js?v=1'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
@@ -522,7 +533,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=41'
+      'js/call-center-view.js?v=42'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
