@@ -10,6 +10,13 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "address-autocomplete-keeps-typed-city-2026-12-12.test.js",
+    "crm-list-sort-newest-first-2026-12-12.test.js",
+    "crm-no-auto-send-2026-12-12.test.js",
+    "followups-collapsed-2026-12-12.test.js",
+    "lead-form-notes-timeline-2026-12-12.test.js",
+    "load-status-banner-2026-12-12.test.js",
+    "push-optin-dismiss-2026-12-12.test.js",
     "ds-safety-logic-2026-11-29.test.js",
     "ds-streaks-logic-2026-11-29.test.js",
     "ds-layout-focus-2026-11-29.test.js",

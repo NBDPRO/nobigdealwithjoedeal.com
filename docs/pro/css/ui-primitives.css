@@ -493,3 +493,15 @@ html { -webkit-text-size-adjust: 100%; }
     --ui-line-strong: color-mix(in srgb, var(--t) 75%, transparent) !important;
   }
 }
+
+/* The portal reply box (customer.html Messages tab and the dashboard job
+   sheet, same ids). Live test 2026-12-12: it read like the internal note
+   box beside it. Outlined in blue, never the orange note button, and
+   titled as a message the homeowner reads. */
+.rep-msg-compose { border: 2px dashed var(--blue, #4a9eff); border-radius: 10px; padding: 12px; }
+.rep-msg-compose-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.rep-msg-compose-note { font-size: 11px; color: var(--m); margin-bottom: 8px; }
+.rep-msg-send { border: 1px solid var(--blue, #4a9eff); }
+
+/* 2026-12-12 (CRM live test): Add Lead status selects say they don't move the stage. */
+.mlabel-hint { opacity: .6; font-weight: 400; }

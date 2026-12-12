@@ -151,7 +151,10 @@
     // when an install completes (NBDAutoBeforeAfter below). It files the
     // report on the lead's Documents and opens nothing.
     const auto = build.auto === true;
-    if (typeof showToast === 'function') showToast(auto ? 'Building the Before & After report…' : 'Building ' + reportMode + ' photo report...', 'ok');
+    // The automatic report says it is building only once it knows it will
+    // (live test 2026-12-12: the toast showed on every move to Install
+    // Complete, photos or not). See the Before/After check below.
+    if (!auto && typeof showToast === 'function') showToast('Building ' + reportMode + ' photo report...', 'ok');
 
     try {
       // Get lead data
@@ -251,6 +254,10 @@
       // After photo it waits for one (NBDAutoBeforeAfter.afterPhoto).
       if (auto && !afterPhotos.length) return 'needs-after';
       if (auto && !beforePhotos.length) return 'needs-before';
+      // It files a PDF on the lead's Documents and shares nothing.
+      if (auto && typeof showToast === 'function') {
+        showToast('Building the Before & After report. It saves to Documents and is not shared with the homeowner.', 'ok');
+      }
 
       let before, during, after;
       const hasPhases = beforePhotos.length > 0 || duringPhotos.length > 0 || afterPhotos.length > 0;
@@ -1405,7 +1412,7 @@
     }
     const { lead, name, before, during, after, mode, allPhotos } = opts;
 
-    if (typeof showToast === 'function') showToast('Rendering photo report…', 'ok');
+    if (opts.auto !== true && typeof showToast === 'function') showToast('Rendering photo report…', 'ok');
 
     // Shape each phase into the template's photo cell payload.
     //
@@ -1632,7 +1639,7 @@
     // filed, and the rep is told where it is.
     if (opts.auto === true) {
       await _filing;
-      if (typeof showToast === 'function') showToast('✓ Before & After report is ready in Documents', 'ok');
+      if (typeof showToast === 'function') showToast('✓ Before & After report saved to Documents. Not shared with the homeowner.', 'ok');
       return true;
     }
 

@@ -1493,6 +1493,10 @@
      crm-pipeline.js _renderFollowUpRows); dressed as the old text line. */
   .fa-more{display:block;background:none;border:none;padding:6px 0;font-size:11px;color:var(--m);cursor:pointer;font-family:inherit;text-align:left;}
   .fa-more:hover{color:var(--orange);}
+  /* Follow-up strip header (2026-12-12): Show/Hide sits beside Dismiss and
+     wears the same dress (crm-pipeline.js _syncFollowUpToggle). */
+  .fa-head-acts{display:flex;gap:6px;}
+  .fa-head-btn{background:none;border:1px solid var(--br);color:var(--m);padding:4px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:inherit;}
   /* Phone follow-up rows (2026-09-25 phone audit). The one-line flex row
      above crammed icon, name, street, date and button into 330px: names,
      "Due: 2026- / 09-26" and "View / →" all broke across lines, and View

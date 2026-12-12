@@ -69,8 +69,12 @@ section('1. load-status pill (dashboard-load-status-banner.js): built once, one 
   ok('? opens the details (Hard reset / Test fetch)', /Hard reset/.test(b.innerHTML));
   K.click(dom, b.querySelector('.nbd-ls-retry'));
   ok('Retry calls loadLeads once and shows "Retrying…"', ctx.loads === 1 && /Retrying/.test(b.querySelector('.nbd-ls-retry').textContent));
+  const retryBtn = b.querySelector('.nbd-ls-retry');
   clock.tick(1000);
-  ok('…and the next tick gives the rep the Retry button back (as before)', /^Retry$/.test(b.querySelector('.nbd-ls-retry').textContent) && b.querySelector('.nbd-ls-retry').disabled !== true);
+  // 2026-12-12: the next tick no longer hands back a live Retry while the
+  // load is still in flight (it did, so a second tap fired a second load);
+  // Retry comes back once loadLeads settles — tests/load-status-banner-2026-12-12.test.js.
+  ok('…and while that load is in flight the next tick keeps "Retrying…" (disabled, same node)', b.querySelector('.nbd-ls-retry') === retryBtn && /Retrying/.test(retryBtn.textContent) && retryBtn.hasAttribute('disabled'));
   K.click(dom, b.querySelector('.nbd-ls-close'));
   clock.tick(300);
   ok('one click on × removes the pill', !pill());

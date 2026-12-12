@@ -138,6 +138,37 @@ function _followUpDueText(v) {
   return 'Due ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+// Collapsed by default (2026-12-12 live test): up to five rows sat above the
+// board and pushed the list below the fold. The strip is one line now,
+// "N Follow-ups Due · Show · Dismiss"; Show opens the rows, and the choice
+// holds for the rest of the day (kept in memory too, for blocked storage).
+const _FU_OPEN_KEY = 'nbd_crm_followup_open';
+let _fuOpenMem = null; // the day string it was opened on, '' = closed, null = unset
+function _followUpOpen() {
+  const today = new Date().toLocaleDateString('en-CA');
+  if (_fuOpenMem !== null) return _fuOpenMem === today;
+  try { return localStorage.getItem(_FU_OPEN_KEY) === today; } catch (_) { return false; }
+}
+function _syncFollowUpToggle(box) {
+  const open = _followUpOpen();
+  box.style.display = open ? '' : 'none';
+  const t = document.getElementById('followUpAlertsToggle');
+  if (!t) return;
+  t.textContent = open ? 'Hide' : 'Show';
+  t.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (t.getAttribute('data-fu-bound')) return;
+  t.setAttribute('data-fu-bound', '1');
+  t.addEventListener('click', () => {
+    const today = new Date().toLocaleDateString('en-CA');
+    _fuOpenMem = _followUpOpen() ? '' : today;
+    try {
+      if (_fuOpenMem) localStorage.setItem(_FU_OPEN_KEY, today);
+      else localStorage.removeItem(_FU_OPEN_KEY);
+    } catch (_) {}
+    _syncFollowUpToggle(document.getElementById('followUpAlerts') || box);
+  });
+}
+
 function _renderFollowUpRows(box, overdue) {
   _fuLast = { box, overdue };
   const phone = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
@@ -476,6 +507,16 @@ function renderLeads(leads, filtered){
   setEl('statVal',   '$'+pipeVal.toLocaleString());
   setEl('statClosed','$'+closedRev.toLocaleString());
   const lb=document.getElementById('leadBadge'); if(lb) lb.textContent=all.length;
+  // Not loaded yet is not zero (2026-12-12 live test). Before the first read
+  // answers, `all` is [] and the header read "0 customers · $0 pipeline" (and
+  // Active Leads 0) as if the book were empty. Nothing to count yet → say so.
+  // A board painted from the device cache has rows, so it keeps its counts.
+  if (all.length === 0 && window._leadsLoaded !== true) {
+    const _pend = window._loadLeadsLastError ? 'Not loaded yet' : 'Loading…';
+    ['crmTotalLeads', 'crmPipeVal', 'statLeads', 'statVal', 'statClosed'].forEach((id) => setEl(id, '…'));
+    if (lb) lb.textContent = '…';
+    if (_subLineEl) _subLineEl.textContent = _pend;
+  }
 
   // Dashboard "Lead Stages" tiles — every lead counts in exactly ONE tile,
   // decided by crm-stages.js dashboardTileFor (role first, then the Simple
@@ -611,6 +652,7 @@ function renderLeads(leads, filtered){
       const label = document.getElementById('followUpAlertsLabel');
       if (label) label.textContent = overdue.length + ' Follow-up' + (overdue.length === 1 ? '' : 's') + ' Due';
       _renderFollowUpRows(alertBox, overdue);
+      _syncFollowUpToggle(alertBox);
       alertWrap.style.display = narrowed ? 'none' : 'block';
     } else { alertWrap.style.display='none'; }
   }
