@@ -84,7 +84,7 @@ Your business name, address and phone number should read the same everywhere the
 - [ ] Facebook page
 - [ ] Your manufacturer's contractor locator, if you hold a credential with them
 - [ ] Your local BBB, chamber of commerce or trade association, if you're a member
-- [ ] Any marketplace you actually buy leads from (Angi, Thumbtack, Yelp)
+- [ ] Any marketplace you actually buy leads from (Angi, Thumbtack)
 
 > [!NOTE] In NBD Pro
 > Your business name, phone and service area live in one place (Company Profile) and fill in your estimates, documents and free NBD Pro website, so they stay the same everywhere you send them.

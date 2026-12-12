@@ -278,15 +278,16 @@
     const months = (_data && _data.spend && _data.spend.months) || {};
     const ms = monthOptions().slice(0, 3);
     const sources = Nn.PAID_SOURCES.slice();
-    // Any other source that already has spend entered.
-    Object.keys(months).forEach((m) => Object.keys(months[m] || {}).forEach((k) => {
+    // Any other source that already has spend entered (a legacy key shows as the source it folds into).
+    Object.keys(months).forEach((m) => Object.keys(months[m] || {}).forEach((k0) => {
+      const k = Nn.foldSpendKey ? Nn.foldSpendKey(k0) : k0;
       if (!sources.some((s) => Nn.spendKey(s) === k)) sources.push(k);
     }));
     const head = '<tr><th>Source</th>' + ms.map((m) => '<th>' + esc(m) + '</th>').join('') + '</tr>';
     const rows = sources.map((s) => {
       const k = Nn.spendKey(s);
       return '<tr><td>' + esc(Nn.normalizeSource(s)) + '</td>' + ms.map((m) => {
-        const c = Number((months[m] || {})[k]) || 0;
+        const c = Nn.monthSpend ? Nn.monthSpend(months[m], k) : (Number((months[m] || {})[k]) || 0);
         return '<td><input type="number" inputmode="decimal" min="0" step="0.01" class="wr-money" data-wr="spend" data-month="' + m + '" data-key="' + esc(k) + '"' +
           ' aria-label="' + esc(Nn.normalizeSource(s)) + ' spend ' + m + '" value="' + (c ? (c / 100).toFixed(2) : '') + '" placeholder="$0"></td>';
       }).join('') + '</tr>';
@@ -405,7 +406,7 @@
       const ok = await D().saveSpendMonth(t.dataset.month, t.dataset.key, cents);
       if (ok) {
         const m = _data.spend.months[t.dataset.month] = _data.spend.months[t.dataset.month] || {};
-        m[t.dataset.key] = cents;
+        Object.assign(m, N().spendPatch ? N().spendPatch(t.dataset.key, cents) : { [t.dataset.key]: cents });
         toast('Spend saved ✓', 'success');
         recompute();
       } else toast('Could not save the spend', 'error');

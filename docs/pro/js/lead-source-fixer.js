@@ -2,15 +2,18 @@
  * lead-source-fixer.js — "Confirmed source" (2026-10-19).
  *
  * The source stamped on a lead at intake misattributes badly (a Thumbtack lead
- * that was a referral, a Yelp job tagged "Website"). Jo judges marketing by
+ * that was a referral, an Angi job tagged "Website"). Jo judges marketing by
  * collected dollars per ad dollar, so the OWNER records, customer by customer,
  * where the money really came from:
  *
- *   leads/{id}.confirmedSource      yelp | thumbtack_paid | thumbtack_direct |
+ *   leads/{id}.confirmedSource      thumbtack_paid | thumbtack_direct |
  *                                   referral | repeat | door_knock | google |
  *                                   manufacturer_locator | other
  *   (2026-12-09 adds: angi_homeadvisor | meta_ads | nextdoor | google_lsa | google_business |
  *    yard_sign | storm_canvass | insurance_partner | direct_mail)
+ *   (2026-12-12 drops yelp: the owner dropped Yelp. A lead already stored as
+ *    'yelp' reads as Other everywhere (sourceOf / LEGACY_SOURCE) and re-answering
+ *    writes 'other'; old Yelp ad spend reads as Other's (LEGACY_SPEND_KEY).)
  *   leads/{id}.confirmedSourceNote  optional free text (<= 300 chars)
  *   leads/{id}.confirmedSourceReferrer  who referred it (door_knock / referral only, <= 100 chars)
  *   leads/{id}.confirmedSourceBy    uid of the owner who answered
@@ -32,9 +35,9 @@
  * Money rules: "collected" = invoice payments minus refunds, dated by when the
  * payment arrived (NBDRevenue.paymentsOf, the one definition in
  * collected-revenue.js). All arithmetic is in integer cents. Ad spend is the
- * owner's monthly spend (NBDNumbersData.loadSpend, owner-only): Yelp spend
- * belongs to yelp, Thumbtack spend to thumbtack_paid; the other sources have no
- * ad spend, so they show "—", never 0 dollars per dollar.
+ * owner's monthly spend (NBDNumbersData.loadSpend, owner-only): Thumbtack spend
+ * belongs to thumbtack_paid, Angi / HomeAdvisor spend to angi_homeadvisor, and so
+ * on (SPEND_KEY); sources with no ad spend show "—", never 0 dollars per dollar.
  *
  * Ships DARK behind the `leadSourceFixer` feature flag (feature_flags/_default).
  * Absent / false = no button, nothing renders, nothing reads, nothing writes.
@@ -49,7 +52,6 @@
   var FLAG = 'leadSourceFixer';
   var NOTE_MAX = 300;
   var SOURCES = [
-    { key: 'yelp', label: 'Yelp' },
     { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
     { key: 'referral', label: 'Referral' },
@@ -73,8 +75,15 @@
   var SOURCE_KEYS = SOURCES.map(function (s) { return s.key; });
   // confirmedSource -> the key its ad spend is entered under (numbers-logic spendKey).
   // A value may be a list (Angi and HomeAdvisor are entered as two spend lines but are one source here).
-  var SPEND_KEY = { yelp: 'yelp', thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'],
+  var SPEND_KEY = { thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'],
     meta_ads: 'facebook', nextdoor: 'nextdoor', google_lsa: 'google_lsa', direct_mail: 'direct_mail' };
+  // LEGACY, read-only (2026-12-12, Yelp dropped). Answers stored before the drop
+  // read as the source they fold into, so reports count them as Other and a
+  // re-answer writes 'other'. Never offered as a choice, never written.
+  var LEGACY_SOURCE = { yelp: 'other' };
+  // Spend entered under a retired key, read (never written) as part of a source's spend.
+  // Not in SPEND_KEY, so no spend box is ever offered for it.
+  var LEGACY_SPEND_KEY = { other: 'yelp' };
   var RANGES = [
     { key: 'all', label: 'All time' },
     { key: 'l12', label: 'Last 12 months' },
@@ -83,6 +92,14 @@
   ];
 
   function isValidSource(v) { return typeof v === 'string' && SOURCE_KEYS.indexOf(v) >= 0; }
+  /** A stored confirmedSource as it reads today: a legacy key folds into its successor. */
+  function sourceOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_SOURCE, v) ? LEGACY_SOURCE[v] : v; }
+  /** The spend keys a source's ad spend is READ from (entered key(s), then any legacy key). */
+  function spendKeysOf(k) {
+    var out = [].concat(SPEND_KEY[k] || []);
+    if (Object.prototype.hasOwnProperty.call(LEGACY_SPEND_KEY, k)) out = out.concat(LEGACY_SPEND_KEY[k]);
+    return out.length ? out : null;
+  }
   function labelOf(key) {
     for (var i = 0; i < SOURCES.length; i++) if (SOURCES[i].key === key) return SOURCES[i].label;
     return key === 'unconfirmed' ? 'Not confirmed yet' : key === 'unlinked' ? 'Not linked to a customer' : String(key || '');
@@ -162,7 +179,7 @@
     var skip = skipped instanceof Set ? skipped : new Set(skipped || []);
     var out = [];
     (leads || []).forEach(function (l) {
-      if (!countsAsCustomer(l) || isValidSource(l.confirmedSource) || skip.has(l.id)) return;
+      if (!countsAsCustomer(l) || isValidSource(sourceOf(l.confirmedSource)) || skip.has(l.id)) return;
       var c = (allTimeByLead || {})[l.id] || 0;
       if (c <= 0) return;
       out.push({ id: l.id, lead: l, name: nameOf(l), intake: intakeSource(l), collectedCents: c });
@@ -176,7 +193,7 @@
     var total = 0, done = 0;
     (leads || []).forEach(function (l) {
       if (!countsAsCustomer(l) || ((allTimeByLead || {})[l.id] || 0) <= 0) return;
-      total++; if (isValidSource(l.confirmedSource)) done++;
+      total++; if (isValidSource(sourceOf(l.confirmedSource))) done++;
     });
     return { total: total, done: done };
   }
@@ -213,7 +230,8 @@
       var c = (coll.byLead || {})[l.id];
       if (!c) return;
       seen[l.id] = true;
-      var k = isValidSource(l.confirmedSource) ? l.confirmedSource : 'unconfirmed';
+      var cs = sourceOf(l.confirmedSource);
+      var k = isValidSource(cs) ? cs : 'unconfirmed';
       rows[k].collectedCents += c;
       if (c > 0) rows[k].customers++;
     });
@@ -226,7 +244,7 @@
     var total = list.reduce(function (s, r) { return s + r.collectedCents; }, 0);
     list.forEach(function (r) {
       r.sharePct = total > 0 ? Math.round(r.collectedCents / total * 100) : null;
-      var sk = SPEND_KEY[r.key];
+      var sk = spendKeysOf(r.key);
       r.spendCents = null;
       [].concat(sk || []).forEach(function (one) {
         var c = spendCentsFor(spendMonths, one, range.fromMonth, range.toMonth);
@@ -394,11 +412,11 @@
   }
 
   var pure = {
-    isValidSource: isValidSource, labelOf: labelOf, cleanNote: cleanNote, canConfirm: canConfirm, rangeFor: rangeFor,
+    isValidSource: isValidSource, sourceOf: sourceOf, spendKeysOf: spendKeysOf, labelOf: labelOf, cleanNote: cleanNote, canConfirm: canConfirm, rangeFor: rangeFor,
     collectedCents: collectedCents, reviewQueue: reviewQueue, coverage: coverage, spendCentsFor: spendCentsFor,
     buildReport: buildReport, answerPatch: answerPatch, cleanReferrer: cleanReferrer, fmtMoney: fmtMoney,
     wpPageKey: wpPageKey, wpStageKey: wpStageKey, wpReachedInspection: wpReachedInspection, wpWindows: wpWindows, wpBuild: wpBuild, WP_ALIAS: WP_ALIAS,
-    SOURCES: SOURCES, SOURCE_KEYS: SOURCE_KEYS, SPEND_KEY: SPEND_KEY, RANGES: RANGES, NOTE_MAX: NOTE_MAX, FLAG: FLAG,
+    SOURCES: SOURCES, SOURCE_KEYS: SOURCE_KEYS, SPEND_KEY: SPEND_KEY, LEGACY_SOURCE: LEGACY_SOURCE, LEGACY_SPEND_KEY: LEGACY_SPEND_KEY, RANGES: RANGES, NOTE_MAX: NOTE_MAX, FLAG: FLAG,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; }
   if (!root || !root.document) return;
@@ -484,7 +502,7 @@
           '<td data-label="Ad spend">' + (r.spendCents == null ? '—' : esc(fmtMoney(r.spendCents))) + '</td>' +
           '<td data-label="Per ad $">' + (r.perAdDollar == null ? '—' : esc(fmtMoney(Math.round(r.perAdDollar * 100)))) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for each paid source (Yelp, Thumbtack, Angi / HomeAdvisor, Facebook, Nextdoor, Google Local Services, direct mail); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
+      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for each paid source (Thumbtack, Angi / HomeAdvisor, Facebook, Nextdoor, Google Local Services, direct mail); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
     return h;
   }
 
@@ -609,8 +627,8 @@
     return out;
   }
   function weekInput(v) {
-    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], jobsByLead: jobsByLead(), spendMonths: st.spendState === 'ok' ? st.wkSpend : st.spendState === 'failed' ? null : st.spend, spendKeyOf: function (k) { return SPEND_KEY[k] || null; },
-      sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, nowMs: v.now, tz: v.tz, weekStart: v.shown.from };
+    return { leads: leads(), appointments: st.apptState === 'ok' ? st.appts : [], jobsByLead: jobsByLead(), spendMonths: st.spendState === 'ok' ? st.wkSpend : st.spendState === 'failed' ? null : st.spend, spendKeyOf: spendKeysOf,
+      sourceKeys: SOURCE_KEYS, isSourceKey: isValidSource, sourceOf: sourceOf, nowMs: v.now, tz: v.tz, weekStart: v.shown.from };
   }
   /** The month a spend box saves: the missing month of a week across two, else the week's Monday's month. */
   function boxMonth(r, rep) { return r.spendMissingMonths && r.spendMissingMonths.length ? r.spendMissingMonths[0] : rep.week.from.slice(0, 7); }

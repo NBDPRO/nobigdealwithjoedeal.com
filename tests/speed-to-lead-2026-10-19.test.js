@@ -63,7 +63,9 @@ console.log('waiting list');
   ok('stamped, old, other-stage, deleted, prospect, undated and future leads are left out', !/c_old|d_stamped|e_contacted|f_deleted|g_prospect|h_nodate|i_future/.test(ids), ids);
   ok('a null stamp still counts as waiting', /j_nullstamp/.test(ids));
   ok('canChange filters leads the user may not edit', P.waitingLeads(leads, { now: NOW }, { canChange: (l) => l.id !== 'a_new' }).every((r) => r.id !== 'a_new'));
-  ok('default channel follows the source', P.guessChannel({ source: 'Thumbtack' }) === 'thumbtack' && P.guessChannel({ source: 'Yelp Leads' }) === 'yelp' && P.guessChannel({ source: 'Google' }) === 'text' && P.guessChannel({}) === 'text');
+  // 2026-12-12: Yelp dropped. There is no Yelp channel; a stored 'yelp' channel reads as Other.
+  ok('legacy: no Yelp channel is offered, a Yelp-tagged lead defaults to text, a stored yelp channel reads as other', P.CHANNELS.join() === 'text,call,thumbtack,other' && P.guessChannel({ source: 'Yelp' }) === 'text' && P.channelOf('yelp') === 'other' && P.channelOf('text') === 'text' && P.stampPatch('yelp', 'TS').firstRespondedChannel === 'other');
+  ok('default channel follows the source', P.guessChannel({ source: 'Thumbtack' }) === 'thumbtack' && P.guessChannel({ source: 'Thumbtack Leads' }) === 'thumbtack' && P.guessChannel({ source: 'Google' }) === 'text' && P.guessChannel({}) === 'text');
 }
 console.log('summary: median / p90 by source, unstamped separate');
 {
@@ -73,7 +75,7 @@ console.log('summary: median / p90 by source, unstamped separate');
   const leads = [
     L('t1', 'Thumbtack', 5), L('t2', 'Thumbtack', 15), L('t3', 'Thumbtack', 25), L('t4', 'Thumbtack', 45),
     L('t5', 'Thumbtack', null), L('t6', 'Thumbtack', null),
-    L('y1', 'Yelp', 120), L('y2', 'yelp', 600),
+    L('y1', 'Angi', 120), L('y2', 'angi', 600),
     L('g1', 'Google', null),
     mk('old', { source: 'Thumbtack', createdAt: ago(45 * DAY), firstRespondedAt: ago(45 * DAY) + MIN }),   // outside 30 days
     mk('del', { source: 'Thumbtack', deleted: true, createdAt: base, firstRespondedAt: at(1) }),
@@ -84,7 +86,7 @@ console.log('summary: median / p90 by source, unstamped separate');
   ok('Thumbtack: 5 stamped (incl. the clamped one), 2 unstamped', tt.stamped === 5 && tt.unstamped === 2 && tt.total === 7, JSON.stringify(tt));
   ok('median of 0,5,15,25,45 is 15; p90 (nearest rank) is 45', tt.medianMin === 15 && tt.p90Min === 45, JSON.stringify(tt));
   ok('a stamp before createdAt reads as 0 minutes, not negative', P.summarize([mk('p', { createdAt: base, firstRespondedAt: base - MIN })], { now: NOW }).all.medianMin === 0);
-  const yy = s.rows.find((r) => r.source.toLowerCase() === 'yelp');
+  const yy = s.rows.find((r) => r.source.toLowerCase() === 'angi');
   ok('source names merge case-insensitively; even count averages the middle two', yy.stamped === 2 && yy.medianMin === 360, JSON.stringify(yy));
   const gg = s.rows.find((r) => r.source === 'Google');
   ok('a source with no stamps has no median or p90 and is NOT treated as slow', gg.stamped === 0 && gg.unstamped === 1 && gg.medianMin === null && gg.p90Min === null);
@@ -97,13 +99,14 @@ console.log('summary: median / p90 by source, unstamped separate');
 }
 console.log('stamp / undo patches');
 {
-  const p = P.stampPatch('yelp', 'TS');
-  ok('stamp patch carries time, channel and a manual source', p.firstRespondedAt === 'TS' && p.firstRespondedChannel === 'yelp' && p.firstRespondedSource === 'manual');
+  const p = P.stampPatch('thumbtack', 'TS');
+  ok('stamp patch carries time, channel and a manual source', p.firstRespondedAt === 'TS' && p.firstRespondedChannel === 'thumbtack' && p.firstRespondedSource === 'manual');
   ok('an unknown channel falls back to other', P.stampPatch('carrier-pigeon', 'TS').firstRespondedChannel === 'other');
   ok('canStamp only while unstamped (null / absent / 0 all unstamped)', P.canStamp({}) && P.canStamp({ firstRespondedAt: null }) && P.canStamp({ firstRespondedAt: 0 }) && !P.canStamp({ firstRespondedAt: 5 }) && !P.canStamp(null));
   ok('undo clears a manual stamp of the same channel', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'text' }, 'text').firstRespondedAt === null);
   ok('undo leaves a call-match stamp alone', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'call-match', firstRespondedChannel: 'call' }, 'call') === null);
-  ok('undo leaves a lead alone that is no longer stamped or was re-stamped on another channel', P.undoPatch({}, 'text') === null && P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'yelp' }, 'text') === null);
+  ok('undo leaves a lead alone that is no longer stamped or was re-stamped on another channel', P.undoPatch({}, 'text') === null && P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'thumbtack' }, 'text') === null);
+  ok('legacy: undo of a manual stamp stored as yelp still matches it as other', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'yelp' }, 'other').firstRespondedAt === null);
 }
 
 // ── 2. call matching ─────────────────────────────────────────────────────
@@ -176,7 +179,7 @@ function boot(opts) {
   const pickChannel = (id, value) => fire('change', { target: { value, getAttribute: (n) => (n === 'data-stl-ch' ? id : null) } });
   return { win, created, body, btn, badge, txWrites, reads, stored, clickAct, clickBtn, pickChannel, overlay: () => created[0] };
 }
-const fresh = () => [mk('ZZ_QA_1', { userId: 'u1' }), mk('ZZ_QA_2', { userId: 'u1', source: 'Yelp' })];
+const fresh = () => [mk('ZZ_QA_1', { userId: 'u1' }), mk('ZZ_QA_2', { userId: 'u1', source: 'Google' })];
 
 (async () => {
   const realNow = Date.now;
@@ -205,7 +208,7 @@ const fresh = () => [mk('ZZ_QA_1', { userId: 'u1' }), mk('ZZ_QA_2', { userId: 'u
       e.clickBtn();
       let h = e.overlay().innerHTML;
       ok('panel lists each waiting lead with a Replied button and a channel choice', e.created.length === 1 && (h.match(/data-stl-act="replied"/g) || []).length === 2 && /data-stl-ch="ZZ_QA_1"/.test(h));
-      ok('the Thumbtack lead defaults to the Thumbtack channel, the Yelp one to Yelp', /data-stl-ch="ZZ_QA_1"[^>]*>(?:(?!<\/select>).)*<option value="thumbtack" selected/.test(h) && /data-stl-ch="ZZ_QA_2"[^>]*>(?:(?!<\/select>).)*<option value="yelp" selected/.test(h));
+      ok('the Thumbtack lead defaults to the Thumbtack channel, the Google one to Text, and no Yelp channel is offered', /data-stl-ch="ZZ_QA_1"[^>]*>(?:(?!<\/select>).)*<option value="thumbtack" selected/.test(h) && /data-stl-ch="ZZ_QA_2"[^>]*>(?:(?!<\/select>).)*<option value="text" selected/.test(h) && !/value="yelp"/.test(h));
       ok('nothing was written just by opening it', e.txWrites.length === 0);
       e.pickChannel('ZZ_QA_1', 'call');
       e.clickAct('replied', 'ZZ_QA_1');
@@ -278,7 +281,7 @@ const fresh = () => [mk('ZZ_QA_1', { userId: 'u1' }), mk('ZZ_QA_2', { userId: 'u
   ok('dashboard: lazy bundle (no eager tag), its stylesheet and a hidden toolbar button', (() => {
     const html = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8');
     const DF = fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8');
-    return !/<script[^>]*src="js\/speed-to-lead\.js/.test(html) && /speedtolead:\s*\['js\/speed-to-lead\.js\?v=1'\]/.test(DF) && /speedToLead:\s*'speedtolead'/.test(DF)
+    return !/<script[^>]*src="js\/speed-to-lead\.js/.test(html) && /speedtolead:\s*\['js\/speed-to-lead\.js\?v=\d+'\]/.test(DF) && /speedToLead:\s*'speedtolead'/.test(DF)
       && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/speed-to-lead\.css/.test(html) && /id="speedToLeadBtn"[^>]*\shidden/.test(html) && /id="speedToLeadBadge"[^>]*\shidden/.test(html);
   })());
   ok('phone-fit CSS: 44px targets and a narrow-width block', /min-height: 44px/.test(fs.readFileSync(path.join(ROOT, 'docs/pro/css/speed-to-lead.css'), 'utf8')) && /@media \(max-width: 480px\)/.test(fs.readFileSync(path.join(ROOT, 'docs/pro/css/speed-to-lead.css'), 'utf8')));

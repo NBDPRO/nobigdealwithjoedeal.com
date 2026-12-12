@@ -21,9 +21,9 @@ let n = 0, failed = 0;
 function t(name, fn) { try { fn(); n++; } catch (e) { failed++; console.error('FAIL ' + name + '\n  ' + (e && e.message)); } }
 const TZ = 'America/New_York';
 const ms = (iso) => Date.parse(iso);
-const KEYS = ['yelp', 'meta_ads', 'referral', 'door_knock'];
+const KEYS = ['nextdoor', 'meta_ads', 'referral', 'door_knock'];
 const isKey = (k) => KEYS.indexOf(k) >= 0;
-const spendKeyOf = (k) => ({ yelp: 'yelp', meta_ads: 'facebook' })[k] || null;
+const spendKeyOf = (k) => ({ nextdoor: 'nextdoor', meta_ads: 'facebook' })[k] || null;
 
 t('weeks run Monday to Sunday', () => {
   assert.strictEqual(W.mondayOf('2026-12-07'), '2026-12-07');
@@ -42,17 +42,31 @@ t('Eastern boundary: Sunday 11:30pm ET counts in that week, Monday 12:30am ET in
 });
 t('source is confirmed source only; otherwise unconfirmed; booked = inspectionDate set', () => {
   const leads = [
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-10T15:00:00Z') },
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-08T16:00:00Z') },
-    { source: 'Yelp', createdAt: ms('2026-12-09T16:00:00Z') },   // intake hint never used
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-10T15:00:00Z') },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T16:00:00Z') },
+    { source: 'Nextdoor', createdAt: ms('2026-12-09T16:00:00Z') },   // intake hint never used
     { confirmedSource: 'bogus', createdAt: ms('2026-12-09T17:00:00Z') },
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-09T17:00:00Z'), deleted: true },
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-09T17:00:00Z'), e2eTestData: true },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-09T17:00:00Z'), deleted: true },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-09T17:00:00Z'), e2eTestData: true },
   ];
   const r = W.weekReport({ leads, tz: TZ, weekStart: '2026-12-08', isSourceKey: isKey });
   const by = Object.fromEntries(r.rows.map((x) => [x.source, x]));
-  assert.deepStrictEqual([by.yelp.leads, by.yelp.booked], [2, 1]);
+  assert.deepStrictEqual([by.nextdoor.leads, by.nextdoor.booked], [2, 1]);
   assert.strictEqual(by.unconfirmed.leads, 2);
+});
+t('sourceOf hook folds a legacy confirmed source before the key check (Yelp dropped 2026-12-12)', () => {
+  const keys = ['other', 'referral'];
+  const leads = [
+    { confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
+    { confirmedSource: 'other', createdAt: ms('2026-12-08T16:00:00Z') },
+  ];
+  const fold = (v) => (v === 'yelp' ? 'other' : v);
+  const r = W.weekReport({ leads, tz: TZ, weekStart: '2026-12-08', isSourceKey: (k) => keys.indexOf(k) >= 0, sourceOf: fold });
+  const by = Object.fromEntries(r.rows.map((x) => [x.source, x]));
+  assert.strictEqual(by.other.leads, 2);
+  assert.ok(!by.yelp);
+  const bare = W.weekReport({ leads, tz: TZ, weekStart: '2026-12-08', isSourceKey: (k) => keys.indexOf(k) >= 0 });
+  assert.strictEqual(Object.fromEntries(bare.rows.map((x) => [x.source, x])).unconfirmed.leads, 1);   // without the hook a stray key is unconfirmed
 });
 t('daily spend split sums to the month exactly, remainder on the last day', () => {
   let tot = 0;
@@ -62,10 +76,10 @@ t('daily spend split sums to the month exactly, remainder on the last day', () =
   assert.strictEqual(W.dayShare(31, '2026-12-31'), 1);
 });
 t('weeks across a month boundary add back to each month', () => {
-  const sm = { '2026-11': { yelp: 30000 }, '2026-12': { yelp: 31000 }, '2027-01': { yelp: 31000 } };
+  const sm = { '2026-11': { nextdoor: 30000 }, '2026-12': { nextdoor: 31000 }, '2027-01': { nextdoor: 31000 } };
   let sum = 0;
   // Mondays covering 2026-11-02 .. 2026-12-28 hold all of Nov 2 - Jan 3
-  for (let m = '2026-11-02'; m <= '2026-12-28'; m = W.addDays(m, 7)) sum += W.weekSpend(sm, 'yelp', m) || 0;
+  for (let m = '2026-11-02'; m <= '2026-12-28'; m = W.addDays(m, 7)) sum += W.weekSpend(sm, 'nextdoor', m) || 0;
   const nov1 = W.dayShare(30000, '2026-11-01');                   // Sun Nov 1 falls in the Oct 26 week
   const jan = 3 * W.dayShare(31000, '2027-01-01');                 // Jan 1-3 are in the Dec 28 week too
   assert.strictEqual(sum + nov1 - jan, 61000);
@@ -77,17 +91,17 @@ t('no spend entered = null (Not connected), never 0', () => {
   assert.strictEqual(r.rows[0].costPerBookedCents, null);
 });
 t('cost per lead / per booked in whole cents; spend-only source still gets a row', () => {
-  const spendMonths = { '2026-12': { yelp: 31000, facebook: 62000 } };   // Yelp 1000/day, Meta 2000/day
+  const spendMonths = { '2026-12': { nextdoor: 31000, facebook: 62000 } };   // Nextdoor 1000/day, Meta 2000/day
   const leads = [
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-08T16:00:00Z') },
-    { confirmedSource: 'yelp', createdAt: ms('2026-12-09T16:00:00Z') },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T16:00:00Z') },
+    { confirmedSource: 'nextdoor', createdAt: ms('2026-12-09T16:00:00Z') },
   ];
   const r = W.weekReport({ leads, spendMonths, spendKeyOf, sourceKeys: KEYS, tz: TZ, weekStart: '2026-12-07', isSourceKey: isKey, nowMs: ms('2027-01-20T12:00:00Z') });
   const by = Object.fromEntries(r.rows.map((x) => [x.source, x]));
-  assert.strictEqual(by.yelp.spendCents, 7000);
-  assert.strictEqual(by.yelp.costPerLeadCents, 2333);
-  assert.strictEqual(by.yelp.costPerBookedCents, 7000);
+  assert.strictEqual(by.nextdoor.spendCents, 7000);
+  assert.strictEqual(by.nextdoor.costPerLeadCents, 2333);
+  assert.strictEqual(by.nextdoor.costPerBookedCents, 7000);
   assert.strictEqual(by.meta_ads.leads, 0);
   assert.strictEqual(by.meta_ads.spendCents, 14000);
   assert.strictEqual(r.total.spendCents, 21000);
@@ -98,7 +112,7 @@ t('alerts are silent while every threshold is blank', () => {
     .forEach((th) => assert.deepStrictEqual(W.alerts({ report: rep, priorCounts: [10, 10, 10, 10], thresholds: th }), []));
 });
 t('each alert fires only when its own threshold is set', () => {
-  const rep = { rows: [{ source: 'yelp', leads: 3, spendCents: 9000, costPerBookedCents: 9000 }, { source: 'meta_ads', leads: 0, spendCents: 14000, costPerBookedCents: null }], total: { leads: 3 } };
+  const rep = { rows: [{ source: 'nextdoor', leads: 3, spendCents: 9000, costPerBookedCents: 9000 }, { source: 'meta_ads', leads: 0, spendCents: 14000, costPerBookedCents: null }], total: { leads: 3 } };
   const prior = [10, 10, 10, 10];
   const a = W.alerts({ report: rep, priorCounts: prior, thresholds: { costPerBookedMaxCents: 5000 } });
   assert.deepStrictEqual(a.map((x) => x.type), ['costPerBooked']);
@@ -143,22 +157,22 @@ t('Monday digest: last week new leads and booked, never spend or alerts, absent 
   const D = require('../functions/owner-weekly-digest-logic.js');
   const base = { invoices: [], estimates: [], deals: [], jobsByLead: {}, todayYmd: '2026-12-14', tz: TZ,
     leads: [
-      { id: 'a', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
-      { id: 'b', confirmedSource: 'yelp', createdAt: ms('2026-12-09T15:00:00Z') },
+      { id: 'a', confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-12T15:00:00Z') },
+      { id: 'b', confirmedSource: 'nextdoor', createdAt: ms('2026-12-09T15:00:00Z') },
     ] };
   const noSpend = D.render(D.buildDigest(Object.assign({ weekly: { appointments: [] } }, base))).text;
   assert.ok(/New leads 2026-12-07 to 2026-12-13: 2, 1 with an inspection booked\./.test(noSpend));
-  assert.ok(/- Yelp: 2 leads, 1 booked/.test(noSpend));
-  const withSpend = D.render(D.buildDigest(Object.assign({ weekly: { appointments: [], spendMonths: { '2026-12': { yelp: 31000 } }, alerts: { costPerBookedMaxCents: 5000 } } }, base))).text;
+  assert.ok(/- Nextdoor: 2 leads, 1 booked/.test(noSpend));
+  const withSpend = D.render(D.buildDigest(Object.assign({ weekly: { appointments: [], spendMonths: { '2026-12': { nextdoor: 31000 } }, alerts: { costPerBookedMaxCents: 5000 } } }, base))).text;
   assert.ok(!/per booked|\$[1-9]|Lead alerts:/.test(withSpend));
   assert.ok(!/New leads 2026-12/.test(D.render(D.buildDigest(Object.assign({ weekly: null }, base))).text));
 });
 t('booked = a live Cal.com booking; only-cancelled is not booked; no booking doc falls back to inspectionDate', () => {
   const leads = [
-    { id: 'L1', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
-    { id: 'L2', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
-    { id: 'L3', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
-    { id: 'L4', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
+    { id: 'L1', confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z') },
+    { id: 'L2', confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
+    { id: 'L3', confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z') },
+    { id: 'L4', confirmedSource: 'nextdoor', createdAt: ms('2026-12-08T15:00:00Z'), inspectionDate: ms('2026-12-11T15:00:00Z') },
   ];
   const appointments = [
     { leadId: 'L1', status: 'booked' },
@@ -222,19 +236,19 @@ t('b. one date formatter per zone, not one per lead (3,000 leads, every pass)', 
   const leads = [];
   for (let i = 0; i < 3000; i++) {
     const at = ms('2026-11-02T15:00:00Z') + i * 20 * 60000;
-    leads.push({ id: 'L' + i, confirmedSource: i % 2 ? 'yelp' : 'referral', createdAt: i % 3 === 0 ? { seconds: at / 1000 } : i % 3 === 1 ? at : new Date(at).toISOString().slice(0, 19) });
+    leads.push({ id: 'L' + i, confirmedSource: i % 2 ? 'nextdoor' : 'referral', createdAt: i % 3 === 0 ? { seconds: at / 1000 } : i % 3 === 1 ? at : new Date(at).toISOString().slice(0, 19) });
   }
-  const o = { leads, tz: TZ, weekStart: '2026-11-30', nowMs: ms('2026-12-20T12:00:00Z'), isSourceKey: isKey, spendMonths: { '2026-11': { yelp: 30000 }, '2026-12': { yelp: 31000 } }, spendKeyOf, sourceKeys: KEYS };
+  const o = { leads, tz: TZ, weekStart: '2026-11-30', nowMs: ms('2026-12-20T12:00:00Z'), isSourceKey: isKey, spendMonths: { '2026-11': { nextdoor: 30000 }, '2026-12': { nextdoor: 31000 } }, spendKeyOf, sourceKeys: KEYS };
   const rep = L.weekReport(o);
   L.alerts({ report: rep, priorCounts: L.priorLeadCounts(o, rep.week.from), thresholds: { costPerBookedMaxCents: 100, volumeDropPct: 10, zeroLeadSpend: true } });
   assert.ok(rep.total.leads > 0);
   assert.ok(built <= 2, 'formatters built: ' + built);
 });
 t('c. the running week is partial: spend for the days so far only, and no alerts from it', () => {
-  const spendMonths = { '2026-11': { yelp: 30000, facebook: 60000 }, '2026-12': { yelp: 31000, facebook: 62000 } };
+  const spendMonths = { '2026-11': { nextdoor: 30000, facebook: 60000 }, '2026-12': { nextdoor: 31000, facebook: 62000 } };
   const leads = [];
-  for (let w = 1; w <= 4; w++) for (let i = 0; i < 10; i++) leads.push({ confirmedSource: 'yelp', createdAt: ms('2026-12-07T15:00:00Z') - w * 7 * 86400000 });
-  leads.push({ confirmedSource: 'yelp', createdAt: ms('2026-12-07T13:00:00Z') });
+  for (let w = 1; w <= 4; w++) for (let i = 0; i < 10; i++) leads.push({ confirmedSource: 'nextdoor', createdAt: ms('2026-12-07T15:00:00Z') - w * 7 * 86400000 });
+  leads.push({ confirmedSource: 'nextdoor', createdAt: ms('2026-12-07T13:00:00Z') });
   const th = { costPerBookedMaxCents: 100, volumeDropPct: 10, zeroLeadSpend: true };
   const monday9am = ms('2026-12-07T14:00:00Z');
   const o = { leads, spendMonths, spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, nowMs: monday9am };
@@ -242,7 +256,7 @@ t('c. the running week is partial: spend for the days so far only, and no alerts
   assert.strictEqual(cur.week.from, '2026-12-07');
   assert.strictEqual(cur.partial, true);
   assert.strictEqual(cur.daysCounted, 1);
-  assert.strictEqual(rowOf(cur, 'yelp').spendCents, 1000);           // Monday only, not 7 days
+  assert.strictEqual(rowOf(cur, 'nextdoor').spendCents, 1000);           // Monday only, not 7 days
   assert.strictEqual(rowOf(cur, 'meta_ads').spendCents, 2000);
   assert.deepStrictEqual(W.alerts({ report: cur, priorCounts: W.priorLeadCounts(o, cur.week.from), thresholds: th }), []);
   // the week that just ended is complete and does alert
@@ -259,27 +273,27 @@ t('c. the running week is partial: spend for the days so far only, and no alerts
   assert.strictEqual(d.weekly.alerts, undefined);       // alerts stay in the owner-only Weekly tab
 });
 t('d. a week across two months with one month of spend missing says which month, and shows no total for it', () => {
-  const base = { leads: [{ confirmedSource: 'yelp', createdAt: ms('2026-12-01T15:00:00Z') }], spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-11-30', nowMs: ms('2027-01-20T12:00:00Z') };
-  const half = W.weekReport(Object.assign({ spendMonths: { '2026-11': { yelp: 30000 } } }, base));
-  const y = rowOf(half, 'yelp');
+  const base = { leads: [{ confirmedSource: 'nextdoor', createdAt: ms('2026-12-01T15:00:00Z') }], spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-11-30', nowMs: ms('2027-01-20T12:00:00Z') };
+  const half = W.weekReport(Object.assign({ spendMonths: { '2026-11': { nextdoor: 30000 } } }, base));
+  const y = rowOf(half, 'nextdoor');
   assert.strictEqual(y.spendCents, null);
   assert.deepStrictEqual(y.spendMissingMonths, ['2026-12']);
   assert.strictEqual(y.spendPartialCents, 1000);                      // Nov 30 only
   assert.strictEqual(y.costPerLeadCents, null);
   assert.strictEqual(half.total.spendCents, null);
   assert.deepStrictEqual(half.total.spendMissingMonths, ['2026-12']);
-  assert.strictEqual(W.weekSpend({ '2026-11': { yelp: 30000 } }, 'yelp', '2026-11-30'), null);
-  const full = W.weekReport(Object.assign({ spendMonths: { '2026-11': { yelp: 30000 }, '2026-12': { yelp: 31000 } } }, base));
-  assert.strictEqual(rowOf(full, 'yelp').spendCents, 7000);
-  assert.deepStrictEqual(rowOf(full, 'yelp').spendMissingMonths, []);
+  assert.strictEqual(W.weekSpend({ '2026-11': { nextdoor: 30000 } }, 'nextdoor', '2026-11-30'), null);
+  const full = W.weekReport(Object.assign({ spendMonths: { '2026-11': { nextdoor: 30000 }, '2026-12': { nextdoor: 31000 } } }, base));
+  assert.strictEqual(rowOf(full, 'nextdoor').spendCents, 7000);
+  assert.deepStrictEqual(rowOf(full, 'nextdoor').spendMissingMonths, []);
   assert.deepStrictEqual(full.total.spendMissingMonths, []);
 });
 t('e. customers brought in by the CSV importer are not new leads of the import week', () => {
   const imported = [];
-  for (let i = 0; i < 40; i++) imported.push({ confirmedSource: 'yelp', createdAt: ms('2026-11-10T15:00:00Z'), importedAt: ms('2026-11-10T15:00:00Z'), meter: 'import' });
-  imported.push({ confirmedSource: 'yelp', createdAt: ms('2026-11-10T15:00:00Z'), meter: 'import' });
+  for (let i = 0; i < 40; i++) imported.push({ confirmedSource: 'nextdoor', createdAt: ms('2026-11-10T15:00:00Z'), importedAt: ms('2026-11-10T15:00:00Z'), meter: 'import' });
+  imported.push({ confirmedSource: 'nextdoor', createdAt: ms('2026-11-10T15:00:00Z'), meter: 'import' });
   const normal = [];
-  ['2026-11-11', '2026-11-18', '2026-11-25', '2026-12-02', '2026-12-09'].forEach((d) => { for (let i = 0; i < 5; i++) normal.push({ confirmedSource: 'yelp', createdAt: ms(d + 'T15:00:00Z') }); });
+  ['2026-11-11', '2026-11-18', '2026-11-25', '2026-12-02', '2026-12-09'].forEach((d) => { for (let i = 0; i < 5; i++) normal.push({ confirmedSource: 'nextdoor', createdAt: ms(d + 'T15:00:00Z') }); });
   const o = { leads: imported.concat(normal), tz: TZ, isSourceKey: isKey, nowMs: ms('2026-12-20T12:00:00Z') };
   const wk = W.weekReport(Object.assign({ weekStart: '2026-11-09' }, o));
   assert.strictEqual(wk.total.leads, 5);
@@ -318,16 +332,16 @@ t('g. every real createdAt form lands in its week; odd ones never throw and are 
   assert.deepStrictEqual(W.priorLeadCounts({ leads, tz: TZ }, '2026-12-14'), [0, 0, 0, good.length]);
 });
 t('h. spend with leads and zero bookings fires the cost-per-booked alert', () => {
-  const rep = { rows: [{ source: 'yelp', leads: 3, booked: 0, spendCents: 9000, costPerBookedCents: null }], total: { leads: 3 } };
+  const rep = { rows: [{ source: 'nextdoor', leads: 3, booked: 0, spendCents: 9000, costPerBookedCents: null }], total: { leads: 3 } };
   const a = W.alerts({ report: rep, priorCounts: [], thresholds: { costPerBookedMaxCents: 50000 } });
-  assert.deepStrictEqual(a.map((x) => [x.type, x.source]), [['costPerBooked', 'yelp']]);
+  assert.deepStrictEqual(a.map((x) => [x.type, x.source]), [['costPerBooked', 'nextdoor']]);
   assert.deepStrictEqual(W.alerts({ report: rep, priorCounts: [], thresholds: {} }), []);
 });
 t('i. alert text is in dollars with the source\'s own name, and carries the numbers the screen needs', () => {
   const rep = { rows: [
     { source: 'meta_ads', leads: 3, booked: 1, spendCents: 7050, costPerBookedCents: 7050 },
     { source: 'google_lsa', leads: 0, booked: 0, spendCents: 140000, costPerBookedCents: null },
-    { source: 'yelp', leads: 2, booked: 0, spendCents: 9000, costPerBookedCents: null },
+    { source: 'nextdoor', leads: 2, booked: 0, spendCents: 9000, costPerBookedCents: null },
   ], total: { leads: 5 } };
   const labelOf = (k) => ({ meta_ads: 'Facebook / Instagram', google_lsa: 'Google Local Services' })[k];
   const a = W.alerts({ report: rep, priorCounts: [10, 10, 10, 10], labelOf, thresholds: { costPerBookedMaxCents: 5000, zeroLeadSpend: true, volumeDropPct: 30 } });
@@ -335,7 +349,7 @@ t('i. alert text is in dollars with the source\'s own name, and carries the numb
   assert.ok(m.every((s) => !/_|cents/i.test(s)), m.join(' | '));
   assert.ok(/^Facebook \/ Instagram: \$70\.50 per booked inspection/.test(m[0]) && /\$50/.test(m[0]), m[0]);
   assert.deepStrictEqual([a[0].label, a[0].valueCents, a[0].limitCents], ['Facebook / Instagram', 7050, 5000]);
-  assert.ok(/^Yelp: \$90 spent/.test(m[1]) && /no inspections booked/.test(m[1]), m[1]);
+  assert.ok(/^Nextdoor: \$90 spent/.test(m[1]) && /no inspections booked/.test(m[1]), m[1]);
   assert.ok(/^Google Local Services: \$1,400 spent/.test(m[2]) && /no leads/.test(m[2]), m[2]);
   assert.ok(/down 50%/.test(m[3]), m[3]);
   assert.strictEqual(W.fmtDollars(123456), '$1,234.56');
@@ -347,8 +361,8 @@ t('j. nothing carries over between calls: company B\'s result is the same whethe
     const report = L.weekReport(o);
     return JSON.parse(JSON.stringify({ report, prior: L.priorLeadCounts(o, report.week.from), alerts: L.alerts({ report, priorCounts: L.priorLeadCounts(o, report.week.from), thresholds: co.th }) }));
   };
-  const A = { tz: 'America/Los_Angeles', th: { costPerBookedMaxCents: 1, zeroLeadSpend: true, volumeDropPct: 1 }, spend: { '2026-11': { yelp: 99000, facebook: 99000 }, '2026-12': { yelp: 99000, facebook: 99000 } },
-    appts: [{ leadId: 'a1', status: 'booked' }], leads: [{ id: 'a1', confirmedSource: 'yelp', createdAt: ms('2026-12-01T15:00:00Z') }, { id: 'a2', confirmedSource: 'meta_ads', createdAt: ms('2026-11-24T15:00:00Z') }] };
+  const A = { tz: 'America/Los_Angeles', th: { costPerBookedMaxCents: 1, zeroLeadSpend: true, volumeDropPct: 1 }, spend: { '2026-11': { nextdoor: 99000, facebook: 99000 }, '2026-12': { nextdoor: 99000, facebook: 99000 } },
+    appts: [{ leadId: 'a1', status: 'booked' }], leads: [{ id: 'a1', confirmedSource: 'nextdoor', createdAt: ms('2026-12-01T15:00:00Z') }, { id: 'a2', confirmedSource: 'meta_ads', createdAt: ms('2026-11-24T15:00:00Z') }] };
   const B = { tz: TZ, th: {}, spend: {}, appts: [], leads: [{ id: 'b1', confirmedSource: 'referral', createdAt: ms('2026-12-02T15:00:00Z') }] };
   const alone = run(freshLogic(), B);
   const L = freshLogic();

@@ -27,7 +27,7 @@
  *   - A low rating alerts the OWNER only, inside the CRM. Nothing here sends
  *     anything to a customer or posts anything public. No automated send.
  *
- * Reply templates are drafts for Joe to paste into Google / Yelp / Thumbtack
+ * Reply templates are drafts for Joe to paste into Google / Thumbtack
  * himself: no claim, coverage or insurance wording, no promises, no job details.
  *
  * Ships DARK behind the `reputationLoop` feature flag (feature_flags/_default).
@@ -44,11 +44,14 @@
   var LOW_MAX = 3;                       // 1-3 stars need a reply from the owner
   var PLATFORMS = [
     { key: 'google', label: 'Google' },
-    { key: 'yelp', label: 'Yelp' },
     { key: 'thumbtack', label: 'Thumbtack' },
     { key: 'other', label: 'Other' },
   ];
   var PLATFORM_KEYS = PLATFORMS.map(function (p) { return p.key; });
+  // LEGACY, read-only (2026-12-12, Yelp dropped): a review_log entry stored as 'yelp'
+  // reads as Other, and the next save of it (I replied / undo) writes 'other'.
+  var LEGACY_PLATFORM = { yelp: 'other' };
+  function platformOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_PLATFORM, v) ? LEGACY_PLATFORM[v] : v; }
   var DAY_MS = 24 * 60 * 60 * 1000;
 
   // Three drafts in Joe's voice. {first} is the reviewer's first name as it
@@ -154,7 +157,7 @@
     var seen = r.reviewSeen === true;
     return {
       seen: seen,
-      platform: seen && isPlatform(r.platform) ? r.platform : '',
+      platform: seen && isPlatform(platformOf(r.platform)) ? platformOf(r.platform) : '',
       rating: seen && isRating(r.rating) ? r.rating : 0,
       responded: seen && r.responded === true,
       updatedMs: toMs(r.updatedAt),
@@ -226,7 +229,7 @@
     var base = { companyId: String(ids.companyId), leadId: String(ids.leadId) };
     if (seen === false) return Object.assign(base, { reviewSeen: false, platform: null, rating: null, responded: false, updatedAt: ts, updatedBy: uid });
     if (!isPlatform(platform) || !isRating(rating)) return null;
-    var keepResp = !!prev && prev.responded === true && prev.reviewSeen === true && prev.platform === platform && prev.rating === rating;
+    var keepResp = !!prev && prev.responded === true && prev.reviewSeen === true && platformOf(prev.platform) === platform && prev.rating === rating;
     return Object.assign(base, { reviewSeen: true, platform: platform, rating: rating, responded: keepResp, updatedAt: ts, updatedBy: uid });
   }
   function respondedPatch(responded, entry, uid, ts, ids) {
@@ -262,11 +265,11 @@
   }
 
   var pure = {
-    isPlatform: isPlatform, platformLabel: platformLabel, isRating: isRating, canSee: canSee, paidLeads: paidLeads,
+    isPlatform: isPlatform, platformOf: platformOf, platformLabel: platformLabel, isRating: isRating, canSee: canSee, paidLeads: paidLeads,
     askInfo: askInfo, seenInfo: seenInfo, buildRows: buildRows, counts: counts, lowAlerts: lowAlerts, alertText: alertText,
     silentAsks: silentAsks, seenPatch: seenPatch, respondedPatch: respondedPatch, fillTemplate: fillTemplate,
     templateFor: templateFor, googleSummary: googleSummary, fmtDate: fmtDate,
-    PLATFORMS: PLATFORMS, TEMPLATES: TEMPLATES, RULES_COPY: RULES_COPY, FLAG: FLAG, LOW_MAX: LOW_MAX,
+    PLATFORMS: PLATFORMS, LEGACY_PLATFORM: LEGACY_PLATFORM, TEMPLATES: TEMPLATES, RULES_COPY: RULES_COPY, FLAG: FLAG, LOW_MAX: LOW_MAX,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; }
   if (!root || !root.document) return;
@@ -391,7 +394,7 @@
     if (!g) return '<p class="rep-sub">Google summary is not available right now.</p>';
     return '<p class="rep-sub">Google: ' + g.rating.toFixed(1) + '★ across ' + g.total + ' reviews. ' +
       (g.partial ? 'The CRM can read only the newest ' + g.shown + ' until Google approves full Business Profile access. ' : '') +
-      'Yelp and Thumbtack: log by hand with Got a review.</p>';
+      'Thumbtack: log by hand with Got a review.</p>';
   }
 
   function templatesHtml() {
@@ -422,7 +425,7 @@
       '<div class="rep-count"><b>' + (c.avg == null ? '—' : c.avg.toFixed(1) + '★') + '</b><span>your logged average</span></div></div>';
     h += summaryHtml();
     h += '<ul class="rep-rules">' + RULES_COPY.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
-    if (silent.length) h += '<p class="rep-sub">' + silent.length + ' asked more than 14 days ago with no review logged. Check Google, Yelp and Thumbtack by hand; do not re-send.</p>';
+    if (silent.length) h += '<p class="rep-sub">' + silent.length + ' asked more than 14 days ago with no review logged. Check Google and Thumbtack by hand; do not re-send.</p>';
     var shown = all.filter(function (r) {
       return st.filter === 'asked' ? r.ask.status === 'asked' : st.filter === 'notyet' ? (r.ask.status === 'not_yet' || r.ask.status === 'skipped' || r.ask.status === 'failed') : st.filter === 'seen' ? r.seen.seen : true;
     });

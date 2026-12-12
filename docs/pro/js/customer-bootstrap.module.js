@@ -581,6 +581,10 @@ async function loadCustomerData(id) {
     }
 
 
+    // LEGACY (2026-12-12, Yelp dropped): source 'Yelp' reads as 'Other' here as on
+    // the dashboard (dashboard-bootstrap.module.js loadLeads), so a save writes 'Other'.
+    if (lead && typeof lead.source === 'string' && /^\s*yelp\s*$/i.test(lead.source)) lead.source = 'Other';
+
     // CRITICAL: Populate window._leads so external modules can find this lead
     window._leads = [lead];
     window._currentLead = lead;
@@ -4476,7 +4480,7 @@ function _kickDocDrafts(lead, leadId) {
     if (role === 'viewer' || role === 'member') return;
     const SL = window.ScriptLoader;
     if (!SL || typeof SL.load !== 'function') return;
-    Promise.resolve(SL.load('js/doc-drafts-ui.js?v=1')).then(() => {
+    Promise.resolve(SL.load('js/doc-drafts-ui.js?v=2')).then(() => {
       if (window.NBDDocDrafts && typeof window.NBDDocDrafts.render === 'function') return window.NBDDocDrafts.render(leadId, lead);
     }).catch(() => {});
   } catch (_) { /* the queue is an extra; the customer page never waits on it */ }

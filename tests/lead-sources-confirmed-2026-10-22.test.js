@@ -18,24 +18,24 @@ const DAY = 86400000;
 const iso = (n) => new Date(NOW - n * DAY).toISOString();
 const lead = (id, o) => Object.assign({ id, name: 'Zed Person ' + id, createdAt: iso(5), stage: 'new', source: 'Website — Estimate' }, o);
 const leads = [
-  lead('a', { confirmedSource: 'yelp', stage: 'final_payment', stageRole: 'won' }), // intake says Website, owner says Yelp
-  lead('b', { confirmedSource: 'yelp' }),
+  lead('a', { confirmedSource: 'referral', stage: 'final_payment', stageRole: 'won' }), // intake says Website, owner says Referral
+  lead('b', { confirmedSource: 'referral' }),
   lead('c', { confirmedSource: 'thumbtack_direct', source: 'Thumbtack' }),
   lead('d', {}),                                                    // no answer
   lead('e', { confirmedSource: 'made_up' }),                        // unknown value is not an answer
   lead('f', { confirmedSource: null }),                             // cleared (Undo)
-  lead('g', { confirmedSource: 'yelp', createdAt: iso(400) }),      // outside the window
-  lead('h', { confirmedSource: 'yelp', deleted: true }),            // deleted
+  lead('g', { confirmedSource: 'referral', createdAt: iso(400) }),  // outside the window
+  lead('h', { confirmedSource: 'referral', deleted: true }),        // deleted
 ];
 const r = L.leadSources(leads, [], NOW, 90);
 const by = (k) => (r.confirmed_sources || []).find((s) => s.source === k);
 
-ok('positive: owner answer is counted even when intake said Website', by('yelp') && by('yelp').leads === 2, JSON.stringify(r.confirmed_sources));
-ok('positive: won counts the sale test', by('yelp').won === 1, JSON.stringify(by('yelp')));
+ok('positive: owner answer is counted even when intake said Website', by('referral') && by('referral').leads === 2, JSON.stringify(r.confirmed_sources));
+ok('positive: won counts the sale test', by('referral').won === 1, JSON.stringify(by('referral')));
 ok('positive: a Thumbtack direct answer has its own row', by('thumbtack_direct') && by('thumbtack_direct').leads === 1);
 ok('negative: unknown value and cleared answer are not rows', !by('made_up') && !by(null) && r.confirmed_sources.length === 2);
 ok('negative: no answer / unknown / cleared are unconfirmed (d, e, f)', r.unconfirmed_leads === 3, String(r.unconfirmed_leads));
-ok('negative: outside the window and deleted leads are not counted', by('yelp').leads === 2);
+ok('negative: outside the window and deleted leads are not counted', by('referral').leads === 2);
 ok('intake rows unchanged (still keyed by intake tag)', r.sources.some((s) => s.source === 'Website — Estimate') && r.sources.some((s) => s.source === 'Thumbtack'));
 ok('no money fields and no customer names in the confirmed block', !/collected|spend|Zed/.test(JSON.stringify({ c: r.confirmed_sources })));
 ok('note tells the reader the intake tag is a hint', /hint/.test(r.note) && /confirmed_sources/.test(r.note));
@@ -47,5 +47,10 @@ ok('a source with a newline and 200+ chars becomes one capped line (no control c
 ok('the lead and the expense with the same raw source land on the same row', r2.sources.some((x) => x.leads === 1 && x.spend === 10), JSON.stringify(r2.sources));
 ok('a bell character is stripped and the source still reads Facebook', keys.some((k) => k === 'Facebook'), JSON.stringify(keys));
 ok('negative control: an ordinary source is unchanged', r.sources.some((x) => x.source === 'Website — Estimate'));
+// 2026-12-12: Yelp dropped. A stored confirmedSource 'yelp' and an intake source 'Yelp' read as Other for the bots.
+const r3 = L.leadSources([lead('y1', { confirmedSource: 'yelp', source: 'Yelp' }), lead('y2', { confirmedSource: 'other', source: 'Other' })], [{ marketingSource: 'yelp', amountCents: 5000, date: '2026-10-20', taxCents: 0 }], NOW, 90);
+ok('legacy: a yelp answer is counted as other, not as unconfirmed and not as a yelp row', r3.confirmed_sources.length === 1 && r3.confirmed_sources[0].source === 'other' && r3.confirmed_sources[0].leads === 2 && r3.unconfirmed_leads === 0, JSON.stringify(r3.confirmed_sources));
+ok('legacy: intake Yelp and a Yelp-tagged expense land on the Other row', r3.sources.length === 1 && r3.sources[0].source === 'Other' && r3.sources[0].leads === 2 && r3.sources[0].spend === 50, JSON.stringify(r3.sources));
+ok('the bots\' note no longer names Yelp', !/yelp/i.test(r.note));
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

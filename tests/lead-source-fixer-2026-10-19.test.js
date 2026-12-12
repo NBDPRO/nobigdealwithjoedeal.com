@@ -8,7 +8,8 @@
  *      refunds off), in integer cents, reconciling to the total;
  *   3. the review queue (paying customers missing an answer, biggest first;
  *      never guessed from the intake source) and the report math (spend only
- *      for yelp / thumbtack_paid, per-ad-dollar, date range);
+ *      for meta_ads / thumbtack_paid, per-ad-dollar, date range; a legacy 'yelp'
+ *      answer and 'yelp' spend read as Other, 2026-12-12);
  *   4. the flag-off / non-owner path renders nothing, reads nothing, writes
  *      nothing (driven through the REAL module in a vm sandbox, with a flag-on
  *      positive control so the "nothing" is not vacuous);
@@ -56,26 +57,26 @@ const inv = (leadId, pays, over) => Object.assign({ id: 'inv_' + leadId, leadId,
 // ── 1. list, permissions, patch ─────────────────────────────────────────
 console.log('sources, permissions, patch');
 {
-  ok('the eighteen fixed values, in order', P.SOURCE_KEYS.join() === 'yelp,thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,angi_homeadvisor,meta_ads,nextdoor,google_lsa,google_business,yard_sign,storm_canvass,insurance_partner,direct_mail,other');
+  ok('the seventeen fixed values, in order (Yelp dropped 2026-12-12)', P.SOURCE_KEYS.join() === 'thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,angi_homeadvisor,meta_ads,nextdoor,google_lsa,google_business,yard_sign,storm_canvass,insurance_partner,direct_mail,other');
   ok('every value has a label', P.SOURCES.every((s) => s.label && P.labelOf(s.key) === s.label));
-  ok('isValidSource rejects free text, case variants and non-strings', !P.isValidSource('Yelp') && !P.isValidSource('tiktok') && !P.isValidSource(null) && !P.isValidSource(3) && P.isValidSource('other'));
+  ok('isValidSource rejects free text, case variants and non-strings', !P.isValidSource('Google') && !P.isValidSource('tiktok') && !P.isValidSource(null) && !P.isValidSource(3) && P.isValidSource('other'));
   ok('solo operator (no role, own uid) can confirm', P.canConfirm({}, 'u1') && P.canConfirm({ companyId: 'u1' }, 'u1'));
   ok('company_admin and platform admin can confirm', P.canConfirm({ role: 'company_admin', companyId: 'c' }, 'u2') && P.canConfirm({ role: 'admin' }, 'u3'));
   ok('manager, rep, viewer cannot', !P.canConfirm({ role: 'manager', companyId: 'c' }, 'u') && !P.canConfirm({ role: 'sales_rep', companyId: 'c' }, 'u') && !P.canConfirm({ role: 'viewer' }, 'u'));
   ok('a member with a foreign companyId and no role cannot; nor can a signed-out user', !P.canConfirm({ companyId: 'someone-else' }, 'u') && !P.canConfirm({}, null));
-  const p = P.answerPatch('yelp', '  met at   a Yelp review  ', 'u1', 'TS');
-  ok('answer patch carries source, tidy note, who and when', p.confirmedSource === 'yelp' && p.confirmedSourceNote === 'met at a Yelp review' && p.confirmedSourceBy === 'u1' && p.confirmedSourceAt === 'TS');
+  const p = P.answerPatch('google', '  met at   a Google review  ', 'u1', 'TS');
+  ok('answer patch carries source, tidy note, who and when', p.confirmedSource === 'google' && p.confirmedSourceNote === 'met at a Google review' && p.confirmedSourceBy === 'u1' && p.confirmedSourceAt === 'TS');
   ok('an empty note is stored as null', P.answerPatch('referral', '   ', 'u1', 'TS').confirmedSourceNote === null);
   ok('the note is capped at 300 chars', P.answerPatch('other', 'x'.repeat(900), 'u1', 'TS').confirmedSourceNote.length === 300);
-  ok('an invalid source, or no user, gives no patch', P.answerPatch('tiktok', '', 'u1', 'TS') === null && P.answerPatch('yelp', '', null, 'TS') === null);
+  ok('an invalid source, or no user, gives no patch', P.answerPatch('tiktok', '', 'u1', 'TS') === null && P.answerPatch('google', '', null, 'TS') === null);
   const c = P.answerPatch(null, 'left over', 'u1', 'TS');
   // 2026-12-09: referrer name for door-to-door and referral, the new sources, and multi-key spend.
   const r1 = P.answerPatch('referral', '', 'u1', 'TS', '  Dana   Whitfield ');
   ok('referral keeps a tidy referrer name', r1.confirmedSourceReferrer === 'Dana Whitfield');
   ok('door-to-door keeps one too', P.answerPatch('door_knock', '', 'u1', 'TS', 'Pat').confirmedSourceReferrer === 'Pat');
-  ok('any other source drops the referrer (never stored against Yelp)', !('confirmedSourceReferrer' in P.answerPatch('yelp', '', 'u1', 'TS', 'Pat')));
+  ok('any other source drops the referrer (never stored against Google)', !('confirmedSourceReferrer' in P.answerPatch('google', '', 'u1', 'TS', 'Pat')));
   ok('no referrer: the same four fields as before the referrer existed', Object.keys(P.answerPatch('referral', '', 'u1', 'TS', '  ')).join() === 'confirmedSource,confirmedSourceNote,confirmedSourceBy,confirmedSourceAt');
-  ok('a lead that has a referrer gets it cleared (null) when the answer changes or is cleared', P.answerPatch('yelp', '', 'u1', 'TS', '', true).confirmedSourceReferrer === null && P.answerPatch(null, '', 'u1', 'TS', 'Pat', true).confirmedSourceReferrer === null);
+  ok('a lead that has a referrer gets it cleared (null) when the answer changes or is cleared', P.answerPatch('google', '', 'u1', 'TS', '', true).confirmedSourceReferrer === null && P.answerPatch(null, '', 'u1', 'TS', 'Pat', true).confirmedSourceReferrer === null);
   ok('the referrer is capped at 100', P.answerPatch('referral', '', 'u1', 'TS', 'x'.repeat(300)).confirmedSourceReferrer.length === 100);
   ok('the nine new sources are valid answers', ['angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail'].every(P.isValidSource) && !P.isValidSource('tiktok'));
   ok('door knock keeps its label (the existing flow is unchanged)', P.labelOf('door_knock') === 'Door knock');
@@ -85,6 +86,13 @@ console.log('sources, permissions, patch');
   ok('Angi and HomeAdvisor spend add into one source', row('angi_homeadvisor').spendCents === 15000 && row('angi_homeadvisor').perAdDollar === 2);
   ok('Facebook spend maps to meta_ads', row('meta_ads').spendCents === 20000 && row('meta_ads').perAdDollar === 2);
   ok('a source with no spend entered shows no spend, never zero (gate: the rows above have spend)', row('yard_sign').spendCents === null && row('yard_sign').perAdDollar === null);
+  // 2026-12-12: Yelp dropped. A stored 'yelp' is LEGACY: it reads as Other, and it can never be a new answer.
+  ok('legacy: yelp is not a choice, and no patch can write it', !P.isValidSource('yelp') && P.answerPatch('yelp', '', 'u1', 'TS') === null && !P.SOURCES.some((x) => /yelp/i.test(x.key + x.label)));
+  ok('legacy: a stored yelp reads as other; every other value reads as itself', P.sourceOf('yelp') === 'other' && P.sourceOf('google') === 'google' && P.sourceOf(null) === null && P.sourceOf('__proto__') === '__proto__');
+  ok('legacy: yelp spend is read (never entered) as Other\'s', P.spendKeysOf('other').join() === 'yelp' && !('other' in P.SPEND_KEY) && P.spendKeysOf('referral') === null && P.spendKeysOf('angi_homeadvisor').join() === 'angi,homeadvisor');
+  const lg = P.buildReport([{ id: 'y', confirmedSource: 'yelp' }, { id: 'o', confirmedSource: 'other' }], { byLead: { y: 30000, o: 10000 }, unlinkedCents: 0 }, { '2026-11': { yelp: 20000 } }, { fromMonth: '2026-11', toMonth: '2026-11' });
+  const lrow = (k) => lg.rows.find((x) => x.key === k);
+  ok('legacy: a yelp customer and yelp spend land in the Other row; no Yelp row, nothing unconfirmed', lrow('other').customers === 2 && lrow('other').collectedCents === 40000 && lrow('other').spendCents === 20000 && lrow('other').perAdDollar === 2 && !lrow('yelp') && lrow('unconfirmed').collectedCents === 0);
   ok('clearing sets the source and the note to null but still stamps who and when', c.confirmedSource === null && c.confirmedSourceNote === null && c.confirmedSourceBy === 'u1');
 }
 
@@ -110,7 +118,7 @@ const invoices = [
 // ── 3. queue + report ───────────────────────────────────────────────────
 console.log('review queue');
 const leads = [
-  lead('A', { source: 'Yelp', confirmedSource: 'yelp' }),
+  lead('A', { source: 'Yelp', confirmedSource: 'yelp' }),        // legacy Yelp answer: confirmed (as Other), never asked again
   lead('B', { source: 'Thumbtack' }),
   lead('C', { source: 'Website' }),
   lead('E', { source: 'Google' }),                                  // nothing collected
@@ -131,29 +139,29 @@ const allTime = P.collectedCents(invoices.concat([inv('F', [[500, D(2026, 1, 2)]
 console.log('report');
 {
   const ls = [
-    lead('A', { confirmedSource: 'yelp' }), lead('B', { confirmedSource: 'thumbtack_paid' }), lead('C', { confirmedSource: 'referral' }),
-    lead('X', { confirmedSource: 'yelp' }), lead('U'),
+    lead('A', { confirmedSource: 'meta_ads' }), lead('B', { confirmedSource: 'thumbtack_paid' }), lead('C', { confirmedSource: 'referral' }),
+    lead('X', { confirmedSource: 'meta_ads' }), lead('U'),
   ];
   const invs = [
     inv('A', [[50000, D(2026, 3, 1)]]), inv('B', [[20000, D(2026, 9, 1)]]), inv('C', [[10000, D(2026, 9, 2)]]),
     inv('X', [[10000, D(2025, 5, 1)]]), inv('U', [[5000, D(2026, 9, 3)]]), inv(null, [[250, D(2026, 9, 4)]]),
   ];
   const coll = P.collectedCents(invs, paymentsOf, null, null);
-  const spend = { '2026-03': { yelp: 1000000 }, '2025-05': { yelp: 500000 }, '2026-09': { thumbtack: 4000000, yelp: 0 } };
+  const spend = { '2026-03': { facebook: 1000000 }, '2025-05': { facebook: 500000 }, '2026-09': { thumbtack: 4000000, facebook: 0 } };
   const rep = P.buildReport(ls, coll, spend, { fromMonth: null, toMonth: null });
   const by = (k) => rep.rows.find((r) => r.key === k);
   ok('rows add up to the collected total, nothing guessed into a source', rep.rows.reduce((s, r) => s + r.collectedCents, 0) === rep.totalCents && rep.totalCents === coll.totalCents);
-  ok('yelp: customers, collected cents, all-time spend, per ad dollar', by('yelp').customers === 2 && by('yelp').collectedCents === 6000000 && by('yelp').spendCents === 1500000 && by('yelp').perAdDollar === 4);
+  ok('meta_ads: customers, collected cents, all-time spend, per ad dollar', by('meta_ads').customers === 2 && by('meta_ads').collectedCents === 6000000 && by('meta_ads').spendCents === 1500000 && by('meta_ads').perAdDollar === 4);
   ok('thumbtack_paid uses the thumbtack spend key', by('thumbtack_paid').spendCents === 4000000 && by('thumbtack_paid').perAdDollar === 0.5);
   ok('a source with no ad spend shows null, never a made-up ratio', by('referral').spendCents === null && by('referral').perAdDollar === null && by('thumbtack_direct').perAdDollar === null);
   ok('unconfirmed customers sit in their own row', by('unconfirmed').customers === 1 && by('unconfirmed').collectedCents === 500000);
   ok('money on invoices with no customer stays visible', by('unlinked').collectedCents === 25000);
-  ok('shares are of the whole collected total', by('yelp').sharePct === Math.round(6000000 / rep.totalCents * 100));
+  ok('shares are of the whole collected total', by('meta_ads').sharePct === Math.round(6000000 / rep.totalCents * 100));
   // range: this-year view excludes the 2025 customer and the 2025 spend month
   const rg = P.rangeFor('ytd', NOW);
   const rep2 = P.buildReport(ls, P.collectedCents(invs, paymentsOf, rg.startMs, rg.endMs), spend, rg);
   const by2 = (k) => rep2.rows.find((r) => r.key === k);
-  ok('a month range cuts both the payments and the spend', by2('yelp').customers === 1 && by2('yelp').collectedCents === 5000000 && by2('yelp').spendCents === 1000000 && by2('yelp').perAdDollar === 5);
+  ok('a month range cuts both the payments and the spend', by2('meta_ads').customers === 1 && by2('meta_ads').collectedCents === 5000000 && by2('meta_ads').spendCents === 1000000 && by2('meta_ads').perAdDollar === 5);
   ok('no spend object (non-owner) gives null spend, not zero', P.buildReport(ls, coll, null, {}).rows.every((r) => r.spendCents === null));
   ok('rangeFor presets are local calendar months', P.rangeFor('all', NOW).startMs === null && P.rangeFor('l3', NOW).fromMonth === '2026-08' && P.rangeFor('l12', NOW).fromMonth === '2025-11' && P.rangeFor('ytd', NOW).fromMonth === '2026-01' && P.rangeFor('ytd', NOW).toMonth === '2026-10');
   ok('fmtMoney formats cents', P.fmtMoney(8470000) === '$84,700.00' && P.fmtMoney(5) === '$0.05' && P.fmtMoney(-250) === '-$2.50');
@@ -164,6 +172,7 @@ console.log('report');
 // monthly email's rollup), run through the CRM tab's copy with the CRM's own
 // isSale (numbers-logic.js) and paymentsOf (collected-revenue.js).
 const NL = require(path.join(ROOT, 'docs/pro/js/numbers-logic.js'));
+const { parseTags } = require('./lib/src-kit');
 function htmlOf(env) { return env.overlay().innerHTML; }
 const isSale = (l) => NL.isSale(l);
 const ts = (iso) => ({ toMillis: () => Date.parse(iso) });
@@ -277,7 +286,7 @@ function boot(opts) {
     range: (v) => fire('change', { target: { value: v, getAttribute: (n) => (n === 'data-lsf-f' ? 'range' : null) } }),
   };
 }
-const QL = () => [lead('ZZ_QA_1', { firstName: 'Big', lastName: 'Payer' }), lead('ZZ_QA_2', { firstName: 'Small', lastName: 'Payer' }), lead('ZZ_QA_3', { confirmedSource: 'yelp' })];
+const QL = () => [lead('ZZ_QA_1', { firstName: 'Big', lastName: 'Payer' }), lead('ZZ_QA_2', { firstName: 'Small', lastName: 'Payer' }), lead('ZZ_QA_3', { confirmedSource: 'meta_ads' })];
 const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D(2026, 6, 5)]]), inv('ZZ_QA_3', [[90, D(2026, 7, 5)]])];
 
 (async () => {
@@ -289,13 +298,13 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       const e = boot({ flag: false, leads: QL(), invoices: QI() });
       e.win.NBDLeadSourceFixer.sync();
       ok('button stays hidden, open() refuses', e.btn.hidden === true && e.win.NBDLeadSourceFixer.open() === false);
-      e.clickBtn(); e.pick('yelp'); e.act('skip');
+      e.clickBtn(); e.pick('meta_ads'); e.act('skip');
       await tick();
       ok('no element, no read, no write', e.created.length === 0 && e.reads.invoices === 0 && e.reads.spend === 0 && e.writes.length === 0);
     }
     for (const role of ['manager', 'sales_rep', 'viewer']) {
       const e = boot({ flag: true, claims: { role, companyId: 'co' }, leads: QL(), invoices: QI() });
-      e.win.NBDLeadSourceFixer.sync(); e.clickBtn(); e.pick('yelp');
+      e.win.NBDLeadSourceFixer.sync(); e.clickBtn(); e.pick('meta_ads');
       await tick();
       ok('flag on but ' + role + ': hidden, refuses, no read, no write', e.btn.hidden === true && e.created.length === 0 && e.reads.invoices === 0 && e.writes.length === 0);
     }
@@ -311,7 +320,8 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       ok('loads payments only now, once, and spend for the report', e.reads.invoices === 1 && e.reads.spend === 1);
       ok('the Review tab reads no Weekly data (bookings, alert settings): those wait for the Weekly tab', e.reads.appts === 0 && e.reads.alerts === 0);
       ok('shows ONE customer - the biggest payer - with collected dollars', (h.match(/lsf-card/g) || []).length === 1 && /Big Payer/.test(h) && !/Small Payer/.test(h) && /\$400\.00 collected/.test(h));
-      ok('one big answer button per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 18);
+      const picks = parseTags(htmlOf(e)).$$('[data-lsf-pick]').map((b) => b.attr('data-lsf-pick'));
+      ok('one big answer button per fixed source, and none for Yelp', picks.length === 17 && picks.indexOf('yelp') === -1);
       ok('the intake source is labelled a hint', /Intake said: Thumbtack \(a hint only/.test(h));
       ok('progress counts paying customers confirmed', /1 of 3 paying customers confirmed/.test(h));
       ok('nothing written before a tap', e.writes.length === 0);
@@ -346,7 +356,7 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       const e = boot({ flag: true, leads: QL(), invoices: QI(), updateDoc: async (r, p) => { if (fail) { const x = new Error('nope'); x.code = 'permission-denied'; throw x; } } });
       e.clickBtn();
       await until(() => /lsf-card/.test(e.overlay().innerHTML), 'card');
-      e.pick('yelp');
+      e.pick('meta_ads');
       await until(() => e.toasts.length === 1, 'error toast');
       await tick();
       ok('a refused write says so, keeps the same customer and does not mark it done', /Could not save: permission-denied/.test(e.toasts[0][0]) && e.win._leads[0].confirmedSource === undefined && /\$400\.00 collected/.test(e.overlay().innerHTML));
@@ -360,17 +370,31 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
 
     console.log('report tab');
     {
-      const e = boot({ flag: true, leads: QL(), invoices: QI(), spend: { months: { '2026-06': { yelp: 100000 } } } });
+      const e = boot({ flag: true, leads: QL(), invoices: QI(), spend: { months: { '2026-06': { facebook: 100000 } } } });
       e.clickBtn();
       await until(() => /lsf-card/.test(e.overlay().innerHTML), 'card');
       e.tab('report');
       const h = e.overlay().innerHTML;
-      ok('report lists collected per source and the unconfirmed row', /Yelp/.test(h) && /\$90\.00/.test(h) && /Not confirmed yet/.test(h) && /\$415\.00/.test(h));
-      ok('ad spend and per-ad-dollar appear for yelp', /\$1,000\.00/.test(h) && /\$0\.09/.test(h));
+      ok('report lists collected per source and the unconfirmed row', /Facebook \/ Instagram/.test(h) && /\$90\.00/.test(h) && /Not confirmed yet/.test(h) && /\$415\.00/.test(h));
+      ok('ad spend and per-ad-dollar appear for meta_ads', /\$1,000\.00/.test(h) && /\$0\.09/.test(h));
       ok('period menu offers the four ranges', /value="all" selected/.test(h) && /value="l12"/.test(h) && /value="ytd"/.test(h) && /value="l3"/.test(h));
       e.range('l3');
       ok('a shorter period recomputes (May-July payments leave the table)', !/\$415\.00/.test(e.overlay().innerHTML) && /Collected \$0\.00 from 0 paying/.test(e.overlay().innerHTML));
       ok('report writes nothing', e.writes.length === 0);
+    }
+    {
+      // 2026-12-12: a customer still stored as confirmedSource 'yelp', with old Yelp spend, shows as Other.
+      const legacy = () => [lead('ZZ_QA_1', { firstName: 'Big', lastName: 'Payer' }), lead('ZZ_QA_2', { firstName: 'Small', lastName: 'Payer' }), lead('ZZ_QA_3', { confirmedSource: 'yelp' })];
+      const le = boot({ flag: true, leads: legacy(), invoices: QI(), spend: { months: { '2026-06': { yelp: 100000 } } } });
+      le.clickBtn();
+      await until(() => !!parseTags(htmlOf(le)).$('.lsf-card'), 'card');
+      const prog = parseTags(htmlOf(le)).$('.lsf-prog');
+      ok('legacy yelp: the customer counts as confirmed (not asked again)', !!prog && prog.text.trim().indexOf('1 of 3 paying customers confirmed') === 0);
+      le.tab('report');
+      const rows = parseTags(htmlOf(le)).$$('tr.lsf-row').map((tr) => Object.fromEntries(tr.$$('td').map((td) => [td.attr('data-label'), td.text.trim()])));
+      const other = rows.find((r) => r.Source === 'Other');
+      ok('legacy yelp: the report shows the customer and the old spend under Other, and has no Yelp row', !!other && other.Customers === '1' && other.Collected === '$90.00' && other['Ad spend'] === '$1,000.00' && other['Per ad $'] === '$0.09' && !rows.some((r) => r.Source === 'Yelp'));
+      ok('legacy yelp: reading writes nothing', le.writes.length === 0);
     }
 
     console.log('website pages tab');

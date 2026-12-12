@@ -37,9 +37,9 @@ const T = K.suite('WEEKLY: review round 1 fixes (2026-12-10)');
 const { ok, section } = T;
 const TZ = 'America/New_York';
 const ms = (iso) => Date.parse(iso);
-const KEYS = ['yelp', 'meta_ads', 'referral', 'door_knock', 'thumbtack_paid'];
+const KEYS = ['google_lsa', 'meta_ads', 'referral', 'door_knock', 'thumbtack_paid'];
 const isKey = (k) => KEYS.indexOf(k) >= 0;
-const spendKeyOf = (k) => ({ yelp: 'yelp', meta_ads: 'facebook', thumbtack_paid: 'thumbtack' })[k] || null;
+const spendKeyOf = (k) => ({ google_lsa: 'google_lsa', meta_ads: 'facebook', thumbtack_paid: 'thumbtack' })[k] || null;
 const rowOf = (rep, k) => rep.rows.filter((r) => r.source === k)[0] || null;
 const LATER = ms('2027-01-20T12:00:00Z');
 
@@ -53,7 +53,7 @@ section('a. the bookings a week counts do not depend on how far back they were r
   // P1: a door-knock prospect created Nov 25, booked for Thu Dec 3, promoted Wed Dec 9 (a new lead of the week of Dec 7).
   const leads = [
     { id: 'P1', confirmedSource: 'door_knock', createdAt: ms('2026-11-25T15:00:00Z'), promotedAt: ms('2026-12-09T15:00:00Z') },
-    { id: 'Y1', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') },
+    { id: 'Y1', confirmedSource: 'google_lsa', createdAt: ms('2026-12-08T15:00:00Z') },
   ];
   const near = { id: 'b1', leadId: 'P1', status: 'booked', startTime: new Date(ms('2026-12-03T15:00:00Z')) };
   const y1 = { id: 'b2', leadId: 'Y1', status: 'booked', startTime: { seconds: ms('2026-12-10T15:00:00Z') / 1000 } };
@@ -65,59 +65,59 @@ section('a. the bookings a week counts do not depend on how far back they were r
   const fewer = rep([near, y1]), more = rep([ancient, ancientCancel, near, y1]);
   ok('a booking read from further back than the look-back changes nothing', JSON.stringify(fewer) === JSON.stringify(more), JSON.stringify([fewer.total, more.total]));
   const onlyOld = rep([ancient]);
-  ok('a booking older than the look-back alone does not make a lead booked', rowOf(onlyOld, 'yelp').booked === 0, JSON.stringify(onlyOld.rows));
+  ok('a booking older than the look-back alone does not make a lead booked', rowOf(onlyOld, 'google_lsa').booked === 0, JSON.stringify(onlyOld.rows));
   const atEdge = rep([{ id: 'e', leadId: 'Y1', status: 'booked', startTime: new Date(from) }]);
-  ok('a booking starting exactly at the look-back counts', rowOf(atEdge, 'yelp').booked === 1);
+  ok('a booking starting exactly at the look-back counts', rowOf(atEdge, 'google_lsa').booked === 1);
 }
 
 section('b. the zero-lead alert while leads are not confirmed yet');
 {
-  // Yelp $310 in December = $10 a day, $70 for the week. Three new leads came in, none confirmed yet.
-  const leads = [1, 2, 3].map((i) => ({ id: 'u' + i, source: 'Yelp', createdAt: ms('2026-12-' + String(7 + i).padStart(2, '0') + 'T15:00:00Z') }));
-  const o = { leads, spendMonths: { '2026-12': { yelp: 31000 } }, spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-12-07', nowMs: LATER };
+  // Google LSA $310 in December = $10 a day, $70 for the week. Three new leads came in, none confirmed yet.
+  const leads = [1, 2, 3].map((i) => ({ id: 'u' + i, source: 'Google LSA', createdAt: ms('2026-12-' + String(7 + i).padStart(2, '0') + 'T15:00:00Z') }));
+  const o = { leads, spendMonths: { '2026-12': { google_lsa: 31000 } }, spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-12-07', nowMs: LATER };
   const r = W.weekReport(o);
-  const a = W.alerts({ report: r, priorCounts: [], thresholds: { zeroLeadSpend: true }, labelOf: (k) => ({ yelp: 'Yelp' })[k] });
+  const a = W.alerts({ report: r, priorCounts: [], thresholds: { zeroLeadSpend: true }, labelOf: (k) => ({ google_lsa: 'Google LSA' })[k] });
   const msg = (a[0] && a[0].message) || '';
-  ok('control: one zero-lead alert for Yelp', a.length === 1 && a[0].type === 'zeroLeadSpend' && a[0].source === 'yelp', JSON.stringify(a));
+  ok('control: one zero-lead alert for Google LSA', a.length === 1 && a[0].type === 'zeroLeadSpend' && a[0].source === 'google_lsa', JSON.stringify(a));
   ok('it never says "no leads" while 3 leads that week are not confirmed yet', !/no leads that week/.test(msg), msg);
   ok('it says "no confirmed leads" and how many are not confirmed yet', /no confirmed leads/.test(msg) && /3 leads not confirmed yet/.test(msg), msg);
   ok('and carries that count for the screen', a[0] && a[0].unconfirmedLeads === 3, JSON.stringify(a[0]));
   const none = W.weekReport(Object.assign({}, o, { leads: [] }));
-  const b = W.alerts({ report: none, priorCounts: [], thresholds: { zeroLeadSpend: true }, labelOf: (k) => ({ yelp: 'Yelp' })[k] });
-  ok('negative control: with no leads at all it still says plainly "no leads that week"', b.length === 1 && b[0].message === 'Yelp: $70 spent, no leads that week.', JSON.stringify(b));
+  const b = W.alerts({ report: none, priorCounts: [], thresholds: { zeroLeadSpend: true }, labelOf: (k) => ({ google_lsa: 'Google LSA' })[k] });
+  ok('negative control: with no leads at all it still says plainly "no leads that week"', b.length === 1 && b[0].message === 'Google LSA: $70 spent, no leads that week.', JSON.stringify(b));
 }
 
 section('c. a second job for a brand-new customer in the same week is not a second lead');
 {
-  const leads = [{ id: 'N', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') }];
+  const leads = [{ id: 'N', confirmedSource: 'google_lsa', createdAt: ms('2026-12-08T15:00:00Z') }];
   const jobsByLead = { N: [{ id: 'g', origin: 'add_job', createdAt: ms('2026-12-09T15:00:00Z') }, { id: 'h', origin: 'add_job', createdAt: ms('2026-12-16T15:00:00Z') }] };
   const o = { leads, jobsByLead, appointments: [{ leadId: 'N', status: 'booked' }], tz: TZ, isSourceKey: isKey, nowMs: LATER };
   const wk = W.weekReport(Object.assign({ weekStart: '2026-12-07' }, o));
-  ok('the week the customer came in: 1 lead, 1 booked', rowOf(wk, 'yelp') && rowOf(wk, 'yelp').leads === 1 && rowOf(wk, 'yelp').booked === 1, JSON.stringify(wk.rows));
+  ok('the week the customer came in: 1 lead, 1 booked', rowOf(wk, 'google_lsa') && rowOf(wk, 'google_lsa').leads === 1 && rowOf(wk, 'google_lsa').booked === 1, JSON.stringify(wk.rows));
   const next = W.weekReport(Object.assign({ weekStart: '2026-12-14' }, o));
-  ok('negative control: a job added in a later week is still a repeat lead', rowOf(next, 'yelp') && rowOf(next, 'yelp').leads === 1 && rowOf(next, 'yelp').repeat === 1, JSON.stringify(next.rows));
+  ok('negative control: a job added in a later week is still a repeat lead', rowOf(next, 'google_lsa') && rowOf(next, 'google_lsa').leads === 1 && rowOf(next, 'google_lsa').repeat === 1, JSON.stringify(next.rows));
   ok('and the prior-weeks count agrees', JSON.stringify(W.priorLeadCounts(o, '2026-12-21')) === '[0,0,1,1]', JSON.stringify(W.priorLeadCounts(o, '2026-12-21')));
 }
 
 section('d. test gaps from the review');
 {
-  const one = { rows: [{ source: 'yelp', leads: 1, booked: 0, spendCents: 70000, costPerBookedCents: null }], total: { leads: 1 } };
+  const one = { rows: [{ source: 'google_lsa', leads: 1, booked: 0, spendCents: 70000, costPerBookedCents: null }], total: { leads: 1 } };
   ok('a source with spend and exactly one lead raises no zero-lead alert', W.alerts({ report: one, priorCounts: [], thresholds: { zeroLeadSpend: true } }).length === 0);
 
-  // Yelp entered for November and December, Thumbtack for November only: the week of Nov 30 runs into December.
-  const leads = [{ id: 'y', confirmedSource: 'yelp', createdAt: ms('2026-12-01T15:00:00Z') }, { id: 't', confirmedSource: 'thumbtack_paid', createdAt: ms('2026-12-01T16:00:00Z') }];
-  const r = W.weekReport({ leads, spendMonths: { '2026-11': { yelp: 30000, thumbtack: 30000 }, '2026-12': { yelp: 31000 } }, spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-11-30', nowMs: LATER });
-  ok('control: Yelp is complete ($10 + 6 x $10 = $70)', rowOf(r, 'yelp').spendCents === 7000, JSON.stringify(rowOf(r, 'yelp')));
+  // Google LSA entered for November and December, Thumbtack for November only: the week of Nov 30 runs into December.
+  const leads = [{ id: 'y', confirmedSource: 'google_lsa', createdAt: ms('2026-12-01T15:00:00Z') }, { id: 't', confirmedSource: 'thumbtack_paid', createdAt: ms('2026-12-01T16:00:00Z') }];
+  const r = W.weekReport({ leads, spendMonths: { '2026-11': { google_lsa: 30000, thumbtack: 30000 }, '2026-12': { google_lsa: 31000 } }, spendKeyOf, sourceKeys: KEYS, isSourceKey: isKey, tz: TZ, weekStart: '2026-11-30', nowMs: LATER });
+  ok('control: Google LSA is complete ($10 + 6 x $10 = $70)', rowOf(r, 'google_lsa').spendCents === 7000, JSON.stringify(rowOf(r, 'google_lsa')));
   ok('the All sources spend and per-lead are blank, and December is named as missing', r.total.spendCents === null && r.total.costPerLeadCents === null
     && JSON.stringify(r.total.spendMissingMonths) === '["2026-12"]', JSON.stringify(r.total));
 
-  const lead = [{ id: 'a', confirmedSource: 'yelp', createdAt: ms('2026-12-08T15:00:00Z') }];
+  const lead = [{ id: 'a', confirmedSource: 'google_lsa', createdAt: ms('2026-12-08T15:00:00Z') }];
   const bk = (appts) => W.weekReport({ leads: lead, appointments: appts, tz: TZ, weekStart: '2026-12-07', isSourceKey: isKey, nowMs: LATER }).total.booked;
   ok('a live booking wins over a cancelled one, live first', bk([{ leadId: 'a', status: 'booked' }, { leadId: 'a', status: 'cancelled' }]) === 1);
   ok('and cancelled first', bk([{ leadId: 'a', status: 'cancelled' }, { leadId: 'a', status: 'rescheduled' }]) === 1);
   ok('negative control: only cancelled bookings = not booked', bk([{ leadId: 'a', status: 'cancelled' }]) === 0);
 
-  const at = (c) => ({ rows: [{ source: 'yelp', leads: 2, booked: 1, spendCents: c, costPerBookedCents: c }], total: { leads: 2 } });
+  const at = (c) => ({ rows: [{ source: 'google_lsa', leads: 2, booked: 1, spendCents: c, costPerBookedCents: c }], total: { leads: 2 } });
   ok('cost per booked exactly at the limit: no alert', W.alerts({ report: at(10000), priorCounts: [], thresholds: { costPerBookedMaxCents: 10000 } }).length === 0);
   ok('one cent over the limit: an alert', W.alerts({ report: at(10001), priorCounts: [], thresholds: { costPerBookedMaxCents: 10000 } }).length === 1);
 

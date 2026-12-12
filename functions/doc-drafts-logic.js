@@ -110,11 +110,11 @@ function draftId(leadId, kind, jobId) {
   return 'ddraft_' + _seg(leadId) + '_' + _seg(kind) + '_' + _seg(jobId || 'job');
 }
 
-/** Thumbtack / Yelp customers are reached inside those apps: COPY, not send. */
+/** Thumbtack customers are reached inside the Thumbtack app: COPY, not send. */
 function isMarketplaceSource(lead) {
   const s = [lead && lead.source, lead && lead.leadSource, lead && lead.sourceChannel]
     .map((v) => String(v == null ? '' : v).toLowerCase()).join(' ');
-  return /thumbtack|yelp/.test(s);
+  return /thumbtack/.test(s);
 }
 
 /** 'email' (one-click send) or 'copy' (marketplace customer / no email on file). */
