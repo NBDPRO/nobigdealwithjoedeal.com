@@ -257,6 +257,18 @@ function mapBuildingInsights(body, opts) {
     confidence: quality && QUALITY_LABEL[quality] ? { score: null, label: QUALITY_LABEL[quality] } : null,
     isTownhome: null,
     isCommercial: null,
+    // Line lengths: Solar returns planes, not edges, so these stay null and the
+    // builder keeps whatever the rep typed (shape parity with Instant Roofer v3).
+    ridgeLf: null,
+    hipLf: null,
+    valleyLf: null,
+    eaveLf: null,
+    rakeLf: null,
+    dripEdgeLf: null,
+    edges: null,
+    edgesHeldLow: [],
+    roofHeight: null,
+    apiVersion: null,
     reportUrl: null,              // no document
     source: 'google-solar',
     satelliteEstimate: true,

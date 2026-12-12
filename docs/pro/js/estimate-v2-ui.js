@@ -2238,7 +2238,20 @@
     if (m.facets != null)       facts.push(m.facets + ' facets');
     if (m.complexityLabel)      facts.push(String(m.complexityLabel).toLowerCase() + ' complexity');
     if (m.wastePct != null)     facts.push(m.wastePct + '% vendor waste');
+    // Instant Roofer v3 line lengths that filled the LF inputs above. Built
+    // from numbers only (Math.round) so nothing vendor-shaped reaches the line.
+    var lfParts = [];
+    [['eaveLf', 'eave'], ['rakeLf', 'rake'], ['ridgeLf', 'ridge'], ['hipLf', 'hip'], ['valleyLf', 'valley']].forEach(function (p) {
+      var v = Number(m[p[0]]);
+      if (m[p[0]] != null && isFinite(v)) lfParts.push(p[1] + ' ' + Math.round(v));
+    });
+    if (lfParts.length) facts.push(lfParts.join(', ') + ' lf');
     if (facts.length) line += ' · ' + facts.join(' · ');
+    // Lengths the vendor rated low confidence are NOT filled in. Say which, so
+    // a blank LF box reads as "measure this one" rather than "none there".
+    var HELD = { eaves: 'eave', rakes: 'rake', ridges: 'ridge', hips: 'hip', valleys: 'valley' };
+    var held = Array.isArray(m.edgesHeldLow) ? m.edgesHeldLow.map(function (k) { return HELD[k]; }).filter(Boolean) : [];
+    if (held.length) line += ' — ' + held.join(', ') + ' length' + (held.length === 1 ? '' : 's') + ' left for you to enter (low vendor confidence).';
 
     // Scope signals, not trivia. A commercial or attached-row building is a
     // different job from the single-family reroof this builder prices, and both

@@ -405,6 +405,7 @@
     "instantroofer-measurement.test.js",
     "public-measure.test.js",
     "solar-measure.test.js",
+    "instantroofer-v3-estimate-e2e-2026-12-12.test.js",
     "lead-dedup.test.js",
     "lead-photo-reaping.test.js",
     "match-job-photos-sweep-2026-11-10.test.js",
