@@ -1109,6 +1109,56 @@ function secondNumberPatch(lead, call, extraction) {
   return patch;
 }
 
+// ── Recording copy retries (gap 2026-12-11 #9) ──────────────────────────────
+// processCall copies Bland's recording to Storage once. A timeout or a Bland
+// 404 while the file was still being written left recordingError set and the
+// call with no audio for good. thursdayRecordingRetry tries again every 30
+// minutes, at most RECORDING_RETRY_MAX_ATTEMPTS in all (the first copy
+// counts), for calls up to a week old, and never while the call is still
+// being processed or after retention removed its audio.
+const RECORDING_RETRY_MAX_ATTEMPTS = 5;
+const RECORDING_RETRY_WINDOW_MS = 7 * 86400000;
+const RECORDING_RETRY_GAP_MS = 25 * 60000;
+const RECORDING_BUSY = ['pending', 'processing', 'reprocess'];
+
+function msOf(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : 0;
+  if (typeof v.toMillis === 'function') return Number(v.toMillis()) || 0;
+  if (v instanceof Date) return v.getTime() || 0;
+  if (typeof v === 'object' && typeof v.seconds === 'number') return v.seconds * 1000;
+  const n = Date.parse(String(v));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Copies tried so far (a doc from before this counter had one try). */
+function recordingAttempts(d) {
+  const n = Number(d && d.recordingAttempts);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+}
+
+/**
+ * Is this thursday_calls doc due for another recording copy? keep: the
+ * call-retention thursdayKeep(d) answer (saveRecording false = audio removed).
+ */
+function recordingRetryDue(d, nowMs, keep) {
+  if (!d || d.recordingPath || !d.recordingError) return false;
+  if (RECORDING_BUSY.indexOf(d.status) !== -1) return false;
+  if (keep && keep.saveRecording === false) return false;
+  if (recordingAttempts(d) >= RECORDING_RETRY_MAX_ATTEMPTS) return false;
+  const callId = String(d.callId || (d.call && d.call.callId) || '');
+  if (!isValidCallId(callId)) return false;
+  const start = msOf(d.startedAt) || msOf(d.createdAt);
+  if (!start || nowMs - start > RECORDING_RETRY_WINDOW_MS) return false;
+  const last = msOf(d.recordingTriedAt);
+  return !(last && nowMs - last < RECORDING_RETRY_GAP_MS);
+}
+
+/** True once every try failed: the call keeps no audio unless someone looks. */
+function recordingGaveUp(d) {
+  return !!d && !d.recordingPath && !!d.recordingError && recordingAttempts(d) >= RECORDING_RETRY_MAX_ATTEMPTS;
+}
+
 module.exports = {
   NBD_OWNER_UID, THURSDAY_NUMBER, DOC_PREFIX, INTAKE_LABEL, SOURCE_PAGE, PUBLIC_LEAD_KIND,
   CUSTOMER_URL, INBOX_URL, EXTRACTION_MODEL, CANONICAL_SOURCES, CALLER_TYPES, LOG_ONLY_TYPES,
@@ -1123,4 +1173,5 @@ module.exports = {
   decideRoute, buildLeadDoc, buildTask, buildActivity, callNotes, leadNotesPointer,
   buildSmsText, buildPush, buildEmail, fmtDuration,
   jobHintForStage, buildLookupResponse, lookupFirstName, secondNumberPatch,
+  RECORDING_RETRY_MAX_ATTEMPTS, RECORDING_RETRY_WINDOW_MS, RECORDING_RETRY_GAP_MS, recordingAttempts, recordingRetryDue, recordingGaveUp,
 };

@@ -4016,6 +4016,9 @@ window.generateCertFromEstimate = async function(estimateId) {
   if (!_certNbd && _certPfx.toUpperCase() === 'NBD') _certPfx = 'CUS';
   const accent = (getComputedStyle(document.documentElement)
     .getPropertyValue('--orange') || '').trim() || '#BD5728';
+  // The installed iPhone app (window._iosApp) has one window, so no popup there: the certificate opens in the
+  // in-app document viewer (Share PDF / Preview PDF), without the popup's own Print button and its script.
+  const _inApp = window._iosApp === true;
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Warranty Certificate — ${custName}</title>
@@ -4063,11 +4066,16 @@ window.generateCertFromEstimate = async function(estimateId) {
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>
   </div>
-  <button class="print-btn" id="certPrintBtn">🖨️ Print Certificate</button>
+  ${_inApp ? '' : '<button class="print-btn" id="certPrintBtn">🖨️ Print Certificate</button>'}
 </div>
-<script>document.getElementById('certPrintBtn').addEventListener('click',function(){window.print();});<\/script>
+${_inApp ? '' : `<script>document.getElementById('certPrintBtn').addEventListener('click',function(){window.print();});<\/script>`}
 </body></html>`;
 
+  if (_inApp) {
+    if (window.NBDDocViewer) window.NBDDocViewer.open({ html, title: 'Warranty Certificate', filename: 'Warranty-Certificate.pdf' });
+    else if (typeof showToast === 'function') showToast('Could not open the certificate. Reload the page and try again.', 'error');
+    return;
+  }
   const win = window.open('', '_blank');
   if (win) {
     win.document.write(html);

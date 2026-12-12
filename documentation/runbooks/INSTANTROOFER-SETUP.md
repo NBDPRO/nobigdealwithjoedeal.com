@@ -1,5 +1,18 @@
 # Instant Roofer setup (2026-09-06)
 
+> **Update 2026-12-12 — AI measures now call Measurement API v3.** A plain AI
+> measure (V2 builder Auto-measure, D2D order, web-lead measure) posts to
+> `https://v5.instantroofer.com/v3` with `{latitude, longitude, imagery:{satellite:false}}`.
+> v3 returns eave / rake / ridge / hip / valley lengths, so the builder now fills
+> those LF inputs; a length the vendor rates **low** confidence (or gives no band)
+> is left for the rep and named in the status line. Human Certified Reports and
+> outline requests (auto-order on appointment) stay on the legacy `/v2` path —
+> v3 has no outline image and the human webhook contract is unchanged. Same key,
+> no new secret. If the account is not enabled for v3 the vendor answers
+> `403 MEASURE_API_VERSION_NOT_ENABLED` and the call retries once on `/v2`. To pin
+> legacy for everything, set the function env `INSTANTROOFER_API_VERSION=v2`.
+> Session note: [SESSION-2026-12-12-instantroofer-v3](../projects/SESSION-2026-12-12-instantroofer-v3.md).
+
 Wiring for [instantroofer.com](https://www.instantroofer.com/instant-roofer-api/) —
 AI roof measurement from a coordinate pair (synchronous, 10–20 s) plus a
 Human Certified Measure Report (~60 min, drawn by their team, delivered as a
