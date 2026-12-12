@@ -464,10 +464,20 @@ function sanitizeExtraction(raw) {
 // Under 2 s is a line blip. (Before the fix this was 10 s: people sat through
 // dead air first, so short silent calls looked like pocket-dials.)
 const SILENT_WAITED_SECONDS = 2;
+// A "silent" call this long is almost never silence: Thursday's greeting is
+// about 6 s, and nobody holds a dead line for most of a minute. It is a call
+// whose transcript never reached us (the webhook came before Bland finished it
+// and the fetch for Bland's copy failed). 2026-12-11: such a call used to land
+// as "Hung up — call back?" with no email or push; now it alerts, and the
+// label says to listen to the recording.
+const LONG_SILENT_SECONDS = 45;
 function silentExtraction(call) {
   const words = call ? transcriptWordCount(call) : 0;
-  const waited = !!call && (Number(call.durationSec) || 0) >= SILENT_WAITED_SECONDS;
-  return Object.assign(sanitizeExtraction({ caller_type: 'silent', confidence: 'high', issue: '' }), { spoke: words > 0 || waited });
+  const secs = call ? (Number(call.durationSec) || 0) : 0;
+  const waited = secs >= SILENT_WAITED_SECONDS;
+  const out = Object.assign(sanitizeExtraction({ caller_type: 'silent', confidence: 'high', issue: '' }), { spoke: words > 0 || waited });
+  if (words === 0 && secs >= LONG_SILENT_SECONDS) out.long_silent = true;
+  return out;
 }
 
 // The company's own phones, tenant-scoped: thursday_config/{companyId}.ownerNumbers,
@@ -499,7 +509,6 @@ function applyCallOverrides(extraction, call, opts) {
 // first strong platform word wins, then referral words, then generic web.
 const SOURCE_RULES = [
   [/thumb\s*tack/i, 'Thumbtack'],
-  [/\byelp\b/i, 'Yelp'],
   [/\bangi\b|angie'?s?\s*list|home\s*advisor/i, 'Angi'],
   [/storm\s*alert/i, 'Storm Alert'],
   [/\bgoogle\b|\bgbp\b|google\s*maps/i, 'Google'],
@@ -721,6 +730,10 @@ function decideRoute(extraction, match) {
 
   // Someone said "Hello?" and hung up: a real missed caller. Inbox row, no
   // alerts (these are also pocket-dials and robocalls often enough).
+  if (type === 'silent' && ex.long_silent) {
+    // No words reached us on a long call: never file it quietly (silentExtraction).
+    return Object.assign(base, { action: 'inbox', notifyPush: true, notifyEmail: true, label: 'No transcript — listen to the recording' });
+  }
   if (type === 'silent' && ex.spoke) {
     return Object.assign(base, { action: 'inbox', label: 'Hung up — call back?' });
   }
@@ -941,7 +954,7 @@ function whoLine(ex, call) {
 // ≤ 300 chars: name · town · issue · URGENT · link. Bland's SMS and Twilio
 // both split longer bodies into multiple billed segments.
 function buildSmsText(args) {
-  const ex = args.extraction;
+  const ex = args.extraction || sanitizeExtraction({});
   const call = args.call;
   const route = args.route;
   const link = args.leadId ? CUSTOMER_URL + encodeURIComponent(args.leadId) : INBOX_URL;
@@ -956,7 +969,7 @@ function buildSmsText(args) {
 }
 
 function buildPush(args) {
-  const ex = args.extraction;
+  const ex = args.extraction || sanitizeExtraction({});
   const call = args.call;
   const title = (ex.urgent ? '🚨 URGENT · ' : '') + 'Thursday: ' + args.route.label;
   const body = str(whoLine(ex, call) + (ex.town ? ', ' + ex.town : '') + ' — ' + shortIssue(ex, call), 180);
@@ -1096,6 +1109,56 @@ function secondNumberPatch(lead, call, extraction) {
   return patch;
 }
 
+// ── Recording copy retries (gap 2026-12-11 #9) ──────────────────────────────
+// processCall copies Bland's recording to Storage once. A timeout or a Bland
+// 404 while the file was still being written left recordingError set and the
+// call with no audio for good. thursdayRecordingRetry tries again every 30
+// minutes, at most RECORDING_RETRY_MAX_ATTEMPTS in all (the first copy
+// counts), for calls up to a week old, and never while the call is still
+// being processed or after retention removed its audio.
+const RECORDING_RETRY_MAX_ATTEMPTS = 5;
+const RECORDING_RETRY_WINDOW_MS = 7 * 86400000;
+const RECORDING_RETRY_GAP_MS = 25 * 60000;
+const RECORDING_BUSY = ['pending', 'processing', 'reprocess'];
+
+function msOf(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : 0;
+  if (typeof v.toMillis === 'function') return Number(v.toMillis()) || 0;
+  if (v instanceof Date) return v.getTime() || 0;
+  if (typeof v === 'object' && typeof v.seconds === 'number') return v.seconds * 1000;
+  const n = Date.parse(String(v));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Copies tried so far (a doc from before this counter had one try). */
+function recordingAttempts(d) {
+  const n = Number(d && d.recordingAttempts);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+}
+
+/**
+ * Is this thursday_calls doc due for another recording copy? keep: the
+ * call-retention thursdayKeep(d) answer (saveRecording false = audio removed).
+ */
+function recordingRetryDue(d, nowMs, keep) {
+  if (!d || d.recordingPath || !d.recordingError) return false;
+  if (RECORDING_BUSY.indexOf(d.status) !== -1) return false;
+  if (keep && keep.saveRecording === false) return false;
+  if (recordingAttempts(d) >= RECORDING_RETRY_MAX_ATTEMPTS) return false;
+  const callId = String(d.callId || (d.call && d.call.callId) || '');
+  if (!isValidCallId(callId)) return false;
+  const start = msOf(d.startedAt) || msOf(d.createdAt);
+  if (!start || nowMs - start > RECORDING_RETRY_WINDOW_MS) return false;
+  const last = msOf(d.recordingTriedAt);
+  return !(last && nowMs - last < RECORDING_RETRY_GAP_MS);
+}
+
+/** True once every try failed: the call keeps no audio unless someone looks. */
+function recordingGaveUp(d) {
+  return !!d && !d.recordingPath && !!d.recordingError && recordingAttempts(d) >= RECORDING_RETRY_MAX_ATTEMPTS;
+}
+
 module.exports = {
   NBD_OWNER_UID, THURSDAY_NUMBER, DOC_PREFIX, INTAKE_LABEL, SOURCE_PAGE, PUBLIC_LEAD_KIND,
   CUSTOMER_URL, INBOX_URL, EXTRACTION_MODEL, CANONICAL_SOURCES, CALLER_TYPES, LOG_ONLY_TYPES,
@@ -1105,9 +1168,10 @@ module.exports = {
   verifyBlandSignature, bearerMatches,
   normalizeCall, buildPendingCallDoc, thursdayHoldReason, isThursdayCall, isEffectivelySilent, transcriptWordCount,
   buildExtractionRequest, extractionHeaders, parseExtractionResponse, ExtractionError,
-  sanitizeExtraction, silentExtraction, applyCallOverrides, ownerNumbersFor, OWNER_NUMBERS_DEFAULT, mapHeardAboutToSource,
+  sanitizeExtraction, silentExtraction, LONG_SILENT_SECONDS, applyCallOverrides, ownerNumbersFor, OWNER_NUMBERS_DEFAULT, mapHeardAboutToSource,
   isProxyLead, parseStreet, splitCallerName, matchLeads, displayName,
   decideRoute, buildLeadDoc, buildTask, buildActivity, callNotes, leadNotesPointer,
   buildSmsText, buildPush, buildEmail, fmtDuration,
   jobHintForStage, buildLookupResponse, lookupFirstName, secondNumberPatch,
+  RECORDING_RETRY_MAX_ATTEMPTS, RECORDING_RETRY_WINDOW_MS, RECORDING_RETRY_GAP_MS, recordingAttempts, recordingRetryDue, recordingGaveUp,
 };

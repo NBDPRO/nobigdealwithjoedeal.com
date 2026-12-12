@@ -67,8 +67,11 @@ Thumbs.db
 .secret.local
 **/.secret.local
 
-# Claude Code session data
-.claude/
+# Claude Code session data. The power-stack skills under .claude/skills/ are
+# committed on purpose (vetted, pinned copies: .claude/skills/THIRD-PARTY.md);
+# everything else in .claude/ (settings.local.json etc.) stays ignored.
+.claude/*
+!.claude/skills/
 
 # Private catalog cost book. scripts/extract-catalog-costs.js rebuilds the
 # wholesale-cost + labor overlay here so scripts/import-catalog-costs.js can
@@ -99,3 +102,9 @@ docs/pagefind/
 
 # Scratch logs written by local scripts, never committed
 scratch-*.log
+
+# Working files written by the planning-with-files and superpowers
+# (executing-plans / subagent-driven-development) skills in .claude/skills/.
+# Session scratch only; never commit it (this repo is public).
+.planning/
+.superpowers/

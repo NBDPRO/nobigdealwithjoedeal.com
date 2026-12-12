@@ -504,7 +504,13 @@ const RUNNABLE = ['node', 'smoke'];
 //   2026-11-28  1248/75/1413 -> 1249/75/1414: merging main brought one more node suite. MEASURED via --check.
 //   2026-11-28  1249/75/1414 -> 1251/75/1416: merging main brought two more node suites. MEASURED via --check.
 //   2026-11-28  1251/75/1416 -> 1252/75/1417: stranger-shard flake (#3303) re-merged onto main; its site-publish-panel-stale-read-2026-11-27 (node) on top. MEASURED via --check.
-const FLOORS = { node: 1283, smoke: 75, disk: 1451 };
+//   2026-12-10  1283/75/1451 -> 1312/75/1480: the installed-app link fix adds standalone-compat-relative-links-2026-12-10 (node); main was stale by 28. MEASURED via --check.
+//   2026-12-10  1312/75/1480 -> 1313/75/1481: the file hand-off (share sheet in the installed iPhone app) adds file-handoff-2026-12-10 (node). MEASURED via --check.
+//   2026-12-10  1313/75/1481 -> 1314/75/1482: the installed iPhone app's file patch adds standalone-compat-file-windows-2026-12-10 (node). MEASURED via --check.
+//   2026-12-10  1314/75/1482 -> 1315/75/1483: the document viewer's signature-wait fix adds doc-viewer-installed-pdf-2026-12-10 (node). MEASURED via --check.
+//   2026-12-10  1315/75/1483 -> 1315/75/1484: the installed iPhone app's Share PDF / Preview PDF walk adds installed-iphone-file-handoff-2026-12-10 (a browser suite, wired individually in ci.yml: disk only). MEASURED via --check.
+//   2026-12-10  1315/75/1484 -> 1316/75/1485: the installed iPhone app's "View" on a filed PDF adds installed-iphone-open-buttons-2026-12-10 (node). MEASURED via --check.
+const FLOORS = { node: 1317, smoke: 75, disk: 1486 };
 //   2026-11-27  1239/75/1404 -> 1244/75/1409: #3145 merged onto main adds sweep-leftovers-2026-11-17 and sw-sweep-lows-2026-11-17 (node); main was stale by 3. MEASURED via --check.
 //   2026-11-27  1244/75/1409 -> 1248/75/1413: stranger-shard flake adds site-publish-panel-stale-read-2026-11-27 (node), merged onto main's three newer suites. MEASURED via --check.
 //   2026-11-26  1235/75/1400 -> 1239/75/1404: storm-tips email adds storm-tips-email-2026-11-26 (node); main already held three more than its floor. MEASURED via --check.

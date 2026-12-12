@@ -1634,8 +1634,8 @@ service cloud.firestore {
       // owner could rewrite userId/createdBy or spoof viewCount/viewedAt to fake
       // engagement). The edit payload (_buildSavePayload) carries none of these
       // keys, so normal edits pass `didNotChange`. Mirrors the /expenses guard.
-      allow update: if (isOwner(resource.data.userId) && notViewer()
-            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'signedPrice']))
+      allow update: if (isOwner(resource.data.userId) && notViewer() || estimateStaffEdit())
+            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'signedPrice'])
         || isAdmin();
       // companyId (when present) must be the caller's tenant — pins it so an
       // owner can't stamp a VICTIM tenant's companyId and inject an estimate
@@ -1652,6 +1652,34 @@ service cloud.firestore {
       // stamps it when a signature lands (functions/signed-price.js): frozen
       // on update above (an edit re-prices the estimate, never what was
       // signed) and refused on create.
+
+      // Team access (owner's decision, 2026-12-10: "Owner and managers can"): a
+      // company_admin or manager edits, assigns, renames, shares and archives
+      // (archive is a soft delete, an update) ANY estimate of their own company,
+      // not only ones they created. Reps change only their own; a viewer none.
+      // The SAME frozen list binds every writer, so a manager's edit never takes
+      // over userId / companyId. A legacy estimate with no companyId stays
+      // creator-only (both companyIds must be non-empty and equal). Whoever
+      // changes leadId may point it only at a customer of the estimate's own
+      // company (the customerIdTenantOk idea, applied to this field), so a
+      // manager cannot move a quote onto another tenant's customer. The signing
+      // state the server mirrors onto the estimate (esign-io.js syncEstimate) is
+      // read-only for staff too: no client writes it (Duplicate strips it), and a
+      // manager who could set it would fake "signed" or cut the real contract off
+      // the estimate. The creator branch is unchanged and short-circuits first.
+      function estimateStaffEdit() {
+        let cid = request.auth.token.get('companyId', '');
+        let after = request.resource.data.get('leadId', null);
+        return isAuth()
+          && request.auth.token.get('role', '') in ['company_admin', 'manager']
+          && cid is string && cid != ''
+          && resource.data.get('companyId', '') == cid
+          && didNotChange(['signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt'])
+          && (after == resource.data.get('leadId', null)
+              || after == null || after == ''
+              || (after is string && after.size() <= 128 && after.matches('[^/]+')
+                  && get(/databases/$(database)/documents/leads/$(after)).data.get('companyId', '') == cid));
+      }
     }
 
     // ── SUPPLEMENTS (insurance leverage tool) ─────────

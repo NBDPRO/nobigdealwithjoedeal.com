@@ -94,6 +94,53 @@ const CALL_TYPE = Object.freeze({
 const INBOX_FILED_LABELS = Object.freeze(['New lead (from inbox)', 'Attached from inbox']);
 
 const ID_RE = /^[A-Za-z0-9_-]{6,128}$/;
+// A call Thursday could not file on a customer still owes Jo a call back
+// (gaps 2026-12-11 #5 and #6): an unclear match, an adjuster or supplier with
+// no customer on file, a job seeker, a new caller whose filing failed. Before,
+// such a call made no task anywhere and only waited in the Thursday inbox.
+// The projection now carries a follow-up date (the call's own day) and one
+// promise of Jo's, the same two fields an AI-noted Cube call carries, so the
+// call reaches Today's "Calls owed", the "you said you'd" sweep and callWatch
+// until Jo handles it. Spam, test and silent calls owe nothing; a call filed
+// on a customer gets its follow-up as a task on the lead instead.
+const OWED_ROUTES = Object.freeze(['inbox', 'possible_match']);
+const OWED_TYPES = Object.freeze(['new_lead', 'existing_customer', 'adjuster', 'supplier_sub', 'job_seeker']);
+const etYmd = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+/** { followUpDate, promises } for a projection; null and [] when nothing is owed. */
+function owedCallback(d, leadId, callerType, startedAtMs, captureOff) {
+  const route = (d && d.route) || {};
+  const owed = !leadId && !captureOff && !!startedAtMs && OWED_ROUTES.includes(route.action) && OWED_TYPES.includes(callerType);
+  if (!owed) return { followUpDate: null, promises: [] };
+  const ex = d.extraction && typeof d.extraction === 'object' ? d.extraction : {};
+  const due = etYmd(startedAtMs);
+  const name = str(d.callerName || ex.caller_name, 60).trim();
+  const verb = callerType === 'job_seeker' ? 'Get back to' : 'Call back';
+  const who = name || (callerType === 'job_seeker' ? 'the job seeker' : callerType === 'adjuster' ? 'the adjuster' : callerType === 'supplier_sub' ? 'the supplier' : 'the caller');
+  const when = str(ex.callback_window, 60).trim();
+  const text = verb + ' ' + who + (when ? ' (asked for ' + when + ')' : '');
+  return { followUpDate: due, promises: [{ who: 'jo', text, due, source: SOURCE }] };
+}
+
+/**
+ * The derived promises, with any kept mark another writer put on the same
+ * promise (matched by its text) carried over, so a reprocess never reopens
+ * a promise that was marked kept.
+ */
+function keepPromiseMarks(next, cur) {
+  const marks = new Map();
+  (Array.isArray(cur) ? cur : []).forEach((p) => { if (p && p.keptAtMs && p.text) marks.set(String(p.text), p); });
+  return (Array.isArray(next) ? next : []).map((p) => {
+    const m = p && marks.get(String(p.text));
+    if (!m) return p;
+    // Copy only the marks that are there, so a reprocess compares equal to
+    // what is stored and writes nothing.
+    const out = Object.assign({}, p, { keptAtMs: m.keptAtMs });
+    ['keptBy', 'keptEvidence'].forEach((k) => { if (m[k] !== undefined) out[k] = m[k]; });
+    return out;
+  });
+}
+
 
 function str(v, max) {
   const s = v == null ? '' : String(v);
@@ -181,6 +228,7 @@ function buildProjection(d, docId, opts) {
     // reextractFacts), so no AI is spent on a call Thursday already read.
     factsV: require('./call-center-logic').FACTS_VERSION,
   };
+  Object.assign(out, owedCallback(d, leadId, callerType, startedAtMs, o.captureOff === true));
   if (o.captureOff === true) out.labelCapture = 'off';
   // Reviewed in the Thursday inbox (or by Thursday itself on a log-only
   // route) = Handled here. Never written as null for a call no one has
@@ -312,6 +360,7 @@ function newestCubeStartMs(rows) {
 
 module.exports = {
   PROJECTION_PREFIX, SOURCE, PROJECTABLE_STATUSES, LINK_BEFORE_MS, LINK_AFTER_MS, CUBE_STUB_STATUSES, INBOX_FILED_LABELS,
+  OWED_ROUTES, OWED_TYPES, owedCallback, keepPromiseMarks,
   toMs, projectionId, isProjection, projectable, buildProjection, sameProjection,
   windowOf, cubeMatches, pickCube, pickProjection, isCubeStub, cubeHasConversation, linkPatches, isProjectionId, followUpTaskId, newestCubeStartMs,
 };

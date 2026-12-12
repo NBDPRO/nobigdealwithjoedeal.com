@@ -78,6 +78,7 @@ const PLAN = {
   textInboxIngest:           { slug: 'calls-texts-ingest' },
   leadAlertWatchdog:         { slug: 'calls-texts-ingest' }, // 2026-10-07: every 10 min; a /fail = a lead reached nobody even on the re-send
   mailFeed:                  { slug: 'mail-feed' }, // 2026-11-25: every 15 min, read-only iCloud + Gmail inbox copy; a /fail = a mailbox sign-in or read failed. Own check: a revoked password fails every run, which would flap calls-texts-ingest against its 10-min siblings
+  thursdayRecordingRetry:    { slug: 'calls-texts-ingest' }, // 2026-12-11: every 30 min, re-copies Thursday recordings whose first copy failed (Storage only, sends nothing)
   cronDeadman:               { slug: 'calls-texts-ingest' }, // 2026-11-22: every 30 min, per-job ledger watcher; a /fail = it alerted Joe; pipeline-deadman watches it
 
   runAbandonRecovery:        { slug: 'hourly-crons' },

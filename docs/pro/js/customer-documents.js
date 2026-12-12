@@ -433,7 +433,9 @@
       }).join('');
       box.querySelectorAll('[data-esign-open]').forEach(function (b) {
         b.addEventListener('click', async function () {
-          var w = window.open('', '_blank'); // open now — a popup opened after an await is blocked
+          // The installed iPhone app has one window: no blank window there. The window.open(url) below is then
+          // the one that runs, and that app's window.open hands a file to the share sheet (standalone-compat.js).
+          var w = window._iosApp === true ? null : window.open('', '_blank'); // open now — a popup opened after an await is blocked
           try {
             var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
             var blob = await st.getBlob(st.ref(window.storage, b.getAttribute('data-esign-open')));
@@ -578,9 +580,14 @@
   // Open a filed PDF (NBD-500 / NBD-510). The tab is opened synchronously in
   // the click so a popup blocker allows it, then pointed at the short-lived
   // signed link once getDocumentPdfUrl returns it.
+  // The installed iPhone app (window._iosApp) has one window and no way back
+  // from a PDF: no tab is opened there, and its own window is never pointed
+  // at the link. The link opens in the in-app document viewer instead, whose
+  // footer there reads Share PDF and Preview PDF.
   async function viewFiledPdf(docId, btn) {
     if (!docId || !window._customerId) return;
-    var tab = window.open('about:blank', '_blank');
+    var inApp = window._iosApp === true;
+    var tab = inApp ? null : window.open('about:blank', '_blank');
     var label = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
     try {
@@ -593,7 +600,11 @@
       var res = await fn({ leadId: window._customerId, docId: docId });
       var url = res && res.data && res.data.url;
       if (!url || !/^https:/i.test(url)) throw new Error('No link came back');
-      if (tab && !tab.closed) { try { tab.opener = null; } catch (_) {} tab.location.href = url; }
+      if (inApp) {
+        if (!window.NBDDocViewer) throw new Error('reload the page');
+        var row = (window._customerDocs || []).find(function (d) { return d.id === docId; }) || {};
+        window.NBDDocViewer.open({ url: url, title: row.typeName || row.name, filename: (row.name || 'Document').replace(/(\.pdf)?$/i, '.pdf') });
+      } else if (tab && !tab.closed) { try { tab.opener = null; } catch (_) {} tab.location.href = url; }
       else window.location.href = url;
     } catch (e) {
       if (tab && !tab.closed) tab.close();
