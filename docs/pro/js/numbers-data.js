@@ -57,6 +57,7 @@
 
   async function _writeMonths(months) {
     if (!ready() || !isOwner() || !window.setDoc) return false;
+    for (var m in months) if ('other' in months[m]) months[m].yelp = 0;   // the legacy Yelp spend loaded into Other's (loadSpend)
     try {
       await window.setDoc(ownerDoc('lead_spend'), {
         months: months,
@@ -75,7 +76,6 @@
     if (!/^\d{4}-\d{2}$/.test(String(month)) || !/^[a-z0-9_]{1,40}$/.test(String(key))) return false;
     var c = Math.max(0, Math.round(Number(cents) || 0));
     var patch = {}; patch[month] = {}; patch[month][key] = c;
-    if (key === 'other') patch[month].yelp = 0;   // the legacy Yelp spend loaded into Other's (loadSpend)
     return _writeMonths(patch);
   }
   /** CSV import: { 'YYYY-MM': cents } for one source, replacing those months. */
@@ -85,7 +85,6 @@
     Object.keys(byMonth || {}).forEach(function (m) {
       if (!/^\d{4}-\d{2}$/.test(m)) return;
       patch[m] = {}; patch[m][key] = Math.max(0, Math.round(Number(byMonth[m]) || 0));
-      if (key === 'other') patch[m].yelp = 0;
     });
     if (!Object.keys(patch).length) return false;
     return _writeMonths(patch);
