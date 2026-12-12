@@ -22,6 +22,8 @@
 .sp-name { font-weight: 700; color: var(--t); text-decoration: none; }
 .sp-sub { font-size: 11px; color: var(--m); margin-top: 2px; overflow-wrap: anywhere; }
 .sp-in { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+/* css/sub-payments.css (lazy, loads with Expenses) has its own .sp-in: a bordered, padded 48px field. After a visit to Expenses it drew that box around these rows and narrowed them (2026-12-10). This undoes what it sets; the id outranks it in any load order. */
+#view-schedule .sp-in { width: auto; min-height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; }
 .sp-in label { display: flex; flex-direction: column; font-size: 10px; color: var(--m); gap: 3px; }
 .sp-in input { font: inherit; font-size: 14px; min-height: 38px; padding: 4px 8px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); }
 .sp-days { width: 64px; }
@@ -77,4 +79,15 @@
   #view-schedule .sp-toggle { min-height: 44px; font-size: 13px; padding-right: 8px; cursor: pointer; }
   #view-schedule .sp-toggle input { width: 22px; height: 22px; margin: 0; flex: none; }
   #view-schedule .sp-name { display: inline-flex; align-items: center; min-height: 44px; }
+}
+/* Phone: the date row was a wrapping strip; the empty date boxes shrank to ~100px and clipped "mm/dd" under their calendar icon, and Start sat higher than its neighbours (2026-12-09, Jo's screenshot). A two-column grid with 16px fields: Week of, "or day", Date and Start each on a full-width row, then Days | Save, then Clear.
+   2026-12-10: Date | Start shared a row, 105px each at 360px, and still clipped (a date box asks for about 150px, a time box about 120px), so every label but the last (Days) now takes the full row. Save and Clear fill their cells, so their labels are centred. */
+@media (max-width: 600px) {
+  #view-schedule .sp-in { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  #view-schedule .sp-in > label { min-width: 0; font-size: 12px; }
+  #view-schedule .sp-in > label:not(:last-of-type), #view-schedule .sp-in > .sp-or, #view-schedule .sp-in > .sp-clear { grid-column: 1 / -1; }
+  #view-schedule .sp-in > .sp-or { padding: 0; text-align: center; }
+  #view-schedule .sp-in > .btn { justify-content: center; }
+  #view-schedule .sp-in input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; min-height: 44px; }
+  #view-schedule .sp-in .sp-days { width: 100%; }
 }
