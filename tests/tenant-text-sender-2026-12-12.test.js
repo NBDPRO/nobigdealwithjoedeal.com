@@ -380,7 +380,6 @@ function callable(w, mod, token, data, deps) {
     const ROOT = path.join(__dirname, '..');
     const SRC = fs.readFileSync(path.join(ROOT, 'docs/pro/js/text-sender-onboarding.js'), 'utf8');
     const SCC = fs.readFileSync(path.join(ROOT, 'docs/pro/js/sms-compliance-settings.js'), 'utf8');
-    const loader = fs.readFileSync(path.join(ROOT, 'docs/pro/js/script-loader.js'), 'utf8');
     function ui(claims, values) {
       const calls = []; const toasts = []; const listeners = {};
       const elements = {};
@@ -396,9 +395,8 @@ function callable(w, mod, token, data, deps) {
       vm.runInNewContext(SRC, Object.assign(win, { document, window: win }));
       return { win, calls, toasts, listeners };
     }
-    ok('loaded in the Settings bundle before the Texting rules file; no inline script tag',
-      /'js\/text-sender-onboarding\.js\?v=\d+',\s*'js\/sms-compliance-settings\.js\?v=\d+'/.test(loader));
-    ok('no inline handlers and no script tags in the new file', !/\son[a-z]+=/i.test(SRC) && !/<script/i.test(SRC));
+    ok('loaded on first need by the Texting rules file, only once the platform is open (nothing on the boot path)',
+      /if \(s\.ownSenderOpen && !_senderUiAsked[^\n]*\n[^\n]*\n\s*Promise\.resolve\(window\.ScriptLoader\.load\('js\/text-sender-onboarding\.js\?v=\d+'\)\)\.then\(render/.test(SCC));
     ok('the Texting rules file hands the needs-registration panel to it', /NBDTextSender\.panelHtml\(s\)/.test(SCC));
     const owner = ui({ companyId: CO, uid: CO });
     let h = owner.win.NBDTextSender.panelHtml({ needsRegistration: true, ownSenderOpen: false, ownSender: { status: 'none', canApply: true, steps: [] } });
@@ -413,6 +411,10 @@ function callable(w, mod, token, data, deps) {
       steps: [{ key: 'brand', label: 'Register the brand with the carriers', state: 'in_review' }] } });
     ok('in review → the steps with their state, the masked EIN, no form, no change button', /Carriers reviewing/.test(h) && /••-•••6789/.test(h) && !/ttsEin/.test(h) && !/data-tts-action="edit"/.test(h));
     ok('a support note is escaped', /&lt;b&gt;x&lt;\/b&gt;/.test(h) && !/<b>x<\/b>/.test(h));
+    {
+      const panels = [true, false].map((open) => owner.win.NBDTextSender.panelHtml({ needsRegistration: true, ownSenderOpen: open, ownSender: { status: 'none', canApply: true, steps: [] } })).concat([h]);
+      ok('no panel it draws carries an inline handler or a script tag (CSP)', panels.every((x) => !/\son[a-z]+\s*=/i.test(x) && !/<script/i.test(x)));
+    }
     const vals = { ttsLegalName: 'Acme Roofing LLC', ttsEin: '12-3456789', ttsBusinessType: 'Limited Liability Corporation', ttsWebsite: 'https://acmeroofing.example.com', ttsStreet: '100 Main St', ttsCity: 'Florence', ttsRegion: 'KY', ttsPostal: '41042',
       ttsFirst: 'Ann', ttsLast: 'Acme', ttsTitle: 'Owner', ttsPosition: 'CEO', ttsEmail: 'ann@acmeroofing.example.com', ttsPhone: '(859) 555-0177', ttsOptIn: 'https://acmeroofing.example.com/estimate', ttsPrivacy: 'https://acmeroofing.example.com/privacy', ttsTerms: 'https://acmeroofing.example.com/terms' };
     const form = ui({ companyId: CO, uid: CO }, vals);
