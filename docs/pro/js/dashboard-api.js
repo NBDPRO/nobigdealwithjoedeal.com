@@ -75,7 +75,7 @@ async function renderLeaderboard(){
     return WON.includes(l._stageKey || l.stage || '');
   };
   const reps = {};
-  const rep = (owner) => reps[owner] || (reps[owner] = { owner, name: '', leads: 0, won: 0, revenue: 0, knocks: 0 });
+  const rep = (owner) => reps[owner] || (reps[owner] = { owner, name: '', leads: 0, won: 0, revenue: 0, knocks: 0, wonRows: [] });
   // Customers counted once each; wins and revenue per JOB (multi-job,
   // 2026-09-30: a customer's second won job is its own deal).
   leads.filter(l => !l.deleted).forEach(l => {
@@ -89,6 +89,7 @@ async function renderLeaderboard(){
     const r = rep(l.userId || '(unknown)');
     r.won++;
     r.revenue += parseFloat(l.jobValue) || 0;
+    r.wonRows.push(l);
   });
   // Teammate names from the company roster (team-names.js). Without it a rep
   // whose leads carry no repName showed as "Teammate Y6HCf6" — a uid fragment
@@ -132,6 +133,10 @@ async function renderLeaderboard(){
   const sorted = Object.values(reps).sort((a, b) => b.won - a.won || b.revenue - a.revenue);
   const medals = ['🥇', '🥈', '🥉'];
   const maxWon = sorted[0]?.won || 1;
+  window._lbDrill = {};
+  // A row opens its won jobs only when it has some, and (D6) another rep's only for the owner and managers.
+  const _boss = _lbBoss(uid);
+  sorted.forEach(r => { if (r.won && (_boss || r.owner === uid)) window._lbDrill['rep:' + r.owner] = { title: r.name + ' · won jobs', go: 'crm', goLabel: 'Open CRM', rows: r.wonRows.map(l => ({ t: l.name || l.customerName || [l.firstName, l.lastName].filter(Boolean).join(' ') || 'Customer', s: l.address || (l._stageKey || l.stage || ''), a: parseFloat(l.jobValue) || 0 })) }; });
 
   const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
   lbEl.innerHTML = sorted.map((r, i) => {
@@ -139,17 +144,20 @@ async function renderLeaderboard(){
     const revStr = r.revenue > 0 ? '$' + (r.revenue >= 1000 ? (r.revenue / 1000).toFixed(1) + 'K' : Math.round(r.revenue)) : '$0';
     const barW = Math.round((r.won / maxWon) * 100);
     const knockStr = r.knocks > 0 ? ' · ' + Number(r.knocks) + ' doors' : '';
+    const fig = Number(r.leads || 0) + ' leads · ' + Number(r.won || 0) + ' won · ' + rateStr + ' close rate' + knockStr;
+    const tap = window._lbDrill['rep:' + r.owner];
     const look = (window.NBDTeamNames && window.NBDTeamNames.avatarFor) ? window.NBDTeamNames.avatarFor(r.owner) : null;
     const initials = String(r.name || '?').split(/\s+/).map(w => w[0] || '').join('').toUpperCase().slice(0, 2) || '?';
     const face = (look && window.NBDChibi)
       ? '<canvas class="lb-face" data-lb-face="' + esc(r.owner) + '" width="72" height="72" role="img" aria-label="' + esc(r.name) + '"></canvas>'
       : '<div class="lb-initials" aria-hidden="true">' + esc(initials) + '</div>';
-    return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);">' +
+    // The label carries the figures too, so a screen reader hears the whole row and that it opens a list.
+    return '<div data-lb-rep="' + esc(r.owner) + '"' + (tap ? ' role="button" tabindex="0" aria-label="' + esc(r.name + ': ' + fig + ' · ' + revStr + ' booked. Opens their won jobs.') + '"' : '') + ' style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--br);' + (tap ? 'cursor:pointer;' : '') + '">' +
       '<div style="font-size:20px;width:28px;text-align:center;">' + (medals[i] || '#' + (i + 1)) + '</div>' +
       face +
       '<div style="flex:1;">' +
         '<div style="font-size:13px;font-weight:600;">' + esc(r.name) + '</div>' +
-        '<div style="font-size:11px;color:var(--m);">' + Number(r.leads || 0) + ' leads · ' + Number(r.won || 0) + ' won · ' + esc(rateStr) + ' close rate' + esc(knockStr) + '</div>' +
+        '<div style="font-size:11px;color:var(--m);">' + esc(fig) + '</div>' +
         '<div style="background:var(--s3);border-radius:4px;height:5px;margin-top:6px;overflow:hidden;"><div style="height:100%;border-radius:4px;background:var(--orange);width:' + barW + '%;transition:width .6s;"></div></div>' +
       '</div>' +
       '<div style="text-align:right;">' +
@@ -158,12 +166,48 @@ async function renderLeaderboard(){
       '</div>' +
     '</div>';
   }).join('');
+  if (!lbEl._lbBound) {
+    lbEl._lbBound = true;
+    lbEl.addEventListener('click', _lbTap);
+    lbEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') _lbTap(ev); });
+  }
   // The looks breathe (idle, blink, a fidget every 9 s); a hidden view paints nothing (chibi v6).
   // The faces arrive one after another down the list, 90 ms apart (chibi wave 19).
   if (window.NBDChibi) lbEl.querySelectorAll('canvas[data-lb-face]').forEach((cv, i) => {
     const look = window.NBDTeamNames.avatarFor(cv.getAttribute('data-lb-face'));
     if (look) window.NBDChibi.animate(cv, window.NBDChibi.normalize(look), function () { return { pose: 'idle', crop: 'bust', popDelay: i * 90 }; });
   });
+}
+
+// D6: the owner and managers. No role is the owner only on a solo account (no companyId, or the
+// person's own uid), the canvasser rule in dashboard-bootstrap.module.js, as in analytics-kpi.js.
+function _lbBoss(uid) {
+  const c = window._userClaims || {};
+  return c.owner === true || (!c.role && (!c.companyId || c.companyId === uid)) || ['owner', 'admin', 'company_admin', 'manager'].includes(c.role);
+}
+
+// A rep-row tap opens that rep's won jobs. analytics-kpi.js is lazy (ScriptLoader 'analytics'), so a tap before it
+// is in loads it first; one load at a time, and a failed one says so.
+function _lbTap(ev) {
+  const row = ev.target.closest && ev.target.closest('[data-lb-rep]');
+  if (!row) return;
+  const k = 'rep:' + row.getAttribute('data-lb-rep');
+  const d = window._lbDrill && window._lbDrill[k];
+  if (!d) return;
+  ev.preventDefault();
+  if (window.AnalyticsKPI) { window.AnalyticsKPI.openDrillData(k, d); return; }
+  if (_lbTap.busy) return;
+  _lbTap.busy = row;
+  row.setAttribute('aria-busy', 'true'); row.style.opacity = '.6';
+  const done = () => {
+    _lbTap.busy = null; row.removeAttribute('aria-busy'); row.style.opacity = '';
+    const v = document.getElementById('view-board');
+    if (v && !v.classList.contains('active')) return; // left the Leaderboard (Back) while it loaded
+    const AK = window.AnalyticsKPI;
+    if (AK && AK.openDrillData) AK.openDrillData(k, d);
+    else if (typeof showToast === 'function') showToast('Could not open the list. Check your signal and try again.', 'error');
+  };
+  Promise.resolve(window.ScriptLoader && window.ScriptLoader.loadBundle('analytics')).then(done, done);
 }
 
 // ══════════════════════════════════════════════

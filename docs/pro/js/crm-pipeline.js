@@ -357,7 +357,9 @@ function renderLeads(leads, filtered){
     if (countSpan) {
       // Customers, not cards: a customer with two open jobs is one match.
       const shown = new Set(list.map((c) => c.id)).size;
+      countSpan.dataset.shown = shown; // crm.js's "N in stage" label reads it
       const hiddenN = Math.max(0, filtered.length - shown);
+      countSpan.dataset.hidden = hiddenN; // ...and this
       countSpan.textContent = `${shown} match${shown === 1 ? '' : 'es'}`
         + (hiddenN ? ` · ${hiddenN} hidden (prospects, snoozed, or another pipeline tab)` : '');
     }
