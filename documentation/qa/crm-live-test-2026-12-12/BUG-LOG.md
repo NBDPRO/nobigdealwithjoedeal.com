@@ -11,7 +11,7 @@ Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduce
 | # | Item | Status |
 |---|---|---|
 | P1-1 | Add Lead "Notes" doesn't save | fixed |
-| P1-2 | "+ Add job" makes the older job vanish from the board | partial |
+| P1-2 | "+ Add job" makes the older job vanish from the board | fixed |
 | P1-3 | Changing job type resets the stage to New Lead | partial (not reproduced as described) |
 | P1-4 | Address autocomplete overrides a typed city | fixed |
 | P1-5 | Moving a Closed customer back reopens the old job | fixed |
@@ -21,7 +21,7 @@ Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduce
 | P2-4 | "Won, no invoice yet" fires when invoiced outside the CRM | fixed |
 | P2-5 | No stage control on the record page | partial |
 | P2-6 | Add job dialog: no stage, invoice date, completion date, address | fixed |
-| P2-7 | Service pipeline has no Final Payment stage | partial |
+| P2-7 | Service pipeline has no Final Payment stage | fixed |
 | P2-8 | Add Lead: two save buttons, several stage dropdowns | fixed |
 | P2-9 | Add Lead placeholders look like real values | fixed |
 | P3-1 | "Data not loaded" + Retry on first load; "0 customers" | fixed |
@@ -30,7 +30,9 @@ Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduce
 | P3-4 | "Last activity" sort oldest-first; follow-ups banner too tall | fixed |
 | P3-5 | "Turn on appointment reminders" after every stage change | fixed |
 
-Totals: **12 fixed, 5 partial, 2 not reproduced.**
+Totals: **14 fixed, 3 partial, 2 not reproduced.**
+
+Update 2026-12-12 (later): Joe went with the suggested answers to decisions 1 to 5 below. That moved P1-2 and P2-7 to fixed and turned the portal moment emails into drafts.
 
 ## P1: data loss or wrong data
 
@@ -39,12 +41,13 @@ Totals: **12 fixed, 5 partial, 2 not reproduced.**
 - **Change:** `crm-leads.js` writes the form's note to the lead's notes (and the timeline), and a second tap while saving shows "Still saving…".
 - **Test:** `tests/lead-form-notes-timeline-2026-12-12.test.js`.
 
-### P1-2 "+ Add job" switches the record and hides the older job: partial
+### P1-2 "+ Add job" switches the record and hides the older job: fixed
 - **What the code does:** each lead has one *active* job (`lead.activeJobId`, set only by the server in `functions/jobs-mirror.js`). A new job becomes active only once the current one is closed **and** paid in full. That promotion is working as designed, so the header and the lead's own card follow the newest job.
 - **The real bug:** `cardsFor` in `docs/pro/js/jobs-store.js` drew a card only for *open* jobs other than the active one, so a closed, paid job (Joe's $450 one) lost its card the moment the new job was promoted.
 - **Change:** `cardsFor` returns a card for every job, each with its own stage.
-- **Left as is:** the record header still shows the active job. Changing that is a design decision (below).
-- **Test:** `tests/jobs-stage1-2026-09-30.test.js` (J3 expectations updated: two cards), `tests/jobs-stages-live-test-2026-12-12.test.js`.
+- **Follow-up (decision 2):** opening a job's card now shows that job in the record header. The board card and the card modal pass the card's job id, and the customer page opens with `?job=<id>`. When that job isn't the active one, the header shows its stage, name and value with a "Viewing <job>" note, the job list highlights it, and the header stage button is hidden so a move can't land on the active job by mistake (`customer-jobs.js` `focusJob` / `applyFocus`).
+- **Limit:** Edit Info still edits the active job; a non-active job is moved from its own board card.
+- **Test:** `tests/jobs-stage1-2026-09-30.test.js` (J3 expectations updated: two cards), `tests/jobs-stages-live-test-2026-12-12.test.js`, `tests/job-focus-2026-12-12.test.js`.
 
 ### P1-3 Changing job type resets the stage: partial (not reproduced as described)
 - **What the code does:** `changeLeadType` in `crm-pipeline.js` never writes `stage`. I disagree with the brief's diagnosis here.
@@ -73,7 +76,8 @@ Totals: **12 fixed, 5 partial, 2 not reproduced.**
 - **What the code does:** the stage email path already opened a review draft for most stages. Crew Scheduled was draft-only by a special list, and the toasts didn't say so.
 - **Change:** every stage email is a draft now (`nbd-comms.js`), and the toasts say "Draft ready. Nothing was sent." The Before & After toast (`photo-report.js`) says the report is a draft for review.
 - **Test:** `tests/crm-no-auto-send-2026-12-12.test.js`; `tests/production-flow-2026-10-04.test.js` updated to match.
-- **Not changed (decision for Joe):** the server's portal "moment" emails (`functions/portal-moments.js`) are a separate path. They go out on their own when `PORTAL_MOMENT_EMAILS_ENABLED` is on and the messaging controls allow them.
+- **Follow-up (decision 1):** the server's portal "moment" emails (`functions/portal-moments.js`) used to go out on their own when `PORTAL_MOMENT_EMAILS_ENABLED` was on. They now land as drafts in Docs to review (`leads/{id}/doc_drafts/pmoment_<claim>`) and go out only when someone sends the draft (`doc-draft-send.js`, which now accepts these kinds through `sendableKind` in `doc-drafts-logic.js`).
+- **Test:** `tests/portal-moments-2026-11-04.test.js`, `tests/send-bound-to-draft-2026-10-13.test.js`, `tests/messaging-senders-guarded-2026-10-19.test.js` updated.
 
 ### P2-3 Suggested email changes between loads; raw `{portalUrl}`: fixed
 - **Cause:** the AI draft was regenerated on every load, and the template keeps a literal `{portalUrl}` until send on purpose (making a portal link is a write).
@@ -93,9 +97,10 @@ Totals: **12 fixed, 5 partial, 2 not reproduced.**
 - **Change:** the sheet has Stage (the job type's own stages, rebuilt when the type changes), Job address (prefilled, with the customer's other properties as suggestions), Completion date and Invoice date. Bad dates and stages are refused with a message.
 - **Test:** `tests/add-job-stage-address-dates-2026-12-12.test.js`.
 
-### P2-7 Service pipeline Final Payment stage: partial
+### P2-7 Service pipeline Final Payment stage: fixed
 - **Change:** the service board shows the existing Final Payment stage between Install Complete and Closed (`VIEW_SERVICE` in `crm-stages.js`). It already counts as paid for review asks.
-- **Left as is:** a separate "Invoiced, awaiting payment" stage would be a new stage key mirrored in about six files (client and server). That is a decision for Joe.
+- **Follow-up (decision 3):** a new **Invoiced** stage (`invoiced`, "Invoice out, awaiting payment") sits before Final Payment on the service and jobs boards. Like Collections, it counts as won but never as paid, so review asks, closeout and the paid-in-full rule still wait for Final Payment. Its actions are a payment reminder (drafted, not sent) and "Paid in Full". The server mirrors match (`stage-roles.js`, `job-spine-logic.js`, `homeowner-progress.js`, `doc-link-logic.js`, `storm-outreach-logic.js`, `paid-in-full.js`, kept byte-identical with `review-engine.js`).
+- **Test:** `tests/invoiced-stage-2026-12-12.test.js`; stage-list pins updated in `crm-stages-roles`, `dashboard-stage-tiles-2026-10-03`, `kanban-filter-unification` and others.
 
 ### P2-8 Add Lead: two save buttons, several stage dropdowns: fixed
 - **What the code does:** both buttons already ran the same save, and the other dropdowns (claim, supplement and loan status) never moved the stage, which is why picking one "did nothing".
@@ -128,15 +133,20 @@ Totals: **12 fixed, 5 partial, 2 not reproduced.**
 
 ## Decisions for Joe
 
-1. **Portal moment emails** (`functions/portal-moments.js`) still go out on their own while `PORTAL_MOMENT_EMAILS_ENABLED` is on. Keep, or switch them to drafts too?
-2. **Record header:** keep showing the active job, or show the job you came from?
-3. **"Invoiced, awaiting payment"** as a real stage, or is Final Payment enough?
-4. **New job after Closed** becomes active only once the closed job is paid in full. Keep that rule?
-5. **24-hour cache** on the AI follow-up draft: right length?
+Decided 2026-12-12 (Joe: "Go with your picks"):
+
+1. **Portal moment emails:** switched to drafts (P2-2).
+2. **Record header:** shows the job you opened (P1-2).
+3. **"Invoiced, awaiting payment":** added as a real stage (P2-7).
+4. **New job after Closed** still becomes active only once the closed job is paid in full. Kept.
+5. **24-hour cache** on the AI follow-up draft: kept.
+
+Still open:
+
 6. Smaller items found on the way: claim status "Filed" vs "Claim Filed" don't match; portal-link sends from `PortalLinkHelpers` have no confirm; a dead `sendStageNow` delegate; nav layout between 769 and 900 px.
 
 ## Test runs
 
 - `node scripts/check-js-syntax.js`: pass.
-- `node scripts/run-test-manifest.js --bucket node`: see the PR description for the counts against `main`. Most failures in this sandbox are `Cannot find module` because `functions/` dependencies aren't installed; they fail the same way on `main`.
+- `node scripts/run-test-manifest.js --bucket node`: see the PR description for the counts against `main`. After the decision follow-ups, no suite fails here that passes on `main`. Most failures in this sandbox are `Cannot find module` because `functions/` dependencies aren't installed; they fail the same way on `main`.
 - `node tests/smoke.test.js`: see the PR description.
