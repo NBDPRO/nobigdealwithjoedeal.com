@@ -45,14 +45,57 @@
  * STILL UNVERIFIED: the human-report webhook's `status` shape — no human
  * report has been ordered yet. Keep both branches until one arrives
  * (runbooks/INSTANTROOFER-SETUP.md, "first-use").
+ *
+ * ── API v3 (read 2026-12-12 from the same page, "Measurement API v3") ──
+ *
+ *   POST https://v5.instantroofer.com/v3     same auth, same coordinates
+ *
+ * v3 is "measurement-first" and is what the vendor recommends for new
+ * integrations. The legacy path above is documented as unchanged with "no
+ * retirement implied". What v3 adds that the estimate builder actually prices
+ * from is `measurements.edges` — eaves, rakes, ridges, hips, valleys,
+ * headwalls, sidewalls, each `{ lengthFt, confidence }` in whole feet along
+ * the slope — plus `dripEdge.lengthFt` (eaves + rakes), `roofHeight` and
+ * `stories: { count, confidence }`. Until now those line lengths arrived only
+ * on the $10 human report, as a file, so starter, drip edge, ridge cap and
+ * the eave ice-and-water band were all typed in by hand after every AI
+ * measure.
+ *
+ * Differences the normalizer handles:
+ *   - confidence is a band string ("low" | "medium" | "high"), no numeric
+ *     score. Hips, headwalls and sidewalls never read "high"; townhome and
+ *     commercial edges are capped at "low".
+ *   - `wastePercent` is an integer percent (8, 10, 11, 13, 18, 20).
+ *   - `resultOptions` is NOT accepted; the satellite photo is on by default
+ *     and is turned off with `imagery: { satellite: false }`.
+ *   - no building classifier (isTownhome / isCommercial come back null) and
+ *     no outline image — so a request that wants the outline stays on the
+ *     legacy path (apiVersionFor).
+ *   - edge `lengthFt: 0` = examined and not found; `null` = the edge model did
+ *     not run (usually no LiDAR coverage).
  */
 
 'use strict';
 
 const crypto = require('crypto');
 
-const ENDPOINT = 'https://v5.instantroofer.com/v2';
+const ENDPOINT = 'https://v5.instantroofer.com/v2';     // legacy: human reports + outline requests
+const ENDPOINT_V3 = 'https://v5.instantroofer.com/v3';
 const PROVIDER = 'instantroofer';
+
+// v3 edge class → the field name the estimate builder already reads
+// (estimate-v2-ui applyMeasurementResult, estimate-logic-engine formulas).
+// headwall/sidewall have no builder input today; they are kept for the
+// status line and the audit copy only.
+const V3_EDGE_FIELDS = Object.freeze({
+  eaves: 'eaveLf',
+  rakes: 'rakeLf',
+  ridges: 'ridgeLf',
+  hips: 'hipLf',
+  valleys: 'valleyLf',
+  headwalls: 'headwallLf',
+  sidewalls: 'sidewallLf'
+});
 
 // What we ask the AI measure to include. The three keys are the documented
 // ones ("If resultOptions is omitted, mapWithOutlineFromImageModel, facetMeta,
@@ -76,6 +119,52 @@ function confidenceLabel(score) {
   if (score >= 0.35) return 'High';
   if (score >= 0.24) return 'Medium';
   return 'Low';
+}
+
+// v3 band string → the capitalised label the UI already prints ("High").
+function bandLabel(band) {
+  if (typeof band !== 'string') return null;
+  const b = band.trim().toLowerCase();
+  if (b === 'high') return 'High';
+  if (b === 'medium') return 'Medium';
+  if (b === 'low') return 'Low';
+  return null;
+}
+
+// v3 measurements.edges → { eaves: { lengthFt, confidence }, … } with only
+// the seven documented classes, numbers coerced, bands lower-cased. Null when
+// the response has no edges object (every v2 response).
+function normalizeEdges(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  let any = false;
+  for (const k of Object.keys(V3_EDGE_FIELDS)) {
+    const e = raw[k];
+    if (!e || typeof e !== 'object') continue;
+    const len = num(e.lengthFt);
+    out[k] = {
+      lengthFt: len === null || len < 0 ? null : Math.round(len),
+      confidence: typeof e.confidence === 'string' ? e.confidence.trim().toLowerCase() : null
+    };
+    any = true;
+  }
+  return any ? out : null;
+}
+
+// Edge lengths the builder may price from. A length counts when it is a number
+// and its band is not "low" (a missing band is treated as unknown, i.e. not
+// trusted either). `heldLow` lists the classes that had a length but were held
+// back, so the status line can say so instead of silently showing nothing.
+function edgeLinearFeet(edges) {
+  const out = { ridgeLf: null, hipLf: null, valleyLf: null, eaveLf: null, rakeLf: null, heldLow: [] };
+  if (!edges) return out;
+  for (const k of ['ridges', 'hips', 'valleys', 'eaves', 'rakes']) {
+    const e = edges[k];
+    if (!e || e.lengthFt === null) continue;
+    if (e.confidence === 'medium' || e.confidence === 'high') out[V3_EDGE_FIELDS[k]] = e.lengthFt;
+    else if (e.lengthFt > 0) out.heldLow.push(k);
+  }
+  return out;
 }
 
 function num(v) {
@@ -136,9 +225,45 @@ function coordKey(lat, lng) {
   return PROVIDER + ':' + Number(lat).toFixed(5) + ',' + Number(lng).toFixed(5);
 }
 
+/**
+ * Which API path a request goes to. v3 is the default for AI measures because
+ * it returns the edge lengths. Two cases stay on the legacy path:
+ *   - Human Certified Reports: the order + webhook contract is set up and
+ *     waiting on its first real delivery (runbook §3); moving it in the same
+ *     change would leave two unverified things at once.
+ *   - a request for the outline image (opts.outline): v3 has no outline, and
+ *     the Draw tool cross-check depends on it.
+ * `envValue` is INSTANTROOFER_API_VERSION; 'v2' pins everything to legacy
+ * without a code change.
+ */
+function apiVersionFor(opts, envValue) {
+  opts = opts || {};
+  if (opts.reportType === 'human') return 'v2';
+  if (opts.outline) return 'v2';
+  if (String(envValue || '').trim().toLowerCase() === 'v2') return 'v2';
+  return 'v3';
+}
+
+function endpointFor(version) {
+  return version === 'v3' ? ENDPOINT_V3 : ENDPOINT;
+}
+
+// A v3 refusal that means "this key is not switched on for v3" — the one case
+// where retrying on the legacy path is right. A 403 is a refusal, not a
+// measurement, so the retry cannot double-bill.
+function isVersionNotEnabled(status, bodyText) {
+  return Number(status) === 403 && /MEASURE_API_VERSION_NOT_ENABLED/i.test(String(bodyText || ''));
+}
+
 function buildRequestBody(lat, lng, opts) {
   opts = opts || {};
   const body = { latitude: Number(lat), longitude: Number(lng) };
+  if (opts.apiVersion === 'v3' && opts.reportType !== 'human') {
+    // resultOptions is rejected on v3. The satellite photo is on by default
+    // and is a base64 blob nothing here uses — turn it off at the source.
+    body.imagery = { satellite: false };
+    return body;
+  }
   if (opts.reportType === 'human') {
     body.reportType = 'human';
     // Optional job context — "appear in our team drawing queue and help the
@@ -208,7 +333,18 @@ function normalizeAiResponse(body) {
 
   const complexity = intOrNull(m.complexity !== undefined ? m.complexity : bp.complexityClass);
   const score = num(conf.score);
-  const labelFromApi = conf.display && typeof conf.display.value === 'string' ? conf.display.value : null;
+  // v2: { score, display: { value } }. v3: a bare band string inside
+  // measurements, and { band } at the top level.
+  const topConf = (body && typeof body === 'object' && body.confidence && typeof body.confidence === 'object') ? body.confidence : {};
+  const labelFromApi = conf.display && typeof conf.display.value === 'string' ? conf.display.value
+    : (bandLabel(m.confidence) || bandLabel(topConf.band));
+
+  const stories = (m.stories && typeof m.stories === 'object') ? intOrNull(m.stories.count) : intOrNull(m.stories);
+  const edges = normalizeEdges(m.edges);
+  const lf = edgeLinearFeet(edges);
+  const rh = (m.roofHeight && typeof m.roofHeight === 'object') ? m.roofHeight : null;
+  const drip = (m.dripEdge && typeof m.dripEdge === 'object') ? num(m.dripEdge.lengthFt) : null;
+  const version = body && typeof body === 'object' && typeof body.version === 'string' ? body.version : null;
 
   return {
     rawSqft:        measured,
@@ -218,10 +354,28 @@ function normalizeAiResponse(body) {
     pitch:          pitch,
     perimeterLf:    num(m.perimeter),
     facets:         intOrNull(m.facets),
-    stories:        intOrNull(m.stories),      // beta field per the docs — an estimate
+    stories:        stories,                   // beta field per the docs — an estimate
     complexity:     complexity,
     complexityLabel: complexity !== null && COMPLEXITY_LABEL[complexity] ? COMPLEXITY_LABEL[complexity] : null,
-    wastePct:       wastePercent(bp.complexityWaste),
+    wastePct:       wastePercent(m.wastePercent !== undefined && m.wastePercent !== null ? m.wastePercent : bp.complexityWaste),
+    // v3 line lengths. Only edges the vendor rates medium or high fill these;
+    // a low-confidence length stays in `edges` for the rep to see but does not
+    // price a line on its own (lengths drive starter, drip edge, ridge cap and
+    // the eave ice-and-water band). Null when v2 or when the edge model did
+    // not run, so the builder keeps whatever the rep already has.
+    ridgeLf:        lf.ridgeLf,
+    hipLf:          lf.hipLf,
+    valleyLf:       lf.valleyLf,
+    eaveLf:         lf.eaveLf,
+    rakeLf:         lf.rakeLf,
+    dripEdgeLf:     drip,
+    edges:          edges,
+    edgesHeldLow:   lf.heldLow,
+    roofHeight:     rh ? {
+      averageFt: num(rh.averageFt), lowestFt: num(rh.lowestFt), highestFt: num(rh.highestFt),
+      confidence: typeof rh.confidence === 'string' ? rh.confidence.toLowerCase() : null
+    } : null,
+    apiVersion:     version,
     confidence:     score === null && !labelFromApi ? null : {
       score: score,
       label: labelFromApi || confidenceLabel(score)
@@ -258,7 +412,7 @@ const HTTP_ERRORS = Object.freeze({
   402: { reason: 'quota',          code: 'resource-exhausted',  retryable: false,
          message: 'Instant Roofer Human Certified Report limit reached for this key.' },
   403: { reason: 'not-enabled',    code: 'failed-precondition', retryable: false,
-         message: 'This Instant Roofer key is not enabled for v2 (or for Human Certified Reports).' },
+         message: 'This Instant Roofer key is not enabled for this API version (or for Human Certified Reports).' },
   404: { reason: 'roof-not-found', code: 'not-found',           retryable: false,
          message: 'No roof at that point — put the pin on the centre of the building and try again.' },
   409: { reason: 'duplicate',      code: 'already-exists',      retryable: false,
@@ -366,6 +520,14 @@ function verifyBearer(headerValue, secret) {
 
 module.exports = {
   ENDPOINT,
+  ENDPOINT_V3,
+  V3_EDGE_FIELDS,
+  apiVersionFor,
+  endpointFor,
+  isVersionNotEnabled,
+  bandLabel,
+  normalizeEdges,
+  edgeLinearFeet,
   PROVIDER,
   MIN_WEBHOOK_SECRET_LEN,
   AI_RESULT_OPTIONS,
