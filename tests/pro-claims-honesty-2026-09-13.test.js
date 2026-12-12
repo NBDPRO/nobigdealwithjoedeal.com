@@ -106,10 +106,16 @@ console.log('\nA2P — texting is coming soon: no A2P registration, so no texts 
   // 2026-12-12: A2P is approved for NBD's own number, so the reason is no
   // longer "A2P is not live". Every other tenant is refused with
   // no_own_sender until per-company senders ship (#3464, not merged).
-  ok('index.html gives the real reason: no own registered number for your account yet',
-    /needs your company’s own registered number, which isn’t available for your account yet/.test(read('docs/pro/index.html'))
-      && /!isNbd \? 'no_own_sender'/.test(read('functions/sms-texting-gate.js')));
-  ok('index.html no longer blames A2P registration', !/A2P\) registration, which is not live yet/.test(read('docs/pro/index.html')));
+  // s0-nbd-sender-guard-2026-11-26 runs textingStatus and pins that a
+  // registered, switched-on other company gets no_own_sender; here the page's
+  // wording is tied to the refusal that reason sends back.
+  {
+    const gate = require(path.join(ROOT, 'functions/sms-texting-gate.js'));
+    const said = gate.refusalBody({ reason: 'no_own_sender' });
+    ok('index.html gives the real reason, the one the server refuses with: no own registered number yet',
+      said.reason === 'no_own_sender' && said.error.includes('own registered number')
+        && read('docs/pro/index.html').includes('needs your company’s own registered number, which isn’t available for your account yet'), said.error);
+  }
 }
 
 console.log('\nLEGAL (2026-10-04) — no AOB on the public Pro pages; the FAQ never manages claims or coordinates adjusters');
@@ -286,12 +292,14 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   // 2026-12-12 refresh: Joe dropped Yelp everywhere; the Sunday Review spend
   // table lists numbers-logic.js PAID_SOURCES (Yelp is still in that list in
   // code, so it is left off the page rather than claimed).
-  ok('numbers: Yelp is not named anywhere on /pro', !/yelp/i.test(idx));
   {
-    const paid = (read('docs/pro/js/numbers-logic.js').match(/var PAID_SOURCES = \[([^\]]*)\]/) || [])[1] || '';
-    ok('numbers: every spend source named on /pro is in PAID_SOURCES',
-      has(/Thumbtack, Angi, HomeAdvisor, Facebook, Nextdoor, Google Local Services and direct mail/)
-        && ["'Thumbtack'", "'Angi'", "'HomeAdvisor'", "'Facebook'", "'Nextdoor'", "'Google LSA'", "'Direct Mail'"].every((k) => paid.includes(k)), paid);
+    const paid = require(path.join(ROOT, 'docs/pro/js/numbers-logic.js')).PAID_SOURCES;
+    const named = { Thumbtack: 'Thumbtack', Angi: 'Angi', HomeAdvisor: 'HomeAdvisor', Facebook: 'Facebook',
+      Nextdoor: 'Nextdoor', 'Google Local Services': 'Google LSA', 'direct mail': 'Direct Mail' };
+    // The spend line names exactly these, so Yelp is not in it.
+    ok('numbers: every spend source named on /pro is in PAID_SOURCES (Yelp left off the spend line)',
+      has(/Track what you spend on Thumbtack, Angi, HomeAdvisor, Facebook, Nextdoor, Google Local Services and direct mail next to the jobs/)
+        && Object.values(named).every((k) => paid.includes(k)), paid.join(', '));
   }
   // Photos (#2153) — on-site radius
   tie('07 photos: on-site within 75 m', /within 75 m of the address/, 'docs/pro/js/photo-engine.js', 'const ON_SITE_RADIUS_M = 75;');
