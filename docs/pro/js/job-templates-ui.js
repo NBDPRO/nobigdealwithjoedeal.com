@@ -806,10 +806,13 @@
       '.jt-card-use{width:100%;}',
       '.jt-card-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;}',
       '.jt-btn{padding:8px 14px;border-radius:8px;border:1px solid var(--br,#2a2f35);background:var(--s2,#181c22);color:var(--t,#e8eaf0);cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-btn:hover{border-color:var(--orange,#BD5728);}',
+      // Hover only where a pointer can hover: on iOS a :hover rule makes the first
+      // tap "stick" as hover and the second one click (the double tap on Configure
+      // & Preview). touch-action keeps the 300ms double-tap-zoom delay off buttons.
+      '@media (hover:hover){.jt-btn:hover{border-color:var(--orange,#BD5728);}}',
       '.jt-btn-sm{padding:5px 10px;font-size:11px;border-radius:6px;}',
       '.jt-btn-primary{background:var(--orange,#BD5728);border-color:var(--orange,#BD5728);color:#fff;font-weight:700;}',
-      '.jt-btn-primary:hover{background:#ff8420;border-color:#ff8420;}',
+      '@media (hover:hover){.jt-btn-primary:hover{background:#A14A22;border-color:#A14A22;}}',
       '.jt-btn-primary:disabled{opacity:.55;cursor:default;}',
       '.jt-btn-danger{color:#ef4444;border-color:#7f1d1d;background:transparent;}',
       '.jt-empty{text-align:center;padding:56px 20px;color:var(--m,#9aa3ad);font-size:14px;}',
@@ -820,6 +823,15 @@
       // "Configure & Preview (N)" action was unreachable (QA 2026-09-27).
       '.jt-stickybar{margin-bottom:var(--nbd-bottom-chrome,0px);}',
       '@media (max-width:768px){.jt-stickybar{bottom:calc(62px + 12px + env(safe-area-inset-bottom,0px));z-index:1950;}}',
+      // Inside the full-screen modal (z 10500) the 62px #mobile-nav is covered,
+      // so that offset only made the bar float mid-screen over the filter chips.
+      // Dock it to the real bottom edge; on phones span the width (no
+      // left:50% + translate, which centred on a shrink-wrapped, wrapping box)
+      // with the primary action full-width and 44px+ touch targets.
+      '#jtModal .jt-stickybar{bottom:calc(12px + env(safe-area-inset-bottom,0px));margin-bottom:0;}',
+      '.jt-stickybar,.jt-stickybar .jt-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent;}',
+      '.jt-stickybar .jt-btn{min-height:44px;}',
+      '@media (max-width:640px){.jt-stickybar,#jtModal .jt-stickybar{left:12px;right:12px;transform:none;max-width:none;display:grid;grid-template-columns:1fr auto;gap:10px 12px;padding:12px;}.jt-stickybar .n{align-self:center;}.jt-stickybar .jt-btn-primary{grid-column:1 / -1;min-height:48px;font-size:14px;}}',
       // ── Modal shell ──
       // Phone audit 2026-09-25 (estimate#12): the body had no background, so
       // the full-screen modal was the .96 overlay over the live dashboard —
@@ -836,7 +848,7 @@
       '.jt-m-step{font-size:11px;color:var(--m,#9aa3ad);letter-spacing:.12em;text-transform:uppercase;font-weight:700;}',
       '.jt-m-step b{color:var(--ui-accent-text,var(--orange,#BD5728));}',
       '.jt-m-close{background:var(--orange,#BD5728);border:1px solid var(--orange,#BD5728);color:#fff;padding:10px 18px;cursor:pointer;font-weight:700;border-radius:6px;font-size:13px;min-height:44px;min-width:44px;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-m-close:hover{background:#ff8420;}',
+      '@media (hover:hover){.jt-m-close:hover{background:#A14A22;}}',
       '.jt-m-body{flex:1;overflow-y:auto;min-height:0;padding:18px;color:var(--t,#e8eaf0);background:var(--bg,#0a0c0f);}',
       '.jt-m-body>.jt-col{max-width:960px;margin:0 auto;}',
       '.jt-m-foot{flex-shrink:0;background:var(--s,#111418);border-top:1px solid var(--br,#2a2f35);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}',
@@ -876,31 +888,57 @@
       '.jt-meas{border:1px dashed var(--br,#2a2f35);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--s,#111418);}',
       '.jt-meas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px;}',
       // ── Proposal (customer-facing paper — deliberately light-on-white) ──
-      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
-      '.jt-prop-co{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
+      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
+      '.jt-prop-co{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
       // Compact legal-name line shown UNDER the logo (letterhead), so the name
       // doesn\'t read as a second giant wordmark beside the logo mark.
-      '.jt-prop-co-sm{font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:7px;line-height:1.1;}',
-      '.jt-prop-kind{font-size:11px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
-      '.jt-prop-meta{font-size:12px;color:#64748b;margin-top:6px;}',
-      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:16px 0;}',
-      '.jt-prop-scope h3{margin:14px 0 3px;font-size:14px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-scope p{margin:0;font-size:12.5px;color:#475569;line-height:1.55;}',
-      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;}',
-      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#334155;}',
-      '.jt-prop td{padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}',
+      '.jt-prop-co-sm{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:10px;line-height:1.2;}',
+      '.jt-prop-kind{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
+      '.jt-prop-meta{font-size:12px;line-height:1.5;color:#4b5a6e;margin-top:6px;white-space:nowrap;}',
+      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:18px 0 20px;}',
+      '.jt-prop-scope h3{margin:0 0 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#12223D;}',
+      '.jt-prop-scope p{margin:0 0 4px;font-size:13px;color:#3b4a5e;line-height:1.6;}',
+      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;}',
+      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#334155;}',
+      '.jt-prop td{padding:10px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35;}',
       '.jt-prop .num{text-align:right;white-space:nowrap;}',
-      '.jt-prop-grp td{background:#f8fafc;font-weight:800;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#475569;}',
-      '.jt-prop-tots{margin-top:14px;margin-left:auto;max-width:300px;font-size:13.5px;}',
+      '.jt-prop-grp td{background:#f1f4f8;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#12223D;padding:8px 6px;border-bottom:1px solid #dfe2e7;}',
+      '.jt-prop-tots{margin-top:18px;margin-left:auto;max-width:320px;font-size:14px;}',
       '.jt-prop-tots .r{display:flex;justify-content:space-between;padding:5px 0;color:#334155;}',
-      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:5px;padding-top:9px;font-size:17px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-note{margin-top:20px;font-size:11px;color:#94a3b8;line-height:1.5;}',
+      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:6px;padding-top:10px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:18px;font-weight:800;color:#12223D;}',
+      '.jt-prop-note{margin-top:22px;font-size:11px;color:#5b6b80;line-height:1.5;}',
       '.jt-prop-warranty{margin-top:16px;font-size:12.5px;color:#334155;line-height:1.5;}',
       // Repair-job "1-year workmanship warranty" box: the whole label is the
       // tap target, 44px tall on touch.
       '.jt-warr{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--t,#e8eaf0);cursor:pointer;-webkit-tap-highlight-color:transparent;}',
       '@media (pointer:coarse){.jt-warr{min-height:44px;}}',
-      '@media (max-width:640px){.jt-prop{padding:20px 14px;}}',
+      '@media (max-width:640px){.jt-prop{padding:20px 14px;}.jt-prop table{font-size:12.5px;}.jt-prop th,.jt-prop td{padding-left:4px;padding-right:4px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){width:1%;white-space:nowrap;padding-left:0;padding-right:8px;}.jt-prop td:nth-child(3){color:#5b6b80;font-size:11px;}.jt-prop th:nth-child(2),.jt-prop td:nth-child(2){padding-right:3px;}.jt-prop td:first-child{padding-right:8px;}.jt-prop-scope h3{font-size:16px;}}',
+      // Under 360px the paper is under 340 wide and the five columns' minimum (Qty, Unit,
+      // Unit Price and Total never wrap) is wider than what is left inside its padding, so
+      // the Total column ran past the paper (320px: 15-21px with web fonts, 22-31px with
+      // fallback fonts). Let the header "Unit Price" wrap, break an over-long Item word only when it
+      // has to, and take a pixel or two from the cell padding. The Unit column has its own
+      // padding above (nth-child out-ranks the general rule), so it is trimmed on its own: every
+      // pixel it gives back keeps one more Item word whole. The paper's own side padding goes 14 -> 10:
+      // a phone that hints its text (Android; the CI runner's Chromium) rounds every letter up to a
+      // whole pixel, which made "Demobilization", "Documentation" and "Underlayment" break at 320px
+      // where an unhinted render (iPhone) kept them whole; 8px more room keeps all three whole either way.
+      '@media (max-width:359px){.jt-prop{padding-left:10px;padding-right:10px;}.jt-prop th,.jt-prop td{padding-left:3px;padding-right:3px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){padding-right:4px;}.jt-prop td:first-child{padding-right:6px;overflow-wrap:anywhere;}.jt-prop th.num{white-space:normal;}}',
+      // 72px, not 56: NBD's print logo is a three-line lockup and its two small
+      // lines were not readable at 56px on a 1x screen.
+      '.jt-prop-logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain;}',
+      // Letterhead: the date stays top-right beside the logo (or the masthead
+      // name) at every width; the compact legal name and the proposal kind run
+      // the full width under it. As a wrapping flex row, a name wider than the
+      // space beside the date pushed the date onto its own left-aligned line
+      // (NBD on phones up to 390px wide; wider screens for a long company name).
+      '.jt-prop-head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start;}',
+      '.jt-prop-head .jt-prop-co{min-width:0;overflow-wrap:anywhere;}',
+      '.jt-prop-head .jt-prop-co-sm,.jt-prop-head .jt-prop-kind{grid-column:1/-1;}',
+      '.jt-prop-head .jt-prop-meta{grid-column:2;grid-row:1;}',
+      // Phones, company with no logo: the masthead name takes the full width
+      // under the date (beside it, a long word had to break mid-word).
+      '@media (max-width:640px){.jt-prop-head .jt-prop-co{grid-column:1/-1;grid-row:2;}}',
       '.jt-createbar{max-width:820px;margin:16px auto 0;background:var(--s,#111418);border:1px solid var(--br,#2a2f35);border-radius:10px;padding:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}',
       '.jt-createbar .fld{flex:1;min-width:200px;}',
       '.jt-create-err{flex-basis:100%;font-size:13px;font-weight:700;color:var(--red,#ef4444);line-height:1.4;}',
@@ -1324,6 +1362,7 @@
       var res = resolveCurrent();
       state.lastResolved = res;
       var model = upgModel(res);
+      ensurePaperFonts();
       body.innerHTML = ratesNoteHtml(res) + renderPreview(res, model);
       _jtWireLeadPicker();
       foot.innerHTML =
@@ -2268,17 +2307,36 @@
     return (cp && (cp.companyName || cp.name)) || 'No Big Deal Home Solutions';
   }
 
-  // Logo src for the proposal letterhead. The tenant's own brand.logoUrl
-  // wins; only the NBD tenant falls back to the NBD asset — a non-NBD tenant
-  // with no logo gets none, never NBD's (cross-tenant leak guard, mirrors
-  // document-generator.js _logoSrc / review M1).
-  function brandLogo() {
+  // Logo src for the proposal letterhead (white paper). Same rule as
+  // document-generator.js _logoSrc, and NBD is decided FIRST: company-profile.js
+  // always hands NBD a default brand.logoUrl, and that file (nbd-logo.png, the
+  // site lockup) has WHITE lettering for dark headers, so a "logoUrl first"
+  // check printed only "DEAL" on paper (PR 3423 review, 2026-12-10).
+  //   NBD (no legalName, or the canonical one): the navy print logo that
+  //     nbd-logo-asset.js inlines (first in the estimates bundle), or the navy
+  //     light-background file if that script did not load.
+  //   Any other company: its own logo as supplied, or none. Never NBD's.
+  function paperLogo() {
     var b = brandCtx();
-    if (b && b.logoUrl) return String(b.logoUrl);
     var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    if (!isNbd) return '';
+    if (!isNbd) return b.logoUrl ? String(b.logoUrl) : '';
     if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
-    return 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png';
+    return '/assets/images/nbd-logo-light-bg.png';
+  }
+
+  // The paper's faces: Montserrat headings over Lato body, as on a generated
+  // customer document. dashboard.html and customer.html do not load either, so
+  // the first proposal painted asks for the same Google Fonts sheet
+  // document-generator.js links (one cached download for both). The /pro CSP
+  // allows fonts.googleapis.com and fonts.gstatic.com; offline, the fallback
+  // stack in the .jt-prop rules paints instead.
+  function ensurePaperFonts() {
+    if (document.getElementById('jtPaperFonts')) return;
+    var link = document.createElement('link');
+    link.id = 'jtPaperFonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap';
+    document.head.appendChild(link);
   }
 
   // Brand colors for the customer-facing proposal — primary (navy) titles the
@@ -2454,7 +2512,7 @@
       '</div>';
 
     var colors = brandColors();
-    var logo = brandLogo();
+    var logo = paperLogo();
     var coName = companyName();
     var kind = (state.jobMode === 'insurance' ? 'Insurance Proposal' : 'Project Proposal');
     // Letterhead. When a logo is present it is the hero brand mark and the
@@ -2463,19 +2521,17 @@
     // giant wordmark competing with the logo). With no logo (e.g. a white-label
     // tenant that hasn't uploaded one) the legal name IS the masthead.
     // No inline onerror — CSP sets script-src-attr 'none'; the NBD logo src is
-    // same-origin (docs/assets/images/nbd-logo.png) so it resolves under img-src 'self'.
+    // a data: URI or same-origin (see paperLogo), both allowed by img-src.
     var brandBlock = logo
       ? '<img src="' + esc(logo) + '" alt="' + esc(coName) + '" ' +
-          'style="max-height:52px;max-width:240px;display:block;object-fit:contain;">' +
+          'class="jt-prop-logo">' +
         '<div class="jt-prop-co-sm" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>'
       : '<div class="jt-prop-co" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>';
 
     return '<div class="jt-prop">' +
-      '<div class="jtx-dflex-jcspacebet-gap14px">' +
-        '<div>' +
-          brandBlock +
-          '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
-        '</div>' +
+      '<div class="jt-prop-head">' +
+        brandBlock +
+        '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
         '<div class="jt-prop-meta jtx-taright">' +
           esc(dateStr) +
           (tiersApplyNow() ? '<br>' + esc(TIER_LABELS[state.tier] || state.tier) + ' tier' : '') +
