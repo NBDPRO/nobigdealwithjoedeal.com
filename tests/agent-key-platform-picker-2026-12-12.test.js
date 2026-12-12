@@ -42,12 +42,12 @@ const base = { url: 'https://nobigdealwithjoedeal.com/api/mcp', canManage: true,
 console.log('A. the picker');
 ok('the page module loads', !!B && typeof B.pageHtml === 'function');
 const html = B ? B.pageHtml(base) : '';
-const sel = (html.match(/<select class="ab-input" id="abPlat-marcus">([\s\S]*?)<\/select>/) || [])[1] || '';
+const sel = (html.match(/<select class="ab-input" aria-label="Runs on" id="abPlat-marcus">([\s\S]*?)<\/select>/) || [])[1] || '';
 const values = (sel.match(/value="([a-z]+)"/g) || []).map((m) => m.slice(7, -1));
-ok('Marcus\'s card has a "Runs on" picker labelled for it', /<label class="ab-label" for="abPlat-marcus">Runs on<\/label>/.test(html) && !!sel, html.slice(0, 200));
-ok('its options are exactly the server\'s mintable platforms', JSON.stringify(values.slice().sort()) === JSON.stringify(L.KEY_PLATFORMS.slice().sort()), values.join(','));
-ok('Grok is offered and named plainly', /<option value="grok"[^>]*>Grok<\/option>/.test(sel));
-ok('"other" stays the default, as before', /<option value="other" selected>/.test(sel));
+ok('Marcus\'s card has a "Runs on" picker labelled for it', !!sel, html.slice(0, 200));
+ok('its options are exactly the server\'s mintable platforms', JSON.stringify(values.slice().sort()) === JSON.stringify(L.KEY_PLATFORMS.slice().sort()) && JSON.stringify(Object.keys(B.PLATS).sort()) === JSON.stringify(L.KEY_PLATFORMS.slice().sort()), values.join(','));
+ok('Grok is offered and named plainly', /<option value="grok">Runs on Grok<\/option>/.test(sel));
+ok('"other" stays the default, as before (first option)', values[0] === 'other');
 const off = B ? B.pageHtml(Object.assign({}, base, { enabled: false })) : '';
 ok('bots switched off: no picker (no key can be made)', !/id="abPlat-/.test(off));
 const free = B ? B.pageHtml(Object.assign({}, base, { planOk: false, plan: 'free' })) : '';
@@ -55,13 +55,13 @@ ok('free plan: no picker', !/id="abPlat-/.test(free));
 
 console.log('B. the mint sends the pick');
 const code = ui.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-ok('createAgentKey is called with platform from the bot\'s picker', /getElementById\('abPlat-' \+ id\)/.test(code) && /callable\('createAgentKey', \{ botId: id, platform: plat && plat\.value \? plat\.value : 'other' \}\)/.test(code));
+ok('createAgentKey is called with platform from the bot\'s picker', /callable\('createAgentKey', \{ botId: id, platform: \(document\.getElementById\('abPlat-' \+ id\) \|\| \{\}\)\.value \|\| 'other' \}\)/.test(code));
 ok('no other createAgentKey call drops the platform', (code.match(/callable\('createAgentKey'/g) || []).length === 1);
 
 console.log('C. the key row');
 ok('a key row says where it runs', /nbdk_test…<\/span><span class="ab-meta">Grok · made /.test(html), html.match(/ab-key-row[\s\S]{0,200}/));
 const old = B ? B.pageHtml(Object.assign({}, base, { keys: [{ id: 'k2', botId: 'marcus', active: true, prefix: 'nbdk_old0', platform: 'unknown' }] })) : '';
-ok('an older key reads "No platform tag"', /nbdk_old0…<\/span><span class="ab-meta">No platform tag · /.test(old));
+ok('an older key reads "Untagged"', /nbdk_old0…<\/span><span class="ab-meta">Untagged · /.test(old));
 
 console.log('D. what the tag does on the server');
 const g = L.keyProvenanceInput({ platform: 'grok' });
