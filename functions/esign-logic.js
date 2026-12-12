@@ -29,6 +29,7 @@
 
 // cleanLabel: tenant-written text that reaches an email Subject (2026-10-13).
 const AR = require('./alert-recipients');
+const PA = require('./portal-authz');
 
 const MAX_SIGNERS = 4;
 const SIGNER_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
@@ -379,4 +380,6 @@ module.exports = {
   validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor,
   utcStamp, zonedStamp, certificateLines, escHtml, linkEmail, signedCopyEmail, senderName,
   cleanLabel: AR.cleanLabel,
+  // Team access (2026-12-10): a company_admin / manager of a record's company. Defined in portal-authz.js.
+  staffOfRecord: PA.staffOfRecord,
 };
