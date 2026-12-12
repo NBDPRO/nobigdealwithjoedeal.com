@@ -330,6 +330,7 @@
   "textInboxIngest": "./text-inbox",
   "textInboxNotes": "./text-inbox",
   "textSender": "./tenant-text-sender-fns",
+  "textSenderMonthlyFees": "./tenant-text-sender-fns",
   "thumbtackWebhook": "./integrations/thumbtack",
   "thursdayCallAction": "./integrations/thursday",
   "thursdayCallProcess": "./integrations/thursday",

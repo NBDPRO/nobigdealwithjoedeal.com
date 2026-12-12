@@ -51,13 +51,97 @@ const STEPS = Object.freeze([
   { key: 'subaccount', label: 'Create the company\'s Twilio subaccount', cost: null },
   { key: 'customerProfile', label: 'Submit the business profile (Trust Hub)', cost: null },
   { key: 'trustProduct', label: 'Submit the A2P messaging profile (Trust Hub)', cost: null },
-  { key: 'brand', label: 'Register the brand with the carriers', cost: 'about $46 one time (standard brand with vetting); $4.50 for low volume' },
+  { key: 'brand', label: 'Register the brand with the carriers', cost: '$46.00 one time, billed to the company (standard brand with vetting)' },
   { key: 'messagingService', label: 'Create the Messaging Service', cost: null },
-  { key: 'campaign', label: 'Submit the texting campaign', cost: '$15 per submission, then about $1.50 to $10 a month' },
-  { key: 'number', label: 'Buy the number and attach it', cost: 'about $1.15 a month per number' },
+  { key: 'campaign', label: 'Submit the texting campaign', cost: '$15.00 one time, then $10.00 a month once approved, billed to the company' },
+  { key: 'number', label: 'Buy the number and attach it', cost: '$1.15 a month, billed to the company from the day it is bought' },
 ]);
 const STEP_KEYS = STEPS.map((s) => s.key);
 const PAID_STEPS = new Set(STEPS.filter((s) => s.cost).map((s) => s.key));
+
+// ── Who pays: the company does (Joe, 2026-12-12: "Roofer pays") ─────────────
+// Twilio bills the ISV parent for each company's brand, campaign and number.
+// Each company is billed back exactly those fees, at Twilio's list price, on
+// its own NBD Pro bill (a Stripe invoice item on its platform subscription).
+// No markup. Amounts in cents, from the plan's Aug 2025 table (standard
+// brand): CHECK twilio.com/en-us/sms/pricing/us before the switches go on, and
+// bump FEES_VERSION whenever a figure changes, so every company accepts the
+// new figures before anything more is billed.
+const FEES_VERSION = '2026-12-12';
+const FEES_COLLECTION = 'text_sender_fees';
+const FEES = Object.freeze({
+  brand: Object.freeze({ label: 'Brand registration with the carriers', oneTimeCents: 4600, monthlyCents: 0 }),
+  campaign: Object.freeze({ label: 'Texting campaign review and upkeep', oneTimeCents: 1500, monthlyCents: 1000 }),
+  number: Object.freeze({ label: 'Your texting number', oneTimeCents: 0, monthlyCents: 115 }),
+});
+const BILLABLE_SUB_STATUSES = new Set(['active', 'trialing']);
+
+/** YYYY-MM in UTC: the month a recurring fee is for. */
+function monthKey(ms) {
+  const d = new Date(ms);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+}
+
+function dollars(cents) { return '$' + (cents / 100).toFixed(2); }
+
+/**
+ * The fee lines a paid step bills when it runs for real: the one-time fee,
+ * and the number's first month (Twilio charges it at purchase). The campaign's
+ * monthly fee starts with the monthly run once the carriers approve it.
+ * feeKey is the line's id: each is billed at most once.
+ */
+function feeLinesForStep(step, nowMs) {
+  const f = FEES[step];
+  if (!f) return [];
+  const out = [];
+  if (f.oneTimeCents) out.push({ feeKey: step + '__setup', step, kind: 'one_time', amountCents: f.oneTimeCents, description: 'Texting setup: ' + f.label.toLowerCase() + ' (Twilio fee, ' + dollars(f.oneTimeCents) + ')' });
+  if (step === 'number' && f.monthlyCents) out.push(monthlyLine('number', monthKey(nowMs)));
+  return out;
+}
+
+function monthlyLine(step, month) {
+  const f = FEES[step];
+  return { feeKey: step + '__' + month, step, kind: 'monthly', month, amountCents: f.monthlyCents, description: 'Texting, ' + month + ': ' + f.label.toLowerCase() + ' (Twilio fee, ' + dollars(f.monthlyCents) + ' a month)' };
+}
+
+/**
+ * The recurring lines for one month: the campaign once the carriers have
+ * VERIFIED it, the number once it is bought. A suspended sender still pays:
+ * Twilio keeps charging for a held number and campaign until they are released.
+ */
+function monthlyLinesFor(doc, nowMs) {
+  const d = doc || {};
+  const month = monthKey(nowMs);
+  const out = [];
+  if (String(stepState(d, 'campaign').status || '').toUpperCase() === 'VERIFIED') out.push(monthlyLine('campaign', month));
+  if (stepState(d, 'number').done === true) out.push(monthlyLine('number', month));
+  return out;
+}
+
+/**
+ * May this company be billed? It accepted today's fee figures, and its NBD
+ * Pro plan is a card-billed Stripe subscription in good standing (a fee is an
+ * invoice item on that subscription). Checked before any paid step runs for
+ * real, so nothing is bought that the company cannot be billed for.
+ */
+function billingReady(doc, sub) {
+  const app = (doc && doc.application) || {};
+  if (app.feesVersion !== FEES_VERSION) return { ok: false, reason: 'fees_not_accepted' };
+  const s = sub || {};
+  if (!/^cus_[A-Za-z0-9]+$/.test(String(s.stripeCustomerId || '')) || !/^sub_[A-Za-z0-9]+$/.test(String(s.stripeSubscriptionId || ''))) return { ok: false, reason: 'no_card_plan' };
+  if (!BILLABLE_SUB_STATUSES.has(String(s.status || '').toLowerCase())) return { ok: false, reason: 'plan_not_in_good_standing' };
+  return { ok: true, customer: s.stripeCustomerId, subscription: s.stripeSubscriptionId };
+}
+
+/** The fee table as the company's form shows it. */
+function feesView() {
+  return {
+    version: FEES_VERSION,
+    lines: Object.keys(FEES).map((k) => ({ step: k, label: FEES[k].label, oneTimeCents: FEES[k].oneTimeCents, monthlyCents: FEES[k].monthlyCents })),
+    oneTimeCents: Object.keys(FEES).reduce((n, k) => n + FEES[k].oneTimeCents, 0),
+    monthlyCents: Object.keys(FEES).reduce((n, k) => n + FEES[k].monthlyCents, 0),
+  };
+}
 
 // Overall status of a company's sender.
 //   none        nothing asked for
@@ -177,6 +261,9 @@ function validateApplication(input) {
     if (/^[2-9]\d{2}$/.test(ac)) v.areaCode = ac;
     else errors.push('areaCode');
   }
+
+  // The company agrees to pay its own Twilio fees (the figures it was shown).
+  if (a.feesAccepted !== true) errors.push('feesAccepted');
 
   // The applicant attests nothing here: the form only collects facts. The
   // brand is filed by a platform admin after checking them (S4, by hand).
@@ -309,7 +396,9 @@ function publicView(doc) {
       rep: { firstName: app.rep.firstName, lastName: app.rep.lastName, title: app.rep.title, email: app.rep.email },
       optInUrl: app.optInUrl, privacyPolicyUrl: app.privacyPolicyUrl, termsUrl: app.termsUrl,
       areaCode: app.areaCode || null,
+      feesAccepted: app.feesVersion === FEES_VERSION,
     } : null,
+    fees: feesView(),
     steps,
     // A refusal the company can act on (e.g. "the website did not load").
     // Written by a platform admin in plain words, never Twilio's raw error.
@@ -341,6 +430,14 @@ module.exports = {
   STEP_KEYS,
   PAID_STEPS,
   STATUSES,
+  FEES_VERSION,
+  FEES_COLLECTION,
+  FEES,
+  monthKey,
+  feeLinesForStep,
+  monthlyLinesFor,
+  billingReady,
+  feesView,
   SID,
   e164,
   validateApplication,

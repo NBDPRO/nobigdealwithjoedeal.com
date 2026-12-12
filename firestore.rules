@@ -5003,6 +5003,12 @@ service cloud.firestore {
     match /text_sender_audit/{id} {
       allow read, write: if false;
     }
+    // text_sender_fees/{companyId}__{feeKey}: each Twilio fee billed back to
+    // the company (Joe, 2026-12-12: the roofer pays). One row per fee, written
+    // once, so a client write could bill a company twice or wipe a fee.
+    match /text_sender_fees/{id} {
+      allow read, write: if false;
+    }
 
     // ── MESSAGING KILL SWITCH (admin-SDK only, 2026-10-19) ──
     // messaging_controls/{global,internal}: the master customer-send switch,

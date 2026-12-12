@@ -190,8 +190,8 @@ console.log('\nthe literal each flag is compared with in its own file');
   }
 }
 const nonGate = FLAGS.filter((f) => !gateNames.has(f.name)).map((f) => f.name).sort();
-ok('the non-gate flags are exactly CARE_PLAN_MODE, TURNSTILE_REQUIRED, the three NBD_* off-switches, the QA test-mode flag, the review-ask photo, review ask v2, the multi-tenant call feed and the two own-texting-sender flags',
-  JSON.stringify(nonGate) === JSON.stringify(['CALL_CENTER_MULTI_TENANT_ENABLED', 'CARE_PLAN_MODE', 'NBD_CONNECT_ALLOW_TEST_MODE', 'NBD_CRM_STRIPE_INVOICES', 'NBD_INVOICE_OVERDUE', 'NBD_MONEY_PAPER', 'REVIEW_ASK_EMAIL_PHOTO_ENABLED', 'REVIEW_ASK_HEALTH_ENABLED', 'REVIEW_ASK_V2_ENABLED', 'REVIEW_LINK_APPROVED_ENABLED', 'TENANT_TEXT_SENDERS_ENABLED', 'TURNSTILE_REQUIRED', 'TWILIO_ISV_LIVE_ENABLED']),
+ok('the non-gate flags are exactly CARE_PLAN_MODE, TURNSTILE_REQUIRED, the three NBD_* off-switches, the QA test-mode flag, the review-ask photo, review ask v2, and the multi-tenant call feed (the two own-texting-sender flags became cron gates on 2026-12-12: the monthly texting-fee run)',
+  JSON.stringify(nonGate) === JSON.stringify(['CALL_CENTER_MULTI_TENANT_ENABLED', 'CARE_PLAN_MODE', 'NBD_CONNECT_ALLOW_TEST_MODE', 'NBD_CRM_STRIPE_INVOICES', 'NBD_INVOICE_OVERDUE', 'NBD_MONEY_PAPER', 'REVIEW_ASK_EMAIL_PHOTO_ENABLED', 'REVIEW_ASK_HEALTH_ENABLED', 'REVIEW_ASK_V2_ENABLED', 'REVIEW_LINK_APPROVED_ENABLED', 'TURNSTILE_REQUIRED']),
   JSON.stringify(nonGate));
 
 // ── row quality ──────────────────────────────────────────────────────────

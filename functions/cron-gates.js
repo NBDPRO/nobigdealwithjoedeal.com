@@ -121,6 +121,11 @@ const CRON_GATES = [
   { name: 'MAIL_FEED_ENABLED', polarity: 'enabled', file: 'mail-feed.js' },
   // Storm-tips email (2026-11-26): Joe's manual send AND the daily schedule need it; the schedule also needs automations.stormTipsEmail. Dark until Joe says go.
   { name: 'STORM_TIPS_EMAIL_ENABLED', polarity: 'enabled', file: 'storm-tips-email.js' },
+  // Each company's own texting sender (2026-12-12): the monthly run that bills each company its
+  // own Twilio campaign and number fees (textSenderMonthlyFees, 1st of the month 09:00 ET) needs
+  // BOTH: the platform switch and real Twilio calls. Dark until Joe says go.
+  { name: 'TENANT_TEXT_SENDERS_ENABLED', polarity: 'enabled', file: 'tenant-text-sender-fns.js' },
+  { name: 'TWILIO_ISV_LIVE_ENABLED', polarity: 'enabled', file: 'tenant-text-sender-fns.js' },
 ];
 
 /**

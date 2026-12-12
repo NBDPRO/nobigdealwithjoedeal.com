@@ -20,6 +20,10 @@
  *         Runs the next step only. A step that costs money needs
  *         confirmCost === step. Dry run (the planned request, names only)
  *         unless TWILIO_ISV_LIVE_ENABLED is 'true' and the ISV secrets exist.
+ *         A paid step runs for real only when the company accepted the
+ *         current fees and has a card-billed NBD Pro plan; once it has run,
+ *         its fees are billed to that company (tenant-text-sender-fees.js).
+ *     adminRetryFees { companyId }   re-bill the fee lines Stripe refused
  *     adminRefresh { companyId }     read-only: brand / campaign status
  *     adminSuspend / adminResume { companyId, note? }
  *     adminNote { companyId, note }  the plain-words note the company sees
@@ -32,12 +36,16 @@
  *     STOP / HELP / START replies come from Twilio's own opt-out handling
  *     on the Messaging Service.
  *
- * Nothing here texts a customer, buys anything on its own, or runs on a
- * schedule.
+ *   textSenderMonthlyFees (onSchedule, the 1st of each month) — bills each
+ *     company that month's campaign and number fees. Does nothing unless
+ *     both TENANT_TEXT_SENDERS_ENABLED and TWILIO_ISV_LIVE_ENABLED are 'true'.
+ *
+ * Nothing here texts a customer or buys anything on its own.
  */
 'use strict';
 
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule } = require('./integrations/heartbeat');
 const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -48,6 +56,7 @@ const TextingGate = require('./sms-texting-gate');
 const OptOut = require('./sms-optout');
 const L = require('./tenant-text-sender-logic');
 const T = require('./tenant-text-sender');
+const Fees = require('./tenant-text-sender-fees');
 const Line = require('./twilio-line-logic');
 const { phoneDigits10 } = require('./phone-utils');
 
@@ -59,6 +68,29 @@ const CORS_ORIGINS = ['https://nobigdealwithjoedeal.com', 'https://nobigdeal-pro
 const TWILIO_ISV_ACCOUNT_SID = defineSecret('TWILIO_ISV_ACCOUNT_SID');
 const TWILIO_ISV_AUTH_TOKEN = defineSecret('TWILIO_ISV_AUTH_TOKEN');
 const ISV_SECRETS = L.flagOn(process.env) ? [TWILIO_ISV_ACCOUNT_SID, TWILIO_ISV_AUTH_TOKEN] : [];
+// The platform's own Stripe key: each company's texting fees go on its NBD
+// Pro subscription. Bound under the same switch.
+const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
+const FEE_SECRETS = L.flagOn(process.env) ? [STRIPE_SECRET_KEY] : [];
+
+let _stripe = null;
+function stripeClient() {
+  if (_stripe) return _stripe;
+  const key = secretValue(STRIPE_SECRET_KEY);
+  if (!key) throw new Error('STRIPE_SECRET_KEY is empty/unset');
+  const Stripe = require('stripe');
+  _stripe = new Stripe(key, { maxNetworkRetries: 2, timeout: 20000 });
+  return _stripe;
+}
+
+async function subscriptionOf(db, companyId) {
+  const snap = await db.doc('subscriptions/' + companyId).get();
+  return snap.exists ? (snap.data() || {}) : {};
+}
+
+function feeDeps(db, deps, nowMs, billing) {
+  return { db, stripe: deps.stripe || { invoiceItems: { create: (...a) => stripeClient().invoiceItems.create(...a) } }, serverTimestamp: () => FieldValue.serverTimestamp(), nowMs, billing, logger };
+}
 
 const DEFAULT_INBOUND_URL = 'https://us-central1-nobigdeal-pro.cloudfunctions.net/tenantSmsInbound';
 const inboundUrl = () => process.env.TENANT_SMS_INBOUND_URL || DEFAULT_INBOUND_URL;
@@ -144,9 +176,11 @@ async function handleTextSender(request, deps) {
     if (doc.suspended === true) throw new HttpsError('failed-precondition', 'Texting for your company is on hold. Ask NBD Pro support.');
     const v = L.validateApplication(data.application);
     if (!v.ok) throw new HttpsError('invalid-argument', 'Some answers need fixing', { fields: v.errors });
+    // The fee figures the company agreed to pay (the version it was shown).
+    const application = Object.assign({}, v.value, { feesVersion: L.FEES_VERSION, feesAcceptedAtMs: nowMs, feesAcceptedBy: caller.uid });
     await db.doc(L.COLLECTION + '/' + caller.companyId).set({
       companyId: caller.companyId,
-      application: v.value,
+      application,
       appliedAtMs: nowMs,
       appliedBy: caller.uid,
       // A re-submission after a refusal starts the review again.
@@ -204,6 +238,14 @@ async function handleTextSender(request, deps) {
   const live = L.liveOn(process.env) && !!(deps.parent || parentCreds());
   const parent = deps.parent || parentCreds();
 
+  if (action === 'adminRetryFees') {
+    const billing = L.billingReady(doc, await subscriptionOf(db, companyId));
+    if (!billing.ok) throw new HttpsError('failed-precondition', 'This company cannot be billed yet: ' + billing.reason);
+    const r = await Fees.retryFailed(companyId, feeDeps(db, deps, nowMs, billing));
+    await audit(db, caller, companyId, 'retry_fees', { billed: r.billed, failed: r.failed });
+    return { billed: r.billed, failed: r.failed };
+  }
+
   if (action === 'adminRefresh') {
     const r = await T.refreshStatus({ doc, live, parent, transport: deps.transport, nowMs });
     if (Object.keys(r.patch).length) await ref.set(Object.assign(nestPatch(r.patch), { updatedAt: FieldValue.serverTimestamp() }), { merge: true });
@@ -224,6 +266,13 @@ async function handleTextSender(request, deps) {
       const s = L.STEPS.find((x) => x.key === step);
       throw new HttpsError('failed-precondition', 'This step costs money (' + s.cost + '). Confirm the step by name to run it.', { cost: s.cost, step });
     }
+    // The company pays its own fees: nothing is bought or filed for real that
+    // it has not agreed to and cannot be billed for.
+    let billing = null;
+    if (paid && live) {
+      billing = L.billingReady(doc, await subscriptionOf(db, companyId));
+      if (!billing.ok) throw new HttpsError('failed-precondition', 'This company cannot be billed for this step yet: ' + billing.reason + '. Nothing was bought or filed.', { reason: billing.reason });
+    }
     let result;
     try {
       result = await T.runStep({
@@ -239,8 +288,15 @@ async function handleTextSender(request, deps) {
       logger.warn('text_sender_step_failed', { companyId, step, status: e && e.status });
       throw new HttpsError('aborted', 'Twilio refused the ' + step + ' step: ' + reason);
     }
-    await audit(db, caller, companyId, 'run_step', { step, dryRun: !!result.dryRun, paid: paid && !result.dryRun });
-    return Object.assign(L.publicView(await readSender(db, companyId)), result.dryRun ? { dryRun: true, plan: result.plan } : { ran: step });
+    const lines = paid ? L.feeLinesForStep(step, nowMs) : [];
+    if (result.dryRun) {
+      await audit(db, caller, companyId, 'run_step', { step, dryRun: true, paid: false });
+      return Object.assign(L.publicView(await readSender(db, companyId)), { dryRun: true, plan: result.plan, wouldBill: lines.map((x) => ({ feeKey: x.feeKey, amountCents: x.amountCents, description: x.description })) });
+    }
+    // The step ran for real: bill its fees to this company, once.
+    const bill = lines.length ? await Fees.billLines(companyId, lines, feeDeps(db, deps, nowMs, billing)) : { billed: [], skipped: [], failed: [] };
+    await audit(db, caller, companyId, 'run_step', { step, dryRun: false, paid, billed: bill.billed, billFailed: bill.failed });
+    return Object.assign(L.publicView(await readSender(db, companyId)), { ran: step, billed: bill.billed, billFailed: bill.failed });
   }
 
   throw new HttpsError('invalid-argument', 'Unknown action');
@@ -250,7 +306,7 @@ exports.textSender = onCall({
   region: 'us-central1',
   cors: CORS_ORIGINS,
   enforceAppCheck: true,
-  secrets: ISV_SECRETS,
+  secrets: ISV_SECRETS.concat(FEE_SECRETS),
   timeoutSeconds: 60,
   memory: '256MiB', // never below 256MiB: a 128MiB gen2 fails its startup healthcheck
 }, (request) => handleTextSender(request));
@@ -349,4 +405,29 @@ exports.tenantSmsInbound = onRequest({
   cors: false, secrets: ISV_SECRETS, maxInstances: 5, timeoutSeconds: 15, memory: '256MiB',
 }, (req, res) => handleTenantInbound(req, res));
 
-exports._test = { handleTextSender, handleTenantInbound, nestPatch, ISV_SECRETS };
+// ── The monthly fees ────────────────────────────────────────────────────────
+
+async function handleMonthlyFees(deps) {
+  deps = deps || {};
+  const db = deps.db || getFirestore();
+  const nowMs = deps.nowMs ? deps.nowMs() : Date.now();
+  const base = feeDeps(db, deps, nowMs, null);
+  const summary = await Fees.runMonthly(Object.assign(base, {
+    // Both switches must be 'true' (cron-gates.js lists them).
+    env: deps.env || { TENANT_TEXT_SENDERS_ENABLED: process.env.TENANT_TEXT_SENDERS_ENABLED, TWILIO_ISV_LIVE_ENABLED: process.env.TWILIO_ISV_LIVE_ENABLED },
+    subscriptionOf: (companyId) => subscriptionOf(db, companyId),
+  }));
+  logger.info('text_sender_monthly_fees', summary);
+  return summary;
+}
+
+exports.textSenderMonthlyFees = onSchedule({
+  schedule: '0 9 1 * *',
+  timeZone: 'America/New_York',
+  region: 'us-central1',
+  secrets: FEE_SECRETS,
+  timeoutSeconds: 300,
+  memory: '256MiB',
+}, () => handleMonthlyFees());
+
+exports._test = { handleTextSender, handleTenantInbound, handleMonthlyFees, nestPatch, ISV_SECRETS, FEE_SECRETS };

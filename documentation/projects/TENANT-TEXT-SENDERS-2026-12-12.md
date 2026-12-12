@@ -49,8 +49,8 @@ company's texts would have gone out under NBD's brand.
   and lead alerts and review asks stay NBD-only for now.
 - **Texting screen**: `docs/pro/js/text-sender-onboarding.js` shows where
   the company's number stands and, once the platform is open, the form.
-- `firestore.rules`: `text_senders` and `text_sender_audit` are
-  admin-SDK only.
+- `firestore.rules`: `text_senders`, `text_sender_audit` and
+  `text_sender_fees` are admin-SDK only.
 
 ## Turning it on (Jo's steps, none done)
 
@@ -61,16 +61,50 @@ company's texts would have gone out under NBD's brand.
 4. Set `TWILIO_ISV_LIVE_ENABLED=true` only when the first company's steps
    should really call Twilio (three of them cost money).
 
-## Costs (Twilio's published pricing, recon 2025-08; check before step 4)
+## Who pays: the company does (Joe, 2026-12-12: "Roofer pays")
 
-- Brand: about $46 one time with vetting ($4.50 low volume).
-- Campaign: $15 per submission, then about $1.50 to $10 a month.
-- Number: about $1.15 a month.
+Twilio bills the ISV parent; each company is billed back exactly its own
+fees, at Twilio's list price, no markup, on its own NBD Pro plan (Stripe
+invoice items on `subscriptions/{companyId}`, so they land on its next bill).
+
+| Fee | One time | Monthly | Billed when |
+|---|---|---|---|
+| Brand (standard, with vetting) | $46.00 | | the brand step runs for real |
+| Campaign | $15.00 | $10.00 | review fee when submitted; monthly from the 1st after the carriers VERIFY it |
+| Number | | $1.15 | first month when bought, then each 1st |
+
+Figures are `FEES` in `functions/tenant-text-sender-logic.js`, from the plan's
+Aug 2025 table: check Twilio's live price page before step 4 and bump
+`FEES_VERSION` if any figure changes (every company then accepts the new
+figures before anything more is billed).
+
+- **Agreeing**: the form shows the fees and a "My company pays these fees on
+  its NBD Pro bill" box; the answers are refused without it, and the record
+  keeps the fee table version, when and by whom.
+- **Before any paid step runs for real**: the company must have accepted the
+  current fee table and have a card-billed NBD Pro plan that is active or
+  trialing. Otherwise the step is refused before Twilio is called: nothing is
+  bought or filed that the company can't be billed for.
+- **Once only**: each fee is a `text_sender_fees/{companyId}__{fee}` row
+  (`__setup` or `__YYYY-MM`), created before the Stripe call, with the same
+  id as Stripe's idempotency key. A line Stripe refuses stays `bill_failed`;
+  `adminRetryFees` re-bills it. A re-filed brand or campaign would need a new
+  fee key (re-filing isn't in this version).
+- **Monthly**: `textSenderMonthlyFees`, the 1st at 09:00 ET, bills that
+  month's campaign (once VERIFIED) and number (once bought). It does nothing
+  unless both switches are on. A suspended sender still pays: Twilio keeps
+  charging until the number and campaign are released.
+- **Dry run**: a paid step's dry run lists what it would bill and bills
+  nothing. NBD has no sender record here, so it is never billed.
 
 ## Open choices for Jo
 
-- Who pays those fees (pass-through to the company, or in the plan price).
-- Standard brand with vetting or low-volume brand.
+- Standard brand with vetting or low-volume brand ($4.50; the fee table is
+  standard only today).
+- Whether per-message Twilio and carrier fees are passed on too (not billed
+  today), and whether to add any markup (none today).
+- A company on an access code or the free plan can't get its own number yet:
+  there's no card plan to bill.
 - Sole proprietors without an EIN and public companies are refused for now.
 - The per-company consent and opt-in wording (counsel review).
 - A START reply to a company's number lifts nothing yet: the shared STOP
@@ -80,5 +114,6 @@ company's texts would have gone out under NBD's brand.
 ## Tests
 
 `tests/tenant-text-sender-2026-12-12.test.js` (gate, sendSMS, model,
-callable, inbound webhook, screen). The S0 guard suite and the Texting
+callable, inbound webhook, screen, and section G: the company pays its own
+fees, billed once, never while the switches are off). The S0 guard suite and the Texting
 rules screen suite still pass unchanged.

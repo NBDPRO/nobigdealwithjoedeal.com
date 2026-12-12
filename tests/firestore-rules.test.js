@@ -3790,7 +3790,14 @@ async function run() {
   await assertFails(deleteDoc(doc(coAdmin, 'text_senders/co-a')));
   await assertFails(getDoc(doc(coAdmin, 'text_sender_audit/a1')));
   await assertFails(setDoc(doc(coAdmin, 'text_sender_audit/a2'), { companyId: 'co-a', action: 'approve' }));
-  console.log('  56b: text_senders and text_sender_audit client read / write all denied');
+  // text_sender_fees: the fees billed back to each company, one row each.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'text_sender_fees/co-a__brand__setup'), { companyId: 'co-a', amountCents: 4600, status: 'billed' });
+  });
+  await assertFails(getDoc(doc(coAdmin, 'text_sender_fees/co-a__brand__setup')));
+  await assertFails(deleteDoc(doc(coAdmin, 'text_sender_fees/co-a__brand__setup')));
+  await assertFails(setDoc(doc(coAdmin, 'text_sender_fees/co-a__number__2027-01'), { companyId: 'co-a', amountCents: 0, status: 'billed' }));
+  console.log('  56b: text_senders, text_sender_audit and text_sender_fees client read / write all denied');
 
   // 57. ai_drafts status moves (review R2-3-3, 2026-10-06). onAiDraftApproved
   //     texts the homeowner on → approved, so a rep may set 'approved' ONLY

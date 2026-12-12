@@ -79,6 +79,25 @@
       <select id="${id}" class="ui-input-lg mb-12">${values.map((v) => `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
   }
 
+  const money = (c) => '$' + (Number(c || 0) / 100).toFixed(2);
+
+  /** What the carriers' fees come to. Your company pays them, on its NBD Pro bill. */
+  function feesHtml(view) {
+    const f = view && view.fees;
+    if (!f || !Array.isArray(f.lines)) return '';
+    const rows = f.lines.map((l) => {
+      const parts = [];
+      if (l.oneTimeCents) parts.push(money(l.oneTimeCents) + ' once');
+      if (l.monthlyCents) parts.push(money(l.monthlyCents) + ' a month');
+      return `<div class="row-card mb-12"><div class="body-13">${esc(l.label)}</div><div class="meta-10">${esc(parts.join(', then '))}</div></div>`;
+    }).join('');
+    const accepted = view.application && view.application.feesAccepted;
+    return `<div class="body-13 mb-12">What the phone carriers charge (Twilio's price, passed on as is)</div>
+      ${rows}
+      <div class="meta-10 mb-12">About ${esc(money(f.oneTimeCents))} to set up, then about ${esc(money(f.monthlyCents))} a month once your number is live. These go on your NBD Pro bill as each step is done. Nothing is charged until that step runs.</div>
+      <label class="body-13 mb-12" for="ttsFees"><input type="checkbox" id="ttsFees"${accepted ? ' checked' : ''}> My company pays these fees on its NBD Pro bill</label>`;
+  }
+
   function formHtml(view) {
     const a = (view && view.application) || {};
     const ad = a.address || {};
@@ -106,6 +125,7 @@
       ${field('ttsPrivacy', 'Privacy policy', a.privacyPolicyUrl, { type: 'url', max: 200 })}
       ${field('ttsTerms', 'Terms', a.termsUrl, { type: 'url', max: 200 })}
       ${field('ttsArea', 'Area code you would like (optional)', a.areaCode, { max: 3, placeholder: '513' })}
+      ${feesHtml(view)}
       <div class="meta-10 mb-12">Nothing is filed until a person at NBD Pro checks your answers. Your EIN is stored for this registration only and shown back masked.</div>
       <div class="fwgap-8">
         <button type="button" class="btn btn-orange" data-tts-action="submit">Send for review</button>
@@ -131,6 +151,7 @@
     const lines = [];
     if (status === 'none') lines.push('Texts from the CRM are paused for your company until it has its own registered number. Calls and email still work.');
     if (status === 'applied') lines.push('A person at NBD Pro checks your answers before anything is filed with the carriers.');
+    if (status !== 'none' && status !== 'active' && !showForm) lines.push('The carriers\' fees go on your NBD Pro bill as each step is done.');
     if (status === 'in_review' || status === 'provisioning' || status === 'approved') lines.push('Carrier review usually takes a few days to a few weeks. Texts stay paused until it is done.');
     if (view && view.note) lines.push(view.note);
     if (!admin && status !== 'active') lines.push('Only the owner or a company admin can fill in or change these answers.');
@@ -161,6 +182,8 @@
       optInUrl: val('ttsOptIn'), privacyPolicyUrl: val('ttsPrivacy'), termsUrl: val('ttsTerms'),
     };
     if (val('ttsArea')) app.areaCode = val('ttsArea');
+    const fees = document.getElementById('ttsFees');
+    app.feesAccepted = !!(fees && fees.checked);
     return app;
   }
 

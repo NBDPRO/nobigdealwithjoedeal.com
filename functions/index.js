@@ -564,6 +564,7 @@ exports.manageSmsCompliance = require('./sms-dnc').manageSmsCompliance;
 // TENANT_TEXT_SENDERS_ENABLED. See functions/tenant-text-sender-fns.js.
 exports.textSender = require('./tenant-text-sender-fns').textSender;
 exports.tenantSmsInbound = require('./tenant-text-sender-fns').tenantSmsInbound;
+exports.textSenderMonthlyFees = require('./tenant-text-sender-fns').textSenderMonthlyFees;
 
 // The ONE kill switch for every customer-facing send (2026-10-19, A2P live):
 // messaging_controls/global, fail closed, Jo-only callable, audit-logged.

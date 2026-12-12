@@ -67,8 +67,21 @@ const APP = {
   website: 'https://acmeroofing.example.com', address: { street: '100 Main St', city: 'Florence', region: 'ky', postalCode: '41042' },
   rep: { firstName: 'Ann', lastName: 'Acme', title: 'Owner', jobPosition: 'CEO', email: 'ann@acmeroofing.example.com', phone: '(859) 555-0177' },
   optInUrl: 'https://acmeroofing.example.com/estimate', privacyPolicyUrl: 'https://acmeroofing.example.com/privacy', termsUrl: 'https://acmeroofing.example.com/terms',
+  feesAccepted: true,
   sneaky: 'dropped',
 };
+const SUB_OK = { stripeCustomerId: 'cus_acme1', stripeSubscriptionId: 'sub_acme1', status: 'active' };
+
+/** A fake Stripe: invoice items only (the one call the fee billing makes). */
+function fakeStripe(over) {
+  const s = { items: [], fail: !!(over && over.fail) };
+  s.client = { invoiceItems: { create: async (p, o) => {
+    if (s.fail) throw new Error('card declined');
+    s.items.push({ p, o });
+    return { id: 'ii_' + s.items.length };
+  } } };
+  return s;
+}
 
 function activeSender(over) {
   return Object.assign({
@@ -222,6 +235,8 @@ function callable(w, mod, token, data, deps) {
     ok('...an unknown key is dropped', !('sneaky' in v.value));
     const bad = L.validateApplication(Object.assign({}, APP, { ein: '00-0000000', website: 'http://acme.example.com', address: Object.assign({}, APP.address, { region: 'ZZ' }), businessType: 'Sole Proprietorship' }));
     ok('placeholder EIN, http site, unknown state, sole proprietor → all named', ['ein', 'website', 'address.region', 'businessType'].every((f) => bad.errors.indexOf(f) !== -1), JSON.stringify(bad.errors));
+    ok('the company must agree to pay its own fees', L.validateApplication(Object.assign({}, APP, { feesAccepted: false })).errors.indexOf('feesAccepted') !== -1
+      && L.validateApplication(Object.assign({}, APP, { feesAccepted: 'yes' })).errors.indexOf('feesAccepted') !== -1);
     ok('a public company is refused for now (needs exchange + ticker)', L.validateApplication(Object.assign({}, APP, { companyType: 'public' })).errors.indexOf('companyType') !== -1);
     const doc = { companyId: CO, application: v.value, appliedAtMs: 5 };
     const view = L.publicView(doc);
@@ -275,7 +290,9 @@ function callable(w, mod, token, data, deps) {
     ok('a dry-run plan holds no value from the answers (no EIN, no name)', !/123456789|Acme|ann@/.test(JSON.stringify(plan)) && plan.plan.length === 11, JSON.stringify(plan).slice(0, 200));
 
     const t = fakeTransport();
-    const deps = { transport: t.fn, parent: { accountSid: PARENT, authToken: 'parent-token' } };
+    const stripe = fakeStripe();
+    const deps = { transport: t.fn, parent: { accountSid: PARENT, authToken: 'parent-token' }, stripe: stripe.client };
+    ok('the answers carry the fee figures the company agreed to', w.store.get('text_senders/' + CO).application.feesVersion === require(path.join(W.FUNCTIONS, 'tenant-text-sender-logic.js')).FEES_VERSION);
     const run = (step, extra) => callable(w, mod, PADMIN, Object.assign({ action: 'adminRunStep', companyId: CO, step }, extra || {}), deps);
     await run('subaccount');
     ok('subaccount step: created with the parent\'s credentials, SID saved', w.store.get('text_senders/' + CO).subaccountSid === SUB && t.reqs[0].auth.user === PARENT);
@@ -293,7 +310,17 @@ function callable(w, mod, token, data, deps) {
     const calls = t.reqs.length;
     ok('brand (paid) without confirmCost → failed-precondition, Twilio not called', await throwsCode(() => run('brand'), 'failed-precondition') === true && t.reqs.length === calls);
     ok('brand with the wrong step named → still refused', await throwsCode(() => run('brand', { confirmCost: 'campaign' }), 'failed-precondition') === true && t.reqs.length === calls);
-    await run('brand', { confirmCost: 'brand' });
+    ok('brand, live, but the company has no card-billed plan → refused before Twilio, nothing billed',
+      await throwsCode(() => run('brand', { confirmCost: 'brand' }), 'failed-precondition') === true && t.reqs.length === calls && stripe.items.length === 0);
+    w.store.set('subscriptions/' + CO, Object.assign({}, SUB_OK, { status: 'past_due' }));
+    ok('...a plan that is past due → still refused', await throwsCode(() => run('brand', { confirmCost: 'brand' }), 'failed-precondition') === true && t.reqs.length === calls);
+    w.store.set('subscriptions/' + CO, Object.assign({}, SUB_OK));
+    const brandRun = await run('brand', { confirmCost: 'brand' });
+    const brandFee = w.store.get('text_sender_fees/' + CO + '__brand__setup');
+    ok('the brand is filed, then its $46.00 is billed to that company\'s own subscription, once',
+      brandRun.billed.join() === 'brand__setup' && brandFee && brandFee.status === 'billed' && brandFee.amountCents === 4600
+      && stripe.items.length === 1 && stripe.items[0].p.customer === 'cus_acme1' && stripe.items[0].p.subscription === 'sub_acme1' && stripe.items[0].p.amount === 4600
+      && stripe.items[0].o.idempotencyKey === 'nbd-txs-fee-' + CO + '__brand__setup', JSON.stringify(stripe.items));
     ok('brand with confirmCost: brand → filed, status PENDING', w.store.get('text_senders/' + CO).steps.brand.status === 'PENDING');
     ok('the paid run is audited as paid', [...w.store.values()].some((d) => d.action === 'run_step' && d.step === 'brand' && d.paid === true));
     await run('messagingService');
@@ -304,6 +331,10 @@ function callable(w, mod, token, data, deps) {
     ok('refresh (read-only GETs) records the brand APPROVED', w.store.get('text_senders/' + CO).steps.brand.status === 'APPROVED' && t.reqs.length > beforeRefresh && t.reqs.slice(beforeRefresh).every((r) => r.method === 'GET'));
     await run('campaign', { confirmCost: 'campaign' });
     await run('number', { confirmCost: 'number' });
+    ok('the campaign bills its $15.00 review; the number bills its first month ($1.15) when bought',
+      w.store.get('text_sender_fees/' + CO + '__campaign__setup').amountCents === 1500 && w.store.get('text_sender_fees/' + CO + '__number__2026-10').amountCents === 115
+      && stripe.items.length === 3 && stripe.items.every((x) => x.p.customer === 'cus_acme1'));
+    ok('free steps bill nothing', ![...w.store.keys()].some((k) => /^text_sender_fees\/.*(subaccount|customerProfile|trustProduct|messagingService)/.test(k)));
     let view = await callable(w, mod, REP, { action: 'getStatus' });
     ok('every step submitted, campaign still in review → in_review, no number shown yet', view.status === 'in_review' && view.fromE164 === null, JSON.stringify(view));
     await callable(w, mod, PADMIN, { action: 'adminRefresh', companyId: CO }, deps);
@@ -383,7 +414,7 @@ function callable(w, mod, token, data, deps) {
     function ui(claims, values) {
       const calls = []; const toasts = []; const listeners = {};
       const elements = {};
-      Object.keys(values || {}).forEach((k) => { elements[k] = { value: values[k] }; });
+      Object.keys(values || {}).forEach((k) => { elements[k] = { value: values[k], checked: values[k] === true }; });
       const win = {
         _userClaims: claims || {}, _user: { uid: (claims && claims.uid) || CO }, _functions: {},
         _httpsCallable: (_f, name) => async (payload) => { calls.push([name, payload]); return { data: { status: 'applied' } }; },
@@ -404,6 +435,14 @@ function callable(w, mod, token, data, deps) {
     h = owner.win.NBDTextSender.panelHtml({ needsRegistration: true, ownSenderOpen: true, ownSender: { status: 'none', canApply: true, steps: [] } });
     ok('open, nothing sent yet, owner → the form with EIN, address, contact and the three website pages',
       ['ttsLegalName', 'ttsEin', 'ttsBusinessType', 'ttsStreet', 'ttsRegion', 'ttsEmail', 'ttsPhone', 'ttsOptIn', 'ttsPrivacy', 'ttsTerms'].every((id) => h.indexOf('id="' + id + '"') !== -1));
+    {
+      const Lg = require(path.join(W.FUNCTIONS, 'tenant-text-sender-logic.js'));
+      const fh = owner.win.NBDTextSender.panelHtml({ needsRegistration: true, ownSenderOpen: true, ownSender: Lg.publicView({}) });
+      ok('the form shows the carriers\' fees ($61.00 to set up, $11.15 a month) and an unticked "my company pays" box',
+        /\$61\.00/.test(fh) && /\$11\.15/.test(fh) && /\$46\.00 once/.test(fh) && /id="ttsFees"(?! checked)/.test(fh), fh.slice(fh.indexOf('carriers charge'), fh.indexOf('carriers charge') + 600));
+      const noFee = ui({ companyId: CO, uid: CO }, { ttsLegalName: 'x' }).win.NBDTextSender._readForm();
+      ok('the box left unticked → the answers say the fees are not accepted', noFee.feesAccepted === false);
+    }
     const rep = ui({ companyId: CO, uid: 'rep-1', role: 'sales_rep' });
     h = rep.win.NBDTextSender.panelHtml({ needsRegistration: true, ownSenderOpen: true, ownSender: { status: 'none', canApply: true, steps: [] } });
     ok('a rep sees where it stands but no form', !/ttsEin/.test(h) && /Only the owner or a company admin/.test(h));
@@ -416,7 +455,7 @@ function callable(w, mod, token, data, deps) {
       ok('no panel it draws carries an inline handler or a script tag (CSP)', panels.every((x) => !/\son[a-z]+\s*=/i.test(x) && !/<script/i.test(x)));
     }
     const vals = { ttsLegalName: 'Acme Roofing LLC', ttsEin: '12-3456789', ttsBusinessType: 'Limited Liability Corporation', ttsWebsite: 'https://acmeroofing.example.com', ttsStreet: '100 Main St', ttsCity: 'Florence', ttsRegion: 'KY', ttsPostal: '41042',
-      ttsFirst: 'Ann', ttsLast: 'Acme', ttsTitle: 'Owner', ttsPosition: 'CEO', ttsEmail: 'ann@acmeroofing.example.com', ttsPhone: '(859) 555-0177', ttsOptIn: 'https://acmeroofing.example.com/estimate', ttsPrivacy: 'https://acmeroofing.example.com/privacy', ttsTerms: 'https://acmeroofing.example.com/terms' };
+      ttsFees: true, ttsFirst: 'Ann', ttsLast: 'Acme', ttsTitle: 'Owner', ttsPosition: 'CEO', ttsEmail: 'ann@acmeroofing.example.com', ttsPhone: '(859) 555-0177', ttsOptIn: 'https://acmeroofing.example.com/estimate', ttsPrivacy: 'https://acmeroofing.example.com/privacy', ttsTerms: 'https://acmeroofing.example.com/terms' };
     const form = ui({ companyId: CO, uid: CO }, vals);
     const read = form.win.NBDTextSender._readForm();
     ok('the form reads into an application the server accepts', require(path.join(W.FUNCTIONS, 'tenant-text-sender-logic.js')).validateApplication(read).ok, JSON.stringify(read));
@@ -424,6 +463,91 @@ function callable(w, mod, token, data, deps) {
     form.listeners.click[0]({ target: btn });
     await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
     ok('Send for review calls textSender submitApplication, and nothing else', form.calls.length === 1 && form.calls[0][0] === 'textSender' && form.calls[0][1].action === 'submitApplication', JSON.stringify(form.calls));
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  console.log('G. the roofer pays: its own fees, billed once, never while the switches are off');
+  {
+    const L = require(path.join(W.FUNCTIONS, 'tenant-text-sender-logic.js'));
+    const Fees = require(path.join(W.FUNCTIONS, 'tenant-text-sender-fees.js'));
+    const fv = L.feesView();
+    ok('the fee table: $61.00 to set up (brand $46 + campaign $15), $11.15 a month (campaign $10 + number $1.15)', fv.oneTimeCents === 6100 && fv.monthlyCents === 1115, JSON.stringify(fv));
+    const appDoc = { application: { feesVersion: L.FEES_VERSION } };
+    ok('billingReady: fees not accepted → refused', L.billingReady({ application: {} }, SUB_OK).reason === 'fees_not_accepted');
+    ok('billingReady: accepted an OLDER fee table → refused (accept the new figures first)', L.billingReady({ application: { feesVersion: '2000-01-01' } }, SUB_OK).reason === 'fees_not_accepted');
+    ok('billingReady: no card-billed plan (access code, free) → refused', L.billingReady(appDoc, { status: 'active' }).reason === 'no_card_plan');
+    ok('billingReady: canceled plan → refused', L.billingReady(appDoc, Object.assign({}, SUB_OK, { status: 'canceled' })).reason === 'plan_not_in_good_standing');
+    ok('billingReady: accepted + active card plan → that company\'s own customer and subscription', (() => { const b = L.billingReady(appDoc, SUB_OK); return b.ok && b.customer === 'cus_acme1' && b.subscription === 'sub_acme1'; })());
+
+    const mk = (stripeOver) => {
+      const w = W.makeWorld({});
+      const st = fakeStripe(stripeOver);
+      return { w, st, deps: { db: w.db, stripe: st.client, serverTimestamp: () => 'ts', nowMs: Date.parse('2027-01-01T14:00:00Z'), billing: L.billingReady(appDoc, SUB_OK) } };
+    };
+    {
+      const { w, st, deps } = mk();
+      const lines = L.feeLinesForStep('brand', deps.nowMs);
+      const a = await Fees.billLines(CO, lines, deps);
+      const b = await Fees.billLines(CO, lines, deps);
+      ok('a fee line is billed once: the second try is skipped, Stripe called once', a.billed.length === 1 && b.skipped.length === 1 && b.billed.length === 0 && st.items.length === 1);
+    }
+    {
+      const { w, st, deps } = mk({ fail: true });
+      const r = await Fees.billLines(CO, L.feeLinesForStep('campaign', deps.nowMs), deps);
+      const row = w.store.get('text_sender_fees/' + CO + '__campaign__setup');
+      ok('Stripe refuses → the line is kept as bill_failed with the reason', r.failed.join() === 'campaign__setup' && row.status === 'bill_failed' && /declined/.test(row.lastError));
+      st.fail = false;
+      const rr = await Fees.retryFailed(CO, deps);
+      ok('...the admin retry bills it with the same idempotency key', rr.billed.join() === 'campaign__setup' && w.store.get('text_sender_fees/' + CO + '__campaign__setup').status === 'billed' && st.items[0].o.idempotencyKey === 'nbd-txs-fee-' + CO + '__campaign__setup');
+    }
+    {
+      const { deps } = mk();
+      ok('not billable → nothing reaches Stripe, the line waits as bill_failed', await (async () => {
+        const w2 = W.makeWorld({}); const st2 = fakeStripe();
+        const r = await Fees.billLines(CO, L.feeLinesForStep('brand', deps.nowMs), Object.assign({}, deps, { db: w2.db, stripe: st2.client, billing: { ok: false, reason: 'no_card_plan' } }));
+        return r.failed.length === 1 && st2.items.length === 0;
+      })());
+    }
+
+    // The monthly run.
+    const live = activeSender({ application: { legalName: 'Acme Roofing LLC', feesVersion: L.FEES_VERSION } });
+    const pending = activeSender({ companyId: 'co-2-bolt', application: { feesVersion: L.FEES_VERSION }, steps: { campaign: { done: true, status: 'IN_PROGRESS' }, number: { done: false } } });
+    const monthlyWorld = () => W.makeWorld({ docs: { ['text_senders/' + CO]: live, 'text_senders/co-2-bolt': pending, ['subscriptions/' + CO]: SUB_OK } });
+    const JAN = Date.parse('2027-01-01T14:00:00Z');
+    for (const env of [{}, { TENANT_TEXT_SENDERS_ENABLED: 'true' }, { TWILIO_ISV_LIVE_ENABLED: 'true' }]) {
+      const w = monthlyWorld(); const st = fakeStripe();
+      const r = await W.load(w, 'tenant-text-sender-fns.js')._test.handleMonthlyFees({ db: w.db, stripe: st.client, env, nowMs: () => JAN });
+      ok('monthly run with ' + (Object.keys(env).join(' + ') || 'both switches off') + ' only → bills nothing, writes nothing',
+        r.ran === false && st.items.length === 0 && ![...w.store.keys()].some((k) => k.indexOf('text_sender_fees/') === 0));
+    }
+    {
+      const w = monthlyWorld(); const st = fakeStripe();
+      const env = { TENANT_TEXT_SENDERS_ENABLED: 'true', TWILIO_ISV_LIVE_ENABLED: 'true' };
+      const fns = W.load(w, 'tenant-text-sender-fns.js');
+      const r = await fns._test.handleMonthlyFees({ db: w.db, stripe: st.client, env, nowMs: () => JAN });
+      ok('both switches on → the live company is billed January\'s campaign ($10.00) and number ($1.15)',
+        r.ran === true && w.store.get('text_sender_fees/' + CO + '__campaign__2027-01').amountCents === 1000 && w.store.get('text_sender_fees/' + CO + '__number__2027-01').amountCents === 115 && st.items.length === 2, JSON.stringify(r));
+      ok('a company whose campaign is still in review and has no number yet pays nothing monthly', ![...w.store.keys()].some((k) => /text_sender_fees\/co-2-bolt/.test(k)));
+      await fns._test.handleMonthlyFees({ db: w.db, stripe: st.client, env, nowMs: () => JAN + 3600e3 });
+      ok('a second run in the same month bills nothing more', st.items.length === 2);
+      ok('NBD has no sender record here, so NBD is never billed', ![...w.store.keys()].some((k) => k.indexOf('text_sender_fees/' + NBD) === 0));
+    }
+    {
+      // A paid step's dry run shows what WOULD be billed, and bills nothing.
+      delete process.env.TWILIO_ISV_LIVE_ENABLED;
+      const pre = { companyId: CO, application: Object.assign(L.validateApplication(APP).value, { feesVersion: L.FEES_VERSION }), approvedAtMs: 1, subaccountSid: SUB,
+        steps: { subaccount: { done: true }, customerProfile: { done: true, sids: { profile: 'BU' + hex('1') } }, trustProduct: { done: true, sids: { product: 'BU' + hex('2') } } } };
+      const w = W.makeWorld({ docs: { ['text_senders/' + CO]: pre, ['subscriptions/' + CO]: SUB_OK } });
+      const st = fakeStripe();
+      const r = await callable(w, W.load(w, 'tenant-text-sender-fns.js'), { uid: 'plat-1', companyId: 'plat-co-0001', role: 'admin' }, { action: 'adminRunStep', companyId: CO, step: 'brand', confirmCost: 'brand' }, { stripe: st.client, transport: fakeTransport().fn, parent: { accountSid: PARENT, authToken: 'parent-token' } });
+      ok('a paid step\'s dry run lists what it would bill, and bills nothing', r.dryRun === true && r.wouldBill.length === 1 && r.wouldBill[0].amountCents === 4600 && st.items.length === 0
+        && ![...w.store.keys()].some((k) => k.indexOf('text_sender_fees/') === 0), JSON.stringify(r.wouldBill));
+    }
+    {
+      const w = W.makeWorld({});
+      setFlag(false);
+      ok('the Stripe key is not bound while the platform switch is off', W.load(w, 'tenant-text-sender-fns.js')._test.FEE_SECRETS.length === 0);
+    }
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
