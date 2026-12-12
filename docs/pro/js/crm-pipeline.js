@@ -1785,11 +1785,12 @@ function _highlightCardMatches(rootEl){
   });
 }
 
-function handleCardClick(id, event) {
+function handleCardClick(id, event, jobId) {
   // If clicking a button/link inside card, don't open modal
   if(event.target.closest('button,a')) return;
-  // Open card detail modal (snapshot view with quick actions)
-  openLeadDetail(id);
+  // Open card detail modal (snapshot view with quick actions). A second job's
+  // card passes its job id, so the snapshot shows THAT job (Jo, 2026-12-12).
+  openLeadDetail(id, jobId);
 }
 
 // Drag & drop — handlers now attached per-column in renderLeads()
@@ -2709,7 +2710,7 @@ function wireKanbanCardListeners(container) {
   container.__nbdWired = true;
 
   const handlers = {
-    'card-click':   (el, ev) => typeof handleCardClick === 'function' && handleCardClick(el.dataset.id, ev),
+    'card-click':   (el, ev) => typeof handleCardClick === 'function' && handleCardClick(el.dataset.id, ev, el.dataset.jobId || undefined),
     'toggle-select':(el)     => typeof toggleCardSelection === 'function' && toggleCardSelection(el.dataset.id),
     'open-tasks':   (el, ev) => typeof openTaskModal === 'function' && openTaskModal(el.dataset.id, ev),
     'move-card':    (el)     => typeof moveCard === 'function' && moveCard(el.dataset.id, el.dataset.targetStage, el.dataset.jobId ? { jobId: el.dataset.jobId } : undefined),

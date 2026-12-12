@@ -2651,13 +2651,13 @@ function _mCreate(kind) {
 // Mobile-aware router. Card clicks (handleCardClick / openLeadDetail
 // callers) go here; we pick mobile overlay vs desktop modal at click
 // time so changing viewport (tablet rotation) just works.
-function openLeadDetail(leadId) {
+function openLeadDetail(leadId, jobId) {
   const mobile = (typeof matchMedia === 'function')
     && matchMedia('(max-width: 768px)').matches;
   if (mobile && typeof openMobileJobDetail === 'function') {
     openMobileJobDetail(leadId);
   } else {
-    openCardDetailModal(leadId);
+    openCardDetailModal(leadId, jobId);
   }
 }
 window.openLeadDetail = openLeadDetail;
@@ -2926,7 +2926,10 @@ window._stashLeadForCustomerPage = _stashLeadForCustomerPage;
 function _customerHref(id, hash) {
   const base = (window.NBDUrl && window.NBDUrl.customer(id))
     || ('/pro/customer.html?id=' + encodeURIComponent(id));
-  return base + (hash || '');
+  // Opened from a second job's card: the customer page shows that job's
+  // stage in its header (customer-jobs.js, Jo 2026-12-12).
+  const job = (id === window._cardDetailLeadId && window._cardDetailJobId) ? window._cardDetailJobId : '';
+  return base + (job ? (base.indexOf('?') === -1 ? '?' : '&') + 'job=' + encodeURIComponent(job) : '') + (hash || '');
 }
 
 function openPhotosForLead() {

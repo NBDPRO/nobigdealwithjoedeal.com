@@ -162,6 +162,9 @@
     b.setAttribute('title', 'Change stage');
     b.classList.add('csi-stage-btn');
     const open = () => {
+      // Another job is showing in the header (customer-jobs.js): Edit Info
+      // would change the current job's stage, not this one.
+      if (b.dataset.jobFocus) return;
       if (typeof window.openEditCustomerModal !== 'function') return;
       window.openEditCustomerModal();
       setTimeout(() => { const s = document.getElementById('editStage'); if (s) { try { s.focus(); } catch (_) {} } }, 0);

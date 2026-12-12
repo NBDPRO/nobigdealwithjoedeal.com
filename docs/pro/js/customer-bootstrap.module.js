@@ -494,7 +494,8 @@ function _revalidateLeadInBackground(id, hydratedLead) {
           if (n) nameEl.textContent = n;
         }
         const stageEl = document.getElementById('customerStage');
-        if (stageEl && fresh.stage) {
+        // A second job opened from its card keeps its own stage here (customer-jobs.js).
+        if (stageEl && fresh.stage && !window._focusJobId) {
           // _stageLabel is module-scope (imported at the top of this file),
           // reachable from this closure directly — no window bridge needed.
           stageEl.textContent = window.stageLabel(fresh.stage) || fresh.stage;
