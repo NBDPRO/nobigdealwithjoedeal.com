@@ -30,8 +30,10 @@ let passed = 0, failed = 0;
 function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
 
 const dkOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const TODAY = dkOf(new Date());
-const YDAY = dkOf(new Date(Date.now() - 86400000));
+const NOW = new Date();   // taken once: the seeded days, the workouts and the page's clock all come from it, so a run that crosses 00:00 stays on the seeded day
+const PIN = new Date(NOW); PIN.setHours(12, 0, 0, 0);   // the page's clock: noon of the seeded TODAY
+const TODAY = dkOf(NOW);
+const YDAY = dkOf(new Date(NOW.getTime() - 86400000));
 const mkPage = (id, dk, data) => ({ id, dk, suf: 1, name: '', data: data || {}, kpi: { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 }, exercises: [], objections: [], commissions: [] });
 const CUSTOM = { northStar: { category: 'Make more money', target: '$20k a month', deadline: 'March 31' }, bodyweight: 190, floors: [{ id: 'fa', label: 'Doors Knocked', targetValue: 60, unit: 'doors' }, { id: 'fb', label: 'Lift', targetValue: 1, unit: 'done' }, { id: 'fc', label: 'Read', targetValue: 20, unit: 'min' }], goose: 'Steak night', showGoose: true };
 
@@ -53,6 +55,15 @@ async function open(browser, srv, opt) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: 1 }, o.ctx));
   await otherTree(ctx);
   const page = await ctx.newPage();
+  // The page's Date starts at noon of the seeded TODAY and then runs: the checks need time to move (a re-stamp is "newer than" the reset;
+  // the error log is newest first). Date only: page.clock would freeze it, or fake setTimeout, and the error-log check throws from one.
+  // The offset is worked out here once, so a reload carries on from where the page was.
+  await page.addInitScript(({ off }) => {
+    const R = Date;
+    function D(...a) { return new.target ? (a.length ? new R(...a) : new R(R.now() + off)) : new R(R.now() + off).toString(); }
+    D.prototype = R.prototype; D.now = () => R.now() + off; D.UTC = R.UTC; D.parse = R.parse;
+    window.Date = D;
+  }, { off: PIN.getTime() - Date.now() });
   page.setDefaultTimeout(10000);            // a missing control fails its section in seconds, not half a minute
   page.setDefaultNavigationTimeout(90000);  // the CI box and a busy laptop can take a while to serve 80 scripts
   const errs = [];
@@ -259,7 +270,7 @@ const todayIdx = (page) => page.evaluate((tk) => pages.findIndex((p) => p.dk ===
       window.__dw = 0;
       new MutationObserver((list) => { list.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1 && n.classList && n.classList.contains('dw')) window.__dw++; })); }).observe(document, { subtree: true, childList: true });
     };
-    const sess = (i) => ({ id: 'w' + i, date: dkOf(new Date(Date.now() - i * 86400000)), startedAt: Date.now() - i * 86400000, finishedAt: Date.now() - i * 86400000 + 3600000, exercises: [{ exId: 'bench', name: 'Bench Press', sets: [{ weight: 185, reps: 8, done: true }, { weight: 185, reps: 8, done: true }] }] });
+    const sess = (i) => ({ id: 'w' + i, date: dkOf(new Date(PIN.getTime() - i * 86400000)), startedAt: PIN.getTime() - i * 86400000, finishedAt: PIN.getTime() - i * 86400000 + 3600000, exercises: [{ exId: 'bench', name: 'Bench Press', sets: [{ weight: 185, reps: 8, done: true }, { weight: 185, reps: 8, done: true }] }] });
     const { ctx, page, errs } = await open(browser, srv, { init: counter, pages: [mkPage(1.5, TODAY, { 'bm-wt': '182' }), mkPage(2.5, YDAY, { 'bm-wt': '183' })], extra: { nbd_ds_workouts: JSON.stringify([1, 2, 3, 5, 8, 9, 12].map(sess)) } });
     await page.waitForTimeout(500);
     const draws = await page.evaluate(() => window.__dw);
