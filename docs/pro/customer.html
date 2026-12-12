@@ -2924,7 +2924,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Stage gate bottom sheet: progressStage asks for missing required fields here (2026-10-03). -->
 <script defer src="js/stage-gate-sheet.js?v=1"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
-<script defer src="js/call-timeline.js?v=9"></script>
+<script defer src="js/call-timeline.js?v=10"></script>
 <script type="module" src="js/customer-bootstrap.module.js?v=43"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
@@ -2941,8 +2941,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      customer-numbers.js loads on demand since 2026-11-08 (only for a sale, a
      loss or a storm lead; an open lead paints nothing from it). -->
 <script defer src="js/lost-reason-picker.js?v=2"></script>
-<script defer src="js/customer-numbers.js?v=3"></script>
-<script defer src="js/customer-tasks-ui.js?v=59"></script>
+<script defer src="js/customer-numbers.js?v=4"></script>
+<script defer src="js/customer-tasks-ui.js?v=60"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=2"></script>
 <script defer src="js/promise-ui.js?v=4"></script>
@@ -2964,7 +2964,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-documents.js?v=22"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=9"></script>
-<script defer src="js/estimate-followups.js?v=3"></script>
+<script defer src="js/estimate-followups.js?v=4"></script>
 <script defer src="js/customer-signed-doc-upload.js?v=9"></script>
 <script defer src="js/customer-portal.js?v=7"></script>
 <script defer src="js/clipboard-fix.js?v=2"></script>
@@ -3007,16 +3007,16 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      owed rule and invoice cache, and fails closed without it — which blocked
      every customer here until 2026-10-05. -->
 <script defer src="js/collected-revenue.js?v=5"></script>
-<script defer src="js/review-engine.js?v=11"></script>
+<script defer src="js/review-engine.js?v=12"></script>
 <script defer src="js/lead-brief.js?v=2"></script>
 <!-- 2026-10-16: the "Job done" hand-off (QR drawn in the page by qr-code.js). Since 2026-11-08
      review-handoff-lazy.js loads qr-code.js + review-handoff.js only for a lead at Install Done or later. -->
-<script defer src="js/review-handoff-lazy.js?v=1"></script>
-<script defer src="js/profit-tracker.js?v=8"></script>
+<script defer src="js/review-handoff-lazy.js?v=2"></script>
+<script defer src="js/profit-tracker.js?v=9"></script>
 <script defer src="js/lead-scoring.js?v=3"></script>
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
 <script defer src="js/post-job-drafts-logic.js?v=1"></script>
-<script defer src="js/job-closeout.js?v=2"></script>
+<script defer src="js/job-closeout.js?v=3"></script>
 <script defer src="js/customer-checklist.js?v=4"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
@@ -3044,14 +3044,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Wave 52: last-shared chip in the customer header. Mirrors the
      W44 kanban badge so both surfaces show the same cue. -->
 <script defer src="js/customer-last-shared-chip.js?v=2"></script>
-<script defer src="js/customer-calls.js?v=17"></script>
+<script defer src="js/customer-calls.js?v=18"></script>
 <script defer src="js/customer-viewed-chip.js?v=2"></script>
 <script defer src="js/customer-sibling-snooze.js?v=2"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/templates-library.js?v=4"></script>
 <script defer src="js/smart-followup.js?v=7"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
-<script defer src="js/lead-score.js?v=2"></script>
+<script defer src="js/lead-score.js?v=3"></script>
 <!-- W137: Customer-page score chip + breakdown panel -->
 <script defer src="js/lead-score-panel.js?v=2"></script>
 <script defer src="js/customer-smart-followup-panel.js?v=4"></script>
@@ -3277,11 +3277,11 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->
-<script defer src="js/schedule-planner-logic.js?v=3"></script>
+<script defer src="js/schedule-planner-logic.js?v=4"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/po-name.js?v=1"></script>
 <script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=5"></script>
+<script defer src="js/production.js?v=6"></script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      Voice Intelligence mount (C4)
@@ -3304,7 +3304,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="/pro/js/quick-capture-inbox.js?v=4"></script>
 <!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
-<script defer src="/pro/js/command-palette.js?v=9"></script>
+<script defer src="/pro/js/command-palette.js?v=10"></script>
 <!-- Visit recorder launcher (2026-10-13): Record visit + do-not-record toggle. -->
 <script defer src="/pro/js/visit-recorder-launcher.js?v=7"></script>
 <!-- W149: FAB stack coordinator — hides voice/inbox FABs when a

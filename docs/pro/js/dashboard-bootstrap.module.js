@@ -584,6 +584,8 @@
     create_job:     'job_created',
     start_install:  'install_in_progress',
     close_job:      'closed',
+    // Jo's live test (2026-12-12): Invoiced → paid in full.
+    mark_paid:      'final_payment',
     // 2026-09-15 (Warranty Claim lane): both route through moveCard() same as
     // every other kind:'stage' action above — the actual UI (gathering a
     // reason/description, or requiring resolution notes) is a GUARD inside

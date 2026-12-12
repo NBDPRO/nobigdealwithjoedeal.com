@@ -20,6 +20,7 @@
     "add-job-stage-address-dates-2026-12-12.test.js",
     "jobs-stages-live-test-2026-12-12.test.js",
     "job-focus-2026-12-12.test.js",
+    "invoiced-stage-2026-12-12.test.js",
     "ds-safety-logic-2026-11-29.test.js",
     "ds-streaks-logic-2026-11-29.test.js",
     "ds-layout-focus-2026-11-29.test.js",

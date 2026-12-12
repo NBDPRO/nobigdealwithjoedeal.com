@@ -114,12 +114,12 @@
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=8',
+      'js/profit-tracker.js?v=9',
       'js/expenses.js?v=19',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
-      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=3',
+      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=4',
       // Sub payments sorter (2026-10-19): inert until the subPaymentsSorter flag is on.
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
@@ -130,7 +130,7 @@
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
       'css/sub-paperwork.css?v=1', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=3',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
-      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=3',
+      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
       // renders when this has loaded.
       'js/hd-import.js?v=5',
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=15'
+      'js/money-dashboard.js?v=16'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -221,10 +221,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=44',
+      'js/document-generator.js?v=45',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=30',
+      'js/doc-preflight.js?v=31',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -372,7 +372,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=13',
+      'js/photo-engine.js?v=14',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -533,7 +533,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=42'
+      'js/call-center-view.js?v=43'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -572,7 +572,7 @@
     // dashboard-bootstrap.module.js once the claims are known (no boot <script> tag).
     canvasser: [
       'css/canvasser.css?v=2',
-      'js/canvasser-logic.js?v=2',
+      'js/canvasser-logic.js?v=3',
       'js/canvasser-ui.js?v=1'
     ],
     closesweek: [

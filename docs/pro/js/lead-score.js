@@ -88,6 +88,7 @@
     install_scheduled:     14,
     install_in_progress:   12,
     install_complete:       8,   // post-install drops because the
+    invoiced:               5,
     final_payment:          5,   // primary sales work is done
     completed:              4,
     closed:                 4,

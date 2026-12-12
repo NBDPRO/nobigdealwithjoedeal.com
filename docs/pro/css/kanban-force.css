@@ -115,6 +115,7 @@
   .kh-instdone{color:#4ade80;}
   .kh-photos{color:#6ee7b7;}
   .kh-deduct{color:#5eead4;}
+  .kh-invoiced{color:#67e8f9;}
   .kh-finpay{color:#2dd4bf;}
   .kh-closed{color:#4ade80;}
   /* Light-mode: deepen stage colors for legibility on light surfaces. */
@@ -145,6 +146,7 @@
   :root[data-mode="light"] .kh-instdone { color:#15803d; }
   :root[data-mode="light"] .kh-photos   { color:#047857; }
   :root[data-mode="light"] .kh-deduct   { color:#0f766e; }
+  :root[data-mode="light"] .kh-invoiced { color:#0e7490; }
   :root[data-mode="light"] .kh-finpay   { color:#0f766e; }
   :root[data-mode="light"] .kh-closed   { color:#15803d; }
   /* View switcher buttons */
