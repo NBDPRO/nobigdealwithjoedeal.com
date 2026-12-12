@@ -63,7 +63,7 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=9" as="script">
+<link rel="preload" href="js/crm-leads.js?v=10" as="script">
 <link rel="preload" href="js/crm-pipeline.js?v=24" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=12" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=13" as="script">
 <link rel="preload" href="js/crm.js?v=38" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=287"></script>
+<script src="js/script-loader.js?v=288"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=51"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=52"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -2214,7 +2214,6 @@
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
-          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5703,13 +5702,16 @@
                Lead select and SOURCE_ALIASES in lead-source-roi.js: a stored
                value missing from this list renders the select BLANK, and
                saving then writes the blank over the real source. That is how
-               nine Thumbtack leads became 'Online' on 2026-09-06. -->
+               nine Thumbtack leads became 'Online' on 2026-09-06.
+               Yelp was taken out on 2026-12-12 (the owner dropped Yelp). A lead
+               still stored as 'Yelp' is read as 'Other' (dashboard-bootstrap
+               loadLeads, editLead in crm-portal-bridge.js, numbers-logic.js
+               SOURCE_ALIASES), so it opens as Other and saves as Other. -->
           <option value="Door Knock">Door Knock</option>
           <option value="Storm Canvass">Storm Canvass</option>
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
-          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5906,7 +5908,7 @@
     </div>
     <div class="mrow">
       <div class="mfield"><label>Source</label>
-        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Yelp</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
+        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
       </div>
       <div class="mfield"><label>Referral Code <span class="mlabel-hint" style="opacity:.6;font-weight:400;">(if referred)</span></label>
         <input type="text" id="lReferralCode" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
@@ -7394,7 +7396,7 @@
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
 <script defer src="js/today-plan.js?v=10"></script>
-<script defer src="js/crm-leads.js?v=9"></script>
+<script defer src="js/crm-leads.js?v=10"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
@@ -7410,7 +7412,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=9"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=12"></script>
+<script defer src="js/crm-portal-bridge.js?v=13"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7486,8 +7488,8 @@
      spend + cost per lead, the required lost reason. numbers-logic.js is the
      pure rules; numbers-data.js the owner-only reads/writes; the picker is
      the required "Why was it lost?" sheet (crm-pipeline / crm-leads). -->
-<script defer src="js/numbers-logic.js?v=4"></script>
-<script defer src="js/numbers-data.js?v=2"></script>
+<script defer src="js/numbers-logic.js?v=5"></script>
+<script defer src="js/numbers-data.js?v=3"></script>
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <!-- Keyboard contract for the self-built dialogs (Escape, focus in / back, Tab trap): window.nbdOverlay.
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->

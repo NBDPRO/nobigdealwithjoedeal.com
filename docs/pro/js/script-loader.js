@@ -109,13 +109,13 @@
     // window.ProfitTracker.computeJobPLWithExpenses at render — so it must ride
     // this bundle or the margin silently degrades to "set Job Value".
     expenses: [
-      'js/expense-config.js?v=5',
+      'js/expense-config.js?v=6',
       // Same ?v as customer.html, which keeps this file EAGER: its
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
       'js/profit-tracker.js?v=8',
-      'js/expenses.js?v=19',
+      'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -184,7 +184,7 @@
     // the owner-only data reads (numbers-data.js) are eager on the page; this
     // is just the view.
     weekreview: [
-      'js/week-review.js?v=3'
+      'js/week-review.js?v=4'
     ],
     // Catch up my numbers (2026-10-04, #/catchup): the deck rules, then the
     // view. numbers-logic / numbers-data / the lost-reason picker and

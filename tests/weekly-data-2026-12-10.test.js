@@ -108,9 +108,9 @@ section('3. weekly-data.js: owner only, the tenant\'s own doc, cleaned input');
   }
   {
     const SPEND = 'companies/co1/owner_numbers/lead_spend';
-    const { ctx, calls } = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' }, docs: { [SPEND]: { months: { '2026-12': { yelp: 31000 } } } } });
+    const { ctx, calls } = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' }, docs: { [SPEND]: { months: { '2026-12': { nextdoor: 31000 } } } } });
     const m = await ctx.NBDWeeklyData.loadMonthlySpend();
-    ok('owner: the spend read is the tenant\'s own lead_spend doc, months as saved', calls.gets.join() === SPEND && m && m['2026-12'].yelp === 31000, JSON.stringify([calls.gets, m]));
+    ok('owner: the spend read is the tenant\'s own lead_spend doc, months as saved', calls.gets.join() === SPEND && m && m['2026-12'].nextdoor === 31000, JSON.stringify([calls.gets, m]));
     const empty = load(FILES, { uid: 'u1', claims: { companyId: 'co1', role: 'owner' } });
     const e = await empty.ctx.NBDWeeklyData.loadMonthlySpend();
     ok('no spend doc yet: an empty object (nothing entered), not null', e && typeof e === 'object' && Object.keys(e).length === 0, JSON.stringify(e));

@@ -564,6 +564,10 @@ function editLead(id){
   if (_nbdReg && typeof _nbdReg.setSelectedTrades === 'function') {
     _nbdReg.setSelectedTrades(Array.isArray(l.trades) ? l.trades : []);
   }
+  // LEGACY (2026-12-12): the owner dropped Yelp, so the picker has no Yelp
+  // option. A lead still stored as 'Yelp' opens as 'Other' (not blank, not an
+  // extra Yelp option), and Save writes 'Other'. See the comment above qaSource.
+  const _src = (typeof l.source === 'string' && /^\s*yelp\s*$/i.test(l.source)) ? 'Other' : l.source;
   // A stored source the select has no option for — the server-written
   // funnel values ('Website — Contact form', 'Website — Inspection / Storm
   // tool', …) or 'Phone call' — rendered blank and Save wrote source: '' over
@@ -576,8 +580,8 @@ function editLead(id){
     const o = document.createElement('option');
     o.value = val; o.textContent = val; o.setAttribute('data-nbd-stored', '1');
     sel.appendChild(o);
-  })(document.getElementById('lSource'), l.source);
-  setV('lSource',l.source||'Door Knock');
+  })(document.getElementById('lSource'), _src);
+  setV('lSource',_src||'Door Knock');
   setV('lReferralCode', l.redeemReferralCode||'');
   setV('lDamageType',l.damageType||'');
   setV('lClaimStatus',l.claimStatus||'No Claim');

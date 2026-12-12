@@ -67,11 +67,17 @@
       return false;
     }
   }
+  /** The fields one source's month writes: its key, plus 0 over a legacy key that folds into it (numbers-logic spendPatch). */
+  function _fields(key, cents) {
+    var N = window.NBDNumbers;
+    if (N && typeof N.spendPatch === 'function') return N.spendPatch(key, cents);
+    var p = {}; p[key] = cents; return p;
+  }
   /** One month, one source: cents (0 clears it). */
   async function saveSpendMonth(month, key, cents) {
     if (!/^\d{4}-\d{2}$/.test(String(month)) || !/^[a-z0-9_]{1,40}$/.test(String(key))) return false;
     var c = Math.max(0, Math.round(Number(cents) || 0));
-    var patch = {}; patch[month] = {}; patch[month][key] = c;
+    var patch = {}; patch[month] = _fields(key, c);
     return _writeMonths(patch);
   }
   /** CSV import: { 'YYYY-MM': cents } for one source, replacing those months. */
@@ -80,7 +86,7 @@
     var patch = {};
     Object.keys(byMonth || {}).forEach(function (m) {
       if (!/^\d{4}-\d{2}$/.test(m)) return;
-      patch[m] = {}; patch[m][key] = Math.max(0, Math.round(Number(byMonth[m]) || 0));
+      patch[m] = _fields(key, Math.max(0, Math.round(Number(byMonth[m]) || 0)));
     });
     if (!Object.keys(patch).length) return false;
     return _writeMonths(patch);

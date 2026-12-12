@@ -951,7 +951,7 @@ async function run() {
   await assertSucceeds(setDoc(doc(solo, 'leads/bf-solo'), bfLead('solo1', 'solo1')));                        // a solo operator is the owner
   await assertFails(setDoc(doc(alice, 'leads/bf-rep'), bfLead('alice', 'co-a')));                             // a sales rep may not write paymentBackfill
   await assertSucceeds(setDoc(doc(alice, 'leads/not-bf'), bfLead('alice', 'co-a', { paymentBackfill: undefined })));  // an ordinary lead is unchanged
-  await assertFails(setDoc(doc(coAdmin, 'leads/bf-confirmed'), bfLead('carol', 'co-a', { confirmedSource: 'yelp' })));   // the source is never guessed on create
+  await assertFails(setDoc(doc(coAdmin, 'leads/bf-confirmed'), bfLead('carol', 'co-a', { confirmedSource: 'referral' })));   // the source is never guessed on create
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-job'), bfLead('carol', 'co-a', { activeJobId: 'j1' })));               // the job is made by the server mirror
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-consent'), bfLead('carol', 'co-a', { tcpaConsent: true })));           // no texting consent can be written
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-tenant'), bfLead('carol', 'co-b')));

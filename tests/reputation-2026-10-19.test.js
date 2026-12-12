@@ -22,6 +22,7 @@
  */
 'use strict';
 const fs = require('fs');
+const { parseTags } = require('./lib/src-kit');
 const path = require('path');
 const vm = require('vm');
 
@@ -61,11 +62,11 @@ console.log('permissions and patches');
 {
   ok('solo operator, company_admin and platform admin can see it', P.canSee({}, 'u1') && P.canSee({ companyId: 'u1' }, 'u1') && P.canSee({ role: 'company_admin', companyId: 'c' }, 'u2') && P.canSee({ role: 'admin' }, 'u3'));
   ok('manager, rep, viewer, foreign-company member and signed-out user cannot', !P.canSee({ role: 'manager', companyId: 'c' }, 'u') && !P.canSee({ role: 'sales_rep', companyId: 'c' }, 'u') && !P.canSee({ role: 'viewer' }, 'u') && !P.canSee({ companyId: 'x' }, 'u') && !P.canSee({}, null));
-  ok('four platforms: Google, Yelp, Thumbtack, other', P.PLATFORMS.map((p) => p.key).join() === 'google,yelp,thumbtack,other');
+  ok('three platforms: Google, Thumbtack, other (Yelp dropped 2026-12-12)', P.PLATFORMS.map((p) => p.key).join() === 'google,thumbtack,other');
   const ID = { companyId: 'co', leadId: 'A' };
-  const s = P.seenPatch(true, 'yelp', 2, 'u1', 'TS', null, ID);
+  const s = P.seenPatch(true, 'thumbtack', 2, 'u1', 'TS', null, ID);
   ok('seen doc is exactly the eight rule keys', Object.keys(s).sort().join() === 'companyId,leadId,platform,rating,responded,reviewSeen,updatedAt,updatedBy');
-  ok('seen doc values', s.companyId === 'co' && s.leadId === 'A' && s.reviewSeen === true && s.platform === 'yelp' && s.rating === 2 && s.responded === false && s.updatedAt === 'TS' && s.updatedBy === 'u1');
+  ok('seen doc values', s.companyId === 'co' && s.leadId === 'A' && s.reviewSeen === true && s.platform === 'thumbtack' && s.rating === 2 && s.responded === false && s.updatedAt === 'TS' && s.updatedBy === 'u1');
   ok('bad platform, half star, 0, 6, text rating, no user, no company and no lead give no doc', [P.seenPatch(true, 'facebook', 3, 'u', 'T', null, ID), P.seenPatch(true, 'google', 3.5, 'u', 'T', null, ID), P.seenPatch(true, 'google', 0, 'u', 'T', null, ID), P.seenPatch(true, 'google', 6, 'u', 'T', null, ID), P.seenPatch(true, 'google', '5', 'u', 'T', null, ID), P.seenPatch(true, 'google', 5, null, 'T', null, ID), P.seenPatch(true, 'google', 5, 'u', 'T', null, { leadId: 'A' }), P.seenPatch(true, 'google', 5, 'u', 'T', null, { companyId: 'co' }), P.seenPatch(true, 'google', 5, 'u', 'T', null)].every((x) => x === null));
   const u = P.seenPatch(false, null, null, 'u1', 'TS', null, ID);
   ok('undo clears platform and rating and resets replied, still stamped', u.reviewSeen === false && u.platform === null && u.rating === null && u.responded === false && u.updatedBy === 'u1' && u.companyId === 'co');
@@ -76,6 +77,13 @@ console.log('permissions and patches');
   const same = P.seenPatch(true, 'google', 2, 'u1', 'TS', { reviewSeen: true, platform: 'google', rating: 2, responded: true }, ID);
   const diff = P.seenPatch(true, 'google', 1, 'u1', 'TS', { reviewSeen: true, platform: 'google', rating: 2, responded: true }, ID);
   ok('re-logging the same review keeps "replied"; a different rating resets it', same.responded === true && diff.responded === false);
+  // 2026-12-12: Yelp dropped. An entry stored as 'yelp' is LEGACY: it reads as Other and every save of it writes 'other'.
+  ok('legacy: yelp can no longer be logged as a new review', P.seenPatch(true, 'yelp', 3, 'u1', 'TS', null, ID) === null && !P.isPlatform('yelp'));
+  const legacy = { reviewSeen: true, platform: 'yelp', rating: 2, responded: false };
+  ok('legacy: a stored yelp entry reads as Other (label too)', P.seenInfo(legacy).platform === 'other' && P.platformLabel(P.seenInfo(legacy).platform) === 'Other' && P.platformOf('yelp') === 'other' && P.platformOf('google') === 'google');
+  const lr = P.respondedPatch(true, legacy, 'u1', 'TS', ID);
+  ok('legacy: "I replied" on a stored yelp entry still works and writes other', lr && lr.responded === true && lr.platform === 'other' && lr.rating === 2);
+  ok('legacy: re-logging it as Other with the same stars keeps "replied"', P.seenPatch(true, 'other', 2, 'u1', 'TS', Object.assign({}, legacy, { responded: true }), ID).responded === true);
 }
 
 // ── 2. paid jobs + ask status ──────────────────────────────────────────
@@ -103,10 +111,10 @@ const paid = P.paidLeads(invs, paymentsOf, isOwed);
     && P.askInfo(lead('G')).status === 'not_yet');
   ok('a declined flag does not hide a real ask', P.askInfo(lead('H', { reviewAskDeclined: true, reviewRequested: true })).status === 'asked');
   const leads = [lead('PAID1', { reviewRequested: true, reviewRequestedAt: D(2026, 10, 5) }), lead('PAID2'), lead('NOPAY', { reviewRequested: true, reviewRequestedAt: D(2026, 10, 5) }), lead('PAID3', { deleted: true }), lead('PAID4', { isProspect: true })];
-  const rows = P.buildRows(leads, Object.assign({ PAID3: { collectedCents: 1, lastPaidMs: 1 }, PAID4: { collectedCents: 1, lastPaidMs: 1 } }, paid), { PAID2: { reviewSeen: true, platform: 'yelp', rating: 4, responded: false } });
+  const rows = P.buildRows(leads, Object.assign({ PAID3: { collectedCents: 1, lastPaidMs: 1 }, PAID4: { collectedCents: 1, lastPaidMs: 1 } }, paid), { PAID2: { reviewSeen: true, platform: 'thumbtack', rating: 4, responded: false } });
   ok('rows are paid customers only, newest payment first; a lead with no payment is never "asked"', rows.map((r) => r.id).join() === 'PAID1,PAID2' && !rows.some((r) => r.id === 'NOPAY'));
   ok('asked vs not asked is right per row', rows[0].ask.status === 'asked' && rows[1].ask.status === 'not_yet');
-  ok('the log joins by lead id: PAID2 has a 4-star Yelp review, PAID1 none; a lead field named reputation is ignored', rows[1].seen.seen && rows[1].seen.platform === 'yelp' && rows[1].seen.rating === 4 && !rows[0].seen.seen && !P.buildRows([lead('PAID1', { reputation: { reviewSeen: true, platform: 'google', rating: 1 } })], paid, {})[0].seen.seen);
+  ok('the log joins by lead id: PAID2 has a 4-star Thumbtack review, PAID1 none; a lead field named reputation is ignored', rows[1].seen.seen && rows[1].seen.platform === 'thumbtack' && rows[1].seen.rating === 4 && !rows[0].seen.seen && !P.buildRows([lead('PAID1', { reputation: { reviewSeen: true, platform: 'google', rating: 1 } })], paid, {})[0].seen.seen);
 }
 
 // ── 3. counts + alerts ─────────────────────────────────────────────────
@@ -114,7 +122,7 @@ console.log('counts and the owner-only low-rating alert');
 const mk = (id) => ({ id, name: 'Name ' + id, first: id, ask: { status: 'asked', askedAtMs: D(2026, 10, 8), channel: 'email' }, seen: { seen: false, platform: '', rating: 0, responded: false }, privateRating: 0, lastPaidMs: 1, collectedCents: 1 });
 const seenRow = (id, platform, rating, responded) => Object.assign(mk(id), { seen: { seen: true, platform, rating, responded: !!responded } });
 const rowsC = [
-  seenRow('five', 'google', 5), seenRow('four', 'yelp', 4), seenRow('three', 'google', 3), seenRow('two', 'thumbtack', 2), seenRow('one', 'google', 1), seenRow('oneReplied', 'google', 1, true),
+  seenRow('five', 'google', 5), seenRow('four', 'thumbtack', 4), seenRow('three', 'google', 3), seenRow('two', 'thumbtack', 2), seenRow('one', 'google', 1), seenRow('oneReplied', 'google', 1, true),
   mk('quiet'), Object.assign(mk('old'), { ask: { status: 'asked', askedAtMs: D(2026, 9, 1), channel: 'email' } }), Object.assign(mk('na'), { ask: { status: 'not_yet', askedAtMs: 0 } }), Object.assign(mk('skip'), { ask: { status: 'skipped', askedAtMs: 0 } }),
 ];
 {
@@ -131,7 +139,7 @@ const rowsC = [
   ok('a manager, rep or viewer gets no alert at all (owner only)', ['manager', 'sales_rep', 'viewer'].every((role) => P.lowAlerts(rowsC, { role, companyId: 'co' }, 'u9').length === 0));
   ok('an asked-but-unlogged customer is not an alert', !low.some((r) => r.id === 'quiet'));
   const t = P.alertText(3) + '|' + P.alertText(1);
-  ok('alert text is a count only: no name, address, platform or stars', t === '3 reviews need your reply|1 review needs your reply' && !/Name|ZZ_QA|google|yelp|★/.test(t));
+  ok('alert text is a count only: no name, address, platform or stars', t === '3 reviews need your reply|1 review needs your reply' && !/Name|ZZ_QA|google|thumbtack|yelp|★/.test(t));
   ok('"asked >14 days ago, nothing logged" lists only that customer', P.silentAsks(rowsC, NOW, 14).map((r) => r.id).join() === 'old');
 }
 
@@ -261,13 +269,15 @@ const QI = () => [paidInv('ZZ_QA_1', D(2026, 10, 10)), paidInv('ZZ_QA_2', D(2026
       ok('nothing written before a tap', e.writes.length === 0);
       e.click({ 'data-rep-log': 'ZZ_QA_2' });
       ok('Got a review opens platform + stars with Save disabled', /data-rep-plat="google"/.test(e.overlay().innerHTML) && /data-rep-act="save-log" disabled/.test(e.overlay().innerHTML));
-      e.click({ 'data-rep-plat': 'yelp' }); e.click({ 'data-rep-star': '1' });
+      const plats = parseTags(e.overlay().innerHTML).$$('[data-rep-plat]').map((b) => b.attr('data-rep-plat'));
+      ok('the platform choices are Google, Thumbtack and Other (no Yelp)', plats.join() === 'google,thumbtack,other');
+      e.click({ 'data-rep-plat': 'thumbtack' }); e.click({ 'data-rep-star': '1' });
       ok('Save enables once both are picked', !/data-rep-act="save-log" disabled/.test(e.overlay().innerHTML));
       e.click({ 'data-rep-act': 'save-log' });
       await until(() => e.writes.length === 1, 'write');
       const w0 = e.writes[0];
       ok('one tap writes exactly one review_log doc, keyed by the lead id, and nothing else', e.writes.length === 1 && w0.ref.c === 'review_log' && w0.ref.id === 'ZZ_QA_2' && Object.keys(w0.patch).sort().join() === 'companyId,leadId,platform,rating,responded,reviewSeen,updatedAt,updatedBy');
-      ok('doc: yelp, 1 star, company, lead, server time, caller', w0.patch.platform === 'yelp' && w0.patch.rating === 1 && w0.patch.updatedAt === 'SERVER_TS' && w0.patch.updatedBy === 'u1' && w0.patch.reviewSeen === true && w0.patch.companyId === 'u1' && w0.patch.leadId === 'ZZ_QA_2');
+      ok('doc: thumbtack, 1 star, company, lead, server time, caller', w0.patch.platform === 'thumbtack' && w0.patch.rating === 1 && w0.patch.updatedAt === 'SERVER_TS' && w0.patch.updatedBy === 'u1' && w0.patch.reviewSeen === true && w0.patch.companyId === 'u1' && w0.patch.leadId === 'ZZ_QA_2');
       await until(() => e.badge.textContent === '2', 'badge');
       ok('the alert badge goes to 2 at once, and a toast tells Jo it needs a reply', e.badge.textContent === '2' && e.toasts.some((t) => /needs your reply/.test(t[0])));
       ok('nothing else was sent anywhere (only the Google summary was fetched)', e.reads.fetch.length === 1);

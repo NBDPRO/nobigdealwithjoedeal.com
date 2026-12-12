@@ -196,7 +196,9 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
   console.log('\nC. channel (email vs copy)');
   if (DL) {
     ok('email on file -> one-click email', DL.channelFor(leadOf()) === 'email');
-    ok('Thumbtack customer -> COPY even with an email', DL.channelFor(leadOf({ source: 'Thumbtack' })) === 'copy' && DL.channelFor(leadOf({ leadSource: 'yelp_leads' })) === 'copy');
+    ok('Thumbtack customer -> COPY even with an email', DL.channelFor(leadOf({ source: 'Thumbtack' })) === 'copy' && DL.channelFor(leadOf({ leadSource: 'thumbtack_leads' })) === 'copy');
+    // 2026-12-12: Yelp dropped. A legacy Yelp-tagged customer is an ordinary (Other) customer: email when one is on file.
+    ok('legacy Yelp customer -> no longer a marketplace COPY; email when on file', DL.channelFor(leadOf({ source: 'Yelp' })) === 'email' && DL.channelFor(leadOf({ leadSource: 'yelp_leads' })) === 'email');
     ok('phone-only customer -> COPY', DL.channelFor(leadOf({ email: '' })) === 'copy' && DL.channelFor(leadOf({ email: 'not-an-email' })) === 'copy');
     const d = DL.decide({ leadId: 'L1', event: 'paid_in_full', kind: 'paid_receipt', lead: leadOf({ source: 'Thumbtack' }), profile: OAKS, tenantKey: 'u1', jobId: 'j1', paidCents: 100 });
     ok('a copy draft stores no recipient', d.action === 'create' && d.doc.channel === 'copy' && d.doc.to === '');
@@ -391,7 +393,7 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
       && (code.match(/status:\s*'[a-z]+'/g) || []).every((m) => /'(copied|dismissed)'/.test(m)) && !/updateDoc\([^)]*,\s*\{[^}]*\b(to|emailKind|companyId|userId|leadId)\s*:/.test(code));
     const kick = stripComments(read('docs/pro/js/customer-bootstrap.module.js'));
     ok('lazy-loaded from the customer page (ScriptLoader.load) — not an eager <script> tag',
-      /_kickDocDrafts\(lead, id\)/.test(kick) && /SL\.load\('js\/doc-drafts-ui\.js\?v=1'\)/.test(kick) && !/doc-drafts-ui\.js/.test(read('docs/pro/customer.html')) && !/doc-drafts-ui\.js/.test(read('docs/pro/dashboard.html')));
+      /_kickDocDrafts\(lead, id\)/.test(kick) && /SL\.load\('js\/doc-drafts-ui\.js\?v=\d+'\)/.test(kick) && !/doc-drafts-ui\.js/.test(read('docs/pro/customer.html')) && !/doc-drafts-ui\.js/.test(read('docs/pro/dashboard.html')));
     ok('viewers never load the queue', /role === 'viewer'[\s\S]{0,60}return/.test(kick.slice(kick.indexOf('function _kickDocDrafts'))));
   }
 
@@ -461,8 +463,8 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
     }
     // (3) Copy / Mark sent
     ok('Mark sent is blocked while a [[placeholder]] is left', UI.markSentBlockers({ subject: 's', body: 'x [[amount paid]]' }).length === 1 && UI.markSentBlockers({ subject: 's', body: 'x' }).length === 0);
-    ok('"copied" timeline text names Thumbtack/Yelp only for a copy-channel draft',
-      /Thumbtack/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')) && !/Thumbtack|Yelp/.test(UI.timelineText({ channel: 'email', label: 'L' }, 'S', 'copied')));
+    ok('"copied" timeline text names Thumbtack only for a copy-channel draft',
+      /Thumbtack/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')) && !/Thumbtack|Yelp/.test(UI.timelineText({ channel: 'email', label: 'L' }, 'S', 'copied')) && !/Yelp/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')));
     {
       const code = stripComments(read('docs/pro/js/doc-drafts-ui.js'));
       ok('bookkeeping failure after a delivered send is its own message, never "Could not send"',

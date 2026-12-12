@@ -797,7 +797,7 @@
   // (DIRECT — leadCost lives on the LEAD doc, not an expenses/{id} row, by
   // deliberate 09-06 decision, so it never double-books the same dollar in
   // two places) and Marketing & Advertising (OVERHEAD — the real expenses
-  // ledger: Yelp/Angi monthly invoices, general ads, logged by hand since
+  // ledger: Angi monthly invoices, general ads, logged by hand since
   // those arrive as invoices, not a per-lead API figure). Reads
   // window._leads directly so this has real numbers even before anyone logs
   // a conventional expense.
@@ -905,7 +905,7 @@
         '</div>' +
         '<div>' +
           '<div class="ui-kv">' +
-          '<span>Marketing &amp; Advertising <span class="ui-hint">(overhead — logged by hand, e.g. Yelp/Angi invoices)</span></span>' +
+          '<span>Marketing &amp; Advertising <span class="ui-hint">(overhead — logged by hand, e.g. Angi invoices)</span></span>' +
           '<span class="exx-w700">' + money(ls.marketingCents) + '</span></div>' +
           (ls.marketingCents < 0 ? '<div class="exx-fs11px-cgold-mb10px">⚠ Marketing credits are more than the marketing costs logged.</div>' : '') +
           bar(Math.max(0, mktPct), 'var(--blue,#3b82f6)') +

@@ -54,7 +54,7 @@ const STAGES = [
   'install_in_progress', 'install_complete', 'final_payment', 'closed',
 ];
 const SOURCES = [
-  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack', 'Yelp', 'Angi',
+  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack', 'Angi',
   'Website', 'Website — Contact form', 'Website — Inspection / Storm tool',
   'Google', 'Online', 'Direct', 'Other',
 ];

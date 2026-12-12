@@ -751,7 +751,12 @@ function postJob(leads, invoices, nowMs, args, tz) {
 }
 // The owner's own answer to "where did this customer come from" (leads/{id}.confirmedSource,
 // docs/pro/js/lead-source-fixer.js). The intake `source` is only a hint.
-const CONFIRMED_SOURCES = ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator', 'other'];
+const CONFIRMED_SOURCES = ['thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator', 'other'];
+// LEGACY, read-only (2026-12-12, Yelp dropped): a confirmedSource stored as 'yelp' reads as 'other',
+// and an intake source of 'Yelp' as 'Other' (same fold as lead-source-fixer.js / numbers-logic.js).
+const LEGACY_CONFIRMED = { yelp: 'other' };
+function confirmedOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_CONFIRMED, v) ? LEGACY_CONFIRMED[v] : v; }
+function intakeOf(v) { return /^\s*yelp\s*$/i.test(String(v == null ? '' : v)) ? 'Other' : v; }
 // A source is free text from intake forms and expense rows; the bots read these rows as data, so a row key is one
 // printable line, capped (pass-2 item 6, 2026-10-25). The same raw text still lands on the same row.
 function sourceKey(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
@@ -773,11 +778,12 @@ function leadSources(leads, expenses, nowMs, days) {
   activeLeads(leads).forEach((l) => {
     const t = ms(l.createdAt) || ms(l.updatedAt);
     if (!t || t < cut) return;
-    if (CONFIRMED_SOURCES.indexOf(l.confirmedSource) !== -1) {
-      const c = (conf[l.confirmedSource] = conf[l.confirmedSource] || { source: l.confirmedSource, leads: 0, won: 0 });
+    const cs = confirmedOf(l.confirmedSource);
+    if (CONFIRMED_SOURCES.indexOf(cs) !== -1) {
+      const c = (conf[cs] = conf[cs] || { source: cs, leads: 0, won: 0 });
       c.leads++; if (_SRK.isSale(l)) c.won++;
     } else unconfirmed++;
-    const r = row(sourceKey(l.source) || 'Unknown'); r.leads++;
+    const r = row(sourceKey(intakeOf(l.source)) || 'Unknown'); r.leads++;
     // Won = THE sale test (stage-roles.js isSale: won, in production or
     // Contract Signed), the same set as the CRM's lead-source table — the won
     // role alone counted a signed contract as open.
@@ -787,7 +793,7 @@ function leadSources(leads, expenses, nowMs, days) {
     if (!e || !e.marketingSource || e.deleted === true) return;
     const t = Date.parse(e.date) || ms(e.createdAt);
     if (!t || t < cut) return;
-    row(sourceKey(e.marketingSource) || 'Unknown').spend += expenseSignedCents(e);
+    row(sourceKey(intakeOf(e.marketingSource)) || 'Unknown').spend += expenseSignedCents(e);
   });
   const out = Object.values(rows).map((r) => ({
     source: r.source, leads: r.leads, won: r.won, lost: r.lost, open: r.open,
@@ -798,7 +804,7 @@ function leadSources(leads, expenses, nowMs, days) {
   const confirmed = Object.values(conf).sort((x, y) => y.leads - x.leads);
   return { days: d, sources: out,
     confirmed_sources: confirmed, unconfirmed_leads: unconfirmed,
-    note: 'win_rate = won ÷ decided (won + lost). Spend counts expenses tagged with a marketing source. `sources` is the intake tag, a hint that misattributes (Yelp and Thumbtack leads are often tagged otherwise); `confirmed_sources` is the owner’s own answer per customer, counts only, and unconfirmed_leads still has no answer. No money here: collected dollars per confirmed source live in the CRM (Where customers came from).' };
+    note: 'win_rate = won ÷ decided (won + lost). Spend counts expenses tagged with a marketing source. `sources` is the intake tag, a hint that misattributes (Thumbtack leads are often tagged otherwise); `confirmed_sources` is the owner’s own answer per customer, counts only, and unconfirmed_leads still has no answer. No money here: collected dollars per confirmed source live in the CRM (Where customers came from).' };
 }
 const DIRECT = 'direct';
 const MARGIN_DROP_POINTS = 5;

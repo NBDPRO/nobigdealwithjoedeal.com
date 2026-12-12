@@ -435,7 +435,7 @@ async function saveLead(){
       damageType: document.getElementById('lDamageType')?.value||'',
       claimStatus: document.getElementById('lClaimStatus')?.value||'No Claim',
       jobValue: parseFloat(document.getElementById('lJobValue')?.value)||0,
-      // What this lead cost to acquire (Thumbtack/Yelp/Angi fee). Deliberately
+      // What this lead cost to acquire (Thumbtack/Angi fee). Deliberately
       // sits beside jobValue: the two numbers only mean something next to each
       // other. DOLLARS, matching jobValue — expenses/{id} is the subsystem that
       // stores integer cents, lead docs do not.

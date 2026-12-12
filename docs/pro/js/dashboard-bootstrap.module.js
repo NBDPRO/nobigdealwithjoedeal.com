@@ -3167,8 +3167,12 @@
       // Archive (2026-11-14): archived leads leave the board, kanban, map,
       // search and every other reader of window._leads; the Archived drawer
       // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
+      // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
+      // as 'Other' on every board, report and picker, and the next save of the
+      // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
+      const _legacySrc = (l) => { if (l && typeof l.source === 'string' && /^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
-        .map(d => ({id:d.id,...d.data()}))
+        .map(d => _legacySrc({id:d.id,...d.data()}))
         .filter(l => !l.deleted)
         .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
         .filter(l => {
