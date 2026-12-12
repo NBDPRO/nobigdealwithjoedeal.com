@@ -2,7 +2,9 @@
 /**
  * owner-weekly-digest.js — ownerWeeklyDigest (2026-10-22): Monday 07:30 Eastern,
  * file ONE Agent-inbox `report` per company for its OWNER: collected last week,
- * estimates awaiting signature (projected), calls to return, jobs this week.
+ * estimates awaiting signature (projected), calls to return, last week's new
+ * leads and booked inspections by source (no spend or alerts: every company_admin
+ * can read agent_inbox), jobs this week.
  * Rules and wording: owner-weekly-digest-logic.js.
  *
  * Writes (only when live): agent_inbox/ownerdigest_<company>_<monday>, created
@@ -17,6 +19,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
 const L = require('./agent-mcp-logic');
 const D = require('./owner-weekly-digest-logic');
+const WL = require('./weekly-logic');
 
 const enabled = () => process.env.OWNER_WEEKLY_DIGEST_ENABLED === 'true';
 const isAlreadyExists = (e) => !!e && (e.code === 6 || /already exists/i.test(String(e.message || '')));
@@ -71,10 +74,26 @@ async function ownerFor(db, companyId) {
 async function tzFor(db, companyId) {
   try {
     const s = await db.doc('companyProfile/' + companyId).get();
-    const tz = s.exists ? String((s.data() || {}).timezone || '') : '';
-    if (tz) { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; }
+    const p = s.exists ? (s.data() || {}) : {};
+    // timezone, then timeZone: the same order as the Weekly tab (lead-source-fixer.js weeklyTz)
+    const tz = [p.timezone, p.timeZone].find((z) => typeof z === 'string' && z && z.length <= 64 && L.validTimeZone(z));
+    if (tz) return tz;
   } catch (_) { /* Eastern */ }
   return 'America/New_York';
+}
+
+// The bookings for last week's new-lead count: the owner's own Cal.com bookings (userId = the owner's uid) that
+// start on or after that week's look-back (weekly-logic bookingsFromMs, company zone), the same read and the same
+// window the Weekly tab uses (weekly-data.js loadAppointments). No owner_numbers doc is read: spend and alerts never
+// go in the inbox. A failed read is said in the digest: never "0 booked" for "could not read".
+async function weeklyInputs(db, companyId, owner, fromMs) {
+  try {
+    const snap = await db.collection('appointments').where('userId', '==', String(owner)).where('startTime', '>=', new Date(fromMs)).limit(5000).get();
+    return { appointments: snap.docs.map((d) => Object.assign({ id: d.id }, d.data())) };
+  } catch (e) {
+    logger.warn('[ownerWeeklyDigest] weekly inputs read failed', { companyId, msg: e && e.message });
+    return null;
+  }
 }
 
 async function runDigest({ db, nowMs, live, gatherCalls }) {
@@ -106,7 +125,9 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
       if (owner === NBD_OWNER && gatherCalls) {
         try { callItems = (await gatherCalls({ db, nowMs })).items; } catch (e) { logger.warn('[ownerWeeklyDigest] calls read failed', { msg: e && e.message }); }
       }
-      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, todayYmd, tz });
+      const weekly = await weeklyInputs(db, companyId, owner, WL.bookingsFromMs(D.lastWeek(todayYmd).from, tz));
+      const digest = D.buildDigest({ leads, jobsByLead: jbl, jobsUnavailable: jbl === null, invoices, estimates, deals, callItems, weekly, weeklyUnavailable: weekly === null, todayYmd, tz });
+      if (digest.weeklyError) logger.warn('[ownerWeeklyDigest] weekly section failed', { companyId, msg: digest.weeklyError });
       if (!live) continue;
       const r = D.render(digest);
       try {
@@ -118,7 +139,7 @@ async function runDigest({ db, nowMs, live, gatherCalls }) {
         out.filed++;
         await db.doc('notifications/ownerdigest_' + companyId + '_' + digest.thisWeek.from).set({
           userId: owner, companyId, type: 'agent_inbox', priority: 'normal',
-          title: 'Your Monday digest is in the Agent inbox', message: 'Collected last week, estimates awaiting signature, calls to return, jobs this week.',
+          title: 'Your Monday digest is in the Agent inbox', message: 'Collected last week, new leads, estimates awaiting signature, calls to return, jobs this week.',
           read: false, dismissed: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true }).catch((e) => logger.warn('[ownerWeeklyDigest] bell failed', { msg: e && e.message }));
       } catch (e) {
