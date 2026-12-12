@@ -210,6 +210,15 @@
       '/assets/vendor/apexcharts/apexcharts.min.js',
       'js/rep-report-generator.js?v=7'
     ],
+    // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
+    // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
+    // once it is in. The same file paints the Dashboard view's KPI row
+    // (renderKPIRow), so goTo('dash') asks for it too, and loadLeads() in
+    // dashboard-bootstrap.module.js waits for it before it paints that row
+    // (#kpiRow), only while the row is mounted.
+    analytics: [
+      'js/analytics-kpi.js?v=14'
+    ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
     // inside the Docs view. ~420 KB off the boot path. Order matters:
@@ -661,6 +670,8 @@
     aitree:      ['decision'],
     understand:  ['decision'],
     reports:     ['reports'],
+    board:       ['analytics'],
+    dash:        ['analytics'],
     map:         ['mapvendor'],
     draw:        ['mapvendor', 'drawtool'],
     settings:    ['theme', 'tenantsettings', 'companydocs']
