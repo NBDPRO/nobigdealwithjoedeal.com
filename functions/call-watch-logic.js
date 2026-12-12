@@ -424,6 +424,10 @@ function pipelineProblems(cc, ti, stored, thursday, now, gates) {
   const failed = (thursday || []).filter((t) => t && t.status === 'failed' && (toMs(t.processedAt) || toMs(t.startedAt)) >= now - DAY);
   if (stuck.length) p.push({ key: 'thursday_stuck', text: stuck.length + ' Thursday call(s) stuck processing for 30+ min.' });
   if (failed.length) p.push({ key: 'thursday_failed', text: failed.length + ' Thursday call(s) failed to process in the last day.' });
+  // Every recording copy failed (thursdayRecordingRetry gave up, 2026-12-11):
+  // the call has a transcript but no audio unless someone fetches it from Bland.
+  const noAudio = (thursday || []).filter((t) => require('./integrations/thursday-logic').recordingGaveUp(t));
+  if (noAudio.length) p.push({ key: 'thursday_no_audio', text: noAudio.length + ' Thursday recording(s) could not be copied after 5 tries, so those calls have no recording in NBD Pro.' });
   return p;
 }
 

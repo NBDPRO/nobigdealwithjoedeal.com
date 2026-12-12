@@ -65,12 +65,14 @@ for (const [label, fg, bg] of pairs) {
 ok('control: the old adjuster pair #dd875f on white is < 3 (the maths can fail)', ratio(hex('#dd875f'), WHITE) < 3);
 ok('the on-dark orange #dd875f is not used for any visit-list text', ![ruleProp('.ins-visit .ins-visit-meta', 'color'), ruleProp('.ins-visit .ins-visit-cta', 'color')].some((c) => /dd875f/i.test(String(c))));
 
-console.log('\nThe five visit types, the redirect and the click event');
+console.log('\nThe four visit types, the redirect and the click event');
 const links = [...html.matchAll(/<a class="ins-visit" href="([^"]+)"/g)].map((m) => m[1]);
 const slugs = links.map((h) => (/cal\.com\/nobigdeal\/([a-z-]+)/.exec(h) || [])[1]);
-ok('five visit links, each a nobigdeal cal.com event',
-  links.length === 5 && slugs.every(Boolean) &&
-  ['roof-question-call', 'adjuster-meeting', 'estimate-walkthrough', 'gutter-siding-estimate', 'interior-repair-estimate'].every((s) => slugs.includes(s)), slugs.join(','));
+// Jo, 2026-12-10: no adjuster wording in marketing copy, so the adjuster-meeting
+// card is off /inspect (the cal.com event itself is untouched).
+ok('four visit links, each a nobigdeal cal.com event, and no adjuster card',
+  links.length === 4 && slugs.every(Boolean) && !slugs.includes('adjuster-meeting') &&
+  ['roof-question-call', 'estimate-walkthrough', 'gutter-siding-estimate', 'interior-repair-estimate'].every((s) => slugs.includes(s)), slugs.join(','));
 const fb = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
 const redirects = [].concat(fb.hosting || []).flatMap((h) => h.redirects || []);
 const to = (src) => (redirects.find((r) => r.source === src) || {});
