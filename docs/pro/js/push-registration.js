@@ -47,6 +47,9 @@
   var SW_SCOPE = '/pro/firebase-cloud-messaging-push-scope';
   var SNOOZE_KEY = 'nbd_push_optin_snoozed_until';
   var SNOOZE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+  // "Don't ask again" (2026-12-12): the card is never offered on this device
+  // again. Reminders can still be turned on from a data-action="enable-notifications" control.
+  var NEVER_KEY = 'nbd_push_optin_never';
 
   var _onMessageWired = false;
   var _busy = false;
@@ -158,7 +161,10 @@
 
   // ─── one-time opt-in card (only when permission is 'default') ──
   function snoozed() {
-    try { return parseInt(localStorage.getItem(SNOOZE_KEY) || '0', 10) > Date.now(); }
+    try {
+      if (localStorage.getItem(NEVER_KEY) === '1') return true;
+      return parseInt(localStorage.getItem(SNOOZE_KEY) || '0', 10) > Date.now();
+    }
     catch (e) { return false; }
   }
   function snooze() {
@@ -206,7 +212,7 @@
     msg.style.cssText = 'margin-bottom:10px;opacity:.85;';
     msg.textContent = 'Get a push before each job so you never miss an appointment.';
     var rowEl = document.createElement('div');
-    rowEl.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;';
+    rowEl.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;';
 
     var no = document.createElement('button');
     no.type = 'button';
@@ -214,14 +220,40 @@
     // min-height:44px on both (2026-10-03): they measured 27px tall on an
     // iPhone — under the 44px floor every other phone control holds to.
     no.style.cssText = 'background:transparent;border:0;color:var(--m,#666);cursor:pointer;padding:6px 12px;min-height:44px;';
-    no.addEventListener('click', function () { snooze(); card.remove(); });
+    no.addEventListener('click', function () { snooze(); close(); });
+
+    var never = document.createElement('button');
+    never.type = 'button';
+    never.textContent = 'Don\u2019t ask again';
+    never.style.cssText = no.style.cssText;
+    never.addEventListener('click', function () {
+      try { localStorage.setItem(NEVER_KEY, '1'); } catch (e) {}
+      snooze(); // the 7-day snooze still holds if storage drops the never flag
+      close();
+    });
+
+    // Escape = Not now. The card had no keyboard way out. An Escape meant for
+    // an open dialog, or typed while the card stands aside, is left alone.
+    function onKey(e) {
+      if (e.key !== 'Escape' || card.style.display === 'none') return;
+      if (document.querySelector('[aria-modal="true"]:not([hidden]), .modal-bg.open, .modal.open')) return;
+      snooze(); close();
+    }
+    function close() { document.removeEventListener('keydown', onKey, true); card.remove(); }
+    document.addEventListener('keydown', onKey, true);
 
     var yes = document.createElement('button');
     yes.type = 'button';
     yes.textContent = 'Enable';
     yes.style.cssText = 'background:var(--orange,#BD5728);color:#fff;border:0;border-radius:8px;cursor:pointer;padding:6px 16px;font-weight:600;min-height:44px;';
     yes.addEventListener('click', function () {
-      card.remove();
+      // Snooze first: Enable used to save nothing, so a browser prompt the rep
+      // closed (or a browser that blocks the prompt) left permission
+      // 'default' and the card came back on the next load, at the first calm
+      // moment, which was usually right after a stage move (2026-12-12). A
+      // granted or denied answer stops the card on its own; this covers the rest.
+      snooze();
+      close();
       registerAndMint({ requestPermission: true }).then(function (r) {
         if (typeof window.showToast !== 'function') return;
         if (r.ok) window.showToast('Reminders enabled', 'success');
@@ -229,7 +261,7 @@
       });
     });
 
-    rowEl.appendChild(no); rowEl.appendChild(yes);
+    rowEl.appendChild(never); rowEl.appendChild(no); rowEl.appendChild(yes);
     card.appendChild(title); card.appendChild(msg); card.appendChild(rowEl);
     document.body.appendChild(card);
     wireKeyboardYield(card);
@@ -281,14 +313,20 @@
   // until the next load.
   var _lastIn = Date.now();
   ['pointerdown', 'keydown', 'scroll'].forEach(function (t) {
-    document.addEventListener(t, function () { _lastIn = Date.now(); }, { capture: true, passive: true });
+    document.addEventListener(t, function () { _lastIn = Math.max(_lastIn, Date.now()); }, { capture: true, passive: true }); // never shortens a toast's quiet window
   });
   function showWhenCalm(t0) {
     var now = Date.now();
+    // A toast counts as activity, and the card gives it 10 s (7 + the 3 s
+    // idle rule below) after the last one is seen: a stage move pops "Stage
+    // email ready" / report toasts, and the card used to land the moment
+    // they cleared, as if it came from the move (2026-12-12).
+    var toastUp = !!document.querySelector('#toastContainer .toast');
     if (!document.hidden && now - t0 > 15000 && now - _lastIn > 3000 &&
         !document.querySelector('[aria-modal="true"]:not([hidden]), .modal-bg.open, .modal.open, .nbd-onb-skip, .lo-banner:not([hidden]), #toastContainer .toast')) {
       showOptInCard();
     } else if (now - t0 < 600000) {
+      if (toastUp) _lastIn = now + 7000;
       setTimeout(function () { showWhenCalm(t0); }, 1500);
     }
   }

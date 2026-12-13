@@ -58,7 +58,7 @@ console.log('\n4. UI hooks');
   const cl = read('docs/pro/js/customer-checklist.js');
   ok('closed job: checklist says Closed, not 0 of 11', cl.includes("'Closed ✓'"));
   const sf = read('docs/pro/js/customer-smart-followup-panel.js');
-  ok('AI SMS/Email goes through the confirm sheet and fails closed', sf.includes('if (!okd) return;'));
+  ok('AI SMS/Email goes through the confirm sheet and fails closed', sf.includes("if (!okd || typeof okd.draft !== 'string' || !okd.draft.trim()) return;"));
   const br = read('docs/pro/js/crm-portal-bridge.js');
   ok('archived/deleted drawers time out into a retryable error', br.includes('Could not load deleted leads'));
 }

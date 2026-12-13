@@ -709,6 +709,7 @@ window.loadProjectTimeline = async function(leadId) {
       { stage: 'install_complete', label: 'Install Done', icon: '✓', desc: 'Installation finished' },
       { stage: 'final_photos', label: 'Final Photos', icon: '📸', desc: 'Final photos taken' },
       { stage: 'deductible_collected', label: 'Deductible', icon: '💳', desc: 'Payment collected' },
+      { stage: 'invoiced', label: 'Invoiced', icon: '🧾', desc: 'Invoice out, awaiting payment' },
       { stage: 'final_payment', label: 'Final Payment', icon: '✓', desc: 'Project paid in full' },
       { stage: 'closed', label: 'Closed', icon: '✅', desc: 'Project complete' }
     ];
@@ -2685,6 +2686,7 @@ window._STAGE_TEMPLATE_PRIORITY = {
   'install_complete':           ['closeout','install'],
   'final_photos':               ['closeout'],
   'deductible_collected':       ['closeout'],
+  'invoiced':                   ['closeout'],
   'final_payment':              ['closeout'],
   'closed':                     ['closeout']
 };

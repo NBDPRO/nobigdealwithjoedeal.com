@@ -65,6 +65,23 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
+  // One yes per send: the review sheet (js/send-confirm.js). executeSuggestion
+  // then calls opts.confirm with the FINAL words (portal link filled in); this
+  // says yes only when they are the words, subject and recipient the rep
+  // approved on the sheet, with each "{portalUrl}" replaced by one https link.
+  function matchesApproved(approved, subject, to, what) {
+    if (!what || typeof what.text !== 'string') return false;
+    if (String(what.to || '').trim() !== to) return false;
+    if (what.channel === 'email' && what.subject !== subject) return false;
+    const parts = String(approved == null ? '' : approved).split('{portalUrl}');
+    if (parts.length === 1) return what.text === parts[0];
+    const rx = new RegExp('^' + parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(https://\\S+)') + '$');
+    const m = rx.exec(what.text);
+    if (!m) return false;
+    const urls = m.slice(1);
+    return urls.every((u) => u === urls[0]);
+  }
+
   // ─── Render ──────────────────────────────────────────────────────
   // W114: render-once-then-enrich pattern. The heuristic suggestion
   // appears instantly (no waiting on the network), then we kick off
@@ -127,6 +144,10 @@
     const email = String(lead.email || '').trim();
     const channel = sug.channel || 'sms';
     const draft = sug.draft || '';
+    // Live test 2026-12-12: the card showed the raw "{portalUrl}" token. A
+    // portal link is minted (a write) only when the draft is sent, so the
+    // card names it in words; the confirm step shows the real link.
+    const shownDraft = draft.split('{portalUrl}').join('[portal link]');
 
     // Determine which channel button is the primary.
     // Primary = the suggestion's channel (tinted in the priority tone);
@@ -157,9 +178,9 @@
     const draftHtml = draft ? `
       <div class="csf-draft">
         <div class="csf-draft-label">
-          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email buttons open it for review first
+          Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email show it to you before anything sends
         </div>
-        <div data-csf-draft class="csf-draft-text">${escapeHtml(draft)}</div>
+        <div data-csf-draft class="csf-draft-text">${escapeHtml(shownDraft)}</div>
       </div>` : '';
 
     host.innerHTML = `
@@ -183,6 +204,9 @@
           ${dismissBtnHtml}
         </div>
       </div>`;
+    // The draft as written (token intact) for the send; the card shows it
+    // with "[portal link]" in its place.
+    host.__csfDraft = draft;
     host.style.display = '';
     wireActions(host, lead);
   }
@@ -215,19 +239,28 @@
           ? window.SmartFollowup.computeSuggestion(lead) : null;
         // Draft currently rendered in the panel (escape-safe textContent).
         const draftEl = host.querySelector('[data-csf-draft]');
-        const draftText = draftEl ? (draftEl.textContent || '').trim() : (liveSug && liveSug.draft) || '';
+        const draftText = typeof host.__csfDraft === 'string' ? host.__csfDraft.trim()
+          : draftEl ? (draftEl.textContent || '').trim() : (liveSug && liveSug.draft) || '';
 
         if (action === 'sms' || action === 'email') {
           btn.disabled = true;
           try {
             const channel = action === 'email' ? 'email' : 'sms';
-            const okd = await _confirmSend(channel, lead, draftText);
-            if (!okd) return;
+            // The sheet shows "[portal link]" where the token is (the link is
+            // only made when it sends); the approved words keep the token.
+            const shown = String(draftText || '').split('{portalUrl}').join('[portal link]');
+            const okd = await _confirmSend(channel, lead, shown);
+            if (!okd || typeof okd.draft !== 'string' || !okd.draft.trim()) return;
+            const approved = okd.draft.split('[portal link]').join('{portalUrl}');
+            const to = String((channel === 'email' ? lead.email : lead.phone) || '').trim();
             if (window.SmartFollowup && typeof window.SmartFollowup.executeSuggestion === 'function') {
               const result = await window.SmartFollowup.executeSuggestion(lead, liveSug, {
                 channel: channel,
-                draft: okd.draft,
+                draft: approved,
                 subject: okd.subject,
+                // The sheet was the yes; this only checks that the final words
+                // (portal link filled in) are the ones the rep approved.
+                confirm: (what) => matchesApproved(approved, okd.subject, to, what),
               });
               // A platform REFUSAL (success:false, mode 'platform') is final on
               // BOTH channels — NBDComms owns the whole outcome and has already
@@ -243,8 +276,21 @@
               // local pre-flight failures (comms not loaded, a missing
               // contact field, no result) keep the helper fallback — nothing
               // was refused there.
+              //
+              // Live test 2026-12-12: the fallback runs only where nothing was
+              // tried (comms not loaded, a missing contact field). Not after a
+              // No on the confirm, not when the portal link couldn't be made
+              // (the helper would send a different message), and not on an
+              // unknown outcome: a second, different message the rep never
+              // saw is exactly what the confirm step exists to stop.
               const refused = !!result && result.success === false && result.mode === 'platform';
-              if ((!result || result.success === false) && !refused) {
+              const localOnly = !!result && result.success === false
+                && ['comms-unavailable', 'no-phone', 'no-email'].indexOf(result.error) !== -1;
+              if (result && result.success === false && result.message && !refused
+                  && typeof window.showToast === 'function') {
+                window.showToast(result.message, 'error');
+              }
+              if (localOnly && !refused) {
                 // Fallback: portal-link helpers (prefilled native client).
                 if (action === 'sms' && window.PortalLinkHelpers
                     && typeof window.PortalLinkHelpers.smsForLead === 'function') {

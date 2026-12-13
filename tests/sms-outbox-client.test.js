@@ -1618,11 +1618,14 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
   {
     // smart-followup.js executeSuggestion — lifted with its helpers.
     const recorded = [];
+    // Since the live test of 2026-12-12 a text goes only on a yes from the
+    // confirm step (opts.confirm); _confirmed + resolveDraft ride with it.
     const factory = new Function('window', 'computeSuggestion', 'recordOutcome', 'leadName',
-      'async ' + extractFunction(SF_SRC, 'executeSuggestion') + '\nreturn executeSuggestion;');
+      'async ' + extractFunction(SF_SRC, '_confirmed') + '\nasync ' + extractFunction(SF_SRC, 'resolveDraft')
+      + '\nasync ' + extractFunction(SF_SRC, 'executeSuggestion') + '\nreturn executeSuggestion;');
     const win = { NBDComms: { sendSMS: async (o) => { win._args = o; return QUEUED; } } };
     const exec = factory(win, () => null, (id, o) => recorded.push(o), () => 'Sam');
-    const r = await exec({ id: 'lead-1', phone: '(859) 555-0134', stage: 'follow_up' }, { action: 'text', channel: 'sms', draft: 'Hi Sam' });
+    const r = await exec({ id: 'lead-1', phone: '(859) 555-0134', stage: 'follow_up' }, { action: 'text', channel: 'sms', draft: 'Hi Sam' }, { confirm: async () => true });
     ok('smart-followup: returns mode "queued" to its caller unchanged', r.mode === 'queued' && r.success === true);
     ok('…and passes the lead stage for the outbox', win._args.leadStage === 'follow_up' && win._args.source === 'smart-followup-sms');
   }

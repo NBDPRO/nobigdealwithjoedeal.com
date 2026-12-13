@@ -34,17 +34,26 @@
 
   const LS_KEY = 'nbd-crm-view-mode'; // 'board' (default) | 'list'
   let _sortKey = 'activity';          // name | stage | value | age | activity
-  let _sortDir = 1;                   // 1 asc, -1 desc
+  // Newest touch first (2026-12-12 live test). It was 1 (ascending), so the
+  // default "Last activity" sort put the lead nobody had touched in months
+  // at the top, the opposite of what the header click (-1) and the phone's
+  // sort select already do for activity.
+  let _sortDir = -1;                  // 1 asc, -1 desc
   // The sort is kept like the view mode (wave-1 daily #13): it reset to
   // Activity on every reload.
   const SORT_KEY = 'nbd-crm-list-sort';
   const SORT_KEYS = ['name', 'stage', 'value', 'age', 'activity'];
   try {
     const saved = JSON.parse(localStorage.getItem(SORT_KEY) || 'null');
-    if (saved && SORT_KEYS.indexOf(saved.key) !== -1 && (saved.dir === 1 || saved.dir === -1)) { _sortKey = saved.key; _sortDir = saved.dir; }
+    if (saved && SORT_KEYS.indexOf(saved.key) !== -1 && (saved.dir === 1 || saved.dir === -1)) {
+      _sortKey = saved.key; _sortDir = saved.dir;
+      // A sort saved before v2 with activity ascending was the old default
+      // written back, not a choice: move it to newest-first once.
+      if (saved.v !== 2 && saved.key === 'activity' && saved.dir === 1) _sortDir = -1;
+    }
   } catch (_) { /* no saved sort */ }
   function _saveSort() {
-    try { localStorage.setItem(SORT_KEY, JSON.stringify({ key: _sortKey, dir: _sortDir })); } catch (_) {}
+    try { localStorage.setItem(SORT_KEY, JSON.stringify({ key: _sortKey, dir: _sortDir, v: 2 })); } catch (_) {}
   }
   let _lastList = [];                 // cache for header-click re-sorts
 
@@ -111,11 +120,23 @@
     if (!v) return null;
     if (v.toDate) { try { return v.toDate(); } catch (_) { return null; } }
     if (v instanceof Date) return v;
+    if (typeof v === 'object' && typeof v.seconds === 'number') return new Date(v.seconds * 1000); // a plain {seconds} Timestamp
     const d = new Date(v);
     return isNaN(d.getTime()) ? null : d;
   }
   function _created(l)  { return _toDate(l.createdAt); }
-  function _activity(l) { return _toDate(l.updatedAt) || _toDate(l.createdAt); }
+  // The latest moment anything touched the lead, the same fields as
+  // stale-leads-cleanup.js lastActivityMs. updatedAt alone missed a call
+  // logged, a stage move or an inbound text stamped on its own field.
+  const _ACTIVITY_FIELDS = ['updatedAt', 'lastContactedAt', 'lastActivityAt', 'stageStartedAt', 'lastInboundAt', 'createdAt'];
+  function _activity(l) {
+    let best = null;
+    for (const f of _ACTIVITY_FIELDS) {
+      const d = _toDate(l && l[f]);
+      if (d && (!best || d.getTime() > best.getTime())) best = d;
+    }
+    return best;
+  }
   function _ageDays(d)  { return d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000)) : null; }
   function _name(l) {
     const n = ((l.firstName || '') + ' ' + (l.lastName || '')).trim();
