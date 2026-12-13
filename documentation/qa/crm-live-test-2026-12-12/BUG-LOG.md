@@ -32,7 +32,7 @@ Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduce
 | P3-4 | "Last activity" sort oldest-first; follow-ups banner too tall | fixed |
 | P3-5 | "Turn on appointment reminders" after every stage change | fixed |
 
-Totals: **14 fixed, 3 partial, 2 not reproduced.**
+Totals: **15 fixed, 2 partial, 2 not reproduced.**
 
 Update 2026-12-12 (later): Joe went with the suggested answers to decisions 1 to 5 below. That moved P1-2 and P2-7 to fixed and turned the portal moment emails into drafts.
 
