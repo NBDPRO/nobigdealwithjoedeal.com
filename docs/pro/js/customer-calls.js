@@ -141,11 +141,35 @@
           console.warn('[calls] by-number read failed', e && e.code);
         }
       }
+      // Thursday calls from this number (gap 2026-12-11 #7): a call Thursday
+      // could not file (an unclear match, an adjuster, a hang-up) carries no
+      // leadId, and its phone_calls copy was dropped below as a duplicate of a
+      // thursday_calls row that was never read. Read thursday_calls by the
+      // caller's number too, same rules: never a call filed on someone else.
+      var tScopes = [[window.where('fromDigits', '==', pd), window.where('userId', '==', uid)]];
+      if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
+        tScopes.push([window.where('fromDigits', '==', pd), window.where('companyId', '==', c.companyId)]);
+      }
+      for (var t = 0; t < tScopes.length; t++) {
+        try {
+          var tq = window.query.apply(null, [window.collection(db, 'thursday_calls')].concat(tScopes[t]).concat(window.limit ? [window.limit(50)] : []));
+          var tsnap = await window.getDocs(tq);
+          tsnap.docs.forEach(function (d) {
+            var data = d.data() || {};
+            if (data.leadId && data.leadId !== leadId) return;
+            var key = 'thursday:' + d.id;
+            if (!byId[key]) byId[key] = Object.assign({ _id: d.id, _kind: 'thursday', _byNumber: !data.leadId }, data);
+          });
+        } catch (e) {
+          console.warn('[calls] Thursday by-number read failed', e && e.code);
+        }
+      }
     }
     // A merged redial (Call to Close P2) shows through its first call. A
     // Thursday call's phone_calls projection (source 'thursday', roadmap step
-    // 17C) is already here from thursday_calls: one row, not two.
-    return Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (x) { return !x.mergedInto && !(x._kind === 'phone' && x.source === 'thursday'); }).sort(function (a, b) {
+    // 17C) is already here from thursday_calls: one row, not two. A copy whose
+    // Thursday doc could not be read stays, so the call is never lost.
+    return Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (x) { return !x.mergedInto && !(x._kind === 'phone' && x.source === 'thursday' && (!x.thursdayDocId || byId['thursday:' + x.thursdayDocId])); }).sort(function (a, b) {
       return callTime(b) - callTime(a);
     });
   }
@@ -234,6 +258,7 @@
     if (c.urgent) chips += chip('Urgent', '#7f1d1d', '#fecaca');
     var possible = action === 'possible_match';
     if (possible) chips += chip('Possible match', '#78350f', '#fde68a');
+    if (c._byNumber) chips += chip('Matched by number', 'var(--s3,rgba(255,255,255,.08))', 'var(--m,#9ca3af)');
     if (c.status === 'failed') chips += chip('Needs review', '#7f1d1d', '#fecaca');
 
     var facts = [];
@@ -249,9 +274,13 @@
     if (c.recordingPath) {
       actions += '<button type="button" class="btn" data-calls-act="play" data-call-id="' + esc(callId) + '">▶ Play recording</button>';
     }
-    if (possible && !isViewer()) {
+    // A call matched only by number offers "Yes, it's them" only when this
+    // customer is one of Thursday's possible matches (the server refuses any
+    // other lead), and never "Not them": that choice belongs to the inbox.
+    var mine = !c._byNumber || ((c.route && c.route.possibleMatches) || []).some(function (p) { return p && p.leadId === window._customerId; });
+    if (possible && !isViewer() && mine) {
       actions += '<button type="button" class="btn btn-orange" data-calls-act="confirm" data-call-id="' + esc(callId) + '">Yes, it\'s them</button>' +
-        '<button type="button" class="btn" data-calls-act="not-them" data-call-id="' + esc(callId) + '">Not them — new lead</button>';
+        (c._byNumber ? '' : '<button type="button" class="btn" data-calls-act="not-them" data-call-id="' + esc(callId) + '">Not them — new lead</button>');
     }
 
     var transcript = (c.call && c.call.transcript) || '';

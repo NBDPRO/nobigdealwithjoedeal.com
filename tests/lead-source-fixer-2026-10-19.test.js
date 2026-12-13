@@ -56,7 +56,7 @@ const inv = (leadId, pays, over) => Object.assign({ id: 'inv_' + leadId, leadId,
 // ── 1. list, permissions, patch ─────────────────────────────────────────
 console.log('sources, permissions, patch');
 {
-  ok('the nine fixed values, in order', P.SOURCE_KEYS.join() === 'yelp,thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,other');
+  ok('the eighteen fixed values, in order', P.SOURCE_KEYS.join() === 'yelp,thumbtack_paid,thumbtack_direct,referral,repeat,door_knock,google,manufacturer_locator,angi_homeadvisor,meta_ads,nextdoor,google_lsa,google_business,yard_sign,storm_canvass,insurance_partner,direct_mail,other');
   ok('every value has a label', P.SOURCES.every((s) => s.label && P.labelOf(s.key) === s.label));
   ok('isValidSource rejects free text, case variants and non-strings', !P.isValidSource('Yelp') && !P.isValidSource('tiktok') && !P.isValidSource(null) && !P.isValidSource(3) && P.isValidSource('other'));
   ok('solo operator (no role, own uid) can confirm', P.canConfirm({}, 'u1') && P.canConfirm({ companyId: 'u1' }, 'u1'));
@@ -69,6 +69,22 @@ console.log('sources, permissions, patch');
   ok('the note is capped at 300 chars', P.answerPatch('other', 'x'.repeat(900), 'u1', 'TS').confirmedSourceNote.length === 300);
   ok('an invalid source, or no user, gives no patch', P.answerPatch('tiktok', '', 'u1', 'TS') === null && P.answerPatch('yelp', '', null, 'TS') === null);
   const c = P.answerPatch(null, 'left over', 'u1', 'TS');
+  // 2026-12-09: referrer name for door-to-door and referral, the new sources, and multi-key spend.
+  const r1 = P.answerPatch('referral', '', 'u1', 'TS', '  Dana   Whitfield ');
+  ok('referral keeps a tidy referrer name', r1.confirmedSourceReferrer === 'Dana Whitfield');
+  ok('door-to-door keeps one too', P.answerPatch('door_knock', '', 'u1', 'TS', 'Pat').confirmedSourceReferrer === 'Pat');
+  ok('any other source drops the referrer (never stored against Yelp)', !('confirmedSourceReferrer' in P.answerPatch('yelp', '', 'u1', 'TS', 'Pat')));
+  ok('no referrer: the same four fields as before the referrer existed', Object.keys(P.answerPatch('referral', '', 'u1', 'TS', '  ')).join() === 'confirmedSource,confirmedSourceNote,confirmedSourceBy,confirmedSourceAt');
+  ok('a lead that has a referrer gets it cleared (null) when the answer changes or is cleared', P.answerPatch('yelp', '', 'u1', 'TS', '', true).confirmedSourceReferrer === null && P.answerPatch(null, '', 'u1', 'TS', 'Pat', true).confirmedSourceReferrer === null);
+  ok('the referrer is capped at 100', P.answerPatch('referral', '', 'u1', 'TS', 'x'.repeat(300)).confirmedSourceReferrer.length === 100);
+  ok('the nine new sources are valid answers', ['angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail'].every(P.isValidSource) && !P.isValidSource('tiktok'));
+  ok('door knock keeps its label (the existing flow is unchanged)', P.labelOf('door_knock') === 'Door knock');
+  const spend = { '2026-11': { angi: 10000, homeadvisor: 5000, facebook: 20000 } };
+  const rep = P.buildReport([{ id: 'a', confirmedSource: 'angi_homeadvisor' }, { id: 'b', confirmedSource: 'meta_ads' }, { id: 'c', confirmedSource: 'yard_sign' }], { byLead: { a: 30000, b: 40000, c: 5000 }, unlinkedCents: 0 }, spend, { fromMonth: '2026-11', toMonth: '2026-11' });
+  const row = (k) => rep.rows.find((x) => x.key === k);
+  ok('Angi and HomeAdvisor spend add into one source', row('angi_homeadvisor').spendCents === 15000 && row('angi_homeadvisor').perAdDollar === 2);
+  ok('Facebook spend maps to meta_ads', row('meta_ads').spendCents === 20000 && row('meta_ads').perAdDollar === 2);
+  ok('a source with no spend entered shows no spend, never zero (gate: the rows above have spend)', row('yard_sign').spendCents === null && row('yard_sign').perAdDollar === null);
   ok('clearing sets the source and the note to null but still stamps who and when', c.confirmedSource === null && c.confirmedSourceNote === null && c.confirmedSourceBy === 'u1');
 }
 
@@ -226,7 +242,7 @@ function boot(opts) {
     createElement() { const n = { className: '', innerHTML: '', scrollTop: 0, setAttribute() {}, remove() { body.removeChild(n); } }; created.push(n); return n; },
     addEventListener(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
   };
-  const writes = [], reads = { invoices: 0, spend: 0 }, toasts = [];
+  const writes = [], reads = { invoices: 0, spend: 0, appts: 0, alerts: 0 }, toasts = [];
   const win = {
     document,
     _leads: opts.leads || [],
@@ -239,6 +255,8 @@ function boot(opts) {
       loadInvoices: async () => { reads.invoices++; return opts.invoices || []; },
     },
     NBDNumbersData: { loadSpend: async () => { reads.spend++; return opts.spend === undefined ? { months: {} } : opts.spend; } },
+    // The Weekly tab's reads (weekly-data.js, loaded in the same lazy bundle, 2026-12-10).
+    NBDWeeklyData: { loadAppointments: async () => { reads.appts++; return []; }, loadWeeklyAlerts: async () => { reads.alerts++; return null; } },
     addEventListener() {},
     showToast: (m, t) => toasts.push([m, t]),
     db: {}, doc: (db, c, id) => ({ c, id }), serverTimestamp: () => 'SERVER_TS',
@@ -291,8 +309,9 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
       await until(() => /lsf-card/.test(e.overlay().innerHTML), 'first card');
       const h = e.overlay().innerHTML;
       ok('loads payments only now, once, and spend for the report', e.reads.invoices === 1 && e.reads.spend === 1);
+      ok('the Review tab reads no Weekly data (bookings, alert settings): those wait for the Weekly tab', e.reads.appts === 0 && e.reads.alerts === 0);
       ok('shows ONE customer - the biggest payer - with collected dollars', (h.match(/lsf-card/g) || []).length === 1 && /Big Payer/.test(h) && !/Small Payer/.test(h) && /\$400\.00 collected/.test(h));
-      ok('nine big answer buttons, one per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 9);
+      ok('one big answer button per fixed source', (h.match(/data-lsf-pick="/g) || []).length === 18);
       ok('the intake source is labelled a hint', /Intake said: Thumbtack \(a hint only/.test(h));
       ok('progress counts paying customers confirmed', /1 of 3 paying customers confirmed/.test(h));
       ok('nothing written before a tap', e.writes.length === 0);
@@ -391,12 +410,17 @@ const QI = () => [inv('ZZ_QA_1', [[400, D(2026, 5, 5)]]), inv('ZZ_QA_2', [[15, D
   ok('dashboard: button ships hidden', /id="leadSourceFixerBtn"[^>]*\shidden/.test(html));
   // 2026-11-08: the file is the lazy 'leadsourcefixer' ScriptLoader bundle, registered and loaded by js/dark-features.js when the flag is on; no eager tag.
   const DF = fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8');
-  ok('dashboard: lazy bundle (no eager tag) + stylesheet', !/<script[^>]*src="js\/lead-source-fixer\.js/.test(html) && /leadsourcefixer:\s*\['js\/lead-source-fixer\.js\?v=\d+'\]/.test(DF) && /leadSourceFixer:\s*'leadsourcefixer'/.test(DF) && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/lead-source-fixer\.css/.test(html));
+  ok('dashboard: lazy bundle (no eager tag) + stylesheet', !/<script[^>]*src="js\/lead-source-fixer\.js/.test(html) && /leadsourcefixer:\s*\['js\/weekly-logic\.js\?v=\d+',\s*'js\/weekly-data\.js\?v=\d+',\s*'js\/lead-source-fixer\.js\?v=\d+'\]/.test(DF) && /leadSourceFixer:\s*'leadsourcefixer'/.test(DF) && /<script defer src="js\/dark-features\.js\?v=\d+"><\/script>/.test(html) && /css\/lead-source-fixer\.css/.test(html));
   const css = fs.readFileSync(path.join(ROOT, 'docs/pro/css/lead-source-fixer.css'), 'utf8');
   ok('phone fit: 56px answer buttons, one column and card rows under 480px', /\.lsf-opt[^}]*min-height: 56px/.test(css) && /@media \(max-width: 480px\)[\s\S]*\.lsf-opts \{ grid-template-columns: 1fr/.test(css) && /\.lsf-table tr[\s\S]*display: block/.test(css));
-  ok('rules: the field is owner-only and listed in the fixed source set', (() => {
+  ok('rules: the field is owner-only and the rules\' one source pattern lists exactly the fixed source set', (() => {
     const r = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    return /function confirmedSourceWriteOk/.test(r) && /&& confirmedSourceWriteOk\(\)/.test(r) && P.SOURCE_KEYS.every((k) => r.indexOf("'" + k + "'") > 0);
+    // 2026-12-10: the eighteen sources are one whole-string matches() pattern in confirmedSourceShapeOk (fewer evaluated
+    // expressions than a list), so compare its alternatives with the app's list both ways: none missing, none extra.
+    const m = /src\.matches\('\^\(([a-z_|]+)\)\$'\)/.exec(r);
+    const inRules = m ? m[1].split('|').sort() : [];
+    return /function confirmedSourceWriteOk/.test(r) && /&& confirmedSourceWriteOk\(\)/.test(r) && !!m &&
+      JSON.stringify(inRules) === JSON.stringify(P.SOURCE_KEYS.slice().sort());
   })());
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

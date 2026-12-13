@@ -147,7 +147,7 @@
     return s || 'Unknown';
   }
   /** Spend is entered against these by default (owners can add more). */
-  var PAID_SOURCES = ['Thumbtack', 'Yelp', 'Angi', 'HomeAdvisor'];
+  var PAID_SOURCES = ['Thumbtack', 'Yelp', 'Angi', 'HomeAdvisor', 'Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail'];
   function spendKey(source) { return normalizeSource(source).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
   function isPaidSource(source, spend) {
     var n = normalizeSource(source);
