@@ -65,17 +65,21 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  // The confirm step before a text or email goes (executeSuggestion calls it
-  // with the final words). In-tab nbdConfirm (standalone-compat.js's copy
-  // takes a plain string), native confirm() as a fallback, else no.
-  function confirmSend(lead, what) {
-    const name = (((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()) || lead.name || 'this customer';
-    const how = what.channel === 'email' ? 'email' : 'text';
-    const message = 'Send this ' + how + ' to ' + name + ' at ' + (what.to || '?') + '?\n'
-      + (what.subject ? '\nSubject: ' + what.subject + '\n' : '')
-      + '\n' + (what.text || '');
-    if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
-    return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
+  // One yes per send: the review sheet (js/send-confirm.js). executeSuggestion
+  // then calls opts.confirm with the FINAL words (portal link filled in); this
+  // says yes only when they are the words, subject and recipient the rep
+  // approved on the sheet, with each "{portalUrl}" replaced by one https link.
+  function matchesApproved(approved, subject, to, what) {
+    if (!what || typeof what.text !== 'string') return false;
+    if (String(what.to || '').trim() !== to) return false;
+    if (what.channel === 'email' && what.subject !== subject) return false;
+    const parts = String(approved == null ? '' : approved).split('{portalUrl}');
+    if (parts.length === 1) return what.text === parts[0];
+    const rx = new RegExp('^' + parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(https://\\S+)') + '$');
+    const m = rx.exec(what.text);
+    if (!m) return false;
+    const urls = m.slice(1);
+    return urls.every((u) => u === urls[0]);
   }
 
   // ─── Render ──────────────────────────────────────────────────────
@@ -160,11 +164,11 @@
 
     const smsBtnHtml = `
       <button class="${cls(smsPrimary, phone)}" type="button" data-csf-action="sms"
-        title="Send SMS with the draft below">💬 SMS</button>`;
+        title="Review, then send the draft below">💬 SMS</button>`;
 
     const emailBtnHtml = `
       <button class="${cls(emailPrimary, email)}" type="button" data-csf-action="email"
-        title="Compose email with the draft below">📧 Email</button>`;
+        title="Review, then send the draft below">📧 Email</button>`;
 
     const dismissBtnHtml = `
       <button class="csf-btn csf-dismiss" type="button" data-csf-action="dismiss"
@@ -208,6 +212,23 @@
   }
 
   function wireActions(host, lead) {
+    // Review before it sends (Jo's live test, 2026-12-10: the AI's SMS / Email buttons sent the draft on the tap). The sheet
+    // (js/send-confirm.js, lazy) shows who and what, lets the rep edit, and sends nothing until Send. null = not confirmed
+    // (cancelled, or the sheet could not load): the caller sends nothing.
+    const _confirmSend = async (channel, lead, draft) => {
+      const first = String(lead.firstName || '').trim();
+      const email = channel === 'email';
+      try {
+        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=1');
+        return await window.NBDSendConfirm.ask({
+          channel: channel,
+          name: ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name,
+          to: String((email ? lead.email : lead.phone) || '').trim(),
+          draft: draft || ('Hi' + (first ? ' ' + first : '') + (email ? ',\n\nWanted to check in on your project. When is a good time to connect?\n' : ', checking in on your project — any questions?')),
+          subject: 'Quick note about your roof project' + (first ? ', ' + first : '')
+        });
+      } catch (e) { return null; }
+    };
     host.querySelectorAll('[data-csf-action]').forEach(btn => {
       btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
@@ -224,12 +245,22 @@
         if (action === 'sms' || action === 'email') {
           btn.disabled = true;
           try {
+            const channel = action === 'email' ? 'email' : 'sms';
+            // The sheet shows "[portal link]" where the token is (the link is
+            // only made when it sends); the approved words keep the token.
+            const shown = String(draftText || '').split('{portalUrl}').join('[portal link]');
+            const okd = await _confirmSend(channel, lead, shown);
+            if (!okd || typeof okd.draft !== 'string' || !okd.draft.trim()) return;
+            const approved = okd.draft.split('[portal link]').join('{portalUrl}');
+            const to = String((channel === 'email' ? lead.email : lead.phone) || '').trim();
             if (window.SmartFollowup && typeof window.SmartFollowup.executeSuggestion === 'function') {
-              const channel = action === 'email' ? 'email' : 'sms';
               const result = await window.SmartFollowup.executeSuggestion(lead, liveSug, {
                 channel: channel,
-                draft: draftText || null,
-                confirm: (what) => confirmSend(lead, what),
+                draft: approved,
+                subject: okd.subject,
+                // The sheet was the yes; this only checks that the final words
+                // (portal link filled in) are the ones the rep approved.
+                confirm: (what) => matchesApproved(approved, okd.subject, to, what),
               });
               // A platform REFUSAL (success:false, mode 'platform') is final on
               // BOTH channels — NBDComms owns the whole outcome and has already

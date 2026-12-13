@@ -259,7 +259,7 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
   {
     // The panel: display, the question, and the end-to-end chain.
     const PANEL = read('docs/pro/js/customer-smart-followup-panel.js');
-    const names = ['escapeHtml', 'confirmSend', 'wireActions', '_renderSuggestion'];
+    const names = ['escapeHtml', 'matchesApproved', 'wireActions', '_renderSuggestion'];
     const parts = names.map((n) => sliceFn(PANEL, n, { unique: true }));
     ok('panel functions found (positive control)', parts.every(Boolean), names.filter((n, i) => !parts[i]).join());
     const factory = new Function('window', '_dismissedThisSession', 'update',
@@ -269,9 +269,14 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
     const sentEmail = spy(async () => ({ success: true, mode: 'platform' }));
     win.NBDComms = { sendEmail: sentEmail, sendSMS: spy(async () => ({ success: true })) };
     win.PortalLinkHelpers = { resolveUrl: async () => 'https://x.test/p?token=Z', smsForLead: spy(), emailForLead: spy() };
-    let answer = false;
+    // One yes per send: the review sheet (js/send-confirm.js). Its answer is the
+    // rep's yes; a stray nbdConfirm must never be asked as a second step.
+    let answer = null;
     const asked = [];
-    win.nbdConfirm = async (m) => { asked.push(m); return answer; };
+    const nbdAsked = [];
+    win.ScriptLoader = { load: async () => {} };
+    win.NBDSendConfirm = { ask: async (o) => { asked.push(o); return typeof answer === 'function' ? answer(o) : answer; } };
+    win.nbdConfirm = async (m) => { nbdAsked.push(m); return true; };
     const P = factory(win, new Set(), () => {});
 
     let btn = null;
@@ -291,15 +296,33 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
     ok('...while the send keeps the token to fill in', host.__csfDraft === emailSug.draft);
 
     await fire(btn, 'click');
-    ok('Email asks first, naming the customer, the address and the final words',
-      asked.length === 1 && /Sam Lee at sam@example\.com/.test(asked[0]) && asked[0].includes('https://x.test/p?token=Z')
-        && !asked[0].includes('{portalUrl}'), asked[0]);
-    ok('a No on the card sends nothing, and no different message goes instead',
+    ok('Email opens the review sheet first, naming the customer and the address, with "[portal link]" shown',
+      asked.length === 1 && asked[0].name === 'Sam Lee' && asked[0].to === 'sam@example.com'
+        && asked[0].draft.includes('[portal link]') && !asked[0].draft.includes('{portalUrl}'), JSON.stringify(asked[0]));
+    ok('a Cancel on the sheet sends nothing, and no different message goes instead',
       sentEmail.calls.length === 0 && win.PortalLinkHelpers.emailForLead.calls.length === 0);
 
-    answer = true;
+    answer = (o) => ({ draft: o.draft, subject: o.subject });
     await fire(btn, 'click');
-    ok('a yes on the card sends exactly once', sentEmail.calls.length === 1 && sentEmail.calls[0][0].to === 'sam@example.com');
+    ok('a Send on the sheet sends exactly once, with the real link filled in',
+      sentEmail.calls.length === 1 && sentEmail.calls[0][0].to === 'sam@example.com'
+        && sentEmail.calls[0][0].body.includes('https://x.test/p?token=Z') && !sentEmail.calls[0][0].body.includes('{portalUrl}')
+        && !sentEmail.calls[0][0].body.includes('[portal link]'), JSON.stringify(sentEmail.calls[0] && sentEmail.calls[0][0]));
+    ok('...and the sheet is the only ask (no second confirm)', nbdAsked.length === 0, nbdAsked.length);
+
+    answer = (o) => ({ draft: 'Edited words, see [portal link]', subject: 'Edited subject' });
+    await fire(btn, 'click');
+    ok('words the rep edits on the sheet are the words that go',
+      sentEmail.calls.length === 2 && sentEmail.calls[1][0].body === 'Edited words, see https://x.test/p?token=Z'
+        && sentEmail.calls[1][0].subject === 'Edited subject', JSON.stringify(sentEmail.calls[1] && sentEmail.calls[1][0]));
+
+    const M = new Function(sliceFn(PANEL, 'matchesApproved', { unique: true }) + '\nreturn matchesApproved;')();
+    ok('the final-words check refuses words, subject or recipient the rep did not approve',
+      M('Hi {portalUrl}', 'S', 'a@x.test', { channel: 'email', to: 'a@x.test', subject: 'S', text: 'Hi https://l.test/p' }) === true
+        && M('Hi {portalUrl}', 'S', 'a@x.test', { channel: 'email', to: 'a@x.test', subject: 'S', text: 'Bye https://l.test/p' }) === false
+        && M('Hi {portalUrl}', 'S', 'a@x.test', { channel: 'email', to: 'a@x.test', subject: 'T', text: 'Hi https://l.test/p' }) === false
+        && M('Hi {portalUrl}', 'S', 'a@x.test', { channel: 'email', to: 'b@x.test', subject: 'S', text: 'Hi https://l.test/p' }) === false
+        && M('Hi there', '', '555', { channel: 'sms', to: '555', subject: '', text: 'Hi there' }) === true);
   }
 
   {

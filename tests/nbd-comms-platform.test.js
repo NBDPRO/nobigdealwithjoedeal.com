@@ -330,7 +330,7 @@ const tick = () => new Promise((r) => setImmediate(r));
     // customer-smart-followup-panel.js fell back to PortalLinkHelpers.smsForLead
     // on ANY failure — re-posting a different message after a refusal.
     const factory = new Function('window', '_dismissedThisSession', 'update',
-      extractFunction(PANEL, 'confirmSend') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
+      extractFunction(PANEL, 'matchesApproved') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
     async function panel(action, result) {
       const calls = [];
       let handler = null;
@@ -344,6 +344,9 @@ const tick = () => new Promise((r) => setImmediate(r));
         querySelector: () => ({ textContent: 'Hi Sam, quick check-in.' }),
       };
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ draft: 'x' }),
           executeSuggestion: async () => result,
@@ -399,7 +402,7 @@ const tick = () => new Promise((r) => setImmediate(r));
     // fetch answering the server's role refusal (functions/email-functions.js
     // sendEmail: 403 "Your account role cannot send email").
     const panelFactory = new Function('window', '_dismissedThisSession', 'update',
-      extractFunction(PANEL, 'confirmSend') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
+      extractFunction(PANEL, 'matchesApproved') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
     const execFactory = new Function('window', 'computeSuggestion', 'recordOutcome', 'leadName',
       'async ' + extractFunction(SF, '_confirmed') + '\nasync ' + extractFunction(SF, 'resolveDraft')
       + '\nasync ' + extractFunction(SF, 'executeSuggestion') + '\nreturn executeSuggestion;');
@@ -416,6 +419,9 @@ const tick = () => new Promise((r) => setImmediate(r));
       const sfWin = { NBDComms: h.NBDComms };
       const exec = execFactory(sfWin, () => null, (id, o) => outcomes.push(id), () => 'Sam Lee');
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ action: 'email', channel: 'email', draft: 'x' }),
           executeSuggestion: exec,

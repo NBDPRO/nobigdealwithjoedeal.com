@@ -489,9 +489,9 @@ async function callClaudeJson({ systemPrompt, userPrompt, maxTokens, purpose, co
 // analyzeTranscript: runs the roofing-specific structured-summary
 // prompt and returns {summary, speakers, tokens}. Caller stamps
 // tokens onto the recording doc for per-lead cost attribution.
-async function analyzeTranscript({ transcript, segments, leadName, callType, companyId }) {
+async function analyzeTranscript({ transcript, segments, leadName, leadCarrier, callType, companyId }) {
   const userPrompt = prompts.buildAnalyzePrompt({
-    leadName, callType, transcript, segments
+    leadName, leadCarrier, callType, transcript, segments
   });
   const result = await callClaudeJson({
     userPrompt,
@@ -839,12 +839,14 @@ async function processRecording({
     // by name. If the lead is gone (deleted mid-process), fall back
     // to an empty name — the prompt handles that case.
     let leadName = '';
+    let leadCarrier = '';
     try {
       const leadSnap = await db.doc('leads/' + leadId).get();
       if (leadSnap.exists) {
         const l = leadSnap.data();
         leadName = [l.firstName, l.lastName].filter(Boolean).join(' ').trim()
                  || l.name || '';
+        leadCarrier = String(l.insCarrier || l.insuranceCarrier || l.carrier || '').slice(0, 80);
       }
     } catch (_) {}
 
@@ -853,6 +855,7 @@ async function processRecording({
       transcript: transcriptResult.text,
       segments:   transcriptResult.segments,
       leadName,
+      leadCarrier,
       callType:   baseDoc.callType,
       companyId:  billingCo
     });
