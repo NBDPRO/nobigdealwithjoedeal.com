@@ -45,8 +45,9 @@ ok('phones: the form panel is ordered ahead of the trust pills and owner line',
   /@media\(max-width:880px\)\{[\s\S]*\.hero-left\{display:contents\}[\s\S]*\.form-panel\{order:1/.test(insCss));
 ok('#inspectForm has scroll-margin-top', /#inspectForm\{scroll-margin-top:\d+px\}/.test(insCss));
 const storm = ins.$('.storm-line');
-ok('storm subline: adjuster after you have filed, no outcome promise',
-  !!storm && /after you(&rsquo;|\u2019)ve filed/.test(storm.text) && !/approved|guarantee|covered|pay out/i.test(storm.text));
+// Jo, 2026-12-10: no insurance-claim or adjuster wording in marketing copy.
+ok('storm subline: photos and a straight answer, no claim or adjuster wording, no outcome promise',
+  !!storm && /photographs what he finds/.test(storm.text) && !/adjuster|claim|insurance|file|approved|guarantee|covered|pay out/i.test(storm.text));
 ok('"no deposit to look at your roof" is in the FAQ and the steps',
   /no deposit/i.test(ins.$$('.ins-faq details')[0].text) && /no deposit/i.test(ins.$$('.ins-steps li')[1].text));
 ok('no "door to door" claim', !/door[- ]to[- ]door/i.test(insMain.text));

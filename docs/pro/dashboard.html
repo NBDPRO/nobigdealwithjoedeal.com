@@ -33,7 +33,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/triage-deck.css?v=4">
 <link rel="stylesheet" href="css/no-next-step.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/stale-leads-cleanup.css?v=1">
-<link rel="stylesheet" media="print" data-late-css href="css/lead-source-fixer.css?v=1">
+<link rel="stylesheet" media="print" data-late-css href="css/lead-source-fixer.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/speed-to-lead.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-follow-board.css?v=1">
@@ -114,7 +114,7 @@
 -->
 <script src="js/sentry-config.js?v=2"></script>
 <!-- Safari standalone (Add to Home Screen) compat — must load FIRST -->
-<script src="js/standalone-compat.js?v=2"></script>
+<script src="js/standalone-compat.js?v=3"></script>
 <!-- Escape helpers for user-controlled strings: exposes window.nbdEsc -->
 <script type="module" src="js/dom-safe.js"></script>
 <!-- Client error reporter — no-op when __NBD_SENTRY_DSN is empty. -->
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=282"></script>
+<script src="js/script-loader.js?v=288"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -7350,7 +7350,7 @@
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=12"></script>
+<script defer src="js/nbd-doc-viewer.js?v=14"></script>
 <!-- Talk Tank: unified voice-capture inbox under #/talk-tank. Reads
      users/<uid>/captures (written by quick-capture.js). REC button on
      the page invokes window.NBDQuickCapture.open() — no duplicate
@@ -7424,7 +7424,7 @@
 <script defer src="js/agent-inbox.js?v=11"></script>
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
-<script defer src="js/agent-bots-settings.js?v=6"></script>
+<script defer src="js/agent-bots-settings.js?v=7"></script>
 <script defer src="js/buying-intent-strike.js?v=3"></script>
 <script defer src="js/lead-dedup.js?v=4"></script>
 <script defer src="js/dup-review.js?v=1"></script>
@@ -7448,7 +7448,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=7"></script>
+<script defer src="js/dark-features.js?v=18"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7486,7 +7486,7 @@
      spend + cost per lead, the required lost reason. numbers-logic.js is the
      pure rules; numbers-data.js the owner-only reads/writes; the picker is
      the required "Why was it lost?" sheet (crm-pipeline / crm-leads). -->
-<script defer src="js/numbers-logic.js?v=3"></script>
+<script defer src="js/numbers-logic.js?v=4"></script>
 <script defer src="js/numbers-data.js?v=2"></script>
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <!-- Keyboard contract for the self-built dialogs (Escape, focus in / back, Tab trap): window.nbdOverlay.
@@ -7517,7 +7517,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=46"></script>
+<script defer src="js/invoice-pipeline.js?v=47"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js

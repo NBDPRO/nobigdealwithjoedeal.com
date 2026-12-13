@@ -2,10 +2,13 @@
 
 Skills in this folder load automatically in any Claude Code session opened on
 this repo (overnight `/goal` rounds included). They are plain markdown copied
-from four public packs, pinned to the commits below. Nothing from those packs
+from public packs, pinned to the commits below. Nothing from those packs
 was installed or run: no setup scripts, no hooks, no plugins, no binaries.
 
-Vetting notes: [POWER-STACK-SKILLS-2026-12-11](../../documentation/audit/POWER-STACK-SKILLS-2026-12-11.md).
+Vetting notes: [POWER-STACK-SKILLS-2026-12-11](../../documentation/audit/POWER-STACK-SKILLS-2026-12-11.md)
+(first four packs, PR #3447) and
+[POWER-STACK-SKILLS-2-2026-12-11](../../documentation/audit/POWER-STACK-SKILLS-2-2026-12-11.md)
+(the "11 skills and repos" list).
 
 ## Pins
 
@@ -15,6 +18,9 @@ Vetting notes: [POWER-STACK-SKILLS-2026-12-11](../../documentation/audit/POWER-S
 | pstack | cursor/plugins, path `pstack/` | `8b41f6814e682e6c9614ab8537724a0dc72bdc3a` (v0.15.51) | MIT, [LICENSES/pstack-MIT.txt](LICENSES/pstack-MIT.txt) |
 | Matt Pocock skills | mattpocock/skills | `de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e` (v1.3.2) | MIT, [LICENSES/mattpocock-skills-MIT.txt](LICENSES/mattpocock-skills-MIT.txt) |
 | Karpathy guidelines | forrestchang/andrej-karpathy-skills | `2c606141936f1eeef17fa3043a72095b4765b9c2` | MIT (declared in its plugin.json) |
+| Anthropic skills | anthropics/skills | `c82f95bc9d46711013adb11f692bcd915f559ce0` | Apache-2.0, [LICENSES/anthropic-skills-Apache-2.0.txt](LICENSES/anthropic-skills-Apache-2.0.txt) (also `LICENSE.txt` inside each skill that ships one) |
+| Superpowers | obra/superpowers | `22f0b463e7a5e579904dd6211a520321035526f7` | MIT, [LICENSES/superpowers-MIT.txt](LICENSES/superpowers-MIT.txt) |
+| Planning with Files | OthmanAdi/planning-with-files | `e400c9c974a2c955d3b50ec00e3b5025ecd670ec` (v3.31.0) | MIT, [LICENSES/planning-with-files-MIT.txt](LICENSES/planning-with-files-MIT.txt) |
 
 ## What each skill adds and how to use it
 
@@ -32,6 +38,20 @@ Skills marked "slash only" never load on their own; type the slash command
 | `tdd` | Matt Pocock | `skills/engineering/tdd` | Red-green loop at agreed seams, with test and mocking guidance. Use: "fix this test-first". |
 | `codebase-design` | Matt Pocock | `skills/engineering/codebase-design` | Deep-module vocabulary that `tdd` calls for interface questions. |
 | `grilling` / `grill-me` | Matt Pocock | `skills/productivity/grilling`, `grill-me` | Interview rounds to stress-test a plan, one numbered question each with a recommended answer. Interactive only; `/grill-me` is slash only. |
+| `docx`, `pdf`, `pptx`, `xlsx` | Anthropic | `skills/<name>` | Read, make and edit Word, PDF, PowerPoint and Excel files, with the helper scripts each ships. Use: "make this a Word doc", "fill this PDF form". |
+| `frontend-design` | Anthropic | `skills/frontend-design` | Layout, hierarchy and type decisions for new or reshaped UI, inside DESIGN.md and the locked palette. |
+| `webapp-testing` | Anthropic | `skills/webapp-testing` | Drive a local build with Playwright: screenshots, console logs, click-through checks. |
+| `doc-coauthoring` | Anthropic | `skills/doc-coauthoring` | Structured co-writing of a spec, proposal or decision doc: gather context, draft, then test it on a fresh reader. |
+| `skill-creator` | Anthropic | `skills/skill-creator` | Write or improve a skill, with optional evals (token-heavy, only when asked). |
+| `brainstorming` | Superpowers | `skills/brainstorming` | Ask, play back and write a short design before building; hands off to `writing-plans`. |
+| `writing-plans` | Superpowers | `skills/writing-plans` | Turn a design into a task-by-task plan with exact files, tests and commands. |
+| `executing-plans` | Superpowers | `skills/executing-plans` | Carry out a plan yourself, task by task, test-first, with a ledger and one review at the end. |
+| `subagent-driven-development` | Superpowers | `skills/subagent-driven-development` | Carry out a plan with one implementer subagent and one reviewer per task (costs more tokens than `executing-plans`). |
+| `requesting-code-review` / `receiving-code-review` | Superpowers | `skills/<name>` | Send a read-only reviewer subagent; weigh review feedback on its merits before changing code. |
+| `verification-before-completion` | Superpowers | `skills/verification-before-completion` | Run the command and read its output before saying anything is done or passing. |
+| `dispatching-parallel-agents` | Superpowers | `skills/dispatching-parallel-agents` | Split independent problems across subagents. |
+| `using-git-worktrees` / `finishing-a-development-branch` | Superpowers | `skills/<name>` | Start work in an isolated worktree; at the end, push and open a PR or keep the branch (no local merges here). |
+| `planning-with-files` | Planning with Files | `skills/planning-with-files` | Keep `task_plan.md`, `findings.md`, `progress.md` in a git-ignored `.planning/<date>-<slug>/` folder for long tasks. |
 
 The Karpathy pack is one skill, `karpathy-guidelines`. Its four rules (think
 before coding, simplicity first, surgical changes, goal-driven execution) are
@@ -48,6 +68,27 @@ Each edited file carries an `NBD local edit` comment at the top.
 - `gstack-plan`: dropped the QM-host shell wording (`execute`, `cd` note).
 - `blast-radius`: removed references to pstack skills we didn't take
   (`arena`, `unslop`, `how`, `why`); multi-model fan-out only when asked.
+
+- Anthropic `docx`, `pdf`, `pptx`, `xlsx`: never install packages into this
+  repo; customer paper follows the NBD Document Standard.
+- Anthropic `frontend-design`: DESIGN.md, the locked palette and the CSP win
+  (no new palette, no CDN fonts, no inline scripts).
+- Anthropic `webapp-testing`: local server or emulators only, never prod data.
+- Anthropic `skill-creator`: evals (`claude -p` loops) only when Joe asks.
+- Superpowers: `superpowers:` plugin names made plain; references to its TDD,
+  debugging and skill-writing skills point to this repo's `tdd`,
+  `diagnosing-bugs` and `skill-creator`. `brainstorming` and `writing-plans`
+  save to `documentation/projects/specs|plans/` (linked from INDEX) instead of
+  `docs/superpowers/`, because `docs/` is the public site. `brainstorming`
+  lost its Visual Companion (a local node server that loads a remote logo).
+  `executing-plans` and `subagent-driven-development` keep going without
+  check-ins, but now also stop for anything CLAUDE.md needs Joe's OK for.
+  `finishing-a-development-branch` no longer offers a local merge into main.
+  `receiving-code-review` replies on GitHub only when Joe asks.
+  `using-git-worktrees` no longer auto-runs npm/pip/cargo installs.
+- `planning-with-files`: hooks block, every helper script, the turn-loop
+  (`~/.claude/loop.md`) and autonomous/gated modes removed; files go in the
+  git-ignored `.planning/` folder instead of the repo root.
 
 ## Left out on purpose
 
@@ -66,6 +107,19 @@ Each edited file carries an `NBD local edit` comment at the top.
   to `/tmp`, while this repo's handoffs are `NEXT_SESSION-*.md` notes.
   `git-guardrails-claude-code` installs a hook that blocks every `git push`,
   which would stop the overnight rounds from pushing their branches.
+- From the "11 skills" list: `deploy-to-vercel` (vercel-labs/agent-skills;
+  this site deploys through Firebase Hosting on a push to main, and the skill
+  runs `git add .` + push or uploads to Vercel), ComposioHQ/awesome-claude-skills
+  (a link list; its own skills route through a Composio account or copy
+  Anthropic's), yihui-dev/awesome-opus5-5-videos (a gallery of video prompts,
+  not a skill). Grill Me was already in.
+- Superpowers `using-superpowers` (forces a skill check before every reply;
+  its hook injects it into every session), `diagnosing-superpowers` (only for
+  the plugin itself), `test-driven-development` and `systematic-debugging`
+  (duplicates of `tdd` and `diagnosing-bugs`), `writing-skills` (duplicate of
+  `skill-creator`), its `hooks/` and the brainstorming server scripts.
+- Planning with Files `scripts/`, `hooks/`, `commands/`, `secure-planning/`
+  and the copies for other editors.
 - Overlaps resolved: one review skill (`gstack-review`; Claude Code's built-in
   `/code-review` stays available), one TDD skill (Matt Pocock's over pstack's).
 

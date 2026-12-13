@@ -68,7 +68,7 @@
   }
 
   // Same file and ?v= as dashboard.html's tag, so one cache key.
-  const RULES_SRC = 'js/numbers-logic.js?v=3';
+  const RULES_SRC = 'js/numbers-logic.js?v=4';
   let rulesLoading = null;
   let rulesFailed = false;   // a refresh repaints the retry line; only a tap refetches
   function canLoad() { return !!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function'); }

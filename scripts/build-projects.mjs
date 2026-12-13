@@ -413,8 +413,9 @@ const JOB_NOUN = {
 // Card that links to the job's own case-study page (hub strips, area blocks,
 // town-service strips). withDesc adds the write-up — used where the card is
 // the page's local-proof content, not a teaser.
-const caseCard = (p, { withDesc = false, nearMi = null } = {}) => {
-  const price = priceLine(p);
+// noPrice: the card shows no price range (a hub strip marked prices="off").
+const caseCard = (p, { withDesc = false, nearMi = null, noPrice = false } = {}) => {
+  const price = noPrice ? null : priceLine(p);
   // The whole card is a link, so its dated-price line is text only (a nested
   // <a> is invalid); the case page it opens carries the link.
   const ctx = dated(p);
@@ -613,7 +614,9 @@ const STRIP_MAX = 3;
 // with one inbound link each (the gallery). The filtered-gallery deep link
 // survives as the strip's "See all" link. Jobs past STRIP_MAX are still
 // linked, as a compact text list under the cards.
-const stripBlock = (service) => {
+// prices="off" on the marker (2026-12-11, Jo: no prices on the free roof
+// inspection page) stamps the same cards without their price ranges.
+const stripBlock = (service, { noPrice = false } = {}) => {
   const label = SERVICES[service];
   // Count BEFORE the cap: the provenance comment is what a future session reads to
   // decide whether a strip is showing everything, so it has to name what was left out.
@@ -628,7 +631,7 @@ const stripBlock = (service) => {
 <section class="nbd-recent-jobs" id="recent-jobs">
   <div class="nbd-recent-jobs-inner">
     <div class="nbd-recent-jobs-cta">
-      <p>No ${esc(label.toLowerCase())} jobs are posted here yet. See completed roofing, siding, and gutter projects with honest price ranges.</p>
+      <p>No ${esc(label.toLowerCase())} jobs are posted here yet. See completed roofing, siding, and gutter projects${noPrice ? '' : ' with honest price ranges'}.</p>
       <a href="/our-work">See Our Work &rarr;</a>
     </div>
   </div>
@@ -642,7 +645,7 @@ const stripBlock = (service) => {
       <a class="nbd-recent-jobs-all" href="/our-work#svc-${service}">See all our work &rarr;</a>
     </div>
     <div class="gallery">
-${matches.map((p) => caseCard(p)).join('\n\n')}
+${matches.map((p) => caseCard(p, { noPrice })).join('\n\n')}
     </div>${moreList(all.slice(STRIP_MAX), `More ${esc(JOB_NOUN[service])} jobs`)}
   </div>
 </section>${baHubBlock(service)}`;
@@ -977,7 +980,7 @@ ${homePicks.map(homeCard).join('\n')}
   </div>
 </section>`;
 
-const STRIP_RE = /<!-- OURWORK-STRIP-START service="([a-z-]+)" -->[\s\S]*?<!-- OURWORK-STRIP-END -->/g;
+const STRIP_RE = /<!-- OURWORK-STRIP-START service="([a-z-]+)"( prices="off")? -->[\s\S]*?<!-- OURWORK-STRIP-END -->/g;
 
 // ── Per-project detail pages (docs/our-work/<slug>.html) ────────
 // Fully generated from the same projects.json entry as the listing card —
@@ -1621,14 +1624,14 @@ for (const f of readdirSync(SERVICES_DIR)) {
     if (!STRIP_RE.test(src)) return null;           // page has no strip — fine
     STRIP_RE.lastIndex = 0;
     let ok = true;
-    const out = src.replace(STRIP_RE, (m, service) => {
+    const out = src.replace(STRIP_RE, (m, service, pricesOff) => {
       if (!(service in SERVICES)) {
         console.error(`FATAL: docs/services/${f}: OURWORK-STRIP service="${service}" is not one of ${Object.keys(SERVICES).join('|')}`);
         ok = false;
         return m;
       }
       stripCount++;
-      return toEol(`<!-- OURWORK-STRIP-START service="${service}" -->\n${stripBlock(service)}\n<!-- OURWORK-STRIP-END -->`, eol);
+      return toEol(`<!-- OURWORK-STRIP-START service="${service}"${pricesOff || ''} -->\n${stripBlock(service, { noPrice: !!pricesOff })}\n<!-- OURWORK-STRIP-END -->`, eol);
     });
     if (!ok) process.exit(1);
     return out;
