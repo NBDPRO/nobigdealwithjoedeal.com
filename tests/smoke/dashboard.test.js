@@ -2703,7 +2703,7 @@ section('Wave 2B — Mobile job-detail screen');
     'expected matchMedia gate in openLeadDetail');
   // 7. crm.js's handleCardClick was rewired to openLeadDetail.
   assert('crm.js handleCardClick calls openLeadDetail (not openCardDetailModal directly)',
-    /openLeadDetail\(id\)/.test(crmJs) && !/openCardDetailModal\(id\)/.test(crmJs),
+    /openLeadDetail\(id[,)]/.test(crmJs) && !/openCardDetailModal\(id[,)]/.test(crmJs),
     'expected handleCardClick to call openLeadDetail(id), removing the direct openCardDetailModal(id) call');
   // 8. Storm chip ⛈ is rendered via CSS ::before content (NBD differentiator).
   assert('mobile job-detail storm chip uses ⛈ glyph via CSS',

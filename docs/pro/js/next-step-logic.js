@@ -116,7 +116,7 @@
    * none, and neither does a lead with a follow-up date still ahead (Jo already has a plan).
    */
   const JOB_STAGES = ['contract_signed', 'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
-  const PAY_STAGES = ['final_payment', 'deductible_collected', 'collections'];
+  const PAY_STAGES = ['invoiced', 'final_payment', 'deductible_collected', 'collections'];
   const ESTIMATE_STAGES = ['estimate_sent_cash', 'estimate_submitted', 'negotiating'];
   const DONE_STAGES = ['install_complete', 'final_photos', 'closed'];
   const HAIL_MIN_IN = 0.75;
