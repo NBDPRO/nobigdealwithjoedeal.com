@@ -2947,11 +2947,14 @@
 
   // The refusal beside Create estimate, patched in place so the typed
   // estimate name survives; the toast is kept for any page where it shows.
+  // A double tap on Create refuses twice with the same words: the toast is raised once.
+  var _createErrAt = 0;
   function showCreateErr(msg) {
+    var again = !!msg && msg === state.createErr && Date.now() - _createErrAt < 1500;
     state.createErr = msg || '';
     var el = document.getElementById('jtCreateErr');
     if (el) el.textContent = state.createErr;
-    if (msg) toast(msg, 'error');
+    if (msg && !again) { _createErrAt = Date.now(); toast(msg, 'error'); }
   }
 
   // The lines createEstimate would refuse as unpriced (the engine's own test, isUnpriced),

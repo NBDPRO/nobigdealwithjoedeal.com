@@ -1016,6 +1016,20 @@ async function main() {
     ok('as a toast, once', T.toasts().filter((m) => m === SENTENCE).length === 1, T.toasts());
     ok('and the create button is not left on "Creating…"', !/Creating…/.test(T.body()), T.body().slice(-200));
 
+    // A double tap on Create (a thumb does it) raises the refusal once, not twice.
+    const D = boot({ jt: true });
+    D.click('quick-use', ID);
+    D.click('go-preview');
+    D.click('create-estimate');
+    D.click('create-estimate');
+    await tick(60);
+    ok('a double tap on Create: the refusal is one toast', D.toasts().filter((m) => m === SENTENCE).length === 1 && D.cards.length === 0, [D.toasts(), D.cards.length]);
+    D.click('create-estimate');
+    await tick(1700);
+    D.click('create-estimate');
+    await tick(30);
+    ok('a tap a moment later says it again (the toast is the answer to the tap)', D.toasts().filter((m) => m === SENTENCE).length === 2, D.toasts());
+
     // A customer already chosen: the same refusal, no save attempt.
     const P = boot({ jt: true });
     P.startTemplate('L3');
