@@ -2696,12 +2696,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 
     <!-- Phase for the photos in this batch (J-021, 2026-12-14). openUploadModal
          presets it from the photo tab in view (else During); setUploadPhase
-         keeps aria-pressed and .is-active in step. -->
+         keeps aria-pressed and .is-active in step. Sort later uploads the
+         batch with no phase, for Review & Sort. -->
     <div class="upload-phase" id="uploadPhasePicker" role="group" aria-label="Phase for these photos">
       <span class="upload-phase-label">Phase</span>
       <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="Before" aria-pressed="false">Before</button>
       <button type="button" class="upload-phase-btn is-active" data-action="setUploadPhase" data-arg="During" aria-pressed="true">During</button>
       <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="After" aria-pressed="false">After</button>
+      <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="Sort later" aria-pressed="false">Sort later</button>
     </div>
     
     <div class="upload-preview" id="uploadPreview"></div>
@@ -2947,7 +2949,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=1"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=10"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=45"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=46"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->

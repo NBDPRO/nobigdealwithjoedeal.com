@@ -59,7 +59,7 @@ function sandbox(opts) {
   opts = opts || {};
   const toasts = [], listeners = {}, revoked = [];
   let urlN = 0;
-  const phaseBtns = ['Before', 'During', 'After'].map((p) => makeEl({ 'data-arg': p, class: 'upload-phase-btn' }));
+  const phaseBtns = ['Before', 'During', 'After', 'Sort later'].map((p) => makeEl({ 'data-arg': p, class: 'upload-phase-btn' }));
   const picker = Object.assign(makeEl({}), { querySelectorAll: () => phaseBtns });
   const els = { uploadPhasePicker: picker, uploadBgHint: Object.assign(makeEl({}), { hidden: true }) };
   const win = {
@@ -191,7 +191,7 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     const picker = PAGE.byId('uploadPhasePicker');
     ok('the upload modal has a phase picker', !!picker);
     const phases = picker ? picker.$$('button[data-action=setUploadPhase]').map((b) => b.attrs['data-arg']) : [];
-    ok('...with Before, During and After, each a setUploadPhase button', phases.join() === 'Before,During,After', phases.join());
+    ok('...with Before, During, After and Sort later, each a setUploadPhase button', phases.join() === 'Before,During,After,Sort later', phases.join());
     ok('...and no inline style', !!picker && !picker.has('style') && picker.$$('[style]').length === 0);
     ok('the picker sits inside the upload modal', !!picker && !!PAGE.byId('uploadModal') && PAGE.byId('uploadModal').contains(picker));
     // A rule in customer-bootstrap.css whose selector targets the .upload-phase-btn class and sets something.
@@ -202,7 +202,7 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     const S = sandbox({ win: { _photoFilter: 'After', nbdModal: { open() {}, close() {} } } });
     vm.runInContext('window.openUploadModal();', S.win);
     ok('opening the modal on the After tab picks After', S.win._uploadPhase === 'After', S.win._uploadPhase);
-    ok('...and marks that button pressed', S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,true');
+    ok('...and marks that button pressed', S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,true,false');
     S.win._photoFilter = 'all';
     vm.runInContext('window.openUploadModal();', S.win);
     ok('opening it on All picks During', S.win._uploadPhase === 'During', S.win._uploadPhase);
@@ -217,6 +217,18 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     S.win.__fakeUpload = async (item) => { seen.push(item.phase); };
     await vm.runInContext('window.uploadPhotos()', S.win);
     ok('each photo carries the chosen phase into its upload', seen.join() === 'Before,Before', seen.join());
+
+    // Sort later (Joe, 2026-12-14): the batch goes up with no phase, so Review & Sort lists it as unsorted.
+    vm.runInContext('window.openUploadModal();', S.win);
+    vm.runInContext('window.setUploadPhase("Sort later");', S.win);
+    ok('tapping Sort later picks no phase and marks only that button pressed',
+      !S.win._uploadPhase && S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,false,true',
+      String(S.win._uploadPhase) + ' ' + S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join());
+    vm.runInContext('addFilesToQueue(__f);', Object.assign(S.win, { __f: files(2) }));
+    const later = [];
+    S.win.__fakeUpload = async (item) => { later.push(item.phase); };
+    await vm.runInContext('window.uploadPhotos()', S.win);
+    ok('...and each photo goes up with no phase (null), not During', later.length === 2 && later.every((v) => v === null), JSON.stringify(later));
   }
   {
     // The photo doc writes the item's phase: the real uploadSinglePhoto, run over stub Storage/Firestore.

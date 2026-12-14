@@ -2930,13 +2930,17 @@ window.openUploadModal = function() {
 // During, and the modal had no way to say otherwise. The rep picks Before /
 // During / After here; a photo can still be moved after, in the Edit Photo
 // popup (tap it) or with Select -> Set phase.
+// Sort later (Joe, 2026-12-14) files the batch with no phase at all, so
+// Review & Sort lists those photos as unsorted (its filter keys on a missing
+// phase); window._uploadPhase is '' for it and the photo doc writes null.
 const UPLOAD_PHASES = ['Before', 'During', 'After'];
+const UPLOAD_SORT_LATER = 'Sort later';
 function _defaultUploadPhase() {
   return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
 }
 window.setUploadPhase = function(phase) {
-  if (UPLOAD_PHASES.indexOf(phase) < 0) return;
-  window._uploadPhase = phase;
+  if (UPLOAD_PHASES.indexOf(phase) < 0 && phase !== UPLOAD_SORT_LATER) return;
+  window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
   picker.querySelectorAll('button[data-arg]').forEach(function(b) {
