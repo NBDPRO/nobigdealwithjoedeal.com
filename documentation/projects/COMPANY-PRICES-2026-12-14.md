@@ -52,6 +52,14 @@ and "whatever makes the most sense for security / privacy / performance".
 - Nothing moved. NBD has no `priceSetup` yet, so it keeps following the presets, which
   are still the numbers Jo set on 2026-12-13. Copying them into NBD's own company prices
   is a one-time production write, left for Jo's OK.
+- **Update 2026-12-14:** Joe said "Copy after merge". The copy is
+  `scripts/copy-preset-prices-to-company.js`, run once after this PR merges and deploys:
+  `node scripts/copy-preset-prices-to-company.js --company <NBD companyId>` (dry run, lists the
+  lines) then the same with `--yes`. It only fills lines the company has not priced, sets
+  `priceSetup: {mode: 'preset'}` only when there is none, never touches `costs`/`jtCosts`,
+  and reads every value back. Proved end to end on the Firestore emulator (10 filled, 1
+  existing company price kept, product costs untouched, re-run filled 0). It needs prod
+  credentials (ADC), which an agent session here does not have.
 
 ## Also worth knowing
 

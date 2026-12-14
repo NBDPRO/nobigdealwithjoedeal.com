@@ -18,6 +18,8 @@
  *      before it writes anything, and saves before onboarded:true.
  *   6. Job Templates has a Company prices button that loads the editor on
  *      first tap.
+ *   7. scripts/copy-preset-prices-to-company.js: its dry run lists exactly the
+ *      setup preset snapshot, and it refuses a missing or malformed company.
  *
  * Prices in this file are invented test values. Zero deps.
  * Run: node tests/company-prices-2026-12-14.test.js
@@ -451,6 +453,26 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
       loads.every((p) => fs.existsSync(path.join(ROOT, 'docs', p.replace(/\?.*$/, '')))));
     ocpCtx.o();
     ok('later taps open it without loading again', loads.length === 2 && opened.length === 2);
+  }
+
+  section('7. the one-time copy script (dry run only: it never reaches Firestore)');
+  {
+    const { spawnSync } = require('child_process');
+    const SCRIPT = path.join(ROOT, 'scripts', 'copy-preset-prices-to-company.js');
+    const run = (args) => spawnSync(process.execPath, [SCRIPT].concat(args), { encoding: 'utf8' });
+    const win = {};
+    win.window = win;
+    const sb = { window: win, Date, Math, JSON, Set, Map, Object, Number, String, isFinite, console: { log() {}, warn() {}, info() {} } };
+    ['job-templates-data.js', 'company-prices.js'].forEach((f) => vm.runInNewContext(fs.readFileSync(path.join(PRO_JS, f), 'utf8'), sb));
+    const want = win.NBDCompanyPrices.presetSnapshot(win.NBD_JOB_TEMPLATES);
+    const dry = run(['--company', 'testCo']);
+    const listed = {};
+    dry.stdout.split('\n').forEach((l) => { const m = l.match(/^\s+(jt-[a-z0-9-]+-\d+) = \$(\S+)$/); if (m) listed[m[1]] = Number(m[2]); });
+    ok('a dry run lists exactly what "Use the preset prices" saves', dry.status === 0 && Object.keys(want).length > 0 && j(listed) === j(Object.keys(want).sort().reduce((o, k) => { o[k] = want[k]; return o; }, {})));
+    ok('a dry run says it wrote nothing', dry.stdout.indexOf('DRY RUN') >= 0);
+    ok('it needs a company', run([]).status === 2);
+    ok('a flag is never taken as the company', run(['--company', '--yes']).status === 2);
+    ok('a path is never taken as the company', run(['--company', 'a/b']).status === 2);
   }
 
   T.done();
