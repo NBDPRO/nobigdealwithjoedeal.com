@@ -4750,20 +4750,26 @@
               // it wrote jobValue unconditionally, so re-assigning a Classic
               // estimate offered "Use this estimate's $0 instead?" and, on Yes,
               // zeroed a live deal across every money surface.
-              const existingVal = Number(lead.jobValue) || 0;
-              // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
-              if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
+              if (!_canStampJobValue(newVal)) {
                 await updateDoc(leadRef, {
                   primaryEstimateId: id,
                   lastEstimateAt: serverTimestamp(),
                 });
               } else {
+                const existingVal = Number(lead.jobValue) || 0;
                 const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-                const useNew = await ask(
+                // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
+                const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
+                const useNew = !sameAmount && await ask(
                   `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
                   `Use this estimate's $${newVal.toLocaleString()} instead?`
                 );
-                if (useNew) {
+                if (sameAmount) {
+                  await updateDoc(leadRef, {
+                    primaryEstimateId: id,
+                    lastEstimateAt: serverTimestamp(),
+                  });
+                } else if (useNew) {
                   await updateDoc(leadRef, {
                     jobValue: newVal,
                     primaryEstimateId: id,
