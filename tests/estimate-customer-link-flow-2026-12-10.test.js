@@ -1637,6 +1637,69 @@ async function main() {
     ok('normEmail answers like the server\'s EMAIL_RE on ' + shapes.length + ' shapes', disagree.length === 0, disagree);
   });
 
+  await section('20e. F11: a typed email that is not an email is never stored on the saved estimate (final fix F11)', async () => {
+    // A plain Save has always saved. It stored whatever was in the Email box as the estimate's customerEmail, so "bad.email@" went
+    // onto the estimate, came back into the box on reopen, and was refused again at the next send.
+    const BAD = Object.assign({}, WALKIN, { email: 'bad.email@' });
+
+    const A = boot();
+    await open(A, {});
+    A.typeIn(BAD);
+    A.price();
+    A.answers.push(btnId(/^Save without a customer$/));
+    const ida = await A.V2.save();
+    ok('no customer, "Save without a customer": it saves, and the estimate carries no email (the phone and the rest are kept)', !!ida && A.saves().length === 1 && A.saves()[0].customerEmail === '' && A.saves()[0].customerPhone === BAD.phone && A.saves()[0].owner === 'Wendy Walkin', A.saves().map((x) => [x.customerEmail, x.customerPhone, x.owner]));
+
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    B.typeIn({ email: 'bad.email@' });
+    B.price();
+    const idb = await B.V2.save();
+    ok('an existing customer, a bad email typed over theirs: it saves, asks nothing, writes nothing to the customer, and the estimate carries no email', !!idb && B.saves().length === 1 && B.saves()[0].customerEmail === '' && B.cards.length === 0 && B.writes().length === 0, [B.saves().map((x) => x.customerEmail), B.cards.map((c) => c.title), B.writes()]);
+
+    const C = boot();
+    await open(C, {});
+    C.typeIn(BAD);
+    C.price();
+    C.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const idc = await C.V2.save();
+    ok('a new customer made for the save: the estimate carries no email either', !!idc && C.saves().length === 1 && C.saves()[0].customerEmail === '', C.saves().map((x) => x.customerEmail));
+
+    // Saving again after the rep fixes it stores the fixed one; sending to the homeowner saves through the same payload.
+    B.typeIn({ email: ' Dev.Fixed@Example.test ' });
+    await B.V2.save();
+    ok('fixed, and saved again: the (trimmed) email is stored', B.saves().length === 2 && B.saves()[1].customerEmail === 'Dev.Fixed@Example.test', B.saves().map((x) => x.customerEmail));
+    const D = boot();
+    await open(D, { leadId: 'L1' });
+    D.typeIn({ email: 'bad.email@' });
+    D.price();
+    await D.V2.sendToHomeowner();
+    ok('Send to homeowner saves through the same payload: no bad email on the estimate', D.saves().length >= 1 && D.saves().every((x) => x.customerEmail === ''), D.saves().map((x) => x.customerEmail));
+
+    // Controls: good shapes are stored as typed (trimmed), an empty box stays empty, and a page without the module stores what it always stored.
+    for (const good of ['a@b.co', 'Wendy+Roofs@mail.eu.example.test', "o'brien@example.test"]) {
+      const G = boot();
+      await open(G, { leadId: 'L2' });
+      G.typeIn({ email: '  ' + good + '  ' });
+      G.price();
+      G.answers.push(btnId(/^Save on customer$/));
+      await G.V2.save();
+      ok('control: "' + good + '" is stored as typed', G.saves().length === 1 && G.saves()[0].customerEmail === good, G.saves().map((x) => x.customerEmail));
+    }
+    const E = boot();
+    await open(E, { leadId: 'L2' });
+    E.price();
+    await E.V2.save();
+    ok('control: an empty box stays empty', E.saves().length === 1 && E.saves()[0].customerEmail === '', E.saves().map((x) => x.customerEmail));
+    const NM = boot();
+    delete NM.W.NBDEstimateCustomerLink;
+    await open(NM, {});
+    NM.typeIn(BAD);
+    NM.price();
+    await NM.V2.save();
+    ok('control: a page without the module cannot judge the email and stores what it always stored', NM.saves().length === 1 && NM.saves()[0].customerEmail === 'bad.email@', [NM.saves().map((x) => x.customerEmail), NM.of('confirm').length]);
+  });
+
   await section('20c. F5: a toast that throws while the held ones are told does not strand the Send button or the hold (final fix F5)', async () => {
     // The held toasts ("Attached to ...") are told when a send ends. _holdClose ran FIRST in the finally of
     // sendForSignature, flushed, and only then nulled _held; the Send button and _signBusy were reset after it.

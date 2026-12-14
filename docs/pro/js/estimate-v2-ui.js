@@ -4709,6 +4709,13 @@
     const e = String((state.customer && state.customer.email) || '').trim();
     return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? e : '';
   }
+  // The email the saved estimate keeps: what was typed (trimmed), or '' when it is text that is not an email. A plain Save has
+  // always saved; what it must not do is store text the server refuses at the next send. On a page without the module it cannot judge.
+  function _emailForSave(raw) {
+    const e = String(raw || '').trim();
+    const L = _custMod();
+    return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? '' : e;
+  }
   const _msgBadEmail = (e) => 'That email does not look right: ' + e + ' - fix it or clear it.';
   // Is this an email the server will take? The module's normEmail has the server's pattern (functions/esign-logic.js
   // EMAIL_RE); on a page without the module only an "@" is asked for, as before.
@@ -5452,7 +5459,7 @@
       // estimate already linked to a lead with an email. Same key names
       // invoice-pipeline.js already reads off an estimate (est.customerEmail /
       // est.customerPhone, with the lead as fallback).
-      customerEmail:    String(state.customer.email || '').trim(),
+      customerEmail:    _emailForSave(state.customer.email),
       customerPhone:    String(state.customer.phone || '').trim(),
       // Photo embeds: the selected photos ride the saved doc so every
       // downstream surface (preview sheet, homeowner share view, doc
