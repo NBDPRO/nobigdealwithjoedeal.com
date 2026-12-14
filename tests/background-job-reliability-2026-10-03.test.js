@@ -199,6 +199,9 @@ function thursdayWorld(opts) {
       getSecret: () => '', hasSecret: () => false, secretValue: () => '', secretOr: (s, d) => d,
     },
     './upstash-ratelimit': { enforceRateLimit: async () => ({}), clientIp: () => '203.0.113.1' },
+    // thursday.js also exports a schedule (thursdayRecordingRetry, 2026-12-11); the real heartbeat
+    // wrapper would need the full _shared SECRETS, which this world stubs.
+    './heartbeat': { onSchedule: (o, h) => ({ __handler: h }) },
     '../messaging-controls': require('./lib/messaging-controls-stub'),
     '../customer-id-mint': { createLeadWithCustomerId: async () => ({}), isAlreadyExists: () => false },
   };

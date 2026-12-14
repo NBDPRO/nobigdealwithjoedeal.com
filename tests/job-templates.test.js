@@ -383,7 +383,13 @@ TPLS.forEach(function (t, idx) {
       const qty = Number(c.qty);
       if (typeof c.name !== 'string' || !c.name.trim()) eCustom.push(label + ' custom name empty');
       if (typeof c.unit !== 'string' || !c.unit.trim()) eCustom.push(label + ' custom unit empty');
-      if (!Number.isFinite(qty) || qty <= 0) eCustom.push(label + ' custom qty must be > 0 (got ' + c.qty + ')');
+      // An add-on line (it.adder, 2026-12-13) starts at 0 on purpose: the rep
+      // sets it to the spots or feet it applies to, and at 0 it stays off the
+      // estimate. Every other custom line needs a real quantity.
+      if (it.adder === true) {
+        if (!Number.isFinite(qty) || qty < 0) eCustom.push(label + ' adder qty must be >= 0 (got ' + c.qty + ')');
+        if (!(Number(c.fixedRetail) > 0)) eCustom.push(label + ' adder needs a fixedRetail price');
+      } else if (!Number.isFinite(qty) || qty <= 0) eCustom.push(label + ' custom qty must be > 0 (got ' + c.qty + ')');
       // 2026-08-18: this assertion is INVERTED from what it used to be.
       //
       // It used to read "materialCost/laborCost >= 0, at least one > 0" — i.e.
@@ -1049,7 +1055,9 @@ if (customPick) {
       nJtLines++;
       if (l.labSource !== 'explicit') inferErrs.push(t.id + ' ' + l.code + ': labSource=' + l.labSource);
       if (l.matSource !== 'explicit') inferErrs.push(t.id + ' ' + l.code + ': matSource=' + l.matSource);
-      if (Number(l.retailTotal) !== 0) inferErrs.push(t.id + ' ' + l.code + ': retailTotal=' + l.retailTotal + ' (expected 0)');
+      // A line with a fixed customer price (fixedRetail) is priced at it; its
+      // COST basis must still be the explicit unset 0 checked above and below.
+      if (l.fixedRetail == null && Number(l.retailTotal) !== 0) inferErrs.push(t.id + ' ' + l.code + ': retailTotal=' + l.retailTotal + ' (expected 0)');
       if (l.costUnset !== true) inferErrs.push(t.id + ' ' + l.code + ': costUnset=' + l.costUnset);
     });
   });
@@ -1262,10 +1270,12 @@ if (floorTpl) {
     preList.length > 0 && preList.every(function (t) { return t.useCount === 0 && t.lastUsedAt === null; }));
 
   const useTpl = repairA || TPLS[0];
+  // allowUnpriced: these probes count usage; no cost book is loaded here, and
+  // createEstimate now refuses lines with no cost (2026-12-13 gutter review).
   const savedPayloads = [];
   win._saveEstimate = async function (p) { savedPayloads.push(p); return 'est-fake-1'; };
 
-  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 1' }));
+  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 1', allowUnpriced: true }));
   let uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('createEstimate stamps useCount=1 on the used template (' + useTpl.id + ')',
     uEntry && uEntry.useCount === 1, 'got ' + (uEntry && uEntry.useCount));
@@ -1276,7 +1286,7 @@ if (floorTpl) {
   ok('the estimate actually saved through _saveEstimate', savedPayloads.length === 1 &&
     savedPayloads[0] && savedPayloads[0].builder === 'template');
 
-  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 2' }));
+  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 2', allowUnpriced: true }));
   uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('second createEstimate increments useCount to 2', uEntry && uEntry.useCount === 2,
     'got ' + (uEntry && uEntry.useCount));
@@ -1298,12 +1308,44 @@ if (floorTpl) {
   // A FAILED save must NOT stamp (stickiness only counts real estimates).
   win._saveEstimate = async function () { throw new Error('save exploded'); };
   let threw = false;
-  try { await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl)); }
+  try { await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { allowUnpriced: true })); }
   catch (e) { threw = true; }
   uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('failed _saveEstimate propagates AND does not stamp usage',
     threw && uEntry && uEntry.useCount === 3, 'threw=' + threw + ' n=' + (uEntry && uEntry.useCount));
   win._saveEstimate = async function (p) { savedPayloads.push(p); return 'est-fake-2'; };
+
+  // 2026-12-13 gutter review, bug 4: a custom line with no cost-book entry
+  // and no price (the siding patch panels here) refuses the save and nothing
+  // is written; a typed $/unit on the line is the way through. Bug 5: an
+  // unsaved editor draft prices by id.
+  const resealTpl = TPLS.find(function (t) { return t.id === 'jt_gr_reseal'; });
+  const patchTpl = TPLS.find(function (t) { return t.id === 'jt_ex_vinyl_siding_repair_100sf'; });
+  const nBefore = savedPayloads.length;
+  let refusal = null;
+  try { await JT.createEstimate([{ templateId: patchTpl.id }], smokeOpts(patchTpl)); }
+  catch (e) { refusal = e; }
+  ok('createEstimate refuses an unpriced custom line and saves nothing',
+    !!refusal && Array.isArray(refusal.unpricedLines) &&
+    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, color-matched)') !== -1 && savedPayloads.length === nBefore,
+    refusal ? String(refusal.message) : 'did not throw');
+  const typed = await JT.createEstimate([{ templateId: patchTpl.id, itemChoices: { 1: { unitPriceOverride: 25 }, 2: { unitPriceOverride: 2 } } }],
+    smokeOpts(patchTpl, { name: 'Typed price probe' }));
+  ok('typed $/unit on those lines saves', !!typed && savedPayloads.length === nBefore + 1, 'saved ' + (savedPayloads.length - nBefore));
+  // Joe's reseal price (2026-12-13): $75 per spot, a fixed customer price,
+  // so the reseal template now saves with no cost book and no typed price.
+  const resealSaved = await JT.createEstimate([{ templateId: 'jt_gr_reseal' }], smokeOpts(resealTpl, { name: 'Reseal probe' }));
+  ok('the reseal template saves at its fixed $75 per spot', !!resealSaved && savedPayloads.length === nBefore + 2, 'saved ' + (savedPayloads.length - nBefore));
+  const draft = JSON.parse(JSON.stringify(resealTpl));
+  draft.items[1].custom.qty = 3;
+  const dRes = JT.resolveSelection([{ templateId: draft.id }], { tier: 'better', jobMode: 'cash', draftTemplate: draft });
+  const dLine = (dRes.lines || []).find(function (l) { return l && l.name === 'Gutter seam & miter reseal'; });
+  ok('resolveSelection prices the editor draft, not the saved copy (qty 3, not 10)',
+    !!dLine && Number(dLine.quantity) === 3, dLine ? 'qty ' + dLine.quantity : 'no line');
+  const guardReset = TPLS.find(function (t) { return t.id === 'jt_gr_guard_reset'; });
+  const gRes = guardReset && JT.resolveSelection([{ templateId: guardReset.id }], { tier: 'better', jobMode: 'cash' });
+  ok('bug 7: the guard remove & reset template exists, priced at Joe\'s $4 per LF with no cost basis invented',
+    !!gRes && (gRes.lines || []).some(function (l) { return l && l.name === 'Gutter guard / screen remove & reset' && l.costUnset === true && l.fixedRetail === 4; }));
 
   // Overlay fields never leak into persisted customs: duplicate() passes a
   // list() copy (carrying useCount/lastUsedAt) into saveCustom, which must

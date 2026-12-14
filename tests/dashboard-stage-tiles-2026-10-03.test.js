@@ -55,7 +55,7 @@ const EXPECT = {
   materials_delivered: 'production', crew_scheduled: 'production', install_in_progress: 'production',
   warranty_scheduled: 'production', warranty_repaired: 'production',
   install_complete: 'won', final_photos: 'won', deductible_collected: 'won', final_payment: 'won',
-  collections: 'won', closed: 'won', warranty_claim: 'won',
+  invoiced: 'won', collections: 'won', closed: 'won', warranty_claim: 'won',
   lost: 'lost',
 };
 const tileKeys = DASHBOARD_TILES.map((t) => t.key);

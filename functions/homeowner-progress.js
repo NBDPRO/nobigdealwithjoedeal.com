@@ -102,7 +102,7 @@ const STAGE_TO_STEP = Object.freeze({
   install_complete: 'walkthrough', final_photos: 'walkthrough',
   // Money stages. Which of these counts as PAID is decided in resolve, from
   // the invoices as well as the stage.
-  deductible_collected: 'payment', final_payment: 'payment',
+  deductible_collected: 'payment', invoiced: 'payment', final_payment: 'payment',
   collections: 'payment', closed: 'payment', warranty_claim: 'payment',
   // Warranty / service tracks (their own front door, not a re-roof).
   warranty_scheduled: 'scheduled', warranty_repaired: 'walkthrough',
@@ -209,7 +209,7 @@ function resolveHomeownerProgress(lead, opts) {
   if (base === 'build') pending = true; // in progress, not done
   if (base === 'payment') {
     const owes = invoices.some(invoiceOwes);
-    if (key === 'collections' || owes) {
+    if (key === 'collections' || key === 'invoiced' || owes) {
       current = 'payment'; pending = true;
     } else if (paidStage) {
       paidInFull = true;
