@@ -3,8 +3,11 @@
  * deposit, down payment or "due at signing" amount asks this file.
  *
  * Jo's rule (2026-09-25, authoritative):
- *   • CASH jobs under $2,000 total: no deposit — payment due on completion.
- *   • CASH jobs $2,000 and up: 50% deposit at signing, balance on completion.
+ *   • CASH jobs of $2,000 total or less: no deposit — payment due on completion.
+ *   • CASH jobs over $2,000: 50% deposit at signing, balance on completion.
+ *     (Joe 2026-12-14: strictly OVER $2,000; a $2,000 job is paid in full at
+ *     completion. The key keeps its old name, CASH_NO_DEPOSIT_UNDER_CENTS, so
+ *     saved tenant overrides still apply; it now reads "at or under".)
  *   • INSURANCE-claim jobs: the homeowner's DEDUCTIBLE plus the insurance ACV
  *     payment (the carrier's first check), both up front when possible; the
  *     MINIMUM is the deductible. The deductible is always collected — never
@@ -85,8 +88,8 @@
   'use strict';
 
   var DEFAULTS = Object.freeze({
-    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash under $2,000.00 → no deposit
-    CASH_DEPOSIT_PCT: 50,                // cash $2,000.00 and up → 50% at signing
+    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash at or under $2,000.00 → no deposit
+    CASH_DEPOSIT_PCT: 50,                // cash over $2,000.00 → 50% at signing
     CASH_DEPOSIT_ROUND_TO_CENTS: 2500,   // the percentage deposit rounds to the nearest $25 (the grand-total step)
     // Ohio ORC 4722.04 (in force since 2012; built here 2026-10-11) — see the header. All overridable.
     OH_CAP_ENABLED: 1,                   // 0 switches the Ohio cap off (counsel says otherwise)
@@ -332,7 +335,7 @@
 
     if (!insurance) {
       var pct = c.CASH_DEPOSIT_PCT;
-      if (totalCents < c.CASH_NO_DEPOSIT_UNDER_CENTS || pct <= 0) {
+      if (totalCents <= c.CASH_NO_DEPOSIT_UNDER_CENTS || pct <= 0) {
         return _plan({ rule: 'cash-none', mode: mode, totalCents: totalCents, depositCents: 0,
           label: 'Due at signing', valueText: 'No deposit',
           summary: 'No deposit. The full ' + fmtCents(totalCents) + ' is due on completion.',
@@ -871,8 +874,8 @@
     var cash = (c.CASH_DEPOSIT_PCT <= 0)
       ? 'Cash jobs: no deposit — payment in full on completion. '
       : (c.CASH_NO_DEPOSIT_UNDER_CENTS > 0
-        ? 'Cash jobs under ' + under + ': no deposit — payment in full on completion. ' +
-          'Cash jobs of ' + under + ' or more: ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. '
+        ? 'Cash jobs of ' + under + ' or less: no deposit — payment in full on completion. ' +
+          'Cash jobs over ' + under + ': ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. '
         : 'Cash jobs: ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. ');
     var ohio = (c.OH_CAP_ENABLED && c.CASH_DEPOSIT_PCT > c.OH_CAP_PCT)
       ? 'Ohio jobs over ' + fmtCents(c.OH_CAP_MIN_CENTS) + ': the deposit at signing is limited to ' + c.OH_CAP_PCT +

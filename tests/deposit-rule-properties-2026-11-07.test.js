@@ -116,9 +116,9 @@ prop('1. integer cents; 0 <= deposit <= total; deposit + balance === total', job
     p.totalCents === j.totalCents;
 });
 
-prop('2. cash, no location: none under $2,000; 50% (to the $25 step) from $2,000', totalCents, (t) => {
+prop('2. cash, no location: none at or under $2,000; 50% (to the $25 step) over $2,000', totalCents, (t) => {
   const p = CLIENT.compute({ totalCents: t, mode: 'cash' });
-  if (t < D.CASH_NO_DEPOSIT_UNDER_CENTS) return p.depositCents === 0;
+  if (t <= D.CASH_NO_DEPOSIT_UNDER_CENTS) return p.depositCents === 0;
   return Math.abs(p.depositCents - t / 2) <= D.CASH_DEPOSIT_ROUND_TO_CENTS / 2 && p.depositCents % D.CASH_DEPOSIT_ROUND_TO_CENTS === 0 || p.depositCents === t;
 });
 
