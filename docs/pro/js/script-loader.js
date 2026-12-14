@@ -114,7 +114,7 @@
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=9',
+      'js/profit-tracker.js?v=10',
       'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=16'
+      'js/money-dashboard.js?v=18'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -190,9 +190,9 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=4',
-      'css/catchup.css?v=1',
-      'js/catchup.js?v=4'
+      'js/catchup-logic.js?v=6',
+      'css/catchup.css?v=2',
+      'js/catchup.js?v=6'
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
@@ -209,6 +209,15 @@
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
       'js/rep-report-generator.js?v=7'
+    ],
+    // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
+    // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
+    // once it is in. The same file paints the Dashboard view's KPI row
+    // (renderKPIRow), so goTo('dash') asks for it too, and loadLeads() in
+    // dashboard-bootstrap.module.js waits for it before it paints that row
+    // (#kpiRow), only while the row is mounted.
+    analytics: [
+      'js/analytics-kpi.js?v=23'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -346,7 +355,7 @@
       'js/job-templates-data.js?v=10',
       'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=21',
+      'js/job-templates-ui.js?v=25',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -672,6 +681,8 @@
     aitree:      ['decision'],
     understand:  ['decision'],
     reports:     ['reports'],
+    board:       ['analytics'],
+    dash:        ['analytics'],
     map:         ['mapvendor'],
     draw:        ['mapvendor', 'drawtool'],
     settings:    ['theme', 'tenantsettings', 'companydocs']

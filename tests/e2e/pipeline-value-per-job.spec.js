@@ -28,7 +28,8 @@ test.describe.serial('Pipeline value per job @shard3', () => {
     await page.addInitScript(() => { try { localStorage.setItem('nbd-onboarding-complete', '1'); } catch (_) {} });
     await page.route(/nominatim\.openstreetmap\.org/, (route) => route.fulfill({ contentType: 'application/json', body: '[]', headers: { 'Access-Control-Allow-Origin': '*' } }));
     await loginAs(page, creds);
-    await safeWaitForFunction(page, () => window._leadsLoaded === true && !!window.NBDJobs && typeof window.computeKPIs === 'function', null, { timeout: 20_000 });
+    // analytics-kpi.js (computeKPIs) is lazy since 2026-12-10, so ask ScriptLoader for it. A repeat ask is a no-op.
+    await safeWaitForFunction(page, () => { if (window.ScriptLoader) window.ScriptLoader.loadBundle('analytics'); return window._leadsLoaded === true && !!window.NBDJobs && typeof window.computeKPIs === 'function'; }, null, { timeout: 20_000 });
 
     const s = Date.now();
     const id = await safeEvaluate(page, (st) => window._saveLead({ firstName: 'ZZPV', lastName: 'Value' + st, address: '7 Value Ct, Mason, OH 45040', phone: '5135554' + String(st).slice(-3), stage: 'closed', jobValue: 250, e2eTestData: true }), s);

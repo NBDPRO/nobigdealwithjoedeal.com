@@ -34,7 +34,9 @@ let passed = 0, failed = 0;
 function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
 
 const dkOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const ago = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return dkOf(d); };
+const NOW = new Date();   // taken once: ago() counts back from it and every page opens with its clock on it, so a run that crosses 00:00 stays on the seeded day
+const PIN = new Date(NOW); PIN.setHours(12, 0, 0, 0);   // the page's clock: noon of the seeded TODAY
+const ago = (n) => { const d = new Date(PIN); d.setDate(d.getDate() - n); return dkOf(d); };
 const TODAY = ago(0), YDAY = ago(1);
 const mkPage = (id, dk, data) => ({ id, dk, suf: 1, name: '', data: data || {}, kpi: { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 }, exercises: [], objections: [], commissions: [] });
 const FLOORS3 = [{ id: 'fa', label: 'Lift', targetValue: 1, unit: 'done' }, { id: 'fb', label: 'Read', targetValue: 20, unit: 'min' }, { id: 'fc', label: 'Water', targetValue: 3, unit: 'L' }];
@@ -59,6 +61,7 @@ async function open(browser, srv, opt) {
   await otherTree(ctx);
   if (o.block) await ctx.route(o.block, (route) => route.abort('failed'));   // after otherTree: the route added last is tried first
   const page = await ctx.newPage();
+  await page.clock.setFixedTime(PIN);
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(90000);
   const errs = [];
