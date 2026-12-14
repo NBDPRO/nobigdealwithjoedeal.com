@@ -162,6 +162,25 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
   }
 
   // ══════════════════════════════════════════════════════════════════
+  section('Template wording (Joe, 2026-12-14): every name and description passes the customer word check');
+  // ══════════════════════════════════════════════════════════════════
+  {
+    // The paper prints each template's name and description, and Send hands the
+    // description to Quick Quote, whose wording check refuses the banned words.
+    const env = stack();
+    const QQ = require(require('path').join(__dirname, '..', 'docs', 'pro', 'js', 'quick-quote-logic.js'));
+    const all = env.win.JobTemplates.list();
+    const bad = [];
+    all.forEach((t) => {
+      const hits = QQ.scanForbidden(String(t.name || '') + '\n' + String(t.description || ''));
+      if (hits.length) bad.push(t.id + ': ' + hits.map((h) => h.word).join(','));
+    });
+    ok('control: the check reads all 108 templates', all.length === 108, all.length);
+    ok('no template name or description carries a banned word', bad.length === 0, bad.length + ' — ' + bad.slice(0, 6).join(' | '));
+    ok('control: the check does catch a banned word', QQ.scanForbidden('a free inspection').length === 1);
+  }
+
+  // ══════════════════════════════════════════════════════════════════
   section('Bug 10 — search box keeps itself (UI)');
   // ══════════════════════════════════════════════════════════════════
   {
