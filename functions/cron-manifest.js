@@ -104,6 +104,8 @@ const ENTRIES = Object.freeze({
   leaderboardAggregate: none(['env:LEADERBOARD_AGGREGATE_ENABLED']),
   messagingWatch: none(['flag:messagingControlCenter']),
   visitCaptureSweep: none([], CALL_CENTER_WHY),
+  // re-copies failed Thursday recordings to Storage; shares integrations/thursday.js, whose Bland text and owner email run only from the call trigger
+  thursdayRecordingRetry: none([], 'shares integrations/thursday.js, whose only sends (the owner alert email, push and Bland text) run from thursdayCallProcess; this cron copies audio and sends nothing'),
   visitBinSweep: none([], CALL_CENTER_WHY),
   textInboxIngest: none(['env:TEXT_INBOX_ENABLED'], CALL_CENTER_WHY),
   textInboxNotes: none(['env:TEXT_NOTES_ENABLED'], CALL_CENTER_WHY),

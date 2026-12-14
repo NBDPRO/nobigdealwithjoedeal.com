@@ -45,7 +45,7 @@
   const FAR = 8.64e15;
   const WRITE_ROLES = ['', 'admin', 'company_admin', 'manager'];
   const ACTIVE_RE = /contract|install|material|schedul|production|permit|supplement/i;
-  const WON = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim', 'Complete'];
+  const WON = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim', 'Complete'];
 
   // The cost-type chips. category is the /expenses category the CRM already has;
   // kind is what the checker counts it as.

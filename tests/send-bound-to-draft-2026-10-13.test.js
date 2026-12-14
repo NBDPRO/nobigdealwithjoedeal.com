@@ -504,6 +504,15 @@ function hasStripped(s) {
     const forged = await send({ docs: baseDocs(Object.assign({}, SUPPRESSED, { [dPath(THANKS)]: draftDoc({ kind: 'thank_you', emailKind: 'document', label: 'x', subject: 'T', body: 'b' }) })) }, draftBody(THANKS));
     ok('a stored emailKind that disagrees with the kind table does not skip the gate (thank_you is commercial whatever the stored copy says)',
       forged.res.statusCode === 403 && forged.res.body.code === 'unsubscribed' && forged.w.sends.length === 0);
+    // Portal key-moment drafts (2026-12-12: they no longer send on their own) go out through this same path.
+    const PM_ID = 'pmoment_L1_build_day_set_2026-11-10';
+    const pmDoc = (o) => draftDoc(Object.assign({ kind: 'portal_build_day', label: 'Project page link: build day set', emailKind: '', event: 'portal_moment', subject: 'Your build day: Tuesday, November 10', body: 'Hi Pat,\n\nYour build day is set.' }, o || {}));
+    const pmSup = await send({ docs: baseDocs(Object.assign({}, SUPPRESSED, { [dPath(PM_ID)]: pmDoc({ emailKind: 'document' }) })) }, draftBody(PM_ID));
+    ok('a portal moment draft is commercial whatever the stored copy says: unsubscribed -> 403, nothing sent',
+      pmSup.res.statusCode === 403 && pmSup.res.body.code === 'unsubscribed' && pmSup.w.sends.length === 0, JSON.stringify(pmSup.res.body));
+    const pmOk = await send({ docs: baseDocs({ [dPath(PM_ID)]: pmDoc() }) }, draftBody(PM_ID));
+    ok('a portal moment draft the rep sends: exactly one email, marked sent',
+      pmOk.res.statusCode === 200 && pmOk.w.sends.length === 1 && st(pmOk.w, PM_ID) === 'sent', JSON.stringify(pmOk.res.body));
   }
 
   // ═══ H. legacy path ═══════════════════════════════════════════════════
