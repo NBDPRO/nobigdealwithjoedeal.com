@@ -32,7 +32,7 @@ function ok(label, cond, detail) {
   else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; }
 }
 
-// ── stubs (kept installed for the whole run: sendMoment requires lazily) ──
+// ── stubs (kept installed for the whole run: draftMoment requires lazily) ──
 const S = {
   auto: { enabled: true, reason: null },
   guard: { send: true },
@@ -133,74 +133,73 @@ const reset = () => { S.auto = { enabled: true, reason: null }; S.guard = { send
   ok('dayLabel is the plain date with no drift', T.dayLabel('2026-11-10') === 'Tuesday, November 10' && T.dayLabel('junk') === '');
   ok('claim id is sanitized', T.claimId('L/1', { moment: 'booked', key: '../x' }) === 'L1_booked_x');
 
-  console.log('\n2. sendMoment (real, stubbed IO)');
+  console.log('\n2. draftMoment (real, stubbed IO): drafts only, never sends (Joe, 2026-12-12)');
+  // A provider is handed in on every call: it must never be used.
+  const drafts = (db) => Object.keys(db.docs).filter((p) => /^leads\/L1\/doc_drafts\//.test(p));
   reset();
   let db = makeDb(LEAD); let rs = resendStub();
-  let r = await T.sendMoment('L1', M, { db, env: {}, resend: rs });
-  ok('env flag off → nothing read, nothing sent', r.reason === 'env_flag_off' && db.touched() === 0 && S.calls.length === 0 && rs.sent.length === 0);
+  let r = await T.draftMoment('L1', M, { db, env: {}, resend: rs });
+  ok('env flag off → nothing read, nothing drafted', r.reason === 'env_flag_off' && db.touched() === 0 && S.calls.length === 0 && rs.sent.length === 0);
   reset(); S.auto = { enabled: false, reason: 'automation_off' };
   db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('automation switch off → no lead read, nothing sent', r.reason === 'automation_off' && db.touched() === 0 && rs.sent.length === 0);
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('automation switch off → no lead read, nothing drafted', r.reason === 'automation_off' && db.touched() === 0 && rs.sent.length === 0);
   ok('…and it asked for the portalMomentEmail key on email', S.calls[0] && S.calls[0][1] === 'portalMomentEmail' && S.calls[0][2] === 'email');
   reset();
   db = makeDb(Object.assign({}, LEAD, { companyId: 'co_other', userId: 'u_other' })); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('a tenant\'s lead → not sent (NBD only), no claim', r.reason === 'not_nbd' && rs.sent.length === 0 && !db.writes.some((w) => w[0] === 'create'));
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('a tenant\'s lead → no draft (NBD only), no claim', r.reason === 'not_nbd' && rs.sent.length === 0 && !db.writes.some((w) => w[0] === 'create'));
   reset();
   db = makeDb(Object.assign({}, LEAD, { email: 'not-an-email' })); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('no valid email → not sent', r.reason === 'no_email' && rs.sent.length === 0);
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('no valid email → no draft', r.reason === 'no_email' && drafts(db).length === 0);
   // 2026-11-15: archiving a lead can mean "do not contact".
   reset();
   db = makeDb(Object.assign({}, LEAD, { archived: true })); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('archived lead → not sent, no claim', r.reason === 'archived' && rs.sent.length === 0 && !db.writes.some((w) => w[0] === 'create'), JSON.stringify(r));
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('archived lead → no draft, no claim', r.reason === 'archived' && !db.writes.some((w) => w[0] === 'create'), JSON.stringify(r));
   reset(); S.unsub = { suppressed: true };
   db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('unsubscribed → not sent, claim marked suppressed', r.reason === 'suppressed' && rs.sent.length === 0 && Object.values(db.docs).some((d) => d.status === 'suppressed'));
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('unsubscribed → no draft, claim marked suppressed', r.reason === 'suppressed' && drafts(db).length === 0 && Object.values(db.docs).some((d) => d.status === 'suppressed'));
   reset(); S.unsub = { suppressed: false, blocked: true };
   db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('no postal address → not sent', r.reason === 'no_postal_address' && rs.sent.length === 0);
-  reset(); S.capAllowed = false;
-  db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('recipient cap reached → not sent', r.reason === 'capped' && rs.sent.length === 0);
-  reset(); S.guard = { send: false };
-  db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('kill switch paused → not sent', r.reason === 'paused' && rs.sent.length === 0);
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('no postal address → no draft', r.reason === 'no_postal_address' && drafts(db).length === 0);
 
   reset();
   db = makeDb(LEAD); rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  const msg = rs.sent[0] || {};
-  ok('all gates open → exactly one email', r.sent === true && rs.sent.length === 1);
-  ok('carries the one-click List-Unsubscribe headers + footer', msg.headers && msg.headers['List-Unsubscribe'] && msg.headers['List-Unsubscribe-Post'] && /unsubscribe/.test(msg.html));
-  ok('to the lead, reply-to Joe, subject with the date', msg.to === 'home@example.test' && msg.replyTo === 'jd@nobigdealwithjoedeal.com' && msg.subject === 'Your build day: Tuesday, November 10');
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  const dp = drafts(db);
+  const dr = dp.length === 1 ? db.docs[dp[0]] : {};
+  ok('all gates open → exactly one draft and NOTHING sent', r.drafted === true && dp.length === 1 && rs.sent.length === 0, JSON.stringify(r));
+  ok('the kill switch is not used at draft time (it runs at the rep\'s Send)', !S.calls.some((c) => c[0] === 'guard'));
+  ok('the draft is a Docs-to-review email draft for the build day', dr.status === 'draft' && dr.kind === 'portal_build_day' && dr.channel === 'email' && dr.emailKind === '' && dr.leadId === 'L1');
+  ok('to the lead, subject with the date, plain text body', dr.to === 'home@example.test' && dr.subject === 'Your build day: Tuesday, November 10' && /Hi Sam,/.test(dr.body) && !/<p/.test(dr.body));
+  const DDL = require(path.join(ROOT, 'functions/doc-drafts-logic.js'));
+  ok('the server\'s draft send accepts the kind, as commercial (unsubscribe gate at send)', !!DDL.sendableKind(dr.kind) && DDL.sendableKind(dr.kind).emailKind === '' && DDL.sendableKind('nope') === null);
+  ok('every moment maps to a sendable kind', ['booked', 'build_day_set', 'job_done'].every((k) => !!DDL.sendableKind(T.DRAFT_KIND[k])));
   const minted = db.writes.find((w) => w[0] === 'set' && w[1].indexOf('portal_tokens/') === 0);
   ok('no live link → a fresh 30-day link minted for this lead (100 uses)', !!minted && minted[2].leadId === 'L1' && minted[2].maxUses === 100 && minted[2].mintedBy === 'system:portal-moment');
-  ok('the minted link is the one in the email', !!minted && msg.html.indexOf('token=' + minted[1].split('/')[1]) > 0);
-  ok('claim created BEFORE the send and marked sent', db.writes[0] && db.writes[0][0] === 'create' && Object.values(db.docs).some((d) => d.status === 'sent'));
+  ok('the minted link is the one in the draft', !!minted && dr.body.indexOf('token=' + minted[1].split('/')[1]) > 0);
+  ok('claim created BEFORE the draft and marked drafted', db.writes[0] && db.writes[0][0] === 'create' && /^portal_moment_sends\//.test(db.writes[0][1]) && Object.values(db.docs).some((d) => d.status === 'drafted'));
   rs = resendStub();
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('the same moment again → already claimed, nothing sent', r.reason === 'already_claimed' && rs.sent.length === 0);
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('the same moment again → already claimed, no second draft', r.reason === 'already_claimed' && drafts(db).length === 1 && rs.sent.length === 0);
 
   reset();
   const LIVE = 'LIVETOKENABCDEFGHJKLMNPQ';
   db = makeDb(LEAD, { tokens: [{ id: LIVE, leadId: 'L1', ownerUid: NBD, expiresAt: ts(Date.now() + 20 * 864e5), uses: 1, maxUses: 100 }] }); rs = resendStub();
-  await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('a live link with 20 days left is reused, nothing minted', (rs.sent[0] || {}).html.indexOf('token=' + LIVE) > 0 && !db.writes.some((w) => w[0] === 'set'));
+  await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('a live link with 20 days left is reused, nothing minted', (db.docs[drafts(db)[0]] || {}).body.indexOf('token=' + LIVE) > 0 && !db.writes.some((w) => w[0] === 'set'));
   reset();
   db = makeDb(LEAD, { tokens: [{ id: LIVE, leadId: 'L1', ownerUid: NBD, expiresAt: ts(Date.now() + 2 * 864e5), uses: 1, maxUses: 100 }] }); rs = resendStub();
-  await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('a link with only 2 days left is NOT reused (a fresh one is minted)', (rs.sent[0] || {}).html.indexOf('token=' + LIVE) === -1 && db.writes.some((w) => w[0] === 'set'));
+  await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('a link with only 2 days left is NOT reused (a fresh one is minted)', (db.docs[drafts(db)[0]] || {}).body.indexOf('token=' + LIVE) === -1 && db.writes.some((w) => w[0] === 'set'));
   reset();
-  db = makeDb(LEAD); rs = resendStub(true);
-  r = await T.sendMoment('L1', M, { db, env: ENV_ON, resend: rs });
-  ok('Resend rejects → never throws, claim kept as failed (no auto-retry duplicate)', r.sent === false && Object.values(db.docs).some((d) => d.status === 'failed'));
+  db = makeDb(LEAD, { claims: ['leads/L1/doc_drafts/pmoment_' + T.claimId('L1', M)] }); rs = resendStub();
+  r = await T.draftMoment('L1', M, { db, env: ENV_ON, resend: rs });
+  ok('the draft write fails → never throws, claim kept as failed (no auto-retry duplicate)', r.drafted === false && r.reason === 'error' && Object.values(db.docs).some((d) => d.status === 'failed') && rs.sent.length === 0);
 
   console.log('\n3. wiring');
   const idx = read('functions/index.js');
