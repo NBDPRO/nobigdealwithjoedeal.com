@@ -22,7 +22,9 @@ let passed = 0, failed = 0;
 function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
 
 const dkOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const TODAY = dkOf(new Date()), YDAY = dkOf(new Date(Date.now() - 86400000));
+const NOW = new Date();   // taken once: the seeded days and the page's clock both come from it, so a run that crosses 00:00 stays on the seeded day
+const TODAY = dkOf(NOW), YDAY = dkOf(new Date(NOW.getTime() - 86400000));
+const PIN = new Date(NOW); PIN.setHours(12, 0, 0, 0);   // the page's clock: noon of the seeded TODAY
 // an old page that DOES carry sales numbers (from before), so the tiles would have shown
 const mk = (id, dk, kpi, rev) => ({ id, dk, suf: 1, name: '', data: Object.assign({ 'l-win': 'win ' + id }, rev ? { 's-revenue': String(rev) } : {}), kpi, exercises: [], objections: [], commissions: [] });
 
@@ -36,6 +38,7 @@ const mk = (id, dk, kpi, rev) => ({ id, dk, suf: 1, name: '', data: Object.assig
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ viewport: { width: 390, height: 900 } })).newPage();
+    await page.clock.setFixedTime(PIN);
     page.setDefaultTimeout(30000);
     const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
     const pages = [mk(1.5, YDAY, { doors: 55, contacts: 20, appts: 3, closes: 1, noshow: 0 }, 4200), mk(2.5, TODAY, { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 })];
