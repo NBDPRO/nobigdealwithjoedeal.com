@@ -782,6 +782,78 @@ async function main() {
     ok('with no scrollIntoView on the page the send still completes', !threw && ro === 'sent' && /^✓ Sent to/.test(O.el('v2signStatus').textContent), [String(threw), ro]);
   });
 
+  await section('10. C10: a rep on a teammate\'s estimate is told whose it is; a refusal that retrying cannot fix does not say "try again" (replay 2026-12-14)', async () => {
+    const TEAM = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
+    const denied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    // An estimate this builder saved and that the rules now refuse to update (a rep, a teammate's estimate).
+    async function savedThen(err) {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      const id = await B.V2.save();
+      B.W._saveEstimate = async () => { throw err; };
+      return { B, id };
+    }
+
+    const S = await savedThen(denied());
+    ok('fixture: the first save landed', !!S.id && S.B.saves().length === 1, [S.id, S.B.saves()]);
+    const rs = await S.B.T.sendForSignature();
+    ok('Send for Signature: nothing was sent', rs === 'failed' && S.B.of('callable').length === 0, [rs, S.B.of('callable')]);
+    ok('the line says whose estimate it is and what to do, and that nothing was sent', S.B.el('v2signStatus').textContent === TEAM + ' Nothing was sent.', S.B.el('v2signStatus').textContent);
+    ok('one toast says it, and no toast shows the raw permission words', S.B.toastsOf(TEAM).length === 1 && !S.B.toasts().some((m) => /insufficient permissions|Save error/i.test(m)), S.B.toasts());
+
+    const P = await savedThen(denied());
+    const rp = await P.B.V2.save();
+    ok('a plain Save says the same on its own line, once as a toast', rp == null && P.B.el('v2saveStatus').textContent === TEAM && P.B.toastsOf(TEAM).length === 1, [rp, P.B.el('v2saveStatus').textContent, P.B.toasts()]);
+    ok('...and the line was not left as "Save error"', !/Save error/.test(P.B.el('v2saveStatus').textContent), P.B.el('v2saveStatus').textContent);
+
+    const O = await savedThen(Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' }));
+    await O.B.V2.save();
+    ok('control: any other error keeps its own words', O.B.el('v2saveStatus').textContent === 'Save error: Failed to get document because the client is offline.', O.B.el('v2saveStatus').textContent);
+
+    const N = boot();
+    await open(N, { leadId: 'L1' });
+    N.price();
+    N.W._saveEstimate = async () => { throw denied(); };
+    await N.V2.save();
+    ok('control: a refusal on an estimate that was never saved is not called a teammate\'s', N.el('v2saveStatus').textContent === 'Save error: Missing or insufficient permissions.', N.el('v2saveStatus').textContent);
+
+    // The homeowner link: the server refuses a deal link on a teammate's estimate, and a second try cannot change that.
+    const REF = 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.';
+    const NOCONN = 'No connection, so the link was not made. Try again when you have signal.';
+    const refusalFor = async (code, message) => {
+      const t = loadCB({ deals: [fullDeal()], mintError: { code, message } });
+      await flush();
+      const u = await t.CB.getAcceptLink(t.deal('d1'));
+      return { u, why: t.CB.linkRefusal && t.CB.linkRefusal('d1'), toasts: t.toastTexts() };
+    };
+    let a = await refusalFor('functions/failed-precondition', REF);
+    ok('close-board: a refusal that retrying cannot fix says so, with the words it toasted', a.u === null && !!a.why && a.why.retry === false && a.why.text === REF && a.toasts.length === 1 && a.toasts[0] === REF, [a.u, a.why, a.toasts]);
+    a = await refusalFor('permission-denied', 'x');
+    ok('close-board: "no permission" cannot be fixed by trying again either', !!a.why && a.why.retry === false && a.why.text === 'You do not have permission to make a link for this estimate.', a.why);
+    a = await refusalFor('unavailable', 'x');
+    ok('close-board: no signal is worth another try', !!a.why && a.why.retry === true && a.why.text === NOCONN, a.why);
+    a = await refusalFor('internal', 'x');
+    ok('close-board: an unknown answer is worth another try', !!a.why && a.why.retry === true, a.why);
+    const ok1 = loadCB({ deals: [fullDeal()] });
+    await flush();
+    const url = await ok1.CB.getAcceptLink(ok1.deal('d1'));
+    ok('close-board: a link that was made leaves no refusal', !!url && ok1.CB.linkRefusal('d1') === null, [url, ok1.CB.linkRefusal('d1')]);
+
+    const mkB = (why) => boot({ closeBoard: { createFromEstimate: (est) => ({ id: 'deal_' + est.id }), getAcceptLink: async () => null, linkRefusal: () => why, markShared: () => {} } });
+    const H = mkB({ retry: false, text: REF });
+    await open(H, { leadId: 'L1' });
+    H.price();
+    const rh = await H.V2.sendToHomeowner();
+    ok('Send to homeowner, refused for good: the line carries the refusal, with no "try again"', rh === 'failed' && H.el('v2shareStatus').textContent === REF && !/try again/i.test(H.el('v2shareStatus').textContent), [rh, H.el('v2shareStatus').textContent]);
+    ok('...and it is not toasted a second time (close-board already did)', H.toasts().filter((m) => m === REF).length === 0 && H.toasts().filter((m) => /Could not create the link/.test(m)).length === 0, H.toasts());
+    const W2 = mkB({ retry: true, text: NOCONN });
+    await open(W2, { leadId: 'L1' });
+    W2.price();
+    await W2.V2.sendToHomeowner();
+    ok('control: a refusal worth another try keeps the old line', W2.el('v2shareStatus').textContent === 'Could not create the link — see the message and try again.', W2.el('v2shareStatus').textContent);
+  });
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }

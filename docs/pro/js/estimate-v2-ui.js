@@ -4686,6 +4686,11 @@
   const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. The customer step did not finish - check the customer link.';
   const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
   const MSG_SEND_FAILED = 'Could not send for signature — try again.';
+  // The rules refuse an update to an estimate that is a teammate's, to a rep (owner and managers can edit any).
+  const MSG_TEAMMATE_ESTIMATE = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
+  function _isPermissionDenied(e) {
+    return /permission-denied/i.test(String((e && e.code) || '')) || /insufficient permissions/i.test(String((e && e.message) || ''));
+  }
   // The email in the Customer panel when it is not an email (the server refuses it as "Signer 1 has an invalid email",
   // but only after a customer had been made carrying it). '' when there is none or it is fine.
   function _badTypedEmail() {
@@ -6422,6 +6427,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setStatus('Saving to Firestore…', 'var(--m,#888)');
 
+    let updatingExisting = false;   // the save goes onto an estimate that already exists
     try {
       const payload = _buildSavePayload(estimate, state);
 
@@ -6453,6 +6459,7 @@
       // goes onto this builder's own estimate or makes a new one, never onto
       // an id another builder left there (2026-12-10); theirs is put back.
       const own = _saveAsCopyOn ? null : (window._v2SavedEstimateId || null);
+      updatingExisting = !!own;
       const theirs = (window._editingEstimateId && window._editingEstimateId !== own) ? window._editingEstimateId : null;
       window._editingEstimateId = own;
       let savedId = null;
@@ -6488,7 +6495,10 @@
       }
     } catch (e) {
       console.error('[EstimateV2UI] Save failed:', e);
-      setStatus('Save error: ' + e.message, 'var(--red,#c53030)');
+      // The rules refuse a rep an update to a teammate's estimate: say whose it is (the line under a send says it too).
+      const teammates = updatingExisting && _isPermissionDenied(e);
+      if (teammates) _saveWhy = MSG_TEAMMATE_ESTIMATE;
+      setStatus(teammates ? MSG_TEAMMATE_ESTIMATE : 'Save error: ' + e.message, 'var(--red,#c53030)');
       if (btn) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
     }
   }
@@ -7685,7 +7695,14 @@
     say('Creating the homeowner link…');
     let url = null;
     try { url = await CB.getAcceptLink(deal); } catch (e) { url = null; }
-    if (!url) { say('Could not create the link — see the message and try again.', 'error'); return null; }
+    if (!url) {
+      // A refusal that asking again cannot change (a teammate's estimate, no permission, already accepted)
+      // keeps its own words on the line, with no "try again"; the toast is gone in 4 s.
+      const why = (typeof CB.linkRefusal === 'function') ? CB.linkRefusal(deal.id) : null;
+      if (why && why.retry === false && why.text) say(why.text, 'error', true);
+      else say('Could not create the link — see the message and try again.', 'error');
+      return null;
+    }
     return { deal, url };
   }
 
