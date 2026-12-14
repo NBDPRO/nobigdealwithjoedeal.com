@@ -344,6 +344,14 @@ tests are invented. Nothing was read from or written to production.
     `_ensureCustomer('sign')` is not caught (the Save path catches it; a rejected `resolveCustomer` is handled). It rejects the
     tap's promise and the line stays blank. Fixing it needs another `estimate-v2-ui.js` change, and the loader's cache
     numbers for this pass (360 to 369) were used up by F1 to F11.
+- (Added 2026-12-14, final fixes G1 to G3. Not in scope, not fixed.)
+  - A NEW estimate whose customer reads as "unknown" (the read was permission-denied) keeps its customer id, a ghost link to a
+    record this page cannot load. A saved estimate keeps its link by design; for a new one nothing clears it.
+  - The contact write after "Update the customer?" is built from the customer as read before the question. Another device that
+    edits the same customer while the question is open is overwritten for the fields the write names.
+  - The unsaved-drafts key `nbd_v2_kept_drafts_v1` is removed by the sign-out purge in `nbd-auth.js` (the list says "until you
+    sign out"). Adding the key to the purge's keep-list is an owner decision; `nbd-auth.js` was not touched.
+  - A double tap on Duplicate on the Estimates list makes two copies. Not new; not changed.
 
 ## Gates, repair pass (2026-12-11)
 
@@ -550,3 +558,42 @@ Cache numbers after these fixes: `js/script-loader.js?v=369` in `dashboard.html`
 `js/dashboard-load-status-banner.js?v=17` in `dashboard.html`. The loader's page number was bumped once per code commit from
 360 to 369 and then kept for the F8 follow-up, because the range for this pass was used up and nothing between those two
 commits ships. These numbers belong to this branch only; read them from the files after main is merged.
+
+## Final fixes G1 to G3, 2026-12-14
+
+The independent review of the branch (read-only, at `fbb4e09135`) found three things. Each was reproduced first; the code ones
+got a failing test, then the smallest fix, then one commit. The owner's decisions D1 to D5 were not changed. Names, numbers and
+addresses in the tests are invented; nothing was read from or written to production.
+
+| Id | What the review found | What changed | Commit |
+|---|---|---|---|
+| G1 | The EMAIL_RE parity list added by F3 held "a b@c.de" and "a@b@c.de". `tests/no-personal-data-in-repo-2026-10-06.test.js` flags `b@c.de` (it allows example.com, .org, .net and `*.test`), so the repo gate was red (17 passed, 1 failed). | The two shapes are "a b@example.test" and "a@b@example.test": they test an embedded space and a double @, not the TLD. The other 16 shapes are unchanged. Test only; no asset changed. Gate 18 passed, 0 failed; flow suite green. | `28127ed754` |
+| G2 | Moving an estimate from customer A to a DIFFERENT customer B cleared claim, photos, email, phone and name with no question and no undo. A rep fixing "Smyth" to "Smith" lost a typed carrier, claim number, deductible (which changes the deposit) and picked photos. Unassign already asked. | A move asks the same way, only when the estimate holds claim data or photos: "Assign to Glen Smith? This also clears the insurance claim details and 3 photos from the estimate." with Assign and Cancel (Esc is Cancel). The new customer is named in full (two customers can share a first name). It reuses `atRisk`, `clearOk` (now takes the new customer) and `stillSo`, so the estimate is read again after the question and a lock, a change of customer, or more to lose refuses with a sentence and writes nothing. With no claim data and no photos the move is still one tap. Cancel leaves the estimate exactly as it was (stored copy and the page's list), writes nothing and calls nothing. A customer that is deleted, missing or unreadable is refused with its own sentence before any question; a signed or out-for-signature estimate is refused before any question. The question comes after the sent-homeowner-link question, as for Unassign. Duplicate is unchanged (a copy is a new estimate, full blanking, no question). Every entry point (the Estimates list chip and button, the preview's Assign, job templates) calls `assign()` through `pickAndAssign`, so they behave the same; the V2 builder has no reassign path of its own (its "Add customer" button shows only for an estimate with no customer). The earlier default 11 and two table rows are marked superseded above. | `662d5d40a5` |
+| G3 | (a) In the Unsaved drafts list each row's Open and Delete were labelled only by those words. (b) `_paintCustLink` rewrote the role=status line `#v2custLinkText` on every `render()`, so a screen reader was told the same line again and again. | (a) Each button has an aria-label: "Open draft: <label>" and "Delete draft: <label>" ("No customer yet" for a draft with none). The card helper takes an optional `aria` text on a row act and sets it with `setAttribute` (escaped by the DOM, never `innerHTML`); the visible words stay Open and Delete. (b) The line is written only when its words change. | `222dfb73b7` |
+
+Red before, green after:
+
+- G1: gate 17 passed, 1 failed (flow suite line 1634, `b@c.de` twice); after, 18 passed, 0 failed, and the flow suite 376 passed.
+- G2: section 3f of the assign suite is new; 30 checks were red (29 of them in 3f, and the flipped check in 3e: the card never
+  appeared, a cancel moved the estimate anyway, the re-read never ran); the old check "a move asks nothing" and section 3d now answer the question. After: 298 passed,
+  0 failed. Mutants killed: the deleted-customer guard (the question asked before a refusal), the same-customer guard, a first-name
+  title, the button label, a cancel that is ignored, and the re-read (`asked`/`named`). One more mutant (the `!est.leadId` test)
+  was equivalent, because `atRisk` is already empty for an estimate with no customer; the redundant test was removed.
+- G3: section 21 of the flow suite is new and 8 checks were red (three aria names, the real card's attributes, writes of an
+  unchanged line in three shapes); after: 391 passed, 0 failed.
+
+Counts after G1 to G3, one suite at a time, all with 0 failed: logic 278, flow 391, server 32, assign 298, new-is-new 245,
+send-messages 199, save-again 106, `crm-no-auto-send-2026-12-12` 46, `load-status-banner-2026-12-12` 29,
+`tenant-branding-by-company-2026-10-05` 74, `no-personal-data-in-repo-2026-10-06` 18. All 39 `estimate-*` suites and the 138
+other suites whose source mentions `estimate-v2-ui.js`, `estimate-customer-link.js` or `script-loader.js` pass.
+`firestore-rules.test.js` was not run: it needs the emulator, and `firestore.rules` and `functions/` are unchanged by these
+three fixes. `node tests/smoke.test.js`: 4450 passed, 0 failed (its pins on `prefillFromLead(leadId)`,
+`prefillFromLead(state.customer.leadId)` and `if (!_canStampJobValue(newVal))` were not touched). `check-js-syntax`: 2948 files.
+`check-inline-html-scripts`: 0 scripts across 356 files. `tag-collisions.py . origin/main`: 0. `asset-version-consistency`: 10
+passed. `dashboard-boot-budget-2026-10-03`: 36 passed (the only start-up bytes touched are three digits in the loader's page
+number, same length). Not checked in a real browser or on a phone: the G2 card is the existing Unassign card with another
+title, and G3 was checked with a scripted card and a fake page.
+
+Cache numbers after these fixes (this branch only; read them from the files after main is merged): `js/script-loader.js?v=371` in
+`dashboard.html` and `customer.html`; in `docs/pro/js/script-loader.js` `estimate-v2-ui.js?v=110`,
+`estimate-customer-link.js?v=34`, `estimate-crm-ops.js?v=9` (untouched); `css/estimate-send.css?v=30` (untouched).
