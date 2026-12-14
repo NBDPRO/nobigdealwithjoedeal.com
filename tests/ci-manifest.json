@@ -917,6 +917,8 @@
     "outbound-template-banned-phrases-2026-10-19.test.js",
     "messaging-senders-guarded-2026-10-19.test.js",
     "quick-quote-2026-12-14.test.js",
+    "quick-quote-paid-2026-12-14.test.js",
+    "customer-output-no-op-no-hours-2026-12-14.test.js",
     "crm-email-send-2026-12-14.test.js",
     "crm-lead-email-2026-12-14.test.js",
     "crm-log-estimate-lines-2026-12-14.test.js",
