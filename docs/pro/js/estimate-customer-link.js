@@ -1037,7 +1037,13 @@
         return stillSo(estimateId, est, named).then(function (s) {
           if (s.no) return { refused: s.no };
           est = s.est;
-          return t;
+          if (!leadId) return t;
+          // The customer too: it can be deleted while the question is open. Only a record that says it is deleted counts: one that
+          // cannot be read (no signal, or a permanent delete the rules answer with a refusal) or that the page holds but the
+          // server has not caught up on is not "gone", and a customer the card just made may not be readable yet.
+          return readCustomer(leadId).then(function (again) {
+            return again.status === 'deleted' ? { refused: 'Could not find that customer.' } : t;
+          });
         });
       });
       return target.then(function (t) {

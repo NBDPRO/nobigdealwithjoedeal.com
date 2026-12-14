@@ -871,6 +871,28 @@ async function main() {
     const uk = await unk.L.assign('E6', 'Lfar');
     ok('G2: a customer that cannot be read: refused in the usual words, no card', uk.ok === false && /Could not load that customer/.test(uk.message) && unk.cards.length === 0 && unk.writes().length === 0 && unk.of('registry').length === 0, uk);
 
+    // The question stays open as long as the rep takes; the customer can be deleted meanwhile (another device, a teammate). Final review: the
+    // estimate must not end up on a dead record with its claim and photos already cleared. Archived meanwhile is allowed, as it is before the question.
+    const gw = boot6({ claim, photos: three });
+    gw.answers.push(() => { gw.fs['leads/L8'] = Object.assign({}, SMITH, { deleted: true }); return 'yes'; });   // a copy: the fixtures are shared by every boot
+    const gwr = await gw.L.assign('E6', 'L8');
+    ok('G4: the customer deleted while the question was open: refused in the usual words, nothing written, the dashboard\'s assign never called', gwr && gwr.ok === false && /Could not find that customer/.test(gwr.message) && gw.writes().length === 0 && gw.of('registry').length === 0 && gw.of('deal').length === 0, [gwr, gw.writes()]);
+    ok('G4: …and the estimate is as it was: still on the old customer, with its claim and 3 photos', gw.est('E6').leadId === 'L6' && !!gw.est('E6').claim && gw.est('E6').photos.length === 3 && gw.est('E6').owner === 'Glen Smyth', gw.est('E6'));
+    // A customer removed outright (not just flagged deleted) is not caught here: the app answers a permanent delete with a refusal, which reads as
+    // "could not be read" (no signal), and a customer the card just made or handed over may not be readable yet. Known limitation (vault note).
+    const gw3 = boot6({ claim, photos: three });
+    gw3.answers.push(() => { gw3.fs['leads/L8'] = Object.assign({}, SMITH, { archived: true }); return 'yes'; });
+    const gwr3 = await gw3.L.assign('E6', 'L8');
+    ok('G4: control: archived while the question was open is still assigned, as an archived customer is before it', gwr3 && gwr3.ok === true && gw3.est('E6').leadId === 'L8', [gwr3, gw3.est('E6')]);
+    const gw4 = boot6({ claim, photos: three });
+    gw4.answers.push('yes');
+    const gwr4 = await gw4.L.assign('E6', 'L8');
+    ok('G4: control: the customer untouched while the question was open: assigned, one read of the customer after the question', gwr4 && gwr4.ok === true && gw4.est('E6').leadId === 'L8', [gwr4, gw4.est('E6')]);
+    const gw5 = boot6({ claim, photos: three });
+    gw5.answers.push(() => { gw5.failLeadRead = true; return 'yes'; });
+    const gwr5 = await gw5.L.assign('E6', 'L8');
+    ok('G4: control: the customer cannot be read after the question (no signal): not taken for deleted, so it is not refused as "could not find"', !(gwr5 && /Could not find that customer/.test(gwr5.message || '')), gwr5);
+
     // A signed or out-for-signature estimate is refused before any question.
     for (const [label, doc, text] of [['signed', { signatureStatus: 'signed' }, /^This estimate is signed, so it stays with its customer\.$/], ['out for signature', { signatureStatus: 'sent' }, /^This estimate is out for signature, so it stays with its customer for now\.$/]]) {
       const L = boot6(Object.assign({ claim, photos: three }, doc));
