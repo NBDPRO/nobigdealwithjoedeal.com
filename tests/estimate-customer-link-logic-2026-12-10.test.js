@@ -475,6 +475,9 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
   // form, but an import or an old record can hold it with no phone text, and the key is how inbound texts and calls find the customer.
   // phoneOf now falls back to it (formatted for display only), so contactPlan ASKS about a different number; and leadPatch never
   // rewrites phoneDigits while the number it holds stays on the record under another key (the old one is kept as an alternate).
+  // E1 (2026-12-14, owner decision: re-stamp): that last rule holds only for a customer who HAS a main phone. While the main phone is
+  // EMPTY, phoneDigits is the main number's match key and follows the new main number (inbound calls and texts find the customer by it);
+  // the old number is kept as the second number (or is already kept under its own key), and no number is written twice.
   const digitsOnly = { id: 'P', firstName: 'Pia', lastName: 'Marsh', email: 'pia@example.test', phone: '', phoneDigits: '5135550107' };
   ok('D5: a phoneDigits-only customer has a number: phoneOf gives it formatted for display', phoneOf(digitsOnly) === '(513) 555-0107' && phoneOf({ phoneDigits: '15135550107' }) === '(513) 555-0107', [phoneOf(digitsOnly), phoneOf({ phoneDigits: '15135550107' })]);
   ok('D5: any stored text under another key comes first, and the main phone first of all', phoneOf({ phoneDigits: '5135550107', mobilePhone: '513-555-0108' }) === '513-555-0108'
@@ -488,36 +491,93 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
   ok('D5: a customer with a short or empty phoneDigits and nothing else is still just filled (typed now) or asked to save',
     same(contactPlan({ phone: '513-555-0190' }, { id: 'N', phone: '', phoneDigits: '5550101' }, { phone: true }).fill, { phone: '513-555-0190' })
     && same(contactPlan({ phone: '513-555-0190' }, { id: 'N', phone: '', phoneDigits: '' }, { phone: false }).askFill, { phone: '513-555-0190' }));
-  // Update customer: the typed number is the main one; the old one, which exists only as the key, is kept as an alternate and the key is not rewritten.
+  // Update customer: the typed number is the main one; the old one, which exists only as the key, is kept as an alternate and the key follows the new main number (E1: flipped from "the key is not rewritten").
   const upd = leadPatch({ phone: '513-555-0190' }, digitsOnly);
-  ok('D5: Update customer on a phoneDigits-only customer: the old number is kept as altPhone and phoneDigits is NOT rewritten', same(upd.set, { phone: '513-555-0190', altPhone: '(513) 555-0107' }) && same(upd.blocked, []), upd);
-  ok('D5: …in the second place when the first is taken', same(leadPatch({ phone: '513-555-0190' }, Object.assign({}, digitsOnly, { altPhone: '513-555-0111' })).set, { phone: '513-555-0190', phone2: '(513) 555-0107' }));
+  ok('D5/E1: Update customer on a phoneDigits-only customer: the old number is kept as altPhone and phoneDigits is RESTAMPED to the new main number', same(upd.set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0107' }) && same(upd.blocked, []), upd);
+  ok('D5/E1: …in the second place when the first is taken', same(leadPatch({ phone: '513-555-0190' }, Object.assign({}, digitsOnly, { altPhone: '513-555-0111' })).set, { phone: '513-555-0190', phoneDigits: '5135550190', phone2: '(513) 555-0107' }));
   const full = Object.assign({}, digitsOnly, { altPhone: '513-555-0111', phone2: '513-555-0122' });
   ok('D5: …and when both places hold other numbers the old one would be lost: blocked, nothing written, and contactPlan says so',
     same(leadPatch({ phone: '513-555-0190' }, full).set, {}) && same(leadPatch({ phone: '513-555-0190' }, full).blocked, ['phone'])
     && same(contactPlan({ phone: '513-555-0190' }, full, { phone: true }).blocked, { phone: { from: '(513) 555-0107', to: '513-555-0190' } }) && same(contactPlan({ phone: '513-555-0190' }, full, { phone: true }).askReplace, {}));
   // The mobile mirror: phone empty, the only number under mobilePhone, phoneDigits mirrors it.
   const mirror = { id: 'Q', firstName: 'Mara', lastName: 'Lowe', phone: '', mobilePhone: '513-555-0107', phoneDigits: '5135550107' };
-  ok('D5: a mobile-mirror customer: Update customer writes the new main number and leaves phoneDigits (the old mobile number stays indexed)', same(leadPatch({ phone: '513-555-0190' }, mirror).set, { phone: '513-555-0190' }) && same(leadPatch({ phone: '513-555-0190' }, mirror).blocked, []), leadPatch({ phone: '513-555-0190' }, mirror));
+  ok('D5/E1: a mobile-mirror customer: Update customer writes the new main number and restamps phoneDigits to it; the old number stays under mobilePhone, written once and not copied (E1: flipped from "leaves phoneDigits")', same(leadPatch({ phone: '513-555-0190' }, mirror).set, { phone: '513-555-0190', phoneDigits: '5135550190' }) && same(leadPatch({ phone: '513-555-0190' }, mirror).blocked, []), leadPatch({ phone: '513-555-0190' }, mirror));
   ok('D5: …and a main number that differs from the key\'s number: the old main goes to altPhone, the key (the mobile number) stays', same(leadPatch({ phone: '513-555-0190' }, { id: 'R', phone: '513-555-0101', mobilePhone: '513-555-0107', phoneDigits: '5135550107' }).set, { phone: '513-555-0190', altPhone: '513-555-0101' }));
   // Controls: the ordinary customer (the key mirrors the main number) and a stale key behave as before.
   ok('D5 (control): the ordinary customer: the key follows the new main number and the old one goes to altPhone', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', phoneDigits: '5135550101' }).set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0101' }));
   ok('D5 (control): the key mirrors the main number and that number is also a second number: only the main one changes, the key follows', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', altPhone: '513-555-0101', phoneDigits: '5135550101' }).set, { phone: '513-555-0190', phoneDigits: '5135550190' }));
   ok('D5 (control): a key that matches no number on the record (and a main number exists) is stale: rewritten as before', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', phoneDigits: '5135559999' }).set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0101' }));
   ok('D5: Assign carries the phoneDigits-only number onto the estimate, formatted', same(carryContact({}, digitsOnly), { customerEmail: 'pia@example.test', customerPhone: '(513) 555-0107' }), carryContact({}, digitsOnly));
+  // E1 (2026-12-14): leadPatch is idempotent. With the main phone empty and the typed number the very number the key holds (or already
+  // kept under another key), it must not write that number a second time as altPhone / phone2, in any way the number is written.
+  const nd10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+  const twice = (set) => { const got = ['phone', 'altPhone', 'phone2'].filter((k) => set[k]).map((k) => nd10(set[k])); return got.length !== new Set(got).size; };
+  const probe = leadPatch({ phone: '(513) 555-0107' }, { phone: '', phoneDigits: '5135550107' });
+  ok('E1: the typed number IS the key of a phone-less customer: phone and its key are written, the number is not also written as altPhone or phone2',
+    same(probe.set, { phone: '(513) 555-0107', phoneDigits: '5135550107' }) && !('altPhone' in probe.set) && !('phone2' in probe.set) && same(probe.blocked, []), probe);
+  ['513.555.0107', '+1 513 555 0107', '5135550107', '1-513-555-0107'].forEach((typedAs) => {
+    const pr = leadPatch({ phone: typedAs }, { phone: '', phoneDigits: '5135550107' });
+    ok('E1: …typed as "' + typedAs + '": still once', !twice(pr.set) && !('altPhone' in pr.set) && !('phone2' in pr.set) && pr.set.phoneDigits === '5135550107', pr);
+  });
+  const keptAlt = leadPatch({ phone: '513-555-0107' }, { phone: '', phoneDigits: '5135550107', altPhone: '(513) 555-0107' });
+  ok('E1: …the key\'s number already kept as altPhone: nothing added to a second place', same(keptAlt.set, { phone: '513-555-0107', phoneDigits: '5135550107' }), keptAlt);
+  // Every typed number against every shape of a phone-less record: no number is ever written under two keys by one patch, the second places
+  // never take the new main number, and the key is the new main number's.
+  const shapes = [
+    { id: 'z1', phone: '', phoneDigits: '5135550107' },
+    { id: 'z2', phone: '', phoneDigits: '5135550107', altPhone: '513-555-0111' },
+    { id: 'z3', phone: '', phoneDigits: '5135550107', altPhone: '513-555-0107' },
+    { id: 'z4', phone: '', phoneDigits: '5135550107', mobilePhone: '513-555-0107' },
+    { id: 'z5', phone: '', phoneDigits: '5135550107', phone2: '513-555-0107', altPhone: '513-555-0111' },
+    { id: 'z6', phone: '', phoneDigits: '5135550107', secondaryPhone: '513-555-0107', altPhone: '513-555-0111', phone2: '513-555-0122' },
+    { id: 'z7', phone: '', mobilePhone: '513-555-0107' },
+    { id: 'z8', phone: '', phoneDigits: '5550107' }
+  ];
+  const typedAll = ['513-555-0107', '513-555-0111', '513-555-0122', '513-555-0190'];
+  const idem = [];
+  shapes.forEach((sh) => typedAll.forEach((t) => {
+    const pr = leadPatch({ phone: t }, sh), s = pr.set;
+    if (pr.blocked.length) return;
+    if (twice(s)) idem.push([sh.id, t, 'a number twice in one patch', s]);
+    ['altPhone', 'phone2'].forEach((k) => { if (k in s && nd10(s[k]) === nd10(t)) idem.push([sh.id, t, k + ' is the new main number', s]); });
+    ['altPhone', 'phone2'].forEach((k) => { if (k in s && s[k] === sh[k]) idem.push([sh.id, t, k + ' rewritten with the value it has', s]); });
+    if (s.phoneDigits !== nd10(t)) idem.push([sh.id, t, 'the key is not the new main number', s]);
+  }));
+  ok('E1: sweep (8 phone-less shapes x 4 typed numbers): no number twice in one patch, no second place takes the new main number, no second place rewritten, the key follows', idem.length === 0, idem.slice(0, 3));
+  // Four updates in a row on a customer whose only number is the key. The key follows the newest number each time; each old number is
+  // kept once (altPhone, then phone2) and then found where it already is; no number is ever written twice.
+  let rec = digitsOnly;
+  const update = (typedNow) => { const pr = leadPatch({ phone: typedNow }, rec); rec = Object.assign({}, rec, pr.set); return pr; };
+  const heldCount = (digits) => ['altPhone', 'phone2'].filter((k) => nd10(rec[k]) === digits).length;
+  const u1 = update('(513) 555-0191');
+  ok('E1 update 1: the key follows 0191, the old number (it was only the key) is kept as altPhone', same(u1.set, { phone: '(513) 555-0191', phoneDigits: '5135550191', altPhone: '(513) 555-0107' }) && same(u1.blocked, []), u1);
+  const u2 = update('513-555-0107');
+  ok('E1 update 2: back to 0107: the key follows, the old main 0191 goes to phone2, altPhone is not touched', same(u2.set, { phone: '513-555-0107', phoneDigits: '5135550107', phone2: '(513) 555-0191' }) && same(u2.blocked, []), u2);
+  const u3 = update('513-555-0191');
+  ok('E1 update 3: 0191 again: the key follows; 0107 is already kept, so nothing is added to a second place', same(u3.set, { phone: '513-555-0191', phoneDigits: '5135550191' }) && same(u3.blocked, []), u3);
+  const u4 = update('(513) 555-0107');
+  ok('E1 update 4: 0107 again: the key follows; 0191 is already kept, so nothing is added to a second place', same(u4.set, { phone: '(513) 555-0107', phoneDigits: '5135550107' }) && same(u4.blocked, []), u4);
+  ok('E1 after four updates: the key is the newest main number and each old number sits in a second place once',
+    rec.phoneDigits === nd10(rec.phone) && nd10(rec.phone) === '5135550107' && heldCount('5135550107') === 1 && heldCount('5135550191') === 1 && [u1, u2, u3, u4].every((u) => !twice(u.set)), rec);
+  // Two fresh numbers in a row use both second places; a third would drop one, so it is blocked and writes nothing (unchanged rule).
+  rec = digitsOnly;
+  const f1 = update('513-555-0191'), f2 = update('513-555-0192'), f3 = update('513-555-0193');
+  ok('E1: two new numbers in a row: the key follows each, 0107 then 0191 are kept once (altPhone, phone2); the third is blocked and writes nothing',
+    same(f1.set, { phone: '513-555-0191', phoneDigits: '5135550191', altPhone: '(513) 555-0107' }) && same(f2.set, { phone: '513-555-0192', phoneDigits: '5135550192', phone2: '513-555-0191' })
+    && same(f3.set, {}) && same(f3.blocked, ['phone']) && rec.phoneDigits === '5135550192' && rec.phone === '513-555-0192', [f1, f2, f3]);
   // Mutation check (2026-12-14): the number the key holds may be kept as text under ANY of the four other keys, and under each it is
-  // "already kept": Update customer writes the new main number and nothing else (no second copy of the old number, the key left alone),
+  // "already kept": Update customer writes the new main number and its key (no second copy of the old number),
   // and with both alternate places full it is NOT blocked, because nothing would be dropped.
   ['phone2', 'altPhone', 'mobilePhone', 'secondaryPhone'].forEach((k) => {
     const held = { id: 'H', firstName: 'Hal', lastName: 'Reed', phone: '', phoneDigits: '5135550107' };
     held[k] = '513-555-0107';
     const hp = leadPatch({ phone: '513-555-0190' }, held);
     const hc = contactPlan({ phone: '513-555-0190' }, held, { phone: true });
-    ok('D5: the key\'s number is also kept under ' + k + ': it is asked about as that text, and Update customer writes only the new main number', same(hp.set, { phone: '513-555-0190' }) && same(hp.blocked, [])
+    ok('D5/E1: the key\'s number is also kept under ' + k + ': it is asked about as that text, and Update customer writes the new main number and its key (the old number is not copied: it is already kept)', same(hp.set, { phone: '513-555-0190', phoneDigits: '5135550190' }) && same(hp.blocked, [])
       && same(hc.askReplace, { phone: { from: '513-555-0107', to: '513-555-0190' } }) && same(hc.blocked, {}), [hp, hc]);
     if (k === 'mobilePhone' || k === 'secondaryPhone') {
       const crowded = Object.assign({}, held, { altPhone: '513-555-0111', phone2: '513-555-0122' });
-      ok('D5: …and with altPhone and phone2 both taken by other numbers, the number under ' + k + ' needs no place: not blocked', same(leadPatch({ phone: '513-555-0190' }, crowded).set, { phone: '513-555-0190' }) && same(leadPatch({ phone: '513-555-0190' }, crowded).blocked, [])
+      ok('D5/E1: …and with altPhone and phone2 both taken by other numbers, the number under ' + k + ' needs no place: not blocked', same(leadPatch({ phone: '513-555-0190' }, crowded).set, { phone: '513-555-0190', phoneDigits: '5135550190' }) && same(leadPatch({ phone: '513-555-0190' }, crowded).blocked, [])
         && same(contactPlan({ phone: '513-555-0190' }, crowded, { phone: true }).blocked, {}), [leadPatch({ phone: '513-555-0190' }, crowded), contactPlan({ phone: '513-555-0190' }, crowded, { phone: true })]);
     }
   });

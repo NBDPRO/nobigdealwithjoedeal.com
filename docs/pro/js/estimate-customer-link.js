@@ -283,15 +283,19 @@
       var slot = keep ? phoneSlot(c, keep) : '';
       if (slot === null) blocked.push('phone');
       else {
-        // phoneDigits is the main number's match key and follows it, unless it is
-        // the key of ANOTHER number that stays on the record (under its own key,
-        // or only the key held it and it is kept just below): inbound texts and
-        // calls still find the customer by the old number.
+        // phoneDigits is the main number's match key and follows it (inbound texts
+        // and calls find the customer by it), so a customer with no main number
+        // gets the key of the new one and the old number, which the key alone may
+        // have held, is kept as a second number just below. The one exception: a
+        // customer who HAS a main number and whose key is that of ANOTHER number
+        // that stays on the record under its own key keeps the key.
         var kd = normPhone(c.phoneDigits);
-        var oldKey = !!kd && kd !== normPhone(cP) && (!cP || heldUnderOther(c, kd));
+        var oldKey = !!kd && !!cP && kd !== normPhone(cP) && heldUnderOther(c, kd);
         set.phone = p;
         if (!oldKey) set.phoneDigits = phoneDigits(p);
-        if (slot) set[slot] = keep;
+        // The replaced number is never written as a second number when it IS the
+        // new main number (typed again, as the key or written another way).
+        if (slot && normPhone(keep) !== nP) set[slot] = keep;
       }
     }
 
