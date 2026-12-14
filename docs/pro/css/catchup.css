@@ -42,6 +42,11 @@
 .cu-sec-t { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--t, #e8eaf0); }
 .cu-q { font-size: 15px; font-weight: 700; margin: 8px 0 6px; color: var(--t, #e8eaf0); }
 .cu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.cu-more { margin-top: 10px; border-top: 1px solid var(--br, #2a2f35); }
+.cu-more > summary { cursor: pointer; padding: 12px 0; min-height: 44px; box-sizing: border-box; font-weight: 700; color: var(--m, #8892A4); list-style: none; }
+.cu-more > summary::-webkit-details-marker { display: none; }
+.cu-more > summary::after { content: ' \25BE'; }
+.cu-more[open] > summary::after { content: ' \25B4'; }
 .cu-allset { margin-top: 12px; color: var(--green, #22c55e); font-weight: 700; }
 
 .cu-btn { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--br, #2a2f35); background: var(--s2, #1b2028); color: var(--t, #e8eaf0); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
