@@ -72,7 +72,7 @@ My inspection is free and takes 45 to 60 minutes. I get on the roof myself and p
 If there's real storm damage and you decide to file, you call your insurance company or file online. The claim is yours. You decide whether to file, you talk to your insurer, and you decide what to do with the result.
 
 > [!NOTE] What I do, and what I don't
-> I document the damage and meet the adjuster. The claim stays yours, and what it pays is between you and your insurer. I don't speak for you to your insurance company, and I'm not a public adjuster.
+> I document the damage, and if you ask me to, I can be at the home to point out the damage I documented. The claim stays yours, and what it pays is between you and your insurer. I don't speak for you to your insurance company, and I'm not a public adjuster.
 
 ## The adjuster visit
 
@@ -83,7 +83,7 @@ Your insurer sends an adjuster to look at the damage. A typical roof visit takes
 - looks at siding, windows and screens on the side the storm came from
 - measures the roof and takes photos
 
-You can be there, and you can ask your contractor to be there too. I'm glad to meet the adjuster on the roof so the damage I photographed gets seen. The adjuster writes up the insurer's estimate, and it usually arrives days to a few weeks later.
+You can be there, and you can ask your contractor to be there too. If you ask me to, I can be at the home to point out the damage I documented. The adjuster writes up the insurer's estimate, and it usually arrives days to a few weeks later.
 
 ## Reading the insurer's estimate
 
@@ -143,7 +143,7 @@ Most contractors are honest. The ones who aren't tend to show up right after a s
 
 1. **Inspection:** free, with photos, so you know what you're dealing with.
 2. **You decide and you file,** if it's worth it.
-3. **Adjuster visit:** I meet the adjuster on the roof if you want me there.
+3. **Adjuster visit:** If you ask me to, I can be at the home to point out the damage I documented.
 4. **Read the estimate together:** RCV, depreciation, ACV, deductible and what's included.
 5. **Pick your package** and get a written, itemized contract with your cancellation rights and payment schedule.
 6. **The work:** most roofs are done in a day, with a magnetic nail sweep and full cleanup.
