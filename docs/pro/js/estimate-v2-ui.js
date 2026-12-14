@@ -4647,7 +4647,8 @@
   const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
-  const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. The customer step did not finish - check the customer link.';
+  const MSG_STEP_UNFINISHED = 'The customer step did not finish - check the customer link.';
+  const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. ' + MSG_STEP_UNFINISHED;
   const _CUST_ASK = {
     save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
     send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
@@ -6400,7 +6401,8 @@
           + savedId.substring(0, 8) + '…'
           // _saveEstimate's lead stamp-back failed (best-effort): say so here too.
           + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : '')
-          + (custNote ? ' ' + custNote : ''),
+          // The line already says "Saved"; the toast sentence's own "Saved." is left off here.
+          + (custNote ? ' ' + (custNote === MSG_SAVE_OK_STEP_UNFINISHED ? MSG_STEP_UNFINISHED : custNote) : ''),
           (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
         if (typeof window.showToast === 'function') {
           window.showToast('✓ Estimate saved', 'success');
