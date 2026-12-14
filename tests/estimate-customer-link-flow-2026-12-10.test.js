@@ -600,6 +600,47 @@ async function main() {
       && same(D.fs['leads/L9'].altEmails, ['nell.work@example.test']), D.writes());
   });
 
+  await section('6c. A customer whose only number is the match key (phoneDigits): asked, and the key is kept (D5, repair 2026-12-14)', async () => {
+    // Review 2026-12-14: with phone '' and phoneDigits '5135550107' (no other key) the number was filled in silence and the key rewritten,
+    // so the old number lost the key inbound texts and calls are matched on. Likewise when the only number is under mobilePhone and the key mirrors it.
+    const PIA = { id: 'L10', firstName: 'Pia', lastName: 'Marsh', address: '10 Ash Rd, Dayton, OH 45402', email: 'pia@example.test', phone: '', phoneDigits: '5135550107' };
+    const MARA = { id: 'L11', firstName: 'Mara', lastName: 'Lowe', address: '11 Yew Rd, Dayton, OH 45402', email: 'mara.l@example.test', phone: '', mobilePhone: '513-555-0107', phoneDigits: '5135550107' };
+    const mk = (lead) => { const X = boot({ leads: LEADS.concat([lead]) }); X.fs['leads/' + lead.id] = Object.assign({}, lead); delete X.fs['leads/' + lead.id].id; return X; };
+
+    const A = mk(PIA);
+    await open(A, { leadId: 'L10' });
+    A.typeIn({ phone: '513-555-0190' });
+    A.price();
+    A.answers.push(btnId(/^Update customer$/));
+    await A.V2.save();
+    const qa = A.cards[0];
+    ok('a different number typed: ASKED, with the key\'s number shown as a phone number (not "has no phone number", not filled in silence)',
+      A.cards.length === 1 && !!qa && qa.title === 'Update the customer?' && same(qa.body, ['Pia Marsh\'s record has a different phone number.', 'On record: (513) 555-0107', 'Typed here: 513-555-0190',
+        'Update the customer to this one? The old one is kept as a second number.']) && same(labels(qa), ['Update customer', 'Keep the one on record']), qa && [qa.title, qa.body, labels(qa)]);
+    ok('yes: the typed number is the main one, the old one is kept as altPhone, and phoneDigits is NOT rewritten (one write)',
+      A.writes().length === 1 && same(A.writes()[0][2], { phone: '513-555-0190', altPhone: '(513) 555-0107', updatedAt: 'ts' }), A.writes());
+    ok('Firestore: phoneDigits still holds the old number, which is also on the record as the alternate', A.fs['leads/L10'].phoneDigits === '5135550107' && A.fs['leads/L10'].altPhone === '(513) 555-0107' && A.fs['leads/L10'].phone === '513-555-0190', A.fs['leads/L10']);
+    ok('the estimate is saved with the typed number', A.saves().length === 1 && A.saves()[0].customerPhone === '513-555-0190', A.saves());
+
+    const K = mk(PIA);
+    await open(K, { leadId: 'L10' });
+    K.typeIn({ phone: '513-555-0190' });
+    K.price();
+    K.answers.push(btnId(/^Keep the one on record$/));
+    await K.V2.save();
+    ok('"Keep the one on record": nothing is written to the customer, and the estimate is saved with the number on record', K.cards.length === 1 && K.writes().length === 0 && K.saves().length === 1 && K.saves()[0].customerPhone === '(513) 555-0107', [K.cards.length, K.writes(), K.saves()]);
+
+    const B = mk(MARA);
+    await open(B, { leadId: 'L11' });
+    B.typeIn({ phone: '513-555-0190' });
+    B.price();
+    B.answers.push(btnId(/^Update customer$/));
+    await B.V2.save();
+    ok('mobile mirror: asked with the mobile number on record', B.cards.length === 1 && same(B.cards[0].body.slice(0, 3), ['Mara Lowe\'s record has a different phone number.', 'On record: 513-555-0107', 'Typed here: 513-555-0190']), B.cards[0] && B.cards[0].body);
+    ok('mobile mirror, yes: the new main number only; phoneDigits and mobilePhone are left exactly as they were (the old number is still indexed)',
+      B.writes().length === 1 && same(B.writes()[0][2], { phone: '513-555-0190', updatedAt: 'ts' }) && B.fs['leads/L11'].phoneDigits === '5135550107' && B.fs['leads/L11'].mobilePhone === '513-555-0107' && !('altPhone' in B.fs['leads/L11']), [B.writes(), B.fs['leads/L11']]);
+  });
+
   await section('7. An email that came with a stored estimate is never written silently (D2 askFill)', async () => {
     const B = boot();
     // A saved estimate for a customer with no email, carrying an email nobody typed in this session.

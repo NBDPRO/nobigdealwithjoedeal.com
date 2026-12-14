@@ -92,11 +92,25 @@
     return PHONE_KEYS.map(function (k) { return normPhone(c[k]); }).filter(Boolean);
   }
   // The number to show for a customer: the main one, else the first kept under
-  // another key (second, alternate, mobile, secondary). Text only.
+  // another key (second, alternate, mobile, secondary), else the one that exists
+  // only as the match key (phoneDigits; formatted here, for display). Text only.
   function phoneOf(c) {
     c = c || {};
     for (var i = 1; i < PHONE_KEYS.length; i++) { if (str(c[PHONE_KEYS[i]])) return str(c[PHONE_KEYS[i]]); }
-    return '';
+    var k = normPhone(c.phoneDigits);
+    return k ? '(' + k.slice(0, 3) + ') ' + k.slice(3, 6) + '-' + k.slice(6) : '';
+  }
+  // Is this number (10 digits) kept as text under a key other than phoneDigits and phone?
+  function heldUnderOther(c, digits) {
+    return PHONE_KEYS.slice(2).some(function (k) { return normPhone(c[k]) === digits; });
+  }
+  // The number that must find a place when the main one is replaced: the main
+  // phone, else a number that exists only as the match key. '' when nothing
+  // needs one (no number, or every number is already kept under its own key).
+  function numberToKeep(c) {
+    if (str(c.phone)) return str(c.phone);
+    var k = normPhone(c.phoneDigits);
+    return k && !heldUnderOther(c, k) ? phoneOf({ phoneDigits: k }) : '';
   }
   function emailsOf(c) {
     return [c.email].concat(Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
@@ -204,11 +218,11 @@
     else if (!oE) (touched.email ? plan.fill : plan.askFill).email = tE;
     else plan.askReplace.email = { from: oE, to: tE };
 
-    var tP = str(typed.phone), cP = str(c.phone), nP = normPhone(tP), oP = phoneOf(c);
+    var tP = str(typed.phone), nP = normPhone(tP), oP = phoneOf(c), keep = numberToKeep(c);
     if (!tP) { if (oP) plan.take.phone = oP; }
     else if (!nP || phonesOf(c).indexOf(nP) !== -1) { /* not a full number, or already on the record */ }
     else if (!oP) (touched.phone ? plan.fill : plan.askFill).phone = tP;
-    else if (cP && phoneSlot(c, cP) === null) plan.blocked.phone = { from: cP, to: tP };   // no main number: the old one stays where it is
+    else if (keep && phoneSlot(c, keep) === null) plan.blocked.phone = { from: keep, to: tP };   // no main number and every number under its own key: the old one stays where it is
     else plan.askReplace.phone = { from: oP, to: tP };
 
     var tA = str(typed.address);
@@ -252,11 +266,19 @@
 
     var p = str(d.phone), nP = normPhone(p), cP = str(c.phone);
     if (nP && nP !== normPhone(cP)) {
-      var slot = cP ? phoneSlot(c, cP) : '';
+      var keep = numberToKeep(c);
+      var slot = keep ? phoneSlot(c, keep) : '';
       if (slot === null) blocked.push('phone');
       else {
-        set.phone = p; set.phoneDigits = phoneDigits(p);
-        if (slot) set[slot] = cP;
+        // phoneDigits is the main number's match key and follows it, unless it is
+        // the key of ANOTHER number that stays on the record (under its own key,
+        // or only the key held it and it is kept just below): inbound texts and
+        // calls still find the customer by the old number.
+        var kd = normPhone(c.phoneDigits);
+        var oldKey = !!kd && kd !== normPhone(cP) && (!cP || heldUnderOther(c, kd));
+        set.phone = p;
+        if (!oldKey) set.phoneDigits = phoneDigits(p);
+        if (slot) set[slot] = keep;
       }
     }
 

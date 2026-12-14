@@ -429,6 +429,41 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
     && carryContact({}, { id: 'T', email: 'Main@example.test', altEmails: ['first.alt@example.test'] }).customerEmail === 'Main@example.test');
   ok('D4: a customer with no email under any key gives nothing to take or carry', same(contactPlan({ email: '' }, { id: 'J', email: '', altEmails: ['n/a'] }, {}).take, {}) && carryContact({}, { id: 'J', email: '', altEmails: ['n/a'] }).customerEmail === '');
   ok('D4: an estimate moved from another customer keeps nothing of the first one\'s email when the new customer has none', carryContact({ leadId: 'L1', customerEmail: 'devon@example.test' }, { id: 'J', email: '', altEmails: [] }).customerEmail === '');
+
+  // D5 (review 2026-12-14): a customer whose only number is the match key. phoneDigits is stamped from the main phone by the customer
+  // form, but an import or an old record can hold it with no phone text, and the key is how inbound texts and calls find the customer.
+  // phoneOf now falls back to it (formatted for display only), so contactPlan ASKS about a different number; and leadPatch never
+  // rewrites phoneDigits while the number it holds stays on the record under another key (the old one is kept as an alternate).
+  const digitsOnly = { id: 'P', firstName: 'Pia', lastName: 'Marsh', email: 'pia@example.test', phone: '', phoneDigits: '5135550107' };
+  ok('D5: a phoneDigits-only customer has a number: phoneOf gives it formatted for display', phoneOf(digitsOnly) === '(513) 555-0107' && phoneOf({ phoneDigits: '15135550107' }) === '(513) 555-0107', [phoneOf(digitsOnly), phoneOf({ phoneDigits: '15135550107' })]);
+  ok('D5: any stored text under another key comes first, and the main phone first of all', phoneOf({ phoneDigits: '5135550107', mobilePhone: '513-555-0108' }) === '513-555-0108'
+    && phoneOf({ phone: '513-555-0101', phoneDigits: '5135550107' }) === '513-555-0101');
+  ok('D5: a phoneDigits that is not a full number is not a number', phoneOf({ phoneDigits: '5550101' }) === '' && phoneOf({ phoneDigits: '' }) === '' && phoneOf({ phoneDigits: null }) === '' && phoneOf({ phoneDigits: 5135550107 }) === '(513) 555-0107');
+  ok('D5: a blank phone on the estimate takes it', contactPlan({ email: 'pia@example.test', phone: '' }, digitsOnly, {}).take.phone === '(513) 555-0107');
+  const askD = contactPlan({ phone: '513-555-0190' }, digitsOnly, { phone: true });
+  ok('D5: a different number typed is ASKED about (even when typed now), with the number on record as shown; never filled in silence',
+    same(askD.askReplace, { phone: { from: '(513) 555-0107', to: '513-555-0190' } }) && same(askD.fill, {}) && same(askD.askFill, {}) && same(askD.blocked, {}), askD);
+  ok('D5: the same number typed again is already on the record: no write, no question', same(contactPlan({ email: 'pia@example.test', phone: '(513) 555-0107' }, digitsOnly, { phone: true }), { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} }));
+  ok('D5: a customer with a short or empty phoneDigits and nothing else is still just filled (typed now) or asked to save',
+    same(contactPlan({ phone: '513-555-0190' }, { id: 'N', phone: '', phoneDigits: '5550101' }, { phone: true }).fill, { phone: '513-555-0190' })
+    && same(contactPlan({ phone: '513-555-0190' }, { id: 'N', phone: '', phoneDigits: '' }, { phone: false }).askFill, { phone: '513-555-0190' }));
+  // Update customer: the typed number is the main one; the old one, which exists only as the key, is kept as an alternate and the key is not rewritten.
+  const upd = leadPatch({ phone: '513-555-0190' }, digitsOnly);
+  ok('D5: Update customer on a phoneDigits-only customer: the old number is kept as altPhone and phoneDigits is NOT rewritten', same(upd.set, { phone: '513-555-0190', altPhone: '(513) 555-0107' }) && same(upd.blocked, []), upd);
+  ok('D5: …in the second place when the first is taken', same(leadPatch({ phone: '513-555-0190' }, Object.assign({}, digitsOnly, { altPhone: '513-555-0111' })).set, { phone: '513-555-0190', phone2: '(513) 555-0107' }));
+  const full = Object.assign({}, digitsOnly, { altPhone: '513-555-0111', phone2: '513-555-0122' });
+  ok('D5: …and when both places hold other numbers the old one would be lost: blocked, nothing written, and contactPlan says so',
+    same(leadPatch({ phone: '513-555-0190' }, full).set, {}) && same(leadPatch({ phone: '513-555-0190' }, full).blocked, ['phone'])
+    && same(contactPlan({ phone: '513-555-0190' }, full, { phone: true }).blocked, { phone: { from: '(513) 555-0107', to: '513-555-0190' } }) && same(contactPlan({ phone: '513-555-0190' }, full, { phone: true }).askReplace, {}));
+  // The mobile mirror: phone empty, the only number under mobilePhone, phoneDigits mirrors it.
+  const mirror = { id: 'Q', firstName: 'Mara', lastName: 'Lowe', phone: '', mobilePhone: '513-555-0107', phoneDigits: '5135550107' };
+  ok('D5: a mobile-mirror customer: Update customer writes the new main number and leaves phoneDigits (the old mobile number stays indexed)', same(leadPatch({ phone: '513-555-0190' }, mirror).set, { phone: '513-555-0190' }) && same(leadPatch({ phone: '513-555-0190' }, mirror).blocked, []), leadPatch({ phone: '513-555-0190' }, mirror));
+  ok('D5: …and a main number that differs from the key\'s number: the old main goes to altPhone, the key (the mobile number) stays', same(leadPatch({ phone: '513-555-0190' }, { id: 'R', phone: '513-555-0101', mobilePhone: '513-555-0107', phoneDigits: '5135550107' }).set, { phone: '513-555-0190', altPhone: '513-555-0101' }));
+  // Controls: the ordinary customer (the key mirrors the main number) and a stale key behave as before.
+  ok('D5 (control): the ordinary customer: the key follows the new main number and the old one goes to altPhone', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', phoneDigits: '5135550101' }).set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0101' }));
+  ok('D5 (control): the key mirrors the main number and that number is also a second number: only the main one changes, the key follows', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', altPhone: '513-555-0101', phoneDigits: '5135550101' }).set, { phone: '513-555-0190', phoneDigits: '5135550190' }));
+  ok('D5 (control): a key that matches no number on the record (and a main number exists) is stale: rewritten as before', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', phoneDigits: '5135559999' }).set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0101' }));
+  ok('D5: Assign carries the phoneDigits-only number onto the estimate, formatted', same(carryContact({}, digitsOnly), { customerEmail: 'pia@example.test', customerPhone: '(513) 555-0107' }), carryContact({}, digitsOnly));
 });
 
 section('M. a customer whose only email is a second email (A2)', () => {

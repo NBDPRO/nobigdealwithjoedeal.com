@@ -462,6 +462,12 @@ async function main() {
     ok('assigned to the customer who has only a second email', a.ok === true && A.est('E1').leadId === 'L7', a);
     ok('the estimate carries that email, not a blank and not the first customer\'s', A.est('E1').customerEmail === 'Nell.Work@example.test', A.est('E1'));
     ok('the first customer\'s phone did not ride along (this customer has none)', A.est('E1').customerPhone === '', A.est('E1'));
+    // D5: the same for a customer whose only number is the match key (phoneDigits): Assign carries it, formatted.
+    const PIA = { firstName: 'Pia', lastName: 'Marsh', address: '10 Ash Rd, Dayton, OH 45402', email: 'pia@example.test', phone: '', phoneDigits: '5135550107' };
+    const P = boot({ leadDocs: { L10: PIA } });
+    P.W._leads.push(Object.assign({ id: 'L10', userId: 'u1' }, PIA));
+    const pr = await P.L.assign('E1', 'L10');
+    ok('a customer with only phoneDigits: assigned, and the estimate carries that number as a phone number (not the first customer\'s, not blank)', pr.ok === true && P.est('E1').customerPhone === '(513) 555-0107' && P.est('E1').customerEmail === 'pia@example.test', P.est('E1'));
     const W = boot({ leadDocs: { L7: NELL } });
     W.W._leads.push(Object.assign({ id: 'L7', userId: 'u1' }, NELL));
     const w = await W.L.assign('E2', 'L7');
