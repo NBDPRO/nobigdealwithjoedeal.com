@@ -1210,7 +1210,7 @@
   DG.renderInvoice = function(data) {
     const _cpInv = tenantCp(data);
     const _invFinancePartner = _cpInv.financePartner || defaultFinancePartner();
-    const _invLateText = _cpInv.latePaymentChargeText || '1.5% monthly finance charge';
+    const _invLateText = _cpInv.latePaymentChargeText || 'simple interest rate of 8% per year (not compounded)';
     // Flag docClauseSetV1: the invoice only points at the contract (packet LATE-4). '' = flag off or wording not loaded.
     const _invLateLine = lateContractLine();
     // The ONE invoice due-date rule (deposit-rule.js INVOICE_DUE_DAYS — Jo
@@ -2705,7 +2705,7 @@
       finalAmount:'0.00', finalDue:'Upon project completion',
       projectDescription:'' }, data);
     const cp = tenantCp(d);
-    const latePaymentText = cp.latePaymentChargeText || '1.5% monthly finance charge';
+    const latePaymentText = cp.latePaymentChargeText || 'simple interest rate of 8% per year (not compounded)';
     const _paLateLine = lateContractLine();
     const financePartner = cp.financePartner || defaultFinancePartner();
 

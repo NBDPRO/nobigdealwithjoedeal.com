@@ -22,7 +22,7 @@
   'use strict';
 
   // ── Stages (mirror docs/pro/js/crm-stages.js; the test pins these) ───────
-  var WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim'];
+  var WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim'];
   var JOB_KEYS = ['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
   var CONTRACT_SIGNED = 'contract_signed';
   var VALID_ROLES = ['new', 'active', 'job', 'won', 'lost'];
@@ -147,7 +147,7 @@
     return s || 'Unknown';
   }
   /** Spend is entered against these by default (owners can add more). */
-  var PAID_SOURCES = ['Thumbtack', 'Yelp', 'Angi', 'HomeAdvisor'];
+  var PAID_SOURCES = ['Thumbtack', 'Yelp', 'Angi', 'HomeAdvisor', 'Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail'];
   function spendKey(source) { return normalizeSource(source).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
   function isPaidSource(source, spend) {
     var n = normalizeSource(source);

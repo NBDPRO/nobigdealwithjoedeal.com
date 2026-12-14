@@ -75,7 +75,9 @@ const INSTANTROOFER_PER_MINUTE = 5;
 // UI has something to poll — the vendor call can fill it in later.
 
 /**
- * Instant Roofer — POST {latitude, longitude} to v5.instantroofer.com/v2.
+ * Instant Roofer — POST {latitude, longitude} to v5.instantroofer.com/v3
+ * (AI measures) or the legacy /v2 (human reports, outline requests, or
+ * INSTANTROOFER_API_VERSION=v2). See IR.apiVersionFor.
  *
  * ctx: { lat, lng, address, reportType: 'ai'|'human', customerName, contractorName }
  * deps.fetchImpl / deps.now exist for tests; production callers pass none.
@@ -96,27 +98,46 @@ async function requestInstantRoofer(ctx, deps) {
   const now = deps.now || Date.now;
   const apiKey = getSecret('INSTANTROOFER_API_KEY');
   const reportType = ctx.reportType === 'human' ? 'human' : 'ai';
-  const body = IR.buildRequestBody(ctx.lat, ctx.lng, {
+  const bodyOpts = {
     reportType,
     address: ctx.address,
     customerName: ctx.customerName,
     contractorName: ctx.contractorName,
     outline: ctx.withOutline === true
+  };
+  // v3 for plain AI measures (it returns the edge lengths); human reports and
+  // outline requests stay on the legacy path. INSTANTROOFER_API_VERSION=v2
+  // pins everything to legacy without a deploy of new code.
+  let apiVersion = IR.apiVersionFor(bodyOpts, process.env.INSTANTROOFER_API_VERSION);
+
+  const post = (version) => fetchImpl(IR.endpointFor(version), {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
+    },
+    body: JSON.stringify(IR.buildRequestBody(ctx.lat, ctx.lng, Object.assign({ apiVersion: version }, bodyOpts))),
+    // The callable has 60 s; leave room for the Firestore writes after.
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined
   });
 
   let res;
+  let text = null;
   try {
-    res = await fetchImpl(IR.ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + apiKey,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify(body),
-      // The callable has 60 s; leave room for the Firestore writes after.
-      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined
-    });
+    res = await post(apiVersion);
+    if (!res.ok && apiVersion === 'v3' && res.status === 403) {
+      // Read the body once here so the error path below can reuse it.
+      try { text = String(await res.text()).slice(0, 300); } catch (_) { text = ''; }
+      if (IR.isVersionNotEnabled(res.status, text)) {
+        // The key is not switched on for v3. A 403 measured nothing and billed
+        // nothing, so one retry on the legacy path is safe.
+        logger.warn('Instant Roofer: key not enabled for v3, retrying on the legacy path');
+        apiVersion = 'v2';
+        text = null;
+        res = await post(apiVersion);
+      }
+    }
   } catch (e) {
     logger.error('Instant Roofer request error:', e && e.message);
     return { ok: false, reason: 'network', provider: 'instantroofer' };
@@ -124,10 +145,12 @@ async function requestInstantRoofer(ctx, deps) {
 
   if (!res.ok) {
     const err = IR.classifyHttpError(res.status);
-    let text = '';
-    try { text = String(await res.text()).slice(0, 300); } catch (_) {}
+    if (text === null) {
+      text = '';
+      try { text = String(await res.text()).slice(0, 300); } catch (_) {}
+    }
     logger.warn('Instant Roofer request failed', {
-      status: res.status, reason: err.reason, reportType, body: text
+      status: res.status, reason: err.reason, reportType, apiVersion, body: text
     });
     return {
       ok: false, provider: 'instantroofer',
@@ -168,6 +191,7 @@ async function requestInstantRoofer(ctx, deps) {
     ok: true,
     provider: 'instantroofer',
     reportType: 'ai',
+    apiVersion,
     jobId: 'instantroofer-' + now(),
     estimatedMinutes: 0,
     measurements,
@@ -184,7 +208,14 @@ async function requestInstantRoofer(ctx, deps) {
 function stripVendorBlobs(data) {
   if (!data || typeof data !== 'object') return null;
   const out = Object.assign({}, data);
-  if (out.imagery) out.imagery = { mapWithOutline: out.imagery.mapWithOutline ? '[stripped]' : null };
+  if (out.imagery) {
+    out.imagery = {
+      mapWithOutline: out.imagery.mapWithOutline ? '[stripped]' : null,
+      // v3's satellite photo (base64), should one ever come back despite the
+      // opt-out in the request.
+      ...(out.imagery.satellite ? { satellite: '[stripped]' } : {})
+    };
+  }
   if (out.lidar) out.lidar = { facets: out.lidar.facets || null, roofPointsFacetedXYZK: '[stripped]' };
   return out;
 }

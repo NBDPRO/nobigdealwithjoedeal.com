@@ -426,7 +426,9 @@
       jt_gr_section_replace_20lf: 'existing_repair',
       jt_gr_downspout_replace_2ea: 'downspout_repair',
       jt_gr_downspout_ext_4ea: 'downspout_repair',
-      jt_gr_guard_install_50lf: 'guard_install'
+      jt_gr_guard_install_50lf: 'guard_install',
+      // Re-seats the customer's existing guards, so new guards stay an upsell.
+      jt_gr_guard_reset: 'existing_repair'
     }
   };
 

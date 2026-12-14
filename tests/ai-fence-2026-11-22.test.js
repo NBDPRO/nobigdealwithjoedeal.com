@@ -112,7 +112,7 @@ function inSection(text, label, needle) {
     ok('analysis prompt (segments): the segment text is inside the fence', insideFence(apSeg, 'transcript', NEEDLE), apSeg.slice(-400));
     const apLead = VP.buildAnalyzePrompt({ leadName: INJ.replace('transcript', 'lead_name'), callType: 'inspection', transcript: 'x' });
     ok('analysis prompt: the CRM lead name is fenced too', insideFence(apLead, 'lead_name', NEEDLE), apLead.slice(0, 900));
-    ok('the prompt version moved (the prompt changed)', VP.CURRENT_VERSION === 'analyze-v3', VP.CURRENT_VERSION);
+    ok('the prompt version moved (the prompt changed)', VP.CURRENT_VERSION === 'analyze-v4', VP.CURRENT_VERSION);
     const cp = VP.buildConsentPrompt({ openingTranscript: INJ.replace('transcript', 'opening_transcript') });
     ok('consent prompt carries the clause', cp.includes(F.FENCE_CLAUSE));
     ok('consent prompt: the opening transcript is inside the fence', insideFence(cp, 'opening_transcript', NEEDLE), cp);
