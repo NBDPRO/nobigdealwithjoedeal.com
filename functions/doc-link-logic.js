@@ -234,7 +234,7 @@ const isBot = (ua) => DV.isPreviewBot(ua);
 // Stages after the estimate (mirrors docs/pro/js/estimate-followups.js PAST_ESTIMATE).
 const MOVED_ON = ['contract_signed', 'job_created', 'permit_pulled', 'materials_ordered',
   'materials_delivered', 'crew_scheduled', 'install_in_progress', 'install_complete', 'final_photos',
-  'deductible_collected', 'final_payment', 'collections', 'closed', 'lost', 'warranty_claim',
+  'deductible_collected', 'invoiced', 'final_payment', 'collections', 'closed', 'lost', 'warranty_claim',
   'warranty_scheduled', 'warranty_repaired', 'service_approved', 'loan_approved',
   'approved', 'in progress', 'complete', 'closed won', 'closed lost'];
 function ms(v) {

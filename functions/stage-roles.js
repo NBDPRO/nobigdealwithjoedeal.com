@@ -18,7 +18,7 @@
 
 const ROLE = { NEW: 'new', ACTIVE: 'active', JOB: 'job', WON: 'won', LOST: 'lost' };
 
-const WON  = new Set(['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim']);
+const WON  = new Set(['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim']);
 const JOB  = new Set(['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress']);
 const LOST = new Set(['lost']);
 const NEW  = new Set(['new']);
@@ -79,7 +79,7 @@ const WON_ALIASES = Object.freeze(Object.keys(ALIAS).filter((k) => ALIAS[k] === 
 // refuses to do by hand (moveCard's warranty guard) — and any custom won stage
 // was pulled back to it too. Same forward-only rule as the client payoff
 // (invoice-pipeline.js markPaid, #1821).
-const PRE_FINAL_WON = new Set(['install_complete', 'final_photos', 'deductible_collected', 'collections']);
+const PRE_FINAL_WON = new Set(['install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'collections']);
 function payoffAdvanceAllowed(lead) {
   if (!lead) return false;
   const key = normKey(lead._stageKey || lead.stage);
@@ -102,7 +102,7 @@ const BUILTIN_KEYS = new Set([
   'estimate_sent_cash', 'negotiating', 'prequal_sent', 'loan_approved',
   'contract_signed',
   'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled',
-  'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'final_payment',
+  'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment',
   'collections', 'closed', 'warranty_claim',
   'warranty_scheduled', 'warranty_repaired', 'service_quoted', 'service_approved',
   'lost',

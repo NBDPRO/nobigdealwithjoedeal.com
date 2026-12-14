@@ -17,15 +17,16 @@ offline afterwards.
 ## What moved
 
 - `docs/pro/dashboard.html` no longer has a `<script>` tag for `js/analytics-kpi.js`. A comment marks the spot.
-- `docs/pro/js/script-loader.js` has a new bundle, `analytics`, that holds `js/analytics-kpi.js?v=14`. Two views ask
+- `docs/pro/js/script-loader.js` has a new bundle, `analytics`, that holds `js/analytics-kpi.js?v=15`. Two views ask
   for it: `board` (Analytics & Leaderboard) and `dash` (Dashboard).
 - `docs/pro/js/dashboard-actions.js`, `goTo('board')`: the Analytics render and the two cards that mount inside it (AI
   texting, adjuster tactics) run once the bundle is in. The leaderboard still paints at once. The leads-refresh
   listener in the same file did not need a change. It already skips the render while the module is missing.
 - `docs/pro/js/dashboard-bootstrap.module.js`, the KPI-row step of `loadLeads()`: it waits for the bundle before it
   paints, and only while `#kpiRow` is on the page.
-- `?v=` bumps: `script-loader.js` 281 to 283 (in `dashboard.html` and `customer.html`; the update at the end says why not 282), `dashboard-actions.js` 24 to
-  25, `dashboard-bootstrap.module.js` 51 to 52. `analytics-kpi.js` itself did not change. It stays at 14, and the
+- `?v=` bumps (today's numbers; the updates at the end say how they moved): `script-loader.js` 281 to 292 (in
+  `dashboard.html` and `customer.html`), `dashboard-actions.js` 24 to 28, `dashboard-bootstrap.module.js` 51 to 54,
+  `dashboard-main.js` 6 to 7. `analytics-kpi.js` itself did not change in this branch. It stays at main's 15, and the
   number now lives in the bundle entry in `script-loader.js`.
 
 ## The file does two jobs
@@ -216,3 +217,24 @@ Thursday change (#3446) edited the same file under that number. Both sides writi
 the case git merges without a word, so this branch merged main in and writes 283 in `dashboard.html` and
 `customer.html`. The loader file is main's plus this change's `analytics` entry. The other tags are as they were:
 `analytics-kpi.js?v=14`, `dashboard-actions.js?v=25`, `dashboard-bootstrap.module.js?v=52`.
+
+## Update 2026-12-14: main moved on, so the numbers moved again
+
+`main` reached `31627cae9` while this change sat in draft, and its loader tag there is `script-loader.js?v=290`, above the 283
+this branch carried. Jo merged #3424 and #3452 and the Dec 11 to 13 fixes in the meantime. This branch merged main in. It now
+writes:
+
+- `script-loader.js?v=292` in `dashboard.html` and `customer.html`. 292 is unused by every open change (main is 290; the open
+  ones sit at 291 and 296 to 299, and the rest of this stack takes 293 to 295).
+- `dashboard-actions.js?v=28` (main 27, this branch 25; both changed the file) and `dashboard-bootstrap.module.js?v=54` (main 53,
+  this branch 52; both changed it). A number neither side served, as the Dec 11 update asks.
+- `dashboard-main.js?v=7`. Only this branch changed that file, and main is still on 6.
+- `dashboard-widgets.js?v=14` and `dashboard-ui.js?v=16` are main's numbers: this change did not touch those files.
+- The `analytics` bundle entry in `script-loader.js` reads `js/analytics-kpi.js?v=15`. Main fixed that file (#3462) and moved
+  its number from 14 to 15; this change still does not touch its bytes, so the entry takes main's number. The tag stays out
+  of `dashboard.html`.
+
+Start-up bytes on the merged tree, measured with the pinned esbuild: dashboard shipped local 2,645,872 B (main
+2,684,653 B, so 38,781 B less), dashboard blocking 89,669 B (main 89,591 B, +78 B, ceiling 90,112 B, 443 B of room),
+customer shipped local 1,367,268 B (main 1,367,190 B, +78 B, because the customer page loads the same loader). No ceiling
+is raised. The dashboard `localBytes` line goes down from main's 2625 KB to 2595 KB, which leaves 11,408 B.
