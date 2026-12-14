@@ -1240,7 +1240,8 @@ section('customer.html: perf — all <script src> defers, preconnect hints prese
 
 section('nbd-doc-viewer: PDF download preserves <head> <style>/<link> in body clone');
 {
-  const dv = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer.js'));
+  // The PDF-save path moved to nbd-doc-viewer-export.js (2026-12-10); same two checks, on that file.
+  const dv = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer-export.js'));
   // html2pdf operates on the body subtree only. Generators that put CSS
   // in <head> (photo-report, contracts, estimates) used to render as
   // unstyled text dumps in Download-PDF. The fix prepends head's

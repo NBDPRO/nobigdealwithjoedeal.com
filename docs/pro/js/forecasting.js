@@ -46,6 +46,7 @@
     'install_complete':             1.00,
     'final_photos':                 1.00,
     'deductible_collected':         1.00,
+    'invoiced':                     1.00,
     'final_payment':                1.00,
     'closed':                       1.00,
     'lost':                         0.00

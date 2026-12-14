@@ -38,7 +38,7 @@ async function openCrm(page) {
 }
 
 test.describe.serial('Multi-job pipeline cards @shard2', () => {
-  test('two open jobs → two cards; the extra card moves only its job; paid-in-full retires the first', async ({ page }) => {
+  test('two open jobs → two cards; the extra card moves only its job; paid-in-full keeps the closed job\'s card in Closed', async ({ page }) => {
     const creds = requireTestUser();
     await page.addInitScript(() => { try { localStorage.setItem('nbd-onboarding-complete', '1'); localStorage.setItem('nbd_kanban_view', 'simple'); } catch (_) {} });
     await page.route(/nominatim\.openstreetmap\.org/, (route) => route.fulfill({ contentType: 'application/json', body: '[]', headers: { 'Access-Control-Allow-Origin': '*' } }));
@@ -86,10 +86,14 @@ test.describe.serial('Multi-job pipeline cards @shard2', () => {
     const j2 = (await db.doc('leads/' + ids.two + '/jobs/j2').get()).data();
     expect(Array.isArray(j2.stageHistory) && j2.stageHistory.some((h) => h.from === 'new' && h.to === target), 'the job keeps its own stage history').toBe(true);
 
-    // The first job is paid in full → it is done → only the caulk card shows.
+    // The first job is paid in full. Since the Dec 12 live test every job keeps its card
+    // (BUG-LOG P1-2), so the customer card stays in Closed beside the caulk card.
     await db.doc('leads/' + ids.two + '/jobs/j1').update({ paidInFull: true });
     await safeEvaluate(page, async () => { await window.NBDJobs.load(); window.renderLeads(window._leads, window._filteredLeads); });
-    await expect.poll(() => cardsOf(ids.two), { timeout: 10_000 }).toEqual([expect.objectContaining({ job: 'j2' })]);
+    await expect.poll(() => cardsOf(ids.two).then((c) => c.length), { timeout: 10_000 }).toBe(2);
+    const paid = await cardsOf(ids.two);
+    ok(paid.some((c) => c.job === 'j2'), 'the caulk card still shows: ' + JSON.stringify(paid));
+    ok(paid.some((c) => c.job === null && c.col === 'kbody-closed'), 'the paid job keeps its card in Closed: ' + JSON.stringify(paid));
   });
 });
 
