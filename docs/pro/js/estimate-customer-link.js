@@ -79,6 +79,7 @@
   function displayAddress(c) {
     c = c || {};
     if (str(c.address)) return str(c.address);
+    if (str(c.propertyAddress)) return str(c.propertyAddress);   // the order the builder's _savedAddressOf reads
     return [str(c.street), str(c.city), (str(c.state) + ' ' + str(c.zip)).trim()].filter(Boolean).join(', ');
   }
   function splitName(full) {

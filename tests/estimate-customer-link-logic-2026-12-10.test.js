@@ -105,6 +105,13 @@ section('D. every shape a customer record comes in (CS-8)', () => {
   ok('split address with parts missing', displayAddress({ street: '1 Elm St', zip: '45402' }) === '1 Elm St, 45402' && displayAddress({ city: 'Dayton', state: 'OH' }) === 'Dayton, OH');
   ok('the one field wins over the parts', displayAddress({ address: '1 Elm St', street: '2 Oak St', city: 'Dayton' }) === '1 Elm St');
   ok('no address is an empty string', displayAddress({}) === '' && displayAddress(null) === '');
+  // A3 (2026-12-14): the builder's _savedAddressOf reads address, then propertyAddress, then the parts. Same order here.
+  ok('a customer with only a propertyAddress has an address', displayAddress({ propertyAddress: ' 3 Birch Way, Dayton, OH 45402 ' }) === '3 Birch Way, Dayton, OH 45402');
+  ok('address wins over propertyAddress; propertyAddress wins over the split parts',
+    displayAddress({ address: '1 Elm St', propertyAddress: '3 Birch Way' }) === '1 Elm St'
+    && displayAddress({ propertyAddress: '3 Birch Way', street: '2 Oak St', city: 'Dayton' }) === '3 Birch Way'
+    && displayAddress({ address: ' ', propertyAddress: '3 Birch Way' }) === '3 Birch Way');
+  ok('a propertyAddress that is not text is no address', displayAddress({ propertyAddress: 7 }) === '' && displayAddress({ propertyAddress: null, street: '2 Oak St', city: 'Dayton' }) === '2 Oak St, Dayton');
   ok('a typed name splits into first word and the rest', same(splitName('  Wendy  Walkin Smith '), { firstName: 'Wendy', lastName: 'Walkin Smith' }));
   ok('one word is a first name', same(splitName('Wendy'), { firstName: 'Wendy', lastName: '' }) && same(splitName(''), { firstName: '', lastName: '' }));
 });
@@ -133,6 +140,7 @@ section('E. who looks like this estimate\'s customer (D1)', () => {
   ok('the start of an address is not a match', one({ address: '1 Elm' }).length === 0 && one({ address: '1' }).length === 0);
   ok('part of an email is not a match', one({ email: 'devon@example' }).length === 0 && one({ email: 'devon' }).length === 0);
   ok('a town alone matches nobody', one({ address: 'Dayton, OH 45402' }).length === 0);
+  ok('a customer whose address is kept as propertyAddress is found by it (A3)', same(ids(findMatches({ address: '3 Birch Way' }, [{ id: 'P', firstName: 'Pia', propertyAddress: '3 Birch Way, Dayton, OH 45402' }])), ['P']));
   ok('nothing typed matches nobody', one({}).length === 0 && one({ phone: '', email: '', address: '' }).length === 0 && findMatches(null, BOOK).length === 0);
   ok('a deleted customer is never offered', one({ phone: '5135550104', email: 'dana@example.test', address: '4 Ash Ct' }).length === 0);
   ok('an archived customer is offered and flagged', same(ids(one({ email: 'erin@example.test' })), ['E']) && one({ email: 'erin@example.test' })[0].archived === true && one({ phone: '5135550101' })[0].archived === false);
@@ -188,6 +196,8 @@ section('G. D2: what happens to a typed email or phone (the whole table)', () =>
   ok('typed values are trimmed', same(plan({ email: '  zed@example.test ', phone: ' 513-555-0222 ' }, BARE).fill, { email: 'zed@example.test', phone: '513-555-0222' }));
   ok('an address fills a blank one, without a question', same(plan({ address: '8 Yew Rd, Dayton, OH' }, BARE).fill, { address: '8 Yew Rd, Dayton, OH' }));
   ok('an address never replaces one, in either shape', same(plan({ address: '8 Yew Rd' }, { address: '1 Elm St' }), empty) && same(plan({ address: '8 Yew Rd' }, { street: '1 Elm St', city: 'Dayton' }), empty));
+  ok('…nor one kept as propertyAddress: no second address key is filled (A3)', same(plan({ address: '8 Yew Rd' }, { propertyAddress: '1 Elm St, Dayton, OH 45402' }), empty)
+    && same(fn('leadPatch')({ address: '8 Yew Rd' }, { propertyAddress: '1 Elm St, Dayton, OH 45402' }).set, {}));
   ok('no customer record: nothing', same(contactPlan({ email: 'zed@example.test' }, null, { email: true }), empty));
 });
 
