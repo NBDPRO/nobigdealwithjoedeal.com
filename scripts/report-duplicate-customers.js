@@ -14,10 +14,12 @@
  * high; same name on the same street / in the same ZIP / one with no street
  * = medium. Deleted leads are skipped.
  *
- * Two surnames from Joe's list are handled by name: Morgan-McCane is NOT a
- * duplicate, so no pair with that surname is ever reported; Hatley is
- * do-not-contact, so any lead with that surname is flagged DO NOT CONTACT in
- * the output. The flag is a label only: this script contacts no one.
+ * Joe's list is given by customer ID at run time, never by name, because this
+ * repo is public: --never-duplicate=<ids> leaves those customers out of every
+ * pair; --do-not-contact=<ids> flags them DO NOT CONTACT in the output, as does
+ * the CRM's own doNotContact / dnc flag on a lead. An ID is the lead's document
+ * id or its NBD number (NBD-0123), comma-separated. The flag is a label only:
+ * this script contacts no one.
  *
  * It WRITES NOTHING. There is no --apply, no --write and no write call in this
  * file (tests/crm-g1-p0-2026-12-14.test.js runs it against a recording fake). The output
@@ -26,6 +28,7 @@
  *
  *   node scripts/report-duplicate-customers.js          # NBD's leads
  *   node scripts/report-duplicate-customers.js --json   # same, as JSON
+ *   node scripts/report-duplicate-customers.js --never-duplicate=NBD-0123 --do-not-contact=NBD-0456
  *
  * Env: Application Default Credentials (gcloud auth application-default login)
  * with read access to Firestore; NBD_PROJECT overrides the project id,
@@ -55,15 +58,25 @@ function nameOf(l) {
   return ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || String(l.name || '').trim() || '(no name)';
 }
 
-/** Surnames on Joe's list (2026-12-14): never a duplicate / do-not-contact. */
-const NEVER_DUPLICATE = ['Morgan-McCane'];
-const DO_NOT_CONTACT = ['Hatley'];
+/** PURE. The IDs after --<flag>= (comma-separated, any number of times), trimmed. */
+function idsFromArgv(argv, flag) {
+  const pre = '--' + flag + '=';
+  return (argv || []).filter((a) => String(a).startsWith(pre))
+    .reduce((out, a) => out.concat(String(a).slice(pre.length).split(',')), [])
+    .map((x) => x.trim()).filter(Boolean);
+}
 
-const words = (s) => ' ' + String(s || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim() + ' ';
-/** True when the lead's name holds one of these surnames as whole words. */
-function hasSurname(l, list) {
-  const hay = words(nameOf(l)) + words(l && l.name);
-  return list.some((n) => hay.includes(words(n)));
+/** True when the lead's document id or NBD number is in the list (case-insensitive). */
+function isListed(l, ids) {
+  if (!l || !ids || !ids.length) return false;
+  const mine = [l.id, l.customerId].filter(Boolean).map((x) => String(x).toLowerCase());
+  return ids.some((id) => mine.includes(String(id).toLowerCase()));
+}
+
+const flagOn = (v) => v === true || v === 'true' || v === 1 || v === 'yes';
+/** Do-not-contact: on the run's list, or flagged in the CRM itself. */
+function isDoNotContact(l, ids) {
+  return isListed(l, ids) || !!(l && (flagOn(l.doNotContact) || flagOn(l.dnc)));
 }
 
 /**
@@ -71,15 +84,17 @@ function hasSurname(l, list) {
  * once: { a: {leadId, nbd, name, stage}, b: {...}, confidence, reason }.
  * High-confidence pairs first.
  */
-function duplicatePairs(leads, findDuplicates) {
+function duplicatePairs(leads, findDuplicates, opts) {
+  const never = (opts && opts.neverDuplicate) || [];
+  const dncIds = (opts && opts.doNotContact) || [];
   const live = (leads || []).filter((l) => l && l.id && !l.deleted);
   const out = [];
   const seen = new Set();
   const card = (l) => Object.assign({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l), stage: l.stage || '' },
-    hasSurname(l, DO_NOT_CONTACT) ? { doNotContact: true } : {});
+    isDoNotContact(l, dncIds) ? { doNotContact: true } : {});
   live.forEach((l, i) => {
-    if (hasSurname(l, NEVER_DUPLICATE)) return;
-    const others = live.slice(i + 1).filter((o) => !hasSurname(o, NEVER_DUPLICATE));
+    if (isListed(l, never)) return;
+    const others = live.slice(i + 1).filter((o) => !isListed(o, never));
     (findDuplicates(l, others) || []).forEach((m) => {
       if (!m || !m.lead || !m.lead.id) return;
       const key = [l.id, m.lead.id].sort().join('|');
@@ -103,8 +118,9 @@ async function main() {
   const byId = new Map();
   byCompany.docs.concat(byOwner.docs).forEach((d) => byId.set(d.id, Object.assign({ id: d.id }, d.data())));
   const all = Array.from(byId.values());
-  const pairs = duplicatePairs(all, loadLeadDedup().findDuplicates);
-  const dnc = all.filter((l) => l && l.id && !l.deleted && hasSurname(l, DO_NOT_CONTACT))
+  const opts = { neverDuplicate: idsFromArgv(process.argv, 'never-duplicate'), doNotContact: idsFromArgv(process.argv, 'do-not-contact') };
+  const pairs = duplicatePairs(all, loadLeadDedup().findDuplicates, opts);
+  const dnc = all.filter((l) => l && l.id && !l.deleted && isDoNotContact(l, opts.doNotContact))
     .map((l) => ({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l) }));
   if (process.argv.includes('--json')) { console.log(JSON.stringify({ project: PROJECT, leads: byId.size, pairs, doNotContact: dnc, notes: NOTES }, null, 2)); return; }
   console.log('Project ' + PROJECT + ' · ' + byId.size + ' leads read · ' + pairs.length + ' possible duplicate pairs (read-only dry run, nothing merged or written)');
@@ -115,11 +131,11 @@ async function main() {
 }
 
 const NOTES = [
-  'Morgan-McCane is not a duplicate: never reported here.',
-  'Hatley is do-not-contact: flagged DO NOT CONTACT below, no contact action.',
+  'Customers given with --never-duplicate are not duplicates: never reported here.',
+  'Customers given with --do-not-contact, or flagged do-not-contact in the CRM, are flagged DO NOT CONTACT below, no contact action.',
 ];
 
-module.exports = { duplicatePairs, loadLeadDedup, nameOf, hasSurname, NEVER_DUPLICATE, DO_NOT_CONTACT, NOTES, main };
+module.exports = { duplicatePairs, loadLeadDedup, nameOf, idsFromArgv, isListed, isDoNotContact, NOTES, main };
 
 if (require.main === module) {
   main().catch((e) => { console.error('report-duplicate-customers failed:', e && e.message); process.exit(1); });

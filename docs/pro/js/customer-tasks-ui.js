@@ -1334,7 +1334,7 @@ window.filterPhotos = function(filter, btn) {
   renderPhotoGrid();
 };
 
-// Default cap per phase. Joe's biggest leads (e.g. McCane's 80+ photos)
+// Default cap per phase. Joe's biggest leads (one with 80+ photos)
 // were unscrollable because every phase rendered all photos at once.
 // "Show all" button toggles the per-phase _phaseExpanded flag.
 var PHOTO_PHASE_CAP = 25;
