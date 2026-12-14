@@ -575,9 +575,29 @@
       laborCost:    Number.isFinite(lab) ? lab : 0,
       costUnset:    costSource === null,
       costSource:   costSource,
+      // A fixed CUSTOMER price per unit, O&P included — the same field and
+      // engine path as catalog 'MAT DEL' (estimate-logic-engine.js
+      // resolveEstimate). Added 2026-12-13 for the gutter reseal and guard
+      // reset items, whose sell prices Joe set. It is a RETAIL figure, never
+      // a cost: the cost basis above is untouched, so a line priced this way
+      // with no cost-book entry still counts in costUnsetCount and the margin
+      // report still says it has no cost basis.
+      fixedRetail:  retailOrNull(custom.fixedRetail),
       tier:         'any',
       source:       'job-template'
     };
+  }
+
+  function retailOrNull(v) {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return (Number.isFinite(n) && n >= 0) ? n : null;
+  }
+
+  // A line nobody has priced: no cost-book entry, no fixed customer price,
+  // no typed $/unit. This, not costUnset alone, is what blocks a save.
+  function isUnpriced(line) {
+    return !!(line && line.costUnset && line.fixedRetail == null);
   }
 
   function registerCustomItems(tpl) {
@@ -1040,6 +1060,10 @@
           const line = customLineItem(c, tpl.id, i);
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
             : (c.qty != null ? Number(c.qty) : 1);
+          // An add-on line (item.adder, 2026-12-13: reseal and guard reset
+          // adders) starts at qty 0 and only joins the estimate once the rep
+          // gives it a count, so a customer never sees "0 EA $0.00" rows.
+          if (item.adder === true && !(qty > 0)) return;
           line.qtyOverride = qty;
           if (choice && choice.unitPriceOverride != null) {
             // Override = customer per-unit retail. Priced as labor (no
@@ -1054,9 +1078,10 @@
             line.materialCost = 0;
             line.laborCost = Number(choice.unitPriceOverride) || 0;
             line.costUnset = false;
+            line.fixedRetail = null; // the typed price wins over a template fixed price
             warnings.push('Priced manually: ' + line.name);
           }
-          if (line.costUnset) unpricedLines.push(line.name);
+          if (isUnpriced(line)) unpricedLines.push(line.name);
           lineItems.push(line);
           return;
         }
@@ -1611,7 +1636,7 @@
     // (costUnset). Saving it put "10 EA = $0" on a customer estimate (Dec 10
     // Glencross Ave; 2026-12-13 gutter review, bug 4). Refuse the save and
     // name the lines; opts.allowUnpriced is the explicit escape hatch.
-    const unpriced = (resolved.lines || []).filter(l => l && l.costUnset);
+    const unpriced = (resolved.lines || []).filter(isUnpriced);
     if (unpriced.length && opts.allowUnpriced !== true) {
       const names = unpriced.map(l => l.name || l.code || 'item');
       const err = new Error('[JobTemplates] unpriced: ' + names.join(', '));
@@ -1714,6 +1739,7 @@
           code = customCode(tpl.id, i);
           qty = (choice && choice.qty != null) ? choice.qty
             : (item.custom.qty != null ? item.custom.qty : 1);
+          if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
           code = pickBrandCode(item, choice);
@@ -1809,6 +1835,7 @@
     applyJtCostSeed,
     adoptLegacyCosts,
     jtCostKey,
+    isUnpriced,
     hydrateFromCloud,
     tiersApply,
     warrantyKindOf,

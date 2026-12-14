@@ -13,7 +13,8 @@
  *   6. The pipeline list said "No leads match" before the leads had loaded.
  *
  * Bugs 4, 5 and 7 (unpriced lines, editor prices, guard reset template) are
- * driven in tests/job-templates.test.js against the real engine.
+ * driven in tests/job-templates.test.js against the real engine; section 4
+ * & 7 below checks the prices Joe set for the reseal and guard reset items.
  *
  * Zero deps. Run: node tests/gutter-review-bugs-2026-12-13.test.js
  */
@@ -152,6 +153,65 @@ function fakeListenerDoc() {
     ok('a failed read says "Not loaded yet"', failed.indexOf('Not loaded yet') !== -1, failed);
     const m = DASH_HTML.match(/<div class="page-sub">([^<]*)<\/div>/g) || [];
     ok('the Estimates header no longer says roofing only', m.length > 0 && m.every((t) => t.indexOf('All roofing estimates') === -1));
+  }
+
+  section('4 & 7. reseal and guard reset priced at Joe\'s numbers, each add-on its own line');
+  {
+    // The real engine, no cost book: the prices come from the template.
+    const w = { console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout,
+      document: { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; },
+        getElementById() { return null; }, createElement() { return { style: {}, setAttribute() {}, appendChild() {} }; } },
+      localStorage: { getItem() { return null; }, setItem() {} }, navigator: {} };
+    w.window = w;
+    vm.createContext(w);
+    ['estimate-config', 'product-data', 'roofivent-catalog', 'estimate-labor-catalog', 'estimate-builder-v2',
+      'estimate-catalog-xactimate', 'estimate-logic-engine', 'job-templates-data', 'job-templates']
+      .forEach((f) => vm.runInContext(K.read('docs/pro/js/' + f + '.js'), w, { filename: f + '.js' }));
+    const JT = w.JobTemplates;
+    const res = (id, choices) => JT.resolveSelection([{ templateId: id, itemChoices: choices || {} }], {});
+    const line = (r, name) => (r.lines || []).find((l) => l && l.name === name);
+    const each = (l) => (l ? Math.round(Number(l.fixedRetail) * 100) / 100 : null);
+    const ohp = (r) => 1 + Number(r.totals.overheadPct != null ? r.totals.overheadPct : 0.10) + Number(r.totals.profitPct != null ? r.totals.profitPct : 0.10);
+
+    const base = res('jt_gr_reseal');
+    const spot = line(base, 'Gutter seam & miter reseal');
+    ok('reseal: $75 per spot, a customer price, priced with no cost book', each(spot) === 75 && JT.isUnpriced(spot) === false && spot.costUnset === true);
+    ok('reseal: the line plus its O&P share is exactly $75 a spot', Math.abs(spot.retailPerUnit * ohp(base) - 75) < 1e-9, spot.retailPerUnit);
+    ok('reseal: add-ons start at 0 and stay off the estimate', !(base.lines || []).some((l) => /^Reseal add-on/.test(l.name)));
+    ok('reseal: $350 minimum', base.totals.minJobCharge === 350 || base.minJobCharge === 350, base.minJobCharge);
+    const tpl = JT.get('jt_gr_reseal');
+    const idx = (name) => tpl.items.findIndex((it) => it && it.custom && it.custom.name === name);
+    const withAdds = res('jt_gr_reseal', {
+      [idx('Reseal add-on: severe failure')]: { qty: 3 },
+      [idx('Reseal add-on: extreme cleanup')]: { qty: 2 },
+      [idx('Reseal add-on: 2-story height')]: { qty: 10 },
+      [idx('Reseal add-on: 3-story height')]: { qty: 1 },
+    });
+    ok('reseal add-ons: severe +$50, cleanup +$35, 2-story +$25, 3-story +$50, each its own line with its count',
+      each(line(withAdds, 'Reseal add-on: severe failure')) === 50 && line(withAdds, 'Reseal add-on: severe failure').quantity === 3 &&
+      each(line(withAdds, 'Reseal add-on: extreme cleanup')) === 35 && line(withAdds, 'Reseal add-on: extreme cleanup').quantity === 2 &&
+      each(line(withAdds, 'Reseal add-on: 2-story height')) === 25 && line(withAdds, 'Reseal add-on: 2-story height').quantity === 10 &&
+      each(line(withAdds, 'Reseal add-on: 3-story height')) === 50 && line(withAdds, 'Reseal add-on: 3-story height').quantity === 1);
+    const sum = (r) => (r.lines || []).reduce((n, l) => n + l.retailTotal, 0);
+    ok('reseal add-ons: the lines add up to the subtotal (no hidden uplift)',
+      Math.abs(sum(withAdds) - sum(base) - (3 * 50 + 2 * 35 + 10 * 25 + 1 * 50) / ohp(withAdds)) < 1e-6);
+    const typed = res('jt_gr_reseal', { 1: { unitPriceOverride: 60 } });
+    ok('a typed $/unit still wins over the template price', line(typed, 'Gutter seam & miter reseal').fixedRetail === null);
+
+    const g = res('jt_gr_guard_reset');
+    const gl = line(g, 'Gutter guard / screen remove & reset');
+    ok('guard reset: $4 per LF, 50 LF by default', each(gl) === 4 && gl.quantity === 50);
+    ok('guard reset: the $4 covers the clean under the covers (no separate debris hours)', !(g.lines || []).some((l) => l && l.code === 'DSP DBR-H'));
+    ok('guard reset: $350 minimum', g.minJobCharge === 350, g.minJobCharge);
+    const gt = JT.get('jt_gr_guard_reset');
+    const gi = (name) => gt.items.findIndex((it) => it && it.custom && it.custom.name === name);
+    const names = ['New guard for damaged section: mesh', 'New guard for damaged section: slotted',
+      'New guard for damaged section: micro-mesh', 'Guard reset add-on: extreme cleanup', 'Guard reset add-on: 2-story height'];
+    const ch = {}; names.forEach((n) => { ch[gi(n)] = { qty: 10 }; });
+    const ga = res('jt_gr_guard_reset', ch);
+    ok('guard add-ons: mesh $6, slotted $8, micro-mesh $12, cleanup +$2, 2-story +$2 per LF',
+      [6, 8, 12, 2, 2].every((p, k) => each(line(ga, names[k])) === p && line(ga, names[k]).unit === 'LF'));
+    ok('guard add-ons start at 0 and stay off the estimate', names.every((n) => !line(g, n)));
   }
 
   T.done();

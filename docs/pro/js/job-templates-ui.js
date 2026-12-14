@@ -610,7 +610,11 @@
   // see job-templates.js:customLineItem for why omitting the key would be
   // worse — so the numeric fields are all present and all meaningless. This
   // flag is the only way to tell that apart from a genuine zero-cost line.
-  function isCostUnset(line) { return !!(line && line.costUnset); }
+  //
+  // A line with a fixed customer price (fixedRetail, 2026-12-13: the gutter
+  // reseal and guard reset items) is priced even with no cost basis, so it
+  // shows its price and is not counted as unpriced here.
+  function isCostUnset(line) { return !!(line && line.costUnset && line.fixedRetail == null); }
 
   /**
    * May this user edit the COMPANY's job-template cost book?
@@ -661,9 +665,13 @@
   // Prefer the engine's own tally; fall back to counting lines for a stub or
   // an older cached result that predates costUnsetCount.
   function unpricedCount(res) {
+    // Count lines first: the engine's costUnsetCount also counts lines with a
+    // fixed customer price, which have no cost basis but do have a price.
+    var lines = readLines(res);
+    if (lines.length) return lines.filter(isCostUnset).length;
     var t = res && res.totals;
     if (t && typeof t.costUnsetCount === 'number') return t.costUnsetCount;
-    return readLines(res).filter(isCostUnset).length;
+    return 0;
   }
 
   function lineRetailTotal(line) {

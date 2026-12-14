@@ -174,11 +174,11 @@ test('the guard is non-vacuous — the pre-strip fixture IS flagged', () => {
   ok(flagged >= 40, 'only ' + flagged + ' pre-strip templates flagged (expected >= 40)');
 });
 
-test('every custom item is covered by exactly one overlay entry (85 of them)', () => {
+test('every custom item is covered by exactly one overlay entry (94 of them)', () => {
   let customs = 0;
   PUBLIC.forEach((t) => (t.items || []).forEach((it) => { if (it && it.custom && it.custom.name) customs++; }));
-  eq(customs, 85, 'live custom items');
-  eq(Object.keys(BOOK.jtCosts).length, 85, 'overlay entries');
+  eq(customs, 94, 'live custom items');
+  eq(Object.keys(BOOK.jtCosts).length, 94, 'overlay entries');
 });
 
 test('extractJtCosts returns NULL for a template with no cost data (no invented zeroes)', () => {
@@ -785,12 +785,17 @@ test('the full key set is unchanged (a silent re-key orphans every tenant\'s boo
     if (it && it.custom && it.custom.name) keys.push(jtKey(t.id, i));
   }));
   keys.sort();
-  eq(keys.length, 85, 'key count');
+  eq(keys.length, 94, 'key count');
   const hash = crypto.createHash('sha256').update(keys.join('\n')).digest('hex');
   // 2026-12-14: +1 key (jt_gr_guard_reset item 1, gutter review bug 7). All 84
   // earlier keys are unchanged, so no tenant book is re-keyed; the new line
   // stays unpriced until a shop sets it in its own book.
-  eq(hash, '86513b6ce74fbd3a40d79009cc5e10c4d6a11317a5a9d28cc3be13468bc1f243', 'key-set sha256');
+  // 2026-12-14, later: +9 keys, the priced add-on lines Joe approved
+  // (jt_gr_reseal items 4-7, jt_gr_guard_reset items 2-6). They are appended
+  // after every existing item, so all 85 keys above are still unchanged. The
+  // guard reset template is new in the same PR, so its re-indexed item 2 is
+  // in no tenant's book yet.
+  eq(hash, '6bdbd5a6e4486d27e37908e047cf53a4f172ace0a67cb088cfd92539de8550de', 'key-set sha256');
 });
 
 test('JT_PRIVATE_KEYS is exactly the two cost fields', () => {
