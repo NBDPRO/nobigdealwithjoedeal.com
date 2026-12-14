@@ -1068,6 +1068,32 @@ async function main() {
     N.price();
     const rn = await N.T.sendForSignature();
     ok('control: with the step working the request goes out and the line carries no "did not finish"', rn === 'sent' && N.of('callable').length === 1 && N.el('v2signStatus').textContent.indexOf('did not finish') === -1, [rn, N.el('v2signStatus').textContent]);
+
+    // Mutation checks (F10). The sandbox console above flattens its arguments with JSON.stringify, and an Error's message is not
+    // enumerable: a console.warn that was handed the whole error would still have looked clean there. A browser console prints the
+    // message, the stack and the properties. So: the raw arguments the page logs are checked here, and every one is a string.
+    for (const [label, thrower, errName] of [['throws', boom, 'TypeError'], ['rejects', reject, 'RangeError']]) {
+      const R = boot();
+      await open(R, { leadId: 'L1' });
+      const raw = [];
+      R.env.sandbox.console.warn = (...a) => { raw.push(a); };
+      R.L.syncContact = thrower;
+      R.price();
+      const rr = await R.T.sendForSignature();
+      const logged = raw.filter((a) => /customer step failed/.test(String(a[0])));
+      ok('F10: the contact step ' + label + ': the page logs it once, with the error NAME as text and no error object (no message, no stack)', rr === 'failed' && logged.length === 1 && logged[0].every((x) => typeof x === 'string') && logged[0].indexOf(errName) !== -1, [rr, logged.map((a) => a.map((x) => typeof x))]);
+    }
+    // A step that rejects with nothing at all (a bare Promise.reject()): the guard itself must not throw on it.
+    for (const [label, thrown] of [['undefined', undefined], ['null', null]]) {
+      const U = boot();
+      await open(U, { leadId: 'L1' });
+      U.L.syncContact = () => Promise.reject(thrown);
+      U.price();
+      let ru = null, threwU = null;
+      try { ru = await U.T.sendForSignature(); } catch (e) { threwU = e; }
+      ok('F10: a contact step that rejects with ' + label + ': "failed", no rejection, the same line, nothing sent', ru === 'failed' && !threwU && U.el('v2signStatus').textContent === LINE && U.of('callable').length === 0 && U.saves().length === 0, [ru, threwU && threwU.message, U.el('v2signStatus').textContent]);
+      ok('F10: ...and the button is enabled again', U.el('v2signBtn').disabled === false, U.el('v2signBtn').disabled);
+    }
   });
 
   await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
