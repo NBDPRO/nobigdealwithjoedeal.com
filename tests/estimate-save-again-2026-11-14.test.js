@@ -455,6 +455,22 @@ async function main() {
       const i = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, editId: null, data: { leadId: 'L1', grandTotal: 16200 } });
       ok('create, a different amount → the question is still asked', i.asks.length === 1 && /\$9,000/.test(i.asks[0]) && /\$16,200/.test(i.asks[0]), JSON.stringify(i.asks));
       ok('… and a "no" leaves the customer alone', i.db['leads/L1'].primaryEstimateId === 'E9' && i.db['leads/L1'].jobValue === 9000);
+      // B5 (repair 2026-12-14): the same price is compared in whole cents, as the lead-sync module does. A float that
+      // differs only in its last binary digit is the same price: no question, the job value is not re-stamped.
+      const noiseUp = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.5600000000002 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.56 } });
+      ok('create, the customer\'s value is 1234.5600000000002 and the estimate 1234.56 → no question', noiseUp.asks.length === 0, JSON.stringify(noiseUp.asks));
+      ok('… the pointer moves and the job value is left exactly as it was (not re-stamped)',
+        noiseUp.db['leads/L1'].primaryEstimateId === 'NEW' && noiseUp.db['leads/L1'].jobValue === 1234.5600000000002 && noiseUp.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify(noiseUp.writes));
+      const noiseDown = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.5600000000002 } });
+      ok('the other way round (the estimate carries the noise) → no question either', noiseDown.asks.length === 0 && noiseDown.db['leads/L1'].primaryEstimateId === 'NEW' && noiseDown.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify([noiseDown.asks, noiseDown.writes]));
+      const sum = 1234.36 + 0.1 + 0.1;   // 1234.56 in dollars, 1234.5599999999997 as a float
+      const noiseSum = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: sum } });
+      ok('a total added up in floats (1234.36 + 0.1 + 0.1) against 1234.56 → no question', sum !== 1234.56 && noiseSum.asks.length === 0 && noiseSum.db['leads/L1'].primaryEstimateId === 'NEW', JSON.stringify(noiseSum.asks));
+      const oneCent = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.57 } });
+      ok('(control) a real difference of one cent is still a different price: the question is asked', oneCent.asks.length === 1 && /\$1,234\.56/.test(oneCent.asks[0]) && /\$1,234\.57/.test(oneCent.asks[0]), JSON.stringify(oneCent.asks));
+      ok('(control) … and a "no" leaves the customer alone', oneCent.db['leads/L1'].primaryEstimateId === 'E9' && oneCent.db['leads/L1'].jobValue === 1234.56, JSON.stringify(oneCent.writes));
+      const oneCentDown = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.57 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.5600000000002 } });
+      ok('(control) one cent apart, with float noise on top, is still a different price', oneCentDown.asks.length === 1, JSON.stringify(oneCentDown.asks));
     }
     const la = 'async function loadEstimates()';
     const li = boot.indexOf(la);
