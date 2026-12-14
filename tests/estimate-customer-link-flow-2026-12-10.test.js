@@ -1665,6 +1665,73 @@ async function main() {
     ok('control: a refusal after the card tells "Attached to ..." once, and the button is enabled', rE === 'failed' && E.toasts().filter((m) => m === 'Attached to Glen Hartley.').length === 1 && E.el('v2signBtn').disabled === false, [rE, E.toasts()]);
   });
 
+  await section('20d. F8: a malformed main email does not hide a good second one, and a cleared box stays cleared (final fix F8)', async () => {
+    // C9 and F3 say "fix it or clear it" for an email that is not an email. Two shapes had no way out: a customer whose main email is
+    // "bad@" but whose second email is good (the box was filled with "bad@", the good one was never offered), and a customer whose ONLY
+    // email is malformed (the rep cleared the box and the contact step copied the record's text straight back).
+    const RAY = { id: 'LR', firstName: 'Ray', lastName: 'Twomail', address: '14 Pine St, Dayton, OH 45402', email: 'bad@', altEmails: ['ray.alt@example.test'], phone: '513-555-0167' };
+    const QUIN = { id: 'LQ', firstName: 'Quin', lastName: 'Onlybad', address: '15 Pine St, Dayton, OH 45402', email: 'n/a@', altEmails: [], phone: '513-555-0168' };
+    const mk = (lead) => { const X = boot({ leads: LEADS.concat([lead]) }); X.fs['leads/' + lead.id] = Object.assign({}, lead); delete X.fs['leads/' + lead.id].id; return X; };
+
+    // The invalid-main plus valid-second shape: the box opens with the good address, and the request goes to it.
+    const A = mk(RAY);
+    await open(A, { leadId: 'LR' });
+    ok('opened for the customer: the box holds the good second email, not "bad@"', A.st().customer.email === 'ray.alt@example.test' && A.el('v2custEmail').value === 'ray.alt@example.test', [A.st().customer.email, A.el('v2custEmail').value]);
+    A.price();
+    const ra = await A.T.sendForSignature();
+    const sa = (A.of('callable')[0] || [])[2];
+    ok('Send for Signature goes to the good second email: no refusal, nothing written to the customer', ra === 'sent' && !!sa && same(sa.signers.map((s) => s.email), ['ray.alt@example.test']) && A.writes().length === 0 && A.cards.length === 0, [ra, sa, A.writes(), A.cards.map((c) => c.title), A.el('v2signStatus').textContent]);
+
+    // The rep types the good second email again by hand: still no question, since it is on the record.
+    const A2 = mk(RAY);
+    await open(A2, { leadId: 'LR' });
+    A2.typeIn({ email: 'Ray.Alt@example.test' });
+    A2.price();
+    const ra2 = await A2.T.sendForSignature();
+    ok('the same address typed by hand is already on the record: no question, no write, the request goes out', ra2 === 'sent' && A2.cards.length === 0 && A2.writes().length === 0, [ra2, A2.cards.map((c) => c.title), A2.writes()]);
+
+    // The malformed-only shape: the box opens with the record's text, the rep clears it, and it stays cleared.
+    const REQUIRED = 'Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.';
+    const Q = mk(QUIN);
+    await open(Q, { leadId: 'LQ' });
+    ok('opened for a customer whose only email is malformed: the box shows what is on record, so the rep can see it', Q.el('v2custEmail').value === 'n/a@', Q.el('v2custEmail').value);
+    Q.typeIn({ email: '' });
+    Q.price();
+    const rq = await Q.T.sendForSignature();
+    ok('cleared, then Send for Signature: the line asks for an email (not "fix it or clear it" again), nothing saved, written or sent',
+      rq === 'failed' && Q.el('v2signStatus').textContent === REQUIRED && Q.saves().length === 0 && Q.writes().length === 0 && Q.of('callable').length === 0, [rq, Q.el('v2signStatus').textContent, Q.saves(), Q.writes()]);
+    ok('...and the box is still empty, not refilled with the record\'s "n/a@"', Q.el('v2custEmail').value === '' && !Q.st().customer.email, [Q.el('v2custEmail').value, Q.st().customer.email]);
+    const rq2 = await Q.T.sendForSignature();
+    ok('...so a second tap says the same thing (there is a way out, and it is to add an email)', rq2 === 'failed' && Q.el('v2signStatus').textContent === REQUIRED && Q.el('v2custEmail').value === '', [rq2, Q.el('v2signStatus').textContent]);
+
+    // A plain Save with the box cleared saves, and does not bring the text back.
+    const S = mk(QUIN);
+    await open(S, { leadId: 'LQ' });
+    S.typeIn({ email: '' });
+    S.price();
+    await S.V2.save();
+    ok('Save with the box cleared: it saves, and the saved estimate carries no email', S.saves().length === 1 && S.saves()[0].customerEmail === '' && S.el('v2custEmail').value === '' && S.writes().length === 0, [S.saves().map((x) => x.customerEmail), S.el('v2custEmail').value, S.writes()]);
+
+    // Sign Now (in person) does not need an email, so the cleared box is not a problem there either.
+    const P = mk(QUIN);
+    await open(P, { leadId: 'LQ' });
+    P.typeIn({ email: '' });
+    P.price();
+    const rp = await P.T.sendForSignature({ inPerson: true });
+    ok('Sign Now with the box cleared: it is not refused for an email', rp !== 'failed' && P.el('v2custEmail').value === '', [rp, P.el('v2signStatus').textContent, P.el('v2custEmail').value]);
+
+    // Control: with the malformed text left in the box, the refusal still names it (F3), and a good typed email replaces it.
+    const K = mk(QUIN);
+    await open(K, { leadId: 'LQ' });
+    K.price();
+    const rk = await K.T.sendForSignature();
+    ok('control: the record\'s malformed email left in the box is still refused, by name', rk === 'failed' && K.el('v2signStatus').textContent === 'That email does not look right: n/a@ - fix it or clear it.' && K.of('callable').length === 0, [rk, K.el('v2signStatus').textContent]);
+    K.typeIn({ email: 'quin.new@example.test' });
+    K.answers.push(btnId(/^Update customer$/));
+    const rk2 = await K.T.sendForSignature();
+    ok('control: a good email typed over it goes through (the question is about the malformed one on record)', rk2 === 'sent' && K.of('callable').length === 1 && K.of('callable')[0][2].signers[0].email === 'quin.new@example.test', [rk2, K.cards.map((c) => c.title + ' | ' + c.body)]);
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {

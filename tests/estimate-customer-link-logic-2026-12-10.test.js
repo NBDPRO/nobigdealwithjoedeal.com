@@ -622,6 +622,19 @@ section('M. a customer whose only email is a second email (A2)', () => {
   ok('emailOn: a blank (whitespace-only) main email falls through to the first usable second email', emailOn({ email: '  ', altEmails: ['n/a', 'Ann.Alt@example.test'] }) === 'Ann.Alt@example.test');
   ok('emailOn: a second email stored with spaces around it comes back without them', emailOn({ email: '', altEmails: ['  Pad.Alt@example.test  '] }) === 'Pad.Alt@example.test');
   ok('emailOn: nothing usable under any key is ""', emailOn({}) === '' && emailOn({ email: '  ', altEmails: ['n/a', ' '] }) === '' && emailOn({ email: null, altEmails: 'x@example.test' }) === '' && emailOn({ email: 'x@example.test' }) === 'x@example.test');
+  // F8 (final fixes 2026-12-14): a main email that is not an email (a stray "bad@") must not hide a second email that is one, and must not
+  // be copied back into the box after the rep clears it (the "fix it or clear it" refusal would then have no way out).
+  const rayBoth = { id: 'R', firstName: 'Ray', lastName: 'Twomail', email: 'bad@', altEmails: ['n/a', 'ray.alt@example.test', 'second.alt@example.test'] };
+  const rayOnly = { id: 'Q', firstName: 'Quin', lastName: 'Onlybad', email: ' n/a@ ', altEmails: ['x', ''] };
+  ok('F8 emailOn: a main email that fails the check gives way to the first second email that passes', emailOn(rayBoth) === 'ray.alt@example.test', emailOn(rayBoth));
+  ok('F8 emailOn: a main email that fails is still the answer when no second email passes (the rep sees what is on record), trimmed', emailOn(rayOnly) === 'n/a@' && emailOn({ email: 'bad@', altEmails: [] }) === 'bad@' && emailOn({ email: 'bad@' }) === 'bad@', [emailOn(rayOnly), emailOn({ email: 'bad@', altEmails: [] })]);
+  ok('F8 emailOn: a good main email still wins over a good second one, and over a bad one', emailOn({ email: 'main@example.test', altEmails: ['ray.alt@example.test'] }) === 'main@example.test' && emailOn({ email: 'main@example.test', altEmails: ['bad@'] }) === 'main@example.test');
+  ok('F8 emailOn: a blank main email and no good second email is still ""', emailOn({ email: '', altEmails: ['bad@'] }) === '' && emailOn({ email: '   ', altEmails: [] }) === '');
+  ok('F8 a blank email on the estimate takes the good second email when the main one is malformed', contactPlan({ email: '' }, rayBoth, {}).take.email === 'ray.alt@example.test', contactPlan({ email: '' }, rayBoth, {}).take);
+  ok('F8 a blank email on the estimate takes NOTHING when every email on record is malformed (so a cleared box stays cleared)', same(contactPlan({ email: '' }, rayOnly, {}).take, {}) && same(contactPlan({ email: '', phone: '' }, { id: 'Q', email: 'bad@' }, {}).take, {}), [contactPlan({ email: '' }, rayOnly, {}).take]);
+  ok('F8 Assign carries the good second email, not the malformed main one', fn('carryContact')({}, rayBoth).customerEmail === 'ray.alt@example.test', fn('carryContact')({}, rayBoth));
+  ok('F8 a typed email is compared with the good second email on record: the same one is no question, a different one is asked about against it',
+    same(contactPlan({ email: 'Ray.Alt@example.test' }, rayBoth, { email: true }).askReplace, {}) && same(contactPlan({ email: 'ray.home@example.test' }, rayBoth, { email: true }).askReplace, { email: { from: 'ray.alt@example.test', to: 'ray.home@example.test' } }), contactPlan({ email: 'ray.home@example.test' }, rayBoth, { email: true }));
   const kept = leadPatch({ email: 'nell.home@example.test' }, altOnly);
   ok('Update customer: the typed email is the main one, the second email stays where it is and nothing is added twice',
     same(kept.set, { email: 'nell.home@example.test' }) && same(kept.altEmailsAdd, []) && same(kept.altEmailsAll, ['Nell.Work@example.test']), kept);

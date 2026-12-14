@@ -115,12 +115,14 @@
   function emailsOf(c) {
     return [c.email].concat(Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
   }
-  // The email to show for a customer: the main one, else the first second email. Text only.
+  // The email to show for a customer: the first one that is an email, the main one
+  // before the second ones. Where none is, the main one's text (so the rep can see
+  // what is on record and fix it or clear it). Text only.
   function emailOn(c) {
-    if (str(c.email)) return str(c.email);
+    if (normEmail(c.email)) return str(c.email);
     var alts = Array.isArray(c.altEmails) ? c.altEmails : [];
     for (var i = 0; i < alts.length; i++) { if (normEmail(alts[i])) return str(alts[i]); }
-    return '';
+    return str(c.email);
   }
 
   // A unit written after the street with no number ("Apt B", "Suite C", "Rear"):
@@ -226,7 +228,8 @@
 
     // D2: a customer who has an email or a number, under the main key or a second one, has one.
     var tE = str(typed.email), nE = normEmail(tE), oE = emailOn(c);
-    if (!tE) { if (oE) plan.take.email = oE; }
+    // The box is not filled from text that is not an email: the rep who clears it keeps it clear.
+    if (!tE) { if (normEmail(oE)) plan.take.email = oE; }
     else if (!nE || emailsOf(c).indexOf(nE) !== -1) { /* not an email, or already on the record */ }
     else if (!oE) (touched.email ? plan.fill : plan.askFill).email = tE;
     else plan.askReplace.email = { from: oE, to: tE };

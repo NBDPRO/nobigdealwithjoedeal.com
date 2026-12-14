@@ -317,7 +317,7 @@
       'js/margin-floor.js?v=3',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
-      'js/estimate-customer-link.js?v=30',
+      'js/estimate-customer-link.js?v=31',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
       'js/estimates.js?v=16',
@@ -331,7 +331,7 @@
       'js/estimate-finalization.js?v=12',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=104',
+      'js/estimate-v2-ui.js?v=105',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=7',
