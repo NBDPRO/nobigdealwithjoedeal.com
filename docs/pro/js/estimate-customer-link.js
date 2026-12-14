@@ -352,7 +352,7 @@
   /**
    * opts = {
    *   title, body (a string, or an array of lines), note,
-   *   rows:    [{ id, title, sub, tag, acts: [{ id, label }] }, { label }],
+   *   rows:    [{ id, title, sub, tag, acts: [{ id, label, aria }] }, { label }],
    *   search:  { placeholder, onQuery(q) -> rows (or a promise of rows) },
    *   buttons: [{ id, label, primary }],
    *   escId
@@ -474,7 +474,13 @@
           if (r.tag) row.appendChild(el(doc, 'span', 'ecl-tag', r.tag));
           if (acts) {
             var bar = el(doc, 'span', 'ecl-acts');
-            acts.forEach(function (a) { if (a) bar.appendChild(button('btn btn-ghost ecl-act', a.label, a.id)); });
+            // a.aria (optional): what a screen reader says for this button, e.g. which draft "Open" is for. An attribute, so the DOM escapes it.
+            acts.forEach(function (a) {
+              if (!a) return;
+              var b = button('btn btn-ghost ecl-act', a.label, a.id);
+              if (a.aria) b.setAttribute('aria-label', String(a.aria));
+              bar.appendChild(b);
+            });
             row.appendChild(bar);
           }
           list.appendChild(row);

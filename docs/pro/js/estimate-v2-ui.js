@@ -4393,12 +4393,16 @@
       if (!list.length) return;
       const pick = await L.ask({
         title: 'Unsaved drafts',
-        rows: list.map((k) => ({
-          id: k.id,
-          title: k.label || 'No customer yet',
-          sub: 'Kept ' + _when(k.keptAt) + (k.wasSaved ? '. Saves as a new estimate.' : ''),
-          acts: [{ id: 'open:' + k.id, label: 'Open' }, { id: 'del:' + k.id, label: 'Delete' }],
-        })),
+        rows: list.map((k) => {
+          const title = k.label || 'No customer yet';
+          return {
+            id: k.id,
+            title,
+            sub: 'Kept ' + _when(k.keptAt) + (k.wasSaved ? '. Saves as a new estimate.' : ''),
+            // A screen reader reads the aria text, so each Open and Delete says which draft it is for.
+            acts: [{ id: 'open:' + k.id, label: 'Open', aria: 'Open draft: ' + title }, { id: 'del:' + k.id, label: 'Delete', aria: 'Delete draft: ' + title }],
+          };
+        }),
         note: 'Drafts are kept on this device only, until you sign out.',
         buttons: [{ id: 'close', label: 'Close' }],
         escId: 'close',
@@ -4810,7 +4814,8 @@
       msg = 'Attached to ' + (L.displayName(cu.customer) || L.displayAddress(cu.customer) || 'this customer') + (cu.status === 'archived' ? ' (archived)' : '');
     } else if (cu.status === 'unknown') msg = 'Attached to a customer this page could not load.';
     else msg = 'This estimate\'s customer was deleted.';
-    text.textContent = msg;
+    // role=status: a rewrite of the same words is told again, and render() runs on every change.
+    if (text.textContent !== msg) text.textContent = msg;
     add.hidden = !!cu;
     box.hidden = false;
   }

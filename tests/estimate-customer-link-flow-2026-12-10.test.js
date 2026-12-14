@@ -2129,6 +2129,100 @@ async function main() {
     ok('F4: the card holds the focus when it opens, and draws no ring round the whole screen for it', !!foc && foc.outline === 'none', foc);
   });
 
+  await section('21. G3: the unsaved-drafts buttons name their draft, and the status line is not re-told every render (final review, accessibility)', async () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const KEPT = 'nbd_v2_kept_drafts_v1';
+    const kept = (id, label) => ({ id, uid: 'u1', keptAt: 1000, label, wasSaved: false, draft: { customer: { name: label }, scope: [] } });
+
+    // The builder's list: each Open and Delete carries a name that says WHICH draft (a screen reader reads the label, not "Open" six times).
+    const B = boot();
+    B.store[KEPT] = JSON.stringify([kept('k1', 'Wendy Walkin'), kept('k2', ''), kept('k3', evil)]);
+    await B.V2.showKeptDrafts();
+    const list = B.cards[0] || { rows: [] };
+    ok('G3: three drafts, one row each, Open and Delete on every row', B.cards.length === 1 && list.rows.length === 3 && list.rows.every((r) => r.acts.length === 2 && r.acts[0].label === 'Open' && r.acts[1].label === 'Delete'), list.rows);
+    ok('G3: each Open and Delete is named for its draft: "Open draft: <label>", "Delete draft: <label>"', list.rows[0].acts[0].aria === 'Open draft: Wendy Walkin' && list.rows[0].acts[1].aria === 'Delete draft: Wendy Walkin', list.rows[0].acts);
+    ok('G3: a draft with no customer is named as the row shows it', list.rows[1].title === 'No customer yet' && list.rows[1].acts[0].aria === 'Open draft: No customer yet' && list.rows[1].acts[1].aria === 'Delete draft: No customer yet', list.rows[1].acts);
+    ok('G3: the name is the label as plain text (the card turns it into an attribute, never markup)', list.rows[2].acts[0].aria === 'Open draft: ' + evil && list.rows[2].acts[1].aria === 'Delete draft: ' + evil, list.rows[2].acts);
+    ok('G3: the ids are unchanged (open:<id> and del:<id>)', list.rows[0].acts[0].id === 'open:k1' && list.rows[0].acts[1].id === 'del:k1', list.rows[0].acts);
+
+    // The real card: the label becomes an aria-label attribute, set with setAttribute. The visible words stay "Open" and "Delete".
+    const mk = (tag) => {
+      const n = { tagName: tag.toUpperCase(), children: [], attrs: {}, className: '', _text: '', listeners: {}, parentNode: null, hidden: false, value: '',
+        appendChild(c) { c.parentNode = n; n.children.push(c); return c; },
+        removeChild(c) { n.children = n.children.filter((x) => x !== c); c.parentNode = null; return c; },
+        setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
+        addEventListener(t, fn) { (n.listeners[t] = n.listeners[t] || []).push(fn); }, removeEventListener() {},
+        querySelectorAll() { return []; }, focus() {}, contains() { return false; },
+      };
+      Object.defineProperty(n, 'textContent', { get() { return n._text + n.children.map((c) => c.textContent).join(''); }, set(v) { n._text = String(v); n.children = []; } });
+      Object.defineProperty(n, 'innerHTML', { set() { throw new Error('innerHTML is not used by the card'); }, get() { return ''; } });
+      return n;
+    };
+    const walk = (n, out) => { out = out || []; out.push(n); n.children.forEach((c) => walk(c, out)); return out; };
+    const doc = { createElement: mk, body: mk('body'), activeElement: null, addEventListener() {}, removeEventListener() {} };
+    const sb = { window: { _leads: [], _archivedLeads: [] }, document: doc, setTimeout, clearTimeout, Promise, Date };
+    sb.window.window = sb.window; sb.window.document = doc;
+    vm.createContext(sb);
+    vm.runInContext(SRC[LINK_FILE], sb, { filename: 'estimate-customer-link.js' });
+    const A = sb.window.NBDEstimateCustomerLink;
+    const p = A.ask(list);   // the very spec the builder just built
+    await tick(5);
+    const top = doc.body.children[doc.body.children.length - 1];
+    const acts = walk(top).filter((n) => n.tagName === 'BUTTON' && /\becl-act\b/.test(n.className));
+    ok('G3: six row buttons (Open and Delete for three drafts)', acts.length === 6, acts.map((b) => b.textContent));
+    ok('G3: each one has an aria-label naming its draft, and still reads "Open" or "Delete" on screen', acts.map((b) => b.textContent + '|' + b.getAttribute('aria-label')).join(';') === [
+      'Open|Open draft: Wendy Walkin', 'Delete|Delete draft: Wendy Walkin', 'Open|Open draft: No customer yet', 'Delete|Delete draft: No customer yet', 'Open|Open draft: ' + evil, 'Delete|Delete draft: ' + evil].join(';'),
+      acts.map((b) => [b.textContent, b.getAttribute('aria-label')]));
+    ok('G3: label text from a customer is never markup: no element was made from it', !walk(top).some((n) => n.tagName === 'IMG'));
+    ok('G3: the card\'s own buttons ("Close") and a row\'s act without a name have no aria-label', (() => {
+      const q = A.ask({ title: 'Plain', rows: [{ id: 'r', title: 'Row', acts: [{ id: 'a', label: 'Go' }] }], buttons: [{ id: 'close', label: 'Close' }] });
+      const t2 = doc.body.children[doc.body.children.length - 1];
+      const bs = walk(t2).filter((n) => n.tagName === 'BUTTON');
+      const none = bs.length === 2 && bs.every((b) => b.getAttribute('aria-label') === null);
+      (walk(t2).filter((n) => n.tagName === 'BUTTON').pop().listeners.click || []).forEach((fn) => fn({ type: 'click', isTrusted: false, preventDefault() {}, stopPropagation() {} }));
+      return none && !!q;
+    })());
+    (walk(top).filter((n) => n.tagName === 'BUTTON').pop().listeners.click || []).forEach((fn) => fn({ type: 'click', isTrusted: false, preventDefault() {}, stopPropagation() {} }));
+    await p;
+
+    // The status line (role=status) under the header: written only when its words change.
+    const count = (nodeFn) => {
+      const node = nodeFn();
+      const writes = [];
+      let cur = node.textContent;
+      Object.defineProperty(node, 'textContent', { get() { return cur; }, set(v) { writes.push(String(v)); cur = String(v); }, configurable: true });
+      return writes;
+    };
+    const R = boot();
+    await open(R, { leadId: 'L1' });
+    await tick(30);
+    const first = R.line();
+    const writes = count(() => R.el('v2custLinkText'));
+    R.V2.setJobMode('insurance'); R.V2.setJobMode('cash'); R.V2.setJobMode('insurance'); R.V2.setJobMode('cash');
+    ok('G3: an attached estimate\'s line is "Attached to Devon Price", and four renders that change nothing about the customer write nothing to it', first === 'Attached to Devon Price' && R.line() === first && writes.length === 0, [first, R.line(), writes]);
+
+    const N = boot();
+    await open(N, {});
+    await tick(30);
+    const nWrites = count(() => N.el('v2custLinkText'));
+    N.V2.setJobMode('insurance'); N.V2.setJobMode('cash');
+    ok('G3: the same for "No customer yet." (two renders, no write)', N.line() === 'No customer yet.' && nWrites.length === 0, [N.line(), nWrites]);
+    // A real change is still written, once, and later renders leave it alone.
+    N.typeIn({ name: 'Devon P', phone: '513.555.0101' });
+    N.answers.push(rowId(/Devon Price/));
+    await N.V2.pickCustomer();
+    await tick(30);
+    N.V2.setJobMode('insurance'); N.V2.setJobMode('cash');
+    ok('G3: attaching a customer changes the line, it is written (once for each different text), and never the same text twice in a row', N.line() === 'Attached to Devon Price' && nWrites.length >= 1 && nWrites[nWrites.length - 1] === 'Attached to Devon Price'
+      && nWrites.every((w, i) => i === 0 || w !== nWrites[i - 1]), [N.line(), nWrites]);
+    ok('G3: the Add customer button still follows the line (hidden once there is a customer)', !N.addShown(), N.addShown());
+    // The other direction: a customer that goes away is told, and then left alone.
+    N.st().customer.leadId = null; N.st()._cust = null;
+    N.V2.setJobMode('insurance'); N.V2.setJobMode('cash');
+    ok('G3: back to no customer: the line says so, once', N.line() === 'No customer yet.' && nWrites.filter((w) => w === 'No customer yet.').length === 1 && nWrites.every((w, i) => i === 0 || w !== nWrites[i - 1]), [N.line(), nWrites]);
+    ok('G3: the line is still a status region (role=status) in the builder\'s markup', /<span id="v2custLinkText" role="status"><\/span>/.test(SRC['docs/pro/js/estimate-v2-ui.js']));
+  });
+
   console.log('\n══════════════════════════════════════════════════');
   console.log('ESTIMATE CUSTOMER LINK (flow): ' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('Failures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
