@@ -3,8 +3,9 @@
  * scripts/report-duplicate-customers.js — READ-ONLY dry-run list of customer
  * records that may be the same person (CRM-012, 2026-12-14).
  *
- * Why: Brian McGlynn (NBD-0181), Janice Blanford (NBD-0271), Tia Jackson
- * (NBD-0230) and Tyler / Tyler Willis were reported as possible duplicates.
+ * Why: Brian McGlynn (NBD-0181), Janice Blanford (same phone; CRM ID not in
+ * sources), Tia Jackson (NBD-0230) and Tyler / Tyler Willis were reported as
+ * possible duplicates.
  * Merging is Joe's call, record by record. This only LISTS candidate pairs so
  * he can decide; it never merges, edits or deletes.
  *
@@ -12,6 +13,11 @@
  * the one Add Lead and the CSV import use): same phone or same address =
  * high; same name on the same street / in the same ZIP / one with no street
  * = medium. Deleted leads are skipped.
+ *
+ * Two surnames from Joe's list are handled by name: Morgan-McCane is NOT a
+ * duplicate, so no pair with that surname is ever reported; Hatley is
+ * do-not-contact, so any lead with that surname is flagged DO NOT CONTACT in
+ * the output. The flag is a label only: this script contacts no one.
  *
  * It WRITES NOTHING. There is no --apply, no --write and no write call in this
  * file (tests/crm-g1-p0-2026-12-14.test.js runs it against a recording fake). The output
@@ -49,6 +55,17 @@ function nameOf(l) {
   return ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || String(l.name || '').trim() || '(no name)';
 }
 
+/** Surnames on Joe's list (2026-12-14): never a duplicate / do-not-contact. */
+const NEVER_DUPLICATE = ['Morgan-McCane'];
+const DO_NOT_CONTACT = ['Hatley'];
+
+const words = (s) => ' ' + String(s || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim() + ' ';
+/** True when the lead's name holds one of these surnames as whole words. */
+function hasSurname(l, list) {
+  const hay = words(nameOf(l)) + words(l && l.name);
+  return list.some((n) => hay.includes(words(n)));
+}
+
 /**
  * PURE (given findDuplicates). Each unordered pair of live leads that match,
  * once: { a: {leadId, nbd, name, stage}, b: {...}, confidence, reason }.
@@ -58,9 +75,11 @@ function duplicatePairs(leads, findDuplicates) {
   const live = (leads || []).filter((l) => l && l.id && !l.deleted);
   const out = [];
   const seen = new Set();
-  const card = (l) => ({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l), stage: l.stage || '' });
+  const card = (l) => Object.assign({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l), stage: l.stage || '' },
+    hasSurname(l, DO_NOT_CONTACT) ? { doNotContact: true } : {});
   live.forEach((l, i) => {
-    const others = live.slice(i + 1);
+    if (hasSurname(l, NEVER_DUPLICATE)) return;
+    const others = live.slice(i + 1).filter((o) => !hasSurname(o, NEVER_DUPLICATE));
     (findDuplicates(l, others) || []).forEach((m) => {
       if (!m || !m.lead || !m.lead.id) return;
       const key = [l.id, m.lead.id].sort().join('|');
@@ -83,14 +102,24 @@ async function main() {
   ]);
   const byId = new Map();
   byCompany.docs.concat(byOwner.docs).forEach((d) => byId.set(d.id, Object.assign({ id: d.id }, d.data())));
-  const pairs = duplicatePairs(Array.from(byId.values()), loadLeadDedup().findDuplicates);
-  if (process.argv.includes('--json')) { console.log(JSON.stringify({ project: PROJECT, leads: byId.size, pairs }, null, 2)); return; }
+  const all = Array.from(byId.values());
+  const pairs = duplicatePairs(all, loadLeadDedup().findDuplicates);
+  const dnc = all.filter((l) => l && l.id && !l.deleted && hasSurname(l, DO_NOT_CONTACT))
+    .map((l) => ({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l) }));
+  if (process.argv.includes('--json')) { console.log(JSON.stringify({ project: PROJECT, leads: byId.size, pairs, doNotContact: dnc, notes: NOTES }, null, 2)); return; }
   console.log('Project ' + PROJECT + ' · ' + byId.size + ' leads read · ' + pairs.length + ' possible duplicate pairs (read-only dry run, nothing merged or written)');
-  const who = (c) => (c.nbd || c.leadId) + ' ' + c.name + (c.stage ? ' [' + c.stage + ']' : '');
+  NOTES.forEach((n) => console.log('Note: ' + n));
+  const who = (c) => (c.nbd || c.leadId) + ' ' + c.name + (c.stage ? ' [' + c.stage + ']' : '') + (c.doNotContact ? ' [DO NOT CONTACT]' : '');
   pairs.forEach((p) => console.log('  ' + p.confidence.toUpperCase() + '  ' + who(p.a) + '  ↔  ' + who(p.b) + '  (' + p.reason + ')'));
+  dnc.forEach((c) => console.log('  DO NOT CONTACT  ' + (c.nbd || c.leadId) + ' ' + c.name + '  (no contact action)'));
 }
 
-module.exports = { duplicatePairs, loadLeadDedup, nameOf, main };
+const NOTES = [
+  'Morgan-McCane is not a duplicate: never reported here.',
+  'Hatley is do-not-contact: flagged DO NOT CONTACT below, no contact action.',
+];
+
+module.exports = { duplicatePairs, loadLeadDedup, nameOf, hasSurname, NEVER_DUPLICATE, DO_NOT_CONTACT, NOTES, main };
 
 if (require.main === module) {
   main().catch((e) => { console.error('report-duplicate-customers failed:', e && e.message); process.exit(1); });

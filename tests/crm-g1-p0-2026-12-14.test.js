@@ -353,7 +353,7 @@ function loadInto(file, win, extra) {
   console.log('\nCRM-012: export parity and the duplicate report');
   {
     const csvs = [];
-    const lead = { id: 'L181', customerId: 'NBD-0181', firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St', stage: 'install_complete', activeJobId: 'j2' };
+    const lead = { id: 'L181', customerId: 'NBD-0181', firstName: 'B.M.', lastName: '', address: '1 Test St', stage: 'install_complete', activeJobId: 'j2' };
     const jobs = { L181: [{ id: 'j1', title: 'Roof repair', stage: 'closed', jobValue: 450, createdAt: 1 }, { id: 'j2', title: 'Gutters', stage: 'install_complete', createdAt: 2 }] };
     const other = { id: 'L9', customerId: 'NBD-0009', firstName: 'Pat', lastName: 'Test', address: '2 Test St', stage: 'new' };
     const win = { _leads: [lead, other], showToast: () => {}, document: {} };
@@ -376,7 +376,7 @@ function loadInto(file, win, extra) {
     // Board: what _expandJobCards would show.
     const boardCards = [lead, other].reduce((n, l) => n + NBDJobs.cardsFor(l, NBDJobs.forLead(l.id)).length, 0);
     ok('the export has one row per pipeline card (3 cards, 3 rows)', lines.length - 1 === boardCards && boardCards === 3, 'rows ' + (lines.length - 1) + ' cards ' + boardCards);
-    ok('…both McGlynn jobs are there, with their own stage', (csv.match(/McGlynn/g) || []).length === 2 && /closed/.test(csv) && /install_complete/.test(csv));
+    ok('…both B.M. jobs are there, with their own stage', (csv.match(/B\.M\./g) || []).length === 2 && /closed/.test(csv) && /install_complete/.test(csv));
     ok('…and a Job column names each', /(^|,)"?Job"?$/.test(csv.split(/\r?\n/)[0].replace(/^\uFEFF/, '')) && /Roof repair/.test(csv) && /Gutters/.test(csv));
     win.NBDJobs = { cardsFor: J.cardsFor, forLead: () => [], loadedAt: () => 0 };
     csvs.length = 0; win.exportLeadsCsv();
@@ -385,18 +385,31 @@ function loadInto(file, win, extra) {
     const R = require(path.join(ROOT, 'scripts/report-duplicate-customers.js'));
     const D = R.loadLeadDedup();
     const pairs = R.duplicatePairs([
-      { id: 'a', customerId: 'NBD-0181', firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100' },
-      { id: 'b', firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100' },
+      { id: 'a', customerId: 'NBD-0181', firstName: 'B.M.', lastName: '', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100' },
+      { id: 'b', firstName: 'B.M.', lastName: '', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100' },
       { id: 'c', firstName: 'Zed', lastName: 'Other', address: '9 Elm St, Cincinnati OH 45202', phone: '5135550199' },
-      { id: 'd', firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', deleted: true },
+      { id: 'd', firstName: 'B.M.', lastName: '', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', deleted: true },
     ], D.findDuplicates);
-    ok('the report lists the McGlynn pair once, high, and skips the deleted copy', pairs.length === 1 && pairs[0].confidence === 'high' && pairs[0].a.nbd === 'NBD-0181');
+    ok('the report lists the B.M. pair once, high, and skips the deleted copy', pairs.length === 1 && pairs[0].confidence === 'high' && pairs[0].a.nbd === 'NBD-0181');
     ok('…by NBD number, name and reason only (no phone or address)', !/5135550100|Test St/.test(JSON.stringify(pairs)));
+    // Joe's list: one surname is never a duplicate, one is do-not-contact. Surnames come from the script's own lists.
+    const never = R.NEVER_DUPLICATE[0], dnc = R.DO_NOT_CONTACT[0];
+    const mm = R.duplicatePairs([
+      { id: 'm1', customerId: 'NBD-0901', firstName: 'J.', lastName: never, address: '3 Test St, Cincinnati OH 45202', phone: '5135550111' },
+      { id: 'm2', firstName: 'J.', lastName: never, address: '3 Test St, Cincinnati OH 45202', phone: '5135550111' },
+      { id: 'm3', customerId: 'NBD-0902', firstName: 'Q.', lastName: 'Other', address: '3 Test St, Cincinnati OH 45202', phone: '5135550111' },
+      { id: 'h1', customerId: 'NBD-0903', firstName: 'R.', lastName: dnc, address: '4 Test St, Cincinnati OH 45202', phone: '5135550122' },
+      { id: 'h2', firstName: 'R.', lastName: dnc, address: '4 Test St, Cincinnati OH 45202', phone: '5135550122' },
+    ], D.findDuplicates);
+    ok('a never-duplicate surname is never in a pair (even sharing a phone)', mm.every((p) => ![p.a.leadId, p.b.leadId].some((id) => /^m[12]$/.test(id))));
+    ok('a do-not-contact surname is flagged doNotContact in the list', mm.some((p) => p.a.leadId === 'h1' && p.a.doNotContact === true && p.b.doNotContact === true));
+    ok('the surname match is whole-word (no false flag on a longer surname)', !R.hasSurname({ firstName: 'X', lastName: 'W' + dnc.toLowerCase() }, R.DO_NOT_CONTACT));
     const FF = require('./lib/g1-fake-firestore-2026-12-14.js');
     const script = path.join(ROOT, 'scripts/report-duplicate-customers.js');
     const seed = { leads: [
-      { id: 'a', data: { customerId: 'NBD-0181', firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', stage: 'closed' } },
-      { id: 'b', data: { firstName: 'Brian', lastName: 'McGlynn', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', stage: 'new' } },
+      { id: 'a', data: { customerId: 'NBD-0181', firstName: 'B.M.', lastName: '', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', stage: 'closed' } },
+      { id: 'b', data: { firstName: 'B.M.', lastName: '', address: '1 Test St, Cincinnati OH 45218', phone: '5135550100', stage: 'new' } },
+      { id: 'h', data: { customerId: 'NBD-0903', firstName: 'R.', lastName: dnc, address: '4 Test St, Cincinnati OH 45202', phone: '5135550122', stage: 'closed' } },
     ] };
     for (const argv of [[], ['--json'], ['--apply'], ['--write']]) {
       const f = FF.make(seed);
@@ -404,6 +417,8 @@ function loadInto(file, win, extra) {
       const r = await FF.runMain(script, f.db, logs, argv);
       ok('the report run ' + (argv[0] || 'plain') + ' reads, lists the pair and writes nothing', !r.error && f.writes.length === 0 && /NBD-0181/.test(logs.join('\n')) && !/5135550100|Test St/.test(logs.join('\n')),
         (r.error && r.error.message) + ' writes=' + JSON.stringify(f.writes));
+      ok('…and its output carries the never-duplicate / do-not-contact notes and flags NBD-0903 do-not-contact', R.NOTES.every((n) => logs.join('\n').includes(n))
+        && (argv[0] === '--json' ? /"doNotContact"[\s\S]*NBD-0903/.test(logs.join('\n')) : /DO NOT CONTACT\s+NBD-0903/.test(logs.join('\n'))));
     }
   }
 
