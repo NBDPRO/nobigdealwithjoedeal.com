@@ -251,6 +251,52 @@ function _dashboardTileCounts(all) {
 }
 window.nbdDashboardTileCounts = _dashboardTileCounts;
 
+// One count of the book for the header and the view tabs (CRM-022,
+// 2026-12-14). The header counted customers without prospects while the All
+// tab counted them, so the two numbers could not agree, and nothing said why
+// the board or list showed fewer rows. Now the tabs count the same customers
+// the header does (prospects only when "Show prospects" is on), and the
+// header names what the board leaves out. Archived and deleted customers are
+// never in `all` (dashboard-bootstrap loadLeads), so neither count has them.
+// A customer with a job type outside the five tracks shows only under All
+// (otherType). Jobs counts post-contract stages, so it overlaps the others.
+const _TRACKS = ['insurance', 'cash', 'finance', 'warranty', 'service'];
+function _pipelineCounts(all, opts) {
+  const o = opts || {};
+  const tabs = { insurance: 0, cash: 0, finance: 0, warranty: 0, service: 0, jobs: 0, simple: 0 };
+  const out = { customers: 0, prospects: 0, snoozed: 0, otherType: 0, tabs };
+  for (const l of (all || [])) {
+    if (!l) continue;
+    if (l.isProspect) { out.prospects++; if (!o.showProspects) continue; }
+    else out.customers++;
+    if (typeof o.isSnoozed === 'function' && o.isSnoozed(l)) out.snoozed++;
+    tabs.simple++;
+    const jt = l.jobType || '';
+    // Same tests as the view filter in renderLeads below
+    if (!jt) tabs.insurance++;
+    else if (_TRACKS.indexOf(jt) !== -1) tabs[jt]++;
+    else out.otherType++;
+    const sk = l._stageKey || (typeof o.normalize === 'function' ? o.normalize(l.stage) : l.stage || 'new');
+    if (typeof o.isJobStage === 'function' && o.isJobStage(sk)) tabs.jobs++;
+  }
+  return out;
+}
+window.nbdPipelineCounts = _pipelineCounts;
+
+// The header's hover text: what each number counts and what the board hides.
+function _pipelineCountsNote(c, shown, opts) {
+  const o = opts || {};
+  const parts = [c.customers + ' customers, each counted once (archived and deleted ones are not counted).'];
+  parts.push('This tab shows ' + shown + ' of them; a customer with more than one open job gets a card for each.');
+  const hid = [];
+  if (c.prospects && !o.showProspects) hid.push(c.prospects + ' prospect' + (c.prospects === 1 ? '' : 's'));
+  if (c.snoozed && !o.showSnoozed) hid.push(c.snoozed + ' snoozed');
+  if (hid.length) parts.push('Hidden from the board: ' + hid.join(', ') + '.');
+  parts.push('Tabs count by job type; Jobs counts signed and later stages, so it overlaps the others.');
+  if (c.otherType) parts.push(c.otherType + ' with another job type show only under All.');
+  return parts.join(' ');
+}
+
 function renderLeads(leads, filtered){
   const all   = (leads  || window._leads || []);
   // No subset passed (undefined, or the explicit "unfiltered" null) → keep
@@ -266,34 +312,24 @@ function renderLeads(leads, filtered){
   // Computed from `all` (pre-filter) so the counts reflect the rep's
   // real workload, not what's currently filtered in. Skipped if the
   // switcher isn't rendered yet (initial boot before kanban mounts).
-  (() => {
-    const swEl = document.getElementById('kview-count-insurance');
-    if (!swEl) return;
-    // 2026-09-15 (Kanban filter unification): was a hand-copied Set that had
-    // already drifted from crm-stages.js's VIEW_JOBS within hours of the
-    // Collections stage being added — window.isJobStage is the one
-    // canonical membership test now (crm-stages.js), so this count can
-    // never drift from the filter below or from the Jobs board's own
-    // column list again.
-    const _norm = window.normalizeStage;
-    const counts = { insurance: 0, cash: 0, finance: 0, warranty: 0, service: 0, jobs: 0, simple: all.length };
-    for (const l of all) {
-      if (!l) continue;
-      const jt = l.jobType || '';
-      // Same logic as the view-filter in renderLeads below
-      if (!jt || jt === 'insurance') counts.insurance++;
-      if (jt === 'cash')             counts.cash++;
-      if (jt === 'finance')          counts.finance++;
-      if (jt === 'warranty')         counts.warranty++;
-      if (jt === 'service')          counts.service++;
-      const sk = l._stageKey || (_norm ? _norm(l.stage) : l.stage || 'new');
-      if (window.isJobStage && window.isJobStage(sk)) counts.jobs++;
-    }
+  // 2026-09-15 (Kanban filter unification): window.isJobStage is the one
+  // canonical membership test (crm-stages.js), so the Jobs count can never
+  // drift from the filter below or from the Jobs board's own column list.
+  // CRM-022 (2026-12-14): one helper, _pipelineCounts, for the tabs and the header.
+  const _showProspects = (localStorage.getItem('nbd_crm_show_prospects') === '1');
+  const _showSnoozed = (localStorage.getItem('nbd_crm_show_snoozed') === '1');
+  const _counts = _pipelineCounts(all, {
+    showProspects: _showProspects,
+    normalize: window.normalizeStage,
+    isJobStage: window.isJobStage,
+    isSnoozed: window.LeadSnooze && typeof window.LeadSnooze.isSnoozed === 'function' ? (l) => window.LeadSnooze.isSnoozed(l) : null,
+  });
+  if (document.getElementById('kview-count-insurance')) {
     ['insurance','cash','finance','warranty','service','jobs','simple'].forEach(k => {
       const el = document.getElementById('kview-count-' + k);
-      if (el) el.textContent = counts[k] > 0 ? String(counts[k]) : '';
+      if (el) el.textContent = _counts.tabs[k] > 0 ? String(_counts.tabs[k]) : '';
     });
-  })();
+  }
 
   // ─── Prospect segregation (April 2026) ─────────────────
   // Leads marked { isProspect: true } represent knocks that
@@ -306,7 +342,6 @@ function renderLeads(leads, filtered){
   // Appointments are the exception — they skip the Prospect stage
   // entirely because a set meeting is already a qualified customer.
   // See convertToLead() in d2d-tracker.js for the routing logic.
-  const _showProspects = (localStorage.getItem('nbd_crm_show_prospects') === '1');
   if (!_showProspects) {
     list = list.filter(l => !l.isProspect);
   }
@@ -315,7 +350,6 @@ function renderLeads(leads, filtered){
   // can flip "Show snoozed" in the CRM header to bring them back.
   // We keep snoozed leads in `all` so the stat row totals are
   // unaffected — the filter only narrows what renders as cards.
-  const _showSnoozed = (localStorage.getItem('nbd_crm_show_snoozed') === '1');
   if (!_showSnoozed && window.LeadSnooze) {
     list = list.filter(l => !window.LeadSnooze.isSnoozed(l));
   }
@@ -490,7 +524,13 @@ function renderLeads(leads, filtered){
       (_prospectCount > 0
         ? ' · <span class="crm-stat-num">' + _prospectCount + '</span>' +
           '<span class="crm-stat-word"> prospects</span>'
+        : '') +
+      // CRM-022: the board hides snoozed customers the count includes; say so.
+      (_counts.snoozed > 0 && !_showSnoozed
+        ? ' · <span class="crm-stat-num">' + _counts.snoozed + '</span>' +
+          '<span class="crm-stat-word"> snoozed (hidden)</span>'
         : '');
+    _subLineEl.title = _pipelineCountsNote(_counts, list.length, { showProspects: _showProspects, showSnoozed: _showSnoozed });
   }
   // dashboard cards
   // Active Leads = deals still in play (not won, not lost). It used to be
