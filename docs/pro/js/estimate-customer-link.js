@@ -200,13 +200,24 @@
       if (!n || have.indexOf(n) !== -1) return;
       have.push(n); add.push(str(email));
     }
+    // The old main email that a new one replaces is kept whatever it is, even
+    // text that fails the email check; an empty or a repeated one is not added.
+    function keepOld(email) {
+      var o = str(email);
+      if (!o) return;
+      if (normEmail(o)) return keep(o);
+      var low = o.toLowerCase();
+      function same(x) { return str(x).toLowerCase() === low; }
+      if ((Array.isArray(c.altEmails) ? c.altEmails : []).some(same) || add.some(same)) return;
+      add.push(o);
+    }
 
     var e = str(d.email), nE = normEmail(e), cE = str(c.email);
     if (nE && nE !== normEmail(cE)) {
       set.email = e;
       // The old main email stops being "on record" as the main one: keep it.
       have = (Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
-      if (cE) keep(cE);
+      keepOld(cE);
       have.push(nE);
     }
     if (d.coEmail) keep(d.coEmail);

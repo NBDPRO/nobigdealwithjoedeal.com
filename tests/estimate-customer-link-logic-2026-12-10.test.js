@@ -215,6 +215,20 @@ section('H. D2: the one write it becomes', () => {
   ok('an old email already kept is not added twice', same(p.altEmailsAdd, []));
   p = leadPatch({ email: 'DEVON@example.test' }, C);
   ok('the same email again writes nothing', same(p.set, {}) && same(p.altEmailsAdd, []));
+  // A4 (2026-12-14): the question promises "the old one is kept as a second email". Whatever the old main value
+  // is, it is kept, even text that fails the email check; an empty or a repeated one is never added.
+  p = leadPatch({ email: 'new@example.test' }, { id: 'X', email: ' ask her ' });
+  ok('an old main email that is not a valid email is still kept as a second email', same(p.set, { email: 'new@example.test' }) && same(p.altEmailsAdd, ['ask her']) && same(p.altEmailsAll, ['ask her']), p);
+  p = leadPatch({ email: 'new@example.test' }, { id: 'X', email: 'ask her', altEmails: ['x@example.test'] });
+  ok('…after the second emails it already has', same(p.altEmailsAll, ['x@example.test', 'ask her']) && same(p.altEmailsAdd, ['ask her']), p);
+  p = leadPatch({ email: 'new@example.test' }, { id: 'X', email: 'ask her', altEmails: ['ASK HER'] });
+  ok('…not twice when it is already kept, in any case', same(p.altEmailsAdd, []) && same(p.altEmailsAll, ['ASK HER']), p);
+  p = leadPatch({ email: 'new@example.test', coEmail: 'pat@example.test' }, { id: 'X', email: 'ask her' });
+  ok('…once, next to a co-owner email', same(p.altEmailsAdd, ['ask her', 'pat@example.test']), p);
+  ok('an empty old email is never added', same(leadPatch({ email: 'new@example.test' }, { id: 'X', email: '   ' }).altEmailsAdd, [])
+    && same(leadPatch({ email: 'new@example.test' }, { id: 'X' }).altEmailsAdd, [])
+    && same(leadPatch({ email: 'new@example.test' }, { id: 'X', email: null, altEmails: ['', '  '] }).altEmailsAdd, []));
+  ok('the old main email is still not kept when nothing replaces it (a junk typed value changes nothing)', same(leadPatch({ email: 'ask her' }, { id: 'X', email: 'old@example.test' }), { set: {}, altEmailsAdd: [], altEmailsAll: [], blocked: [] }));
   p = leadPatch({ phone: '513-555-0222' }, BARE);
   ok('fill a phone: the number and its match key', same(p.set, { phone: '513-555-0222', phoneDigits: '5135550222' }));
   p = leadPatch({ phone: '513-555-0333' }, C);
