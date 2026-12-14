@@ -6455,8 +6455,8 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=14"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=27"></script>
-<script defer src="js/dashboard-main.js?v=6"></script>
+<script defer src="js/dashboard-actions.js?v=28"></script>
+<script defer src="js/dashboard-main.js?v=7"></script>
 
 <!-- DOC VIEWER MODAL -->
 <div class="modal-bg" id="docViewerModal">
@@ -7630,7 +7630,10 @@
      Blank buttons), and preloaded when the Docs view opens. Pre-flight reads
      window._leadDoc / _customerId / _customerEstimates / _allPhotos, which
      the dashboard stages just-in-time in _stageWindowStateForLead. -->
-<script defer src="js/analytics-kpi.js?v=15"></script>
+<!-- LAZY (2026-12-10, boot budget): analytics-kpi.js rides ScriptLoader's
+     `analytics` bundle. It loads when the Analytics & Leaderboard view opens
+     (goTo('board')), or the Dashboard view (goTo('dash')), whose KPI row
+     (#kpiRow) the same file paints. -->
 <!-- T-3: AI texting analytics card (renders on the board/analytics view) -->
 <script defer src="js/ai-texting-stats-card.js?v=2"></script>
 <!-- idea #2 follow-up: adjuster-tactic board (renders on the board/analytics view) -->
