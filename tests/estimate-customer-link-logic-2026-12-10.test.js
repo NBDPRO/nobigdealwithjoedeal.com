@@ -141,6 +141,26 @@ section('E. who looks like this estimate\'s customer (D1)', () => {
   ok('part of an email is not a match', one({ email: 'devon@example' }).length === 0 && one({ email: 'devon' }).length === 0);
   ok('a town alone matches nobody', one({ address: 'Dayton, OH 45402' }).length === 0);
   ok('a customer whose address is kept as propertyAddress is found by it (A3)', same(ids(findMatches({ address: '3 Birch Way' }, [{ id: 'P', firstName: 'Pia', propertyAddress: '3 Birch Way, Dayton, OH 45402' }])), ['P']));
+  // A5 (2026-12-14): the same street number and name in two towns is two houses. When BOTH the typed address and
+  // the customer's carry a city or a ZIP it is compared too; a side with no town keeps the street-only match.
+  const TWO = [
+    { id: 'T1', firstName: 'Tia', lastName: 'Dayton', address: '1 Elm St, Dayton, OH 45402' },
+    { id: 'T2', firstName: 'Tom', lastName: 'Kettering', address: '1 Elm Street, Kettering, OH 45429' },
+    { id: 'T3', firstName: 'Ted', lastName: 'Streetonly', address: '1 Elm St' },
+    { id: 'T4', firstName: 'Tess', lastName: 'Fields', street: '1 Elm St', city: 'Oakwood', state: 'OH', zip: '45419' },
+    { id: 'T5', firstName: 'Tara', lastName: 'Parts', address: '1 Elm St', city: 'Xenia', zip: '45385' },
+  ];
+  const at = (address) => ids(findMatches({ address }, TWO));
+  ok('the same street in two towns: the town and ZIP typed pick the right customer (and not the other town\'s)', same(at('1 Elm Street, Dayton, OH 45402'), ['T1', 'T3']) && same(at('1 Elm St, Kettering, OH 45429'), ['T2', 'T3']), [at('1 Elm Street, Dayton, OH 45402'), at('1 Elm St, Kettering, OH 45429')]);
+  ok('a city alone, or a ZIP alone, is enough to tell them apart', same(at('1 Elm St, Kettering'), ['T2', 'T3']) && same(at('1 Elm St, 45402'), ['T1', 'T3']) && same(at('1 Elm St, Dayton, OH'), ['T1', 'T3']), [at('1 Elm St, Kettering'), at('1 Elm St, 45402'), at('1 Elm St, Dayton, OH')]);
+  ok('control: a typed street with no town still matches every customer on that street', same(at('1 Elm St'), ['T1', 'T2', 'T3', 'T4', 'T5']) && same(at('1 elm street'), ['T1', 'T2', 'T3', 'T4', 'T5']), [at('1 Elm St'), at('1 elm street')]);
+  ok('control: a customer whose address has no town still matches a typed one that has one', at('1 Elm St, Dayton, OH 45402').indexOf('T3') !== -1 && at('1 Elm St, Nowhere, ZZ 99999').indexOf('T3') !== -1);
+  ok('a record with its own city and ZIP fields counts as having a town, and one with a street-only address string uses its fields', same(at('1 Elm St, Oakwood, OH 45419'), ['T3', 'T4']) && same(at('1 Elm St, Xenia'), ['T3', 'T5']) && same(at('1 Elm St, Dayton, OH 45402').indexOf('T4'), -1) && same(at('1 Elm St, Dayton, OH 45402').indexOf('T5'), -1));
+  ok('the same ZIP under another city name is the same place; a different ZIP under the same city is too', same(at('1 Elm St, Dayton, OH 45419'), ['T1', 'T3', 'T4']) && at('1 Elm St, Dayton, OH 45499').indexOf('T1') !== -1 && at('1 Elm St, Dayton, OH 45499').indexOf('T2') === -1, at('1 Elm St, Dayton, OH 45419'));
+  const UNIT = [{ id: 'U1', address: '1 Elm St, Apt 4, Springfield, OH 45501' }, { id: 'U2', address: '1 Elm St, Dayton, OH 45402' }];
+  ok('a unit after the street does not stand in for the town', same(ids(findMatches({ address: '1 Elm St, Springfield, OH 45501' }, UNIT)), ['U1'])
+    && same(ids(findMatches({ address: '1 Elm St, Dayton, OH 45402' }, UNIT)), ['U2']) && same(ids(findMatches({ address: '1 Elm St' }, UNIT)), ['U1', 'U2']));
+  ok('the reason is still the address, and a street with a town on neither side still matches', same(findMatches({ address: '1 Elm Street, Dayton' }, TWO)[0].reasons, ['address']) && same(ids(findMatches({ address: '5 Fir Ln' }, [{ id: 'X', address: '5 Fir Lane' }])), ['X']));
   ok('nothing typed matches nobody', one({}).length === 0 && one({ phone: '', email: '', address: '' }).length === 0 && findMatches(null, BOOK).length === 0);
   ok('a deleted customer is never offered', one({ phone: '5135550104', email: 'dana@example.test', address: '4 Ash Ct' }).length === 0);
   ok('an archived customer is offered and flagged', same(ids(one({ email: 'erin@example.test' })), ['E']) && one({ email: 'erin@example.test' })[0].archived === true && one({ phone: '5135550101' })[0].archived === false);

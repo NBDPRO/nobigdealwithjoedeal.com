@@ -109,6 +109,34 @@
     return '';
   }
 
+  // The town of an address, to tell one street in two towns apart: { zip, city },
+  // each '' when the address names none. Read from the parts after the street
+  // ("street, city, ST 12345"); a part with a digit left in it (a unit) is not a city.
+  function townOf(a) {
+    var out = { zip: '', city: '' };
+    String(a == null ? '' : a).toLowerCase().split(',').slice(1).forEach(function (part) {
+      var z = part.match(/\b(\d{5})(?:-\d{4})?\b/);
+      if (z && !out.zip) out.zip = z[1];
+      var w = part.replace(/\b\d{5}(?:-\d{4})?\b/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+      if (w.length > 1 && /^[a-z]{2}$/.test(w[w.length - 1])) w.pop();   // the state
+      if (!out.city && w.length && !(w.length === 1 && /^[a-z]{2}$/.test(w[0])) && !/\d/.test(w.join(' '))) out.city = w.join(' ');
+    });
+    return out;
+  }
+  // Same street, same place? Only when BOTH sides carry a town does it count: the
+  // same ZIP is the same place, and so is the same city. A side with no town (a
+  // street typed alone) keeps the street-only match.
+  function sameTown(typedAddress, customer) {
+    var t = townOf(typedAddress), k = townOf(displayAddress(customer));
+    if (!k.zip) k.zip = (String(customer.zip == null ? '' : customer.zip).match(/\d{5}/) || [''])[0];
+    if (!k.city) k.city = townOf(', ' + str(customer.city)).city;   // the customer's own city field
+    var zip = t.zip && k.zip ? t.zip === k.zip : null;
+    var city = t.city && k.city ? t.city === k.city : null;
+    if (zip === true) return true;
+    if (city !== null) return city;
+    return zip !== false;
+  }
+
   // typed = { phone, email, address }. Exact matches only, at most five.
   function findMatches(typed, customers) {
     typed = typed || {};
@@ -120,7 +148,7 @@
       var reasons = [];
       if (p && phonesOf(c).indexOf(p) !== -1) reasons.push('phone');
       if (e && emailsOf(c).indexOf(e) !== -1) reasons.push('email');
-      if (a && normAddress(displayAddress(c)) === a) reasons.push('address');
+      if (a && normAddress(displayAddress(c)) === a && sameTown(typed.address, c)) reasons.push('address');
       if (reasons.length) out.push({ id: String(c.id), customer: c, reasons: reasons, archived: c.archived === true, _i: i });
     });
     out.sort(function (x, y) {
