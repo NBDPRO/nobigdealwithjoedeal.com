@@ -221,10 +221,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=45',
-      'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=31',
+      'js/document-generator.js?v=58',
+      'js/document-generator-templates.js?v=41',
+      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=38',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -307,7 +307,7 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=4',
+      'js/estimate-catalog-xactimate.js?v=12',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -317,7 +317,7 @@
       'js/margin-floor.js?v=3',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=15',
+      'js/estimates.js?v=22',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -335,15 +335,15 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=6',
-      'js/supplement-ui.js?v=5',
+      'js/estimate-supplement.js?v=13',
+      'js/supplement-ui.js?v=12',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=10',
+      'js/job-templates-data.js?v=17',
       'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=21',
@@ -387,8 +387,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=6'
+      'js/inspection-report-engine.js?v=15',
+      'js/photo-report.js?v=13'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -514,7 +514,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=11',
+      'js/maps-routing.js?v=18',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off

@@ -1,0 +1,560 @@
+<!-- crm-master-fix-2026-12-14 G7 render (before: origin/main), fake data only -->
+
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Roof Inspection Report</title>
+          <style>
+            
+        * {
+          margin: 0;
+          padding: 0;
+          box-sizing: border-box;
+        }
+
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+          font-size: 11pt;
+          line-height: 1.6;
+          color: #333;
+          background: white;
+        }
+
+        .report-container {
+          width: 8.5in;
+          height: 11in;
+          margin: auto;
+        }
+
+        .page {
+          width: 8.5in;
+          height: 11in;
+          padding: 0.5in;
+          page-break-after: always;
+          display: flex;
+          flex-direction: column;
+          border: 1px solid #ddd;
+          background: white;
+          overflow: hidden;
+        }
+
+        .cover-page {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 1in;
+          background: linear-gradient(135deg, #1A3057 0%, #2c4a8d 100%);
+          color: white;
+        }
+
+        .cover-header {
+          text-align: center;
+          margin-bottom: 40px;
+        }
+
+        .brand-logo {
+          margin-bottom: 20px;
+        }
+
+        .cover-title {
+          font-size: 32pt;
+          font-weight: bold;
+          color: white;
+          margin-bottom: 20px;
+        }
+
+        .cover-content {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+        }
+
+        .cover-section {
+          margin-bottom: 30px;
+          background: rgba(255,255,255,0.1);
+          padding: 15px;
+          border-radius: 5px;
+        }
+
+        .cover-section h3 {
+          font-size: 11pt;
+          margin-bottom: 8px;
+          opacity: 0.9;
+        }
+
+        .cover-section p {
+          font-size: 14pt;
+          font-weight: 500;
+        }
+
+        .cover-footer {
+          text-align: center;
+          font-size: 10pt;
+          opacity: 0.9;
+          padding-top: 20px;
+          border-top: 1px solid rgba(255,255,255,0.2);
+        }
+
+        h1 {
+          font-size: 18pt;
+          margin-bottom: 15px;
+          color: #1A3057;
+          border-bottom: 2px solid #BD5728;
+          padding-bottom: 8px;
+        }
+
+        h2 {
+          font-size: 13pt;
+          margin-top: 20px;
+          margin-bottom: 10px;
+          color: #1A3057;
+        }
+
+        h3 {
+          font-size: 11pt;
+          margin-bottom: 8px;
+          color: #555;
+        }
+
+        p {
+          margin-bottom: 10px;
+          text-align: justify;
+        }
+
+        .info-table, .checklist-table, .work-table, .damage-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 15px;
+          font-size: 10pt;
+        }
+
+        .info-table td, .damage-table td {
+          border-bottom: 1px solid #e0e0e0;
+          padding: 8px 12px;
+        }
+
+        .info-table tr:nth-child(even),
+        .damage-table tr:nth-child(even) {
+          background: #f9f9f9;
+        }
+
+        .checklist-table th, .work-table th {
+          background: #1A3057;
+          color: white;
+          padding: 10px 12px;
+          text-align: left;
+          font-weight: 600;
+          font-size: 10pt;
+        }
+
+        .checklist-table td, .work-table td {
+          border-bottom: 1px solid #e0e0e0;
+          padding: 8px 12px;
+        }
+
+        .checklist-table tr:nth-child(even),
+        .work-table tr:nth-child(even) {
+          background: #f9f9f9;
+        }
+
+        .condition-badge {
+          display: inline-block;
+          padding: 4px 10px;
+          border-radius: 12px;
+          font-size: 9pt;
+          font-weight: 600;
+          text-transform: uppercase;
+        }
+
+        .condition-good {
+          background: #d4edda;
+          color: #155724;
+        }
+
+        .condition-fair {
+          background: #fff3cd;
+          color: #856404;
+        }
+
+        .condition-poor {
+          background: #f8d7da;
+          color: #721c24;
+        }
+
+        .condition-critical {
+          background: #f5c6cb;
+          color: #721c24;
+          font-weight: bold;
+        }
+
+        .condition-unknown {
+          background: #e2e3e5;
+          color: #383d41;
+        }
+
+        .photo-grid {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 15px;
+          margin-bottom: 15px;
+        }
+
+        .photo-item {
+          text-align: center;
+        }
+
+        .photo-item img {
+          max-width: 100%;
+          height: auto;
+          max-height: 300px;
+          border: 1px solid #ddd;
+          border-radius: 4px;
+        }
+
+        .photo-caption {
+          font-size: 9pt;
+          margin-top: 5px;
+          color: #666;
+          font-style: italic;
+        }
+
+        .before-after-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 20px;
+        }
+
+        .photo-pair {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 15px;
+        }
+
+        hr {
+          border: none;
+          border-top: 1px solid #ddd;
+          margin: 20px 0;
+        }
+
+        ul {
+          margin-left: 20px;
+          margin-bottom: 15px;
+        }
+
+        li {
+          margin-bottom: 8px;
+        }
+
+        @media print {
+          body {
+            margin: 0;
+            padding: 0;
+          }
+          .report-container {
+            margin: 0;
+            border: none;
+          }
+          .page {
+            border: none;
+            box-shadow: none;
+          }
+        }
+      
+          </style>
+        </head>
+        <body>
+          <div class="report-container">
+            <!-- COVER PAGE -->
+            <div class="page cover-page">
+              <div class="cover-header">
+                <div class="brand-logo" style="font-size: 24px; font-weight: bold; color: #1A3057;display:flex;align-items:center;gap:12px;">
+                  <span>No Big Deal Home Solutions</span>
+                </div>
+                <div class="cover-title">FULL ROOF INSPECTION REPORT</div>
+              </div>
+
+              <div class="cover-content">
+                <div class="cover-section">
+                  <h3>Property Address</h3>
+                  <p>1 Test St, Testville, OH 45000</p>
+                </div>
+
+                <div class="cover-section">
+                  <h3>Property Owner</h3>
+                  <p>Test Homeowner</p>
+                </div>
+
+                <div class="cover-section">
+                  <h3>Inspection Date</h3>
+                  <p>2026-10-04</p>
+                </div>
+
+                <div class="cover-section">
+                  <h3>Inspector</h3>
+                  <p>Test Rep</p>
+                </div>
+              </div>
+
+              <div class="cover-footer">
+                <p>(859) 420-7382 | info@nobigdealwithjoedeal.com</p>
+                <p>nobigdealwithjoedeal.com</p>
+              </div>
+            </div>
+
+            <!-- PROPERTY OVERVIEW -->
+            <div class="page">
+              <h1>Property Overview</h1>
+
+              <table class="info-table">
+                <tr>
+                  <td><strong>Address:</strong></td>
+                  <td>1 Test St, Testville, OH 45000</td>
+                </tr>
+                <tr>
+                  <td><strong>Owner Name:</strong></td>
+                  <td>Test Homeowner</td>
+                </tr>
+                <tr>
+                  <td><strong>Phone:</strong></td>
+                  <td>N/A</td>
+                </tr>
+                <tr>
+                  <td><strong>Email:</strong></td>
+                  <td>N/A</td>
+                </tr>
+                <tr>
+                  <td><strong>Roof Type:</strong></td>
+                  <td>Architectural shingle</td>
+                </tr>
+                <tr>
+                  <td><strong>Approximate Age:</strong></td>
+                  <td>N/A</td>
+                </tr>
+                <tr>
+                  <td><strong>Total Squares:</strong></td>
+                  <td>N/A</td>
+                </tr>
+                <tr>
+                  <td><strong>Number of Slopes:</strong></td>
+                  <td>N/A</td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- ROOF COMPONENTS CHECKLIST -->
+            <div class="page">
+              <h1>Roof Components Checklist</h1>
+
+              <table class="checklist-table">
+                <thead>
+                  <tr>
+                    <th>Component</th>
+                    <th>Condition</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  
+                      <tr>
+                        <td><strong>Shingles/Material</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Ridge Caps</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Hip Caps</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Starter Strip</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Drip Edge</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Flashing (Wall)</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Flashing (Chimney)</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Flashing (Valley)</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Flashing (Pipe Boots)</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Valleys</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Gutters</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Downspouts</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Fascia</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Soffit</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Ridge Vent</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Box Vents</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Soffit Vents</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Skylights</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Chimney</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Satellite Dishes/Mounts</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                      <tr>
+                        <td><strong>Decking</strong></td>
+                        <td><span class="condition-badge condition-unknown">—</span></td>
+                        <td></td>
+                      </tr>
+                    
+                </tbody>
+              </table>
+            </div>
+
+            <!-- DAMAGE ASSESSMENT -->
+            
+
+            <!-- PHOTOS -->
+            
+
+            <!-- RECOMMENDATIONS -->
+            
+
+            <!-- ESTIMATED SCOPE OF WORK -->
+            
+            <div class="page">
+              <h1>Estimated Scope of Work</h1>
+
+              <table class="work-table">
+                <thead>
+                  <tr>
+                    <th>Area</th>
+                    <th>Description</th>
+                    <th>Severity</th>
+                    <th>Qty</th>
+                    <th>Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  
+                    <tr>
+                      <td></td>
+                      <td>Replace ridge cap</td>
+                      <td></td>
+                      <td>30</td>
+                      <td>$450</td>
+                    </tr>
+                  
+                </tbody>
+                
+                <tfoot>
+                  <tr>
+                    <td colspan="4" style="text-align:right;font-weight:bold;">Estimated total scope value</td>
+                    <td style="font-weight:bold;">$450</td>
+                  </tr>
+                </tfoot>
+                
+              </table>
+            </div>
+            
+
+            <!-- SIGNATURE PAGE -->
+            <div class="page">
+              <h1>Inspector Certification</h1>
+
+              <div style="margin-top: 40px;">
+                <p><strong>Inspector Name:</strong> Test Rep</p>
+                <p style="margin-top: 30px;"><strong>Signature:</strong> _________________________ <strong>Date:</strong> _______________</p>
+              </div>
+
+              <hr style="margin: 40px 0;">
+
+              <h2>Disclaimer</h2>
+              <p style="font-size: 11px; line-height: 1.6;">
+                This inspection report is based on visual observation only and does not constitute a warranty or guarantee.
+                Opinions expressed are those of the inspector and may be subject to change upon further investigation.
+                This report does not provide structural engineering analysis or estimate future maintenance costs.
+                For detailed analysis, consult with a professional engineer or contractor.
+              </p>
+            </div>
+          </div>
+        </body>
+        </html>
+      

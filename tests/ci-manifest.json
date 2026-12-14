@@ -357,6 +357,7 @@
     "docgen-paypanel.test.js",
     "docgen-brand.test.js",
     "template-honesty-removals-2026-11-17.test.js",
+    "crm-g7-documents-wording-2026-12-14.test.js",
     "docgen-address-guard.test.js",
     "estimate-min-job-optin.test.js",
     "estimate-engine-parity.test.js",

@@ -187,9 +187,10 @@ for (const f of fs.readdirSync(mediaDir)) {
   const grid = win.NBDDocGen.renderPhotoGrid([{ id: 'p1', url: 'https://example.test/a.jpg' }, 'https://example.test/b.jpg', { id: 'p3' }, 'https://example.test/c.jpg?x="><b>'], 2);
   ok('a photo record ({ url }) renders its URL, never "[object Object]"', /src="https:\/\/example\.test\/a\.jpg"/.test(grid) && !/object Object/.test(grid), grid.slice(0, 400));
   ok('a plain URL string still renders as before', /src="https:\/\/example\.test\/b\.jpg"/.test(grid));
-  ok('a record with no URL gets the empty "Photo" placeholder, not a broken image', (grid.match(/<div class="photo-zone">Photo<\/div>/g) || []).length === 1, grid);
+  // CRM-050 (2026-12-14): customer paper never prints an empty "Photo" box; a record with no URL is skipped
+  ok('a record with no URL is skipped: no broken image, no empty "Photo" box', !/photo-zone">Photo</.test(grid) && (grid.match(/<img /g) || []).length === 3, grid);
   ok('the URL is escaped inside the attribute', /c\.jpg\?x=&quot;&gt;&lt;b&gt;/.test(grid) && !/x="><b>/.test(grid), grid);
-  ok('no photos still renders the two empty placeholders', (win.NBDDocGen.renderPhotoGrid([], 2).match(/photo-zone">Photo/g) || []).length === 2);
+  ok('no photos renders nothing (the caller hides the section), CRM-050', win.NBDDocGen.renderPhotoGrid([], 2) === '');
 
   // ── G. contract / proposal warranty block for a company other than NBD ──
   console.log('G. warranty block (document-generator.js renderWarrantyBadge)');

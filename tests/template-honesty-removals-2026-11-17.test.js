@@ -191,7 +191,7 @@ section('7. Certificate of Completion: the checklist starts unticked and the rep
 {
   const LABELS = ['All materials installed per manufacturer specifications', 'Flashing and waterproofing completed at all penetrations',
     'Ventilation system installed and verified', 'Property cleaned and all debris removed', 'Magnetic nail sweep of entire property completed',
-    'Final quality inspection completed by crew lead'];
+    'Final quality check completed by crew lead'];   // CRM-062 (2026-12-14): was "quality inspection"
   const WALK = 'Homeowner walkthrough and approval obtained';
   const ticked = (h) => (String(h).match(/class="check-icon check-yes"/g) || []).length;
   const glyphs = (h) => (String(h).match(/class="check-icon[^"]*">\s*&#10003;/g) || []).length;
@@ -240,7 +240,7 @@ section('10. Neighborhood Mailer: no neighbor address, no fixed stats, the tenan
   const NBD_AREA = 'Greater Cincinnati & Northern Kentucky';
   const h = html('neighborhood_mailer', { neighborhoodName: 'Maple Ridge', projectAddress: '742 Evergreen Terrace', companyProfile: { serviceArea: NBD_AREA } });
   const t = text(h);
-  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('a past customer\'s street address is not printed', !/742 Evergreen/.test(h) && !/Your neighbor at/i.test(t));
   ok('the fixed stat tiles are gone (5-star rating, 100% satisfaction, 0 cost)', !/Customer Rating|Satisfaction|Cost for Inspection|5★|100%/.test(t), (t.match(/.{0,30}(Customer Rating|Satisfaction|Cost for Inspection).{0,20}/) || [''])[0]);
   ok('the footer carries the profile service area, not "Lexington"', t.indexOf(NBD_AREA) !== -1 && !/Lexington/.test(t));
@@ -272,7 +272,7 @@ section('12. Company Introduction: no fallback service rows, no "quick approval"
 {
   const h = html('company_intro', { companyProfile: { services: [], financePartner: 'Test Lender' } });
   const t = text(h);
-  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('the hard-coded "Full insurance claim management" Storm Damage row is gone', !/insurance claim management/i.test(t));
   ok('with no profile services there are no service cards at all', !/class="svc-card"/.test(h) && !/Our Services/.test(t));
   ok('the financing blurb still prints (positive control)', /Test Lender/.test(t) && /affordable monthly payments/i.test(t));

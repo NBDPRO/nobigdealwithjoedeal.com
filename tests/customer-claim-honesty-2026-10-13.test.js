@@ -123,7 +123,7 @@ console.log('CLAIM HONESTY 2026-10-13 — (3) claim guide: no claim-handling or 
   ok('claim guide states the insurer decides the claim and rates',
     /Your insurance company decides your claim/.test(html) && /cannot predict it/.test(html) && /up to your insurance company/.test(html));
   ok('claim guide still states we estimate and document (no claim representation)',
-    /inspect, document and estimate the repair/.test(html));
+    /check the roof, document the damage and estimate the repair/.test(html));
 
   const hail = read('docs/services/hail-damage-insurance-claim.html');
   absent('public hail-claim page does not say insurers "cannot raise your rates"',
