@@ -4260,6 +4260,40 @@
 
   function _userId() { return (window._user && window._user.uid) || ''; }
   function _toast(msg, kind) { if (typeof window.showToast === 'function') window.showToast(msg, kind || 'info'); }
+  // One save, one toast (2026-12-14). A save or a send that also attaches the
+  // customer and writes their email raised three toasts in a row ("Attached to
+  // X", "Saved this email on X's customer record", "Estimate saved"), and with the
+  // rest the pile covered the Send button for ~4 s. The first two are held until
+  // the save lands: when all three happened they are one sentence, otherwise each
+  // is told in its own words, in its own order, as it always was. The outermost
+  // save or send opens the hold and ends it, so nothing held is ever lost.
+  let _held = null;   // { attach: { name, text, ded }, notes: [ { text, kind, part, what } ] }
+  function _holdOpen() { if (_held) return false; _held = { attach: null, notes: [] }; return true; }
+  function _holdFlush() {
+    const h = _held;
+    if (!h) return;
+    const attach = h.attach, notes = h.notes;
+    h.attach = null; h.notes = [];
+    if (attach) _toast(attach.text, 'success');
+    notes.forEach((n) => _toast(n.text, n.kind));
+  }
+  function _holdClose(mine) { if (mine) { _holdFlush(); _held = null; } }
+  // The estimate saved: one sentence when it was also attached and the customer's
+  // email or number was written; else the old toasts.
+  function _toastSaved() {
+    const h = _held;
+    const contact = h ? h.notes.filter((n) => n.part === 'contact') : [];
+    if (h && h.attach && contact.length) {
+      const a = h.attach;
+      const what = contact.map((n) => n.what).filter((w, i, all) => all.indexOf(w) === i).join(' and ');
+      h.attach = null; h.notes = h.notes.filter((n) => contact.indexOf(n) === -1);
+      _toast('Estimate saved and attached to ' + a.name + '; ' + what + ' added to their record.' + a.ded, 'success');
+      _holdFlush();
+      return;
+    }
+    _holdFlush();
+    _toast('✓ Estimate saved', 'success');
+  }
   function _linkMod() { return window.NBDEstimateCustomerLink || null; }
   // What autosave writes: the draft, who wrote it, and whether it is unsaved work.
   function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
@@ -4761,7 +4795,10 @@
     // The record's deductible moves the deposit, so say when it was filled in.
     const dedNow = state.claim ? state.claim.deductible : null;
     const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
-    _toast(created ? 'New customer ' + name + ' added and attached.' + ded : 'Attached to ' + name + '.' + ded, 'success');
+    const text = created ? 'New customer ' + name + ' added and attached.' + ded : 'Attached to ' + name + '.' + ded;
+    // A new customer was made from what is typed: nothing is written to them after.
+    if (_held && !created) _held.attach = { name, text, ded };
+    else _toast(text, 'success');
   }
 
   // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only
@@ -4815,7 +4852,7 @@
     if (String(c.phone || '').trim() !== r.phone) c.phone = r.phone;
     if (r.customer && state._cust && state._cust.id === id) state._cust.customer = r.customer;
     syncCustomerInputs();
-    (r.notes || []).forEach((n) => _toast(n.text, n.kind));
+    (r.notes || []).forEach((n) => { if (_held && n.part === 'contact' && n.kind === 'success') _held.notes.push(n); else _toast(n.text, n.kind); });
     return r;
   }
 
@@ -6285,6 +6322,11 @@
     if (b) b.hidden = !(window._v2SavedEstimateId || window._editingEstimateId);
   }
   async function _saveInner(opts) {
+    const mine = _holdOpen();
+    try { return await _saveInnerRun(opts); }
+    finally { _holdClose(mine); }
+  }
+  async function _saveInnerRun(opts) {
     opts = opts || {};
     const statusEl = document.getElementById('v2saveStatus');
     const btn = document.getElementById('v2saveBtn');
@@ -6417,9 +6459,7 @@
           + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : '')
           + (custNote ? ' ' + custNote : ''),
           (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
-        if (typeof window.showToast === 'function') {
-          window.showToast('✓ Estimate saved', 'success');
-        }
+        _toastSaved();
         if (custNote) _toast(custNote, 'warning');
         if (btn) { btn.textContent = '✓ Saved — Save Again?'; }
         // Re-enable after 2 seconds so user can save again after changes
@@ -6484,6 +6524,7 @@
     _signBusy = true;
     if (btn) btn.disabled = true;
     let w = null;
+    const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
     try {
       // Margin floor: an under-floor job needs an owner's or admin's confirm first.
       if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
@@ -6562,7 +6603,13 @@
       // copy. save() pins it and runs the signed / changed-elsewhere checks;
       // re-sending replaces the envelope, so "out for signature" is allowed.
       say('Saving the estimate…');
-      const estimateId = await save({ resend: true, contactDone: true });
+      // The save may move a New customer to Contacted, and that stage toast says
+      // "Nothing was sent" beside "Contract sent for signature": held for this save only.
+      const drip = (window.EmailDrip && typeof window.EmailDrip.hold === 'function') ? window.EmailDrip : null;
+      if (drip) drip.hold(true);
+      let estimateId = null;
+      try { estimateId = await save({ resend: true, contactDone: true }); }
+      finally { if (drip) drip.hold(false); }
       if (!estimateId) { closeTab(w); _notSaved(say); return 'failed'; }
 
       // 2. Send.
@@ -6600,6 +6647,7 @@
       if (typeof window.showToast === 'function') window.showToast(data.emailed ? 'Contract sent for signature' : 'Signing link ready', data.emailed ? 'success' : 'warning');
       return data.emailed ? 'sent' : 'link';
     } finally {
+      _holdClose(heldHere);
       _signBusy = false;
       if (btn) btn.disabled = false;
     }

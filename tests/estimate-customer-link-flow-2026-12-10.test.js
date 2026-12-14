@@ -963,6 +963,107 @@ async function main() {
     ok('a contact write that fails (not a throw) keeps its own sentence and not this one', F.toasts().indexOf('The estimate was saved, but the customer record could not be updated. Try again when you have signal.') !== -1 && F.toasts().indexOf(SAYS) === -1, F.toasts());
   });
 
+  await section('18. C6: one Send for Signature is not a pile of toasts, and "Nothing was sent" never sits beside "Contract sent" (replay 2026-12-14)', async () => {
+    // The replay's pile after one Send for Signature: "Attached to Pat Marlowe", "Saved this email on
+    // Pat Marlowe's customer record", "Nothing was sent. You can draft a stage email for Pat Marlowe from
+    // their customer page", "Estimate saved", "Contract sent for signature": five toasts, covering the
+    // button for ~4 s, and two of them contradicting each other. The stage-email toast comes from the
+    // real nbd-comms.js (a New customer's first estimate moves them to Contacted), so it runs here, and
+    // the stand-in for the dashboard's save makes the same move.
+    const COMMS = read('docs/pro/js/nbd-comms.js');
+    function withComms(B) {
+      B.env.sandbox.AbortController = AbortController;
+      B.env.sandbox.CustomEvent = function () {};
+      vm.runInContext(COMMS, B.env.sandbox, { filename: 'nbd-comms.js' });
+      const inner = B.W._saveEstimate;
+      B.W._saveEstimate = async (p) => {
+        const id = await inner(p);
+        // dashboard-bootstrap.module.js: the first estimate of a New customer → Contacted → the stage toast.
+        if (id && p.leadId && !B.noBump) await B.W.EmailDrip.onStageChange(p.leadId, 'new', 'contacted');
+        return id;
+      };
+      return B;
+    }
+    const NOTHING = /Nothing was sent/;
+    const typedForGlen = { name: 'G. Hartley', email: 'glen.new@example.test', phone: '513-555-0102', address: '2 Oak St, Dayton, OH 45402' };
+
+    // A matched customer (tapped on the card) and a typed new email.
+    const B = withComms(boot());
+    await open(B, {});
+    B.typeIn(typedForGlen);
+    B.price();
+    B.answers.push((card) => rowId(/Glen Hartley/)(card));
+    const r = await B.T.sendForSignature();
+    const t = B.toasts();
+    ok('the contract went out', r === 'sent' && B.of('callable').length === 1 && B.of('callable')[0][3].refused === false, [r, B.of('callable')]);
+    ok('the typed email is on the customer, and the customer is attached', (B.W._leads.find((l) => l.id === 'L2') || {}).email === 'glen.new@example.test' && B.st().customer.leadId === 'L2', B.st().customer);
+    ok('at most two toasts for the whole send', t.length <= 2, t);
+    ok('...one of them is the one sentence: saved, attached, the email on their record', t.indexOf('Estimate saved and attached to Glen Hartley; email added to their record.') !== -1, t);
+    ok('...the other is "Contract sent for signature"', t.indexOf('Contract sent for signature') !== -1, t);
+    ok('no toast says "Nothing was sent" when an envelope went out', !t.some((m) => NOTHING.test(m)), t);
+    ok('...and none of the three it replaces is shown as well', !t.some((m) => /^Attached to |^Saved this email on |^✓ Estimate saved$/.test(m)), t);
+
+    // The hold is over once the send is: the same stage move toasts again.
+    const before = B.toasts().length;
+    await B.W.EmailDrip.onStageChange('L2', 'contacted', 'inspected');
+    ok('after the send the stage toast is back (the hold was released)', B.toasts().length === before + 1 && NOTHING.test(B.toasts()[before]), B.toasts().slice(before));
+
+    // A send that fails still releases it.
+    const F = withComms(boot());
+    await open(F, {});
+    F.typeIn(typedForGlen);
+    F.price();
+    F.answers.push((card) => rowId(/Glen Hartley/)(card));
+    F.W._httpsCallable = () => async () => { throw Object.assign(new Error('internal'), { code: 'functions/internal' }); };
+    const rf = await F.T.sendForSignature();
+    const nf = F.toasts().length;
+    await F.W.EmailDrip.onStageChange('L2', 'contacted', 'inspected');
+    ok('a failed send releases the hold too', rf === 'failed' && F.toasts().length === nf + 1, [rf, F.toasts()]);
+
+    // Control: a plain Save is not a send: its stage toast is still honest, and its toasts still merge.
+    const S = withComms(boot());
+    await open(S, {});
+    S.typeIn(typedForGlen);
+    S.price();
+    S.answers.push((card) => rowId(/Glen Hartley/)(card));
+    await S.V2.save();
+    const ts = S.toasts();
+    ok('control: a plain Save keeps the stage-email toast (nothing was sent, and says so)', ts.some((m) => NOTHING.test(m)), ts);
+    ok('...and its three toasts are one sentence', ts.indexOf('Estimate saved and attached to Glen Hartley; email added to their record.') !== -1 && !ts.some((m) => /^Attached to |^Saved this email on |^✓ Estimate saved$/.test(m)), ts);
+
+    // Only when all three happen: attached and saved, with nothing written to the customer, stays two toasts as before.
+    const A = withComms(boot());
+    await open(A, {});
+    A.typeIn({ name: 'D. Price', email: 'devon@example.test', phone: '(513) 555-0101', address: '1 Elm St, Dayton, OH 45402' });
+    A.price();
+    A.answers.push((card) => rowId(/Devon Price/)(card));
+    await A.V2.save();
+    const ta = A.toasts();
+    ok('attached and saved with nothing to write: the two toasts it always raised', ta.indexOf('Attached to Devon Price.') !== -1 && ta.indexOf('✓ Estimate saved') !== -1, ta);
+    ok('...and no merged sentence', !ta.some((m) => /^Estimate saved and attached/.test(m)), ta);
+
+    // A customer already on the estimate and an email written: saved and written, as before (not attached just now).
+    const P = withComms(boot());
+    await open(P, { leadId: 'L2' });
+    P.typeIn({ email: 'glen.new@example.test' });
+    P.price();
+    await P.V2.save();
+    const tp = P.toasts();
+    ok('already attached: "Saved this email" and "Estimate saved" stay as they were', tp.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1 && tp.indexOf('✓ Estimate saved') !== -1, tp);
+
+    // The estimate did not save after the customer was attached: the attach is still told.
+    const X = withComms(boot());
+    X.noBump = true;
+    await open(X, {});
+    X.typeIn(typedForGlen);
+    X.price();
+    X.answers.push((card) => rowId(/Glen Hartley/)(card));
+    X.W._saveEstimate = async () => null;
+    await X.V2.save();
+    const tx = X.toasts();
+    ok('a save that did not land still says who it was attached to and what was written, in the old words', tx.indexOf('Attached to Glen Hartley.') !== -1 && tx.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1 && !tx.some((m) => /^Estimate saved and/.test(m)), tx);
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {
