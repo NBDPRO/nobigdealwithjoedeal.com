@@ -77,6 +77,16 @@ banned.forEach((w) => ok('flags "' + w + '"', QQ.scanForbidden('We do ' + w + ' 
 ok('allows "GAF Certified" and "shingles"', QQ.scanForbidden('GAF Certified crew, new shingles, flashing').length === 0);
 ok('inspection suggests Roof Check', QQ.scanForbidden('inspection')[0].hint === 'Roof Check');
 
+// Joe 2026-12-14 (option 3): the 3% fee stays on every card; the email points debit payers to check or ACH.
+{
+  const lm = QQ.buildModel({ lines: [{ text: 'Repair', price: '500' }], lead: { firstName: 'Test', email: 'qq-test@example.com', customerId: 'NBD-TEST' } });
+  const withLink = QQ.buildEmail(lm, { url: 'https://buy.stripe.com/test_x', amountCents: 51500, feeCents: 1500 });
+  const noLink = QQ.buildEmail(lm, null);
+  ok('email with a card link carries the debit note', withLink.text.indexOf(QQ.DEBIT_NOTE) !== -1 && /check or bank transfer \(ACH\)/.test(QQ.DEBIT_NOTE));
+  ok('email without a card link has no debit note', noLink.text.indexOf(QQ.DEBIT_NOTE) === -1);
+  ok('debit note passes the wording check', QQ.scanForbidden(QQ.DEBIT_NOTE).length === 0);
+}
+
 // Model, PDF, email
 const lead = { firstName: 'Test', lastName: 'Customer', address: '1 Test St, Test, OH', email: 'qq-test@example.com', phone: '(000) 000-0000', customerId: 'NBD-TEST' };
 const model = QQ.buildModel({ lines, options, lead, quoteDate: '2026-12-14', validThrough: '2027-01-13', intro: 'Thanks for having us out.', number: 'NBD-TEST-Q261214' });

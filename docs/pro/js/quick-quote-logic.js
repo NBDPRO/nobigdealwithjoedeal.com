@@ -33,6 +33,9 @@
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
+  // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
+  var DOC_ORANGE = '#BD5728';
+  var DEBIT_NOTE = 'Paying with a debit card? You can pay by check or bank transfer (ACH) instead, with no card fee.';
   var VALID_DAYS = 30;
   var MAX_LINES = 40;
   var MAX_OPTIONS = 10;
@@ -353,7 +356,7 @@
     '.co-name{font-size:17pt;font-weight:800;color:#1A3057;letter-spacing:.2px}',
     '.co-line{color:#4C4C4D;font-size:9.5pt}',
     '.doc-meta{text-align:right;font-size:9.5pt;color:#4C4C4D}',
-    '.doc-meta .doc-title{font-family:Montserrat,"Segoe UI",Helvetica,Arial,sans-serif;font-size:15pt;font-weight:800;color:#BD5728;text-transform:uppercase;letter-spacing:1px}',
+    '.doc-meta .doc-title{font-family:Montserrat,"Segoe UI",Helvetica,Arial,sans-serif;font-size:15pt;font-weight:800;color:' + DOC_ORANGE + ';text-transform:uppercase;letter-spacing:1px}',
     '.cust{background:#F6F7F8;border:1px solid #DFE2E7;border-radius:6px;padding:10px 12px;margin-bottom:14px;display:flex;justify-content:space-between;gap:16px}',
     '.cust .lbl{font-size:8pt;text-transform:uppercase;letter-spacing:.8px;color:#4C4C4D}',
     '.cust .nm{font-weight:700;color:#1A3057;font-size:11.5pt}',
@@ -451,6 +454,8 @@
     if (link && link.url) {
       lines.push('');
       lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link (a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + ' is added): ' + link.url);
+      // Joe, 2026-12-14: keep the fee on every card, and point debit payers to a no-fee way to pay.
+      lines.push(DEBIT_NOTE);
     }
     lines.push('');
     lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
@@ -462,7 +467,7 @@
     var html = '<div style="font-family:Lato,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#14181F">'
       + text.split('\n\n').map(function (p) {
         var e = esc(p).replace(/\n/g, '<br>');
-        if (link && link.url) e = e.replace(esc(link.url), '<a href="' + esc(link.url) + '" style="color:#BD5728;font-weight:700">Pay by card</a>');
+        if (link && link.url) e = e.replace(esc(link.url), '<a href="' + esc(link.url) + '" style="color:' + DOC_ORANGE + ';font-weight:700">Pay by card</a>');
         return '<p style="margin:0 0 12px">' + e + '</p>';
       }).join('') + '</div>';
     var subject = (m.title || 'Proposal') + ' from ' + (c.name || 'us') + (m.number ? ' (' + m.number + ')' : '');
@@ -536,6 +541,7 @@
     NBD_COMPANY: NBD_COMPANY,
     DEPOSIT_THRESHOLD_CENTS: DEPOSIT_THRESHOLD_CENTS,
     CARD_FEE_PCT: CARD_FEE_PCT,
+    DEBIT_NOTE: DEBIT_NOTE,
     MAX_PHOTOS: MAX_PHOTOS,
     FORBIDDEN_IDS: FORBIDDEN.map(function (f) { return f[0]; }),
     scanForbidden: scanForbidden,
