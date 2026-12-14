@@ -471,9 +471,10 @@ async function main() {
   await section('3c. Unassign leaves nothing of the old customer on the estimate (DS-2)', async () => {
     const theirs = { name: '1 Elm St, Dayton, OH 45402', claim: { carrier: 'Example Mutual', number: 'CLM-1', adjuster: 'Ada Adjuster', deductible: 1000 }, photos: [{ id: 'p1', url: 'https://example.test/p1.jpg' }] };
     const B = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, theirs) } });
+    B.answers.push('yes');   // this estimate holds a claim and a photo, so Unassign asks first (3e); the rep says yes
     const r = await B.L.assign('E1', null);
     const e = B.est('E1');
-    ok('unassigned', r.ok === true && e.leadId === null, r);
+    ok('unassigned (after the one question 3e covers)', r.ok === true && e.leadId === null && B.cards.length === 1, r);
     ok('no name, address, email or phone of the old customer is left', e.owner === '' && e.addr === '' && e.customerEmail === '' && e.customerPhone === '', e);
     ok('their claim details and their photos are gone', e.claim === null && same(e.photos, []), [e.claim, e.photos]);
     ok('a name that only repeated their address is gone, so the next save names it for the new customer', e.name === '', e.name);
@@ -484,6 +485,107 @@ async function main() {
     // Reopened and attached to the right customer: nothing of the first one comes back.
     const again = await B.L.assign('E1', 'L3');
     ok('then assigned to the right customer: theirs alone', again.ok === true && B.est('E1').owner === 'Caleb Ross' && /9 Pine St/.test(B.est('E1').addr) && B.est('E1').customerEmail === 'caleb@example.test' && B.est('E1').claim === null, B.est('E1'));
+  });
+
+  await section('3e. Unassign asks first when it would clear claim details or photos that exist nowhere else (B1, repair 2026-12-14)', async () => {
+    const claim = { carrier: 'Example Mutual', number: 'CLM-TEST-0002', adjuster: 'Ada Adjuster', dateOfLoss: '2026-11-02', deductible: 1000, acv: 8000, recoverableDepreciation: null, policyNumber: '' };
+    const photo = (n) => ({ id: 'p' + n, url: 'https://example.test/p' + n + '.jpg' });
+    const glen = (extra) => Object.assign({ userId: 'u1', leadId: 'L2', name: 'Oak roof', owner: 'Glen Hartley', addr: '2 Oak St, Dayton, OH 45402', customerEmail: '', customerPhone: '513-555-0102', grandTotal: 8000 }, extra);
+    const boot5 = (extra, o) => boot(Object.assign({ estimates: { E5: glen(extra) } }, o || {}));
+    const patchKeys = (B) => B.writes(/^estimates\/E5$/).map((c) => c[2]);
+
+    // A claim and 3 photos: one question that names both, in plain words.
+    const A = boot5({ claim, photos: [photo(1), photo(2), photo(3)] });
+    A.answers.push('yes');
+    const a = await A.L.assign('E5', null);
+    ok('one card is shown, titled with the customer\'s first name', A.cards.length === 1 && (A.cards[0] || {}).title === 'Unassign Glen?', A.cards.map((c) => c.title));
+    ok('it names exactly what will be cleared, in one sentence', (A.cards[0] || {}).body === 'This also clears the insurance claim details and 3 photos from the estimate.', (A.cards[0] || {}).body);
+    ok('it has an Unassign button and a cancel, and Esc is the cancel', same(((A.cards[0] || {}).buttons || []).map((b) => b.id), ['yes', 'no']) && (A.cards[0] || {}).escId === 'no', (A.cards[0] || {}).buttons);
+    ok('a yes unassigns, with the same patch as before (owner, address, email, phone, claim, photos, and a name that only repeats them)', a && a.ok === true && a.message === '✓ Estimate unassigned'
+      && A.est('E5').leadId === null && A.est('E5').owner === '' && A.est('E5').addr === '' && A.est('E5').customerEmail === '' && A.est('E5').customerPhone === ''
+      && A.est('E5').claim === null && same(A.est('E5').photos, []) && A.est('E5').name === 'Oak roof', [a, A.est('E5')]);
+
+    // Cancel: nothing is written, nothing is called.
+    const C = boot5({ claim, photos: [photo(1), photo(2), photo(3)] });
+    C.answers.push('no');
+    const c = await C.L.assign('E5', null);
+    ok('a cancel writes nothing, never calls the dashboard\'s assign, and says nothing is wrong', c === null && C.writes().length === 0 && C.of('registry').length === 0 && C.of('deal').length === 0, [c, C.calls]);
+    ok('the estimate is exactly as it was (customer, claim, photos)', C.est('E5').leadId === 'L2' && same(C.est('E5').claim, claim) && C.est('E5').photos.length === 3 && C.est('E5').owner === 'Glen Hartley', C.est('E5'));
+    const E = boot5({ claim, photos: [photo(1)] });   // no answer queued: the card's Esc
+    const e = await E.L.assign('E5', null);
+    ok('Esc (or a tap outside) is a cancel too', e === null && E.cards.length === 1 && E.writes().length === 0 && E.of('registry').length === 0, [e, E.calls]);
+
+    // The wording follows what is there.
+    const onlyClaim = boot5({ claim, photos: [] });
+    await onlyClaim.L.assign('E5', null);
+    ok('a claim and no photos: the claim only', onlyClaim.cards.length === 1 && (onlyClaim.cards[0] || {}).body === 'This also clears the insurance claim details from the estimate.', onlyClaim.cards.map((x) => x.body));
+    const onlyOne = boot5({ claim: null, photos: [photo(1)] });
+    await onlyOne.L.assign('E5', null);
+    ok('one photo and no claim: "1 photo"', onlyOne.cards.length === 1 && (onlyOne.cards[0] || {}).body === 'This also clears 1 photo from the estimate.', onlyOne.cards.map((x) => x.body));
+    const onlyTwo = boot5({ photos: [photo(1), photo(2)] });
+    await onlyTwo.L.assign('E5', null);
+    ok('photos with no claim key at all: "2 photos"', onlyTwo.cards.length === 1 && (onlyTwo.cards[0] || {}).body === 'This also clears 2 photos from the estimate.', onlyTwo.cards.map((x) => x.body));
+    const noName = boot5({ claim, photos: [], owner: '' });
+    noName.W._leads = noName.W._leads.filter((l) => l.id !== 'L2');
+    await noName.L.assign('E5', null);
+    ok('a customer the page does not list and an estimate with no name: "this customer", never a blank or "undefined"', noName.cards.length === 1 && (noName.cards[0] || {}).title === 'Unassign this customer?', noName.cards.map((x) => x.title));
+
+    // Nothing of the rep's own to lose: still one tap, no card.
+    for (const [label, extra] of [
+      ['no claim key and no photos key', {}],
+      ['claim null and no photos', { claim: null, photos: [] }],
+      ['a claim object with every field empty', { claim: { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' }, photos: [] }],
+    ]) {
+      const N = boot5(extra);
+      const n = await N.L.assign('E5', null);
+      ok(label + ': unassigned in one tap, no card, no confirm', n && n.ok === true && N.cards.length === 0 && N.of('confirm').length === 0 && N.est('E5').leadId === null, [n, N.cards]);
+    }
+
+    // Only Unassign asks: a move to ANOTHER customer keeps the full blanking and asks nothing (the first customer's must not stay).
+    const M = boot5({ claim, photos: [photo(1), photo(2)] });
+    const m = await M.L.assign('E5', 'L3');
+    ok('a move to a different customer clears the claim and photos with no question', m.ok === true && M.cards.length === 0 && M.est('E5').claim === null && same(M.est('E5').photos, []) && M.est('E5').owner === 'Caleb Ross', [m, M.est('E5')]);
+    // And assigning an unassigned estimate to its first customer keeps its own claim (nothing is cleared, so nothing is asked).
+    const K = boot5({ leadId: null, claim, photos: [photo(1)] });
+    const k = await K.L.assign('E5', 'L4');
+    ok('attaching a walk-in estimate asks nothing and keeps what the rep typed for the job', k.ok === true && K.cards.length === 0 && same(K.est('E5').claim, claim) && K.est('E5').photos.length === 1, [k, K.est('E5')]);
+
+    // A copy never asks: it starts blank by design (the original keeps everything).
+    const D = boot5({ claim, photos: [photo(1), photo(2)] });
+    D.W._duplicateEstimate = async (id) => {
+      D.fs['estimates/Ecopy'] = Object.assign({}, D.fs['estimates/' + id], { leadId: null, name: 'Oak roof (copy)', userId: 'u1' });
+      D.reload();
+      return 'Ecopy';
+    };
+    await D.W.duplicateEstimateAction('E5');
+    ok('Duplicate does not ask, and the copy is still blank of the first customer\'s claim and photos', D.cards.length === 0 && D.of('confirm').length === 0
+      && D.fs['estimates/Ecopy'].claim === null && same(D.fs['estimates/Ecopy'].photos, []) && D.fs['estimates/Ecopy'].owner === '', D.fs['estimates/Ecopy']);
+    ok('and the original keeps its claim and photos', same(D.est('E5').claim, claim) && D.est('E5').photos.length === 2, D.est('E5'));
+
+    // A homeowner link already sent asks first; a no there ends it before the claim question.
+    const deals = [{ id: 'D5', estimateId: 'E5', leadId: 'L2', sentAt: '2026-12-01T10:00:00.000Z' }];
+    const S = boot5({ claim, photos: [photo(1)] }, { deals });
+    S.confirmAnswer = false;
+    const s = await S.L.assign('E5', null);
+    ok('a no to the sent-link question stops there: the claim question is not shown', s === null && S.of('confirm').length === 1 && S.cards.length === 0 && S.writes().length === 0, [s, S.calls]);
+    const T = boot5({ claim, photos: [photo(1)] }, { deals });
+    T.confirmAnswer = true; T.answers.push('no');
+    const t = await T.L.assign('E5', null);
+    ok('a yes to the sent link and a no to the claim question writes nothing', t === null && T.of('confirm').length === 1 && T.cards.length === 1 && T.writes().length === 0 && T.of('registry').length === 0 && T.of('deal').length === 0, [t, T.calls]);
+    const U = boot5({ claim, photos: [photo(1)] }, { deals });
+    U.confirmAnswer = true; U.answers.push('yes');
+    const u = await U.L.assign('E5', null);
+    ok('a yes to both unassigns, and the open deal lets go of the customer', u && u.ok === true && U.est('E5').leadId === null && U.est('E5').claim === null && same(U.of('deal'), [['deal', 'D5', { leadId: null, customerEmail: '', customerPhone: '' }]]), [u, U.of('deal')]);
+
+    // The estimate changes while the question is open: what the rep agreed to is no longer what would happen.
+    const G = boot5({ claim: null, photos: [photo(1)] });
+    G.answers.push((card) => { G.fs['estimates/E5'].claim = claim; G.fs['estimates/E5'].photos = [photo(1), photo(2), photo(3)]; return 'yes'; });
+    const g = await G.L.assign('E5', null);
+    ok('a claim and two more photos added while the card was open: refused in words, nothing written or unassigned', g && g.ok === false && /changed/i.test(g.message) && G.writes().length === 0 && G.of('registry').length === 0 && G.est('E5').leadId === 'L2', [g, G.calls]);
+    const Q = boot5({ claim, photos: [photo(1)] });
+    Q.answers.push(() => { Q.fs['estimates/E5'].claim = null; Q.fs['estimates/E5'].photos = []; return 'yes'; });
+    const q = await Q.L.assign('E5', null);
+    ok('what was shown is gone by the time of the yes: the unassign still goes through (nothing more is cleared than was named)', q && q.ok === true && Q.est('E5').leadId === null, q);
   });
 
   await section('3d. Assign puts the card\'s customer on the estimate even when the dashboard\'s list does not hold them (DS-3)', async () => {

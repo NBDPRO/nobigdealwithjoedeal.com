@@ -852,10 +852,53 @@
     var CB = root && root.CloseBoard;
     try { return CB && typeof CB.findOpenDealForEstimate === 'function' ? CB.findOpenDealForEstimate(estimateId) : null; } catch (_) { return null; }
   }
-  function sharedLinkOk(estimateId, leadId) {
+  function linkIsShared(estimateId, leadId) {
     var d = openDeal(estimateId);
-    if (!d || !d.sentAt || String(d.leadId || '') === (leadId || '')) return Promise.resolve(true);
+    return !!(d && d.sentAt && String(d.leadId || '') !== (leadId || ''));
+  }
+  function sharedLinkOk(estimateId, leadId) {
+    if (!linkIsShared(estimateId, leadId)) return Promise.resolve(true);
     return Promise.resolve((root.nbdConfirm || function (m) { return root.confirm(m); })(MSG_LINK_SENT));
+  }
+
+  // Unassign clears the claim details and photos with the rest. Those may exist
+  // nowhere else (the rep typed them for this job), and one tap has no undo: when
+  // there is any, ask first and name exactly what goes. A copy and a move to
+  // ANOTHER customer clear them the same way and ask nothing (the first
+  // customer's must not stay).
+  function claimHasData(c) {
+    if (!c || typeof c !== 'object') return false;
+    return ['carrier', 'number', 'adjuster', 'dateOfLoss', 'policyNumber'].some(function (k) { return !!str(c[k]); })
+      || ['deductible', 'acv', 'recoverableDepreciation'].some(function (k) { return c[k] != null && c[k] !== '' && !(typeof c[k] === 'number' && !isFinite(c[k])); });
+  }
+  function atRisk(est) {
+    est = est || {};
+    return { claim: claimHasData(est.claim), photos: Array.isArray(est.photos) ? est.photos.length : 0 };
+  }
+  function clearOk(est, risk) {
+    var peek = peekCustomer(est.leadId), c = peek && peek.customer;
+    var who = str(c && c.firstName) || displayName(c) || str(est.owner) || 'this customer';
+    var parts = [];
+    if (risk.claim) parts.push('the insurance claim details');
+    if (risk.photos) parts.push(risk.photos + (risk.photos === 1 ? ' photo' : ' photos'));
+    return api.ask({
+      kind: 'unassign', title: 'Unassign ' + who + '?', body: 'This also clears ' + parts.join(' and ') + ' from the estimate.',
+      buttons: [{ id: 'yes', label: 'Unassign', primary: true }, { id: 'no', label: 'Cancel' }], escId: 'no'
+    }).then(function (a) { return a === 'yes'; });
+  }
+  // The question stayed open as long as the rep took. Read the estimate again and
+  // stop, writing nothing, if what he agreed to is no longer what would happen.
+  // → { est } (the estimate as it is now) or { no: message }.
+  function stillSo(estimateId, est, named) {
+    return readDoc('estimates', estimateId).then(function (f) {
+      if (!f) return { est: est };   // no answer: the same fallback the first read takes
+      if (f._missing) return { no: 'Could not load that estimate. Try again.' };
+      var now = atRisk(f);
+      if (String(f.leadId || '') !== String(est.leadId || '') || (named && ((now.claim && !named.claim) || now.photos > named.photos))) {
+        return { no: 'This estimate changed while you were deciding, so nothing was changed. Try again.' };
+      }
+      return { est: f };
+    });
   }
 
   // → { ok, message, kind, customer?, leadId? }. leadId null = Unassign.
@@ -881,13 +924,26 @@
       var lock = V2.lockOf(est);
       if (lock) return no(LOCKED[lock]);
 
+      var asked = linkIsShared(estimateId, leadId);   // a question will be on screen: read the estimate again afterwards
+      var named = null;                               // what Unassign said it would clear
       var target = sharedLinkOk(estimateId, leadId).then(function (go) {
         if (!go) return null;
-        if (!leadId) return { status: 'live', customer: null };
-        return opts.customer && String(opts.customer.id) === leadId ? { status: statusOf(opts.customer), customer: opts.customer } : resolveCustomer(leadId);
+        if (leadId) return opts.customer && String(opts.customer.id) === leadId ? { status: statusOf(opts.customer), customer: opts.customer } : resolveCustomer(leadId);
+        var risk = atRisk(est);
+        if (!risk.claim && !risk.photos) return { status: 'live', customer: null };
+        asked = true; named = risk;
+        return clearOk(est, risk).then(function (yes) { return yes ? { status: 'live', customer: null } : null; });
+      }).then(function (t) {
+        if (!t || !asked) return t;
+        return stillSo(estimateId, est, named).then(function (s) {
+          if (s.no) return { refused: s.no };
+          est = s.est;
+          return t;
+        });
       });
       return target.then(function (t) {
         if (!t) return null;
+        if (t.refused) return no(t.refused);
         if (leadId && (t.status === 'deleted' || t.status === 'missing')) return no('Could not find that customer.');
         if (leadId && t.status === 'unknown') return no('Could not load that customer. Try again.');
         var customer = t.customer;
