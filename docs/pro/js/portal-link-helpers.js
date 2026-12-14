@@ -694,7 +694,7 @@ Bookmark it; the link stays live as we work through the project.
     // 3.5s timeout safety net for browsers that fully cancel the
     // navigation (no load + no error events).
     const iframe = overlay.querySelector('#nbd-portal-preview-iframe');
-    _loadShareBanner(overlay, iframe, lead);
+    try { _loadShareBanner(overlay, iframe, lead); } catch (_) { /* the share bar is an extra: the preview opens without it */ }
     const stateEl = overlay.querySelector('#nbd-portal-preview-overlay-state');
     let resolved = false;
     function _showBlocked() {
