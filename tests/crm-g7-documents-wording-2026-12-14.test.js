@@ -275,7 +275,7 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
       getTpl: (id) => (id === 'T1' ? tpl : null), catColor: () => '#000', catIcon: () => '', renderItemRow: () => '',
       readTotals: () => null, readLines: () => [], lineQty: () => 0, lineRetailTotal: () => 0, lineRetailPerUnit: () => 0, isCostUnset: () => false,
       memberDiscountPreview: () => null, money: (n) => '$' + n, signedMoney: (n) => '$' + n, totalsAdjustmentRow: () => '', warrantySentence: () => '',
-      brandColors: () => ({ primary: '#000', accent: '#000' }), brandLogo: () => '', companyName: () => 'Test Co', tiersApplyNow: () => false, TIER_LABELS: {}, defaultEstimateName: () => 'Test' };
+      brandColors: () => ({ primary: '#000', accent: '#000' }), brandLogo: () => '', companyName: () => 'Test Co', paperLogo: () => '', ensurePaperFonts: () => {}, tiersApplyNow: () => false, TIER_LABELS: {}, defaultEstimateName: () => 'Test' };
     vm.createContext(ctx);
     vm.runInContext(K.sliceFn(ui, 'renderTplSection') + '\n' + K.sliceFn(ui, 'renderPreview'), ctx);
     const build = visibleText(ctx.renderTplSection('T1'));
