@@ -213,6 +213,24 @@ async function run() {
   await assertSucceeds(getDoc(doc(alice, 'catalogCosts/co-a')));
   await assertFails(setDoc(doc(alice, 'catalogCosts/co-a'), { costs: {} }));
   await assertSucceeds(setDoc(doc(admin, 'catalogCosts/co-a'), { costs: {} }));
+  //     Company prices (2026-12-14): the per-line customer prices a company
+  //     sets at setup (jtRetail + priceSetup) ride the same doc and so the
+  //     same split. Another tenant can neither read nor set them; a rep reads
+  //     them (estimates need them) but cannot change them; the company admin
+  //     and a self-serve owner (companyId == uid, the wizard's write) can.
+  {
+    const prices = { jtRetail: { 'jt-jtgrreseal-1': 80 }, priceSetup: { mode: 'own', at: '2026-12-14T00:00:00.000Z' } };
+    const sam = env.authenticatedContext('sam', { role: 'company_admin', companyId: 'sam' }).firestore();
+    await assertSucceeds(setDoc(doc(sam, 'catalogCosts/sam'), prices, { merge: true }));
+    await assertSucceeds(getDoc(doc(sam, 'catalogCosts/sam')));
+    await assertFails(getDoc(doc(bob, 'catalogCosts/sam')));
+    await assertFails(setDoc(doc(bob, 'catalogCosts/sam'), prices, { merge: true }));
+    await assertFails(setDoc(doc(sam, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertFails(setDoc(doc(alice, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertSucceeds(setDoc(doc(coAdmin, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertSucceeds(getDoc(doc(alice, 'catalogCosts/co-a')));
+    await assertFails(setDoc(doc(viewer, 'catalogCosts/co-v'), prices, { merge: true }));
+  }
 
   // 7. user cannot read another user's email_log row
   await assertFails(getDoc(doc(bob, 'email_log/log1')));
