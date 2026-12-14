@@ -606,10 +606,12 @@ async function main() {
       ok(label + ': unassigned in one tap, no card, no confirm', n && n.ok === true && N.cards.length === 0 && N.of('confirm').length === 0 && N.est('E5').leadId === null, [n, N.cards]);
     }
 
-    // Only Unassign asks: a move to ANOTHER customer keeps the full blanking and asks nothing (the first customer's must not stay).
+    // A move to ANOTHER customer clears the same things, so it asks the same way (G2, final review; section 3f has the whole of it). It used to
+    // clear them with no question. The full blanking after a yes is unchanged: the first customer's must not stay.
     const M = boot5({ claim, photos: [photo(1), photo(2)] });
+    M.answers.push('yes');
     const m = await M.L.assign('E5', 'L3');
-    ok('a move to a different customer clears the claim and photos with no question', m.ok === true && M.cards.length === 0 && M.est('E5').claim === null && same(M.est('E5').photos, []) && M.est('E5').owner === 'Caleb Ross', [m, M.est('E5')]);
+    ok('a move to a different customer asks first (G2), and after a yes clears the claim and photos as before', m.ok === true && M.cards.length === 1 && M.est('E5').claim === null && same(M.est('E5').photos, []) && M.est('E5').owner === 'Caleb Ross', [m, M.est('E5')]);
     // And assigning an unassigned estimate to its first customer keeps its own claim (nothing is cleared, so nothing is asked).
     const K = boot5({ leadId: null, claim, photos: [photo(1)] });
     const k = await K.L.assign('E5', 'L4');
@@ -751,13 +753,216 @@ async function main() {
     ok('what is blanked is the estimate as it is when he says yes: a name that became the old address meanwhile goes too', !!rn && rn.ok === true && Rn.est('E5').leadId === null && Rn.est('E5').name === '', [rn, Rn.est('E5')]);
   });
 
+  await section('3f. A move to a DIFFERENT customer asks first when it would clear claim details or photos, like Unassign (G2, final review)', async () => {
+    // A rep fixing "Smyth" to "Smith" must not lose the carrier, the claim number, the deductible (it moves the deposit) or the picked
+    // photos with one tap and no undo. Same rule as Unassign: ask only when there is something to lose, name what goes and the new customer.
+    const claim = { carrier: 'Example Mutual', number: 'CLM-TEST-0006', adjuster: 'Ada Adjuster', dateOfLoss: '2026-11-02', deductible: 1000, acv: 8000, recoverableDepreciation: null, policyNumber: '' };
+    const photo = (n) => ({ id: 'p' + n, url: 'https://example.test/p' + n + '.jpg' });
+    const SMYTH = { firstName: 'Glen', lastName: 'Smyth', address: '2 Oak St, Dayton, OH 45402', email: '', phone: '513-555-0102' };
+    const SMITH = { firstName: 'Glen', lastName: 'Smith', address: '12 Maple Ct, Dayton, OH 45402', email: 'glen.smith@example.test', phone: '513-555-0112' };
+    const est6 = (extra) => Object.assign({ userId: 'u1', leadId: 'L6', name: 'Oak roof', owner: 'Glen Smyth', addr: SMYTH.address, customerEmail: '', customerPhone: SMYTH.phone, grandTotal: 8000 }, extra);
+    const boot6 = (extra, o) => {
+      const B = boot(Object.assign({ leadDocs: { L6: SMYTH, L8: SMITH }, estimates: { E6: est6(extra) } }, o || {}));
+      B.W._leads.push(Object.assign({ id: 'L6', userId: 'u1' }, SMYTH), Object.assign({ id: 'L8', userId: 'u1' }, SMITH));
+      return B;
+    };
+    const ASKS = 'This also clears the insurance claim details and 3 photos from the estimate.';
+    const CHANGED = 'This estimate changed while you were deciding, so nothing was changed. Try again.';
+    const three = [photo(1), photo(2), photo(3)];
+
+    // A claim and 3 photos: one question, before anything is written, naming the NEW customer and what goes.
+    const A = boot6({ claim, photos: three });
+    let seen = null;
+    A.answers.push((card) => { seen = { writes: A.writes().length, registry: A.of('registry').length, deals: A.of('deal').length }; return 'yes'; });
+    const a = await A.L.assign('E6', 'L8');
+    ok('G2: one card is shown, titled with the NEW customer\'s full name (two customers can share a first name)', A.cards.length === 1 && (A.cards[0] || {}).title === 'Assign to Glen Smith?', A.cards.map((c) => c.title));
+    ok('G2: it names exactly what will be cleared, in the same sentence Unassign uses', (A.cards[0] || {}).body === ASKS, (A.cards[0] || {}).body);
+    ok('G2: an Assign button (the main one) and a Cancel, and Esc is the Cancel', same((A.cards[0] || {}).buttons, [{ id: 'yes', label: 'Assign', primary: true }, { id: 'no', label: 'Cancel' }]) && (A.cards[0] || {}).escId === 'no', (A.cards[0] || {}).buttons);
+    ok('G2: the question comes before any write, any assign call and any change to the open deal', !!seen && seen.writes === 0 && seen.registry === 0 && seen.deals === 0, seen);
+    ok('G2: a yes moves it, with the full blanking as before (claim and photos gone, the new customer\'s name, address, email and phone on it)', a && a.ok === true && a.message === '✓ Assigned to Glen'
+      && A.est('E6').leadId === 'L8' && A.est('E6').claim === null && same(A.est('E6').photos, []) && A.est('E6').owner === 'Glen Smith' && A.est('E6').addr === SMITH.address
+      && A.est('E6').customerEmail === 'glen.smith@example.test' && A.est('E6').customerPhone === '513-555-0112' && A.est('E6').name === 'Oak roof', [a, A.est('E6')]);
+
+    // Cancel: the estimate is exactly as it was. Nothing written, nothing called, nothing said.
+    const C = boot6({ claim, photos: three });
+    const before = JSON.stringify(C.est('E6')), listBefore = JSON.stringify(C.W._estimates.find((e) => e.id === 'E6'));
+    C.answers.push('no');
+    const c = await C.L.assign('E6', 'L8');
+    ok('G2: a Cancel writes nothing, never calls the dashboard\'s assign and says nothing is wrong', c === null && C.writes().length === 0 && C.of('registry').length === 0 && C.of('deal').length === 0 && C.of('confirm').length === 0, [c, C.calls]);
+    ok('G2: …and the estimate is exactly as it was (stored copy and the list the page holds)', JSON.stringify(C.est('E6')) === before && JSON.stringify(C.W._estimates.find((e) => e.id === 'E6')) === listBefore, [C.est('E6'), before]);
+    ok('G2: …and the old customer was not touched', C.writes(/^leads\//).length === 0 && C.lead('L6').primaryEstimateId === undefined, C.writes(/^leads\//));
+    const E = boot6({ claim, photos: [photo(1)] });   // no answer queued: Esc, or a tap outside the card
+    const e = await E.L.assign('E6', 'L8');
+    ok('G2: Esc (or a tap outside) is a Cancel too', e === null && E.cards.length === 1 && E.writes().length === 0 && E.of('registry').length === 0 && E.est('E6').leadId === 'L6' && E.est('E6').photos.length === 1, [e, E.calls]);
+
+    // The words follow what is there, as for Unassign.
+    const onlyClaim = boot6({ claim, photos: [] });
+    await onlyClaim.L.assign('E6', 'L8');
+    ok('G2: a claim and no photos: the claim only', onlyClaim.cards.length === 1 && (onlyClaim.cards[0] || {}).body === 'This also clears the insurance claim details from the estimate.', onlyClaim.cards.map((x) => x.body));
+    const onePhoto = boot6({ claim: null, photos: [photo(1)] });
+    await onePhoto.L.assign('E6', 'L8');
+    ok('G2: one photo and no claim: "1 photo"', onePhoto.cards.length === 1 && (onePhoto.cards[0] || {}).body === 'This also clears 1 photo from the estimate.', onePhoto.cards.map((x) => x.body));
+    const twoPhotos = boot6({ photos: [photo(1), photo(2)] });
+    await twoPhotos.L.assign('E6', 'L8');
+    ok('G2: photos and no claim key at all: "2 photos"', twoPhotos.cards.length === 1 && (twoPhotos.cards[0] || {}).body === 'This also clears 2 photos from the estimate.', twoPhotos.cards.map((x) => x.body));
+
+    // Who the new customer is called: the name, else the address, else "this customer"; never a blank or "undefined".
+    const biz = boot6({ claim, photos: [] });
+    biz.W._leads.push({ id: 'L9', businessName: 'Harbor Roofing LLC', address: '4 Ash Ct, Dayton, OH 45402', userId: 'u1' });
+    biz.fs['leads/L9'] = { businessName: 'Harbor Roofing LLC', address: '4 Ash Ct, Dayton, OH 45402' };
+    await biz.L.assign('E6', 'L9');
+    ok('G2: a customer with only a business name: the title names that business', (biz.cards[0] || {}).title === 'Assign to Harbor Roofing LLC?', biz.cards.map((x) => x.title));
+    const addrOnly = boot6({ claim, photos: [] });
+    addrOnly.W._leads.push({ id: 'L9', address: '4 Ash Ct, Dayton, OH 45402', userId: 'u1' });
+    addrOnly.fs['leads/L9'] = { address: '4 Ash Ct, Dayton, OH 45402' };
+    await addrOnly.L.assign('E6', 'L9');
+    ok('G2: a customer with only an address: the title names the address', (addrOnly.cards[0] || {}).title === 'Assign to 4 Ash Ct, Dayton, OH 45402?', addrOnly.cards.map((x) => x.title));
+    const bare = boot6({ claim, photos: [] });
+    bare.W._leads.push({ id: 'L9', userId: 'u1' });
+    bare.fs['leads/L9'] = { phone: '513-555-0119' };
+    await bare.L.assign('E6', 'L9');
+    ok('G2: a customer with no name and no address: "this customer"', (bare.cards[0] || {}).title === 'Assign to this customer?', bare.cards.map((x) => x.title));
+    // A customer the page does not list yet (an archived one the card picked): the card hands the record over, and that is who is named.
+    const ARCH = { id: 'A1', firstName: 'Erin', lastName: 'Shelved', address: '5 Fir Ln, Dayton, OH 45402', email: 'erin@example.test', phone: '513-555-0105', archived: true };
+    const arch = boot6({ claim, photos: three });
+    arch.answers.push('yes');
+    const ar = await arch.L.assign('E6', 'A1', { customer: ARCH });
+    ok('G2: a customer handed over by the card (archived, not in the list): named in the question, and the move goes through on a yes', arch.cards.length === 1 && (arch.cards[0] || {}).title === 'Assign to Erin Shelved?' && ar && ar.ok === true && arch.est('E6').leadId === 'A1' && arch.est('E6').claim === null, [arch.cards.map((x) => x.title), ar]);
+
+    // Nothing of the rep's own to lose: still one tap, no card, no confirm.
+    for (const [label, extra] of [
+      ['no claim key and no photos key', {}],
+      ['claim null and no photos', { claim: null, photos: [] }],
+      ['a claim object with every field empty', { claim: { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' }, photos: [] }],
+      ['claim fields that hold only spaces, or an empty string', { claim: { carrier: '   ', number: ' ', deductible: '', acv: '' }, photos: [] }],
+      ['a photos field that is not a list', { claim: null, photos: 'abc' }],
+    ]) {
+      const N = boot6(extra);
+      const n = await N.L.assign('E6', 'L8');
+      ok('G2: ' + label + ': moved in one tap, no card, no confirm', n && n.ok === true && N.cards.length === 0 && N.of('confirm').length === 0 && N.est('E6').leadId === 'L8' && N.est('E6').owner === 'Glen Smith', [n, N.cards]);
+    }
+    // A deductible the rep typed as 0 is a number, not a blank; any single claim field is enough to ask (the same helper Unassign uses).
+    for (const [k, v] of [['carrier', 'Example Mutual'], ['deductible', 0], ['acv', 8000], ['policyNumber', 'POL-TEST-0006']]) {
+      const CX = boot6({ claim: { [k]: v }, photos: [] });
+      CX.answers.push('no');
+      const cx = await CX.L.assign('E6', 'L8');
+      ok('G2: a claim holding only its ' + k + ' asks first, and a Cancel leaves the estimate alone', cx === null && CX.cards.length === 1 && (CX.cards[0] || {}).body === 'This also clears the insurance claim details from the estimate.' && CX.writes().length === 0 && CX.est('E6').leadId === 'L6', [cx, CX.cards.map((x) => x.body)]);
+    }
+
+    // Nothing is cleared, so nothing is asked: the same customer again, or an estimate that had no customer.
+    const same6 = boot6({ claim, photos: three });
+    const s6 = await same6.L.assign('E6', 'L6');
+    ok('G2: assigning to the customer it already has asks nothing and keeps the claim and photos', s6.ok === true && same6.cards.length === 0 && same(same6.est('E6').claim, claim) && same6.est('E6').photos.length === 3, [s6, same6.est('E6')]);
+    for (const lead of [null, '']) {
+      const K = boot6({ leadId: lead, claim, photos: three });
+      const k = await K.L.assign('E6', 'L8');
+      ok('G2: a walk-in estimate (customer id ' + JSON.stringify(lead) + ') attached to a customer asks nothing and keeps what the rep typed for the job', k.ok === true && K.cards.length === 0 && same(K.est('E6').claim, claim) && K.est('E6').photos.length === 3, [k, K.est('E6')]);
+    }
+
+    // A customer that is not there, or cannot be read: the usual refusal, and no question that would end in a refusal.
+    const gone = boot6({ claim, photos: three }, { leadDocs: { L6: SMYTH, L8: SMITH, L9: { firstName: 'Dana', lastName: 'Gone', deleted: true } } });
+    const g = await gone.L.assign('E6', 'L9');
+    ok('G2: a deleted customer: refused in the usual words, no card, nothing written', g.ok === false && /Could not find that customer/.test(g.message) && gone.cards.length === 0 && gone.writes().length === 0 && gone.of('registry').length === 0, [g, gone.cards.length]);
+    const none = boot6({ claim, photos: three });
+    const nn = await none.L.assign('E6', 'NOPE');
+    ok('G2: a customer id with no record: refused in the usual words, no card', nn.ok === false && /Could not find that customer/.test(nn.message) && none.cards.length === 0 && none.writes().length === 0, nn);
+    const unk = boot6({ claim, photos: three });
+    unk.failLeadRead = true;
+    const uk = await unk.L.assign('E6', 'Lfar');
+    ok('G2: a customer that cannot be read: refused in the usual words, no card', uk.ok === false && /Could not load that customer/.test(uk.message) && unk.cards.length === 0 && unk.writes().length === 0 && unk.of('registry').length === 0, uk);
+
+    // A signed or out-for-signature estimate is refused before any question.
+    for (const [label, doc, text] of [['signed', { signatureStatus: 'signed' }, /^This estimate is signed, so it stays with its customer\.$/], ['out for signature', { signatureStatus: 'sent' }, /^This estimate is out for signature, so it stays with its customer for now\.$/]]) {
+      const L = boot6(Object.assign({ claim, photos: three }, doc));
+      L.answers.push('yes');
+      const l = await L.L.assign('E6', 'L8');
+      ok('G2: ' + label + ' with claim and photos: refused in its own sentence BEFORE any question, nothing written', l.ok === false && text.test(l.message) && L.cards.length === 0 && L.of('confirm').length === 0 && L.writes().length === 0 && L.of('registry').length === 0 && L.est('E6').leadId === 'L6', [l, L.cards.length]);
+    }
+
+    // The question stayed open as long as the rep took. The estimate is read again (the same re-read Unassign uses) and nothing is written
+    // if it was signed, moved, or gained more to lose meanwhile.
+    const untouched = (X, r, msg) => !!r && r.ok === false && r.message === msg && X.writes().length === 0 && X.of('registry').length === 0 && X.of('deal').length === 0 && X.est('E6').leadId === X.__expect;
+    const Hc = boot6({ claim: null, photos: [photo(1)] }); Hc.__expect = 'L6';
+    Hc.answers.push(() => { Hc.fs['estimates/E6'].claim = claim; return 'yes'; });
+    ok('G2: a claim added while the card was open: refused in words, nothing written', untouched(Hc, await Hc.L.assign('E6', 'L8'), CHANGED), Hc.calls);
+    const Jp = boot6({ claim, photos: [photo(1)] }); Jp.__expect = 'L6';
+    Jp.answers.push(() => { Jp.fs['estimates/E6'].photos = [photo(1), photo(2)]; return 'yes'; });
+    ok('G2: a photo added while the card was open: refused in words, nothing written', untouched(Jp, await Jp.L.assign('E6', 'L8'), CHANGED), Jp.calls);
+    const Ya = boot6({ claim, photos: [photo(1)] }); Ya.__expect = 'L3';
+    Ya.answers.push(() => { Ya.fs['estimates/E6'].leadId = 'L3'; return 'yes'; });
+    ok('G2: given to another customer while the card was open: refused in words, the other change left alone', untouched(Ya, await Ya.L.assign('E6', 'L8'), CHANGED), Ya.calls);
+    const Sg = boot6({ claim, photos: [photo(1)] }); Sg.__expect = 'L6';
+    Sg.answers.push(() => { Sg.fs['estimates/E6'].signatureStatus = 'signed'; return 'yes'; });
+    ok('G2: signed while the card was open: refused with the signed sentence, nothing written', untouched(Sg, await Sg.L.assign('E6', 'L8'), 'This estimate is signed, so it stays with its customer.'), Sg.calls);
+    const Ou = boot6({ claim, photos: [photo(1)] }); Ou.__expect = 'L6';
+    Ou.answers.push(() => { Ou.fs['estimates/E6'].signatureStatus = 'sent'; return 'yes'; });
+    ok('G2: sent for signature while the card was open: refused with that sentence, nothing written', untouched(Ou, await Ou.L.assign('E6', 'L8'), 'This estimate is out for signature, so it stays with its customer for now.'), Ou.calls);
+    const Gone = boot6({ claim, photos: [photo(1)] });
+    Gone.answers.push(() => { delete Gone.fs['estimates/E6']; return 'yes'; });
+    const gn = await Gone.L.assign('E6', 'L8');
+    ok('G2: deleted while the card was open: refused with the could-not-load sentence, nothing written', !!gn && gn.ok === false && gn.message === 'Could not load that estimate. Try again.' && Gone.writes().length === 0 && Gone.of('registry').length === 0, [gn, Gone.calls]);
+    const Less = boot6({ claim, photos: [photo(1)] });
+    Less.answers.push(() => { Less.fs['estimates/E6'].claim = null; Less.fs['estimates/E6'].photos = []; return 'yes'; });
+    const ls = await Less.L.assign('E6', 'L8');
+    ok('G2: what was shown is gone by the time of the yes: the move still goes through (nothing more is cleared than was named)', !!ls && ls.ok === true && Less.est('E6').leadId === 'L8', ls);
+    const Off = boot6({ claim, photos: [photo(1)] });
+    Off.answers.push(() => { Off.W.getDoc = () => { throw new Error('offline'); }; return 'yes'; });
+    const of6 = await Off.L.assign('E6', 'L8');
+    ok('G2: no answer to the second read (offline): the move goes on with the first read, as Unassign does', !!of6 && of6.ok === true && Off.est('E6').leadId === 'L8' && Off.of('registry').length === 1, [of6, Off.calls]);
+    const Rn = boot6({ claim, photos: [photo(1)] });
+    Rn.answers.push(() => { Rn.fs['estimates/E6'].name = '2 Oak St, Dayton, OH 45402'; return 'yes'; });
+    const rn = await Rn.L.assign('E6', 'L8');
+    ok('G2: what is blanked is the estimate as it is when he says yes: a name that became the old address meanwhile goes too', !!rn && rn.ok === true && Rn.est('E6').leadId === 'L8' && Rn.est('E6').name === '', [rn, Rn.est('E6')]);
+
+    // A homeowner link already sent asks first; its no ends it before the claim question; a yes to both moves it, and the open deal follows.
+    const deals = [{ id: 'D6', estimateId: 'E6', leadId: 'L6', sentAt: '2026-12-01T10:00:00.000Z' }];
+    const Dn = boot6({ claim, photos: [photo(1)] }, { deals });
+    Dn.confirmAnswer = false;
+    const dn = await Dn.L.assign('E6', 'L8');
+    ok('G2: a no to the sent-link question stops there: the claim question is not shown', dn === null && Dn.of('confirm').length === 1 && Dn.cards.length === 0 && Dn.writes().length === 0 && Dn.of('registry').length === 0, [dn, Dn.calls]);
+    const Dy = boot6({ claim, photos: [photo(1)] }, { deals });
+    Dy.confirmAnswer = true; Dy.answers.push('no');
+    const dy = await Dy.L.assign('E6', 'L8');
+    ok('G2: a yes to the sent link and a Cancel to the claim question writes nothing and leaves the open deal alone', dy === null && Dy.of('confirm').length === 1 && Dy.cards.length === 1 && Dy.writes().length === 0 && Dy.of('registry').length === 0 && Dy.of('deal').length === 0 && Dy.est('E6').leadId === 'L6', [dy, Dy.calls]);
+    const Db = boot6({ claim, photos: [photo(1)] }, { deals });
+    Db.confirmAnswer = true; Db.answers.push('yes');
+    const db = await Db.L.assign('E6', 'L8');
+    ok('G2: a yes to both moves it, and the open deal follows the new customer', db && db.ok === true && Db.est('E6').leadId === 'L8' && Db.est('E6').claim === null && same(Db.of('deal'), [['deal', 'D6', { leadId: 'L8' }]]), [db, Db.of('deal')]);
+
+    // Both entry points behave the same: the Estimates list's Assign (and the preview's) call assignEstimateAction; it opens the picker, then asks.
+    const Lst = boot6({ claim, photos: three });
+    Lst.answers.push('c:L8', 'yes');
+    await Lst.W.assignEstimateAction('E6');
+    ok('G2: from the Estimates list: the picker, then the same question, then a yes moves it and says who', Lst.cards.length === 2 && (Lst.cards[1] || {}).title === 'Assign to Glen Smith?' && (Lst.cards[1] || {}).body === ASKS
+      && Lst.est('E6').leadId === 'L8' && Lst.est('E6').claim === null && same(Lst.toasts(), ['✓ Assigned to Glen']) && Lst.of('toast')[0][2] === 'success', [Lst.cards.map((x) => x.title), Lst.toasts()]);
+    const Lc = boot6({ claim, photos: three });
+    const lcBefore = JSON.stringify(Lc.est('E6'));
+    Lc.answers.push('c:L8', 'no');
+    await Lc.W.assignEstimateAction('E6');
+    ok('G2: from the Estimates list: a Cancel at the question leaves the estimate exactly as it was, with nothing written and nothing said', Lc.cards.length === 2 && JSON.stringify(Lc.est('E6')) === lcBefore && Lc.writes().length === 0 && Lc.of('registry').length === 0 && Lc.toasts().length === 0, [Lc.cards.length, Lc.toasts(), Lc.calls]);
+    const Ln = boot6({});
+    Ln.answers.push('c:L8');
+    await Ln.W.assignEstimateAction('E6');
+    ok('G2: from the Estimates list: with no claim and no photos the move is one tap after the picker (no second card)', Ln.cards.length === 1 && Ln.est('E6').leadId === 'L8' && same(Ln.toasts(), ['✓ Assigned to Glen']), [Ln.cards.length, Ln.toasts()]);
+    const Lp = boot6({ claim, photos: three });
+    Lp.answers.push('c:L8', 'yes');
+    const lp = await Lp.L.pickAndAssign('E6', Lp.W._estimates.find((e) => e.id === 'E6'));
+    ok('G2: pickAndAssign (the one every list and screen calls) asks the same and answers the same result as assign', Lp.cards.length === 2 && (Lp.cards[1] || {}).title === 'Assign to Glen Smith?' && lp && lp.ok === true && lp.message === '✓ Assigned to Glen', [Lp.cards.map((x) => x.title), lp]);
+    // Unassign is still asked the old way.
+    const Un = boot6({ claim, photos: three });
+    Un.answers.push('no');
+    await Un.L.assign('E6', null);
+    ok('G2 (control): Unassign still asks with its own title and button', Un.cards.length === 1 && (Un.cards[0] || {}).title === 'Unassign Glen?' && same((Un.cards[0] || {}).buttons, [{ id: 'yes', label: 'Unassign', primary: true }, { id: 'no', label: 'Cancel' }]), Un.cards.map((x) => x.title));
+  });
+
   await section('3d. Assign puts the card\'s customer on the estimate even when the dashboard\'s list does not hold them (DS-3)', async () => {
     const ARCH = { id: 'A1', firstName: 'Erin', lastName: 'Shelved', address: '5 Fir Ln, Dayton, OH 45402', email: 'erin@example.test', phone: '513-555-0105', archived: true };
     const claim = { carrier: 'Example Mutual', number: 'CLM-1', deductible: 1000 };
     const A = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, { claim, photos: [{ id: 'p1', url: 'u' }], name: 'Devon Price estimate' }) } });
+    A.answers.push('yes');   // this estimate holds a claim and a photo, so a move asks first (3f, G2); the rep says yes
     const r = await A.L.assign('E1', 'A1', { customer: ARCH });
     const e = A.est('E1');
-    ok('an archived customer: assigned', r.ok === true && e.leadId === 'A1', r);
+    ok('an archived customer: assigned (after the one question 3f covers)', r.ok === true && e.leadId === 'A1' && A.cards.length === 1, r);
     ok('their name, address, email and phone are on the estimate, not the old customer\'s', e.owner === 'Erin Shelved' && e.addr === '5 Fir Ln, Dayton, OH 45402' && e.customerEmail === 'erin@example.test' && e.customerPhone === '513-555-0105', e);
     ok('none of the first customer\'s claim details, photos or name', e.claim === null && same(e.photos, []) && e.name === '', e);
 

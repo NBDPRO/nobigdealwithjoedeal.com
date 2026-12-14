@@ -929,11 +929,12 @@
     return Promise.resolve((root.nbdConfirm || function (m) { return root.confirm(m); })(MSG_LINK_SENT));
   }
 
-  // Unassign clears the claim details and photos with the rest. Those may exist
-  // nowhere else (the rep typed them for this job), and one tap has no undo: when
-  // there is any, ask first and name exactly what goes. A copy and a move to
-  // ANOTHER customer clear them the same way and ask nothing (the first
-  // customer's must not stay).
+  // Unassign, and a move to a DIFFERENT customer, clear the claim details and
+  // photos with the rest. Those may exist nowhere else (the rep typed them for
+  // this job, and a rep fixing "Smyth" to "Smith" would lose them), and one tap
+  // has no undo: when there is any, ask first and name exactly what goes. A
+  // copy clears them the same way and asks nothing (it is a new estimate, and
+  // the first customer's must not stay).
   function claimHasData(c) {
     if (!c || typeof c !== 'object') return false;
     return ['carrier', 'number', 'adjuster', 'dateOfLoss', 'policyNumber'].some(function (k) { return !!str(c[k]); })
@@ -947,15 +948,20 @@
     if (!est.leadId) return { claim: false, photos: 0 };
     return { claim: claimHasData(est.claim), photos: Array.isArray(est.photos) ? est.photos.length : 0 };
   }
-  function clearOk(est, risk) {
+  // to = the customer the estimate is moving to (omitted for Unassign). It is
+  // named in full: two customers can share a first name ("Glen Smyth", "Glen Smith").
+  function clearOk(est, risk, to) {
     var peek = peekCustomer(est.leadId), c = peek && peek.customer;
     var who = str(c && c.firstName) || displayName(c) || str(est.owner) || 'this customer';
     var parts = [];
     if (risk.claim) parts.push('the insurance claim details');
     if (risk.photos) parts.push(risk.photos + (risk.photos === 1 ? ' photo' : ' photos'));
+    var verb = to ? 'Assign' : 'Unassign';
     return api.ask({
-      kind: 'unassign', title: 'Unassign ' + who + '?', body: 'This also clears ' + parts.join(' and ') + ' from the estimate.',
-      buttons: [{ id: 'yes', label: 'Unassign', primary: true }, { id: 'no', label: 'Cancel' }], escId: 'no'
+      kind: to ? 'move' : 'unassign',
+      title: to ? 'Assign to ' + (displayName(to) || displayAddress(to) || 'this customer') + '?' : 'Unassign ' + who + '?',
+      body: 'This also clears ' + parts.join(' and ') + ' from the estimate.',
+      buttons: [{ id: 'yes', label: verb, primary: true }, { id: 'no', label: 'Cancel' }], escId: 'no'
     }).then(function (a) { return a === 'yes'; });
   }
   // The question stayed open as long as the rep took. Read the estimate again and
@@ -1000,10 +1006,22 @@
       if (lock) return no(LOCKED[lock]);
 
       var asked = linkIsShared(estimateId, leadId);   // a question will be on screen: read the estimate again afterwards
-      var named = null;                               // what Unassign said it would clear
+      var named = null;                               // what Unassign (or a move) said it would clear
       var target = sharedLinkOk(estimateId, leadId).then(function (go) {
         if (!go) return null;
-        if (leadId) return opts.customer && String(opts.customer.id) === leadId ? { status: statusOf(opts.customer), customer: opts.customer } : resolveCustomer(leadId);
+        if (leadId) {
+          var found = opts.customer && String(opts.customer.id) === leadId ? { status: statusOf(opts.customer), customer: opts.customer } : resolveCustomer(leadId);
+          return Promise.resolve(found).then(function (t) {
+            // A move to a DIFFERENT customer clears the claim and photos like Unassign does: ask the same way, and only when
+            // there is any (atRisk is empty for an estimate with no customer: attaching a walk-in estimate asks nothing). A
+            // customer that is not there is refused below with its own sentence, never asked about first.
+            if (String(est.leadId) === leadId || (t.status !== 'live' && t.status !== 'archived')) return t;
+            var risk = atRisk(est);
+            if (!risk.claim && !risk.photos) return t;
+            asked = true; named = risk;
+            return clearOk(est, risk, t.customer).then(function (yes) { return yes ? t : null; });
+          });
+        }
         var risk = atRisk(est);
         if (!risk.claim && !risk.photos) return { status: 'live', customer: null };
         asked = true; named = risk;
