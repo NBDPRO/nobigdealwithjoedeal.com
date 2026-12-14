@@ -807,6 +807,9 @@
 
   function openModal(productId) {
     if (refuseEdit()) return;
+    // One editor at a time. A double-click on Edit used to stack two, and
+    // Cancel then closed only the hidden one (Dec 13 gutter review, bug 3).
+    closeModal();
     const p = productId ? products.find(x => x.id === productId) : null;
     editingProduct = p ? { ...p } : null;
 
@@ -968,8 +971,7 @@
   }
 
   function closeModal() {
-    const m = document.getElementById('product-edit-modal');
-    if (m) m.remove();
+    document.querySelectorAll('#product-edit-modal').forEach(m => m.remove());
     editingProduct = null;
   }
 

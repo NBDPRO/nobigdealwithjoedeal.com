@@ -1307,6 +1307,32 @@ if (floorTpl) {
     threw && uEntry && uEntry.useCount === 3, 'threw=' + threw + ' n=' + (uEntry && uEntry.useCount));
   win._saveEstimate = async function (p) { savedPayloads.push(p); return 'est-fake-2'; };
 
+  // 2026-12-13 gutter review, bug 4: the reseal line has no cost-book entry
+  // here, so a save is refused and nothing is written; a typed $/unit on the
+  // line is the way through. Bug 5: an unsaved editor draft prices by id.
+  const resealTpl = TPLS.find(function (t) { return t.id === 'jt_gr_reseal'; });
+  const nBefore = savedPayloads.length;
+  let refusal = null;
+  try { await JT.createEstimate([{ templateId: 'jt_gr_reseal' }], smokeOpts(resealTpl)); }
+  catch (e) { refusal = e; }
+  ok('createEstimate refuses the unpriced reseal line and saves nothing',
+    !!refusal && Array.isArray(refusal.unpricedLines) &&
+    refusal.unpricedLines.indexOf('Gutter seam & miter reseal') !== -1 && savedPayloads.length === nBefore,
+    refusal ? String(refusal.message) : 'did not throw');
+  const typed = await JT.createEstimate([{ templateId: 'jt_gr_reseal', itemChoices: { 1: { unitPriceOverride: 25 } } }],
+    smokeOpts(resealTpl, { name: 'Typed price probe' }));
+  ok('a typed $/unit on that line saves', !!typed && savedPayloads.length === nBefore + 1, 'saved ' + (savedPayloads.length - nBefore));
+  const draft = JSON.parse(JSON.stringify(resealTpl));
+  draft.items[1].custom.qty = 3;
+  const dRes = JT.resolveSelection([{ templateId: draft.id }], { tier: 'better', jobMode: 'cash', draftTemplate: draft });
+  const dLine = (dRes.lines || []).find(function (l) { return l && l.name === 'Gutter seam & miter reseal'; });
+  ok('resolveSelection prices the editor draft, not the saved copy (qty 3, not 10)',
+    !!dLine && Number(dLine.quantity) === 3, dLine ? 'qty ' + dLine.quantity : 'no line');
+  const guardReset = TPLS.find(function (t) { return t.id === 'jt_gr_guard_reset'; });
+  const gRes = guardReset && JT.resolveSelection([{ templateId: guardReset.id }], { tier: 'better', jobMode: 'cash' });
+  ok('bug 7: the guard remove & reset template exists and its line stays unpriced (no invented number)',
+    !!gRes && (gRes.lines || []).some(function (l) { return l && l.name === 'Gutter guard / screen remove & reset' && l.costUnset === true; }));
+
   // Overlay fields never leak into persisted customs: duplicate() passes a
   // list() copy (carrying useCount/lastUsedAt) into saveCustom, which must
   // strip them before persisting.
