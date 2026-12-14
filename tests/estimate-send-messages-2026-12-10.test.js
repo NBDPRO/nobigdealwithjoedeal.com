@@ -755,6 +755,11 @@ async function main() {
     ok('F1: a server-worded deadline (DEADLINE_EXCEEDED)', a.line === UNSURE, a.line);
     a = await send(Object.assign(new Error('UNAVAILABLE'), { code: 'functions/unavailable' }));
     ok('F1: "unavailable" is no answer at all in any case: nothing was sent', a.line === OFFLINE, a.line);
+    // Mutation check (F1): the word is read from the message first and from the code only when there is no message.
+    a = await send({ message: 'unavailable' });
+    ok('F1: a bare { message: "unavailable" } with no code: nothing was sent (the message is read without a code)', a.r === 'failed' && a.line === OFFLINE, [a.r, a.line]);
+    a = await send(Object.assign(new Error('unavailable'), { code: 'functions/internal' }));
+    ok('F1: the message "unavailable" under another code is read as the message says: nothing was sent', a.line === OFFLINE, a.line);
 
     // Either field can carry the word alone: the message with no code, or the code with no message.
     a = await send({ message: 'functions/internal' });
