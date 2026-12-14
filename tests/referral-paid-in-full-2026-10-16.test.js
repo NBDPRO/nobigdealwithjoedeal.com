@@ -198,7 +198,8 @@ const jobEvent = (jobId, before, after) => ({ params: { leadId: 'L1', jobId }, d
     const rr = rd('functions/referral-rewards.js');
     ok('referral-rewards: no "project closed" bell, no "owed when their project closes"', !/'s project closed\./.test(rr) && !/owed when their project closes/.test(rr));
     ok('the referral-code text says "once their project is paid in full"', /you get a \$100 bonus once their project is paid in full/.test(rd('docs/pro/js/review-engine.js')));
-    ok('the referral-code email says "paid in full"', /For every referred job that is paid in full, you'll receive a \$100 bonus!/.test(rd('functions/email-functions.js')));
+    // Joe 2026-12-14 (wording sweep): the referral-code email names no reward until the $100 offer comes back as its own change.
+    ok('the referral-code email names no reward', (() => { const e = rd('functions/email-functions.js'); const i = e.indexOf('referralCode: {'); return i > 0 && !/\$100|bonus|Get Rewarded/i.test(e.slice(i, i + 1200)); })());
     ok('the warranty email\'s referral line says "paid in full"', /\$100 referral bonus for every referred job, once it is paid in full\./.test(rd('docs/pro/js/email_system.js')));
     ok('the referral document\'s terms say "paid in full"', /Bonus paid after the referred job is paid in full\./.test(rd('docs/pro/js/doc-preflight.js')));
     const all = rr + rd('docs/pro/js/review-engine.js') + rd('functions/email-functions.js') + rd('docs/pro/js/email_system.js') + rd('docs/pro/js/doc-preflight.js');
