@@ -42,7 +42,7 @@
     'materials_delivered', 'crew_scheduled', 'install_in_progress',
     'warranty_claim', 'warranty_scheduled', 'service_approved'];
   const DONE = ['lost', 'closed', 'install_complete', 'final_photos', 'deductible_collected',
-    'final_payment', 'collections', 'warranty_repaired'];
+    'invoiced', 'final_payment', 'collections', 'warranty_repaired'];
 
   const W = () => (root && root.NBDScheduleWindow) || (typeof require === 'function' ? require('./schedule-window.js') : null);
   const str = (v) => String(v == null ? '' : v).trim();

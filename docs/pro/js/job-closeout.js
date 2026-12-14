@@ -17,7 +17,7 @@
   'use strict';
 
   var NOT_FINAL = { draft: 1, void: 1, voided: 1, cancelled: 1, canceled: 1 };
-  var FINISHED = { install_complete: 1, final_photos: 1, deductible_collected: 1, final_payment: 1, closed: 1, warranty_claim: 1, collections: 1 };
+  var FINISHED = { install_complete: 1, final_photos: 1, deductible_collected: 1, final_payment: 1, closed: 1, warranty_claim: 1, collections: 1, invoiced: 1 };
   var ALIAS = { complete: 'closed', 'closed won': 'closed', closed_won: 'closed', 'closed-won': 'closed', won: 'closed' };
 
   function stageKey(lead) {

@@ -58,6 +58,28 @@ function tasksFromSummary(summary) {
   return out.slice(0, MAX_TASKS);
 }
 
+// Drop tasks whose text already matches an OPEN task on the lead (same call re-analysed, or the same reminder from
+// several calls — NBD-0133 collected 8 identical overdue reminders). Case/punctuation-insensitive.
+function dedupeTasks(newTasks, existingOpen) {
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const have = new Set((Array.isArray(existingOpen) ? existingOpen : []).map((t) => norm(t && (t.text || t.title))));
+  return (Array.isArray(newTasks) ? newTasks : []).filter((t) => {
+    const k = norm(t && t.text);
+    if (!k || have.has(k)) return false;
+    have.add(k);
+    return true;
+  });
+}
+
+// True when the call named a carrier that differs from the lead's carrier field (NBD-0133: Allstate vs State Farm).
+function carrierConflict(lead, summary) {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const det = (summary && summary.insuranceDetails) || {};
+  const heard = norm(det.carrier || det.insuranceCarrier);
+  const have = norm((lead || {}).insCarrier || (lead || {}).insuranceCarrier || (lead || {}).carrier);
+  return !!(heard && have && heard !== have && !heard.includes(have) && !have.includes(heard));
+}
+
 // Lead insurance patch — ONLY fields the lead leaves blank. Returns {} when
 // there is nothing to fill (caller skips the write). NEVER overwrites a value
 // the rep already typed.
@@ -84,4 +106,4 @@ function denormalizeSignals(summary) {
   return { callRedFlags: norm(s.redFlags), callObjections: norm(s.objections) };
 }
 
-module.exports = { tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen, MAX_TASKS, MAX_SIGNALS };
+module.exports = { dedupeTasks, carrierConflict, tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen, MAX_TASKS, MAX_SIGNALS };

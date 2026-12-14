@@ -91,6 +91,39 @@
     window.openPhotoReportPicker.__nbdLazyPhotoReportPickerStub = true;
   }
 
+  // The inspection photo editor (photo-editor.js, ~60 KB shipped) loads on the
+  // first photo tap (boot weight, 2026-12-12). Both callers (the photo grid in
+  // customer-bootstrap.module.js and openPhotoInEditor in customer-tasks-ui.js)
+  // read window.NBDPhotoEditor at tap time, so this stand-in holds that name at
+  // boot: open() loads the file, the editor's own window.NBDPhotoEditor replaces
+  // the stand-in as it runs, and open() then forwards every argument to it.
+  // Guarded, so an editor already on the page is never replaced.
+  if (!window.NBDPhotoEditor) {
+    var EDITOR_SRC = 'js/photo-editor.js?v=8';
+    var real = function () {
+      var ed = window.NBDPhotoEditor;
+      return ed && !ed.__nbdLazyPhotoEditorStub ? ed : null;
+    };
+    window.NBDPhotoEditor = {
+      __nbdLazyPhotoEditorStub: true,
+      open: function () {
+        var args = arguments;
+        var sl = window.ScriptLoader;
+        var go = function () {
+          var ed = real();
+          if (ed && typeof ed.open === 'function') return ed.open.apply(ed, args);
+          if (typeof showToast === 'function') showToast('Could not load the photo editor. Check your connection and tap the photo again.', 'error');
+        };
+        if (!sl || typeof sl.load !== 'function') return go();
+        return Promise.resolve(sl.load(EDITOR_SRC)).then(go, go);
+      },
+      close: function () {
+        var ed = real();
+        if (ed && typeof ed.close === 'function') ed.close();
+      }
+    };
+  }
+
   var sl = loader();
   if (sl && window.location && window.location.hash === '#photo-report') sl.loadBundle(BUNDLE);
 })();
