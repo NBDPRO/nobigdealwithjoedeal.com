@@ -335,8 +335,16 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
     ok(rel.replace('docs/', '') + ' names the NBD Pledge in its own body', /\b(?:NBD|The) Pledge\b/.test(vis(rel)));
   }
   // Where warranty terms are discussed: the written labor warranty by package.
-  for (const rel of ['docs/the-pledge/index.html', 'docs/services/the-nbd-guarantee/index.html', 'docs/services/roof-replacement.html', 'docs/llms.txt']) {
-    ok(rel.replace('docs/', '') + ' says "written labor warranty up to 20 years, by package"', /written labor warranty \(?up to 20 years, by package/i.test(vis(rel)));
+  // The Pledge and Guarantee pages keep "up to 20 years, by package" (attorney review);
+  // 2026-12-14 (Joe): marketing pages say "by package", with no "up to 20 years".
+  const BY_PACKAGE = /^(?![\s\S]*up to 20 years)[\s\S]*written labor warranty \(?by package/i;
+  for (const [rel, want, re] of [
+    ['docs/the-pledge/index.html', 'written labor warranty up to 20 years, by package', /written labor warranty \(?up to 20 years, by package/i],
+    ['docs/services/the-nbd-guarantee/index.html', 'written labor warranty up to 20 years, by package', /written labor warranty \(?up to 20 years, by package/i],
+    ['docs/services/roof-replacement.html', 'written labor warranty by package, no "up to 20 years"', BY_PACKAGE],
+    ['docs/llms.txt', 'written labor warranty by package, no "up to 20 years"', BY_PACKAGE],
+  ]) {
+    ok(rel.replace('docs/', '') + ' says "' + want + '"', re.test(vis(rel)));
   }
   // 2026-10-15 (Joe, wording decision 5): gutter, siding and repair pages state
   // their own trade's years instead of the roof tiers' "5, 10 or 20".
