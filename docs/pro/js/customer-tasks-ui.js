@@ -1026,10 +1026,11 @@ window.loadInvoices = async function(leadId) {
     // CRM-005 (2026-12-14): "Loading invoices…" stayed up forever when this
     // read never settled. Give up after 20 s with an error state and a retry.
     let _invTimer = null;
-    const snap = await Promise.race([
+    const _arm = typeof setTimeout === 'function' ? setTimeout : null;
+    const snap = !_arm ? await window.getDocs(q) : await Promise.race([
       window.getDocs(q),
-      new Promise((_, rej) => { _invTimer = setTimeout(() => rej(Object.assign(new Error('invoice read timed out'), { code: 'nbd/timeout' })), window._nbdInvoiceTimeoutMs || 20000); }),
-    ]).finally(() => clearTimeout(_invTimer));
+      new Promise((_, rej) => { _invTimer = _arm(() => rej(Object.assign(new Error('invoice read timed out'), { code: 'nbd/timeout' })), window._nbdInvoiceTimeoutMs || 20000); }),
+    ]).finally(() => { if (typeof clearTimeout === 'function') clearTimeout(_invTimer); });
 
     const tsMs = (v) => (v && v.toDate ? v.toDate().getTime() : (v ? new Date(v).getTime() : 0)) || 0;
     const invoices = snap.docs
