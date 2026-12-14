@@ -521,6 +521,19 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
   });
   const keptAlt = leadPatch({ phone: '513-555-0107' }, { phone: '', phoneDigits: '5135550107', altPhone: '(513) 555-0107' });
   ok('E1: …the key\'s number already kept as altPhone: nothing added to a second place', same(keptAlt.set, { phone: '513-555-0107', phoneDigits: '5135550107' }), keptAlt);
+  // Mutation check (2026-12-14). Idempotence for a customer who HAS a main number: the typed number is that very number written another
+  // way ("compares text" would rewrite the main phone and its key): nothing at all is written, with or without a second number on record.
+  ['513.555.0107', '+1 513 555 0107', '5135550107', '1-513-555-0107'].forEach((typedAs) => {
+    const own = leadPatch({ phone: typedAs }, { phone: '(513) 555-0107', phoneDigits: '5135550107' });
+    const ownAlt = leadPatch({ phone: typedAs }, { phone: '(513) 555-0107', phoneDigits: '5135550107', altPhone: '513-555-0111' });
+    ok('E1: the typed number is the main number already on the record, written another way ("' + typedAs + '"): nothing is written', same(own.set, {}) && same(own.blocked, []) && same(ownAlt.set, {}) && same(ownAlt.blocked, []), [own, ownAlt]);
+  });
+  // Mutation check (2026-12-14). E1 changed only the phone-EMPTY case. A main phone that is not a whole number (an import with no area
+  // code) is still the customer's main phone text, the very text numberToKeep keeps as a second number, so the rule for a customer who
+  // HAS a main number holds: the key belongs to the mobile number that stays on the record, so it is not rewritten.
+  const partMain = leadPatch({ phone: '513-555-0190' }, { phone: '555-0107', mobilePhone: '513-555-0199', phoneDigits: '5135550199' });
+  ok('E1: a main phone that is only part of a number still counts as a main phone: kept as a second number, and the key (the mobile number\'s) is not rewritten',
+    same(partMain.set, { phone: '513-555-0190', altPhone: '555-0107' }) && same(partMain.blocked, []), partMain);
   // Every typed number against every shape of a phone-less record: no number is ever written under two keys by one patch, the second places
   // never take the new main number, and the key is the new main number's.
   const shapes = [
@@ -605,6 +618,9 @@ section('M. a customer whose only email is a second email (A2)', () => {
   const emailOn = fn('emailOn');
   ok('emailOn: the main email, as stored, wins over any second email', emailOn({ email: ' Main@Example.test ', altEmails: ['alt@example.test'] }) === 'Main@Example.test');
   ok('emailOn: no main email: the first usable second email, as stored (text that is not an email is skipped)', emailOn(altOnly) === 'Nell.Work@example.test' && emailOn({ email: '', altEmails: ['n/a', '', 'First.Alt@example.test', 'second@example.test'] }) === 'First.Alt@example.test');
+  // Mutation check (2026-12-14): a blank main email is no main email (the second one is used), and a second email comes back trimmed, as the main one does.
+  ok('emailOn: a blank (whitespace-only) main email falls through to the first usable second email', emailOn({ email: '  ', altEmails: ['n/a', 'Ann.Alt@example.test'] }) === 'Ann.Alt@example.test');
+  ok('emailOn: a second email stored with spaces around it comes back without them', emailOn({ email: '', altEmails: ['  Pad.Alt@example.test  '] }) === 'Pad.Alt@example.test');
   ok('emailOn: nothing usable under any key is ""', emailOn({}) === '' && emailOn({ email: '  ', altEmails: ['n/a', ' '] }) === '' && emailOn({ email: null, altEmails: 'x@example.test' }) === '' && emailOn({ email: 'x@example.test' }) === 'x@example.test');
   const kept = leadPatch({ email: 'nell.home@example.test' }, altOnly);
   ok('Update customer: the typed email is the main one, the second email stays where it is and nothing is added twice',

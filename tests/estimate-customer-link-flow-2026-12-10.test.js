@@ -987,6 +987,36 @@ async function main() {
     const E = mk({ id: 'L10', firstName: 'Ed', lastName: 'Lane', address: '10 Fir Ct, Dayton, OH 45402', email: '  ', altEmails: ['n/a', ''], phone: '513-555-0110' });
     await open(E, { leadId: 'L10' });
     ok('the empty case: no usable email under any key (a blank main email, second emails that are not emails): the box stays blank', !E.st().customer.email && !E.el('v2custEmail').value, [E.st().customer.email, E.el('v2custEmail').value]);
+
+    // Mutation check (2026-12-14). A blank main email is no main email: a usable second email fills the box.
+    const BL = mk({ id: 'L11', firstName: 'Bo', lastName: 'Vale', address: '11 Elm Ct, Dayton, OH 45402', email: '  ', altEmails: ['n/a', 'Bo.Alt@example.test'], phone: '513-555-0111' });
+    await open(BL, { leadId: 'L11' });
+    ok('a blank main email and a usable second email: the second one is in the box', BL.st().customer.email === 'Bo.Alt@example.test' && BL.el('v2custEmail').value === 'Bo.Alt@example.test', [BL.st().customer.email, BL.el('v2custEmail').value]);
+
+    // Mutation check (2026-12-14). With the module not on the page the box is the record's own main email (as before E2), and a second email
+    // never goes ahead of it.
+    const NM = mk({ id: 'L12', firstName: 'Ivy', lastName: 'Cole', address: '12 Oak Ct, Dayton, OH 45402', email: 'Ivy.Main@example.test', altEmails: ['ivy.alt@example.test'], phone: '513-555-0112' });
+    delete NM.W.NBDEstimateCustomerLink;
+    await open(NM, { leadId: 'L12' });
+    ok('no module on the page: the box is the record\'s main email, not a second one', NM.st().customer.name === 'Ivy Cole' && NM.st().customer.email === 'Ivy.Main@example.test' && NM.el('v2custEmail').value === 'Ivy.Main@example.test', [NM.st().customer, NM.el('v2custEmail').value]);
+    // The same for an older copy of the module that has no emailOn: the builder asks for it only when it is there, and opens without an error.
+    const OM = mk({ id: 'L13', firstName: 'Oz', lastName: 'Dunn', address: '13 Ash Ct, Dayton, OH 45402', email: 'Oz.Main@example.test', altEmails: ['oz.alt@example.test'], phone: '513-555-0113' });
+    delete OM.L.emailOn;
+    await open(OM, { leadId: 'L13' });
+    ok('a module without emailOn: the box is the record\'s main email and nothing threw', OM.st().customer.name === 'Oz Dunn' && OM.st().customer.email === 'Oz.Main@example.test' && OM.el('v2custEmail').value === 'Oz.Main@example.test' && !OM.logs.some((l) => /TypeError|emailOn/.test(l)), [OM.st().customer, OM.el('v2custEmail').value, OM.logs]);
+
+    // Mutation check (2026-12-14). Attaching a customer fills only EMPTY boxes: an email the rep already typed stays in the box, and it is
+    // the one the question about the record's different email is about.
+    const TY = boot();
+    await open(TY, {});
+    TY.typeIn({ name: 'Devon P', email: 'rep.typed@example.test', phone: '513.555.0101' });
+    TY.price();
+    let atQuestion = null;
+    TY.answers.push(rowId(/Devon Price/));
+    TY.answers.push((card) => { atQuestion = [TY.st().customer.email, TY.el('v2custEmail').value]; return btnId(/^Keep the one on record$/)(card); });
+    await TY.V2.save();
+    ok('a customer picked after an email was typed: the typed email stays in the box and is the one the record is asked about',
+      TY.cards.length === 2 && TY.cards[1].title === 'Update the customer?' && TY.cards[1].body.indexOf('Typed here: rep.typed@example.test') !== -1 && same(atQuestion, ['rep.typed@example.test', 'rep.typed@example.test']), [TY.cards.map((c) => c.title), atQuestion]);
   });
 
   await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
@@ -1055,6 +1085,22 @@ async function main() {
     ok('E3: …in the warning colour, and the toast keeps its full sentence, once, as a warning',
       /orange/.test(F.el('v2saveStatus').style.color) && F.of('toast').filter((c) => c[1] === CUST_FAILED_TOAST).length === 1 && F.of('toast').filter((c) => c[1] === CUST_FAILED_TOAST).every((c) => c[2] === 'warning'), [F.el('v2saveStatus').style.color, F.of('toast')]);
     ok('E3: a normal save and the "did not finish" line are not touched by it', savedTimes(N.el('v2saveStatus').textContent) === 1 && N.el('v2saveStatus').textContent.indexOf(CLAUSE) === -1 && savedTimes(B.el('v2saveStatus').textContent) === 1 && B.el('v2saveStatus').textContent.indexOf(CLAUSE) === -1, [N.el('v2saveStatus').textContent, B.el('v2saveStatus').textContent]);
+
+    // Mutation check (2026-12-14). The whole line, exactly: nothing sits between the estimate number and the clause.
+    ok('E3: the line is exactly "✓ Saved — estimate #<number>… " and the clause', F.el('v2saveStatus').textContent === '✓ Saved — estimate #' + F.saves()[0].id.substring(0, 8) + '… ' + CLAUSE, F.el('v2saveStatus').textContent);
+    // Mutation check (2026-12-14). When the lead stamp-back warning of _saveEstimate is on the line as well, both stay, in that order, and the
+    // customer clause is still the short one (the full sentence stays on the toast); the line is the warning colour.
+    const STAMP = 'Estimate saved, but the customer\'s job value / primary estimate did not update. Open the customer and check it.';
+    const S = boot();
+    S.failWrites = true;
+    await open(S, { leadId: 'L2' });
+    S.typeIn({ email: 'glen.new@example.test' });
+    S.price();
+    S.W._saveEstimateWarning = STAMP;
+    await S.V2.save();
+    ok('E3: with the lead stamp-back warning on the line too: the warning, then the short clause; orange; the toast keeps the full sentence once',
+      S.el('v2saveStatus').textContent === '✓ Saved — estimate #' + S.saves()[0].id.substring(0, 8) + '… ' + STAMP + ' ' + CLAUSE && /orange/.test(S.el('v2saveStatus').style.color)
+      && S.of('toast').filter((c) => c[1] === CUST_FAILED_TOAST).length === 1, [S.el('v2saveStatus').textContent, S.el('v2saveStatus').style.color, S.of('toast')]);
 
     // Mutation check (2026-12-14). The toast is a warning, and the console is handed plain text, never the error itself.
     ok('the toast is a warning, once', B.of('toast').filter((c) => c[1] === SAYS).length === 1 && B.of('toast').filter((c) => c[1] === SAYS).every((c) => c[2] === 'warning'), B.of('toast'));
