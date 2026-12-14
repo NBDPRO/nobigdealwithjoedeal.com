@@ -347,19 +347,20 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
     ok(rel.replace('docs/', '') + ' says "' + want + '"', re.test(vis(rel)));
   }
   // 2026-10-15 (Joe, wording decision 5): gutter, siding and repair pages state
-  // their own trade's years instead of the roof tiers' "5, 10 or 20".
-  // Gutters 5 (guards only 2), repairs 1 when written on the invoice, siding
-  // replacement by package (Standard 5, Preferred 10, Elite 20).
+  // their own trade's warranty instead of the roof tiers'.
+  // 2026-12-14 (Joe, "Sweep warranty years"): no years in public copy; each
+  // page names its trade's written labor warranty and leaves the term to the
+  // contract or invoice.
   const TRADE_YEARS = {
-    'docs/services/gutter-replacement.html': [/your written labor warranty is 5 years on a new gutter system, 2 years on guards only\./, /Written labor warranty: 5 years on a gutter system, 2 on guards only; manufacturer warranty per product/],
-    'docs/services/siding-replacement.html': [/your written labor warranty follows your package: 5 years on Standard, 10 on Preferred, 20 on Elite\./, /Written labor warranty by package: 5 years on Standard, 10 on Preferred, 20 on Elite; manufacturer warranty per product/],
-    'docs/services/roof-repair.html': [/repairs carry a 1-year written labor warranty when it's written on your invoice\./],
-    'docs/services/siding-repair.html': [/repairs carry a 1-year written labor warranty when it's written on your invoice\./],
+    'docs/services/gutter-replacement.html': [/your written labor warranty depends on the job, a new gutter system or guards only\./, /Written labor warranty by job \(gutter system or guards only\); manufacturer warranty per product/],
+    'docs/services/siding-replacement.html': [/not a warranty term — your written labor warranty follows your package\./, /Written labor warranty by package; manufacturer warranty per product/],
+    'docs/services/roof-repair.html': [/repairs carry a written labor warranty when it's written on your invoice\./],
+    'docs/services/siding-repair.html': [/repairs carry a written labor warranty when it's written on your invoice\./],
   };
   for (const [rel, res] of Object.entries(TRADE_YEARS)) {
     const t = vis(rel);
-    ok(rel.replace('docs/', '') + ' states its own labor-warranty years', res.every((re) => re.test(t)));
-    ok(rel.replace('docs/', '') + ' no longer borrows the roof tiers\' "5, 10 or 20" / "up to 20 years"', !/5, 10 or 20 years|up to 20 years/i.test(t));
+    ok(rel.replace('docs/', '') + ' states its own labor warranty, with no years', res.every((re) => re.test(t)));
+    ok(rel.replace('docs/', '') + ' no labor-warranty years at all ("5, 10 or 20", "up to 20 years", "N-year written labor")', !/5, 10 or 20 years|up to 20 years|\d+-year written labor|labor warranty[^.]{0,40}\b\d+ years/i.test(t));
   }
   // Restored by this PR after #2204 / #2248 / #2250 dropped them.
   for (const s of ['hail-damage-insurance-claim', 'roof-cleaning-soft-wash', 'roof-inspection']) {

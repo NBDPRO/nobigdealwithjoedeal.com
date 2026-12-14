@@ -13,7 +13,7 @@ keywords: [roof maintenance, gutter maintenance, siding, roof warranty, Cincinna
 date: 2026-10-16
 compact: true
 compliance:
-  - Labor warranty by package - roof Standard 5 / Preferred 10 (transferable once, within 30 days of sale) / Elite 20 (fully transferable); siding by package 5/10/20; gutter system 5; guards only 2; other installs 2; repairs 1 year when written on the invoice.
+  - Labor warranty by package, with no years in the copy (Joe 2026-12-14): roof Preferred transferable once (within 30 days of sale), Elite fully transferable; siding by package; gutters, guards and other installs by job; repairs when written on the invoice.
   - GAF System Plus covers GAF materials, not workmanship. The NBD Pledge is a promise, not a warranty term. Never "lifetime warranty".
   - No referral amount is named for now (Joe 2026-12-14); Kentucky insurance jobs - nothing over $100 of value to an insured homeowner (KRS 367.628). Reviews and referrals are separate; no reward is ever tied to a review.
   - Ground-level checks only.
@@ -74,11 +74,11 @@ Two kinds of coverage protect a new roof: the manufacturer's warranty on the mat
 ::: compare caption="Roof packages at a glance"
 | | Standard | Preferred | Elite |
 |---|---|---|---|
-| Written labor warranty | 5 years | 10 years | 20 years |
+| Written labor warranty | Yes | Yes | Yes |
 | Transferable when you sell | No | Once, within 30 days of the sale | Fully |
 | GAF System Plus | Yes | Yes | Yes |
 | Annual inspection | No | No | Yes |
-| Siding labor warranty | 5 years | 10 years | 20 years |
+| Siding labor warranty | Yes | Yes | Yes |
 :::
 
 GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship: that's what our written labor warranty is for. The GAF Timberline UHDZ shingle on the Elite package is UL 2218 Class 4 impact-rated.
@@ -87,12 +87,12 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 
 | Job | Written labor warranty |
 |---|---|
-| Gutter system | 5 years |
-| Gutter guards only | 2 years |
-| Other installs | 2 years |
-| Repairs | 1 year, when it's written on your invoice |
+| Gutter system | In writing, on your contract |
+| Gutter guards only | In writing, on your contract |
+| Other installs | In writing, on your contract |
+| Repairs | When it's written on your invoice |
 
-Your contract and your warranty certificate are the final word on your job. Keep them with this card.
+Each term is written on your contract and warranty certificate, and they're the final word on your job. Keep them with this card.
 
 > [!PLEDGE] A promise, not a warranty term
 > On every job and every package: for as long as you own the home, we'll come back and make it right.

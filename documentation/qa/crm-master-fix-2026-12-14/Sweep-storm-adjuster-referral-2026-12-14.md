@@ -50,5 +50,23 @@ Joe's answers: he is GAF Certified, so "GAF Certified contractor" stays; drop th
 Still open, for Joe:
 
 - docs/guides/pdf/home-care-warranty-card.pdf still says "$100 referral credit"; it is built outside this repo (Docs Studio, Typst) and needs a rebuild from the updated guide source.
-- Warranty years still printed: the Home Care card's warranty table, the siding, gutter and Preferred-package lines that llms-full.txt copies from siding-replacement, gutter-replacement and roof-replacement, roof-price-factors, roof-warranty-explained's "5, 10 or 20" lines, the vinyl-vs-LP-SmartSide blog post, and the Pledge and Guarantee pages (attorney).
+- ~~Warranty years still printed: the Home Care card's warranty table, the siding, gutter and Preferred-package lines that llms-full.txt copies from siding-replacement, gutter-replacement and roof-replacement, roof-price-factors, roof-warranty-explained's "5, 10 or 20" lines, the vinyl-vs-LP-SmartSide blog post, and the Pledge and Guarantee pages (attorney).~~ Swept 2026-12-14 evening, see below; only the Pledge and Guarantee pages (attorney) keep their years.
 - hail-damage-insurance-claim.html "Joe attends your adjuster appointment" (Lincoln: next sweep).
+
+## Warranty-years sweep (2026-12-14, evening, Joe: "Sweep warranty years")
+
+NBD's own labor-warranty years are gone from the public site and the guide sources. Each page now says the warranty is written, by package or by job, and that the term is on the contract or invoice.
+
+- Repairs, "1-year" dropped: roof-leak-repair (3), soffit-fascia-repair (3), roof-leaking-around-chimney, roof-repair, siding-repair, the shingle-vs-workmanship blog post.
+- Roof packages: roof-price-factors ("depends on the tier"), roof-warranty-explained (both FAQ copies of "How long", the Pledge FAQ, the comparison table cell, the "Not a full roof?" note), the shingle-vs-workmanship blog list (now transfer terms only), llms.txt L61.
+- Siding: siding-replacement (2 lines), the vinyl-vs-LP-SmartSide post.
+- Gutters: gutter-replacement (2 lines), gutter-guards (schema, 2 FAQ copies, intro, the "2 Years" stat now "In Writing").
+- Guides (Markdown, rebuilt): tier tables read Yes / Yes / Yes; job tables read "In writing, on your contract"; repairs "When it's written on your invoice"; the siding guide's "warranty years" heading, subtitle and blurbs now say "warranties" (also on siding-replacement, gutter-replacement, the free-guides post and llms.txt).
+- Town pages clarksville, indian-hill, monroe, wilmington: "(30–50 yr warranty)" on shingles became "with the manufacturer's warranty".
+- llms-full.txt regenerated.
+
+Left alone on purpose:
+- The Pledge and Guarantee pages and their llms-full copies (attorney).
+- Manufacturer program terms: GAF WindProven 15 years, StainGuard algae years, GAF Pivot boot 50 years, TAMKO HailGuard 10 + 7 and ProShield 20 + 10, Polaris 50 years, the 3-tab "25-year" and OC "30-year / 20-year material coverage" lines in comparison posts.
+- The Oaks Roofing site under docs/sites/oaks (another company's copy).
+- CRM contracts, warranty certificates and estimates under docs/pro (legal text).
