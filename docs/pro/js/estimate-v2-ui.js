@@ -1388,7 +1388,7 @@
           <button id="v2saveCopyBtn" type="button" class="btn btn-ghost v2-save-copy" data-action="save-copy" hidden>
             📄 Save as copy
           </button>
-          <div id="v2saveStatus" class="v2-status"></div>
+          <div id="v2saveStatus" class="v2-status" role="status" aria-live="polite"></div>
 
           <div class="v2-section">E-Signature</div>
           <button id="v2signPhoneBtn" type="button" class="btn btn-ghost v2-sign-phone" data-action="sign-on-phone">
@@ -1410,7 +1410,7 @@
             style="width:100%;justify-content:center;padding:12px;margin-bottom:6px;border-color:var(--orange,#BD5728);color:var(--orange,#BD5728);">
             ✍️ Send for Signature
           </button>
-          <div id="v2signStatus" class="v2-status"></div>
+          <div id="v2signStatus" class="v2-status" role="status" aria-live="polite"></div>
         </div>
       </div>
 
