@@ -64,7 +64,7 @@
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
 <link rel="preload" href="js/crm-leads.js?v=10" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=61" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=62" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -79,7 +79,7 @@
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
 <link rel="preload" href="js/crm-portal-bridge.js?v=60" as="script">
-<link rel="preload" href="js/crm.js?v=38" as="script">
+<link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -167,7 +167,7 @@
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
-<link rel="stylesheet" href="css/dashboard-app.css?v=33">
+<link rel="stylesheet" href="css/dashboard-app.css?v=34">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
@@ -239,16 +239,17 @@
 <!-- Nav + print CSS — extracted to css/dashboard-nav.css (Rock 4 Phase 2e). -->
 <link rel="stylesheet" href="css/dashboard-nav.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dashboard-bootstrap-view.css?v=1">
-<link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=9">
+<link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=11">
 <link rel="stylesheet" href="css/production.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/ask-joe-actions.css?v=1">
 <link rel="stylesheet" href="css/game-card.css?v=5">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/materials-list.css?v=1">
+<link rel="stylesheet" href="css/buying-intent-strike.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Knowing your numbers (2026-10-04): Sunday review, lost-reason sheet, Reports panels, lead-source table. -->
 <link rel="stylesheet" href="css/numbers.css?v=4">
-<link rel="stylesheet" href="css/offline-sync.css?v=1">
+<link rel="stylesheet" href="css/offline-sync.css?v=2">
 <!-- Mobile job-detail Voice Intel tab (mirrors customer.html's #voiceIntelRoot). -->
 <link rel="stylesheet" media="print" data-late-css href="css/voice-intelligence.css?v=4">
 
@@ -6405,7 +6406,7 @@
 <script defer src="js/dashboard-state.js?v=13"></script>
 <!-- uid → teammate display name for the leaderboards (window.NBDTeamNames). -->
 <script defer src="js/team-names.js?v=2"></script>
-<script defer src="js/dashboard-api.js?v=11"></script>
+<script defer src="js/dashboard-api.js?v=15"></script>
 <!-- Durable offline photo queue. Loaded EAGERLY and ahead of the lazy
      `photos` bundle on purpose: photo-engine.js only arrives when the rep
      opens a photos view, but a photo queued before a bfcache reload has to
@@ -6440,8 +6441,8 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=14"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=28"></script>
-<script defer src="js/dashboard-main.js?v=7"></script>
+<script defer src="js/dashboard-actions.js?v=31"></script>
+<script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
 <div class="modal-bg" id="docViewerModal">
@@ -7413,7 +7414,7 @@
 <script defer src="js/jobs-store.js?v=7"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=61"></script>
+<script defer src="js/crm-pipeline.js?v=62"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7426,7 +7427,7 @@
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
      on the first Pipeline render, when the banner's mount (inside tpl-view-crm) exists. -->
-<script defer src="js/crm.js?v=38"></script>
+<script defer src="js/crm.js?v=40"></script>
 <script defer src="js/crm-list-view.js?v=12"></script>
 <script defer src="js/tasks.js?v=13"></script>
 <script defer src="js/storm-time.js?v=1"></script>
@@ -7436,14 +7437,14 @@
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
 <script defer src="js/agent-bots-settings.js?v=7"></script>
-<script defer src="js/buying-intent-strike.js?v=3"></script>
+<script defer src="js/buying-intent-strike.js?v=4"></script>
 <script defer src="js/lead-dedup.js?v=4"></script>
 <script defer src="js/dup-review.js?v=1"></script>
 <script defer src="js/global-search.js?v=3"></script>
 <script defer src="js/bottleneck-widget.js?v=2"></script>
 <script defer src="js/pwa-install-nudge.js?v=6"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
-<script defer src="js/offline-sync-status.js?v=1"></script>
+<script defer src="js/offline-sync-status.js?v=2"></script>
 <script defer src="js/data-export.js?v=5"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <!-- The CSV lead importer (data-import.js) loads on the first Import tap
@@ -7460,7 +7461,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=19"></script>
+<script defer src="js/dark-features.js?v=21"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7470,7 +7471,7 @@
      Pipeline is entered or a card / chip menu is first opened, so this tag has
      always run first. Keep this one eager: the deploy joins eager tags, so a
      bundle entry for it would run it twice. -->
-<script defer src="js/portal-link-helpers.js?v=4"></script>
+<script defer src="js/portal-link-helpers.js?v=5"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
 <script defer src="js/templates-library.js?v=4"></script>
@@ -7696,7 +7697,7 @@
 <!-- Visit recorder launcher (2026-10-13): entry points only; the recorder, its
      IndexedDB store and screens load on the first tap or when a recording is
      still on the phone. -->
-<script defer src="js/visit-recorder-launcher.js?v=7"></script>
+<script defer src="js/visit-recorder-launcher.js?v=9"></script>
 <!-- W149: FAB stack coordinator — hides voice/inbox FABs when a
      modal is open so they don't float over the modal content. -->
 <script defer src="js/fab-stack-coordinator.js?v=3"></script>
@@ -7714,9 +7715,6 @@
      still honors W150's stored dismiss/install state so nobody is
      re-nagged. -->
 
-<!-- W151: offline banner — shows a yellow strip across the top
-     when navigator.onLine === false. -->
-<script defer src="js/offline-banner.js?v=3"></script>
 <!-- Alert-delivery health: red strip for owners/admins when alert_outbox
      shows failed:* email/SMS deliveries in the last 48h (a dead Resend/
      Twilio key otherwise fails silently — email can't announce its own
