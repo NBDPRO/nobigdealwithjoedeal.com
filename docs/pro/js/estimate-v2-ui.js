@@ -6827,6 +6827,10 @@
     // pin in tests/estimate-v3-wizard-2026-10-02.test.js measures the distance
     // from the top of open() to that hand-off.)
     if (_asking) return;
+    // A Draw trip waits for its own drawing and nothing else. Any other way into
+    // the builder ends it, so a later Quick Measure import is asked about like
+    // any other and never lands, unasked, on the estimate that was left behind.
+    if (!(opts.importMeasurements && !opts.estimateId && !opts.keptDraftId)) _clearDrawTrip();
     _openGen++;
     _openCount++;
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone

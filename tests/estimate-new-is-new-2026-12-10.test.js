@@ -796,6 +796,49 @@ async function main() {
     ok('so a New Estimate asks nothing', C.asked.length === 0, C.asked.length);
   });
 
+  await section('17e. A Draw trip that was never finished is dropped when the builder is entered again: a later Quick Measure import is asked about (B4, repair 2026-12-14)', async () => {
+    const B = boot();
+    await open(B, { leadId: 'L1' });
+    B.price(); B.type({ phone: '5135550199' });
+    B.V2.markDrawTrip();
+    B.V2.close();
+    ok('(the trip is marked: a ticket is waiting)', !!B.sstore[TICKET_KEY], B.sstore[TICKET_KEY]);
+    // The rep never came back from Draw. Later they tap New Estimate for someone else and answer "Continue it".
+    B.answers.push('continue');
+    await open(B, { leadId: 'L2' });
+    ok('(asked once; the unsaved estimate stays open)', B.asked.length === 1 && B.st().customer.leadId === 'L1' && B.st().scope.length === 1, [B.asked.length, B.st().customer]);
+    ok('entering the builder again with no drawing dropped the trip: no ticket is left', B.sstore[TICKET_KEY] === undefined, B.sstore[TICKET_KEY]);
+    B.V2.close();
+    // Quick Measure sends a measurement of its own (it is not Draw's way back).
+    B.answers.push('new');
+    await open(B, { importMeasurements: { rawSqft: 1800 } });
+    ok('it is asked about, not put on the old estimate in silence', B.asked.length === 2, B.asked.length);
+    ok('"Start new" gives a blank estimate with that measurement; the old one is kept as a draft', !B.st().customer.leadId && !B.st().customer.phone && B.st().scope.length === 0 && B.st().measurements.rawSqft === 1800, [B.st().customer, B.st().scope.length]);
+
+    // "Continue it" to the Quick Measure question still puts it on the unsaved estimate (section 16's rule).
+    const C = boot();
+    await open(C, { leadId: 'L1' });
+    C.price();
+    C.V2.markDrawTrip();
+    C.V2.close();
+    C.answers.push('continue');
+    await open(C, {});
+    C.V2.close();
+    C.answers.push('continue');
+    await open(C, { importMeasurements: { rawSqft: 2222 } });
+    ok('"Continue it" puts the Quick Measure numbers on the unsaved estimate, after a question', C.asked.length === 2 && C.st().customer.leadId === 'L1' && C.st().measurements.rawSqft === 2222, [C.asked.length, C.st().customer, C.st().measurements.rawSqft]);
+
+    // Controls: the real way back from Draw is untouched. A drawing with the trip live goes to its own estimate, with no question.
+    const D = boot();
+    await open(D, { leadId: 'L1' });
+    D.price();
+    D.V2.markDrawTrip();
+    D.V2.close();
+    await open(D, { importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
+    ok('(control) the drawing returns to the same estimate with no question', D.asked.length === 0 && D.st().customer.leadId === 'L1' && D.st().scope.length === 1 && D.st().measurements.rawSqft === 2650, [D.asked.length, D.st().customer]);
+    ok('(control) and the ticket is used up', D.sstore[TICKET_KEY] === undefined);
+  });
+
   await section('18a. Another user cannot open a kept draft by its id (SK-04)', async () => {
     const K = boot();
     await open(K, {});
