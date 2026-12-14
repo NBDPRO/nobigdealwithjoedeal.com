@@ -180,6 +180,7 @@ function boot(opts) {
     W._saveLead = async (data) => {
       calls.push(['saveLead', JSON.parse(JSON.stringify(data)), { draftInSlot: env.store.nbd_v2_draft_v1 || null }]);
       await tick(1);
+      if (B.saveLeadGate) await B.saveLeadGate;   // a slow create: the test lets it go
       if (B.saveLeadRefuses) return null;
       const id = 'Lnew' + (W._leads.length + 1);
       W._leads.unshift(Object.assign({ id }, data));
@@ -1062,6 +1063,58 @@ async function main() {
     await X.V2.save();
     const tx = X.toasts();
     ok('a save that did not land still says who it was attached to and what was written, in the old words', tx.indexOf('Attached to Glen Hartley.') !== -1 && tx.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1 && !tx.some((m) => /^Estimate saved and/.test(m)), tx);
+  });
+
+  await section('19. C7: Send for Signature with a new customer: the line says what is happening, and why it stopped (replay 2026-12-14)', async () => {
+    // The replay: during a 2.5 s create the line under the button was empty and the button
+    // disabled with its text unchanged; after a failed create the line said "Choose the customer
+    // who is signing first." (they had chosen one) and the real reason was a toast that is gone in 4 s.
+    const NOT_ADDED = 'The customer was not added, so the estimate is not attached yet.';
+    const B = boot();
+    let release = null;
+    B.saveLeadGate = new Promise((res) => { release = res; });
+    await open(B, {});
+    B.typeIn(WALKIN);
+    B.price();
+    B.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const p = B.T.sendForSignature();
+    await tick(40);
+    ok('the create is under way (it has not finished)', B.of('saveLead').length === 1 && !B.st().customer.leadId, [B.of('saveLead').length, B.st().customer]);
+    ok('while the customer is being added, the line says so', B.el('v2signStatus').textContent === 'Adding the customer…', B.el('v2signStatus').textContent);
+    ok('and nothing was saved or sent yet', B.saves().length === 0 && B.of('callable').length === 0, [B.saves(), B.of('callable')]);
+    release();
+    const done = await p;
+    ok('then the contract goes out, and the line has moved on', done === 'sent' && B.el('v2signStatus').textContent !== 'Adding the customer…' && B.of('callable').length === 1, [done, B.el('v2signStatus').textContent]);
+
+    // The create is refused (a plan limit, the duplicate prompt) or fails: the reason stays on the line.
+    const C = boot();
+    C.saveLeadRefuses = true;
+    await open(C, {});
+    C.typeIn(WALKIN);
+    C.price();
+    C.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const none = await C.T.sendForSignature();
+    const line = C.el('v2signStatus').textContent;
+    ok('a create that fails: nothing saved, nothing sent', none === 'failed' && C.saves().length === 0 && C.of('callable').length === 0, [none, C.saves(), C.of('callable')]);
+    ok('the line gives the real reason, and says nothing was sent', line === NOT_ADDED + ' Nothing was sent.', line);
+    ok('and does not tell them to choose a customer they just chose', !/Choose the customer who is signing first/.test(line), line);
+    ok('the reason was also a toast, once, and the old "choose" toast is not piled on it', C.toasts().filter((m) => m === NOT_ADDED).length === 1 && !C.toasts().some((m) => m === 'Choose the customer who is signing first.'), C.toasts());
+    ok('the line is shown as an error', C.el('v2signStatus').classList.contains('v2-status-err'), null);
+
+    // Next try: they cancel the card. That is a plain cancel, so the line is the old one (the failure is not remembered).
+    C.answers.push('cancel');
+    const again = await C.T.sendForSignature();
+    ok('a later Cancel on the card says the Cancel sentence, not the old failure', again === 'failed' && C.el('v2signStatus').textContent === 'Choose the customer who is signing first.', [again, C.el('v2signStatus').textContent]);
+
+    // The Save path keeps its own words.
+    const D = boot();
+    D.saveLeadRefuses = true;
+    await open(D, {});
+    D.typeIn(WALKIN);
+    D.price();
+    D.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    await D.V2.save();
+    ok('Save: unchanged (the line under Save says Not saved, and the reason is the toast)', D.el('v2saveStatus').textContent === 'Not saved. Choose a customer, or save without one.' && D.toasts().indexOf(NOT_ADDED) !== -1, [D.el('v2saveStatus').textContent, D.toasts()]);
   });
 
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {

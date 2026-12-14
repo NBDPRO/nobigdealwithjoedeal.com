@@ -4678,6 +4678,8 @@
   const MSG_DELETED_SEND = 'This estimate\'s customer was deleted, so it cannot be sent. Attach it to a customer from the Estimates list first.';
   const MSG_SIGN_PICK = 'Choose the customer who is signing first.';
   const MSG_SEND_PICK = 'Nothing was sent. Choose a customer, or send without one.';
+  const MSG_CUSTOMER_NOT_ADDED = 'The customer was not added, so the estimate is not attached yet.';
+  const MSG_ADDING_CUSTOMER = 'Adding the customer…';
   const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
@@ -4804,11 +4806,15 @@
   // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only
   // where the purpose allows it; asked once per estimate) | 'cancel' |
   // 'none' (the card is not on this page: the caller's older path decides).
-  function _ensureCustomer(purpose) {
-    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose).finally(() => { _ensureP = null; });
+  // `say` (optional): the line under the caller's button, told while a new customer is being made.
+  // _ensureFailed: the last card ended because the create failed (not because it was cancelled).
+  let _ensureFailed = false;
+  function _ensureCustomer(purpose, say) {
+    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose, say).finally(() => { _ensureP = null; });
     return _ensureP;
   }
-  async function _ensureCustomerInner(purpose) {
+  async function _ensureCustomerInner(purpose, say) {
+    _ensureFailed = false;
     const L = _custMod();
     if (!L || typeof L.suggest !== 'function') return _leadIdNow() ? 'ok' : 'none';
     const cu = _custSync();
@@ -4820,7 +4826,8 @@
     const gen = _openGen;
     const r = await L.suggest({
       typed: { name: c.name, address: c.address, phone: c.phone, email: c.email },
-      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title, beforeCreate: _keepWorkNow,
+      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title,
+      beforeCreate: () => { _keepWorkNow(); if (typeof say === 'function') say(MSG_ADDING_CUSTOMER); },
     });
     if (gen !== _openGen) {   // the builder was closed or reopened under the card
       if (r.action === 'create') _toast('The customer was added, but this estimate was closed first. Find them in your customers.', 'warning');
@@ -4828,7 +4835,7 @@
     }
     if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
     if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create'); return 'ok'; }
-    if (r.createFailed) _toast('The customer was not added, so the estimate is not attached yet.', 'warning');
+    if (r.createFailed) { _ensureFailed = true; _toast(MSG_CUSTOMER_NOT_ADDED, 'warning'); }
     return 'cancel';
   }
   // "Add customer" on the line; the step layer's photos step. → 'ok' | 'cancel'.
@@ -6537,11 +6544,16 @@
       // for; with none, the card asks who is signing (no way round it: the
       // signed contract is filed on the customer).
       if (await _customerGone()) { closeTab(w); say(MSG_DELETED_SEND, 'error'); return 'failed'; }
-      const who = await _ensureCustomer('sign');
+      const who = await _ensureCustomer('sign', say);
       if (who === 'cancel' || who === 'skip') {
         closeTab(w);
-        say(MSG_SIGN_PICK, 'error', true);
-        if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        if (_ensureFailed) {
+          // The reason was toasted when the create failed; the line keeps it after the toast is gone.
+          say(MSG_CUSTOMER_NOT_ADDED + ' Nothing was sent.', 'error', true);
+        } else {
+          say(MSG_SIGN_PICK, 'error', true);
+          if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        }
         return 'failed';
       }
       // The customer just chosen may make this a Kentucky insurance job.
