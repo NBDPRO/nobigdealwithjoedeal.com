@@ -40,7 +40,7 @@
   // Install Done and every stage after it (paid-in-full rule's won keys, plus
   // the aliases the CRM still writes for a closed job).
   var DONE_STAGES = {
-    install_complete: 1, final_photos: 1, deductible_collected: 1, collections: 1,
+    install_complete: 1, final_photos: 1, deductible_collected: 1, invoiced: 1, collections: 1,
     final_payment: 1, closed: 1, warranty_claim: 1, complete: 1, completed: 1,
     closed_won: 1, 'closed-won': 1, won: 1,
   };

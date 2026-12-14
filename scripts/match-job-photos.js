@@ -105,7 +105,7 @@ const FAR_M = 1000;
 // The stage → phase lists of docs/pro/js/photo-engine.js (_PHASE_DURING /
 // _PHASE_AFTER); tests/match-job-photos-2026-11-09.test.js pins them equal.
 const PHASE_DURING = ['install_in_progress', 'in_progress'];
-const PHASE_AFTER = ['install_complete', 'final_photos', 'deductible_collected', 'final_payment', 'collections', 'closed', 'warranty_claim', 'warranty_repaired', 'complete', 'closed_won'];
+const PHASE_AFTER = ['install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment', 'collections', 'closed', 'warranty_claim', 'warranty_repaired', 'complete', 'closed_won'];
 
 const CSV_COLUMNS = ['approve', 'phase', 'leadId', 'confidence', 'score', 'reasons', 'takenAt', 'distanceM',
   'leadName', 'leadAddress', 'file', 'sha256', 'gpsLat', 'gpsLng', 'runnerUpLeadId', 'runnerUpScore', 'ambiguous'];

@@ -47,7 +47,7 @@
 <!-- Sentry must register before any other script that might throw, so
      uncaught errors from Firebase init / page boot get captured. -->
 <script defer src="js/sentry-config.js?v=2"></script>
-<script defer src="js/sentry-init.js?v=2"></script>
+<script defer src="js/sentry-init.js?v=60"></script>
 <!-- NBDStore — tiny pub/sub state store. Loaded early so any
      downstream script that wants to subscribe can do so on first
      run. See docs/pro/js/state-store.js. -->
@@ -68,7 +68,7 @@
      stay BEFORE customer-bootstrap.module.js: it installs the accessors the
      bootstrap then assigns window._userClaims / window.addDoc through. -->
 <script defer src="js/role-gate.js?v=9"></script>
-<script defer src="js/standalone-compat.js?v=2"></script>
+<script defer src="js/standalone-compat.js?v=3"></script>
 <!-- The ONE vocabulary for /photos.damageType (window.NBD_PHOTO_DAMAGE).
      Four surfaces wrote this field in four spellings until 2026-09-08, so
      photos of the same peril tagged in different places never grouped in
@@ -1191,6 +1191,7 @@ body.nbd-photo-reorder .nbd-photo-item.drop-after {
 .summary-value {
   font-size:16px; font-weight:700; color:var(--orange);
 }
+.summary-sub { font-size:10px; color:var(--m); }
 
 /* PHOTO GALLERY PHASES */
 .photo-phase {
@@ -1610,11 +1611,11 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 }
 
 </style>
-<link rel="stylesheet" href="css/ui-primitives.css?v=18">
+<link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" href="css/job-closeout.css?v=1">
 <link rel="stylesheet" href="css/promise.css?v=2">
-<link rel="stylesheet" href="css/customer-header.css?v=1">
+<link rel="stylesheet" href="css/customer-header.css?v=60">
 <link rel="stylesheet" href="css/invoice-pipeline.css?v=8">
 <link rel="stylesheet" href="css/supplement.css?v=1">
 <link rel="stylesheet" href="css/customer-bootstrap.css?v=1">
@@ -1635,7 +1636,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/customer">
 <link rel="stylesheet" href="css/photo-editor.css?v=7">
 <link rel="stylesheet" href="css/voice-intelligence.css?v=4">
-<link rel="stylesheet" href="css/phone-calls.css?v=20">
+<link rel="stylesheet" href="css/phone-calls.css?v=21">
 <link rel="stylesheet" href="css/google-calendar.css?v=6">
 <link rel="stylesheet" href="css/production.css?v=2">
 <link rel="stylesheet" href="css/stage-gate-sheet.css?v=1">
@@ -2185,7 +2186,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
              "Open larger editor" link above for multi-paragraph
              entries. -->
         <div id="quickNoteWrap" style="background:var(--s2);border:1px solid var(--br);border-radius:8px;padding:8px 10px;margin-bottom:12px;">
-          <textarea id="quickNoteInput" rows="2" maxlength="2000" placeholder="Quick note — what just happened on the call?"
+          <textarea id="quickNoteInput" rows="2" maxlength="2000" placeholder="Internal note (only your team sees it): what just happened on the call?" aria-label="Internal note, only your team sees it"
             style="
               width:100%;background:transparent;border:none;outline:none;
               color:var(--t);font-family:inherit;font-size:13px;line-height:1.5;
@@ -2195,7 +2196,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:10px;color:var(--m);">Cmd/Ctrl+Enter</span>
               <button id="quickNoteSend" type="button" class="btn btn-orange" data-action="quickAddNote"
-                style="font-size:11px;padding:6px 14px;-webkit-tap-highlight-color:transparent;">Send</button>
+                title="Saves an internal note. The homeowner never sees it."
+                style="font-size:11px;padding:6px 14px;-webkit-tap-highlight-color:transparent;">Save note</button>
             </div>
           </div>
         </div>
@@ -2572,11 +2574,18 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div id="repMsgThread" style="max-height:480px;min-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:14px;">
           <div id="repMsgEmpty" style="color:var(--m);font-size:13px;text-align:center;padding:32px 12px;">No messages yet. The homeowner can message you from their portal link.</div>
         </div>
-        <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Reply to the homeowner…" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
-        <div style="display:flex;gap:10px;align-items:center;">
-          <button id="repMsgSend" type="button" class="btn btn-orange" disabled style="opacity:0.55;">Send reply</button>
-          <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
-        </div>
+        <!-- Live test 2026-12-12: this box read like the internal note boxes.
+             It is its own outlined block now, says who reads it, and Send
+             asks first (customer-realtime.module.js confirmPortalReply). -->
+        <section class="rep-msg-compose" aria-labelledby="repMsgComposeTitle">
+          <div id="repMsgComposeTitle" class="rep-msg-compose-title">✉️ Message to the homeowner</div>
+          <div class="rep-msg-compose-note">They will see this in their portal. Not an internal note.</div>
+          <textarea id="repMsgText" rows="3" maxlength="2000" placeholder="Write to the homeowner. They will see this in their portal." aria-labelledby="repMsgComposeTitle" style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button id="repMsgSend" type="button" class="btn btn-ghost rep-msg-send" disabled style="opacity:0.55;">Send to homeowner…</button>
+            <span id="repMsgStatus" style="font-size:12px;color:var(--m);"></span>
+          </div>
+        </section>
       </details>
     </div>
   </div>
@@ -2889,7 +2898,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      html2pdf (~1.1 MB combined) no longer load at boot — they fetch via the
      `pdfexport` bundle on the first PDF export (exportCustomer* handlers +
      NBDDocViewer.handlePdf, which already load-then-runs the bundle). -->
-<script defer src="js/script-loader.js?v=286"></script>
+<script defer src="js/script-loader.js?v=294"></script>
 <script defer src="js/icons.js"></script>
 <!-- Canonical modal driver — window.nbdModal owns open/close + Esc/backdrop
      for every .modal-bg on this page (batch-4 modal consolidation). Loaded
@@ -2916,8 +2925,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Stage gate bottom sheet: progressStage asks for missing required fields here (2026-10-03). -->
 <script defer src="js/stage-gate-sheet.js?v=1"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
-<script defer src="js/call-timeline.js?v=9"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=40"></script>
+<script defer src="js/call-timeline.js?v=10"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=43"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -2933,12 +2942,12 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      customer-numbers.js loads on demand since 2026-11-08 (only for a sale, a
      loss or a storm lead; an open lead paints nothing from it). -->
 <script defer src="js/lost-reason-picker.js?v=2"></script>
-<script defer src="js/customer-numbers.js?v=2"></script>
-<script defer src="js/customer-tasks-ui.js?v=58"></script>
+<script defer src="js/customer-numbers.js?v=4"></script>
+<script defer src="js/customer-tasks-ui.js?v=62"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=2"></script>
 <script defer src="js/promise-ui.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=7"></script>
+<script defer src="js/nbd-comms.js?v=8"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=2"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
@@ -2953,10 +2962,10 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      load before the upload modules that call NBDCustomerDocs.refresh(). -->
 <script defer src="js/feature-flags.js?v=3"></script>
 <script defer src="js/doc-link-copy.js?v=1"></script>
-<script defer src="js/customer-documents.js?v=21"></script>
+<script defer src="js/customer-documents.js?v=22"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=9"></script>
-<script defer src="js/estimate-followups.js?v=3"></script>
+<script defer src="js/estimate-followups.js?v=4"></script>
 <script defer src="js/customer-signed-doc-upload.js?v=9"></script>
 <script defer src="js/customer-portal.js?v=7"></script>
 <script defer src="js/clipboard-fix.js?v=2"></script>
@@ -2966,8 +2975,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/invoice-supplement-chip-logic.js?v=1"></script>
 <script defer src="js/yard-signs-logic.js?v=3"></script>
 <script defer src="js/customer-yard-sign-chip.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=6"></script>
-<script defer src="js/customer-jobs.js?v=4"></script>
+<script defer src="js/jobs-store.js?v=7"></script>
+<script defer src="js/customer-jobs.js?v=6"></script>
 <script defer src="js/stripe-ledger-customer.js?v=1"></script>
 <!-- PR 2b3: html2pdf is LAZY — NBDDocViewer.handlePdf loads the `pdfexport`
      ScriptLoader bundle on demand (~1.1 MB off the customer-page boot path). -->
@@ -2977,7 +2986,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=12"></script>
+<script defer src="js/nbd-doc-viewer.js?v=14"></script>
 <!-- Photo system Phase 2: client-side EXIF + heading-to-slope inference.
      Loaded BEFORE upload code so analyze() is available at upload time. -->
 <script defer src="js/photo-smart-ingest.js?v=2"></script>
@@ -2999,17 +3008,17 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      owed rule and invoice cache, and fails closed without it — which blocked
      every customer here until 2026-10-05. -->
 <script defer src="js/collected-revenue.js?v=5"></script>
-<script defer src="js/review-engine.js?v=11"></script>
+<script defer src="js/review-engine.js?v=12"></script>
 <script defer src="js/lead-brief.js?v=2"></script>
 <!-- 2026-10-16: the "Job done" hand-off (QR drawn in the page by qr-code.js). Since 2026-11-08
      review-handoff-lazy.js loads qr-code.js + review-handoff.js only for a lead at Install Done or later. -->
-<script defer src="js/review-handoff-lazy.js?v=1"></script>
-<script defer src="js/profit-tracker.js?v=8"></script>
+<script defer src="js/review-handoff-lazy.js?v=2"></script>
+<script defer src="js/profit-tracker.js?v=9"></script>
 <script defer src="js/lead-scoring.js?v=3"></script>
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
 <script defer src="js/post-job-drafts-logic.js?v=1"></script>
-<script defer src="js/job-closeout.js?v=2"></script>
-<script defer src="js/customer-checklist.js?v=4"></script>
+<script defer src="js/job-closeout.js?v=3"></script>
+<script defer src="js/customer-checklist.js?v=60"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
      coarse claimStatus via window.ClaimCore.claimStatusFromStage. -->
@@ -3018,7 +3027,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-window.js?v=2"></script>
 <script defer src="js/claim-core.js?v=6"></script>
 <script defer src="js/insurance-claim.js?v=8"></script>
-<script defer src="js/offline-manager.js?v=10"></script>
+<script defer src="js/offline-manager.js?v=60"></script>
 <script defer src="js/customer-dnd-upload.js?v=3"></script>
 <script defer src="js/customer-quick-action-bar.js?v=5"></script>
 <!-- Wave 35/36: lead-snooze must load before the banner since the
@@ -3036,17 +3045,17 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Wave 52: last-shared chip in the customer header. Mirrors the
      W44 kanban badge so both surfaces show the same cue. -->
 <script defer src="js/customer-last-shared-chip.js?v=2"></script>
-<script defer src="js/customer-calls.js?v=16"></script>
+<script defer src="js/customer-calls.js?v=18"></script>
 <script defer src="js/customer-viewed-chip.js?v=2"></script>
 <script defer src="js/customer-sibling-snooze.js?v=2"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/templates-library.js?v=4"></script>
-<script defer src="js/smart-followup.js?v=6"></script>
+<script defer src="js/smart-followup.js?v=7"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
-<script defer src="js/lead-score.js?v=2"></script>
+<script defer src="js/lead-score.js?v=3"></script>
 <!-- W137: Customer-page score chip + breakdown panel -->
 <script defer src="js/lead-score-panel.js?v=2"></script>
-<script defer src="js/customer-smart-followup-panel.js?v=3"></script>
+<script defer src="js/customer-smart-followup-panel.js?v=61"></script>
 <!-- T-2: AI texting rep UI — surfaces pending /leads/{id}/ai_drafts -->
 <script defer src="js/customer-ai-drafts-panel.js?v=5"></script>
 <!-- share-gallery.js is NOT loaded here anymore. Its only caller on this
@@ -3065,8 +3074,10 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
-<script defer src="js/photo-editor.js?v=8"></script>
-<script defer src="js/company-profile.js?v=14"></script>
+<!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
+     above, which it needs) loads on the first photo tap (2026-12-12, boot
+     weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
+<script defer src="js/company-profile.js?v=15"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it
@@ -3149,7 +3160,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- 2026-11-08: the builder (customer-photo-report-picker.js) is LAZY, the
      ScriptLoader 'photoreportpicker' bundle. This boot file registers it, and
      keeps the 📸 / 📋 entry-point stubs and the #photo-report deep link. -->
-<script defer src="js/customer-photo-report-lazy.js?v=1"></script>
+<script defer src="js/customer-photo-report-lazy.js?v=2"></script>
 
 <!-- Edit Customer Modal -->
 <div id="editCustomerModal" class="modal-bg" role="dialog" aria-modal="true" style="background:rgba(0,0,0,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);">
@@ -3263,15 +3274,16 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Double-booking warning under the schedule picker (Google Calendar free/busy). -->
 <script defer src="js/google-calendar-ui.js?v=8"></script>
-<script defer src="js/customer-edit-modal.js?v=5"></script>
+<!-- The stage field, outside-invoice fields and clickable stage badge (customer-stage-invoice.js, 2026-12-12) load from customer-edit-modal.js through ScriptLoader, off the boot tag budget. -->
+<script defer src="js/customer-edit-modal.js?v=8"></script>
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->
-<script defer src="js/schedule-planner-logic.js?v=3"></script>
+<script defer src="js/schedule-planner-logic.js?v=4"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/po-name.js?v=1"></script>
 <script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=5"></script>
+<script defer src="js/production.js?v=6"></script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      Voice Intelligence mount (C4)
@@ -3294,7 +3306,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="/pro/js/quick-capture-inbox.js?v=4"></script>
 <!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
-<script defer src="/pro/js/command-palette.js?v=9"></script>
+<script defer src="/pro/js/command-palette.js?v=10"></script>
 <!-- Visit recorder launcher (2026-10-13): Record visit + do-not-record toggle. -->
 <script defer src="/pro/js/visit-recorder-launcher.js?v=7"></script>
 <!-- W149: FAB stack coordinator — hides voice/inbox FABs when a

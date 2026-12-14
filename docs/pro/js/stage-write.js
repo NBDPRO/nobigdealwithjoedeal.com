@@ -65,7 +65,7 @@ export function stageActor(labelOverride) {
 // canonStage does; without that a legacy 'Approved' sale read as no sale and
 // got a fresh closedAt. tests/lazy-customer-numbers-logic-2026-11-08.test.js
 // pins these lists to numbers-logic.js and the result to isSale.
-const _SALE_WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim'];
+const _SALE_WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim'];
 const _SALE_JOB_KEYS = ['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
 const _SALE_VALID_ROLES = ['new', 'active', 'job', 'won', 'lost'];
 const _SALE_LEGACY = {
