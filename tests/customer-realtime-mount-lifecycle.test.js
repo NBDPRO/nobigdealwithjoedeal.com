@@ -107,6 +107,10 @@ function makeSnap(docs) {
     await page.evaluate(async () => {
       const mod = await import('/pro/js/customer-realtime.module.js');
       window.__mountMessages = mod.mountMessages;
+      // Send asks first since the live test of 2026-12-12 (confirmPortalReply).
+      // The rep says yes here; tests/crm-no-auto-send-2026-12-12.test.js
+      // drives the No / Cancel side.
+      window.nbdConfirm = async () => true;
     });
     ok('page boots with no JS error importing the real module', errs.length === 0, errs.join(' | '));
 

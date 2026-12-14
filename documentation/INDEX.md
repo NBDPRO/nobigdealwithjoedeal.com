@@ -8,6 +8,7 @@ Map of content for the `documentation/` corpus (~115 files) plus the other place
 
 ## Standing notes — open these weekly
 
+- [LIVE-TEST-FIXES-2026-12-11](qa/LIVE-TEST-FIXES-2026-12-11.md) — the Dec 10 live-test fixes (nosw 404, Sentry 429s, stuck drawers, confirm-before-AI-send, claim notes, task dedupe, carrier grounding, invoice toggle) and what waits on Jo
 - [WEEKLY_CADENCE](projects/WEEKLY_CADENCE.md) — the Monday-morning checklist: Jo's weekly content/marketing loop, the agent weekly sweep, and the consolidated one-off queue (sessions keep it current)
 - [IN-PERSON-CAPTURE-RECON-AND-DESIGN-2026-10-13](projects/IN-PERSON-CAPTURE-RECON-AND-DESIGN-2026-10-13.md) — recon + design for in-person conversation capture (record first, attach by appointment/geotag/spoken name, durable local buffer, promises into never-forget); finds the in-person path built but unused (0 captures, 0 recordings in prod), lead lat/lng coverage 48%, phased plan and Jo questions
 - [BIG_ROCKS](projects/BIG_ROCKS.md) — the standing priority list
@@ -729,6 +730,8 @@ Standalone reports: [phone-audit-2026-09-25](qa/phone-audit-2026-09-25.md) · [t
 
 Campaign folders (each has its own STATUS / BUG-LOG / CLEANUP):
 
+- [crm-live-test-2026-12-12](qa/crm-live-test-2026-12-12/BUG-LOG.md) — Joe's Dec 12 live CRM test: 19 items (14 fixed, 3 partial, 2 not reproduced): every job keeps its own card, Closed moves ask new job or reopen, typed city kept, billed-outside-the-CRM fields, no auto-send, load banner; decisions for Joe; plus the six failing bot connectors (TASK 2, shipped in #3460: 401 with no WWW-Authenticate, HTML 404 on OAuth discovery, and the keys revoked 2026-11-25)
+- [crm-gutter-review-2026-12-13](qa/crm-gutter-review-2026-12-13/BUG-LOG.md) — Joe's Dec 13 read-only gutter pricing review: 7 items (J-016): waiting deep links no longer override a click, no load-pill flash during a retry, one product editor at a time, unpriced template lines refused instead of saved at $0, editor line prices, "Loading leads…", new guard remove & reset template (two prices wait on Joe)
 - [credentials-page-2026-10-13](qa/credentials-page-2026-10-13/README.md) — the /credentials page + generated strip (homepage, /about): what shipped, 390 px check, the IKO fields Jo still owes
 - [never-forget-2026-10-13](qa/never-forget-2026-10-13/FINDINGS.md) — adversarial sweep of Today/labels/promises/callWatch; 5 fixed, ranked open findings
 - [crm-header-compact-2026-10-13](qa/crm-header-compact-2026-10-13/README.md) — phone CRM header made compact (first card 588 px to 413 px at 390x844): tabs one row, banner one line, stats + card style one row; before/after shots

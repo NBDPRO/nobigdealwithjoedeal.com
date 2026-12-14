@@ -55,7 +55,7 @@
   var FINANCE_LINE = 'If it would help, I can go over payment options with you.';
   var EMAIL_REMINDER = 'Add your mailing address and an unsubscribe line before you send.';
   var SIGNED_STAGES = ['contract_signed', 'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered',
-    'crew_scheduled', 'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'final_payment',
+    'crew_scheduled', 'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment',
     'collections', 'closed', 'warranty_claim', 'approved', 'in progress', 'complete', 'closed won'];
 
   var EF = (typeof module !== 'undefined' && module.exports && typeof require === 'function')

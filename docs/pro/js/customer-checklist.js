@@ -91,6 +91,8 @@
     var state = lead.jobChecklist || {};
     var done = items.filter(function (i) { return isChecked(i, lead, state); }).length;
     var pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    // A closed job that never had this list ticked is not "0 of 11 done" (Jo's live test, 2026-12-10): say it is closed, fold the rows.
+    var untracked = done < items.length && (lead.stageRole === 'won' || /^(closed|complete|closed[ _-]won)$/i.test(String(lead._stageKey || lead.stage || '').trim()));
 
     var rows = items.map(function (i) {
       var checked = isChecked(i, lead, state);
@@ -119,14 +121,16 @@
     panel.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
         '<div class="panel-title" style="margin:0;">Job Checklist</div>' +
-        '<span style="font-size:12px;color:var(--m,#9ca3af);font-weight:700;">' + done + ' of ' + items.length + '</span>' +
+        '<span style="font-size:12px;color:var(--m,#9ca3af);font-weight:700;">' + (untracked ? 'Closed ✓' : done + ' of ' + items.length) + '</span>' +
       '</div>' +
       '<div style="background:rgba(255,255,255,.06);height:6px;border-radius:3px;overflow:hidden;margin-bottom:6px;">' +
-        '<div style="background:var(--orange,#BD5728);height:100%;width:' + pct + '%;transition:width .25s ease;"></div>' +
+        '<div style="background:' + (untracked ? 'var(--green,#16a34a)' : 'var(--orange,#BD5728)') + ';height:100%;width:' + (untracked ? 100 : pct) + '%;transition:width .25s ease;"></div>' +
       '</div>' +
-      rows;
+      (untracked ? '<details><summary>Not kept on this closed job (' + items.length + ' items)</summary>' + rows + '</details>' : rows);
     panel.style.display = 'block';
     try { if (window.JobCloseout) window.JobCloseout.render(lead); } catch (e) {}
+    // Customer page only: lazy fixes card (claim facts in notes, closed-job actions, missing contact, orphan estimates).
+    if (window.ScriptLoader && /customer/.test(location.pathname)) window.ScriptLoader.load('/pro/js/customer-live-fixes.js?v=1').then(function () { if (window.NBDLiveFixes) window.NBDLiveFixes.apply(lead); }, function () {});
   }
 
   // data-change-action handler — el is the checkbox (data-pass-el).
