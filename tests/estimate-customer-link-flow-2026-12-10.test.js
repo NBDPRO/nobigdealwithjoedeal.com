@@ -1487,6 +1487,105 @@ async function main() {
     ok('a good email is kept as typed and nothing is reported dropped', !!g && L.of('saveLead')[1][1].email === 'Wendy@Example.test' && !g.droppedEmail, [g, L.of('saveLead')[1]]);
   });
 
+  await section('20b. F3: the email check runs again after the customer card and the contact step, with the server\'s rule (final fix F3)', async () => {
+    // C9 checked the typed email once, BEFORE the card. A customer attached through the card (or kept through the
+    // "Keep the one on record" question) whose RECORD email is malformed was copied into the panel after that check:
+    // Send for Signature saved the estimate (the stage moves) and the server refused it late.
+    const NIA = { id: 'LX', firstName: 'Nia', lastName: 'Badmail', address: '12 Bay St, Dayton, OH 45402', email: 'n/a@', phone: '513-555-0166' };
+    const REFUSAL = 'That email does not look right: n/a@ - fix it or clear it.';
+    const withNia = () => { const B = boot(); B.W._leads.push(Object.assign({}, NIA)); const d = Object.assign({}, NIA); delete d.id; B.fs['leads/LX'] = d; return B; };
+
+    const A = withNia();
+    await open(A, {});
+    A.typeIn({ name: 'Nia B', phone: '513.555.0166' });
+    A.price();
+    A.answers.push(rowId(/Nia Badmail/));
+    const r = await A.T.sendForSignature();
+    ok('attached through the card, record email "n/a@": refused, and NOTHING was saved, written or sent', r === 'failed' && A.saves().length === 0 && A.writes().length === 0 && A.of('callable').length === 0, [r, A.saves(), A.writes(), A.of('callable').length]);
+    ok('the card was asked once, and they stay attached (the rep chose them)', A.cards.length === 1 && A.st().customer.leadId === 'LX', [A.cards.length, A.st().customer.leadId]);
+    ok('the line names the email and says what to do, as an error', A.el('v2signStatus').textContent === REFUSAL && A.el('v2signStatus').classList.contains('v2-status-err'), A.el('v2signStatus').textContent);
+    ok('it is toasted once', A.toasts().filter((m) => m === REFUSAL).length === 1, A.toasts());
+    const again = await A.T.sendForSignature();
+    ok('a second tap is refused the same way, not "busy" (the lock came off)', again === 'failed' && A.of('callable').length === 0 && A.saves().length === 0, [again]);
+
+    const I = withNia();
+    await open(I, {});
+    I.typeIn({ name: 'Nia B', phone: '513.555.0166' });
+    I.price();
+    I.answers.push(rowId(/Nia Badmail/));
+    const ri = await I.T.sendForSignature({ inPerson: true });
+    ok('Sign Now: the same refusal, no signing tab left open, nothing saved', ri === 'failed' && I.el('v2signStatus').textContent === REFUSAL && I.saves().length === 0 && I.of('tab').length === I.of('tab-closed').length, [ri, I.el('v2signStatus').textContent, I.of('tab').length, I.of('tab-closed').length]);
+
+    // The contact step can also bring the record's email back: "Keep the one on record" with a malformed one on record.
+    const K = withNia();
+    await open(K, { leadId: 'LX' });
+    K.typeIn({ email: 'nia.new@example.test' });
+    K.price();
+    K.answers.push(btnId(/^Keep the one on record$/));
+    const rk = await K.T.sendForSignature();
+    ok('"Keep the one on record" lands a malformed email in the panel: refused before the save, nothing sent', rk === 'failed' && K.saves().length === 0 && K.of('callable').length === 0 && K.writes().length === 0, [rk, K.saves(), K.of('callable').length, K.writes()]);
+    ok('...with the email named on the line', K.el('v2signStatus').textContent === REFUSAL, K.el('v2signStatus').textContent);
+    const Y = withNia();
+    await open(Y, { leadId: 'LX' });
+    Y.typeIn({ email: 'nia.new@example.test' });
+    Y.price();
+    Y.answers.push(btnId(/^Update customer$/));
+    const ry = await Y.T.sendForSignature();
+    ok('control: "Update customer" puts the good email on the record and the request goes out to it', ry === 'sent' && Y.of('callable').length === 1 && Y.of('callable')[0][2].signers[0].email === 'nia.new@example.test', [ry, Y.of('callable').map((c) => c[2])]);
+
+    // The co-owner: the server refuses "Signer 2 has an invalid email" for anything outside its pattern.
+    const COOWNER = 'Co-owner needs a name and an email (or clear both).';
+    for (const bad of ['co@', 'co@x', 'co@@x.com', 'co x@y.com', '@x.com', 'co@x.']) {
+      const C = boot();
+      await open(C, { leadId: 'L1' });
+      C.price();
+      C.el('v2coName').value = 'Pat Co';
+      C.el('v2coEmail').value = bad;
+      const rc = await C.T.sendForSignature();
+      ok('co-owner email "' + bad + '": refused with the co-owner line, nothing saved, written or sent', rc === 'failed' && C.el('v2signStatus').textContent === COOWNER && C.saves().length === 0 && C.writes().length === 0 && C.of('callable').length === 0, [rc, C.el('v2signStatus').textContent, C.saves(), C.of('callable').length]);
+    }
+    const CI = boot();
+    await open(CI, { leadId: 'L1' });
+    CI.price();
+    CI.el('v2coName').value = 'Pat Co';
+    CI.el('v2coEmail').value = 'co@';
+    const rci = await CI.T.sendForSignature({ inPerson: true });
+    ok('Sign Now: a co-owner email that is given is checked too (the server refuses it either way); no tab left open', rci === 'failed' && CI.el('v2signStatus').textContent === COOWNER && CI.saves().length === 0 && CI.of('callable').length === 0 && CI.of('tab').length === CI.of('tab-closed').length, [rci, CI.el('v2signStatus').textContent]);
+    const CN = boot();
+    await open(CN, { leadId: 'L1' });
+    CN.price();
+    CN.el('v2coName').value = 'Pat Co';
+    CN.el('v2coEmail').value = '';
+    const rcn = await CN.T.sendForSignature({ inPerson: true });
+    ok('control: Sign Now with a co-owner name and NO email is still allowed', rcn === 'opened' || rcn === 'link', [rcn, CN.el('v2signStatus').textContent]);
+    const CM = boot();
+    await open(CM, { leadId: 'L1' });
+    CM.price();
+    CM.el('v2coName').value = '';
+    CM.el('v2coEmail').value = 'someone@example.test';
+    const rcm = await CM.T.sendForSignature();
+    ok('control: a co-owner email with no name is still refused', rcm === 'failed' && CM.el('v2signStatus').textContent === COOWNER && CM.of('callable').length === 0, [rcm, CM.el('v2signStatus').textContent]);
+
+    // Valid addresses (plus tags, subdomains, upper case) still go through, for the signer and the co-owner.
+    const V = boot();
+    await open(V, {});
+    V.typeIn(Object.assign({}, WALKIN, { email: 'Wendy+Roofs@mail.eu.example.test' }));
+    V.price();
+    V.el('v2coName').value = 'Sam Walkin';
+    V.el('v2coEmail').value = 'sam.walkin+co@sub.mail.example.test';
+    V.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const rv = await V.T.sendForSignature();
+    const sg = (V.of('callable')[0] || [])[2];
+    ok('plus tags and subdomains pass, signer and co-owner: the request went out to both', rv === 'sent' && !!sg && sg.signers.length === 2 && sg.signers[0].email === 'wendy+roofs@mail.eu.example.test' && sg.signers[1].email === 'sam.walkin+co@sub.mail.example.test', [rv, sg]);
+
+    // The client rule is the server's rule (functions/esign-logic.js EMAIL_RE), on a spread of shapes.
+    const EMAIL_RE = require(path.join(ROOT, 'functions', 'esign-logic.js')).EMAIL_RE;
+    const shapes = ['a@b.co', 'a+b@c.d.e', 'n/a@', 'x@y', 'x@y.', '@y.com', 'a b@c.de', 'a@b@c.de', 'a@b..c', 'a@.b.c', 'A@B.COM', "o'brien@example.test", 'a@b.c d', '', '  ', 'bad.email@', 'a@b.c ', 'ñ@example.test'];
+    const L0 = boot().L;
+    const disagree = shapes.filter((x) => !!L0.normEmail(x) !== EMAIL_RE.test(String(x).trim().toLowerCase()));
+    ok('normEmail answers like the server\'s EMAIL_RE on ' + shapes.length + ' shapes', disagree.length === 0, disagree);
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {

@@ -4702,6 +4702,12 @@
     return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? e : '';
   }
   const _msgBadEmail = (e) => 'That email does not look right: ' + e + ' - fix it or clear it.';
+  // Is this an email the server will take? The module's normEmail has the server's pattern (functions/esign-logic.js
+  // EMAIL_RE); on a page without the module only an "@" is asked for, as before.
+  function _emailLooksRight(e) {
+    const L = _custMod();
+    return (L && typeof L.normEmail === 'function') ? !!L.normEmail(e) : String(e || '').indexOf('@') !== -1;
+  }
   // What a failed sendEstimateEnvelope call says. On a status-0 network failure
   // the Firebase client throws code "functions/internal" with the message
   // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
@@ -6625,7 +6631,11 @@
       const signerName  = (customer.name || '').trim();
       let signerEmail = (customer.email || '').trim().toLowerCase();
       if (!signerName) { closeTab(w); say('Add the customer name (Customer step) first.', 'error'); return 'failed'; }
-      if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
+      // The check at the top ran before the card: the customer just chosen may have brought a malformed email of
+      // their own into the panel. Ask again before anything is saved, so the stage does not move for a send that fails.
+      const _badChosen = _badTypedEmail();
+      if (_badChosen) { closeTab(w); say(_msgBadEmail(_badChosen), 'error'); return 'failed'; }
+      if (!inPerson && !_emailLooksRight(signerEmail)) {
         closeTab(w);
         say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
         return 'failed';
@@ -6638,7 +6648,8 @@
       const coEl = (id) => (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
       const coName = ((coEl('v2coName') || {}).value || '').trim();
       const coEmail = ((coEl('v2coEmail') || {}).value || '').trim().toLowerCase();
-      if ((coName || coEmail) && (!coName || (!inPerson && coEmail.indexOf('@') === -1))) {
+      // The server refuses a co-owner email it does not take ("Signer 2 has an invalid email"), in person too.
+      if ((coName || coEmail) && (!coName || (coEmail ? !_emailLooksRight(coEmail) : !inPerson))) {
         closeTab(w);
         say('Co-owner needs a name and an email (or clear both).', 'error');
         return 'failed';
@@ -6654,7 +6665,10 @@
         return 'failed';
       }
       signerEmail = ((state.customer || {}).email || '').trim().toLowerCase();   // "Keep the one on record" changes it
-      if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
+      // ...and the one on record may be the malformed one: refused here, before the save, like the first check.
+      const _badKept = _badTypedEmail();
+      if (_badKept) { closeTab(w); say(_msgBadEmail(_badKept), 'error'); return 'failed'; }
+      if (!inPerson && !_emailLooksRight(signerEmail)) {
         closeTab(w);
         say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
         return 'failed';
