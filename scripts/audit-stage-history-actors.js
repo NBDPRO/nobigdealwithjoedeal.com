@@ -97,7 +97,7 @@ async function main() {
     + (r.at ? '  board move at ' + r.at : '') + (r.by ? '  by ' + r.by : '') + (r.drag === true ? '  (drag)' : '')));
 }
 
-module.exports = { flaggedEntries, leadRows };
+module.exports = { flaggedEntries, leadRows, main };
 
 if (require.main === module) {
   main().catch((e) => { console.error('audit-stage-history-actors failed:', e && e.message); process.exit(1); });

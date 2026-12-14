@@ -146,11 +146,13 @@
   }
 
   /** Paint the "PDF in Files, not logged" strip above the Estimates list. */
-  function renderUnlogged() {
+  // `estimates` overrides the page's list (an empty lead passes [] before
+  // the globals are reset).
+  function renderUnlogged(estimates) {
     const list = $('estimateList');
     if (!list || !root.document) return;
     let strip = $('estimateUnlogged');
-    const rows = unloggedEstimatePdfs(root._customerDocs || [], root._customerEstimates || []);
+    const rows = unloggedEstimatePdfs(root._customerDocs || [], Array.isArray(estimates) ? estimates : (root._customerEstimates || []));
     if (!rows.length) { if (strip) strip.remove(); return; }
     if (!strip) {
       strip = root.document.createElement('div');

@@ -399,7 +399,7 @@
     d2d: [
       // Pure knock→lead rules + the lead event writer the core's convert uses (2026-10-03).
       'js/d2d-knock-lead-logic.js?v=1',
-      'js/lead-events.js?v=1',
+      'js/lead-events.js?v=2',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
       'js/d2d-tracker-core-2026b.js?v=19',
@@ -533,7 +533,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=43'
+      'js/call-center-view.js?v=46'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export

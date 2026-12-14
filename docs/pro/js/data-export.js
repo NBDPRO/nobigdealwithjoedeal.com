@@ -186,8 +186,8 @@
     { key: 'stageStartedAt', label: 'Current Stage Since' },
     { key: 'notes',          label: 'Notes' },
     // One row per pipeline card (CRM-012): a customer with two jobs has two
-    // cards and two rows. This names the job; the first job's row is blank
-    // here when the job has no title.
+    // cards and two rows. This names the job (blank for a customer with one
+    // job, or a job with no title).
     { key: '_jobTitle',      label: 'Job',
       value: r => r._jobTitle || '' },
   ];
@@ -221,10 +221,15 @@
         || typeof J.loadedAt !== 'function' || !J.loadedAt()) return leads;
     const out = [];
     for (const l of leads) {
-      let cards = null;
-      try { cards = J.cardsFor(l, J.forLead(l.id)); } catch (_) { cards = null; }
+      let cards = null, jobs = [];
+      try { jobs = J.forLead(l.id) || []; cards = J.cardsFor(l, jobs); } catch (_) { cards = null; }
       if (!Array.isArray(cards) || !cards.length) { out.push(l); continue; }
-      cards.forEach((c) => out.push(c));
+      cards.forEach((c) => {
+        // The active job's card is the lead itself: name its job too (a copy,
+        // never a change to the lead object the board renders).
+        const active = c === l && jobs.length > 1 ? jobs.find((j) => j && j.id === l.activeJobId) : null;
+        out.push(active && active.title ? Object.assign({}, l, { _jobTitle: active.title }) : c);
+      });
     }
     return out;
   }

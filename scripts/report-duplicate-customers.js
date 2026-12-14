@@ -14,7 +14,7 @@
  * = medium. Deleted leads are skipped.
  *
  * It WRITES NOTHING. There is no --apply, no --write and no write call in this
- * file (tests/crm-g1-export-parity-2026-12-14.test.js checks that). The output
+ * file (tests/crm-g1-p0-2026-12-14.test.js runs it against a recording fake). The output
  * names each pair by NBD number and name and says WHY they matched ("Same
  * phone number"); it never prints the phone, email or address itself.
  *
@@ -90,7 +90,7 @@ async function main() {
   pairs.forEach((p) => console.log('  ' + p.confidence.toUpperCase() + '  ' + who(p.a) + '  ↔  ' + who(p.b) + '  (' + p.reason + ')'));
 }
 
-module.exports = { duplicatePairs, loadLeadDedup, nameOf };
+module.exports = { duplicatePairs, loadLeadDedup, nameOf, main };
 
 if (require.main === module) {
   main().catch((e) => { console.error('report-duplicate-customers failed:', e && e.message); process.exit(1); });

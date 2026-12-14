@@ -2003,24 +2003,23 @@ async function _startNewJobAt(lead, stageKey, jobType) {
   }
 }
 
-// A board move's stageHistory entry (CRM-001, 2026-12-14). It used to carry
-// only {from, to, at, by, drag}; the customer timeline read `timestamp` and
-// `user`, so a real move showed as "System" dated when the record was opened.
-// Same shape as stage-write.js historyEvent (timestamp ISO, user label, by
-// uid, byEmail/byName when known), plus `at` for older readers and `drag`.
-function _boardStageEvent(from, to, now, isDrag) {
-  const u = (window.auth && window.auth.currentUser) || (window._auth && window._auth.currentUser) || window._user || null;
-  const uid = (u && u.uid) || null;
-  const email = (u && u.email) || null;
-  const name = (u && u.displayName) || null;
-  const iso = (now instanceof Date ? now : new Date()).toISOString();
-  const ev = { from: from, to: to, timestamp: iso, at: iso, user: email || name || uid || 'unknown', by: uid, drag: !!isDrag, via: 'board' };
-  if (email) ev.byEmail = email;
-  if (name) ev.byName = name;
-  return ev;
-}
-
 async function _moveJobCard(lead, jobId, newStage, isDrag) {
+  // A board move's stageHistory entry (CRM-001, 2026-12-14). It used to carry
+  // only {from, to, at, by, drag}; the customer timeline read `timestamp` and
+  // `user`, so a real move showed as "System" dated when the record was opened.
+  // Same shape as stage-write.js historyEvent (timestamp ISO, user label, by
+  // uid, byEmail/byName when known), plus `at` for older readers and `drag`.
+  function _boardStageEvent(from, to, now, isDrag) {
+    const u = (window.auth && window.auth.currentUser) || (window._auth && window._auth.currentUser) || window._user || null;
+    const uid = (u && u.uid) || null;
+    const email = (u && u.email) || null;
+    const name = (u && u.displayName) || null;
+    const iso = (now instanceof Date ? now : new Date()).toISOString();
+    const ev = { from: from, to: to, timestamp: iso, at: iso, user: email || name || uid || 'unknown', by: uid, drag: !!isDrag, via: 'board' };
+    if (email) ev.byEmail = email;
+    if (name) ev.byName = name;
+    return ev;
+  }
   const J = window.NBDJobs;
   if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return false;
   const card = (J.cardsFor(lead, J.forLead(lead.id)) || []).find((c) => c._jobId === jobId)

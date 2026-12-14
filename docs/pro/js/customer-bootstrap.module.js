@@ -2100,13 +2100,13 @@ async function loadEstimates(leadId) {
           <div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 3V1.5h6V3"/><path d="M7 8h6M7 11h4"/></svg></div>
           No estimates yet
         </div>`;
+      if (window.NBDEstimateLog) window.NBDEstimateLog.renderUnlogged([]);
       // Clear BOTH globals: loadEstimates is re-invoked (setPrimaryEstimate),
       // so returning early without resetting would leave the previous lead's
       // estimates driving this lead's chips and score. Mirrors
       // dashboard-bootstrap.module.js:3484.
       window._customerEstimates = [];
       window._estimates = [];
-      if (window.NBDEstimateLog) window.NBDEstimateLog.renderUnlogged();
       return;
     }
 
