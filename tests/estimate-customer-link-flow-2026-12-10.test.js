@@ -1763,6 +1763,19 @@ async function main() {
     NM.price();
     await NM.V2.save();
     ok('control: a page without the module cannot judge the email and stores what it always stored', NM.saves().length === 1 && NM.saves()[0].customerEmail === 'bad.email@', [NM.saves().map((x) => x.customerEmail), NM.of('confirm').length]);
+    // Mutation check (F11): an email box that holds no text at all (a draft or a reopened estimate with the key missing, or null) is
+    // stored as an empty email, never as the word "undefined" or "null", whether or not the module can judge it.
+    for (const [label, blank] of [['undefined', undefined], ['null', null]]) {
+      for (const noModule of [true, false]) {
+        const Z = boot();
+        if (noModule) delete Z.W.NBDEstimateCustomerLink;
+        await open(Z, { leadId: 'L2' });
+        Z.st().customer.email = blank;
+        Z.price();
+        await Z.V2.save();
+        ok('F11: an email that is ' + label + (noModule ? ' (no module)' : '') + ' is stored as an empty email', Z.saves().length === 1 && Z.saves()[0].customerEmail === '', [Z.saves().map((x) => x.customerEmail), Z.el('v2saveStatus').textContent]);
+      }
+    }
   });
 
   await section('20c. F5: a toast that throws while the held ones are told does not strand the Send button or the hold (final fix F5)', async () => {
