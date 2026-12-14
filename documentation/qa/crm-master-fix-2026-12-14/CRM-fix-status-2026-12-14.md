@@ -74,6 +74,13 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 | CRM-068 | P3 | NEEDS ATTORNEY | - | - | Right-to-cancel capture text. |
 | CRM-069 | P3 | already fixed (#3393) | - | existing | |
 
+## Joe's Dec 14 15:19 decisions (#3474)
+- Insurance report certification: Lincoln's wording as written, pending attorney review.
+- Claim guide: "If you ask us to, we can be at the home to point out the damage we documented."
+- Referral line deleted for now; a $100 referral offer comes later as its own change.
+- Intro tagline: "We handle the roofing work from the first roof check to the final nail."
+- info@ is NBD's contact on customer documents, server PDFs, CRM email templates and customer email footers, and the reply-to on customer and lead email. Left on jd@ for Joe: Zelle (must match the bank's Zelle registration), From: senders, internal alerts, the SMS HELP reply, NBD Pro platform support lines, and the public site and marketing pages.
+
 ## Decisions for Joe
 1. Cost data (CRM-016): does the Dec 14 "never ship cost" rule replace the Aug 18 starter-baseline decision? Fill the rotation worksheets and run the cost import for NBD; then a strip PR.
 2. Data corrections (#3469): read the dry run and list the row numbers you OK; run the script on your PC with ADC for live values.
@@ -91,7 +98,7 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 - CRM-061 d/b/a and "a Kentucky limited liability company" party text.
 - CRM-068 right-to-cancel capture text.
 - CRM-064 warranty-year text and the "annual courtesy inspection" warranty text.
-- Insurance report certification: replaced Dec 14 with Joe's wording via Lincoln ("I certify that I personally checked the roof…"), pending counsel review. Still for counsel: the homeowner release paragraph, the certificate of completion sentence (now "walked through") and the report disclaimer (now "roof condition report" / "preparer").
+- Insurance report certification: replaced Dec 14 with Joe's wording via Lincoln ("I certify that I personally checked the roof…"), pending attorney review. Still for counsel: the homeowner release paragraph, the certificate of completion sentence (now "walked through") and the report disclaimer (now "roof condition report" / "preparer").
 - "Fully Insured" and "qualified, insured roofer"; "Insurance Restoration" on the insurance scope and supplement headers (KRS 367.628); "Dear Adjuster" supplement letter; "NBD Pledge" wording outside the value props.
 
 ## New findings (logged in documentation/qa/crm-master-fix-2026-12-14/)

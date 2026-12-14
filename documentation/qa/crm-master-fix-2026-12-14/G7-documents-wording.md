@@ -16,7 +16,7 @@ Joe's words and are used verbatim.
 2. Insurance report certification (`document-generator.js`): "I certify that I
    personally checked the roof and documented the conditions in this report,
    and that the measurements and repair estimates are accurate to the best of
-   my knowledge and belief." Pending counsel review (wording supplied by Joe
+   my knowledge and belief." Pending attorney review (wording supplied by Joe
    via Lincoln).
 3. Certificate of completion: "I have walked through the finished project".
 4. Company intro value prop "Warranty Protection": the NBD Pledge and "labor
@@ -57,6 +57,41 @@ insurance scope (`estimate-finalization.js`) and the supplement
 
 Status file for the whole fix list:
 [CRM-fix-status-2026-12-14](CRM-fix-status-2026-12-14.md).
+
+## Update 2026-12-14: Joe's Dec 14 15:19 decisions
+
+- Item 2: Lincoln's certification wording stays as written, marked "pending
+  attorney review".
+- Item 5: "If you ask us to, we can be at the home to point out the damage we
+  documented." (already on the branch, checked against the text).
+- Item 6: the referral line stays deleted. A $100 referral offer will be added
+  later as its own change.
+- Company intro tagline (`document-generator-templates.js`): "We handle the
+  roofing work from the first roof check to the final nail — so you don't have
+  to stress." It has no other copy in render-pdf, the `.hbs` templates,
+  `document-generator.js` or the site partials. The `we_handle` pin in
+  `outbound-template-banned-phrases` keeps its count (the new sentence still
+  starts "We handle").
+- info@nobigdealwithjoedeal.com is NBD's contact on customer paper. Changed
+  (NBD branch only; other tenants keep their own email): the server PDF chrome
+  (`functions/render-pdf.js` brandContact, footerContact, email), money paper
+  `PREPARED_BY` (`functions/money-paper-logic.js`), the prepared-by and
+  letterhead blocks in `document-generator.js`, `warranty-cert.js`,
+  `photo-report.js`, `inspection-report-engine.js`, `estimate-v2-ui.js`, the
+  CRM email templates' `{companyEmail}` (`email_system.js`), the branded email
+  footer (`functions/email-functions.js`), and reply-to on customer and lead
+  email (estimate, storm tips, lead follow-up, storm report, review ask,
+  funnel recovery, guide copy). Storm report and guide copy print that
+  reply-to in their footer too.
+- Left on jd@ for Joe: Zelle payment addresses (the bank's Zelle registration
+  must match), From: senders, internal alerts and rep digests, the sign-in
+  owner lists, weather/NOAA User-Agents, the SMS HELP reply (matches the
+  registered text campaign), NBD Pro platform support lines (register, Stripe
+  success, billing tab, erasure billing, prospect reply-to), and the public
+  site and NBD Pro marketing pages.
+- Section 9 of `tests/crm-g7-documents-wording-2026-12-14.test.js` pins the
+  tagline and info@; Zelle is not pinned either way. Renders regenerated (only
+  `company-intro.after.html` changed).
 
 ## What changed
 
