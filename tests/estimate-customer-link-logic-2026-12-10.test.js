@@ -601,6 +601,11 @@ section('M. a customer whose only email is a second email (A2)', () => {
     same(contactPlan(typed, twoAlt, { email: true }).askReplace, { email: { from: 'First.Alt@example.test', to: 'nell.home@example.test' } }) && same(contactPlan(typed, twoAlt, { email: true }).fill, {}), contactPlan(typed, twoAlt, { email: true }));
   ok('a main email on record is the one asked about, even when second emails exist',
     same(contactPlan(typed, { id: 'T', email: 'Main@example.test', altEmails: ['first.alt@example.test'] }, { email: true }).askReplace, { email: { from: 'Main@example.test', to: 'nell.home@example.test' } }));
+  // E2 (2026-12-14): the builder fills its Email box through emailOn, as it fills the phone through phoneOf.
+  const emailOn = fn('emailOn');
+  ok('emailOn: the main email, as stored, wins over any second email', emailOn({ email: ' Main@Example.test ', altEmails: ['alt@example.test'] }) === 'Main@Example.test');
+  ok('emailOn: no main email: the first usable second email, as stored (text that is not an email is skipped)', emailOn(altOnly) === 'Nell.Work@example.test' && emailOn({ email: '', altEmails: ['n/a', '', 'First.Alt@example.test', 'second@example.test'] }) === 'First.Alt@example.test');
+  ok('emailOn: nothing usable under any key is ""', emailOn({}) === '' && emailOn({ email: '  ', altEmails: ['n/a', ' '] }) === '' && emailOn({ email: null, altEmails: 'x@example.test' }) === '' && emailOn({ email: 'x@example.test' }) === 'x@example.test');
   const kept = leadPatch({ email: 'nell.home@example.test' }, altOnly);
   ok('Update customer: the typed email is the main one, the second email stays where it is and nothing is added twice',
     same(kept.set, { email: 'nell.home@example.test' }) && same(kept.altEmailsAdd, []) && same(kept.altEmailsAll, ['Nell.Work@example.test']), kept);

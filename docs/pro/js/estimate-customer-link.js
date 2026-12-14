@@ -1133,7 +1133,7 @@
     contactPlan: contactPlan, leadPatch: leadPatch, createPayload: createPayload,
     peekCustomer: peekCustomer, resolveCustomer: resolveCustomer,
     suggest: suggest, createFromTyped: createFromTyped, syncContact: syncContact, applyContact: applyContact,
-    carryContact: carryContact, phoneOf: phoneOf, nameIsTheirs: nameIsTheirs, blankDetails: blankDetails, carryDetails: carryDetails, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
+    carryContact: carryContact, phoneOf: phoneOf, emailOn: emailOn, nameIsTheirs: nameIsTheirs, blankDetails: blankDetails, carryDetails: carryDetails, assign: assign, pickAndAssign: pickAndAssign, leadSync: leadSync
   };
   return api;
 });

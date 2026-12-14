@@ -955,6 +955,40 @@ async function main() {
     ok('saving writes nothing to the customer and the estimate carries the number', B.writes().length === 0 && B.saves()[0].customerPhone === '513-555-0107', [B.writes(), B.saves()]);
   });
 
+  await section('16d. A customer whose only email is a second email: the builder fills it, so the address is on the screen before anything is sent (E2)', async () => {
+    // D4 made Assign and the contact rules fall back to the first usable second email, but the Email box opened blank: the address was then
+    // filled in silently at Save / Send, and a Send for Signature with the box left blank signed with an address nobody had seen.
+    const NELL = { id: 'L8', firstName: 'Nell', lastName: 'Oak', address: '8 Birch Ct, Dayton, OH 45402', email: '', altEmails: ['n/a', 'Nell.Work@example.test', 'second.alt@example.test'], phone: '513-555-0108' };
+    const mk = (lead) => { const X = boot({ leads: LEADS.concat([lead]) }); X.fs['leads/' + lead.id] = Object.assign({}, lead); delete X.fs['leads/' + lead.id].id; return X; };
+    const B = mk(NELL);
+    await open(B, { leadId: 'L8' });
+    ok('the email box is filled with the first usable second email, as stored', B.st().customer.name === 'Nell Oak' && B.st().customer.email === 'Nell.Work@example.test' && B.el('v2custEmail').value === 'Nell.Work@example.test', [B.st().customer, B.el('v2custEmail').value]);
+    ok('opening wrote nothing, and the address was not counted as typed by the rep', B.writes().length === 0 && B.cards.length === 0, [B.writes(), B.cards.length]);
+    B.price();
+    await B.V2.save();
+    ok('saving writes nothing to the customer, asks nothing, and the estimate carries the address that was on the screen', B.writes().length === 0 && B.cards.length === 0 && B.saves().length === 1 && B.saves()[0].customerEmail === 'Nell.Work@example.test', [B.writes(), B.cards.length, B.saves()]);
+
+    // Send for Signature with the box as it opened: it signs with the address the rep could see (the send lowercases signer emails, as it always
+    // has), and writes nothing to the customer.
+    const S = mk(NELL);
+    await open(S, { leadId: 'L8' });
+    const seen = S.el('v2custEmail').value;
+    S.price();
+    S.tap('pres-sign');
+    for (let i = 0; i < 40 && !S.of('callable').length; i++) await tick(10);
+    const call = S.of('callable')[0];
+    ok('Sign Now signs with the address that was in the box before the tap, the server\'s rule passes, and the customer record is not written',
+      seen === 'Nell.Work@example.test' && !!call && call[3].refused === false && same(call[2].signers, [{ name: 'Nell Oak', email: seen.toLowerCase() }]) && S.writes().length === 0, [seen, call, S.writes()]);
+
+    // Controls: the main email wins over a second one, and a customer with no usable email opens a blank box.
+    const M = mk({ id: 'L9', firstName: 'Mo', lastName: 'Finch', address: '9 Cedar Ct, Dayton, OH 45402', email: 'Mo.Main@example.test', altEmails: ['mo.alt@example.test'], phone: '513-555-0109' });
+    await open(M, { leadId: 'L9' });
+    ok('control: the main email is the one in the box', M.st().customer.email === 'Mo.Main@example.test' && M.el('v2custEmail').value === 'Mo.Main@example.test', [M.st().customer.email, M.el('v2custEmail').value]);
+    const E = mk({ id: 'L10', firstName: 'Ed', lastName: 'Lane', address: '10 Fir Ct, Dayton, OH 45402', email: '  ', altEmails: ['n/a', ''], phone: '513-555-0110' });
+    await open(E, { leadId: 'L10' });
+    ok('the empty case: no usable email under any key (a blank main email, second emails that are not emails): the box stays blank', !E.st().customer.email && !E.el('v2custEmail').value, [E.st().customer.email, E.el('v2custEmail').value]);
+  });
+
   await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
     const B = boot();
     await open(B, { leadId: 'L1' });

@@ -6739,7 +6739,8 @@
     // Only overwrite empty fields so we don't clobber a rep who
     // already started typing.
     if (!state.customer.name    && name)          state.customer.name    = name;
-    if (!state.customer.email   && lead.email)    state.customer.email   = lead.email;
+    const email = (L && L.emailOn) ? L.emailOn(lead) : lead.email;   // the main email, else the first usable second email (as phone falls back through phoneOf)
+    if (!state.customer.email   && email)         state.customer.email   = email;
     const phone = L ? L.phoneOf(lead) : lead.phone;
     if (!state.customer.phone   && phone)         state.customer.phone   = phone;
     if (!state.customer.address && address)       state.customer.address = address;
