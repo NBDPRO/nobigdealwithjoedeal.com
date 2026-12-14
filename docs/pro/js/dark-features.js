@@ -50,7 +50,7 @@
       'js/opp-approval.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
-    recordvisittab: ['js/visit-recorder-tab.js?v=1']
+    recordvisittab: ['js/visit-recorder-tab.js?v=2']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
