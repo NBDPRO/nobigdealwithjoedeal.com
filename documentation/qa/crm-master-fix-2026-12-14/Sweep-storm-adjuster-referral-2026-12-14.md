@@ -70,3 +70,13 @@ Left alone on purpose:
 - Manufacturer program terms: GAF WindProven 15 years, StainGuard algae years, GAF Pivot boot 50 years, TAMKO HailGuard 10 + 7 and ProShield 20 + 10, Polaris 50 years, the 3-tab "25-year" and OC "30-year / 20-year material coverage" lines in comparison posts.
 - The Oaks Roofing site under docs/sites/oaks (another company's copy).
 - CRM contracts, warranty certificates and estimates under docs/pro (legal text).
+
+## J-019 final pass (2026-12-14, evening, Joe's list)
+
+- Referral draft (`docs/pro/js/post-job-drafts-logic.js`, `?v=2` on customer.html) now ends at the customer's link; no reward, no amount. `REFERRAL_BONUS_USD` stays as the server-credit mirror. Tests in `tests/post-job-drafts-2026-10-23.test.js` flipped to "no dollar amount".
+- `services/roof-warranty-explained.html`: the four "Written labor warranty" table cells read "Yes".
+- `services/hail-damage-insurance-claim.html`: badge drops "plus the NBD Pledge"; Step 3 now reads "If you ask us to, we can be at the home to point out the damage we documented."
+- "inspect" → "check" / "free Roof Check": how-much-does-roof-cost post, storm-damage-fort-mitchell-ky (schema + FAQ), roof-replacement-covington-ky, storm-damage.html hero.
+- #3458 vs #3477 conflicts: #3458's wording kept at every spot (homepage hero line, storm FAQ and its JSON-LD, hail trust tile "Every Hit Documented"). Both branches now carry the same storm-damage.html h1 ("Storm Damage Repair. Free Roof Check. Straight answer."), so they merge in either order.
+- Not done here: the two guide PDFs. They are built by Docs Studio (Typst) in another repo; Typst is not installed in this sandbox.
+- Left for Joe/Lincoln: hail page "Adjuster meeting — Joe attends personally" (list item) and Step 4 "The NBD Pledge in writing" were not on the list.
