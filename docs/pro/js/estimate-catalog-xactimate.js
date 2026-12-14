@@ -1225,8 +1225,8 @@
   // accessories). It is NOT a workmanship warranty — GAF's workmanship
   // coverage is Golden Pledge, which only GAF Master Elite contractors offer.
   A({ code:'WAR SYSP-GAF', name:'GAF System Plus Limited Warranty', sub:'warranty', cat:'warranty', unit:'JOB', mat:285, lab:85,
-      desc:'GAF System Plus Limited Warranty — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories, registered by a GAF-registered contractor. Materials coverage, not workmanship. Included in the Standard, Preferred and Elite tiers — legacy line, do not add to those quotes.', tier:'any',
-      reason:'GAF System Plus Limited Warranty is GAF\'s manufacturer (materials) warranty; NBD registers it as a GAF-registered contractor. Now included in Standard/Preferred/Elite — kept so older saved estimates reopen.',
+      desc:'GAF System Plus Limited Warranty — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories, registered by a GAF Certified contractor. Materials coverage, not workmanship. Included in the Standard, Preferred and Elite tiers — legacy line, do not add to those quotes.', tier:'any',
+      reason:'GAF System Plus Limited Warranty is GAF\'s manufacturer (materials) warranty; NBD registers it as a GAF Certified contractor. Now included in Standard/Preferred/Elite — kept so older saved estimates reopen.',
       tags:['warranty','gaf','system-plus','legacy'] });
   // The cost the old separate System Plus line carried, folded into the
   // per-JOB jobsite-protection line of the two default templates that used to

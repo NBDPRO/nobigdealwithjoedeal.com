@@ -105,9 +105,10 @@ section('4. Signer labels (CRM-065)');
 
 section('5. Optional claim blocks; engine Unit/Code/Price');
 {
-  ok('a typed compatibility justification prints under "Why Repair Is Not Enough"', /Why Repair Is Not Enough Compatibility: Replacement shingles are not compatible/.test(T['supplement-request']));
+  ok('a typed compatibility note prints under "Compatibility, Availability and Repairability"', /Compatibility, Availability and Repairability Compatibility: Replacement shingles are not compatible/.test(T['supplement-request']));
+  ok('no "Why Repair Is Not Enough" heading (spec v2 CRM-057)', !/Why Repair Is Not Enough/.test(Object.values(T).join(' ')));
   ok('a typed homeowner statement prints', /Homeowner Statement The leak started after the September storm/.test(T['supplement-request']));
-  ok('untyped blocks print nothing', !/Why Repair Is Not Enough|Homeowner Statement|Policy Duties/.test(T['supplement-request-no-photos']));
+  ok('untyped blocks print nothing', !/Compatibility, Availability and Repairability|Homeowner Statement|Policy Duties/.test(T['supplement-request-no-photos']));
   ok('insurance report prints the availability justification it was given', /Availability: The existing shingle line is discontinued/.test(T['inspection-insurance']));
   ok('engine scope table has Unit and Code columns when rows carry them', /Unit Code Qty Price Replace ridge cap LF RFG RIDG 30 \$450/.test(T['engine-full-report']), T['engine-full-report'].slice(900, 1300));
   ok('engine says "Estimated total price", not "scope value" / "Cost"', /Estimated total price/.test(T['engine-full-report']) && !/scope value|\bCost\b/.test(T['engine-full-report']));
@@ -257,8 +258,10 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
     vm.createContext(sb);
     vm.runInContext(read('docs/pro/js/estimate-catalog-xactimate.js'), sb);
     const txt = JSON.stringify((w.NBD_XACT_CATALOG.items || []).map((i) => [i.desc, i.reason]));
-    ok('#8 catalog says "GAF-registered contractor" (desc and reason)', (txt.match(/GAF-registered contractor/g) || []).length >= 2);
-    ok('#8 no catalog desc or reason says "GAF Certified contractor"', !/GAF Certified contractor/.test(txt));
+    // Joe 2026-12-14 ("Keep GAF Certified", spec v2 Rule 10): the protected
+    // GAF Certified wording stays; this overrides Lincoln's fix 8.
+    ok('#8 catalog keeps "GAF Certified contractor" (desc and reason)', (txt.match(/GAF Certified contractor/g) || []).length >= 2);
+    ok('#8 no catalog desc or reason says "GAF-registered contractor"', !/GAF-registered contractor/.test(txt));
   }
   // Rep notes: job-template scopeNotes ("we are GAF Certified", "We are TAMKO
   // Team certified") are rep-internal. Their only readers are the rep build

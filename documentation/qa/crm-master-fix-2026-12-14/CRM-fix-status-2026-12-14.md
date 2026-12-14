@@ -10,7 +10,7 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 | 4 Workflow | #3471 | CRM-023 to 034 |
 | 5 Connectors | merged #3460 (Dec 12) | CRM-035 |
 | 6 UI | #3472 | CRM-036 to 047 |
-| 7 Documents and wording | #3474 (HOLD after Lincoln's Dec 14 review; his 8 fixes and his second-look fixes are pushed) | CRM-048 to 069 |
+| 7 Documents and wording | #3474 (cleared by Lincoln's third look Dec 14 at 40a709b2e; Joe merges it together with #3476. Later commits need his check: GAF Certified kept, claim-section labels) | CRM-048 to 069 |
 | Section 4 data corrections | #3469 (dry run, not applied) | 22 records |
 
 ## Per item
@@ -61,14 +61,14 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 | CRM-054 | P3 | not changed, flagged for Joe | - | - | GPS printing was turned off on purpose earlier. |
 | CRM-055 | P3 | partially fixed | #3474 | yes | Photos dated on claim leads; no baseline section. |
 | CRM-056 | P3 | fixed | #3474 | yes | Unit and Code columns. |
-| CRM-057 | P3 | fixed | #3474 | yes | Optional claim sections, empty by default, no policy text. |
+| CRM-057 | P3 | partially fixed / NEEDS ATTORNEY | #3474 | yes | Empty optional claim sections only (spec v2): neutral labels, no placeholders, no policy, statement or justification text. What goes in them is for counsel. |
 | CRM-058 | P3 | partially fixed | #3474 | yes | Facet and pitch table plus page numbers; image not embedded. |
 | CRM-059 | P3 | fixed | #3474 | yes | |
 | CRM-060 | P3 | fixed | #3474 | yes | Invoices, receipts, supplements, lien waivers and estimate footers print the tenant legal name, with brand fallback. |
 | CRM-061 | P3 | NEEDS ATTORNEY | - | - | d/b/a and "a Kentucky limited liability company" party text. |
 | CRM-062, 063 | P3 | fixed | #3474 | yes | No assessment or matching wording in the documents the G7 test renders; prices byte-identical. Dec 14 (Lincoln): engine disclaimer now "This roof condition report" / "those of the preparer"; certificate of completion "I have walked through the finished project". "Inspection" still prints in some places outside those documents (listed in #3474). |
 | CRM-064 | P3 | NEEDS ATTORNEY / flagged for Joe | #3474 | yes | Every warranty-year location listed in #3474. Dec 14 (Lincoln): the company-intro value prop no longer says "NBD Pledge" or "up to 20 years"; it uses Joe's sentence. Second look: the cash-estimate email (estimate_sent_cash) uses the same sentence, no "up to 20 years" or NBD Pledge. |
-| CRM-065 | P3 | fixed | #3474 | yes | "Certified NBD" signer labels now "Authorized NBD Representative"; GAF and TAMKO badges left for Joe. Dec 14 (Lincoln): catalog System Plus line says "GAF-registered contractor"; job-template rep notes ("GAF Certified", "TAMKO Team certified") confirmed rep-only, with a test. |
+| CRM-065 | P3 | fixed | #3474 | yes | "Certified NBD" signer labels now "Authorized NBD Representative"; GAF and TAMKO badges left for Joe. Dec 14 (Lincoln): catalog System Plus line changed to "GAF-registered contractor", then put back to "GAF Certified contractor" per Joe and spec v2 Rule 10 (protected badges); job-template rep notes ("GAF Certified", "TAMKO Team certified") confirmed rep-only, with a test. |
 | CRM-066 | P3 | already correct | - | existing | Stored 3% note conflicts with stored fee 0: Joe picks. |
 | CRM-067 | P3 | fixed | #3474 | yes | Storm and claim wording out of the intro fallback, door hanger and mailer. Dec 14 (Lincoln): claim guide says "If you ask us to, we can be at the home to point out the damage we documented." and "timelines vary by insurer"; "Earn rewards" lines and "5-Star Service" removed; estimate export badge "Roofing & Exteriors". Second look: Company Profile copy reworded (value prop "Photo-Documented Roof Checks"; Storm Damage service "Roof check, photo documentation and a detailed repair estimate"; Roofing service drops "storm damage restoration"); referral card drops "Get rewarded…" and "Referral reward is paid…". |
 | CRM-068 | P3 | NEEDS ATTORNEY | - | - | Right-to-cancel capture text. |
@@ -103,6 +103,8 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 ## NEEDS ATTORNEY (not changed)
 - CRM-061 d/b/a and "a Kentucky limited liability company" party text.
 - CRM-068 right-to-cancel capture text.
+- CRM-057: questions for counsel (R.C. 3951.01(B), 3951.02): what a homeowner statement, a policy-duties section and a compatibility / availability / repairability note may say, and who may write them. The sections exist empty; no text is written.
+- CRM-061 (spec v2): the d/b/a party line also prints outside the contract clause: the cancel-notice seller name, the signature caption and the Contractor line (document-generator.js, from clause-set.js line 250). Left as is because each sits on a contract or cancellation form; counsel to say whether the display may drop "d/b/a". Public site footers are handled in the wording sweep PR.
 - CRM-064 warranty-year text and the "annual courtesy inspection" warranty text.
 - Insurance report certification: replaced Dec 14 with Joe's wording via Lincoln ("I certify that I personally checked the roof…"), pending attorney review. Still for counsel: the homeowner release paragraph, the certificate of completion sentence (now "walked through") and the report disclaimer (now "roof condition report" / "preparer").
 - "Fully Insured" and "qualified, insured roofer"; "Insurance Restoration" on the insurance scope and supplement headers (KRS 367.628); "Dear Adjuster" supplement letter; "NBD Pledge" wording outside the value props.
@@ -118,4 +120,4 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 ## Merge notes
 - All seven PRs add a line to documentation/INDEX.md and tests/ci-manifest.json; whichever merges second needs a small rebase.
 - #3473 and #3472 both change the CSV export and customer-bootstrap.module.js; #3473 and #3470 both touch crm-pipeline.js. ?v= values were picked above each other so they don't collide.
-- Customer-facing wording in #3472, #3473 and #3474 needs Lincoln's (Quinn's) check before Joe merges. Lincoln, Dec 14: #3472 CLEAR, #3473 CLEAR, #3474 HOLD (fixes pushed, second look requested). #3473 has no deposit, AI prompt or photo report text. #3472 adds one "Tools" label rather than renaming the menu.
+- Customer-facing wording in #3472, #3473 and #3474 needs Lincoln's (Quinn's) check before Joe merges. Lincoln, Dec 14: #3472 CLEAR, #3473 CLEAR; third look: #3474 (40a709b2e) and #3476 (a839a9b0b) CLEAR, merge the two together (job-templates-ui.js L2559 is only fixed by #3476). Commits after those heads need another Lincoln check. #3473 has no deposit, AI prompt or photo report text. #3472 adds one "Tools" label rather than renaming the menu.

@@ -34,7 +34,7 @@ Zelle stays on jd@ (registered there). Tests: section 10 of
 clause-set contract/proposal/work-authorization hashes are unchanged.
 `rendered/referral-card.after.html` re-rendered.
 
-## Update 2026-12-14: Lincoln's (Quinn's) review (#3474 HOLD)
+## Update 2026-12-14: Lincoln's (Quinn's) review (held then; cleared on his third look)
 
 Lincoln held #3474 at head 1f9a123. Joe passed on 8 fixes and four extra
 items. All are on this branch now, as a draft. The replacement texts are
@@ -61,7 +61,7 @@ Joe's words and are used verbatim.
 6. "Earn rewards for every referral…" removed from the mailer and the
    referral card.
 7. Classic estimate export badge (`estimates.js`): "Roofing & Exteriors" (written `&amp;` in the HTML).
-8. Catalog GAF System Plus line (desc and reason): "GAF-registered contractor".
+8. Catalog GAF System Plus line (desc and reason): changed to "GAF-registered contractor", then put back to "GAF Certified contractor" on Dec 14 per Joe ("Keep GAF Certified") and spec v2 Rule 10, which protects the GAF Certified and TAMKO Pro Gold wording. This overrides Lincoln's fix 8.
 
 Extras: the claim guide's insurer timelines (48-72 hours, 30-60 days, 1–2
 weeks) now say "timelines vary by insurer". "5-Star Service" is removed from
@@ -149,8 +149,9 @@ Status file for the whole fix list:
   and a unit input. The classic estimate export gains a Unit column, the linked
   lead's carrier / claim number / date of loss when set, two signature lines
   and page numbers.
-- **Optional claim sections (CRM-057).** "Why Repair Is Not Enough"
-  (compatibility, availability, repairability), "Homeowner Statement" and
+- **Optional claim sections (CRM-057).** "Compatibility, Availability and
+  Repairability" (was "Why Repair Is Not Enough"; spec v2: empty sections, no
+  justification text, so the field placeholders are gone too), "Homeowner Statement" and
   "Policy Duties" on the supplement request and the insurance report. Empty and
   collapsed by default; each prints only what the rep typed. No policy text is
   written.
@@ -185,7 +186,7 @@ Status file for the whole fix list:
 | CRM-054 | Not changed | GPS: `tests/field-photos-client-2026-10-04.test.js` pins "coordinates are never printed" on purpose. Decision for Joe |
 | CRM-055 | Fixed (partly) | claim-job dating; a pre-loss baseline section needs a baseline photo phase first |
 | CRM-056 | Fixed | estimate export optional photo page not added |
-| CRM-057 | Fixed | optional, empty by default |
+| CRM-057 | Partially fixed / NEEDS ATTORNEY | empty optional sections only; content for counsel |
 | CRM-058 | Fixed (partly) | facet table + page numbers; image not embedded |
 | CRM-059 | Fixed | "Price" |
 | CRM-060 | Fixed | brand.entityName |
@@ -210,9 +211,7 @@ Status file for the whole fix list:
    "No Big Deal Solutions LLC").
 2. **GPS on photos (CRM-054).** Printing coordinates was turned off on purpose on
    2026-10-04. Turn it on for adjuster reports only?
-3. **"GAF Certified" and "TAMKO Pro Gold" badges**, and the "We are TAMKO Team
-   certified" line in the HailGuard job template's rep notes
-   (`job-templates-data.js`): keep, or rename?
+3. **"GAF Certified" and "TAMKO Pro Gold" badges** are protected (spec v2 Rule 10): listed, not changed. The "We are TAMKO Team certified" line in the HailGuard job template's rep notes (`job-templates-data.js`) is rep-only and also left as is.
 4. **Card fee (CRM-066).** The 3% Payment Methods note lives in your stored
    Company Profile text, not in code. The stored fee stays 0. Which is right?
    The payment agreement still says "A convenience fee may apply." whatever the

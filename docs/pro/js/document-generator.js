@@ -3652,7 +3652,7 @@ window.NBDDocGen = {
     const rows = [['Compatibility', d.justCompatibility], ['Availability', d.justAvailability], ['Repairability', d.justRepairability]]
       .filter(([, v]) => String(v == null ? '' : v).trim());
     const just = rows.length ? `<div class="section">
-              <div class="section-title">Why Repair Is Not Enough</div>
+              <div class="section-title">Compatibility, Availability and Repairability</div>
               ${rows.map(([k, v]) => `<div style="margin:0.05in 0;"><strong>${k}:</strong> ${e(v)}</div>`).join('')}
             </div>` : '';
     const extra = [['Homeowner Statement', d.homeownerStatement], ['Policy Duties', d.policyDuties]]

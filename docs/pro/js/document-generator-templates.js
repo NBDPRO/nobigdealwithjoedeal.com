@@ -824,7 +824,7 @@
       .map(([k, v]) => [k, String(v == null ? '' : v).trim()]).filter(([, v]) => v);
     if (!rows.length) return '';
     return `<div class="section">
-        <div class="section-title">Why Repair Is Not Enough</div>
+        <div class="section-title">Compatibility, Availability and Repairability</div>
         ${rows.map(([k, v]) => `<div style="font-size:14px;margin-bottom:8px;"><strong>${k}:</strong> ${esc(v)}</div>`).join('')}
       </div>`;
   }
@@ -2485,7 +2485,7 @@
 
       <div class="section" style="background:${A};color:#fff;padding:28px;border-radius:12px;text-align:center;">
         <div style="font-size:20px;font-weight:700;">Ready to Get Started?</div>
-        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your free roof check. We will walk you through every step.</div>
+        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your free roof check. We will walk you through the roof check and estimate.</div>
         <div style="font-size:22px;font-weight:700;margin-top:12px;">${C.phone}</div>
         <div style="font-size:13px;margin-top:4px;opacity:0.8;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
