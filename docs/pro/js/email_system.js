@@ -190,6 +190,11 @@ openEmailModal = function(options = {}) {
     context = 'general' // 'estimate', 'photoReport', 'followUp'
   } = options;
   
+  // CRM-037 (2026-12-14): one compose window at a time. A double tap built
+  // two #emailModal windows; Cancel removed the first in the page (the one
+  // underneath), so the visible one needed a second click.
+  _removeEmailModals();
+
   // Store attachment data globally for access
   _emailAttachment = attachmentData;
   _emailLeadId = leadId;
@@ -263,9 +268,13 @@ openEmailModal = function(options = {}) {
   document.getElementById('emailTo').focus();
 };
 
+// Every stacked copy, not just the first one in the page (CRM-037).
+function _removeEmailModals() {
+  for (let m, i = 0; i < 20 && (m = document.getElementById('emailModal')); i++) m.remove();
+}
+
 closeEmailModal = function() {
-  const modal = document.getElementById('emailModal');
-  if (modal) modal.remove();
+  _removeEmailModals();
   _emailAttachment = null;
   _emailLeadId = null;
 };

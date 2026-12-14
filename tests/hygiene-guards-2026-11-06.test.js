@@ -38,10 +38,12 @@ function slice(src, start, endMarker) {
   {
     const SRC = fs.readFileSync(path.join(JS, 'tools.js'), 'utf8');
     const eol = SRC.includes('\r\n') ? '\r\n' : '\n';
-    const exp = slice(SRC, 'function exportLeadsCSV() {', eol + '}');
-    const safe = slice(SRC, 'function _csvSafe(s) {', eol + '}') || '';
+    // The whole LEAD EXPORT CSV block: exportLeadsCSV builds its columns with
+    // helpers beside it (CRM-041, 2026-12-14) and is async (it may wait once
+    // for the cached invoice list).
+    const exp = slice(SRC, '// ══ LEAD EXPORT CSV', '// ══ END LEAD EXPORT');
     ok('exportLeadsCSV is found (positive control)', !!exp);
-    const run = (isNbd) => {
+    const run = async (isNbd) => {
       const out = { csv: null, name: null, toast: null };
       const win = { _leads: [
         { firstName: '=HYPERLINK("http://x.test","Click")', lastName: 'Homeowner', address: '100 Test St', notes: '@SUM(A1)', jobValue: -1500, source: 'Website' },
@@ -54,17 +56,17 @@ function slice(src, start, endMarker) {
         document: { createElement: () => ({ click() {}, set download(v) { out.name = v; }, get download() { return out.name; } }) },
         showToast: (m) => { out.toast = m; } };
       vm.createContext(sandbox);
-      vm.runInContext(safe + '\n' + exp + '\nglobalThis.__x = exportLeadsCSV;', sandbox);
-      sandbox.__x();
+      vm.runInContext(exp + '\nglobalThis.__x = exportLeadsCSV;', sandbox);
+      await sandbox.__x();
       return out;
     };
-    const t = run(false);
+    const t = await run(false);
     ok('the export writes a CSV (positive control)', !!t.csv && /100 Test St/.test(t.csv));
     ok('a =HYPERLINK name is demoted to text', /"'=HYPERLINK\(/.test(t.csv), (t.csv || '').split('\n')[1]);
     ok('@ / + / formula-shaped minus values are demoted', /"'@SUM\(A1\)"/.test(t.csv) && /"'\+cmd"/.test(t.csv) && /"'-2\+3"/.test(t.csv));
     ok('a plain negative number still exports as a number', /"-1500"/.test(t.csv));
     ok('another tenant\'s file is not named NBD-…', /^Leads-\d{4}-\d{2}-\d{2}\.csv$/.test(t.name), t.name);
-    ok('NBD keeps its file name', /^NBD-Leads-/.test(run(true).name));
+    ok('NBD keeps its file name', /^NBD-Leads-/.test((await run(true)).name));
   }
 
   // ── ST-F02 ───────────────────────────────────────────────────────────────

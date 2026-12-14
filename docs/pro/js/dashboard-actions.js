@@ -88,7 +88,7 @@ function mQuickAddRoute() {
 function tourLoader() {
   const sl = window.ScriptLoader;
   if (!sl || typeof sl.loadBundle !== 'function') return null;
-  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=4'];
+  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=10'];
   return sl;
 }
 function restartOnboardingTour() {
