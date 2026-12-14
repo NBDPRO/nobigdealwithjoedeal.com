@@ -81,6 +81,14 @@ async function run() {
         addr: '12 Sample St, Cincinnati, OH 45202', customerEmail: 'pat@example.test', customerPhone: '(513) 555-0100', grandTotal: 18250, createdAt: new Date('2026-10-01T15:00:00Z') });
       await setDoc(doc(db, 'deal_rooms/' + id.replace('est', 'deal')), { userId: uid, companyId: co, estimateId: id, customerName: 'Pat Example', status: 'sent', leadId: null, updatedAt: '2026-10-01T15:00:00.000Z' });
     }
+    // D5 controls (2026-12-14): a rep's estimate that is out for signature, a teammate's estimate, a viewer's own,
+    // and a rep's estimate in ANOTHER company (co-67z), each a plain estimate like the two above.
+    const e67 = (userId, companyId, extra) => Object.assign({ userId, companyId, name: 'ZZ_QA estimate', builder: 'v2', owner: 'Pat Example',
+      addr: '12 Sample St, Cincinnati, OH 45202', customerEmail: 'pat@example.test', customerPhone: '(513) 555-0100', grandTotal: 18250, createdAt: new Date('2026-10-01T15:00:00Z') }, extra || {});
+    await setDoc(doc(db, 'estimates/s67-est-signed'), e67('t67rep', 'co-67', { leadId: 's67-rep', signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-67' }));
+    await setDoc(doc(db, 'estimates/s67-est-mate'), e67('t67mate', 'co-67', { leadId: 's67-mate' }));
+    await setDoc(doc(db, 'estimates/s67-est-vic'), e67('t67vic', 'co-67', { leadId: 's67-vic-small' }));
+    await setDoc(doc(db, 'estimates/s67-est-z'), e67('t67repz', 'co-67z', { leadId: 's67-other' }));
     // Section 66 (2026-12-10, the estimate's customer): a fully populated customer for a solo
     // owner and for a rep (s66Lead, declared with the section), and two small ones.
     await setDoc(doc(db, 'leads/s66-solo'), s66Lead('s66solo', 's66solo'));
@@ -4276,8 +4284,8 @@ async function run() {
   // same two keys Archive writes), on a FULLY populated customer because the leads rule
   // runs close to the 1000-expression limit. On the estimate: the customer's email and
   // phone, or all four customer fields emptied on a copy. On the open deal: the customer.
-  // Every deny is decided by a guard (owner-only estimates, the role guard, the deal's
-  // customer check) and is paired with an allow by the same writer.
+  // Every deny is decided by a guard (the estimate's company and role guard, the role guard,
+  // the deal's customer check) and is paired with an allow by the same writer.
   let s67Pass = 0; const s67Fail = [];
   const x67 = async (label, want, p) => {
     let got;
@@ -4314,11 +4322,39 @@ async function run() {
   for (const [who, db67, id] of [['solo owner, own estimate', solo67, 's67-est-solo'], ['sales_rep, own estimate', rep67, 's67-est-rep']]) {
     for (const [label, make] of estWrites67) await x67(who + ': ' + label, 'allow', updateDoc(doc(db67, 'estimates/' + id), make()));
   }
-  // Estimates are edited by their creator only (D5, another change, widens this).
+  // D5 (the owner, 2026-12-10; rule estimateStaffEdit, PR #3440): a manager and a company_admin
+  // edit ANY estimate of their own company, so each write above is allowed to them on a rep's
+  // estimate. The denials below keep that meaningful: each is decided by a guard of its own and
+  // is paired with an allow by the same writer on the same kind of record.
   for (const [who, db67] of [['manager', mgr67], ['company_admin', adm67]]) {
     await x67('control: a ' + who + ' reads a rep\'s estimate', 'allow', getDoc(doc(db67, 'estimates/s67-est-rep')));
-    for (const [label, make] of estWrites67) await x67('a ' + who + ' on a rep\'s estimate is refused: ' + label, 'deny', updateDoc(doc(db67, 'estimates/s67-est-rep'), make()));
+    for (const [label, make] of estWrites67) await x67('a ' + who + ' on a rep\'s estimate is allowed (D5): ' + label, 'allow', updateDoc(doc(db67, 'estimates/s67-est-rep'), make()));
   }
+  // (a) the company line: a manager or company_admin of ANOTHER company edits its own company's
+  // rep estimate (allow) and the same write on this company's estimate is refused.
+  const mgr67z = env.authenticatedContext('t67mgrz', { role: 'manager', companyId: 'co-67z' }).firestore();
+  const adm67z = env.authenticatedContext('t67admz', { role: 'company_admin', companyId: 'co-67z' }).firestore();
+  for (const [who, db67z] of [['manager', mgr67z], ['company_admin', adm67z]]) {
+    for (const [label, make] of estWrites67) {
+      await x67('control: a ' + who + ' of co-67z on a co-67z rep\'s estimate is allowed: ' + label, 'allow', updateDoc(doc(db67z, 'estimates/s67-est-z'), make()));
+      await x67('a ' + who + ' of ANOTHER company cannot write a co-67 rep\'s estimate: ' + label, 'deny', updateDoc(doc(db67z, 'estimates/s67-est-rep'), make()));
+    }
+  }
+  // (b) staff edit the estimate, never who owns it or what the signing says: the same writer changes
+  // the contact on that estimate (allow) but cannot take it over or set the signing state.
+  for (const [who, db67, uid] of [['manager', mgr67, 't67mgr'], ['company_admin', adm67, 't67adm']]) {
+    await x67('control: a ' + who + ' edits the contact on an estimate that is out for signature', 'allow', updateDoc(doc(db67, 'estimates/s67-est-signed'), estWrites67[0][1]()));
+    await x67('a ' + who + ' cannot mark an estimate signed (signatureStatus is read-only for staff)', 'deny', updateDoc(doc(db67, 'estimates/s67-est-signed'), { signatureStatus: 'signed', updatedAt: now66() }));
+    await x67('a ' + who + ' cannot take an estimate over (userId is frozen)', 'deny', updateDoc(doc(db67, 'estimates/s67-est-signed'), { userId: uid, updatedAt: now66() }));
+  }
+  // (c) a viewer reads the company's estimates and writes none: not a rep's, not even its own.
+  await x67('control: a viewer reads a rep\'s estimate', 'allow', getDoc(doc(vic67, 'estimates/s67-est-rep')));
+  await x67('control: a viewer reads the estimate it owns', 'allow', getDoc(doc(vic67, 'estimates/s67-est-vic')));
+  for (const [label, make] of estWrites67) await x67('a viewer cannot write a rep\'s estimate: ' + label, 'deny', updateDoc(doc(vic67, 'estimates/s67-est-rep'), make()));
+  await x67('a viewer cannot write the estimate it owns', 'deny', updateDoc(doc(vic67, 'estimates/s67-est-vic'), estWrites67[0][1]()));
+  // (d) a rep still changes only its own: the manager above is allowed the same write on the rep's
+  // estimate, and the rep (allowed on its own estimate in the loop above) is refused a teammate's.
+  for (const [label, make] of estWrites67) await x67('a sales_rep cannot write a teammate\'s estimate: ' + label, 'deny', updateDoc(doc(rep67, 'estimates/s67-est-mate'), make()));
 
   const dealTo67 = (leadId) => ({ leadId, updatedAt: '2026-12-10T15:00:00.000Z' });
   await x67('solo owner: its open deal takes its own customer', 'allow', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealTo67('s67-solo')));
