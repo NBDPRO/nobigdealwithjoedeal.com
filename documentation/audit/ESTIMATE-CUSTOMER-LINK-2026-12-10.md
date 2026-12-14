@@ -287,8 +287,21 @@ tests are invented. Nothing was read from or written to production.
 - (Fixed 2026-12-14, repair D5 below; kept here so the earlier note is not read as still open.) A customer whose only
   number is in `phoneDigits` (no `phone` text and no alternate key) was not counted as having a number, so a
   different typed number was filled and the write replaced that `phoneDigits`. It is now counted, asked about, and
-  the old number is kept as a second number. What remains by design: when `phoneDigits` mirrors a number that is not
-  the main one, it is left as it is rather than re-stamped.
+  the old number is kept as a second number. What remained by design: when `phoneDigits` mirrors a number that is not
+  the main one, it is left as it is rather than re-stamped. *(Changed 2026-12-14 by E1 below, owner decision: with the
+  main phone empty, `phoneDigits` follows the new main number; see the final-fixes section.)*
+- (Added 2026-12-14, final fixes.) The Draw-trip ticket (`_drawTrip` in `estimate-v2-ui.js`) stores an address that
+  `open()` never compares with the incoming one: an abandoned Draw followed later by a genuine Draw hand-off for a
+  different roof lands on the old in-memory estimate. Pre-existing; not changed.
+- (Added 2026-12-14.) `tools.js` `applyQMData` treats the classic builder as open whenever `#estRawSqft` exists in the
+  DOM, which is always the case on the dashboard, so Quick Measure "Apply" never reaches the V2 builder. Pre-existing;
+  `tools.js` is untouched.
+- (Added 2026-12-14.) The customer card that lists the whole customer book opens at the top (C1), so Cancel needs a
+  scroll. A sticky Cancel footer would fix it; that is an owner call, not made here.
+- (Added 2026-12-14.) The co-owner email only gets the old "@" check (`indexOf('@')` in `sendForSignature`). The
+  customer's own email gets the stricter check from C9; the co-owner's does not.
+- (Added 2026-12-14.) Save, Send to homeowner and the Kentucky contract keep the old create-failed wording (C7 changed
+  the line for Send for Signature only).
 - The viewer denial in rules section 67 was not mutation-checked on its own (removing the viewer guard stops the
   file at an earlier section first). It is covered by the earlier "estimates update: viewer-owner" check and by
   `tests/firestore-rules.estimate-team-access-2026-12-10.test.js`.
@@ -357,7 +370,21 @@ Final cache numbers. In `docs/pro/dashboard.html` and `docs/pro/customer.html`: 
 numbers were bumped once each for this proof and kept through its later commits, because nothing carrying them
 has been deployed.
 
+*Corrected 2026-12-14 (after the final fixes E1 to E3): the numbers in the paragraph above are stale and are kept only
+as the record of that pass.* The numbers in the tree now, read with grep from `docs/pro/js/script-loader.js`,
+`docs/pro/dashboard.html` and `docs/pro/customer.html`: `js/script-loader.js?v=352` in both pages; in
+`docs/pro/js/script-loader.js` `estimate-v2-ui.js?v=93`, `estimate-customer-link.js?v=26`, `estimate-crm-ops.js?v=9`,
+`close-board.js?v=39`, `job-templates-ui.js?v=40`, `estimate-entry.js?v=2`, `estimate-v3-wizard.js?v=7`,
+`estimates.js?v=16`, `maps-routing.js?v=20`, `estimate-finalization.js?v=12`; in `docs/pro/dashboard.html`
+`dashboard-bootstrap.module.js?v=80`, `dashboard-widgets.js?v=20`, `dashboard-load-status-banner.js?v=17`;
+`js/nbd-comms.js?v=28` and `css/estimate-send.css?v=21` in both pages. These numbers belong to this branch only: they
+are renormalised after main is merged, so read them from those files then, not from this note. (The "Cache numbers
+after this pass" paragraph under "Replay defects, 2026-12-14" is superseded the same way.)
+
 ## Repair of the review findings, 2026-12-14
+
+The ids D1 to D9 in this section are the repair stage's own; they are not the owner decisions D1 to D5 under "The
+owner's decisions" above (the two sets of ids collide, read each in its own section).
 
 An adversarial review of the merged branch and a replay in a real browser (phone width, sample account, invented
 names, nothing from production) found nine items. Each was reproduced first, got a failing test, then the smallest
@@ -369,9 +396,9 @@ fix, then one commit. The owner's decisions D1 to D5 above were not changed.
 | D2 | When the fresh read showed the estimate had no customer (a stale list row: it was unassigned on another device), Unassign still asked "Unassign this customer? This also clears the insurance claim details and N photos" and then cleared nothing. | With no customer there is nothing at risk: it asks nothing and still finishes with "Estimate unassigned". With a customer it asks as before. | `d42c7aff92` |
 | D3 | On a 320 px phone a long customer name made the Unassign card overflow, and the card was not described to a screen reader by its body. | The title wraps anywhere (`overflow-wrap: anywhere`); each body paragraph gets an id and the dialog names them in `aria-describedby`. Measured at 320 and 390 px in a real browser, before and after. | `62fbd19016` |
 | D4 | A2 counted a second email as "has an email" for the ask-or-fill decision, but the blank estimate email on Save and the email carried by Assign still read only the main one, so the estimate stayed blank and a send needed the email typed again. | Both read the main email, else the first usable second email. The customer's own still wins over what was typed on an estimate with no customer. | `3cd2c0a6fa` |
-| D5 | A customer whose only number was the match key `phoneDigits` was counted as having no number (the limitation recorded above): a typed number was filled with no question and the old number silently lost its match key, which inbound texts and calls are matched on. A customer whose only number was `mobilePhone` ended with `phoneDigits` pointing at the new number. | A full 10-digit `phoneDigits` is a fallback number after every text key: a different typed number is asked about, a blank estimate phone takes it, Assign carries it, and the old number is kept as a second number. The key is not re-stamped when it mirrors a number that is not the main one. | `d57c57d4a6` |
+| D5 | A customer whose only number was the match key `phoneDigits` was counted as having no number (the limitation recorded above): a typed number was filled with no question and the old number silently lost its match key, which inbound texts and calls are matched on. A customer whose only number was `mobilePhone` ended with `phoneDigits` pointing at the new number. | A full 10-digit `phoneDigits` is a fallback number after every text key: a different typed number is asked about, a blank estimate phone takes it, Assign carries it, and the old number is kept as a second number. The key is not re-stamped when it mirrors a number that is not the main one. *(Changed 2026-12-14 by E1 below: with the main phone empty the key IS re-stamped to the new main number; it is kept only for a customer who has a main number and whose key belongs to another number kept on the record.)* | `d57c57d4a6` |
 | D6 | A5 skipped a part with a digit in it, so "Apt 4" was not a town, but a unit with no digit ("Apt B", "Suite C", "Unit A", "Rear") was read as the city: "1 Elm St, Suite C, Dayton" missed a customer saved as "1 Elm St, Dayton, OH". A missed suggestion, never a wrong attach. | A part whose first word is a unit word (apt, apartment, unit, suite, ste, bldg, building, fl, floor, lot, rear, upper, lower, basement), alone or with a one- or two-letter label, or a single letter, is skipped when the town is read; the digit guard and the ZIP rule are unchanged. **Assumption:** the task text said to skip by the first word and also that "Lot Springs" must stay a town; those cannot both hold (nor for "Upper Arlington", a real Ohio city). I took the safer reading, a unit word counts only alone or with a one- or two-letter label, because skipping a real town leaves that side with no town and a street with no town matches every town (looser), while an unskipped unit only misses a match. The owner can say which they want. | `36d00d9c84` |
-| D7 | Assigning an estimate whose total equals the customer's job value (to the cent) still asked "Use this estimate's $16,200 instead?". Save stopped asking in B5; Assign never had the check. | Same whole-cent comparison in `_assignEstimateToLead`: only the pointer moves, the job value is not re-stamped. A start-up file (+191 bytes in all: dashboard 2,684,948 to 2,685,139). A follow-up commit titled "D7 follow-up" restructured the same fix so two source pins in `tests/smoke/estimates.test.js` (the literal `if (!_canStampJobValue(newVal))`, and `nbdConfirm` within 700 characters of `lead.primaryEstimateId !== id`) stay true unchanged; behaviour is the same. | `ef79898631` and the follow-up |
+| D7 | Assigning an estimate whose total equals the customer's job value (to the cent) still asked "Use this estimate's $16,200 instead?". Save stopped asking in B5; Assign never had the check. | Same whole-cent comparison in `_assignEstimateToLead`: only the pointer moves, the job value is not re-stamped. A start-up file (+191 bytes in all, dashboard 2,684,948 to 2,685,139: +190 B for the check and +1 B for the `script-loader.js` tag). A follow-up commit titled "D7 follow-up" restructured the same fix so two source pins in `tests/smoke/estimates.test.js` (the literal `if (!_canStampJobValue(newVal))`, and `nbdConfirm` within 700 characters of `lead.primaryEstimateId !== id`) stay true unchanged; behaviour is the same. | `ef79898631` and the follow-up |
 | D8 | When the customer step did not finish, the line under the Save button said "Saved" twice ("Saved — estimate #... Saved. The customer step did not finish ..."). | The line carries the sentence without the second "Saved"; the toast wording is unchanged. | `3926f14d84` |
 | D9 | This note: the D5 sentences, the suite count, the B4 row, the `phoneDigits` limitation and the "only later edit" sentence were stale or wrong. | Corrected in place (dated), and this section added. | the commit that adds this section |
 
@@ -418,3 +445,19 @@ opens at the top and Cancel is at the bottom), s10 (a card answered after the pa
 job-value question the save then asks, so the save waits there, as before this pass) and s13 (the homeowner share box is under the send-preview panel in the replay's
 measurement, as before) each still have the failure they had before. The replay's own wording check for the old three-toast
 pile was updated to the one merged sentence.
+
+## Final fixes E1 to E3, 2026-12-14
+
+Three small items from the last review of the merged branch. The ids E1 to E3 are this stage's own. Each got a failing
+test first (seen red), then the smallest fix, then one commit; names, numbers and addresses are invented. The owner's
+decisions D1 to D5 were not changed; E1 carries out the recorded decision to re-stamp the key.
+
+| Id | What the review found | What changed | Commit |
+|---|---|---|---|
+| E1 | A customer whose main phone was empty and whose only number lived as the match key `phoneDigits` (or `phoneDigits` mirrored a `mobilePhone` or other slot while `phone` was empty): "Update customer" to a typed different number left `phoneDigits` on the OLD number. The new main number had no key (inbound calls and texts are matched by `where("phoneDigits", "==", ...)` in `away-mode.js` and `away-handback-settle.js`), and repeated updates stayed stuck on the old key (the review probed phone 0191, `phoneDigits` 0107, `altPhone` 0107). | `phoneDigits` is the main number's match key and follows it. `leadPatch` keeps the key only for a customer who HAS a main phone and whose key belongs to another number kept on the record (unchanged, with its tests). With the main phone empty the key is re-stamped to the new main number and the old number goes to the second place `numberToKeep` and `phoneSlot` already decide (`altPhone`, then `phone2`), or stays under the key it already has (`mobilePhone` and the rest). `leadPatch` is also idempotent: it never writes a second number that normalises to the new main phone (`leadPatch({phone: "(513) 555-0107"}, {phone: "", phoneDigits: "5135550107"})` used to return the same number as `phone` and `altPhone`). Tests: logic 243 to 259, 19 red before the fix; the D5 checks that pinned the old keep-the-key outcome for an empty main phone were flipped on purpose (9 in the logic suite, 3 in flow section 6c); new checks for the probe in four spellings, a sweep of 8 phone-less shapes against 4 typed numbers, four updates in a row (the key follows, each old number is kept once in `altPhone` then `phone2`), and two new numbers in a row (the third is blocked and writes nothing, the unchanged rule). | `9b9574e5e1` |
+| E2 | `_fillFromCustomer` prefilled the Email box from `lead.email` only, while D4 made Assign and the contact rules read the main email, else the first usable second email. A customer whose only email was a second email opened a blank Email box; the address was then filled in silently at Save or Send, and a later Send for Signature with the box left blank signed with it. | The box is prefilled through the module's `emailOn(lead)` (now exported), the way the phone goes through `phoneOf`, so the address is on the screen before anything is sent; the main email still wins, and a blank main email with no usable second email leaves the box blank (it used to copy a whitespace-only value). Tests: flow section 16d (box, nothing written or asked at open or Save, Sign Now signs with the address that was in the box, two controls) and `emailOn` in the logic suite; 3 flow checks red before the fix. | `1529139211` |
+| E3 | After a save whose customer write failed, the line under the button read "Saved - estimate #... The estimate was saved, but the customer record could not be updated..." (saved twice). | Same treatment as D8: the line says Saved once and its second clause starts "The customer record could not be updated. Try again when you have signal." The toast is unchanged (the whole sentence, once, as a warning). Tests: flow section 17 (the line holds "saved" once in any case, the warning colour, the toast, controls); one older check that pinned the full sentence on the line now pins the clause on the line and the full sentence on the toast, on purpose. 2 flow checks red before the fix. | `00c20114b9` |
+
+Counts after E1 to E3 (this branch, before main is merged): logic 259, flow 271, server 32, assign 244, new-is-new 245,
+send-messages 153, save-again 106, all with 0 failed. Cache numbers are the ones in the corrected paragraph under
+"Gates, final run (2026-12-14)".
