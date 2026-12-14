@@ -3291,7 +3291,7 @@
   // the dashboard the rep lands on that customer's page and quick-quote.js
   // opens it from the sessionStorage hand-off below. Quick Quote saves the
   // quote when the rep saves or sends it there; nothing is saved here.
-  var QQ_PREFILL_KEY = 'nbd_qq_prefill_v1';
+  var QQ_PREFILL_SLOT = 'nbd_qq_prefill_v1';
   function quickQuoteRecord() {
     var paper = state.lastPaper;
     if (!paper || !paper.totals || paper.totals.total == null) return null;
@@ -3344,7 +3344,7 @@
       return;
     }
     try {
-      window.sessionStorage.setItem(QQ_PREFILL_KEY, JSON.stringify({ leadId: leadId, at: Date.now(), rec: rec }));
+      window.sessionStorage.setItem(QQ_PREFILL_SLOT, JSON.stringify({ leadId: leadId, at: Date.now(), rec: rec }));
     } catch (e) {
       showCreateErr('Could not open Quick Quote from here. Save this estimate instead.');
       return;

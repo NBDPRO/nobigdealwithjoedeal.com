@@ -495,12 +495,12 @@
   // saving makes a quick quote and never writes over the template estimate.
   // One use: read and removed at once. Only for this customer, and only for
   // ten minutes.
-  var PREFILL_KEY = 'nbd_qq_prefill_v1';
+  var PREFILL_SLOT = 'nbd_qq_prefill_v1';
   function takePrefill() {
     var raw = null;
     try {
-      raw = window.sessionStorage && window.sessionStorage.getItem(PREFILL_KEY);
-      if (raw) window.sessionStorage.removeItem(PREFILL_KEY);
+      raw = window.sessionStorage && window.sessionStorage.getItem(PREFILL_SLOT);
+      if (raw) window.sessionStorage.removeItem(PREFILL_SLOT);
     } catch (_) { return null; }
     if (!raw) return null;
     var p = null;
