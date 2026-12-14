@@ -150,6 +150,7 @@
   let book = null;        // { version, defaults, costs, jtCosts, jtRetail, priceSetup }
   let tenantKey = null;   // resolved companyId
   let inflight = null;
+  let readCount = 0;       // reads that reached the server, so a caller can tell a fresh read from the cache
   let loaded = false;     // a Firestore read completed (exists or not)
 
   function cacheKeyFor(key) { return CACHE_PREFIX + ':' + key; }
@@ -569,6 +570,7 @@
       try {
         remote = await readBook(key);
         loaded = true;
+        readCount++;
       } catch (e) {
         console.warn('[catalog-costs] cost book read failed:', (e && (e.code || e.message)) || e);
         return book; // keep the cache; do NOT set loaded (adoptLocal stays off)
@@ -646,6 +648,8 @@
     adoptLocal,
     get: function () { return book; },
     isLoaded: function () { return loaded; },
+    /** How many reads have reached the server: a caller compares before and after hydrate({force}) to know the read was fresh. */
+    readCount: function () { return readCount; },
 
     /**
      * Persist one product's cost/labor to the tenant book. Called by

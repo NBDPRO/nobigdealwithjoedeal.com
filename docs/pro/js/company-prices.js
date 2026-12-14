@@ -82,6 +82,48 @@
     return out;
   }
 
+  /** Preset lines the company has not priced yet: what "Copy preset prices" fills. */
+  function unsetPresets(templates, values) {
+    const snap = presetSnapshot(templates);
+    const vals = values || {};
+    const out = {};
+    Object.keys(snap).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(vals, k)) out[k] = snap[k]; });
+    return out;
+  }
+
+  /**
+   * Copy today's preset prices into the company's own prices (2026-12-14,
+   * Joe: "Copy after merge"), so a later change to the shared presets does not
+   * move what the company charges. It reads the company's prices fresh from the
+   * server first, fills ONLY the preset lines with no company price, keeps
+   * every price the company set, records priceSetup 'preset' when setup never
+   * asked, then reads them back from the server and checks each value landed.
+   * Touches no cost. Resolves { ok, filled, kept, reason }; never throws.
+   */
+  async function copyPresets(cc, templates) {
+    if (!cc || typeof cc.hydrate !== 'function' || typeof cc.recordJobRetails !== 'function' ||
+        typeof cc.jobRetails !== 'function' || typeof cc.readCount !== 'function') return { ok: false, reason: 'loading' };
+    const freshRead = async function () {
+      const n0 = cc.readCount();
+      try { await cc.hydrate({ force: true }); } catch (e) { return false; }
+      return cc.readCount() > n0;
+    };
+    if (!(await freshRead())) return { ok: false, reason: 'read' };
+    const fill = unsetPresets(templates, cc.jobRetails());
+    const keys = Object.keys(fill);
+    const kept = Object.keys(presetSnapshot(templates)).length - keys.length;
+    if (!keys.length) return { ok: true, filled: 0, kept: kept };
+    const setup = typeof cc.priceSetup === 'function' ? cc.priceSetup() : null;
+    let saved = false;
+    try { saved = await cc.recordJobRetails(fill, setup ? null : { setupMode: 'preset' }); } catch (e) { saved = false; }
+    if (!saved) return { ok: false, reason: 'write' };
+    if (!(await freshRead())) return { ok: false, reason: 'verify' };
+    const now = cc.jobRetails();
+    const missed = keys.filter(function (k) { return now[k] !== fill[k]; });
+    if (missed.length) return { ok: false, reason: 'verify', filled: keys.length - missed.length };
+    return { ok: true, filled: keys.length, kept: kept };
+  }
+
   /**
    * Read one typed price. Returns { ok: true, value: dollars | null } (null =
    * blank, no company price) or { ok: false } for anything that is not a
@@ -222,6 +264,7 @@
       });
       lines.sort(function (a, b) { return a.templateName < b.templateName ? -1 : (a.templateName > b.templateName ? 1 : 0); });
     }
+    const toCopy = editable ? Object.keys(unsetPresets(window.NBD_JOB_TEMPLATES || [], vals)).length : 0;
     const intro = editable
       ? 'Your price per unit for each line, with overhead and profit included. Leave a box blank to use the preset. Saved prices are used on new estimates; estimates you already saved keep their prices.'
       : 'The prices your company uses on new estimates. Your company owner or admin can change them.';
@@ -231,6 +274,7 @@
       '<div class="cp-msg' + (ui.msgKind ? ' cp-msg-' + ui.msgKind : '') + '" id="cpMsg" role="status">' + esc(ui.msg) + '</div>' +
       '<div class="cp-actions">' +
         '<button type="button" class="cp-btn" data-cp-action="close">Close</button>' +
+        (toCopy ? '<button type="button" class="cp-btn" data-cp-action="copy-presets"' + (ui.busy ? ' disabled' : '') + '>Copy preset prices (' + toCopy + ')</button>' : '') +
         (editable ? '<button type="button" class="cp-btn cp-btn-primary" data-cp-action="save"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Saving…' : 'Save prices') + '</button>' : '') +
       '</div>';
   }
@@ -279,12 +323,35 @@
     paint();
   }
 
+  async function copyNow() {
+    if (ui.busy) return;
+    ui.busy = true; ui.msg = 'Copying…'; ui.msgKind = ''; paint();
+    const r = await copyPresets(window.NBDCatalogCosts, window.NBD_JOB_TEMPLATES || []);
+    ui.busy = false;
+    if (r.ok && r.filled) {
+      ui.msg = 'Copied ' + r.filled + (r.filled === 1 ? ' preset price' : ' preset prices') + ' into your company prices and checked them.' +
+        (r.kept ? ' ' + r.kept + (r.kept === 1 ? ' price you set stayed as it was.' : ' prices you set stayed as they were.') : '');
+      ui.msgKind = 'ok';
+      try { const U = window.JobTemplatesUI; if (U && typeof U.reRender === 'function') U.reRender({ background: true }); } catch (e) { /* the library repaints on its next open */ }
+    } else if (r.ok) {
+      ui.msg = 'Every preset line already has a company price.'; ui.msgKind = 'ok';
+    } else if (r.reason === 'write') {
+      ui.msg = 'Could not copy. Only your company owner or an admin can change prices, and you need to be online.'; ui.msgKind = 'err';
+    } else if (r.reason === 'verify') {
+      ui.msg = 'The copy was sent, but I could not confirm every price. Check your connection and tap Copy again; it only fills prices that are still missing.'; ui.msgKind = 'err';
+    } else {
+      ui.msg = 'Could not read your current prices, so nothing was copied. Check your connection and try again.'; ui.msgKind = 'err';
+    }
+    paint();
+  }
+
   function onClick(e) {
     const t = e.target && e.target.closest && e.target.closest('[data-cp-action]');
     if (!t) { if (e.target === overlay()) closeEditor(); return; }
     const a = t.getAttribute('data-cp-action');
     if (a === 'close') closeEditor();
     else if (a === 'save') save();
+    else if (a === 'copy-presets') copyNow();
   }
   function onChange(e) {
     const t = e.target;
@@ -330,6 +397,8 @@
     jtKey: jtKey,
     linesFrom: linesFrom,
     presetSnapshot: presetSnapshot,
+    unsetPresets: unsetPresets,
+    copyPresets: copyPresets,
     parsePrice: parsePrice,
     listHtml: listHtml,
     readList: readList,

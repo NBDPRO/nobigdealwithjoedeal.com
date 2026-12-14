@@ -60,6 +60,13 @@ and "whatever makes the most sense for security / privacy / performance".
   and reads every value back. Proved end to end on the Firestore emulator (10 filled, 1
   existing company price kept, product costs untouched, re-run filled 0). It needs prod
   credentials (ADC), which an agent session here does not have.
+- **Update 2026-12-14 (later):** Joe has no computer access, so the copy is also one tap in the
+  app: Job Templates > Company prices > **Copy preset prices (N)** (owner/admin only; the count
+  is the preset lines with no company price). `NBDCompanyPrices.copyPresets` reads the book
+  fresh from the server first (`NBDCatalogCosts.readCount()` must go up, so a failed read never
+  falls back to the cache), fills only unset lines, sets `priceSetup` to preset only when none,
+  then reads again and checks every value. It writes through the same tenant-scoped rules as
+  Save, so it works for any company. Tested in section 8 of the suite.
 
 ## Also worth knowing
 

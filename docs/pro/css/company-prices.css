@@ -54,7 +54,7 @@
 }
 .cp-title { font-size: 18px; margin: 0 0 8px; color: var(--t, #e8eaed); }
 .cp-title:focus { outline: none; }
-.cp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.cp-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .cp-btn {
   min-height: 40px; padding: 8px 14px; font-size: 14px; border-radius: 8px; cursor: pointer;
   background: transparent; color: var(--t, #e8eaed); border: 1px solid var(--br, #2a2f35);

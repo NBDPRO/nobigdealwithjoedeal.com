@@ -20,6 +20,9 @@
  *      first tap.
  *   7. scripts/copy-preset-prices-to-company.js: its dry run lists exactly the
  *      setup preset snapshot, and it refuses a missing or malformed company.
+ *   8. Company prices' "Copy preset prices" (the one-tap version of 7, for a
+ *      phone): reads fresh, fills only unset lines, keeps the company's own
+ *      prices and costs, and checks every value on the server afterwards.
  *
  * Prices in this file are invented test values. Zero deps.
  * Run: node tests/company-prices-2026-12-14.test.js
@@ -48,7 +51,7 @@ const j = (v) => JSON.stringify(v);
 // ── a Firestore stub with the semantics catalog-costs.js relies on ─────────
 const DELETE = { __delete: true };
 function makeFirestore(docs) {
-  const st = { readPaths: [], writes: 0, deny: false };
+  const st = { readPaths: [], writes: 0, deny: false, failRead: false };
   const guard = () => { if (st.deny) { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e; } };
   const deepMerge = (a, b) => {
     const out = Object.assign({}, a);
@@ -64,6 +67,7 @@ function makeFirestore(docs) {
     deleteField: () => DELETE,
     getDoc: async (ref) => {
       st.readPaths.push(ref.__path);
+      if (st.failRead) { const e = new Error('offline'); e.code = 'unavailable'; throw e; }
       const d = docs[ref.__path];
       return { exists: () => !!d, data: () => (d ? JSON.parse(JSON.stringify(d)) : null) };
     },
@@ -473,6 +477,61 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
     ok('it needs a company', run([]).status === 2);
     ok('a flag is never taken as the company', run(['--company', '--yes']).status === 2);
     ok('a path is never taken as the company', run(['--company', 'a/b']).status === 2);
+  }
+
+  section('8. "Copy preset prices" in the editor (one tap, from a phone)');
+  {
+    const w = {};
+    w.window = w;
+    const sb = { window: w, document: { getElementById: () => null }, console, Number, Math, Object, String, Array, isFinite, Date, Promise };
+    vm.createContext(sb);
+    vm.runInContext(K.read('docs/pro/js/job-templates-data.js'), sb, { filename: 'job-templates-data.js' });
+    vm.runInContext(CP_SRC, sb, { filename: 'company-prices.js' });
+    const CP = w.NBDCompanyPrices;
+    const TPLS = w.NBD_JOB_TEMPLATES;
+    const snap = CP.presetSnapshot(TPLS);
+    const n = Object.keys(snap).length;
+
+    // Another device already set one price; this device's cache has none of it.
+    const c = bootCosts({ tenant: 'co-a', docs: { 'catalogCosts/co-a': { version: 1, costs: { 'sku-1': { material: 3 } }, jtCosts: { [RESEAL_KEY]: { material: 1, labor: 2 } }, jtRetail: {} } } });
+    await c.CC.hydrate();
+    c.docs['catalogCosts/co-a'].jtRetail = { [RESEAL_KEY]: 99 };
+    const before = j({ costs: c.docs['catalogCosts/co-a'].costs, jtCosts: c.docs['catalogCosts/co-a'].jtCosts });
+    const r1 = await CP.copyPresets(c.CC, TPLS);
+    const doc1 = c.docs['catalogCosts/co-a'];
+    ok('it fills every preset line the company has not priced', r1.ok === true && r1.filled === n - 1 && r1.kept === 1, j(r1));
+    ok('a price set on another device since this one loaded is kept (it reads fresh first)', doc1.jtRetail[RESEAL_KEY] === 99);
+    ok('the filled prices are exactly the presets', Object.keys(snap).filter((k) => k !== RESEAL_KEY).every((k) => doc1.jtRetail[k] === snap[k]));
+    ok('costs and job-template costs are untouched', j({ costs: doc1.costs, jtCosts: doc1.jtCosts }) === before);
+    ok('a company setup never asked is recorded as "preset"', doc1.priceSetup && doc1.priceSetup.mode === 'preset');
+    const writes = c.fsStub.st.writes;
+    const r2 = await CP.copyPresets(c.CC, TPLS);
+    ok('a second tap changes nothing', r2.ok && r2.filled === 0 && c.fsStub.st.writes === writes, j(r2));
+
+    const own = bootCosts({ tenant: 'co-b', docs: { 'catalogCosts/co-b': { version: 1, jtRetail: { [RESEAL_KEY]: 70 }, priceSetup: { mode: 'own', at: '2026-12-01T00:00:00.000Z' } } } });
+    await CP.copyPresets(own.CC, TPLS);
+    ok('a setup answer the company already gave is left as it is', own.docs['catalogCosts/co-b'].priceSetup.mode === 'own' && own.docs['catalogCosts/co-b'].jtRetail[RESEAL_KEY] === 70);
+
+    const off = bootCosts({ tenant: 'co-c', docs: { 'catalogCosts/co-c': { version: 1 } } });
+    await off.CC.hydrate();
+    off.fsStub.st.failRead = true;
+    const r3 = await CP.copyPresets(off.CC, TPLS);
+    ok('when the fresh read fails, nothing is written (the cache is never trusted for this)', r3.ok === false && r3.reason === 'read' && off.fsStub.st.writes === 0, j(r3));
+
+    const rep = bootCosts({ tenant: 'co-d', docs: { 'catalogCosts/co-d': { version: 1 } } });
+    rep.fsStub.st.deny = true;
+    const r4 = await CP.copyPresets(rep.CC, TPLS);
+    ok('a refused write (a rep, or the rules) says it could not copy', r4.ok === false && r4.reason === 'write' && !rep.docs['catalogCosts/co-d'].jtRetail, j(r4));
+
+    const lossy = bootCosts({ tenant: 'co-e', docs: { 'catalogCosts/co-e': { version: 1 } } });
+    const realGet = lossy.fsStub.getDoc;
+    let reads = 0;
+    lossy.fsStub.getDoc = async (ref) => { const d = await realGet(ref); if (++reads >= 2) { const v = d.data() || {}; delete (v.jtRetail || {})[RESEAL_KEY]; return { exists: () => true, data: () => v }; } return d; };
+    const r5 = await CP.copyPresets(lossy.CC, TPLS);
+    ok('a value that does not read back from the server is reported, not called done', r5.ok === false && r5.reason === 'verify', j(r5));
+
+    ok('unsetPresets counts what the button would fill', Object.keys(CP.unsetPresets(TPLS, { [RESEAL_KEY]: 1 })).length === n - 1 && Object.keys(CP.unsetPresets(TPLS, snap)).length === 0);
+    ok('the editor offers the button and wires it', CP_SRC.indexOf('data-cp-action="copy-presets"') > 0 && CP_SRC.indexOf("a === 'copy-presets') copyNow()") > 0);
   }
 
   T.done();
