@@ -92,3 +92,5 @@ follows up the "same pattern elsewhere" note in
   block, awaits the async export), `tests/lazy-onboarding-tour-2026-11-08.test.js`
   (tour bundle `?v=10`).
 - Results are in the PR's Test plan.
+
+**2026-12-14 (#3476, Lincoln second look):** the proposal states its valid-through date on the Documents path too (no estimate UI loaded; `document-generator.js _validThroughLabel` reads YYYY-MM-DD and long-form dates), uses the estimate's saved `validThrough` (bridged by `doc-preflight.js`) over date + 30, and the homeowner estimate link footer (`estimate-view.js`, fed by `getEstimateForView`) says "valid through <date>", falling back to the old line without a saved date; proposal goldens re-recorded (only the validity sentence moved).

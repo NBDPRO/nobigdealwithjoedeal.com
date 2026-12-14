@@ -16,10 +16,15 @@
  *     and falls back to "valid for 30 days" without it.
  *   - document-generator.js renderProposal: the stock company-profile sentence
  *     "This proposal is valid for 30 days from date of issue." prints as
- *     "valid through <date 30 days after the proposal date>" when the helper is
- *     loaded and the proposal date is YYYY-MM-DD; a reworded clause prints as
- *     written; no helper or no ISO date prints the old sentence; the stored
- *     default in company-profile.js is unchanged.
+ *     "valid through <date>": the estimate's saved validThrough (bridged by
+ *     doc-preflight.js), else 30 days after the proposal date (YYYY-MM-DD or
+ *     long form), with no estimate UI loaded (the Documents path); a reworded
+ *     clause prints as written; no usable date prints the old sentence; the
+ *     stored default in company-profile.js is unchanged.
+ *   - estimate-view.js: the homeowner footer states the saved validThrough
+ *     (sent by functions/portal.js getEstimateForView), else the old line.
+ *   (Lincoln's second look, 2026-12-14, added the Documents path, long-form
+ *   dates, the saved date and estimate-view.)
  *
  * Run: node tests/estimate-valid-through-text-2026-12-14.test.js
  */
@@ -144,13 +149,9 @@ function proposal(extra, data, liability) {
 }
 const withHelper = { EstimateV2UI: { validThrough: VT } };
 const p1 = proposal(withHelper, { date: '2026-12-14' });
-ok('helper loaded + ISO date: "This proposal is valid through January 13, 2027."', p1.indexOf('This proposal is valid through January 13, 2027.') !== -1, p1.slice(p1.indexOf('Limitation of Liability'), p1.indexOf('Limitation of Liability') + 200));
+ok('ISO date: "This proposal is valid through January 13, 2027."', p1.indexOf('This proposal is valid through January 13, 2027.') !== -1, p1.slice(p1.indexOf('Limitation of Liability'), p1.indexOf('Limitation of Liability') + 200));
 ok('…the liability sentence before it is untouched', p1.indexOf("total liability shall not exceed the contract price. This proposal is valid through") !== -1);
 ok('…and the old sentence is gone', p1.indexOf(STOCK) === -1);
-const p2 = proposal({}, { date: '2026-12-14' });
-ok('no helper loaded (customer page, builder never opened): the old sentence', p2.indexOf(STOCK) !== -1 && p2.indexOf('valid through') === -1);
-const p3 = proposal(withHelper, { date: 'December 14, 2026' });
-ok('a date that is not YYYY-MM-DD: the old sentence (no guessed date)', p3.indexOf(STOCK) !== -1 && p3.indexOf('valid through') === -1);
 const own = 'Our liability is capped at the contract price. Offer good for 45 days.';
 const p4 = proposal(withHelper, { date: '2026-12-14' }, own);
 ok('a clause the company reworded prints exactly as written', p4.indexOf(own) !== -1 && p4.indexOf('valid through') === -1);
@@ -158,5 +159,67 @@ const p5 = proposal(withHelper, { date: '2026-12-14' }, 'Liability capped.\n' + 
 ok('a saved clause that still carries the stock sentence gets the date too', p5.indexOf('Liability capped. This proposal is valid through January 13, 2027.') !== -1, p5.slice(p5.indexOf('Liability capped'), p5.indexOf('Liability capped') + 90));
 const p6 = proposal(withHelper, { date: '2026-12-14' }, null);
 ok('proposal still renders', p6.indexOf('RENDER_ERROR') === -1 && p6.indexOf('Limitation of Liability') !== -1, p6.slice(0, 200));
+
+// Lincoln's second look (2026-12-14): the Documents path, long-form dates, saved date.
+T.section('document-generator.js: the Documents path (no estimate UI loaded)');
+const p2 = proposal({}, { date: '2026-12-14' });
+ok('no EstimateV2UI on the page: the proposal still prints its date', p2.indexOf('This proposal is valid through January 13, 2027.') !== -1 && p2.indexOf(STOCK) === -1, p2.slice(p2.indexOf('Limitation of Liability'), p2.indexOf('Limitation of Liability') + 200));
+const p3 = proposal({}, { date: 'December 14, 2026' });
+ok('a long-form date ("December 14, 2026", what pre-flight and the default fill) parses', p3.indexOf('This proposal is valid through January 13, 2027.') !== -1, p3.slice(p3.indexOf('Limitation of Liability'), p3.indexOf('Limitation of Liability') + 200));
+const p3b = proposal({}, {});
+ok('the renderer\'s own default date (long form, today) prints a date too', /This proposal is valid through [A-Z][a-z]+ \d{1,2}, \d{4}\./.test(p3b) && p3b.indexOf(STOCK) === -1);
+const p7 = proposal({}, { date: '2026-12-14', validThrough: '2027-02-01' });
+ok('the estimate\'s saved validThrough wins over date + 30', p7.indexOf('This proposal is valid through February 1, 2027.') !== -1 && p7.indexOf('January 13, 2027') === -1, p7.slice(p7.indexOf('Limitation of Liability'), p7.indexOf('Limitation of Liability') + 200));
+const p8 = proposal({}, { date: 'next week' });
+ok('no usable date and no saved one: the old sentence (no guessed date)', p8.indexOf(STOCK) !== -1 && p8.indexOf('valid through') === -1);
+const p9 = proposal({}, { date: 'December 14, 2026', validThrough: 'soon' });
+ok('a malformed saved validThrough is ignored (falls back to date + 30)', p9.indexOf('This proposal is valid through January 13, 2027.') !== -1);
+
+T.section('document-generator.js: _validThroughLabel');
+const DG = loadDocGen({});
+const L = (a, b) => DG._validThroughLabel(a, b);
+ok('YYYY-MM-DD + 30 days', L('', '2026-12-14') === 'January 13, 2027', L('', '2026-12-14'));
+ok('long form + 30 days', L(null, 'December 14, 2026') === 'January 13, 2027');
+ok('abbreviated month, no comma ("Dec 14 2026", "Sept. 2, 2026")', L('', 'Dec 14 2026') === 'January 13, 2027' && L('', 'Sept. 2, 2026') === 'October 2, 2026', L('', 'Sept. 2, 2026'));
+ok('a saved date prints as itself', L('2027-02-01', '2026-12-14') === 'February 1, 2027');
+ok('a leap-year rollover stays on the calendar', L('', '2028-02-15') === 'March 16, 2028', L('', '2028-02-15'));
+ok('impossible dates are not guessed', L('2027-02-31', 'February 30, 2026') === null && L('', '2026-13-01') === null && L('', 'Smarch 3, 2026') === null);
+ok('one copy, and the old EstimateV2UI read is gone from renderProposal',
+  (K.read('docs/pro/js/document-generator.js').match(/_validThroughLabel\(savedYmd/g) || []).length === 1
+  && K.sliceFn(K.read('docs/pro/js/document-generator.js'), 'renderProposal').indexOf('EstimateV2UI') === -1);
+
+T.section('doc-preflight.js: the proposal carries the estimate\'s saved date');
+const PF = K.read('docs/pro/js/doc-preflight.js');
+const hyd = K.sliceFn(PF, 'hydrateDerivedFields');
+const br = hyd.match(/if \(state\.type === 'proposal' && data\.validThrough == null[^\n]*\n[^\n]*\n\s*\}/);
+ok('hydrateDerivedFields bridges state.estimate.validThrough for a proposal', !!br);
+function bridge(type, est, data) {
+  const ctx = { state: { type, estimate: est }, data: data || {}, _est: est };
+  vm.runInNewContext(br ? br[0] : '', ctx);
+  return ctx.data.validThrough;
+}
+ok('…a YYYY-MM-DD date is passed through', bridge('proposal', { validThrough: '2027-02-01' }) === '2027-02-01');
+ok('…a malformed or missing one is not', bridge('proposal', { validThrough: 'soon' }) === undefined && bridge('proposal', {}) === undefined && bridge('proposal', null) === undefined);
+ok('…other documents are untouched', bridge('contract', { validThrough: '2027-02-01' }) === undefined);
+ok('…a value the data already carries is kept', bridge('proposal', { validThrough: '2027-02-01' }, { validThrough: '2027-03-03' }) === '2027-03-03');
+
+// ── estimate-view.js (the homeowner's shared estimate link) ───────────────
+T.section('estimate-view.js: the footer states the saved date');
+const EV = K.read('docs/pro/js/estimate-view.js');
+const rv = K.sliceFn(EV, 'renderEstimate');
+const vb = rv.match(/var vt = String\(est\.validThrough[\s\S]*?: 'This estimate is good for 30 days from the date issued\. ';/);
+ok('renderEstimate builds the footer line from est.validThrough', !!vb);
+function evLine(est) {
+  const ctx = { est, html: '', escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
+  vm.runInNewContext((vb ? vb[0] : '') + '\nthis.__h = html;', ctx);
+  return ctx.__h;
+}
+ok('saved date: "This estimate is valid through January 13, 2027."', evLine({ validThrough: '2027-01-13' }).indexOf('This estimate is valid through January 13, 2027. ') !== -1, evLine({ validThrough: '2027-01-13' }));
+ok('no saved date: the old line', evLine({}).indexOf('This estimate is good for 30 days from the date issued. ') !== -1 && evLine({}).indexOf('valid through') === -1);
+ok('a malformed one: the old line', evLine({ validThrough: '2027-1-13' }).indexOf('good for 30 days') !== -1 && evLine({ validThrough: '<b>' }).indexOf('<b>') === -1);
+ok('the rest of the footer is unchanged', rv.indexOf("'Questions? Reply to your rep&#39;s message or call them directly.'") !== -1);
+const PORTAL = K.read('functions/portal.js');
+ok('getEstimateForView sends validThrough, YYYY-MM-DD only',
+  /validThrough: \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(String\(est\.validThrough \|\| ''\)\) \? est\.validThrough : null,/.test(PORTAL));
 
 T.done();

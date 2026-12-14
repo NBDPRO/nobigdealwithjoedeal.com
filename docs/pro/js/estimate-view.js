@@ -339,8 +339,17 @@
     html +=   backLinkHtml();
     html += '</div>';
 
+    // CRM-046 follow-up (2026-12-14): the estimate's saved valid-through date
+    // (YYYY-MM-DD, getEstimateForView); without one, the old 30-day line.
+    var vt = String(est.validThrough || '');
+    var vtLabel = /^\d{4}-\d{2}-\d{2}$/.test(vt)
+      ? new Date(Date.UTC(+vt.slice(0, 4), +vt.slice(5, 7) - 1, +vt.slice(8, 10)))
+        .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+      : '';
     html += '<div class="ev-foot">';
-    html +=   'This estimate is good for 30 days from the date issued. ';
+    html +=   (vtLabel && vtLabel !== 'Invalid Date')
+      ? 'This estimate is valid through ' + escHtml(vtLabel) + '. '
+      : 'This estimate is good for 30 days from the date issued. ';
     html +=   'Questions? Reply to your rep&#39;s message or call them directly.';
     html += '</div>';
 

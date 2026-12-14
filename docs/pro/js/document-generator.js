@@ -1965,6 +1965,39 @@ window.NBDDocGen = {
     return this._escHtml(s).replace(/\n/g, '<br/>');
   },
 
+  // CRM-046 follow-up (Lincoln's second look, 2026-12-14): the proposal's
+  // valid-through date as "January 13, 2027" (the label estimate-v2-ui.js
+  // _v2ValidThrough prints). The estimate's saved validThrough ('YYYY-MM-DD',
+  // bridged by doc-preflight.js) wins, so the proposal and the estimate cannot
+  // disagree; without one, 30 days from the proposal date, read as YYYY-MM-DD
+  // or long form ("December 14, 2026", what pre-flight and the default fill).
+  // Lives here so the Documents path needs no estimate UI. null = no real date.
+  _validThroughLabel(savedYmd, dateStr) {
+    const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+      'august', 'september', 'october', 'november', 'december'];
+    const utc = (y, m, d) => {
+      const t = Date.UTC(y, m - 1, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d) ? t : null;
+    };
+    const parse = (v) => {
+      const s = String(v == null ? '' : v).trim();
+      let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (m) return utc(+m[1], +m[2], +m[3]);
+      m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
+      if (!m) return null;
+      const w = m[1].toLowerCase();
+      const mi = MONTHS.findIndex((n) => n.indexOf(w) === 0);
+      return mi < 0 ? null : utc(+m[3], mi + 1, +m[2]);
+    };
+    let t = /^\d{4}-\d{2}-\d{2}$/.test(String(savedYmd || '')) ? parse(savedYmd) : null;
+    if (t == null) {
+      const from = parse(dateStr);
+      if (from != null) t = from + 30 * 86400000;
+    }
+    return t == null ? null : new Date(t).toLocaleDateString('en-US',
+      { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  },
+
   mergeFields(template, data = {}) {
     // Provide defaults for common fields
     const mergedData = {
@@ -3083,15 +3116,14 @@ window.NBDDocGen = {
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
     // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
-    // date, from the V2 builder's one rule (30 days from this proposal's own
-    // date, so the period is unchanged). Render-time only: the stored clause
+    // date (_validThroughLabel: the estimate's saved validThrough, else 30
+    // days from this proposal's date). Render-time only: the stored clause
     // and the default stay as they are, a clause the company reworded prints
-    // as written, and without the helper or a YYYY-MM-DD date it prints as before.
-    const _vtFn = window.EstimateV2UI && window.EstimateV2UI.validThrough;
-    const _vt = (typeof _vtFn === 'function' && /^\d{4}-\d{2}-\d{2}$/.test(String(merged.date || ''))) ? _vtFn('', merged.date) : null;
-    const liabilityClause = (_vt && _vt.label)
+    // as written, and with no usable date it prints as before.
+    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date);
+    const liabilityClause = _vtLabel
       ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
-        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vt.label + '.')
+        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vtLabel + '.')
       : cp.limitationOfLiability;
 
     // Standard terms — all rep-editable via Settings → Company Profile.

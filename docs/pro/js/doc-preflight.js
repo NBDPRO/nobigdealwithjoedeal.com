@@ -3724,6 +3724,11 @@
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
     }
+    // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
+    // saved valid-through date (YYYY-MM-DD), not a second "date + 30".
+    if (state.type === 'proposal' && data.validThrough == null && _est && /^\d{4}-\d{2}-\d{2}$/.test(String(_est.validThrough || ''))) {
+      data.validThrough = _est.validThrough;
+    }
     // Good-Better-Best options: every tier price the estimate saved (dollars,
     // estimate-v2-ui.js `prices`) and the tier it was quoted at.
     if (state.type === 'proposal_options') {
