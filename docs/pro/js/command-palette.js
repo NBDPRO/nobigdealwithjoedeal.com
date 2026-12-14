@@ -191,7 +191,7 @@
   }
 
   // ─── Palette 2.0 layer (loaded on first open) ───────────────────
-  const SCOPES_SRC = '/pro/js/command-palette-scopes.js?v=2';
+  const SCOPES_SRC = '/pro/js/command-palette-scopes.js?v=3';
   let _scopesLoading = false;
   const _pendingLeadActions = [];
   function _X() { return window.NBDCommandX || null; }

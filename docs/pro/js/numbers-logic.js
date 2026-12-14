@@ -22,7 +22,7 @@
   'use strict';
 
   // ── Stages (mirror docs/pro/js/crm-stages.js; the test pins these) ───────
-  var WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim'];
+  var WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim'];
   var JOB_KEYS = ['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
   var CONTRACT_SIGNED = 'contract_signed';
   var VALID_ROLES = ['new', 'active', 'job', 'won', 'lost'];

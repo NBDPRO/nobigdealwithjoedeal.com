@@ -68,6 +68,23 @@ const DRAFT_KINDS = Object.freeze({
   paid_receipt:     { emailKind: 'receipt',     label: 'Paid-in-full receipt' },
 });
 
+// The portal key-moment emails (functions/portal-moments.js) land in the same
+// queue as drafts (Joe, 2026-12-12: nothing auto-sends). They are not stage
+// drafts (no EVENT_PLAN entry, no build()); this table only lets the server's
+// draft send (doc-draft-send.js) send them. '' = commercial, as they were.
+const PORTAL_MOMENT_KINDS = Object.freeze({
+  portal_booked:    { emailKind: '', label: 'Project page link: inspection booked' },
+  portal_build_day: { emailKind: '', label: 'Project page link: build day set' },
+  portal_job_done:  { emailKind: '', label: 'Project page link: job done' },
+});
+/** The spec the draft SEND accepts: a stage draft kind or a portal moment kind. */
+function sendableKind(kind) {
+  const k = String(kind || '');
+  if (Object.prototype.hasOwnProperty.call(DRAFT_KINDS, k)) return DRAFT_KINDS[k];
+  if (Object.prototype.hasOwnProperty.call(PORTAL_MOMENT_KINDS, k)) return PORTAL_MOMENT_KINDS[k];
+  return null;
+}
+
 // event -> draft kinds, in the order they appear in the queue.
 const EVENT_PLAN = Object.freeze({
   contract_signed: ['schedule_confirm'],
@@ -354,7 +371,7 @@ function decide(ctx) {
 }
 
 module.exports = {
-  EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
+  EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, PORTAL_MOMENT_KINDS, sendableKind, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
   trustedTier,
   planFor, draftId, stageDayOf, jobKeyFor, channelFor, isMarketplaceSource, shouldDraft, brandOf, build, decide,
   placeholdersIn, fmtCents, ymdLong, timeLong, scheduleOf, warrantyLines, firstNameOf,

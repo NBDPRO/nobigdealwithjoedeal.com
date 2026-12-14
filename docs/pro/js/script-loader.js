@@ -114,12 +114,12 @@
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=8',
+      'js/profit-tracker.js?v=9',
       'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
-      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=3',
+      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=4',
       // Sub payments sorter (2026-10-19): inert until the subPaymentsSorter flag is on.
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
@@ -130,7 +130,7 @@
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
       'css/sub-paperwork.css?v=1', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=3',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
-      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=3',
+      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
       // renders when this has loaded.
       'js/hd-import.js?v=5',
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=15'
+      'js/money-dashboard.js?v=16'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -221,10 +221,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=44',
+      'js/document-generator.js?v=45',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=30',
+      'js/doc-preflight.js?v=31',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -291,7 +291,7 @@
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=5',
-      'js/product-library.js?v=25',
+      'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
@@ -328,7 +328,7 @@
       'js/estimate-finalization.js?v=12',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=50',
+      'js/estimate-v2-ui.js?v=51',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=6',
@@ -343,10 +343,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=7',
-      'js/job-templates.js?v=11',
+      'js/job-templates-data.js?v=10',
+      'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=19',
+      'js/job-templates-ui.js?v=21',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -360,7 +360,7 @@
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
       'css/upgrade-price-settings.css?v=1',
-      'js/upgrade-library.js?v=1',
+      'js/upgrade-library.js?v=2',
       'js/upgrade-pricing.js?v=2',
       'js/upgrade-price-settings.js?v=3'
     ],
@@ -372,7 +372,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=13',
+      'js/photo-engine.js?v=14',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -388,7 +388,7 @@
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=5'
+      'js/photo-report.js?v=6'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -533,7 +533,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=42'
+      'js/call-center-view.js?v=43'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -572,7 +572,7 @@
     // dashboard-bootstrap.module.js once the claims are known (no boot <script> tag).
     canvasser: [
       'css/canvasser.css?v=2',
-      'js/canvasser-logic.js?v=2',
+      'js/canvasser-logic.js?v=3',
       'js/canvasser-ui.js?v=1'
     ],
     closesweek: [

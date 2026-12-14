@@ -66,7 +66,7 @@ const _STAGE_BUCKETS = {
 // Semantic role via crm-stages (custom-pipeline aware), like crm-pipeline.js.
 // The widgets below used hand-copied won lists that missed collections /
 // warranty_claim / custom won stages and disagreed with the Pipeline header.
-const _WON_FALLBACK = ['closed','install_complete','final_photos','final_payment','deductible_collected','collections','warranty_claim'];
+const _WON_FALLBACK = ['closed','install_complete','final_photos','final_payment','deductible_collected','invoiced','collections','warranty_claim'];
 function _roleOf(l) {
   if (!l) return 'active';
   if (l._stageRole) return l._stageRole;

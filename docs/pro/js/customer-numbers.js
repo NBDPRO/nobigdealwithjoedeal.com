@@ -32,7 +32,7 @@
   function toast(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t || 'info'); }
 
   // ── numbers-logic.js's sale / lost test, copied ─────────────────────────
-  const WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim'];
+  const WON_KEYS = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim'];
   const JOB_KEYS = ['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
   const VALID_ROLES = ['new', 'active', 'job', 'won', 'lost'];
   const LEGACY = {

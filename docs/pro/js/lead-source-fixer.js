@@ -301,7 +301,7 @@
   var WP_STAGES = ('new contacted inspected claim_filed adjuster_meeting_scheduled adjuster_inspection_done scope_received ' +
     'estimate_submitted supplement_requested supplement_approved estimate_sent_cash negotiating prequal_sent loan_approved ' +
     'contract_signed job_created permit_pulled materials_ordered materials_delivered crew_scheduled install_in_progress ' +
-    'install_complete final_photos deductible_collected final_payment collections closed warranty_claim warranty_scheduled ' +
+    'install_complete final_photos deductible_collected invoiced final_payment collections closed warranty_claim warranty_scheduled ' +
     'warranty_repaired service_quoted service_approved lost').split(' ');
   var WP_LEGACY = {
     'new lead': 'new', 'estimate sent': 'estimate_submitted', 'approved': 'contract_signed', 'in progress': 'install_in_progress',

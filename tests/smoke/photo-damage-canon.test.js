@@ -229,7 +229,7 @@ module.exports.run = function run(ctx) {
     const pages = [
       // [page, consumers that must come after the canon]
       ['docs/pro/customer.html',
-        ['js/customer-tasks-ui.js', 'js/photo-editor.js']],
+        ['js/customer-tasks-ui.js']],
       ['docs/pro/photo-review.html',
         ['js/pages/photo-review.js']],
     ];
@@ -244,6 +244,12 @@ module.exports.run = function run(ctx) {
           'canon at ' + canonAt + ', consumer at ' + at);
       }
     }
+    // customer.html's photo-editor.js loads on the first photo tap since
+    // 2026-12-12 (the NBDPhotoEditor stand-in in customer-photo-report-lazy.js),
+    // so it runs after every boot tag, the canon among them.
+    assert('docs/pro/customer.html loads photo-editor.js on demand, after the canon',
+      fs.readFileSync(path.join(ROOT, 'docs/pro/customer.html'), 'utf8').indexOf('src="js/photo-editor.js') === -1
+      && /EDITOR_SRC = 'js\/photo-editor\.js\?v=\d+'/.test(fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-photo-report-lazy.js'), 'utf8')));
     // dashboard.html's photo-engine.js arrives via the lazy ScriptLoader
     // 'photos' bundle rather than a tag, so only presence is checkable.
     const dash = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8');
