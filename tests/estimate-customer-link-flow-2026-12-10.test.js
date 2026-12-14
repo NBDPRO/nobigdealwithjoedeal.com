@@ -1631,7 +1631,7 @@ async function main() {
 
     // The client rule is the server's rule (functions/esign-logic.js EMAIL_RE), on a spread of shapes.
     const EMAIL_RE = require(path.join(ROOT, 'functions', 'esign-logic.js')).EMAIL_RE;
-    const shapes = ['a@b.co', 'a+b@c.d.e', 'n/a@', 'x@y', 'x@y.', '@y.com', 'a b@c.de', 'a@b@c.de', 'a@b..c', 'a@.b.c', 'A@B.COM', "o'brien@example.test", 'a@b.c d', '', '  ', 'bad.email@', 'a@b.c ', 'ñ@example.test'];
+    const shapes = ['a@b.co', 'a+b@c.d.e', 'n/a@', 'x@y', 'x@y.', '@y.com', 'a b@example.test', 'a@b@example.test', 'a@b..c', 'a@.b.c', 'A@B.COM', "o'brien@example.test", 'a@b.c d', '', '  ', 'bad.email@', 'a@b.c ', 'ñ@example.test'];
     const L0 = boot().L;
     const disagree = shapes.filter((x) => !!L0.normEmail(x) !== EMAIL_RE.test(String(x).trim().toLowerCase()));
     ok('normEmail answers like the server\'s EMAIL_RE on ' + shapes.length + ' shapes', disagree.length === 0, disagree);
