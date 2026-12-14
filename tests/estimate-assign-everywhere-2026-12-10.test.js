@@ -594,6 +594,21 @@ async function main() {
     const k = await K.L.assign('E5', 'L4');
     ok('attaching a walk-in estimate asks nothing and keeps what the rep typed for the job', k.ok === true && K.cards.length === 0 && same(K.est('E5').claim, claim) && K.est('E5').photos.length === 1, [k, K.est('E5')]);
 
+    // D2 (review 2026-12-14). The list row can show a customer the fresh read no longer has (it was unassigned on another device). The
+    // estimate has no customer, so Unassign has nothing to clear: no question that promises to clear the claim and photos, and no write
+    // that would blank them (carryDetails keeps what an estimate with no customer holds).
+    const X = boot5({ leadId: null, claim, photos: [photo(1), photo(2)] });
+    X.answers.push('yes');
+    const x = await X.L.assign('E5', null);
+    ok('D2: Unassign on an estimate the fresh read shows with no customer asks nothing (no card, no confirm)', X.cards.length === 0 && X.of('confirm').length === 0, [X.cards.map((c) => c.body), X.of('confirm')]);
+    ok('D2: and it clears nothing: the claim and both photos are still on the estimate', same(X.est('E5').claim, claim) && X.est('E5').photos.length === 2 && X.est('E5').owner === 'Glen Hartley', X.est('E5'));
+    ok('D2: it still finishes as an unassign (no customer on it, no error)', x && x.ok === true && x.message === '\u2713 Estimate unassigned' && X.est('E5').leadId == null, x);
+    // The same estimate WITH a customer on the fresh read is still asked about (the control for the guard above).
+    const Y = boot5({ claim, photos: [photo(1), photo(2)] });
+    Y.answers.push('no');
+    const y = await Y.L.assign('E5', null);
+    ok('D2 (control) with a customer on the fresh read the claim and photos are still named, and a no changes nothing', y === null && Y.cards.length === 1 && /claim details and 2 photos/.test((Y.cards[0] || {}).body) && Y.est('E5').leadId === 'L2', [y, Y.cards.map((c) => c.body)]);
+
     // A copy never asks: it starts blank by design (the original keeps everything).
     const D = boot5({ claim, photos: [photo(1), photo(2)] });
     D.W._duplicateEstimate = async (id) => {

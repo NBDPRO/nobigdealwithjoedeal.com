@@ -873,6 +873,10 @@
   }
   function atRisk(est) {
     est = est || {};
+    // An estimate with no customer has nothing to clear: carryDetails blanks the
+    // claim and photos only when it leaves a customer (a list row can show a
+    // customer the fresh read no longer has).
+    if (!est.leadId) return { claim: false, photos: 0 };
     return { claim: claimHasData(est.claim), photos: Array.isArray(est.photos) ? est.photos.length : 0 };
   }
   function clearOk(est, risk) {
