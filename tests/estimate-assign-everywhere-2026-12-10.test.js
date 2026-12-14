@@ -453,6 +453,21 @@ async function main() {
       B.writes(/^leads\//).every((c) => !['email', 'phone', 'phoneDigits', 'altPhone', 'phone2', 'altEmails', 'address'].some((k) => k in c[2])), B.writes(/^leads\//));
   });
 
+  await section('2a. A customer whose only email is a second email: Assign puts it on the estimate (D4, repair 2026-12-14)', async () => {
+    // The customer page's list and the stored record both say: no main email, one second email.
+    const NELL = { firstName: 'Nell', lastName: 'Oak', address: '6 Birch Way, Dayton, OH 45402', email: '', altEmails: ['Nell.Work@example.test'], phone: '' };
+    const A = boot({ leadDocs: { L7: NELL } });
+    A.W._leads.push(Object.assign({ id: 'L7', userId: 'u1' }, NELL));
+    const a = await A.L.assign('E1', 'L7');
+    ok('assigned to the customer who has only a second email', a.ok === true && A.est('E1').leadId === 'L7', a);
+    ok('the estimate carries that email, not a blank and not the first customer\'s', A.est('E1').customerEmail === 'Nell.Work@example.test', A.est('E1'));
+    ok('the first customer\'s phone did not ride along (this customer has none)', A.est('E1').customerPhone === '', A.est('E1'));
+    const W = boot({ leadDocs: { L7: NELL } });
+    W.W._leads.push(Object.assign({ id: 'L7', userId: 'u1' }, NELL));
+    const w = await W.L.assign('E2', 'L7');
+    ok('a walk-in estimate attached to them takes their second email over the one typed (the customer\'s own win)', w.ok === true && W.est('E2').customerEmail === 'Nell.Work@example.test', W.est('E2'));
+  });
+
   await section('2b. A customer with nothing on file: typed details are kept for a new attach and cleared on a move', async () => {
     const A = boot();
     const a = await A.L.assign('E2', 'L4');

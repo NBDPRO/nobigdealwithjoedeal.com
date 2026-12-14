@@ -198,8 +198,8 @@
     var c = customer;
 
     // D2: a customer who has an email or a number, under the main key or a second one, has one.
-    var tE = str(typed.email), cE = str(c.email), nE = normEmail(tE), oE = emailOn(c);
-    if (!tE) { if (cE) plan.take.email = cE; }
+    var tE = str(typed.email), nE = normEmail(tE), oE = emailOn(c);
+    if (!tE) { if (oE) plan.take.email = oE; }
     else if (!nE || emailsOf(c).indexOf(nE) !== -1) { /* not an email, or already on the record */ }
     else if (!oE) (touched.email ? plan.fill : plan.askFill).email = tE;
     else plan.askReplace.email = { from: oE, to: tE };
@@ -791,7 +791,7 @@
     est = est || {}; customer = customer || {};
     var keep = !est.leadId || (customer.id != null && String(est.leadId) === String(customer.id));
     function pick(mine, typed) { return str(mine) || (keep ? str(typed) : ''); }
-    return { customerEmail: pick(customer.email, est.customerEmail), customerPhone: pick(phoneOf(customer), est.customerPhone) };
+    return { customerEmail: pick(emailOn(customer), est.customerEmail), customerPhone: pick(phoneOf(customer), est.customerPhone) };
   }
 
   // The estimate's name just repeats its customer: the builder names an

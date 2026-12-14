@@ -416,6 +416,19 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
     same(kept.set, { phone: '513-555-0190', phoneDigits: '5135550190' }) && same(kept.blocked, []), kept);
   ok('…also for a customer whose only numbers are under phone2 and altPhone (no key written over them)', same(leadPatch({ phone: '513-555-0190' }, twoKept).set, { phone: '513-555-0190', phoneDigits: '5135550190' })
     && same(leadPatch({ phone: '513-555-0190' }, twoKept).blocked, []));
+
+  // D4 (review 2026-12-14): the email side of the same rule. A2 made a customer whose only email is a second email count as "having an
+  // email", but a blank estimate email took only c.email and Assign carried only c.email, so the estimate stayed blank and a send needed it
+  // typed again. The phone side above falls back through phoneOf; the email side now falls back through emailOn.
+  const altOnly = { id: 'N', firstName: 'Nell', lastName: 'Oak', email: '', altEmails: ['Nell.Work@example.test'], phone: '513-555-0107' };
+  ok('D4: a blank email on the estimate takes the customer\'s only email, a second email, as it is stored', contactPlan({ email: '', phone: '' }, altOnly, {}).take.email === 'Nell.Work@example.test', contactPlan({ email: '' }, altOnly, {}));
+  ok('D4: Assign carries that second email onto the estimate (and the phone, as before)', same(carryContact({}, altOnly), { customerEmail: 'Nell.Work@example.test', customerPhone: '513-555-0107' }), carryContact({}, altOnly));
+  ok('D4: the first usable second email is the one taken (text that is not an email is skipped)', contactPlan({ email: '' }, { id: 'T', email: '', altEmails: ['n/a', 'First.Alt@example.test', 'second.alt@example.test'] }, {}).take.email === 'First.Alt@example.test'
+    && carryContact({}, { id: 'T', email: '', altEmails: ['n/a', 'First.Alt@example.test'] }).customerEmail === 'First.Alt@example.test');
+  ok('D4: the main email still wins when there is one', contactPlan({ email: '' }, { id: 'T', email: 'Main@example.test', altEmails: ['first.alt@example.test'] }, {}).take.email === 'Main@example.test'
+    && carryContact({}, { id: 'T', email: 'Main@example.test', altEmails: ['first.alt@example.test'] }).customerEmail === 'Main@example.test');
+  ok('D4: a customer with no email under any key gives nothing to take or carry', same(contactPlan({ email: '' }, { id: 'J', email: '', altEmails: ['n/a'] }, {}).take, {}) && carryContact({}, { id: 'J', email: '', altEmails: ['n/a'] }).customerEmail === '');
+  ok('D4: an estimate moved from another customer keeps nothing of the first one\'s email when the new customer has none', carryContact({ leadId: 'L1', customerEmail: 'devon@example.test' }, { id: 'J', email: '', altEmails: [] }).customerEmail === '');
 });
 
 section('M. a customer whose only email is a second email (A2)', () => {
