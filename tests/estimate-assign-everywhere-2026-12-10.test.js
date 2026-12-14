@@ -997,6 +997,51 @@ async function main() {
     ok('Send is offered, and attach is not', /data-jt-action="send-to-customer"/.test(T.body()) && !/attach-customer/.test(T.body()));
   });
 
+  await section('9d. C8: a template with an unpriced line says so BEFORE asking who it is for (replay 2026-12-14)', async () => {
+    // The replay: a siding-patch template whose custom lines have no price opened the customer card
+    // first, the rep chose a customer, and only then read "Not saved - 2 items have no price". The
+    // card cannot change that answer, so it must not come first.
+    const ID = 'jt_ex_vinyl_siding_repair_100sf';
+    const SENTENCE = 'Not saved — 2 items have no price: Vinyl siding panels (D4, color-matched), House wrap patch. Type a $/unit on the line or set it in your cost book.';
+    const T = boot({ jt: true });
+    T.click('quick-use', ID);
+    T.click('go-preview');
+    ok('fixture: the preview is up with no customer picked', /id="jtLeadSel"/.test(T.body()) && T.of('saveEstimate').length === 0, T.body().slice(0, 120));
+    T.answers.push('skip');
+    T.click('create-estimate');
+    await tick(60);
+    ok('no customer card is opened', T.cards.length === 0, T.cards.map((c) => c.title));
+    ok('nothing is saved', T.of('saveEstimate').length === 0, T.of('saveEstimate').length);
+    ok('the refusal names the lines, in the one sentence the save uses', T.env.byId.jtCreateErr.textContent === SENTENCE, T.env.byId.jtCreateErr.textContent);
+    ok('as a toast, once', T.toasts().filter((m) => m === SENTENCE).length === 1, T.toasts());
+    ok('and the create button is not left on "Creating…"', !/Creating…/.test(T.body()), T.body().slice(-200));
+
+    // A customer already chosen: the same refusal, no save attempt.
+    const P = boot({ jt: true });
+    P.startTemplate('L3');
+    P.click('quick-use', ID);
+    P.click('go-preview');
+    P.click('create-estimate');
+    await tick(60);
+    ok('a customer already picked: same refusal, nothing saved, no card', P.of('saveEstimate').length === 0 && P.cards.length === 0 && P.env.byId.jtCreateErr.textContent === SENTENCE, [P.of('saveEstimate').length, P.cards.length, P.env.byId.jtCreateErr.textContent]);
+
+    // The control: a template with every line priced still asks first.
+    const K = boot({ jt: true });
+    K.startTemplate();
+    K.answers.push('cancel');
+    K.click('create-estimate');
+    await tick(30);
+    ok('control: a fully priced template still opens the card first', K.cards.length === 1 && K.env.byId.jtCreateErr.textContent === '', [K.cards.length, K.env.byId.jtCreateErr.textContent]);
+
+    // The save's own refusal is kept for anything the check cannot see, and says the same words.
+    const S = boot({ jt: true });
+    S.W.JobTemplates.createEstimate = async () => { const e = new Error('[JobTemplates] unpriced: Gutter hanger'); e.unpricedLines = ['Gutter hanger']; throw e; };
+    S.startTemplate('L3');
+    S.click('create-estimate');
+    await tick(60);
+    ok('a refusal from the save itself still reads as before', /^Not saved — 1 item has no price: Gutter hanger\. Type a \$\/unit on the line or set it in your cost book\.$/.test(S.toasts().filter((m) => /^Not saved/.test(m))[0] || ''), S.toasts());
+  });
+
   await section('9c. A customer who is not in this page\'s list is looked up, or dropped in words (V-7)', async () => {
     const A = boot({ jt: true });
     A.W._archivedLeads = [{ id: 'La', firstName: 'Ada', lastName: 'Old', address: '5 Old Rd, Dayton, OH 45402', archived: true }];
