@@ -95,7 +95,7 @@ function makeSandbox() {
       setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
       addEventListener(t, fn) { (node._on[t] = node._on[t] || []).push(fn); }, removeEventListener() {},
       querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, insertBefore(n) { return n; },
-      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {}, scrollIntoView() { node._scrolled++; },
+      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {}, scrollIntoView(o) { node._scrolled++; node._scrollOpts = o; },
       remove() { if (node.id && byId[node.id] === node) delete byId[node.id]; if (node.parentNode) node.parentNode._kids = node.parentNode._kids.filter((k) => k !== node); },
     };
     return node;
@@ -743,6 +743,43 @@ async function main() {
     // Nothing to say at all: the old fallback.
     a = await send(Object.assign(new Error(''), { code: 'functions/unknown' }));
     ok('an error with no words falls back to the old sentence', a.line === 'Could not send for signature — try again.', a.line);
+  });
+
+  await section('9. C3: the result of a send is scrolled to the middle, clear of the step bar (replay 2026-12-14)', async () => {
+    // At 390x844 the line under Send for Signature sat in the last 85px of the scrolling
+    // area, under the bar with Back and Total: "Sent to ..." was there, but out of sight.
+    // A line is put in the middle of the scrolling area ("nearest" leaves it flush with
+    // the bar, and a line that says it worked was not scrolled at all).
+    const centred = (el) => !!el && el._scrolled >= 1 && !!el._scrollOpts && el._scrollOpts.block === 'center';
+    const S = boot();
+    await open(S, { leadId: 'L1' });
+    S.price();
+    const rs = await S.T.sendForSignature();
+    ok('a send that goes out says so', rs === 'sent' && /^✓ Sent to devon@example\.test/.test(S.el('v2signStatus').textContent), [rs, S.el('v2signStatus').textContent]);
+    ok('...and the line is scrolled to the middle of the scrolling area', centred(S.el('v2signStatus')), [S.el('v2signStatus')._scrolled, S.el('v2signStatus')._scrollOpts]);
+
+    const F = boot();
+    await open(F, { leadId: 'L1' });
+    F.price();
+    F.W._httpsCallable = () => async () => { throw Object.assign(new Error('internal'), { code: 'functions/internal' }); };
+    const rf = await F.T.sendForSignature();
+    ok('a send that fails says so', rf === 'failed' && /No connection/.test(F.el('v2signStatus').textContent), [rf, F.el('v2signStatus').textContent]);
+    ok('...and that line is scrolled to the middle too', centred(F.el('v2signStatus')), [F.el('v2signStatus')._scrolled, F.el('v2signStatus')._scrollOpts]);
+
+    const R = boot();
+    await open(R, { leadId: 'L2' });
+    R.price();
+    const rr = await R.T.sendForSignature();
+    ok('a refusal before the send (no email) is scrolled to the middle as well', rr === 'failed' && centred(R.el('v2signStatus')), [rr, R.el('v2signStatus')._scrollOpts]);
+
+    // A page whose element has no scrollIntoView (an old browser): the send still ends cleanly.
+    const O = boot();
+    await open(O, { leadId: 'L1' });
+    O.price();
+    O.el('v2signStatus').scrollIntoView = undefined;
+    let threw = null, ro = null;
+    try { ro = await O.T.sendForSignature(); } catch (e) { threw = e; }
+    ok('with no scrollIntoView on the page the send still completes', !threw && ro === 'sent' && /^✓ Sent to/.test(O.el('v2signStatus').textContent), [String(threw), ro]);
   });
 
   console.log('\n──────────────────────────────────────────────────');

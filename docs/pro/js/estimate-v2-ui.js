@@ -7406,8 +7406,11 @@
   // The line under a button. An error on it is also a toast and the line is
   // scrolled into view: on a phone the line is small and the "saved" toast sat
   // on top of it (2026-12-10). `toasted`: the caller raises its own toast.
+  // The result of a send, good or bad, goes to the MIDDLE of the scrolling area
+  // (2026-12-14): at 390x844 the line sat in the last 85px, under the bar with
+  // Back and Total, and "Sent to ..." was there but out of sight.
   function _lineIntoView(el) {
-    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' }); } catch (_) { /* a closed builder */ }
+    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' }); } catch (_) { /* a closed builder */ }
   }
   function _statusSetter(id) {
     return (msg, kind, toasted) => {
@@ -7416,7 +7419,7 @@
       if (!el) return;
       el.textContent = msg || '';
       if (el.classList) el.classList.toggle('v2-status-err', kind === 'error');
-      if (kind === 'error' && msg) _lineIntoView(el);
+      if ((kind === 'error' || kind === 'ok') && msg) _lineIntoView(el);
     };
   }
 
