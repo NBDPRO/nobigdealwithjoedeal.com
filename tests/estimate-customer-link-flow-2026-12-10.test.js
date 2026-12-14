@@ -1609,6 +1609,17 @@ async function main() {
     Y.answers.push(btnId(/^Update customer$/));
     const ry = await Y.T.sendForSignature();
     ok('control: "Update customer" puts the good email on the record and the request goes out to it', ry === 'sent' && Y.of('callable').length === 1 && Y.of('callable')[0][2].signers[0].email === 'nia.new@example.test', [ry, Y.of('callable').map((c) => c[2])]);
+    // Mutation check (F3): "Keep the one on record" changes the signer's email, and the request goes to the one that is on record
+    // (the server only sends to an email on the customer's record), not to the one that was typed.
+    const KG = boot();
+    await open(KG, { leadId: 'L1' });
+    KG.typeIn({ email: 'devon.typed@example.test' });
+    KG.price();
+    KG.answers.push(btnId(/^Keep the one on record$/));
+    const rkg = await KG.T.sendForSignature();
+    const sgk = (KG.of('callable')[0] || [])[2];
+    ok('"Keep the one on record" (a good one): the request goes to the email on record, not to the typed one', rkg === 'sent' && !!sgk && same(sgk.signers.map((s) => s.email), ['devon@example.test']) && KG.of('callable')[0][3].refused === false && KG.writes().length === 0, [rkg, sgk, KG.writes(), KG.el('v2signStatus').textContent]);
+    ok('...and the line names the address it went to', KG.el('v2signStatus').textContent.indexOf('Sent to devon@example.test') !== -1, KG.el('v2signStatus').textContent);
 
     // The co-owner: the server refuses "Signer 2 has an invalid email" for anything outside its pattern.
     const COOWNER = 'Co-owner needs a name and an email (or clear both).';
@@ -1642,6 +1653,34 @@ async function main() {
     CM.el('v2coEmail').value = 'someone@example.test';
     const rcm = await CM.T.sendForSignature();
     ok('control: a co-owner email with no name is still refused', rcm === 'failed' && CM.el('v2signStatus').textContent === COOWNER && CM.of('callable').length === 0, [rcm, CM.el('v2signStatus').textContent]);
+    // Mutation checks (F3). A co-owner NAME with no email is refused when the request is sent by email (it is only Sign Now that can
+    // do without one, tested above); and on a page without the module the check is the plain "@" one it always was.
+    const CE = boot();
+    await open(CE, { leadId: 'L1' });
+    CE.price();
+    CE.el('v2coName').value = 'Pat Co';
+    CE.el('v2coEmail').value = '';
+    const rce = await CE.T.sendForSignature();
+    ok('a co-owner name with no email, sent by email: refused with the co-owner line, nothing saved, written or sent', rce === 'failed' && CE.el('v2signStatus').textContent === COOWNER && CE.saves().length === 0 && CE.writes().length === 0 && CE.of('callable').length === 0, [rce, CE.el('v2signStatus').textContent, CE.saves(), CE.of('callable').length]);
+    const NOMOD = async (typed, co) => {
+      const X = boot();
+      delete X.W.NBDEstimateCustomerLink;
+      await open(X, { leadId: 'L1' });
+      if (typed !== null) X.typeIn({ email: typed });
+      X.price();
+      if (co) { X.el('v2coName').value = 'Pat Co'; X.el('v2coEmail').value = co; }
+      const r = await X.T.sendForSignature();
+      return { X, r, line: X.el('v2signStatus').textContent };
+    };
+    const REQUIRED_EMAIL = 'Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.';
+    let nm = await NOMOD('nobody');
+    ok('no module on the page: a signer email with no "@" is refused, nothing saved or sent', nm.r === 'failed' && nm.line === REQUIRED_EMAIL && nm.X.saves().length === 0 && nm.X.of('callable').length === 0, [nm.r, nm.line, nm.X.of('callable').length]);
+    nm = await NOMOD('a@b');
+    ok('no module on the page: only the "@" is asked for, as before, so "a@b" reaches the request (the server judges the rest)', nm.X.of('callable').length === 1 && nm.line !== REQUIRED_EMAIL, [nm.r, nm.line, nm.X.of('callable').length]);
+    nm = await NOMOD(null, 'co-no-at');
+    ok('no module on the page: a co-owner email with no "@" is refused with the co-owner line, nothing saved or sent', nm.r === 'failed' && nm.line === COOWNER && nm.X.saves().length === 0 && nm.X.of('callable').length === 0, [nm.r, nm.line, nm.X.of('callable').length]);
+    nm = await NOMOD(null, 'co@x');
+    ok('no module on the page: a co-owner email with an "@" gets past the co-owner check', nm.line !== COOWNER && nm.X.of('callable').length === 1, [nm.r, nm.line, nm.X.of('callable').length]);
 
     // Valid addresses (plus tags, subdomains, upper case) still go through, for the signer and the co-owner.
     const V = boot();
