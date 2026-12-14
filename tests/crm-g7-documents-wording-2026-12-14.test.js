@@ -494,15 +494,7 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
     const withAmt = pw.NBDDocGen.renderReferralCard({ bonusAmount: 50, referralCode: 'CODE7' });
     ok('referral card: a rep-entered amount and code still print', /Referral Reward/.test(withAmt) && /CODE7/.test(withAmt), String(withAmt).slice(0, 600));
   }
-  // Sweep: referral email has no reward wording.
-  const ef = read('functions/email-functions.js');
-  const refMail = ef.slice(ef.indexOf('referralCode: {'), ef.indexOf('referralCode: {') + 1200);
-  ok('referral email: no "Get Rewarded", "Earn", "$100" or "bonus"', !/Get Rewarded|Earn|\$100|bonus/i.test(refMail), refMail);
-  // Sweep: adjuster lines use Joe's approved sentence.
-  for (const p of ['docs/pro/js/storm-integration.js', 'docs/pro/js/storm-center.js', 'docs/pro/js/document-generator-library.js', 'docs/pro/js/email_system.js']) {
-    ok(p + ': no "meet your adjuster" / "meet with your adjuster"', !/meet (with )?your adjuster/i.test(read(p)));
-  }
-  ok('storm center: approved "point out the damage we documented" sentence', /If you ask us to, we can be at the home to point out the damage we documented\./.test(read('docs/pro/js/storm-center.js')));
+  // Sweep wording checks (referral email, adjuster lines) live in crm-wording-sweep-2026-12-14.test.js.
 }
 
 console.log('\n' + '─'.repeat(50));
