@@ -312,6 +312,26 @@
   ];
   function thEnabled() { var T = window.NBDThursdayHandled; return !!(T && T.enabled()); }
   function nextOn() { return !isViewer() && !!window.NBDNextStep; }
+  // Lead wait (lead-wait.js, 2026-12-10): the "Uncontacted > N min" group on Next steps. home-strips.js registers the
+  // bundle at boot; asking again here gives a failed fetch its retry. Absent or off: null, and the list is unchanged.
+  var leadWaitAsked = false;
+  function leadWaitSplit(rows) {
+    // The bundle is three requests (the stylesheet, the logic, the screen). The screen alone does nothing, so it is the
+    // module only while the logic it stands on is in too.
+    var U = window.NBDLeadWaitUI;
+    if (U && window.NBDLeadWait && typeof U.nextSteps === 'function') { try { return U.nextSteps(rows) || null; } catch (_) { return null; } }
+    var SL = window.ScriptLoader;
+    if (!leadWaitAsked && SL && SL.bundles && SL.bundles.leadwait && typeof SL.loadBundle === 'function') {
+      leadWaitAsked = true;
+      try {
+        Promise.resolve(SL.loadBundle('leadwait')).then(function () {
+          if (!window.NBDLeadWaitUI || !window.NBDLeadWait) { leadWaitAsked = false; return; }
+          if (state.loaded && state.filter === 'nextsteps') render();
+        }, function () { leadWaitAsked = false; });
+      } catch (_) { leadWaitAsked = false; }
+    }
+    return null;
+  }
 
   // The Next steps tab: one row per customer, their best step (an open call's,
   // the lead's copy of one, or a lead rule), highest score first. A row with
@@ -998,10 +1018,14 @@
     if (!state.loaded) body = '<div class="cc-empty">Loading calls…</div>';
     else if (state.filter === 'nextsteps' && nextOn()) {
       var tdy = todayYmd();
-      body = nextRows.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
-        nextRows.slice(0, NEXT_MAX).map(function (r) { return nextRowHtml(r, tdy); }).join('') +
-        (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '')
-        : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>';
+      var lw = leadWaitSplit(nextRows) || { head: '', late: [], rest: nextRows };
+      var lateShown = lw.late.slice(0, NEXT_MAX);
+      var restShown = lw.rest.slice(0, NEXT_MAX - lateShown.length);   // none when the late rows alone fill the list
+      body = lw.head + lateShown.map(function (r) { return nextRowHtml(r, tdy); }).join('') +
+        (restShown.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
+        restShown.map(function (r) { return nextRowHtml(r, tdy); }).join('')
+        : lateShown.length ? '' : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>') +
+        (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '');
       shownN = Math.min(nextRows.length, NEXT_MAX);
     }
     else if (state.error && !state.calls.length) body = '<div class="cc-empty">' + esc(state.error) + '</div>';
