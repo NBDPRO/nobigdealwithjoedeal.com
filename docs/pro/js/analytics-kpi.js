@@ -31,7 +31,7 @@
   // to stay current.
   const WON_STAGES = [
     'closed', 'install_complete', 'final_photos',
-    'final_payment', 'deductible_collected', 'collections', 'warranty_claim', 'Complete'
+    'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim', 'Complete'
   ];
   const LOST_STAGES = ['lost', 'Lost'];
 
@@ -1136,7 +1136,7 @@
       negotiation: 'Negotiation', signed: 'Signed', install_scheduled: 'Install Sched.',
       install_complete: 'Install Complete', closed: 'Closed Won', Complete: 'Complete',
       lost: 'Lost', Lost: 'Lost', final_photos: 'Final Photos',
-      final_payment: 'Final Payment', deductible_collected: 'Deductible Collected'
+      invoiced: 'Invoiced', final_payment: 'Final Payment', deductible_collected: 'Deductible Collected'
     });
 
     // Build stage bars

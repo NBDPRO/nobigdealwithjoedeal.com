@@ -172,7 +172,7 @@
   // lead with no _stageRole stamped yet, per the comment below, so this list
   // still needs to stay current even though the role-check is the real
   // safety net for everything else.
-  var WON_STAGES = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim', 'Complete'];
+  var WON_STAGES = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim', 'Complete'];
   // Role-aware (freeform-pipeline foundation): prefer the denormalized
   // _stageRole (custom-stage-safe), fall back to WON_STAGES for un-stamped leads.
   // The ONE money reader (customer-estimate-rows.js moneyValue); the fallback

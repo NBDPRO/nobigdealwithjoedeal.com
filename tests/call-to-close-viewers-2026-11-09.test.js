@@ -154,7 +154,8 @@ const cols = (qs) => qs.map((q) => q.col);
     ok('a viewer issues NO phone_texts read', !cols(v.queries).includes('phone_texts'), cols(v.queries).join(','));
     ok('a viewer issues no read at all on the card\'s Calls section', v.queries.length === 0, cols(v.queries).join(','));
     const m = await runCc('manager');
-    ok('a manager still reads thursday_calls (own + company scope)', m.queries.filter((q) => q.col === 'thursday_calls').length === 2);
+    // 2026-12-11: plus the same two scopes by the customer's number (Thursday calls filed on no one).
+    ok('a manager still reads thursday_calls (own + company scope, by lead and by number)', m.queries.filter((q) => q.col === 'thursday_calls').length === 4, m.queries.filter((q) => q.col === 'thursday_calls').length);
     ok('a manager still reads phone_texts', cols(m.queries).includes('phone_texts'));
     const s = await runCc('');
     ok('a solo owner still reads thursday_calls and phone_texts', cols(s.queries).includes('thursday_calls') && cols(s.queries).includes('phone_texts'));

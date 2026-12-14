@@ -83,6 +83,80 @@ section('normalizeAiResponse — the documented example');
   ok('no undefined values (Firestore rejects them)', Object.values(m).every(v => v !== undefined));
 }
 
+// ── v3 shape, built from the field reference on instantroofer.com/api-instruction
+// ("Measurement API v3", read 2026-12-12). Values are illustrative; the KEYS
+// and types are the documented ones. Pinned so a "tidy" cannot drift them.
+const REAL_V3 = {
+  version: 'v3',
+  coordinates: { latitude: 39.1, longitude: -84.5 },
+  confidence: { band: 'high' },
+  measurements: {
+    sqft: { aerial: 2100, measured: 2350, shingle: 2350, flat: 0, suggested: 2610 },
+    squares: 26.1,
+    pitch: '6/12',
+    complexity: 1,
+    wastePercent: 11,
+    perimeter: 210,
+    facets: 4,
+    confidence: 'high',
+    roofHeight: { averageFt: 18, lowestFt: 10, highestFt: 24, confidence: 'medium' },
+    stories: { count: 2, confidence: 'medium' },
+    edges: {
+      eaves: { lengthFt: 142, confidence: 'high' },
+      rakes: { lengthFt: 68, confidence: 'medium' },
+      ridges: { lengthFt: 48, confidence: 'high' },
+      hips: { lengthFt: 22, confidence: 'medium' },
+      valleys: { lengthFt: 0, confidence: 'high' },
+      headwalls: { lengthFt: 6, confidence: 'low' },
+      sidewalls: { lengthFt: null, confidence: null }
+    },
+    dripEdge: { lengthFt: 210 },
+    wasteCalculation: { recommendedPercent: 11, options: [] }
+  },
+  lidar: { wireframeQuality: 'good', facets: { predicted_count: 4 } }
+};
+
+section('normalizeAiResponse — API v3');
+{
+  const m = IR.normalizeAiResponse(REAL_V3);
+  ok('v3: rawSqft = sqft.measured, no waste', m.rawSqft === 2350 && m.footprintSqft === 2100 && m.suggestedSqft === 2610);
+  ok("v3: confidence band 'high' → label 'High', no numeric score", m.confidence && m.confidence.label === 'High' && m.confidence.score === null);
+  ok('v3: wastePercent (integer percent) → wastePct 11', m.wastePct === 11);
+  ok('v3: stories read from { count }', m.stories === 2);
+  ok('v3: medium/high edges fill the builder LF fields', m.eaveLf === 142 && m.rakeLf === 68 && m.ridgeLf === 48 && m.hipLf === 22);
+  ok('v3: a 0 length (examined, none found) stays 0, not null', m.valleyLf === 0);
+  ok('v3: dripEdge, roofHeight and apiVersion kept', m.dripEdgeLf === 210 && m.roofHeight.averageFt === 18 && m.roofHeight.confidence === 'medium' && m.apiVersion === 'v3');
+  ok('v3: all seven edge classes kept in edges, bands lower-cased',
+    Object.keys(m.edges).length === 7 && m.edges.headwalls.confidence === 'low' && m.edges.sidewalls.lengthFt === null);
+  ok('v3: no building classifier → isTownhome / isCommercial null', m.isTownhome === null && m.isCommercial === null);
+  ok('v3: no undefined values (Firestore rejects them)', Object.values(m).every(v => v !== undefined));
+
+  const low = IR.normalizeAiResponse({ version: 'v3', measurements: { sqft: { measured: 1500 }, pitch: '4/12',
+    edges: { eaves: { lengthFt: 120, confidence: 'low' }, ridges: { lengthFt: 30, confidence: 'medium' }, hips: { lengthFt: 15 } } } });
+  ok('v3: a LOW-confidence length does not fill the LF field (it would price starter/drip/I&W on a guess)', low.eaveLf === null && low.ridgeLf === 30);
+  ok('v3: a length with no band is not trusted either', low.hipLf === null);
+  ok('v3: held-back classes are listed for the status line', low.edgesHeldLow.slice().sort().join(',') === 'eaves,hips');
+  ok('v2 response: LF fields null, edges null (builder keeps what the rep typed)',
+    IR.normalizeAiResponse(REAL).ridgeLf === null && IR.normalizeAiResponse(REAL).edges === null && IR.normalizeAiResponse(REAL).apiVersion === 'v2');
+}
+
+section('apiVersionFor / buildRequestBody v3 / isVersionNotEnabled');
+{
+  ok('plain AI → v3', IR.apiVersionFor({}, undefined) === 'v3');
+  ok('human report → legacy (its webhook contract is unchanged)', IR.apiVersionFor({ reportType: 'human' }) === 'v2');
+  ok('outline request → legacy', IR.apiVersionFor({ outline: true }) === 'v2');
+  ok("env 'v2' (any case / spaces) pins legacy", IR.apiVersionFor({}, ' V2 ') === 'v2' && IR.apiVersionFor({}, 'v3') === 'v3');
+  ok('endpointFor', IR.endpointFor('v3') === 'https://v5.instantroofer.com/v3' && IR.endpointFor('v2') === 'https://v5.instantroofer.com/v2');
+  const b = IR.buildRequestBody(39.1, -84.5, { apiVersion: 'v3' });
+  ok('v3 AI body: coordinates + satellite off, nothing else', Object.keys(b).sort().join(',') === 'imagery,latitude,longitude' && b.imagery.satellite === false);
+  const h = IR.buildRequestBody(39.1, -84.5, { apiVersion: 'v3', reportType: 'human' });
+  ok('a human body never takes the v3 AI shape', h.reportType === 'human' && !('imagery' in h));
+  ok('isVersionNotEnabled: only 403 + MEASURE_API_VERSION_NOT_ENABLED',
+    IR.isVersionNotEnabled(403, '{"error":{"code":"MEASURE_API_VERSION_NOT_ENABLED"}}')
+    && !IR.isVersionNotEnabled(403, '{"error":{"code":"AI_REPORT_NOT_ENABLED"}}')
+    && !IR.isVersionNotEnabled(401, 'MEASURE_API_VERSION_NOT_ENABLED'));
+}
+
 section('normalizeAiResponse — derivations and tolerance');
 {
   const m = IR.normalizeAiResponse({ measurements: { sqft: { aerial: 1000 }, pitch: '6/12' } });
@@ -251,15 +325,49 @@ if (M && M._test) {
     process.env.INSTANTROOFER_API_KEY = 'test-key-123';
     r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5, reportType: 'ai', address: '1 Main St' }, { fetchImpl: fakeFetch(jsonReply(200, REAL)), now: () => 1700000000000 });
     const call = calls[0];
-    ok('POSTs the documented endpoint', call && call.url === 'https://v5.instantroofer.com/v2' && call.opts.method === 'POST');
+    ok('POSTs the documented v3 endpoint for a plain AI measure', call && call.url === 'https://v5.instantroofer.com/v3' && call.opts.method === 'POST');
     ok('Bearer header from the secret, JSON content type', call.opts.headers.Authorization === 'Bearer test-key-123' && /json/.test(call.opts.headers['Content-Type']));
     const sent = JSON.parse(call.opts.body);
-    ok('body = {latitude, longitude, resultOptions} — never an address', sent.latitude === 39.1 && sent.longitude === -84.5 && sent.resultOptions && !('address' in sent) && !('originalAddress' in sent));
+    ok('v3 body = {latitude, longitude, imagery:{satellite:false}} — no resultOptions (rejected on v3), never an address',
+      sent.latitude === 39.1 && sent.longitude === -84.5 && sent.imagery && sent.imagery.satellite === false
+      && !('resultOptions' in sent) && !('address' in sent) && !('originalAddress' in sent));
     ok('AI: ok, provider, synchronous (estimatedMinutes 0), minted jobId', r.ok && r.provider === 'instantroofer' && r.reportType === 'ai' && r.estimatedMinutes === 0 && r.jobId === 'instantroofer-1700000000000');
     ok('AI: normalized measurements attached (rawSqft 3483, pitch 5/12)', r.measurements && r.measurements.rawSqft === 3483 && r.measurements.pitch === '5/12');
     ok('AI: audit copy keeps facts, strips the two blobs', r.synchronousData && r.synchronousData.measurements.squares === 40.1
       && r.synchronousData.imagery.mapWithOutline === '[stripped]' && r.synchronousData.lidar.roofPointsFacetedXYZK === '[stripped]');
     ok('AI: stripVendorBlobs never throws on odd shapes', T.stripVendorBlobs(null) === null && T.stripVendorBlobs({ a: 1 }).a === 1);
+    ok('AI: stripVendorBlobs strips a v3 satellite photo too', T.stripVendorBlobs({ imagery: { satellite: { base64: 'x' } } }).imagery.satellite === '[stripped]');
+    ok('AI: result says which API path answered', r.apiVersion === 'v3');
+
+    section('requestInstantRoofer — v3 edges, legacy pins and the not-enabled fallback');
+    calls.length = 0;
+    r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5 }, { fetchImpl: fakeFetch(jsonReply(200, REAL_V3)) });
+    ok('v3 measure: line lengths reach the result the builder applies',
+      r.ok && r.measurements.eaveLf === 142 && r.measurements.ridgeLf === 48 && r.measurements.valleyLf === 0 && r.measurements.hipLf === 22);
+
+    calls.length = 0;
+    process.env.INSTANTROOFER_API_VERSION = 'v2';
+    r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5 }, { fetchImpl: fakeFetch(jsonReply(200, REAL)) });
+    ok('INSTANTROOFER_API_VERSION=v2 pins the legacy endpoint and body',
+      calls[0].url === 'https://v5.instantroofer.com/v2' && JSON.parse(calls[0].opts.body).resultOptions && r.apiVersion === 'v2');
+    delete process.env.INSTANTROOFER_API_VERSION;
+
+    calls.length = 0;
+    r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5, withOutline: true }, { fetchImpl: fakeFetch(jsonReply(200, REAL)) });
+    ok('an outline request stays on legacy (v3 has no outline image)',
+      calls[0].url === 'https://v5.instantroofer.com/v2' && JSON.parse(calls[0].opts.body).resultOptions.mapWithOutlineFromImageModel === true);
+
+    calls.length = 0;
+    {
+      const seq = [jsonReply(403, { version: 'v3', error: { code: 'MEASURE_API_VERSION_NOT_ENABLED', message: 'x' } }), jsonReply(200, REAL)];
+      r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5 }, { fetchImpl: async (url, opts) => { calls.push({ url, opts }); return seq.shift(); } });
+    }
+    ok('v3 403 MEASURE_API_VERSION_NOT_ENABLED → one retry on legacy, which succeeds',
+      calls.length === 2 && calls[0].url.endsWith('/v3') && calls[1].url.endsWith('/v2') && r.ok && r.apiVersion === 'v2' && r.measurements.rawSqft === 3483);
+
+    calls.length = 0;
+    r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5 }, { fetchImpl: fakeFetch(jsonReply(403, { version: 'v3', error: { code: 'AI_REPORT_NOT_ENABLED' } })) });
+    ok('any other v3 403 → no retry, not-enabled error', calls.length === 1 && !r.ok && r.reason === 'not-enabled');
 
     r = await T.requestInstantRoofer({ lat: 39.1, lng: -84.5 }, { fetchImpl: fakeFetch(jsonReply(404, { error: 'Roof not found' })) });
     ok('404 → ok:false roof-not-found with HttpsError code + message', !r.ok && r.reason === 'roof-not-found' && r.code === 'not-found' && /centre|center/.test(r.message) && r.status === 404);

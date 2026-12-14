@@ -121,6 +121,28 @@ function tourWantedAtBoot() {
 if (tourLoader() && tourWantedAtBoot()) {
   try { window.ScriptLoader.loadBundle('tour'); } catch (e) {}
 }
+// CSV lead import (boot weight, 2026-12-12): js/data-import.js is the lazy
+// 'leadimport' ScriptLoader bundle, registered here like 'tour' above. Nothing
+// in it runs before a rep taps Import (it only defines window.openLeadImport),
+// so this stub stands in at boot: it loads the bundle, the importer's own
+// assignment replaces the stub as it runs, and the stub then calls it. Guarded
+// on typeof, so the sample account's openLeadImport (demo-sdk/real-account.js)
+// is never replaced. A failed fetch leaves the stub in place and says so.
+if (typeof window.openLeadImport !== 'function') {
+  const leadImportStub = function () {
+    const args = arguments;
+    const run = function () {
+      const fn = window.openLeadImport;
+      if (typeof fn === 'function' && fn !== leadImportStub) return fn.apply(window, args);
+      if (typeof showToast === 'function') showToast('Could not load the importer. Check your connection and tap Import again.', 'error');
+    };
+    const sl = window.ScriptLoader;
+    if (!sl || typeof sl.loadBundle !== 'function') return run();
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=6'];
+    return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
+  };
+  window.openLeadImport = leadImportStub;
+}
 function openDecisionPicker() {
   // NEW-D15: the decision-engine bundle is lazy and wired (in script-loader's
   // VIEW_BUNDLES) only to aitree/understand — never to #/joe, where the
@@ -1330,7 +1352,7 @@ if (typeof window.PhotoEngine === 'undefined' || typeof window.InspectionReportE
 // and says so; ScriptLoader drops the dead tag, so the next tap fetches again.
 if (typeof window.KanbanContextMenu === 'undefined') {
   const _kcmSl = window.ScriptLoader;
-  if (_kcmSl && _kcmSl.bundles && !_kcmSl.bundles.kanbanctx) _kcmSl.bundles.kanbanctx = ['js/kanban-context-menu.js?v=7'];
+  if (_kcmSl && _kcmSl.bundles && !_kcmSl.bundles.kanbanctx) _kcmSl.bundles.kanbanctx = ['js/kanban-context-menu.js?v=8'];
   const _kcmStub = { __nbdLazyKanbanCtxStub: true, close: function () {} };
   const _kcmLoad = function () {
     const sl = window.ScriptLoader;
@@ -2656,13 +2678,13 @@ function _mCreate(kind) {
 // Mobile-aware router. Card clicks (handleCardClick / openLeadDetail
 // callers) go here; we pick mobile overlay vs desktop modal at click
 // time so changing viewport (tablet rotation) just works.
-function openLeadDetail(leadId) {
+function openLeadDetail(leadId, jobId) {
   const mobile = (typeof matchMedia === 'function')
     && matchMedia('(max-width: 768px)').matches;
   if (mobile && typeof openMobileJobDetail === 'function') {
     openMobileJobDetail(leadId);
   } else {
-    openCardDetailModal(leadId);
+    openCardDetailModal(leadId, jobId);
   }
 }
 window.openLeadDetail = openLeadDetail;
@@ -2931,7 +2953,10 @@ window._stashLeadForCustomerPage = _stashLeadForCustomerPage;
 function _customerHref(id, hash) {
   const base = (window.NBDUrl && window.NBDUrl.customer(id))
     || ('/pro/customer.html?id=' + encodeURIComponent(id));
-  return base + (hash || '');
+  // Opened from a second job's card: the customer page shows that job's
+  // stage in its header (customer-jobs.js, Jo 2026-12-12).
+  const job = (id === window._cardDetailLeadId && window._cardDetailJobId) ? window._cardDetailJobId : '';
+  return base + (job ? (base.indexOf('?') === -1 ? '?' : '&') + 'job=' + encodeURIComponent(job) : '') + (hash || '');
 }
 
 function openPhotosForLead() {

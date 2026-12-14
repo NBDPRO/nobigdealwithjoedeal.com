@@ -18,8 +18,8 @@
  *    insurance and how-heard.
  *  - Shorter form (Jo, 2026-10-06): the form asks name, address, mobile, the
  *    REQUIRED scheduling choice and the consent box, nothing else. Email,
- *    "What happened?", referral code, photos, best time, insurance and how
- *    heard moved to the thank-you screen as an optional "add details" step
+ *    "What happened?", referral code, photos, best time and how heard
+ *    (the insurance question was dropped 2026-12-11) moved to the thank-you screen as an optional "add details" step
  *    (#insDetails), saved onto the SAME lead: the submit asks for the one-time
  *    grant (wantsFollowUp), updatePublicLeadIntake checks it and re-sanitises
  *    every answer server-side; photos use the same grant through
@@ -61,6 +61,8 @@
   var KICKERS = {
     'yard-sign': 'Saw my sign on your street?',
     'banner-neighbor': 'Saw my sign on your street?',
+    'banner': 'Saw my banner?',
+    'banner2': 'Saw my banner?',
     'hanger': 'Got my door hanger?',
     'card': 'Thanks for keeping my card.'
   };
@@ -209,7 +211,7 @@
     if (!wrap || !token || !window.NBDIntake) return;
     _grant = token;
     _who = { name: data.name, phone: data.phone, address: data.address };
-    if (box && !box.childElementCount) box.innerHTML = window.NBDIntake.html('insX', { sched: false });
+    if (box && !box.childElementCount) box.innerHTML = window.NBDIntake.html('insX', { sched: false, insurance: false });
     var btn = document.getElementById('insDetailsSave');
     if (btn && !btn.getAttribute('data-wired')) {
       btn.setAttribute('data-wired', '1');

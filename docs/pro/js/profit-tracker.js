@@ -172,7 +172,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
    */
   function computeMarginAnalytics() {
     const leads = window._leads || [];
-    const WON = ['closed','install_complete','final_photos','final_payment','deductible_collected','collections','warranty_claim','Complete'];
+    const WON = ['closed','install_complete','final_photos','final_payment','deductible_collected','invoiced','collections','warranty_claim','Complete'];
     // Stage role first (custom-pipeline aware, same as Pipeline/Home); the
     // list is the fallback for a page without crm-stages loaded.
     const isWon = (l) => {

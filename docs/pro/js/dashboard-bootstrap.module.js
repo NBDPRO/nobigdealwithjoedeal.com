@@ -584,6 +584,8 @@
     create_job:     'job_created',
     start_install:  'install_in_progress',
     close_job:      'closed',
+    // Jo's live test (2026-12-12): Invoiced → paid in full.
+    mark_paid:      'final_payment',
     // 2026-09-15 (Warranty Claim lane): both route through moveCard() same as
     // every other kind:'stage' action above — the actual UI (gathering a
     // reason/description, or requiring resolution notes) is a GUARD inside
@@ -680,6 +682,17 @@
     const tab = params.get('tab');
     if (tab !== 'crm' && tab !== 'leads') return null;
     return params.get('lead') || params.get('leadId') || null;
+  }
+
+  // A deep link that waits for leads must not act after the user has moved on:
+  // it used to pop the lead over a view they had clicked to, or send them to
+  // the customer page (Dec 13 gutter review, bug 1). True once they click,
+  // tap or press a key.
+  function userActedSince() {
+    let acted = false;
+    const on = (e) => { if (e.isTrusted) acted = true; };
+    ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, on, { capture: true, once: true }));
+    return () => acted;
   }
 
   function _logLeadActivity(leadId, actionId, label) {
@@ -2465,10 +2478,12 @@
       // through to a BLANK new-lead form, which saves a duplicate (R14,
       // 2026-09-28; the customer page's "Open full editor" lands here).
       window.history.replaceState({}, '', '/pro/dashboard.html' + window.location.hash);
+      const _acted = userActedSince();
       (async () => {
         for (let i = 0; i < 40 && window._leadsLoaded !== true; i++) {
           await new Promise(r => setTimeout(r, 250));
         }
+        if (_acted()) return;
         goTo('crm');
         if ((window._leads || []).some(l => l && l.id === editId)) {
           editLead(editId);
@@ -2487,10 +2502,12 @@
       //    rep's cache opens on its customer page instead of doing nothing.
       const _openId = leadDeepLinkId(urlParams);
       window.history.replaceState({}, '', '/pro/dashboard.html' + window.location.hash);
+      const _acted = userActedSince();
       (async () => {
         for (let i = 0; i < 40 && window._leadsLoaded !== true; i++) {
           await new Promise(r => setTimeout(r, 250));
         }
+        if (_acted()) return;
         goTo('crm');
         const _hit = (window._leads || []).some(l => l && l.id === _openId);
         if (_hit && typeof window.openCardDetailModal === 'function') {
@@ -3206,6 +3223,11 @@
       // must not act on it. The cards still render; a re-read is scheduled
       // for when the server can answer.
       window._leadsFromCache = _anyFromCache;
+      // The read answered, so an earlier failed attempt no longer describes the
+      // board. The error was only ever cleared on an account switch, so a cold-
+      // start failure followed by a good retry kept the "Data not loaded" pill
+      // up (and the CRM diagnostic armed) over a loaded board (2026-12-12).
+      window._loadLeadsLastError = null;
       if (!_anyFromCache) { window._leadsLoaded = true; _leadsCacheRetries = 0; }
       else _scheduleServerLeadsReload();
       _leadsCacheUid = finalUid;

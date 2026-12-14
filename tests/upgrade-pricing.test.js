@@ -964,15 +964,17 @@ console.log('\n6. totals — the job minimum applies to the whole job');
 console.log('──────────────────────────────────────────────────');
 
 // A real floored payload: the reseal template with only mobilization left,
-// quoted below its $400 minimum.
+// quoted below its minimum ($350 since 2026-12-13, Joe's reseal floor; was $400).
+// Since 2026-12-14 the trip line starts at 0 (an add-on), so the fixture
+// gives it its count of 1 explicitly.
 const RESEAL = 'jt_gr_reseal';
-const small = resolve(RESEAL, { 1: { include: false }, 2: { include: false }, 3: { include: false } });
+const small = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { include: false }, 3: { include: false } });
 const smallPayload = JT.buildEstimatePayload(small, { name: 'floored' });
 
-test('fixture: the stripped-down reseal really is floored at its $400 minimum', () => {
+test('fixture: the stripped-down reseal really is floored at its $350 minimum', () => {
   eq(smallPayload.minJobApplied, true, 'minJobApplied');
-  eq(smallPayload.grandTotal, 400, 'grandTotal');
-  eq(small.minJobCharge, 400, 'minJobCharge');
+  eq(smallPayload.grandTotal, 350, 'grandTotal');
+  eq(small.minJobCharge, 350, 'minJobCharge');
 });
 
 test('a $720 guard on a floored job: the floor gap is NOT billed on top — the whole job clears the minimum', () => {
@@ -980,18 +982,19 @@ test('a $720 guard on a floored job: the floor gap is NOT billed on top — the 
   eq(priced.upgradeCents, 72000, 'quote');
   const est = U.applyToEstimate(smallPayload, priced, { minJobCharge: small.minJobCharge });
   const unfloored = Math.round((smallPayload.subtotal + smallPayload.tax) / 25) * 25;
-  truthy(unfloored < 400, 'fixture: the engine total sits under the floor');
+  truthy(unfloored < 350, 'fixture: the engine total sits under the floor');
   eq(cents(est.grandTotal), cents(unfloored) + 72000 + priced.taxCents, 'grand total = engine total + quote');
-  truthy(cents(est.grandTotal) < 40000 + 72000 + priced.taxCents, 'the floor gap was billed on top');
+  truthy(cents(est.grandTotal) < 35000 + 72000 + priced.taxCents, 'the floor gap was billed on top');
   eq(est.minJobApplied, false, 'minJobApplied cleared');
 });
 
 test('the floor unwind rounds exactly as the engine does (a total that rounds DOWN to the $25)', () => {
-  // Mobilization + the template's own two end caps: $333.36 before rounding.
+  // Mobilization + two end caps: $333.36 before rounding. (Both start at 0
+  // since 2026-12-14, so the counts are given here.)
   // The engine (estimate-logic-engine.js) rounds that to $325 and floors it
-  // to $400; a Math.ceil unwind would say $350 and bill $25 that the engine
+  // to $350; a Math.ceil unwind would say $350 and bill $25 that the engine
   // never charged. The fixture above ($321 → $325) cannot tell the two apart.
-  const r = resolve(RESEAL, { 1: { include: false }, 3: { include: false } });
+  const r = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { qty: 2 }, 3: { include: false } });
   const pay = JT.buildEstimatePayload(r, { name: 'floored, rounds down' });
   eq(pay.minJobApplied, true, 'fixture floored');
   const raw = pay.subtotal + pay.tax;
@@ -1039,7 +1042,7 @@ test('a tiny upgrade that leaves the job under the minimum keeps the floor', () 
   const priced = U.price([{ id: 'flip_up_extension', qty: 1 }], ctxFor(RESEAL, small, { taxRate: smallPayload.taxRate }), { flip_up_extension: 100 });
   eq(priced.errors.length, 0, 'errors');
   const est = U.applyToEstimate(smallPayload, priced, { minJobCharge: small.minJobCharge });
-  eq(est.grandTotal, 400, 'still the minimum'); eq(est.minJobApplied, true, 'still floored');
+  eq(est.grandTotal, 350, 'still the minimum'); eq(est.minJobApplied, true, 'still floored');
 });
 
 test('a floored payload without the minimum charge is refused, not guessed', () => {
