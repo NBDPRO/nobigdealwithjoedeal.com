@@ -26,7 +26,7 @@
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen } = require('./voice-consumer-logic');
+const { dedupeTasks, carrierConflict, tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen } = require('./voice-consumer-logic');
 
 // ── Trigger ────────────────────────────────────────────────────────────────
 exports.voiceConsumer = onDocumentWritten(
@@ -49,7 +49,11 @@ exports.voiceConsumer = onDocumentWritten(
       if (!leadSnap.exists) { logger.warn('voiceConsumer: lead missing', { leadId, recordingId }); return; }
       const lead = leadSnap.data() || {};
 
-      const tasks = tasksFromSummary(summary);
+      let tasks = tasksFromSummary(summary);
+      try {
+        const open = await db.collection('leads/' + leadId + '/tasks').where('done', '==', false).limit(200).get();
+        tasks = dedupeTasks(tasks, open.docs.map((d) => d.data()));
+      } catch (e) { logger.warn('voiceConsumer: open-task read failed, not deduping', { leadId, err: String(e && e.message) }); }
       const insPatch = insuranceBackfill(lead, summary);
       const signals = denormalizeSignals(summary);
 
@@ -69,6 +73,7 @@ exports.voiceConsumer = onDocumentWritten(
         lastCallSummaryAt: FieldValue.serverTimestamp(),
       });
       if (Object.keys(insPatch).length) leadUpdate.insBackfilledFromCall = true;
+      if (carrierConflict(lead, summary)) leadUpdate.callCarrierConflict = true;
       batch.set(leadRef, leadUpdate, { merge: true });
 
       // Idempotency marker on the recording — set LAST so a mid-batch failure
@@ -87,5 +92,5 @@ exports.voiceConsumer = onDocumentWritten(
   }
 );
 
-exports._test = { tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen };
+exports._test = { dedupeTasks, carrierConflict, tasksFromSummary, insuranceBackfill, denormalizeSignals, parseWhen };
 

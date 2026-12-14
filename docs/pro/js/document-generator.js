@@ -3904,7 +3904,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       materials_ordered: 'Materials Ordered', materials_delivered: 'Materials Delivered',
       crew_scheduled: 'Crew Scheduled', install_in_progress: 'Installing',
       install_complete: 'Install Complete', final_photos: 'Final Photos',
-      deductible_collected: 'Deductible Collected', final_payment: 'Final Payment',
+      deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
     const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };

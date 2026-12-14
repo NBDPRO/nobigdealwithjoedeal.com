@@ -51,6 +51,9 @@ const POST_MIGRATION_STAGES = [
   // post-close claim re-opening), role WON because it doesn't reverse
   // won-revenue accounting for the underlying job.
   'warranty_claim',
+  // 2026-12-12 (Jo's live test, "Invoiced, awaiting payment"): same shape as
+  // Collections — sold and done, the invoice is out, the money isn't in.
+  'invoiced',
 ];
 
 ok('module exports present', !!(stageRole && isWonStage && isLostStage && STAGE_META && ROLE));
@@ -68,7 +71,7 @@ Object.keys(STAGE_META).filter(k => !POST_MIGRATION_STAGES.includes(k)).forEach(
 //    is intentionally NOT derived from the live wonKeys result — that would
 //    make the assertion trivially pass even if 'collections' regressed to
 //    a different role.
-const POST_MIGRATION_WON_STAGES = ['collections', 'warranty_claim']; // must be a subset of POST_MIGRATION_STAGES above
+const POST_MIGRATION_WON_STAGES = ['collections', 'warranty_claim', 'invoiced']; // must be a subset of POST_MIGRATION_STAGES above
 const wonKeys = Object.keys(STAGE_META).filter(k => stageRole(k) === ROLE.WON).sort();
 const expectWon = ['closed', 'deductible_collected', 'final_payment', 'final_photos', 'install_complete']
   .concat(POST_MIGRATION_WON_STAGES)
