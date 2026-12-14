@@ -708,6 +708,43 @@ async function main() {
     ok('control: a fully priced estimate still reaches the customer card', P.cards.length === 1, P.cards.length);
   });
 
+  await section('8. C2: the Firebase client\'s own "internal" (no signal) is said in words; a message the server wrote is kept (replay 2026-12-14)', async () => {
+    const OFFLINE = 'No connection, so nothing was sent. Try again when you have signal.';
+    const send = async (thrown, o) => {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      B.W._httpsCallable = () => async () => { B.calls.push(['callable-thrown']); throw thrown; };
+      const r = await B.T.sendForSignature(o);
+      return { B, r, line: B.el('v2signStatus').textContent, toasts: B.toasts() };
+    };
+    // The Firebase client, on a status-0 network failure: code "functions/internal", message "internal".
+    let a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }));
+    ok('code functions/internal with message "internal": the line says there was no connection and nothing was sent', a.r === 'failed' && a.line === OFFLINE, [a.r, a.line]);
+    ok('...and the toast says the same, not "internal"', a.toasts.indexOf(OFFLINE) !== -1 && a.toasts.indexOf('internal') === -1, a.toasts);
+    ok('...the callable really was reached (this is the send step, not an earlier refusal)', a.B.calls.some((c) => c[0] === 'callable-thrown'), a.B.calls.map((c) => c[0]));
+    a = await send({ message: 'internal' });
+    ok('a bare { message: "internal" } with no code says it in words too', a.line === OFFLINE && a.toasts.indexOf('internal') === -1, [a.line, a.toasts]);
+    a = await send(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
+    ok('functions/unavailable (the client\'s own word for it)', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }));
+    ok('functions/deadline-exceeded (no answer in time)', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }), { inPerson: true });
+    ok('Sign Now (in person) says it the same way', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('internal'), { code: 'internal' }));
+    ok('the code without the "functions/" prefix is the same', a.line === OFFLINE, a.line);
+
+    // Control: a sentence the server wrote is shown as it is.
+    const SERVER = 'That email isn\'t on this customer\'s record.';
+    a = await send(Object.assign(new Error(SERVER), { code: 'functions/failed-precondition' }));
+    ok('control: a server-sent readable message is kept as it is', a.line === SERVER && a.toasts.indexOf(SERVER) !== -1, [a.line, a.toasts]);
+    a = await send(Object.assign(new Error('The contract could not be built. Try again in a minute.'), { code: 'functions/internal' }));
+    ok('control: a server-sent message on an "internal" error is kept as well', a.line === 'The contract could not be built. Try again in a minute.', a.line);
+    // Nothing to say at all: the old fallback.
+    a = await send(Object.assign(new Error(''), { code: 'functions/unknown' }));
+    ok('an error with no words falls back to the old sentence', a.line === 'Could not send for signature — try again.', a.line);
+  });
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }

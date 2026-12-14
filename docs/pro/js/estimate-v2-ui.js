@@ -4648,6 +4648,21 @@
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
   const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. The customer step did not finish - check the customer link.';
+  const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
+  const MSG_SEND_FAILED = 'Could not send for signature — try again.';
+  // What a failed sendEstimateEnvelope call says. On a status-0 network failure
+  // the Firebase client throws code "functions/internal" with the message
+  // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
+  // not a sentence a rep can read. A sentence the server wrote is kept.
+  const _CLIENT_WORDS = ['internal', 'unavailable', 'deadline-exceeded'];
+  function _sendErrorLine(e) {
+    const msg = String((e && e.message) || '').trim();
+    const bare = msg.toLowerCase().replace(/^functions\//, '');
+    const code = String((e && e.code) || '').toLowerCase().replace(/^functions\//, '');
+    if (msg && _CLIENT_WORDS.indexOf(bare) === -1) return msg;
+    if (_CLIENT_WORDS.indexOf(bare) !== -1 || _CLIENT_WORDS.indexOf(code) !== -1) return MSG_SEND_NO_CONNECTION;
+    return MSG_SEND_FAILED;
+  }
   const _CUST_ASK = {
     save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
     send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
@@ -6564,7 +6579,7 @@
         data = (r && r.data) || null;
       } catch (e) {
         closeTab(w);
-        say((e && e.message) || 'Could not send for signature — try again.', 'error');
+        say(_sendErrorLine(e), 'error');
         return 'failed';
       }
       if (!data || !data.ok || !data.link) { closeTab(w); say('Could not send for signature — try again.', 'error'); return 'failed'; }
