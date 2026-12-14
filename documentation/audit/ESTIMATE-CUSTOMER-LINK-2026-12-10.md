@@ -2,7 +2,9 @@
 
 Branch `claude/estimate-customer-link-1781000016` (base main `535a6aeb2`). Five passes: A1, B1, B2, C1, and a
 repair pass (2026-12-11) after three independent reviewers (a replay of the flows, a data-safety read, a gates and
-mutation review) tried to break the first four. This note is the record: what the owner reported, what was wrong,
+mutation review) tried to break the first four. A merged-tree proof (2026-12-14) then ran the branch on top of
+current main; its findings are in the dated section "Merged-tree proof, 2026-12-14" near the end. This note is
+the record: what the owner reported, what was wrong,
 what was decided, what was built per finding id, what was found in review and what happened to each finding, what
 was left alone and why, how it was checked, and what could not be checked. Every name, address and number in the
 tests and in this note is invented. Nothing was read from or written to production.
@@ -42,8 +44,10 @@ be very buggy."
   different one, the app asks; the old one is kept as an alternate.
 - **D3.** "+ New Estimate" is always a blank estimate.
 - **D4.** If there is unsaved work, the app asks. "Start new" keeps the old one as a draft on this device.
-- **D5.** The owner and managers can edit, assign, archive and send any estimate. This is a separate PR (it needs
-  `firestore.rules` and `functions/`), not in this one.
+- **D5.** The owner and managers can edit, assign, archive and send any estimate. It was built as its own PR (it
+  needs `firestore.rules` and `functions/`) and is merged to main as #3440; see
+  [ESTIMATE-TEAM-ACCESS-2026-12-10](ESTIMATE-TEAM-ACCESS-2026-12-10.md). This branch carries those rules, and the
+  rules proof below now runs on them (`estimateStaffEdit()`).
 
 ## Defaults taken without a separate question
 
@@ -61,6 +65,13 @@ be very buggy."
    and are cleared at sign-out; Assign never writes contact details onto a customer.
 10. C1: the address typed on an estimate is saved on a customer who has none, only when a signature is requested
     (not on a plain Save), because the server's Kentucky test reads the customer's address.
+11. Merged-tree proof, 2026-12-14: Unassign asks first when it would clear the insurance claim details or photos on
+    the estimate. They may be work the rep typed for this job that exists nowhere on the customer record (a
+    deductible change also alters the deposit), and one tap has no undo. With no claim data and no photos Unassign
+    is still one tap. With either, one question names exactly what goes ("Unassign Glen? This also clears the
+    insurance claim details and 3 photos from the estimate."), and Cancel or Esc writes nothing. Duplicate and a move
+    to a DIFFERENT customer keep the full blanking exactly as before and ask nothing: nothing of the first customer
+    may remain on a copy or on a moved estimate.
 
 ## What was built, per id
 
@@ -73,7 +84,7 @@ The first four passes, each with its own suite. A1 `estimate-new-is-new-2026-12-
 | A1 | NC-01, NC-02, NC-03, NC-05, NC-10, NC-11, CS-3, CS-5, CS-6, SAD-01, SAD-02, SAD-07, SP-01, SP-02, SP-03, SADV-01, SADV-03, SADV-04, SADV-10, V-3, V-06, V-07, V-08, V-09, SPV-02 | Every "new estimate" entry resets the builder and clears the saved-estimate pin; the last-viewed customer counts only while its card is open; unsaved work is asked about and kept as a draft, never mixed into the next estimate; Save again refuses when the stored customer changed since this builder opened it; the Draw round trip returns to the right estimate; the send box, sign link and co-owner inputs reset. |
 | A1 | SPV-01 (partly) | The cause that overwrote an older link is gone. Not fixed: an older link still follows the latest upload for the same deal. That is server and Storage code this job may not touch. |
 | B1 | NC-04, NC-08, NC-09, CS-1, CS-2, CS-4, CS-7, CS-9, SAD-03, SAD-05, SAD-06, SP-04, SP-05, SP-13, V-1, V-2, V-02, V-10, SPV-05, SADV-05, SADV-06 | The "Attached to" line; the suggest-and-confirm card (pick, search, or create from what was typed); lookup that waits for the list then reads the one record; archived customers found and labelled; typed email and phone filled on the customer before a signature request; co-owner email saved as an alternate; photos step opens the card. |
-| B1 | CS-8 (partly) | Name and address shapes are carried; after the repair pass a customer whose only number is under a mobile, second or alternate key is carried too. Not built: a co-owner prefill (no agreed field on the customer). |
+| B1 | CS-8 (partly) | Name and address shapes are carried; after the repair pass a customer whose only number is under a mobile, second or alternate key is carried too. Updated 2026-12-14: a DIFFERENT number typed on such an estimate is asked about ("Update the customer?"), never saved as the main number in silence, and the old number is kept as a second number. Not built: a co-owner prefill (no agreed field on the customer). |
 | B2 | NC-06, NC-07, NC-12, SAD-04, SAD-08, SAD-10, V-01, V-6, V-7, SADV-02, SADV-08, SADV-09, SPV-06, SP-06, V-04, SADV-07 | One Assign / Unassign for every list; the chip's third state and "Customer archived"; Duplicate starts blank; job templates ask first and can attach after; the classic builder shows the card instead of guessing from part of an address; the Text link checks a typed number when there is no customer; "Showing 100 of n" and email search in the picker; Assign refuses signed and out-for-signature. |
 | B2 | SAD-11, V-05 (partly) | The old customer's job value is cleared on Unassign. The equal-amount question on Save as copy was left in B2 and is fixed in the repair pass (F5). A deal sent before Assign while the Close Board is not loaded stays unattached until it is sent again. |
 | C1 | SP-12 | The two status lines under Save and Send for Signature are a class (`v2-status`, 13px) instead of a 10px inline style. Every error set on a status line is also an error toast and the line is scrolled into view; places that already toasted (Kentucky, margin floor, signer choice, tier shingle) are not toasted twice. The save toast says "Estimate saved" (it used to say "Firestore"). |
@@ -96,11 +107,11 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
 | F2 | A double tap on Save landed on the customer card's first row and picked it. | For half a second after the card opens a finger's tap only looks; a click made by code is not held back. |
 | F9 | The second tap of a double tap on a card row opened the estimate preview behind the card. | For half a second after a finger closes the card, a finger's click goes nowhere. |
 | F3, DS-1 | Duplicate kept the first customer's claim details and photos, and a name that only repeated them. | `blankDetails` clears them; used by Duplicate. |
-| DS-2 | Unassign left the first customer's name, address, claim and photos on the estimate. | Same `blankDetails` for Unassign. |
+| DS-2 | Unassign left the first customer's name, address, claim and photos on the estimate. | Same `blankDetails` for Unassign. Updated 2026-12-14: an estimate with claim details or photos asks first (default 11); Duplicate and a move keep the full blanking with no question. |
 | DS-3 | Assign wrote the owner and address only for customers this page had loaded; an archived, name-only or address-less customer left the old ones. | `carryDetails` takes them from the customer the card picked and diffs against the stored estimate, so one `updateDoc` with only what changed. |
 | DS-4 | Moving or unassigning an estimate whose homeowner link was already sent left the link on the first customer without a word; Unassign left the customer on the open deal. | A plain question first; the open deal follows the new customer, or is cleared on Unassign. |
 | F5 (SAD-11) | A new estimate at the same amount as the customer's job value asked "Use this new estimate's $9,400 instead?" while it was already $9,400. | No question when the amounts are equal; the pointer still moves. One condition in `_saveEstimate` (23 bytes in the start-up file). The same wording in `_assignEstimateToLead` is left. |
-| F6, CS-8 | A customer whose only number is under mobile, second or alternate came through with a blank phone. | `phoneOf` reads the main number, then those, the same keys the call and label matching already use. The raw aliases the reviewer named (`emailAddress`, `phoneNumber`, `mobile`) are refuted below. |
+| F6, CS-8 | A customer whose only number is under mobile, second or alternate came through with a blank phone. | `phoneOf` reads the main number, then those, the same keys the call and label matching already use. The raw aliases the reviewer named (`emailAddress`, `phoneNumber`, `mobile`) are refuted below. Updated 2026-12-14: a different typed number is now asked about, not filled (see the merged-tree proof). |
 | F7 | A send stopped by the save (out for signature, signed, moved, changed elsewhere) showed the reason on the save line and a toast, but the line under Send said only "The estimate did not save". | That line carries the same reason plus "Nothing was sent." with no second, vaguer toast. A save with no named reason keeps the old line. |
 | DS-6 | A customer picked on the card filled the deductible (which moves the deposit) without a word. | The "Attached to ..." toast adds "Deductible set to $N from the customer record." when it did; one the rep already had is kept and not mentioned. |
 | SK-03 | The Draw trip flag in memory never expired and ignored who was signed in. | It carries the user and the time and is held to the same two hours as the saved ticket. |
@@ -128,14 +139,16 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
   would block a send for a customer who exists.
 - **SK-06, SK-07, SK-10.** Reported only: merge-order hazards with other branches; the boot headroom; one
   sms-outbox timing test that is slow on a busy machine.
-- **Parked or D5, as before:** SP-07, SP-09, CS-10, CS-11; V-11, V-5, SAD-09, SP-10.
+- **Parked, as before:** SP-07, SP-09, CS-10, CS-11. **V-11, V-5, SAD-09, SP-10** belong to D5, which is now merged
+  to main (#3440).
 
 ## Parked or not fixed, and why
 
 - **SP-07, CS-10, CS-11.** Parked by the owner.
 - **SP-09.** `docs/pro/js/nbd-doc-viewer.js` belongs to another PR.
-- **V-11, V-5, SAD-09, SP-10.** These are D5 (anyone with the right role can edit, assign, archive and send any
-  estimate): a separate PR, because it needs `firestore.rules` and `functions/`.
+- **V-11, V-5, SAD-09, SP-10.** These belong to D5 (the owner and managers can edit, assign, archive and send any
+  estimate). It needed `firestore.rules` and `functions/`, so it was its own PR and is merged to main (#3440);
+  this branch carries those rules and changes nothing more for it.
 - **Needs server code this job may not touch:** the older-link-follows-the-latest-upload part of SPV-01; the server
   minting a link for an unreadable page (SPV-04); the server rule "a signature email must be on the customer
   record" stays as it is. The reviewers also read that the server binds the customer into the accept link when it
@@ -152,12 +165,15 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
   module and the real `close-board.js` in a `vm` with a fake Firestore, and uses the server's own Kentucky
   classifier (`functions/ky-insurance-law.js`) as the fake server. The repair pass added its tests to those suites
   (none of them holds more than five source pins).
-- **Rules proof.** `tests/firestore-rules.test.js` runs in the Firestore emulator against today's unchanged
-  `firestore.rules`, including the customer write-back with `altEmails`, an address-only `{ address, updatedAt }`
-  write and the Assign / Unassign / Duplicate writes (sections 66 and 67). The builders of B1 and B2 ran it. The
-  repair pass added the new key sets (claim, photos and name cleared; the card's customer put on an estimate;
-  Unassign clearing the open deal's customer) and ran the whole file once more on a private emulator: it passed,
-  66 with 31 checks and 67 with 43, no failures.
+- **Rules proof.** `tests/firestore-rules.test.js` runs in the Firestore emulator against the rules on this
+  branch, which are main's and now include D5's `estimateStaffEdit()` (merged as #3440). It covers the customer
+  write-back with `altEmails`, an address-only `{ address, updatedAt }` write and the Assign / Unassign /
+  Duplicate writes (sections 66 and 67). The builders of B1 and B2 ran it, and the repair pass (2026-12-11) added
+  the new key sets (claim, photos and name cleared; the card's customer put on an estimate; Unassign clearing the
+  open deal's customer). Those runs were against rules WITHOUT D5, so section 67 then pinned a manager on a rep's
+  estimate as denied. On 2026-12-14 the section was brought in line with D5 (see "Merged-tree proof"): the ten
+  "a manager is denied" checks now say allowed, and deny controls were added. The whole file passes on a private
+  emulator; section 67 has 82 checks and none fails.
 - **Existing tests that were edited** (so a reviewer can read the diffs; each was moved or tightened, none dropped without a check that replaces it):
   `tests/estimate-hub-controls.test.js` and `tests/smoke/dashboard.test.js` (the pins on where
   `_assignEstimateToLead` is called: Assign now goes through the customer card, so the one guarded call site
@@ -199,6 +215,10 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
   estimate, not by a real signature request.
 - The Close Board email was checked up to the call into `NBDComms.sendEmail` (the arguments and the toast); the
   mail app hand-off itself does nothing in a headless browser.
+- 2026-12-14: the merged-tree proof ran in `vm` suites and the rules emulator only. The Unassign question, the
+  "customer step did not finish" line, the lock re-check and the Draw trip drop were exercised with the customer
+  card scripted (the real card's markup is covered by section P of the flow suite), not in a browser and not on a
+  phone. No push, pull request or GitHub write was made.
 
 ## Things seen on the way, not changed
 
@@ -226,7 +246,51 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
 8. A co-owner's email typed for a signature request is saved on the customer as a second email without asking
    (default 8). Fine, or ask first?
 
-## Gates, final run (repair pass, 2026-12-11)
+## Merged-tree proof, 2026-12-14
+
+Main moved on after the repair pass (#3466 on unpriced lines, #3440 for D5, and others). The branch was merged with
+main and proved again on the merged tree: the estimate suites, the rules emulator, boot size and cache numbers.
+Each finding got a failing test first, then the smallest fix, then one commit. Names, numbers and addresses in the
+tests are invented. Nothing was read from or written to production.
+
+| Id | What the proof found | What changed | Commit |
+|---|---|---|---|
+| Merge, #3466 | Main's refusal of a line with no price (#3466), merged with this branch, let Send for Signature, Send to homeowner and Sign on this phone ask "who is this for" and make or write to the customer BEFORE the save that could not happen. Save toasted the refusal twice, and the line under Send said only "The estimate did not save". | The three sends check for an unpriced line first, like the Kentucky and margin checks, and name the lines with "Nothing was sent." The guard records its reason so the line carries it; one error toast. The refusal sentence is unchanged and built in one place. | `53905f3bd` |
+| Merge, d2d loader pin | The d2d-door-import cache pin accepted script-loader tags 208 to 299 only, so every branch with a 3xx tag was red. | The pin reads the same range as `canvasser-mode-2026-10-16` (300 and up) and still requires a real cache-bust number. | `bbb2ad9f3` |
+| A1, rules section 67 vs D5 | With `estimateStaffEdit()` on main, ten checks in section 67 of `tests/firestore-rules.test.js` still wanted a manager or a `company_admin` on a rep's estimate DENIED (33 passed, 10 failed). | The ten now say allowed (D5). Deny controls, each paired with an allow by the same writer: another company's manager and owner denied all five writes (and allowed on their own company's estimate); the signing fields and `userId` denied on an estimate out for signature (a contact edit allowed); a viewer denied; a teammate rep denied. A weakened copy of the rules failed the other-company and signing-field checks, so those denials come from the intended guards. `firestore.rules` is byte-identical to main. Section 67 now has 82 checks. | `e2f35e91f` |
+| A2, contact plan alternates | A customer whose number or email sat under another key (mobile, second, alternate; a second email) was treated as having none, so a different typed number was filled in as the main one or a second email was never weighed. | D2 now counts a number or email under ANY of those keys as "has one": a different typed one is asked ("Update the customer?", "Keep the one on record"), the old one is kept as a second number or email, and a customer with no main number is never "blocked". | `80241b1cc` |
+| A3, propertyAddress | A customer whose address lived only in `propertyAddress` showed no address, and a second address key could be written for them. | `displayAddress` reads `address`, then `propertyAddress`, then street, city and zip (the builder's own order); no second address key is written; the customer is found by it. | `e699f2cc7` |
+| A4, invalid old email | An old main email that is not a valid address (a note like "ask her"), replaced by a real one, was dropped instead of kept. | A replaced main email is always kept in `altEmails`, once (compared without case), after the existing ones; an empty one is never added; a junk typed value changes nothing. | `8218de33c` |
+| A5, city in address match | `1 Elm St` in Dayton counted as the "Same address" for `1 Elm Street` in Kettering. | The town is compared as well: when both sides carry a ZIP and they differ the cities decide, and a missing city on either side is not a match. A typed street with no town still matches every customer on it; the same ZIP under another city name, and the same city with another ZIP, still match; a unit part is not taken for the city. | `a9b68144f` |
+| B1, Unassign | One tap on Unassign cleared the owner, address, email, phone, claim and photos with no question. The claim (carrier, number, deductible, ACV) and the photos may exist nowhere else, and a deductible change alters the deposit. | Default 11: with claim data or photos, one question names exactly what goes and Cancel or Esc writes nothing; with neither, still one tap. Duplicate and a move to a different customer keep the full blanking. The estimate is read again after the question and the unassign stops, with a sentence, if it gained a claim or photos meanwhile or its customer changed. | `2ed9373b4` |
+| B2, custNote | If the customer link or contact step threw something unexpected, the save still ended with "Saved" and nothing else, so the rep read it as "handled". | The line under the save button (and a warning toast) says "Saved. The customer step did not finish - check the customer link." The console still gets the error name only. | `84e4a069e` |
+| B3, lock re-check | Assign and Unassign checked "signed" and "out for signature" before their questions and never again, so an estimate signed while a question was open was moved anyway. | After the last question, and just before the write, the estimate is read again; a lock refuses with the usual sentence and writes nothing. | `c5528f517` |
+| B4, Draw trip | A Draw trip the rep never finished stayed armed after "Continue it", so a later Quick Measure import landed on the old in-memory estimate with no question. | Every entry into the builder that is not a drawing coming back drops the trip. The real return from Draw is unchanged. | `4ee082dfc` |
+| B5, cents | "The same price no longer asks" compared two dollar floats, so 1234.5600000000002 against 1234.56 asked "$1,234.56 ... $1,234.56". | Both sides are compared in whole cents, as `planLeadAfterEstimateRemoval` does; one real cent apart still asks. One condition in a start-up file (+32 bytes). | `0c27222e9` |
+
+**Known limitations, left on purpose**
+
+- `close-board.js` `LINK_ERRORS` maps "unavailable" and "deadline-exceeded" to the no-connection message even when
+  the server itself threw `unavailable`. The message can say "no connection" for a server fault.
+- A typed phone equal to a customer's `secondaryContactPhone` (the Dec 10 secondary contact) gives no suggestion on
+  the card. This is a missed match, not a wrong attach: nothing is ever attached without a tap.
+- On reopening a saved estimate while unsaved work is open, the work is kept as a draft with a toast instead of
+  asking Continue or new (documented default 9).
+- A second caller that joins a save already running ignores its own options, and the customer card promise
+  (`_ensureP`) is keyed once, so the purpose of a second call is ignored while the first is open.
+- A failed `_keepDraft` followed by an autosave can overwrite the remote draft.
+- Main's #3452 "Attach to this customer" on orphan estimates (`customer-live-fixes.js`) writes only `leadId`. It
+  bypasses this branch's lock checks and detail carrying. Not changed here; flagged for the owner.
+- A customer whose only number is in `phoneDigits` (no `phone` text and no alternate key) is not counted as having a
+  number by D2, so a different typed number is still filled, and the write replaces that `phoneDigits`. A legacy
+  data corner; the fix is a `phoneDigits` fallback in `contactPlan` and `leadPatch`.
+- The viewer denial in rules section 67 was not mutation-checked on its own (removing the viewer guard stops the
+  file at an earlier section first). It is covered by the earlier "estimates update: viewer-owner" check and by
+  `tests/firestore-rules.estimate-team-access-2026-12-10.test.js`.
+
+## Gates, repair pass (2026-12-11)
+
+Kept as the record of that pass; the final run after the merged-tree proof is at the end of this note.
 
 Run on the final tree (branch head `1dd345757`, code unchanged since; the vault note and INDEX link are the only
 later edits), one heavy suite at a time.
@@ -238,7 +302,7 @@ later edits), one heavy suite at a time.
 | `node tests/smoke.test.js` | 4449 passed, 0 failed |
 | `node scripts/run-test-manifest.js --bucket node` | 1316 of 1317 passed (452 s). The one failure is `coach-4-screens-2026-11-30` ("the card counts it this week"); it is red on main too and has nothing to do with estimates |
 | `node scripts/check-vault-index.js` | pass, every note reachable from INDEX.md, one handoff list, one current-handoff pointer |
-| `asset-version-consistency-2026-11-14` | 10 passed, 0 failed (`script-loader.js?v=288` in both places) |
+| `asset-version-consistency-2026-11-14` | 10 passed, 0 failed (at that run; the cache numbers are now the ones under "Gates, final run (2026-12-14)") |
 | `inline-style-ratchet-2026-10-01` | 5 passed, 0 failed |
 | `source-pin-ratchet` | 6 passed, 0 failed |
 | `node scripts/run-test-manifest.js --check` | exit 0, every suite classified (1485 on disk). It prints a stale-floor WARNING (see below) |
@@ -246,11 +310,43 @@ later edits), one heavy suite at a time.
 | Firestore rules, whole `tests/firestore-rules.test.js` on a private emulator | passed (sections 66 and 67: 31 and 43 checks, 0 failed) |
 | Real browser, phone width, sample account | estimates list 18 passed (Assign, Duplicate, Unassign, the ghost tap), double tap on Save 4 passed, Send paths 19 passed, slow network with double taps 10 passed; no page errors in any |
 
-Asset versions after the repair pass: `script-loader.js?v=288`, `dashboard-bootstrap.module.js?v=52` (the only file
-bumped by the repair pass), `estimate-v2-ui.js?v=50`, `estimate-customer-link.js?v=1`, `estimate-crm-ops.js?v=4`,
-`close-board.js?v=19`, `job-templates-ui.js?v=20`, `dashboard-widgets.js?v=14`, `estimate-send.css?v=4`.
+Asset versions: the repair pass bumped `dashboard-bootstrap.module.js` only. The numbers the branch carries now are
+the final ones under "Gates, final run (2026-12-14)" below.
 
 **Stale floor, not touched.** `run-test-manifest.js --check` warns that the suite-count floor (1451) is below what is
 on disk (1485). Main already had 1479 on disk, so the floor was stale before this branch; this branch adds six suites.
 The floor is a one-line number in `scripts/run-test-manifest.js` that every merge makes staler, so it was left for
 whoever merges (set it to what the warning prints at that time).
+
+## Gates, final run (2026-12-14)
+
+Run on the merged tree after the last code commit (the vault note is the only later edit), one heavy suite at a
+time. Cache numbers were taken from `script-loader.js`, `dashboard.html` and `customer.html` with grep after the
+last change.
+
+| Gate | Result |
+| --- | --- |
+| `estimate-customer-link-logic-2026-12-10` | 161 passed, 0 failed |
+| `estimate-customer-link-flow-2026-12-10` | 199 passed, 0 failed |
+| `estimate-customer-link-server-2026-12-10` | 32 passed, 0 failed |
+| `estimate-assign-everywhere-2026-12-10` | 198 passed, 0 failed |
+| `estimate-new-is-new-2026-12-10` | 218 passed, 0 failed |
+| `estimate-send-messages-2026-12-10` | 115 passed, 0 failed |
+| `estimate-save-again-2026-11-14` (the F5 block) | 93 passed, 0 failed |
+| `node scripts/run-test-manifest.js --bucket node` | 1351 of 1351 suites passed (530 s) |
+| `node tests/smoke.test.js` | 4450 passed, 0 failed |
+| `node scripts/check-js-syntax.js` | pass, 2948 files parsed cleanly |
+| `node scripts/check-inline-html-scripts.js` | pass, 0 scripts across 356 files |
+| `node scripts/check-vault-index.js` | pass, every note reachable from INDEX.md, one handoff list, one current-handoff pointer |
+| `tag-collisions.py . origin/main` | collisions: 0 |
+| `asset-version-consistency-2026-11-14` | 10 passed, 0 failed |
+| Boot measurement (`measure-boot.js`) | dashboard 2,684,948 bytes against the 2,688,000 ceiling (3,052 spare; the ceiling was not raised); customer page 1,367,225 against 1,420,288; blocking 89,626 against 90,112 and 15,779 against 16,384; `dashboard-boot-budget-2026-10-03` 36 passed, 0 failed |
+| Firestore rules, whole `tests/firestore-rules.test.js` on a private emulator (run with the A1 fix, `firestore.rules` unchanged since) | passed; section 67 has 82 checks, 0 failed |
+
+Final cache numbers. In `docs/pro/dashboard.html` and `docs/pro/customer.html`: `js/script-loader.js?v=317`. In
+`docs/pro/js/script-loader.js`: `estimate-v2-ui.js?v=66`, `estimate-customer-link.js?v=3`, `estimate-crm-ops.js?v=9`,
+`close-board.js?v=19`, `job-templates-ui.js?v=30`, `estimate-entry.js?v=2`, `estimate-v3-wizard.js?v=7`,
+`estimates.js?v=16`, `maps-routing.js?v=12`, `estimate-finalization.js?v=12`. In `docs/pro/dashboard.html`:
+`dashboard-bootstrap.module.js?v=60`, `dashboard-widgets.js?v=20`. `css/estimate-send.css?v=4` in both pages. The
+numbers were bumped once each for this proof and kept through its later commits, because nothing carrying them
+has been deployed.
