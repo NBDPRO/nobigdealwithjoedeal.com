@@ -1969,10 +1969,13 @@ window.NBDDocGen = {
   // valid-through date as "January 13, 2027" (the label estimate-v2-ui.js
   // _v2ValidThrough prints). The estimate's saved validThrough ('YYYY-MM-DD',
   // bridged by doc-preflight.js) wins, so the proposal and the estimate cannot
-  // disagree; without one, 30 days from the proposal date, read as YYYY-MM-DD
-  // or long form ("December 14, 2026", what pre-flight and the default fill).
+  // disagree; without one, 30 days from the estimate's own created day
+  // (issuedYmd, YYYY-MM-DD from doc-preflight.js, the day the homeowner
+  // estimate page counts from too, Lincoln's third look); only without that,
+  // 30 days from the proposal date, read as YYYY-MM-DD or long form
+  // ("December 14, 2026", what pre-flight and the default fill).
   // Lives here so the Documents path needs no estimate UI. null = no real date.
-  _validThroughLabel(savedYmd, dateStr) {
+  _validThroughLabel(savedYmd, dateStr, issuedYmd) {
     const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
       'august', 'september', 'october', 'november', 'december'];
     const utc = (y, m, d) => {
@@ -1991,7 +1994,8 @@ window.NBDDocGen = {
     };
     let t = /^\d{4}-\d{2}-\d{2}$/.test(String(savedYmd || '')) ? parse(savedYmd) : null;
     if (t == null) {
-      const from = parse(dateStr);
+      let from = /^\d{4}-\d{2}-\d{2}$/.test(String(issuedYmd || '')) ? parse(issuedYmd) : null;
+      if (from == null) from = parse(dateStr);
       if (from != null) t = from + 30 * 86400000;
     }
     return t == null ? null : new Date(t).toLocaleDateString('en-US',
@@ -3117,10 +3121,11 @@ window.NBDDocGen = {
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
     // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
     // date (_validThroughLabel: the estimate's saved validThrough, else 30
-    // days from this proposal's date). Render-time only: the stored clause
+    // days from the estimate's created day, else from this proposal's date).
+    // Render-time only: the stored clause
     // and the default stay as they are, a clause the company reworded prints
     // as written, and with no usable date it prints as before.
-    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date);
+    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date, merged.estimateIssuedYmd);
     const liabilityClause = _vtLabel
       ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
         .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vtLabel + '.')

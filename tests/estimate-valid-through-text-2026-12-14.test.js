@@ -22,9 +22,13 @@
  *     clause prints as written; no usable date prints the old sentence; the
  *     stored default in company-profile.js is unchanged.
  *   - estimate-view.js: the homeowner footer states the saved validThrough
- *     (sent by functions/portal.js getEstimateForView), else the old line.
+ *     (sent by functions/portal.js getEstimateForView), else 30 days from the
+ *     estimate's created day, else "This estimate is valid for 30 days from
+ *     the date issued."
  *   (Lincoln's second look, 2026-12-14, added the Documents path, long-form
- *   dates, the saved date and estimate-view.)
+ *   dates, the saved date and estimate-view. His third look added one base
+ *   for both surfaces: the saved date, else the ESTIMATE's created day + 30,
+ *   and the proposal date + 30 only when no estimate date exists.)
  *
  * Run: node tests/estimate-valid-through-text-2026-12-14.test.js
  */
@@ -207,19 +211,89 @@ ok('…a value the data already carries is kept', bridge('proposal', { validThro
 T.section('estimate-view.js: the footer states the saved date');
 const EV = K.read('docs/pro/js/estimate-view.js');
 const rv = K.sliceFn(EV, 'renderEstimate');
-const vb = rv.match(/var vt = String\(est\.validThrough[\s\S]*?: 'This estimate is good for 30 days from the date issued\. ';/);
-ok('renderEstimate builds the footer line from est.validThrough', !!vb);
+const vb = rv.match(/var vt = String\(est\.validThrough[\s\S]*?: 'This estimate is valid for 30 days from the date issued\. ';/);
+ok('renderEstimate builds the footer line from est.validThrough, then est.createdAt', !!vb && vb[0].indexOf('est.createdAt') !== -1);
 function evLine(est) {
-  const ctx = { est, html: '', escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
+  const ctx = { est, html: '', Date, isNaN, escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
   vm.runInNewContext((vb ? vb[0] : '') + '\nthis.__h = html;', ctx);
   return ctx.__h;
 }
+const NEUTRAL = 'This estimate is valid for 30 days from the date issued. ';
+// Mid-day UTC, so the local calendar day is Nov 20 in every US time zone.
+const CREATED = '2026-11-20T15:00:00.000Z';
 ok('saved date: "This estimate is valid through January 13, 2027."', evLine({ validThrough: '2027-01-13' }).indexOf('This estimate is valid through January 13, 2027. ') !== -1, evLine({ validThrough: '2027-01-13' }));
-ok('no saved date: the old line', evLine({}).indexOf('This estimate is good for 30 days from the date issued. ') !== -1 && evLine({}).indexOf('valid through') === -1);
-ok('a malformed one: the old line', evLine({ validThrough: '2027-1-13' }).indexOf('good for 30 days') !== -1 && evLine({ validThrough: '<b>' }).indexOf('<b>') === -1);
+ok('the saved date wins over createdAt + 30', evLine({ validThrough: '2027-01-13', createdAt: CREATED }).indexOf('valid through January 13, 2027. ') !== -1);
+ok('no saved date: 30 days from the estimate\'s created day (Nov 20 -> December 20, 2026)', evLine({ createdAt: CREATED }).indexOf('This estimate is valid through December 20, 2026. ') !== -1, evLine({ createdAt: CREATED }));
+ok('a malformed saved date: createdAt + 30 instead', evLine({ validThrough: '2027-1-13', createdAt: CREATED }).indexOf('valid through December 20, 2026. ') !== -1);
+ok('no dates at all: the neutral sentence', evLine({}).indexOf(NEUTRAL) !== -1 && evLine({}).indexOf('valid through') === -1, evLine({}));
+ok('a malformed saved date and no createdAt: the neutral sentence', evLine({ validThrough: '2027-1-13' }).indexOf(NEUTRAL) !== -1 && evLine({ validThrough: '<b>' }).indexOf('<b>') === -1);
+ok('an unreadable createdAt: the neutral sentence', evLine({ createdAt: 'whenever' }).indexOf(NEUTRAL) !== -1);
+ok('the old "good for 30 days" line is gone', rv.indexOf('good for 30 days') === -1);
 ok('the rest of the footer is unchanged', rv.indexOf("'Questions? Reply to your rep&#39;s message or call them directly.'") !== -1);
 const PORTAL = K.read('functions/portal.js');
+ok('getEstimateForView sends createdAt (ISO), the fallback base', /createdAt:\s+est\.createdAt\?\.toDate\?\.\(\)\?\.toISOString\(\) \|\| null,/.test(PORTAL));
 ok('getEstimateForView sends validThrough, YYYY-MM-DD only',
   /validThrough: \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(String\(est\.validThrough \|\| ''\)\) \? est\.validThrough : null,/.test(PORTAL));
+
+// ── Lincoln's third look (2026-12-14): one base date for both surfaces ────
+T.section('doc-preflight.js: an older estimate gives the proposal its created day');
+const issuedSrc = K.sliceFn(PF, 'estimateIssuedYmd', { unique: true });
+ok('estimateIssuedYmd is defined once', !!issuedSrc);
+function issued(est) {
+  const ctx = { est, Date, isNaN, Object };
+  vm.runInNewContext((issuedSrc || '') + '\nthis.__v = estimateIssuedYmd(est);', ctx);
+  return ctx.__v;
+}
+const LOCAL = (iso) => { const d = new Date(iso); const p = (n) => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+ok('a Firestore Timestamp (toDate) -> its local day', issued({ createdAt: { toDate: () => new Date(CREATED) } }) === LOCAL(CREATED) && LOCAL(CREATED) === '2026-11-20', issued({ createdAt: { toDate: () => new Date(CREATED) } }));
+ok('a {seconds} Timestamp, a Date, an ISO string and epoch ms all read the same day',
+  issued({ createdAt: { seconds: Date.parse(CREATED) / 1000 } }) === '2026-11-20'
+  && issued({ createdAt: new Date(CREATED) }) === '2026-11-20'
+  && issued({ createdAt: CREATED }) === '2026-11-20'
+  && issued({ createdAt: Date.parse(CREATED) }) === '2026-11-20');
+ok('no estimate, no createdAt, or an unreadable one: null', issued(null) === null && issued({}) === null && issued({ createdAt: 'soon' }) === null && issued({ createdAt: {} }) === null);
+const br2 = hyd.match(/if \(state\.type === 'proposal' && data\.validThrough == null && data\.estimateIssuedYmd == null\) \{[\s\S]*?\n\s*\}\n\s*\}/);
+ok('hydrateDerivedFields bridges the created day only when no saved date was bridged', !!br2);
+function bridge2(type, est, data) {
+  const ctx = { state: { type, estimate: est }, data: data || {}, _est: est, Date, isNaN, Object };
+  vm.runInNewContext((issuedSrc || '') + '\n' + (br ? br[0] : '') + '\n' + (br2 ? br2[0] : ''), ctx);
+  return ctx.data;
+}
+const dOld = bridge2('proposal', { createdAt: CREATED });
+ok('…an older estimate (no validThrough): estimateIssuedYmd = its created day', dOld.estimateIssuedYmd === '2026-11-20' && dOld.validThrough === undefined, JSON.stringify(dOld));
+const dNew = bridge2('proposal', { createdAt: CREATED, validThrough: '2027-02-01' });
+ok('…a saved validThrough: that, and no created-day base', dNew.validThrough === '2027-02-01' && dNew.estimateIssuedYmd === undefined);
+ok('…other documents are untouched', bridge2('contract', { createdAt: CREATED }).estimateIssuedYmd === undefined);
+ok('…no estimate: nothing bridged (the proposal counts from its own date)', bridge2('proposal', null).estimateIssuedYmd === undefined);
+
+T.section('document-generator.js: the estimate\'s created day over the proposal date');
+ok('_validThroughLabel: issued day + 30 beats the proposal date', L('', 'December 14, 2026') === 'January 13, 2027' && DG._validThroughLabel('', 'December 14, 2026', '2026-11-20') === 'December 20, 2026');
+ok('…a saved date still wins', DG._validThroughLabel('2027-02-01', 'December 14, 2026', '2026-11-20') === 'February 1, 2027');
+ok('…a malformed issued day is ignored (proposal date + 30)', DG._validThroughLabel('', 'December 14, 2026', 'Nov 20') === 'January 13, 2027' && DG._validThroughLabel('', 'December 14, 2026', '2026-11-31') === 'January 13, 2027');
+const p10 = proposal({}, { date: 'December 14, 2026', estimateIssuedYmd: '2026-11-20' });
+ok('renderProposal: an older estimate\'s proposal is valid through created day + 30', p10.indexOf('This proposal is valid through December 20, 2026.') !== -1 && p10.indexOf('January 13, 2027') === -1, p10.slice(p10.indexOf('Limitation of Liability'), p10.indexOf('Limitation of Liability') + 200));
+const p11 = proposal({}, { date: 'next week', estimateIssuedYmd: '2026-11-20' });
+ok('…even when the proposal date is unreadable', p11.indexOf('This proposal is valid through December 20, 2026.') !== -1);
+
+T.section('Both surfaces print the same date');
+function bothSurfaces(est, proposalDate) {
+  const data = bridge2('proposal', est);
+  const prop = proposal({}, Object.assign({ date: proposalDate }, data));
+  const pm = /This proposal is valid through ([A-Z][a-z]+ \d{1,2}, \d{4})\./.exec(prop);
+  // What getEstimateForView sends: createdAt as an ISO string, validThrough YYYY-MM-DD.
+  const c = est.createdAt && est.createdAt.toDate ? est.createdAt.toDate() : est.createdAt;
+  const viewEst = { validThrough: est.validThrough || null, createdAt: c ? new Date(c).toISOString() : null };
+  const em = /This estimate is valid through ([A-Z][a-z]+ \d{1,2}, \d{4})\./.exec(evLine(viewEst));
+  return { proposal: pm && pm[1], estimate: em && em[1] };
+}
+const b1 = bothSurfaces({ createdAt: { toDate: () => new Date(CREATED) } }, 'December 14, 2026');
+ok('no saved date: estimate date + 30 on both (December 20, 2026), not the proposal date + 30', b1.proposal === 'December 20, 2026' && b1.estimate === 'December 20, 2026', JSON.stringify(b1));
+const b2 = bothSurfaces({ createdAt: { toDate: () => new Date(CREATED) }, validThrough: '2027-02-01' }, 'December 14, 2026');
+ok('a saved date: the same saved date on both', b2.proposal === 'February 1, 2027' && b2.estimate === 'February 1, 2027', JSON.stringify(b2));
+const lateNight = new Date(2026, 10, 20, 23, 30); // 11:30 PM local: read as UTC it would be the next day in the US
+const b3 = bothSurfaces({ createdAt: { toDate: () => lateNight } }, 'December 14, 2026');
+ok('a late-evening estimate: both count from the same local day', b3.proposal === 'December 20, 2026' && b3.estimate === 'December 20, 2026', JSON.stringify(b3));
+const pNone = proposal({}, Object.assign({ date: 'next week' }, bridge2('proposal', {})));
+ok('no dates at all: the proposal keeps its stored sentence, the estimate page the neutral one', pNone.indexOf(STOCK) !== -1 && evLine({}).indexOf(NEUTRAL) !== -1);
 
 T.done();
