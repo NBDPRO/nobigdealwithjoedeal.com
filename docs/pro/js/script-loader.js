@@ -233,7 +233,7 @@
       'js/document-generator.js?v=65',
       'js/document-generator-templates.js?v=47',
       'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=45',
+      'js/doc-preflight.js?v=47',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
