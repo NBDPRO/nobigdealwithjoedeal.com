@@ -405,7 +405,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     const marginColor = m.avgGrossMargin >= 40 ? 'var(--green,#16a34a)' : m.avgGrossMargin >= 25 ? 'var(--gold,#eab308)' : 'var(--red,#dc2626)';
 
     return `
-      <div class="kpi-card" style="border-left:3px solid ${marginColor};">
+      <div class="kpi-card" data-ak-action="goTo" data-ak-target="board" role="button" title="Open analytics" style="cursor:pointer;border-left:3px solid ${marginColor};">
         <div class="kpi-icon">💲</div>
         <div class="kpi-data">
           <div class="kpi-value" style="color:${marginColor};">${m.avgGrossMargin}%</div>
