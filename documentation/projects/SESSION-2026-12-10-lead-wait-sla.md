@@ -4,7 +4,7 @@ Branch `claude/lead-wait-sla-f1`. Jo's ask (Tamko Strong 2026, Phase 2, F1): fin
 someone first reached them, then show (a) a live wait chip on lead cards, (b) an "Uncontacted > {SLA} min" group in
 the Call Center's Next steps, (c) a tenant setting for the limit and business hours (default 15 min, 7:00 AM to
 8:00 PM ET, editable) and (d) a pure function for the median first response by confirmed source per Eastern week,
-ready for the Weekly tab in PR #3424. In-app only: no text, push or email.
+ready for the Weekly tab (PR #3424, now on `main`). In-app only: no text, push or email.
 
 ## Jo's decisions
 
@@ -118,8 +118,17 @@ each round changed. Worth keeping here:
     Center renders as before, but the three files are still downloaded at boot: the flag is read inside them, and it is
     not known that early.
 - Version numbers: this branch sets `script-loader.js?v=297` on `dashboard.html` and `customer.html` and
-  `call-center-view.js?v=45` in `script-loader.js`. The re-engage branch holds 298 and 43, the email digest 299 and 44,
-  the estimate scope standard 296. Whichever of this and the re-engage branch merges second conflicts only on those
-  three tag lines: keep the higher number on each and run `tests/asset-version-consistency-2026-11-14.test.js`.
+  `call-center-view.js?v=45` in `script-loader.js`. On 2026-12-14 main is at 295 and 43. A PR that changes a file's
+  bytes needs a tag above main's that no other open PR uses, or the new bytes ship under a URL browsers already cached.
+  `tests/asset-version-consistency-2026-11-14.test.js` (check 3) catches that, but it reads git history, so CI's shallow
+  checkout cannot run it: run it in a full clone before merging. The re-engage branch holds 298 and 47, PR 3444 (the
+  email digest) 299 and 46, PR 3473 307 and 46, and other open PRs hold the loader at 289, 291, 296, 300, 311, 316, 322,
+  324 and 325. Land this branch first. Trial merges on 2026-12-14 (`git merge-tree`) of it with the re-engage branch,
+  PR 3444 and PR 3473 conflict on version-tag lines only. Whichever PR merges next moves main's numbers: the one after
+  it keeps the higher number on each tag line, raises it if it is not above what main then holds, and re-runs the
+  asset-version test.
 - Jo to confirm the assumptions above, in particular hours counting seven days a week.
-- Wire `medianFirstResponseBySource` into the Weekly tab once PR #3424 lands.
+- Wire `medianFirstResponseBySource` into the Weekly tab, which is now on main (PR #3424): the Weekly section of
+  `docs/pro/js/lead-source-fixer.js` builds its options with `weekInput(...)` and calls `NBDWeeklyLogic.weekReport`.
+  Hand the same options object to the median function, with the phone-call rows as `calls`; `window.NBDLeadWait` loads
+  in the background after start-up, so check that it exists. This PR leaves that file alone.
