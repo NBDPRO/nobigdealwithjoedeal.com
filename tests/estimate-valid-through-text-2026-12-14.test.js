@@ -245,6 +245,11 @@ ok('a malformed saved date: createdAt + 30 instead', evLine({ validThrough: '202
 ok('no dates at all: the neutral sentence', evLine({}).indexOf(NEUTRAL) !== -1 && evLine({}).indexOf('valid through') === -1, evLine({}));
 ok('a malformed saved date and no createdAt: the neutral sentence', evLine({ validThrough: '2027-1-13' }).indexOf(NEUTRAL) !== -1 && evLine({ validThrough: '<b>' }).indexOf('<b>') === -1);
 ok('an unreadable createdAt: the neutral sentence', evLine({ createdAt: 'whenever' }).indexOf(NEUTRAL) !== -1);
+// Lincoln's gate (2026-12-14): the saved date is checked as a calendar day, like the proposal.
+ok('a saved date that is not a real day (2027-02-30): createdAt + 30, never March 2', evLine({ validThrough: '2027-02-30', createdAt: CREATED }).indexOf('valid through December 20, 2026. ') !== -1 && evLine({ validThrough: '2027-02-30', createdAt: CREATED }).indexOf('March') === -1);
+ok('…and with no createdAt: the neutral sentence', evLine({ validThrough: '2027-02-30' }).indexOf(NEUTRAL) !== -1);
+ok('a real leap day still prints (2028-02-29)', evLine({ validThrough: '2028-02-29' }).indexOf('valid through February 29, 2028. ') !== -1);
+ok('a bare-day createdAt is taken as written (2026-11-20 -> December 20, 2026), in any time zone', evLine({ createdAt: '2026-11-20' }).indexOf('valid through December 20, 2026. ') !== -1);
 ok('the old "good for 30 days" line is gone', rv.indexOf('good for 30 days') === -1);
 ok('the rest of the footer is unchanged', rv.indexOf("'Questions? Reply to your rep&#39;s message or call them directly.'") !== -1);
 const PORTAL = K.read('functions/portal.js');
@@ -268,6 +273,7 @@ ok('a {seconds} Timestamp, a Date, an ISO string and epoch ms all read the same 
   && issued({ createdAt: new Date(CREATED) }) === '2026-11-20'
   && issued({ createdAt: CREATED }) === '2026-11-20'
   && issued({ createdAt: Date.parse(CREATED) }) === '2026-11-20');
+ok('a bare-day createdAt string comes back as written (no UTC-midnight shift)', issued({ createdAt: '2026-11-20' }) === '2026-11-20');
 ok('no estimate, no createdAt, or an unreadable one: null', issued(null) === null && issued({}) === null && issued({ createdAt: 'soon' }) === null && issued({ createdAt: {} }) === null);
 const br2 = cutBlock(hyd, "if (state.type === 'proposal' && data.validThrough == null && data.estimateIssuedYmd == null) {");
 ok('hydrateDerivedFields bridges the created day only when no saved date was bridged', !!br2);

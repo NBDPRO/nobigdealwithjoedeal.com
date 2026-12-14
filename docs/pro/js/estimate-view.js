@@ -344,13 +344,24 @@
     // days from the estimate's own created day (its createdAt read as a local
     // calendar day, the day doc-preflight.js gives the proposal), so the two
     // print the same date; with neither, a line with no date in it.
+    // Lincoln's gate (2026-12-14): a saved date must be a real calendar day,
+    // as the proposal checks (2027-02-30 is not one); a bare YYYY-MM-DD
+    // createdAt is taken as written, never shifted a day by a UTC parse.
     var vt = String(est.validThrough || '');
-    var vtUtc = null;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(vt)) {
-      vtUtc = Date.UTC(+vt.slice(0, 4), +vt.slice(5, 7) - 1, +vt.slice(8, 10));
-    } else if (est.createdAt) {
-      var made = new Date(est.createdAt);
-      if (!isNaN(made.getTime())) vtUtc = Date.UTC(made.getFullYear(), made.getMonth(), made.getDate() + 30);
+    var ymdUtc = function (s, plusDays) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (!m) return null;
+      var y = +m[1], mo = +m[2] - 1, d = +m[3], t = Date.UTC(y, mo, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === mo && x.getUTCDate() === d) ? t + plusDays * 86400000 : null;
+    };
+    var vtUtc = ymdUtc(vt, 0);
+    if (vtUtc == null && est.createdAt) {
+      var made = String(est.createdAt);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(made)) vtUtc = ymdUtc(made, 30);
+      else {
+        made = new Date(est.createdAt);
+        if (!isNaN(made.getTime())) vtUtc = Date.UTC(made.getFullYear(), made.getMonth(), made.getDate() + 30);
+      }
     }
     var vtLabel = (vtUtc == null || isNaN(vtUtc)) ? '' : new Date(vtUtc)
       .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });

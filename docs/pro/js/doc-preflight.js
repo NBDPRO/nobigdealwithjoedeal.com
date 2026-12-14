@@ -3136,6 +3136,9 @@
   function estimateIssuedYmd(est) {
     var c = est && est.createdAt;
     if (c == null || c === '') return null;
+    // A bare day is taken as written: new Date('2026-11-20') is UTC midnight,
+    // which reads as Nov 19 in the evening hours of a US time zone.
+    if (typeof c === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c)) return c;
     var d = null;
     if (typeof c.toDate === 'function') d = c.toDate();
     else if (typeof c.seconds === 'number') d = new Date(c.seconds * 1000);
