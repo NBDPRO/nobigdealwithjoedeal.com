@@ -1175,6 +1175,15 @@ async function main() {
     ok('it is a modal dialog above the builder', back.getAttribute('role') === 'dialog' && back.getAttribute('aria-modal') === 'true' && /\becl-back\b/.test(back.className) && /\bdlg-back\b/.test(back.className), [back.attrs, back.className]);
     ok('the title, the body and the note are on it as text', /Unsaved estimate/.test(back.textContent) && back.textContent.indexOf(evil) !== -1 && /keeps this one as a draft/.test(back.textContent));
     ok('typed text never becomes markup (no element was made from it)', !all(back).some((n) => n.tagName === 'IMG'));
+    // D3 (review 2026-12-14): a screen reader reads the title and then what is described, before the buttons. The card's essential
+    // warning (what an Unassign would clear) is its body paragraph, so the dialog points at it.
+    const idOf = (n) => n.getAttribute('id');
+    const inside = (root, id) => all(root).find((x) => idOf(x) === id) || null;
+    const described = String(back.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    ok('D3: the dialog has aria-describedby, and each id in it is an element inside this dialog', described.length >= 1 && described.every((id) => !!inside(back, id)), [back.attrs, described]);
+    ok('D3: what it describes is the body paragraph, typed text and all, not the title or a button', described.length >= 1 && described.every((id) => { const n = inside(back, id); return !!n && n.tagName === 'P' && n.className === 'ecl-body'; })
+      && described.map((id) => inside(back, id).textContent).join(' ').indexOf('You have an unsaved estimate for') !== -1, described.map((id) => inside(back, id) && inside(back, id).textContent));
+    ok('D3: the title is still the dialog\'s label', !!inside(back, back.getAttribute('aria-labelledby')) && inside(back, back.getAttribute('aria-labelledby')).tagName === 'H3', back.attrs);
     const btns = all(back).filter((n) => n.tagName === 'BUTTON');
     ok('two buttons, in the order given', btns.map((b) => b.textContent).join('|') === 'Continue it|Start new', btns.map((b) => b.textContent));
     ok('focus moves to the first button', sb.document.activeElement === btns[0]);
@@ -1191,6 +1200,24 @@ async function main() {
     back = sb.document.body.children[sb.document.body.children.length - 1];
     fire(back, 'click', { target: back });
     ok('a tap on the backdrop resolves null when no escId is given', (await p) === null);
+    // D3: the ids are unique per open card (two can be open at once), cover every body line, and a card with no body points at nothing.
+    const esc = () => (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
+    const pOne = A.ask({ title: 'One', body: ['First line', 'Second line'], buttons: [{ id: 'a', label: 'A' }], escId: 'a' });
+    const backOne = sb.document.body.children[sb.document.body.children.length - 1];
+    const pTwo = A.ask({ title: 'Two', body: 'Other card', buttons: [{ id: 'b', label: 'B' }], escId: 'b' });
+    const backTwo = sb.document.body.children[sb.document.body.children.length - 1];
+    const idsOne = String(backOne.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    const idsTwo = String(backTwo.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    ok('D3: two lines of body: both are described', idsOne.length === 2 && idsOne.map((id) => inside(backOne, id) && inside(backOne, id).textContent).join('|') === 'First line|Second line', idsOne);
+    ok('D3: two cards open together get different ids, and each id is found only in its own card', idsTwo.length === 1 && idsOne.concat(idsTwo).every((id, i, a) => a.indexOf(id) === i)
+      && idsTwo.every((id) => !!inside(backTwo, id) && !inside(backOne, id)), [idsOne, idsTwo]);
+    esc(); esc();
+    await pTwo; await pOne;
+    const pNone = A.ask({ title: 'No body', buttons: [{ id: 'a', label: 'A' }], escId: 'a' });
+    const backNone = sb.document.body.children[sb.document.body.children.length - 1];
+    ok('D3: a card with no body has no aria-describedby (never a pointer at nothing)', backNone.getAttribute('aria-describedby') === null, backNone.attrs);
+    esc();
+    await pNone;
     // Rows: a plain row resolves its id; a row with its own buttons resolves theirs.
     p = A.ask({ title: 'Unsaved drafts', rows: [{ id: 'r1', title: 'Row one', sub: 'under it', tag: 'Tag' }, { id: 'r2', title: 'Row two', acts: [{ id: 'open:r2', label: 'Open' }, { id: 'del:r2', label: 'Delete' }] }], buttons: [{ id: 'x', label: 'Cancel' }] });
     back = sb.document.body.children[sb.document.body.children.length - 1];
@@ -1213,6 +1240,10 @@ async function main() {
 
   await section('Q. Wiring (source pins: 2)', async () => {
     const hiddenCopy = kit.cssRule(kit.read('docs/pro/css/estimate-send.css'), '.btn.btn-ghost.v2-save-copy[hidden]');
+    // D3: the Unassign title is the first dialog title built from customer data ('Unassign ' + a first name + '?'); a long unbroken word in
+    // it must wrap inside the card (the body paragraph already does). Measured in a browser at 320x568: repro/estmerge/replay5.
+    const dlgTitle = kit.cssRule(kit.read('docs/pro/css/estimate-send.css'), '.ecl-dlg .dlg-h');
+    ok('D3: the dialog title may break a long unbroken word (overflow-wrap: anywhere), like the body', !!dlgTitle && dlgTitle['overflow-wrap'] === 'anywhere', dlgTitle);
     ok('the hidden "Save as copy" button is really hidden (V-09)', !!hiddenCopy && hiddenCopy.display === 'none');
     const loader = read('docs/pro/js/script-loader.js');
     ok('the estimates bundle loads estimate-customer-link.js before estimates.js', /'js\/estimate-customer-link\.js\?v=\d+',[\s\S]*?'js\/estimates\.js\?v=\d+'/.test(loader.slice(loader.indexOf('estimates: ['))));

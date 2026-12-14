@@ -400,9 +400,19 @@
         back.setAttribute('aria-labelledby', hid);
         box.appendChild(h);
       }
+      // The body is what the dialog is about (for Unassign: what will be cleared):
+      // aria-describedby, so a screen reader reads it before the buttons. The ids
+      // are unique per open card (two cards can be open at once).
+      var bodyIds = [];
       [].concat(opts.body == null ? [] : opts.body).forEach(function (line) {
-        if (line != null && line !== '') box.appendChild(el(doc, 'p', 'ecl-body', line));
+        if (line == null || line === '') return;
+        var para = el(doc, 'p', 'ecl-body', line);
+        var pid = 'eclBody' + (++_seq);
+        para.setAttribute('id', pid);
+        bodyIds.push(pid);
+        box.appendChild(para);
       });
+      if (bodyIds.length) back.setAttribute('aria-describedby', bodyIds.join(' '));
 
       var first = null;
       var list = null;
