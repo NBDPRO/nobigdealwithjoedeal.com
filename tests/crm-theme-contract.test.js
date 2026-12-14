@@ -280,12 +280,17 @@ ok('collapsed sidebar rail is scrollable',
   // One source of truth: the strips reference tokens, and the inline
   // fallback literal may not drift from the token it mirrors.
   const STRIPS = [
-    ['docs/pro/js/offline-banner.js', 'z-banner-status'],
+    ['docs/pro/css/offline-sync.css', 'z-banner-status', '.nbd-sync-badge.is-strip'],
     ['docs/pro/js/alert-health-banner.js', 'z-banner-alert'],
   ];
-  for (const [rel, token] of STRIPS) {
-    const s = read(rel);
-    const m = new RegExp('z-index:var\\(--' + token + ',\\s*(\\d+)\\)').exec(s);
+  for (const [rel, token, sel] of STRIPS) {
+    let s = read(rel);
+    // The stylesheet also holds the small pill, whose numeric z-index is deliberate: check the strip's own rule.
+    if (sel) {
+      const rule = new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{([^}]*)\\}').exec(s);
+      s = rule ? rule[1] : '';
+    }
+    const m = new RegExp('z-index:\\s*var\\(--' + token + ',\\s*(\\d+)\\)').exec(s);
     ok(rel + ' references var(--' + token + ')', !!m);
     ok(rel + ' fallback literal matches the token value',
       !!m && Number(m[1]) === num(css, token),
@@ -296,9 +301,9 @@ ok('collapsed sidebar rail is scrollable',
   ok('alert-health dismiss is a delegated listener in the rendering file',
     /close\.addEventListener\('click'/.test(read('docs/pro/js/alert-health-banner.js')));
 
-  // customer.html loads offline-banner.js but NOT dashboard-app.css, so its
-  // inline mirror must carry the same value or the strip silently falls back
-  // on that page alone.
+  // customer.html loads offline-sync.css (the offline strip) but NOT
+  // dashboard-app.css, so its inline mirror must carry the same value or the
+  // strip silently falls back on that page alone.
   const cust = read('docs/pro/customer.html');
   ok('customer.html mirrors --z-banner-status at the canonical value',
     num(cust, 'z-banner-status') === num(css, 'z-banner-status'),

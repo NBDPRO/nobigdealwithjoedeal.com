@@ -1,13 +1,20 @@
-/* offline-sync.css — the "N changes waiting to sync" badge
-   (js/offline-sync-status.js). A small pill pinned under the status bar /
-   notch, centred, never wider than the phone minus its 16px gutters, so it
-   cannot push the page sideways at 360–412px. Above page chrome, below
-   modals and toasts. */
+/* offline-sync.css — THE sync / connection indicator (js/offline-sync-status.js):
+   one element, #nbdSyncBadge, two looks.
+   - Default: a small pill pinned under the status bar / notch ("N changes
+     waiting to sync"), centred, never wider than the phone minus its 16px
+     gutters, so it cannot push the page sideways at 360–412px. Above page
+     chrome, below modals and toasts.
+   - .is-strip: the full-width notice across the very top, for "offline" and
+     "weak signal" (it replaces offline-banner.js's second banner). Above the
+     toasts and an open modal: it explains the "Saved on phone" toasts.
+     --z-banner-status lives in dashboard-app.css :root; customer.html mirrors
+     it inline since that page doesn't load the sheet; the literal fallback
+     keeps a page that ships without the token at today's value.
+   The script publishes the strip's height as --nbd-top-chrome (on :root,
+   removed when there is no strip) for fixed things that must sit below it. */
 .nbd-sync-badge {
   position: fixed;
-  /* --nbd-sync-top: set by the script to sit under offline-banner.js's
-     full-width notice while that is showing. */
-  top: var(--nbd-sync-top, calc(env(safe-area-inset-top, 0px) + 6px));
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 9950;
@@ -28,4 +35,35 @@
   pointer-events: none;
 }
 .nbd-sync-badge[hidden] { display: none; }
-.nbd-sync-badge.is-offline { border-color: var(--gold, #c9a227); }
+/* The glyphs live here, not in the text: the live region reads the words only
+   (the empty alt after the slash; browsers without it keep the plain value). */
+.nbd-sync-badge::before { content: '⟳'; content: '⟳' / ''; margin-right: 6px; }
+.nbd-sync-badge.is-strip {
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: none;
+  z-index: var(--z-banner-status, 10006);
+  max-width: none;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 8px calc(14px + env(safe-area-inset-left, 0px));
+  border: 0;
+  border-radius: 0;
+  background: var(--gold, #c9a227);
+  color: #1a1a1a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+  font-size: 13px;
+  line-height: inherit;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  pointer-events: auto;
+  animation: nbd-sync-strip-in 220ms ease-out;
+}
+.nbd-sync-badge.is-strip::before { content: '📡'; content: '📡' / ''; font-size: 14px; }
+@keyframes nbd-sync-strip-in {
+  from { opacity: 0; transform: translateY(-100%); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nbd-sync-badge.is-strip { animation: none; }
+}
