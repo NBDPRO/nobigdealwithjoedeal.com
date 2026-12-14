@@ -1217,7 +1217,10 @@
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
-      ratesNote
+      ratesNote,
+      // The tax choice travels to the saved estimate, so reopening it in the
+      // V2 builder prices with the same choice (true / false / null = default).
+      taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
     };
   }
 
@@ -1406,6 +1409,9 @@
       taxAmount:       est.tax,
       taxRate:         est.taxRate,
       minJobApplied:   !!est.minJobApplied,
+      // "Charge sales tax" as the rep left it (2026-12-14, J-021). V2 reads it
+      // on reopen; without it V2 re-added county tax to a no-tax quote.
+      ...((resolved.taxOn === true || resolved.taxOn === false) ? { taxOn: resolved.taxOn } : {}),
       // B-8 retail-scope reconstruction inputs
       materialMarkupPct: num(est.materialMarkupPct),
       retailBeforeOHP:   num(est.retailBeforeOHP),
