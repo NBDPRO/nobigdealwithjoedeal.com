@@ -180,7 +180,7 @@ const renders = (p) => p.calls.order.filter((c) => c === 'analytics:analyticsCon
     ok('goTo("board") asks ScriptLoader for the file, once', p.asked().join() === FILE, JSON.stringify(p.asked()));
     ok('the view is shown at once (it does not wait for the file)', p.els['view-board'].classList.contains('active'));
     ok('the leaderboard paints at once (it does not need the file)', p.calls.leaderboard === 1, String(p.calls.leaderboard));
-    ok('nothing renders into #analyticsContainer before the file is in', renders(p) === 0 && box.innerHTML === '', JSON.stringify(p.calls.order));
+    ok('before the file is in, Analytics is not rendered and #analyticsContainer says it is loading (not a blank page)', renders(p) === 0 && /Loading analytics/.test(box.innerHTML), JSON.stringify(p.calls.order) + ' ' + box.innerHTML);
     await p.answer();
     ok('once the file is in, Analytics renders into #analyticsContainer, once', renders(p) === 1, JSON.stringify(p.calls.order));
     ok('the real module drew its cards there', /ak-card/.test(box.innerHTML), box.innerHTML.slice(0, 200));
@@ -228,13 +228,14 @@ const renders = (p) => p.calls.order.filter((c) => c === 'analytics:analyticsCon
   }
   {
     const p = makePage();
-    p.mount('analyticsContainer');
+    const box = p.mount('analyticsContainer');
     p.win.goTo('board');
     await settle();
     let threw = null;
     try { await p.answer({ fail: true }); } catch (e) { threw = e; }
     ok('a failed download (offline, never cached) does not throw', threw === null, threw && threw.message);
     ok('the two cards still render', p.calls.order.join() === 'ai-card,adjuster-card', JSON.stringify(p.calls.order));
+    ok('and #analyticsContainer says it could not load and what to do (not an empty account)', /Could not load Analytics/.test(box.innerHTML) && /Check your signal and try again/.test(box.innerHTML) && !/Loading analytics/.test(box.innerHTML), box.innerHTML);
     p.win.goTo('crm');
     p.win.goTo('board');
     await settle();
