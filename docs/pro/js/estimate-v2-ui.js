@@ -4647,6 +4647,7 @@
   const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+  const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. The customer step did not finish - check the customer link.';
   const _CUST_ASK = {
     save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
     send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
@@ -6340,6 +6341,9 @@
       estimate = effectiveEstimate() || estimate;
     } catch (e) {
       console.warn('[EstimateV2UI] customer step failed:', e && e.name);
+      // The save goes on, but the rep must not read "Saved" as "the customer
+      // link and contact were handled": say it on the line under the button.
+      if (!custNote) custNote = MSG_SAVE_OK_STEP_UNFINISHED;
     }
 
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }

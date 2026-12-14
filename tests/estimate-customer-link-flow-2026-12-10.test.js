@@ -921,6 +921,48 @@ async function main() {
     ok('one estimate was saved', B.saves().length === 1, B.saves());
   });
 
+  await section('17. The customer step throws unexpectedly: the save still saves, and the line under the button says the step did not finish (B2, repair 2026-12-14)', async () => {
+    const SAYS = 'Saved. The customer step did not finish - check the customer link.';
+    const boom = () => { const e = new Error('Glen Hartley glen.new@example.test 513-555-0102'); e.name = 'TypeError'; throw e; };
+
+    // The contact step throws (the customer is attached).
+    const B = boot();
+    B.L.syncContact = boom;
+    await open(B, { leadId: 'L2' });
+    B.price();
+    const id = await B.V2.save();
+    ok('the estimate is still saved, with its customer', !!id && B.saves().length === 1 && B.saves()[0].leadId === 'L2', B.saves());
+    ok('the line under the button says the customer step did not finish', B.el('v2saveStatus').textContent.indexOf(SAYS) !== -1, B.el('v2saveStatus').textContent);
+    ok('the line is the warning colour, not the all-clear green', /orange/.test(B.el('v2saveStatus').style.color) && !/green/.test(B.el('v2saveStatus').style.color), B.el('v2saveStatus').style.color);
+    ok('a warning toast says it too', B.toasts().indexOf(SAYS) !== -1, B.toasts());
+    ok('the console gets the error name only: nothing the customer typed or owns', B.logs.some((l) => /customer step failed/.test(l) && /TypeError/.test(l)) && !B.logs.some((l) => /Glen|Hartley|glen\.new|555-0102/.test(l)), B.logs);
+
+    // The customer card throws (no customer yet): the rep still gets the unattached question, and the line says so.
+    const C = boot();
+    C.L.suggest = () => { throw Object.assign(new Error('Wendy Walkin wendy@example.test'), { name: 'RangeError' }); };
+    await open(C, {});
+    C.typeIn(WALKIN);
+    C.price();
+    const cid = await C.V2.save();
+    ok('the estimate still saves (after the plain "not attached" question)', !!cid && C.saves().length === 1 && C.of('confirm').length === 1, [C.saves(), C.of('confirm')]);
+    ok('and the line says the customer step did not finish', C.el('v2saveStatus').textContent.indexOf(SAYS) !== -1 && C.toasts().indexOf(SAYS) !== -1, [C.el('v2saveStatus').textContent, C.toasts()]);
+    ok('nothing typed reaches the console here either', !C.logs.some((l) => /Wendy|Walkin|wendy@example|555-0177/.test(l)), C.logs);
+
+    // Controls: a normal save carries no such line, and a failed contact write keeps its own, different sentence.
+    const N = boot();
+    await open(N, { leadId: 'L1' });
+    N.price();
+    await N.V2.save();
+    ok('a normal save never says the step did not finish', N.el('v2saveStatus').textContent.indexOf('did not finish') === -1 && N.toasts().indexOf(SAYS) === -1, [N.el('v2saveStatus').textContent, N.toasts()]);
+    const F = boot();
+    F.failWrites = true;
+    await open(F, { leadId: 'L2' });
+    F.typeIn({ email: 'glen.new@example.test' });
+    F.price();
+    await F.V2.save();
+    ok('a contact write that fails (not a throw) keeps its own sentence and not this one', F.toasts().indexOf('The estimate was saved, but the customer record could not be updated. Try again when you have signal.') !== -1 && F.toasts().indexOf(SAYS) === -1, F.toasts());
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {
