@@ -725,7 +725,7 @@ section('Customer page: invoices load (team-scope + createdAt sort)');
 {
   const src = read(path.join(ROOT, 'docs/pro/js/customer-tasks-ui.js'));
   const fn = src.slice(src.indexOf('window.loadInvoices ='),
-                       src.indexOf('window.loadInvoices =') + 5400);
+                       src.indexOf('window.loadInvoices =') + 6800);
   // The old orderBy('date') dropped every invoice (docs are stamped createdAt,
   // never date). Must NOT re-introduce that field sort in the query. (Targets
   // the window.orderBy(...) call form so a code comment mentioning the old bug

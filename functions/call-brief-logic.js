@@ -97,7 +97,7 @@ const DEFAULT_STAGES = [
   ['job_created', 'Job Created'], ['permit_pulled', 'Permit'], ['materials_ordered', 'Materials Ordered'],
   ['materials_delivered', 'Materials Here'], ['crew_scheduled', 'Crew Scheduled'], ['install_in_progress', 'Installing'],
   ['install_complete', 'Install Done'], ['final_photos', 'Final Photos'], ['deductible_collected', 'Deductible'],
-  ['final_payment', 'Final Payment'], ['collections', 'Collections'], ['closed', 'Closed'], ['warranty_claim', 'Warranty Claim'],
+  ['invoiced', 'Invoiced'], ['final_payment', 'Final Payment'], ['collections', 'Collections'], ['closed', 'Closed'], ['warranty_claim', 'Warranty Claim'],
   ['warranty_scheduled', 'Warranty Visit'], ['warranty_repaired', 'Repair Done'], ['service_quoted', 'Service Quoted'],
   ['service_approved', 'Service Approved'], ['lost', 'Lost'],
 ].map(([key, label]) => ({ key, label, role: SR.roleFromKey(key) }));

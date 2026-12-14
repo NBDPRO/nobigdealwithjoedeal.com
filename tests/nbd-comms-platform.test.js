@@ -330,7 +330,7 @@ const tick = () => new Promise((r) => setImmediate(r));
     // customer-smart-followup-panel.js fell back to PortalLinkHelpers.smsForLead
     // on ANY failure — re-posting a different message after a refusal.
     const factory = new Function('window', '_dismissedThisSession', 'update',
-      extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
+      extractFunction(PANEL, 'matchesApproved') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
     async function panel(action, result) {
       const calls = [];
       let handler = null;
@@ -344,6 +344,9 @@ const tick = () => new Promise((r) => setImmediate(r));
         querySelector: () => ({ textContent: 'Hi Sam, quick check-in.' }),
       };
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ draft: 'x' }),
           executeSuggestion: async () => result,
@@ -353,6 +356,7 @@ const tick = () => new Promise((r) => setImmediate(r));
           smsForLead: () => calls.push('smsForLead'),
           emailForLead: () => calls.push('emailForLead'),
         },
+        nbdConfirm: async () => true,
       };
       factory(win, new Set(), () => {})(host, { id: 'lead-1' });
       await handler({ stopPropagation() {} });
@@ -364,8 +368,15 @@ const tick = () => new Promise((r) => setImmediate(r));
       (await panel('sms', { success: false, mode: 'platform', error: 'opted_out' })).length === 0);
     ok('panel: a non-platform SMS failure keeps the smsForLead fallback',
       (await panel('sms', { success: false, error: 'no-phone' })).join() === 'smsForLead');
-    ok('panel: no result at all keeps the smsForLead fallback',
-      (await panel('sms', null)).join() === 'smsForLead');
+    // Live test 2026-12-12: an unknown outcome no longer falls back. The
+    // helper sends a DIFFERENT message (the portal-link text) the rep never
+    // saw on the confirm step.
+    ok('panel: no result at all sends no second, different message',
+      (await panel('sms', null)).length === 0);
+    ok('panel: a No on the confirm (cancelled) falls back to nothing',
+      (await panel('sms', { success: false, mode: 'cancelled', error: 'cancelled' })).length === 0);
+    ok('panel: a portal link that could not be made falls back to nothing',
+      (await panel('sms', { success: false, error: 'portal-link-unavailable', message: 'Not sent' })).length === 0);
     // Email twin (opt-out residuals, 2026-09-22): an email platform refusal
     // fell back to emailForLead, which minted a portal token and sent a
     // DIFFERENT email (the portal-link one) straight after the refusal.
@@ -378,8 +389,8 @@ const tick = () => new Promise((r) => setImmediate(r));
     // Controls: the guard is scoped to refusals, not to the email channel.
     ok('panel: a local email pre-flight failure (comms not loaded) keeps the emailForLead fallback',
       (await panel('email', { success: false, error: 'comms-unavailable' })).join() === 'emailForLead');
-    ok('panel: no email result at all keeps the emailForLead fallback',
-      (await panel('email', null)).join() === 'emailForLead');
+    ok('panel: no email result at all sends no second, different email',
+      (await panel('email', null)).length === 0);
     ok('panel: a sent email (mode platform) triggers no fallback',
       (await panel('email', { success: true, mode: 'platform', id: 'em_1' })).length === 0);
     ok('panel: an email handoff (mode mailto) triggers no second send',
@@ -391,9 +402,10 @@ const tick = () => new Promise((r) => setImmediate(r));
     // fetch answering the server's role refusal (functions/email-functions.js
     // sendEmail: 403 "Your account role cannot send email").
     const panelFactory = new Function('window', '_dismissedThisSession', 'update',
-      extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
+      extractFunction(PANEL, 'matchesApproved') + '\n' + extractFunction(PANEL, 'wireActions') + '\nreturn wireActions;');
     const execFactory = new Function('window', 'computeSuggestion', 'recordOutcome', 'leadName',
-      'async ' + extractFunction(SF, 'executeSuggestion') + '\nreturn executeSuggestion;');
+      'async ' + extractFunction(SF, '_confirmed') + '\nasync ' + extractFunction(SF, 'resolveDraft')
+      + '\nasync ' + extractFunction(SF, 'executeSuggestion') + '\nreturn executeSuggestion;');
     async function chain(respond) {
       const h = loadComms(respond);
       const calls = [];
@@ -407,6 +419,9 @@ const tick = () => new Promise((r) => setImmediate(r));
       const sfWin = { NBDComms: h.NBDComms };
       const exec = execFactory(sfWin, () => null, (id, o) => outcomes.push(id), () => 'Sam Lee');
       const win = {
+        // Review-before-send sheet (js/send-confirm.js, 2026-12-11): the rep confirms, so the send runs.
+        ScriptLoader: { load: async () => {} },
+        NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
         SmartFollowup: {
           computeSuggestion: () => ({ action: 'email', channel: 'email', draft: 'x' }),
           executeSuggestion: exec,
@@ -416,6 +431,7 @@ const tick = () => new Promise((r) => setImmediate(r));
           smsForLead: () => calls.push('smsForLead'),
           emailForLead: () => calls.push('emailForLead'),
         },
+        nbdConfirm: async () => true,
       };
       panelFactory(win, new Set(), () => {})(host, { id: 'lead-1', firstName: 'Sam', email: 'sam@example.com', phone: '8595550134' });
       await handler({ stopPropagation() {} });

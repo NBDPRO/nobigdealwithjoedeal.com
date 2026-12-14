@@ -1,0 +1,52 @@
+/**
+ * tests/dope-qr-redirects-2026-12-11.test.js — the DOPE V1 print QR short
+ * links (order DOPE-PS-HP1LGS) land on /inspect, each with its own source.
+ *
+ *   /card, /hanger, /banner, /banner2 each 302 to /inspect with their OWN
+ *   utm_source, so NBD Pro can tell every printed code apart (Joe,
+ *   2026-12-11: every QR goes to its own address to track it). They must
+ *   never collapse into one shared redirect, and no static file may shadow
+ *   them (a static file wins over a redirect in Firebase Hosting).
+ *
+ * firebase.json is parsed, not grepped. Zero deps.
+ * Run: node tests/dope-qr-redirects-2026-12-11.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + JSON.stringify(detail) : '')); }
+}
+
+const fb = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
+const hosting = [].concat(fb.hosting)[0];
+const red = hosting.redirects || [];
+
+const EXPECT = { '/card': 'card', '/hanger': 'hanger', '/banner': 'banner', '/banner2': 'banner2' };
+
+console.log('\nDOPE QR short links — each lands on /inspect with its own source');
+const seenSources = new Set();
+for (const [src, utm] of Object.entries(EXPECT)) {
+  const hits = red.filter((x) => x.source === src);
+  ok(src + ' has exactly one redirect', hits.length === 1, hits.length);
+  const r = hits[0] || {};
+  const u = new URL(r.destination || '', 'https://example.test');
+  ok(src + ' -> 302 /inspect', r.type === 302 && u.pathname === '/inspect', r);
+  ok(src + ' keeps its own utm_source (' + utm + ')', u.searchParams.get('utm_source') === utm, u.searchParams.get('utm_source'));
+  ok(src + ' is tagged print / storm-2027',
+    u.searchParams.get('utm_medium') === 'print' && u.searchParams.get('utm_campaign') === 'storm-2027', u.search);
+  seenSources.add(u.searchParams.get('utm_source'));
+  const base = src.slice(1);
+  ok(src + ' is not shadowed by a static file',
+    !fs.existsSync(path.join(ROOT, 'docs', base + '.html')) && !fs.existsSync(path.join(ROOT, 'docs', base)));
+}
+ok('no two codes share a source', seenSources.size === Object.keys(EXPECT).length, [...seenSources]);
+ok('/inspect itself is a real page', fs.existsSync(path.join(ROOT, 'docs', 'inspect.html')));
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed) process.exit(1);

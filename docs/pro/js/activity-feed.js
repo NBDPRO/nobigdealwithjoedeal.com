@@ -82,7 +82,7 @@
       'estimate_sent_cash': 'Estimate Sent', 'negotiating': 'Negotiating',
       'contract_signed': 'Contract Signed', 'job_created': 'Job Created',
       'install_in_progress': 'Installing', 'install_complete': 'Install Done',
-      'closed': 'Closed', 'lost': 'Lost', 'final_payment': 'Final Payment',
+      'closed': 'Closed', 'lost': 'Lost', 'invoiced': 'Invoiced', 'final_payment': 'Final Payment',
     };
     return map[stage] || stage;
   }

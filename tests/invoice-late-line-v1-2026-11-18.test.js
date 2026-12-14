@@ -2,8 +2,9 @@
  * invoice-late-line-v1-2026-11-18.test.js — the invoice and the Payment Agreement stop printing the
  * "1.5% monthly finance charge" / "A convenience fee may apply." wording when flag docClauseSetV1 is on,
  * and print the LATE-4 pointer line instead ("Late-payment terms are in your signed contract.").
- * Flag off: both documents render BYTE-IDENTICAL to before (goldens in tests/fixtures/invoice-late-line-golden.json,
- * recorded from the tree BEFORE the renderers were touched).
+ * Flag off: both documents render BYTE-IDENTICAL to the goldens in tests/fixtures/invoice-late-line-golden.json
+ * (recorded before the renderers were touched; the two .default entries re-recorded 2026-12-11 when the shipped
+ * late-interest default moved from 1.5% monthly to 8% simple per year).
  * Run: node tests/invoice-late-line-v1-2026-11-18.test.js          --print  prints the goldens
  */
 'use strict';
@@ -47,7 +48,9 @@ const text = (h) => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').re
 const gold = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
 const off = renders(H.docs({}));
 Object.keys(gold).forEach((k) => ok('flag off: ' + k + ' is byte-identical to the golden', H.sha(off[k]) === gold[k]));
-ok('flag off: the invoice still says 1.5% monthly finance charge', /1\.5% monthly finance charge/.test(off['invoice.default']));
+// 2026-12-11: the shipped default moved from "1.5% monthly finance charge" to the Nov 18 decision (8% simple, LATE-1).
+ok('flag off: the invoice says 8% simple interest, not 1.5% monthly', /simple interest rate of 8% per year \(not compounded\)/.test(off['invoice.default']) && !/1\.5\s*%|finance charge/i.test(off['invoice.default']));
+ok('flag off: the Payment Agreement says 8% simple interest, not 1.5% monthly', /simple interest rate of 8% per year \(not compounded\)/.test(off['pa.default']) && !/1\.5\s*%|finance charge/i.test(off['pa.default']));
 ok('flag off: the Payment Agreement still says A convenience fee may apply', /A convenience fee may apply/.test(off['pa.default']));
 ok('flag off: a tenant late-charge text still prints', /2% monthly service charge/.test(off['invoice.custom']) && /2% monthly service charge/.test(off['pa.custom']));
 ok('flag off: the LATE-4 line is not printed', off['invoice.default'].indexOf(LINE) === -1 && off['pa.default'].indexOf(LINE) === -1);
