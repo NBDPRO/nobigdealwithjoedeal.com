@@ -1019,6 +1019,57 @@ async function main() {
       TY.cards.length === 2 && TY.cards[1].title === 'Update the customer?' && TY.cards[1].body.indexOf('Typed here: rep.typed@example.test') !== -1 && same(atQuestion, ['rep.typed@example.test', 'rep.typed@example.test']), [TY.cards.map((c) => c.title), atQuestion]);
   });
 
+  await section('17b. F10: the customer step throws during Send for Signature: nothing is sent, the line says so, and the tap does not reject (final fix F10)', async () => {
+    // The Save path has guarded the contact step since B2 (section 17). Send for Signature called it bare: a throw rejected
+    // sendForSignature's promise (an unhandled rejection from the button) with no word to the rep on the line.
+    const LINE = 'The customer step did not finish - check the customer link. Nothing was sent.';
+    const boom = () => { const e = new Error('Glen Hartley glen.new@example.test 513-555-0102'); e.name = 'TypeError'; throw e; };
+    const reject = () => Promise.reject(Object.assign(new Error('Wendy Walkin wendy@example.test'), { name: 'RangeError' }));
+    for (const [label, thrower, errName] of [['throws', boom, 'TypeError'], ['rejects', reject, 'RangeError']]) {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.L.syncContact = thrower;
+      B.price();
+      let r = null, threw = null;
+      try { r = await B.T.sendForSignature(); } catch (e) { threw = e; }
+      ok('contact step ' + label + ': Send for Signature answers "failed", it does not reject', r === 'failed' && !threw, [r, threw && threw.name]);
+      ok('...the line says the step did not finish and that nothing was sent, as an error', B.el('v2signStatus').textContent === LINE && B.el('v2signStatus').classList.contains('v2-status-err'), B.el('v2signStatus').textContent);
+      ok('...nothing was saved, written or sent, and it is toasted once', B.saves().length === 0 && B.writes().length === 0 && B.of('callable').length === 0 && B.toasts().filter((m) => m === LINE).length === 1, [B.saves().length, B.writes().length, B.of('callable').length, B.toasts()]);
+      ok('...the button is enabled again and a second tap is not "busy"', B.el('v2signBtn').disabled === false, B.el('v2signBtn').disabled);
+      ok('...the console gets the error name only: nothing the customer typed or owns', B.logs.some((l) => /customer step failed/.test(l) && l.indexOf(errName) !== -1) && !B.logs.some((l) => /Glen|Hartley|glen\.new|555-0102|Wendy|Walkin|wendy@example/.test(l)), B.logs);
+      // The same tap once the step works again goes through (the lock came off).
+      B.L.syncContact = undefined; delete B.L.syncContact;
+    }
+
+    // Sign Now (in person): the signing tab that was opened inside the tap is closed again.
+    const I = boot();
+    await open(I, { leadId: 'L1' });
+    I.L.syncContact = boom;
+    I.price();
+    let ri = null, thrownI = null;
+    try { ri = await I.T.sendForSignature({ inPerson: true }); } catch (e) { thrownI = e; }
+    ok('Sign Now: "failed", no rejection, the same line, and no signing tab left open', ri === 'failed' && !thrownI && I.el('v2signStatus').textContent === LINE && I.of('tab').length === I.of('tab-closed').length, [ri, thrownI && thrownI.name, I.el('v2signStatus').textContent, I.of('tab').length, I.of('tab-closed').length]);
+
+    // The held "Attached to ..." note is still told (F5's hold is closed by the finally), and nothing is said about a send.
+    const H = boot();
+    await open(H, {});
+    H.typeIn({ name: 'D. Price', phone: '513-555-0101' });
+    H.price();
+    H.L.syncContact = boom;
+    H.answers.push(rowId(/Devon Price/));
+    let rh = null, thrownH = null;
+    try { rh = await H.T.sendForSignature(); } catch (e) { thrownH = e; }
+    ok('attached through the card, then the step throws: "failed", no rejection, the line says so, the attach is told once, no send was claimed',
+      rh === 'failed' && !thrownH && H.el('v2signStatus').textContent === LINE && H.cards.length === 1 && H.toasts().filter((m) => m === 'Attached to Devon Price.').length === 1 && H.toasts().every((m) => !/Contract sent|sent for signature/i.test(m)) && H.of('callable').length === 0, [rh, thrownH && thrownH.name, H.el('v2signStatus').textContent, H.toasts()]);
+
+    // Control: with nothing throwing the same send goes out.
+    const N = boot();
+    await open(N, { leadId: 'L1' });
+    N.price();
+    const rn = await N.T.sendForSignature();
+    ok('control: with the step working the request goes out and the line carries no "did not finish"', rn === 'sent' && N.of('callable').length === 1 && N.el('v2signStatus').textContent.indexOf('did not finish') === -1, [rn, N.el('v2signStatus').textContent]);
+  });
+
   await section('16b. A second tap on Send for Signature, before anything is asked, sends one request (F1)', async () => {
     const B = boot();
     await open(B, { leadId: 'L1' });

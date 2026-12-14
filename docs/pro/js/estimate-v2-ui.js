@@ -6666,7 +6666,15 @@
       // D2: the server only sends to an email on the customer's record, so the
       // signer's and the co-owner's go onto it first. Not there → nothing is
       // saved or sent.
-      const sc = await _syncContact(true, coEmail);
+      let sc = null;
+      try { sc = await _syncContact(true, coEmail); }
+      catch (e) {
+        // The step threw (it did not answer "no"): nothing is saved or sent. Same guard as the Save path; the console gets the name only.
+        console.warn('[EstimateV2UI] customer step failed:', e && e.name);
+        closeTab(w);
+        say(MSG_STEP_UNFINISHED + ' Nothing was sent.', 'error');
+        return 'failed';
+      }
       if (sc && !sc.ok) {
         closeTab(w);
         say(sc.failed ? MSG_SIGN_EMAIL_NOT_SAVED : MSG_SIGN_EMAIL_DECLINED, 'error');
