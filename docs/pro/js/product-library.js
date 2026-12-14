@@ -971,7 +971,14 @@
   }
 
   function closeModal() {
-    document.querySelectorAll('#product-edit-modal').forEach(m => m.remove());
+    // Remove every stacked copy (bug 3, 2026-12-13). Fall back to the single
+    // lookup where querySelectorAll is missing (minimal DOM stubs).
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('#product-edit-modal').forEach(m => m.remove());
+    } else {
+      const m = document.getElementById('product-edit-modal');
+      if (m && typeof m.remove === 'function') m.remove();
+    }
     editingProduct = null;
   }
 
