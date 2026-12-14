@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/**
+ * scripts/report-duplicate-customers.js — READ-ONLY dry-run list of customer
+ * records that may be the same person (CRM-012, 2026-12-14).
+ *
+ * Why: Brian McGlynn (NBD-0181), Janice Blanford (NBD-0271), Tia Jackson
+ * (NBD-0230) and Tyler / Tyler Willis were reported as possible duplicates.
+ * Merging is Joe's call, record by record. This only LISTS candidate pairs so
+ * he can decide; it never merges, edits or deletes.
+ *
+ * Matching is the CRM's own rule (docs/pro/js/lead-dedup.js findDuplicates,
+ * the one Add Lead and the CSV import use): same phone or same address =
+ * high; same name on the same street / in the same ZIP / one with no street
+ * = medium. Deleted leads are skipped.
+ *
+ * It WRITES NOTHING. There is no --apply, no --write and no write call in this
+ * file (tests/crm-g1-export-parity-2026-12-14.test.js checks that). The output
+ * names each pair by NBD number and name and says WHY they matched ("Same
+ * phone number"); it never prints the phone, email or address itself.
+ *
+ *   node scripts/report-duplicate-customers.js          # NBD's leads
+ *   node scripts/report-duplicate-customers.js --json   # same, as JSON
+ *
+ * Env: Application Default Credentials (gcloud auth application-default login)
+ * with read access to Firestore; NBD_PROJECT overrides the project id,
+ * NBD_OWNER_UID the company id.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const PROJECT = process.env.NBD_PROJECT || 'nobigdeal-pro';
+const NBD = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
+
+/** The CRM's LeadDedup, loaded from the page file (no copy of its rules). */
+function loadLeadDedup() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'js', 'lead-dedup.js'), 'utf8');
+  const win = {};
+  const ctx = { window: win, console, document: undefined };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx, { filename: 'lead-dedup.js' });
+  if (!win.LeadDedup || typeof win.LeadDedup.findDuplicates !== 'function') throw new Error('lead-dedup.js did not load');
+  return win.LeadDedup;
+}
+
+function nameOf(l) {
+  return ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || String(l.name || '').trim() || '(no name)';
+}
+
+/**
+ * PURE (given findDuplicates). Each unordered pair of live leads that match,
+ * once: { a: {leadId, nbd, name, stage}, b: {...}, confidence, reason }.
+ * High-confidence pairs first.
+ */
+function duplicatePairs(leads, findDuplicates) {
+  const live = (leads || []).filter((l) => l && l.id && !l.deleted);
+  const out = [];
+  const seen = new Set();
+  const card = (l) => ({ leadId: l.id, nbd: l.customerId || '', name: nameOf(l), stage: l.stage || '' });
+  live.forEach((l, i) => {
+    const others = live.slice(i + 1);
+    (findDuplicates(l, others) || []).forEach((m) => {
+      if (!m || !m.lead || !m.lead.id) return;
+      const key = [l.id, m.lead.id].sort().join('|');
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ a: card(l), b: card(m.lead), confidence: m.confidence, reason: m.reason });
+    });
+  });
+  out.sort((x, y) => (x.confidence === 'high' ? 0 : 1) - (y.confidence === 'high' ? 0 : 1));
+  return out;
+}
+
+async function main() {
+  const { initAdmin, getFirestore } = require('./_admin');
+  initAdmin({ projectId: PROJECT });
+  const db = getFirestore();
+  const [byCompany, byOwner] = await Promise.all([
+    db.collection('leads').where('companyId', '==', NBD).get(),
+    db.collection('leads').where('userId', '==', NBD).get(),
+  ]);
+  const byId = new Map();
+  byCompany.docs.concat(byOwner.docs).forEach((d) => byId.set(d.id, Object.assign({ id: d.id }, d.data())));
+  const pairs = duplicatePairs(Array.from(byId.values()), loadLeadDedup().findDuplicates);
+  if (process.argv.includes('--json')) { console.log(JSON.stringify({ project: PROJECT, leads: byId.size, pairs }, null, 2)); return; }
+  console.log('Project ' + PROJECT + ' · ' + byId.size + ' leads read · ' + pairs.length + ' possible duplicate pairs (read-only dry run, nothing merged or written)');
+  const who = (c) => (c.nbd || c.leadId) + ' ' + c.name + (c.stage ? ' [' + c.stage + ']' : '');
+  pairs.forEach((p) => console.log('  ' + p.confidence.toUpperCase() + '  ' + who(p.a) + '  ↔  ' + who(p.b) + '  (' + p.reason + ')'));
+}
+
+module.exports = { duplicatePairs, loadLeadDedup, nameOf };
+
+if (require.main === module) {
+  main().catch((e) => { console.error('report-duplicate-customers failed:', e && e.message); process.exit(1); });
+}
