@@ -1526,7 +1526,12 @@
     ];
 
     // ── D-6: the document as a function of options ────────────────
-    const O = _reportOptions(mode, opts.options);
+    // CRM-055 (2026-12-14): a homeowner report on a claim job (claim number or
+    // carrier on the lead) dates every photo unless the rep chose otherwise.
+    const _claimLead = !!(lead && (String(lead.claimNumber || '').trim() || String(lead.insCarrier || lead.insuranceCompany || '').trim()));
+    const _optsIn = opts.options || {};
+    const O = _reportOptions(mode, (mode !== 'adjuster' && _claimLead && !Object.prototype.hasOwnProperty.call(_optsIn, 'showDate'))
+      ? Object.assign({}, _optsIn, { showDate: true }) : opts.options);
 
     // Ordered section list. This is what replaced the template's three fixed
     // phase blocks: the caller can reorder, retitle, drop a section, or add a

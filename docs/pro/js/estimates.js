@@ -937,7 +937,26 @@ async function exportEstimate() {
   const _tName = _tIsNbd ? 'No Big Deal Home Solutions' : String(_tB.legalName || _tB.displayName || '');
   const _tTitle = _tIsNbd ? 'NBD Roofing Estimate' : ((_tName ? _tName + ' ' : '') + 'Estimate');
   const _tMark = _tIsNbd ? '<div class="brand">No Big <span>Deal</span></div><div class="sub">Home Solutions</div>' : '<div class="brand">' + esc(_tName) + '</div>';
-  const _tFoot = _tIsNbd ? 'No Big Deal Home Solutions — Greater Cincinnati' : esc(_tName);
+  // CRM-060 (2026-12-14): a quote names the registered entity (brand.entityName)
+  // when it is set; blank keeps the brand name exactly as before.
+  const _tEntity = typeof _tB.entityName === 'string' ? _tB.entityName.trim() : '';
+  const _tFoot = _tIsNbd ? (_tEntity ? esc(_tEntity) : 'No Big Deal Home Solutions') + ' — Greater Cincinnati' : esc(_tEntity || _tName);
+  // CRM-056 (2026-12-14): the linked lead's claim facts, printed only when the
+  // lead carries them (an exact, unique address match, as saveEstimate uses).
+  let _xLead = null;
+  try {
+    const _ls = window._leads || [];
+    if (window._estLinkedLeadId) _xLead = _ls.find(l => l && l.id === window._estLinkedLeadId) || null;
+    if (!_xLead && d.addr) {
+      const _n = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const _hit = _ls.filter(l => l && _n(l.address) && _n(l.address) === _n(d.addr));
+      if (_hit.length === 1) _xLead = _hit[0];
+    }
+  } catch (_) { _xLead = null; }
+  const _xClaim = _xLead ? [['Insurance Carrier', _xLead.insCarrier || _xLead.insuranceCompany], ['Claim Number', _xLead.claimNumber], ['Date of Loss', _xLead.dateOfLoss]]
+    .filter(([, v]) => String(v == null ? '' : v).trim()) : [];
+  // Qty strings carry their unit ("18.40 SQ", "1 EA"); split it into its own column.
+  const _qtyUnit = (q) => { const m = String(q == null ? '' : q).trim().match(/^([\d.,]+)\s*([A-Za-z]+)$/); return m ? [m[1], m[2]] : [String(q == null ? '' : q), '']; };
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(_tTitle)} — ${esc(d.addr)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif;padding:36px;max-width:860px;margin:0 auto;}
@@ -963,7 +982,8 @@ async function exportEstimate() {
   .total-cell{font-weight:700;color:#111;}
   .grand-row td{font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;color:var(--orange);border-top:3px solid #111;background:#fff8f5;padding:12px 10px;}
   .footer{margin-top:32px;padding-top:14px;border-top:1px solid #eee;display:flex;justify-content:space-between;font-size:10px;color:#999;}
-  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}
+  .sig{display:grid;grid-template-columns:2fr 1fr;gap:22px;margin-top:28px;font-size:11px;color:#666;}.sig div div{border-bottom:1px solid #111;height:30px;}
+  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}
   </style></head><body>
   <div class="hdr">
     <div>${_tMark}<div class="badge">Insurance Restoration</div></div>
@@ -983,14 +1003,17 @@ async function exportEstimate() {
     <div class="mf"><label>Squares</label><div class="v">${d.sq?d.sq.toFixed(2):'—'} SQ</div></div>
     <div class="mf"><label>Roof Type</label><div class="v">${esc(d.roofType||'—')}</div></div>
   </div>
+  ${_xClaim.length ? '<h2>Claim Information</h2><div class="prop-grid">' + _xClaim.map(([k, v]) => '<div class="prop-field"><label>' + esc(k) + '</label><div class="v">' + esc(v) + '</div></div>').join('') + '</div>' : ''}
   <h2>Line Items</h2>
   <table>
-    <thead><tr><th>Code</th><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
+    <thead><tr><th>Code</th><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Total</th></tr></thead>
     <tbody>
-      ${rows.map(r=>'<tr><td class="code">'+esc(r.code)+'</td><td>'+esc(r.desc)+'</td><td>'+esc(r.qty)+'</td><td>'+esc(r.rate)+'</td><td class="total-cell">'+fmt(r.total)+'</td></tr>').join('')}
-      <tr class="grand-row"><td colspan="4"><strong>ESTIMATE TOTAL</strong></td><td><strong>${fmt(d.grandTotal)}</strong></td></tr>
+      ${rows.map(r=>{ const qu=_qtyUnit(r.qty); return '<tr><td class="code">'+esc(r.code)+'</td><td>'+esc(r.desc)+'</td><td>'+esc(qu[0])+'</td><td>'+esc(qu[1])+'</td><td>'+esc(r.rate)+'</td><td class="total-cell">'+fmt(r.total)+'</td></tr>'; }).join('')}
+      <tr class="grand-row"><td colspan="5"><strong>ESTIMATE TOTAL</strong></td><td><strong>${fmt(d.grandTotal)}</strong></td></tr>
     </tbody>
   </table>
+  <div class="sig"><div><div></div>Customer signature</div><div><div></div>Date</div></div>
+  <div class="sig"><div><div></div>Prepared by</div><div><div></div>Date</div></div>
   <div class="footer"><span>${_tFoot}</span></div>
   </body></html>`;
   // Route through the Universal Document Viewer so the user gets
