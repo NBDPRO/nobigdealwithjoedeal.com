@@ -561,7 +561,7 @@
     const addedTable = supplement.addedItems.length ? `
       <h2>Newly Discovered Items</h2>
       <p style="font-size:11px;color:#555;margin-bottom:8px;">The following items were discovered during the work
-      and were not visible during the original adjuster inspection. Each includes photo documentation and
+      and were not visible during the original adjuster's visit. Each includes photo documentation and
       code references where applicable.</p>
       <table>
         <thead>
@@ -715,7 +715,7 @@
         <strong>Supplement Terms:</strong> This supplement is submitted in good faith based on
         conditions discovered during active repair work. Pricing is consistent with the original
         estimate methodology and reflects current market rates. Photo documentation for each
-        line item is available for inspection upon request. Thank you for your timely review.
+        line item is available on request. Thank you for your timely review.
       </div>
 
       <div class="footer">

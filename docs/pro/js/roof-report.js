@@ -39,17 +39,17 @@
     var age = (roofAge != null && Number.isFinite(Number(roofAge))) ? Number(roofAge) : null;
     var band, headline, body, color;
     if (s <= 30) {
-      band = 'Inspection strongly recommended'; color = '#e05a4d';
+      band = 'Roof check strongly recommended'; color = '#e05a4d';
       headline = 'Your roof may be near the end of its service life';
-      body = 'Public records suggest your roof is older and could be showing wear. A free professional inspection is the best way to know for sure — and to document any storm damage before it worsens.';
+      body = 'Public records suggest your roof is older and could be showing wear. A free professional roof check is the best way to know for sure — and to document any storm damage before it worsens.';
     } else if (s <= 60) {
       band = 'Worth a closer look'; color = '#e08a3c';
       headline = 'Your roof is at an age where issues commonly appear';
-      body = 'Roofs in this range often have wear that isn\'t visible from the ground. A quick inspection can catch small problems early — and confirm whether recent storms left any damage.';
+      body = 'Roofs in this range often have wear that isn\'t visible from the ground. A quick roof check can catch small problems early — and confirm whether recent storms left any damage.';
     } else if (s <= 80) {
       band = 'Good shape — keep an eye on it'; color = '#c8a000';
       headline = 'Your roof looks to be in reasonable condition';
-      body = 'No obvious age concerns from the records we reviewed. A periodic inspection after major storms is still smart to protect your investment.';
+      body = 'No obvious age concerns from the records we reviewed. A periodic roof check after major storms is still smart to protect your investment.';
     } else {
       band = 'Looking healthy'; color = '#2ecc8a';
       headline = 'Your roof appears to be in good shape';
@@ -111,9 +111,9 @@
               '<div style="font-size:16px;font-weight:700;margin-top:8px;">' + esc(n.headline) + '</div></div></div>' +
           '<p style="font-size:14px;line-height:1.6;color:#374151;">' + esc(n.body) + '</p>' +
           factsHtml +
-          '<a href="' + (phoneDigits ? 'tel:' + phoneDigits : '#') + '" style="display:block;text-align:center;background:' + esc(accent) + ';color:#fff;text-decoration:none;font-weight:800;padding:15px;border-radius:12px;font-size:16px;margin-top:8px;">📅 Schedule a Free Roof Inspection</a>' +
+          '<a href="' + (phoneDigits ? 'tel:' + phoneDigits : '#') + '" style="display:block;text-align:center;background:' + esc(accent) + ';color:#fff;text-decoration:none;font-weight:800;padding:15px;border-radius:12px;font-size:16px;margin-top:8px;">📅 Schedule a Free Roof Check</a>' +
           (repName || repPhone ? '<div style="text-align:center;font-size:13px;color:#6b7280;margin-top:12px;">' + repName + (repName && repPhone ? ' · ' : '') + repPhone + '</div>' : '') +
-          '<p style="font-size:11px;color:#9ca3af;line-height:1.5;margin-top:22px;border-top:1px solid #e5e7eb;padding-top:14px;">This report is an estimate generated from publicly available property records and is not a substitute for a professional on-site inspection. Roof condition can only be confirmed by a qualified inspector.</p>' +
+          '<p style="font-size:11px;color:#9ca3af;line-height:1.5;margin-top:22px;border-top:1px solid #e5e7eb;padding-top:14px;">This report is an estimate generated from publicly available property records and is not a substitute for a professional on-site roof check. Roof condition can only be confirmed by a qualified roofer.</p>' +
         '</div></div></body></html>';
   }
 

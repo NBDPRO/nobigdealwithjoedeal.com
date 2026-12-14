@@ -520,7 +520,7 @@
       'Pay your deductible. It is yours to pay, and we will never offer to pay, waive or rebate it.'
     ];
     var ours = [
-      'Inspect your roof and photograph the damage we find.',
+      'Check your roof and photograph the damage we find.',
       'Write a line-item estimate for the repair. You can give our estimate and photos to your insurer yourself.',
       'If you ask us to, meet your adjuster at your home after you have filed, to point out the damage we documented.',
       'If we find more damage once work starts, update our estimate and give it to you.',
@@ -528,7 +528,7 @@
     ];
     var steps = [
       'Call your insurance company to report the damage. Write down your claim number.',
-      'Your insurer sends an adjuster to inspect. Tell us the date if you would like us there too.',
+      'Your insurer sends an adjuster to look at the damage. Tell us the date if you would like us there too.',
       'Your insurer sends you a written decision explaining what it covers.',
       'If you decide to go ahead, you sign a contract with us that shows the price, the work and when payments are due.',
       'We schedule the work, finish it, and walk the job with you.'
