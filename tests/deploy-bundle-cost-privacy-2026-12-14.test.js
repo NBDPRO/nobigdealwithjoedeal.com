@@ -60,7 +60,11 @@ function ok(label, cond) {
 // Zeros are defaults/seeds ({ tokens: 0, cost: 0 }), not a cost basis.
 // Handles minified spellings too: `cost:.85`, `"labor":65`.
 const NONZERO = '-?(?:\\d*\\.)?\\d*[1-9]';
-const KEY_RE = new RegExp('(?<![.\\w$])["\']?(cost|labor|mat|lab|materialCost|laborCost|contractor|unitCost|overheadMultiplier|profitMarginPct)["\']?\\s*:\\s*' + NONZERO, 'g');
+const KEY_RE = new RegExp('(?<![.\\w$])["\']?(cost|labor|mat|lab|materialCost|laborCost|contractor|unitCost|overheadMultiplier|profitMarginPct)["\']?\\s*:\\s*(' + NONZERO + ')', 'g');
+// An overhead multiplier of exactly 1 is the neutral passthrough (no markup),
+// not a cost basis. catalog-costs.js writes it as a named constant, and the
+// deploy minifier inlines that to `{overheadMultiplier:1}`.
+const isNeutral = (key, value) => key === 'overheadMultiplier' && Number(value) === 1;
 // Labor RATES are only a cost basis inside the labor catalog (elsewhere `rate:`
 // is a sales-tax or close rate), so this one is counted in that file only.
 const RATE_RE = new RegExp('(?<![.\\w$])["\']?rate["\']?\\s*:\\s*' + NONZERO, 'g');
@@ -116,6 +120,7 @@ function scanJoined(body, readable) {
     for (const m of text.matchAll(KEY_RE)) {
       const before = text.slice(Math.max(0, m.index - 60), m.index);
       if (ALLOW_BEFORE.some(([re]) => re.test(before))) { allowed++; continue; }
+      if (isNeutral(m[1], m[2])) continue;
       bump(m[1]);
     }
     if (RATE_FILES.has(part.file)) for (const m of text.matchAll(RATE_RE)) { void m; bump('rate'); }
@@ -156,6 +161,9 @@ console.log('──────────────────────�
   const rb = scanJoined(benign, true);
   ok('does not flag CSS margin, zero seeds, property reads, tax rates, permit fees, canvassing budget or comments',
      !rb.counts['js/ok.js'] && rb.allowed === 2);
+  const neutral = '/*! concat: js/catalog-costs.js */\nvar D={overheadMultiplier:1,profitMarginPct:0},E={overheadMultiplier:1.2,profitMarginPct:15};\n;\n';
+  ok('skips the neutral overhead multiplier (1) but flags a real one (1.2) and a real margin',
+     JSON.stringify(scanJoined(neutral, false).counts['js/catalog-costs.js']) === JSON.stringify({ overheadMultiplier: 1, profitMarginPct: 1 }));
   const rate = '/*! concat: js/estimate-labor-catalog.js */\nvar L = { a: { rate: 65 } };\n;\n';
   ok('counts labor rates inside the labor catalog only', (scanJoined(rate, true).counts['js/estimate-labor-catalog.js'] || {}).rate === 1);
 }
