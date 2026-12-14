@@ -330,6 +330,26 @@ section('H. D2: the one write it becomes', () => {
   ok('old email kept once even when the co-owner uses it', same(p.altEmailsAdd, ['devon@example.test']));
   p = leadPatch({ email: 'new@example.test', phone: '513-555-0333', address: '8 Yew Rd', coEmail: 'pat@example.test' }, { id: 'Q', email: 'q@example.test', phone: '513-555-0144' });
   ok('the largest write is still only these keys', Object.keys(p.set).every((k) => ALLOWED.indexOf(k) !== -1) && Object.keys(p.set).length === 5 && same(p.altEmailsAdd, ['q@example.test', 'pat@example.test']), p);
+  // F9 (final fixes 2026-12-14): leadPatch had a helper function named keep (for second emails) AND a variable named keep (the number
+  // to keep) in one scope. It worked only because every call to the function came before the variable was set. A co-owner's email and a
+  // new phone number in the same write must both land, and the name must be declared once.
+  p = leadPatch({ phone: '513-555-0333', coEmail: 'pat@example.test' }, { id: 'Q', email: 'q@example.test', phone: '513-555-0144' });
+  ok('F9: a co-owner email and a new phone number together: the email is added, the phone is the main one, the old number is kept under its own key',
+    same(p.altEmailsAdd, ['pat@example.test']) && p.set.phone === '513-555-0333' && p.set.phoneDigits === '5135550333' && Object.keys(p.set).some((k) => k !== 'phone' && k !== 'phoneDigits' && p.set[k] === '513-555-0144') && same(p.blocked, []), p);
+  p = leadPatch({ email: 'new@example.test', phone: '513-555-0333', coEmail: 'pat@example.test' }, { id: 'Q', email: 'q@example.test', phone: '513-555-0144' });
+  ok('F9: a new main email, a co-owner email and a new phone together: the old email and the co-owner are both added, once each',
+    same(p.altEmailsAdd, ['q@example.test', 'pat@example.test']) && p.set.email === 'new@example.test' && p.set.phone === '513-555-0333', p);
+  p = leadPatch({ phone: '513-555-0333', coEmail: 'pat@example.test' }, { id: 'K', email: '', phone: '', phoneDigits: '5135550144' });
+  ok('F9: a customer whose only number is the match key: the co-owner email is added, the key follows the new number, the old number is kept as text',
+    same(p.altEmailsAdd, ['pat@example.test']) && p.set.phoneDigits === '5135550333' && Object.keys(p.set).some((k) => k !== 'phone' && k !== 'phoneDigits' && /555-0144/.test(String(p.set[k]))), p);
+  const patchSrc = (() => {
+    const src = fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-customer-link.js'), 'utf8');
+    const from = src.indexOf('function leadPatch(');
+    const to = src.indexOf('\n  function ', from + 10);
+    return from === -1 || to === -1 ? '' : src.slice(from, to);
+  })();
+  const keepBindings = (patchSrc.match(/\b(?:var|let|const|function)\s+keep\b/g) || []);
+  ok('F9: leadPatch declares the name "keep" once (the helper), and the number to keep has its own name', patchSrc.length > 500 && keepBindings.length === 1 && /function keep\(/.test(patchSrc) && /\btoKeep\b/.test(patchSrc), [patchSrc.length, keepBindings]);
   ok('junk is never written', same(leadPatch({ email: 'ask her', phone: '555', coEmail: 'nope' }, BARE).set, {}) && same(leadPatch({ email: 'ask her', coEmail: 'nope' }, BARE).altEmailsAdd, []));
   ok('nothing decided is nothing to write', same(leadPatch({}, C).set, {}) && same(leadPatch(null, C).altEmailsAdd, []));
   p = leadPatch({ email: 'new@example.test', coEmail: 'pat@example.test' }, Object.assign({}, C, { altEmails: ['x@example.test'] }));

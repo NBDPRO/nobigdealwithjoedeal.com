@@ -282,8 +282,8 @@
 
     var p = str(d.phone), nP = normPhone(p), cP = str(c.phone);
     if (nP && nP !== normPhone(cP)) {
-      var keep = numberToKeep(c);
-      var slot = keep ? phoneSlot(c, keep) : '';
+      var toKeep = numberToKeep(c);
+      var slot = toKeep ? phoneSlot(c, toKeep) : '';
       if (slot === null) blocked.push('phone');
       else {
         // phoneDigits is the main number's match key and follows it (inbound texts
@@ -298,7 +298,7 @@
         if (!oldKey) set.phoneDigits = phoneDigits(p);
         // The replaced number is never written as a second number when it IS the
         // new main number (typed again, as the key or written another way).
-        if (slot && normPhone(keep) !== nP) set[slot] = keep;
+        if (slot && normPhone(toKeep) !== nP) set[slot] = toKeep;
       }
     }
 
