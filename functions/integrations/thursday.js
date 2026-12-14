@@ -40,6 +40,7 @@
 
 const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('./heartbeat'); // heartbeat-wrapped drop-in for the v2 scheduler
 const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -465,7 +466,58 @@ async function notifyAll(ref, data, ctx) {
   if (Object.keys(results).length) await ref.update(results);
 }
 
-exports._test = { notifyAll, extract, hydrateInto, alertProcessingFailure }; // test seam (tests/ping-volume-2026-10-13.test.js): the quiet-hours hold
+// ── Recording copy retries (gap 2026-12-11 #9) ──────────────────────────────
+// A first copy that failed (Bland's file not ready yet, a timeout) left the
+// call with no audio for good. Every 30 minutes, calls from the last week
+// whose copy failed are tried again, at most 5 copies in all
+// (thursday-logic recordingRetryDue). Copies to Storage only: it sends
+// nothing to anyone. A success re-projects through thursdayCallProcess, so
+// the Calls screen's Play appears on its own. Calls that used every try are
+// reported by callWatch ("Thursday recording(s) could not be copied").
+async function retryRecordings({ db: fdb, nowMs, key, save, log }) {
+  const out = { scanned: 0, tried: 0, saved: 0, failed: 0, skipped: 0 };
+  if (!key) return Object.assign(out, { state: 'no-key' });
+  const since = new Date(nowMs - T.RECORDING_RETRY_WINDOW_MS);
+  const snap = await fdb.collection('thursday_calls').where('startedAt', '>=', since).limit(500).get();
+  const keepOf = require('../call-retention-logic').thursdayKeep;
+  for (const doc of snap.docs) {
+    out.scanned++;
+    const d = doc.data() || {};
+    if (!T.recordingRetryDue(d, nowMs, keepOf(d))) continue;
+    if (out.tried >= 20) { out.skipped++; continue; } // one run stays well inside its timeout
+    out.tried++;
+    const call = Object.assign({}, d.call || {}, { callId: String(d.callId || (d.call && d.call.callId) || '') });
+    const ownerUid = String(d.userId || d.companyId || '');
+    const attempts = T.recordingAttempts(d) + 1;
+    try {
+      if (!ownerUid) throw new Error('no owner');
+      const rec = await save(call, key, ownerUid);
+      // The call may have been reprocessed meanwhile: never overwrite a path it saved.
+      const cur = await doc.ref.get();
+      if (cur.exists && (cur.data() || {}).recordingPath) { out.skipped++; continue; }
+      await doc.ref.update({
+        recordingPath: rec.path, recordingBytes: rec.bytes, recordingContentType: rec.contentType,
+        recordingError: FieldValue.delete(), recordingAttempts: attempts, recordingTriedAt: new Date(nowMs),
+      });
+      out.saved++;
+    } catch (e) {
+      out.failed++;
+      await doc.ref.update({ recordingError: String(e && e.message || e).slice(0, 200), recordingAttempts: attempts, recordingTriedAt: new Date(nowMs) })
+        .catch((w) => { if (log) log.warn('thursday: recording retry write failed', { doc: doc.id, err: w && w.message }); });
+    }
+  }
+  if (log) log.info('thursday: recording retry', out);
+  return Object.assign(out, { state: 'ran' });
+}
+
+exports.thursdayRecordingRetry = onSchedule(
+  { schedule: '*/30 * * * *', timeZone: 'America/New_York', region: REGION, timeoutSeconds: 300, memory: '512MiB', maxInstances: 1, secrets: [SECRETS.BLAND_API_KEY] },
+  async () => {
+    await retryRecordings({ db: db(), nowMs: Date.now(), key: blandKey(), save: saveRecording, log: logger });
+  }
+);
+
+exports._test = { notifyAll, extract, hydrateInto, alertProcessingFailure, retryRecordings }; // test seam (tests/ping-volume-2026-10-13.test.js): the quiet-hours hold
 exports._test.processCall = (ref, data) => processCall(ref, data); // tests/thursday-kill-switch-2026-11-25.test.js (processCall is defined below)
 
 // ── Processing trigger ──────────────────────────────────────────────────────

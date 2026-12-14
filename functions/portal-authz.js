@@ -32,6 +32,27 @@ function canManageLead(claims, uid, lead) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// Team access (owner's decision, 2026-12-10, "Owner and managers can"): the
+// company owner and managers act on ANY estimate / customer / e-sign envelope
+// of their own company, not only their own; reps still only their own. The
+// e-sign handlers (esign-envelope.js, through esign-logic.js) ask this, once
+// per record they touch, next to their own uid comparison (the creator, or the
+// envelope's sender, passes on that alone). canManageLead above is a different
+// decision (who may mint a PORTAL link: company_admin only) and is left alone.
+//
+// staffOfRecord: a company_admin or manager whose companyId claim equals the
+// record's companyId. Both must be non-empty strings: a missing, empty or
+// non-string companyId on EITHER side refuses, so a legacy record with no
+// companyId stays creator-only. A platform admin is not staff here (the e-sign
+// handlers never admitted one, and still do not).
+function staffOfRecord(claims, rec) {
+  if (!claims || !rec) return false;
+  if (claims.role !== 'company_admin' && claims.role !== 'manager') return false;
+  const mine = claims.companyId, theirs = rec.companyId;
+  return typeof mine === 'string' && mine !== '' && typeof theirs === 'string' && theirs !== '' && mine === theirs;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // 2026-09-25 (review of PR #1777) — portal reads scoped to the TENANT, not
 // just the lead id.
 //
@@ -184,6 +205,6 @@ function viewCountsAsOpen(tok, isPoll, nowMs) {
 }
 
 module.exports = {
-  canManageLead, portalTenant, recordInPortalTenant, tokenMatchesLead,
+  canManageLead, staffOfRecord, portalTenant, recordInPortalTenant, tokenMatchesLead,
   portalTokenRefusal, portalLinkRefusal, viewCountsAsOpen, POLL_SESSION_MS,
 };

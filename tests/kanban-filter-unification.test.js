@@ -93,10 +93,12 @@ ok('VIEW_JOBS does NOT contain contract_signed (unchanged — stageOptionsForTyp
 // inserting — is why only this literal moved: neither consumer above cares
 // about VIEW_JOBS's member ORDER, only its contract_signed-exclusion and
 // membership-test semantics, both still intact.
-eq('VIEW_JOBS still has exactly 13 members', VIEW_JOBS.length, 13);
+// 2026-12-12 (Jo's live test): 13 -> 14, invoiced inserted before
+// final_payment. Order matters only for the Jobs tab column order.
+eq('VIEW_JOBS still has exactly 14 members', VIEW_JOBS.length, 14);
 
 console.log('\n  VIEW_JOBS_BOARD — the Jobs tab\'s real column list');
-eq('VIEW_JOBS_BOARD = [contract_signed, ...VIEW_JOBS] (14 members)', VIEW_JOBS_BOARD.length, 14);
+eq('VIEW_JOBS_BOARD = [contract_signed, ...VIEW_JOBS] (15 members)', VIEW_JOBS_BOARD.length, 15);
 eq('VIEW_JOBS_BOARD[0] is contract_signed (its own leading column)', VIEW_JOBS_BOARD[0], S.CONTRACT_SIGNED);
 ok('VIEW_JOBS_BOARD is VIEW_JOBS with exactly one prepended member',
   JSON.stringify(VIEW_JOBS_BOARD.slice(1)) === JSON.stringify(VIEW_JOBS));
@@ -240,9 +242,9 @@ console.log('\ndocument-generator.js — wiring (source-text)');
 console.log('\nmoney-dashboard.js / analytics-kpi.js — literal patched (source-text, deliberately NOT restructured)');
 {
   const mdSrc = read('docs/pro/js/money-dashboard.js');
-  ok('money-dashboard.js WON_STAGES now includes \'collections\'', /'deductible_collected', 'collections', 'warranty_claim', 'Complete'/.test(mdSrc));
+  ok('money-dashboard.js WON_STAGES now includes \'collections\'', /'deductible_collected', ('invoiced', )?'collections', 'warranty_claim', 'Complete'/.test(mdSrc));
   const akSrc = read('docs/pro/js/analytics-kpi.js');
-  ok('analytics-kpi.js WON_STAGES now includes \'collections\'', /'deductible_collected', 'collections', 'warranty_claim', 'Complete'/.test(akSrc));
+  ok('analytics-kpi.js WON_STAGES now includes \'collections\'', /'deductible_collected', ('invoiced', )?'collections', 'warranty_claim', 'Complete'/.test(akSrc));
   // 2026-09-15 (Warranty Claim lane): same two self-contained literals gain
   // 'warranty_claim' the same day, for the same reason 'collections' did.
   ok('money-dashboard.js WON_STAGES now includes \'warranty_claim\'', /'collections', 'warranty_claim'/.test(mdSrc));

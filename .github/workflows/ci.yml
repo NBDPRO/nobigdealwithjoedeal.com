@@ -88,6 +88,24 @@ concurrency:
 #
 # If a job starts timing out legitimately, RAISE the cap — do not
 # remove it. A job with no ceiling is the failure mode this fixes.
+#
+# APT SOURCES GUARD (added 2026-12-10). The same install step failed a
+# new way: five browser jobs on three unrelated PRs (@shard1, @engines,
+# public-e2e, public-e2e-webkit) died with dozens of "E: Unable to locate
+# package fonts-unifont" / "has no installation candidate" lines. On those
+# runners the `apt-get update` that --with-deps runs fetched ONLY
+# packages.microsoft.com (4 lines, 401 kB), no error, nothing from Ubuntu.
+# Passing jobs on the same image (ubuntu-26.04 20261207.23.1) start with
+# "Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist" and read resolute,
+# -updates, -backports and -security from an Ubuntu mirror. So the step
+# "Make sure apt can see the Ubuntu archive" (scripts/ci-apt-ready.sh) now
+# runs before EVERY --with-deps install: healthy, it prints one line; if
+# apt cannot see the archive it prints a ::warning:: and the /etc/apt
+# state, adds one archive.ubuntu.com deb822 source, updates again, and
+# fails with a plain ::error:: if that did not help. The runner-side cause
+# is still unknown; the printed state is how the next one tells us.
+# documentation/audit/CI-APT-SOURCES-2026-12-10.md; pinned by
+# tests/ci-apt-ready-2026-12-10.test.js.
 # ─────────────────────────────────────────────────────────────
 
 jobs:
@@ -737,6 +755,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-supco-test 'node firestore-rules.supplements-company.test.js'
+      # Estimate team access (2026-12-10, owner's decision): company_admin / manager edit, assign and archive ANY estimate of their company; reps only their own; a manager cannot take ownership or move a quote to another tenant's customer; expression cost measured. Own file.
+      - name: Run estimate-team-access rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-estteam-test 'node firestore-rules.estimate-team-access-2026-12-10.test.js'
       # Reputation review log (2026-10-19): review_log/{leadId}, owner/company_admin only. Own file.
       - name: Run review-log rules tests under emulator
         run: |
@@ -1315,6 +1338,8 @@ jobs:
         run: |
           cd functions
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1401,6 +1426,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1444,6 +1471,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1487,6 +1516,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
@@ -1613,6 +1644,13 @@ jobs:
         run: |
           cd tests
           node layouts-visual-audit-2026-10-19.test.js
+      # The Job Templates proposal on a 320 px phone (PR 3423 review, 2026-12-10): a full reroof's price
+      # table and every Total end inside the paper; 360 / 390 px and desktop keep their layout. Same server,
+      # same Chromium (Google Fonts answered empty, so it paints in the fallback stacks).
+      - name: Run the Job Templates proposal phone-fit check
+        run: |
+          cd tests
+          node job-template-proposal-phone-fit-2026-12-10.test.js
       # The client PDF engines on the same sample account (2026-10-16: jsPDF
       # 4.2.1 + the html2pdf 0.14.0 build on that one jsPDF): Download PDF on
       # an invoice and a signed contract, and the estimate export.
@@ -1620,6 +1658,15 @@ jobs:
         run: |
           cd tests
           node pdf-export-walk-2026-10-16.test.js
+      # A file in the installed iPhone app (2026-12-10): with navigator.standalone and a touch
+      # screen forced, the viewer's Share PDF hands the share sheet one PDF file, Preview PDF
+      # draws the real pages in the app (pdf.js) and Back returns; no download, no new window,
+      # the page never changes address. With the flag off, Download PDF still downloads.
+      # Same server, same Chromium.
+      - name: Run the installed iPhone app file walk
+        run: |
+          cd tests
+          node installed-iphone-file-handoff-2026-12-10.test.js
       # The deploy minifies docs/pro right before Hosting (firebase-deploy.yml,
       # scripts/minify-shipped.js). Minify this checkout the same way and walk
       # again, so the code that ships is the code a browser test ran. Only
@@ -1655,6 +1702,10 @@ jobs:
         run: |
           cd tests
           node pdf-export-walk-2026-10-16.test.js
+      - name: Run the installed iPhone app file walk against the minified build
+        run: |
+          cd tests
+          node installed-iphone-file-handoff-2026-12-10.test.js
 
   # CRITICAL RECIPE NOTE: tests/playwright.config.js defaults baseURL to
   # PRODUCTION — PLAYWRIGHT_BASE_URL must stay pinned to the hosting
@@ -1680,6 +1731,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       # Chromium ONLY since 2026-10-24 (Jo's call). From 2026-09-08 this job
       # also installed webkit for the mobile-webkit project, and `--with-deps
       # webkit` pulls ~180 apt packages from a mirror that crawls: it ran this
@@ -1734,6 +1787,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright webkit
         run: |
           cd tests
@@ -1788,6 +1843,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       # NO bare `playwright` argument here — install the workspace AS PINNED,
       # the same two lines visual-regression and visual-brand-tokens use (and
       # which pass). `npm install … playwright` adds playwright@latest ON TOP of
@@ -1856,6 +1913,8 @@ jobs:
         run: |
           cd tests/visual
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests/visual
@@ -1902,6 +1961,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests

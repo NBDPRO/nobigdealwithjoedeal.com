@@ -4156,10 +4156,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // "📎 View" — opens the proof from the SDK's own bytes (Storage rules apply:
   // the uploader and a platform admin can read it). The tab is opened
   // synchronously first so a phone's popup blocker doesn't eat it after the
-  // await.
+  // await. Not in the installed iPhone app (one window): there the
+  // window.open(url) below runs, and that app's window.open hands the file to
+  // the share sheet (standalone-compat.js).
   async function viewProofUI(invoiceId, index) {
     let w = null;
-    try { w = window.open('about:blank', '_blank'); if (w) w.opener = null; } catch (_) { w = null; }
+    try { w = window._iosApp === true ? null : window.open('about:blank', '_blank'); if (w) w.opener = null; } catch (_) { w = null; }
     try {
       const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
       const pays = (snap.exists() && Array.isArray(snap.data().payments)) ? snap.data().payments : [];

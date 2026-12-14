@@ -120,6 +120,10 @@ exports.recordCustomerEvent = onRequest({
     return;
   }
 
+  // A rep's own preview (portal-token-mint.js purpose 'preview') is not the
+  // homeowner: no audit row, no metric, nothing for the strike trigger to see.
+  if (tok.purpose === 'preview') { res.status(204).end(); return; }
+
   if (isMetric) {
     const t = metricTarget(tok, type, metricKind, Date.now());
     try {

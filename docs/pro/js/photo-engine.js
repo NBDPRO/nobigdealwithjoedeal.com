@@ -980,7 +980,7 @@
   const GEO_WAIT_MS = 1500;
 
   const _PHASE_DURING = ['install_in_progress', 'in_progress'];
-  const _PHASE_AFTER = ['install_complete', 'final_photos', 'deductible_collected', 'final_payment',
+  const _PHASE_AFTER = ['install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment',
     'collections', 'closed', 'warranty_claim', 'warranty_repaired', 'complete', 'closed_won'];
   const _PHASE_BEFORE = ['new', 'new_lead', 'contacted', 'inspected', 'claim_filed', 'adjuster_meeting_scheduled',
     'adjuster_inspection_done', 'scope_received', 'estimate_submitted', 'estimate_sent', 'supplement_requested',

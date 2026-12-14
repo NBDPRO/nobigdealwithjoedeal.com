@@ -42,7 +42,6 @@ const slash = (p) => p.split(path.sep).join('/');
 const KNOWN_DRIFT = {
   'pro/js/claude-proxy.js': ['4', '5'],
   'pro/css/google-calendar.css': ['6', '9'],
-  'pro/js/customer-checklist.js': ['2', '4'],
   'pro/css/landing.css': ['2', '4'],
 };
 

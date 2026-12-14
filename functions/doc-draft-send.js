@@ -140,7 +140,7 @@ async function prepareDraftSend(input, deps) {
   if ((!draft.companyId || !lead.companyId) && draft.userId && lead.userId && String(draft.userId) !== String(lead.userId)) {
     return { refusal: refuse(403, 'record_forbidden', 'That draft does not belong to this customer.') };
   }
-  const spec = D.DRAFT_KINDS[String(draft.kind || '')];
+  const spec = D.sendableKind(draft.kind);
   if (!spec) return { refusal: refuse(422, 'unknown_draft_kind', 'This draft cannot be sent from here.') };
   if (draft.channel !== 'email') {
     return { refusal: refuse(422, 'not_email_draft', 'This draft has no email to send to — copy it instead.') };

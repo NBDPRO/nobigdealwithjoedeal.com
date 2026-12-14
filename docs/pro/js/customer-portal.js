@@ -57,12 +57,12 @@
   // getHomeownerPortalView Cloud Function resolves to a redacted homeowner
   // view server-side. The legacy dead builders were pruned 2026-07-20 (see
   // header note).
-  async function mintTokenUrl(leadId) {
+  async function mintTokenUrl(leadId, purpose) {
     if (!leadId) throw new Error('leadId required');
     const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
     const fns = mod.getFunctions();
     const call = mod.httpsCallable(fns, 'createPortalToken');
-    const res = await call({ leadId: leadId, ttlDays: 30 });
+    const res = await call({ leadId: leadId, ttlDays: 30, purpose: purpose });
     const token = res && res.data && res.data.token;
     if (!token) throw new Error('No token returned');
     return location.origin + '/pro/portal.html?token=' + encodeURIComponent(token);
@@ -189,7 +189,7 @@
   async function previewPortal(leadId) {
     if (!leadId) return;
     try {
-      const url = await mintTokenUrl(leadId);
+      const url = await mintTokenUrl(leadId, 'preview');
       // Tag it as a rep view. Unframed and untagged, this opens the real
       // portal as if the homeowner had: portal.js emits portal_open and
       // estimate_view, the latter pushing the rep a "your customer is

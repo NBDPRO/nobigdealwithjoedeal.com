@@ -717,14 +717,27 @@ async function authenticate(raw) {
   return { key, ref: snap.ref };
 }
 
+// The 401 challenge (RFC 6750 §3; MCP auth spec 2025-06-18). This door takes
+// only a static per-bot key and has no OAuth server: a client that gets a 401
+// (mcp-remote, a desktop connector) reads this header, then probes the
+// /.well-known/oauth-* paths, which answer a JSON 404 below (firebase.json
+// rewrites them here). error="invalid_token" only when a key was sent and
+// refused (revoked, unknown, creator offboarded); none when no key came.
+const AUTH_CHALLENGE = 'Bearer realm="nbd-crm"';
+const NO_OAUTH = { error: 'not_found', error_description: 'This server has no OAuth. Send the bot key as the header Authorization: Bearer <key>.' };
+function challenge(res, keySent) {
+  res.set('WWW-Authenticate', keySent ? AUTH_CHALLENGE + ', error="invalid_token"' : AUTH_CHALLENGE);
+}
+
 async function handleHttp(req, res) {
   res.set('Cache-Control', 'no-store');
+  if (/^\/\.well-known\/oauth-/.test(String(req.path || ''))) { res.status(404).json(NO_OAUTH); return; }
   if (process.env.AGENT_MCP_DISABLED === 'true') { res.status(503).json(L.rpcError(null, -32000, 'The CRM connection is switched off.')); return; }
   if (req.method !== 'POST') { res.set('Allow', 'POST'); res.status(405).end(); return; }
   const m = /^Bearer\s+(nbdk_[A-Za-z0-9_-]{20,80})$/.exec(String(req.get('authorization') || ''));
-  if (!m) { res.status(401).json(L.rpcError(null, -32001, 'Missing or bad key')); return; }
+  if (!m) { challenge(res, false); res.status(401).json(L.rpcError(null, -32001, 'Missing or bad key')); return; }
   const auth = await authenticate(m[1]);
-  if (!auth.key) { res.status(auth.status).json(auth.body); return; }
+  if (!auth.key) { if (auth.status === 401) challenge(res, true); res.status(auth.status).json(auth.body); return; }
   const key = auth.key;
   const rl = await enforceRateLimit('agentMcp', key.id, CALLS_PER_HOUR, 3600000).catch((e) => ({ allowed: false, err: e }));
   if (rl && rl.allowed === false) { res.set('Retry-After', '600'); res.status(429).json(L.rpcError(null, -32002, 'Rate limit — slow down')); return; }
