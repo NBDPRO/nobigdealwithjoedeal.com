@@ -708,8 +708,11 @@ async function main() {
     ok('control: a fully priced estimate still reaches the customer card', P.cards.length === 1, P.cards.length);
   });
 
-  await section('8. C2: the Firebase client\'s own "internal" (no signal) is said in words; a message the server wrote is kept (replay 2026-12-14)', async () => {
+  await section('8. C2 / F1: only the client\'s own "no signal" is said as "nothing was sent"; a timeout or a server "INTERNAL" is not (replay 2026-12-14, final fix F1)', async () => {
     const OFFLINE = 'No connection, so nothing was sent. Try again when you have signal.';
+    // functions/esign-envelope.js dispatchToSigner emails the homeowner BEFORE it saves (timeoutSeconds 60): after a
+    // 60 s timeout, or a crash after the email, the email may have gone out. No claim either way, and no "try again".
+    const UNSURE = 'We could not confirm it was sent. Check the estimate\'s status before sending again.';
     const send = async (thrown, o) => {
       const B = boot();
       await open(B, { leadId: 'L1' });
@@ -718,6 +721,7 @@ async function main() {
       const r = await B.T.sendForSignature(o);
       return { B, r, line: B.el('v2signStatus').textContent, toasts: B.toasts() };
     };
+    const claimsNothingSent = (line) => /nothing was sent|No connection|try again when you have signal/i.test(line);
     // The Firebase client, on a status-0 network failure: code "functions/internal", message "internal".
     let a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }));
     ok('code functions/internal with message "internal": the line says there was no connection and nothing was sent', a.r === 'failed' && a.line === OFFLINE, [a.r, a.line]);
@@ -726,24 +730,48 @@ async function main() {
     a = await send({ message: 'internal' });
     ok('a bare { message: "internal" } with no code says it in words too', a.line === OFFLINE && a.toasts.indexOf('internal') === -1, [a.line, a.toasts]);
     a = await send(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
-    ok('functions/unavailable (the client\'s own word for it)', a.line === OFFLINE, a.line);
-    a = await send(Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }));
-    ok('functions/deadline-exceeded (no answer in time)', a.line === OFFLINE, a.line);
+    ok('functions/unavailable (no answer at all): nothing was sent', a.line === OFFLINE, a.line);
     a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }), { inPerson: true });
     ok('Sign Now (in person) says it the same way', a.line === OFFLINE, a.line);
     a = await send(Object.assign(new Error('internal'), { code: 'internal' }));
     ok('the code without the "functions/" prefix is the same', a.line === OFFLINE, a.line);
 
-    // Either field can carry the word alone: the message with no code, or the code with no message.
+    // F1: a timeout, or a server that answered "INTERNAL", may have sent the email: no claim either way.
+    a = await send(Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }));
+    ok('F1: functions/deadline-exceeded (the email may already be out): "could not confirm", not "nothing was sent"', a.r === 'failed' && a.line === UNSURE && !claimsNothingSent(a.line), [a.r, a.line]);
+    ok('...the toast says the same, and the callable was reached once', a.toasts.indexOf(UNSURE) !== -1 && a.B.calls.filter((c) => c[0] === 'callable-thrown').length === 1, [a.toasts, a.B.calls.map((c) => c[0])]);
+    a = await send(Object.assign(new Error('INTERNAL'), { code: 'functions/internal' }));
+    ok('F1: a server 500 that came back with the message "INTERNAL" (a crash after the email): could not confirm', a.line === UNSURE && !claimsNothingSent(a.line), a.line);
+    ok('...and no toast says "nothing was sent" or shows the raw word', a.toasts.indexOf(UNSURE) !== -1 && !a.toasts.some((m) => claimsNothingSent(m) || m === 'INTERNAL'), a.toasts);
     a = await send({ message: 'Internal' });
-    ok('the message is matched whatever its case', a.line === OFFLINE, a.line);
+    ok('F1 (flipped on purpose): the case of the message matters, "Internal" is not the client\'s own "internal"', a.line === UNSURE, a.line);
+    a = await send({ message: 'FUNCTIONS/INTERNAL' });
+    ok('F1: "FUNCTIONS/INTERNAL" is the same as "INTERNAL"', a.line === UNSURE, a.line);
+    a = await send(Object.assign(new Error('internal'), { code: 'functions/deadline-exceeded' }));
+    ok('F1: the word "internal" under a deadline-exceeded code is not a no-signal failure either', a.line === UNSURE, a.line);
+    a = await send(Object.assign(new Error('DEADLINE_EXCEEDED'), { code: 'functions/deadline-exceeded' }));
+    ok('F1: a server-worded deadline (DEADLINE_EXCEEDED)', a.line === UNSURE, a.line);
+    a = await send(Object.assign(new Error('UNAVAILABLE'), { code: 'functions/unavailable' }));
+    ok('F1: "unavailable" is no answer at all in any case: nothing was sent', a.line === OFFLINE, a.line);
+
+    // Either field can carry the word alone: the message with no code, or the code with no message.
     a = await send({ message: 'functions/internal' });
-    ok('a message that still carries the "functions/" prefix is the same', a.line === OFFLINE, a.line);
+    ok('a message that still carries the "functions/" prefix is the same as "internal"', a.line === OFFLINE, a.line);
     a = await send({ message: '  internal  ' });
     ok('...and padding around the message does not hide it', a.line === OFFLINE, a.line);
-    for (const code of ['functions/unavailable', 'unavailable', 'functions/deadline-exceeded', 'deadline-exceeded', 'functions/internal', 'FUNCTIONS/UNAVAILABLE']) {
+    a = await send({ message: '  INTERNAL  ' });
+    ok('...nor does it turn "INTERNAL" into the lowercase word', a.line === UNSURE, a.line);
+    for (const [code, want, what] of [
+      ['functions/unavailable', OFFLINE, 'nothing was sent'],
+      ['unavailable', OFFLINE, 'nothing was sent'],
+      ['FUNCTIONS/UNAVAILABLE', OFFLINE, 'nothing was sent'],
+      ['functions/deadline-exceeded', UNSURE, 'could not confirm'],
+      ['deadline-exceeded', UNSURE, 'could not confirm'],
+      ['functions/internal', UNSURE, 'could not confirm'],
+      ['internal', UNSURE, 'could not confirm'],
+    ]) {
       a = await send(Object.assign(new Error(''), { code }));
-      ok('no words at all, only the code "' + code + '": said in words, not the old fallback', a.line === OFFLINE && a.toasts.indexOf(OFFLINE) !== -1, [a.line, a.toasts]);
+      ok('no words at all, only the code "' + code + '": ' + what + ' (a code alone cannot show the client\'s own status-0 "internal")', a.line === want && a.toasts.indexOf(want) !== -1, [a.line, a.toasts]);
     }
 
     // Control: a sentence the server wrote is shown as it is.
@@ -752,9 +780,20 @@ async function main() {
     ok('control: a server-sent readable message is kept as it is', a.line === SERVER && a.toasts.indexOf(SERVER) !== -1, [a.line, a.toasts]);
     a = await send(Object.assign(new Error('The contract could not be built. Try again in a minute.'), { code: 'functions/internal' }));
     ok('control: a server-sent message on an "internal" error is kept as well', a.line === 'The contract could not be built. Try again in a minute.', a.line);
+    a = await send(Object.assign(new Error('The contract could not be built. Try again in a minute.'), { code: 'functions/deadline-exceeded' }));
+    ok('control: a server-sent message on a deadline code is kept as well', a.line === 'The contract could not be built. Try again in a minute.', a.line);
     // Nothing to say at all: the old fallback.
     a = await send(Object.assign(new Error(''), { code: 'functions/unknown' }));
     ok('an error with no words falls back to the old sentence', a.line === 'Could not send for signature — try again.', a.line);
+    // The rep who taps Send again after "could not confirm" is not locked out: the button is back and a send goes out.
+    const R = boot();
+    await open(R, { leadId: 'L1' });
+    R.price();
+    let nCalls = 0;
+    R.W._httpsCallable = () => async () => { nCalls++; if (nCalls === 1) throw Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }); return { data: { ok: true, link: 'https://example.test/sign/abc', emailed: true } }; };
+    const r1 = await R.T.sendForSignature();
+    const r2 = await R.T.sendForSignature();
+    ok('after "could not confirm" a second tap sends (the button is not left stuck)', r1 === 'failed' && r2 === 'sent' && nCalls === 2, [r1, r2, nCalls]);
   });
 
   await section('9. C3: the result of a send is scrolled to the middle, clear of the step bar (replay 2026-12-14)', async () => {

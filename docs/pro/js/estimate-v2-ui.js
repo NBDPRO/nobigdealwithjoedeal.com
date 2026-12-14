@@ -4706,14 +4706,27 @@
   // the Firebase client throws code "functions/internal" with the message
   // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
   // not a sentence a rep can read. A sentence the server wrote is kept.
+  // "Nothing was sent" is claimed only where it is true. The function emails
+  // the homeowner BEFORE it saves (timeoutSeconds 60), so a timeout, or a
+  // server that answered "INTERNAL" after the email, may have sent it; the
+  // client tells those apart from its own status-0 failure only by the case of
+  // the message ("internal" is the client's, a server body is "INTERNAL"). A
+  // rep who is told "nothing was sent" sends again: a second signing email.
   const _CLIENT_WORDS = ['internal', 'unavailable', 'deadline-exceeded'];
+  const MSG_SEND_UNCONFIRMED = 'We could not confirm it was sent. Check the estimate\'s status before sending again.';
   function _sendErrorLine(e) {
     const msg = String((e && e.message) || '').trim();
-    const bare = msg.toLowerCase().replace(/^functions\//, '');
+    const word = msg.replace(/^functions\//i, '');   // the case of the word is kept: it says who wrote it
+    const bare = word.toLowerCase().replace(/_/g, '-');
     const code = String((e && e.code) || '').toLowerCase().replace(/^functions\//, '');
     if (msg && _CLIENT_WORDS.indexOf(bare) === -1) return msg;
-    if (_CLIENT_WORDS.indexOf(bare) !== -1 || _CLIENT_WORDS.indexOf(code) !== -1) return MSG_SEND_NO_CONNECTION;
-    return MSG_SEND_FAILED;
+    if (_CLIENT_WORDS.indexOf(bare) === -1 && _CLIENT_WORDS.indexOf(code) === -1) return MSG_SEND_FAILED;
+    const said = msg ? bare : code;
+    // No answer at all: the request never ran.
+    if (said === 'unavailable') return MSG_SEND_NO_CONNECTION;
+    // The client's own status-0 failure: the exact lowercase "internal", under no other code.
+    if (word === 'internal' && (code === '' || code === 'internal')) return MSG_SEND_NO_CONNECTION;
+    return MSG_SEND_UNCONFIRMED;
   }
   const _CUST_ASK = {
     save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
