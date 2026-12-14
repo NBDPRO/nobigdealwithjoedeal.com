@@ -4269,15 +4269,23 @@
   // save or send opens the hold and ends it, so nothing held is ever lost.
   let _held = null;   // { attach: { name, text, ded }, notes: [ { text, kind, part, what } ] }
   function _holdOpen() { if (_held) return false; _held = { attach: null, notes: [] }; return true; }
-  function _holdFlush() {
-    const h = _held;
+  function _tellHeld(h) {
     if (!h) return;
     const attach = h.attach, notes = h.notes;
     h.attach = null; h.notes = [];
     if (attach) _toast(attach.text, 'success');
     notes.forEach((n) => _toast(n.text, n.kind));
   }
-  function _holdClose(mine) { if (mine) { _holdFlush(); _held = null; } }
+  function _holdFlush() { _tellHeld(_held); }
+  // The hold ends BEFORE its toasts are told, and a toast that throws is not the save's or the send's problem:
+  // a hold left open would swallow the toasts of every later send (and a caller that never got to its
+  // "button enabled again" line would leave Send disabled for good).
+  function _holdClose(mine) {
+    if (!mine) return;
+    const h = _held;
+    _held = null;
+    try { _tellHeld(h); } catch (e) { console.warn('[EstimateV2UI] held toasts not shown:', e && e.name); }
+  }
   // The estimate saved: one sentence when it was also attached and the customer's
   // email or number was written; else the old toasts.
   function _toastSaved() {
@@ -6724,9 +6732,9 @@
       if (typeof window.showToast === 'function') window.showToast(data.emailed ? 'Contract sent for signature' : 'Signing link ready', data.emailed ? 'success' : 'warning');
       return data.emailed ? 'sent' : 'link';
     } finally {
-      _holdClose(heldHere);
       _signBusy = false;
       if (btn) btn.disabled = false;
+      _holdClose(heldHere);
     }
   }
 

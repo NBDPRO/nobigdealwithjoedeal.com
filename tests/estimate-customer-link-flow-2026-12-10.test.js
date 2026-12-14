@@ -1586,6 +1586,85 @@ async function main() {
     ok('normEmail answers like the server\'s EMAIL_RE on ' + shapes.length + ' shapes', disagree.length === 0, disagree);
   });
 
+  await section('20c. F5: a toast that throws while the held ones are told does not strand the Send button or the hold (final fix F5)', async () => {
+    // The held toasts ("Attached to ...") are told when a send ends. _holdClose ran FIRST in the finally of
+    // sendForSignature, flushed, and only then nulled _held; the Send button and _signBusy were reset after it.
+    // A showToast that throws there left the button disabled, the lock on ("busy" for good) and _held set, so
+    // every later hold was never closed and its toasts never told.
+    const GLEN_TYPED = { name: 'G. Hartley', phone: '513-555-0102' };   // Glen has no email on record: the send is refused after he is attached
+    const attachToast = /^Attached to /;
+    const B = boot();
+    await open(B, {});
+    B.typeIn(GLEN_TYPED);
+    B.price();
+    B.answers.push(rowId(/Glen Hartley/));
+    const realToast = B.W.showToast;
+    let boom = true;
+    B.W.showToast = (m, t) => { if (boom && attachToast.test(String(m))) throw new Error('toast boom'); return realToast(m, t); };
+    let r1 = null, thrown = null;
+    try { r1 = await B.T.sendForSignature(); } catch (e) { thrown = e; }
+    ok('the send is refused (no email on the customer) and the failing toast does not escape it', thrown === null && r1 === 'failed', [String(thrown), r1]);
+    ok('the Send button is enabled again', B.el('v2signBtn').disabled === false, B.el('v2signBtn').disabled);
+    ok('the lock is off: a second tap is not "busy"', (await B.T.sendForSignature()) !== 'busy');
+    ok('the line under the button still says why nothing was sent', /Customer email required/.test(B.el('v2signStatus').textContent), B.el('v2signStatus').textContent);
+    ok('nothing was saved or sent meanwhile', B.saves().length === 0 && B.of('callable').length === 0, [B.saves(), B.of('callable').length]);
+
+    // A later send works, and its held toasts are told: the hold was closed, not left open.
+    boom = false;
+    B.typeIn({ email: 'glen.new@example.test' });
+    const r2 = await B.T.sendForSignature();
+    ok('a later send goes out (the email is written to the customer first, as always)', r2 === 'sent' && B.of('callable').length === 1, [r2, B.of('callable').length]);
+    ok('...and the Send button is enabled after it', B.el('v2signBtn').disabled === false);
+
+    // The hold is closed for later holds too: what a LATER send held is told when that send ends (it used to wait
+    // in a hold that nobody closed). The second send writes the typed email to the customer (a held "Saved this
+    // email" note), and its save does not land, so the note is told by the close and by nothing else.
+    const C = boot();
+    await open(C, {});
+    C.typeIn(GLEN_TYPED);
+    C.price();
+    C.answers.push(rowId(/Glen Hartley/));
+    const realC = C.W.showToast;
+    let boomC = true;
+    C.W.showToast = (m, t) => { if (boomC && attachToast.test(String(m))) throw new Error('toast boom'); return realC(m, t); };
+    try { await C.T.sendForSignature(); } catch (_) { /* the red run: the throw used to escape */ }
+    boomC = false;
+    C.typeIn({ email: 'glen.new@example.test' });
+    C.W._saveEstimate = async () => null;
+    const nC = C.toasts().length;
+    const rc = await C.T.sendForSignature();
+    ok('a later send that ends early (its save did not land) still tells what it wrote to the customer, once', rc === 'failed' && C.toasts().slice(nC).filter((m) => m === 'Saved this email on Glen Hartley\'s customer record.').length === 1, [rc, C.toasts().slice(nC)]);
+    ok('...and its button is enabled', C.el('v2signBtn').disabled === false);
+
+    // The same flush on the Save path (the same function closes its hold).
+    const D = boot();
+    await open(D, {});
+    D.typeIn(GLEN_TYPED);
+    D.price();
+    D.answers.push(rowId(/Glen Hartley/));
+    D.W._saveEstimate = async () => null;   // the save does not land, so what was held is told when the save ends
+    const realD = D.W.showToast;
+    let boomD = true;
+    D.W.showToast = (m, t) => { if (boomD && attachToast.test(String(m))) throw new Error('toast boom'); return realD(m, t); };
+    let thrownD = null;
+    try { await D.V2.save(); } catch (e) { thrownD = e; }
+    ok('Save: a toast that throws while the held ones are told does not escape the save', thrownD === null, String(thrownD));
+    boomD = false;
+    D.typeIn({ email: 'glen.new@example.test' });
+    const nDd = D.toasts().length;
+    await D.V2.save();
+    ok('Save: the next save tells what it wrote to the customer (its hold was closed)', D.toasts().slice(nDd).filter((m) => m === 'Saved this email on Glen Hartley\'s customer record.').length === 1, D.toasts().slice(nDd));
+
+    // Control: with nothing throwing, the held toasts are told once, in the order they always were.
+    const E = boot();
+    await open(E, {});
+    E.typeIn(GLEN_TYPED);
+    E.price();
+    E.answers.push(rowId(/Glen Hartley/));
+    const rE = await E.T.sendForSignature();
+    ok('control: a refusal after the card tells "Attached to ..." once, and the button is enabled', rE === 'failed' && E.toasts().filter((m) => m === 'Attached to Glen Hartley.').length === 1 && E.el('v2signBtn').disabled === false, [rE, E.toasts()]);
+  });
+
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
     function tree() {
       const mk = (tag) => {
