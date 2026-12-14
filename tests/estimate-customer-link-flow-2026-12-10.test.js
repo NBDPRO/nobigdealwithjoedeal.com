@@ -1855,6 +1855,55 @@ async function main() {
     E.answers.push(rowId(/Glen Hartley/));
     const rE = await E.T.sendForSignature();
     ok('control: a refusal after the card tells "Attached to ..." once, and the button is enabled', rE === 'failed' && E.toasts().filter((m) => m === 'Attached to Glen Hartley.').length === 1 && E.el('v2signBtn').disabled === false, [rE, E.toasts()]);
+
+    // Mutation checks (F5). (1) The page logs that held toasts were not shown, with the error NAME as text: the sandbox console
+    // flattens its arguments with JSON.stringify, which hides an Error's message, so the raw arguments are checked here.
+    const G = boot();
+    await open(G, {});
+    G.typeIn(GLEN_TYPED);
+    G.price();
+    G.answers.push(rowId(/Glen Hartley/));
+    const rawG = [];
+    G.env.sandbox.console.warn = (...a) => { rawG.push(a); };
+    const realG = G.W.showToast;
+    G.W.showToast = (m, t) => { if (attachToast.test(String(m))) throw Object.assign(new Error('Glen Hartley glen.new@example.test 513-555-0102'), { name: 'RangeError' }); return realG(m, t); };
+    let thrownG = null;
+    try { await G.T.sendForSignature(); } catch (e) { thrownG = e; }
+    const loggedG = rawG.filter((a) => /held toasts not shown/.test(String(a[0])));
+    ok('F5: the toast that throws is logged once, with the error NAME as text and no error object (no message, no stack)', thrownG === null && loggedG.length === 1 && loggedG[0].every((x) => typeof x === 'string') && loggedG[0].indexOf('RangeError') !== -1, [String(thrownG), loggedG.map((a) => a.map((x) => typeof x))]);
+
+    // (2) A save made INSIDE a send does not end the send's hold: what the card attached is told when the SEND ends, after the
+    // send's own refusal, not at the end of the save that ran inside it. (The outermost save or send opens the hold and ends it.)
+    const H = boot();
+    await open(H, {});
+    H.typeIn(Object.assign({ email: 'glen.new@example.test' }, GLEN_TYPED));
+    H.price();
+    H.answers.push(rowId(/Glen Hartley/));
+    H.W._saveEstimate = async () => null;   // the save inside the send does not land
+    const rH = await H.T.sendForSignature();
+    const tH = H.toasts();
+    const iAttached = tH.indexOf('Attached to Glen Hartley.');
+    const iRefused = tH.indexOf('The estimate did not save — nothing was sent.');
+    ok('F5: the save inside the send failed, and the send says so', rH === 'failed' && iRefused !== -1, [rH, tH]);
+    ok('F5: the held "Attached to" is told once, after the send\'s own refusal (when the send ends)', tH.filter((m) => m === 'Attached to Glen Hartley.').length === 1 && iAttached > iRefused, [iAttached, iRefused, tH]);
+
+    // (3) The Send button is released BEFORE the held toasts are told, so nothing a toast does can find Send stuck.
+    const J = boot();
+    await open(J, {});
+    J.typeIn(GLEN_TYPED);
+    J.price();
+    J.answers.push(rowId(/Glen Hartley/));
+    const btnAtToast = [];
+    const tapsAtToast = [];
+    const realJ = J.W.showToast;
+    J.W.showToast = (m, t) => {
+      if (attachToast.test(String(m))) { btnAtToast.push(J.el('v2signBtn').disabled); tapsAtToast.push(J.T.sendForSignature()); }   // a tap made while that toast is told
+      return realJ(m, t);
+    };
+    await J.T.sendForSignature();
+    const tapped = await Promise.all(tapsAtToast);
+    ok('F5: the Send button is already enabled when the held "Attached to" toast is told', btnAtToast.length === 1 && btnAtToast[0] === false, btnAtToast);
+    ok('F5: ...and the lock is off too: a tap made then is a send of its own (refused for the missing email), not "busy"', tapped.length === 1 && tapped[0] === 'failed', tapped);
   });
 
   await section('20d. F8: a malformed main email does not hide a good second one, and a cleared box stays cleared (final fix F8)', async () => {
