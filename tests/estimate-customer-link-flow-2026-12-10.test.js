@@ -1043,6 +1043,8 @@ async function main() {
     const ta = A.toasts();
     ok('attached and saved with nothing to write: the two toasts it always raised', ta.indexOf('Attached to Devon Price.') !== -1 && ta.indexOf('✓ Estimate saved') !== -1, ta);
     ok('...and no merged sentence', !ta.some((m) => /^Estimate saved and attached/.test(m)), ta);
+    const ONLY = (list, re) => JSON.stringify(list.filter((m) => re.test(m)));
+    ok('...each told once, the attach first (nothing twice, nothing after the saved toast)', ONLY(ta, /^Attached to |^✓ Estimate saved$/) === JSON.stringify(['Attached to Devon Price.', '✓ Estimate saved']), ta);
 
     // A customer already on the estimate and an email written: saved and written, as before (not attached just now).
     const P = withComms(boot());
@@ -1052,6 +1054,7 @@ async function main() {
     await P.V2.save();
     const tp = P.toasts();
     ok('already attached: "Saved this email" and "Estimate saved" stay as they were', tp.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1 && tp.indexOf('✓ Estimate saved') !== -1, tp);
+    ok('...once each, the email first', JSON.stringify(tp.filter((m) => /^Saved this email on |^✓ Estimate saved$/.test(m))) === JSON.stringify(['Saved this email on Glen Hartley\'s customer record.', '✓ Estimate saved']), tp);
 
     // The estimate did not save after the customer was attached: the attach is still told.
     const X = withComms(boot());
@@ -1064,6 +1067,104 @@ async function main() {
     await X.V2.save();
     const tx = X.toasts();
     ok('a save that did not land still says who it was attached to and what was written, in the old words', tx.indexOf('Attached to Glen Hartley.') !== -1 && tx.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1 && !tx.some((m) => /^Estimate saved and/.test(m)), tx);
+    ok('...the attach first, then the email, once each', JSON.stringify(tx.filter((m) => /^Attached to |^Saved this email on /.test(m))) === JSON.stringify(['Attached to Glen Hartley.', 'Saved this email on Glen Hartley\'s customer record.']), tx);
+
+    // The same when it is a SEND whose save did not land: what was held is still told, when the send ends.
+    const U = withComms(boot());
+    U.noBump = true;
+    await open(U, {});
+    U.typeIn(typedForGlen);
+    U.price();
+    U.answers.push((card) => rowId(/Glen Hartley/)(card));
+    U.W._saveEstimate = async () => null;
+    const ru = await U.T.sendForSignature();
+    const tu = U.toasts();
+    ok('a send whose save did not land: nothing sent, and the attach and the email are still told (the hold is closed when the send ends)', ru === 'failed' && U.of('callable').length === 0 && tu.indexOf('Attached to Glen Hartley.') !== -1 && tu.indexOf('Saved this email on Glen Hartley\'s customer record.') !== -1, [ru, tu]);
+
+    // A send whose save THROWS (not just fails): the stage toast is released and the hold is closed all the same.
+    const Z = withComms(boot());
+    await open(Z, {});
+    Z.typeIn(typedForGlen);
+    Z.price();
+    Z.answers.push((card) => rowId(/Glen Hartley/)(card));
+    const realGetEl = Z.env.document.getElementById;
+    Z.env.document.getElementById = (id) => { if (id === 'v2saveStatus' && Z.boom) throw new Error('the page went away'); return realGetEl.call(Z.env.document, id); };
+    Z.boom = true;
+    let thrown = null;
+    try { await Z.T.sendForSignature(); } catch (e) { thrown = e; }
+    Z.boom = false;
+    const nz = Z.toasts().length;
+    await Z.W.EmailDrip.onStageChange('L2', 'contacted', 'inspected');
+    ok('fixture: the save really threw out of the send', !!thrown && /page went away/.test(String(thrown.message)), String(thrown));
+    ok('a send that threw releases the stage-toast hold (the next stage move is told at once, not after 30 s)', Z.toasts().length === nz + 1 && NOTHING.test(Z.toasts()[nz]), Z.toasts().slice(nz));
+
+    // The hold is closed, not just emptied: a later attach OUTSIDE a save is told.
+    await open(S, {});   // the plain-Save builder from above, reopened empty
+    S.typeIn({ name: 'D. Price', email: 'devon@example.test', phone: '(513) 555-0101', address: '1 Elm St, Dayton, OH 45402' });
+    S.answers.push(rowId(/Devon Price/));
+    const ns = S.toasts().length;
+    const picked = await S.V2.pickCustomer();
+    ok('"Add customer" after a save has finished: the attach is told right away, not held for a save that is not coming', picked === 'ok' && S.toasts().slice(ns).indexOf('Attached to Devon Price.') !== -1, [picked, S.toasts().slice(ns)]);
+
+    // What is held waits for the save; what is not held is told at once.
+    const gated = async (b, fn) => {
+      let release = null;
+      const gate = new Promise((res) => { release = res; });
+      const inner = b.W._saveEstimate;
+      b.W._saveEstimate = async (p) => { await gate; return inner(p); };
+      const pr = fn();
+      await tick(120);   // the save is waiting at the gate by now, whatever the machine is doing
+      const mid = b.toasts().slice();
+      release();
+      await pr;
+      return { mid, all: b.toasts() };
+    };
+    const H = withComms(boot());
+    await open(H, {});
+    H.typeIn(typedForGlen);
+    H.price();
+    H.answers.push((card) => rowId(/Glen Hartley/)(card));
+    let g = await gated(H, () => H.V2.save());
+    ok('an attach to an existing customer waits for the save (nothing about it while the save is still going)', !g.mid.some((m) => /^Attached to |^Saved this email on /.test(m)) && g.all.indexOf('Estimate saved and attached to Glen Hartley; email added to their record.') !== -1, [g.mid, g.all]);
+
+    const Nw = withComms(boot());
+    await open(Nw, {});
+    Nw.typeIn(WALKIN);
+    Nw.price();
+    Nw.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    g = await gated(Nw, () => Nw.V2.save());
+    ok('a NEW customer is told at once (nothing is written to them after, so there is nothing to wait for)', g.mid.indexOf('New customer Wendy Walkin added and attached.') !== -1, [g.mid, g.all]);
+
+    const OLA = { id: 'L10', firstName: 'Ola', lastName: 'Berg', address: '', email: 'ola@example.test', phone: '513-555-0190' };
+    const Ad = withComms(boot({ leads: LEADS.concat([OLA]) }));
+    await open(Ad, {});
+    Ad.typeIn({ name: 'Ola B', phone: '513.555.0190', email: 'ola@example.test', address: '8 New St, Dayton, OH 45402' });
+    Ad.price();
+    Ad.answers.push((card) => rowId(/Ola Berg/)(card));
+    g = await gated(Ad, () => Ad.T.sendForSignature());   // a signature request also writes the typed address to a customer that has none
+    ok('fixture: the address was written to a customer that had none', Ad.writes().some((w) => w[2] && w[2].address === '8 New St, Dayton, OH 45402'), Ad.writes().map((w) => w[2]));
+    ok('a written address is told at once; only the attach waits for the save', g.mid.indexOf('Saved this address on Ola Berg\'s customer record.') !== -1 && !g.mid.some((m) => /^Attached to /.test(m)), [g.mid, g.all]);
+
+    // One sentence: the deductible from the record, and "email and phone number" when both were written.
+    const NINA = { id: 'L9', firstName: 'Nina', lastName: 'Cho', address: '3 Fir Ln, Dayton, OH 45402', email: '', phone: '', deductibleOrOwedByHO: 1500 };
+    const Nn = withComms(boot({ leads: LEADS.concat([NINA]) }));
+    await open(Nn, {});
+    Nn.typeIn({ name: 'Nina C', email: 'nina.new@example.test', phone: '513.555.0188', address: '3 Fir Ln, Dayton, OH 45402' });
+    Nn.price();
+    Nn.answers.push((card) => rowId(/Nina Cho/)(card));
+    await Nn.V2.save();
+    ok('saved, attached, and BOTH the email and the number written: one sentence naming both, with the deductible that came from the record', Nn.toasts().indexOf('Estimate saved and attached to Nina Cho; email and phone number added to their record. Deductible set to $1,500 from the customer record.') !== -1, Nn.toasts());
+
+    // Two notes for the same field (a module that reports the write twice) name it once.
+    const Dd = withComms(boot());
+    const realSync = Dd.L.syncContact;
+    Dd.L.syncContact = async (ctx) => { const r = await realSync(ctx); (r.notes || []).slice().forEach((n) => { if (n.part === 'contact') r.notes.push(Object.assign({}, n)); }); return r; };
+    await open(Dd, {});
+    Dd.typeIn(typedForGlen);
+    Dd.price();
+    Dd.answers.push((card) => rowId(/Glen Hartley/)(card));
+    await Dd.V2.save();
+    ok('the same field reported twice reads once in the one sentence ("email", not "email and email")', Dd.toasts().indexOf('Estimate saved and attached to Glen Hartley; email added to their record.') !== -1, Dd.toasts());
   });
 
   await section('19. C7: Send for Signature with a new customer: the line says what is happening, and why it stopped (replay 2026-12-14)', async () => {
@@ -1100,6 +1201,7 @@ async function main() {
     ok('the line gives the real reason, and says nothing was sent', line === NOT_ADDED + ' Nothing was sent.', line);
     ok('and does not tell them to choose a customer they just chose', !/Choose the customer who is signing first/.test(line), line);
     ok('the reason was also a toast, once, and the old "choose" toast is not piled on it', C.toasts().filter((m) => m === NOT_ADDED).length === 1 && !C.toasts().some((m) => m === 'Choose the customer who is signing first.'), C.toasts());
+    ok('...and the line is not toasted a second time (it carries "Nothing was sent" for the eye, the toast already said the reason)', C.toasts().filter((m) => m.indexOf(NOT_ADDED) === 0).length === 1 && C.toasts().filter((m) => /Nothing was sent/.test(m)).length === 0, C.toasts());
     ok('the line is shown as an error', C.el('v2signStatus').classList.contains('v2-status-err'), null);
 
     // Next try: they cancel the card. That is a plain cancel, so the line is the old one (the failure is not remembered).
@@ -1116,6 +1218,20 @@ async function main() {
     D.answers.push(rowId(/^New customer: Wendy Walkin$/));
     await D.V2.save();
     ok('Save: unchanged (the line under Save says Not saved, and the reason is the toast)', D.el('v2saveStatus').textContent === 'Not saved. Choose a customer, or save without one.' && D.toasts().indexOf(NOT_ADDED) !== -1, [D.el('v2saveStatus').textContent, D.toasts()]);
+
+    // ...and a slow create under Save does not borrow the send's "Adding the customer…" (Save has its own line).
+    const G = boot();
+    let releaseG = null;
+    G.saveLeadGate = new Promise((res) => { releaseG = res; });
+    await open(G, {});
+    G.typeIn(WALKIN);
+    G.price();
+    G.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const pg = G.V2.save();
+    await tick(40);
+    ok('Save: while the customer is being added, neither line says "Adding the customer…"', G.of('saveLead').length === 1 && G.el('v2saveStatus').textContent !== 'Adding the customer…' && G.el('v2signStatus').textContent !== 'Adding the customer…', [G.el('v2saveStatus').textContent, G.el('v2signStatus').textContent]);
+    releaseG();
+    await pg;
   });
 
   await section('20. C9: an email that is not an email is refused before a customer is made for it (replay 2026-12-14)', async () => {
@@ -1149,6 +1265,21 @@ async function main() {
     M.answers.push((card) => rowId(/Glen Hartley/)(card));
     const rm = await M.T.sendForSignature();
     ok('a customer who already exists: the same refusal, nothing written to them, nothing saved', rm === 'failed' && M.el('v2signStatus').textContent === REFUSAL && M.writes().length === 0 && M.saves().length === 0 && M.of('callable').length === 0, [rm, M.writes(), M.saves()]);
+
+    // Spaces around it are not part of it: padded, it is named as it is; only spaces, it is no email at all (not a bad one).
+    const Pd = boot();
+    await open(Pd, {});
+    Pd.typeIn(Object.assign({}, BAD, { email: '  bad.email@  ' }));
+    Pd.price();
+    const rpd = await Pd.T.sendForSignature();
+    ok('a padded bad email: refused, and the line names it without the padding', rpd === 'failed' && Pd.el('v2signStatus').textContent === REFUSAL && Pd.of('saveLead').length === 0, [rpd, Pd.el('v2signStatus').textContent]);
+    const Ws = boot();
+    await open(Ws, {});
+    Ws.typeIn(Object.assign({}, WALKIN, { email: '   ' }));
+    Ws.price();
+    Ws.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    await Ws.T.sendForSignature();
+    ok('an email field with only spaces in it is not called a bad email: the card is asked as with no email', Ws.cards.length >= 1 && !/does not look right/.test(Ws.el('v2signStatus').textContent) && !Ws.toasts().some((m) => /does not look right/.test(m)), [Ws.cards.length, Ws.el('v2signStatus').textContent, Ws.toasts()]);
 
     // Fixed: a good email goes through the same way as before.
     A.typeIn({ email: 'wendy@example.test' });
