@@ -210,6 +210,15 @@
       '/assets/vendor/apexcharts/apexcharts.min.js',
       'js/rep-report-generator.js?v=7'
     ],
+    // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
+    // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
+    // once it is in. The same file paints the Dashboard view's KPI row
+    // (renderKPIRow), so goTo('dash') asks for it too, and loadLeads() in
+    // dashboard-bootstrap.module.js waits for it before it paints that row
+    // (#kpiRow), only while the row is mounted.
+    analytics: [
+      'js/analytics-kpi.js?v=15'
+    ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
     // inside the Docs view. ~420 KB off the boot path. Order matters:
@@ -346,7 +355,7 @@
       'js/job-templates-data.js?v=17',
       'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=21',
+      'js/job-templates-ui.js?v=25',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -672,6 +681,8 @@
     aitree:      ['decision'],
     understand:  ['decision'],
     reports:     ['reports'],
+    board:       ['analytics'],
+    dash:        ['analytics'],
     map:         ['mapvendor'],
     draw:        ['mapvendor', 'drawtool'],
     settings:    ['theme', 'tenantsettings', 'companydocs']
