@@ -849,6 +849,9 @@ async function main() {
       E.answers.push('continue');
       await open(E, Object.assign({ fromDraw: true, importMeasurements: { rawSqft: 1500 } }, entry));
       ok('an import by ' + how + ' is not the drawing coming back: the trip is dropped (asked ' + E.asked.length + ' time)', E.sstore[TICKET_KEY] === undefined, [E.sstore[TICKET_KEY], E.asked.length]);
+      // Mutation check (2026-12-14): the ticket is used up whether the trip was dropped or taken, so the line above cannot tell the two apart.
+      // What does: a dropped trip leaves the unsaved estimate to be ASKED about, and a taken one would have landed the drawing on it silently.
+      ok('an import by ' + how + ' (marker and all) is asked about like any other: the unsaved estimate is not given the drawing in silence', E.asked.length === 1, E.asked.length);
     }
     // ...and a second open while "Continue it, or start new?" is on screen changes nothing: that answer decides.
     const H = boot();
@@ -926,6 +929,18 @@ async function main() {
     C3.answers.push('new');
     await open(C3, { fromDraw: true, importMeasurements: { rawSqft: 1700 } });
     ok('D1: a drawing with no trip armed asks about the unsaved estimate (the marker is not a pass)', C3.asked.length === 1 && !C3.st().customer.leadId && C3.st().measurements.rawSqft === 1700, [C3.asked.length, C3.st().customer]);
+    // Mutation check (2026-12-14): the marker is exactly `true` and it needs a drawing with it. Neither a marker with nothing to import
+    // nor a marker that is merely truthy takes a waiting trip; both end it, and the unsaved estimate is asked about.
+    for (const [how, entry] of [['no measurements to import', { fromDraw: true }], ['a marker that is 1, not true', { fromDraw: 1, importMeasurements: { rawSqft: 1600 } }], ['a marker that is the text "true"', { fromDraw: 'true', importMeasurements: { rawSqft: 1600 } }]]) {
+      const F = boot();
+      await open(F, { leadId: 'L1' });
+      F.price(); F.type({ phone: '5135550199' });
+      F.V2.markDrawTrip();
+      F.V2.close();
+      F.answers.push('new');
+      await open(F, entry);
+      ok('D1: ' + how + ' is not the Draw tool\'s hand-off: the trip is dropped and the unsaved estimate is asked about, not given the drawing', F.asked.length === 1 && F.sstore[TICKET_KEY] === undefined && !F.st().customer.leadId && !F.st().customer.phone, [F.asked.length, F.sstore[TICKET_KEY], F.st().customer]);
+    }
   });
 
   await section('18a. Another user cannot open a kept draft by its id (SK-04)', async () => {

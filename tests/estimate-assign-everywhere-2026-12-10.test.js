@@ -629,6 +629,13 @@ async function main() {
     Y.answers.push('no');
     const y = await Y.L.assign('E5', null);
     ok('D2 (control) with a customer on the fresh read the claim and photos are still named, and a no changes nothing', y === null && Y.cards.length === 1 && /claim details and 2 photos/.test((Y.cards[0] || {}).body) && Y.est('E5').leadId === 'L2', [y, Y.cards.map((c) => c.body)]);
+    // Mutation check (2026-12-14): "no customer" is any empty customer id, not only null (carryDetails reads it with `!est.leadId` too),
+    // so an estimate saved with leadId '' is not asked about claim details and photos that carryDetails will not clear.
+    const Z = boot5({ leadId: '', claim, photos: [photo(1), photo(2)] });
+    Z.answers.push('yes');
+    const z = await Z.L.assign('E5', null);
+    ok('D2: Unassign on an estimate whose customer id is an empty string asks nothing, like one with no customer id', Z.cards.length === 0 && Z.of('confirm').length === 0, [Z.cards.map((c) => c.body), Z.of('confirm')]);
+    ok('D2: and the claim and both photos are still on it', same(Z.est('E5').claim, claim) && Z.est('E5').photos.length === 2 && z && z.ok === true, [z, Z.est('E5')]);
 
     // A copy never asks: it starts blank by design (the original keeps everything).
     const D = boot5({ claim, photos: [photo(1), photo(2)] });

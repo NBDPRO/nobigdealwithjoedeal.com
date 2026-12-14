@@ -508,6 +508,10 @@ async function main() {
       ok('assign, the estimate\'s total is the customer\'s job value → no question asked', same16.ret === true && same16.asks.length === 0, JSON.stringify(same16.asks));
       ok('… and the estimate still becomes the customer\'s current one, with the job value left exactly as it was (not re-stamped)',
         same16.db['leads/L1'].primaryEstimateId === 'E1' && same16.db['leads/L1'].jobValue === 16200 && same16.writes.filter((w) => w.path === 'leads/L1').every((w) => !('jobValue' in w.patch)), JSON.stringify(same16.writes));
+      // Mutation check (2026-12-14): the pointer-only write is the same one the other pointer-only branch makes: both fields, nothing more.
+      ok('… the pointer-only write carries the estimate id and the time the customer\'s estimate last changed, and nothing else',
+        same16.writes.filter((w) => w.path === 'leads/L1').length === 1 && same16.db['leads/L1'].lastEstimateAt === 'TS'
+        && JSON.stringify(Object.keys(same16.writes.find((w) => w.path === 'leads/L1').patch).sort()) === JSON.stringify(['lastEstimateAt', 'primaryEstimateId']), JSON.stringify(same16.writes));
       const aUp = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.5600000000002 } }, estimate: { grandTotal: 1234.56 } });
       ok('assign, 1234.5600000000002 against 1234.56 is the same price (whole cents) → no question, pointer moves, value not re-stamped',
         aUp.asks.length === 0 && aUp.db['leads/L1'].primaryEstimateId === 'E1' && aUp.db['leads/L1'].jobValue === 1234.5600000000002 && aUp.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify([aUp.asks, aUp.writes]));

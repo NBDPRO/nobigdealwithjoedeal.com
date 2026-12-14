@@ -190,6 +190,25 @@ section('E. who looks like this estimate\'s customer (D1)', () => {
     ok('D6 (control): "' + town + '" is still read as the town: it matches itself and never another town', same(ONE('1 Elm St, ' + town + ', OH', { address: '1 Elm St, ' + town + ', OH 45000' }), ['X'])
       && same(ONE('1 Elm St, ' + town, { address: '1 Elm St, Dayton, OH 45402' }), []) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, ' + town + ', OH' }), []), [town, ONE('1 Elm St, ' + town, { address: '1 Elm St, Dayton, OH 45402' })]);
   });
+  // Mutation check (2026-12-14): the edges of the unit rule, each the only thing that tells the rule from a near miss.
+  // (1) a label is one or two letters: a third letter makes the part a town; (2) a unit part is one unit word and a label, never a
+  // longer name ("Upper St Clair" is a real town); (3) only the FIRST word makes a unit ("Daytona FL" ends in a state, not a unit word);
+  // (4) the ZIP is read from the part before the unit is skipped ("Apt B 45402").
+  UNIT_WORDS.forEach((w) => {
+    const f = cap(w) + ' abc';
+    ok('D6: "' + f + '" (a three-letter label) is a town, not a unit: it matches itself on both sides and never another town',
+      same(ONE('1 Elm St, ' + f + ', OH', { address: '1 Elm St, ' + f + ', OH 45000' }), ['X']) && same(ONE('1 Elm St, ' + f, { address: '1 Elm St, Dayton, OH 45402' }), []) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, ' + f + ', OH' }), []),
+      [f, ONE('1 Elm St, ' + f, { address: '1 Elm St, Dayton, OH 45402' }), ONE('1 Elm St, Dayton', { address: '1 Elm St, ' + f + ', OH' })]);
+  });
+  ok('D6: a town of three words that starts with a unit word and has a short second word ("Upper St Clair") is still a town',
+    same(ONE('1 Elm St, Upper St Clair, PA', { address: '1 Elm St, Upper St Clair, PA 15241' }), ['X']) && same(ONE('1 Elm St, Upper St Clair', { address: '1 Elm St, Dayton, OH 45402' }), []) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, Upper St Clair, PA' }), []),
+    [ONE('1 Elm St, Upper St Clair', { address: '1 Elm St, Dayton, OH 45402' }), ONE('1 Elm St, Dayton', { address: '1 Elm St, Upper St Clair, PA' })]);
+  ok('D6: a city written with a state that is spelled like a unit word ("Daytona FL": fl is floor) is still that city, not a unit',
+    same(ONE('1 Elm St, Daytona FL', { address: '1 Elm St, Daytona, FL 32114' }), ['X']) && same(ONE('1 Elm St, Daytona FL', { address: '1 Elm St, Kettering, OH 45429' }), []) && same(ONE('1 Elm St, Kettering', { address: '1 Elm St, Daytona FL' }), []),
+    [ONE('1 Elm St, Daytona FL', { address: '1 Elm St, Kettering, OH 45429' }), ONE('1 Elm St, Kettering', { address: '1 Elm St, Daytona FL' })]);
+  ok('D6: a unit and the ZIP in one part ("Apt B 45402") is skipped as a unit but its ZIP is still read: it tells the towns apart',
+    same(ONE('1 Elm St, Apt B 45402', { address: '1 Elm St, Dayton, OH 45402' }), ['X']) && same(ONE('1 Elm St, Apt B 45402', { address: '1 Elm St, Kettering, OH 45429' }), []) && same(ONE('1 Elm St, Dayton, OH 45402', { address: '1 Elm St, Apt B 45402' }), ['X']) && same(ONE('1 Elm St, Kettering, OH 45429', { address: '1 Elm St, Apt B 45402' }), []),
+    [ONE('1 Elm St, Apt B 45402', { address: '1 Elm St, Kettering, OH 45429' }), ONE('1 Elm St, Kettering, OH 45429', { address: '1 Elm St, Apt B 45402' })]);
   ok('D6 (control): a unit with a number, a state alone and a ZIP alone are still no town', same(ONE('1 Elm St, Apt 4, Dayton', { address: '1 Elm St, Dayton' }), ['X']) && same(ONE('1 Elm St, OH 45402', { address: '1 Elm St, Dayton, OH 45402' }), ['X']) && same(ONE('1 Elm St, Lot 5, Dayton', { address: '1 Elm St, Kettering' }), []));
   ok('a ZIP written in the same part as the city is the ZIP, and the city is the rest ("Dayton 45402")',
     same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Kettering' }), []) && same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Dayton' }), ['X']) && same(ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Kettering' }), [])
@@ -486,6 +505,22 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
   ok('D5 (control): the key mirrors the main number and that number is also a second number: only the main one changes, the key follows', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', altPhone: '513-555-0101', phoneDigits: '5135550101' }).set, { phone: '513-555-0190', phoneDigits: '5135550190' }));
   ok('D5 (control): a key that matches no number on the record (and a main number exists) is stale: rewritten as before', same(leadPatch({ phone: '513-555-0190' }, { id: 'S', phone: '(513) 555-0101', phoneDigits: '5135559999' }).set, { phone: '513-555-0190', phoneDigits: '5135550190', altPhone: '(513) 555-0101' }));
   ok('D5: Assign carries the phoneDigits-only number onto the estimate, formatted', same(carryContact({}, digitsOnly), { customerEmail: 'pia@example.test', customerPhone: '(513) 555-0107' }), carryContact({}, digitsOnly));
+  // Mutation check (2026-12-14): the number the key holds may be kept as text under ANY of the four other keys, and under each it is
+  // "already kept": Update customer writes the new main number and nothing else (no second copy of the old number, the key left alone),
+  // and with both alternate places full it is NOT blocked, because nothing would be dropped.
+  ['phone2', 'altPhone', 'mobilePhone', 'secondaryPhone'].forEach((k) => {
+    const held = { id: 'H', firstName: 'Hal', lastName: 'Reed', phone: '', phoneDigits: '5135550107' };
+    held[k] = '513-555-0107';
+    const hp = leadPatch({ phone: '513-555-0190' }, held);
+    const hc = contactPlan({ phone: '513-555-0190' }, held, { phone: true });
+    ok('D5: the key\'s number is also kept under ' + k + ': it is asked about as that text, and Update customer writes only the new main number', same(hp.set, { phone: '513-555-0190' }) && same(hp.blocked, [])
+      && same(hc.askReplace, { phone: { from: '513-555-0107', to: '513-555-0190' } }) && same(hc.blocked, {}), [hp, hc]);
+    if (k === 'mobilePhone' || k === 'secondaryPhone') {
+      const crowded = Object.assign({}, held, { altPhone: '513-555-0111', phone2: '513-555-0122' });
+      ok('D5: …and with altPhone and phone2 both taken by other numbers, the number under ' + k + ' needs no place: not blocked', same(leadPatch({ phone: '513-555-0190' }, crowded).set, { phone: '513-555-0190' }) && same(leadPatch({ phone: '513-555-0190' }, crowded).blocked, [])
+        && same(contactPlan({ phone: '513-555-0190' }, crowded, { phone: true }).blocked, {}), [leadPatch({ phone: '513-555-0190' }, crowded), contactPlan({ phone: '513-555-0190' }, crowded, { phone: true })]);
+    }
+  });
 });
 
 section('M. a customer whose only email is a second email (A2)', () => {
