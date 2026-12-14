@@ -6640,7 +6640,11 @@
       // B2: if name/email missing and we have a linked lead, try to
       // auto-fill before complaining.
       if ((!state.customer.name || !state.customer.email) && state.customer.leadId) {
-        prefillFromLead(state.customer.leadId, { skipUnusableEmail: true });
+        const hadEmail = !!state.customer.email;
+        prefillFromLead(state.customer.leadId);
+        // F8: this auto-fill must not put back text that is not an email into a box the rep left (or cleared) empty:
+        // "fix it or clear it" would have no way out. Opening the builder and the card still show what is on record.
+        if (!hadEmail && state.customer.email && !_emailLooksRight(state.customer.email)) { state.customer.email = ''; syncCustomerInputs(); }
       }
       const customer = state.customer || {};
       const signerName  = (customer.name || '').trim();
@@ -6780,24 +6784,22 @@
   // when sendForSignature discovers a lead link but blank customer
   // data, so the "Send for Signature" flow doesn't fail for an
   // estimate that was started from a lead detail page.
-  function prefillFromLead(leadId, opts) {
+  function prefillFromLead(leadId) {
     if (!leadId) return false;
     const lead = (window._leads || []).find(l => l.id === leadId);
-    if (lead) return _fillFromCustomer(leadId, lead, opts);
+    if (lead) return _fillFromCustomer(leadId, lead);
     // Not in this page's list (2026-12-10): still loading, archived, or a
     // teammate's. The link is kept and the customer is looked up (_custSync);
     // the fields fill when the record is in hand.
     if (!_custMod()) return false;
     state.customer.leadId = leadId;
     const cu = _custSync();
-    if (cu && cu.customer) return _fillFromCustomer(leadId, cu.customer, opts);
+    if (cu && cu.customer) return _fillFromCustomer(leadId, cu.customer);
     if (cu) cu.fill = true;
     return true;
   }
   // Fills the EMPTY customer and claim fields from the customer record.
-  // opts.skipUnusableEmail: text on the record that is not an email stays out of an empty Email box
-  // (a send's auto-fill must not put back what the rep just cleared).
-  function _fillFromCustomer(leadId, lead, opts) {
+  function _fillFromCustomer(leadId, lead) {
     const L = _custMod();
     const name = L ? L.displayName(lead) : ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
     const address = L ? L.displayAddress(lead) : (lead.address || '');
@@ -6805,7 +6807,7 @@
     // already started typing.
     if (!state.customer.name    && name)          state.customer.name    = name;
     const email = (L && L.emailOn) ? L.emailOn(lead) : lead.email;   // the main email, else the first usable second email (as phone falls back through phoneOf)
-    if (!state.customer.email   && email && !(opts && opts.skipUnusableEmail && !_emailLooksRight(email))) state.customer.email = email;
+    if (!state.customer.email   && email)         state.customer.email   = email;
     const phone = L ? L.phoneOf(lead) : lead.phone;
     if (!state.customer.phone   && phone)         state.customer.phone   = phone;
     if (!state.customer.address && address)       state.customer.address = address;
