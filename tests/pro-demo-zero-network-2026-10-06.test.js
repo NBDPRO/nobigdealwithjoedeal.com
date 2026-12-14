@@ -249,7 +249,7 @@ async function waitFor(page, fn, arg, ms) {
     ok('the estimate (proposal) renders with the sample photos as real images', /Sample Roofing Co\./.test(textOf(proposal.html)) && /\/pro\/demo-sdk\/media\/[\w-]+\.svg/.test(proposal.html) && !/object Object/.test(proposal.html));
     const report = await generateDoc('inspectionHomeowner');
     const rt = textOf(report.html);
-    ok('the inspection report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Inspection/i.test(rt));
+    ok('the inspection report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Roof Condition Report/.test(rt)); // CRM-062: the homeowner report is titled Roof Condition Report, not Inspection
     ok('no document promises a lifetime warranty', ![contract, proposal, report].some((d) => /lifetime workmanship/i.test(textOf(d.html))));
 
     console.log('9. e-sign from the viewer: a read-only preview, nothing sent');
