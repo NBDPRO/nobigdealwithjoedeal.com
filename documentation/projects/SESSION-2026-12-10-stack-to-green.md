@@ -15,6 +15,58 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-14 (about 14:20 UTC): `main` is `36b072fba`, and four PRs are left in this lane
+
+Jo merged #3433 at 13:48 UTC. Since the table below was written `main` also took, among others, #3448 (11 Dec), #3441,
+#3440 and #3424 (12 Dec), #3451, #3462 and #3452 (13 Dec) and #3466 (14 Dec). Still drafts from this lane: #3435, #3436,
+#3427 and #3432. `main`'s loader is `script-loader.js?v=290`, above every number they held (283, 285, 286, 289), so each
+took `main` in and a new number. Heads read at 14:10 UTC:
+
+| PR | Head | `script-loader.js?v=` | Other tags that moved in the merge |
+|---|---|---|---|
+| #3435 | `d950edc0a` | **292** | `dashboard-bootstrap.module.js?v=54`, `dashboard-actions.js?v=28`, `dashboard-main.js?v=7`; loader entry `analytics-kpi.js?v=15` (`main`'s: #3462 changed that file) |
+| #3436 | `135dcfb1b` | **293** | none |
+| #3427 | `2dcb559b2` | **294** | none |
+| #3432 | `a1985a62c` | **295** | `dashboard-actions.js?v=29`, `dashboard-main.js?v=9`, `crm-pipeline.js?v=62`, `crm.js?v=40`, `dashboard-api.js?v=14`, `profit-tracker.js?v=10`; loader entries `analytics-kpi.js?v=23`, `money-dashboard.js?v=18` |
+
+**Merge order: #3435, #3436, #3427, #3432.** Rehearsed as squash merges, in that order, on a scratch tree cut from `main`
+(nothing pushed). #3435: no conflict. #3436 and #3427: only the loader tag line in each page (keep the PR's own number).
+#3432 (it carries #3435's commits): eight files, and #3432's side wins every hunk except `documentation/INDEX.md` and
+`tests/ci-manifest.json`, which keep both, `main`'s lines first. They are the two pages (loader 295, and in
+`dashboard.html` `dashboard-actions.js?v=29` and `dashboard-main.js?v=9`), the `analytics` entry in `script-loader.js`, the
+"Loading analytics…" block in `dashboard-actions.js`, and the two add/add files
+`documentation/projects/SESSION-2026-12-10-analytics-lazy-load.md` and `tests/analytics-lazy-load-2026-12-10.test.js`.
+The tree that results is #3432's head plus the 19 files #3436 and #3427 change, and nothing else. On that tree the pre-push gates, smoke (4450 checks) and the whole node bucket (1355 of 1355 suites) pass; the
+browser (Playwright) jobs were not rehearsed, CI runs them on each head and the merge queue runs them again.
+
+- **No ceiling raised.** #3435 lowers the dashboard `localBytes` ceiling from 2625 KB (what #3452 raised it to) to 2595 KB
+  (2,657,280 B) and the script-tag ceiling from 200 to 199. On that combined tree: dashboard 2,648,997 B of 2,657,280
+  (8,283 B of room), dashboard blocking 89,670 of 90,112 (**442 B: the tight one**; `main` is 89,591), template-deferred
+  73,218 of 74,752 (1,534 B), customer page 1,367,787 of 1,420,288 (52,501 B), customer blocking 15,779 of 16,384 (605 B).
+- **The customer page has room again** (947 B on 11 Dec), so the "1,006 B over" arithmetic in the 04:35 update below no
+  longer applies: #3462 (13 Dec) moved `photo-editor.js` (about 60 KB shipped) from a script tag to a load on the first
+  photo tap.
+- **Two silent collisions fixed in #3432's refresh.** `dashboard-main.js?v=7` (the same as #3435's, on different bytes) and
+  `profit-tracker.js?v=9` (the same as `main`'s #3462, on different bytes) would have merged with no conflict; they are 9 and
+  10 now. The rule used: where both sides changed an asset, a number neither side served; where only `main` did, `main`'s;
+  where only the PR did, its own.
+- **Other sessions' PRs, checked at 14:07 UTC.** The first session was told and moved #3434's `dashboard-actions.js` from 28
+  to 31 by 14:12. Still open:
+  - `script-loader.js?v=291`: #3423 and #3467 both write it, on different loader files (the second to land needs a free
+    number). #3423's 291 is also below #3435's 292, so if #3435 lands first it moves too (a visible conflict).
+  - `dashboard-bootstrap.module.js?v=54`: #3461 writes it as well as #3435 and #3432, on different bytes (not moved as of
+    14:15; 55 to 58 and 60 up are free, #3422 holds 59). #3461 also changes `crm-leads.js` and `numbers-logic.js` and leaves
+    their tags at `main`'s 10 and 5.
+  - `workout-coach.js?v=65` is `main`'s (#3429) and is also written by #3405, #3425 and #3428 on different bytes; #3412 and
+    #3413 both write 66.
+  - Loader numbers in use: 292 to 295 here, 296 #3422, 297 to 299 #3442 to #3444, 300 #3461; 301 and up are free.
+- **Night runs.** #3433 is on `main`, so tonight is the first night run with it. Keep the 23:30 to 00:10 UTC hold until one
+  has passed.
+
+Where this section and the older ones below disagree about these four PRs, this one wins; the older sections stay as the
+record of 10 to 11 Dec. Nothing was merged or approved by the agent, no production data was written, and no script was run
+with `--apply` or `--yes`.
+
 ## Update 2026-12-11 (about 04:35 UTC): the customer page's start-up room is shared, and #3452 asks to raise two ceilings
 
 #3452 (the Dec 10 live-test fixes, a draft that another session of Jo's opened at about 04:20 UTC) raises the dashboard
@@ -106,6 +158,8 @@ rehearsed.
 
 ## The stack at hand-off
 
+*Heads and numbers in this table are the 10 to 11 Dec ones. #3429, #3433, #3424 and #3440 have since merged; the 2026-12-14 update at the top has the current heads and numbers of #3435, #3436, #3427 and #3432.*
+
 | PR | What it is | Head | `script-loader.js?v=` | This session |
 |---|---|---|---|---|
 | #3429 | Workout Coach weekly window uses the app's day (the one suite red on `main`) | `a3d4b5a18` | n/a | already on `main`'s tip, ceiling raise taken out, CI green |
@@ -123,6 +177,8 @@ rehearsed.
 touched; #3441 was not rehearsed.
 
 ## Merge order, and what each PR needs once the ones before it have landed
+
+*Superseded for #3435, #3436, #3427 and #3432 by the 2026-12-14 update at the top (numbers 292 to 295, and a new conflict list for #3432). What follows is the record of the 11 Dec rehearsal.*
 
 The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (#3432
 carries #3435) shows conflicts when it takes `main`. Rehearsed on the heads in the table in this order on a scratch branch
