@@ -46,16 +46,19 @@ the next session needs to act on it.
   which runs the edited `phone-offline-safety.spec.js`, was green (185 tests).
 - Asset versions moved: `offline-sync-status.js?v=2`, `offline-sync.css?v=2`, `buying-intent-strike.js?v=4`, `visit-recorder-tab.js?v=2` through
   `dark-features.js?v=21` (`main` is at 19 and draft PR 3461 takes 20 on other bytes; one number on two PRs merges with no conflict and ships
-  new bytes under a cached tag, so this PR takes 21), plus the portal files. A new
+  new bytes under a cached tag, so this PR takes 21), `dashboard-api.js?v=15` (11 on `main` before; this PR took 12 and PR 3432 took 14, so the merge
+  of `main` at `4b0d2f4` conflicted on that tag and on its two pins in `tests/chibi-2026-10-25.test.js`; 15 is used by no other open PR), plus the
+  portal files. A new
   `css/buying-intent-strike.css?v=1` link sits after `css/materials-list.css` in `dashboard.html`. Do not put a new `<link>` within three lines of
   `css/offline-sync.css`: another patch's context window overlaps and a plain `git apply` fails (`--3way` hides it).
 - `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down. Exact figures from the test's
   own measure (pinned esbuild): the base commit had 514 B of headroom on the dashboard (2,685,438 B of 2,685,952) and 1,948 B on the customer page
   (1,416,292 B of 1,418,240), both pages at their script-tag ceilings (200/200 and 128/128). This PR takes 3,573 B off the dashboard's boot scripts and
   2,610 B off the customer page's (base commit against this branch, before any later `main` change) and one boot tag off each (199/200 and 127/128).
-  With `main` at `236562c` merged in (two other PRs have since taken the `analytics-kpi.js` and `data-import.js` tags off `dashboard.html`), the
-  totals are 2,642,299 B (14,981 B of headroom, 197 of 199 tags) and 1,364,658 B (55,630 B, 126 of 128 tags); other PRs move those. This PR's own
-  cut measures the same against that `main`: 3,573 B and 2,610 B. No ceiling was touched.
+  With `main` at `4b0d2f4` merged in (two other PRs have since taken the `analytics-kpi.js` and `data-import.js` tags off `dashboard.html`, and PR 3432
+  added 2,704 B to the dashboard's boot scripts and 98 B to the customer page's), the totals are 2,645,003 B (12,277 B of headroom, 197 of 199 tags)
+  and 1,364,756 B (55,532 B, 126 of 128 tags); other PRs move those. This PR's own cut measures the same against that `main`: 3,573 B and 2,610 B.
+  No ceiling was touched.
 
 ## Left on purpose
 
