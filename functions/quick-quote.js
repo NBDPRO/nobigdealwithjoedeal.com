@@ -329,6 +329,10 @@ async function actionSend(deps, decoded, body) {
 
 async function handle(deps, decoded, body) {
   if (!decoded) throw new QuoteError(401, 'unauthorized', 'Sign in again.');
+  // A view-only account changes nothing here: preview stores a PDF, link
+  // makes a Stripe link and saves it, send emails (viewer-callables decision B).
+  const role = decoded.role || '';
+  if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your role is view-only. Nothing was changed.');
   const b = body || {};
   if (b.action === 'preview') return actionPreview(deps, decoded, b);
   if (b.action === 'link') return actionLink(deps, decoded, b);

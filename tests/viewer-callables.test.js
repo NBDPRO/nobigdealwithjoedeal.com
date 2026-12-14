@@ -642,6 +642,9 @@ const VERDICTS = {
   // the CALLER'S OWN key for their own personal tracker (users/{uid}/ds_pages), never company
   // data, and is further limited to the uids in the flag doc's allowedUids - so it is 'self'.
   healthShortcutIngest: 'public', healthShortcutManage: 'self',
+  // Quick Quote (2026-12-14, J-021, functions/quick-quote.js): handle() refuses a
+  // viewer / member before any action (preview stores a PDF, link saves a Stripe link).
+  quickQuote: 'role-gated',
 };
 const VERDICT_KINDS = new Set(['refused', 'role-gated', 'already', 'read', 'read-paid', 'self', 'public']);
 

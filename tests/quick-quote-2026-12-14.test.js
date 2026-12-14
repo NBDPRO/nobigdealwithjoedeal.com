@@ -164,7 +164,9 @@ function fakeDeps(opts) {
   };
 }
 const caller = { uid: 'u1', companyId: NBD, role: 'company_admin', email_verified: true };
-async function expectErr(p, code) { try { await p; return 'no error'; } catch (e) { return e.code === code ? true : e.code; } }
+// true only when the call throws with exactly this code (a returned code string
+// was truthy, so a wrong error or no error at all used to pass).
+async function expectErr(p, code) { try { await p; return false; } catch (e) { if (e.code !== code) console.log('    got code', e.code, 'wanted', code); return e.code === code; } }
 
 (async () => {
   let deps = fakeDeps();
@@ -195,6 +197,8 @@ async function expectErr(p, code) { try { await p; return 'no error'; } catch (e
   ok('a changed From is refused', await expectErr(server.handle(fakeDeps(), caller, { action: 'send', quoteId: 'q1', from: 'other@example.com' }), 'sender_changed'));
   ok('do-not-contact is refused', await expectErr(server.handle(fakeDeps({ lead: { doNotContact: true } }), caller, { action: 'send', quoteId: 'q1' }), 'do_not_contact'));
   ok('a viewer cannot send', await expectErr(server.handle(fakeDeps(), Object.assign({}, caller, { role: 'viewer' }), { action: 'send', quoteId: 'q1' }), 'role'));
+  ok('a viewer cannot preview (it stores a PDF)', await expectErr(server.handle(fakeDeps(), Object.assign({}, caller, { role: 'viewer' }), { action: 'preview', quoteId: 'q1' }), 'role'));
+  ok('a viewer cannot make a card link', await expectErr(server.handle(fakeDeps(), Object.assign({}, caller, { role: 'viewer' }), { action: 'link', quoteId: 'q1', choice: 'base' }), 'role'));
   ok('another company cannot open the quote', await expectErr(server.handle(fakeDeps(), { uid: 'u9', companyId: 'c9', role: 'company_admin', email_verified: true }, { action: 'preview', quoteId: 'q1' }), 'forbidden'));
   ok('banned words in the message stop the send', await expectErr(server.handle(fakeDeps(), caller, { action: 'send', quoteId: 'q1', message: 'Your insurance claim is covered.' }), 'wording'));
 
