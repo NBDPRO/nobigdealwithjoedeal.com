@@ -41,6 +41,8 @@ const JOB_FIELDS = Object.freeze([
   'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
   // done (2026-11-09: per job, so a second job never inherits the first one's date)
   'installCompletedAt',
+  // billed outside the CRM (2026-12-12 live test): { number, date, amountCents }
+  'externalInvoice',
 ]);
 
 // The first job of every customer has a fixed id, so a retried trigger or a

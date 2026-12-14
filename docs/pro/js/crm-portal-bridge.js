@@ -788,7 +788,17 @@ function renderArchivedDrawer() {
   if (!body) return;
   const list = window._archivedLeads;
   // undefined = the leads have not loaded yet: never "No archived leads".
-  if (!Array.isArray(list)) { body.innerHTML = '<div class="deleted-empty">Loading...</div>'; return; }
+  if (!Array.isArray(list)) {
+    body.innerHTML = '<div class="deleted-empty">Loading...</div>';
+    // Never "Loading..." for good (Jo's live test, 2026-12-10): after 10 s of it, say so and offer a retry.
+    clearTimeout(body._t);
+    body._t = setTimeout(() => {
+      if (!/Loading/.test(body.innerHTML)) return;
+      body.innerHTML = '<div class="empty" role="alert"><div class="empty-title">Could not load archived leads</div><div class="empty-sub">Check your connection and try again. Nothing was changed.</div><button type="button" class="dc-restore">Try again</button></div>';
+      body.querySelector('button').addEventListener('click', () => { renderArchivedDrawer(); if (window.loadLeads) window.loadLeads(); });
+    }, 10000);
+    return;
+  }
   if (!list.length) {
     body.innerHTML = '<div class="empty"><div class="empty-title">No archived leads</div><div class="empty-sub">Archive a lead from its card menu to put it away without deleting it.</div></div>';
     return;
@@ -861,19 +871,24 @@ async function renderDeletedDrawer() {
   const body = document.getElementById('deletedDrawerBody');
   if (!body) return; // drawer not in DOM
   body.innerHTML = '<div class="deleted-empty">Loading...</div>';
-  const deleted = await window.__NBD_CALL_REGISTRY._loadDeletedLeads();
-  // undefined = not signed in yet: keep "Loading..." (steward review of #2949).
+  // Never "Loading..." for good (Jo's live test, 2026-12-10): a read that hangs, a registry that is not up yet, or no sign-in
+  // after 10 s ends in the same message as a failed read, with a retry.
+  const fail = () => {
+    body.innerHTML = '<div class="empty" role="alert"><div class="empty-title">Could not load deleted leads</div><div class="empty-sub">Check your connection and open the bin again. Nothing was deleted.</div><button type="button" class="dc-restore">Try again</button></div>';
+    if (body.querySelector) body.querySelector('button').addEventListener('click', renderDeletedDrawer);
+  };
+  if (typeof setTimeout === 'function') setTimeout(() => { if (/Loading/.test(body.innerHTML)) fail(); }, 10000);
+  let deleted;
+  try { deleted = await window.__NBD_CALL_REGISTRY._loadDeletedLeads(); } catch (e) { deleted = null; }
+  // undefined = not signed in yet: keep "Loading..." (steward review of #2949); the timer above ends it after 10 s.
   if (deleted === undefined) return;
   // Restore looks the lead up here: binned leads are not in window._leads.
   _binLeads = {};
   (deleted || []).forEach(l => { if (l && l.id) _binLeads[l.id] = l; });
   // null = the read failed (PL-F13): never "All Clear" for a bin we couldn't read.
-  if (deleted === null) {
-    body.innerHTML = '<div class="empty" role="alert"><div class="empty-title">Could not load deleted leads</div><div class="empty-sub">Check your connection and open the bin again. Nothing was deleted.</div></div>';
-    return;
-  }
+  if (deleted === null) { fail(); return; }
   if(!deleted.length) {
-    body.innerHTML = '<div class="empty"><div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;vertical-align:middle;"><circle cx="10" cy="10" r="7"/><path d="M7 10l2 2 4-5"/></svg></div><div class="empty-title">All Clear</div><div class="empty-sub">No deleted leads in the trash.</div></div>';
+    body.innerHTML = '<div class="empty"><div class="empty-icon">✓</div><div class="empty-title">All Clear</div><div class="empty-sub">No deleted leads in the trash.</div></div>';
     return;
   }
   // Every deleted-lead field is escaped via escHtml before interpolation,

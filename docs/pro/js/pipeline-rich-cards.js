@@ -46,7 +46,7 @@
     contract_signed: 7,
     job_created: 5, permit_pulled: 14, materials_ordered: 14, materials_delivered: 7,
     crew_scheduled: 14, install_in_progress: 5, install_complete: 3, final_photos: 3,
-    deductible_collected: 7, final_payment: 14, collections: 30, warranty_claim: 14,
+    deductible_collected: 7, invoiced: 14, final_payment: 14, collections: 30, warranty_claim: 14,
     warranty_scheduled: 14, warranty_repaired: 7,
     service_quoted: 7, service_approved: 7
   };

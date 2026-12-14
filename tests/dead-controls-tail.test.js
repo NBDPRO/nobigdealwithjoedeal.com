@@ -139,7 +139,9 @@ console.log('DEAD CONTROLS — palette globals, lazy bundles, maps redraw, toast
   ok('the stage-email toast no longer builds <button> markup',
     !/data-nc-action="sendStageNow"[\s\S]{0,80}<\/button>/.test(nc),
     'showToast renders with textContent — markup arrives as literal characters');
-  ok('the toast message is plain text', /Stage email ready for \$\{name\}/.test(nc));
+  // Live test 2026-12-12: the toast says nothing was sent (it used to read
+  // "Stage email ready", as if one had gone).
+  ok('the toast message is plain text', /`📧 Nothing was sent\. You can draft a stage email for \$\{name\}/.test(nc));
   ok('the customer name is NOT escaped into a text sink',
     !/escHtml\(name\)/.test(nc),
     'escHtml through textContent renders "Bob & Sons" as "Bob &amp; Sons"');

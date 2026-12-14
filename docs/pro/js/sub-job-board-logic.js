@@ -33,7 +33,7 @@
     'materials_delivered', 'crew_scheduled', 'install_in_progress',
     'warranty_claim', 'warranty_scheduled', 'service_approved'];
   var FINISHED = ['install_complete', 'final_photos', 'deductible_collected',
-    'final_payment', 'collections', 'closed', 'warranty_repaired'];
+    'invoiced', 'final_payment', 'collections', 'closed', 'warranty_repaired'];
   var BUCKETS = [
     { key: 'noSub', label: 'No sub on the job' },
     { key: 'noAgreed', label: 'Sub on, no agreed pay' },
