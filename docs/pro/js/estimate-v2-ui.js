@@ -4685,21 +4685,42 @@
         lineTotal:   retail,
       };
     });
-    // Overhead & Profit as its own row, so the visible lines foot to the
-    // subtotal — the same Line Item Total → +O&P → Subtotal ladder the signed
-    // insurance scope shows (Σ retail lines == retailBeforeOHP by identity).
-    const scopeLineCount = lines.length;   // stats card counts SCOPE lines, not the O&P row
+    // Overhead & Profit is internal (Joe 2026-12-14): it is spread into the
+    // line prices, so the visible lines still foot to the subtotal
+    // (Σ retail lines == retailBeforeOHP by identity, + O&P) and no O&P row
+    // prints. A pass-through (fee, report) and a picked upgrade carry no O&P,
+    // so they keep their face value. Flat rate, never hourly: an hours line
+    // prints as one JOB at its price.
+    const scopeLineCount = lines.length;
     const _ohp = (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0);
+    const _cer = (typeof window !== 'undefined') ? window.NBDCustomerEstimateRows : null;
+    const _srcLines = estimate.lines || [];
     if (lines.length && _ohp > 0) {
-      const _ohpPct = Math.round(((Number(estimate.overheadPct) || 0) + (Number(estimate.profitPct) || 0)) * 100);
-      lines.push({
-        code: '', category: '',
-        description: 'Overhead & Profit' + (_ohpPct ? ' (' + _ohpPct + '%)' : ''),
-        quantity: 1, unit: 'ea',
-        unitPrice: Math.round(_ohp * 100) / 100,
-        lineTotal: Math.round(_ohp * 100) / 100,
+      const _isFace = (l) => (_cer && typeof _cer.isFaceValueRow === 'function')
+        ? _cer.isFaceValueRow(l) : !!(l && (l.upgrade === true || l.source === 'passthru' || /^SVC /.test(String(l.code || ''))));
+      let _take = lines.map((ln, i) => i).filter((i) => !_isFace(_srcLines[i]));
+      if (!_take.length) _take = lines.map((ln, i) => i);
+      const _base = _take.map((i) => Math.round(lines[i].lineTotal * 100));
+      const _add = Math.round(_ohp * 100);
+      let _spread;
+      if (_cer && typeof _cer.spreadCents === 'function') _spread = _cer.spreadCents(_base, _add);
+      else { // customer-estimate-rows.js not loaded: fold it into the largest line
+        _spread = _base.slice();
+        let big = 0; _spread.forEach((c, k) => { if (c > _spread[big]) big = k; });
+        _spread[big] += _add;
+      }
+      _take.forEach((i, k) => {
+        const qty = Number(lines[i].quantity) || 1;
+        lines[i].lineTotal = _spread[k] / 100;
+        lines[i].unitPrice = Math.round((lines[i].lineTotal / qty) * 100) / 100;
       });
     }
+    const _hourlyRe = /^(hr|hrs|hour|hours|man ?hours?|labou?r ?hours?)$/i;
+    lines.forEach((ln) => {
+      const hourly = (_cer && typeof _cer.isHourlyUnit === 'function')
+        ? _cer.isHourlyUnit(ln.unit) : _hourlyRe.test(String(ln.unit || '').trim());
+      if (hourly) { ln.quantity = 1; ln.unit = 'JOB'; ln.unitPrice = ln.lineTotal; }
+    });
 
     // Job-type workmanship warranty (review 2026-09-25): a string for a Job
     // Template estimate that is not roofing ('' = the job carries none), null

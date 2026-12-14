@@ -20,8 +20,13 @@
  *   - per-SQ docs return NO rows: their rows are the internal cost basis and
  *     can never foot to the selected-tier grandTotal (the invoice bills these
  *     as one summary line; the server quote suppresses lines the same way)
- *   - V2 docs with an O&P ladder get an 'Overhead & Profit (N%)' row appended
- *     so the printed lines foot to the subtotal, matching the signed scope.
+ *   - V2 docs with an O&P ladder have the Overhead & Profit amount SPREAD into
+ *     the line prices (in proportion, to the cent), so the printed lines foot
+ *     to the subtotal with no O&P row. Joe 2026-12-14: O&P is internal only;
+ *     it never prints on anything a customer sees. (It used to be appended as
+ *     an 'Overhead & Profit (N%)' row.)
+ *   - flat rate, never hourly (Joe 2026-12-14): a line saved in hours
+ *     ('2.00HR') prints as '1 JOB' at its total.
  *   - then the sales tax row and the Rounding / Minimum job charge
  *     adjustment row (footingRows, 2026-10-06), so the lines foot to the
  *     PRICE — the e-sign contract and the estimate link print no other tax.
@@ -40,6 +45,34 @@
   }
 
   function round2(n) { return Math.round(n * 100) / 100; }
+
+  // ── Customer-output rules (Joe, 2026-12-14) ─────────────────────────
+  // Flat rate, never hourly: a unit that means hours prints as one JOB.
+  const HOURLY_UNIT_RE = /^(hr|hrs|hour|hours|man ?hours?|labou?r ?hours?)$/i;
+  function unitOfQty(q) { return String(q == null ? '' : q).replace(/^[\s\d.,-]+/, '').trim(); }
+  function isHourlyUnit(u) { return HOURLY_UNIT_RE.test(String(u == null ? '' : u).trim().replace(/\.$/, '')); }
+  function isFaceValueRow(row) {
+    return !!row && (row.upgrade === true || row.source === 'passthru' || /^SVC /.test(String(row.code || '')));
+  }
+  // Spread addCents over the lines in proportion to their (positive) cents;
+  // largest remainder, so the result sums to Σbase + addCents exactly. A
+  // discount (negative) line takes none. All whole cents.
+  function spreadCents(baseCents, addCents) {
+    const base = (baseCents || []).map(function (c) { return Math.round(Number(c) || 0); });
+    const add = Math.round(Number(addCents) || 0);
+    if (!base.length || !add) return base.slice();
+    let w = base.map(function (c) { return c > 0 ? c : 0; });
+    let wSum = w.reduce(function (a, b) { return a + b; }, 0);
+    if (!(wSum > 0)) { w = base.map(function () { return 1; }); wSum = base.length; }
+    const exact = w.map(function (x) { return x * add / wSum; });
+    const fl = exact.map(function (x) { return Math.floor(x); });
+    let left = add - fl.reduce(function (a, b) { return a + b; }, 0);
+    const order = exact.map(function (x, i) { return { i: i, f: x - Math.floor(x) }; })
+      .filter(function (o) { return w[o.i] > 0; })
+      .sort(function (a, b) { return (b.f - a.f) || (a.i - b.i); });
+    for (let k = 0; left > 0 && order.length; k++, left--) fl[order[k % order.length].i] += 1;
+    return base.map(function (c, i) { return c + fl[i]; });
+  }
 
   // ONE money reader for a stored dollar field (lead.jobValue first of all;
   // review R2, 2026-10-06). jobValue is a number on every current writer, but
@@ -92,26 +125,43 @@
         rate = row.rate == null ? '' : String(row.rate);
       }
 
+      const qtyStr = row.qty == null ? '' : String(row.qty);
       return {
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
-        qty: row.qty == null ? '' : String(row.qty),
+        qty: qtyStr,
         rate: rate,
-        total: total
+        total: total,
+        _retail: explicitRetail != null || hasSplit,
+        _hourly: isHourlyUnit(row.unit) || isHourlyUnit(unitOfQty(qtyStr)),
+        // A picked upgrade (appended at its quoted face value after O&P was
+        // worked out, job-templates.js applyUpgrades) and a pass-through
+        // (SVC fee, aerial report: added outside the O&P base) carry no
+        // O&P, so none is spread onto them; they print exactly as quoted.
+        _face: isFaceValueRow(row)
       };
     });
 
+    // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
+    // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      const pct = Math.round(((Number(est.overheadPct) || 0) + (Number(est.profitPct) || 0)) * 100);
-      rows.push({
-        code: 'O&P',
-        desc: 'Overhead & Profit' + (pct ? ' (' + pct + '%)' : ''),
-        qty: '',
-        rate: '',
-        total: round2(ohp)
+      let take = rows.filter(function (r) { return !r._face; });
+      if (!take.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      take.forEach(function (r, i) {
+        r.total = spread[i] / 100;
+        if (r._retail) {
+          const q = numFrom(r.qty);
+          r.rate = '$' + round2((Number.isFinite(q) && q !== 0) ? r.total / q : r.total).toFixed(2);
+        }
       });
     }
+    rows.forEach(function (r) {
+      // Flat rate, never hourly: one JOB at the line's price.
+      if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
+      delete r._retail; delete r._hourly; delete r._face;
+    });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
   }
@@ -805,6 +855,10 @@
     buildDocLineItems: buildDocLineItems,
     buildDisplayRows: buildDisplayRows,
     footingRows: footingRows,
+    spreadCents: spreadCents,
+    isFaceValueRow: isFaceValueRow,
+    isHourlyUnit: isHourlyUnit,
+    unitOfQty: unitOfQty,
     numFrom: numFrom,
     moneyValue: moneyValue,
     estimateValue: estimateValue,
