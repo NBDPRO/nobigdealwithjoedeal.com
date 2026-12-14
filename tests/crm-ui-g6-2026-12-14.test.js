@@ -6,12 +6,14 @@
  *   CRM-040  the pipeline Tools button (the menu that holds Bulk select and
  *            Export CSV) has an accessible name that says so and a visible
  *            "Tools" label; the two menu items keep their visible labels.
- *   CRM-041  the real _leadsCsvTable from tools.js: the old 14 columns keep
+ *   CRM-041  the real table builder from the lazy leads-csv-export.js: the old 14 columns keep
  *            their order, the new columns carry customer #, CRM id, last
  *            activity, estimate, invoice (void skipped), task, event, photo
  *            and schedule data from the caches handed in, a cache that was
  *            not loaded leaves its count blank (never 0), and no Firestore
- *            read sits in the export block.
+ *            read sits in the export file. Boot budget (2026-12-14): the export
+ *            file is not a dashboard boot tag; tools.js fetches it on the
+ *            first Export CSV through ScriptLoader.load, then runs it.
  *   CRM-037  each one-click close removes every stacked copy of its modal
  *            (email compose, yard-sign placement sheet, document fill form),
  *            and each opener clears old copies first.
@@ -26,7 +28,9 @@
  *            and the customer record shows "Valid through".
  *   CRM-047  placeholder addresses ("Address to confirm", TBD, a region with
  *            no street) are flagged on the customer record, and an estimate
- *            whose saved address differs from the record's is surfaced.
+ *            whose saved address differs from the record's is surfaced. Both
+ *            live in the lazy customer-record-flags.js (not a customer.html
+ *            boot tag), fetched when the record header paints.
  *
  * Run: node tests/crm-ui-g6-2026-12-14.test.js
  */
@@ -64,16 +68,13 @@ T.section('CRM-040: Tools menu (Bulk select, Export CSV) is labelled');
 const csvDone = (() => {
 T.section('CRM-041: fuller CSV export from data already loaded');
 {
-  const src = K.read('docs/pro/js/tools.js');
-  const a = src.indexOf('// ══ LEAD EXPORT CSV');
-  const b = src.indexOf('// ══ END LEAD EXPORT');
-  const block = src.slice(a, b);
-  ok('the export block is found', a > 0 && b > a);
+  const block = K.read('docs/pro/js/leads-csv-export.js');
+  ok('the export file is found', /window\.NBDLeadsCsv = /.test(block));
   const ctx = { window: {}, showToast() {}, console };
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
-  vm.runInContext(block + '\nthis.__t = _leadsCsvTable;', ctx, { filename: 'tools.js (export block)' });
-  const fn = ctx.__t;
+  vm.runInContext(block, ctx, { filename: 'leads-csv-export.js' });
+  const fn = ctx.window.NBDLeadsCsv.leadsCsvTable;
   const NOW = Date.UTC(2026, 11, 14, 15, 0, 0);
   const at = (iso) => ({ toDate: () => new Date(iso) });
   const leads = [
@@ -139,8 +140,8 @@ T.section('CRM-041: fuller CSV export from data already loaded');
       document: { createElement: () => ({ click() { out.clicked = true; } }) },
     };
     vm.createContext(ex);
-    vm.runInContext(block + '\nthis.__x = exportLeadsCSV;', ex, { filename: 'tools.js (export block)' });
-    await ex.__x();
+    vm.runInContext(block, ex, { filename: 'leads-csv-export.js' });
+    await w.NBDLeadsCsv.exportLeadsCSV();
     const lines = String(out.csv || '').split('\n');
     ok('the real export writes one CSV with the new header row', out.clicked === true && lines[0].indexOf('"Customer #"') < 0 && lines[0].indexOf('Customer #,CRM ID,Last Activity') > 0, lines[0]);
     ok('…a data row carries the CRM id, the latest estimate and the live invoice', /"NBD-0101","L1"/.test(lines[1]) && /"Roof new"/.test(lines[1]) && /"10250\.50"/.test(lines[1]) && /"5000\.00"/.test(lines[1]), lines[1]);
@@ -167,7 +168,6 @@ function stackedDom(id, n) {
   const ys = K.read('docs/pro/js/yard-signs.js');
   const dg = K.read('docs/pro/js/document-generator.js');
   const cases = [
-    ['email compose (#emailModal)', 'emailModal', K.sliceFn(email, '_removeEmailModals'), '_removeEmailModals()'],
     ['yard-sign placement sheet (#ysPlaceModal)', 'ysPlaceModal', K.sliceFn(ys, 'removePlaceSheets'), 'removePlaceSheets()'],
     ['document fill form (#docgenFillModal)', 'docgenFillModal', 'var __o = { ' + K.sliceFn(dg, '_removeFillModals') + ' };', '__o._removeFillModals()'],
   ];
@@ -180,7 +180,7 @@ function stackedDom(id, n) {
   });
   // The real closers, run against three stacked copies.
   const closers = [
-    ['closeEmailModal', 'emailModal', K.sliceFn(email, '_removeEmailModals') + '\nvar _emailAttachment, _emailLeadId, _emailContext;\n' + K.sliceFn(email, 'closeEmailModal'), 'closeEmailModal()'],
+    ['closeEmailModal', 'emailModal', 'var _emailAttachment, _emailLeadId, _emailContext;\n' + K.sliceFn(email, 'closeEmailModal'), 'closeEmailModal()'],
     ['closePlace', 'ysPlaceModal', 'var _form = {};\n' + K.sliceFn(ys, 'removePlaceSheets') + '\n' + K.sliceFn(ys, 'closePlace'), 'closePlace()'],
   ];
   closers.forEach(([label, id, code, call]) => {
@@ -190,6 +190,8 @@ function stackedDom(id, n) {
     vm.runInContext('var closeEmailModal;\n' + code + '\n' + call + ';', ctx);
     ok(label + '(): one call closes both stacked copies', d.count() === 0, d.count());
   });
+  ok('openEmailModal closes any open compose window before it builds one',
+    /^\s*closeEmailModal\(\);/m.test(K.sliceFn(email, 'openEmailModal')));
 }
 
 // ── CRM-045 ─────────────────────────────────────────────────────────────
@@ -303,30 +305,23 @@ T.section('CRM-046: one valid-through value for record and PDF');
   const tags = (wz.window.EstimateV3 && wz.window.EstimateV3._test.TAGS) || [];
   ok('the V3 wizard shows the field on the Review step', tags.some((t) => t[0] === '#v2validThroughField' && t[1] === 'review'), tags.length);
 
-  const cb = K.read('docs/pro/js/customer-bootstrap.module.js');
-  const ctx = {};
-  vm.createContext(ctx);
-  vm.runInContext(K.sliceFn(cb, '_estValidThroughHtml') + '\nthis.__f = _estValidThroughHtml;', ctx);
+  const FL = K.loadInVm('docs/pro/js/customer-record-flags.js', { addEventListener() {}, setTimeout });
+  const ctx = { __f: FL.NBDRecordFlags.estValidThroughHtml };
   const esc = (s) => String(s).replace(/[&<>"']/g, '');
   const future = ctx.__f({ validThrough: '2099-01-01' }, esc);
   const past = ctx.__f({ validThrough: '2001-01-01' }, esc);
   ok('the customer record shows "Valid through" for a dated estimate', /Valid through /.test(future) && !/expired/.test(future), future);
   ok('…and marks an expired one', /\(expired\)/.test(past) && /is-expired/.test(past), past);
   ok('…and shows nothing for an estimate without the field', ctx.__f({}, esc) === '' && ctx.__f({ validThrough: 'soon' }, esc) === '');
-  ok('the estimate row renders it', /\$\{_estValidThroughHtml\(est, esc\)\}/.test(K.sliceFn(cb, 'loadEstimates')));
 }
 
 // ── CRM-047 ─────────────────────────────────────────────────────────────
 T.section('CRM-047: placeholder and mismatched addresses are flagged');
 {
-  const cb = K.read('docs/pro/js/customer-bootstrap.module.js');
-  const from = cb.indexOf('// CRM-047: a lead address');
-  const to = cb.indexOf('async function loadEstimates(leadId)');
-  const code = cb.slice(from, to) + '\nthis.__ph = _addrIsPlaceholder; this.__flag = _addressFlag; this.__render = _renderAddressFlag;';
-  const ctx = {};
-  vm.createContext(ctx);
-  vm.runInContext(code, ctx);
-  const ph = ctx.__ph, flag = ctx.__flag;
+  const ctx = K.loadInVm('docs/pro/js/customer-record-flags.js', { addEventListener() {}, setTimeout });
+  const RF = ctx.NBDRecordFlags;
+  ctx.__render = RF.renderAddressFlag;
+  const ph = RF.addrIsPlaceholder, flag = RF.addressFlag;
   ['Address to confirm - Greater Cincinnati', 'TBD', 'Greater Cincinnati', 'Cincinnati, OH', 'unknown', 'N/A', 'Northern Kentucky']
     .forEach((a) => ok('placeholder: "' + a + '"', ph(a) === true));
   ['123 Test St, Cincinnati OH 45220', '9 Example Avenue', '4500 Sample Rd, Fort Mitchell, KY']
@@ -353,7 +348,93 @@ T.section('CRM-047: placeholder and mismatched addresses are flagged');
   ok('the record shows the flag right after the address', !!f1 && f1.after === 'afterend' && f1.hidden === false && /Placeholder address/.test(f1.textContent) && /123 Test St/.test(f1.textContent), f1 && f1.textContent);
   ctx.__render({ address: '123 Test St' }, [{ name: 'Roof', addr: '123 Test Street' }]);
   ok('…and clears it once the address is real and agrees', f1.hidden === true && f1.textContent === '');
-  ok('the flag is drawn with the header and again when estimates load', (K.sliceFn(cb, 'loadCustomerData').indexOf('_renderAddressFlag(lead') > 0) && (K.sliceFn(cb, 'loadEstimates').indexOf('_renderAddressFlag(') > 0));
 }
 
-csvDone.then(() => T.done(), (e) => { ok('the CSV export run finished', false, e && e.stack); T.done(); });
+// ── Boot budget (2026-12-14): the export and the record flags load on demand ──
+async function lazyChecks() {
+  T.section('Boot budget: the CSV export and the record flags are not boot scripts');
+  const srcs = (page) => K.parseTags(K.read(page)).$$('script').map((t) => String(t.attr('src') || '').split('?')[0]);
+  const dash = srcs('docs/pro/dashboard.html');
+  const cust = srcs('docs/pro/customer.html');
+  ok('control: the dashboard boot set is read (tools.js is in it)', dash.includes('js/tools.js'), dash.length);
+  ok('leads-csv-export.js is not a dashboard (or customer page) script tag', !dash.concat(cust).some((x) => /leads-csv-export\.js$/.test(x)));
+  const tools = K.read('docs/pro/js/tools.js');
+  ok('tools.js no longer carries the export code (only the loader)', !/_leadsCsvTable|_csvSafe|_CSV_ACTIVITY_FIELDS/.test(tools));
+  // The real tools.js exportLeadsCSV: first tap fetches the file through
+  // ScriptLoader.load and runs it; the second tap reuses it.
+  const loads = [];
+  const out = { csv: [], toast: [] };
+  const sb = {
+    console, setTimeout, Promise, String, Date,
+    showToast: (m, kind) => out.toast.push([m, kind]),
+    Blob: function (parts) { out.csv.push(parts.join('')); },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+    document: { createElement: () => ({ click() {} }) },
+  };
+  sb.window = sb;
+  sb._leads = [{ id: 'L1', firstName: 'Test', lastName: 'One', address: '1 Test St' }];
+  sb.ScriptLoader = { load(src) { loads.push(src); vm.runInContext(K.read('docs/pro/js/leads-csv-export.js'), sb, { filename: 'leads-csv-export.js' }); return Promise.resolve(); } };
+  vm.createContext(sb);
+  vm.runInContext(K.sliceFn(tools, 'exportLeadsCSV') + '\nthis.__x = exportLeadsCSV;', sb, { filename: 'tools.js (exportLeadsCSV)' });
+  ok('control: nothing is loaded before the first export', loads.length === 0 && !sb.NBDLeadsCsv);
+  await sb.__x();
+  ok('the first export loads js/leads-csv-export.js once, then writes the CSV', loads.length === 1 && loads[0] === 'js/leads-csv-export.js?v=1' && out.csv.length === 1 && /1 Test St/.test(out.csv[0]), loads);
+  await sb.__x();
+  ok('…a second export reuses it (no second fetch)', loads.length === 1 && out.csv.length === 2);
+  const sb2 = { console, Promise, showToast: (m, kind) => out.toast.push([m, kind]) };
+  sb2.window = sb2;
+  vm.createContext(sb2);
+  vm.runInContext(K.sliceFn(tools, 'exportLeadsCSV') + '\nthis.__x = exportLeadsCSV;', sb2);
+  out.toast = [];
+  await sb2.__x();
+  ok('with no ScriptLoader the export says so instead of throwing', out.toast.length === 1 && out.toast[0][1] === 'error', out.toast);
+
+  ok('customer-record-flags.js is not a customer page (or dashboard) script tag', !cust.concat(dash).some((x) => /customer-record-flags\.js$/.test(x)));
+  const cb = K.read('docs/pro/js/customer-bootstrap.module.js');
+  ok('the customer module no longer carries the flag code', !/_addressFlag|_estValidThroughHtml|_ADDR_PLACEHOLDER_RE/.test(cb));
+  ok('loadCustomerData fetches the flags file on demand and paints',
+    /ScriptLoader\?\.load\?\.\('\/pro\/js\/customer-record-flags\.js\?v=1'\)\?\.then\(\(\) => window\.NBDRecordFlags\?\.paint\(\)\)/.test(K.sliceFn(cb, 'loadCustomerData')));
+  ok('loadEstimates still announces its render (the flags repaint on it)', /source: 'estimates'/.test(K.sliceFn(cb, 'loadEstimates')));
+  // paint() on a tiny estimate list: the valid-through line goes under the
+  // row's date, a repaint does not duplicate it, and the address flag draws.
+  const mkRow = (id) => {
+    const kids = [{ cls: 'cbx-date' }];
+    const row = {
+      kids,
+      getAttribute: (n) => (n === 'data-est-id' ? id : null),
+      querySelector: (sel) => kids.find((k) => k.cls.split(' ').includes(sel.slice(1))) || null,
+    };
+    kids[0].insertAdjacentHTML = (where, html) => {
+      const m = /class="([^"]+)"/.exec(html);
+      const k = { cls: m ? m[1] : '', html, remove() { kids.splice(kids.indexOf(k), 1); } };
+      kids.splice(1, 0, k);
+    };
+    return row;
+  };
+  const rows = [mkRow('E1'), mkRow('E2')];
+  const listeners = {};
+  const timers = [];
+  const fnodes = {};
+  const addrEl = { insertAdjacentElement(where, el) { fnodes[el.id] = el; } };
+  const pc = K.loadInVm('docs/pro/js/customer-record-flags.js', {
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    setTimeout: (fn) => timers.push(fn),
+    document: {
+      getElementById: (id) => (id === 'estimateList' ? { querySelectorAll: () => rows } : id === 'customerAddress' ? addrEl : fnodes[id] || null),
+      createElement: () => ({ style: {}, hidden: false }),
+    },
+  });
+  pc._currentLead = { address: 'TBD' };
+  pc._customerEstimates = [{ id: 'E1', validThrough: '2099-01-01' }, { id: 'E2' }];
+  pc.NBDRecordFlags.paint();
+  pc.NBDRecordFlags.paint();
+  const vt = (row) => row.kids.filter((k) => /cbx-valid-through/.test(k.cls));
+  ok('paint() puts "Valid through" under the dated estimate only, once after two paints',
+    vt(rows[0]).length === 1 && /Valid through /.test(vt(rows[0])[0].html) && vt(rows[1]).length === 0, rows.map((r) => r.kids.length));
+  ok('…and draws the address flag', !!fnodes.customerAddressFlag && /Placeholder address/.test(fnodes.customerAddressFlag.textContent));
+  ok('it repaints on the next tick after loadEstimates announces a render', typeof listeners['nbd:data-refreshed'] === 'function' &&
+    (listeners['nbd:data-refreshed']({ detail: { source: 'estimates' } }), timers.length === 1 && timers[0] === pc.NBDRecordFlags.paint) &&
+    (listeners['nbd:data-refreshed']({ detail: { source: 'tasks' } }), timers.length === 1));
+}
+
+csvDone.then(lazyChecks).then(() => T.done(), (e) => { ok('the async checks finished', false, e && e.stack); T.done(); });
