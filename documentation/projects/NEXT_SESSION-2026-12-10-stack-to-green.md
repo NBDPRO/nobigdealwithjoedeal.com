@@ -7,7 +7,7 @@ was done, each PR's conflict recipe, the start-up budget and the open questions 
 
 **Update 2026-12-14:** #3433, #3424, #3440, #3441, #3448 and #3452 are on `main` now (with #3429, #3445 to #3447, #3451, #3462
 and #3466). Four PRs of this lane are left: #3435, #3436, #3427 and #3432, all drafts, rebased on `main` `36b072fba` at 14:10 UTC
-(item 1).
+(item 1). Two new CRM PRs, #3471 and #3472 (14:23 and 14:26 UTC), overlap them on cache numbers (item 3).
 
 ## Do next, in order
 
@@ -23,7 +23,10 @@ and #3466). Four PRs of this lane are left: #3435, #3436, #3427 and #3432, all d
    55 to 58 and 60 up are free). #3461 also changes `crm-leads.js` and `numbers-logic.js` and leaves their tags at `main`'s
    10 and 5. `script-loader.js?v=291`: #3423 and #3467 both write it. `workout-coach.js`: `main` serves 65 (#3429), and #3405,
    #3425 and #3428 each write 65 on different bytes; #3412 and #3413 both write 66. `dashboard-api.js?v=`: #3438 writes 12, #3432 writes 14,
-   `main` is 11 (a visible conflict whichever lands second). Resolved since 11 Dec: `nbd-doc-viewer.js` (#3441 landed at
+   `main` is 11 (a visible conflict whichever lands second). `portal-link-helpers.js?v=`: #3436 writes 6, #3438 writes 5 and
+   the new #3471 writes 10, all on different bytes and the same three tag lines; the later one takes the conflict and a number
+   above `main`'s (#3436 takes 11 if #3471 lands first). The new #3472 writes loader 306 and `dashboard-actions.js` 34,
+   above everything in this lane. Resolved since 11 Dec: `nbd-doc-viewer.js` (#3441 landed at
    14, #3422 writes 15) and `dashboard-actions.js` (#3434 now writes 31). CI cannot catch a number two PRs share: the
    asset-version test's bump-on-change check needs git history, which CI's shallow checkout lacks. Run it locally on the
    second PR after taking `main`, and compare each changed tag line with `main`'s.

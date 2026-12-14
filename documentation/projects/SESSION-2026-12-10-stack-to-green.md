@@ -59,7 +59,25 @@ browser (Playwright) jobs were not rehearsed, CI runs them on each head and the 
     their tags at `main`'s 10 and 5.
   - `workout-coach.js?v=65` is `main`'s (#3429) and is also written by #3405, #3425 and #3428 on different bytes; #3412 and
     #3413 both write 66.
-  - Loader numbers in use: 292 to 295 here, 296 #3422, 297 to 299 #3442 to #3444, 300 #3461; 301 and up are free.
+  - Loader numbers in use: 292 to 295 here, 296 #3422, 297 to 299 #3442 to #3444, 300 #3461, 306 #3472 (opened 14:26); the
+    first session has reserved 310 for a branch it has not pushed. 301 to 305, 307 to 309 and 311 up are free.
+  - **Two PRs arrived at 14:23 and 14:26 UTC** (drafts, other sessions; branches `claude/project-thread-1f9ib8-g4` and `-g6`),
+    checked at 14:38 UTC with a trial merge of each head on the four-PR tree and a same-tag-different-bytes scan:
+    - **#3471** (CRM group 4) changes `portal-link-helpers.js` and writes its tag as 10 on `dashboard.html`, `customer.html`
+      and `photo-review.html`. #3436 writes 6 and #3438 writes 5 on the same three lines, on different bytes. The file merges
+      without a conflict (the changes are in different places), but the three tag lines conflict for whichever PR lands later,
+      and that PR must end above the number `main` carries by then: **#3436 takes 11 if #3471 lands first**, and #3438 takes 7
+      or more if #3436 lands first. On the four-PR tree plus #3471 (its 10 kept): the pre-push gates and smoke pass, start-up
+      bytes are dashboard 2,649,935 B (7,345 B of room), dashboard blocking 89,670 B (442 B), customer page 1,368,725 B
+      (51,563 B), and the node bucket: 1356 of 1356 suites pass (the four-PR tree's 1355 plus #3471's own), smoke 4450 of 4450.
+    - **#3472** (CRM group 6) writes loader 306, `dashboard-actions.js` 34, `tools.js` 15, `email_system.js` 11 and
+      `estimate-v2-ui.js` 62 among others; none of those numbers is used in this lane. It conflicts on the loader line with each
+      of my four, and on the `dashboard-actions.js` line with #3435 and #3432, whichever lands second. If it lands first, my
+      four take numbers above its (loader above 306, `dashboard-actions.js` above 34). #3471 does not touch the loader.
+    - Numbers the first session (14:12 UTC message, information only) reserves for a branch it has not pushed:
+      `script-loader.js` 310, `dashboard-bootstrap.module.js` 58, `dashboard-widgets.js` 20, `estimate-v2-ui.js` 60,
+      `job-templates-ui.js` 30, `estimate-crm-ops.js` 9. #3422 holds loader 296, bootstrap 59, `nbd-doc-viewer.js` 15 and
+      `estimate-v2-ui.js` 56. #3436 writes `estimate-crm-ops.js` 4, so it does not meet the reserved 9.
 - **Night runs.** #3433 is on `main`, so tonight is the first night run with it. Keep the 23:30 to 00:10 UTC hold until one
   has passed.
 
