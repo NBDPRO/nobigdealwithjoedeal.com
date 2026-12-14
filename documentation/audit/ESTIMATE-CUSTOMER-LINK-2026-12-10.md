@@ -44,10 +44,11 @@ be very buggy."
   different one, the app asks; the old one is kept as an alternate.
 - **D3.** "+ New Estimate" is always a blank estimate.
 - **D4.** If there is unsaved work, the app asks. "Start new" keeps the old one as a draft on this device.
-- **D5.** The owner and managers can edit, assign, archive and send any estimate. It was built as its own PR (it
-  needs `firestore.rules` and `functions/`) and is merged to main as #3440; see
-  [ESTIMATE-TEAM-ACCESS-2026-12-10](ESTIMATE-TEAM-ACCESS-2026-12-10.md). This branch carries those rules, and the
-  rules proof below now runs on them (`estimateStaffEdit()`).
+- **D5.** The owner and managers can edit, assign, archive and send any estimate in their own company. Send to
+  homeowner and Sign on this phone stay creator-only: on a teammate's estimate they refuse with a message (see
+  [ESTIMATE-TEAM-ACCESS-2026-12-10](ESTIMATE-TEAM-ACCESS-2026-12-10.md), question 4). It was built as its own PR
+  (it needs `firestore.rules` and `functions/`) and is merged to main as #3440. This branch carries those rules,
+  and the rules proof below now runs on them (`estimateStaffEdit()`).
 
 ## Defaults taken without a separate question
 
@@ -147,8 +148,10 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
 - **SP-07, CS-10, CS-11.** Parked by the owner.
 - **SP-09.** `docs/pro/js/nbd-doc-viewer.js` belongs to another PR.
 - **V-11, V-5, SAD-09, SP-10.** These belong to D5 (the owner and managers can edit, assign, archive and send any
-  estimate). It needed `firestore.rules` and `functions/`, so it was its own PR and is merged to main (#3440);
-  this branch carries those rules and changes nothing more for it.
+  estimate in their own company; Send to homeowner and Sign on this phone stay creator-only, see
+  [ESTIMATE-TEAM-ACCESS-2026-12-10](ESTIMATE-TEAM-ACCESS-2026-12-10.md)). It needed `firestore.rules` and
+  `functions/`, so it was its own PR and is merged to main (#3440); this branch carries those rules and changes
+  nothing more for it.
 - **Needs server code this job may not touch:** the older-link-follows-the-latest-upload part of SPV-01; the server
   minting a link for an unreadable page (SPV-04); the server rule "a signature email must be on the customer
   record" stays as it is. The reviewers also read that the server binds the customer into the accept link when it
@@ -227,7 +230,7 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
   `window.nbdConfirm || function(m){...confirm(m)}` on one line; new code in the builder has to keep both shapes.
 - `scripts/run-test-manifest.js --check` warns that the suite-count floors are stale (they were already, on main:
   the node floor is 1283 and the bucket holds 1317). It is a warning, not a failure; set the line it prints when
-  this lands.
+  this lands. On the merged tree the bucket holds 1351 suites and the floor on that tree is 1318.
 
 ## Questions still open for the owner
 
@@ -265,7 +268,7 @@ tests are invented. Nothing was read from or written to production.
 | B1, Unassign | One tap on Unassign cleared the owner, address, email, phone, claim and photos with no question. The claim (carrier, number, deductible, ACV) and the photos may exist nowhere else, and a deductible change alters the deposit. | Default 11: with claim data or photos, one question names exactly what goes and Cancel or Esc writes nothing; with neither, still one tap. Duplicate and a move to a different customer keep the full blanking. The estimate is read again after the question and the unassign stops, with a sentence, if it gained a claim or photos meanwhile or its customer changed. | `2ed9373b4` |
 | B2, custNote | If the customer link or contact step threw something unexpected, the save still ended with "Saved" and nothing else, so the rep read it as "handled". | The line under the save button (and a warning toast) says "Saved. The customer step did not finish - check the customer link." The console still gets the error name only. | `84e4a069e` |
 | B3, lock re-check | Assign and Unassign checked "signed" and "out for signature" before their questions and never again, so an estimate signed while a question was open was moved anyway. | After the last question, and just before the write, the estimate is read again; a lock refuses with the usual sentence and writes nothing. | `c5528f517` |
-| B4, Draw trip | A Draw trip the rep never finished stayed armed after "Continue it", so a later Quick Measure import landed on the old in-memory estimate with no question. | Every entry into the builder that is not a drawing coming back drops the trip. The real return from Draw is unchanged. | `4ee082dfc` |
+| B4, Draw trip | A Draw trip the rep never finished stayed armed after "Continue it", so a later Quick Measure import landed on the old in-memory estimate with no question. | Every entry into the builder that is not a drawing coming back drops the trip. The real return from Draw is unchanged. This first version was not enough (see D1 below): a Quick Measure import also carries measurements, so it still looked like a drawing coming back. | `4ee082dfc` |
 | B5, cents | "The same price no longer asks" compared two dollar floats, so 1234.5600000000002 against 1234.56 asked "$1,234.56 ... $1,234.56". | Both sides are compared in whole cents, as `planLeadAfterEstimateRemoval` does; one real cent apart still asks. One condition in a start-up file (+32 bytes). | `0c27222e9` |
 
 **Known limitations, left on purpose**
@@ -281,9 +284,11 @@ tests are invented. Nothing was read from or written to production.
 - A failed `_keepDraft` followed by an autosave can overwrite the remote draft.
 - Main's #3452 "Attach to this customer" on orphan estimates (`customer-live-fixes.js`) writes only `leadId`. It
   bypasses this branch's lock checks and detail carrying. Not changed here; flagged for the owner.
-- A customer whose only number is in `phoneDigits` (no `phone` text and no alternate key) is not counted as having a
-  number by D2, so a different typed number is still filled, and the write replaces that `phoneDigits`. A legacy
-  data corner; the fix is a `phoneDigits` fallback in `contactPlan` and `leadPatch`.
+- (Fixed 2026-12-14, repair D5 below; kept here so the earlier note is not read as still open.) A customer whose only
+  number is in `phoneDigits` (no `phone` text and no alternate key) was not counted as having a number, so a
+  different typed number was filled and the write replaced that `phoneDigits`. It is now counted, asked about, and
+  the old number is kept as a second number. What remains by design: when `phoneDigits` mirrors a number that is not
+  the main one, it is left as it is rather than re-stamped.
 - The viewer denial in rules section 67 was not mutation-checked on its own (removing the viewer guard stops the
   file at an earlier section first). It is covered by the earlier "estimates update: viewer-owner" check and by
   `tests/firestore-rules.estimate-team-access-2026-12-10.test.js`.
@@ -320,8 +325,9 @@ whoever merges (set it to what the warning prints at that time).
 
 ## Gates, final run (2026-12-14)
 
-Run on the merged tree after the last code commit (the vault note is the only later edit), one heavy suite at a
-time. Cache numbers were taken from `script-loader.js`, `dashboard.html` and `customer.html` with grep after the
+Run on the merged tree after the last code commit of that pass, one heavy suite at a time. (This sentence once said
+"the vault note is the only later edit"; that stopped being true on 2026-12-14, see "Repair of the review findings,
+2026-12-14" below, which adds code commits after this table.) Cache numbers were taken from `script-loader.js`, `dashboard.html` and `customer.html` with grep after the
 last change.
 
 | Gate | Result |
@@ -350,3 +356,25 @@ Final cache numbers. In `docs/pro/dashboard.html` and `docs/pro/customer.html`: 
 `dashboard-bootstrap.module.js?v=60`, `dashboard-widgets.js?v=20`. `css/estimate-send.css?v=4` in both pages. The
 numbers were bumped once each for this proof and kept through its later commits, because nothing carrying them
 has been deployed.
+
+## Repair of the review findings, 2026-12-14
+
+An adversarial review of the merged branch and a replay in a real browser (phone width, sample account, invented
+names, nothing from production) found nine items. Each was reproduced first, got a failing test, then the smallest
+fix, then one commit. The owner's decisions D1 to D5 above were not changed.
+
+| Id | What the review found | What changed | Commit |
+|---|---|---|---|
+| D1 | The B4 fix still let an abandoned Draw trip take a later Quick Measure import: both carry measurements. | The Draw tool's own hand-off is the only thing that takes a waiting trip (`fromDraw: true` from `maps-routing.js` `_sendToV2`, with the measurements and no estimate id and no kept draft). Quick Measure carries no marker, so it asks "Continue it, or start new?" (D4). The existing Draw-return tests now pass the marker; their assertions are unchanged. | `eb2682747c` |
+| D2 | When the fresh read showed the estimate had no customer (a stale list row: it was unassigned on another device), Unassign still asked "Unassign this customer? This also clears the insurance claim details and N photos" and then cleared nothing. | With no customer there is nothing at risk: it asks nothing and still finishes with "Estimate unassigned". With a customer it asks as before. | `d42c7aff92` |
+| D3 | On a 320 px phone a long customer name made the Unassign card overflow, and the card was not described to a screen reader by its body. | The title wraps anywhere (`overflow-wrap: anywhere`); each body paragraph gets an id and the dialog names them in `aria-describedby`. Measured at 320 and 390 px in a real browser, before and after. | `62fbd19016` |
+| D4 | A2 counted a second email as "has an email" for the ask-or-fill decision, but the blank estimate email on Save and the email carried by Assign still read only the main one, so the estimate stayed blank and a send needed the email typed again. | Both read the main email, else the first usable second email. The customer's own still wins over what was typed on an estimate with no customer. | `3cd2c0a6fa` |
+| D5 | A customer whose only number was the match key `phoneDigits` was counted as having no number (the limitation recorded above): a typed number was filled with no question and the old number silently lost its match key, which inbound texts and calls are matched on. A customer whose only number was `mobilePhone` ended with `phoneDigits` pointing at the new number. | A full 10-digit `phoneDigits` is a fallback number after every text key: a different typed number is asked about, a blank estimate phone takes it, Assign carries it, and the old number is kept as a second number. The key is not re-stamped when it mirrors a number that is not the main one. | `d57c57d4a6` |
+| D6 | A5 skipped a part with a digit in it, so "Apt 4" was not a town, but a unit with no digit ("Apt B", "Suite C", "Unit A", "Rear") was read as the city: "1 Elm St, Suite C, Dayton" missed a customer saved as "1 Elm St, Dayton, OH". A missed suggestion, never a wrong attach. | A part whose first word is a unit word (apt, apartment, unit, suite, ste, bldg, building, fl, floor, lot, rear, upper, lower, basement), alone or with a one- or two-letter label, or a single letter, is skipped when the town is read; the digit guard and the ZIP rule are unchanged. **Assumption:** the task text said to skip by the first word and also that "Lot Springs" must stay a town; those cannot both hold (nor for "Upper Arlington", a real Ohio city). I took the safer reading, a unit word counts only alone or with a one- or two-letter label, because skipping a real town leaves that side with no town and a street with no town matches every town (looser), while an unskipped unit only misses a match. The owner can say which they want. | `36d00d9c84` |
+| D7 | Assigning an estimate whose total equals the customer's job value (to the cent) still asked "Use this estimate's $16,200 instead?". Save stopped asking in B5; Assign never had the check. | Same whole-cent comparison in `_assignEstimateToLead`: only the pointer moves, the job value is not re-stamped. One condition in a start-up file (+48 bytes). | `ef79898631` |
+| D8 | When the customer step did not finish, the line under the Save button said "Saved" twice ("Saved — estimate #... Saved. The customer step did not finish ..."). | The line carries the sentence without the second "Saved"; the toast wording is unchanged. | `3926f14d84` |
+| D9 | This note: the D5 sentences, the suite count, the B4 row, the `phoneDigits` limitation and the "only later edit" sentence were stale or wrong. | Corrected in place (dated), and this section added. | the commit that adds this section |
+
+Gate counts in the tables above are from the earlier passes and are not rewritten here. The numbers after this
+repair (suites, boot size, cache numbers) are re-measured by the maintainer on the merged tree once the branches are
+merged; the repair-branch runs are in that commit's report, not this table.
