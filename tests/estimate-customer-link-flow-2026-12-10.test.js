@@ -254,6 +254,7 @@ function boot(opts) {
   });
 }
 const open = (B, o) => { B.W.openEstimateV2Builder(o); return tick(15); };
+const typedForGlenC9 = () => ({ name: 'G. Hartley', email: 'glen.new@example.test', phone: '513-555-0102', address: '2 Oak St, Dayton, OH 45402' });
 // Reading a card the way a person does.
 const rowsOf = (card) => (card.rows || []).filter((r) => r && r.id);
 const rowId = (re) => (card) => { const r = rowsOf(card).find((x) => re.test(x.title)); return r ? r.id : 'NO-SUCH-ROW'; };
@@ -1115,6 +1116,65 @@ async function main() {
     D.answers.push(rowId(/^New customer: Wendy Walkin$/));
     await D.V2.save();
     ok('Save: unchanged (the line under Save says Not saved, and the reason is the toast)', D.el('v2saveStatus').textContent === 'Not saved. Choose a customer, or save without one.' && D.toasts().indexOf(NOT_ADDED) !== -1, [D.el('v2saveStatus').textContent, D.toasts()]);
+  });
+
+  await section('20. C9: an email that is not an email is refused before a customer is made for it (replay 2026-12-14)', async () => {
+    // The replay: "bad.email@" typed, Send for Signature, New customer: the customer was made with
+    // that email on it, and only then the server said "Signer 1 has an invalid email."
+    const BAD = Object.assign({}, WALKIN, { email: 'bad.email@' });
+    const REFUSAL = 'That email does not look right: bad.email@ - fix it or clear it.';
+
+    const A = boot();
+    await open(A, {});
+    A.typeIn(BAD);
+    A.price();
+    A.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const r = await A.T.sendForSignature();
+    ok('Send for Signature: refused, no customer made, nothing saved or sent', r === 'failed' && A.of('saveLead').length === 0 && A.saves().length === 0 && A.of('callable').length === 0 && !A.st().customer.leadId, [r, A.of('saveLead').length, A.saves(), A.of('callable').length]);
+    ok('the customer card was not even opened', A.cards.length === 0, A.cards.map((c) => c.title));
+    ok('the line says which email and what to do, as an error', A.el('v2signStatus').textContent === REFUSAL && A.el('v2signStatus').classList.contains('v2-status-err'), A.el('v2signStatus').textContent);
+    ok('and it is toasted once', A.toasts().filter((m) => m === REFUSAL).length === 1, A.toasts());
+
+    const I = boot();
+    await open(I, {});
+    I.typeIn(BAD);
+    I.price();
+    const ri = await I.T.sendForSignature({ inPerson: true });
+    ok('Sign Now: the same refusal, and no tab was opened for it', ri === 'failed' && I.el('v2signStatus').textContent === REFUSAL && I.of('tab').length === 0 && I.of('saveLead').length === 0, [ri, I.el('v2signStatus').textContent, I.of('tab').length]);
+
+    const M = boot();
+    await open(M, {});
+    M.typeIn(Object.assign({}, typedForGlenC9(), { email: 'bad.email@' }));
+    M.price();
+    M.answers.push((card) => rowId(/Glen Hartley/)(card));
+    const rm = await M.T.sendForSignature();
+    ok('a customer who already exists: the same refusal, nothing written to them, nothing saved', rm === 'failed' && M.el('v2signStatus').textContent === REFUSAL && M.writes().length === 0 && M.saves().length === 0 && M.of('callable').length === 0, [rm, M.writes(), M.saves()]);
+
+    // Fixed: a good email goes through the same way as before.
+    A.typeIn({ email: 'wendy@example.test' });
+    A.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const fixed = await A.T.sendForSignature();
+    ok('with the email fixed it goes on: customer made with it, request sent', fixed === 'sent' && A.of('saveLead').length === 1 && A.of('saveLead')[0][1].email === 'wendy@example.test' && A.of('callable').length === 1, [fixed, A.of('saveLead').length]);
+
+    // A plain Save still saves; the customer made for it never gets the bad email, and the rep is told.
+    const S = boot();
+    await open(S, {});
+    S.typeIn(BAD);
+    S.price();
+    S.answers.push(rowId(/^New customer: Wendy Walkin$/));
+    const id = await S.V2.save();
+    const made = S.of('saveLead')[0] ? S.of('saveLead')[0][1] : {};
+    ok('Save: the estimate is saved', !!id && S.saves().length === 1, [id, S.saves()]);
+    ok('the new customer is made without the email, and with the rest', made.email === '' && made.phone === BAD.phone && made.address === BAD.address && made.firstName === 'Wendy', made);
+    ok('and no later write puts it on the customer', S.writes().every((c) => !c[2] || c[2].email === undefined || c[2].email === ''), S.writes());
+    ok('the rep is told the email was left off, and which', S.toasts().indexOf('New customer Wendy Walkin added and attached. The email was left off: bad.email@ does not look right.') !== -1, S.toasts());
+
+    // The module: the create itself drops it, and says what it dropped.
+    const L = boot();
+    const q = await L.L.createFromTyped({ name: 'Wendy Walkin', email: ' bad.email@ ' });
+    ok('createFromTyped: the customer is made without it, and the result names it', !!q && L.of('saveLead')[0][1].email === '' && q.droppedEmail === 'bad.email@', [q, L.of('saveLead')]);
+    const g = await L.L.createFromTyped({ name: 'Wendy Walkin', email: 'Wendy@Example.test' });
+    ok('a good email is kept as typed and nothing is reported dropped', !!g && L.of('saveLead')[1][1].email === 'Wendy@Example.test' && !g.droppedEmail, [g, L.of('saveLead')[1]]);
   });
 
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {

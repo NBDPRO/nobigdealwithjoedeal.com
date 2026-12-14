@@ -4686,6 +4686,14 @@
   const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. The customer step did not finish - check the customer link.';
   const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
   const MSG_SEND_FAILED = 'Could not send for signature — try again.';
+  // The email in the Customer panel when it is not an email (the server refuses it as "Signer 1 has an invalid email",
+  // but only after a customer had been made carrying it). '' when there is none or it is fine.
+  function _badTypedEmail() {
+    const L = _custMod();
+    const e = String((state.customer && state.customer.email) || '').trim();
+    return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? e : '';
+  }
+  const _msgBadEmail = (e) => 'That email does not look right: ' + e + ' - fix it or clear it.';
   // What a failed sendEstimateEnvelope call says. On a status-0 network failure
   // the Firebase client throws code "functions/internal" with the message
   // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
@@ -4784,7 +4792,7 @@
     try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
-  function _attachCustomer(id, customer, created) {
+  function _attachCustomer(id, customer, created, droppedEmail) {
     state.customer = state.customer || {};
     state.customer.leadId = id;
     state._custGone = false;
@@ -4797,7 +4805,8 @@
     // The record's deductible moves the deposit, so say when it was filled in.
     const dedNow = state.claim ? state.claim.deductible : null;
     const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
-    const text = created ? 'New customer ' + name + ' added and attached.' + ded : 'Attached to ' + name + '.' + ded;
+    const left = (created && droppedEmail) ? ' The email was left off: ' + droppedEmail + ' does not look right.' : '';
+    const text = created ? 'New customer ' + name + ' added and attached.' + ded + left : 'Attached to ' + name + '.' + ded;
     // A new customer was made from what is typed: nothing is written to them after.
     if (_held && !created) _held.attach = { name, text, ded };
     else _toast(text, 'success');
@@ -4834,7 +4843,7 @@
       return 'cancel';
     }
     if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
-    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create'); return 'ok'; }
+    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create', r.droppedEmail); return 'ok'; }
     if (r.createFailed) { _ensureFailed = true; _toast(MSG_CUSTOMER_NOT_ADDED, 'warning'); }
     return 'cancel';
   }
@@ -6525,6 +6534,10 @@
     // before the customer card makes or writes to a customer.
     const _unpriced = _unpricedRefusal(effectiveEstimate());
     if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return 'failed'; }
+
+    // An email that is not an email is refused before the card makes a customer for it.
+    const _badEmail = _badTypedEmail();
+    if (_badEmail) { say(_msgBadEmail(_badEmail), 'error'); return 'failed'; }
 
     // Busy from the first await: a second tap while the margin question or the
     // customer card is up must not start a second request (repair F1).
