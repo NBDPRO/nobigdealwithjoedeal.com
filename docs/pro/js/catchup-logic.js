@@ -39,6 +39,105 @@
   var MISSING_KEYS = ['payment', 'closeDate', 'package', 'costs'];
   var MISSING_LABELS = { payment: 'Payments', closeDate: 'Close date', package: 'Package', costs: 'Job costs' };
   var LOG_MAX = 40;
+
+  // Kind of work (lead.workCategory) is its own field. lead.jobType already
+  // means HOW IT IS PAID (insurance / cash / finance), so the two never share.
+  var WORK_CATEGORIES = [
+    { key: 'roof_replacement', label: 'Roof replacement' },
+    { key: 'roof_repair', label: 'Roof repair' },
+    { key: 'gutters', label: 'Gutters' },
+    { key: 'siding', label: 'Siding' },
+    { key: 'windows', label: 'Windows' },
+    { key: 'other', label: 'Other' }
+  ];
+  var PAID_BY = [
+    { key: 'insurance', label: 'Insurance' },
+    { key: 'cash', label: 'Cash / retail' },
+    { key: 'finance', label: 'Finance' }
+  ];
+  // The keys offered here; each is one the Lead Source Fixer and the confirmedSourceShapeOk rule accept (a test pins that).
+  var SOURCES = [
+    { key: 'yelp', label: 'Yelp' }, { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
+    { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' }, { key: 'referral', label: 'Referral' },
+    { key: 'repeat', label: 'Repeat customer' }, { key: 'door_knock', label: 'Door knock' }, { key: 'google', label: 'Google' },
+    { key: 'manufacturer_locator', label: 'Manufacturer locator' }, { key: 'other', label: 'Other' }
+  ];
+  function keyIn(list, k) { return list.some(function (x) { return x.key === k; }); }
+  /** The package question is for roof replacements: unknown kind of work still asks (as before). */
+  function needsPackage(lead) {
+    var w = lead && lead.workCategory;
+    return !keyIn(WORK_CATEGORIES, w) || w === 'roof_replacement';
+  }
+  /** Optional questions: shown only while empty; never counted toward "jobs done". */
+  function extrasFor(lead) {
+    var l = lead || {};
+    return {
+      workCategory: !keyIn(WORK_CATEGORIES, l.workCategory),
+      // Any job type already set (warranty, service…) is the owner's answer: never asked over it.
+      paidBy: !hasText(l.jobType),
+      soldBy: !l.soldByUid,
+      // Any stored answer counts, including keys this screen does not offer (the Lead Source Fixer's wider list).
+      source: !hasText(l.confirmedSource),
+      installDates: !isYmd(l.installStartedOn) || !isYmd(l.installFinishedOn),
+      reviewAsked: !(l.reviewRequested === true || !!l.reviewRequestedAt),
+      reviewReceived: !(l.reviewReceived === true || Number(l.reviewRating) > 0)
+    };
+  }
+  function hasText(v) { return typeof v === 'string' && v.trim() !== ''; }
+  function isYmd(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
+  function extrasOpenCount(lead) { var e = extrasFor(lead); return Object.keys(e).filter(function (k) { return e[k]; }).length; }
+  /** Install dates as ymd strings: start not after finish, neither in the future. -> { ok, patch } | { ok:false, reason } */
+  function installDatesPatch(startYmd, finishYmd, todayYmd) {
+    if (startYmd && !isYmd(startYmd)) return { ok: false, reason: 'start' };
+    if (finishYmd && !isYmd(finishYmd)) return { ok: false, reason: 'finish' };
+    if (!startYmd && !finishYmd) return { ok: false, reason: 'empty' };
+    if (startYmd && finishYmd && startYmd > finishYmd) return { ok: false, reason: 'order' };
+    if ((startYmd && startYmd > todayYmd) || (finishYmd && finishYmd > todayYmd)) return { ok: false, reason: 'future' };
+    var p = {}; if (startYmd) p.installStartedOn = startYmd; if (finishYmd) p.installFinishedOn = finishYmd;
+    return { ok: true, patch: p };
+  }
+  function reviewPatch(rating) {
+    if (rating === 'yes') return { reviewReceived: true };
+    var n = Math.round(Number(rating));
+    return n >= 1 && n <= 5 ? { reviewReceived: true, reviewRating: n } : null;
+  }
+  function centsOf(v) { var n = Number(v); return isFinite(n) ? Math.round(n * 100) : 0; }
+  // A saved price as exact cents: a number, or plain money text ("$12,500.00", "12500", "12,500.5").
+  // Anything else (other separators, words, exponents, a minus) is null: never a guess.
+  var MONEY_TEXT = /^\$?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/;
+  function priceCents(v) {
+    if (typeof v === 'number') return isFinite(v) && v >= 0 ? Math.round(v * 100) : null;
+    var s = typeof v === 'string' ? v.trim() : '';
+    return MONEY_TEXT.test(s) ? Math.round(Number(s.replace(/[$,\s]/g, '')) * 100) : null;
+  }
+  function changeOrdersOf(lead) {
+    var a = lead && lead.changeOrders;
+    return Array.isArray(a) ? a.filter(function (c) { return c && isFinite(Number(c.cents)); }) : [];
+  }
+  function changeOrdersCents(lead) { return changeOrdersOf(lead).reduce(function (s, c) { return s + Math.round(Number(c.cents)); }, 0); }
+  /**
+   * Add one change order. The sold price stays on record (originalJobValue, set once);
+   * jobValue becomes the job value saved now + this change order, so booked revenue everywhere
+   * follows and a price edited elsewhere after an earlier change order is kept.
+   * → { ok, patch } where patch = { changeOrders, originalJobValue, jobValue } (dollars), or { ok:false, reason }.
+   * A job with no price ('noprice') or one that is not plain money ('price') is refused: the price is never guessed.
+   */
+  function addChangeOrder(lead, label, dollars, nowMs) {
+    var cents = centsOf(dollars);
+    var text = String(label || '').trim().slice(0, 80);
+    if (!text) return { ok: false, reason: 'label' };
+    if (!cents) return { ok: false, reason: 'amount' };
+    var l = lead || {};
+    if (l.jobValue == null || l.jobValue === '') return { ok: false, reason: 'noprice' };
+    var cur = priceCents(l.jobValue);
+    var origCents = l.originalJobValue != null ? priceCents(l.originalJobValue) : (cur === null ? null : cur - changeOrdersCents(l));
+    if (cur === null || origCents === null) return { ok: false, reason: 'price' };
+    var list = changeOrdersOf(l);
+    var next = list.concat([{ label: text, cents: cents, at: nowMs || Date.now() }]);
+    var total = cur + cents;
+    if (total < 0) return { ok: false, reason: 'negative' };
+    return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
+  }
   var DAY = 86400000;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -63,7 +162,7 @@
     return {
       payment: !(Number(paid) > 0),
       closeDate: N1.needsCloseDate(lead, c.roleFn),
-      package: !N1.soldTierOf(lead),
+      package: needsPackage(lead) && !N1.soldTierOf(lead),
       costs: !(c.costed || {})[lead.id],
     };
   }
@@ -352,6 +451,22 @@
     });
     return hit;
   }
+  // A job on one of these stages is finished work, and moving it back onto one
+  // is a stage ENTRY the server acts on: Install Done drafts the final
+  // invoice (functions/install-final-invoice.js), Install Done / Final Photos
+  // / Warranty Repaired send the homeowner "the work is done" email
+  // (functions/portal-moments.js, the walkthrough step), Crew Scheduled
+  // drafts the crew-date email (doc-drafts.js). Neither guard is safe for a
+  // second entry (a job finished before the trigger existed, or quietly
+  // backfilled, was never claimed), so catch-up never offers "Not a win" on
+  // these and its Undo can never land on one (2026-12-10 review H2).
+  var NOT_WIN_BLOCKED = ['crew_scheduled', 'install_complete', 'final_photos', 'warranty_repaired'];
+  function stageKeyNorm(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/[\s-]+/g, '_'); }
+  /** True when "Not a win" must not be offered for this lead (see NOT_WIN_BLOCKED). */
+  function notWinBlocked(lead) {
+    var l = lead || {};
+    return NOT_WIN_BLOCKED.indexOf(stageKeyNorm(l.stage)) !== -1 || NOT_WIN_BLOCKED.indexOf(stageKeyNorm(l._stageKey)) !== -1;
+  }
   /** Add an entry; keep the newest LOG_MAX. Returns a new array. */
   function pushLog(log, entry) {
     var out = (Array.isArray(log) ? log : []).concat([entry]);
@@ -361,6 +476,9 @@
   function popLog(log) { return Array.isArray(log) && log.length ? log.slice(0, -1) : []; }
 
   var api = {
+    SOURCES: SOURCES, extrasOpenCount: extrasOpenCount, installDatesPatch: installDatesPatch, reviewPatch: reviewPatch, isYmd: isYmd,
+    WORK_CATEGORIES: WORK_CATEGORIES, PAID_BY: PAID_BY, needsPackage: needsPackage, extrasFor: extrasFor,
+    changeOrdersOf: changeOrdersOf, changeOrdersCents: changeOrdersCents, addChangeOrder: addChangeOrder,
     MISSING_KEYS: MISSING_KEYS, MISSING_LABELS: MISSING_LABELS, LOG_MAX: LOG_MAX, PAYMENT_FIELDS: PAYMENT_FIELDS,
     PLAN_BASIS_LABELS: PLAN_BASIS_LABELS, DAY: DAY,
     costedIds: costedIds, missingFor: missingFor, missingCount: missingCount,
@@ -369,7 +487,8 @@
     dateFromYmd: dateFromYmd, ymdOf: ymdOf,
     leadUndoPatch: leadUndoPatch, pick: pick, paymentUndoFrom: paymentUndoFrom, changedInvoiceId: changedInvoiceId,
     collectedCentsOf: collectedCentsOf, paymentUndoBlocked: paymentUndoBlocked,
-    pushLog: pushLog, lastEntry: lastEntry, popLog: popLog
+    pushLog: pushLog, lastEntry: lastEntry, popLog: popLog,
+    NOT_WIN_BLOCKED: NOT_WIN_BLOCKED, notWinBlocked: notWinBlocked
   };
   if (root) root.NBDCatchUpLogic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
