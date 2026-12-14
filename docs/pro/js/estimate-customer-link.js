@@ -370,6 +370,7 @@
       var back = el(doc, 'div', 'dlg-back ecl-back');
       back.setAttribute('role', 'dialog');
       back.setAttribute('aria-modal', 'true');
+      back.setAttribute('tabindex', '-1');   // the card itself takes the focus when it opens (see the end of this function)
       var box = el(doc, 'div', 'dlg ecl-dlg');
       back.appendChild(box);
       var me = { back: back };
@@ -413,6 +414,7 @@
           var at = doc.activeElement;
           var to = !f.length ? null
             : !back.contains(at) ? f[0]
+            : at === back ? (ev.shiftKey ? f[f.length - 1] : f[0])   // the card holds the focus first: Tab goes in, Shift+Tab wraps
             : (ev.shiftKey && at === f[0]) ? f[f.length - 1]
             : (!ev.shiftKey && at === f[f.length - 1]) ? f[0]
             : null;
@@ -454,7 +456,6 @@
       });
       if (bodyIds.length) back.setAttribute('aria-describedby', bodyIds.join(' '));
 
-      var first = null;
       var list = null;
       function paintRows(rows) {
         while (list.children.length) list.removeChild(list.children[0]);
@@ -504,7 +505,6 @@
         opts.buttons.forEach(function (b) {
           if (!b) return;
           var n = button('btn ' + (b.primary ? 'btn-orange' : 'btn-ghost'), b.label, b.id);
-          if (!first) first = n;
           bar.appendChild(n);
         });
         box.appendChild(bar);
@@ -515,15 +515,14 @@
       _open.push(me);
       shownAt = Date.now();
       doc.body.appendChild(back);
-      if (!first && list && list.children.length) {
-        var r0 = list.children[0];
-        first = r0.tagName === 'BUTTON' ? r0 : null;
-      }
-      // Focus goes to the first button, at the foot of a long list: a browser
-      // scrolls to a focused control, so without preventScroll the card opened at
-      // its bottom, the title, the search box and the suggestions out of sight.
-      // A browser that ignores the option is put back at the top.
-      try { if (first && typeof first.focus === 'function') first.focus({ preventScroll: true }); } catch (_) { /* focus is a nicety */ }
+      // Focus goes to the card itself (a dialog with a name, tabindex -1), not to a
+      // button: the first button is at the foot of a long list, off screen, and Enter
+      // would press it unseen ("Create without a customer"). Not the search box either:
+      // that would raise a phone's keyboard over the list. Tab goes in to the search
+      // box first. A browser scrolls to a focused control, so preventScroll keeps the
+      // card at its top (title, search box and suggestions in view); a browser that
+      // ignores the option is put back at the top.
+      try { if (typeof back.focus === 'function') back.focus({ preventScroll: true }); } catch (_) { /* focus is a nicety */ }
       try { box.scrollTop = 0; } catch (_) { /* a page without scrolling */ }
     });
   }

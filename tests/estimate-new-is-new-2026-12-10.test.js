@@ -1201,7 +1201,10 @@ async function main() {
     ok('D3: the title is still the dialog\'s label', !!inside(back, back.getAttribute('aria-labelledby')) && inside(back, back.getAttribute('aria-labelledby')).tagName === 'H3', back.attrs);
     const btns = all(back).filter((n) => n.tagName === 'BUTTON');
     ok('two buttons, in the order given', btns.map((b) => b.textContent).join('|') === 'Continue it|Start new', btns.map((b) => b.textContent));
-    ok('focus moves to the first button', sb.document.activeElement === btns[0]);
+    // F4 (final fixes, flipped on purpose): this pinned "focus moves to the first button". The first button is at the foot of a long
+    // list (off screen, and Enter pressed it unseen), so the focus now starts on the card itself; Tab goes in to the first control
+    // (that part is checked in tests/estimate-customer-link-flow-2026-12-10.test.js, section P, where the page can list its controls).
+    ok('F4: focus moves to the card itself (a dialog, tabindex -1), not to the first button', sb.document.activeElement === back && sb.document.activeElement !== btns[0] && back.getAttribute('tabindex') === '-1', [sb.document.activeElement && sb.document.activeElement.tagName]);
     fire(btns[1], 'click');
     ok('a tap resolves that button\'s id', (await p) === 'new');
     ok('the dialog is gone and focus is back on the opener', sb.document.body.children.indexOf(back) === -1 && sb.document.activeElement === opener);

@@ -1685,6 +1685,36 @@ async function main() {
     (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }));
     await p;
 
+    // F4 (final fixes): the card opens with the focus on the card itself (a named dialog, tabindex -1), never on a
+    // button at the foot of a long list, so Enter cannot press one nobody can see. Tab goes in to the search box
+    // first; Shift+Tab from the card wraps to the last control; Esc and the backdrop are as they were.
+    p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    const card4 = top();
+    const fl4 = focusable();
+    ok('F4: focus starts on the card itself, which is a dialog with a name and tabindex -1', sb.document.activeElement === card4 && card4.getAttribute('role') === 'dialog' && card4.getAttribute('tabindex') === '-1' && !!card4.getAttribute('aria-labelledby'), [sb.document.activeElement && sb.document.activeElement.tagName, card4.attrs]);
+    ok('...not on a button, in particular not on the first footer button (the skip button)', sb.document.activeElement.tagName !== 'BUTTON' && fl4.every((n) => sb.document.activeElement !== n), sb.document.activeElement.tagName);
+    let settled4 = false;
+    p.then(() => { settled4 = true; });
+    await new Promise((res) => setTimeout(res, 560));   // past the half-second guard against a reflex tap
+    // Enter does what Enter does in a browser: it presses the focused button, if there is one.
+    const enter = () => { const a = sb.document.activeElement; if (a && a.tagName === 'BUTTON') fire(a, 'click', { isTrusted: true }); };
+    enter();
+    await tick(5);
+    ok('F4: Enter on the freshly opened card does not run "Save without a customer"', settled4 === false && top() === card4, settled4);
+    ok('Tab from the card reaches the search box first (in the order of the card: the box, then the rows, then the buttons)', tab(false) === true && sb.document.activeElement === fl4[0] && fl4[0].tagName === 'INPUT', [sb.document.activeElement && sb.document.activeElement.tagName]);
+    card4.focus();
+    ok('Shift+Tab from the card wraps to the last control, so it cannot leave the dialog', tab(true) === true && sb.document.activeElement === fl4[fl4.length - 1], fl4.length);
+    ok('the last control of this card is Cancel, and the one before it the skip button (a tap on either is what the person chose)', fl4[fl4.length - 1].textContent === 'Cancel' && fl4[fl4.length - 2].textContent === 'Save without a customer', fl4.slice(-2).map((n) => n.textContent));
+    card4.focus();
+    (sb.document.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }));
+    ok('Esc with the focus on the card is still Cancel', (await p).action === 'cancel');
+    p = A.suggest({ typed: { name: 'Wendy Walkin' }, allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    await new Promise((res) => setTimeout(res, 560));
+    fire(top(), 'click', { isTrusted: true, target: top() });
+    ok('a tap on the backdrop is still Cancel', (await p).action === 'cancel');
+
     // A reflex double tap on Save: the second tap lands where a row has just appeared (F2).
     const settle = (ms) => new Promise((res) => setTimeout(res, ms));
     p = A.suggest({ typed: { name: 'Devon P', phone: '513.555.0101' }, allowSkip: true, skipLabel: 'Save without a customer' });
@@ -1738,18 +1768,31 @@ async function main() {
         removeChild(c) { n.children = n.children.filter((x) => x !== c); c.parentNode = null; return c; },
         setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
         addEventListener(t, fn) { (n.listeners[t] = n.listeners[t] || []).push(fn); }, removeEventListener() {},
-        querySelectorAll() { return []; }, contains(x) { for (let p = x; p; p = p.parentNode) if (p === n) return true; return false; },
+        querySelectorAll(sel) { const tags = String(sel).split(',').map((t) => t.trim().toUpperCase()); return walk(n).slice(1).filter((x) => tags.indexOf(x.tagName) !== -1); },
+        contains(x) { for (let p = x; p; p = p.parentNode) if (p === n) return true; return false; },
         focus(o) {
           n.focusArgs.push(o === undefined ? null : o);
           doc.activeElement = n;
           if (o && o.preventScroll === true) return;
-          for (let p = n.parentNode; p; p = p.parentNode) { if (/\becl-dlg\b/.test(p.className)) { p.scrollTop = 1100; break; } }
+          scrollCardFor(n);
         },
       };
       Object.defineProperty(n, 'textContent', { get() { return n._text + n.children.map((c) => c.textContent).join(''); }, set(v) { n._text = String(v); n.children = []; } });
       return n;
     };
-    const doc = { createElement: mk, body: mk('body'), activeElement: null, addEventListener() {}, removeEventListener() {} };
+    const doc = { createElement: mk, body: mk('body'), activeElement: null, listeners: {},
+      addEventListener(t, fn) { (doc.listeners[t] = doc.listeners[t] || []).push(fn); },
+      removeEventListener(t, fn) { doc.listeners[t] = (doc.listeners[t] || []).filter((f) => f !== fn); } };
+    const walk = (n, out) => { out = out || []; out.push(n); n.children.forEach((c) => walk(c, out)); return out; };
+    // A browser scrolls the nearest scrolling box to a focused control: the card (.ecl-dlg) when the control is in it, or,
+    // for the card around it (the dialog container), the box inside it. preventScroll: true stops it.
+    // The search box sits at the top of the card, so showing it scrolls nothing; a row or button further down does.
+    const scrollCardFor = (n) => {
+      if (n.tagName === 'INPUT') return;
+      for (let p = n; p; p = p.parentNode) { if (/\becl-dlg\b/.test(p.className)) { p.scrollTop = 1100; return; } }
+      const inner = walk(n).find((x) => /\becl-dlg\b/.test(x.className));
+      if (inner) inner.scrollTop = 1100;
+    };
     const crowd = [];
     for (let i = 1; i <= 30; i++) crowd.push({ id: 'Q' + i, firstName: 'Sample', lastName: 'Customer' + i, address: i + ' Example Rd, Mason, OH 45040', phone: '(513) 555-' + String(1000 + i) });
     const sb = { window: { _leads: crowd, _archivedLeads: [], _saveLead: async () => 'Lmade' }, document: doc, setTimeout, clearTimeout, Promise, Date };
@@ -1757,7 +1800,6 @@ async function main() {
     vm.createContext(sb);
     vm.runInContext(SRC[LINK_FILE], sb, { filename: 'estimate-customer-link.js' });
     const A = sb.window.NBDEstimateCustomerLink;
-    const walk = (n, out) => { out = out || []; out.push(n); n.children.forEach((c) => walk(c, out)); return out; };
     const top = () => doc.body.children[doc.body.children.length - 1];
     const fire = (n, type, ev) => (n.listeners[type] || []).slice().forEach((fn) => fn(Object.assign({ type, target: n, preventDefault() {}, stopPropagation() {} }, ev || {})));
 
@@ -1771,6 +1813,9 @@ async function main() {
     const focused = walk(top()).filter((n) => n.focusArgs.length);
     ok('something is focused (keyboard and screen reader users start inside the card)', focused.length === 1 && doc.activeElement === focused[0], focused.length);
     ok('and focusing it does not scroll the card', focused.length === 1 && focused[0].focusArgs.every((a) => a && a.preventScroll === true), focused.map((n) => n.focusArgs));
+    // F4: what is focused is the card, not Cancel at the foot of the list (off screen: Enter would press it unseen).
+    ok('F4: the focused thing is the dialog container itself (tabindex -1), not a button', focused.length === 1 && focused[0] === top() && top().getAttribute('role') === 'dialog' && top().getAttribute('tabindex') === '-1' && focused[0].tagName !== 'BUTTON', [focused.map((n) => n.tagName), top().attrs]);
+    ok('F4: no button was focused at all (nothing at the foot of the list took the focus)', btns.every((b) => b.focusArgs.length === 0), btns.filter((b) => b.focusArgs.length).map((b) => b.textContent));
     fire(btns[btns.length - 1], 'click');
     await p;
 
@@ -1779,12 +1824,29 @@ async function main() {
     await tick(5);
     dlg = walk(top()).find((n) => /\becl-dlg\b/.test(n.className));
     ok('the same with a skip button: still at the top', !!dlg && dlg.scrollTop === 0, dlg && dlg.scrollTop);
+    // F4: with a skip button ("Create without a customer") Enter must not press it unseen: the focus is the card.
+    let settled = false;
+    p.then(() => { settled = true; });
+    await new Promise((res) => setTimeout(res, 560));   // past the half-second guard against a reflex tap
+    const act = doc.activeElement;
+    if (act && act.tagName === 'BUTTON') fire(act, 'click', { isTrusted: true });   // what Enter does on a focused button
+    await tick(5);
+    ok('F4: Enter on the freshly opened card with a skip button does not skip', !settled && doc.activeElement === top() && top().getAttribute('tabindex') === '-1', [settled, doc.activeElement && doc.activeElement.tagName]);
+    const tabKey = (shift) => { let stopped = false; (doc.listeners.keydown || []).slice().forEach((fn) => fn({ key: 'Tab', shiftKey: !!shift, preventDefault() { stopped = true; }, stopPropagation() {} })); return stopped; };
+    const ctl = top().querySelectorAll('button, input');
+    ok('F4: Tab from the card goes to the search box before any row or button', tabKey(false) === true && doc.activeElement === ctl[0] && ctl[0].tagName === 'INPUT', [doc.activeElement && doc.activeElement.tagName]);
+    ok('F4: ...and the card is still at the top there (the search box is in view)', !!dlg && dlg.scrollTop === 0, dlg && dlg.scrollTop);
+    top().focus({ preventScroll: true });
+    ok('F4: Shift+Tab from the card wraps to the last control (Cancel)', tabKey(true) === true && doc.activeElement === ctl[ctl.length - 1] && ctl[ctl.length - 1].textContent === 'Cancel', [doc.activeElement && doc.activeElement.textContent]);
+    ok('F4: ...and a person who tabs to Cancel is shown it (the card scrolls to it, as a browser does for a focused control)', !!dlg && dlg.scrollTop > 0, dlg && dlg.scrollTop);
     fire(walk(top()).filter((n) => n.tagName === 'BUTTON').pop(), 'click');
     await p;
 
     // A browser that ignores the option still ends at the top.
+    // (The focused thing is the card since F4, so the browser that ignores the option scrolls for ANY element: the sim
+    // does it for every one, a button inside the card or the card around it.)
     const olderMk = doc.createElement;
-    doc.createElement = (tag) => { const n = olderMk(tag); if (tag === 'button') n.focus = function () { n.focusArgs.push(null); doc.activeElement = n; for (let q = n.parentNode; q; q = q.parentNode) { if (/\becl-dlg\b/.test(q.className)) { q.scrollTop = 1100; break; } } }; return n; };
+    doc.createElement = (tag) => { const n = olderMk(tag); n.focus = function () { n.focusArgs.push(null); doc.activeElement = n; scrollCardFor(n); }; return n; };
     p = A.suggest({ typed: { name: 'Pat Marlowe' }, browse: 100, title: 'Assign to a customer' });
     await tick(5);
     dlg = walk(top()).find((n) => /\becl-dlg\b/.test(n.className));
@@ -1803,6 +1865,8 @@ async function main() {
     ok('the card is never taller than the screen: it scrolls inside max-height 100dvh - 32px', !!dlg && dlg['overflow-y'] === 'auto' && dlg['max-height'] === 'calc(100dvh - 32px)', dlg);
     const btn = kit.cssRule(css, '.ecl-back .btn');
     ok('the card\'s buttons are 44px as before', !!btn && btn['min-height'] === '44px', btn);
+    const foc = kit.cssRule(css, '.ecl-back:focus');
+    ok('F4: the card holds the focus when it opens, and draws no ring round the whole screen for it', !!foc && foc.outline === 'none', foc);
   });
 
   console.log('\n══════════════════════════════════════════════════');
