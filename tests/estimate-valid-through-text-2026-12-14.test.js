@@ -110,9 +110,26 @@ ok('the label is escaped', retEsc.indexOf('valid through &lt;b&gt;x&lt;/b&gt;') 
 
 // ── job-templates-ui.js ───────────────────────────────────────────────────
 T.section('job-templates-ui.js: the proposal note');
+// Regions are cut with indexOf + matchBrace (not regexes over the source), and
+// what they do is checked by running them below.
+// An if-block, from its line to the "}" line at the same indent.
+function cutBlock(src, needle) {
+  const at = src.indexOf(needle);
+  if (at === -1) return null;
+  const lineStart = src.lastIndexOf('\n', at) + 1;
+  const close = '\n' + src.slice(lineStart, at) + '}';
+  const end = src.indexOf(close, at);
+  return end === -1 ? null : [src.slice(at, end + close.length)];
+}
+function cutTo(src, from, to) {
+  const at = src.indexOf(from);
+  const end = at === -1 ? -1 : src.indexOf(to, at);
+  return end === -1 ? null : [src.slice(at, end + to.length)];
+}
 const JT = K.read('docs/pro/js/job-templates-ui.js');
 const prev = K.sliceFn(JT, 'renderPreview');
-const m = prev.match(/var V2 = window\.EstimateV2UI;[\s\S]*?var validity = [^\n]*\n/);
+const vAt = prev.indexOf('var validity = ', prev.indexOf('var V2 = window.EstimateV2UI;'));
+const m = vAt === -1 ? null : cutTo(prev, 'var V2 = window.EstimateV2UI;', prev.slice(vAt, prev.indexOf('\n', vAt) + 1));
 ok('renderPreview reads EstimateV2UI.validThrough', !!m);
 function jtValidity(win) {
   const ctx = { window: win };
@@ -195,7 +212,7 @@ ok('one copy, and the old EstimateV2UI read is gone from renderProposal',
 T.section('doc-preflight.js: the proposal carries the estimate\'s saved date');
 const PF = K.read('docs/pro/js/doc-preflight.js');
 const hyd = K.sliceFn(PF, 'hydrateDerivedFields');
-const br = hyd.match(/if \(state\.type === 'proposal' && data\.validThrough == null[^\n]*\n[^\n]*\n\s*\}/);
+const br = cutBlock(hyd, "if (state.type === 'proposal' && data.validThrough == null && _est");
 ok('hydrateDerivedFields bridges state.estimate.validThrough for a proposal', !!br);
 function bridge(type, est, data) {
   const ctx = { state: { type, estimate: est }, data: data || {}, _est: est };
@@ -211,7 +228,7 @@ ok('…a value the data already carries is kept', bridge('proposal', { validThro
 T.section('estimate-view.js: the footer states the saved date');
 const EV = K.read('docs/pro/js/estimate-view.js');
 const rv = K.sliceFn(EV, 'renderEstimate');
-const vb = rv.match(/var vt = String\(est\.validThrough[\s\S]*?: 'This estimate is valid for 30 days from the date issued\. ';/);
+const vb = cutTo(rv, 'var vt = String(est.validThrough', ": 'This estimate is valid for 30 days from the date issued. ';");
 ok('renderEstimate builds the footer line from est.validThrough, then est.createdAt', !!vb && vb[0].indexOf('est.createdAt') !== -1);
 function evLine(est) {
   const ctx = { est, html: '', Date, isNaN, escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
@@ -252,7 +269,7 @@ ok('a {seconds} Timestamp, a Date, an ISO string and epoch ms all read the same 
   && issued({ createdAt: CREATED }) === '2026-11-20'
   && issued({ createdAt: Date.parse(CREATED) }) === '2026-11-20');
 ok('no estimate, no createdAt, or an unreadable one: null', issued(null) === null && issued({}) === null && issued({ createdAt: 'soon' }) === null && issued({ createdAt: {} }) === null);
-const br2 = hyd.match(/if \(state\.type === 'proposal' && data\.validThrough == null && data\.estimateIssuedYmd == null\) \{[\s\S]*?\n\s*\}\n\s*\}/);
+const br2 = cutBlock(hyd, "if (state.type === 'proposal' && data.validThrough == null && data.estimateIssuedYmd == null) {");
 ok('hydrateDerivedFields bridges the created day only when no saved date was bridged', !!br2);
 function bridge2(type, est, data) {
   const ctx = { state: { type, estimate: est }, data: data || {}, _est: est, Date, isNaN, Object };
