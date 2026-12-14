@@ -2306,7 +2306,9 @@ function _sendToV2(imp) {
   // 2026-12-10: the address typed here rides along. Never a customer: an
   // estimate started from a drawing has none until the rep picks one.
   const address = (document.getElementById('drawSearch')?.value || '').trim();
-  window.openEstimateV2Builder({ importMeasurements: Object.assign({}, imp.v2), address: address });
+  // fromDraw: the builder takes a waiting "Draw it on the map" trip for this
+  // hand-off and for no other import (a Quick Measure one is asked about).
+  window.openEstimateV2Builder({ importMeasurements: Object.assign({}, imp.v2), address: address, fromDraw: true });
   _rememberImportCounts(imp.sentCounts);
 }
 

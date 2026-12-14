@@ -634,7 +634,7 @@ async function main() {
     B.V2.markDrawTrip();
     ok('the trip leaves a ticket naming the estimate', (() => { try { const t = JSON.parse(B.sstore[TICKET_KEY]); return t.estimateId === id && t.leadId === 'L1' && t.at > 0; } catch (_) { return false; } })(), B.sstore[TICKET_KEY]);
     B.V2.close();
-    await open(B, { importMeasurements: { rawSqft: 2650, ridgeLf: 40 } });
+    await open(B, { fromDraw: true, importMeasurements: { rawSqft: 2650, ridgeLf: 40 } });
     ok('no question', B.asked.length === 0);
     ok('still that estimate: customer, lines and pin intact', B.st().customer.name === 'Devon Price' && B.st().customer.leadId === 'L1' && B.st().scope.length === 1 && B.W._v2SavedEstimateId === id, [B.st().customer, B.W._v2SavedEstimateId]);
     ok('the drawing\'s measurements are on it', B.st().measurements.rawSqft === 2650 && B.st().measurements.ridgeLf === 40, B.st().measurements);
@@ -646,14 +646,14 @@ async function main() {
     await open(T1, { estimateId: id });
     T1.V2.markDrawTrip();
     const T2 = boot(T1.carry());
-    await open(T2, { importMeasurements: { rawSqft: 3100 } });
+    await open(T2, { fromDraw: true, importMeasurements: { rawSqft: 3100 } });
     ok('after a reload: the ticket reopens the estimate and applies the measurements', T2.W._v2SavedEstimateId === id && T2.st().customer.leadId === 'L1' && T2.st().scope.length === 1 && T2.st().measurements.rawSqft === 3100,
       [T2.W._v2SavedEstimateId, T2.st().customer, T2.st().measurements.rawSqft]);
     ok('…and the ticket is used up', T2.sstore[TICKET_KEY] === undefined);
     // A stale ticket (over two hours) is ignored.
     const S1 = boot(seed.carry());
     S1.sstore[TICKET_KEY] = JSON.stringify({ estimateId: id, leadId: 'L1', address: '', at: Date.now() - 3 * 60 * 60 * 1000 });
-    await open(S1, { importMeasurements: { rawSqft: 1900 } });
+    await open(S1, { fromDraw: true, importMeasurements: { rawSqft: 1900 } });
     ok('a ticket over two hours old is ignored: a new estimate', S1.W._v2SavedEstimateId == null && !S1.st().customer.leadId && S1.st().measurements.rawSqft === 1900, [S1.W._v2SavedEstimateId, S1.st().customer]);
   });
 
@@ -664,7 +664,7 @@ async function main() {
     const id = await B.V2.save();
     const first = JSON.stringify(B.fs['estimates/' + id]);
     B.V2.close();
-    await open(B, { importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
+    await open(B, { fromDraw: true, importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
     ok('no question (the saved estimate is unchanged)', B.asked.length === 0);
     ok('a blank estimate with the measurements: no customer, no lines, no pin', !B.st().customer.name && !B.st().customer.leadId && B.st().scope.length === 0 && B.W._v2SavedEstimateId == null && B.st().measurements.rawSqft === 2650,
       [B.st().customer, B.W._v2SavedEstimateId, B.st().measurements.rawSqft]);
@@ -678,7 +678,7 @@ async function main() {
     U.type(WALKIN); U.price();
     U.V2.close();
     U.answers.push('continue');
-    await open(U, { importMeasurements: { rawSqft: 2222 } });
+    await open(U, { fromDraw: true, importMeasurements: { rawSqft: 2222 } });
     ok('unsaved work + a drawing: asked; "Continue it" puts the measurements on the unsaved estimate', U.asked.length === 1 && U.st().customer.name === 'Wendy Walkin' && U.st().measurements.rawSqft === 2222, [U.asked.length, U.st().measurements.rawSqft]);
   });
 
@@ -689,7 +689,7 @@ async function main() {
     B.V2.markDrawTrip();
     ok('the ticket carries the customer and address, no estimate id', (() => { try { const t = JSON.parse(B.sstore[TICKET_KEY]); return !t.estimateId && t.leadId === 'L1' && /1 Elm St/.test(t.address); } catch (_) { return false; } })(), B.sstore[TICKET_KEY]);
     B.V2.close();
-    await open(B, { importMeasurements: { rawSqft: 2650 } });
+    await open(B, { fromDraw: true, importMeasurements: { rawSqft: 2650 } });
     ok('no question', B.asked.length === 0);
     ok('back on the same unsaved estimate', B.st().customer.leadId === 'L1' && B.st().customer.phone === '5135550199' && B.st().scope.length === 1 && B.st().measurements.rawSqft === 2650, [B.st().customer, B.st().scope.length]);
     // Reloaded on the way, nothing autosaved: a new estimate for that customer.
@@ -697,7 +697,7 @@ async function main() {
     await open(T1, { leadId: 'L2' });
     T1.V2.markDrawTrip();
     const T2 = boot({ sstore: T1.sstore, fs: T1.fs });
-    await open(T2, { importMeasurements: { rawSqft: 2400 } });
+    await open(T2, { fromDraw: true, importMeasurements: { rawSqft: 2400 } });
     ok('after a reload: a new estimate for the ticket\'s customer, with the measurements', T2.st().customer.leadId === 'L2' && T2.st().customer.name === 'Glen Hartley' && T2.st().measurements.rawSqft === 2400 && T2.W._v2SavedEstimateId == null, T2.st().customer);
     // Starting something else in between drops the trip.
     const D = boot();
@@ -706,7 +706,7 @@ async function main() {
     D.V2.close();
     await open(D, { leadId: 'L2' });
     D.V2.close();
-    await open(D, { importMeasurements: { rawSqft: 2000 } });
+    await open(D, { fromDraw: true, importMeasurements: { rawSqft: 2000 } });
     ok('a new estimate started in between drops the trip: the drawing opens a new estimate', !D.st().customer.leadId && D.sstore[TICKET_KEY] === undefined && D.st().measurements.rawSqft === 2000, D.st().customer);
   });
 
@@ -721,7 +721,7 @@ async function main() {
       A.V2.close();
       later(3 * 60 * 60 * 1000);
       A.answers.push('new');
-      await open(A, { importMeasurements: { rawSqft: 2650 } });
+      await open(A, { fromDraw: true, importMeasurements: { rawSqft: 2650 } });
       ok('three hours later a drawing is not applied silently: the unsaved estimate is asked about, and "new" gives a blank one',
         A.asked.length === 1 && !A.st().customer.leadId && !A.st().customer.phone && A.st().scope.length === 0 && A.st().measurements.rawSqft === 2650, [A.asked.length, A.st().customer, A.st().scope.length]);
       Date.now = realNow;
@@ -732,7 +732,7 @@ async function main() {
       B.V2.markDrawTrip();
       B.V2.close();
       later(60 * 60 * 1000);
-      await open(B, { importMeasurements: { rawSqft: 2100 } });
+      await open(B, { fromDraw: true, importMeasurements: { rawSqft: 2100 } });
       ok('within the two hours it still comes back to the same estimate', B.st().customer.leadId === 'L1' && B.st().scope.length === 1 && B.st().measurements.rawSqft === 2100, B.st().customer);
       Date.now = realNow;
 
@@ -743,7 +743,7 @@ async function main() {
       C.V2.close();
       C.W._user = { uid: 'u2' };
       C.answers.push('new');
-      await open(C, { importMeasurements: { rawSqft: 2300 } });
+      await open(C, { fromDraw: true, importMeasurements: { rawSqft: 2300 } });
       ok('another user signed in on this page is asked, and gets a blank estimate, not the first user\'s',
         C.asked.length === 1 && !C.st().customer.leadId && C.st().scope.length === 0 && C.st().measurements.rawSqft === 2300, [C.asked.length, C.st().customer]);
     } finally { Date.now = realNow; }
@@ -758,7 +758,7 @@ async function main() {
     const reload = async (t) => {
       const R = boot(seed.carry());
       R.sstore[TICKET_KEY] = t;
-      await open(R, { importMeasurements: { rawSqft: 1800 } });
+      await open(R, { fromDraw: true, importMeasurements: { rawSqft: 1800 } });
       return R;
     };
     const fresh = await reload(ticket());
@@ -834,7 +834,7 @@ async function main() {
     D.price();
     D.V2.markDrawTrip();
     D.V2.close();
-    await open(D, { importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
+    await open(D, { fromDraw: true, importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
     ok('(control) the drawing returns to the same estimate with no question', D.asked.length === 0 && D.st().customer.leadId === 'L1' && D.st().scope.length === 1 && D.st().measurements.rawSqft === 2650, [D.asked.length, D.st().customer]);
     ok('(control) and the ticket is used up', D.sstore[TICKET_KEY] === undefined);
 
@@ -847,7 +847,7 @@ async function main() {
       E.V2.markDrawTrip();
       E.V2.close();
       E.answers.push('continue');
-      await open(E, Object.assign({ importMeasurements: { rawSqft: 1500 } }, entry));
+      await open(E, Object.assign({ fromDraw: true, importMeasurements: { rawSqft: 1500 } }, entry));
       ok('an import by ' + how + ' is not the drawing coming back: the trip is dropped (asked ' + E.asked.length + ' time)', E.sstore[TICKET_KEY] === undefined, [E.sstore[TICKET_KEY], E.asked.length]);
     }
     // ...and a second open while "Continue it, or start new?" is on screen changes nothing: that answer decides.
@@ -866,6 +866,66 @@ async function main() {
     ok('a second open while the question is on screen asks nothing more and does not touch the trip', H.asked.length === 1 && H.sstore[TICKET_KEY] !== undefined, [H.asked.length, H.sstore[TICKET_KEY]]);
     release('continue');
     await tick(15);
+
+    // D1 (review 2026-12-14): the B4 fix above drops the trip only when ANOTHER entry follows. A Quick Measure import (tools.js) and
+    // the real way back from Draw (maps-routing.js _sendToV2) both arrive as open({ importMeasurements }), so with nothing in between the
+    // trip was honoured for the Quick Measure and its numbers landed, unasked, on the estimate left behind. Only the Draw tool's own
+    // hand-off carries { fromDraw: true }; without it the trip is dropped and an unsaved estimate is asked about (D4).
+    const Q = boot();
+    await open(Q, { leadId: 'L1' });
+    Q.price(); Q.type({ phone: '5135550199' });
+    Q.V2.markDrawTrip();
+    Q.V2.close();
+    Q.answers.push('new');
+    await open(Q, { importMeasurements: { rawSqft: 1800 } });
+    ok('D1: the rep abandoned a Draw trip; a Quick Measure import with nothing in between is ASKED about', Q.asked.length === 1, Q.asked.length);
+    ok('D1: "Start new" gives a blank estimate with that measurement; the old customer, phone and lines did not receive it', !Q.st().customer.leadId && !Q.st().customer.phone && Q.st().scope.length === 0 && Q.st().measurements.rawSqft === 1800, [Q.st().customer, Q.st().scope.length, Q.st().measurements.rawSqft]);
+    ok('D1: the abandoned trip is used up (no ticket left)', Q.sstore[TICKET_KEY] === undefined, Q.sstore[TICKET_KEY]);
+    ok('D1: and the old estimate was kept as a draft, not lost', Q.kept().length === 1 && !!Q.kept()[0].draft && Q.kept()[0].draft.customer.leadId === 'L1', Q.kept().map((k) => k.label));
+
+    const Q2 = boot();
+    await open(Q2, { leadId: 'L1' });
+    Q2.price();
+    Q2.V2.markDrawTrip();
+    Q2.V2.close();
+    Q2.answers.push('continue');
+    await open(Q2, { importMeasurements: { rawSqft: 2222 } });
+    ok('D1: "Continue it" puts the Quick Measure numbers on the unsaved estimate only AFTER the question', Q2.asked.length === 1 && Q2.st().customer.leadId === 'L1' && Q2.st().measurements.rawSqft === 2222, [Q2.asked.length, Q2.st().customer, Q2.st().measurements.rawSqft]);
+
+    // The ticket path (a page reload on the way) too: a Quick Measure import after a reload does not reopen the estimate on the old ticket.
+    const R1 = boot();
+    await open(R1, { leadId: 'L2' });
+    R1.price();
+    R1.V2.markDrawTrip();
+    const R2 = boot({ sstore: R1.sstore, fs: R1.fs });
+    ok('(a ticket is waiting after the reload)', !!R2.sstore[TICKET_KEY], R2.sstore[TICKET_KEY]);
+    await open(R2, { importMeasurements: { rawSqft: 2400 } });
+    ok('D1: after a reload, a Quick Measure import does not take the ticket: a new estimate with no customer, and the ticket is gone',
+      !R2.st().customer.leadId && R2.W._v2SavedEstimateId == null && R2.st().measurements.rawSqft === 2400 && R2.sstore[TICKET_KEY] === undefined, [R2.st().customer, R2.sstore[TICKET_KEY]]);
+
+    // Controls: the Draw tool's own hand-off still returns to the same estimate with no question, in memory and after a reload.
+    const C1 = boot();
+    await open(C1, { leadId: 'L1' });
+    C1.price(); C1.type({ phone: '5135550199' });
+    C1.V2.markDrawTrip();
+    C1.V2.close();
+    await open(C1, { fromDraw: true, importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
+    ok('D1 (control) a real Draw return lands on the same customer and lines, no question', C1.asked.length === 0 && C1.st().customer.leadId === 'L1' && C1.st().customer.phone === '5135550199' && C1.st().scope.length === 1 && C1.st().measurements.rawSqft === 2650, [C1.asked.length, C1.st().customer]);
+    const S1b = boot();
+    await open(S1b, { leadId: 'L2' });
+    S1b.price();
+    S1b.V2.markDrawTrip();
+    const C2 = boot({ sstore: S1b.sstore, fs: S1b.fs });
+    await open(C2, { fromDraw: true, importMeasurements: { rawSqft: 2400 } });
+    ok('D1 (control) after a reload the Draw tool\'s hand-off takes the ticket: the ticket\'s customer, with the measurements, no question', C2.asked.length === 0 && C2.st().customer.leadId === 'L2' && C2.st().measurements.rawSqft === 2400 && C2.sstore[TICKET_KEY] === undefined, [C2.asked.length, C2.st().customer]);
+    // The marker alone is not a key: with no trip armed, a drawing from Draw is asked about like any other unsaved-work open.
+    const C3 = boot();
+    await open(C3, { leadId: 'L1' });
+    C3.price();
+    C3.V2.close();
+    C3.answers.push('new');
+    await open(C3, { fromDraw: true, importMeasurements: { rawSqft: 1700 } });
+    ok('D1: a drawing with no trip armed asks about the unsaved estimate (the marker is not a pass)', C3.asked.length === 1 && !C3.st().customer.leadId && C3.st().measurements.rawSqft === 1700, [C3.asked.length, C3.st().customer]);
   });
 
   await section('18a. Another user cannot open a kept draft by its id (SK-04)', async () => {
@@ -1172,6 +1232,7 @@ async function main() {
     ok('the Draw tool opens the builder once', sent.length === 1, sent.length);
     ok('… with its measurements', !!sent[0] && !!sent[0].importMeasurements && sent[0].importMeasurements.rawSqft === 2400);
     ok('… with the address typed in the Draw tool', !!sent[0] && sent[0].address === '9 Draw Ct, Dayton, OH 45402', sent[0] && sent[0].address);
+    ok('… marked as the Draw tool\'s own way back (D1), so the builder honours a waiting trip for it and for no other import', !!sent[0] && sent[0].fromDraw === true, sent[0]);
     ok('… and never a customer', !!sent[0] && !('leadId' in sent[0]) && !('estimateId' in sent[0]), sent[0] && Object.keys(sent[0]).join());
   });
 

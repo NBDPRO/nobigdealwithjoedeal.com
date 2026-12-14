@@ -6827,10 +6827,14 @@
     // pin in tests/estimate-v3-wizard-2026-10-02.test.js measures the distance
     // from the top of open() to that hand-off.)
     if (_asking) return;
-    // A Draw trip waits for its own drawing and nothing else. Any other way into
-    // the builder ends it, so a later Quick Measure import is asked about like
-    // any other and never lands, unasked, on the estimate that was left behind.
-    if (!(opts.importMeasurements && !opts.estimateId && !opts.keptDraftId)) _clearDrawTrip();
+    // A Draw trip waits for its own drawing and nothing else. The Draw tool
+    // (maps-routing.js _sendToV2) says so with { fromDraw: true }: a Quick
+    // Measure import is also open({ importMeasurements }) and is not that way
+    // back. Any other way into the builder ends the trip, so a later import is
+    // asked about like any other and never lands, unasked, on the estimate
+    // that was left behind.
+    const drawReturn = opts.fromDraw === true && !!opts.importMeasurements && !opts.estimateId && !opts.keptDraftId;
+    if (!drawReturn) _clearDrawTrip();
     _openGen++;
     _openCount++;
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
@@ -6845,7 +6849,7 @@
     // A drawing coming back from "Draw it on the map" goes onto the estimate
     // the trip started from: the one in memory, or (after a page reload) the
     // saved estimate / the customer on the trip's ticket.
-    if (opts.importMeasurements && !opts.estimateId && !opts.keptDraftId) {
+    if (drawReturn) {
       const trip = _takeDrawTrip();
       if (trip && trip.here) {
         // No question, no reset: the estimate in memory, its customer and its
