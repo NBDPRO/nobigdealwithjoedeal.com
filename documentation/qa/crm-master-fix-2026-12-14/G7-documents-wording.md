@@ -5,6 +5,59 @@ Date: 2026-12-14. Branch `claude/project-thread-1f9ib8-g7`. Draft PR, not merged
 Customer-facing wording changed here: it needs Lincoln's (Quinn's) fact and
 compliance check before Joe merges.
 
+## Update 2026-12-14: Lincoln's (Quinn's) review (#3474 HOLD)
+
+Lincoln held #3474 at head 1f9a123. Joe passed on 8 fixes and four extra
+items. All are on this branch now, as a draft. The replacement texts are
+Joe's words and are used verbatim.
+
+1. Engine disclaimer (`inspection-report-engine.js`): "This roof condition
+   report…", "…those of the preparer…".
+2. Insurance report certification (`document-generator.js`): "I certify that I
+   personally checked the roof and documented the conditions in this report,
+   and that the measurements and repair estimates are accurate to the best of
+   my knowledge and belief." Pending counsel review (wording supplied by Joe
+   via Lincoln).
+3. Certificate of completion: "I have walked through the finished project".
+4. Company intro value prop "Warranty Protection": the NBD Pledge and "labor
+   warranty up to 20 years" are replaced with "Written labor warranty by
+   package, plus the shingle manufacturer's limited warranty for the package
+   you choose. Terms are on your estimate." Changed in both the docgen
+   fallback and the Company Profile defaults (`company-profile.js`), which is
+   the copy NBD's intro actually prints.
+5. Claim guide: "If you ask us to, we can be at the home to point out the
+   damage we documented." replaces the meet/walk-the-adjuster lines (the
+   "What to Expect" default and step 4); "assess the damage" is now "look at
+   the damage". The pre-flight defaults in `doc-preflight.js` match.
+6. "Earn rewards for every referral…" removed from the mailer and the
+   referral card.
+7. Classic estimate export badge (`estimates.js`): "Roofing & Exteriors" (written `&amp;` in the HTML).
+8. Catalog GAF System Plus line (desc and reason): "GAF-registered contractor".
+
+Extras: the claim guide's insurer timelines (48-72 hours, 30-60 days, 1–2
+weeks) now say "timelines vary by insurer". "5-Star Service" is removed from
+both value-prop lists. The job-template rep notes (`scopeNotes`: "we are GAF
+Certified", "We are TAMKO Team certified") are read only by the rep build
+screen and the template editor in `job-templates-ui.js`. The customer preview
+prints `description`, the Show homeowner page and `createEstimate` never read
+them, and no other CRM, portal or server file does. Section 8 of
+`tests/crm-g7-documents-wording-2026-12-14.test.js` pins all of this, and the
+renders in `rendered/` are regenerated (a referral card render is added).
+
+The earlier claim in this note and the PR body, that customer output no longer
+says "inspection" or "Certified", was too broad. It is true of the 21
+documents the G7 test renders. Still printing elsewhere: the "Warranty
+Compliance Inspection" job template's name and description, the Company
+Profile "Storm Damage" service ("Damage inspection…") and value prop "Storm
+Damage Documentation" (adjuster wording on NBD's intro), the "annual courtesy
+inspection" warranty text (NEEDS ATTORNEY), and the GAF Certified / TAMKO Pro
+Gold credential badges (Joe's call). "Insurance Restoration" still heads the
+insurance scope (`estimate-finalization.js`) and the supplement
+(`estimate-supplement.js`).
+
+Status file for the whole fix list:
+[CRM-fix-status-2026-12-14](CRM-fix-status-2026-12-14.md).
+
 ## What changed
 
 - **Photos (CRM-048, 049, 050, 052).** The supplement request, the before/after
