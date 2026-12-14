@@ -5659,6 +5659,18 @@
       }
     }
 
+    // Guard: a line with no cost basis prices at $0 and reads "10 EA = $0"
+    // on the customer's estimate (Dec 10 Glencross Ave; 2026-12-13 gutter
+    // review, bug 4). Name the lines and stop; the rep sets the cost book.
+    const _noPrice = (estimate.lines || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
+    if (_noPrice.length) {
+      const _msg = 'Not saved — ' + _noPrice.length + ' item' + (_noPrice.length === 1 ? ' has' : 's have') + ' no price: '
+        + _noPrice.map(l => l.name || l.code).join(', ') + '. Set it in your cost book or remove the line.';
+      setStatus(_msg, 'var(--red,#c53030)');
+      if (window.showToast) window.showToast(_msg, 'error');
+      return;
+    }
+
     // Guard: save function missing (e.g., dashboard not loaded)
     if (typeof window._saveEstimate !== 'function') {
       setStatus('Save failed: _saveEstimate not loaded.', 'var(--red,#c53030)');

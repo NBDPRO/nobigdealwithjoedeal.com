@@ -291,7 +291,7 @@
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=5',
-      'js/product-library.js?v=25',
+      'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
@@ -328,7 +328,7 @@
       'js/estimate-finalization.js?v=12',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=50',
+      'js/estimate-v2-ui.js?v=51',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=6',
@@ -343,10 +343,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=7',
-      'js/job-templates.js?v=11',
+      'js/job-templates-data.js?v=10',
+      'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=19',
+      'js/job-templates-ui.js?v=21',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -360,7 +360,7 @@
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
       'css/upgrade-price-settings.css?v=1',
-      'js/upgrade-library.js?v=1',
+      'js/upgrade-library.js?v=2',
       'js/upgrade-pricing.js?v=2',
       'js/upgrade-price-settings.js?v=3'
     ],
