@@ -1173,6 +1173,54 @@ async function main() {
     S.click('create-estimate');
     await tick(60);
     ok('a refusal from the save itself still reads as before', /^Not saved — 1 item has no price: Gutter hanger\. Type a \$\/unit on the line or set it in your cost book\.$/.test(S.toasts().filter((m) => /^Not saved/.test(m))[0] || ''), S.toasts());
+
+    // The check asks the engine which lines it would refuse (JobTemplates.isUnpriced), not a copy of that test.
+    // A stand-in engine flags one line only: one item, singular, and the card stays shut.
+    const E = boot({ jt: true });
+    E.click('quick-use', ID);
+    E.click('go-preview');
+    E.W.JobTemplates.isUnpriced = (l) => !!l && l.name === 'House wrap patch';
+    E.click('create-estimate');
+    await tick(60);
+    const ONE = 'Not saved — 1 item has no price: House wrap patch. Type a $/unit on the line or set it in your cost book.';
+    ok('the engine flags one line: the refusal is for that one line, in the singular, and no card is opened', E.env.byId.jtCreateErr.textContent === ONE && E.cards.length === 0 && E.of('saveEstimate').length === 0, [E.env.byId.jtCreateErr.textContent, E.cards.length]);
+
+    // A line is named by its name, else its code, else "item" (as the save names it).
+    const N = boot({ jt: true });
+    N.click('quick-use', ID);
+    N.click('go-preview');
+    const realResolve = N.W.JobTemplates.resolveSelection;
+    N.W.JobTemplates.resolveSelection = function () {
+      const r = realResolve.apply(this, arguments);
+      return Object.assign({}, r, { lines: [{ name: 'Gutter hanger', code: 'GH-1' }, { code: 'XJ-7' }, {}] });
+    };
+    N.W.JobTemplates.isUnpriced = () => true;
+    N.click('create-estimate');
+    await tick(60);
+    ok('three flagged lines are named by name, then code, then "item"', N.env.byId.jtCreateErr.textContent === 'Not saved — 3 items have no price: Gutter hanger, XJ-7, item. Type a $/unit on the line or set it in your cost book.', N.env.byId.jtCreateErr.textContent);
+
+    // The toast is held back only for the SAME words: a different refusal a moment later is told.
+    const M = boot({ jt: true });
+    M.click('quick-use', ID);
+    M.click('go-preview');
+    M.W.JobTemplates.isUnpriced = (l) => !!l && /^Vinyl siding panels/.test(l.name || '');
+    M.click('create-estimate');
+    M.W.JobTemplates.isUnpriced = (l) => !!l && l.name === 'House wrap patch';
+    M.click('create-estimate');
+    await tick(60);
+    ok('two different refusals in a row are two toasts', M.toasts().filter((m) => /^Not saved — 1 item has no price: /.test(m)).length === 2, M.toasts());
+
+    // ...and the same words are held back for 1.5 s from the toast, not from the last tap.
+    const W = boot({ jt: true });
+    W.click('quick-use', ID);
+    W.click('go-preview');
+    W.click('create-estimate');
+    await tick(500);
+    W.click('create-estimate');
+    await tick(1300);
+    W.click('create-estimate');
+    await tick(30);
+    ok('taps at 0 s, 0.5 s and 1.8 s: the repeat at 0.5 s is held back, the one at 1.8 s is told (the window runs from the toast, not from the last tap)', W.toasts().filter((m) => m === SENTENCE).length === 2, W.toasts());
   });
 
   await section('9c. A customer who is not in this page\'s list is looked up, or dropped in words (V-7)', async () => {
