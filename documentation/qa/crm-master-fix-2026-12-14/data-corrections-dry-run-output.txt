@@ -1,0 +1,246 @@
+DATA CORRECTIONS 2026-12-14 · DRY RUN · nothing is written
+offline: current values are from JFK's fix list (Dec 13-14), not read from Firestore; run on Joe's PC with ADC for live values
+Source: CRM master fix list 2026-12-14, section 4 (22 rows). Fix list part C (stale leads / reminders) is Joe's call and is not here.
+Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no change until Joe picks · CHECK = verify only
+
+━━ ROW 1 ━━ needs Joe first: Yes: Joe doesn't remember the true stage
+  record NBD-0267 · R.P.
+    field    stage
+      current  Final Payment (set by the 12/13 write-on-view; was Estimate Sent)
+      proposed JOE DECIDES (no change): Joe confirms the true stage. If paid in full and the job is done: Closed
+    field    invoices
+      current  ‹inv1: in the fix list, kept out of this public file› $750 PAID 11/13
+      proposed CHECK: no change (already paid)
+    field    tasks
+      current  "Paid in full - not closed" open since Nov 13
+      proposed JOE DECIDES (no change): close it once the stage is confirmed
+
+━━ ROW 2 ━━ needs Joe first: Yes: confirm the $500 is not paid
+  record NBD-0328 · J. & J.B.
+    field    stage
+      current  Installing
+      proposed CHECK: no change
+    field    invoice 11/3 balanceDue
+      current  $0 shown ($3,500 PARTIAL, $3,000 paid)
+      proposed SET: $500
+    field    related card NBD-0271 (closed, J.B.)
+      current  Closed
+      proposed CHECK: keep as history only, no change
+
+━━ ROW 3 ━━ needs Joe first: Yes: was the $1,250 collected?
+  record NBD-0323 · L.C.
+    field    stage / invoice 11/5
+      current  Final Payment; $2,250 PARTIAL, $1,000 paid, $1,250 owed
+      proposed JOE DECIDES (no change): If collected: record the $1,250 payment and move to Closed. If not: keep Final Payment with $1,250 owed
+    field    tasks
+      current  stale reminders
+      proposed JOE DECIDES (no change): clear the stale reminders (Joe picks which)
+
+━━ ROW 4 ━━ needs Joe first: Yes: actual job status
+  record NBD-0345 · J.V.
+    field    stage
+      current  Contract Signed, 35 days
+      proposed JOE DECIDES (no change): the actual progress: Installing, Install Done or Final Payment
+    field    invoice 11/8
+      current  $4,400 PARTIAL, $2,200 paid, $2,200 owed
+      proposed CHECK: keep $2,200 owed until paid
+
+━━ ROW 5 ━━ needs Joe first: Joe's OK
+  record NBD-0128 · V.M.
+    field    jobValue
+      current  $2,000 (stale)
+      proposed SET: $4,250
+    field    invoices
+      current  none shown
+      proposed LOG: log ‹inv5: in the fix list, kept out of this public file› $4,250, awaiting payment (card link $4,377.50)
+    field    tasks
+      current  stale reminders Nov 11 and Dec 12
+      proposed SET: close both
+
+━━ ROW 6 ━━ needs Joe first: Joe's OK. Per notes, unverified
+  record NBD-0416 · C.
+    field    invoices
+      current  none shown (stage Final Payment)
+      proposed LOG: log ‹inv6: in the fix list, kept out of this public file› $800, awaiting payment
+
+━━ ROW 7 ━━ needs Joe first: Joe's OK. Per notes, unverified
+  record NBD-0415 · B. & K.L.
+    field    invoices
+      current  none shown (stage Final Payment)
+      proposed LOG: log ‹inv7: in the fix list, kept out of this public file› $450 (card amount $463.50), awaiting payment
+
+━━ ROW 8 ━━ needs Joe first: Joe's OK; Joe picks the record to keep. $2,400 per notes, unverified
+  record NBD-0181 · B.M.
+    field    invoices
+      current  only a $450 invoice, paid 10/15
+      proposed LOG: log the $2,400 five-repair invoice (sent 12/12, awaiting payment)
+    field    tasks
+      current  stale "Send final invoice" reminders
+      proposed SET: clear them
+    field    duplicate
+      current  Install Done row plus a duplicate Closed row
+      proposed JOE DECIDES (no change): keep one record; merge or archive the other only if Joe picks
+
+━━ ROW 9 ━━ needs Joe first: Joe's OK; Joe confirms whether the second property is lost
+  record NBD-0223 · T.H. LLC
+    field    invoices
+      current  interior invoice ‹inv9: in the fix list, kept out of this public file› dated Dec 11, $0 applied; lien is $2,500 only. Roof $12,500 and debris $800 paid (Oct 26 Zelle). $1,700 add-on undocumented, stays out of the lien
+      proposed SET: CRM invoices match the $2,500 lien position
+    field    second property (lost?)
+      current  unclear
+      proposed JOE DECIDES (no change): Joe confirms
+
+━━ ROW 10 ━━ needs Joe first: Joe's OK
+  record NBD-0337 · D.H.
+    field    stage
+      current  Final Payment (‹inv10: in the fix list, kept out of this public file› $1,600 PAID 11/30)
+      proposed SET: Closed
+    field    jobValue
+      current  blank
+      proposed SET: $1,600
+    field    tasks
+      current  stale reminders
+      proposed SET: close them
+
+━━ ROW 11 ━━ needs Joe first: Yes: $900 or $999?
+  record NBD-0254 · S.P.
+    field    stage
+      current  Final Payment (11/8 $900 PAID 11/9; CSV note "SOLD $999")
+      proposed JOE DECIDES (no change): Closed, after Joe confirms $900 or $999
+
+━━ ROW 12 ━━ needs Joe first: Joe's OK
+  record NBD-0356 · B.D.
+    field    stage
+      current  Final Payment (11/8 $3,500 PAID 11/10)
+      proposed SET: Closed
+    field    tasks
+      current  stale collection reminders
+      proposed SET: close them
+
+━━ ROW 13 ━━ needs Joe first: Joe
+  record NBD-0173 · A.C.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $7,860)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0167 · M.G.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $9,680)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0126 · D.W.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $2,725)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0316 · J.C.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $2,600)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0209 · B.S.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $4,000)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0289 · M.J.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $6,600)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0192 · A.J.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $2,075)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+  record NBD-0055 · C.T.
+    field    estimates
+      current  Est. Sent, no estimate logged (job value $4,800)
+      proposed LOG: log the estimate
+    field    stage
+      current  Est. Sent
+      proposed JOE DECIDES (no change): Lost vs follow-up is Joe's call
+
+━━ ROW 14 ━━ needs Joe first: Yes: was it quoted?
+  record NBD-0263 · R.M.
+    field    estimates / stage
+      current  Est. Sent, job value $999, no estimate logged; unclear if quoted
+      proposed JOE DECIDES (no change): If quoted, log the estimate; if not, the stage should not be Est. Sent
+
+━━ ROW 15 ━━ needs Joe first: Joe. Per notes, unverified
+  record NBD-0357 · R.Z.
+    field    estimates
+      current  Est. Sent, no estimate logged
+      proposed LOG: log Rev 1 ($2,500), ‹est15: in the fix list, kept out of this public file› Rev 1
+
+━━ ROW 16 ━━ needs Joe first: Joe confirms the contract was sent
+  record NBD-0388 · T.E.
+    field    estimates
+      current  Est. Sent; Estimates section missing from the page
+      proposed CHECK: check an estimate exists, then log it
+
+━━ ROW 17 ━━ needs Joe first: Yes: which house number?
+  record NBD-0133 · C.H.
+    field    address
+      current  house number ‹addr17: in the fix list, kept out of this public file› (133 vs 135) in doubt
+      proposed JOE DECIDES (no change): correct it once Joe confirms
+    field    estimates
+      current  Est. Sent, no estimate logged
+      proposed LOG: log the estimate
+
+━━ ROW 18 ━━ needs Joe first: Joe's OK
+  record NBD-0185 · B.E.
+    field    jobValue
+      current  $7,500 (CSV note said $5,000; resolved 12/14: the estimate PDF totals $7,500 and no $5,000 appears)
+      proposed CHECK: no change: $7,500 is correct
+    field    estimates
+      current  Est. Sent, no estimate logged
+      proposed LOG: log estimate ‹est18: in the fix list, kept out of this public file›
+    field    address
+      current  placeholder address
+      proposed SET: ‹addr18: in the fix list, kept out of this public file› (from the estimate PDF, per the 12/14 bug log)
+
+━━ ROW 19 ━━ needs Joe first: Joe's OK
+  record NBD-0202 · J. & L.G.
+    field    estimates
+      current  Est. Sent, no estimate logged; job value $8,350
+      proposed LOG: log the estimate
+
+━━ ROW 20 ━━ needs Joe first: Joe: status
+  record NBD-0184 · A.R.
+    field    jobValue
+      current  blank (stage Contract Signed)
+      proposed SET: the total from the Drive estimate (value not in the fix list)
+    field    stage
+      current  Contract Signed
+      proposed JOE DECIDES (no change): the actual status
+
+━━ ROW 21 ━━ needs Joe first: Joe
+  record NBD-0017 · L.
+    field    lastName
+      current  missing (stage Inspected)
+      proposed JOE DECIDES (no change): add the surname Joe gives
+
+━━ ROW 22 ━━ needs Joe first: Yes
+  record NBD-0230 · T.J.
+  record (no NBD number) · T. / T.W.
+    field    duplicate
+      current  unverified / possible duplicates
+      proposed JOE DECIDES (no change): check only; no merge without Joe
+
+TOTAL: 22 rows, 30 records, 55 field lines · SET 12 · LOG 16 · JOE DECIDES 21 · CHECK 6
+Nothing was written. To approve, Joe lists the row numbers he OKs; a separate reviewed change applies only those.
