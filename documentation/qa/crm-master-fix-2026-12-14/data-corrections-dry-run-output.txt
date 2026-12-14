@@ -1,12 +1,13 @@
 DATA CORRECTIONS 2026-12-14 · DRY RUN · nothing is written
 offline: current values are from JFK's fix list (Dec 13-14), not read from Firestore; run on Joe's PC with ADC for live values
 Source: CRM master fix list 2026-12-14, section 4 (22 rows). Fix list part C (stale leads / reminders) is Joe's call and is not here.
+Note: Morgan-McCane is not a duplicate; Hatley is do-not-contact (no contact action for either).
 Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no change until Joe picks · CHECK = verify only
 
 ━━ ROW 1 ━━ needs Joe first: Yes: Joe doesn't remember the true stage
   record NBD-0267 · R.P.
     field    stage
-      current  Final Payment (set by the 12/13 write-on-view; was Estimate Sent)
+      current  Final Payment (set by the 12/13 write-on-view, per sweep notes; was Estimate Sent)
       proposed JOE DECIDES (no change): Joe confirms the true stage. If paid in full and the job is done: Closed
     field    invoices
       current  ‹inv1: in the fix list, kept out of this public file› $750 PAID 11/13
@@ -23,7 +24,7 @@ Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no c
     field    invoice 11/3 balanceDue
       current  $0 shown ($3,500 PARTIAL, $3,000 paid)
       proposed SET: $500
-    field    related card NBD-0271 (closed, J.B.)
+    field    related card: closed J.B. card (same phone; CRM ID not in sources)
       current  Closed
       proposed CHECK: keep as history only, no change
 
@@ -83,6 +84,9 @@ Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no c
 
 ━━ ROW 9 ━━ needs Joe first: Joe's OK; Joe confirms whether the second property is lost
   record NBD-0223 · T.H. LLC
+    field    void invoice
+      current  the Dec 10 log says a $4,500 invoice and one other were voided; records now show an $800 invoice PAID 11/3
+      proposed CHECK: confirm with Joe which invoice is void before hiding anything. The $2,500 is the lien position per the Dec 10 log
     field    invoices
       current  interior invoice ‹inv9: in the fix list, kept out of this public file› dated Dec 11, $0 applied; lien is $2,500 only. Roof $12,500 and debris $800 paid (Oct 26 Zelle). $1,700 add-on undocumented, stays out of the lien
       proposed SET: CRM invoices match the $2,500 lien position
@@ -242,5 +246,5 @@ Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no c
       current  unverified / possible duplicates
       proposed JOE DECIDES (no change): check only; no merge without Joe
 
-TOTAL: 22 rows, 30 records, 55 field lines · SET 12 · LOG 16 · JOE DECIDES 21 · CHECK 6
+TOTAL: 22 rows, 30 records, 56 field lines · SET 12 · LOG 16 · JOE DECIDES 21 · CHECK 7
 Nothing was written. To approve, Joe lists the row numbers he OKs; a separate reviewed change applies only those.

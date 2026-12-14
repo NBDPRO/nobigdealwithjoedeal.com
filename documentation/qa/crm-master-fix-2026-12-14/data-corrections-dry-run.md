@@ -31,8 +31,8 @@ applied: this is the dry run Joe approves from. Branch
   read-only wrapper has no write method; all 22 rows are present; decision rows
   are JOE DECIDES; the manifest holds no phone number or email.
 - Output: [data-corrections-dry-run-output.txt](data-corrections-dry-run-output.txt)
-  (offline mode). Totals: 22 rows, 30 records, 55 field lines: SET 12, LOG 16,
-  JOE DECIDES 21, CHECK 6.
+  (offline mode). Totals: 22 rows, 30 records, 56 field lines: SET 12, LOG 16,
+  JOE DECIDES 21, CHECK 7.
 
 ## Privacy choice
 

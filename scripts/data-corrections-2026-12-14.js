@@ -17,6 +17,10 @@
  * The stale leads and reminders in the fix list's part C are Joe's calls and
  * are not in this script.
  *
+ * It creates no Stripe links (no Stripe call of any kind), sends nothing (no
+ * SMS, email or document to anyone) and creates no drafts for customers. It
+ * only reads, and prints to the terminal.
+ *
  *   node scripts/data-corrections-2026-12-14.js                # live read (ADC), NBD's company
  *   node scripts/data-corrections-2026-12-14.js --offline      # no Firestore: current values from the fix list
  *   node scripts/data-corrections-2026-12-14.js --offline --private <file>
@@ -52,10 +56,13 @@ const OFFLINE_LABEL = 'offline: current values are from JFK\'s fix list (Dec 13-
 //       'decide' JOE DECIDES: no change proposed
 //       'check'  verify only, no change
 // Text in «token» is a placeholder for a value kept out of this public file.
+// Printed in every run: two records that are never to be treated as rows here.
+const NOTE_LINE = 'Note: Morgan-McCane is not a duplicate; Hatley is do-not-contact (no contact action for either).';
+
 const MANIFEST = [
   { row: 1, records: [{ nbd: 'NBD-0267', who: 'R.P.' }], needsJoe: 'Yes: Joe doesn\'t remember the true stage',
     changes: [
-      { field: 'stage', current: 'Final Payment (set by the 12/13 write-on-view; was Estimate Sent)', kind: 'decide',
+      { field: 'stage', current: 'Final Payment (set by the 12/13 write-on-view, per sweep notes; was Estimate Sent)', kind: 'decide',
         proposed: 'Joe confirms the true stage. If paid in full and the job is done: Closed' },
       { field: 'invoices', current: '«inv1» $750 PAID 11/13', kind: 'check', proposed: 'no change (already paid)' },
       { field: 'tasks', current: '"Paid in full - not closed" open since Nov 13', kind: 'decide',
@@ -65,7 +72,7 @@ const MANIFEST = [
     changes: [
       { field: 'stage', current: 'Installing', kind: 'check', proposed: 'no change' },
       { field: 'invoice 11/3 balanceDue', current: '$0 shown ($3,500 PARTIAL, $3,000 paid)', kind: 'set', proposed: '$500' },
-      { field: 'related card NBD-0271 (closed, J.B.)', current: 'Closed', kind: 'check', proposed: 'keep as history only, no change' },
+      { field: 'related card: closed J.B. card (same phone; CRM ID not in sources)', current: 'Closed', kind: 'check', proposed: 'keep as history only, no change' },
     ] },
   { row: 3, records: [{ nbd: 'NBD-0323', who: 'L.C.' }], needsJoe: 'Yes: was the $1,250 collected?',
     changes: [
@@ -105,6 +112,8 @@ const MANIFEST = [
     ] },
   { row: 9, records: [{ nbd: 'NBD-0223', who: 'T.H. LLC' }], needsJoe: 'Joe\'s OK; Joe confirms whether the second property is lost',
     changes: [
+      { field: 'void invoice', current: 'the Dec 10 log says a $4,500 invoice and one other were voided; records now show an $800 invoice PAID 11/3',
+        kind: 'check', proposed: 'confirm with Joe which invoice is void before hiding anything. The $2,500 is the lien position per the Dec 10 log' },
       { field: 'invoices', current: 'interior invoice «inv9» dated Dec 11, $0 applied; lien is $2,500 only. Roof $12,500 and debris $800 paid (Oct 26 Zelle). $1,700 add-on undocumented, stays out of the lien',
         kind: 'set', proposed: 'CRM invoices match the $2,500 lien position' },
       { field: 'second property (lost?)', current: 'unclear', kind: 'decide', proposed: 'Joe confirms' },
@@ -279,6 +288,7 @@ async function run({ argv = process.argv.slice(2), db = null, print = console.lo
   emit('DATA CORRECTIONS 2026-12-14 · DRY RUN · nothing is written');
   emit(offline ? OFFLINE_LABEL : 'live: current values read from Firestore project ' + PROJECT + ', company ' + NBD.slice(0, 6) + '…');
   emit('Source: CRM master fix list 2026-12-14, section 4 (22 rows). Fix list part C (stale leads / reminders) is Joe\'s call and is not here.');
+  emit(NOTE_LINE);
   emit('Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no change until Joe picks · CHECK = verify only');
   emit('');
   const counts = { set: 0, log: 0, decide: 0, check: 0 };
@@ -323,4 +333,4 @@ if (require.main === module) {
   run().then((r) => process.exit(r.exitCode)).catch((e) => { console.error('data-corrections: ' + (e && e.message || e)); process.exit(2); });
 }
 
-module.exports = { run, MANIFEST, readOnly, OFFLINE_LABEL };
+module.exports = { run, MANIFEST, readOnly, OFFLINE_LABEL, NOTE_LINE };
