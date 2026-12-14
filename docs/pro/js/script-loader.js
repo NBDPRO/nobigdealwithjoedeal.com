@@ -221,7 +221,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=51',
+      'js/document-generator.js?v=59',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
@@ -325,10 +325,10 @@
       // Rock 2 PR 6: the estimates-list row actions (Firestore CRM ops, no
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=3',
-      'js/estimate-finalization.js?v=12',
+      'js/estimate-finalization.js?v=23',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=62',
+      'js/estimate-v2-ui.js?v=63',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=12',
@@ -346,7 +346,7 @@
       'js/job-templates-data.js?v=10',
       'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=21',
+      'js/job-templates-ui.js?v=26',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle

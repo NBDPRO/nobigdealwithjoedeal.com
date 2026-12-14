@@ -1,0 +1,162 @@
+/**
+ * tests/estimate-valid-through-text-2026-12-14.test.js — CRM-046 follow-up
+ * (Lincoln's review of #3472, 2026-12-14): the fixed "valid for 30 days"
+ * wording states the valid-through date computed by #3472's one helper
+ * (estimate-v2-ui.js _v2ValidThrough), and keeps the old wording when no date
+ * can be computed.
+ *
+ * Pins, on the real files:
+ *   - estimate-finalization.js: the Insurance Scope and Retail Quote terms say
+ *     "valid through <date>" from meta.estimate.validThrough, and keep "valid
+ *     for 30 days" / "valid for 30 days from the date above" without one (or
+ *     with a malformed one).
+ *   - estimate-v2-ui.js: the helper is public as EstimateV2UI.validThrough (the
+ *     same function the tests seam exposes), not a second copy.
+ *   - job-templates-ui.js: the proposal note reads the same helper from today,
+ *     and falls back to "valid for 30 days" without it.
+ *   - document-generator.js renderProposal: the stock company-profile sentence
+ *     "This proposal is valid for 30 days from date of issue." prints as
+ *     "valid through <date 30 days after the proposal date>" when the helper is
+ *     loaded and the proposal date is YYYY-MM-DD; a reworded clause prints as
+ *     written; no helper or no ISO date prints the old sentence; the stored
+ *     default in company-profile.js is unchanged.
+ *
+ * Run: node tests/estimate-valid-through-text-2026-12-14.test.js
+ */
+'use strict';
+const vm = require('vm');
+const K = require('./lib/src-kit');
+
+const T = K.suite('Estimate valid-through wording (CRM-046 follow-up)');
+const ok = T.ok;
+
+// #3472's helper, from the real estimate-v2-ui.js (same sandbox the g6 test uses).
+function loadV2() {
+  const win = {}; win.window = win;
+  win.EstimateLogic = { resolveEstimate: () => ({}), buildContext: (x) => x, MEASUREMENT_VARS: [] };
+  win.EstimateBuilderV2 = { loadSettings: () => ({ countyTax: {} }), calculateAllTiers: () => ({}), calculatePerSq: () => ({}) };
+  vm.runInNewContext(K.read('docs/pro/js/estimate-v2-ui.js'), {
+    window: win, console: { log() {}, warn() {}, error() {} },
+    document: { createElement: () => ({ style: {}, appendChild() {}, addEventListener() {} }), addEventListener() {}, getElementById: () => null, querySelector: () => null },
+    Date, Math, JSON, Set, setTimeout, navigator: {}, localStorage: { getItem: () => null, setItem() {} },
+  }, { filename: 'estimate-v2-ui.js' });
+  return win.EstimateV2UI;
+}
+const V2 = loadV2();
+const VT = V2 && V2.validThrough;
+
+T.section('estimate-v2-ui.js: the one helper is public');
+ok('EstimateV2UI.validThrough is a function', typeof VT === 'function');
+ok('…and is the very function the test seam exposes (no second copy)', VT === V2._test.validThrough);
+ok('only one valid-through rule in the file', (K.read('docs/pro/js/estimate-v2-ui.js').match(/function _v2ValidThrough\(/g) || []).length === 1);
+
+// ── estimate-finalization.js ──────────────────────────────────────────────
+function loadFin() {
+  const win = {}; win.window = win;
+  vm.runInNewContext(K.read('docs/pro/js/estimate-finalization.js'), { window: win, console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, Set }, { filename: 'estimate-finalization.js' });
+  return win.EstimateFinalization;
+}
+function estimate() {
+  return {
+    total: 18500, subtotal: 17000, materialRetail: 9000, laborCost: 6000, materialCost: 7000, hardCost: 15000,
+    overhead: 1000, profit: 1000, overheadPct: 0.10, profitPct: 0.10, taxRate: 0.0675, tax: 1147,
+    tier: 'best', mode: 'retail', minJobApplied: false, deposit: 9250, internal: { margin: 3500, marginPct: 18.9 },
+    lines: [{ code: 'RFG-01', name: 'Architectural Shingles', category: 'roofing', quantity: 32, unit: 'SQ',
+      materialCostPerUnit: 120, laborCostPerUnit: 80, lineTotal: 6400, codeRefs: {} }],
+  };
+}
+function meta(validThrough) {
+  const est = { date: '2026-12-14', number: 'EST-1', inspectionDate: '2026-12-14' };
+  if (validThrough !== undefined) est.validThrough = validThrough;
+  return { customer: { name: 'Test Homeowner', address: '1 Test St' }, claim: {}, estimate: est };
+}
+const text = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+function render(fmt, vt) {
+  try { return text(loadFin().formatEstimate(estimate(), fmt, meta(vt)).html); }
+  catch (e) { return 'RENDER_ERROR: ' + (e && e.message); }
+}
+
+T.section('estimate-finalization.js: terms state the computed date');
+const setVt = VT('2027-02-01', '2026-12-14');
+const blankVt = VT('', '2026-12-14');
+const insSet = render('insurance-scope', setVt);
+ok('Insurance Scope: "is valid through February 1, 2027"', /and is valid through February 1, 2027\./.test(insSet), insSet.slice(insSet.indexOf('Scope Terms'), insSet.indexOf('Scope Terms') + 200));
+ok('…and no longer says "valid for 30 days"', insSet.indexOf('valid for 30 days') === -1);
+const retSet = render('retail-quote', setVt);
+ok('Retail Quote: "This estimate is valid through February 1, 2027."', /This estimate is valid through February 1, 2027\./.test(retSet), retSet.slice(retSet.indexOf('Terms:'), retSet.indexOf('Terms:') + 120));
+const retBlank = render('retail-quote', blankVt);
+ok('a blank date (30-day default) prints its date: January 13, 2027', /This estimate is valid through January 13, 2027\./.test(retBlank));
+
+T.section('estimate-finalization.js: fallback keeps the old wording');
+const insNone = render('insurance-scope');
+ok('Insurance Scope with no validThrough: "and is valid for 30 days."', /and is valid for 30 days\./.test(insNone), insNone.slice(insNone.indexOf('Scope Terms'), insNone.indexOf('Scope Terms') + 200));
+const retNone = render('retail-quote');
+ok('Retail Quote with no validThrough: "valid for 30 days from the date above."', /This estimate is valid for 30 days from the date above\./.test(retNone));
+const retBad = render('retail-quote', { ymd: 'soon', label: 'whenever' });
+ok('a malformed validThrough falls back too', /valid for 30 days from the date above\./.test(retBad) && retBad.indexOf('whenever') === -1);
+const retStr = render('retail-quote', '2027-02-01');
+ok('a bare string (not the helper\'s object) falls back too', /valid for 30 days from the date above\./.test(retStr));
+const retEsc = loadFin().formatEstimate(estimate(), 'retail-quote', meta({ ymd: '2027-02-01', label: '<b>x</b>' })).html;
+ok('the label is escaped', retEsc.indexOf('valid through &lt;b&gt;x&lt;/b&gt;') !== -1 && retEsc.indexOf('<b>x</b>') === -1);
+
+// ── job-templates-ui.js ───────────────────────────────────────────────────
+T.section('job-templates-ui.js: the proposal note');
+const JT = K.read('docs/pro/js/job-templates-ui.js');
+const prev = K.sliceFn(JT, 'renderPreview');
+const m = prev.match(/var V2 = window\.EstimateV2UI;[\s\S]*?var validity = [^\n]*\n/);
+ok('renderPreview reads EstimateV2UI.validThrough', !!m);
+function jtValidity(win) {
+  const ctx = { window: win };
+  vm.runInNewContext((m ? m[0] : '') + '\nthis.__v = validity;', ctx);
+  return ctx.__v;
+}
+const todayVt = VT('', '');
+ok('with the helper: "valid through" today + 30 days', jtValidity({ EstimateV2UI: V2 }) === 'valid through ' + todayVt.label && todayVt.days === 30, jtValidity({ EstimateV2UI: V2 }));
+ok('without it: "valid for 30 days"', jtValidity({}) === 'valid for 30 days');
+ok('the note prints it escaped, and the fixed "is valid for 30 days." note is gone',
+  /is ' \+ esc\(validity\) \+ '\. Final invoice follows the signed agreement\./.test(prev) && prev.indexOf('scope and is valid for 30 days.') === -1);
+
+// ── document-generator.js renderProposal ──────────────────────────────────
+T.section('document-generator.js: the proposal\'s company-profile validity sentence');
+const STOCK = 'This proposal is valid for 30 days from date of issue.';
+const CP = K.read('docs/pro/js/company-profile.js');
+ok('the stored default in company-profile.js is unchanged', CP.indexOf("NBD's total liability shall not exceed the contract price. " + STOCK) !== -1);
+function loadDocGen(extra) {
+  const brand = { legalName: 'No Big Deal Home Solutions', colors: {}, contact: {} };
+  const win = Object.assign({ _brand: () => brand, _isNbdPlatformTenant: () => true }, extra || {});
+  win.window = win;
+  const noop = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} });
+  const sandbox = {
+    window: win,
+    document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, createElement: noop, body: noop() },
+    console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON,
+  };
+  vm.runInNewContext(K.read('docs/pro/js/document-generator.js'), sandbox, { filename: 'document-generator.js' });
+  vm.runInNewContext(K.read('docs/pro/js/document-generator-templates.js'), sandbox, { filename: 'document-generator-templates.js' });
+  return win.NBDDocGen;
+}
+function proposal(extra, data, liability) {
+  try {
+    const dg = loadDocGen(extra);
+    const cp = { limitationOfLiability: liability == null ? "NBD's total liability shall not exceed the contract price. " + STOCK : liability };
+    return text(dg.renderProposal(Object.assign({ homeownerName: 'Test Homeowner', address: '1 Test St', companyProfile: cp }, data)));
+  } catch (e) { return 'RENDER_ERROR: ' + (e && e.message); }
+}
+const withHelper = { EstimateV2UI: { validThrough: VT } };
+const p1 = proposal(withHelper, { date: '2026-12-14' });
+ok('helper loaded + ISO date: "This proposal is valid through January 13, 2027."', p1.indexOf('This proposal is valid through January 13, 2027.') !== -1, p1.slice(p1.indexOf('Limitation of Liability'), p1.indexOf('Limitation of Liability') + 200));
+ok('…the liability sentence before it is untouched', p1.indexOf("total liability shall not exceed the contract price. This proposal is valid through") !== -1);
+ok('…and the old sentence is gone', p1.indexOf(STOCK) === -1);
+const p2 = proposal({}, { date: '2026-12-14' });
+ok('no helper loaded (customer page, builder never opened): the old sentence', p2.indexOf(STOCK) !== -1 && p2.indexOf('valid through') === -1);
+const p3 = proposal(withHelper, { date: 'December 14, 2026' });
+ok('a date that is not YYYY-MM-DD: the old sentence (no guessed date)', p3.indexOf(STOCK) !== -1 && p3.indexOf('valid through') === -1);
+const own = 'Our liability is capped at the contract price. Offer good for 45 days.';
+const p4 = proposal(withHelper, { date: '2026-12-14' }, own);
+ok('a clause the company reworded prints exactly as written', p4.indexOf(own) !== -1 && p4.indexOf('valid through') === -1);
+const p5 = proposal(withHelper, { date: '2026-12-14' }, 'Liability capped.\n' + STOCK);
+ok('a saved clause that still carries the stock sentence gets the date too', p5.indexOf('Liability capped. This proposal is valid through January 13, 2027.') !== -1, p5.slice(p5.indexOf('Liability capped'), p5.indexOf('Liability capped') + 90));
+const p6 = proposal(withHelper, { date: '2026-12-14' }, null);
+ok('proposal still renders', p6.indexOf('RENDER_ERROR') === -1 && p6.indexOf('Limitation of Liability') !== -1, p6.slice(0, 200));
+
+T.done();

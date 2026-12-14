@@ -7045,6 +7045,9 @@
       const on = (state.photos || []).some((p) => p.id === photoId);
       if (!on) togglePhoto(photoId);
     },
+    // CRM-046 follow-up (2026-12-14): the one valid-through rule, for the
+    // Job Templates proposal and the document generator's proposal terms.
+    validThrough: _v2ValidThrough,
     // Test seam — pure builders + reopen helpers, exercised by
     // tests/estimate-v2-payload.test.js.
     _test: {

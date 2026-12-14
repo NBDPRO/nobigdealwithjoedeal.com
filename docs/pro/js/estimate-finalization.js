@@ -173,6 +173,16 @@
     });
   }
 
+  // CRM-046 follow-up (2026-12-14): the terms state the valid-through date
+  // the V2 builder computed (meta.estimate.validThrough, from
+  // estimate-v2-ui.js _v2ValidThrough) instead of a fixed "30 days". A caller
+  // that passes none keeps the old wording (fallback).
+  function validityText(est, fallback) {
+    const vt = est && est.validThrough;
+    return (vt && typeof vt === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(vt.ymd || '')) && vt.label)
+      ? 'valid through ' + escapeHtml(vt.label) : fallback;
+  }
+
   // Photo Documentation block — shared by the customer-facing formats.
   // Renders the photos the rep selected onto the estimate (meta.photos,
   // [{id,url}]). Print-safe: photos keep their colors on paper and never
@@ -804,7 +814,7 @@
 
       <div class="terms">
         <strong>Scope Terms:</strong> This scope of work is prepared based on damage
-        observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
+        observed on ${fmtDate(est.inspectionDate || est.date)} and is ${validityText(est, 'valid for 30 days')}.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
@@ -1077,7 +1087,7 @@ ${footer}
       </div>
 
       <div class="terms">
-        <strong>Terms:</strong> This estimate is valid for 30 days from the date above.
+        <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
         Scope is based on visible conditions; hidden damage (rot, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.

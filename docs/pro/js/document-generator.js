@@ -3082,6 +3082,17 @@ window.NBDDocGen = {
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
+    // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
+    // date, from the V2 builder's one rule (30 days from this proposal's own
+    // date, so the period is unchanged). Render-time only: the stored clause
+    // and the default stay as they are, a clause the company reworded prints
+    // as written, and without the helper or a YYYY-MM-DD date it prints as before.
+    const _vtFn = window.EstimateV2UI && window.EstimateV2UI.validThrough;
+    const _vt = (typeof _vtFn === 'function' && /^\d{4}-\d{2}-\d{2}$/.test(String(merged.date || ''))) ? _vtFn('', merged.date) : null;
+    const liabilityClause = (_vt && _vt.label)
+      ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
+        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vt.label + '.')
+      : cp.limitationOfLiability;
 
     // Standard terms — all rep-editable via Settings → Company Profile.
     const termsHTML = `
@@ -3095,7 +3106,7 @@ window.NBDDocGen = {
         <br/><br/>
         <strong>Warranty Disclaimer:</strong> ${this._escClause(cp.materialsWarrantyDisclaimer)}
         <br/><br/>
-        <strong>Limitation of Liability:</strong> ${this._escClause(cp.limitationOfLiability)}
+        <strong>Limitation of Liability:</strong> ${this._escClause(liabilityClause)}
         ${stat.lien ? `<br/><br/><strong>Mechanic's Liens:</strong> ${this._escHtml(stat.lien)}` : ''}
       </div>
     `;
