@@ -308,7 +308,8 @@
     typed = typed || {};
     var n = splitName(typed.name);
     return {
-      firstName: n.firstName, lastName: n.lastName, address: str(typed.address), phone: str(typed.phone), email: str(typed.email),
+      // Text that is not an email never goes onto a new customer (createFromTyped says it was left off).
+      firstName: n.firstName, lastName: n.lastName, address: str(typed.address), phone: str(typed.phone), email: normEmail(typed.email) ? str(typed.email) : '',
       damageType: '', source: '', stage: 'new', notes: '', followUp: '', insCarrier: '', jobType: '', jobValue: 0,
       claimStatus: 'No Claim', _createdVia: 'estimate'
     };
@@ -514,7 +515,12 @@
         var r0 = list.children[0];
         first = r0.tagName === 'BUTTON' ? r0 : null;
       }
-      try { if (first && typeof first.focus === 'function') first.focus(); } catch (_) { /* focus is a nicety */ }
+      // Focus goes to the first button, at the foot of a long list: a browser
+      // scrolls to a focused control, so without preventScroll the card opened at
+      // its bottom, the title, the search box and the suggestions out of sight.
+      // A browser that ignores the option is put back at the top.
+      try { if (first && typeof first.focus === 'function') first.focus({ preventScroll: true }); } catch (_) { /* focus is a nicety */ }
+      try { box.scrollTop = 0; } catch (_) { /* a page without scrolling */ }
     });
   }
 
@@ -587,7 +593,9 @@
 
   // A new customer from what was typed, through the app's own create
   // (window._saveLead: plan limits, the duplicate prompt, every default).
-  // → { id, customer } or null (refused, cancelled, or not on this page).
+  // → { id, customer, droppedEmail? } or null (refused, cancelled, or not on this page).
+  // droppedEmail: what was typed in the email field but is not an email, so the
+  // customer was made without it.
   function createFromTyped(typed) {
     if (!root || typeof root._saveLead !== 'function') return Promise.resolve(null);
     var payload = createPayload(typed);
@@ -595,7 +603,10 @@
       if (!id) return null;
       id = String(id);
       var hit = peekCustomer(id);
-      return { id: id, customer: hit ? hit.customer : Object.assign({ id: id }, payload) };
+      var made = { id: id, customer: hit ? hit.customer : Object.assign({ id: id }, payload) };
+      var dropped = str(typed && typed.email);
+      if (dropped && !payload.email) made.droppedEmail = dropped;
+      return made;
     }, function () { return null; });
   }
 
@@ -673,7 +684,10 @@
       if (id === 'new') {
         try { if (typeof ctx.beforeCreate === 'function') ctx.beforeCreate(); } catch (_) { /* the create still runs */ }
         return createFromTyped(typed).then(function (made) {
-          return made ? { action: 'create', id: made.id, customer: made.customer } : { action: 'cancel', createFailed: true };
+          if (!made) return { action: 'cancel', createFailed: true };
+          var done = { action: 'create', id: made.id, customer: made.customer };
+          if (made.droppedEmail) done.droppedEmail = made.droppedEmail;
+          return done;
         });
       }
       if (id.indexOf('c:') === 0 && shown[id.slice(2)]) return { action: 'attach', id: id.slice(2), customer: shown[id.slice(2)] };
@@ -793,7 +807,10 @@
               out.wrote = true;
               after = Object.assign({}, c, patch.set, { altEmails: patch.altEmailsAll });
               var e = !!patch.set.email, p = !!patch.set.phone;
-              if (e || p) out.notes.push({ text: 'Saved this ' + (e && p ? 'email and phone number' : (e ? 'email' : 'phone number')) + ' on ' + who + '\'s customer record.', kind: 'success' });
+              if (e || p) {
+                var what = e && p ? 'email and phone number' : (e ? 'email' : 'phone number');
+                out.notes.push({ text: 'Saved this ' + what + ' on ' + who + '\'s customer record.', kind: 'success', part: 'contact', what: what });
+              }
               if (patch.set.address) out.notes.push({ text: 'Saved this address on ' + who + '\'s customer record.', kind: 'success' });
               if (co && patch.altEmailsAdd.some(function (x) { return normEmail(x) === normEmail(co); })) {
                 out.notes.push({ text: 'Saved the co-owner\'s email on ' + who + '\'s customer record.', kind: 'success' });

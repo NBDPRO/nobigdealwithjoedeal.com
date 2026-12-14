@@ -1474,12 +1474,19 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     'resource-exhausted': 'Too many links in a short time. Wait a minute and try again.',
   };
 
+  // What the last refusal of "make a link" told the rep, by deal: { retry, text }.
+  // retry is false when asking again cannot change the answer (the deal is accepted,
+  // the estimate is a teammate's, no permission); the builder keeps those words on its line.
+  const _linkRefusal = {};
+  function linkRefusal(dealId) { return _linkRefusal[String(dealId)] || null; }
+
   // Build the first-party ACCEPT link for a deal: upload the interactive HTML
   // to Storage, then mint a single-use token via createDealAcceptToken. The
   // homeowner opens /deal/<token> (served same-origin by getDealRoom) and can
   // actually ACCEPT — submitDealAcceptance records tier + signature + date and
   // notifies the rep. Returns the /deal/<token> URL, or null on failure.
   async function getDealAcceptLink(deal) {
+    if (deal && deal.id != null) delete _linkRefusal[String(deal.id)];
     if (!window._user) {
       if (window.showToast) window.showToast('Sign in required to create a share link', 'error');
       return null;
@@ -1537,7 +1544,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       const code = String((e && e.code) || '').replace(/^functions\//, '');
       const done = code === 'failed-precondition';
       const said = LINK_ERRORS[code] || 'The link could not be made. Try again.';
-      if (window.showToast) window.showToast(done ? (e.message || 'This deal is already accepted.') : said, done ? 'info' : 'error');
+      const text = done ? (e.message || 'This deal is already accepted.') : said;
+      _linkRefusal[String(deal.id)] = { retry: !(done || code === 'permission-denied'), text: text };
+      if (window.showToast) window.showToast(text, done ? 'info' : 'error');
       return null;
     }
   }
@@ -2011,6 +2020,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     // Upload the page + mint the single-use /deal/<token> accept link (null on
     // failure; the reason is already toasted).
     getAcceptLink: getDealAcceptLink,
+    linkRefusal: linkRefusal,
     markShared,
     submitCreate: submitCreateForm,
     preview: openDealPreview,

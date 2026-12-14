@@ -4260,6 +4260,40 @@
 
   function _userId() { return (window._user && window._user.uid) || ''; }
   function _toast(msg, kind) { if (typeof window.showToast === 'function') window.showToast(msg, kind || 'info'); }
+  // One save, one toast (2026-12-14). A save or a send that also attaches the
+  // customer and writes their email raised three toasts in a row ("Attached to
+  // X", "Saved this email on X's customer record", "Estimate saved"), and with the
+  // rest the pile covered the Send button for ~4 s. The first two are held until
+  // the save lands: when all three happened they are one sentence, otherwise each
+  // is told in its own words, in its own order, as it always was. The outermost
+  // save or send opens the hold and ends it, so nothing held is ever lost.
+  let _held = null;   // { attach: { name, text, ded }, notes: [ { text, kind, part, what } ] }
+  function _holdOpen() { if (_held) return false; _held = { attach: null, notes: [] }; return true; }
+  function _holdFlush() {
+    const h = _held;
+    if (!h) return;
+    const attach = h.attach, notes = h.notes;
+    h.attach = null; h.notes = [];
+    if (attach) _toast(attach.text, 'success');
+    notes.forEach((n) => _toast(n.text, n.kind));
+  }
+  function _holdClose(mine) { if (mine) { _holdFlush(); _held = null; } }
+  // The estimate saved: one sentence when it was also attached and the customer's
+  // email or number was written; else the old toasts.
+  function _toastSaved() {
+    const h = _held;
+    const contact = h ? h.notes.filter((n) => n.part === 'contact') : [];
+    if (h && h.attach && contact.length) {
+      const a = h.attach;
+      const what = contact.map((n) => n.what).filter((w, i, all) => all.indexOf(w) === i).join(' and ');
+      h.attach = null; h.notes = h.notes.filter((n) => contact.indexOf(n) === -1);
+      _toast('Estimate saved and attached to ' + a.name + '; ' + what + ' added to their record.' + a.ded, 'success');
+      _holdFlush();
+      return;
+    }
+    _holdFlush();
+    _toast('✓ Estimate saved', 'success');
+  }
   function _linkMod() { return window.NBDEstimateCustomerLink || null; }
   // What autosave writes: the draft, who wrote it, and whether it is unsaved work.
   function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
@@ -4644,11 +4678,41 @@
   const MSG_DELETED_SEND = 'This estimate\'s customer was deleted, so it cannot be sent. Attach it to a customer from the Estimates list first.';
   const MSG_SIGN_PICK = 'Choose the customer who is signing first.';
   const MSG_SEND_PICK = 'Nothing was sent. Choose a customer, or send without one.';
+  const MSG_CUSTOMER_NOT_ADDED = 'The customer was not added, so the estimate is not attached yet.';
+  const MSG_ADDING_CUSTOMER = 'Adding the customer…';
   const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
   const MSG_STEP_UNFINISHED = 'The customer step did not finish - check the customer link.';
   const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. ' + MSG_STEP_UNFINISHED;
+  const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
+  const MSG_SEND_FAILED = 'Could not send for signature — try again.';
+  // The rules refuse an update to an estimate that is a teammate's, to a rep (owner and managers can edit any).
+  const MSG_TEAMMATE_ESTIMATE = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
+  function _isPermissionDenied(e) {
+    return /permission-denied/i.test(String((e && e.code) || '')) || /insufficient permissions/i.test(String((e && e.message) || ''));
+  }
+  // The email in the Customer panel when it is not an email (the server refuses it as "Signer 1 has an invalid email",
+  // but only after a customer had been made carrying it). '' when there is none or it is fine.
+  function _badTypedEmail() {
+    const L = _custMod();
+    const e = String((state.customer && state.customer.email) || '').trim();
+    return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? e : '';
+  }
+  const _msgBadEmail = (e) => 'That email does not look right: ' + e + ' - fix it or clear it.';
+  // What a failed sendEstimateEnvelope call says. On a status-0 network failure
+  // the Firebase client throws code "functions/internal" with the message
+  // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
+  // not a sentence a rep can read. A sentence the server wrote is kept.
+  const _CLIENT_WORDS = ['internal', 'unavailable', 'deadline-exceeded'];
+  function _sendErrorLine(e) {
+    const msg = String((e && e.message) || '').trim();
+    const bare = msg.toLowerCase().replace(/^functions\//, '');
+    const code = String((e && e.code) || '').toLowerCase().replace(/^functions\//, '');
+    if (msg && _CLIENT_WORDS.indexOf(bare) === -1) return msg;
+    if (_CLIENT_WORDS.indexOf(bare) !== -1 || _CLIENT_WORDS.indexOf(code) !== -1) return MSG_SEND_NO_CONNECTION;
+    return MSG_SEND_FAILED;
+  }
   const _CUST_ASK = {
     save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
     send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
@@ -4734,7 +4798,7 @@
     try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
-  function _attachCustomer(id, customer, created) {
+  function _attachCustomer(id, customer, created, droppedEmail) {
     state.customer = state.customer || {};
     state.customer.leadId = id;
     state._custGone = false;
@@ -4747,17 +4811,25 @@
     // The record's deductible moves the deposit, so say when it was filled in.
     const dedNow = state.claim ? state.claim.deductible : null;
     const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
-    _toast(created ? 'New customer ' + name + ' added and attached.' + ded : 'Attached to ' + name + '.' + ded, 'success');
+    const left = (created && droppedEmail) ? ' The email was left off: ' + droppedEmail + ' does not look right.' : '';
+    const text = created ? 'New customer ' + name + ' added and attached.' + ded + left : 'Attached to ' + name + '.' + ded;
+    // A new customer was made from what is typed: nothing is written to them after.
+    if (_held && !created) _held.attach = { name, text, ded };
+    else _toast(text, 'success');
   }
 
   // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only
   // where the purpose allows it; asked once per estimate) | 'cancel' |
   // 'none' (the card is not on this page: the caller's older path decides).
-  function _ensureCustomer(purpose) {
-    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose).finally(() => { _ensureP = null; });
+  // `say` (optional): the line under the caller's button, told while a new customer is being made.
+  // _ensureFailed: the last card ended because the create failed (not because it was cancelled).
+  let _ensureFailed = false;
+  function _ensureCustomer(purpose, say) {
+    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose, say).finally(() => { _ensureP = null; });
     return _ensureP;
   }
-  async function _ensureCustomerInner(purpose) {
+  async function _ensureCustomerInner(purpose, say) {
+    _ensureFailed = false;
     const L = _custMod();
     if (!L || typeof L.suggest !== 'function') return _leadIdNow() ? 'ok' : 'none';
     const cu = _custSync();
@@ -4769,15 +4841,16 @@
     const gen = _openGen;
     const r = await L.suggest({
       typed: { name: c.name, address: c.address, phone: c.phone, email: c.email },
-      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title, beforeCreate: _keepWorkNow,
+      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title,
+      beforeCreate: () => { _keepWorkNow(); if (typeof say === 'function') say(MSG_ADDING_CUSTOMER); },
     });
     if (gen !== _openGen) {   // the builder was closed or reopened under the card
       if (r.action === 'create') _toast('The customer was added, but this estimate was closed first. Find them in your customers.', 'warning');
       return 'cancel';
     }
     if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
-    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create'); return 'ok'; }
-    if (r.createFailed) _toast('The customer was not added, so the estimate is not attached yet.', 'warning');
+    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create', r.droppedEmail); return 'ok'; }
+    if (r.createFailed) { _ensureFailed = true; _toast(MSG_CUSTOMER_NOT_ADDED, 'warning'); }
     return 'cancel';
   }
   // "Add customer" on the line; the step layer's photos step. → 'ok' | 'cancel'.
@@ -4801,7 +4874,7 @@
     if (String(c.phone || '').trim() !== r.phone) c.phone = r.phone;
     if (r.customer && state._cust && state._cust.id === id) state._cust.customer = r.customer;
     syncCustomerInputs();
-    (r.notes || []).forEach((n) => _toast(n.text, n.kind));
+    (r.notes || []).forEach((n) => { if (_held && n.part === 'contact' && n.kind === 'success') _held.notes.push(n); else _toast(n.text, n.kind); });
     return r;
   }
 
@@ -6271,6 +6344,11 @@
     if (b) b.hidden = !(window._v2SavedEstimateId || window._editingEstimateId);
   }
   async function _saveInner(opts) {
+    const mine = _holdOpen();
+    try { return await _saveInnerRun(opts); }
+    finally { _holdClose(mine); }
+  }
+  async function _saveInnerRun(opts) {
     opts = opts || {};
     const statusEl = document.getElementById('v2saveStatus');
     const btn = document.getElementById('v2saveBtn');
@@ -6350,6 +6428,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setStatus('Saving to Firestore…', 'var(--m,#888)');
 
+    let updatingExisting = false;   // the save goes onto an estimate that already exists
     try {
       const payload = _buildSavePayload(estimate, state);
 
@@ -6381,6 +6460,7 @@
       // goes onto this builder's own estimate or makes a new one, never onto
       // an id another builder left there (2026-12-10); theirs is put back.
       const own = _saveAsCopyOn ? null : (window._v2SavedEstimateId || null);
+      updatingExisting = !!own;
       const theirs = (window._editingEstimateId && window._editingEstimateId !== own) ? window._editingEstimateId : null;
       window._editingEstimateId = own;
       let savedId = null;
@@ -6404,9 +6484,7 @@
           // The line already says "Saved"; the toast sentence's own "Saved." is left off here.
           + (custNote ? ' ' + (custNote === MSG_SAVE_OK_STEP_UNFINISHED ? MSG_STEP_UNFINISHED : custNote) : ''),
           (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
-        if (typeof window.showToast === 'function') {
-          window.showToast('✓ Estimate saved', 'success');
-        }
+        _toastSaved();
         if (custNote) _toast(custNote, 'warning');
         if (btn) { btn.textContent = '✓ Saved — Save Again?'; }
         // Re-enable after 2 seconds so user can save again after changes
@@ -6419,7 +6497,10 @@
       }
     } catch (e) {
       console.error('[EstimateV2UI] Save failed:', e);
-      setStatus('Save error: ' + e.message, 'var(--red,#c53030)');
+      // The rules refuse a rep an update to a teammate's estimate: say whose it is (the line under a send says it too).
+      const teammates = updatingExisting && _isPermissionDenied(e);
+      if (teammates) _saveWhy = MSG_TEAMMATE_ESTIMATE;
+      setStatus(teammates ? MSG_TEAMMATE_ESTIMATE : 'Save error: ' + e.message, 'var(--red,#c53030)');
       if (btn) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
     }
   }
@@ -6466,11 +6547,16 @@
     const _unpriced = _unpricedRefusal(effectiveEstimate());
     if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return 'failed'; }
 
+    // An email that is not an email is refused before the card makes a customer for it.
+    const _badEmail = _badTypedEmail();
+    if (_badEmail) { say(_msgBadEmail(_badEmail), 'error'); return 'failed'; }
+
     // Busy from the first await: a second tap while the margin question or the
     // customer card is up must not start a second request (repair F1).
     _signBusy = true;
     if (btn) btn.disabled = true;
     let w = null;
+    const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
     try {
       // Margin floor: an under-floor job needs an owner's or admin's confirm first.
       if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
@@ -6483,11 +6569,16 @@
       // for; with none, the card asks who is signing (no way round it: the
       // signed contract is filed on the customer).
       if (await _customerGone()) { closeTab(w); say(MSG_DELETED_SEND, 'error'); return 'failed'; }
-      const who = await _ensureCustomer('sign');
+      const who = await _ensureCustomer('sign', say);
       if (who === 'cancel' || who === 'skip') {
         closeTab(w);
-        say(MSG_SIGN_PICK, 'error', true);
-        if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        if (_ensureFailed) {
+          // The reason was toasted when the create failed; the line keeps it after the toast is gone.
+          say(MSG_CUSTOMER_NOT_ADDED + ' Nothing was sent.', 'error', true);
+        } else {
+          say(MSG_SIGN_PICK, 'error', true);
+          if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        }
         return 'failed';
       }
       // The customer just chosen may make this a Kentucky insurance job.
@@ -6549,7 +6640,13 @@
       // copy. save() pins it and runs the signed / changed-elsewhere checks;
       // re-sending replaces the envelope, so "out for signature" is allowed.
       say('Saving the estimate…');
-      const estimateId = await save({ resend: true, contactDone: true });
+      // The save may move a New customer to Contacted, and that stage toast says
+      // "Nothing was sent" beside "Contract sent for signature": held for this save only.
+      const drip = (window.EmailDrip && typeof window.EmailDrip.hold === 'function') ? window.EmailDrip : null;
+      if (drip) drip.hold(true);
+      let estimateId = null;
+      try { estimateId = await save({ resend: true, contactDone: true }); }
+      finally { if (drip) drip.hold(false); }
       if (!estimateId) { closeTab(w); _notSaved(say); return 'failed'; }
 
       // 2. Send.
@@ -6566,7 +6663,7 @@
         data = (r && r.data) || null;
       } catch (e) {
         closeTab(w);
-        say((e && e.message) || 'Could not send for signature — try again.', 'error');
+        say(_sendErrorLine(e), 'error');
         return 'failed';
       }
       if (!data || !data.ok || !data.link) { closeTab(w); say('Could not send for signature — try again.', 'error'); return 'failed'; }
@@ -6587,6 +6684,7 @@
       if (typeof window.showToast === 'function') window.showToast(data.emailed ? 'Contract sent for signature' : 'Signing link ready', data.emailed ? 'success' : 'warning');
       return data.emailed ? 'sent' : 'link';
     } finally {
+      _holdClose(heldHere);
       _signBusy = false;
       if (btn) btn.disabled = false;
     }
@@ -7397,8 +7495,11 @@
   // The line under a button. An error on it is also a toast and the line is
   // scrolled into view: on a phone the line is small and the "saved" toast sat
   // on top of it (2026-12-10). `toasted`: the caller raises its own toast.
+  // The result of a send, good or bad, goes to the MIDDLE of the scrolling area
+  // (2026-12-14): at 390x844 the line sat in the last 85px, under the bar with
+  // Back and Total, and "Sent to ..." was there but out of sight.
   function _lineIntoView(el) {
-    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' }); } catch (_) { /* a closed builder */ }
+    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' }); } catch (_) { /* a closed builder */ }
   }
   function _statusSetter(id) {
     return (msg, kind, toasted) => {
@@ -7407,7 +7508,7 @@
       if (!el) return;
       el.textContent = msg || '';
       if (el.classList) el.classList.toggle('v2-status-err', kind === 'error');
-      if (kind === 'error' && msg) _lineIntoView(el);
+      if ((kind === 'error' || kind === 'ok') && msg) _lineIntoView(el);
     };
   }
 
@@ -7600,7 +7701,14 @@
     say('Creating the homeowner link…');
     let url = null;
     try { url = await CB.getAcceptLink(deal); } catch (e) { url = null; }
-    if (!url) { say('Could not create the link — see the message and try again.', 'error'); return null; }
+    if (!url) {
+      // A refusal that asking again cannot change (a teammate's estimate, no permission, already accepted)
+      // keeps its own words on the line, with no "try again"; the toast is gone in 4 s.
+      const why = (typeof CB.linkRefusal === 'function') ? CB.linkRefusal(deal.id) : null;
+      if (why && why.retry === false && why.text) say(why.text, 'error', true);
+      else say('Could not create the link — see the message and try again.', 'error');
+      return null;
+    }
     return { deal, url };
   }
 
@@ -7612,7 +7720,8 @@
   }
   function _shareMessage(name, url) {
     const first = String(name || '').trim().split(/\s+/)[0] || 'there';
-    const brand = _brandName();
+    // One trailing period comes off: the sentence adds its own ("Sample Roofing Co." read "Co..").
+    const brand = String(_brandName() || '').trim().replace(/\.$/, '');
     return 'Hi ' + first + '! Here\'s your roof estimate' + (brand ? ' from ' + brand : '') +
       '. Compare the options and sign here: ' + url;
   }

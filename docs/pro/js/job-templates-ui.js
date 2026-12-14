@@ -2947,11 +2947,25 @@
 
   // The refusal beside Create estimate, patched in place so the typed
   // estimate name survives; the toast is kept for any page where it shows.
+  // A double tap on Create refuses twice with the same words: the toast is raised once.
+  var _createErrAt = 0;
   function showCreateErr(msg) {
+    var again = !!msg && msg === state.createErr && Date.now() - _createErrAt < 1500;
     state.createErr = msg || '';
     var el = document.getElementById('jtCreateErr');
     if (el) el.textContent = state.createErr;
-    if (msg) toast(msg, 'error');
+    if (msg && !again) { _createErrAt = Date.now(); toast(msg, 'error'); }
+  }
+
+  // The lines createEstimate would refuse as unpriced (the engine's own test, isUnpriced),
+  // named as it names them, and the one sentence both the check and the refusal show.
+  function unpricedNames(res) {
+    var JT = engine();
+    var isBare = (JT && typeof JT.isUnpriced === 'function') ? JT.isUnpriced : isCostUnset;
+    return readLines(res).filter(isBare).map(function (l) { return l.name || l.code || 'item'; });
+  }
+  function unpricedSentence(names) {
+    return 'Not saved — ' + names.length + ' item' + (names.length === 1 ? ' has' : 's have') + ' no price: ' + names.join(', ') + '. Type a $/unit on the line or set it in your cost book.';
   }
 
   var _askedForCustomer = false;   // the customer card was answered for this tap of Create
@@ -2973,6 +2987,10 @@
       showCreateErr('Not saved — fix the upgrade first: ' + upgModelNow.errors[0].message);
       return;
     }
+    // A line nobody has priced cannot be saved (createEstimate refuses it), so say so
+    // before the customer card asks who the estimate is for: no answer there can change it.
+    var unpricedNow = unpricedNames(resolveCurrent());
+    if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
 
     // No customer: ask once before saving (D1). Choosing one goes on with that
@@ -3054,7 +3072,7 @@
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
-          : noPrice ? 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: ' + noPrice.join(', ') + '. Type a $/unit on the line or set it in your cost book.'
+          : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
         paintModal(); // re-enable the button (and show createErr beside it)

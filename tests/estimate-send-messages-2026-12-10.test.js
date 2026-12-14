@@ -95,7 +95,7 @@ function makeSandbox() {
       setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
       addEventListener(t, fn) { (node._on[t] = node._on[t] || []).push(fn); }, removeEventListener() {},
       querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, insertBefore(n) { return n; },
-      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {}, scrollIntoView() { node._scrolled++; },
+      focus() {}, setSelectionRange() {}, after() {}, contains() { return true; }, click() {}, scrollIntoView(o) { node._scrolled++; node._scrollOpts = o; },
       remove() { if (node.id && byId[node.id] === node) delete byId[node.id]; if (node.parentNode) node.parentNode._kids = node.parentNode._kids.filter((k) => k !== node); },
     };
     return node;
@@ -706,6 +706,175 @@ async function main() {
     P.answers.push('cancel');
     await P.T.sendForSignature();
     ok('control: a fully priced estimate still reaches the customer card', P.cards.length === 1, P.cards.length);
+  });
+
+  await section('8. C2: the Firebase client\'s own "internal" (no signal) is said in words; a message the server wrote is kept (replay 2026-12-14)', async () => {
+    const OFFLINE = 'No connection, so nothing was sent. Try again when you have signal.';
+    const send = async (thrown, o) => {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      B.W._httpsCallable = () => async () => { B.calls.push(['callable-thrown']); throw thrown; };
+      const r = await B.T.sendForSignature(o);
+      return { B, r, line: B.el('v2signStatus').textContent, toasts: B.toasts() };
+    };
+    // The Firebase client, on a status-0 network failure: code "functions/internal", message "internal".
+    let a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }));
+    ok('code functions/internal with message "internal": the line says there was no connection and nothing was sent', a.r === 'failed' && a.line === OFFLINE, [a.r, a.line]);
+    ok('...and the toast says the same, not "internal"', a.toasts.indexOf(OFFLINE) !== -1 && a.toasts.indexOf('internal') === -1, a.toasts);
+    ok('...the callable really was reached (this is the send step, not an earlier refusal)', a.B.calls.some((c) => c[0] === 'callable-thrown'), a.B.calls.map((c) => c[0]));
+    a = await send({ message: 'internal' });
+    ok('a bare { message: "internal" } with no code says it in words too', a.line === OFFLINE && a.toasts.indexOf('internal') === -1, [a.line, a.toasts]);
+    a = await send(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
+    ok('functions/unavailable (the client\'s own word for it)', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }));
+    ok('functions/deadline-exceeded (no answer in time)', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('internal'), { code: 'functions/internal' }), { inPerson: true });
+    ok('Sign Now (in person) says it the same way', a.line === OFFLINE, a.line);
+    a = await send(Object.assign(new Error('internal'), { code: 'internal' }));
+    ok('the code without the "functions/" prefix is the same', a.line === OFFLINE, a.line);
+
+    // Control: a sentence the server wrote is shown as it is.
+    const SERVER = 'That email isn\'t on this customer\'s record.';
+    a = await send(Object.assign(new Error(SERVER), { code: 'functions/failed-precondition' }));
+    ok('control: a server-sent readable message is kept as it is', a.line === SERVER && a.toasts.indexOf(SERVER) !== -1, [a.line, a.toasts]);
+    a = await send(Object.assign(new Error('The contract could not be built. Try again in a minute.'), { code: 'functions/internal' }));
+    ok('control: a server-sent message on an "internal" error is kept as well', a.line === 'The contract could not be built. Try again in a minute.', a.line);
+    // Nothing to say at all: the old fallback.
+    a = await send(Object.assign(new Error(''), { code: 'functions/unknown' }));
+    ok('an error with no words falls back to the old sentence', a.line === 'Could not send for signature — try again.', a.line);
+  });
+
+  await section('9. C3: the result of a send is scrolled to the middle, clear of the step bar (replay 2026-12-14)', async () => {
+    // At 390x844 the line under Send for Signature sat in the last 85px of the scrolling
+    // area, under the bar with Back and Total: "Sent to ..." was there, but out of sight.
+    // A line is put in the middle of the scrolling area ("nearest" leaves it flush with
+    // the bar, and a line that says it worked was not scrolled at all).
+    const centred = (el) => !!el && el._scrolled >= 1 && !!el._scrollOpts && el._scrollOpts.block === 'center';
+    const S = boot();
+    await open(S, { leadId: 'L1' });
+    S.price();
+    const rs = await S.T.sendForSignature();
+    ok('a send that goes out says so', rs === 'sent' && /^✓ Sent to devon@example\.test/.test(S.el('v2signStatus').textContent), [rs, S.el('v2signStatus').textContent]);
+    ok('...and the line is scrolled to the middle of the scrolling area', centred(S.el('v2signStatus')), [S.el('v2signStatus')._scrolled, S.el('v2signStatus')._scrollOpts]);
+
+    const F = boot();
+    await open(F, { leadId: 'L1' });
+    F.price();
+    F.W._httpsCallable = () => async () => { throw Object.assign(new Error('internal'), { code: 'functions/internal' }); };
+    const rf = await F.T.sendForSignature();
+    ok('a send that fails says so', rf === 'failed' && /No connection/.test(F.el('v2signStatus').textContent), [rf, F.el('v2signStatus').textContent]);
+    ok('...and that line is scrolled to the middle too', centred(F.el('v2signStatus')), [F.el('v2signStatus')._scrolled, F.el('v2signStatus')._scrollOpts]);
+
+    const R = boot();
+    await open(R, { leadId: 'L2' });
+    R.price();
+    const rr = await R.T.sendForSignature();
+    ok('a refusal before the send (no email) is scrolled to the middle as well', rr === 'failed' && centred(R.el('v2signStatus')), [rr, R.el('v2signStatus')._scrollOpts]);
+
+    // A page whose element has no scrollIntoView (an old browser): the send still ends cleanly.
+    const O = boot();
+    await open(O, { leadId: 'L1' });
+    O.price();
+    O.el('v2signStatus').scrollIntoView = undefined;
+    let threw = null, ro = null;
+    try { ro = await O.T.sendForSignature(); } catch (e) { threw = e; }
+    ok('with no scrollIntoView on the page the send still completes', !threw && ro === 'sent' && /^✓ Sent to/.test(O.el('v2signStatus').textContent), [String(threw), ro]);
+  });
+
+  await section('10. C10: a rep on a teammate\'s estimate is told whose it is; a refusal that retrying cannot fix does not say "try again" (replay 2026-12-14)', async () => {
+    const TEAM = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
+    const denied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    // An estimate this builder saved and that the rules now refuse to update (a rep, a teammate's estimate).
+    async function savedThen(err) {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      const id = await B.V2.save();
+      B.W._saveEstimate = async () => { throw err; };
+      return { B, id };
+    }
+
+    const S = await savedThen(denied());
+    ok('fixture: the first save landed', !!S.id && S.B.saves().length === 1, [S.id, S.B.saves()]);
+    const rs = await S.B.T.sendForSignature();
+    ok('Send for Signature: nothing was sent', rs === 'failed' && S.B.of('callable').length === 0, [rs, S.B.of('callable')]);
+    ok('the line says whose estimate it is and what to do, and that nothing was sent', S.B.el('v2signStatus').textContent === TEAM + ' Nothing was sent.', S.B.el('v2signStatus').textContent);
+    ok('one toast says it, and no toast shows the raw permission words', S.B.toastsOf(TEAM).length === 1 && !S.B.toasts().some((m) => /insufficient permissions|Save error/i.test(m)), S.B.toasts());
+
+    const P = await savedThen(denied());
+    const rp = await P.B.V2.save();
+    ok('a plain Save says the same on its own line, once as a toast', rp == null && P.B.el('v2saveStatus').textContent === TEAM && P.B.toastsOf(TEAM).length === 1, [rp, P.B.el('v2saveStatus').textContent, P.B.toasts()]);
+    ok('...and the line was not left as "Save error"', !/Save error/.test(P.B.el('v2saveStatus').textContent), P.B.el('v2saveStatus').textContent);
+
+    const O = await savedThen(Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' }));
+    await O.B.V2.save();
+    ok('control: any other error keeps its own words', O.B.el('v2saveStatus').textContent === 'Save error: Failed to get document because the client is offline.', O.B.el('v2saveStatus').textContent);
+
+    const N = boot();
+    await open(N, { leadId: 'L1' });
+    N.price();
+    N.W._saveEstimate = async () => { throw denied(); };
+    await N.V2.save();
+    ok('control: a refusal on an estimate that was never saved is not called a teammate\'s', N.el('v2saveStatus').textContent === 'Save error: Missing or insufficient permissions.', N.el('v2saveStatus').textContent);
+
+    // The homeowner link: the server refuses a deal link on a teammate's estimate, and a second try cannot change that.
+    const REF = 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.';
+    const NOCONN = 'No connection, so the link was not made. Try again when you have signal.';
+    const refusalFor = async (code, message) => {
+      const t = loadCB({ deals: [fullDeal()], mintError: { code, message } });
+      await flush();
+      const u = await t.CB.getAcceptLink(t.deal('d1'));
+      return { u, why: t.CB.linkRefusal && t.CB.linkRefusal('d1'), toasts: t.toastTexts() };
+    };
+    let a = await refusalFor('functions/failed-precondition', REF);
+    ok('close-board: a refusal that retrying cannot fix says so, with the words it toasted', a.u === null && !!a.why && a.why.retry === false && a.why.text === REF && a.toasts.length === 1 && a.toasts[0] === REF, [a.u, a.why, a.toasts]);
+    a = await refusalFor('permission-denied', 'x');
+    ok('close-board: "no permission" cannot be fixed by trying again either', !!a.why && a.why.retry === false && a.why.text === 'You do not have permission to make a link for this estimate.', a.why);
+    a = await refusalFor('unavailable', 'x');
+    ok('close-board: no signal is worth another try', !!a.why && a.why.retry === true && a.why.text === NOCONN, a.why);
+    a = await refusalFor('internal', 'x');
+    ok('close-board: an unknown answer is worth another try', !!a.why && a.why.retry === true, a.why);
+    const ok1 = loadCB({ deals: [fullDeal()] });
+    await flush();
+    const url = await ok1.CB.getAcceptLink(ok1.deal('d1'));
+    ok('close-board: a link that was made leaves no refusal', !!url && ok1.CB.linkRefusal('d1') === null, [url, ok1.CB.linkRefusal('d1')]);
+
+    const mkB = (why) => boot({ closeBoard: { createFromEstimate: (est) => ({ id: 'deal_' + est.id }), getAcceptLink: async () => null, linkRefusal: () => why, markShared: () => {} } });
+    const H = mkB({ retry: false, text: REF });
+    await open(H, { leadId: 'L1' });
+    H.price();
+    const rh = await H.V2.sendToHomeowner();
+    ok('Send to homeowner, refused for good: the line carries the refusal, with no "try again"', rh === 'failed' && H.el('v2shareStatus').textContent === REF && !/try again/i.test(H.el('v2shareStatus').textContent), [rh, H.el('v2shareStatus').textContent]);
+    ok('...and it is not toasted a second time (close-board already did)', H.toasts().filter((m) => m === REF).length === 0 && H.toasts().filter((m) => /Could not create the link/.test(m)).length === 0, H.toasts());
+    const W2 = mkB({ retry: true, text: NOCONN });
+    await open(W2, { leadId: 'L1' });
+    W2.price();
+    await W2.V2.sendToHomeowner();
+    ok('control: a refusal worth another try keeps the old line', W2.el('v2shareStatus').textContent === 'Could not create the link — see the message and try again.', W2.el('v2shareStatus').textContent);
+  });
+
+  await section('11. C11: the message to the homeowner has one period after a company name that ends in one (replay 2026-12-14)', async () => {
+    // "Here's your roof estimate from Sample Roofing Co.. Compare the options..." (two periods).
+    const textFor = async (brand) => {
+      const B = boot();
+      B.W._brand = () => brand;
+      await open(B, { leadId: 'L1' });
+      B.price();
+      await B.V2.sendToHomeowner();
+      return (B.T.lastShare() || {}).text || '';
+    };
+    const TAIL = ' Compare the options and sign here: https://example.test/deal/deal_';
+    let t = await textFor({ name: 'Sample Roofing Co.' });
+    ok('a name ending in a period: one period, then the next sentence', t.indexOf('Hi Devon! Here\'s your roof estimate from Sample Roofing Co.' + TAIL) === 0 && !/\.\./.test(t), t);
+    t = await textFor({ name: 'Sample Roofing' });
+    ok('a name with none gets the sentence\'s own', t.indexOf('Hi Devon! Here\'s your roof estimate from Sample Roofing.' + TAIL) === 0, t);
+    t = await textFor({ legalName: 'Sample Roofing Co.', name: 'Sample' });
+    ok('the legal name is the one used, and it is treated the same', t.indexOf('from Sample Roofing Co.' + TAIL) !== -1 && !/\.\./.test(t), t);
+    t = await textFor({ name: 'Sample Roofing Co.. ' });
+    ok('only one trailing period is taken off (and spaces are not text)', t.indexOf('from Sample Roofing Co..' + TAIL) !== -1, t);
+    t = await textFor(null);
+    ok('no company name: no "from", and the sentence still ends', t.indexOf('Hi Devon! Here\'s your roof estimate.' + TAIL) === 0, t);
   });
 
   console.log('\n──────────────────────────────────────────────────');

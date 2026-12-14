@@ -378,3 +378,43 @@ fix, then one commit. The owner's decisions D1 to D5 above were not changed.
 Gate counts in the tables above are from the earlier passes and are not rewritten here. The numbers after this
 repair (suites, boot size, cache numbers) are re-measured by the maintainer on the merged tree once the branches are
 merged; the repair-branch runs are in that commit's report, not this table.
+
+## Replay defects, 2026-12-14
+
+A real-browser replay of the sample account at 390x844 and 320x568 found eleven defects the unit suites did not
+(the toast pile, the card scrolled out of sight, a refusal read after a question that could not change it). Each was
+fixed test-first, one commit each; the replay scripts were run again on this branch at 390x844 (s1 to s13, see below).
+
+- C1 `c956f7255`: the customer card opened scrolled to its last button (focus took it there); it now opens at the top.
+- C2 `7eb238af5`: a send that failed for no signal read "internal"; it now says there was no connection and nothing was sent.
+- C3 `b990cd4b6`: "Sent to ..." sat under the step bar; a result line is now scrolled to the middle of the builder.
+- C4 `97ef549af`: the load-status pill covered the customer card; it now steps aside for it (`_overlayOpen`).
+- C5 `ef1f84055`: the card's search box was 38px tall; it is 44px.
+- C6 `cba26e0e2`: one Send for Signature raised five toasts, two of them contradicting each other; saved, attached and
+  "email added to their record" are now one sentence, and the stage-email "Nothing was sent" is held for the send's save
+  (`EmailDrip.hold`, which lapses after 30 s).
+- C7 `f58bd1fb5`: while a new customer is being made the line says "Adding the customer…"; when the create fails the line
+  keeps the real reason, not "Choose the customer who is signing first."
+- C8 `c9b9abab2`, `52c4fef3d5`: a template with an unpriced custom line is refused before the customer card opens (the same
+  sentence and the engine's own `isUnpriced`); a double tap on Create raises it once.
+- C9 `24603436f`: an email that is not an email ("bad.email@") is refused before any customer is made for it; a plain Save
+  still saves, and the new customer is made without it, with a toast saying so.
+- C10 `3b13e1d05`: a rep on a teammate's estimate is told "This estimate belongs to a teammate. Ask them to send it, or ask a
+  manager."; a homeowner-link refusal that trying again cannot fix (`CloseBoard.linkRefusal`) no longer says "try again".
+- C11 `82115385a`: "from Sample Roofing Co.. Compare" had two periods; one trailing period comes off the company name.
+
+Cache numbers after this pass (each file keeps one new number for the whole branch; nothing carrying them has shipped):
+`js/script-loader.js?v=330` in `dashboard.html` and `customer.html`; in `docs/pro/js/script-loader.js`
+`estimate-v2-ui.js?v=80`, `estimate-customer-link.js?v=10`, `close-board.js?v=39`, `job-templates-ui.js?v=40`;
+`js/nbd-comms.js?v=28` in both pages; `css/estimate-send.css?v=11` in both pages;
+`js/dashboard-load-status-banner.js?v=17` in `dashboard.html`. Everything else is as listed under "Gates, final run".
+Boot: dashboard 2,685,100 bytes against the 2,688,000 ceiling (2,900 spare; the ceiling was not raised), customer page
+1,367,340 against 1,420,288; blocking 89,664 against 90,112 and 15,779 against 16,384.
+
+Browser replay on this branch, 390x844: s1 28 passed, s3 26, s4 25, s6 32, s7 22, s8 33, s9 13, s11 6, s12 6, all with
+0 failed; s2 (one older prompt's buttons are 34px tall, not part of this pass), s5 (the deleted-customer chip wording, and
+"Cancel on screen without scrolling" for a card with the whole customer list, which C1 changed on purpose: the card now
+opens at the top and Cancel is at the bottom), s10 (a card answered after the page changed: the replay never answers the
+job-value question the save then asks, so the save waits there, as before this pass) and s13 (the homeowner share box is under the send-preview panel in the replay's
+measurement, as before) each still have the failure they had before. The replay's own wording check for the old three-toast
+pile was updated to the one merged sentence.
