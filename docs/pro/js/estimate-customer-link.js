@@ -123,15 +123,28 @@
     return '';
   }
 
+  // A unit written after the street with no number ("Apt B", "Suite C", "Rear"):
+  // the FIRST word is a unit word, as a whole word, and it stands alone or has a
+  // label of one or two letters; or the part is one letter ("B", "#C"). A town
+  // that merely starts like one (Lot Springs, Upper Arlington, Floral Park) is not
+  // a unit: skipping a real town would leave that side with none, and a street
+  // with no town matches every town.
+  var UNIT_WORDS = ['apt', 'apartment', 'unit', 'suite', 'ste', 'bldg', 'building', 'fl', 'floor', 'lot', 'rear', 'upper', 'lower', 'basement'];
+  function isUnitPart(w) {
+    if (w.length === 1 && w[0].length === 1) return true;
+    return w.length > 0 && w.length <= 2 && UNIT_WORDS.indexOf(w[0]) !== -1 && (w.length === 1 || w[1].length <= 2);
+  }
   // The town of an address, to tell one street in two towns apart: { zip, city },
   // each '' when the address names none. Read from the parts after the street
-  // ("street, city, ST 12345"); a part with a digit left in it (a unit) is not a city.
+  // ("street, city, ST 12345"); a part with a digit left in it, or a unit with
+  // none (see isUnitPart), is not a city.
   function townOf(a) {
     var out = { zip: '', city: '' };
     String(a == null ? '' : a).toLowerCase().split(',').slice(1).forEach(function (part) {
       var z = part.match(/\b(\d{5})(?:-\d{4})?\b/);
       if (z && !out.zip) out.zip = z[1];
       var w = part.replace(/\b\d{5}(?:-\d{4})?\b/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+      if (isUnitPart(w)) return;
       if (w.length > 1 && /^[a-z]{2}$/.test(w[w.length - 1])) w.pop();   // the state
       if (!out.city && w.length && !(w.length === 1 && /^[a-z]{2}$/.test(w[0])) && !/\d/.test(w.join(' '))) out.city = w.join(' ');
     });

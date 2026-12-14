@@ -169,6 +169,28 @@ section('E. who looks like this estimate\'s customer (D1)', () => {
   ok('a state alone is no city: it narrows nothing', same(at('1 Elm St, OH'), ['T1', 'T2', 'T3', 'T4', 'T5']), at('1 Elm St, OH'));
   ok('a unit with a number after the street is no city (the town after it is)', same(ONE('1 Elm St, Springfield', { address: '1 Elm St, Apt 4, Springfield' }), ['X']) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, Apt 4, Springfield' }), []),
     [ONE('1 Elm St, Springfield', { address: '1 Elm St, Apt 4, Springfield' }), ONE('1 Elm St, Dayton', { address: '1 Elm St, Apt 4, Springfield' })]);
+  // D6 (review 2026-12-14): a unit part with NO digit ("Apt B", "Suite C", "Rear") after the street was read as the city, so
+  // "1 Elm St, Suite C, Dayton" missed a customer saved "1 Elm St, Dayton, OH". A unit part is now skipped like one with a number.
+  // Only a unit word ALONE, or with a one- or two-letter label, or a part that is one letter: the first word, as a whole word.
+  // A town is never skipped for starting like a unit word (Lot Springs, Upper Arlington, Floral Park), because a town that is
+  // not read makes the street match EVERY town, which is looser, not a miss.
+  const UNIT_WORDS = ['apt', 'apartment', 'unit', 'suite', 'ste', 'bldg', 'building', 'fl', 'floor', 'lot', 'rear', 'upper', 'lower', 'basement'];
+  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+  UNIT_WORDS.forEach((w) => {
+    const forms = [cap(w) + ' B', cap(w) + '. C', w.toUpperCase() + ' #D', cap(w), cap(w) + '.', cap(w) + ' ab'];
+    const hit = forms.filter((f) => !same(ONE('1 Elm St, ' + f + ', Dayton', { address: '1 Elm St, Dayton, OH 45402' }), ['X']));
+    const hit2 = forms.filter((f) => !same(ONE('1 Elm St, Dayton', { address: '1 Elm St, ' + f + ', Dayton, OH 45402' }), ['X']));
+    const wrong = forms.filter((f) => !same(ONE('1 Elm St, ' + f + ', Dayton', { address: '1 Elm St, Kettering, OH 45429' }), []));
+    ok('D6: "' + w + '" as a unit part is skipped: the town after it is read (typed side, and record side), and it is still compared', hit.length === 0 && hit2.length === 0 && wrong.length === 0, [w, hit, hit2, wrong]);
+  });
+  ok('D6: a part that is one letter ("B", "#C") is a unit label too', same(ONE('1 Elm St, B, Dayton', { address: '1 Elm St, Dayton, OH' }), ['X']) && same(ONE('1 Elm St, #C, Dayton', { address: '1 Elm St, Dayton, OH' }), ['X'])
+    && same(ONE('1 Elm St, B, Dayton', { address: '1 Elm St, Kettering, OH' }), []));
+  ok('D6: the example from the review: "1 Elm St, Suite C, Dayton" finds "1 Elm St, Dayton, OH"', same(ONE('1 Elm St, Suite C, Dayton', { address: '1 Elm St, Dayton, OH' }), ['X']));
+  ['Lot Springs', 'Floral Park', 'Upper Arlington', 'Lower Salem', 'Unity', 'Aptos', 'Suitland', 'Floyd Knobs', 'Rearden', 'Lots Landing'].forEach((town) => {
+    ok('D6 (control): "' + town + '" is still read as the town: it matches itself and never another town', same(ONE('1 Elm St, ' + town + ', OH', { address: '1 Elm St, ' + town + ', OH 45000' }), ['X'])
+      && same(ONE('1 Elm St, ' + town, { address: '1 Elm St, Dayton, OH 45402' }), []) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, ' + town + ', OH' }), []), [town, ONE('1 Elm St, ' + town, { address: '1 Elm St, Dayton, OH 45402' })]);
+  });
+  ok('D6 (control): a unit with a number, a state alone and a ZIP alone are still no town', same(ONE('1 Elm St, Apt 4, Dayton', { address: '1 Elm St, Dayton' }), ['X']) && same(ONE('1 Elm St, OH 45402', { address: '1 Elm St, Dayton, OH 45402' }), ['X']) && same(ONE('1 Elm St, Lot 5, Dayton', { address: '1 Elm St, Kettering' }), []));
   ok('a ZIP written in the same part as the city is the ZIP, and the city is the rest ("Dayton 45402")',
     same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Kettering' }), []) && same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Dayton' }), ['X']) && same(ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Kettering' }), [])
     && same(ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Dayton' }), ['X']), [ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Kettering' }), ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Kettering' })]);
