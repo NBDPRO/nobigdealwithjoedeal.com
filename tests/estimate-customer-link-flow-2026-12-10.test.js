@@ -1045,6 +1045,17 @@ async function main() {
     await F.V2.save();
     ok('a contact write that fails (not a throw) keeps its own sentence and not this one', F.toasts().indexOf('The estimate was saved, but the customer record could not be updated. Try again when you have signal.') !== -1 && F.toasts().indexOf(SAYS) === -1, F.toasts());
 
+    // E3 (2026-12-14): the same treatment for the failed contact write. The line read "✓ Saved — estimate #… The estimate was saved, but the
+    // customer record could not be updated…": "saved" twice on one line. It now carries the clause the toast ends with; the toast keeps its sentence.
+    const CUST_FAILED_TOAST = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+    const CLAUSE = 'The customer record could not be updated. Try again when you have signal.';
+    const savedTimes = (t) => (t.match(/saved/gi) || []).length;
+    const clauseOk = (t) => t.indexOf('✓ Saved — estimate #') === 0 && t.slice(-CLAUSE.length - 1) === ' ' + CLAUSE && savedTimes(t) === 1;
+    ok('E3: a failed contact write: the line says Saved once, and the second clause starts "The customer record could not be updated"', clauseOk(F.el('v2saveStatus').textContent), F.el('v2saveStatus').textContent);
+    ok('E3: …in the warning colour, and the toast keeps its full sentence, once, as a warning',
+      /orange/.test(F.el('v2saveStatus').style.color) && F.of('toast').filter((c) => c[1] === CUST_FAILED_TOAST).length === 1 && F.of('toast').filter((c) => c[1] === CUST_FAILED_TOAST).every((c) => c[2] === 'warning'), [F.el('v2saveStatus').style.color, F.of('toast')]);
+    ok('E3: a normal save and the "did not finish" line are not touched by it', savedTimes(N.el('v2saveStatus').textContent) === 1 && N.el('v2saveStatus').textContent.indexOf(CLAUSE) === -1 && savedTimes(B.el('v2saveStatus').textContent) === 1 && B.el('v2saveStatus').textContent.indexOf(CLAUSE) === -1, [N.el('v2saveStatus').textContent, B.el('v2saveStatus').textContent]);
+
     // Mutation check (2026-12-14). The toast is a warning, and the console is handed plain text, never the error itself.
     ok('the toast is a warning, once', B.of('toast').filter((c) => c[1] === SAYS).length === 1 && B.of('toast').filter((c) => c[1] === SAYS).every((c) => c[2] === 'warning'), B.of('toast'));
     const R = boot();
@@ -1074,7 +1085,7 @@ async function main() {
     const CUST_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
     ok('(the step did throw after the contact write failed)', T2.logs.some((l) => /customer step failed/.test(l) && /TypeError/.test(l)) && T2.saves().length === 1, [T2.logs.filter((l) => /customer step/.test(l)), T2.saves().length]);
     ok('the failed-contact sentence is kept, and the "did not finish" one is not put over it', T2.toasts().indexOf(CUST_FAILED) !== -1 && T2.toasts().indexOf(SAYS) === -1
-      && T2.el('v2saveStatus').textContent.indexOf(CUST_FAILED) !== -1 && T2.el('v2saveStatus').textContent.indexOf('did not finish') === -1, [T2.toasts(), T2.el('v2saveStatus').textContent]);
+      && T2.el('v2saveStatus').textContent.indexOf(CLAUSE) !== -1 && savedTimes(T2.el('v2saveStatus').textContent) === 1 && T2.el('v2saveStatus').textContent.indexOf('did not finish') === -1, [T2.toasts(), T2.el('v2saveStatus').textContent]);
 
     // A throw that is not an Error (nothing to read a name from) is still said, and still saves.
     for (const [label, thrown] of [['undefined', undefined], ['a plain string', 'no name here'], ['null', null]]) {

@@ -4683,6 +4683,8 @@
   const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
   const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
   const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+  // The line under the button already says "✓ Saved", so it carries the same warning from the second clause on (the toast keeps the whole sentence).
+  const MSG_CUSTOMER_NOT_UPDATED = 'The customer record could not be updated. Try again when you have signal.';
   const MSG_STEP_UNFINISHED = 'The customer step did not finish - check the customer link.';
   const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. ' + MSG_STEP_UNFINISHED;
   const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
@@ -6481,8 +6483,8 @@
           + savedId.substring(0, 8) + '…'
           // _saveEstimate's lead stamp-back failed (best-effort): say so here too.
           + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : '')
-          // The line already says "Saved"; the toast sentence's own "Saved." is left off here.
-          + (custNote ? ' ' + (custNote === MSG_SAVE_OK_STEP_UNFINISHED ? MSG_STEP_UNFINISHED : custNote) : ''),
+          // The line already says "Saved"; the toast sentence's own "Saved." (or "The estimate was saved, but") is left off here.
+          + (custNote ? ' ' + (custNote === MSG_SAVE_OK_STEP_UNFINISHED ? MSG_STEP_UNFINISHED : custNote === MSG_SAVE_OK_CUSTOMER_FAILED ? MSG_CUSTOMER_NOT_UPDATED : custNote) : ''),
           (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
         _toastSaved();
         if (custNote) _toast(custNote, 'warning');
