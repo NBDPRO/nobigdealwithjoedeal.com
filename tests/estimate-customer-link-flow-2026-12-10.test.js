@@ -1171,6 +1171,17 @@ async function main() {
     doc.createElement = olderMk;
   });
 
+  await section('P3. The card\'s search box is a 44px tap target, and the card still fits the screen (C5, replay 2026-12-14)', async () => {
+    const css = read('docs/pro/css/estimate-send.css');
+    const search = kit.cssRule(css, '.ecl-search');
+    ok('.ecl-search has min-height 44px (it measured 38px, under the tap minimum)', !!search && search['min-height'] === '44px', search);
+    ok('...and keeps its space under it', !!search && search.margin === '0 0 10px', search);
+    const dlg = kit.cssRule(css, '.ecl-dlg');
+    ok('the card is never taller than the screen: it scrolls inside max-height 100dvh - 32px', !!dlg && dlg['overflow-y'] === 'auto' && dlg['max-height'] === 'calc(100dvh - 32px)', dlg);
+    const btn = kit.cssRule(css, '.ecl-back .btn');
+    ok('the card\'s buttons are 44px as before', !!btn && btn['min-height'] === '44px', btn);
+  });
+
   console.log('\n══════════════════════════════════════════════════');
   console.log('ESTIMATE CUSTOMER LINK (flow): ' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('Failures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
