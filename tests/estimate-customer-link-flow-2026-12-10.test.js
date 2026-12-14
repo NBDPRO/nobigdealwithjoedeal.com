@@ -1101,6 +1101,76 @@ async function main() {
     ok('a click made by code is not held back', !!r && r.action === 'attach', r);
   });
 
+  await section('P2. The card opens at the top, whatever the list below it holds (C1, replay 2026-12-14)', async () => {
+    // The card scrolls (.ecl-dlg, overflow-y: auto) and focus goes to the last
+    // button, at the bottom of a long list. A browser scrolls to show a focused
+    // control unless it is told not to, so the card used to open scrolled to the
+    // bottom (scrollTop 1047-1194 at 390x844): the title, the search box and the
+    // suggestions were off screen on first view. This small page does what a
+    // browser does: focus() moves the nearest scrolling ancestor down to the
+    // control, unless { preventScroll: true } is passed.
+    const mk = (tag) => {
+      const n = { tagName: tag.toUpperCase(), children: [], attrs: {}, className: '', _text: '', listeners: {}, parentNode: null, hidden: false, value: '', scrollTop: 0, focusArgs: [],
+        appendChild(c) { c.parentNode = n; n.children.push(c); return c; },
+        removeChild(c) { n.children = n.children.filter((x) => x !== c); c.parentNode = null; return c; },
+        setAttribute(k, v) { n.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(n.attrs, k) ? n.attrs[k] : null; },
+        addEventListener(t, fn) { (n.listeners[t] = n.listeners[t] || []).push(fn); }, removeEventListener() {},
+        querySelectorAll() { return []; }, contains(x) { for (let p = x; p; p = p.parentNode) if (p === n) return true; return false; },
+        focus(o) {
+          n.focusArgs.push(o === undefined ? null : o);
+          doc.activeElement = n;
+          if (o && o.preventScroll === true) return;
+          for (let p = n.parentNode; p; p = p.parentNode) { if (/\becl-dlg\b/.test(p.className)) { p.scrollTop = 1100; break; } }
+        },
+      };
+      Object.defineProperty(n, 'textContent', { get() { return n._text + n.children.map((c) => c.textContent).join(''); }, set(v) { n._text = String(v); n.children = []; } });
+      return n;
+    };
+    const doc = { createElement: mk, body: mk('body'), activeElement: null, addEventListener() {}, removeEventListener() {} };
+    const crowd = [];
+    for (let i = 1; i <= 30; i++) crowd.push({ id: 'Q' + i, firstName: 'Sample', lastName: 'Customer' + i, address: i + ' Example Rd, Mason, OH 45040', phone: '(513) 555-' + String(1000 + i) });
+    const sb = { window: { _leads: crowd, _archivedLeads: [], _saveLead: async () => 'Lmade' }, document: doc, setTimeout, clearTimeout, Promise, Date };
+    sb.window.window = sb.window; sb.window.document = doc;
+    vm.createContext(sb);
+    vm.runInContext(SRC[LINK_FILE], sb, { filename: 'estimate-customer-link.js' });
+    const A = sb.window.NBDEstimateCustomerLink;
+    const walk = (n, out) => { out = out || []; out.push(n); n.children.forEach((c) => walk(c, out)); return out; };
+    const top = () => doc.body.children[doc.body.children.length - 1];
+    const fire = (n, type, ev) => (n.listeners[type] || []).slice().forEach((fn) => fn(Object.assign({ type, target: n, preventDefault() {}, stopPropagation() {} }, ev || {})));
+
+    // The Estimates-list Assign card: Cancel at the bottom, a long list above it.
+    let p = A.suggest({ typed: { name: 'Pat Marlowe', address: '77 Typed Ave, Mason, OH 45040' }, browse: 100, title: 'Assign to a customer', allowSkip: false });
+    await tick(5);
+    let dlg = walk(top()).find((n) => /\becl-dlg\b/.test(n.className));
+    let btns = walk(top()).filter((n) => n.tagName === 'BUTTON');
+    ok('the card is long: the customers, then the buttons', btns.length > 30 && /Your customers/.test(top().textContent), btns.length);
+    ok('the card opens at the top (title, search and suggestions in view)', !!dlg && dlg.scrollTop === 0, dlg && dlg.scrollTop);
+    const focused = walk(top()).filter((n) => n.focusArgs.length);
+    ok('something is focused (keyboard and screen reader users start inside the card)', focused.length === 1 && doc.activeElement === focused[0], focused.length);
+    ok('and focusing it does not scroll the card', focused.length === 1 && focused[0].focusArgs.every((a) => a && a.preventScroll === true), focused.map((n) => n.focusArgs));
+    fire(btns[btns.length - 1], 'click');
+    await p;
+
+    // The job-template card, and a card with only a few rows, behave the same.
+    p = A.suggest({ typed: { name: 'Pat Marlowe' }, browse: 100, title: 'Who is this estimate for?', allowSkip: true, skipLabel: 'Save without a customer' });
+    await tick(5);
+    dlg = walk(top()).find((n) => /\becl-dlg\b/.test(n.className));
+    ok('the same with a skip button: still at the top', !!dlg && dlg.scrollTop === 0, dlg && dlg.scrollTop);
+    fire(walk(top()).filter((n) => n.tagName === 'BUTTON').pop(), 'click');
+    await p;
+
+    // A browser that ignores the option still ends at the top.
+    const olderMk = doc.createElement;
+    doc.createElement = (tag) => { const n = olderMk(tag); if (tag === 'button') n.focus = function () { n.focusArgs.push(null); doc.activeElement = n; for (let q = n.parentNode; q; q = q.parentNode) { if (/\becl-dlg\b/.test(q.className)) { q.scrollTop = 1100; break; } } }; return n; };
+    p = A.suggest({ typed: { name: 'Pat Marlowe' }, browse: 100, title: 'Assign to a customer' });
+    await tick(5);
+    dlg = walk(top()).find((n) => /\becl-dlg\b/.test(n.className));
+    ok('a browser that ignores the option and scrolls anyway: the card is put back at the top', !!dlg && dlg.scrollTop === 0, dlg && dlg.scrollTop);
+    fire(walk(top()).filter((n) => n.tagName === 'BUTTON').pop(), 'click');
+    await p;
+    doc.createElement = olderMk;
+  });
+
   console.log('\n══════════════════════════════════════════════════');
   console.log('ESTIMATE CUSTOMER LINK (flow): ' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('Failures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }

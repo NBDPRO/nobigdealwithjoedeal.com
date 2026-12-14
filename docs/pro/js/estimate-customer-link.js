@@ -469,7 +469,12 @@
         var r0 = list.children[0];
         first = r0.tagName === 'BUTTON' ? r0 : null;
       }
-      try { if (first && typeof first.focus === 'function') first.focus(); } catch (_) { /* focus is a nicety */ }
+      // Focus goes to the first button, at the foot of a long list: a browser
+      // scrolls to a focused control, so without preventScroll the card opened at
+      // its bottom, the title, the search box and the suggestions out of sight.
+      // A browser that ignores the option is put back at the top.
+      try { if (first && typeof first.focus === 'function') first.focus({ preventScroll: true }); } catch (_) { /* focus is a nicety */ }
+      try { box.scrollTop = 0; } catch (_) { /* a page without scrolling */ }
     });
   }
 
