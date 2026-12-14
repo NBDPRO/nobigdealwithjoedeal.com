@@ -6097,6 +6097,16 @@
     if (_saveWhy) say(_saveWhy + ' Nothing was sent.', 'error', true);   // the toast came with the refusal
     else say('The estimate did not save — nothing was sent.', 'error');
   }
+  // The refusal for an estimate with a line that has no price ('' = none), the
+  // same test as the one Save makes (2026-12-13 gutter review, bug 4). Send for
+  // Signature and the two deal-room buttons ask it before the customer card, so
+  // a send that cannot be saved makes no customer and writes nothing to one.
+  function _unpricedRefusal(estimate) {
+    const noPrice = ((estimate && estimate.lines) || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
+    if (!noPrice.length) return '';
+    return 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: '
+      + noPrice.map(l => l.name || l.code).join(', ') + '. Set it in your cost book or remove the line.';
+  }
   async function _saveOnce(opts) {
     _savedIdOut = null;
     _saveWhy = '';
@@ -6291,12 +6301,13 @@
     // Guard: a line with no cost basis prices at $0 and reads "10 EA = $0"
     // on the customer's estimate (Dec 10 Glencross Ave; 2026-12-13 gutter
     // review, bug 4). Name the lines and stop; the rep sets the cost book.
-    const _noPrice = (estimate.lines || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
-    if (_noPrice.length) {
-      const _msg = 'Not saved — ' + _noPrice.length + ' item' + (_noPrice.length === 1 ? ' has' : 's have') + ' no price: '
-        + _noPrice.map(l => l.name || l.code).join(', ') + '. Set it in your cost book or remove the line.';
+    // setStatus makes the one error toast; _saveWhy lets the line under a
+    // send carry the reason too. The sends ask first (_unpricedRefusal), so
+    // no customer is made for a save that cannot happen.
+    const _msg = _unpricedRefusal(estimate);
+    if (_msg) {
+      _saveWhy = _msg;
       setStatus(_msg, 'var(--red,#c53030)');
-      if (window.showToast) window.showToast(_msg, 'error');
       return;
     }
 
@@ -6443,6 +6454,11 @@
       if (typeof window.showToast === 'function') window.showToast(why, 'warning');
       return 'ky';
     }
+
+    // A line with no price cannot be saved, so nothing can be sent: say so
+    // before the customer card makes or writes to a customer.
+    const _unpriced = _unpricedRefusal(effectiveEstimate());
+    if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return 'failed'; }
 
     // Busy from the first await: a second tap while the margin question or the
     // customer card is up must not start a second request (repair F1).
@@ -7477,6 +7493,9 @@
   async function _prepareDealLink(say) {
     let estimate = effectiveEstimate();
     if (!estimate) { say('Add line items to the scope first.', 'error'); return null; }
+    // Before the customer card, as in sendForSignature: no customer for a send that cannot be saved.
+    const _unpriced = _unpricedRefusal(estimate);
+    if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return null; }
     const c = state.customer || {};
     const name = (c.name || '').trim();
     if (!name) { say('Add the customer name (Customer step) first.', 'error'); return null; }

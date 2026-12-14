@@ -647,6 +647,67 @@ async function main() {
     ok('when the link cannot be made nothing is handed off and the no-customer message is not shown', F.calls.emails.length === 0 && F.toastTexts().indexOf(NO_CUSTOMER_EMAIL) === -1, [F.calls.emails, F.toastTexts()]);
   });
 
+  // ─────────────────────────────────────────────────────────────────
+  // Merge check (2026-12-14): main's #3466 refuses a save with a line that has no
+  // price. The refusal has to reach the rep once, before this branch's customer
+  // card or any write to a customer.
+  await section('7. an unpriced line (main #3466) refuses a save and every send in plain words, before any customer is made or written', async () => {
+    const UNPRICED = 'Not saved — 1 item has no price: Gutter guard reset. Set it in your cost book or remove the line.';
+    // A job-template line whose cost the shop never set: the line #3466 refuses.
+    const addUnpriced = (B) => {
+      B.W.NBD_XACT_CATALOG.byCode['JT zz-1'] = { code: 'JT zz-1', name: 'Gutter guard reset', description: '', category: 'custom', unit: 'LF',
+        materialCost: 0, laborCost: 0, costUnset: true, fixedRetail: null, tier: 'any', source: 'job-template' };
+      B.st().scope.push({ code: 'JT zz-1', overrides: { qty: 40 } });
+    };
+    const made = (B) => B.calls.filter((c) => c[0] === 'made');
+    const setup = async (typed) => {
+      const B = boot();
+      B.W._saveLead = async (p) => { B.calls.push(['made', p]); return 'NEWLEAD'; };
+      await open(B, {});
+      B.price();
+      addUnpriced(B);
+      B.typeIn(typed || { name: 'Pat Newman', address: '5 Fir St, Dayton, OH 45402', email: 'pat@example.test', phone: '513-555-0177' });
+      return B;
+    };
+
+    // control: the line is what the guard sees, and Save names it.
+    const S = await setup();
+    const r = await S.V2.save();
+    ok('Save refuses the unpriced line, names it, and asks nothing first', r == null && S.cards.length === 0 && S.saves().length === 0 && S.el('v2saveStatus').textContent === UNPRICED,
+      [r, S.cards.length, S.saves(), S.el('v2saveStatus').textContent]);
+    ok('...and says it once (one toast, not the same sentence twice)', S.toastsOf(UNPRICED).length === 1, S.toasts());
+    ok('...no customer was made', made(S).length === 0 && S.writes().length === 0, S.calls);
+
+    // Send for Signature: refused up front, so the card never asks and nothing is made.
+    const G = await setup();
+    G.answers.push('new');
+    const rs = await G.T.sendForSignature();
+    ok('Send for Signature: refused', rs === 'failed', rs);
+    ok('...before the card: it was not asked "who is this for", and no customer was made or written to', G.cards.length === 0 && made(G).length === 0 && G.writes().length === 0 && G.saves().length === 0,
+      [G.cards.length, made(G), G.writes(), G.saves()]);
+    ok('...the line under Send carries the reason and says nothing was sent', G.el('v2signStatus').textContent === UNPRICED + ' Nothing was sent.', G.el('v2signStatus').textContent);
+    ok('...ONE toast with the reason, and no vaguer second one', G.toastsOf(UNPRICED).length + G.toastsOf(UNPRICED + ' Nothing was sent.').length === 1 && !G.toasts().some((m) => /The estimate did not save/.test(m)), G.toasts());
+    ok('...the server was never asked', G.of('callable').length === 0, G.of('callable'));
+
+    // Send to homeowner / Sign on this phone share the same front door.
+    const H = await setup();
+    H.answers.push('new');
+    const rh = await H.V2.sendToHomeowner();
+    ok('Send to homeowner: refused, no card, no customer made, nothing saved', rh === 'failed' && H.cards.length === 0 && made(H).length === 0 && H.saves().length === 0, [rh, H.cards.length, made(H), H.saves()]);
+    ok('...with the reason on its line and ONE toast', /no price: Gutter guard reset/.test(H.el('v2shareStatus').textContent) && H.toasts().filter((m) => /no price: Gutter guard reset/.test(m)).length === 1,
+      [H.el('v2shareStatus').textContent, H.toasts()]);
+
+    // Control: a priced estimate still goes on to ask, so the early check is not simply refusing everything.
+    const P = boot();
+    P.W._saveLead = async (p) => { P.calls.push(['made', p]); return 'NEWLEAD'; };
+    await open(P, {});
+    P.price();
+    P.typeIn({ name: 'Pat Newman', address: '5 Fir St, Dayton, OH 45402', email: 'pat@example.test' });
+    P.answers.push('cancel');
+    await P.T.sendForSignature();
+    ok('control: a fully priced estimate still reaches the customer card', P.cards.length === 1, P.cards.length);
+  });
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
