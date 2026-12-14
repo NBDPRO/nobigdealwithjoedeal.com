@@ -961,6 +961,47 @@ async function main() {
     F.price();
     await F.V2.save();
     ok('a contact write that fails (not a throw) keeps its own sentence and not this one', F.toasts().indexOf('The estimate was saved, but the customer record could not be updated. Try again when you have signal.') !== -1 && F.toasts().indexOf(SAYS) === -1, F.toasts());
+
+    // Mutation check (2026-12-14). The toast is a warning, and the console is handed plain text, never the error itself.
+    ok('the toast is a warning, once', B.of('toast').filter((c) => c[1] === SAYS).length === 1 && B.of('toast').filter((c) => c[1] === SAYS).every((c) => c[2] === 'warning'), B.of('toast'));
+    const R = boot();
+    const rawArgs = [];
+    R.env.sandbox.console.warn = (...a) => { rawArgs.push(a); };
+    R.L.syncContact = boom;
+    await open(R, { leadId: 'L2' });
+    R.price();
+    await R.V2.save();
+    const mine = rawArgs.filter((a) => /customer step failed/.test(String(a[0])));
+    ok('the console is handed text only (an Error object would carry its message and stack, and with them what the customer typed)', mine.length === 1 && mine[0].every((x) => typeof x === 'string') && mine[0].join(' ').indexOf('TypeError') !== -1, rawArgs);
+
+    // A contact write that fails and THEN the step throws: the first, more specific sentence stays, this one is not put over it.
+    const T2 = boot();
+    T2.failWrites = true;
+    const realSync = T2.L.syncContact;
+    T2.L.syncContact = async (...a) => {
+      const r = await realSync.apply(T2.L, a);
+      const realLogic = T2.W.EstimateLogic; let hits = 0;
+      Object.defineProperty(T2.W, 'EstimateLogic', { configurable: true, get() { if (!hits++) throw new TypeError('boom'); return realLogic; }, set() {} });
+      return r;
+    };
+    await open(T2, { leadId: 'L2' });
+    T2.typeIn({ email: 'glen.new@example.test' });
+    T2.price();
+    await T2.V2.save();
+    const CUST_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+    ok('(the step did throw after the contact write failed)', T2.logs.some((l) => /customer step failed/.test(l) && /TypeError/.test(l)) && T2.saves().length === 1, [T2.logs.filter((l) => /customer step/.test(l)), T2.saves().length]);
+    ok('the failed-contact sentence is kept, and the "did not finish" one is not put over it', T2.toasts().indexOf(CUST_FAILED) !== -1 && T2.toasts().indexOf(SAYS) === -1
+      && T2.el('v2saveStatus').textContent.indexOf(CUST_FAILED) !== -1 && T2.el('v2saveStatus').textContent.indexOf('did not finish') === -1, [T2.toasts(), T2.el('v2saveStatus').textContent]);
+
+    // A throw that is not an Error (nothing to read a name from) is still said, and still saves.
+    for (const [label, thrown] of [['undefined', undefined], ['a plain string', 'no name here'], ['null', null]]) {
+      const U2 = boot();
+      U2.L.syncContact = async () => { throw thrown; };
+      await open(U2, { leadId: 'L2' });
+      U2.price();
+      const uid2 = await U2.V2.save();
+      ok('the step throws ' + label + ': the estimate is saved and the line and the toast still say it did not finish', !!uid2 && U2.saves().length === 1 && U2.el('v2saveStatus').textContent.indexOf(SAYS) !== -1 && U2.toasts().indexOf(SAYS) !== -1, [U2.el('v2saveStatus').textContent, U2.toasts()]);
+    }
   });
 
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {

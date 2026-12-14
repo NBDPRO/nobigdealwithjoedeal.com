@@ -630,6 +630,82 @@ async function main() {
     Q.answers.push(() => { Q.fs['estimates/E5'].claim = null; Q.fs['estimates/E5'].photos = []; return 'yes'; });
     const q = await Q.L.assign('E5', null);
     ok('what was shown is gone by the time of the yes: the unassign still goes through (nothing more is cleared than was named)', q && q.ok === true && Q.est('E5').leadId === null, q);
+
+    // Mutation check (2026-12-14). The code lists the claim fields one by one, so each one ALONE must be enough to ask, and
+    // a field that holds nothing (spaces, an empty string, a number that is not one) is nothing to lose.
+    const CLAIM_ONLY = 'This also clears the insurance claim details from the estimate.';
+    for (const [k, v] of [['carrier', 'Example Mutual'], ['number', 'CLM-TEST-0004'], ['adjuster', 'Ada Adjuster'], ['dateOfLoss', '2026-11-02'], ['policyNumber', 'POL-TEST-0004'], ['deductible', 1000], ['acv', 8000], ['recoverableDepreciation', 500]]) {
+      const CX = boot5({ claim: { [k]: v }, photos: [] });
+      CX.answers.push('no');
+      const cx = await CX.L.assign('E5', null);
+      ok('a claim holding only its ' + k + ' asks first, and a cancel leaves the estimate alone', cx === null && CX.cards.length === 1 && (CX.cards[0] || {}).body === CLAIM_ONLY && CX.writes().length === 0 && CX.est('E5').leadId === 'L2', [cx, CX.cards.map((c) => c.body)]);
+    }
+    const ZX = boot5({ claim: { deductible: 0 }, photos: [] });
+    ZX.answers.push('no');
+    const zx = await ZX.L.assign('E5', null);
+    ok('a deductible the rep typed as 0 is a number, not a blank: it asks first', zx === null && ZX.cards.length === 1 && (ZX.cards[0] || {}).body === CLAIM_ONLY && ZX.writes().length === 0, [zx, ZX.cards.map((c) => c.body)]);
+    for (const [label, extra] of [
+      ['text fields that hold only spaces', { claim: { carrier: '   ', number: ' ', adjuster: '  ', dateOfLoss: ' ', policyNumber: '  ' }, photos: [] }],
+      ['number fields that hold an empty string', { claim: { deductible: '', acv: '', recoverableDepreciation: '' }, photos: [] }],
+      ['a photos field that is not a list (a string)', { claim: null, photos: 'abc' }],
+      ['a photos field that is not a list (an object that has a length)', { claim: null, photos: { length: 3 } }],
+    ]) {
+      const NX = boot5(extra);
+      const nx = await NX.L.assign('E5', null);
+      ok(label + ': nothing to lose, unassigned in one tap with no card', nx && nx.ok === true && NX.cards.length === 0 && NX.est('E5').leadId === null, [nx, NX.cards]);
+    }
+    // NaN and Infinity are numbers Firestore can hold, but the test double stores JSON, so hand them over without it.
+    const NaNs = boot5({ claim: null, photos: [] });
+    const realGet = NaNs.W.getDoc;
+    NaNs.W.getDoc = async (ref) => {
+      const s = await realGet(ref);
+      return ref.path !== 'estimates/E5' ? s : { exists: s.exists, id: s.id, data: () => Object.assign(s.data(), { claim: { deductible: NaN, acv: Infinity, recoverableDepreciation: -Infinity } }) };
+    };
+    const nanr = await NaNs.L.assign('E5', null);
+    ok('number fields that are NaN or Infinity: nothing to lose, unassigned in one tap with no card', nanr && nanr.ok === true && NaNs.cards.length === 0 && NaNs.est('E5').leadId === null, [nanr, NaNs.cards]);
+
+    // The card's words: who it names, and what the two buttons are.
+    ok('the buttons are "Unassign" (the main one) and "Cancel"', same((A.cards[0] || {}).buttons, [{ id: 'yes', label: 'Unassign', primary: true }, { id: 'no', label: 'Cancel' }]), (A.cards[0] || {}).buttons);
+    const biz = boot5({ claim, photos: [], owner: 'Hartley Roofing LLC' });
+    biz.W._leads = biz.W._leads.map((l) => (l.id === 'L2' ? { id: 'L2', businessName: 'Harbor Roofing LLC', address: l.address, userId: 'u1' } : l));
+    biz.answers.push('no');
+    await biz.L.assign('E5', null);
+    ok('a customer with only a business name: the title names that business', (biz.cards[0] || {}).title === 'Unassign Harbor Roofing LLC?', biz.cards.map((x) => x.title));
+    const own = boot5({ claim, photos: [], owner: 'Glen Hartley' });
+    own.W._leads = own.W._leads.filter((l) => l.id !== 'L2');
+    own.answers.push('no');
+    await own.L.assign('E5', null);
+    ok('a customer the page does not list: the title names the estimate\'s own owner line', (own.cards[0] || {}).title === 'Unassign Glen Hartley?', own.cards.map((x) => x.title));
+
+    // Each way the estimate can change under an open question is refused on its own, in the same words, and nothing is written.
+    const CHANGED = 'This estimate changed while you were deciding, so nothing was changed. Try again.';
+    const untouched = (X, r, msg) => !!r && r.ok === false && r.message === msg && X.writes().length === 0 && X.of('registry').length === 0 && X.of('deal').length === 0 && X.est('E5').leadId === 'L2';
+    const Hc = boot5({ claim: null, photos: [photo(1)] });
+    Hc.answers.push(() => { Hc.fs['estimates/E5'].claim = claim; return 'yes'; });
+    ok('only a claim added while the card was open: refused in those words', untouched(Hc, await Hc.L.assign('E5', null), CHANGED), Hc.calls);
+    const Jp = boot5({ claim, photos: [photo(1)] });
+    Jp.answers.push(() => { Jp.fs['estimates/E5'].photos = [photo(1), photo(2)]; return 'yes'; });
+    ok('only a photo added while the card was open: refused in those words', untouched(Jp, await Jp.L.assign('E5', null), CHANGED), Jp.calls);
+    const Ya = boot5({ claim, photos: [photo(1)] });
+    Ya.answers.push(() => { Ya.fs['estimates/E5'].leadId = 'L3'; return 'yes'; });
+    const ya = await Ya.L.assign('E5', null);
+    ok('given to another customer while the card was open: refused in those words, and the other change is left alone', !!ya && ya.ok === false && ya.message === CHANGED && Ya.writes().length === 0 && Ya.of('registry').length === 0 && Ya.est('E5').leadId === 'L3', [ya, Ya.calls]);
+    const Zs = boot5({}, { deals });
+    Zs.W.nbdConfirm = async (m) => { Zs.calls.push(['confirm', m]); Zs.fs['estimates/E5'].leadId = 'L4'; return true; };
+    const zs = await Zs.L.assign('E5', 'L3');
+    ok('the same under the sent-link question (nothing named): refused in those words, the open deal untouched', !!zs && zs.ok === false && zs.message === CHANGED && Zs.writes().length === 0 && Zs.of('registry').length === 0 && Zs.of('deal').length === 0 && Zs.est('E5').leadId === 'L4', [zs, Zs.calls]);
+    const Xd = boot5({}, { deals });
+    Xd.W.nbdConfirm = async (m) => { Xd.calls.push(['confirm', m]); delete Xd.fs['estimates/E5']; return true; };
+    const xd = await Xd.L.assign('E5', 'L3');
+    ok('deleted while the question was open: refused with the could-not-load sentence, nothing written', !!xd && xd.ok === false && xd.message === 'Could not load that estimate. Try again.' && Xd.writes().length === 0 && Xd.of('registry').length === 0, [xd, Xd.calls]);
+    const Of = boot5({}, { deals });
+    Of.W.nbdConfirm = async (m) => { Of.calls.push(['confirm', m]); Of.W.getDoc = () => { throw new Error('offline'); }; return true; };
+    const of5 = await Of.L.assign('E5', 'L3');
+    ok('no answer to the second read (offline): the move goes on with the first read, as the first read\'s own fallback does', !!of5 && of5.ok === true && Of.est('E5').leadId === 'L3' && Of.of('registry').length === 1, [of5, Of.calls]);
+    const Rn = boot5({ claim, photos: [photo(1)] });
+    Rn.answers.push(() => { Rn.fs['estimates/E5'].name = '2 Oak St, Dayton, OH 45402'; return 'yes'; });
+    const rn = await Rn.L.assign('E5', null);
+    ok('what is blanked is the estimate as it is when he says yes: a name that became the old address meanwhile goes too', !!rn && rn.ok === true && Rn.est('E5').leadId === null && Rn.est('E5').name === '', [rn, Rn.est('E5')]);
   });
 
   await section('3d. Assign puts the card\'s customer on the estimate even when the dashboard\'s list does not hold them (DS-3)', async () => {

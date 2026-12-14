@@ -112,6 +112,8 @@ section('D. every shape a customer record comes in (CS-8)', () => {
     && displayAddress({ propertyAddress: '3 Birch Way', street: '2 Oak St', city: 'Dayton' }) === '3 Birch Way'
     && displayAddress({ address: ' ', propertyAddress: '3 Birch Way' }) === '3 Birch Way');
   ok('a propertyAddress that is not text is no address', displayAddress({ propertyAddress: 7 }) === '' && displayAddress({ propertyAddress: null, street: '2 Oak St', city: 'Dayton' }) === '2 Oak St, Dayton');
+  ok('a blank or non-text propertyAddress falls through to the split parts, not to an empty address', displayAddress({ propertyAddress: '  ', street: '2 Oak St', city: 'Dayton' }) === '2 Oak St, Dayton'
+    && displayAddress({ propertyAddress: 7, street: '2 Oak St', city: 'Dayton' }) === '2 Oak St, Dayton');
   ok('a typed name splits into first word and the rest', same(splitName('  Wendy  Walkin Smith '), { firstName: 'Wendy', lastName: 'Walkin Smith' }));
   ok('one word is a first name', same(splitName('Wendy'), { firstName: 'Wendy', lastName: '' }) && same(splitName(''), { firstName: '', lastName: '' }));
 });
@@ -160,6 +162,21 @@ section('E. who looks like this estimate\'s customer (D1)', () => {
   const UNIT = [{ id: 'U1', address: '1 Elm St, Apt 4, Springfield, OH 45501' }, { id: 'U2', address: '1 Elm St, Dayton, OH 45402' }];
   ok('a unit after the street does not stand in for the town', same(ids(findMatches({ address: '1 Elm St, Springfield, OH 45501' }, UNIT)), ['U1'])
     && same(ids(findMatches({ address: '1 Elm St, Dayton, OH 45402' }, UNIT)), ['U2']) && same(ids(findMatches({ address: '1 Elm St' }, UNIT)), ['U1', 'U2']));
+  // Mutation check (2026-12-14): how the town is read out of an address, one rule at a time. Each of these is the only
+  // check that tells the real reading from the near miss, so the town is never compared on the wrong word.
+  const ONE = (typed, record) => ids(findMatches({ address: typed }, [Object.assign({ id: 'X' }, record)]));
+  ok('a state written after the city in the same part is not part of the city ("Dayton OH" is "Dayton")', same(at('1 Elm St, Dayton OH'), ['T1', 'T3']), at('1 Elm St, Dayton OH'));
+  ok('a state alone is no city: it narrows nothing', same(at('1 Elm St, OH'), ['T1', 'T2', 'T3', 'T4', 'T5']), at('1 Elm St, OH'));
+  ok('a unit with a number after the street is no city (the town after it is)', same(ONE('1 Elm St, Springfield', { address: '1 Elm St, Apt 4, Springfield' }), ['X']) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, Apt 4, Springfield' }), []),
+    [ONE('1 Elm St, Springfield', { address: '1 Elm St, Apt 4, Springfield' }), ONE('1 Elm St, Dayton', { address: '1 Elm St, Apt 4, Springfield' })]);
+  ok('a ZIP written in the same part as the city is the ZIP, and the city is the rest ("Dayton 45402")',
+    same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Kettering' }), []) && same(ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Dayton' }), ['X']) && same(ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Kettering' }), [])
+    && same(ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Dayton' }), ['X']), [ONE('1 Elm St, Dayton 45402', { address: '1 Elm St, Kettering' }), ONE('1 Elm St, Dayton 45402-1234', { address: '1 Elm St, Kettering' })]);
+  ok('a street number that looks like a ZIP (five digits) is not the ZIP: the same number in two towns is two houses',
+    same(ids(findMatches({ address: '12345 Oak Ave, Dayton, OH 45402' }, [{ id: 'H1', address: '12345 Oak Ave, Dayton, OH 45402' }, { id: 'H2', address: '12345 Oak Avenue, Kettering, OH 45429' }])), ['H1']));
+  ok('the first ZIP in an address is its ZIP, and the first city is its city (a later number or a county does not replace them)',
+    same(ONE('1 Elm St, Dayton, OH 45402', { address: '1 Elm St, 45402, Kettering, OH 45499' }), ['X']) && same(ONE('1 Elm St, Dayton', { address: '1 Elm St, Dayton, Montgomery County, OH' }), ['X']));
+  ok('towns are compared without regard to capital letters', same(at('1 Elm St, DAYTON'), ['T1', 'T3']) && same(at('1 elm st, dayton, oh'), ['T1', 'T3']), [at('1 Elm St, DAYTON'), at('1 elm st, dayton, oh')]);
   ok('the reason is still the address, and a street with a town on neither side still matches', same(findMatches({ address: '1 Elm Street, Dayton' }, TWO)[0].reasons, ['address']) && same(ids(findMatches({ address: '5 Fir Ln' }, [{ id: 'X', address: '5 Fir Lane' }])), ['X']));
   ok('nothing typed matches nobody', one({}).length === 0 && one({ phone: '', email: '', address: '' }).length === 0 && findMatches(null, BOOK).length === 0);
   ok('a deleted customer is never offered', one({ phone: '5135550104', email: 'dana@example.test', address: '4 Ash Ct' }).length === 0);
@@ -413,6 +430,12 @@ section('M. a customer whose only email is a second email (A2)', () => {
   ok('the same second email typed again is already on the record: no question', same(contactPlan({ email: 'nell.work@example.test' }, altOnly, { email: true }), { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} }));
   ok('text under altEmails that is not an email does not count as having one: filled, not asked',
     same(contactPlan(typed, { id: 'J', email: '', altEmails: ['n/a'] }, { email: true }).fill, { email: 'nell.home@example.test' }));
+  // Mutation check (2026-12-14): the email asked about is the FIRST usable second email, not the last, and text that is not an email is skipped.
+  const twoAlt = { id: 'T', firstName: 'Tess', lastName: 'Pine', email: '', altEmails: ['n/a', 'First.Alt@example.test', 'second.alt@example.test'] };
+  ok('two second emails (the first is not an email): the one asked about is the first usable one, as typed',
+    same(contactPlan(typed, twoAlt, { email: true }).askReplace, { email: { from: 'First.Alt@example.test', to: 'nell.home@example.test' } }) && same(contactPlan(typed, twoAlt, { email: true }).fill, {}), contactPlan(typed, twoAlt, { email: true }));
+  ok('a main email on record is the one asked about, even when second emails exist',
+    same(contactPlan(typed, { id: 'T', email: 'Main@example.test', altEmails: ['first.alt@example.test'] }, { email: true }).askReplace, { email: { from: 'Main@example.test', to: 'nell.home@example.test' } }));
   const kept = leadPatch({ email: 'nell.home@example.test' }, altOnly);
   ok('Update customer: the typed email is the main one, the second email stays where it is and nothing is added twice',
     same(kept.set, { email: 'nell.home@example.test' }) && same(kept.altEmailsAdd, []) && same(kept.altEmailsAll, ['Nell.Work@example.test']), kept);

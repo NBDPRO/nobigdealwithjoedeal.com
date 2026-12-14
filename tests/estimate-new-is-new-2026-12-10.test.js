@@ -837,6 +837,35 @@ async function main() {
     await open(D, { importMeasurements: { rawSqft: 2650 }, address: '5 Draw Ln, Dayton, OH 45402' });
     ok('(control) the drawing returns to the same estimate with no question', D.asked.length === 0 && D.st().customer.leadId === 'L1' && D.st().scope.length === 1 && D.st().measurements.rawSqft === 2650, [D.asked.length, D.st().customer]);
     ok('(control) and the ticket is used up', D.sstore[TICKET_KEY] === undefined);
+
+    // Mutation check (2026-12-14). The trip waits for its own drawing: only an import with no estimate id and no kept-draft id
+    // is that drawing, so an import that arrives by either of the other two doors does not leave the trip armed...
+    for (const [how, entry] of [['an estimate id that is not there', { estimateId: 'E-GONE' }], ['a kept-draft id that is not there', { keptDraftId: 'kept-gone' }]]) {
+      const E = boot();
+      await open(E, { leadId: 'L1' });
+      E.price(); E.type({ phone: '5135550199' });
+      E.V2.markDrawTrip();
+      E.V2.close();
+      E.answers.push('continue');
+      await open(E, Object.assign({ importMeasurements: { rawSqft: 1500 } }, entry));
+      ok('an import by ' + how + ' is not the drawing coming back: the trip is dropped (asked ' + E.asked.length + ' time)', E.sstore[TICKET_KEY] === undefined, [E.sstore[TICKET_KEY], E.asked.length]);
+    }
+    // ...and a second open while "Continue it, or start new?" is on screen changes nothing: that answer decides.
+    const H = boot();
+    await open(H, { leadId: 'L1' });
+    H.price(); H.type({ phone: '5135550199' });
+    H.V2.close();
+    let release = null;
+    H.answers.push(() => new Promise((r) => { release = r; }));
+    H.W.openEstimateV2Builder({ leadId: 'L2' });
+    await tick(15);
+    ok('(the question is on screen)', H.asked.length === 1 && typeof release === 'function', H.asked.length);
+    H.V2.markDrawTrip();
+    H.W.openEstimateV2Builder({ leadId: 'L3' });
+    await tick(15);
+    ok('a second open while the question is on screen asks nothing more and does not touch the trip', H.asked.length === 1 && H.sstore[TICKET_KEY] !== undefined, [H.asked.length, H.sstore[TICKET_KEY]]);
+    release('continue');
+    await tick(15);
   });
 
   await section('18a. Another user cannot open a kept draft by its id (SK-04)', async () => {
