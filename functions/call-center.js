@@ -35,6 +35,7 @@ const PR = require('./promise-logic');
 const TCT = require('./task-call-text'); // a call task's call text, off the viewer-readable task (Q11)
 const CL = require('./contact-labels');
 const PV = require('./ping-volume-logic'); // digest dedupe + the repeat-number summary line (audit F6/F7)
+const SystemMail = require('./system-mail'); // [NBD Pro System] subject + From label for Jo's own digests (2026-12-10)
 
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -1268,10 +1269,15 @@ async function gatherSweepWithPromises({ db, nowMs }) {
   return { today: base.today, items, counts, promiseCheckFailed: pr.failed, quietLines };
 }
 
-/** The digest signature doc: what the last brief / sweep email listed (audit F7). */
+/**
+ * The digest signature doc: what the last brief / sweep email listed (audit F7).
+ * `keys` (2026-12-10) is one short key per listed item (ids and promise-text
+ * hashes only, never a name or number): what the 15:15 email compares against to
+ * list only what is new since, instead of the whole standing list again.
+ */
 const DIGEST_SIG_DOC = 'integrations/digestSig';
 async function stampDigest(db, items, nowMs, by) {
-  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
+  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), keys: PV.digestKeys(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
   catch (e) { logger.warn('[digest] signature stamp failed (the next digest will send)', { err: e && e.message }); }
 }
 
@@ -1286,18 +1292,30 @@ async function runSweep({ db, live, nowMs, send, slot, absorbed }) {
   if (!items.length && !promiseCheckFailed) return Object.assign({ state: 'nothing' }, counts);
   if (!live) return Object.assign({ state: 'dry_run' }, counts);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Object.assign({ state: 'no_email' }, counts);
-  // F7: the 15:15 email is skipped when the list is exactly what this morning's
-  // brief / sweep already listed (once per CHANGE, not twice a day). A warning
-  // (the task read failed) always sends; a failed signature read sends too - a
-  // duplicate beats a lost reminder.
+  // The 15:15 email lists only what is NEW since the last brief / sweep (a key it
+  // has not listed before) or DUE TODAY, never the standing list again (Jo,
+  // 2026-12-10; before it was skipped only when the whole list matched the same
+  // day's). Nothing new and nothing due: no email, and the stamp is refreshed to
+  // what is open now, so an item that leaves the list and comes back reads as new
+  // (a run with nothing open at all leaves the stamp as it was). A warning (the task
+  // read failed) lists everything and never stamps; a failed or keyless stamp read
+  // falls back to the last 24 h of calls plus what is due today (PV.sweepFresh).
+  let list = items;
+  let fresh = null;
   if (slot === 'pm' && !promiseCheckFailed && items.length) {
     let last = null;
     try { const s = await db.doc(DIGEST_SIG_DOC).get(); last = s && s.exists ? s.data() : null; }
-    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (sending)', { err: e && e.message }); }
-    if (PV.digestUnchanged(last, items, nowMs)) return Object.assign({ state: 'unchanged' }, counts);
+    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (listing the last 24h)', { err: e && e.message }); }
+    const f = PV.sweepFresh({ last, items, todayYmd: today, nowMs });
+    if (!f.fresh.length) {
+      await stampDigest(db, items, nowMs, 'sweep-' + slot);
+      return Object.assign({ state: 'unchanged' }, counts);
+    }
+    list = f.fresh;
+    fresh = { openTotal: items.length };
   }
-  const mail = L.buildSweepEmail({ items, todayYmd: today, slot, promiseCheckFailed, quietLines });
-  await send({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  const mail = L.buildSweepEmail({ items: list, todayYmd: today, slot, promiseCheckFailed, quietLines, fresh });
+  await send({ to: email, subject: SystemMail.systemSubject(mail.subject), html: mail.html, text: mail.text });
   if (!promiseCheckFailed) await stampDigest(db, items, nowMs, 'sweep-' + slot);
   return Object.assign({ state: 'sent' }, counts);
 }
@@ -1319,7 +1337,7 @@ exports.callCenterSweep = onSchedule(
           const { Resend } = require('resend');
           const { resendRejected, resendErrorMessage } = require('./resend-guard');
           // Email category: INTERNAL — Jo's own reminder, never a homeowner.
-          const resp = await new Resend(key).emails.send({ from: secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', to: m.to, subject: m.subject, html: m.html, text: m.text });
+          const resp = await new Resend(key).emails.send({ from: SystemMail.systemFrom(secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', process.env), to: m.to, subject: m.subject, html: m.html, text: m.text });
           if (resendRejected(resp)) throw new Error('resend: ' + resendErrorMessage(resp));
         },
       });
