@@ -3781,7 +3781,7 @@ window.NBDDocGen = {
             <div class="section">
               <div class="section-title">Prepared By</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
-                I certify that I have personally inspected the subject property and that the damages, measurements, and repair estimates contained in this report are accurate to the best of my knowledge and belief.
+                I certify that I personally checked the roof and documented the conditions in this report, and that the measurements and repair estimates are accurate to the best of my knowledge and belief.
               </div>
               ${this.renderSignatureBlock(['Prepared by'])}
             </div>${this._signEaseOn() ? `

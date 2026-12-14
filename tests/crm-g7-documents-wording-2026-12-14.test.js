@@ -15,6 +15,10 @@
  *      explicit allowlist (pending counsel / attorney / Joe), plus the
  *      customer-print catalog and job-template strings (CRM-062/063/067)
  *   7  The committed rendered "after" files pass the same scan
+ *   8  Lincoln's Dec 14 review: the 8 wording fixes, "timelines vary by
+ *      insurer", no "5-Star Service", and the job-template rep notes
+ *      (scopeNotes: "GAF Certified" / "TAMKO Team certified") never reach
+ *      customer output
  *
  * Fake data only. Run: node tests/crm-g7-documents-wording-2026-12-14.test.js
  */
@@ -23,7 +27,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { renderAll, visibleText } = require('./lib/crm-g7-render.js');
+const { renderAll, visibleText, docGenWindow } = require('./lib/crm-g7-render.js');
+const K = require('./lib/src-kit.js');
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -110,11 +115,9 @@ section('6. Banned-word scan of the rendered documents');
 const ALLOW = [
   // Pending counsel (CRM-067: list the "insured" phrase only).
   /Fully Insured/g, /\bqualified, insured roofer\b/g,
-  // NEEDS ATTORNEY: attestation / acceptance / disclaimer sentences.
-  /I certify that I have personally inspected[^.]*\./g,
-  /I have inspected the finished project/g,
-  /This inspection report is based on visual observation only[^.]*\./g,
-  /Opinions expressed are those of the inspector[^.]*\./g,
+  // (2026-12-14, Lincoln's review: the attestation / acceptance / disclaimer
+  // sentences that were allowlisted here now use roof-check wording, so they
+  // are scanned like everything else; section 8 pins the new text.)
   // Pending Joe (CRM-065): exact manufacturer program names.
   /GAF Certified/g, /Certified by American Operator/g,
 ];
@@ -167,6 +170,147 @@ section('7. The committed rendered "after" files pass the same scan');
     const h = scan(name, visibleText(fs.readFileSync(path.join(dir, f), 'utf8')));
     ok('rendered/' + f + ': no banned wording', h.length === 0, h.join(' || '));
   });
+}
+
+section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
+{
+  const all = Object.keys(T).map((k) => T[k]).join(' ');
+  // 1. engine disclaimer
+  const eng = T['engine-full-report'];
+  ok('#1 engine disclaimer says "This roof condition report"', /This roof condition report is based on visual observation only/.test(eng), eng.slice(-700));
+  ok('#1 engine disclaimer says "those of the preparer"', /Opinions expressed are those of the preparer/.test(eng));
+  ok('#1 no "This inspection report" / "those of the inspector" anywhere', !/This inspection report|those of the inspector/i.test(all));
+  // 2. insurance report certification (pending counsel review)
+  ok('#2 insurance report certification is Joe\'s sentence, word for word',
+    T['inspection-insurance'].includes('I certify that I personally checked the roof and documented the conditions in this report, and that the measurements and repair estimates are accurate to the best of my knowledge and belief.'));
+  ok('#2 the old "personally inspected the subject property" sentence is gone', !/personally inspected/i.test(all));
+  // 3. certificate of completion
+  ok('#3 certificate of completion says "I have walked through the finished project"', /I have walked through the finished project/.test(T['certificate-of-completion']));
+  ok('#3 no "I have inspected the finished project"', !/I have inspected/i.test(all));
+  // 4 + "5-Star Service": value props, both the docgen fallback and the Company Profile defaults NBD prints
+  const WARRANTY = "Written labor warranty by package, plus the shingle manufacturer's limited warranty for the package you choose. Terms are on your estimate.";
+  const intro = T['company-intro'];
+  ok('#4 company intro (docgen fallback) prints the new warranty sentence', intro.includes(WARRANTY), intro.slice(0, 1500));
+  {
+    const w = {}; w.window = w;
+    const sb = { window: w, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON,
+      document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; } },
+      localStorage: { getItem() { return null; }, setItem() {} } };
+    vm.createContext(sb);
+    vm.runInContext(read('docs/pro/js/company-profile.js'), sb, { filename: 'company-profile.js' });
+    const vp = ((w.NBD_COMPANY_PROFILE_DEFAULTS || {}).valueProps) || [];
+    const vpText = JSON.stringify(vp);
+    ok('#4 Company Profile default value props carry the new warranty sentence', vp.some((v) => v.desc === WARRANTY), vpText);
+    ok('#4 Company Profile default value props: no NBD Pledge, no "up to 20 years", no 5-Star Service', vp.length >= 2 && !/NBD Pledge|up to 20 years|5-Star/i.test(vpText), vpText);
+    // NBD's real intro reads this Company Profile copy (tenantCp), not the docgen fallback.
+  }
+  ok('#4 no "NBD Pledge" or "labor warranty up to 20 years" in any rendered document', !/NBD Pledge|labor warranty up to 20 years/i.test(all));
+  ok('"5-Star Service" is gone from every rendered document', !/5-Star Service/i.test(all));
+  // 5. claim guide
+  const cg = T['claim-guide'];
+  const AT_HOME = 'If you ask us to, we can be at the home to point out the damage we documented.';
+  ok('#5 claim guide "What to Expect" and step 4 both say "' + AT_HOME + '"', cg.split(AT_HOME).length - 1 === 2, cg.slice(0, 1800));
+  ok('#5 step 4 says the adjuster will "look at the damage"', /send an adjuster to look at the damage/.test(cg));
+  ok('#5 no "meet the adjuster on-site", "walk the adjuster through" or "assess the damage"', !/meet the adjuster on-site|walk the adjuster|assess the damage/i.test(all));
+  // timelines
+  ok('timelines: the claim guide says "timelines vary by insurer" (timeline box, notes and FAQ)', (cg.match(/timelines vary by insurer/gi) || []).length === 3, (cg.match(/.{0,60}timelines vary by insurer.{0,20}/gi) || []).join(' || '));
+  ok('timelines: no 48-72 hrs / 30-60 days / 1-2 weeks in any rendered document', !/48\s*[-–]\s*72|30\s*[-–]\s*60 days|1\s*[-–]\s*2 weeks/i.test(all));
+  {
+    // The claim guide pre-flight fields, read off the live DocPreflight schema.
+    const pw = docGenWindow(ROOT);
+    const fields = [];
+    ((pw.DocPreflight.DOC_SCHEMAS.claim_guide || {}).sections || []).forEach((sec) => (sec.fields || []).forEach((f) => fields.push(f)));
+    const src = (k) => { const f = fields.find((x) => x.key === k); return f ? f.source : null; };
+    ok('timelines: the pre-flight defaults match the claim guide fallbacks',
+      src('timeline') === 'literal:Timelines vary by insurer'
+      && src('guideNotes') === 'literal:Adjuster will contact you after you file; timelines vary by insurer. ' + AT_HOME, JSON.stringify([src('timeline'), src('guideNotes')]));
+  }
+  // 6. referral rewards line
+  ok('#6 neighborhood mailer and referral card: no "Earn rewards for every referral"', !/Earn rewards/i.test(T['neighborhood-mailer'] + T['referral-card']) && /neighbor referral program/.test(T['neighborhood-mailer']));
+  // 7. classic estimate export badge
+  {
+    // The real exportEstimate, sliced out and run; the viewer stub catches the HTML.
+    let opened = null;
+    const ctx = { console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, Promise,
+      estData: { grandTotal: 1234.5, addr: '1 Test St', rows: [{ code: 'RFG 240', desc: 'Shingles', qty: '18 SQ', rate: '$300.00', total: 5400 }] },
+      getLineItems: () => [], tierLabel: () => 'Better', selectedTier: 'better', showToast() {} };
+    ctx.window = ctx; ctx._leads = []; ctx.NBDDocViewer = { open: (o) => { opened = o; } };
+    vm.createContext(ctx);
+    vm.runInContext(K.sliceFn(K.read('docs/pro/js/estimates.js'), 'exportEstimate') + '\n;exportEstimate();', ctx);
+    const html = opened ? opened.html : '';
+    const badge = K.parseTags(html).$('.badge');
+    const badgeText = badge ? visibleText(html.slice(badge.start, html.indexOf('</div>', badge.start))).trim() : '';
+    ok('#7 classic estimate export badge reads "Roofing & Exteriors"', badgeText === 'Roofing & Exteriors', badgeText);
+    ok('#7 the export prints no "Insurance Restoration"', html.length > 500 && !/Insurance Restoration/i.test(visibleText(html)));
+  }
+  // 8. GAF System Plus catalog line
+  {
+    const w = {}; w.window = w;
+    const sb = { window: w, console: { log() {}, warn() {} } };
+    vm.createContext(sb);
+    vm.runInContext(read('docs/pro/js/estimate-catalog-xactimate.js'), sb);
+    const txt = JSON.stringify((w.NBD_XACT_CATALOG.items || []).map((i) => [i.desc, i.reason]));
+    ok('#8 catalog says "GAF-registered contractor" (desc and reason)', (txt.match(/GAF-registered contractor/g) || []).length >= 2);
+    ok('#8 no catalog desc or reason says "GAF Certified contractor"', !/GAF Certified contractor/.test(txt));
+  }
+  // Rep notes: job-template scopeNotes ("we are GAF Certified", "We are TAMKO
+  // Team certified") are rep-internal. Their only readers are the rep build
+  // screen and the template editor in job-templates-ui.js. Below, the real
+  // customer proposal preview and the real estimate payload (what Create
+  // estimate saves) run with a sentinel in scopeNotes.
+  {
+    const SENT = 'REP-ONLY-NOTE-7731';
+    const ui = K.read('docs/pro/js/job-templates-ui.js');
+    const tpl = { id: 'T1', name: 'Test template', category: 'roof_replacement', description: 'Customer scope text.', scopeNotes: SENT + ' we are GAF Certified', items: [], durationHint: '1 day' };
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const ctx = { console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, esc,
+      state: { selected: ['T1'], choices: {}, collapsed: {}, upg: { picks: {}, declined: {} }, tier: 'better', jobMode: 'retail', leadId: null, creating: false, createErr: '' },
+      getTpl: (id) => (id === 'T1' ? tpl : null), catColor: () => '#000', catIcon: () => '', renderItemRow: () => '',
+      readTotals: () => null, readLines: () => [], lineQty: () => 0, lineRetailTotal: () => 0, lineRetailPerUnit: () => 0, isCostUnset: () => false,
+      memberDiscountPreview: () => null, money: (n) => '$' + n, signedMoney: (n) => '$' + n, totalsAdjustmentRow: () => '', warrantySentence: () => '',
+      brandColors: () => ({ primary: '#000', accent: '#000' }), brandLogo: () => '', companyName: () => 'Test Co', tiersApplyNow: () => false, TIER_LABELS: {}, defaultEstimateName: () => 'Test' };
+    vm.createContext(ctx);
+    vm.runInContext(K.sliceFn(ui, 'renderTplSection') + '\n' + K.sliceFn(ui, 'renderPreview'), ctx);
+    const build = visibleText(ctx.renderTplSection('T1'));
+    const preview = visibleText(ctx.renderPreview(null, null));
+    ok('rep notes: positive control: the rep build screen shows the template\'s scopeNotes', build.includes(SENT), build.slice(0, 200));
+    ok('rep notes: the customer proposal preview prints the description, never scopeNotes', preview.includes('Customer scope text.') && !preview.includes(SENT), preview.slice(0, 300));
+
+    // The estimate payload, from the real engine stack (as tests/job-templates.test.js boots it).
+    const w = {}; w.window = w;
+    const ls = { getItem: () => null, setItem() {}, removeItem() {}, clear() {} };
+    w.localStorage = ls;
+    const sb = { window: w, localStorage: ls, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
+      document: { createElement: () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild() {}, addEventListener() {}, setAttribute() {} }),
+        addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+      navigator: {}, setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON };
+    vm.createContext(sb);
+    const STACK = ['estimate-config.js', 'product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js',
+      'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'job-templates-data.js', 'job-templates.js'];
+    const withNotes = [];
+    STACK.forEach((f) => {
+      if (f === 'job-templates.js') {
+        (w.NBD_JOB_TEMPLATES || []).forEach((t) => {
+          if (/GAF Certified|TAMKO Team certified/.test(t.scopeNotes || '')) { withNotes.push(t.id); t.scopeNotes = SENT + ' ' + t.scopeNotes; }
+        });
+      }
+      vm.runInContext(read('docs/pro/js/' + f), sb, { filename: f });
+    });
+    ok('rep notes: positive control: three or more templates carry the "GAF Certified" / "TAMKO Team certified" notes', withNotes.length >= 3, withNotes.join(', '));
+    const JT = w.JobTemplates;
+    const leaks = [];
+    let rows = 0;
+    withNotes.forEach((id) => {
+      const res = JT.resolveSelection([{ templateId: id }], { tier: 'better' });
+      const payload = JT.buildEstimatePayload(res, { name: 'Harness', customer: { name: 'Test Customer', address: '1 Test St' } });
+      rows += ((payload && (payload.rows || payload.lineItems)) || []).length;
+      const txt = JSON.stringify(payload);
+      if (txt.indexOf(SENT) >= 0 || /TAMKO Team certified|we are GAF Certified/i.test(txt)) leaks.push(id);
+    });
+    ok('rep notes: the estimate payload Create estimate saves carries none of them', withNotes.length > 0 && rows > 0 && leaks.length === 0, 'rows=' + rows + ' leaks=' + leaks.join(', '));
+    ok('rep notes: no customer-facing template description says "certified"', !(w.NBD_JOB_TEMPLATES || []).some((t) => /certified/i.test(t.description || '')));
+    ok('rep notes: none of them appear in any rendered document', !/TAMKO Team certified|we are GAF Certified/i.test(all));
+  }
 }
 
 console.log('\n' + '─'.repeat(50));

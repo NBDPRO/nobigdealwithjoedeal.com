@@ -221,10 +221,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=58',
-      'js/document-generator-templates.js?v=41',
+      'js/document-generator.js?v=59',
+      'js/document-generator-templates.js?v=42',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=38',
+      'js/doc-preflight.js?v=39',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -307,7 +307,7 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=12',
+      'js/estimate-catalog-xactimate.js?v=13',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -317,7 +317,7 @@
       'js/margin-floor.js?v=3',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=22',
+      'js/estimates.js?v=23',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -387,7 +387,7 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=15',
+      'js/inspection-report-engine.js?v=16',
       'js/photo-report.js?v=13'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D

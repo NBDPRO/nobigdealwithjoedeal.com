@@ -986,7 +986,7 @@ async function exportEstimate() {
   @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}
   </style></head><body>
   <div class="hdr">
-    <div>${_tMark}<div class="badge">Insurance Restoration</div></div>
+    <div>${_tMark}<div class="badge">Roofing &amp; Exteriors</div></div>
     <div class="est-hdr"><div class="est-type">${esc(tierLabel(selectedTier)||'Estimate')}</div><div class="est-date">${esc(dateStr)}</div>
       <div class="est-total-lbl">Estimate Total</div><div class="est-total-val">${fmt(d.grandTotal)}</div></div>
   </div>

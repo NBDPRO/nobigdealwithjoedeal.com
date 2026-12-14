@@ -1767,9 +1767,9 @@
                 { value: 'Other', label: 'Other' }
               ] },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
-              source: 'literal:30-60 days from claim filing', persist: PERSIST.DOCUMENT },
+              source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
-              source: 'literal:Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.',
+              source: 'literal:Adjuster will contact you after you file; timelines vary by insurer. If you ask us to, we can be at the home to point out the damage we documented.',
               persist: PERSIST.DOCUMENT }
           ]
         }

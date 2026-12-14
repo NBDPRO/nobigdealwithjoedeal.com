@@ -438,7 +438,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
       const t = auth(h, 'release');
       ok('inspectionInsurance: the release paragraph prints', !!t && t.length > 30, String(t));
       ok('inspectionInsurance: no coverage, claim-outcome or payment language', !!t && !/coverage|covered|approv|guarantee|payment|settle|owed|entitled|claim/i.test(t), t);
-      ok('inspectionInsurance: the certification line and its signature line are kept', /I certify that I have personally/.test(h) && /Prepared by/.test(h)); }   // CRM-062 (2026-12-14): signer was "Damage Assessor"
+      ok('inspectionInsurance: the certification line and its signature line are kept', /I certify that I personally checked the roof/.test(h) && /Prepared by/.test(h)); }   // CRM-062 (2026-12-14): signer was "Damage Assessor"
     { const h = q51Html(on, 'inspectionInsurance', null);
       ok('inspectionInsurance with no seeded signers prints the release and a static line', !!auth(h, 'release') && /Homeowner release/.test(h)); }
     // warranty certificate

@@ -629,9 +629,8 @@
     const vp = cpDefaults().valueProps;
     if (Array.isArray(vp) && vp.length) return vp;
     return [
-      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.'},
+      {icon:'🛡️',title:'Warranty Protection',desc:'Written labor warranty by package, plus the shingle manufacturer\'s limited warranty for the package you choose. Terms are on your estimate.'},
       {icon:'📋',title:'Photo-Documented Roof Checks',desc:'We check your roof, photograph what we find and give you a detailed written repair estimate.'},
-      {icon:'⭐',title:'5-Star Service',desc:'Exceptional service from first contact through final walkthrough and beyond.'},
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
     ];
   }
@@ -1160,7 +1159,7 @@
 
         <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:16px;">
           <p style="font-size:14px;margin:0;">
-            I confirm that the work described above has been completed to my satisfaction and I have inspected the
+            I confirm that the work described above has been completed to my satisfaction and I have walked through the
             finished project with the contractor.
           </p>
         </div>
@@ -2056,7 +2055,6 @@
           <div class="ref-reward">
             <div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
             <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>
-            <div style="font-size:12px;color:#888;margin-top:4px;">Earn rewards for every referral that becomes a project</div>
             ${d.referralCode ? `<div style="font-size:13px;color:${S};margin-top:10px;">Referral Code: <strong style="letter-spacing:0.04em;">${esc(d.referralCode)}</strong></div>` : ''}
           </div>
 
@@ -2403,15 +2401,15 @@
     // and the "What to Expect" notes keep their prior hardcoded copy as fallback
     // so a blank field still yields a complete document.
     const insCarrier = esc(d.insCarrier);
-    const timeline = esc(d.timeline) || '30-60 days from claim filing';
+    const timeline = esc(d.timeline) || 'Timelines vary by insurer';
     const guideNotes = esc(d.guideNotes)
-      || 'Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.';
+      || 'Adjuster will contact you after you file; timelines vary by insurer. If you ask us to, we can be at the home to point out the damage we documented.';
 
     const steps = [
       { num:1, title:'Document the Damage', desc:'Take photos and video of all visible damage from multiple angles. Include wide shots and close-ups. Note the date and time of the storm.', icon:'📸' },
       { num:2, title:'File Your Claim', desc:'Contact your insurance company to file a claim. Provide the date of loss, description of damage, and your policy number. Write down your claim number.', icon:'📞' },
       { num:3, title:'Schedule Your Free Roof Check', desc:'Call us to schedule a no-cost roof check. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
-      { num:4, title:'Meet the Adjuster', desc:'Your insurance company will send an adjuster to assess the damage. After you have filed, we can be there to walk the adjuster through the damage we documented.', icon:'🤝' },
+      { num:4, title:'Meet the Adjuster', desc:'Your insurance company will send an adjuster to look at the damage. If you ask us to, we can be at the home to point out the damage we documented.', icon:'🤝' },
       { num:5, title:'Review the Estimate', desc:'Once the insurance company issues its estimate, we compare it with our own repair estimate. If items are missing, we give you our estimate and supporting photos, and you decide what to send your insurer.', icon:'📋' },
       { num:6, title:'Approve & Schedule', desc:'Once you have your insurer’s decision and approve the scope of work, we handle scheduling, permits and coordination for the repair.', icon:'✅' },
       { num:7, title:'Project Completion', desc:'Our crew completes the work to the highest standard. We conduct a final walkthrough with you to ensure complete satisfaction before closing out the project.', icon:'🏠' }
@@ -2476,7 +2474,7 @@
         </div>
         <div class="faq-item">
           <div class="faq-q">How long does the process take?</div>
-          <div class="faq-a">How long a claim takes is up to your insurance company. Once you have its decision and have approved the scope of work, we typically begin within 1–2 weeks, depending on crew and material availability.</div>
+          <div class="faq-a">How long a claim takes is up to your insurance company; timelines vary by insurer. Once you have its decision and have approved the scope of work, we schedule the work around crew and material availability.</div>
         </div>
         <div class="faq-item">
           <div class="faq-q">What if the insurance estimate is too low?</div>
@@ -2622,8 +2620,6 @@
           <div style="background:#fff8f5;border-radius:8px;padding:16px;border-left:4px solid ${A};margin-bottom:20px;">
             <div style="font-size:14px;font-weight:700;color:${S};margin-bottom:4px;">
               Ask about our neighbor referral program!</div>
-            <div style="font-size:13px;color:#555;">
-              Earn rewards for every referral that turns into a completed project.</div>
           </div>
 
           <div style="text-align:center;padding:20px;background:${A};border-radius:8px;color:#fff;">

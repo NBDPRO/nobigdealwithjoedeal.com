@@ -1,9 +1,9 @@
 {
-  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose. Regenerated 2026-12-14 (CRM-048..065, group 7) for supplement_request, inspectionInsurance, before_after_report and lien_waiver: real photos only, no 'Click to add photo' boxes, roof-check wording, legal entity name in the footer; warranty_certificate unchanged.",
+  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose. Regenerated 2026-12-14 (CRM-048..065, group 7) for supplement_request, inspectionInsurance, before_after_report and lien_waiver: real photos only, no 'Click to add photo' boxes, roof-check wording, legal entity name in the footer; warranty_certificate unchanged. Regenerated again 2026-12-14 (Lincoln review) for inspectionInsurance: the certification sentence only (pending counsel review).",
   "supplement_request.plain": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
   "supplement_request.signers": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
-  "inspectionInsurance.plain": "13dfa7dbc3557790fde7d249dcca695d5c25182a14ff0c699b1c68198062aee4",
-  "inspectionInsurance.signers": "13dfa7dbc3557790fde7d249dcca695d5c25182a14ff0c699b1c68198062aee4",
+  "inspectionInsurance.plain": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
+  "inspectionInsurance.signers": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
   "warranty_certificate.plain": "06d343b30dda7d7591a9cce5a2842b20491b19572350862a83398f4af18d8065",
   "warranty_certificate.signers": "36bede2258855eef305e87f863719e06166189708e4586ebe9a1dd38093f0708",
   "before_after_report.plain": "219160256fc72cb9e2c1efa6ed4b978b6d98ccb53adb43bbb3eaa6fa3baf713e",

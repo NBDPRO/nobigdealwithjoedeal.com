@@ -107,6 +107,7 @@ function renderAll(rootDir, opts) {
   out['company-intro'] = html(DG, 'company_intro', {});
   out['door-hanger'] = html(DG, 'door_hanger', {});
   out['neighborhood-mailer'] = html(DG, 'neighborhood_mailer', { neighborhoodName: 'Testville' });
+  out['referral-card'] = html(DG, 'referral_card', {});
   out['storm-checklist'] = html(DG, 'storm_checklist', {});
   out['claim-guide'] = html(DG, 'claim_guide', {});
   out['certificate-of-completion'] = html(DG, 'certificate_of_completion', {});
@@ -130,4 +131,11 @@ function visibleText(h) {
     .replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, ' ');
 }
 
-module.exports = { renderAll, visibleText, photos, PHOTO };
+/** The docgen sandbox window (NBDDocGen, DocPreflight, …) loaded from rootDir, NBD brand. */
+function docGenWindow(rootDir) {
+  const { sb, win } = sandbox(Object.assign({}, NBD_BRAND));
+  for (const f of DOCGEN_FILES) vm.runInContext(fs.readFileSync(path.join(rootDir, 'docs/pro/js', f), 'utf8'), sb, { filename: f });
+  return win;
+}
+
+module.exports = { renderAll, visibleText, photos, PHOTO, docGenWindow };
