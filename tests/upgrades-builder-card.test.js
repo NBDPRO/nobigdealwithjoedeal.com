@@ -844,14 +844,16 @@ const LEAF = ['amerimax_lockin_mesh', 'leafblaster_pro_micromesh', 'leafblaster_
     const flBase = JT.buildEstimatePayload(flRes, {});
     ok('fixture: one line left, the job is floored at its minimum', flBase.minJobApplied === true && cents(flBase.grandTotal) === cents(flRes.minJobCharge),
       flBase.grandTotal + ' / ' + flRes.minJobCharge);
-    env.input({ jtAction: 'upg-qty', id: 'group:leaf_protection' }, { value: '10' });
+    // 3 ft, not 10: since the reseal floor came down to $350 (2026-12-14,
+    // Joe), 10 ft ($60) clears the floor and the total moves.
+    env.input({ jtAction: 'upg-qty', id: 'group:leaf_protection' }, { value: '3' });
     await wait(320);
     env.click('upg-pick', 'amerimax_lockin_mesh');
     card = env.card();
     const minMsg = 'This job is priced at its $' + Number(flRes.minJobCharge).toLocaleString('en-US') + ' minimum charge.';
     ok('the card says the job is at its minimum and an option counts toward it first',
       new RegExp('data-upg-min>' + minMsg.replace(/[$.]/g, '\\$&') + ' An option counts toward that minimum first').test(card), (card.match(/data-upg-min>[^<]*/) || ['none'])[0]);
-    ok('fixture: 10 ft of Amerimax ($60) leaves the floored total where it was', footTotalCents(env.foot()) === cents(flBase.grandTotal), String(footTotalCents(env.foot())));
+    ok('fixture: 3 ft of Amerimax ($18) leaves the floored total where it was', footTotalCents(env.foot()) === cents(flBase.grandTotal), String(footTotalCents(env.foot())));
     env.click('upg-show-homeowner');
     ok('the homeowner page says it too, above the options', env.hoOpen() && new RegExp('class="jt-ho-min" data-ho-min>' + minMsg.replace(/[$.]/g, '\\$&')).test(env.ho()));
     env.click('upg-ho-done');

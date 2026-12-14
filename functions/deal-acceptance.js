@@ -251,6 +251,7 @@ exports.createDealAcceptToken = onCall(
     let estimateId = null;
     let estimateFingerprint = null;
     let dealEstimate = null;   // the deal's own estimate (the deal owner's), for the attic gate when there is no lead
+    let teammateEstimate = false;
     if (typeof deal.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(deal.estimateId)) {
       try {
         const es = await db.doc(`estimates/${deal.estimateId}`).get();
@@ -259,8 +260,17 @@ exports.createDealAcceptToken = onCall(
           estimateId = deal.estimateId;
           dealEstimate = est;
           estimateFingerprint = require('./customer-estimate-rows').pricedFingerprint(est);
+        } else if (est && est.deleted !== true && typeof est.companyId === 'string' && est.companyId !== '' && est.companyId === ownerCompanyId) {
+          teammateEstimate = true;   // a same-company teammate's estimate (a manager's deal room, 2026-12-10): see below
         }
       } catch (e) { logger.warn('[createDealAcceptToken] estimate read failed', { msg: e && e.message }); }
+    }
+    // Team access (2026-12-10): a manager can now open and save a rep's estimate, and the builder then makes a deal room that is the
+    // manager's OWN. A link is bound only to an estimate the deal's owner made, so this one would go out with no estimate on it: no
+    // price check at acceptance and the accepted package never reaching the rep's estimate. Refuse it plainly instead (outside the
+    // try above, which logs and moves on); Send for Signature, which does bind to the estimate, is the path that works.
+    if (teammateEstimate) {
+      throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
     }
 
     // Only the packages the estimate can be REBUILT at are offered (review
