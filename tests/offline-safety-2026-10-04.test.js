@@ -275,7 +275,7 @@ function loadSync(o) {
     const t0 = Date.now();
     const st = await Promise.race([offline.S.settle(write), tick(1500).then(() => 'HUNG')]);
     ok('offline: settle() returns "queued" at once instead of hanging the Save', st === 'queued' && Date.now() - t0 < 500, st);
-    ok('…and the badge appears straight away', offline.els.nbdSyncBadge && /waiting to sync · offline/.test(offline.els.nbdSyncBadge.textContent), offline.els.nbdSyncBadge && offline.els.nbdSyncBadge.textContent);
+    ok('…and the badge appears straight away', offline.els.nbdSyncBadge && /You.re offline\. 1 change is saved on this phone/.test(offline.els.nbdSyncBadge.textContent), offline.els.nbdSyncBadge && offline.els.nbdSyncBadge.textContent);
     ok('…and a following "saved" toast is honest', offline.S.toastText('Lead saved', 'success') === 'Saved on phone — will sync');
     resolveWrite();
     const online = loadSync({ dbs: { [DB]: [] } });
