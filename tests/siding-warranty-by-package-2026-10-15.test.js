@@ -380,6 +380,11 @@ const has = (html, s) => !!html && (html.indexOf(s) !== -1 || html.indexOf(esc(s
     const env = engineStack();
     load(env, 'docs/pro/js/job-templates-ui.js');
     const w = env.win;
+    // Since the 2026-12-13 gutter review (bug 4), Create estimate refuses a
+    // custom line with no price. The siding template's custom lines are
+    // priced from the tenant's cost book, so give this sandbox a stub book.
+    // The figures are placeholders: this section checks the warranty package.
+    w.NBDCatalogCosts = { jobItem: () => ({ materialCost: 1, laborCost: 1 }) };
     const saved = [];
     w._saveEstimate = (payload) => { saved.push(JSON.parse(JSON.stringify(payload))); return Promise.resolve('est_' + saved.length); };
     const click = (action, id) => env.listeners.click.forEach((fn) => fn({

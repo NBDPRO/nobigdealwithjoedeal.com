@@ -234,3 +234,7 @@
 .cc-ndetail .cc-next { display: none; }
 .cc-nrow .cc-row-acts .cc-next-btn { flex: 1.7 1 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1.15; }
 .cc-nrow .cc-row-acts .btn-ghost { white-space: nowrap; padding: 0 4px; }
+
+/* Thursday's notes on her Call Center card (2026-12-11): best time, carrier, claim #, language. */
+.cc-thu-facts { margin: 6px 0 0; padding-left: 18px; }
+.cc-thu-facts li { margin: 2px 0; }

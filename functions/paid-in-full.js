@@ -36,11 +36,11 @@ const { owedDollarsOf } = require('./invoice-owed');
   // in functions/paid-in-full.js and docs/pro/js/review-engine.js
   // (tests/review-paid-in-full-2026-10-03.test.js). A WON stage at or after
   // Final Payment (a custom won stage counts; Install Done, Final Photos,
-  // Deductible and Collections never do), and no invoice still owes money
+  // Deductible, Invoiced and Collections never do), and no invoice still owes money
   // under the owed rule (owedDollarsOf — passed in, so both copies use their
   // own side's owed rule). invoices null/undefined = not known yet = NOT paid.
-  var PIF_WON = { closed: 1, final_payment: 1, warranty_claim: 1, install_complete: 1, final_photos: 1, deductible_collected: 1, collections: 1 };
-  var PIF_PRE_FINAL = { install_complete: 1, final_photos: 1, deductible_collected: 1, collections: 1 };
+  var PIF_WON = { closed: 1, final_payment: 1, warranty_claim: 1, install_complete: 1, final_photos: 1, deductible_collected: 1, invoiced: 1, collections: 1 };
+  var PIF_PRE_FINAL = { install_complete: 1, final_photos: 1, deductible_collected: 1, invoiced: 1, collections: 1 };
   var PIF_ALIAS = { complete: 'closed', 'closed won': 'closed', closed_won: 'closed', 'closed-won': 'closed', won: 'closed' };
   var PIF_ROLES = { 'new': 1, active: 1, job: 1, won: 1, lost: 1 };
   function pifStageKey(lead) {

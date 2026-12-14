@@ -38,7 +38,7 @@ const MAX_PER_EVENT = 40;
 function cohortOf(lead) {
   const l = lead || {};
   const withKey = Object.assign({}, l, { _stageKey: SR.canonicalStageKey(l.stage) || String(l.stage || 'new') });
-  if (withKey._stageKey === 'collections') return null; // owes us money: no marketing text
+  if (withKey._stageKey === 'collections' || withKey._stageKey === 'invoiced') return null; // owes us money: no marketing text
   const role = SR.roleFor(withKey);
   if (role === SR.ROLE.WON) return 'past_customer';
   if (role === SR.ROLE.LOST || SR.isSale(withKey)) return null;

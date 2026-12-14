@@ -610,7 +610,11 @@
   // see job-templates.js:customLineItem for why omitting the key would be
   // worse — so the numeric fields are all present and all meaningless. This
   // flag is the only way to tell that apart from a genuine zero-cost line.
-  function isCostUnset(line) { return !!(line && line.costUnset); }
+  //
+  // A line with a fixed customer price (fixedRetail, 2026-12-13: the gutter
+  // reseal and guard reset items) is priced even with no cost basis, so it
+  // shows its price and is not counted as unpriced here.
+  function isCostUnset(line) { return !!(line && line.costUnset && line.fixedRetail == null); }
 
   /**
    * May this user edit the COMPANY's job-template cost book?
@@ -661,9 +665,13 @@
   // Prefer the engine's own tally; fall back to counting lines for a stub or
   // an older cached result that predates costUnsetCount.
   function unpricedCount(res) {
+    // Count lines first: the engine's costUnsetCount also counts lines with a
+    // fixed customer price, which have no cost basis but do have a price.
+    var lines = readLines(res);
+    if (lines.length) return lines.filter(isCostUnset).length;
     var t = res && res.totals;
     if (t && typeof t.costUnsetCount === 'number') return t.costUnsetCount;
-    return readLines(res).filter(isCostUnset).length;
+    return 0;
   }
 
   function lineRetailTotal(line) {
@@ -943,6 +951,8 @@
       '@media (max-width:640px){.jt-ed-grid{grid-template-columns:1fr;}}',
       '.jt-ed-item{display:flex;gap:8px;align-items:center;padding:8px;border:1px solid var(--br,#2a2f35);border-radius:8px;background:var(--s2,#181c22);flex-wrap:wrap;}',
       '.jt-ed-item .code{flex:1;min-width:160px;}',
+      '.jt-ed-price{min-width:70px;font-weight:700;}',
+      '.jt-ed-total{margin-top:10px;text-align:right;font-size:13px;}',
       '.jt-fork-note{font-size:11.5px;color:#eab308;border:1px solid #713f12;background:rgba(234,179,8,.06);border-radius:8px;padding:8px 12px;margin-bottom:12px;line-height:1.45;}',
       // ── Upgrades card (stage 2, 2026-09-25) ──
       // Thumb-first: every pick is a 56px row, every tool a 48px button, and
@@ -2591,6 +2601,25 @@
     edState.costEdits = {};   // Cancel means cancel, for costs too.
   }
 
+  function editorPreview(t) {
+    var JT = engine();
+    if (!JT || typeof JT.resolveSelection !== 'function' || !t || !(t.items || []).length) return null;
+    var id = t.id || '__jt_draft__';
+    var res;
+    try {
+      res = JT.resolveSelection([{ templateId: id }], {
+        tier: 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
+      });
+    } catch (e) { return null; }
+    if (!res || !res.totals) return null;
+    var tt = res.totals;
+    // Lines print before overhead & profit (as the build screen's do); the
+    // total is the subtotal, which adds O&P. Tax and the job minimum are left
+    // to the build screen, where the county and the selection are known.
+    var total = num(tt.subtotal);
+    return { map: lineMapFrom(res), unpriced: unpricedCount(res), total: total == null ? 0 : total };
+  }
+
   function paintEditor() {
     var card = document.getElementById('jtEditCard');
     var t = edState.tpl;
@@ -2608,8 +2637,20 @@
       return '<option value="' + esc(c) + '"></option>';
     }).join('') + '</datalist>';
 
+    // Customer prices for the draft (2026-12-13 gutter review, bug 5): the
+    // editor showed codes and quantities only. Priced like the build screen
+    // (Better, cash, typical-house measurements), from the SAVED cost book —
+    // costs typed here show once the template is saved.
+    var edPrev = editorPreview(t);
     var itemsHtml = (t.items || []).map(function (it, i) {
       var isCustomItem = !!it.custom;
+      var edLine = edPrev ? findLineForItem(it, null, edPrev.map) : null;
+      var edPrice = '';
+      if (edPrev) {
+        var edAmt = edLine && !isCostUnset(edLine) ? lineRetailTotal(edLine) : null;
+        edPrice = '<div class="jt-ed-price"><span class="jt-mini-lbl">Price</span><span>' +
+          (edAmt != null ? esc(money0(edAmt)) : '—') + '</span></div>';
+      }
       var codeField = isCustomItem
         ? '<input type="text" class="jt-in code" data-jt-edi="customName" data-idx="' + i + '" value="' + esc(it.custom.name || '') + '" placeholder="Custom item name">'
         : '<input type="text" class="jt-in code" list="jtCodeList" data-jt-edi="code" data-idx="' + i + '" value="' + esc(it.code || '') + '" placeholder="Catalog code">';
@@ -2656,6 +2697,7 @@
         '<div><span class="jt-mini-lbl">Qty</span>' +
           '<input type="number" step="any" min="0" class="jt-in jt-in-qty" placeholder="auto" data-jt-edi="qty" data-idx="' + i + '" value="' + esc(q == null ? '' : q) + '"></div>' +
         costFields +
+        edPrice +
         '<label class="jtx-dflex-aicenter-gap6px">' +
           '<input type="checkbox" data-jt-edi="optional" data-idx="' + i + '"' + (it.optional ? ' checked' : '') + '> optional</label>' +
         '<div class="jtx-dflex-gap4px-mlauto">' +
@@ -2707,6 +2749,11 @@
         '<div class="jtx-dflex-flecolumn-gap8px">' +
           (itemsHtml || '<div class="jt-empty jtx-p22px">No items yet — add catalog codes above.</div>') +
         '</div>' +
+        (edPrev && (t.items || []).length
+          ? '<div class="jt-ed-total">' + (edPrev.unpriced
+              ? esc(edPrev.unpriced + ' item' + (edPrev.unpriced === 1 ? ' has' : 's have') + ' no price yet, so no total')
+              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
+          : '') +
       '</div>' +
       '<div class="jt-ed-foot">' +
         '<button type="button" class="jt-btn" data-jt-action="ed-cancel">Cancel</button>' +
@@ -2948,7 +2995,10 @@
         console.error('[job-templates-ui] createEstimate failed:', e);
         state.creating = false;
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
-        state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message : 'Could not create the estimate. Try again.';
+        var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
+        state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
+          : noPrice ? 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: ' + noPrice.join(', ') + '. Type a $/unit on the line or set it in your cost book.'
+          : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
         paintModal(); // re-enable the button (and show createErr beside it)
       });
