@@ -7714,7 +7714,8 @@
   }
   function _shareMessage(name, url) {
     const first = String(name || '').trim().split(/\s+/)[0] || 'there';
-    const brand = _brandName();
+    // One trailing period comes off: the sentence adds its own ("Sample Roofing Co." read "Co..").
+    const brand = String(_brandName() || '').trim().replace(/\.$/, '');
     return 'Hi ' + first + '! Here\'s your roof estimate' + (brand ? ' from ' + brand : '') +
       '. Compare the options and sign here: ' + url;
   }

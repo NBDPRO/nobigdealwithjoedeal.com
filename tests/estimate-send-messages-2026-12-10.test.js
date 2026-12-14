@@ -854,6 +854,29 @@ async function main() {
     ok('control: a refusal worth another try keeps the old line', W2.el('v2shareStatus').textContent === 'Could not create the link — see the message and try again.', W2.el('v2shareStatus').textContent);
   });
 
+  await section('11. C11: the message to the homeowner has one period after a company name that ends in one (replay 2026-12-14)', async () => {
+    // "Here's your roof estimate from Sample Roofing Co.. Compare the options..." (two periods).
+    const textFor = async (brand) => {
+      const B = boot();
+      B.W._brand = () => brand;
+      await open(B, { leadId: 'L1' });
+      B.price();
+      await B.V2.sendToHomeowner();
+      return (B.T.lastShare() || {}).text || '';
+    };
+    const TAIL = ' Compare the options and sign here: https://example.test/deal/deal_';
+    let t = await textFor({ name: 'Sample Roofing Co.' });
+    ok('a name ending in a period: one period, then the next sentence', t.indexOf('Hi Devon! Here\'s your roof estimate from Sample Roofing Co.' + TAIL) === 0 && !/\.\./.test(t), t);
+    t = await textFor({ name: 'Sample Roofing' });
+    ok('a name with none gets the sentence\'s own', t.indexOf('Hi Devon! Here\'s your roof estimate from Sample Roofing.' + TAIL) === 0, t);
+    t = await textFor({ legalName: 'Sample Roofing Co.', name: 'Sample' });
+    ok('the legal name is the one used, and it is treated the same', t.indexOf('from Sample Roofing Co.' + TAIL) !== -1 && !/\.\./.test(t), t);
+    t = await textFor({ name: 'Sample Roofing Co.. ' });
+    ok('only one trailing period is taken off (and spaces are not text)', t.indexOf('from Sample Roofing Co..' + TAIL) !== -1, t);
+    t = await textFor(null);
+    ok('no company name: no "from", and the sentence still ends', t.indexOf('Hi Devon! Here\'s your roof estimate.' + TAIL) === 0, t);
+  });
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
