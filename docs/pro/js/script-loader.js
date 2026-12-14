@@ -190,9 +190,9 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=4',
-      'css/catchup.css?v=1',
-      'js/catchup.js?v=4'
+      'js/catchup-logic.js?v=6',
+      'css/catchup.css?v=2',
+      'js/catchup.js?v=6'
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
@@ -355,7 +355,7 @@
       'js/job-templates-data.js?v=10',
       'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=21',
+      'js/job-templates-ui.js?v=25',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
