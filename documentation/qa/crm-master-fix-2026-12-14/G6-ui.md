@@ -15,19 +15,19 @@ follows up the "same pattern elsewhere" note in
 | CRM-038 | already fixed (#3462) | "Total job price" / "What this lead cost you" placeholders | existing |
 | CRM-039 | already fixed (#3462) | crm-list-sort-newest-first, followups-collapsed suites | existing |
 | CRM-040 | fixed | dashboard.html Tools button, kanban-force.css | crm-ui-g6 |
-| CRM-041 | fixed (partly: see "not in the export") | tools.js `_leadsCsvTable` | crm-ui-g6, hygiene-guards |
+| CRM-041 | fixed (partly: see "not in the export") | leads-csv-export.js (lazy; was tools.js) `_leadsCsvTable` | crm-ui-g6, hygiene-guards |
 | CRM-042 | already fixed (#3466) | "All estimates, every trade" | existing |
 | CRM-043 | already fixed (#3466) | | existing |
 | CRM-044 | already fixed (#3452) | customer-checklist.js "Closed ✓", shared JobChecklist | existing |
 | CRM-045 | fixed (tour); reminders prompt already fixed (#3462) | onboarding-tour.js | crm-ui-g6, lazy-onboarding-tour |
-| CRM-046 | fixed (V2 builder) | estimate-v2-ui.js, estimate-v3-wizard.js, customer-bootstrap.module.js | crm-ui-g6 |
-| CRM-047 | fixed | customer-bootstrap.module.js | crm-ui-g6 |
+| CRM-046 | fixed (V2 builder) | estimate-v2-ui.js, estimate-v3-wizard.js, customer-record-flags.js (lazy) | crm-ui-g6 |
+| CRM-047 | fixed | customer-record-flags.js (lazy) | crm-ui-g6 |
 
 ## What changed
 
 - **CRM-037.** The three modals still built on every open, each with a fixed id,
   now remove every copy on close and clear old copies before they open: the
-  email compose window (`_removeEmailModals`), the yard-sign placement sheet
+  email compose window (`closeEmailModal`, which `openEmailModal` now calls first), the yard-sign placement sheet
   (`removePlaceSheets`) and the document fill form (`_removeFillModals`, also
   the `closeFillModal` action). Checked and left alone: invoice-pipeline.js
   (its `destroyExisting` runs before every append), mobile-nav-customizer.js
@@ -93,4 +93,5 @@ follows up the "same pattern elsewhere" note in
   (tour bundle `?v=10`).
 - Results are in the PR's Test plan.
 
+2026-12-14 (boot budget follow-up): CI's boot-budget gate failed because the CSV export (tools.js) and the CRM-046/047 helpers (customer-bootstrap.module.js) grew boot scripts. The export moved to the lazy `docs/pro/js/leads-csv-export.js` (tools.js keeps a loader that fetches it on the first Export CSV), the record flags to the lazy `docs/pro/js/customer-record-flags.js` (fetched when the record header paints, repainted after each estimate-list render), and the email fix now reuses `closeEmailModal`. Boot script bytes vs main: dashboard -1443 B, customer +243 B; pinned in crm-ui-g6 "Boot budget" checks. No installs.
 **2026-12-14 (#3476, Lincoln second look):** the proposal states its valid-through date on the Documents path too (no estimate UI loaded; `document-generator.js _validThroughLabel` reads YYYY-MM-DD and long-form dates), uses the estimate's saved `validThrough` (bridged by `doc-preflight.js`) over date + 30, and the homeowner estimate link footer (`estimate-view.js`, fed by `getEstimateForView`) says "valid through <date>", falling back to the old line without a saved date; proposal goldens re-recorded (only the validity sentence moved).

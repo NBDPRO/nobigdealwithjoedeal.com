@@ -36,11 +36,12 @@ function slice(src, start, endMarker) {
   // ── VW-F150 ──────────────────────────────────────────────────────────────
   console.log('CSV EXPORT NEUTRALISES SPREADSHEET FORMULAS (VW-F150)');
   {
-    const SRC = fs.readFileSync(path.join(JS, 'tools.js'), 'utf8');
-    const eol = SRC.includes('\r\n') ? '\r\n' : '\n';
-    // The whole LEAD EXPORT CSV block: exportLeadsCSV builds its columns with
-    // helpers beside it (CRM-041, 2026-12-14) and is async (it may wait once
-    // for the cached invoice list).
+    // The export lives in the lazy leads-csv-export.js since 2026-12-14
+    // (tools.js keeps a loader that fetches it on the first Export CSV). The
+    // whole LEAD EXPORT CSV block: exportLeadsCSV builds its columns with
+    // helpers beside it (CRM-041) and is async (it may wait once for the
+    // cached invoice list).
+    const SRC = fs.readFileSync(path.join(JS, 'leads-csv-export.js'), 'utf8');
     const exp = slice(SRC, '// ══ LEAD EXPORT CSV', '// ══ END LEAD EXPORT');
     ok('exportLeadsCSV is found (positive control)', !!exp);
     const run = async (isNbd) => {

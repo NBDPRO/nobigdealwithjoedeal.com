@@ -32,8 +32,9 @@ let passed = 0, failed = 0;
 function ok(label, cond, detail) { if (cond) { console.log('  ✓ ' + label); passed++; } else { console.log('  ✗ ' + label + (detail ? ' — ' + detail : '')); failed++; } }
 
 const dkOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const TODAY = dkOf(new Date());
-const OLD = dkOf(new Date(Date.now() - 9 * 86400000));
+const NOW = new Date();   // taken once: the two pinned opens below take their date from it, so a run that crosses 00:00 still opens on the seeded TODAY
+const TODAY = dkOf(NOW);
+const OLD = dkOf(new Date(NOW.getTime() - 9 * 86400000));
 const mkPage = (id, dk, data) => ({ id, dk, suf: 1, name: '', data: data || {}, kpi: { doors: 0, contacts: 0, appts: 0, closes: 0, noshow: 0 }, exercises: [], objections: [], commissions: [] });
 const PAGES = [
   mkPage(1.5, TODAY, { 'ms-nonneg': 'Call the bank', 'l-p1': 'Two estimates', 'l-p2': 'Gym', 'l-p3': 'Read 20 min', 'ms-mantra': 'Keep going', 'g-why': 'For the kids' }),
@@ -134,8 +135,8 @@ const storedOf = (page, k) => page.evaluate(({ k, tk }) => { const l = JSON.pars
     const next = (sel) => { const h = w.querySelector(':scope > ' + sel); let s = h && h.nextElementSibling; while (s && !s.getClientRects().length) s = s.nextElementSibling; return s ? name(s) : null; };
     return { dom: dom.join(' | '), shown: shown.join(' | '), am: next('.fc-h-am'), log: next('.fc-h-log'), pm: next('.fc-h-pm') };
   });
-  const atSix = new Date(); atSix.setHours(18, 30, 0, 0);   // after 17:00 the waiting wrap-up mounts under the Today bar (eod-ui.js)
-  for (const [label, opt] of [['in the morning', { at: (() => { const d = new Date(); d.setHours(8, 0, 0, 0); return d; })() }], ['after 17:00, wrap-up waiting', { at: atSix }]]) {
+  const atSix = new Date(NOW); atSix.setHours(18, 30, 0, 0);   // after 17:00 the waiting wrap-up mounts under the Today bar (eod-ui.js)
+  for (const [label, opt] of [['in the morning', { at: (() => { const d = new Date(NOW); d.setHours(8, 0, 0, 0); return d; })() }], ['after 17:00, wrap-up waiting', { at: atSix }]]) {
     await block(async () => {
       const { ctx, page, errs } = await open(browser, srv, opt);
       const o = await order(page);

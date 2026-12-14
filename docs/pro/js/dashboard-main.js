@@ -119,3 +119,21 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   ni.click();
 });
+
+// ── warm the Analytics bundle (2026-12-10, follow-up to the analytics lazy load) ──
+// analytics-kpi.js is the ScriptLoader 'analytics' bundle, fetched on first use, so a device that never opened
+// Analytics had no copy to open offline. Once, after the page has loaded and gone idle (rIC, 5 s at most; a
+// plain timer where rIC is missing), fetch it unless the device is offline or on Data Saver. Checked when the
+// callback runs, not at load. Never throws, never retries; opening Analytics later loads it as before.
+(function () {
+  var done = false;
+  function warm() {
+    var c = navigator.connection;
+    if (done) return;
+    done = true;
+    if (navigator.onLine === false || (c && c.saveData)) return;
+    try { Promise.resolve(window.ScriptLoader.loadBundle('analytics')).catch(function () {}); } catch (e) {}
+  }
+  function idle() { if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 5000 }); else setTimeout(warm, 5000); }
+  if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+})();
