@@ -1503,13 +1503,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
    and mobile-polish.css gives .btn-ghost alone a 40px floor; .btn-orange
    gets neither. Wherever the panel is narrow (every phone, and the ~330px
    right-hand column on desktop, where the same cluster squashed the
-   title) the actions get their own row: Build Estimate first and full
-   width, Log Estimate / Job Templates sharing the row below, one size for
-   all three. !important only because the markup carries inline sizes and
+   title) the actions get their own row: Quick Quote first and full
+   width (2026-12-14, J-021), Log Estimate / Job Templates sharing the row
+   below, Build Estimate full width under them, one size for all four. !important only because the markup carries inline sizes and
    the leaking rule is itself !important. */
 @media (max-width:640px), (min-width:901px) {
   .est-head-actions { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; flex:1 1 100%; }
-  .est-head-actions > [data-action="_openInDashboardEstimate"] { grid-column:1 / -1; order:-1; }
+  .est-head-actions > [data-action="openQuickQuote"] { grid-column:1 / -1; order:-1; }
+  .est-head-actions > [data-action="_openInDashboardEstimate"] { grid-column:1 / -1; }
   .est-head-actions > .btn {
     display:flex; align-items:center; justify-content:center; gap:6px; min-height:40px;
     font-size:12px !important; padding:8px 10px !important; letter-spacing:.04em !important;
@@ -1620,6 +1621,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/supplement.css?v=1">
 <link rel="stylesheet" href="css/customer-bootstrap.css?v=1">
 <link rel="stylesheet" href="css/customer-tasks.css?v=3">
+<link rel="stylesheet" href="css/quick-quote.css?v=1">
 <link rel="stylesheet" href="css/lead-brief.css?v=1">
 <link rel="stylesheet" href="css/review-handoff.css?v=1">
 <link rel="stylesheet" href="css/estimate-send.css?v=3">
@@ -2125,6 +2127,10 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
           <div class="panel-title" style="margin:0;" id="estimatesPanelTitle">Estimates</div>
           <div class="panel-head-actions est-head-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <!-- 2026-12-14, J-021: Quick Quote first. Flat-price lines, an
+                 optional add-on, terms, PDF and a send screen that shows From,
+                 all on this page with the customer filled in (quick-quote.js). -->
+            <button class="btn btn-orange ui-btn-sm" data-action="openQuickQuote"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z"/></svg> Quick Quote</button>
             <button class="btn btn-ghost ui-btn-sm" data-action="openEstimateModal"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5l2 2h7a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1z"/></svg> Log Estimate</button>
             <!-- 2026-09-17, Jo: job templates are way faster than a full
                  estimate build for jobs that fit one — a rep on this page
@@ -2135,7 +2141,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
                  deep-link handler opens the SAME picker (openJobTemplatesForLead)
                  the dashboard's own card-detail "Template Quote" button uses. -->
             <button class="btn btn-ghost ui-btn-sm" data-action="_openInDashboardJobTemplates"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h9l3 3v11a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M7 9h6M7 12h6M7 15h3"/></svg> Job Templates</button>
-            <button class="btn btn-orange ui-btn-sm" data-action="_openInDashboardEstimate"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:12px;height:12px;vertical-align:middle;"><path d="M10 4v12M4 10h12"/></svg> Build Estimate</button>
+            <button class="btn btn-ghost ui-btn-sm" data-action="_openInDashboardEstimate"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:12px;height:12px;vertical-align:middle;"><path d="M10 4v12M4 10h12"/></svg> Build Estimate</button>
           </div>
         </div>
         <div id="estimateList">
@@ -2919,6 +2925,9 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager and small; the lazy docgen bundle reads it. -->
 <script defer src="js/ky-insurance-law.js?v=8"></script>
+<!-- Quick Quote (2026-12-14, J-021): shared math/PDF/wording, then the screen. -->
+<script defer src="js/quick-quote-logic.js?v=1"></script>
+<script defer src="js/quick-quote.js?v=1"></script>
 <script defer src="js/booking-events.js?v=2"></script>
 <script defer src="js/customer-quick-actions.js?v=3"></script>
 <script defer src="js/customer-phone-order.js?v=1"></script>
@@ -2926,7 +2935,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=1"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=10"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=43"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=44"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->

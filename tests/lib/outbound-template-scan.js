@@ -57,6 +57,8 @@ const TEMPLATE_FILES = Object.freeze([
   'functions/storm-tips-logic.js',   // the storm-tips email issues (2026-11-26)
   'functions/estimate-email.js',
   'functions/estimate-email-logic.js', // the estimate email's text since 2026-11-17 (sweep M3)
+  'functions/quick-quote.js',
+  'functions/quick-quote-logic.js',   // the Quick Quote email and PDF text (J-021, 2026-12-14)
   'functions/email-functions.js',
   'functions/esign-io.js',
   'functions/esign-logic.js',

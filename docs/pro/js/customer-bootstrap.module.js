@@ -2166,7 +2166,7 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
           </div>
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
@@ -2182,7 +2182,13 @@ async function loadEstimates(leadId) {
     const estListEl = document.getElementById('estimateList');
     estListEl.innerHTML = '<div class="cbx-est-hint">Job value follows the ★ primary estimate.</div>' + html;
     estListEl.querySelectorAll('.nbd-est-row').forEach(row => {
-      row.addEventListener('click', () => viewEstimate(row.dataset.estId));
+      row.addEventListener('click', () => {
+        // A Quick Quote (2026-12-14, J-021) reopens in its own sheet, where it
+        // was built and where it is sent from.
+        const est = window._customerEstimates.find(e => String(e.id) === String(row.dataset.estId));
+        if (est && est.type === 'quick_quote' && typeof window.openQuickQuote === 'function') { window.openQuickQuote(est); return; }
+        viewEstimate(row.dataset.estId);
+      });
     });
     estListEl.querySelectorAll('.nbd-est-primary').forEach(btn => {
       btn.addEventListener('click', (ev) => { ev.stopPropagation(); setPrimaryEstimate(btn.dataset.estId); });

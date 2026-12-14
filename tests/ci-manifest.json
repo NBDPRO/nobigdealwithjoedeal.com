@@ -914,6 +914,7 @@
     "messaging-send-gates-2026-10-19.test.js",
     "outbound-template-banned-phrases-2026-10-19.test.js",
     "messaging-senders-guarded-2026-10-19.test.js",
+    "quick-quote-2026-12-14.test.js",
     "messaging-controls-2026-10-19.test.js",
     "messaging-zero-cap-2026-10-19.test.js",
     "estimate-email-throttle-marker-2026-11-14.test.js",

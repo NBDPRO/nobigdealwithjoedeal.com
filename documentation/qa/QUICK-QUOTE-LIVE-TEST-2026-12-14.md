@@ -1,0 +1,101 @@
+# Quick Quote: fixes from the Dec 14 live quote test (2026-12-14, J-021)
+
+Jo ran a live sales test on CRM record NBD-9417 on Dec 14: a small leak repair,
+three flat-price lines and one optional add-on, quoted in front of the customer
+and sent by email from the CRM. The CRM could not do it in under a minute. This
+note covers the first fix (P1, Quick Quote). The other bugs from the same test
+(email button, lead email mapping, photo cap and phases, templates, estimate
+builder, console errors) get their own draft PRs and their own sections below
+as they land.
+
+## What Quick Quote is
+
+A **Quick Quote** button sits first in the Estimates header on the customer
+page (Build Estimate stays, as a ghost button next to it). It opens one sheet:
+
+- **Customer**: read-only, filled from the record (name, address, email, phone,
+  CRM id). A missing email shows a warning instead of a blank field.
+- **Lines**: free text plus one flat price each. No catalog, quantities, units
+  or hours.
+- **Options**: the same, shown in their own list, left out of the base total,
+  with a "total with option" line.
+- **Tax**: off by default; a checkbox and a % field turn it on. There is no
+  overhead and profit line at all.
+- **Dates, intro note, payment terms**: quote date (today), valid through
+  (30 days), and terms filled from the rule: over $2,000 is 50% to schedule and
+  the balance at completion, $2,000 or less is due at completion, and a
+  Kentucky insurance job is $0 at signing (the server decides KY; the terms are
+  read-only there).
+- **Photos**: up to six of the record's photos, each with a caption, on a
+  photo page.
+- **Preview PDF**: the proposal page in a sandboxed frame.
+- **Save quote**: saves to `estimates` with `type: 'quick_quote'`, its total and
+  status, so it shows in the record's Estimates list (a row click reopens it).
+- **Save and open send screen**: the send screen.
+
+The logic is one file used by both sides, `docs/pro/js/quick-quote-logic.js`,
+copied byte-for-byte to `functions/quick-quote-logic.js` (a test keeps them the
+same). Money is in cents throughout.
+
+## The PDF
+
+Header "No Big Deal Solutions LLC", info@nobigdealwithjoedeal.com,
+(859) 420-7382, nobigdealwithjoedeal.com; the lines, options and totals; the
+terms; the photo page when photos are picked; an acceptance block with a box
+for the base work, a box for each option, and signature and date lines; signed
+off "Joe Deal, Owner". The server renders it (`quickQuote` endpoint,
+`render-pdf.js`).
+
+Every quote's text is checked against the customer-document word list before
+it can be sent: licensed, lifetime, warranty years, pledge, inspection (say
+Roof Check), insurance, claim, adjuster, storm, matching, d/b/a, hourly, O&P,
+costs, the old company name, and Yelp. The same check runs in the sheet as a
+warning and on the server as a hard stop.
+
+## The send screen and the From address
+
+The send screen shows **From**, **Reply-to** and **To** before anything can be
+sent. For NBD it reads From `Joe Deal <jd@nobigdealwithjoedeal.com>`, reply-to
+jd@. The mail goes out through the CRM's own mail service (Resend), not
+through the iCloud Mail app, so it will not show in iCloud's Sent folder;
+replies come back to jd@. The screen says this in one line.
+
+To is always the record's email; the server refuses a changed recipient or a
+changed From. Do-not-contact records, viewer roles and other companies' records
+are refused. The send is rate limited, goes through `MessagingControls.guardEmail`
+like every other customer sender, and is logged in `email_log`.
+
+## The card payment link (test mode only)
+
+"Make test card link" creates a Stripe Payment Link for the deposit, the base
+total or the total with the option, plus a 3% card fee line. It only works with
+a test key (`sk_test_` / `rk_test_`); with a live key it refuses unless the
+environment flag `QUICK_QUOTE_LIVE_LINKS` is `on`, which is not set anywhere.
+If the quote changes after a link was made, the link is marked stale and the
+send is refused until a new link is made.
+
+**Open question for Jo:** a Payment Link cannot tell a credit card from a debit
+card, so the 3% fee would also be charged to debit payers. That conflicts with
+the earlier credit-only fee rule and with card-network rules on debit
+surcharges. Nothing live is on; this needs Jo's call before it ever is.
+
+**Not built:** a Stripe webhook that marks a quote paid when its link is paid.
+
+## How it was tested
+
+`tests/quick-quote-2026-12-14.test.js` (91 checks, in the node bucket): money
+parsing, totals, opt-in tax, terms, card fee and link plans, the banned-word
+list, the PDF strings and escaping, KY handling, the email, the saved record,
+the page wiring (no `innerHTML`, sandboxed preview, Quick Quote first, deferred
+scripts, one orange button, From shown before Send), and the server with fakes
+(live key refused, recipient or sender changed, do-not-contact, viewer role,
+another company, banned wording, stale link, non-Stripe link). The customer
+sender is registered in `email-suppression.js`, the guarded-senders test and the
+outbound-template scan.
+
+## Files
+
+- `docs/pro/js/quick-quote-logic.js`, `functions/quick-quote-logic.js`
+- `docs/pro/js/quick-quote.js`, `docs/pro/css/quick-quote.css`
+- `functions/quick-quote.js` (`quickQuote`, listed in `functions/FUNCTIONS_INDEX.md`)
+- `docs/pro/customer.html`, `docs/pro/js/customer-bootstrap.module.js`
