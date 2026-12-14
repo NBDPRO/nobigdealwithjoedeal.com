@@ -45,6 +45,8 @@ jobs:
         run: |
           cd tests
           npm install --silent --no-audit --no-fund
+      - name: Make sure apt can see the Ubuntu archive
+        run: bash scripts/ci-apt-ready.sh
       - name: Install Playwright chromium
         run: |
           cd tests
