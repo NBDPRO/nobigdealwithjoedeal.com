@@ -137,7 +137,7 @@
         icon: isCurrent ? '✓' : (meta[t]?.icon || '•'),
         label: (meta[t]?.label || t) + (isCurrent ? '  (current)' : ''),
         disabled: isCurrent,
-        onSelect: isCurrent ? null : () => window.changeLeadType && window.changeLeadType(lead.id, t),
+        onSelect: isCurrent ? null : () => window.changeLeadType && window.changeLeadType(lead.id, t, lead._jobId ? { jobId: lead._jobId } : undefined),
       };
     });
   }

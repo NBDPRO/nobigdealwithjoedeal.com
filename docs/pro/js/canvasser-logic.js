@@ -39,7 +39,7 @@
   var MAX_PCT = 50;
   var SALE = {
     contract_signed: 1, job_created: 1, permit_pulled: 1, materials_ordered: 1, materials_delivered: 1, crew_scheduled: 1, install_in_progress: 1,
-    closed: 1, install_complete: 1, final_photos: 1, final_payment: 1, deductible_collected: 1, collections: 1, warranty_claim: 1,
+    closed: 1, install_complete: 1, final_photos: 1, final_payment: 1, deductible_collected: 1, invoiced: 1, collections: 1, warranty_claim: 1,
     complete: 1, 'closed won': 1, closed_won: 1, 'closed-won': 1, won: 1,
   };
   var DEAD = { void: 1, voided: 1, cancelled: 1, canceled: 1, uncollectible: 1, draft: 1 };

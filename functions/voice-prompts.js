@@ -16,7 +16,7 @@ const { FENCE_CLAUSE, fence } = require('./ai-fence');
 
 // v2 (2026-10-01): transcript-as-data injection guard; homeowner-owns-the-claim framing.
 // v3 (2026-11-22): the transcript and lead name sit inside ai-fence.js fences + FENCE_CLAUSE.
-const CURRENT_VERSION = 'analyze-v3';
+const CURRENT_VERSION = 'analyze-v4';
 
 // Output schema Claude MUST emit. Mirrors the Firestore recording
 // doc's `summary` + `speakers` fields. Strict JSON only — no prose.
@@ -46,7 +46,7 @@ const ANALYZE_OUTPUT_SCHEMA = {
   }
 };
 
-function buildAnalyzePrompt({ leadName, callType, transcript, segments }) {
+function buildAnalyzePrompt({ leadName, leadCarrier, callType, transcript, segments }) {
   // `segments` is the Groq verbose_json segments array if available.
   // When absent (provider doesn't return segments), we give Claude
   // the raw transcript and let it infer turn boundaries.
@@ -60,6 +60,7 @@ function buildAnalyzePrompt({ leadName, callType, transcript, segments }) {
     FENCE_CLAUSE,
     "",
     "Lead: " + (leadName ? fence('lead_name', leadName) : '(unknown)'),
+    "Carrier on file for this lead: " + (leadCarrier ? fence('lead_carrier', leadCarrier) : '(none on file)'),
     `Call type: ${callType || 'other'}`,
     "",
     "Your output MUST be a single JSON object matching this schema exactly — no prose, no markdown fences, no preamble:",
@@ -74,6 +75,7 @@ function buildAnalyzePrompt({ leadName, callType, transcript, segments }) {
     "",
     "Extraction rules:",
     "- Damage descriptions: hail size (pea/marble/quarter/golf-ball), wind event date, affected slopes, visible granule loss, matte spots.",
+    "- Carrier: set insuranceDetails.carrier ONLY to a carrier the speakers actually named in THIS transcript; never copy it from the carrier on file and never guess. If the transcript names a different carrier than the one on file, still report what was said and add \"Carrier on call differs from carrier on file\" to redFlags. Do not mix two carriers into one summary: attribute each statement to the carrier it was said about.",
     "- Insurance details: carrier name, claim number (usually alphanumeric with dashes), adjuster name, deductible amount or percentage.",
     "- Objections: paraphrase homeowner's actual words (do not quote verbatim). Common patterns: price sensitivity, timing, trust in contractor, 'getting multiple bids'.",
     "- Commitments: any verbal promise by rep or homeowner — 'I'll send the paperwork Thursday', 'we'll decide by Friday', 'call me after the adjuster leaves'.",

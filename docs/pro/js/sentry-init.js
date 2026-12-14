@@ -35,6 +35,7 @@
   // Load Sentry's browser SDK asynchronously. Use the bundle-loader
   // so we don't block first paint. Version pinned to a known-good
   // release.
+  var seen, seenN;
   const script = document.createElement('script');
   script.src = 'https://browser.sentry-cdn.com/7.120.0/bundle.tracing.min.js';
   script.crossOrigin = 'anonymous';
@@ -57,8 +58,14 @@
         tracePropagationTargets: [],
         tracesSampler: function (ctx) {
           var op = (ctx && (ctx.transactionContext && ctx.transactionContext.op || ctx.op)) || '';
-          return op === 'pageload' ? 1.0 : 0.05;
+          if (op !== 'pageload') return 0.05;
+          // One page-load transaction per tab per 5 minutes (a reload loop or a tab that keeps navigating sent one every time).
+          try { var t = +sessionStorage.nbdSpl || 0, now = Date.now(); if (now - t < 3e5) return 0; sessionStorage.nbdSpl = now; } catch (e) {}
+          return 1.0;
         },
+        // 429 flood (2026-12-11): the free quota ran out and every later request answered 429 in the Network tab. Page loads are
+        // throttled above, the diagnostic client report is off, and beforeSend (below) sends each distinct error once per page, 20 at most.
+        sendClientReports: false,
         // Page addresses lose their query string (?id=… lead / customer ids) before a transaction leaves the browser.
         beforeSendTransaction: function (tx) {
           try {
@@ -82,6 +89,11 @@
         // Redact PII on the way out.
         beforeSend: function (event) {
           try {
+            var ev0 = event.exception && event.exception.values && event.exception.values[0];
+            var key = (ev0 ? ev0.type + ev0.value : event.message) + '';
+            seen = seen || {};
+            if (seen[key] || (seenN = (seenN || 0) + 1) > 20) return null;
+            seen[key] = 1;
             if (event.user) {
               event.user = { id: event.user.id || null };
             }
