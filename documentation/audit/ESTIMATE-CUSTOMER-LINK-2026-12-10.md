@@ -386,6 +386,8 @@ whoever merges (set it to what the warning prints at that time).
 
 ## Gates, final run (2026-12-14)
 
+*Superseded 2026-12-14 (late): the counts and numbers in this section are the record of an earlier pass. The numbers that hold for the branch as it is pushed are in "Gates, final run on the merged tree" at the end of this note.*
+
 Run on the merged tree after the last code commit of that pass, one heavy suite at a time. (This sentence once said
 "the vault note is the only later edit"; that stopped being true on 2026-12-14, see "Repair of the review findings,
 2026-12-14" below, which adds code commits after this table.) Cache numbers were taken from `script-loader.js`, `dashboard.html` and `customer.html` with grep after the
@@ -600,3 +602,42 @@ title, and G3 was checked with a scripted card and a fake page.
 Cache numbers after these fixes (this branch only; read them from the files after main is merged): `js/script-loader.js?v=371` in
 `dashboard.html` and `customer.html`; in `docs/pro/js/script-loader.js` `estimate-v2-ui.js?v=110`,
 `estimate-customer-link.js?v=34`, `estimate-crm-ops.js?v=9` (untouched); `css/estimate-send.css?v=30` (untouched).
+
+## Gates, final run on the merged tree (2026-12-14, late)
+
+Run on `wip/estfix-final` after the last code commit (G4), the 8 mutation-check test commits and the merge of main
+(`93b77ccec1`, the Leads wait-time chips). One heavy run at a time. `firestore.rules`, `storage.rules`,
+`firestore.indexes.json` and `functions/` are byte-identical to main; only `tests/firestore-rules.test.js` gained checks.
+
+| Gate | Result |
+| --- | --- |
+| `node scripts/run-test-manifest.js --bucket node` | 1367 of 1367 suites passed (485 s) |
+| `node tests/smoke.test.js` | 4450 passed, 0 failed |
+| `estimate-customer-link-logic-2026-12-10` | 278 passed, 0 failed |
+| `estimate-customer-link-flow-2026-12-10` | 417 passed, 0 failed |
+| `estimate-customer-link-server-2026-12-10` | 32 passed, 0 failed |
+| `estimate-assign-everywhere-2026-12-10` | 303 passed, 0 failed |
+| `estimate-new-is-new-2026-12-10` | 245 passed, 0 failed |
+| `estimate-send-messages-2026-12-10` | 207 passed, 0 failed |
+| `estimate-save-again-2026-11-14` | 106 passed, 0 failed |
+| `crm-no-auto-send-2026-12-12` / `load-status-banner-2026-12-12` / `tenant-branding-by-company-2026-10-05` | 46 / 29 / 74 passed, 0 failed |
+| `no-personal-data-in-repo-2026-10-06` | 18 passed, 0 failed |
+| `asset-version-consistency-2026-11-14` | 10 passed, 0 failed |
+| `dashboard-boot-budget-2026-10-03` and `measure-boot.js` | 36 passed, 0 failed. Dashboard 2,645,981 bytes against the 2,657,280 ceiling (11,299 spare; no ceiling raised); customer page 1,364,908 against 1,420,288; blocking 89,745 against 90,112 and 15,779 against 16,384; template 73,218 against 74,752 |
+| Whole `tests/firestore-rules.test.js` on a private emulator | exit 0; section 66 has 31 checks and section 67 has 82, 0 failed |
+| `check-js-syntax` / `check-inline-html-scripts` / `check-vault-index` / `check-site-integrity` | 2969 files / 0 scripts in 356 files / 787 notes reachable / 0 failures |
+| `tag-collisions.py . origin/main`, and the same against every one of the 27 open PR heads | collisions: 0 |
+| Merge commit tree against `git merge-tree` of its two parents | identical except the four conflicted files (cache numbers, one ratchet ceiling) and `estimate-v3-wizard.js` 7 to 13 |
+
+Mutation check of F1 to F11 (the earlier attempt died on an auth error): 130 mutants, about 25 survived the original
+suites, 18 of those were not equivalent and are now killed by 31 new assertions in 8 test-only commits; the 12 mutants
+that still pass are equivalent in every reachable flow or sit on lines this branch did not change (listed in the commit
+messages). The final review of G1 to G3 found two things, both fixed in the G4 commit: the vault note quoted the
+email-shaped text G1 had removed from the tests, and a customer deleted while the Assign question was open.
+
+Final cache numbers (read with grep from `docs/pro/js/script-loader.js`, `dashboard.html` and `customer.html`; they belong to
+this branch and must be re-read if main moves): `js/script-loader.js?v=372` in both pages; in `docs/pro/js/script-loader.js`
+`estimate-v2-ui.js?v=110`, `estimate-customer-link.js?v=35`, `estimate-crm-ops.js?v=9`, `close-board.js?v=39`,
+`job-templates-ui.js?v=40`, `estimate-entry.js?v=2`, `estimate-v3-wizard.js?v=13`, `estimates.js?v=16`,
+`maps-routing.js?v=20`; in `dashboard.html` `dashboard-bootstrap.module.js?v=80`, `dashboard-widgets.js?v=20`,
+`dashboard-load-status-banner.js?v=17`; `js/nbd-comms.js?v=28` and `css/estimate-send.css?v=30` in both pages.
