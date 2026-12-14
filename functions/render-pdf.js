@@ -71,7 +71,7 @@ const CORS_ORIGINS = [
 // they add lines here — that's the only API surface change.
 const TEMPLATES = {
   warranty:   { file: 'warranty.hbs',   docType: 'Warranty Certificate', seal: 'NBD Pledge' },
-  inspection: { file: 'inspection.hbs', docType: 'Inspection Report',    seal: 'Inspection' },
+  inspection: { file: 'inspection.hbs', docType: 'Roof Condition Report', seal: 'Roof Check' },
   estimate:   { file: 'estimate.hbs',   docType: 'Project Estimate',     seal: 'Estimate' },
   photoReport:{ file: 'photoReport.hbs',docType: 'Photo Report',         seal: 'Photo Report' },
   invoice:    { file: 'invoice.hbs',    docType: 'Invoice',              seal: 'Invoice' },
@@ -440,9 +440,14 @@ function hbsEsc(s) {
 // chrome, which resolveDocCompany() already de-brands for stranger tenants
 // (NEUTRAL_DOC_COMPANY), so this cannot stamp NBD's name or number on someone
 // else's document. Values are escaped — footerName is tenant-controlled input.
+// CRM-060 (2026-12-14): money paper (estimate, invoice, receipt) names the
+// tenant's registered entity (companyProfile brand.entityName) when it is set;
+// every other document, and a blank field, keeps footerName as before.
 function buildFooterTemplate(company, tmplCfg, docNumber) {
   const c = company || {};
-  const left = [c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
+  const legalDocTypes = { 'Project Estimate': 1, 'Invoice': 1, 'Payment Receipt': 1 };
+  const useLegal = !!(tmplCfg && legalDocTypes[tmplCfg.docType] && c.legalEntityName);
+  const left = [useLegal ? c.legalEntityName : c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
   const doc = [tmplCfg && tmplCfg.docType, docNumber].filter(Boolean).map(hbsEsc).join(' &middot; ');
   // Barlow is loaded by _layout for the page body, but NOT inside this isolated
   // footer document — name a real system stack so the footer never falls back
@@ -532,6 +537,7 @@ async function resolveDocCompany(companyId) {
           logoUrl: b.logoUrl || '',
           nameHtml: hbsEsc(b.legalName),
           footerName: b.legalName,
+          legalEntityName: typeof b.entityName === 'string' ? b.entityName.trim() : '',
           brandTag: b.tagline || '',
           brandContact: [c.phone, c.email].filter(Boolean).join(' · '),
           footerContact: [c.phone, c.email, c.address].filter(Boolean).join(' · '),
@@ -547,6 +553,10 @@ async function resolveDocCompany(companyId) {
           affiliates: Array.isArray(b.affiliates) ? b.affiliates : [],
         };
       }
+      // The platform tenant keeps its canonical chrome; only the registered
+      // entity name (CRM-060) is read from its profile, when Joe fills it in.
+      const ent = isPlatform && typeof b.entityName === 'string' ? b.entityName.trim() : '';
+      if (ent) return Object.assign({}, NBD_DOC_COMPANY, { legalEntityName: ent });
     }
   } catch (e) {
     logger.error('[renderPdf] tenant resolve failed', { companyId, err: e && e.message });

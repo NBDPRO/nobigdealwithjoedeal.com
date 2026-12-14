@@ -1083,6 +1083,27 @@
               source: 'photos', persist: PERSIST.DOCUMENT, required: true,
               help: 'Select damage photos for the adjuster.' }
           ]
+        },
+        // CRM-057 (2026-12-14): optional claim notes. Empty by default and
+        // collapsed; each block prints only when the rep fills it in. No
+        // policy or legal wording is pre-filled.
+        {
+          id: 'claimNotes', title: 'Optional Claim Notes', collapsed: true,
+          fields: [
+            { key: 'justCompatibility', label: 'Why repair is not enough: compatibility', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., replacement shingles are not compatible with the existing ones' },
+            { key: 'justAvailability', label: 'Why repair is not enough: availability', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., the existing product line is discontinued' },
+            { key: 'justRepairability', label: 'Why repair is not enough: repairability', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., brittle shingles break when lifted for a repair' },
+            { key: 'homeownerStatement', label: 'Homeowner Statement', type: 'textarea', rows: 3,
+              source: 'literal:', persist: PERSIST.DOCUMENT },
+            { key: 'policyDuties', label: 'Policy Duties (homeowner notes)', type: 'textarea', rows: 3,
+              source: 'literal:', persist: PERSIST.DOCUMENT }
+          ]
         }
       ]
     },
@@ -1133,7 +1154,38 @@
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'docCodeCompliance', label: 'Code compliance documentation', type: 'checkbox', checkboxLabel: 'Attached',
               source: 'literal:', persist: PERSIST.DOCUMENT },
-            { key: 'docThirdParty', label: 'Third-party assessment', type: 'checkbox', checkboxLabel: 'Attached',
+            { key: 'docThirdParty', label: 'Third-party report', type: 'checkbox', checkboxLabel: 'Attached',
+              source: 'literal:', persist: PERSIST.DOCUMENT }
+          ]
+        },
+        // CRM-048 (2026-12-14): the request prints the picked photos (numbered,
+        // dated, captioned). Optional; the section is left out with none.
+        {
+          id: 'photos', title: 'Photo Evidence', collapsed: false,
+          fields: [
+            { key: 'photos', label: 'Photos to include', type: 'photo-selector',
+              source: 'photos', persist: PERSIST.DOCUMENT,
+              help: 'Optional: pick photos of the additional damage.' }
+          ]
+        },
+        // CRM-057 (2026-12-14): optional claim notes. Empty by default and
+        // collapsed; each block prints only when the rep fills it in. No
+        // policy or legal wording is pre-filled.
+        {
+          id: 'claimNotes', title: 'Optional Claim Notes', collapsed: true,
+          fields: [
+            { key: 'justCompatibility', label: 'Why repair is not enough: compatibility', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., replacement shingles are not compatible with the existing ones' },
+            { key: 'justAvailability', label: 'Why repair is not enough: availability', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., the existing product line is discontinued' },
+            { key: 'justRepairability', label: 'Why repair is not enough: repairability', type: 'textarea', rows: 2,
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              placeholder: 'e.g., brittle shingles break when lifted for a repair' },
+            { key: 'homeownerStatement', label: 'Homeowner Statement', type: 'textarea', rows: 3,
+              source: 'literal:', persist: PERSIST.DOCUMENT },
+            { key: 'policyDuties', label: 'Policy Duties (homeowner notes)', type: 'textarea', rows: 3,
               source: 'literal:', persist: PERSIST.DOCUMENT }
           ]
         }
