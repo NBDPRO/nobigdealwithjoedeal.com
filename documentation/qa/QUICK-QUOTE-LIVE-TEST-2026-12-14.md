@@ -99,3 +99,87 @@ outbound-template scan.
 - `docs/pro/js/quick-quote.js`, `docs/pro/css/quick-quote.css`
 - `functions/quick-quote.js` (`quickQuote`, listed in `functions/FUNCTIONS_INDEX.md`)
 - `docs/pro/customer.html`, `docs/pro/js/customer-bootstrap.module.js`
+
+## Update 2026-12-14 (later): the card fee and the other bugs
+
+**Card fee.** Joe chose to keep the 3% fee on every card payment, debit
+included, and to tell debit payers about a no-fee way to pay. When the quote
+email carries a card link, it adds: "Paying with a debit card? You can pay by
+check or bank transfer (ACH) instead, with no card fee."
+
+The rest of the Dec 14 bugs are in the same draft PR, one commit after
+Quick Quote.
+
+- **Bug 14, customer Email button.**
+  - **Portal link:** the "[portal link]" placeholder is gone from the card and
+    the review sheet. A ticked "add their portal link" box puts the real link at
+    the end when it sends (`SmartFollowup.splitPortalLink`).
+  - **From line:** the sheet shows From and Reply-to, read with a new read-only
+    `{peek:'sender'}` branch of `sendEmail`. That branch needs a deploy; until
+    then the sheet says it could not check.
+  - **Quote button:** the sheet offers "Open quote" (the newest Quick Quote) or
+    "Make a Quick Quote". Quick Quote's send screen attaches the PDF and the card
+    link. Builder estimates still cannot be attached to the plain email.
+- **Bug 1, Thumbtack email.**
+  - `thumbtack-logic.findEmail` finds the address in more payload shapes.
+  - A repeat delivery fills a blank email.
+  - Edit Info fills a blank email from another field and asks the rep to Save.
+  - `scripts/backfill-thumbtack-lead-email.js` is a dry run by default (it
+    writes only with `--apply --yes`, and that run needs Joe's OK).
+- **Bug 13, Log Estimate.**
+  - Log Estimate takes optional line rows, each with words and a flat price. The
+    total is their sum in cents (`log-estimate-lines.js`, lazy-loaded).
+  - The proposal check reloads the estimate list before it refuses. The likely
+    cause was a stale list right after a save; it was not reproduced live.
+- **Bugs 2 to 4, photos.**
+  - **No cap:** the silent 25-photo cap is gone. Previews are blob URLs, so
+    memory does not grow with the batch.
+  - **Speed:** uploads run 3 at a time, and the sheet says it can be closed. A
+    leave-page warning shows while a batch runs; iPhone Safari ignores it.
+  - **Phase:** a Before / During / After picker sits in the upload sheet and
+    defaults to the tab in view, else During. The phase can be changed afterwards
+    in Edit Photo or the bulk bar, as before.
+- **Bugs 5 and 6, templates and Build Estimate.**
+  - The dashboard now waits for the lead to load before it opens templates or
+    the builder from a customer, so both are prefilled.
+  - The customer header's Estimate action opens Quick Quote.
+- **Bug 7, estimate builder.**
+  - It has custom text lines with a flat price and optional add-ons (listed
+    apart, not in the total), plus O&P and tax boxes.
+  - The boxes default off only for a new estimate that starts from a custom
+    line. The engine's defaults and every pricing suite are unchanged.
+  - A saved draft restores only for the customer and estimate it belongs to.
+- **Bug 8, layering:** the builder's header (the Full editor toggle) sits above
+  the Jump-to sheet.
+- **Bug 9, Job Templates preview.**
+  - No hourly lines or HR units on paper, and the O&P is spread into the lines.
+  - Tax is off unless ticked, and the company name comes from the tenant
+    profile.
+  - A "Prepared for" block shows when a customer is tied. "Save to customer"
+    saves the estimate, and "Send" opens Quick Quote with the lines.
+  - The 108 template descriptions still hold banned words, so Quick Quote's
+    wording check stops Send until the descriptions are rewritten.
+- **Bug 10, template search:** each word is matched across name, description,
+  category and tags. Typing no longer rebuilds the search box.
+- **Bug 11, junk estimates.**
+  - Hidden, never deleted: a total of $1 or less, "(COPY)" in the name, or the
+    word TEST. Signed, sent, viewed, shared and primary estimates are never
+    hidden.
+  - A "Show N hidden" toggle is on the customer page and the dashboard list.
+- **Bug 12, console errors.**
+  - **Firestore:** the customer page was the one CRM page still on Firestore's
+    default streaming transport. It now uses long polling like the dashboard.
+    The 400s were most likely stale stream sessions, which the server answers
+    with 400; a bad query or a rules refusal comes back as 200.
+  - **Cloudflare:** the 401s are not from CRM code. No CRM page loads Turnstile.
+    They are most likely Turnstile's documented private-access-token probe,
+    carried over from a marketing page with Preserve log on, or from an
+    extension.
+
+**Still open:**
+- O&P rows and HR units still print on saved builder estimates in the portal
+  and PDF (`buildDisplayRows`).
+- Optional add-ons from the builder do not print on customer documents yet.
+- The customer page's local script budget was already over at main (2509 of
+  2491 KB) and is about 2540 KB now. `dashboard-boot-budget` stays red until
+  Joe OKs a raise or the comments are trimmed.

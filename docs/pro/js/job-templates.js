@@ -271,18 +271,38 @@
     return out;
   }
 
+  // Word search (2026-12-14, J-021): the query was matched as ONE substring,
+  // so "roof leak", "sweep nail" or a double space found nothing even when
+  // every word was in a template's name or description. Each word is matched
+  // on its own (a trailing "s" is optional: "leaks" finds "leak"). Templates
+  // holding every word come first; when none holds them all, the ones holding
+  // the most words show, best first, so a word no template uses ("garage")
+  // never empties the list.
+  function searchWords(q) {
+    return String(q || '').toLowerCase().split(/[^a-z0-9&/'-]+/).filter(Boolean);
+  }
+  function wordHits(t, words) {
+    const hay = [t.name, t.description, t.category, (t.tags || []).join(' ')]
+      .map(s => String(s || '')).join(' ').toLowerCase();
+    let n = 0;
+    words.forEach(w => {
+      if (hay.includes(w) || (w.length > 3 && /s$/.test(w) && hay.includes(w.slice(0, -1)))) n++;
+    });
+    return n;
+  }
   function search(q, filters) {
     filters = filters || {};
-    const needle = String(q || '').toLowerCase().trim();
-    return list().filter(t => {
+    const words = searchWords(q);
+    const pool = list().filter(t => {
       if (filters.category && t.category !== filters.category) return false;
       if (filters.jobType && t.jobType !== filters.jobType) return false;
-      if (!needle) return true;
-      return (t.name || '').toLowerCase().includes(needle)
-        || (t.description || '').toLowerCase().includes(needle)
-        || (t.category || '').toLowerCase().includes(needle)
-        || (t.tags || []).some(tag => String(tag).toLowerCase().includes(needle));
+      return true;
     });
+    if (!words.length) return pool;
+    const scored = pool.map((t, i) => ({ t, i, n: wordHits(t, words) })).filter(x => x.n > 0);
+    const all = scored.filter(x => x.n === words.length);
+    if (all.length) return all.map(x => x.t);
+    return scored.sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.t);
   }
 
   // ═════════════════════════════════════════════════════════
@@ -1176,6 +1196,10 @@
     // 25 / 10 / 10 and $25 whatever Settings said, so the same scope priced
     // lower here than in the V2 builder. Same reader as the builder.
     Object.assign(settings, shopLineItemSettings());
+    // Sales tax off (2026-12-14, J-021): the Job Templates screen sends
+    // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
+    // no tax line by default. Any other caller (no taxOn) prices as before.
+    if (opts.taxOn === false) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
     const ratesNote = settingsRatesNote(settings);
 
     const totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);

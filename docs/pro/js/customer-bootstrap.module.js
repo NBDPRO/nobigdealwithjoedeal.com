@@ -3,7 +3,7 @@ let toggleCustomerPhotoReorder, _lightboxIndex, _lightboxSource; // module-local
 import { initializeApp } from "/assets/vendor/firebase/10.12.2/firebase-app.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "/assets/vendor/firebase/10.12.2/firebase-app-check.js";
 import { getAuth, onAuthStateChanged } from "/assets/vendor/firebase/10.12.2/firebase-auth.js";
-import { getFirestore, collection, getDocs, getDoc, doc, query, orderBy, where, updateDoc, deleteDoc, serverTimestamp, addDoc, arrayUnion, arrayRemove, limit, runTransaction, setDoc, writeBatch } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, collection, getDocs, getDoc, doc, query, orderBy, where, updateDoc, deleteDoc, serverTimestamp, addDoc, arrayUnion, arrayRemove, limit, runTransaction, setDoc, writeBatch } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
 import { getStorage, ref, uploadBytesResumable, uploadBytes, getDownloadURL } from "/assets/vendor/firebase/10.12.2/firebase-storage.js";
 import { connectEmulatorsIfLocal, isLocalEmulatorEnv, emulatorAppCheckFakeToken } from "./nbd-emulator-connect.js"; // Audit #3: localhost-only, no-op in prod
 // The canonical stage config. This page used to advance stages with a private
@@ -185,7 +185,19 @@ if (isLocalEmulatorEnv() && !window.__NBD_APP_CHECK_INITIALIZED) {
   console.warn('[customer] App Check not configured — callables with enforceAppCheck WILL reject in production.');
 }
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Same Firestore transport as the dashboard (nbd-auth.js, W159): HTTP long
+// polling instead of the default WebChannel stream, which drops on phones,
+// carrier proxies and locked-down WiFi. This page does not load nbd-auth.js,
+// so before this it was the one CRM page left on the default stream.
+// Memory cache, as getFirestore(app) gave. initializeFirestore throws if
+// Firestore was already started on this app; use that instance then.
+let db;
+try {
+  db = initializeFirestore(app, { experimentalForceLongPolling: true });
+} catch (e) {
+  console.warn('[customer] initializeFirestore failed, using existing:', e && e.message);
+  db = getFirestore(app);
+}
 const storage = getStorage(app);
 await connectEmulatorsIfLocal({ auth, db, storage }); // Audit #3: localhost-only, no-op in prod
 
@@ -2149,7 +2161,18 @@ async function loadEstimates(leadId) {
     // this list is the first UI that reads it. Fall back across the two lead
     // globals the customer page keeps in sync (_currentLead / _leadDoc).
     const primaryId = (window._currentLead || window._leadDoc || {}).primaryEstimateId || null;
-    const html = window._customerEstimates.map(est => {
+    // Test entries (2026-12-14, J-021) are hidden, never deleted: the rule is
+    // NBDCustomerEstimateRows.isJunkEstimate. "Show N hidden" lists them too.
+    const _rowsApi = window.NBDCustomerEstimateRows;
+    const _estParts = (_rowsApi && typeof _rowsApi.partitionEstimates === 'function')
+      ? _rowsApi.partitionEstimates(window._customerEstimates, { primaryId })
+      : { shown: window._customerEstimates, hidden: [] };
+    const _showHiddenEsts = window._nbdShowHiddenEstimates === true;
+    const _nHiddenEsts = _estParts.hidden.length;
+    const _hiddenToggle = _nHiddenEsts
+      ? `<button type="button" class="nbd-est-hidden-toggle cbx-mini" title="Hidden: ${esc(_rowsApi.JUNK_RULE_TEXT || '')}. Nothing is deleted.">${_showHiddenEsts ? 'Hide ' + _nHiddenEsts + ' test entr' + (_nHiddenEsts === 1 ? 'y' : 'ies') : 'Show ' + _nHiddenEsts + ' hidden'}</button>`
+      : '';
+    const html = (_showHiddenEsts ? window._customerEstimates : _estParts.shown).map(est => {
       // No chip when no tier applies (a Job Template estimate — 2026-09-25):
       // a 'better' chip on a gutter quote was a default, not a choice.
       const tier = (window.NBDCustomerEstimateRows?.tierApplies?.(est) === false)
@@ -2180,7 +2203,10 @@ async function loadEstimates(leadId) {
     }).join('');
 
     const estListEl = document.getElementById('estimateList');
-    estListEl.innerHTML = '<div class="cbx-est-hint">Job value follows the ★ primary estimate.</div>' + html;
+    estListEl.innerHTML = '<div class="cbx-est-hint">Job value follows the ★ primary estimate.</div>' + html + _hiddenToggle;
+    estListEl.querySelectorAll('.nbd-est-hidden-toggle').forEach(btn => {
+      btn.addEventListener('click', (ev) => { ev.stopPropagation(); window._nbdShowHiddenEstimates = !_showHiddenEsts; loadEstimates(leadId); });
+    });
     estListEl.querySelectorAll('.nbd-est-row').forEach(row => {
       row.addEventListener('click', () => {
         // A Quick Quote (2026-12-14, J-021) reopens in its own sheet, where it
@@ -2835,9 +2861,11 @@ function _uploadInProgress() {
 // keepFailed leaves the photos that failed to upload, marked, and nothing
 // else (see uploadPhotos' failure branch).
 function _resetUploadQueue(keepFailed) {
+  const prev = window._uploadQueue || [];
   window._uploadQueue = keepFailed
-    ? (window._uploadQueue || []).filter(function(it){ return it && it.failed; })
+    ? prev.filter(function(it){ return it && it.failed; })
     : [];
+  prev.forEach(function(it){ if (window._uploadQueue.indexOf(it) < 0) _releaseUploadPreview(it); });
   const preview = document.getElementById('uploadPreview');
   if (preview) preview.innerHTML = '';
   const fileInput = document.getElementById('fileInput');
@@ -2891,7 +2919,31 @@ window.openUploadModal = function() {
   // pick again. Unlike the stale tiles Joe reported, these cannot be sent
   // twice: nothing sends a failed tile.
   _resetUploadQueue(true);
+  // A fresh open starts the phase picker on the photo tab the rep is looking
+  // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
+  window.setUploadPhase(_defaultUploadPhase());
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
+};
+
+// The phase every photo in the next batch is filed under (J-021, 2026-12-14).
+// Every upload used to arrive with no phase, which the grid shows under
+// During, and the modal had no way to say otherwise. The rep picks Before /
+// During / After here; a photo can still be moved after, in the Edit Photo
+// popup (tap it) or with Select -> Set phase.
+const UPLOAD_PHASES = ['Before', 'During', 'After'];
+function _defaultUploadPhase() {
+  return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
+}
+window.setUploadPhase = function(phase) {
+  if (UPLOAD_PHASES.indexOf(phase) < 0) return;
+  window._uploadPhase = phase;
+  const picker = document.getElementById('uploadPhasePicker');
+  if (!picker) return;
+  picker.querySelectorAll('button[data-arg]').forEach(function(b) {
+    const on = b.getAttribute('data-arg') === phase;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 };
 
 window.closeUploadModal = function() {
@@ -2963,25 +3015,23 @@ window.handleFileSelect = function(event) {
   event.target.value = ''; // Reset input
 };
 
-// Batch size cap — iPhone "Select All" can grab 200+ photos. Without
-// a cap, the browser tab can hang, Firebase Storage accumulates
-// half-uploaded bytes, and the customer demo locks up. 25 is the
-// sweet spot: covers a full slope set (before/during/after) but
-// stays responsive. Users can run multiple batches back-to-back.
-const PHOTO_MAX_BATCH = 25;
-window.PHOTO_MAX_BATCH = PHOTO_MAX_BATCH;
+// No batch cap (J-021, 2026-12-14). Picking more than 25 photos used to keep
+// the first 25 and drop the rest behind one toast that was easy to miss. The
+// cap was there because every staged photo was read whole into a data: URL
+// for its thumbnail — 200 iPhone shots is over a gigabyte of base64 — and an
+// iPhone "Select All" hung the tab. A thumbnail is now an object URL (no copy
+// of the bytes), released when the photo leaves the queue, and the upload
+// sends a few at a time (PHOTO_UPLOAD_CONCURRENCY), so every photo picked is
+// queued and sent. The 15 MB per-file limit below stays.
+function _releaseUploadPreview(item) {
+  if (item && typeof item.preview === 'string' && item.preview.indexOf('blob:') === 0
+      && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try { URL.revokeObjectURL(item.preview); } catch (e) { /* already gone */ }
+  }
+}
 
 function addFilesToQueue(files) {
-  // Enforce batch cap up-front before any per-file work. If the
-  // user dropped more than PHOTO_MAX_BATCH, take the first 25 and
-  // warn via toast — don't reject the whole batch.
-  if (files.length > PHOTO_MAX_BATCH) {
-    const dropped = files.length - PHOTO_MAX_BATCH;
-    files = files.slice(0, PHOTO_MAX_BATCH);
-    const msg = `Only the first ${PHOTO_MAX_BATCH} photos will upload. ${dropped} skipped — you can add them in the next batch.`;
-    _cbNotify(msg, 'warning');
-  }
-
+  let added = 0;
   files.forEach(file => {
     // Validate file size (max 15MB — iPhone HEIC photos often exceed 10MB)
     if (file.size > 15 * 1024 * 1024) {
@@ -2995,20 +3045,29 @@ function addFilesToQueue(files) {
       return;
     }
 
-    // Create preview
+    // Create preview — an object URL where the engine has one (all current
+    // browsers); an old engine reads the file as before.
+    const item = { file: file, preview: '', progress: 0, uploading: false };
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      item.preview = URL.createObjectURL(file);
+      window._uploadQueue.push(item);
+      added++;
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
-      window._uploadQueue.push({
-        file: file,
-        preview: e.target.result,
-        progress: 0,
-        uploading: false
-      });
+      item.preview = e.target.result;
+      window._uploadQueue.push(item);
       updateUploadPreview();
       _showStagedPhotos();
     };
     reader.readAsDataURL(file);
   });
+  // One redraw for the whole pick, not one per photo.
+  if (added) {
+    updateUploadPreview();
+    _showStagedPhotos();
+  }
 }
 
 // A photo that lands while the modal is shut must not wait behind it
@@ -3198,7 +3257,7 @@ function syncUploadLift() {
 })();
 
 window.removeFromQueue = function(index) {
-  window._uploadQueue.splice(index, 1);
+  window._uploadQueue.splice(index, 1).forEach(_releaseUploadPreview);
   updateUploadPreview();
 };
 
@@ -3218,6 +3277,30 @@ function _setPhotoUploadBusy(busy) {
   const work = document.getElementById('uploadBtnBusy');
   if (idle) idle.hidden = !!busy;
   if (work) work.hidden = !busy;
+  // "You can close this" while a batch runs (J-021, 2026-12-14): the modal
+  // looked like it had to stay up, so reps waited on it instead of working.
+  const hint = document.getElementById('uploadBgHint');
+  if (hint) hint.hidden = !busy;
+}
+
+// Photos upload a few at a time (J-021, 2026-12-14); one at a time made a
+// 40-photo roof set a long wait. 3 keeps a phone's connection and memory
+// comfortable. window.NBD_PHOTO_UPLOAD_CONCURRENCY (1–6) overrides it; the
+// e2e rig sets 1 to hold exactly one photo in flight.
+const PHOTO_UPLOAD_CONCURRENCY = 3;
+function _photoUploadConcurrency() {
+  const n = Number(window.NBD_PHOTO_UPLOAD_CONCURRENCY);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : PHOTO_UPLOAD_CONCURRENCY;
+}
+
+// Leaving the page mid-batch stops the photos not yet sent, so the browser
+// asks first — only while a batch runs (a standing beforeunload listener
+// keeps some browsers from caching the page for Back).
+function _photoUploadBeforeUnload(e) {
+  if (!_uploadInProgress()) return undefined;
+  e.preventDefault();
+  e.returnValue = '';
+  return '';
 }
 
 // The failure toast's reason, in words a rep can act on. A Storage error's
@@ -3242,6 +3325,7 @@ window.uploadPhotos = async function() {
   // The last batch's failed tiles were a record for the rep, not part of
   // this send (see the failure branch below).
   if (window._uploadQueue.some(function(it){ return it && it.failed; })) {
+    window._uploadQueue.forEach(function(it){ if (it && it.failed) _releaseUploadPreview(it); });
     window._uploadQueue = window._uploadQueue.filter(function(it){ return it && !it.failed; });
     renderUploadPreviewStructure();
   }
@@ -3257,16 +3341,24 @@ window.uploadPhotos = async function() {
   // lands after is staged in the modal for its own Upload tap
   // (_showStagedPhotos). Nothing may REPLACE window._uploadQueue while this
   // runs — that is exactly what "View details" did (see openUploadModal).
+  // A few workers share one cursor (J-021, 2026-12-14): each takes the next
+  // index, so the batch goes PHOTO_UPLOAD_CONCURRENCY at a time and a late
+  // photo still joins.
   const batch = window._uploadQueue;
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
+  window.addEventListener('beforeunload', _photoUploadBeforeUnload);
   let uploaded = 0, failed = 0, firstError = null;
+  let cursor = 0;
 
-  try {
-    for (let i = 0; i < batch.length; i++) {
+  const worker = async () => {
+    while (cursor < batch.length) {
+      const i = cursor++;
       const item = batch[i];
       if (!item || item.uploading) continue;
       item.uploading = true;
+      // Filed under the phase picked in the modal when it starts (J-021).
+      if (!item.phase) item.phase = window._uploadPhase || null;
       // Render the structure once so the DOM has the bar/% nodes;
       // per-tick updates from uploadSinglePhoto are surgical.
       renderUploadPreviewStructure();
@@ -3289,9 +3381,19 @@ window.uploadPhotos = async function() {
       updateUploadPreviewItem(i);
       updateGlobalUploadStatus();
     }
+  };
+
+  try {
+    const workers = [];
+    for (let w = 0; w < _photoUploadConcurrency(); w++) workers.push(worker());
+    // allSettled: the flag must not drop while another worker still sends.
+    (await Promise.allSettled(workers)).forEach(function(r) {
+      if (r.status === 'rejected') console.error('[uploadPhotos] worker stopped:', r.reason);
+    });
   } finally {
     _uploadBatchRunning = false;
     _setPhotoUploadBusy(false);
+    window.removeEventListener('beforeunload', _photoUploadBeforeUnload);
   }
 
   // Report what actually happened (2026-09-25). The count came from a
@@ -3477,7 +3579,9 @@ async function uploadSinglePhoto(item, index) {
             // suggestion (:132) — so a fabricated default made every photo
             // from this page invisible to triage. Absence is honest and is
             // what lets Review & Sort and the AI suggestion do their job.
-            phase: window._uploadPhase || null,
+            // The phase the rep picked in the modal (J-021, 2026-12-14);
+            // still null when none was picked (an older caller).
+            phase: item.phase || window._uploadPhase || null,
             category: 'Property',
             // Empty at upload time, deliberately. #uploadDamageType,
             // #uploadLocation and the severity selector never existed — the

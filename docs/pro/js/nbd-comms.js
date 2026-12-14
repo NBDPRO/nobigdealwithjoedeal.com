@@ -401,10 +401,25 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   };
 
   // ── NBDComms ────────────────────────────────────────────────────
+  let _senderSeen = null; // peekEmailSender's answer, kept for this page
   window.NBDComms = {
     /** kind for a stage-template email, or null (= commercial). */
     emailKindForStage(stage) {
       return Object.prototype.hasOwnProperty.call(STAGE_EMAIL_KINDS, stage) ? STAGE_EMAIL_KINDS[stage] : null;
+    },
+
+    /**
+     * The From / Reply-to the platform sends this company's email with, for
+     * the review sheet (J-021 bug 14, 2026-12-14). Read-only: sends nothing.
+     * null when it can't be read (signed out, offline, an older server).
+     * @returns {Promise<{from:string, replyTo:(string|null)}|null>}
+     */
+    async peekEmailSender() {
+      if (_senderSeen) return _senderSeen; // one read per page load once it answered
+      const plat = await _platformPost('sendEmail', { peek: 'sender' });
+      if (!plat || !plat.ok || !plat.data || typeof plat.data.from !== 'string' || !plat.data.from) return null;
+      _senderSeen = { from: plat.data.from, replyTo: typeof plat.data.replyTo === 'string' ? plat.data.replyTo : null };
+      return _senderSeen;
     },
 
     /**

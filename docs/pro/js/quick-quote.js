@@ -487,4 +487,38 @@
   // Buttons use data-action="openQuickQuote": the customer page's own
   // delegate (customer-tasks-ui.js _nbdCustomerActionDispatch) calls it, so
   // no listener of our own (that would open it twice).
+
+  // Job Templates "Send" hand-off (2026-12-14, J-021; job-templates-ui.js
+  // sendViaQuickQuote). The dashboard leaves the template quote's customer
+  // lines in sessionStorage and opens this customer's page; once the
+  // customer has loaded, they open here as a NEW quick quote (no id), so
+  // saving makes a quick quote and never writes over the template estimate.
+  // One use: read and removed at once. Only for this customer, and only for
+  // ten minutes.
+  var PREFILL_KEY = 'nbd_qq_prefill_v1';
+  function takePrefill() {
+    var raw = null;
+    try {
+      raw = window.sessionStorage && window.sessionStorage.getItem(PREFILL_KEY);
+      if (raw) window.sessionStorage.removeItem(PREFILL_KEY);
+    } catch (_) { return null; }
+    if (!raw) return null;
+    var p = null;
+    try { p = JSON.parse(raw); } catch (_) { return null; }
+    if (!p || !p.rec || p.rec.type !== 'quick_quote' || !p.leadId) return null;
+    if (!(Date.now() - Number(p.at) < 10 * 60 * 1000)) return null;
+    return { leadId: String(p.leadId), rec: { type: 'quick_quote', quickQuote: p.rec.quickQuote || {} } };
+  }
+  var prefill = takePrefill();
+  if (prefill) {
+    var tries = 0;
+    (function waitForCustomer() {
+      var ready = window._customerId && (window._currentLead || window._leadDoc) && window.nbdModal;
+      if (ready) {
+        if (String(window._customerId) === prefill.leadId) window.openQuickQuote(prefill.rec);
+        return;
+      }
+      if (++tries < 100) setTimeout(waitForCustomer, 300);
+    })();
+  }
 })();

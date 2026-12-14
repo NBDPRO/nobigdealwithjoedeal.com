@@ -2344,7 +2344,7 @@ window.deletePhoto = async function(photoId) {
 // ══════════════════════════════════════════════════════════════════
 
 const DOC_PREREQUISITES = {
-  proposal:             { needs: ['estimate'], label: 'Proposal / Estimate', msg: 'Build an estimate first in the Estimates tab.' },
+  proposal:             { needs: ['estimate'], label: 'Proposal / Estimate', msg: 'Make a Quick Quote or log an estimate first (Estimates panel).' },
   contract:             { needs: ['estimate','contact'], label: 'Roofing Contract', msg: 'Build an estimate and add customer contact info.' },
   work_authorization:   { needs: ['address','scope'], label: 'Work Authorization', msg: 'Add property address and scope of work.' },
   scope_of_work:        { needs: ['estimate'], label: 'Scope of Work', msg: 'Build an estimate to generate scope details.' },
@@ -2798,6 +2798,13 @@ window.generateCustomerDoc = async function(type) {
     return;
   }
 
+  // J-021 Bug 13: never refuse on a stale list. A Quick Quote or a logged
+  // estimate saved moments ago refreshes the list without waiting, so read it
+  // again before saying "Build an estimate".
+  const _needsEst = ((DOC_PREREQUISITES[type] || {}).needs || []).indexOf('estimate') !== -1;
+  if (_needsEst && !(window._customerEstimates || []).length && typeof window.loadEstimates === 'function' && window._customerId) {
+    try { await window.loadEstimates(window._customerId); } catch (_) { /* the check below still runs */ }
+  }
   const data = getCustomerDocData();
   const check = checkPrerequisites(type, data);
 

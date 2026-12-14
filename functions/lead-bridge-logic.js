@@ -433,6 +433,13 @@ function phoneDuplicatePatch(existing, newLead, sourceId, nowIso) {
     externalLeadIds: ids,
     lastExternalRequestAt: String(nowIso || ''),
   };
+  // A repeat request that brings an email fills a blank one on the card
+  // (J-021, 2026-12-14). Never overwrites an email the card already has.
+  const newEmail = String(newLead.email || '').trim();
+  if (!String(existing.email || '').trim() && newEmail.length <= 254
+      && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(newEmail)) {
+    patch.email = newEmail;
+  }
   // Thumbtack bills every lead, repeats included — keep the card's cost whole.
   if (Number(newLead.leadCost) > 0) {
     patch.leadCost = Math.round(((Number(existing.leadCost) || 0) + Number(newLead.leadCost)) * 100) / 100;

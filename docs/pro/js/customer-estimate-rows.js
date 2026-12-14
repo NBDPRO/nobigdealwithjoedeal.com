@@ -318,6 +318,38 @@
     return est.title || est.name || est.addr || 'Estimate';
   }
 
+  // ── Junk entries in an estimates LIST (2026-12-14, J-021) ───────────
+  // Test runs left rows like "GOOD ESTIMATE $1" and "… (COPY)" in the lists.
+  // Nothing is ever deleted: the lists HIDE these by default behind a
+  // "Show N hidden" toggle. Junk is any of:
+  //   - a stored total of $1 or less (grandTotal / total / amount present
+  //     and ≤ 1 — a record with no total at all is a draft, not junk)
+  //   - "(COPY)" in its name (an untouched Duplicate)
+  //   - the word TEST in its name
+  // and never: the lead's primary estimate, one out for or through e-sign,
+  // one shared with the homeowner, or a quick quote that was sent.
+  const JUNK_RULE_TEXT = 'a total of $1 or less, "(COPY)" in the name, or the word TEST in the name';
+  function isJunkEstimate(est, opts) {
+    if (!est || typeof est !== 'object') return false;
+    const o = opts || {};
+    if (o.primaryId && String(est.id) === String(o.primaryId)) return false;
+    const sig = String(est.signatureStatus || '');
+    if (sig === 'signed' || sig === 'sent' || sig === 'viewed') return false;
+    if (est.sharedWithHomeowner === true) return false;
+    if (est.type === 'quick_quote' && est.status && String(est.status).toLowerCase() !== 'draft') return false;
+    const label = [est.title, est.name].filter(function (s) { return typeof s === 'string'; }).join(' ');
+    if (/\(\s*copy\s*\)/i.test(label)) return true;
+    if (/\btest\b/i.test(label)) return true;
+    const hasTotal = est.grandTotal != null || est.total != null || est.amount != null;
+    return hasTotal && estimateValue(est) <= 1;
+  }
+  // { shown, hidden } in the list's own order.
+  function partitionEstimates(list, opts) {
+    const shown = [], hidden = [];
+    (Array.isArray(list) ? list : []).forEach(function (e) { (isJunkEstimate(e, opts) ? hidden : shown).push(e); });
+    return { shown: shown, hidden: hidden };
+  }
+
   // ── Tier + workmanship warranty of a SAVED estimate (2026-09-25) ────
   // Job Templates showed a Good/Better/Best row that priced nothing: all 107
   // templates resolve to identical totals at every tier. The saved tier was a
@@ -777,6 +809,9 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    isJunkEstimate: isJunkEstimate,
+    partitionEstimates: partitionEstimates,
+    JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
