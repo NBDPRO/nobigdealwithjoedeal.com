@@ -20,7 +20,7 @@
   if (typeof window === 'undefined') return;
   const w = window;
 
-  const WON = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'collections', 'warranty_claim', 'Complete'];
+  const WON = ['closed', 'install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'invoiced', 'collections', 'warranty_claim', 'Complete'];
   const ACTIVE_RE = /contract|install|material|schedul|production|permit|supplement/i;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

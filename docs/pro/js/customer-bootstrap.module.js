@@ -494,7 +494,8 @@ function _revalidateLeadInBackground(id, hydratedLead) {
           if (n) nameEl.textContent = n;
         }
         const stageEl = document.getElementById('customerStage');
-        if (stageEl && fresh.stage) {
+        // A second job opened from its card keeps its own stage here (customer-jobs.js).
+        if (stageEl && fresh.stage && !window._focusJobId) {
           // _stageLabel is module-scope (imported at the top of this file),
           // reachable from this closure directly — no window bridge needed.
           stageEl.textContent = window.stageLabel(fresh.stage) || fresh.stage;
@@ -2528,6 +2529,27 @@ window.progressStage = async function(target, opts) {
   if (!next) return;
   const { nextStage, label } = next;
 
+  // Closed job moved back (Jo's live test, 2026-12-12): a NEW job at that
+  // stage, or reopen this one? Same two asks as the board (crm-pipeline.js
+  // _askNewJobOrReopen). Cancelling both cancels the move.
+  const _J = window.NBDJobs;
+  if (_J && typeof _J.isReopenMove === 'function' && _J.isReopenMove(current, nextStage, window.stageRole)) {
+    const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    if (await _ask(`This job is Closed. Start a NEW job for this customer at "${label}"?\n\nThe closed job stays as it is, with its own card.`)) {
+      try {
+        await _J.startNewJobAt({ ...lead, id: window._customerId || lead.id }, nextStage, {
+          stageRole: typeof window.stageRole === 'function' ? window.stageRole(nextStage) : undefined,
+          jobType: lead.jobType,
+        });
+        if (window.showToast) window.showToast('New job started. The closed job is kept.', 'success');
+      } catch (_newJobErr) {
+        if (window.showToast) window.showToast('Could not start the new job. Try again.', 'error');
+      }
+      return;
+    }
+    if (!(await _ask(`Reopen the closed job and move it back to "${label}" instead?`))) return;
+  }
+
   // 3-day cancellation window (2026-10-04): a move that starts the work
   // (materials ordered, crew scheduled, …) before lead.cancelBy says so in
   // the confirm. Warn, never block — "Move" still moves.
@@ -4016,6 +4038,9 @@ window.generateCertFromEstimate = async function(estimateId) {
   if (!_certNbd && _certPfx.toUpperCase() === 'NBD') _certPfx = 'CUS';
   const accent = (getComputedStyle(document.documentElement)
     .getPropertyValue('--orange') || '').trim() || '#BD5728';
+  // The installed iPhone app (window._iosApp) has one window, so no popup there: the certificate opens in the
+  // in-app document viewer (Share PDF / Preview PDF), without the popup's own Print button and its script.
+  const _inApp = window._iosApp === true;
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Warranty Certificate — ${custName}</title>
@@ -4063,11 +4088,16 @@ window.generateCertFromEstimate = async function(estimateId) {
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>
   </div>
-  <button class="print-btn" id="certPrintBtn">🖨️ Print Certificate</button>
+  ${_inApp ? '' : '<button class="print-btn" id="certPrintBtn">🖨️ Print Certificate</button>'}
 </div>
-<script>document.getElementById('certPrintBtn').addEventListener('click',function(){window.print();});<\/script>
+${_inApp ? '' : `<script>document.getElementById('certPrintBtn').addEventListener('click',function(){window.print();});<\/script>`}
 </body></html>`;
 
+  if (_inApp) {
+    if (window.NBDDocViewer) window.NBDDocViewer.open({ html, title: 'Warranty Certificate', filename: 'Warranty-Certificate.pdf' });
+    else if (typeof showToast === 'function') showToast('Could not open the certificate. Reload the page and try again.', 'error');
+    return;
+  }
   const win = window.open('', '_blank');
   if (win) {
     win.document.write(html);

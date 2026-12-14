@@ -88,8 +88,8 @@
         const urlKill = new URLSearchParams(location.search).has('nosw');
         let remoteKill = false;
         try {
-          const r = await fetch('/pro/nosw.txt', { method: 'HEAD', cache: 'no-store' });
-          remoteKill = r.ok;
+          const r = await fetch('/pro/nosw.txt', { cache: 'no-store' });
+          remoteKill = r.ok && /^\s*kill/i.test(await r.text());
         } catch (_) { /* network flake — fail safe (SW allowed) */ }
         swKilled = urlKill || remoteKill;
         if (swKilled) {

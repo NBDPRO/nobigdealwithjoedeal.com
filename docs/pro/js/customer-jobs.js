@@ -43,6 +43,61 @@
   }
   function pickLead(l) { const o = {}; J().JOB_FIELDS.forEach((f) => { if (l[f] !== undefined) o[f] = l[f]; }); return o; }
 
+  // ── The job you opened (Jo, 2026-12-12 live test) ──────────────────────
+  // customer.html?id=X&job=Y comes from a second job's card. The header then
+  // shows THAT job's stage, with a note naming the job the customer's card is
+  // on. Stage moves for that job stay on its board card, so the header's
+  // "Move to" button and the badge's Edit Info shortcut (which change the
+  // current job) are set aside while it shows.
+  function focusJobId() {
+    const v = new URLSearchParams(location.search).get('job');
+    return v && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : null;
+  }
+  /** PURE: the job to show in the header, or null (no id, unknown, or the current job). */
+  function focusJob(l, jobs, jobId) {
+    if (!l || !jobId) return null;
+    const j = (jobs || []).find((x) => x && x.id === jobId);
+    return j && j.id !== l.activeJobId ? j : null;
+  }
+  function customerHref(id) {
+    return (window.NBDUrl && typeof window.NBDUrl.customer === 'function' && window.NBDUrl.customer(id))
+      || ('/pro/customer.html?id=' + encodeURIComponent(id));
+  }
+  /** The customer page with another job showing in the header. */
+  function jobHref(leadId, jobId) {
+    const base = customerHref(leadId);
+    return base + (base.indexOf('?') === -1 ? '?' : '&') + 'job=' + encodeURIComponent(jobId);
+  }
+  function applyFocus(l, jobs) {
+    const j = focusJob(l, jobs, focusJobId());
+    window._focusJobId = j ? j.id : null;
+    if (!j) return null;
+    const stage = String(j.stage || 'new');
+    const badge = document.getElementById('customerStage');
+    if (badge) {
+      badge.textContent = (typeof window.stageLabel === 'function' && window.stageLabel(stage)) || stageText(stage);
+      badge.className = 'stage-badge stage-' + stage.toLowerCase().replace(/[_\s]+/g, '-');
+      badge.dataset.jobFocus = '1';
+      badge.setAttribute('title', 'This job\'s stage. Move it from its card on the board.');
+      if (!document.getElementById('jobFocusNote') && badge.parentNode) {
+        const cur = (jobs || []).find((x) => x && x.id === l.activeJobId);
+        const note = document.createElement('div');
+        note.id = 'jobFocusNote';
+        note.className = 'cj-focus-note';
+        note.appendChild(document.createTextNode('Showing ' + (j.title || 'this job') + '. The customer\'s card is on '
+          + ((cur && cur.title) || 'their current job') + '. '));
+        const a = document.createElement('a');
+        a.href = customerHref(l.id);
+        a.textContent = 'Show the current job';
+        note.appendChild(a);
+        badge.parentNode.insertBefore(note, badge.nextSibling);
+      }
+    }
+    const btn = document.getElementById('stageProgressBtn');
+    if (btn) btn.classList.add('cj-hidden');
+    return j;
+  }
+
   function panel() {
     let p = document.getElementById('jobsPanel');
     if (p) return p;
@@ -101,8 +156,10 @@
       const st = standing(l, j);
       const addr = j.property && j.property.address && j.property.address !== l.address ? '<div style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">📍 ' + esc(j.property.address) + '</div>' : '';
       const cost = _costs ? costLine(eff.jobValue, _costs[j.id]) : '';
-      return '<div class="cj-row" data-cj-job="' + esc(j.id) + '" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid var(--br,rgba(255,255,255,.08));">'
-        + '<div style="min-width:0;"><div style="font-weight:700;font-size:13px;">' + esc(j.title || 'Job') + '</div>'
+      return '<div class="cj-row' + (j.id === window._focusJobId ? ' cj-row-focus' : '') + '" data-cj-job="' + esc(j.id) + '" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid var(--br,rgba(255,255,255,.08));">'
+        + '<div style="min-width:0;"><div style="font-weight:700;font-size:13px;">' + (j.id !== l.activeJobId && j.id !== window._focusJobId
+          ? '<a class="cj-job-link" href="' + esc(jobHref(l.id, j.id)) + '">' + esc(j.title || 'Job') + '</a>'
+          : esc(j.title || 'Job')) + '</div>'
         + '<div style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + esc(stageText(eff.stage)) + (money(eff.jobValue) ? ' · ' + esc(money(eff.jobValue)) : '') + '</div>'
         + (cost ? '<div class="cj-cost" style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + esc(cost) + '</div>' : '')
         + addr + '</div>'
@@ -124,7 +181,7 @@
   // rejects and drops a dead tag, so a failed fetch is said here and the next
   // tap fetches again.
   const ADD_BUNDLE = 'customerjobsadd';
-  const ADD_FILES = ['js/customer-jobs-add.js?v=1'];
+  const ADD_FILES = ['js/customer-jobs-add.js?v=2'];
   function loader() {
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return null;
@@ -160,6 +217,7 @@
     _done = true;
     let jobs = [];
     try { jobs = await J().loadLead(l.id); } catch (_) { return true; }
+    applyFocus(l, jobs);
     render(l, jobs);
     if (location.hash === '#addJob') openAdd();
     loadCosts(l, jobs);
@@ -185,6 +243,6 @@
     load().then((ok) => { if (ok || tries > 30) clearInterval(timer); });
   }, 1000);
 
-  window.NBDCustomerJobs = { _standing: standing, _render: render, _costsByJob: costsByJob, _costLine: costLine, openAdd };
+  window.NBDCustomerJobs = { _standing: standing, _render: render, _costsByJob: costsByJob, _costLine: costLine, _focusJob: focusJob, _applyFocus: applyFocus, _jobHref: jobHref, openAdd };
   loader();
 })();

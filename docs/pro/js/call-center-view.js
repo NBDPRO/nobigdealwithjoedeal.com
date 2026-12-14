@@ -1909,7 +1909,7 @@
 
   // The AI next step reads next-step-logic.js, fetched once when the Call
   // Center opens (never at boot; no next-step row until it has arrived).
-  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=4';
+  var NEXT_STEP_JS = '/pro/js/next-step-logic.js?v=5';
   function loadNextStep() {
     if (window.NBDNextStep || isViewer() || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
     Promise.resolve(window.ScriptLoader.load(NEXT_STEP_JS)).then(function () { if (state.loaded) render(); }, function () { /* no next-step rows */ });
@@ -2018,7 +2018,7 @@
     var c = byId(id);
     if (!c) return;
     try {
-      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=6');
+      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=7');
     } catch (_) { /* reported below */ }
     if (!window.NBDCallBrief) { status(id, 'Could not open the call brief. Try again in a moment.'); return; }
     var lead = c.leadId ? leadsById()[c.leadId] : null;
