@@ -395,6 +395,50 @@ async function main() {
     ok('the check is made on the estimate as the server has it, not on the list on screen', s.ok === false && /out for signature/.test(s.message) && S.of('registry').length === 0, s);
   });
 
+  await section('1b. The estimate is signed or sent for signature while a question is open: the lock is checked again before the write (B3, repair 2026-12-14)', async () => {
+    const SIGNED = /^This estimate is signed, so it stays with its customer\.$/;
+    const OUT = /^This estimate is out for signature, so it stays with its customer for now\.$/;
+    const shared = [{ id: 'D1', estimateId: 'E1', leadId: 'L1', sentAt: '2026-12-01T10:00:00.000Z' }];
+    const claim = { carrier: 'Example Mutual', number: 'CLM-TEST-0003', deductible: 1000 };
+
+    // The homeowner-link question is open; the estimate is signed under it.
+    const A = boot({ deals: shared });
+    A.W.nbdConfirm = async (m) => { A.calls.push(['confirm', m]); A.fs['estimates/E1'].signatureStatus = 'signed'; return true; };
+    const a = await A.L.assign('E1', 'L2');
+    ok('a move: refused with the signed sentence', a && a.ok === false && SIGNED.test(a.message), a);
+    ok('…nothing written, the dashboard\'s assign never called, the open deal untouched', A.writes().length === 0 && A.of('registry').length === 0 && A.of('deal').length === 0 && A.est('E1').leadId === 'L1', A.calls);
+
+    // The same for Unassign, with the sent-for-signature wording.
+    const U = boot({ deals: shared });
+    U.W.nbdConfirm = async (m) => { U.calls.push(['confirm', m]); U.fs['estimates/E1'].signatureStatus = 'sent'; return true; };
+    const u = await U.L.assign('E1', null);
+    ok('an unassign: refused with the out-for-signature sentence', u && u.ok === false && OUT.test(u.message) && U.writes().length === 0 && U.of('registry').length === 0 && U.est('E1').leadId === 'L1', [u, U.calls]);
+
+    // The claim question is open (Unassign with a claim); the estimate gets a signed price under it.
+    const C = boot({ estimates: { E1: Object.assign({}, ESTIMATES().E1, { claim }) } });
+    C.answers.push(() => { C.fs['estimates/E1'].signedPrice = { cents: 1277500 }; return 'yes'; });
+    const c = await C.L.assign('E1', null);
+    ok('after the claim question: refused, and the claim and customer are still there', c && c.ok === false && SIGNED.test(c.message) && C.writes().length === 0 && C.of('registry').length === 0 && same(C.est('E1').claim, claim) && C.est('E1').leadId === 'L1', [c, C.calls]);
+
+    // Both questions, the lock lands during the second one.
+    const D = boot({ deals: shared, estimates: { E1: Object.assign({}, ESTIMATES().E1, { claim }) } });
+    D.confirmAnswer = true;
+    D.answers.push(() => { D.fs['estimates/E1'].signatureStatus = 'viewed'; return 'yes'; });
+    const d = await D.L.assign('E1', null);
+    ok('with the link question and then the claim question, the last one is the one that is checked after', d && d.ok === false && OUT.test(d.message) && D.of('confirm').length === 1 && D.cards.length === 1 && D.writes().length === 0 && D.of('registry').length === 0, [d, D.calls]);
+
+    // A status that is not a lock (declined) while a question is open does not stop it.
+    const F = boot({ deals: shared });
+    F.W.nbdConfirm = async (m) => { F.calls.push(['confirm', m]); F.fs['estimates/E1'].signatureStatus = 'declined'; return true; };
+    const f = await F.L.assign('E1', 'L2');
+    ok('declined is not a lock: the move goes through', f && f.ok === true && F.est('E1').leadId === 'L2' && F.of('registry').length === 1, f);
+
+    // No question, no second read: an unassign with nothing to ask is still one read of the estimate.
+    const N = boot();
+    const n = await N.L.assign('E1', null);
+    ok('with nothing to ask the estimate is read once, as before', n.ok === true && N.of('read').filter((r) => r[1] === 'estimates/E1').length === 1, N.of('read'));
+  });
+
   await section('2. Assign puts the customer\'s email and phone on the estimate (NC-07, SAD-04)', async () => {
     const B = boot();
     const r = await B.L.assign('E2', 'L3');

@@ -887,12 +887,15 @@
     }).then(function (a) { return a === 'yes'; });
   }
   // The question stayed open as long as the rep took. Read the estimate again and
-  // stop, writing nothing, if what he agreed to is no longer what would happen.
+  // stop, writing nothing, if it was signed or sent for signature meanwhile, or
+  // if what he agreed to is no longer what would happen.
   // → { est } (the estimate as it is now) or { no: message }.
   function stillSo(estimateId, est, named) {
     return readDoc('estimates', estimateId).then(function (f) {
       if (!f) return { est: est };   // no answer: the same fallback the first read takes
       if (f._missing) return { no: 'Could not load that estimate. Try again.' };
+      var V2 = root.EstimateV2UI, lock = V2 && typeof V2.lockOf === 'function' ? V2.lockOf(f) : null;
+      if (lock) return { no: LOCKED[lock] };
       var now = atRisk(f);
       if (String(f.leadId || '') !== String(est.leadId || '') || (named && ((now.claim && !named.claim) || now.photos > named.photos))) {
         return { no: 'This estimate changed while you were deciding, so nothing was changed. Try again.' };
