@@ -128,7 +128,7 @@ See you then!
       // would re-inject NBD's phone/email/site (and misroute reply_to to Joe).
       // NBD keeps the exact literal; a tenant with no contact set renders blank.
       companyPhone:     isNbd ? '(859) 420-7382'              : (c.phone   || ''),
-      companyEmail:     isNbd ? 'jd@nobigdealwithjoedeal.com' : (c.email   || ''),
+      companyEmail:     isNbd ? 'info@nobigdealwithjoedeal.com' : (c.email   || ''),
       companyWebsite:   isNbd ? 'nobigdealwithjoedeal.com'    : (c.website || ''),
     };
   },

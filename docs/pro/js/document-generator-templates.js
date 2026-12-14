@@ -1740,7 +1740,7 @@
         <div class="tagline">${tagline}</div>
         <p style="margin-top:16px;font-size:14px;opacity:0.9;max-width:500px;margin-left:auto;margin-right:auto;">
           Your trusted partner for roofing and exteriors.
-          We handle everything from the first roof check to the final nail — so you don't have to stress.</p>
+          We handle the roofing work from the first roof check to the final nail — so you don't have to stress.</p>
       </div>
 
       ${services.length || d.serviceArea ? `<div class="section">

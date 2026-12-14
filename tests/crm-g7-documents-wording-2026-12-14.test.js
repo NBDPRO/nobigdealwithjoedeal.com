@@ -19,6 +19,10 @@
  *      insurer", no "5-Star Service", and the job-template rep notes
  *      (scopeNotes: "GAF Certified" / "TAMKO Team certified") never reach
  *      customer output
+ *   9  Joe's Dec 14 15:19 decisions: the intro tagline "We handle the roofing
+ *      work …", and info@ as NBD's contact on customer documents, PDFs and
+ *      customer email (Zelle, From: senders and internal alerts stay jd@ and
+ *      are not pinned here)
  *
  * Fake data only. Run: node tests/crm-g7-documents-wording-2026-12-14.test.js
  */
@@ -310,6 +314,114 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
     ok('rep notes: the estimate payload Create estimate saves carries none of them', withNotes.length > 0 && rows > 0 && leaks.length === 0, 'rows=' + rows + ' leaks=' + leaks.join(', '));
     ok('rep notes: no customer-facing template description says "certified"', !(w.NBD_JOB_TEMPLATES || []).some((t) => /certified/i.test(t.description || '')));
     ok('rep notes: none of them appear in any rendered document', !/TAMKO Team certified|we are GAF Certified/i.test(all));
+  }
+}
+
+section('9. Joe\'s Dec 14 15:19 decisions: intro tagline; info@ is NBD\'s contact on customer paper');
+{
+  const intro = T['company-intro'];
+  ok('tagline: the company intro says "We handle the roofing work from the first roof check to the final nail"',
+    intro.includes("We handle the roofing work from the first roof check to the final nail — so you don't have to stress."), intro.slice(0, 900));
+  ok('tagline: no "We handle everything" in any rendered document', !/We handle everything/i.test(Object.keys(T).map((k) => T[k]).join(' ')));
+  // Every rendered docgen / engine document: NBD's contact is info@, never jd@.
+  // (Zelle lines are deliberately out of scope and are not pinned either way.)
+  const shown = Object.keys(R).filter((k) => /info@nobigdealwithjoedeal\.com/.test(R[k]));
+  ok('contact: the rendered NBD documents show info@ (positive control: 15+ of them)', shown.length >= 15, shown.join(', '));
+  ok('contact: no rendered NBD document shows jd@', !Object.keys(R).some((k) => /jd@nobigdealwithjoedeal\.com/.test(R[k])));
+
+  // Server PDF chrome (functions/render-pdf.js NBD_DOC_COMPANY), evaluated from source:
+  // render-pdf.js needs firebase-admin, which this sandbox does not install.
+  const rp = read('functions/render-pdf.js');
+  const at = rp.indexOf('const NBD_DOC_COMPANY = {');
+  const open = rp.indexOf('{', at);
+  const lit = rp.slice(open, K.matchBrace(rp, open) + 1);
+  const co = vm.runInNewContext('(' + lit + ')', {});
+  ok('render-pdf NBD chrome: brandContact / footerContact / email are info@',
+    co.isNbd === true && co.brandContact === '(859) 420-7382 · info@nobigdealwithjoedeal.com'
+    && co.footerContact === '(859) 420-7382 · info@nobigdealwithjoedeal.com · Greater Cincinnati, OH'
+    && co.email === 'info@nobigdealwithjoedeal.com', JSON.stringify([co.brandContact, co.footerContact, co.email]));
+
+  // Money paper (invoice / receipt PDFs): the real payload builder.
+  const MP = require('../functions/money-paper-logic.js');
+  const inv = { invoiceNumber: 'INV-9', total: 100, lineItems: [{ description: 'Gutter repair', qty: 1, unitPrice: 100 }] };
+  const ip = MP.invoicePayload(inv, { id: 'L1', name: 'Test Homeowner', address: '1 Test St' }, 'i1', Date.UTC(2026, 11, 14), null);
+  ok('money paper: the invoice PDF payload is prepared by Joe at info@', ip && ip.preparedBy && ip.preparedBy.email === 'info@nobigdealwithjoedeal.com', JSON.stringify(ip && ip.preparedBy));
+
+  // CRM email templates (email_system.js): NBD's {companyEmail} is info@; a tenant keeps its own.
+  const es = (brand) => {
+    const win = { _brand: () => brand, _user: { displayName: 'Riley Rep' } }; win.window = win;
+    const sb = { window: win, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+      console: { log() {}, warn() {}, error() {} }, setTimeout, Date, Promise, JSON };
+    vm.createContext(sb);
+    vm.runInContext(read('docs/pro/js/email_system.js'), sb, { filename: 'email_system.js' });
+    return win.emailSystem.populateTemplate('estimateReady', { customerName: 'Pat' });
+  };
+  const nbdMail = es(null);
+  const oaksMail = es({ legalName: 'Oaks Roofing', contact: { email: 'office@oaks.example', phone: '(513) 555-0100' } });
+  ok('email templates: NBD signs with info@, not jd@', /info@nobigdealwithjoedeal\.com/.test(nbdMail.body) && !/jd@/.test(nbdMail.body), nbdMail.body.slice(-160));
+  ok('email templates: another company keeps its own email (tenant behaviour unchanged)', /office@oaks\.example/.test(oaksMail.body) && !/nobigdealwithjoedeal/.test(oaksMail.body), oaksMail.body.slice(-160));
+
+  // The prepared-by / letterhead email the client sends to the server PDFs.
+  // Each file's real `email:` expression (in its `const preparedBy` block) is
+  // cut out and evaluated for NBD and for another tenant: NBD gets info@,
+  // the tenant keeps its own brand.contact.email.
+  const emailExpr = (f, marker) => {
+    const srcEm = read(f);
+    const posEm = srcEm.indexOf('email:', srcEm.indexOf(marker));
+    return srcEm.slice(posEm + 'email:'.length, srcEm.indexOf('\n', posEm)).trim().replace(/,$/, '');
+  };
+  const TEN = { email: 'office@oaks.example' };
+  [['docs/pro/js/document-generator.js', 'const preparedBy', { _pbNbd: true }, { _pbNbd: false, _pbCo: TEN }],
+    ['docs/pro/js/warranty-cert.js', 'const preparedBy', { isNbd: true }, { isNbd: false, _bc: TEN }],
+    ['docs/pro/js/photo-report.js', 'const preparedBy', { isNbd: true }, { isNbd: false, _bc: TEN }],
+    ['docs/pro/js/inspection-report-engine.js', 'const preparedBy', { isNbd: true }, { isNbd: false, _bc: TEN }],
+    ['docs/pro/js/estimate-v2-ui.js', 'const preparedBy', {}, null],
+  ].forEach(([f, marker, nbdCtx, tenCtx]) => {
+    const exprEm = emailExpr(f, marker);
+    const nbdVal = vm.runInNewContext('(' + exprEm + ')', nbdCtx);
+    const tenVal = tenCtx ? vm.runInNewContext('(' + exprEm + ')', tenCtx) : 'office@oaks.example';
+    ok(f.replace('docs/pro/js/', '') + ': NBD prepared-by email is info@; a tenant keeps its own',
+      nbdVal === 'info@nobigdealwithjoedeal.com' && tenVal === 'office@oaks.example', JSON.stringify([nbdVal, tenVal]));
+  });
+  {
+    // warranty-cert.js letterhead line under the brand: the real ${…} expression, evaluated.
+    const srcWc = read('docs/pro/js/warranty-cert.js');
+    const posWc = srcWc.indexOf("${isNbd ? '(859) 420-7382");
+    const exprWc = srcWc.slice(posWc + 2, K.matchBrace(srcWc, posWc + 1));
+    const esc = (v) => String(v);
+    const nbdLine = vm.runInNewContext('(' + exprWc + ')', { isNbd: true, escCert: esc, _bc: {} });
+    const tenLine = vm.runInNewContext('(' + exprWc + ')', { isNbd: false, escCert: esc, _bc: { phone: '(513) 555-0100', email: 'office@oaks.example' } });
+    ok('warranty-cert.js letterhead: NBD shows info@; a tenant its own phone and email',
+      nbdLine === '(859) 420-7382 · info@nobigdealwithjoedeal.com' && tenLine === '(513) 555-0100 · office@oaks.example', JSON.stringify([nbdLine, tenLine]));
+  }
+
+  // Customer / lead email: replies go to info@ (From stays jd@: sender verification).
+  const ST = require('../functions/storm-tips-logic.js');
+  const GC = require('../functions/guide-copy-logic.js');
+  ok('storm tips: reply-to info@, From still jd@', ST.REPLY_TO === 'info@nobigdealwithjoedeal.com' && /jd@nobigdealwithjoedeal\.com/.test(ST.FROM));
+  const gHtml = GC.emailHtml({ slug: GC.GUIDE_SLUGS[0], postalAddress: '' }) || '';
+  ok('guide copy: reply-to info@, and the visible footer shows it', GC.REPLY_TO === 'info@nobigdealwithjoedeal.com'
+    && /info@nobigdealwithjoedeal\.com/.test(gHtml) && !/jd@/.test(gHtml), gHtml.slice(-300));
+  // These need firebase deps to require(), so the constant / template is cut
+  // out of each file and evaluated.
+  const constVal = (f, name) => {
+    const srcRt = read(f);
+    const posRt = srcRt.indexOf('const ' + name + ' = ');
+    return vm.runInNewContext('(' + srcRt.slice(posRt + ('const ' + name + ' = ').length, srcRt.indexOf(';\n', posRt)) + ')', {});
+  };
+  ['functions/estimate-email.js', 'functions/storm-report-email.js', 'functions/review-ask-auto.js', 'functions/funnel-recovery.js']
+    .forEach((f) => { const replyTo = constVal(f, 'REPLY_TO'); ok(f.replace('functions/', '') + ': customer reply-to is info@', replyTo === 'info@nobigdealwithjoedeal.com', replyTo); });
+  {
+    const srcLf = read('functions/lead-followup.js');
+    const posLf = srcLf.indexOf('reply_to:', srcLf.indexOf('MessagingControls.guardEmail(db, {'));
+    const lfReplyTo = vm.runInNewContext('(' + srcLf.slice(posLf + 'reply_to:'.length, srcLf.indexOf('\n', posLf)).trim().replace(/,$/, '') + ')', {});
+    ok('lead-followup.js: reply-to on the lead follow-up email is info@', lfReplyTo === 'info@nobigdealwithjoedeal.com', lfReplyTo);
+    const srcEf = read('functions/email-functions.js');
+    const posEf = srcEf.indexOf('const BRANDED_EMAIL_TEMPLATE = ');
+    const tplFn = vm.runInNewContext('(' + srcEf.slice(posEf + 'const BRANDED_EMAIL_TEMPLATE = '.length, srcEf.indexOf('`;\n', posEf) + 1) + ')', { TEMPLATE_STYLES: '' });
+    const footer = visibleText(tplFn('Your estimate', '<p>Hi</p>'));
+    ok('email-functions.js: the branded customer email footer shows info@, not jd@',
+      footer.includes('No Big Deal Home Solutions | (859) 420-7382 | info@nobigdealwithjoedeal.com') && !/jd@/.test(footer), footer.slice(-200));
   }
 }
 
