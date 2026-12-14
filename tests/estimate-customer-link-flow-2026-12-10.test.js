@@ -1971,6 +1971,33 @@ async function main() {
     K.answers.push(btnId(/^Update customer$/));
     const rk2 = await K.T.sendForSignature();
     ok('control: a good email typed over it goes through (the question is about the malformed one on record)', rk2 === 'sent' && K.of('callable').length === 1 && K.of('callable')[0][2].signers[0].email === 'quin.new@example.test', [rk2, K.cards.map((c) => c.title + ' | ' + c.body)]);
+
+    // Mutation checks (F8). The send's auto-fill takes back only text that is NOT an email: a usable email on the record still
+    // fills a box the rep emptied (the oldest behaviour of that step), and a customer picked on the card who has no name and only a
+    // malformed email keeps that text in the box, so the rep can see it (the guard clears what the auto-fill itself put there, no more).
+    const GC = boot();
+    await open(GC, { leadId: 'L1' });
+    GC.typeIn({ email: '' });
+    GC.price();
+    const rgc = await GC.T.sendForSignature();
+    const sgc = (GC.of('callable')[0] || [])[2];
+    ok('F8: a box the rep emptied, a customer with a good email on record: Send fills it from the record and sends to it', rgc === 'sent' && !!sgc && same(sgc.signers.map((s) => s.email), ['devon@example.test']) && GC.st().customer.email === 'devon@example.test', [rgc, sgc, GC.st().customer.email]);
+    const GR = mk(RAY);
+    await open(GR, { leadId: 'LR' });
+    GR.typeIn({ email: '' });
+    GR.price();
+    const rgr = await GR.T.sendForSignature();
+    const sgr = (GR.of('callable')[0] || [])[2];
+    ok('F8: ...and for a customer whose main email is malformed, the good second one fills the emptied box and gets the request', rgr === 'sent' && !!sgr && same(sgr.signers.map((s) => s.email), ['ray.alt@example.test']), [rgr, sgr, GR.el('v2signStatus').textContent]);
+    const NIL = { id: 'LZ', firstName: '', lastName: '', address: '16 Pine St, Dayton, OH 45402', email: 'n/a@', altEmails: [], phone: '513-555-0169' };
+    const NL = mk(NIL);
+    await open(NL, {});
+    NL.typeIn({ phone: '513-555-0169' });
+    NL.price();
+    NL.answers.push(rowId(/16 Pine St/));
+    const rnl = await NL.T.sendForSignature({ inPerson: true });
+    ok('F8: picked on the card with no name and only a malformed email: the line asks for the name, nothing is saved or sent', rnl === 'failed' && NL.el('v2signStatus').textContent === 'Add the customer name (Customer step) first.' && NL.saves().length === 0 && NL.of('callable').length === 0, [rnl, NL.el('v2signStatus').textContent]);
+    ok('F8: ...and the malformed text the card brought is still in the box, not silently emptied', NL.st().customer.email === 'n/a@' && NL.st().customer.leadId === 'LZ', NL.st().customer);
   });
 
   await section('P. The real card on a small page: text only, and nothing happens until a tap', async () => {
