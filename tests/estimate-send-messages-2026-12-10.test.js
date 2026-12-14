@@ -839,11 +839,15 @@ async function main() {
     const TEAM = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
     const denied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
     // An estimate this builder saved and that the rules now refuse to update (a rep, a teammate's estimate).
-    async function savedThen(err) {
+    // owner: whose estimate the saved copy is. A teammate's ('u2') unless said (the rep is 'u1'); null = no owner on it.
+    // (Before F2 the fixture left the rep's own uid on it and the wording ignored the owner.)
+    async function savedThen(err, owner) {
       const B = boot();
       await open(B, { leadId: 'L1' });
       B.price();
       const id = await B.V2.save();
+      const doc = B.fs['estimates/' + id];
+      if (owner === null) delete doc.userId; else doc.userId = owner === undefined ? 'u2' : owner;
       B.W._saveEstimate = async () => { throw err; };
       return { B, id };
     }
@@ -883,6 +887,29 @@ async function main() {
       await X.B.V2.save();
       ok('a refusal given as ' + what + ' is a teammate\'s estimate too', X.B.el('v2saveStatus').textContent === TEAM, X.B.el('v2saveStatus').textContent);
     }
+
+    // F2 (2026-12-14): the same refusal on the rep's OWN estimate is a session, role or App Check problem, not a
+    // teammate: the old wording stays. The teammate wording needs the saved estimate's owner to differ from the rep.
+    const RAW = 'Save error: Missing or insufficient permissions.';
+    for (const [what, owner] of [['the rep\'s own estimate (userId = the rep)', 'u1'], ['an estimate with no owner on it', null], ['an estimate whose owner is blank', ''], ['an owner that is not text', 7]]) {
+      const Y = await savedThen(denied(), owner);
+      const rY = await Y.B.V2.save();
+      ok('F2: permission-denied on ' + what + ': the save line keeps the old wording, not the teammate\'s', rY == null && Y.B.el('v2saveStatus').textContent === RAW, [rY, Y.B.el('v2saveStatus').textContent]);
+      ok('...and no toast calls it a teammate\'s', Y.B.toastsOf(TEAM).length === 0 && !Y.B.toasts().some((m) => /teammate/i.test(m)), Y.B.toasts());
+      const Z = await savedThen(denied(), owner);
+      const rZ = await Z.B.T.sendForSignature();
+      ok('F2: ...and Send for Signature on ' + what + ' does not say whose it is either', rZ === 'failed' && Z.B.of('callable').length === 0 && !/teammate/i.test(Z.B.el('v2signStatus').textContent) && Z.B.el('v2signStatus').textContent === 'The estimate did not save — nothing was sent.', [rZ, Z.B.el('v2signStatus').textContent]);
+    }
+    // A teammate's estimate by a different spelling of the owner is still a teammate's; the rep's own uid is not.
+    const T2 = await savedThen(denied(), 'someone-else');
+    await T2.B.V2.save();
+    ok('F2: control: an estimate owned by anyone else is a teammate\'s', T2.B.el('v2saveStatus').textContent === TEAM, T2.B.el('v2saveStatus').textContent);
+    // The owner is read at the save: an estimate handed over between two saves (Assign / reopen) is judged by who owns it now.
+    const H2 = await savedThen(denied(), 'u1');
+    await H2.B.V2.save();
+    H2.B.fs['estimates/' + H2.id].userId = 'u2';
+    await H2.B.V2.save();
+    ok('F2: the owner is read again at every save (first own, then a teammate\'s)', H2.B.el('v2saveStatus').textContent === TEAM, H2.B.el('v2saveStatus').textContent);
 
     // The homeowner link: the server refuses a deal link on a teammate's estimate, and a second try cannot change that.
     const REF = 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.';

@@ -6200,6 +6200,7 @@
   async function _saveOnce(opts) {
     _savedIdOut = null;
     _saveWhy = '';
+    _savedOwner = '';
     const pinned = await _pinSavedEstimate(opts);
     if (pinned === false) return null;
     try { await _saveInner(opts); }
@@ -6207,6 +6208,14 @@
     return _savedIdOut;
   }
   let _savedIdOut = null;
+  // Whose the saved estimate is (its userId, read by _pinSavedEstimate at the start of the save); '' = not known.
+  let _savedOwner = '';
+  // The rules refuse a rep an update to a TEAMMATE's estimate; the same refusal on the rep's own estimate is a
+  // session, role or App Check problem. Only a known, different owner is called a teammate's.
+  function _isTeammatesEstimate() {
+    const me = _userId();
+    return typeof _savedOwner === 'string' && !!_savedOwner && !!me && _savedOwner !== me;
+  }
   let _saveAsCopyOn = false;
   // { id, ms, lock, leadId }: the estimate this builder last saved, its
   // updatedAt, signing state (_lockOf) and customer then.
@@ -6280,6 +6289,7 @@
     const read = await _readSavedEstimate(id);
     if (!read.ok) return refuse(SAVE_AGAIN_UNREAD);
     const est = read.est;
+    _savedOwner = (est && typeof est.userId === 'string') ? est.userId : '';
     if (!est) {
       window._v2SavedEstimateId = null;
       if (editing === id) window._editingEstimateId = null;
@@ -6512,8 +6522,9 @@
       }
     } catch (e) {
       console.error('[EstimateV2UI] Save failed:', e);
-      // The rules refuse a rep an update to a teammate's estimate: say whose it is (the line under a send says it too).
-      const teammates = updatingExisting && _isPermissionDenied(e);
+      // The rules refuse a rep an update to a teammate's estimate: say whose it is (the line under a send says it too),
+      // but only for an estimate that is a teammate's (F2): the rep's own refused for another reason keeps its own words.
+      const teammates = updatingExisting && _isPermissionDenied(e) && _isTeammatesEstimate();
       if (teammates) _saveWhy = MSG_TEAMMATE_ESTIMATE;
       setStatus(teammates ? MSG_TEAMMATE_ESTIMATE : 'Save error: ' + e.message, 'var(--red,#c53030)');
       if (btn) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
