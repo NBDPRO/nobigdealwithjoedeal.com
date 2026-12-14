@@ -351,6 +351,8 @@ async function main() {
       ok('#' + id + ' is a v2-status line with no inline style', !!e && e.classes.indexOf('v2-status') !== -1 && !e.has('style'), e && e.attrs);
       // F6: a screen reader hears a line that is rewritten under the button (the share line already did).
       ok('#' + id + ' is a polite live region (role="status"), so a refusal is read out', !!e && e.attrs && e.attrs.role === 'status' && e.attrs['aria-live'] === 'polite', e && e.attrs);
+      // Mutation check (F6): a live region that is hidden from assistive technology says nothing.
+      ok('#' + id + ' is not hidden from assistive technology (no aria-hidden, no hidden attribute)', !!e && !e.has('aria-hidden') && !e.has('hidden'), e && e.attrs);
     });
     const css = kit.cssRule(read('docs/pro/css/estimate-send.css'), '.v2-status');
     ok('.v2-status is 13px, not the 10px it was', !!css && css['font-size'] === '13px' && /^1\.[3-6]/.test(css['line-height'] || ''), css);
