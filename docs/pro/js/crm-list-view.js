@@ -230,6 +230,13 @@
     const stageKeys = window._stageKeys || [];
     const labelFor = (k) => (typeof window.stageLabel === 'function' ? window.stageLabel(k) : k);
 
+    // Not read yet is not "no match" (2026-12-13 gutter review, bug 6): before
+    // the first read answers the list is [] and used to say "No leads match".
+    if (!_lastList.length && window._leadsLoaded !== true && !(window._leads && window._leads.length)) {
+      const _msg = window._loadLeadsLastError ? 'Not loaded yet' : 'Loading leads…';
+      wrap.innerHTML = '<div class="crm-list-empty nbd-empty" role="status"><div class="ne-msg">' + _msg + '</div></div>';
+      return;
+    }
     if (!_lastList.length) {
       wrap.innerHTML = '<div class="crm-list-empty nbd-empty"><div class="ne-icon">🔍</div><div class="ne-msg">No leads match</div><div class="ne-sub">Adjust the view or filters above, or add a lead with + ADD LEAD.</div></div>';
       return;

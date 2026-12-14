@@ -224,7 +224,11 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     }
 
     // Wait out the grace period unless we already have an explicit error.
-    if (!s.err && ageMs < FAIL_GRACE_MS) {
+    // A transient first-read error that loadLeads is already auto-retrying
+    // (retry > 0, not exhausted) waits too: the pill used to flash on for the
+    // 600 ms until the retry answered (2026-12-13 gutter review, bug 2).
+    const _retryPending = !!s.err && s.retry > 0 && !s.exhausted;
+    if ((!s.err || _retryPending) && ageMs < FAIL_GRACE_MS) {
       if (banner) banner.style.display = 'none';
       return;
     }

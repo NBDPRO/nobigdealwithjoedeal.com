@@ -1262,10 +1262,12 @@ if (floorTpl) {
     preList.length > 0 && preList.every(function (t) { return t.useCount === 0 && t.lastUsedAt === null; }));
 
   const useTpl = repairA || TPLS[0];
+  // allowUnpriced: these probes count usage; no cost book is loaded here, and
+  // createEstimate now refuses lines with no cost (2026-12-13 gutter review).
   const savedPayloads = [];
   win._saveEstimate = async function (p) { savedPayloads.push(p); return 'est-fake-1'; };
 
-  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 1' }));
+  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 1', allowUnpriced: true }));
   let uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('createEstimate stamps useCount=1 on the used template (' + useTpl.id + ')',
     uEntry && uEntry.useCount === 1, 'got ' + (uEntry && uEntry.useCount));
@@ -1276,7 +1278,7 @@ if (floorTpl) {
   ok('the estimate actually saved through _saveEstimate', savedPayloads.length === 1 &&
     savedPayloads[0] && savedPayloads[0].builder === 'template');
 
-  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 2' }));
+  await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { name: 'Usage probe 2', allowUnpriced: true }));
   uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('second createEstimate increments useCount to 2', uEntry && uEntry.useCount === 2,
     'got ' + (uEntry && uEntry.useCount));
@@ -1298,7 +1300,7 @@ if (floorTpl) {
   // A FAILED save must NOT stamp (stickiness only counts real estimates).
   win._saveEstimate = async function () { throw new Error('save exploded'); };
   let threw = false;
-  try { await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl)); }
+  try { await JT.createEstimate([{ templateId: useTpl.id }], smokeOpts(useTpl, { allowUnpriced: true })); }
   catch (e) { threw = true; }
   uEntry = JT.list().find(function (t) { return t.id === useTpl.id; });
   ok('failed _saveEstimate propagates AND does not stamp usage',

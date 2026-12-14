@@ -1002,7 +1002,10 @@
     const xact = window.NBD_XACT_CATALOG;
 
     sel.forEach(entry => {
-      const tpl = get(entry.templateId);
+      // opts.draftTemplate: the template open in the editor, priced before it
+      // is saved (2026-12-13 gutter review, bug 5). Same id → the draft wins.
+      const tpl = (opts.draftTemplate && opts.draftTemplate.id === entry.templateId)
+        ? opts.draftTemplate : get(entry.templateId);
       if (!tpl) {
         warnings.push('Unknown template: ' + entry.templateId);
         return;
@@ -1603,6 +1606,17 @@
     const resolved = resolveSelection(selection, opts);
     if (!resolved.totals) {
       throw new Error('[JobTemplates] resolve failed: ' + resolved.warnings.join('; '));
+    }
+    // A line with no cost-book entry and no typed $/unit resolves at $0
+    // (costUnset). Saving it put "10 EA = $0" on a customer estimate (Dec 10
+    // Glencross Ave; 2026-12-13 gutter review, bug 4). Refuse the save and
+    // name the lines; opts.allowUnpriced is the explicit escape hatch.
+    const unpriced = (resolved.lines || []).filter(l => l && l.costUnset);
+    if (unpriced.length && opts.allowUnpriced !== true) {
+      const names = unpriced.map(l => l.name || l.code || 'item');
+      const err = new Error('[JobTemplates] unpriced: ' + names.join(', '));
+      err.unpricedLines = names;
+      throw err;
     }
     let payload = buildEstimatePayload(resolved, opts);
     if (opts.upgrades) {
