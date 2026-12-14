@@ -270,6 +270,46 @@ if (_leadModal) _leadModal.addEventListener('click', async (e) => {
     if (ok) closeLeadModal();
   } finally { _leadDiscardAsking = false; }
 });
+// What of the form's Notes box becomes a timeline note (Jo's 2026-12-12 live
+// test). A new lead: the whole text. An edit: only text ADDED to the stored
+// lead.notes, because editLead prefills the box with it and writing the whole
+// box again would repeat the old note on the timeline every save. So: blank
+// before → the whole text; the old text kept at the start → just what was
+// added after it; anything else (rewritten, shortened, cleared, or a lead
+// not in memory) → no timeline note. lead.notes itself always saves.
+function _leadFormNoteText(isNew, priorNotes, newNotes){
+  const now = String(newNotes || '').trim();
+  if (!now) return '';
+  if (isNew) return now;
+  if (priorNotes == null) return '';
+  const before = String(priorNotes).trim();
+  if (!before) return now;
+  if (now === before || !now.startsWith(before)) return '';
+  return now.slice(before.length).trim();
+}
+// Same document shape as the customer page's quick-add note
+// (customer-photo-report-generator.js quickAddNote) and the rules'
+// notes create check: userId = the signed-in rep, leadId = an existing lead.
+// Never fails the save: the lead is already written, so a failure only toasts.
+async function _writeLeadFormNote(leadId, text){
+  try {
+    const uid = (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || (window._user && window._user.uid);
+    if (!uid || typeof window.addDoc !== 'function' || typeof window.collection !== 'function') throw new Error('not signed in');
+    const write = window.addDoc(window.collection(window.db || window._db, 'notes'), {
+      leadId: leadId,
+      userId: uid,
+      text: text,
+      createdAt: window.serverTimestamp(),
+      createdBy: (window.auth && window.auth.currentUser && window.auth.currentUser.email) || (window._currentUser && window._currentUser.email) || 'Unknown',
+    });
+    // Offline: the write is queued on the phone; don't hold Save open for it.
+    if (window.NBDOfflineSync && typeof window.NBDOfflineSync.settle === 'function') await window.NBDOfflineSync.settle(write);
+    else await write;
+  } catch (e) {
+    console.warn('[saveLead] note not added to the timeline:', e && e.message);
+    if (typeof showToast === 'function') showToast('Lead saved, but the note didn’t reach the Notes timeline. Add it on the customer page.', 'warning');
+  }
+}
 document.addEventListener('DOMContentLoaded',()=>{const tm=document.getElementById('taskModal');if(tm)tm.addEventListener('click',e=>{if(e.target===tm)closeTaskModal();});});
 
 async function saveLead(){
@@ -362,11 +402,17 @@ async function saveLead(){
   const _schedWinErr = _schedWinUI ? _schedWinUI.validate('l') : null;
   if (_schedWinErr) { showFormError(_schedWinErr, document.getElementById('lSchedStart')); return; }
 
-  // Prevent double-submit. Two buttons call saveLead: the bottom "Save Lead"
-  // (.msave) and the header bar's "Save" (#leadModalSave). One in-flight
+  // Prevent double-submit. Two buttons call saveLead: the bottom "Save lead"
+  // (.msave) and the header bar's "Save lead" (#leadModalSave), labelled the
+  // same since 2026-12-12 so neither reads as the "other" save. One in-flight
   // flag covers both, and both are disabled while a save runs, so a second
   // tap on either (or one of each) cannot write a second lead (2026-09-30).
-  if(saveLead._inFlight || saveBtn.disabled) return;
+  // The second tap is still refused, but it says so (Jo's 2026-12-12 live
+  // test: a Save that "silently does nothing" read as a broken form).
+  if(saveLead._inFlight || saveBtn.disabled) {
+    if (typeof showToast === 'function') showToast('Still saving…', 'info');
+    return;
+  }
   saveLead._inFlight = true;
   const barSave = document.getElementById('leadModalSave');
   if (barSave) barSave.disabled = true;
@@ -536,6 +582,11 @@ async function saveLead(){
     // id right back on an edit, so a truthy return value alone can't
     // distinguish the two.
     const _wasNewLead = !_leadPayload.id;
+    // The stored lead.notes BEFORE this save (edits only; read now because
+    // _saveLead deletes the payload's id). See _leadFormNoteText above.
+    // null = an edit of a lead that is not in memory (its stored notes unknown).
+    const _priorLead = _wasNewLead ? null : (window._leads || []).find(l => l && l.id === _leadPayload.id);
+    const _priorNotes = _wasNewLead ? '' : (_priorLead ? String(_priorLead.notes || '') : null);
     // A NEW lead saved straight onto a won stage (logging a finished job)
     // carries its close date from birth; an edit's stage change gets it from
     // commitStageChange below (2026-10-03 data audit: won leads with no closedAt).
@@ -617,6 +668,13 @@ async function saveLead(){
     // the knock.
     if (_wasNewLead && !_savedId) return;
     window._modalIntel = null;
+    // The Notes box also goes on the customer's Notes timeline (Jo's
+    // 2026-12-12 live test: "Notes doesn't save a note"). The record page
+    // reads only the top-level `notes` collection, never lead.notes, so a
+    // note typed here was stored but never shown. lead.notes is still saved
+    // above, as before.
+    const _noteText = _leadFormNoteText(_wasNewLead, _priorNotes, _leadPayload.notes);
+    if (_savedId && _noteText) await _writeLeadFormNote(_savedId, _noteText);
     // If this save came from a D2D conversion (Edit First flow), mark the knock as converted.
     // The lead was already saved successfully above — only the knock-side
     // bookkeeping is at risk here. We toast the rep so they know to remove

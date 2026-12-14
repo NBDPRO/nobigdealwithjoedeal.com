@@ -332,6 +332,7 @@
   "thursdayCallAction": "./integrations/thursday",
   "thursdayCallProcess": "./integrations/thursday",
   "thursdayCallerLookup": "./integrations/thursday",
+  "thursdayRecordingRetry": "./integrations/thursday",
   "thursdayWebhook": "./integrations/thursday",
   "trackUsage": "./billing",
   "transcribeVoiceMemo": "./integrations/voice-memo",

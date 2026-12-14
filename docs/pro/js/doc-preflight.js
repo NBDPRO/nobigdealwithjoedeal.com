@@ -1862,7 +1862,7 @@
             { key: 'payment2Date', label: 'Payment 2 Date', type: 'date',
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'paymentTerms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Payments are non-refundable once work has begun. Late payments subject to 1.5% monthly finance charge.',
+              source: 'literal:Payments are non-refundable once work has begun. Late payments subject to simple interest at 8% per year (not compounded).',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -2986,7 +2986,7 @@
   // shows the words that were said and "Copy into scope", which only adds a
   // fixed phrase to the visible scope list: nothing is written until the
   // person presses Generate, and nothing here ever stops Generate (Q10).
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=1';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
   function saidProposal() {
     var v = state.values || {};
     return { projectDescription: v.projectDescription, scopeItems: v.scopeItems, termsNote: v.termsNote, lineItems: v.lineItems };

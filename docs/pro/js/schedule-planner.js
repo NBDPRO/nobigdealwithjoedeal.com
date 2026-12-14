@@ -450,7 +450,7 @@
     if (window.NBDSubJobBoard || _boardP || !SL || typeof SL.load !== 'function') return;
     if (!F || typeof F.enabled !== 'function' || !F.enabled('subJobBoard')) return;
     _boardP = SL.load('/pro/js/sub-payments-logic.js?v=2')
-      .then(() => SL.load('/pro/js/sub-job-board-logic.js?v=1'))
+      .then(() => SL.load('/pro/js/sub-job-board-logic.js?v=2'))
       .then(() => SL.load('/pro/js/sub-job-board.js?v=1'))
       .then(() => { _boardP = null; });
   }

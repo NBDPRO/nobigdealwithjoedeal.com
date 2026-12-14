@@ -131,7 +131,7 @@
 
     // 0) Finished job, unpaid. Checked before the generic stale rule so the
     // reason names the real problem (money), not just "old".
-    if (sk === 'final_payment') {
+    if (sk === 'final_payment' || sk === 'invoiced') {
       if (daysInStage(lead) >= UNPAID_FINAL_DAYS) return 'unpaid-final';
     } else if (daysInStage(lead) >= STAGE_AGE_DAYS) {
       // 1) Stale stage
