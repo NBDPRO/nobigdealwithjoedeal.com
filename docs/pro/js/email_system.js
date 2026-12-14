@@ -146,8 +146,6 @@ See you then!
      'This includes all materials and labor. Your estimate lists the warranty and package options.'],
     ['Multiple lenders compete for your approval through the Acorn Finance marketplace, so you\'ll see the rates and terms you qualify for. Rates and terms vary by credit.',
      'You\'ll see the rates and terms you qualify for. Rates and terms vary by credit.'],
-    ['If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.',
-     'If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral.'],
   ],
 
   // Populate template with customer data
@@ -656,7 +654,7 @@ Your project at {address} is officially complete! Thank you for trusting {compan
 
 Your warranty certificate is attached for your records. Please keep this in a safe place.
 
-If you know anyone who needs roofing or home exterior work, we'd appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.
+If you know anyone who needs roofing or home exterior work, we'd appreciate the referral.
 
 It was a pleasure working with you. Don't hesitate to reach out if you need anything in the future.
 

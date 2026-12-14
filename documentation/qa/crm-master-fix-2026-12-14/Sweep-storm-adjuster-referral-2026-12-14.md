@@ -34,5 +34,21 @@ GAF Certified, TAMKO Pro Gold and NBD Pledge wording is not changed (spec v2 Rul
 - Footer "No Big Deal Home Solutions is a d/b/a of No Big Deal Solutions LLC." stays: the text-message program pins it on every footer so carriers can match the legal name (tests/sms-program-page-2026-10-15.test.js W2, P4).
 - NEEDS ATTORNEY: terms.html line 478, the-pledge/index.html line 625, the-nbd-guarantee/index.html lines 43, 546, 616 and 916, roof-warranty-explained.html line 751.
 - Near-misses not changed: AI prompts in functions/public-funnel-ai-logic.js (lines 227, 229) and functions/agent-mcp-logic.js say_instead (lines 695, 1724) and messages (1386, 1387) still say "meet the adjuster"; booking-events.js blurb; sandbox-story.js; sales-training-engine.js rep scripts; about 96 "adjuster meeting" mentions in CRM labels; "free inspections" and "fully insured" in the storm flyer and post.
-- The $100 referral bonus still prints in the referral-code text message (review-engine.js line 482) and the warranty email (email_system.js lines 149 and 659). Joe to say whether those come out too until the $100 offer comes back as its own change.
+- ~~The $100 referral bonus still prints in the referral-code text message and the warranty email.~~ Removed in the Lincoln gate round below (Joe: "Drop the $100 referral everywhere and leave the reward blank for now").
 - Open PR #3458 edits some of the same public lines.
+
+## Lincoln gate fixes (2026-12-14, evening)
+
+Joe's answers: he is GAF Certified, so "GAF Certified contractor" stays; drop the $100 referral everywhere and leave the reward blank for now.
+
+- Referral: doc-preflight referral card bonus and terms start blank (`literal:`), bonus not required, so a blank card still passes preflight; the card prints no reward line. The $100 lines are gone from the referral-code text (review-engine.js), the closed-job and warranty emails (email_system.js), the Home Care and Warranty Card guide (source md, page, meta and llms.txt) and the sales coach's referral playbook line (decision-engine.js). The stored `REFERRAL_BONUS_USD` value in functions/referral-rewards.js is not changed. The Kentucky "$100 in value" law lines stay.
+- document-generator-library.js: "If you ask us to, we can be at the home to point out the damage we documented."
+- Grammar on the 13 public lines: where a sentence already had a verb, the line uses Joe's approved sentence on its own ("If you ask me to, I can be at the home to point out the damage I documented."); Lincoln's "and, if you ask me to, be at the home…" form is used where it reads as English (Florence, Maineville, the how-long blog post).
+- Warranty years become "by package" on about, roof-replacement, hail-damage-insurance-claim, roof-warranty-explained and the four roof-replacement town pages. The Pledge and Guarantee pages keep "up to 20 years, by package" for the attorney (tests/homeowner-claims-honesty-2026-10-05.test.js pins that).
+- docs/llms-full.txt regenerated from the pages (`node scripts/build-llms.mjs --write-full`); the committed copy was stale, so Lincoln's line numbers there no longer match.
+
+Still open, for Joe:
+
+- docs/guides/pdf/home-care-warranty-card.pdf still says "$100 referral credit"; it is built outside this repo (Docs Studio, Typst) and needs a rebuild from the updated guide source.
+- Warranty years still printed: the Home Care card's warranty table, the siding, gutter and Preferred-package lines that llms-full.txt copies from siding-replacement, gutter-replacement and roof-replacement, roof-price-factors, roof-warranty-explained's "5, 10 or 20" lines, the vinyl-vs-LP-SmartSide blog post, and the Pledge and Guarantee pages (attorney).
+- hail-damage-insurance-claim.html "Joe attends your adjuster appointment" (Lincoln: next sweep).

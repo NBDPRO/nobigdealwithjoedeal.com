@@ -8,14 +8,14 @@ url: https://nobigdealwithjoedeal.com/guides/home-care-warranty-card
 pdf_url: https://nobigdealwithjoedeal.com/guides/pdf/home-care-warranty-card.pdf
 audience: No Big Deal customers after a finished job (also useful to any homeowner).
 author: Joe Deal
-description: Seasonal roof, gutter and siding maintenance checklist from No Big Deal Home Solutions, plus a plain-English summary of NBD's written labor warranties, the NBD Pledge and the $100 referral credit.
+description: Seasonal roof, gutter and siding maintenance checklist from No Big Deal Home Solutions, plus a plain-English summary of NBD's written labor warranties, the NBD Pledge and how referrals work.
 keywords: [roof maintenance, gutter maintenance, siding, roof warranty, Cincinnati, Northern Kentucky]
 date: 2026-10-16
 compact: true
 compliance:
   - Labor warranty by package - roof Standard 5 / Preferred 10 (transferable once, within 30 days of sale) / Elite 20 (fully transferable); siding by package 5/10/20; gutter system 5; guards only 2; other installs 2; repairs 1 year when written on the invoice.
   - GAF System Plus covers GAF materials, not workmanship. The NBD Pledge is a promise, not a warranty term. Never "lifetime warranty".
-  - $100 referral credit when a referred job closes; Kentucky insurance jobs - nothing over $100 of value to an insured homeowner (KRS 367.628). Reviews and referrals are separate; no reward is ever tied to a review.
+  - No referral amount is named for now (Joe 2026-12-14); Kentucky insurance jobs - nothing over $100 of value to an insured homeowner (KRS 367.628). Reviews and referrals are separate; no reward is ever tied to a review.
   - Ground-level checks only.
 ---
 
@@ -105,9 +105,9 @@ Your contract and your warranty certificate are the final word on your job. Keep
 - [ ] Your GAF System Plus registration, if you have one
 - [ ] Before-and-after photos of the job
 
-# Send a neighbor, get $100
+# Send a neighbor our way
 
-Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/inspect. When their job closes, you get a **$100 referral credit**. They get the same free inspection everyone gets, and a contractor you've already vetted.
+Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/inspect. They get the same free inspection everyone gets, and a contractor you've already vetted.
 
 > [!KY] Kentucky insurance jobs
 > State law limits what a contractor may give an insured homeowner on an insurance job to $100 in value, so the referral credit is never more than that and never tied to a claim.

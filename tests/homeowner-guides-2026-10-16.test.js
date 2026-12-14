@@ -81,7 +81,7 @@ const REQUIRED = {
     "| Repairs | 1 year, when it's written on your invoice |",
     "It doesn't cover workmanship: that's what our written labor warranty is for.",
     'a promise, not a warranty term',
-    '**$100 referral credit**',
+    'Give them your referral code',
     'limits what a contractor may give an insured homeowner on an insurance job to $100 in value',
     'nothing is ever offered in exchange for a review',
     'Stay on the ground',
