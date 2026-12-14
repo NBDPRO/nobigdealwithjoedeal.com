@@ -107,13 +107,17 @@ the rounds. Worth keeping here:
 
 ## Before it ships
 
-- **Version numbers and merge order.** This branch sets `call-center-view.js?v=43` in `script-loader.js` and
-  `script-loader.js?v=298` on `dashboard.html` and `customer.html`. Main is at 282 and 42. Other open PRs hold
-  `script-loader.js?v=` 283 to 287, 289, 296 and 299 (PR 3444 holds 299, and `call-center-view.js?v=44`), so the lead
-  wait-time branch (`claude/lead-wait-sla-f1`) takes 297 with `call-center-view.js?v=45` and this one takes 298 and 43.
-  Whichever of the two merges second conflicts on those three tag lines only: keep the higher number on each and
-  re-run `tests/asset-version-consistency-2026-11-14.test.js`. PR 3444 also edits `call-center-view.js`; its hunks and
-  this branch's three merge without a conflict, only the loader tags collide.
+- **Version numbers and merge order.** This branch changes `call-center-view.js`, so it sets that file's tag to
+  `call-center-view.js?v=47` in `script-loader.js` and the loader's own tag to `script-loader.js?v=298` on
+  `dashboard.html` and `customer.html`. On 2026-12-14 main is at 295 and 43. A PR that changes a file's bytes needs a
+  tag above main's that no other open PR uses, or the new bytes ship under a URL browsers already cached.
+  `tests/asset-version-consistency-2026-11-14.test.js` (check 3) catches that, but it reads git history, so CI's shallow
+  checkout cannot run it: run it in a full clone before merging. Other open PRs hold `script-loader.js?v=` 289, 291, 296,
+  299, 300, 307, 311, 316, 322, 324 and 325, and PRs 3444 and 3473 hold `call-center-view.js?v=46`. The lead wait-time
+  branch (`claude/lead-wait-sla-f1`) takes 297 and 45 and this one takes 298 and 47, so land that one first. Trial
+  merges on 2026-12-14 (`git merge-tree`) of this branch with it, PR 3444 and PR 3473 conflict on version-tag lines
+  only. Whichever PR merges next moves main's numbers: the one after it keeps the higher number on each tag line, raises
+  it if it is not above what main then holds, and re-runs the asset-version test.
 - **Changing one of the three lazy files later.** Bump its `?v=` in `REENGAGE_FILES` inside `call-center-view.js`, then
   the view's `?v=` in `script-loader.js`, then the loader's `?v=` on `dashboard.html` and `customer.html`.
 - Looked at in headless Chrome with the real script loader and stylesheets, in the default dark and the light theme, at
