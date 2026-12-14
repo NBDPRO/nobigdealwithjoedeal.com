@@ -556,7 +556,7 @@
     return out;
   }
 
-  var JOB_RE = /^(job_created|permit_pulled|materials_ordered|materials_delivered|crew_scheduled|install_in_progress|install_complete|final_photos|deductible_collected|final_payment|collections|closed|contract_signed)$/;
+  var JOB_RE = /^(job_created|permit_pulled|materials_ordered|materials_delivered|crew_scheduled|install_in_progress|install_complete|final_photos|deductible_collected|invoiced|final_payment|collections|closed|contract_signed)$/;
   function isJobLead(l) {
     var sk = l._stageKey || (typeof root.normalizeStage === 'function' ? root.normalizeStage(l.stage || '') : l.stage) || '';
     if (typeof root.isJobStage === 'function') { try { return !!root.isJobStage(sk); } catch (_) {} }

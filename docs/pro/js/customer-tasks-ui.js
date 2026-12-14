@@ -313,6 +313,15 @@ window.saveTask = async function() {
   
   _taskBusy('task', true);
   try {
+    // Same open task already on this customer? Don't stack a duplicate (NBD-0133 carried 8 identical overdue reminders).
+    try {
+      const _k = title.toLowerCase().replace(/\s+/g, ' ').trim();
+      const _open = await window.getDocs(window.query(window.collection(window.db, 'leads', window._customerId, 'tasks'), window.where('done', '==', false)));
+      if (_open.docs.some((d) => { const x = d.data() || {}; return String(x.text || x.title || '').toLowerCase().replace(/\s+/g, ' ').trim() === _k; })) {
+        _taskNotify('An open task with that title is already on this customer', 'warning');
+        return;
+      }
+    } catch (_dupErr) { /* offline / rules: fall through and add */ }
     // Task unification: the CANONICAL store is the leads/{leadId}/tasks
     // subcollection — the same one the dashboard (tasks.js), notification
     // bell (_taskCache), and voice quick-capture already use. The old
@@ -700,6 +709,7 @@ window.loadProjectTimeline = async function(leadId) {
       { stage: 'install_complete', label: 'Install Done', icon: '✓', desc: 'Installation finished' },
       { stage: 'final_photos', label: 'Final Photos', icon: '📸', desc: 'Final photos taken' },
       { stage: 'deductible_collected', label: 'Deductible', icon: '💳', desc: 'Payment collected' },
+      { stage: 'invoiced', label: 'Invoiced', icon: '🧾', desc: 'Invoice out, awaiting payment' },
       { stage: 'final_payment', label: 'Final Payment', icon: '✓', desc: 'Project paid in full' },
       { stage: 'closed', label: 'Closed', icon: '✅', desc: 'Project complete' }
     ];
@@ -804,7 +814,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=47');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -881,7 +891,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=47');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -895,6 +905,11 @@ window.NBDCustomerInvoices = {
   // Void (2026-11-16): the owner side voids an ordinary invoice that has no
   // money on it (never paid, or every payment reversed). The checks, the
   // reason prompt and the write live in invoice-void.js, loaded on first tap.
+  // Voided invoices are folded away by default (2026-12-11): they are history, not part of what is owed.
+  toggleVoided: function () {
+    window._nbdShowVoidInv = !window._nbdShowVoidInv;
+    if (typeof window.loadInvoices === 'function' && window._customerId) window.loadInvoices(window._customerId);
+  },
   voidInvoice: async function (invoiceId) {
     if (!invoiceId) return;
     try {
@@ -929,7 +944,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=47');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1106,9 +1121,15 @@ window.loadInvoices = async function(leadId) {
     const _J = window.NBDJurisdiction;
     const _payLead = (window._currentLead && typeof window._currentLead === 'object'
       && (!window._customerId || window._customerId === leadId)) ? window._currentLead : null;
+    // Voided / cancelled invoices cluttered the ledger (NBD-0223: a $4,500 and an $800 void above the live ones). Hidden by
+    // default behind one toggle; nothing is deleted and the owed math below never counted them.
+    const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
+    const voidedN = invoices.filter(isVoided).length;
+    const showVoided = window._nbdShowVoidInv === true;
     let html = recordBtn;
+    let draftTotal = 0;
 
-    invoices.forEach(inv => {
+    invoices.filter((inv) => showVoided || !isVoided(inv)).forEach(inv => {
       // invoice-pipeline writes `total` (never `amount` — that legacy key
       // rendered every pipeline invoice as $0.00 here). Paid cash = the
       // invoice's own collected math (total − balanceDue), NOT a
@@ -1122,6 +1143,7 @@ window.loadInvoices = async function(leadId) {
       totalAmount += amount;
       totalPaid += paidCash;
       totalOwed += owedDollarsOf(inv);
+      if (String(inv.status || '').toLowerCase() === 'draft' && inv.deleted !== true) draftTotal += amount;
       const depDraft = isDepositDraft(inv);
 
       const safeStatus = ALLOWED_STATUSES.has(inv.status) ? inv.status : 'draft';
@@ -1179,17 +1201,26 @@ window.loadInvoices = async function(leadId) {
       `;
     });
 
+    // Owed = SENT invoices only; a draft was never sent, so it is shown apart as "not sent", never inside the owed figure
+    // (NBD-0223 read $4,200 when $2,500 was actually owed).
     html += `
       <div class="payment-summary">
         <div class="summary-item">
           <div class="summary-label">Total Owed</div>
           <div class="summary-value">$${totalOwed.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+          <div class="summary-sub">Sent invoices only</div>
         </div>
         <div class="summary-item">
           <div class="summary-label">Total Paid</div>
           <div class="summary-value">$${totalPaid.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
         </div>
+        ${draftTotal > 0 ? `<div class="summary-item" data-draft-total>
+          <div class="summary-label">Drafts, not sent</div>
+          <div class="summary-value">$${draftTotal.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+          <div class="summary-sub">Not owed until sent</div>
+        </div>` : ''}
       </div>
+      ${voidedN ? `<button type="button" class="doc-btn" data-void-toggle data-action="NBDCustomerInvoices.toggleVoided" aria-pressed="${showVoided}">${showVoided ? 'Hide' : 'Show'} ${voidedN} voided invoice${voidedN === 1 ? '' : 's'}</button>` : ''}
     `;
 
     document.getElementById('invoiceList').innerHTML = html;
@@ -2655,6 +2686,7 @@ window._STAGE_TEMPLATE_PRIORITY = {
   'install_complete':           ['closeout','install'],
   'final_photos':               ['closeout'],
   'deductible_collected':       ['closeout'],
+  'invoiced':                   ['closeout'],
   'final_payment':              ['closeout'],
   'closed':                     ['closeout']
 };
