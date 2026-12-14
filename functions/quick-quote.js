@@ -340,89 +340,92 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-module.exports = { handle, QuoteError, linkMatches, linkModeFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO };
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
-// ── Cloud Function wiring (skipped when the Firebase SDK is not installed,
-// so the pure test can require this file without functions/node_modules) ──
-let _wired = false;
-try { require.resolve('firebase-functions/v2/https'); _wired = true; } catch (_) { _wired = false; }
-if (_wired) {
-  const { onRequest } = require('firebase-functions/v2/https');
-  const { defineSecret } = require('firebase-functions/params');
-  const { logger } = require('firebase-functions/v2');
-  const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
-  const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
-  const CORS_ORIGINS = ['https://nobigdealwithjoedeal.com', 'https://www.nobigdealwithjoedeal.com', 'https://nobigdeal-pro.web.app'];
+// ── Cloud Function wiring. The pure test requires this file without
+// functions/node_modules, so the SDK calls fall back to plain stubs there.
+// The export stays at the start of its line: the deploy workflow's --only
+// list greps for `exports.<name> = onRequest(`. ──
+let _sdk = null;
+try {
+  require.resolve('firebase-functions/v2/https');
+  _sdk = { https: require('firebase-functions/v2/https'), params: require('firebase-functions/params'), v2: require('firebase-functions/v2') };
+} catch (_) { _sdk = null; }
+const onRequest = _sdk ? _sdk.https.onRequest : (_opts, fn) => fn;
+const defineSecret = _sdk ? _sdk.params.defineSecret : (name) => ({ name, value: () => '' });
+const logger = _sdk ? _sdk.v2.logger : console;
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
+const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
+const CORS_ORIGINS = ['https://nobigdealwithjoedeal.com', 'https://www.nobigdealwithjoedeal.com', 'https://nobigdeal-pro.web.app'];
 
-  module.exports.quickQuote = onRequest({
-    invoker: 'public', cors: CORS_ORIGINS, secrets: [RESEND_API_KEY, STRIPE_SECRET_KEY],
-    memory: '2GiB', timeoutSeconds: 120, maxInstances: 5, concurrency: 1,
-  }, async (req, res) => {
-    if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
-    const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-    const { getAuth } = require('firebase-admin/auth');
-    const { getStorage } = require('firebase-admin/storage');
-    const db = getFirestore();
-    let decoded = null;
-    try {
-      const h = req.headers.authorization || '';
-      const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
-      if (tok) {
-        decoded = await getAuth().verifyIdToken(tok);
-        if (await require('./tenant-guard').isGhost(decoded.uid, decoded, db)) decoded = null;
-      }
-    } catch (e) { decoded = null; }
-    const { enforceRateLimit } = require('./rate-limit');
-    const { resendRejected, resendErrorMessage } = require('./resend-guard');
-    const NBD_OWNER = QQ.NBD_OWNER_UID;
-    let _stripe = null;
-    const deps = {
-      db,
-      bucket: getStorage().bucket(),
-      env: process.env,
-      logger,
-      now: () => Date.now(),
-      serverTimestamp: () => FieldValue.serverTimestamp(),
-      SendGuard: require('./email-send-guard'),
-      MessagingControls: require('./messaging-controls'),
-      KyLaw: require('./ky-insurance-law'),
-      isValidEmail: (e) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[A-Za-z]{2,}$/.test(String(e || '')),
-      isPlatformTenant: (d) => !!d && (d.uid === NBD_OWNER || d.companyId === NBD_OWNER),
-      stripeKey: () => secretText(STRIPE_SECRET_KEY),
-      stripe: () => { if (!_stripe) { const Stripe = require('stripe'); _stripe = new Stripe(secretText(STRIPE_SECRET_KEY), { apiVersion: '2023-10-16', maxNetworkRetries: 2, timeout: 20000 }); } return _stripe; },
-      resend: () => { const { Resend } = require('resend'); return new Resend(RESEND_API_KEY.value()); },
-      resendRejected, resendErrorMessage,
-      rateLimit: async (uid) => {
-        try { await enforceRateLimit('sendEmail:uid', uid, 200, 86_400_000); } catch (e) {
-          if (e && e.rateLimited) throw new QuoteError(429, 'rate_limited', 'Daily email limit reached. Nothing was sent.');
-          throw e;
-        }
-      },
-      // Another tenant sends as its brand on the platform address (tenant-ops-logic.js).
-      tenantSender: async (tenantKey) => {
-        if (!tenantKey || tenantKey === NBD_OWNER) return null;
-        const TenantOps = require('./tenant-ops-logic');
-        const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
-        try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
-      },
-      renderPdf: async (html, model) => {
-        const R = require('./render-pdf');
-        return R.htmlToPdf(html, { footerName: model.company.name, phone: model.company.phone }, { docType: model.title }, model.number, { stage: 'launch' });
-      },
-      logEmail: async (to, subject, uid, status, leadId, companyId) => {
-        try {
-          const ts = FieldValue.serverTimestamp();
-          await db.collection('email_log').add({ to, subject, uid, leadId: leadId || null, date: ts, sentAt: ts, status, kind: 'estimate', category: 'transactional', ...(companyId ? { companyId } : {}) });
-        } catch (e) { logger.warn('quickQuote email_log_failed', { err: e && e.message }); }
-      },
-    };
-    try {
-      const out = await handle(deps, decoded, req.body);
-      res.json(out);
-    } catch (e) {
-      if (e instanceof QuoteError) { res.status(e.status).json({ error: e.message, code: e.code, ...(e.extra || {}) }); return; }
-      logger.error('quickQuote failed', { err: e && e.message, stack: e && e.stack });
-      res.status(500).json({ error: 'Quick Quote failed. Nothing was sent.', code: 'internal' });
+exports.quickQuote = onRequest({
+  invoker: 'public', cors: CORS_ORIGINS, secrets: [RESEND_API_KEY, STRIPE_SECRET_KEY],
+  memory: '2GiB', timeoutSeconds: 120, maxInstances: 5, concurrency: 1,
+}, async (req, res) => {
+  if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
+  const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+  const { getAuth } = require('firebase-admin/auth');
+  const { getStorage } = require('firebase-admin/storage');
+  const db = getFirestore();
+  let decoded = null;
+  try {
+    const h = req.headers.authorization || '';
+    const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+    if (tok) {
+      decoded = await getAuth().verifyIdToken(tok);
+      if (await require('./tenant-guard').isGhost(decoded.uid, decoded, db)) decoded = null;
     }
-  });
-}
+  } catch (e) { decoded = null; }
+  const { enforceRateLimit } = require('./rate-limit');
+  const { resendRejected, resendErrorMessage } = require('./resend-guard');
+  const NBD_OWNER = QQ.NBD_OWNER_UID;
+  let _stripe = null;
+  const deps = {
+    db,
+    bucket: getStorage().bucket(),
+    env: process.env,
+    logger,
+    now: () => Date.now(),
+    serverTimestamp: () => FieldValue.serverTimestamp(),
+    SendGuard: require('./email-send-guard'),
+    MessagingControls: require('./messaging-controls'),
+    KyLaw: require('./ky-insurance-law'),
+    isValidEmail: (e) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[A-Za-z]{2,}$/.test(String(e || '')),
+    isPlatformTenant: (d) => !!d && (d.uid === NBD_OWNER || d.companyId === NBD_OWNER),
+    stripeKey: () => secretText(STRIPE_SECRET_KEY),
+    stripe: () => { if (!_stripe) { const Stripe = require('stripe'); _stripe = new Stripe(secretText(STRIPE_SECRET_KEY), { apiVersion: '2023-10-16', maxNetworkRetries: 2, timeout: 20000 }); } return _stripe; },
+    resend: () => { const { Resend } = require('resend'); return new Resend(RESEND_API_KEY.value()); },
+    resendRejected, resendErrorMessage,
+    rateLimit: async (uid) => {
+      try { await enforceRateLimit('sendEmail:uid', uid, 200, 86_400_000); } catch (e) {
+        if (e && e.rateLimited) throw new QuoteError(429, 'rate_limited', 'Daily email limit reached. Nothing was sent.');
+        throw e;
+      }
+    },
+    // Another tenant sends as its brand on the platform address (tenant-ops-logic.js).
+    tenantSender: async (tenantKey) => {
+      if (!tenantKey || tenantKey === NBD_OWNER) return null;
+      const TenantOps = require('./tenant-ops-logic');
+      const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
+      try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
+    },
+    renderPdf: async (html, model) => {
+      const R = require('./render-pdf');
+      return R.htmlToPdf(html, { footerName: model.company.name, phone: model.company.phone }, { docType: model.title }, model.number, { stage: 'launch' });
+    },
+    logEmail: async (to, subject, uid, status, leadId, companyId) => {
+      try {
+        const ts = FieldValue.serverTimestamp();
+        await db.collection('email_log').add({ to, subject, uid, leadId: leadId || null, date: ts, sentAt: ts, status, kind: 'estimate', category: 'transactional', ...(companyId ? { companyId } : {}) });
+      } catch (e) { logger.warn('quickQuote email_log_failed', { err: e && e.message }); }
+    },
+  };
+  try {
+    const out = await handle(deps, decoded, req.body);
+    res.json(out);
+  } catch (e) {
+    if (e instanceof QuoteError) { res.status(e.status).json({ error: e.message, code: e.code, ...(e.extra || {}) }); return; }
+    logger.error('quickQuote failed', { err: e && e.message, stack: e && e.stack });
+    res.status(500).json({ error: 'Quick Quote failed. Nothing was sent.', code: 'internal' });
+  }
+});
