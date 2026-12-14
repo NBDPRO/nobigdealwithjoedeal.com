@@ -1092,6 +1092,9 @@
           : (item.qty != null ? item.qty : null);
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
+        // A catalog add-on line (item.adder, 2026-12-13: the reseal template's
+        // trip, end cap and detail-hour lines) is skipped at 0, like a custom one.
+        if (item.adder === true && !(fixedQty > 0)) return;
 
         if (SINGLETON_CODES[code] && seenSingleton[code]) {
           // Once-per-job code collision: keep ONE line at the MAX fixed qty
@@ -1748,6 +1751,7 @@
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
           ? Number(qty) : null;
+        if (item.adder === true && !(fixedQty > 0)) return; // same as resolveSelection
         if (!groups[code]) { groups[code] = []; groupOrder.push(code); }
         groups[code].push(fixedQty);
       });

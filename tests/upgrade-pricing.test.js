@@ -965,8 +965,10 @@ console.log('──────────────────────�
 
 // A real floored payload: the reseal template with only mobilization left,
 // quoted below its minimum ($350 since 2026-12-13, Joe's reseal floor; was $400).
+// Since 2026-12-14 the trip line starts at 0 (an add-on), so the fixture
+// gives it its count of 1 explicitly.
 const RESEAL = 'jt_gr_reseal';
-const small = resolve(RESEAL, { 1: { include: false }, 2: { include: false }, 3: { include: false } });
+const small = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { include: false }, 3: { include: false } });
 const smallPayload = JT.buildEstimatePayload(small, { name: 'floored' });
 
 test('fixture: the stripped-down reseal really is floored at its $350 minimum', () => {
@@ -987,11 +989,12 @@ test('a $720 guard on a floored job: the floor gap is NOT billed on top — the 
 });
 
 test('the floor unwind rounds exactly as the engine does (a total that rounds DOWN to the $25)', () => {
-  // Mobilization + the template's own two end caps: $333.36 before rounding.
+  // Mobilization + two end caps: $333.36 before rounding. (Both start at 0
+  // since 2026-12-14, so the counts are given here.)
   // The engine (estimate-logic-engine.js) rounds that to $325 and floors it
   // to $350; a Math.ceil unwind would say $350 and bill $25 that the engine
   // never charged. The fixture above ($321 → $325) cannot tell the two apart.
-  const r = resolve(RESEAL, { 1: { include: false }, 3: { include: false } });
+  const r = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { qty: 2 }, 3: { include: false } });
   const pay = JT.buildEstimatePayload(r, { name: 'floored, rounds down' });
   eq(pay.minJobApplied, true, 'fixture floored');
   const raw = pay.subtotal + pay.tax;

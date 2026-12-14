@@ -343,8 +343,8 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=9',
-      'js/job-templates.js?v=13',
+      'js/job-templates-data.js?v=10',
+      'js/job-templates.js?v=14',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=21',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the

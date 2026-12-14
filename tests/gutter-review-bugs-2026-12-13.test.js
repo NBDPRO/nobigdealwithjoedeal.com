@@ -195,6 +195,15 @@ function fakeListenerDoc() {
     const sum = (r) => (r.lines || []).reduce((n, l) => n + l.retailTotal, 0);
     ok('reseal add-ons: the lines add up to the subtotal (no hidden uplift)',
       Math.abs(sum(withAdds) - sum(base) - (3 * 50 + 2 * 35 + 10 * 25 + 1 * 50) / ohp(withAdds)) < 1e-6);
+    // 2026-12-14: the $75 covers the labor and the $350 minimum the trip, so
+    // trip, detail hour and end caps start at 0. They stay at their old
+    // positions (index-keyed JT codes on saved estimates must still resolve).
+    ok('reseal: no trip, detail-hour or end cap line by default',
+      !(base.lines || []).some((l) => l && ['LAB MOB', 'LAB DTL-HR', 'GTR EC'].indexOf(l.code) !== -1));
+    ok('reseal: the seam line keeps its place (JT GR_RESEAL-1)', idx('Gutter seam & miter reseal') === 1);
+    ok('reseal: 10 spots come to $750, over the $350 floor', Math.abs(sum(base) * ohp(base) - 750) < 1e-6, sum(base) * ohp(base));
+    const caps = res('jt_gr_reseal', { 2: { qty: 2 } });
+    ok('reseal: the end cap line joins once it has a count', (caps.lines || []).some((l) => l && l.code === 'GTR EC' && l.quantity === 2));
     const typed = res('jt_gr_reseal', { 1: { unitPriceOverride: 60 } });
     ok('a typed $/unit still wins over the template price', line(typed, 'Gutter seam & miter reseal').fixedRetail === null);
 

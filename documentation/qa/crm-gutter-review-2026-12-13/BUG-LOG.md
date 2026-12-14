@@ -55,6 +55,17 @@ Status key: **fixed**, **partial** (part fixed, the rest named), **not reproduce
 - `tests/job-template-cost-seed.test.js`: 94 custom items; the 84 earlier cost keys are unchanged, so no tenant cost book is re-keyed.
 - `tests/gutter-review-bugs-2026-12-13.test.js` section 4 & 7: every price and add-on above, against the real engine.
 
+## Update 2026-12-14: reseal default
+
+Joe left the call on the reseal template's extra lines to Claude. The $75 per
+spot covers the labor and the $350 minimum covers the trip, so the trip charge
+(LAB MOB), detail hour (LAB DTL-HR) and end cap (GTR EC) lines now start at 0
+as add-on lines and stay off the estimate until someone gives them a count.
+They keep their positions in the template, because custom lines are keyed by
+index (`JT GR_RESEAL-1`) and saved estimates such as the Dec 10 Glencross Ave
+one must still reopen. Default reseal: 10 spots = $750. The engine now skips a
+catalog add-on line at 0 the same way it skips a custom one.
+
 ## Follow-ups
 - These sell prices sit in the shared template library, so every tenant sees NBD's numbers as the default until they type their own $/unit. A per-tenant sell-price book is the proper home (the cost book in `catalogCosts/{companyId}.jtCosts` holds costs, not prices).
 - Add-ons are separate qty lines, not true modifiers on a spot. A pricing-tree / modifier system for per-item add-ons is follow-up work.
