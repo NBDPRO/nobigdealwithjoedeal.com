@@ -917,6 +917,21 @@ async function main() {
     H2.B.fs['estimates/' + H2.id].userId = 'u2';
     await H2.B.V2.save();
     ok('F2: the owner is read again at every save (first own, then a teammate\'s)', H2.B.el('v2saveStatus').textContent === TEAM, H2.B.el('v2saveStatus').textContent);
+    // Mutation checks (F2). A user id is compared exactly (Firebase ids are case-sensitive); with no signed-in id to compare
+    // against, nothing is called a teammate's; and a refused Save as copy is a NEW estimate, not the teammate's one that was
+    // refused a moment ago (the owner read for that save is still in hand).
+    const CS = await savedThen(denied(), 'U1');
+    await CS.B.V2.save();
+    ok('F2: "U1" is not the rep "u1" (ids are compared exactly): a teammate\'s estimate', CS.B.el('v2saveStatus').textContent === TEAM, CS.B.el('v2saveStatus').textContent);
+    const NU = await savedThen(denied(), 'u2');
+    NU.B.W._saveEstimate = async () => { NU.B.W._user = { uid: '' }; throw denied(); };   // the session ended while the save was in flight
+    await NU.B.V2.save();
+    ok('F2: the session ended during the save (no signed-in id to compare with): the old wording, not "a teammate\'s"', NU.B.el('v2saveStatus').textContent === RAW && NU.B.toastsOf(TEAM).length === 0, [NU.B.el('v2saveStatus').textContent, NU.B.toasts()]);
+    const CP = await savedThen(denied(), 'u2');
+    await CP.B.V2.save();
+    ok('F2: fixture: the save of the teammate\'s estimate was refused as theirs', CP.B.el('v2saveStatus').textContent === TEAM, CP.B.el('v2saveStatus').textContent);
+    const rCopy = await CP.B.V2.saveAsCopy();
+    ok('F2: Save as copy, refused for another reason, is a new estimate\'s refusal: the old wording, not "belongs to a teammate"', rCopy == null && CP.B.el('v2saveStatus').textContent === RAW && CP.B.toastsOf(TEAM).length === 1, [rCopy, CP.B.el('v2saveStatus').textContent, CP.B.toasts()]);
 
     // The homeowner link: the server refuses a deal link on a teammate's estimate, and a second try cannot change that.
     const REF = 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.';
