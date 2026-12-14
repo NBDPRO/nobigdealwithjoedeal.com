@@ -23,6 +23,9 @@
  *      work …", and info@ as NBD's contact on customer documents, PDFs and
  *      customer email (Zelle, From: senders and internal alerts stay jd@ and
  *      are not pinned here)
+ *  10  Lincoln's second look (Dec 14): the cash-estimate email sentence, the
+ *      Company Profile services / value props (no storm-claim wording), and
+ *      the referral card with no reward lines
  *
  * Fake data only. Run: node tests/crm-g7-documents-wording-2026-12-14.test.js
  */
@@ -422,6 +425,63 @@ section('9. Joe\'s Dec 14 15:19 decisions: intro tagline; info@ is NBD\'s contac
     const footer = visibleText(tplFn('Your estimate', '<p>Hi</p>'));
     ok('email-functions.js: the branded customer email footer shows info@, not jd@',
       footer.includes('No Big Deal Home Solutions | (859) 420-7382 | info@nobigdealwithjoedeal.com') && !/jd@/.test(footer), footer.slice(-200));
+  }
+}
+
+section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, referral card');
+{
+  // estimate_sent_cash: the new sentence once, the old one gone; another company
+  // still gets the neutral sentence (the _NBD_ONLY swap matches).
+  const CASH = "This includes all materials and labor. Written labor warranty by package, plus the shingle manufacturer's limited warranty for the package you choose. Terms are on your estimate. We offer Standard, Preferred, and Elite options to fit your budget.";
+  const cash = (brand) => {
+    const win = { _brand: () => brand, _user: { displayName: 'Riley Rep' } }; win.window = win;
+    const sb = { window: win, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+      console: { log() {}, warn() {}, error() {} }, setTimeout, Date, Promise, JSON };
+    vm.createContext(sb);
+    vm.runInContext(read('docs/pro/js/email_system.js'), sb, { filename: 'email_system.js' });
+    const t = win.emailSystem.stageTemplates.estimate_sent_cash.body;
+    const swapped = brand ? win.emailSystem._NBD_ONLY.reduce((b, [nbd, neutral]) => b.split(nbd).join(neutral), t) : t;
+    return { t, swapped, pairs: win.emailSystem._NBD_ONLY };
+  };
+  const nbdC = cash(null);
+  ok('cash email: NBD prints Lincoln\'s sentence exactly once', nbdC.t.split(CASH).length - 1 === 1, nbdC.t);
+  ok('cash email: "This includes all materials and labor" and the package sentence are not duplicated',
+    (nbdC.t.match(/This includes all materials and labor/g) || []).length === 1 && (nbdC.t.match(/We offer Standard, Preferred, and Elite/g) || []).length === 1);
+  ok('cash email: no NBD Pledge, "up to 20 years" or "make it right"', !/NBD Pledge|up to 20 years|make it right/i.test(nbdC.t), nbdC.t);
+  ok('cash email: the other-company swap still matches NBD\'s sentence', nbdC.pairs.some(([nbd]) => nbd === CASH));
+  const oakC = cash({ legalName: 'Oaks Roofing' });
+  ok('cash email: another company gets the neutral sentence, no NBD package names',
+    oakC.swapped.includes('This includes all materials and labor. Your estimate lists the warranty and package options.') && !/Standard, Preferred, and Elite|Written labor warranty by package/.test(oakC.swapped), oakC.swapped);
+
+  // Company Profile defaults (what NBD's intro and services pages print).
+  const w = {}; w.window = w;
+  const sb = { window: w, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON,
+    document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; } },
+    localStorage: { getItem() { return null; }, setItem() {} } };
+  vm.createContext(sb);
+  vm.runInContext(read('docs/pro/js/company-profile.js'), sb, { filename: 'company-profile.js' });
+  const cpd = w.NBD_COMPANY_PROFILE_DEFAULTS || {};
+  const svc = cpd.services || [], vps = cpd.valueProps || [];
+  const byName = (n) => svc.find((s) => s.name === n) || {};
+  ok('Company Profile: Roofing service is "Full replacements and repairs"', byName('Roofing').desc === 'Full replacements and repairs', JSON.stringify(byName('Roofing')));
+  ok('Company Profile: Storm Damage service is "Roof check, photo documentation and a detailed repair estimate"',
+    byName('Storm Damage').desc === 'Roof check, photo documentation and a detailed repair estimate', JSON.stringify(byName('Storm Damage')));
+  const rc = vps.find((v) => v.title === 'Photo-Documented Roof Checks') || {};
+  ok('Company Profile: value prop "Photo-Documented Roof Checks" with Lincoln\'s text',
+    rc.desc === 'We check your roof, photograph what we find and give you a detailed written repair estimate.', JSON.stringify(vps));
+  const cpText = JSON.stringify([svc, vps, cpd.tagline]);
+  ok('Company Profile: no "storm damage restoration", "Storm Damage Documentation", claim or adjuster wording, no "inspection"',
+    !/storm damage restoration|Storm Damage Documentation|claim|adjuster|inspection/i.test(cpText), cpText);
+
+  // Referral card: no reward lines, two steps, and a rep's own terms still print.
+  const ref = T['referral-card'];
+  ok('referral card: no "Get rewarded" and no "Referral reward is paid"', !/Get rewarded|Referral reward is paid/i.test(ref), ref);
+  ok('referral card: "How It Works" keeps steps 1 and 2 only', /Share our number/.test(ref) && /mention your name/.test(ref) && !/ref-step-num">3</.test(R['referral-card']));
+  ok('referral card: no empty terms paragraph when no terms are entered', !/margin-top:20px;">\s*<\/p>/.test(R['referral-card']));
+  {
+    const pw = docGenWindow(ROOT);
+    const withTerms = pw.NBDDocGen && pw.NBDDocGen.renderReferralCard ? pw.NBDDocGen.renderReferralCard({ terms: 'Rep typed terms here.' }) : '';
+    ok('referral card: a rep\'s own terms still print', /Rep typed terms here\./.test(withTerms), String(withTerms).slice(-300));
   }
 }
 

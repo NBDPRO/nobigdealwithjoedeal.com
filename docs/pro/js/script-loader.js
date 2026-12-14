@@ -222,7 +222,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=60',
-      'js/document-generator-templates.js?v=43',
+      'js/document-generator-templates.js?v=45',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=39',
       // Mobile job-detail Documents tab (dashboard-actions.js

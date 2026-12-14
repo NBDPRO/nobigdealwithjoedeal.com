@@ -10,7 +10,7 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 | 4 Workflow | #3471 | CRM-023 to 034 |
 | 5 Connectors | merged #3460 (Dec 12) | CRM-035 |
 | 6 UI | #3472 | CRM-036 to 047 |
-| 7 Documents and wording | #3474 (HOLD after Lincoln's Dec 14 review; his 8 fixes are pushed, second look requested) | CRM-048 to 069 |
+| 7 Documents and wording | #3474 (HOLD after Lincoln's Dec 14 review; his 8 fixes and his second-look fixes are pushed) | CRM-048 to 069 |
 | Section 4 data corrections | #3469 (dry run, not applied) | 22 records |
 
 ## Per item
@@ -67,10 +67,10 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 | CRM-060 | P3 | fixed | #3474 | yes | Invoices, receipts, supplements, lien waivers and estimate footers print the tenant legal name, with brand fallback. |
 | CRM-061 | P3 | NEEDS ATTORNEY | - | - | d/b/a and "a Kentucky limited liability company" party text. |
 | CRM-062, 063 | P3 | fixed | #3474 | yes | No assessment or matching wording in the documents the G7 test renders; prices byte-identical. Dec 14 (Lincoln): engine disclaimer now "This roof condition report" / "those of the preparer"; certificate of completion "I have walked through the finished project". "Inspection" still prints in some places outside those documents (listed in #3474). |
-| CRM-064 | P3 | NEEDS ATTORNEY / flagged for Joe | #3474 | yes | Every warranty-year location listed in #3474. Dec 14 (Lincoln): the company-intro value prop no longer says "NBD Pledge" or "up to 20 years"; it uses Joe's sentence. |
+| CRM-064 | P3 | NEEDS ATTORNEY / flagged for Joe | #3474 | yes | Every warranty-year location listed in #3474. Dec 14 (Lincoln): the company-intro value prop no longer says "NBD Pledge" or "up to 20 years"; it uses Joe's sentence. Second look: the cash-estimate email (estimate_sent_cash) uses the same sentence, no "up to 20 years" or NBD Pledge. |
 | CRM-065 | P3 | fixed | #3474 | yes | "Certified NBD" signer labels now "Authorized NBD Representative"; GAF and TAMKO badges left for Joe. Dec 14 (Lincoln): catalog System Plus line says "GAF-registered contractor"; job-template rep notes ("GAF Certified", "TAMKO Team certified") confirmed rep-only, with a test. |
 | CRM-066 | P3 | already correct | - | existing | Stored 3% note conflicts with stored fee 0: Joe picks. |
-| CRM-067 | P3 | fixed | #3474 | yes | Storm and claim wording out of the intro fallback, door hanger and mailer. Dec 14 (Lincoln): claim guide says "If you ask us to, we can be at the home to point out the damage we documented." and "timelines vary by insurer"; "Earn rewards" lines and "5-Star Service" removed; estimate export badge "Roofing & Exteriors". Still open: the Company Profile default value prop "Storm Damage Documentation" prints on NBD's intro. |
+| CRM-067 | P3 | fixed | #3474 | yes | Storm and claim wording out of the intro fallback, door hanger and mailer. Dec 14 (Lincoln): claim guide says "If you ask us to, we can be at the home to point out the damage we documented." and "timelines vary by insurer"; "Earn rewards" lines and "5-Star Service" removed; estimate export badge "Roofing & Exteriors". Second look: Company Profile copy reworded (value prop "Photo-Documented Roof Checks"; Storm Damage service "Roof check, photo documentation and a detailed repair estimate"; Roofing service drops "storm damage restoration"); referral card drops "Get rewarded…" and "Referral reward is paid…". |
 | CRM-068 | P3 | NEEDS ATTORNEY | - | - | Right-to-cancel capture text. |
 | CRM-069 | P3 | already fixed (#3393) | - | existing | |
 
@@ -78,6 +78,12 @@ All work is in draft PRs on nbdpro/nobigdealwithjoedeal.com. Nothing is merged, 
 - Insurance report certification: Lincoln's wording as written, pending attorney review.
 - Claim guide: "If you ask us to, we can be at the home to point out the damage we documented."
 - Referral line deleted for now; a $100 referral offer comes later as its own change.
+
+## Lincoln's second look, Dec 14 (#3474)
+- Cash-estimate email: "This includes all materials and labor. Written labor warranty by package, plus the shingle manufacturer's limited warranty for the package you choose. Terms are on your estimate. We offer Standard, Preferred, and Elite options to fit your budget." Another company still gets its neutral sentence.
+- Company Profile: Roofing "Full replacements and repairs"; Storm Damage "Roof check, photo documentation and a detailed repair estimate"; value prop "Photo-Documented Roof Checks / We check your roof, photograph what we find and give you a detailed written repair estimate."
+- Referral card: "Get rewarded…" step and "Referral reward is paid…" line removed; a rep's own terms still print.
+- Zelle stays on jd@ (registered there).
 - Intro tagline: "We handle the roofing work from the first roof check to the final nail."
 - info@ is NBD's contact on customer documents, server PDFs, CRM email templates and customer email footers, and the reply-to on customer and lead email. Left on jd@ for Joe: Zelle (must match the bank's Zelle registration), From: senders, internal alerts, the SMS HELP reply, NBD Pro platform support lines, and the public site and marketing pages.
 

@@ -2020,7 +2020,9 @@
     const rewardLabel = (d.bonusAmount !== undefined && d.bonusAmount !== null && d.bonusAmount !== '')
       ? money(d.bonusAmount)
       : 'Ask Us For Details!';
-    const terms = d.terms || 'Referral reward is paid after referred project is completed. See us for full program details and terms.';
+    // Lincoln's second look (2026-12-14): no default reward-terms line; a rep's
+    // own terms still print.
+    const terms = (d.terms || '').trim();
 
     return page('Referral Card', `
       <style>
@@ -2062,7 +2064,6 @@
             <div style="font-size:13px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">How It Works</div>
             <div class="ref-step"><div class="ref-step-num">1</div><div>Share our number or pass along this card to someone you know</div></div>
             <div class="ref-step"><div class="ref-step-num">2</div><div>Have them mention your name when they call or schedule</div></div>
-            <div class="ref-step"><div class="ref-step-num">3</div><div>Get rewarded once their project is completed!</div></div>
           </div>
 
           <div class="ref-from">
@@ -2079,8 +2080,8 @@
         </div>
       </div>
 
-      <p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
-        ${esc(terms)}</p>
+      ${terms ? `<p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
+        ${esc(terms)}</p>` : ''}
     `);
   };
 

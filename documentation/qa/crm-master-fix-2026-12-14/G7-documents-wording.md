@@ -5,6 +5,35 @@ Date: 2026-12-14. Branch `claude/project-thread-1f9ib8-g7`. Draft PR, not merged
 Customer-facing wording changed here: it needs Lincoln's (Quinn's) fact and
 compliance check before Joe merges.
 
+## Update 2026-12-14: Lincoln's second look (#3474, reviewed at 5ce1091)
+
+Joe passed on five wording fixes (Lincoln's words, approved by Joe):
+
+1. `email_system.js` estimate_sent_cash: the sentence with "up to 20 years"
+   and the NBD Pledge is now "This includes all materials and labor. Written
+   labor warranty by package, plus the shingle manufacturer's limited warranty
+   for the package you choose. Terms are on your estimate. We offer Standard,
+   Preferred, and Elite options to fit your budget." The `_NBD_ONLY` swap key
+   carries the same sentence, so another company still gets "This includes
+   all materials and labor. Your estimate lists the warranty and package
+   options."
+2. `company-profile.js` value prop: "Storm Damage Documentation" is now
+   "Photo-Documented Roof Checks / We check your roof, photograph what we find
+   and give you a detailed written repair estimate."
+3. Storm Damage service: "Roof check, photo documentation and a detailed
+   repair estimate".
+4. Referral card: the "Get rewarded…" step and the default "Referral reward is
+   paid…" line are gone; the card shows steps 1 and 2, and a rep's own terms
+   still print.
+5. Roofing service: "Full replacements and repairs" (no "storm damage
+   restoration").
+
+Zelle stays on jd@ (registered there). Tests: section 10 of
+`tests/crm-g7-documents-wording-2026-12-14.test.js`;
+`tests/email-tenant-2026-11-06.test.js` pins the new NBD sentence. The
+clause-set contract/proposal/work-authorization hashes are unchanged.
+`rendered/referral-card.after.html` re-rendered.
+
 ## Update 2026-12-14: Lincoln's (Quinn's) review (#3474 HOLD)
 
 Lincoln held #3474 at head 1f9a123. Joe passed on 8 fixes and four extra
