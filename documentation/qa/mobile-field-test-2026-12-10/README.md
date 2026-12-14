@@ -1,6 +1,6 @@
 # Mobile field test 2026-12-10: four iPhone bugs, root causes, fixes, and what is not covered
 
-Source: Jo's live iPhone field test (one report, four bugs, one screenshot). Worked in one draft PR
+Source: Jo's live iPhone field test (one report, four bugs, one screenshot). Worked in one PR
 ([#3438](https://github.com/NBDPRO/nobigdealwithjoedeal.com/pull/3438)), one commit per fix. Everything here was
 measured by running the code (vm suites, and the real dashboard in headless Chromium at 360x740, 390x844 and 430x932
 with CDP safe-area insets), not read from docs. Chromium only: nothing here was run in WebKit or on a real iPhone.

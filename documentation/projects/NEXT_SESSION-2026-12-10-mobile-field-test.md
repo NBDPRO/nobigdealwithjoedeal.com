@@ -1,12 +1,12 @@
 # NEXT_SESSION, 2026-12-10: mobile field test fixes (lane note)
 
-Jo's live iPhone field test turned up four bugs. All four are worked in one draft PR,
+Jo's live iPhone field test turned up four bugs. All four are worked in one PR,
 [#3438](https://github.com/NBDPRO/nobigdealwithjoedeal.com/pull/3438), one commit per fix. This is a lane note, not the
 live brief: the **Current handoff** pointer in [INDEX](../INDEX.md) names that. The full write-up (root causes, measurements,
 what is not covered) is [mobile-field-test-2026-12-10](../qa/mobile-field-test-2026-12-10/README.md); this note is what
 the next session needs to act on it.
 
-## What shipped (draft PR #3438)
+## What shipped (PR #3438)
 
 | Fix | What it does | Reaches Jo's phone |
 |---|---|---|
@@ -45,7 +45,8 @@ the next session needs to act on it.
   one; it failed the same way on an unrelated PR at 23:38 UTC and passes after midnight). Re-run the job, or push, outside that window. Shard 3,
   which runs the edited `phone-offline-safety.spec.js`, was green (185 tests).
 - Asset versions moved: `offline-sync-status.js?v=2`, `offline-sync.css?v=2`, `buying-intent-strike.js?v=4`, `visit-recorder-tab.js?v=2` through
-  `dark-features.js?v=20` (`main`'s own number, 19, plus one, at the 2026-12-14 merge), plus the portal files. A new
+  `dark-features.js?v=21` (`main` is at 19 and draft PR 3461 takes 20 on other bytes; one number on two PRs merges with no conflict and ships
+  new bytes under a cached tag, so this PR takes 21), plus the portal files. A new
   `css/buying-intent-strike.css?v=1` link sits after `css/materials-list.css` in `dashboard.html`. Do not put a new `<link>` within three lines of
   `css/offline-sync.css`: another patch's context window overlaps and a plain `git apply` fails (`--3way` hides it).
 - `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down. Exact figures from the test's
