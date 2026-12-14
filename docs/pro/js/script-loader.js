@@ -85,9 +85,9 @@
       'js/sales-training.js?v=2'
     ],
     storm: [
-      'js/storm-center.js?v=9',
+      'js/storm-center.js?v=10',
       'js/storm-outreach-ui.js?v=3',
-      'js/storm-integration.js?v=4',
+      'js/storm-integration.js?v=5',
       // SPC Day-1 outlook overlay (2026-09-05). Independent of the other two;
       // storm-center calls window.StormOutlook defensively if it is present.
       'js/storm-outlook.js?v=1'
@@ -231,8 +231,8 @@
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=65',
-      'js/document-generator-templates.js?v=46',
-      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-templates.js?v=47',
+      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=44',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same

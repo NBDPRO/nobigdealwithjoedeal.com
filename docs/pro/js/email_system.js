@@ -571,7 +571,7 @@ Estimated Total: {estimateAmount}
 
 The insurance company will review this against their scope. I'm watching for approval and will keep you posted.
 
-If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you, and I can meet with your adjuster.
+If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you. If you ask me to, I can be at the home to point out the damage I documented.
 
 {repName}
 {companyName}
