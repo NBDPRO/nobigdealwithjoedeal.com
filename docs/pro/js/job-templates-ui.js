@@ -583,6 +583,19 @@
     } catch (e) { return ''; }
   }
 
+  // The customer paper names no warranty LENGTH (Joe 2026-12-14): the
+  // "Workmanship warranty:" line keeps its terms but drops every "N-year" /
+  // "N years". A sentence left with nothing but "workmanship warranty" reads
+  // "Included."
+  var WARRANTY_YEARS_RE = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|twenty-five|thirty|fifty)(?:\s*-\s*|\s+)(?:years?|yrs?)\b(?:\s+of)?\s*/gi;
+  function warrantyNoYears(s) {
+    var t = String(s == null ? '' : s).replace(WARRANTY_YEARS_RE, '')
+      .replace(/\s{2,}/g, ' ').replace(/\s+([.,;)])/g, '$1').trim();
+    if (!t) return '';
+    if (/^(?:written\s+)?workmanship(?:\s*\(labor\))?\s+warranty\.?$/i.test(t)) return 'Included.';
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
   // Defensive totals reader — the engine returns {lines, totals} with retail
   // stamped; tolerate a few key spellings but only ever surface RETAIL fields.
   function readTotals(res) {
@@ -2588,17 +2601,9 @@
 
     var totsHtml = '';
     if (totals) {
-      // House pattern (customer-estimate-rows.js): retail lines sum to
-      // retailBeforeOHP — the O&P bridge row is mandatory so the printed
-      // lines foot to the Subtotal, matching the portal/invoice rendering.
-      // ...unless paperRows carried the O&P in the line prices (the usual
-      // case): then the lines already foot to the Subtotal and no O&P row
-      // prints on customer paper.
-      if (totals.ohp > 0 && !paper.ohpSpread) {
-        totsHtml += '<div class="r"><span>Overhead &amp; Profit' +
-          (totals.ohpPct ? ' (' + esc(totals.ohpPct) + '%)' : '') + '</span><span>' +
-          esc(money(totals.ohp)) + '</span></div>';
-      }
+      // O&P never prints on customer paper (Joe 2026-12-14). paperRows
+      // carries it in the line prices; when it can't (no priced base line)
+      // it sits inside the Subtotal, which already includes it.
       if (totals.subtotal != null) totsHtml += '<div class="r"><span>Subtotal</span><span>' + esc(money(totals.subtotal)) + '</span></div>';
       if (totals.tax != null && totals.tax > 0) totsHtml += '<div class="r"><span>Tax</span><span>' + esc(money(totals.tax)) + '</span></div>';
       totsHtml += totalsAdjustmentRow(totals);
@@ -2623,7 +2628,7 @@
     var d = new Date();
     var dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     // '' for an unticked repair or an inspection — then no warranty line.
-    var warranty = warrantySentence(res);
+    var warranty = warrantyNoYears(warrantySentence(res));
 
     // Lead-context flow: openPicker/openPreconfirm({leadId}) staged the
     // lead — _jtWireLeadPicker() (called from paintModal right after this
