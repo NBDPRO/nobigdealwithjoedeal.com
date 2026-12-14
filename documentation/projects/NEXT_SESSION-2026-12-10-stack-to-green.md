@@ -5,7 +5,17 @@ this note was written (the updates below say what has landed since), no producti
 was done, each PR's conflict recipe, the start-up budget and the open questions are in
 [SESSION-2026-12-10-stack-to-green](SESSION-2026-12-10-stack-to-green.md).
 
-**Update 2026-12-14 (about 21:55 UTC; `main` and the numbers below were read then, so re-read them):** #3427 (18:40 UTC,
+**Update 2026-12-14 (about 23:53 UTC; `main` and the numbers below were read at 23:50, so re-read them):** #3442 (22:37 UTC,
+`93b77ccec`, loader tag 297), #3443 (23:09, `6c71192ee`, 298) and #3444 (23:41, `f3228425d`, 299), all opened by other
+sessions, are on `main`, which is `f3228425d`; nothing is queued. One PR of this lane is left: **#3436**, a draft,
+refreshed onto each of the three landings (pushed at about 22:38, 23:10 and 23:41 UTC, a minute or less after each) and
+now at `3f62021eb` (loader 311; its merged tree passed the quick gates, smoke and the whole node bucket, 1369 of 1369
+suites; CI run 49421896653 started 23:41 UTC and was still going at 23:50; on the previous head `3cbe4053b` all 16
+required checks were green by 23:24 UTC). Item 1 says what Jo does with it, and not before 00:10 UTC. The session note's
+23:53 section has the landings, the refreshes, the CI results, the queue runs, the night hold and the loader numbers;
+where it and the 21:55 paragraph below disagree about these PRs, it wins.
+
+**Earlier update 2026-12-14 (about 21:55 UTC), before #3442 to #3444 landed:** #3427 (18:40 UTC,
 `e6d4984a9`, loader tag 294) and #3432 (19:53 UTC, `4b0d2f464`, loader tag 295) are on `main`, and so are four PRs that
 other sessions opened, #3438 (20:48), #3434 (20:54), #3431 (21:01) and #3425 (21:15 UTC); `main` is `31a45a5ff` and
 nothing is queued. One PR of this lane is left: **#3436**, a draft, refreshed onto #3438's `5d2c4acf6` as `67ec1369b` at
@@ -24,11 +34,13 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
 
 ## Do next, in order
 
-1. **Jo takes #3436 out of draft and queues it** (all 27 checks on `67ec1369b` were green, run 49389547067; its
-   description records the result). It is the last PR of this lane (#3435, #3427 and #3432 landed, and so did #3423,
-   #3438, #3434, #3431 and #3425, which other sessions opened). #3436 merges cleanly with `main` (`31a45a5ff`) and nothing is queued ahead of
-   it: re-read `main` and the queue, and run `git merge-tree --write-tree <head> <main>` (a bare tree id means clean),
-   before queueing. The "Pro demo zero-network walk (Chromium)" job is expected to be red on its queue run: #3425 landed
+1. **Jo takes #3436 out of draft and queues it, from 00:10 UTC on** (7:10 pm Eastern; the night hold, last sentence of
+   this item), once the 16 required checks on its head are green: the head was `3f62021eb` at 23:50 UTC, CI run
+   49421896653 (the previous head `3cbe4053b` finished 26 of 27 green, all 16 required by 23:24; its description records
+   the result). It is the last PR of this lane (#3435, #3427 and #3432 landed, and so did #3423, #3438, #3434, #3431,
+   #3425, #3442, #3443 and #3444, which other sessions opened). #3436 merges cleanly with `main` (`f3228425d`) and nothing
+   is queued ahead of it: re-read `main` and the queue, and run `git merge-tree --write-tree <head> <main>` (a bare tree
+   id means clean), before queueing. The "Pro demo zero-network walk (Chromium)" job is expected to be red on its queue run: #3425 landed
    with its new step "Run the record button on Catch up check" failing (2 of 13 assertions; the session note's 21:55
    section), and that job is not one of the 16 required checks, so it blocks nothing. Push nothing to its branch while it
    is queued (a push is expected to drop it from the queue; this has not been tried). If the queue drops it, read the reason first. `MERGE_CONFLICT`: another PR landed first and
@@ -37,17 +49,22 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    bucket on that exact tree, push right after the landing and queue it again. `CI_FAILURE`: find which of the 16 required
    checks failed. When it is "Unit suites (manifest)" on a file the PR does not touch, compare the group commit's tree with the
    PR head's (the session note's 21:55 section: #3432 failed once that way and passed unchanged) and queue it again; a second red
-   result on the same file should be treated as real (the first one was never explained). #3422 (296) is the first session's and is already above `main`'s 295. Do
-   not queue a merge between 23:30 and 00:10 UTC. No ceiling is raised: #3435 lowered the dashboard one to 2595 KB.
+   result on the same file should be treated as real (the first one was never explained). #3422 (296) is the first session's and is now below `main`'s 299, so it needs a free number
+   above that when it lands. Do not queue a merge between 23:30 and 00:10 UTC (the hold from the session note's
+   evening-runs paragraph: #3444's queue run began inside it and had all its required checks green, which is thin
+   evidence). No ceiling is raised: #3435 lowered the dashboard one to 2595 KB.
 2. **When a PR's checks show `Install Playwright chromium` failing** with `E: Unable to locate package fonts-unifont`,
    it is a runner fault: wait for the whole run to finish, then re-run only the failed jobs. #3437 adds a guard for it.
-3. **Tell the owners of the PRs that collide with this stack** (loader numbers and the other tags read 14 Dec, about 21:53
-   UTC; `main` is 295 for the loader).
-   `script-loader.js?v=`: #3427 and #3432 landed at 294 and 295 (the four later landings left it there), so #3464 (writes 289) and #3467 (writes 291) are below `main`'s
-   and each takes a free number above 295 when it lands. The other open PRs write 296 (#3422), 297 to 299 (#3442 to #3444),
-   300 (#3461), 307 (#3473), 311 (#3436), 316 (#3472), 322 (#3474), 324 (#3476) and 325 (#3477). **#3461 does not carry the D2D
-   cache-bust pin fix** (`tests/d2d-door-import-2026-10-16.test.js` accepts 208 to 299 only), so at 300 it fails "Unit suites
-   (manifest)"; #3436, #3472, #3473, #3474, #3476 and #3477 carry the fix. `dashboard-bootstrap.module.js?v=`: `main` is 54 (#3435 landed on it; #3432
+3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC, `main`
+   is 299 for the loader; the other tags below were read at about 21:53 UTC, before #3442 to #3444 landed, so re-read them).
+   `script-loader.js?v=`: #3427 and #3432 landed at 294 and 295 (the four landings after them left it there), then #3442,
+   #3443 and #3444 at 297, 298 and 299, so #3464 (writes 289), #3467 (writes 291) and #3422 (writes 296) are below `main`'s
+   and each takes a free number above 299 when it lands. The other open PRs write 300 (#3461 and #3480), 307 (#3473), 311
+   (#3436), 316 (#3472), 322 (#3474), 324 (#3476) and 325 (#3477). **#3461 and #3480 do not carry the D2D cache-bust pin
+   fix** (`tests/d2d-door-import-2026-10-16.test.js` accepts 208 to 299 only), so at 300 each fails "Unit suites
+   (manifest)"; #3436, #3472, #3473, #3474, #3476 and #3477 carry the fix. A second session said (23:17 UTC, second-hand)
+   that it will open a draft PR after 00:00 UTC setting the loader to 372 and `estimate-crm-ops.js` to 9; it needs #3436
+   first or the same pin fix, and if it lands first #3436 takes a number above 372. `dashboard-bootstrap.module.js?v=`: `main` is 54 (#3435 landed on it; #3432
    carries the same bytes and number) and #3461 writes 54 again on different bytes, so it takes a free number above `main`'s when it lands
    (55 to 57 and 60 up are free; the first session's message says it reserved 58, which nothing on GitHub shows, and 59 is #3422's). #3461 also changes `crm-leads.js` and
    `numbers-logic.js` and writes 11 and 6 (`main` is 10 and 5). `workout-coach.js`: `main` serves 65 (#3429), and #3405

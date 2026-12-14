@@ -15,6 +15,68 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-14 (about 23:53 UTC): #3442, #3443 and #3444 are on `main`, and #3436 was refreshed onto each of them
+
+Landed through the merge queue since the 21:55 update below, all three opened by other sessions: **#3442** at 22:37:34 UTC
+(squash `93b77ccec`, loader tag 297), **#3443** at 23:09:59 (`6c71192ee`, loader tag 298) and **#3444** at 23:41:07
+(`f3228425d`, loader tag 299). Left: **#3436**, a draft, refreshed onto each landing and now at head `3f62021eb` (loader
+311, pushed 23:41:41 UTC, 34 seconds after #3444 landed); the CI run on it (49421896653, started 23:41 UTC) was still going
+at 23:50. This session queued, merged and approved nothing, wrote no production data and ran no script with `--apply` or
+`--yes`. **Read at 23:50 UTC:** `main` is `f3228425d`, nothing is queued, and #3436 is not queued. Re-read `main` and the
+queue before relying on the numbers in this section.
+
+| PR | Queue (14 Dec, UTC) | Landed | Squash on `main` | Loader tag |
+|---|---|---|---|---|
+| #3442 | added 22:17 | 22:37:34 | `93b77ccec` | 297 |
+| #3443 | added 22:18, dropped 22:37, added 22:51 | 23:09:59 | `6c71192ee` | 298 |
+| #3444 | added 22:20, dropped 22:37, added 23:02, dropped 23:09, added 23:30 | 23:41:07 | `f3228425d` | 299 |
+| #3436 (draft) | not queued | not yet | not yet | 311 (head `3f62021eb`) |
+
+- **The drops came at the moment the entry ahead landed, as in the 21:55 update.** #3443 and #3444 were added at 22:18:56
+  and 22:20:38, behind #3442, and both were dropped at 22:37:34, the second #3442 landed; #3444, added again at 23:02:09
+  behind #3443, was dropped again at 23:09:59, when #3443 landed. The three PRs each rewrite the same two loader tag lines
+  (297, 298, 299), so none can share a group with the one ahead; the public timeline shows the drops but not their reasons,
+  which were not read. The last attempts took 18 minutes 25 seconds (#3443, added 22:51:34) and 10 minutes 30 seconds
+  (#3444, added 23:30:37) from adding to landing; #3442 took 20 minutes 18 seconds.
+- **Each landing was pre-staged against, and `main` was exactly the commit that had been staged against, all three
+  times.** #3436's refresh was merged in advance against the queue's commit (`gh-readonly-queue/main/pr-<n>-<main sha>`),
+  gated (the quick gates, smoke 4450, the whole node bucket: 1362, 1364 and 1369 of the same number of suites) and pushed by
+  full SHA as a fast-forward a minute or less after `main` moved: `dea6e5dc3` at about 22:38:33 (after #3442),
+  `3cbe4053b` at about 23:10:33 (after #3443) and `3f62021eb` at 23:41:41 (after #3444). Only the loader tag lines
+  conflicted each time (311 kept); `script-loader.js`, `documentation/INDEX.md` and `tests/ci-manifest.json` merged on
+  their own. #3436 was not queued at any of the three pushes.
+- **CI on the refreshed heads.** `dea6e5dc3` (run 49410850684, 22:38 to 22:58): 25 of 27 checks green. The required Authed
+  E2E (@gauntlet) job failed at its step "Install test deps" (`npm install` exited 254 after 10 seconds, before any test
+  ran, while the other four shards passed that step in the same run), which looks like a runner fault; it was not re-run,
+  because the next refresh restarted every check. The non-required Pro demo zero-network walk failed at #3425's step "Run
+  the record button on Catch up check". `3cbe4053b` (run 49416586017, 23:10 to 23:32): 26 of 27 green; all 16 required
+  checks were green by 23:24, and the only red was the walk at the same step. Authed E2E (@shard2), not required, ran 23:11
+  to 23:32 and passed.
+- **Queue runs, and the night hold.** #3442's queue run (49406891944, 22:17:34 to 22:37:01) and #3443's (49413237845,
+  22:51:52 to 23:14:22) each ended red only in the walk (23 of 24 jobs green, the walk failing at the step #3425 added), and
+  both PRs landed. #3444's run (49420091769) started at 23:30:56, inside the 23:30 to 00:10 UTC hold of the evening-runs
+  paragraph below: its required checks were all green when it landed at 23:41:07, and its walk was red at the same step
+  (run ended 23:43:59). That is one thin data point: a queue run builds 24 jobs, without Authed E2E (@shard2) and (@shard3),
+  and the walk did not cross midnight, so the hold stays until a run has covered more of the window. #3436's run on
+  `3f62021eb` includes @shard2 from about 23:42.
+- **Open-PR loader numbers, read 23:41 UTC** (`main` is 299): 296 #3422, 300 #3461 and #3480, 307 #3473, 311 #3436, 316
+  #3472, 322 #3474, 324 #3476, 325 #3477. #3464 writes 289, #3467 writes 291 and #3422 writes 296, all below `main`'s, so
+  each needs a free number above 299 when it lands. **#3461 (head `aad7dcc53`) and #3480 (head `29d8d22af`) do not carry
+  the D2D cache-bust pin fix** (`tests/d2d-door-import-2026-10-16.test.js` accepts 208 to 299 only), so at 300 each fails
+  "Unit suites (manifest)" the way #3436's earlier head did; #3436, #3472, #3473, #3474, #3476 and #3477 carry it. #3480
+  read 299 at 23:10 UTC.
+- **A second session's heads-up (second-hand; its branch was not pushed at 23:50 UTC):** at 23:17 UTC the
+  estimate-customer-link session said it will open a draft PR a little after 00:00 UTC that sets `script-loader.js` to 372
+  on both CRM pages and `estimate-crm-ops.js` to 9 inside the loader (#3436 writes 311 and 4). `main`'s D2D pin accepts
+  208 to 299 only, so that PR's "Unit suites (manifest)" fails unless #3436 lands first or it carries the pin fix; if it
+  lands first, #3436 takes a number above 372, and above 9 for `estimate-crm-ops.js`. Nothing was sent back (a message to
+  another session needs Jo's approval).
+- **Still true:** the last bullet of the 21:55 update (the cost import is a dry run only, no phone check has been reported
+  back as walked, a credit cannot be typed in #3427 on an iPhone's decimal keypad, #3436's estimate-hub "⎘ Copy" button is
+  not guarded, and the runner's `die()` change is still only an offer).
+
+Where this section and the 21:55 one disagree about these PRs, this one wins.
+
 ## Update 2026-12-14 (about 21:55 UTC): #3427, #3432 and four other PRs are on `main`, and #3436 is the last PR of this lane
 
 Landed through the merge queue since the 17:50 update below: **#3427** at 18:40:40 UTC (squash `e6d4984a9`, loader tag 294)
