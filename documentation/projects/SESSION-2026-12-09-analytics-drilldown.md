@@ -1,5 +1,18 @@
 # Session 2026-12-09 — Analytics tiles open their records
 
+## Update 2026-12-14: refreshed onto main
+
+`main` reached `36b072fba` (#3424, #3452, #3433 and the Dec 11 to 13 fixes landed) while this branch sat in draft, and its
+loader tag is 290. This branch merged #3435's refreshed head, which carries `main`, and writes these numbers.
+`script-loader.js?v=295` on both pages. Where both sides changed an asset, the merged bytes got a number neither side
+served: `dashboard-actions.js?v=29` (main 27, #3435 28), `crm-pipeline.js?v=62` (main 61), `profit-tracker.js?v=10` (main's
+#3462 and this branch's Avg Margin card both wrote 9 on different bytes, which git cannot see) and `dashboard-main.js?v=9`
+(#3435 writes 7 and #3434 writes 8). Where only `main` changed an asset its tag is main's; where only this branch did it
+keeps its own (`crm.js` 40, `dashboard-api.js` 14, `money-dashboard.js` 18). `analytics-kpi.js` changed on both sides
+(#3462 added the `invoiced` stage and label), so the loader's `analytics` entry keeps this branch's 23, above main's 15;
+the file keeps the null-prototype stage-label map and takes main's new `invoiced` label.
+No ceiling is raised: the one ceiling edit in this diff is #3435's lowering to 2595 KB.
+
 ## Update 2026-12-10, second review round
 
 Independent reviewers checked the branch again. Fixed here, each with a failing check first:
@@ -20,7 +33,7 @@ Independent reviewers checked the branch again. Fixed here, each with a failing 
 - **Leaderboard, Back while the list file loads.** A rep-row tap before `analytics-kpi.js` is in loads it first. If the person pressed Back before it arrived, the rep's won-jobs sheet opened over the CRM and locked the scroll. It now opens nothing (and says nothing) once `#view-board` is no longer the active view; coming back to the Leaderboard before the file arrives still opens the list (`tests/leaderboard-rep-tap-lazy-2026-12-10.test.js`).
 - **Edges pinned by mutation testing** (each check fails on its mutant): a lead with only `name` names its invoice; the Home row's top source is "Unknown" when the source is only spaces; a sheet of exactly 200 rows has no "Showing the top" note; a cost with no date does not name a merged supplier over a dated cost; Money's queue at exactly 20 unpaid invoices has no empty "Show 0 more".
 
-Versions on this branch now: `analytics-kpi.js?v=23` (ScriptLoader `analytics` bundle), `money-dashboard.js?v=18` (`money` bundle), `crm.js?v=40`, `crm-pipeline.js?v=26`, `dashboard-api.js?v=14`, `dashboard-actions.js?v=26`; `script-loader.js?v=289` on both pages. Dashboard shipped local scripts: 2,649,735 of 2,657,280 B (7,545 B room); customer page: 1,416,811 of 1,418,240 B (1,429 B room); measured 2026-12-11 after #3435's warm-up and `main` through #3447 came in. The blocking and template-deferred figures in the table below are unchanged, and the table's other rows are the 2026-12-10 figures.
+Versions on this branch now (2026-12-14, after the refresh onto `main` `36b072fba` and #3435's head `d950edc0a`): `analytics-kpi.js?v=23` (ScriptLoader `analytics` bundle), `money-dashboard.js?v=18` (`money` bundle), `crm.js?v=40`, `crm-pipeline.js?v=62`, `dashboard-api.js?v=14`, `dashboard-actions.js?v=29`, `dashboard-main.js?v=9`, `profit-tracker.js?v=10`; `script-loader.js?v=295` on both pages. Dashboard shipped local scripts: 2,648,576 of 2,657,280 B (8,704 B room), blocking 89,670 of 90,112 B (442 B room); customer page: 1,367,366 of 1,420,288 B (52,922 B room); measured 2026-12-14. The template-deferred figure in the table below is unchanged (73,218 B), and the table's other rows are the 2026-12-10 figures.
 
 Left for Jo (asked in the PR):
 
