@@ -100,6 +100,13 @@
   function emailsOf(c) {
     return [c.email].concat(Array.isArray(c.altEmails) ? c.altEmails : []).map(normEmail).filter(Boolean);
   }
+  // The email to show for a customer: the main one, else the first second email. Text only.
+  function emailOn(c) {
+    if (str(c.email)) return str(c.email);
+    var alts = Array.isArray(c.altEmails) ? c.altEmails : [];
+    for (var i = 0; i < alts.length; i++) { if (normEmail(alts[i])) return str(alts[i]); }
+    return '';
+  }
 
   // typed = { phone, email, address }. Exact matches only, at most five.
   function findMatches(typed, customers) {
@@ -151,9 +158,9 @@
   // typed = { email, phone, address } as the estimate has them; touched says
   // which of email / phone were typed in this builder session.
   //   take        the estimate field becomes the customer's value (no write)
-  //   fill        saved on the customer without a question
-  //   askFill     "Save on the customer?" first
-  //   askReplace  "Update the customer to this one?" first
+  //   fill        saved on the customer without a question (it has none, under any key)
+  //   askFill     "Save on the customer?" first (it has none, under any key)
+  //   askReplace  "Update the customer to this one?" first (it has one, under any key)
   //   blocked     cannot be replaced without dropping a saved number
   function contactPlan(typed, customer, touched) {
     var plan = { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} };
@@ -161,18 +168,19 @@
     typed = typed || {}; touched = touched || {};
     var c = customer;
 
-    var tE = str(typed.email), cE = str(c.email), nE = normEmail(tE);
+    // D2: a customer who has an email or a number, under the main key or a second one, has one.
+    var tE = str(typed.email), cE = str(c.email), nE = normEmail(tE), oE = emailOn(c);
     if (!tE) { if (cE) plan.take.email = cE; }
     else if (!nE || emailsOf(c).indexOf(nE) !== -1) { /* not an email, or already on the record */ }
-    else if (!cE) (touched.email ? plan.fill : plan.askFill).email = tE;
-    else plan.askReplace.email = { from: cE, to: tE };
+    else if (!oE) (touched.email ? plan.fill : plan.askFill).email = tE;
+    else plan.askReplace.email = { from: oE, to: tE };
 
-    var tP = str(typed.phone), cP = str(c.phone), nP = normPhone(tP);
-    if (!tP) { if (phoneOf(c)) plan.take.phone = phoneOf(c); }
+    var tP = str(typed.phone), cP = str(c.phone), nP = normPhone(tP), oP = phoneOf(c);
+    if (!tP) { if (oP) plan.take.phone = oP; }
     else if (!nP || phonesOf(c).indexOf(nP) !== -1) { /* not a full number, or already on the record */ }
-    else if (!cP) (touched.phone ? plan.fill : plan.askFill).phone = tP;
-    else if (phoneSlot(c, cP) === null) plan.blocked.phone = { from: cP, to: tP };
-    else plan.askReplace.phone = { from: cP, to: tP };
+    else if (!oP) (touched.phone ? plan.fill : plan.askFill).phone = tP;
+    else if (cP && phoneSlot(c, cP) === null) plan.blocked.phone = { from: cP, to: tP };   // no main number: the old one stays where it is
+    else plan.askReplace.phone = { from: oP, to: tP };
 
     var tA = str(typed.address);
     if (tA && !displayAddress(c)) plan.fill.address = tA;

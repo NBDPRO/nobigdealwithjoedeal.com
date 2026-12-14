@@ -328,8 +328,50 @@ section('L. a customer whose only number is kept under another key (CS-8, F6)', 
   ok('a blank phone on the estimate takes it when the estimate is saved', contactPlan({ email: 'mara@example.test', phone: '' }, mobileOnly, {}).take.phone === '513-555-0107');
   ok('the same number typed again is already on the record: no write, no question',
     same(contactPlan({ email: 'mara@example.test', phone: '(513) 555-0107' }, mobileOnly, { phone: true }), { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} }));
-  ok('a different number typed is saved as the main one, with no question when it was typed now',
-    contactPlan({ email: 'mara@example.test', phone: '513-555-0190' }, mobileOnly, { phone: true }).fill.phone === '513-555-0190');
+  // D2: a customer who has a number, wherever it is kept, has one. A different number typed is ASKED
+  // about, never saved as the main one without a question (2026-12-14, repair A2).
+  const leadPatch = fn('leadPatch');
+  const typedNew = { email: 'mara@example.test', phone: '513-555-0190' };
+  const asked = contactPlan(typedNew, mobileOnly, { phone: true });
+  ok('a different number typed, the only one under mobilePhone: ASKED with the record\'s number and the typed one, even when it was typed now',
+    same(asked.askReplace, { phone: { from: '513-555-0107', to: '513-555-0190' } }) && same(asked.fill, {}) && same(asked.askFill, {}) && same(asked.blocked, {}), asked);
+  ok('…the same when it came with the stored estimate (not typed now)', same(contactPlan(typedNew, mobileOnly, { phone: false }).askReplace, { phone: { from: '513-555-0107', to: '513-555-0190' } })
+    && same(contactPlan(typedNew, mobileOnly, { phone: false }).askFill, {}));
+  [['phone2', '513-555-0102'], ['altPhone', '513-555-0103'], ['secondaryPhone', '513-555-0108']].forEach(([k, v]) => {
+    const c = Object.assign({ id: 'L8', firstName: 'Mara', lastName: 'Lowe', email: 'mara@example.test', phone: '' }, { [k]: v });
+    const pl = contactPlan(typedNew, c, { phone: true });
+    ok('the only number under ' + k + ': asked, not filled', same(pl.askReplace, { phone: { from: v, to: '513-555-0190' } }) && same(pl.fill, {}) && same(pl.askFill, {}), pl);
+  });
+  ok('a customer with NO number under any key is still just filled (typed now) or asked to save (not typed now)',
+    same(contactPlan(typedNew, { id: 'N', firstName: 'Nia', email: 'mara@example.test', phone: ' ', mobilePhone: '' }, { phone: true }).fill, { phone: '513-555-0190' })
+    && same(contactPlan(typedNew, { id: 'N', firstName: 'Nia', email: 'mara@example.test' }, { phone: false }).askFill, { phone: '513-555-0190' }));
+  // Both second places are full but the main one is empty: the old number stays where it is, so nothing is blocked.
+  const twoKept = { id: 'Q', firstName: 'Quin', email: 'quin@example.test', phone: '', phone2: '513-555-0166', altPhone: '513-555-0177' };
+  const asked2 = contactPlan({ phone: '513-555-0190' }, twoKept, { phone: true });
+  ok('two numbers kept under other keys and an empty main one: asked, not blocked (nothing needs to move)', same(asked2.askReplace, { phone: { from: '513-555-0166', to: '513-555-0190' } }) && same(asked2.blocked, {}), asked2);
+  // The write after "Update customer": the typed number is the main one, the old one stays where it is.
+  const kept = leadPatch({ phone: '513-555-0190' }, mobileOnly);
+  ok('Update customer: the typed number becomes the main one; the number under mobilePhone is not touched, moved or duplicated',
+    same(kept.set, { phone: '513-555-0190', phoneDigits: '5135550190' }) && same(kept.blocked, []), kept);
+  ok('…also for a customer whose only numbers are under phone2 and altPhone (no key written over them)', same(leadPatch({ phone: '513-555-0190' }, twoKept).set, { phone: '513-555-0190', phoneDigits: '5135550190' })
+    && same(leadPatch({ phone: '513-555-0190' }, twoKept).blocked, []));
+});
+
+section('M. a customer whose only email is a second email (A2)', () => {
+  const contactPlan = fn('contactPlan'), leadPatch = fn('leadPatch');
+  const altOnly = { id: 'N', firstName: 'Nell', lastName: 'Oak', email: '', altEmails: ['Nell.Work@example.test'] };
+  const typed = { email: 'nell.home@example.test' };
+  const pl = contactPlan(typed, altOnly, { email: true });
+  ok('a different email typed, the customer\'s only email a second email: ASKED with that email, even when typed now',
+    same(pl.askReplace, { email: { from: 'Nell.Work@example.test', to: 'nell.home@example.test' } }) && same(pl.fill, {}) && same(pl.askFill, {}), pl);
+  ok('…the same when it came with the stored estimate', same(contactPlan(typed, altOnly, { email: false }).askReplace, { email: { from: 'Nell.Work@example.test', to: 'nell.home@example.test' } })
+    && same(contactPlan(typed, altOnly, { email: false }).askFill, {}));
+  ok('the same second email typed again is already on the record: no question', same(contactPlan({ email: 'nell.work@example.test' }, altOnly, { email: true }), { take: {}, fill: {}, askFill: {}, askReplace: {}, blocked: {} }));
+  ok('text under altEmails that is not an email does not count as having one: filled, not asked',
+    same(contactPlan(typed, { id: 'J', email: '', altEmails: ['n/a'] }, { email: true }).fill, { email: 'nell.home@example.test' }));
+  const kept = leadPatch({ email: 'nell.home@example.test' }, altOnly);
+  ok('Update customer: the typed email is the main one, the second email stays where it is and nothing is added twice',
+    same(kept.set, { email: 'nell.home@example.test' }) && same(kept.altEmailsAdd, []) && same(kept.altEmailsAll, ['Nell.Work@example.test']), kept);
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

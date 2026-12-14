@@ -558,6 +558,48 @@ async function main() {
       && E.toasts().some((t) => t === 'Devon Price already has two other phone numbers saved. Open the customer to change them.'), [E.cards.length, E.writes(), E.toasts()]);
   });
 
+  await section('6b. A customer whose only number is under another key: a different number typed is ASKED about, never saved as the main one silently (D2, A2)', async () => {
+    const MARA = { id: 'L8', firstName: 'Mara', lastName: 'Lowe', address: '8 Yew Rd, Dayton, OH 45402', email: 'mara@example.test', phone: '', mobilePhone: '513-555-0107' };
+    const mk = () => { const X = boot({ leads: LEADS.concat([MARA]) }); X.fs['leads/L8'] = Object.assign({}, MARA); delete X.fs['leads/L8'].id; return X; };
+    const B = mk();
+    await open(B, { leadId: 'L8' });
+    B.typeIn({ phone: '513-555-0190' });
+    B.price();
+    B.answers.push(btnId(/^Update customer$/));
+    await B.V2.save();
+    const q = B.cards[0];
+    ok('asked in the "different number" words, with the number on record and the typed one; never "has no phone number"',
+      B.cards.length === 1 && !!q && q.title === 'Update the customer?' && same(q.body, ['Mara Lowe\'s record has a different phone number.', 'On record: 513-555-0107', 'Typed here: 513-555-0190',
+        'Update the customer to this one? The old one is kept as a second number.']) && same(labels(q), ['Update customer', 'Keep the one on record']) && !/has no/.test(textOf(q)), q && [q.title, q.body, labels(q)]);
+    ok('yes: the typed number is the main one, in one write; the number under mobilePhone is neither moved nor copied', B.writes().length === 1 && same(B.writes()[0][2], { phone: '513-555-0190', phoneDigits: '5135550190', updatedAt: 'ts' }), B.writes());
+    ok('Firestore holds both numbers', B.fs['leads/L8'].phone === '513-555-0190' && B.fs['leads/L8'].mobilePhone === '513-555-0107' && !('altPhone' in B.fs['leads/L8']), B.fs['leads/L8']);
+    ok('the estimate is saved with the typed number', B.saves().length === 1 && B.saves()[0].customerPhone === '513-555-0190', B.saves());
+
+    const C = mk();
+    await open(C, { leadId: 'L8' });
+    C.typeIn({ phone: '513-555-0190' });
+    C.price();
+    C.answers.push(btnId(/^Keep the one on record$/));
+    await C.V2.save();
+    ok('"Keep the one on record": nothing is written to the customer', C.cards.length === 1 && C.writes().length === 0 && !('phone' in C.fs['leads/L8'] && C.fs['leads/L8'].phone), [C.cards.length, C.writes()]);
+    ok('and the estimate is saved with the number on record', C.saves().length === 1 && C.saves()[0].customerPhone === '513-555-0107', C.saves());
+
+    // A second email is an email too: typing a different one asks, in the email words.
+    const NELL = { id: 'L9', firstName: 'Nell', lastName: 'Oak', address: '9 Fir Ln, Dayton, OH 45402', email: '', phone: '513-555-0109', altEmails: ['nell.work@example.test'] };
+    const D = boot({ leads: LEADS.concat([NELL]) });
+    D.fs['leads/L9'] = Object.assign({}, NELL); delete D.fs['leads/L9'].id;
+    await open(D, { leadId: 'L9' });
+    D.typeIn({ email: 'nell.home@example.test' });
+    D.price();
+    D.answers.push(btnId(/^Update customer$/));
+    await D.V2.save();
+    ok('only a second email on record: asked, with that email, not filled as the main one', D.cards.length === 1 && !!D.cards[0] && D.cards[0].title === 'Update the customer?'
+      && same(D.cards[0].body, ['Nell Oak\'s record has a different email.', 'On record: nell.work@example.test', 'Typed here: nell.home@example.test',
+        'Update the customer to this one? The old one is kept as a second email.']), D.cards[0] && D.cards[0].body);
+    ok('yes: the typed email is the main one; the second email is not written again', D.writes().length === 1 && same(D.writes()[0][2], { email: 'nell.home@example.test', updatedAt: 'ts' })
+      && same(D.fs['leads/L9'].altEmails, ['nell.work@example.test']), D.writes());
+  });
+
   await section('7. An email that came with a stored estimate is never written silently (D2 askFill)', async () => {
     const B = boot();
     // A saved estimate for a customer with no email, carrying an email nobody typed in this session.

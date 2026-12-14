@@ -317,7 +317,7 @@
       'js/margin-floor.js?v=3',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
-      'js/estimate-customer-link.js?v=1',
+      'js/estimate-customer-link.js?v=2',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
       'js/estimates.js?v=16',
