@@ -201,7 +201,7 @@ earlier than the view it covers).
   `docs/pro/css/dashboard-app.css` ("offline-banner exists to EXPLAIN the toasts"), row VW-307 in `overnight/crm/inventory/views.md`,
   `documentation/projects/SESSION-2026-11-14-wave1-field-daily.md`, `documentation/archive/WAVES.md`, and the harmless `NBDOfflineBanner` name in a
   not-on-window list in `tests/smoke/dashboard.test.js`.
-- `scripts/run-test-manifest.js` FLOORS is stale by 31 (a warning only; never edit FLOORS per PR).
+- `scripts/run-test-manifest.js` FLOORS is stale (by 34 on the disk count with `main` at `236562c`; a warning only; never edit FLOORS per PR).
 - `docs/pro/dashboard.html` is one inline `style=` literal under its ratchet ceiling (816 against 817); that slack predates this PR.
 - `coach-4-screens-2026-11-30` was red on `main` until PR 3429 fixed it (merged 2026-12-11, 01:44 UTC); not touched here.
 - `tests/e2e/inbox-layout.spec.js:81` ("thanks for reaching out|got your message") is a time-of-day failure that is not in this PR: for a run that

@@ -35,7 +35,9 @@ the next session needs to act on it.
 - The PR changes `functions/**`, so the push-to-main deploy runs the Cloud Functions step as well as hosting.
 - CI: the one real red on the earlier heads was `coach-4-screens-2026-11-30`, which was red on `main` itself; PR 3429 fixed it (merged
   2026-12-11, 01:44 UTC) and this branch has merged that `main`. A second, unrelated red: the `Brand-token visual assertions` job failed once in its
-  Playwright install step (`apt` got HTTP 403 from `packages.microsoft.com`, so no test ran) and passed on the heads before and after it. The unit
+  Playwright install step (`apt` got HTTP 403 from `packages.microsoft.com`, so no test ran) and passed on the heads before and after it. `main` has
+  since added an apt pre-check before every Playwright install (PR 3437, `scripts/ci-apt-ready.sh`; its
+  [audit note](../audit/CI-APT-SOURCES-2026-12-10.md) names the same `packages.microsoft.com` failures) and this branch has merged it. The unit
   job's log is cut off at the end (`run-test-manifest.js` prints per-suite groups and then exits), but its stderr `FAILED:` line lists every failed
   suite and is complete.
   A second red seen late on 2026-12-10 is not this PR: `tests/e2e/inbox-layout.spec.js:81` (Authed E2E shard 2) fails for any run that reaches
@@ -43,21 +45,23 @@ the next session needs to act on it.
   one; it failed the same way on an unrelated PR at 23:38 UTC and passes after midnight). Re-run the job, or push, outside that window. Shard 3,
   which runs the edited `phone-offline-safety.spec.js`, was green (185 tests).
 - Asset versions moved: `offline-sync-status.js?v=2`, `offline-sync.css?v=2`, `buying-intent-strike.js?v=4`, `visit-recorder-tab.js?v=2` through
-  `dark-features.js?v=8`, plus the portal files. A new `css/buying-intent-strike.css?v=1` link sits after `css/materials-list.css` in
-  `dashboard.html`. Do not put a new `<link>` within three lines of `css/offline-sync.css`: another patch's context window overlaps and a plain
-  `git apply` fails (`--3way` hides it).
+  `dark-features.js?v=20` (`main`'s own number, 19, plus one, at the 2026-12-14 merge), plus the portal files. A new
+  `css/buying-intent-strike.css?v=1` link sits after `css/materials-list.css` in `dashboard.html`. Do not put a new `<link>` within three lines of
+  `css/offline-sync.css`: another patch's context window overlaps and a plain `git apply` fails (`--3way` hides it).
 - `inline-style-ratchet`: `docs/pro/js` ceiling lowered 2076 to 2071. Boot budget: shipped script bytes went down. Exact figures from the test's
   own measure (pinned esbuild): the base commit had 514 B of headroom on the dashboard (2,685,438 B of 2,685,952) and 1,948 B on the customer page
   (1,416,292 B of 1,418,240), both pages at their script-tag ceilings (200/200 and 128/128). This PR takes 3,573 B off the dashboard's boot scripts and
   2,610 B off the customer page's (base commit against this branch, before any later `main` change) and one boot tag off each (199/200 and 127/128).
-  With `main` at `81fdf2c` merged in, the totals are 2,682,209 B (3,743 B of headroom) and 1,414,026 B (4,214 B); other PRs move those. No ceiling
-  was touched.
+  With `main` at `236562c` merged in (two other PRs have since taken the `analytics-kpi.js` and `data-import.js` tags off `dashboard.html`), the
+  totals are 2,642,299 B (14,981 B of headroom, 197 of 199 tags) and 1,364,658 B (55,630 B, 126 of 128 tags); other PRs move those. This PR's own
+  cut measures the same against that `main`: 3,573 B and 2,610 B. No ceiling was touched.
 
 ## Left on purpose
 
 - Forwarded preview URLs, other token surfaces and in-preview actions (portal), the alert-health banner and sticky offline warning stacking, the
   strike card's no-preemption and accessibility details, the Record cell's rough edges: all listed in the QA note's follow-ups.
-- `scripts/run-test-manifest.js` FLOORS (stale by 31; a warning only, never edited per PR) and the pre-existing slack of one `style=` literal on
+- `scripts/run-test-manifest.js` FLOORS (stale by 34 on the disk count with `main` at `236562c`; a warning only, never edited per PR) and the
+  pre-existing slack of one `style=` literal on
   `dashboard.html`.
 - Kanban full screen on a phone with the flag on leaves no Record control, and references to the deleted `offline-banner.js` remain in a CSS comment
   and a few old notes (all listed in the QA note's follow-ups).
