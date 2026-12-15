@@ -191,11 +191,13 @@ nav { position: sticky; top: 0; z-index: 1000; background: var(--navy-dark); bor
 }
 .option-select { width: 100%; padding: 11px 14px; border: 2px solid var(--light-gray); border-radius: 8px; font-size: 0.88rem; font-family: inherit; color: var(--gray-sub); background: var(--white); transition: border-color 0.2s; }
 .option-select:focus { outline: none; border-color: var(--orange); }
+.option-select:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .gaf-badge-inline { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; background: rgba(189,87,40,0.06); border: 1px solid rgba(189,87,40,0.18); border-radius: 10px; }
 .gaf-badge-inline img { display: block; flex-shrink: 0; }
 .group-sub { font-size: 0.74rem; color: var(--gray); line-height: 1.4; }
 #additionalNotes { width:100%; padding:12px 14px; border:2px solid var(--light-gray); border-radius:8px; font-family:inherit; font-size:0.88rem; color:var(--gray-sub); resize:vertical; min-height:80px; transition:border-color 0.2s; }
 #additionalNotes:focus { outline:none; border-color: var(--orange); }
+#additionalNotes:focus-visible { outline:3px solid var(--orange); outline-offset:2px; }
 .swatch.light-bg .swatch-chip { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18); }
 .color-swatches.compact .swatch { width: 64px; }
 .color-swatches.compact .swatch-chip { width: 30px; height: 30px; }

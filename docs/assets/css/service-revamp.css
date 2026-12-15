@@ -199,7 +199,7 @@
 @media (min-width: 1024px) {
   .service-hero.svc-hero--photo { min-height: 600px; display: flex; align-items: flex-end; padding-bottom: 64px; }
   .svc-hero--photo .hero-inner { padding-top: 140px; }
-  .svc-hero-img::after { background: linear-gradient(90deg, rgba(18,34,61,.95) 0%, rgba(18,34,61,.82) 40%, rgba(18,34,61,.15) 75%); }
+  .svc-hero-img::after { background: linear-gradient(90deg, rgba(18,34,61,.95) 0%, rgba(18,34,61,.82) 40%, rgba(18,34,61,.75) 45%, rgba(18,34,61,.62) 51%, rgba(18,34,61,.46) 57%, rgba(18,34,61,.32) 63%, rgba(18,34,61,.22) 69%, rgba(18,34,61,.15) 75%); }
   .svc-hero-cap { top: auto; bottom: 24px; left: auto; right: 5%; }
   .svc-cta .btn-primary { min-height: 60px; }
   .svc-alt { text-align: left; }

@@ -866,7 +866,7 @@
       tier:'any', oh:'OBC R802', ky:'KRC R802', irc:'IRC R802',
       reason:'Structural framing repair labor per OBC R802 (rafter/truss work).',
       tags:['labor','structural','framing'], requiresPhoto:true });
-  A({ code:'LAB ADR-2S', name:'Two-Story Labor Adder (%)', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:12,
+  A({ code:'LAB ADR-2S', name:'Two-Story Labor Adder (per SQ)', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:12,
       desc:'Labor adder for 2-story installations.', tier:'any',
       reason:'Two-story installation labor adder for equipment handling and fall protection.',
       tags:['labor','adder','two-story'] });
