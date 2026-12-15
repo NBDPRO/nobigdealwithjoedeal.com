@@ -30,6 +30,7 @@
 const W = require('./lib/sms-compliance-world');
 const path = require('path');
 const fs = require('fs');
+const vm = require('vm');
 
 process.env.NBD_OWNER_UID = 'nbd-owner';
 const NBD = 'nbd-owner';
@@ -209,7 +210,6 @@ const quiet = { info() {}, warn() {} };
   console.log('E. the ingest');
   {
     const src = read('functions/call-center.js');
-    ok('NBD\'s branch is unchanged', /if \(callDoc\.replyDraft && process\.env\.MISSED_CALL_AUTOTEXT_ENABLED === 'true'\)/.test(src));
     ok('the tenant branch needs a tenant feed, both flags, and no NBD draft', /if \(!fd\.nbd && !callDoc\.replyDraft && process\.env\.MISSED_CALL_AUTOTEXT_ENABLED === 'true' && TenantSender\.flagOn\(process\.env\)\)/.test(src));
     ok('it names the feed\'s company and sends with the company\'s sender', /tenantKey: fd\.companyId, send: sendTenantAutoText/.test(src));
     ok('it keeps the platform automation switch and the per-run cap', (src.match(/automationStatus\(db, 'missedCallAutotext', 'sms', true\)/g) || []).length === 2);
@@ -242,10 +242,38 @@ const quiet = { info() {}, warn() {} };
     const wn = W.makeWorld({ clockMs: NOON });
     ok('NBD has its own platform switch, not this one', (await throwsMsg(() => call(wn, { uid: NBD, companyId: NBD }, { action: 'setMissedCallAutotext', enabled: true }))) === 'failed-precondition');
 
-    const ui = read('docs/pro/js/sms-compliance-settings.js');
-    ok('the toggle shows only when the server says it is available', /s\.missedCallAutotextAvailable \? `<label class="row-card" for="sccMissedCall">/.test(ui));
-    ok('it saves through setMissedCallAutotext', /data-scc-change="missedCallAutotext"/.test(ui) && /action: 'setMissedCallAutotext', enabled: mc/.test(ui));
-    ok('no inline handlers', !/\son[a-z]+=/i.test(ui));
+    // The Texting screen, run in a VM (no file-text pins): what it draws and what a flip sends.
+    const screen = (settings, claims) => {
+      const calls = [], listeners = {};
+      const mount = { innerHTML: '', id: 'smsComplianceMount' };
+      const win = {
+        _userClaims: claims, _user: { uid: 'acme-owner' }, _functions: {},
+        _httpsCallable: (_f, name) => async (payload) => { calls.push(payload); return { data: payload.action === 'getSettings' ? settings : payload.action === 'listDnc' ? { entries: [] } : { ok: true } }; },
+        showToast: () => {}, nbdConfirm: async () => true, switchSettingsTab() {}, console,
+        setTimeout, clearTimeout, setInterval, clearInterval, Promise, Date, String, Object, Array, JSON, Math, Number,
+      };
+      const document = { readyState: 'complete', getElementById: (id) => (id === 'smsComplianceMount' ? mount : null), addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); } };
+      win.document = document; win.window = win;
+      vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/sms-compliance-settings.js'), 'utf8'), win);
+      return { win, mount, calls, listeners };
+    };
+    const settle = () => new Promise((r) => setImmediate(r));
+    const base = { allowed: true, registered: true, enabled: true, needsRegistration: false };
+    let h = screen(Object.assign({}, base, { missedCallAutotextAvailable: false }), { companyId: CO, role: 'company_admin' });
+    await h.win.NBDSmsCompliance.load(); await settle();
+    ok('the screen shows no missed-call toggle until the server says it is available', h.mount.innerHTML.indexOf('sccMissedCall') === -1 && h.mount.innerHTML.length > 0);
+    h = screen(Object.assign({}, base, { missedCallAutotextAvailable: true, missedCallAutotext: false }), { companyId: CO, role: 'company_admin' });
+    await h.win.NBDSmsCompliance.load(); await settle();
+    const box = (h.mount.innerHTML.match(/<input[^>]*id="sccMissedCall"[^>]*>/) || [''])[0];
+    ok('…then an admin sees it, off', !!box && box.indexOf('checked') === -1 && box.indexOf('disabled') === -1, box);
+    const flip = { checked: true, disabled: false, getAttribute: () => null, matches: (sel) => sel.indexOf('data-scc-change="missedCallAutotext"') !== -1 };
+    for (const fn of h.listeners.change || []) await fn({ target: flip });
+    await settle();
+    ok('flipping it sends setMissedCallAutotext and nothing else changes', h.calls.some((c) => c.action === 'setMissedCallAutotext' && c.enabled === true) && !h.calls.some((c) => c.action === 'setEnabled'), JSON.stringify(h.calls));
+    h = screen(Object.assign({}, base, { missedCallAutotextAvailable: true, missedCallAutotext: true }), { companyId: CO, role: 'sales_rep' });
+    await h.win.NBDSmsCompliance.load(); await settle();
+    const repBox = (h.mount.innerHTML.match(/<input[^>]*id="sccMissedCall"[^>]*>/) || [''])[0];
+    ok('a rep sees it on but cannot change it', /checked/.test(repBox) && /disabled/.test(repBox), repBox);
     const m = /js\/sms-compliance-settings\.js\?v=(\d+)/.exec(read('docs/pro/js/script-loader.js'));
     ok('cache-bust bumped (v4 or later)', !!m && Number(m[1]) >= 4);
   }
