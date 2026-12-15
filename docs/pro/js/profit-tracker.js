@@ -172,7 +172,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
    */
   function computeMarginAnalytics() {
     const leads = window._leads || [];
-    const WON = ['closed','install_complete','final_photos','final_payment','deductible_collected','collections','warranty_claim','Complete'];
+    const WON = ['closed','install_complete','final_photos','final_payment','deductible_collected','invoiced','collections','warranty_claim','Complete'];
     // Stage role first (custom-pipeline aware, same as Pipeline/Home); the
     // list is the fallback for a page without crm-stages loaded.
     const isWon = (l) => {
@@ -405,7 +405,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     const marginColor = m.avgGrossMargin >= 40 ? 'var(--green,#16a34a)' : m.avgGrossMargin >= 25 ? 'var(--gold,#eab308)' : 'var(--red,#dc2626)';
 
     return `
-      <div class="kpi-card" style="border-left:3px solid ${marginColor};">
+      <div class="kpi-card" data-ak-action="goTo" data-ak-target="board" role="button" title="Open analytics" style="cursor:pointer;border-left:3px solid ${marginColor};">
         <div class="kpi-icon">💲</div>
         <div class="kpi-data">
           <div class="kpi-value" style="color:${marginColor};">${m.avgGrossMargin}%</div>

@@ -159,6 +159,16 @@ test.describe.serial('Call Center view @shard2', () => {
       summary: 'ZZCV asked about the estimate.', promises: ['Send ZZCV the estimate'], hasTask: false, callType: 'customer', suggest: { leadId, name: 'ZZCV Cust' + s, why: 'their name said on the call' } }];
     // Reachable from the nav; lazy bundle.
     expect(await safeEvaluate(page, () => !!window.NBDCallCenter)).toBe(false);
+    // 2026-12-03 (#3415) made the compact rows the default. This spec walks the FULL layout (person cards,
+    // ✓ Handled (all N), .cc-group), which Jo can still turn back on with callCenterCompact: false. Ask for it
+    // in this page only: a feature_flags/{uid} doc would leak into the other specs that share this rep.
+    expect(await safeEvaluate(page, () => {
+      const F = window.NBDFlags;
+      if (!F || typeof F.get !== 'function') return false;
+      const orig = F.get;
+      F.get = (name) => (name === 'callCenterCompact' ? false : orig(name));
+      return F.get('callCenterCompact') === false;
+    }), 'the full Call Center layout is asked for before the bundle draws').toBe(true);
     await safeEvaluate(page, () => window.goTo('calls'));
     // goTo('calls') runs NBDCallCenter.init() twice, 4 ms apart (dashboard-actions.js), so a second read of the list starts the moment
     // the first ends and _state.loaded is already true while it is in flight. A read that began before "Handled all" and lands during

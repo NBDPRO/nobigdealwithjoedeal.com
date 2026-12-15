@@ -35,6 +35,7 @@ const PR = require('./promise-logic');
 const TCT = require('./task-call-text'); // a call task's call text, off the viewer-readable task (Q11)
 const CL = require('./contact-labels');
 const PV = require('./ping-volume-logic'); // digest dedupe + the repeat-number summary line (audit F6/F7)
+const SystemMail = require('./system-mail'); // [NBD Pro System] subject + From label for Jo's own digests (2026-12-10)
 
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -255,8 +256,9 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
         filed.add(f.name); if (key) filed.add(key); // its twin later in this run is a re-upload
         // One call record (roadmap step 17C): a call Thursday also took is
         // linked to its phone_calls/thursday_<id> projection, one card not two.
+        let thuLink = null;
         if (callDoc.phoneDigits) {
-          try { await require('./thursday-projection').linkCubeRow({ db, cube: Object.assign({ id: docRef.id }, callDoc), log: logger }); }
+          try { thuLink = await require('./thursday-projection').linkCubeRow({ db, cube: Object.assign({ id: docRef.id }, callDoc), log: logger }); }
           catch (e) { logger.warn('call_center_thursday_link_failed', { id: docRef.id, err: e && e.message }); }
         }
         // Speed-to-lead auto-text (2026-10-15): dark unless
@@ -270,7 +272,8 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
           const auto = await MessagingControls.automationStatus(db, 'missedCallAutotext', 'sms', true);
           if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun) {
             const r = await require('./missed-call-autotext').maybeAutoTextMissedCall({
-              db, call: Object.assign({ id: docRef.id }, callDoc), nowMs, tenantKey: OWNER, send: sendAutoText, logger,
+              // Linked to Thursday's copy just above: she answered, so no auto-text.
+              db, call: Object.assign({ id: docRef.id }, callDoc, thuLink ? { thursdayProjectionId: thuLink.projectionId } : {}), nowMs, tenantKey: OWNER, send: sendAutoText, logger,
             });
             if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
           }
@@ -585,6 +588,7 @@ async function applyLeadContact({ db, leadId, lead, call, notes, todayYmd, nowMs
   const patch = {};
   if (p.lastContactedAtMs) { patch.lastContactedAt = Timestamp.fromMillis(p.lastContactedAtMs); patch.lastContactType = p.lastContactType; }
   if (p.followUp) patch.followUp = p.followUp;
+  if (p.callNextStep) patch.callNextStep = p.callNextStep;
   await db.doc('leads/' + leadId).set(patch, { merge: true });
   return true;
 }
@@ -998,6 +1002,7 @@ async function runTranscribe({ db, bucket, live, nowMs, only, feed }) {
         promises: notes.promises,
         followUpDate: notes.followUpDate,
         urgent: notes.urgent,
+        nextStep: notes.nextStep,
         callerFacts: notes.callerFacts,
         factsV: L.FACTS_VERSION,
         notedAtMs: nowMs,
@@ -1264,10 +1269,15 @@ async function gatherSweepWithPromises({ db, nowMs }) {
   return { today: base.today, items, counts, promiseCheckFailed: pr.failed, quietLines };
 }
 
-/** The digest signature doc: what the last brief / sweep email listed (audit F7). */
+/**
+ * The digest signature doc: what the last brief / sweep email listed (audit F7).
+ * `keys` (2026-12-10) is one short key per listed item (ids and promise-text
+ * hashes only, never a name or number): what the 15:15 email compares against to
+ * list only what is new since, instead of the whole standing list again.
+ */
 const DIGEST_SIG_DOC = 'integrations/digestSig';
 async function stampDigest(db, items, nowMs, by) {
-  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
+  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), keys: PV.digestKeys(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
   catch (e) { logger.warn('[digest] signature stamp failed (the next digest will send)', { err: e && e.message }); }
 }
 
@@ -1282,18 +1292,30 @@ async function runSweep({ db, live, nowMs, send, slot, absorbed }) {
   if (!items.length && !promiseCheckFailed) return Object.assign({ state: 'nothing' }, counts);
   if (!live) return Object.assign({ state: 'dry_run' }, counts);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Object.assign({ state: 'no_email' }, counts);
-  // F7: the 15:15 email is skipped when the list is exactly what this morning's
-  // brief / sweep already listed (once per CHANGE, not twice a day). A warning
-  // (the task read failed) always sends; a failed signature read sends too - a
-  // duplicate beats a lost reminder.
+  // The 15:15 email lists only what is NEW since the last brief / sweep (a key it
+  // has not listed before) or DUE TODAY, never the standing list again (Jo,
+  // 2026-12-10; before it was skipped only when the whole list matched the same
+  // day's). Nothing new and nothing due: no email, and the stamp is refreshed to
+  // what is open now, so an item that leaves the list and comes back reads as new
+  // (a run with nothing open at all leaves the stamp as it was). A warning (the task
+  // read failed) lists everything and never stamps; a failed or keyless stamp read
+  // falls back to the last 24 h of calls plus what is due today (PV.sweepFresh).
+  let list = items;
+  let fresh = null;
   if (slot === 'pm' && !promiseCheckFailed && items.length) {
     let last = null;
     try { const s = await db.doc(DIGEST_SIG_DOC).get(); last = s && s.exists ? s.data() : null; }
-    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (sending)', { err: e && e.message }); }
-    if (PV.digestUnchanged(last, items, nowMs)) return Object.assign({ state: 'unchanged' }, counts);
+    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (listing the last 24h)', { err: e && e.message }); }
+    const f = PV.sweepFresh({ last, items, todayYmd: today, nowMs });
+    if (!f.fresh.length) {
+      await stampDigest(db, items, nowMs, 'sweep-' + slot);
+      return Object.assign({ state: 'unchanged' }, counts);
+    }
+    list = f.fresh;
+    fresh = { openTotal: items.length };
   }
-  const mail = L.buildSweepEmail({ items, todayYmd: today, slot, promiseCheckFailed, quietLines });
-  await send({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  const mail = L.buildSweepEmail({ items: list, todayYmd: today, slot, promiseCheckFailed, quietLines, fresh });
+  await send({ to: email, subject: SystemMail.systemSubject(mail.subject), html: mail.html, text: mail.text });
   if (!promiseCheckFailed) await stampDigest(db, items, nowMs, 'sweep-' + slot);
   return Object.assign({ state: 'sent' }, counts);
 }
@@ -1315,7 +1337,7 @@ exports.callCenterSweep = onSchedule(
           const { Resend } = require('resend');
           const { resendRejected, resendErrorMessage } = require('./resend-guard');
           // Email category: INTERNAL — Jo's own reminder, never a homeowner.
-          const resp = await new Resend(key).emails.send({ from: secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', to: m.to, subject: m.subject, html: m.html, text: m.text });
+          const resp = await new Resend(key).emails.send({ from: SystemMail.systemFrom(secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', process.env), to: m.to, subject: m.subject, html: m.html, text: m.text });
           if (resendRejected(resp)) throw new Error('resend: ' + resendErrorMessage(resp));
         },
       });
@@ -1350,7 +1372,7 @@ let deps_ = {};
 const TEXT_DAYS = 'phone_text_days';
 const TEXTS = 'phone_texts';
 const etToday = (nowMs) => new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-const noteOf = (c) => ({ summary: c.summary || '', promises: Array.isArray(c.promises) ? c.promises : [], followUpDate: c.followUpDate || null, urgent: !!c.urgent });
+const noteOf = (c) => ({ summary: c.summary || '', promises: Array.isArray(c.promises) ? c.promises : [], followUpDate: c.followUpDate || null, urgent: !!c.urgent, nextStep: c.nextStep || null });
 
 // A tenant call's own company (Call to Close P2): NBD's calls keep the
 // shape they always had (companyId = the owner uid, no companyId on a task).
@@ -1654,6 +1676,20 @@ async function callAction({ db, auth, data, nowMs }) {
       if (proj && proj.cubeCallId === id) await syncThursdayReviewed(db, proj, auth, action === 'handled', nowMs);
     }
     await settleAway(db, call, auth, nowMs);
+    // The lead's copy of this call's next step (callNextStep) follows Handled.
+    if (call.leadId && !isThursday) {
+      try {
+        const ls = await db.doc('leads/' + call.leadId).get();
+        const lead = ls.exists ? ls.data() : null;
+        const ch = lead && lead.deleted !== true ? L.callNextStepAfterHandled({ lead, call: Object.assign({}, call, { id }), handled: action === 'handled', nowMs }) : null;
+        if (ch === 'clear') await db.doc('leads/' + call.leadId).set({ callNextStep: FieldValue.delete() }, { merge: true });
+        else if (ch && ch.set) await db.doc('leads/' + call.leadId).set({ callNextStep: ch.set }, { merge: true });
+      } catch (e) {
+        // Best effort: the call itself is handled either way; the board's copy
+        // ages out after 30 days (next-step-logic.js) if this write failed.
+        logger.warn('call_center_lead_step_sync_failed', { id, err: e && e.message });
+      }
+    }
     return { ok: true };
   }
   // Call to Close P1 (2026-11-09): "Needs a next step" (the lost-lead rescue

@@ -446,6 +446,10 @@ const CALL_TYPES = ['customer', 'insurance', 'supplier', 'sub', 'lead', 'persona
 // number. These four optional facts let suggestLeadForCall match by name +
 // town / street instead. Untrusted model output: sanitizeCallerFacts.
 const SERVICES = ['roof', 'siding', 'gutters', 'repair', 'insurance'];
+// The one thing to do next after a call (call next step, 2026-12-03). A
+// fixed list so every screen can map it to a one-tap action; the model's
+// free text is only the short "why". 'none' is stored as no next step.
+const NEXT_ACTIONS = ['call_back', 'text_back', 'schedule_inspection', 'send_estimate', 'follow_up_estimate', 'schedule_job', 'meet_adjuster', 'collect_payment', 'ask_review', 'ask_referral', 'order_materials', 'none'];
 // `us` names the contractor's side: 'Jo' for NBD's own feed (byte-identical
 // to before the multi-tenant feed), 'the contractor' for a tenant feed.
 const callerFactRules = (us) => [
@@ -503,6 +507,7 @@ const notesSystemText = (intro, us, extra) => [
   ' "promises": [{"who": "jo" | "them", "text": "a concrete thing someone said they would do, imperative, under 120 chars", "due": "YYYY-MM-DD" or null}],',
   ' "follow_up_date": "YYYY-MM-DD" or null (when ' + us + ' should next reach out, if the call implies one),',
   ' "urgent": true | false (an active leak, safety issue, or a hard deadline within 48 hours),',
+  ' "next_step": {"action": one of ' + JSON.stringify(NEXT_ACTIONS) + ', "why": "one plain sentence, under 140 chars, saying what on the call makes this the next step", "by": "YYYY-MM-DD" or null} (the single most useful thing ' + us + ' should do next to move this job forward; "none" when nothing is needed),',
   ' "caller_name": ..., "street": ..., "town": ..., "service": ... (see below)}',
 ].concat(extra || [], [
   'Rules: only promises actually made on the call, at most 6. Resolve relative dates ("Thursday", "next week") against the call date given. ',
@@ -614,6 +619,16 @@ function clip(s, n) {
  * caller keeps the CRM audio and holds the call for review instead of
  * deleting it. Nothing private is kept either way (same shape as personal).
  */
+/** The model's next_step → { action, why, by } or null. Never trusted: an
+ * action off the list, 'none', or a personal call gives null. */
+function sanitizeNextStep(raw) {
+  const r = raw && typeof raw === 'object' ? raw : null;
+  if (!r || typeof r.action !== 'string') return null;
+  const action = r.action.trim().toLowerCase();
+  if (action === 'none' || !NEXT_ACTIONS.includes(action)) return null;
+  return { action, why: typeof r.why === 'string' ? clip(r.why, 160) : '', by: ymdOrNull(r.by) };
+}
+
 function sanitizeNotes(raw, opts) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const callType = CALL_TYPES.includes(r.call_type) ? r.call_type : 'other';
@@ -629,6 +644,8 @@ function sanitizeNotes(raw, opts) {
     promises,
     followUpDate: personal ? null : ymdOrNull(r.follow_up_date),
     urgent: !personal && r.urgent === true,
+    // Optional; an older prompt or a missing / bad next_step → null.
+    nextStep: personal ? null : sanitizeNextStep(r.next_step),
     // Optional; a reply without them (older prompt, drift) → all null.
     callerFacts: personal ? sanitizeCallerFacts(null) : sanitizeCallerFacts(r),
   };
@@ -765,7 +782,10 @@ const URGENT_WINDOW_MS = 36 * 3600 * 1000;
 const SWEEP_EMAIL_SHOW = 15;
 const APP = 'https://nobigdealwithjoedeal.com/pro/';
 const DECK_URL = APP + 'dashboard.html?open=promises#calls';
-const deckItemUrl = (callId) => APP + 'dashboard.html?open=promises&item=' + encodeURIComponent(callId) + '#calls';
+// act (2026-12-10): done | snooze1 | snooze3 | snooze7. The CRM page runs it as the signed-in
+// user (call-center-view.js deepLink) and offers Undo; this link alone changes nothing.
+const EMAIL_ACTIONS = [['done', '✓ Done'], ['snooze1', '💤 Tomorrow'], ['snooze3', '3 days'], ['snooze7', '1 week']];
+const deckItemUrl = (callId, act) => APP + 'dashboard.html?open=promises&item=' + encodeURIComponent(callId) + (act ? '&do=' + act : '') + '#calls';
 
 function collectSweepItems({ calls, tasksByCallId, nowMs, todayYmd }) {
   const tasks = tasksByCallId instanceof Map ? tasksByCallId : new Map(Object.entries(tasksByCallId || {}));
@@ -1032,11 +1052,16 @@ function escHtml(s) {
 }
 
 /** The sweep email. Internal (Jo only); every value escaped. */
-function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines }) {
+function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines, fresh }) {
   const n = items.length;
+  // fresh = { openTotal }: this email lists only what is new or due today (the 15:15
+  // email, 2026-12-10); openTotal counts everything still open, which is not repeated.
+  const still = fresh && fresh.openTotal > n ? fresh.openTotal - n : 0;
   const shown = items.slice(0, SWEEP_EMAIL_SHOW);
   const more = n - shown.length;
-  const subject = (items.some((i) => i.kind === 'urgent') ? '🚨 ' : '') + 'Calls: ' + n + ' thing' + (n === 1 ? '' : 's') + ' you said you\'d do' + (slot === 'pm' ? ' (afternoon check)' : '');
+  const subject = (items.some((i) => i.kind === 'urgent') ? '🚨 ' : '') + (fresh
+    ? 'Calls: ' + n + ' new or due today'
+    : 'Calls: ' + n + ' thing' + (n === 1 ? '' : 's') + ' you said you\'d do') + (slot === 'pm' ? ' (afternoon check)' : '');
   const label = { urgent: 'Urgent', due: 'Due', nofile: 'No customer on file', promise: 'Promised' };
   const count = (k) => items.filter((i) => i.kind === k).length;
   const isNewLead = (i) => i.kind === 'nofile' && i.callType === 'lead' && !i.suggest;
@@ -1054,11 +1079,16 @@ function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines
   const warn = promiseCheckFailed ? 'Could not check your promise tasks just now - this list may be missing some. This is NOT an all-clear.' : '';
   const when = (ms) => ms ? new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const quiet = Array.isArray(quietLines) ? quietLines.filter(Boolean) : [];
-  const btn = '<a href="' + escHtml(DECK_URL) + '" style="display:inline-block;background:#BD5728;color:#fff;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:8px;font-size:15px">Work through all ' + n + ', one at a time →</a>';
+  const btn = '<a href="' + escHtml(DECK_URL) + '" style="display:inline-block;background:#BD5728;color:#fff;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:8px;font-size:15px">' + (still ? 'Open all ' + fresh.openTotal + ' in the Call Center' : 'Work through all ' + n + ', one at a time') + ' →</a>';
+  // One tap from the email: Done / snooze, run by the CRM as you (a promise TASK row has no
+  // call to act on, so it keeps its "Open the customer" link only).
+  const actionRow = (i) => i.kind === 'promise' ? '' : '<div style="margin-top:6px;font-size:13px;color:#666">' +
+    EMAIL_ACTIONS.map(([a, label]) => '<a href="' + escHtml(deckItemUrl(i.callId, a)) + '" style="color:#BD5728;font-weight:700;text-decoration:none">' + label + '</a>').join(' &nbsp;·&nbsp; ') + '</div>';
   const html = '<div style="font-family:Arial,sans-serif;max-width:620px;color:#111">' +
     '<h2 style="margin:0 0 6px">' + escHtml(subject) + '</h2>' +
     (warn ? '<p style="margin:0 0 10px;color:#b91c1c;font-size:13px;font-weight:700">' + escHtml(warn) + '</p>' : '') +
-    '<p style="margin:0 0 10px;color:#555;font-size:13px">From your recorded calls, ' + escHtml(todayYmd) + (breakdown ? ': ' + escHtml(breakdown) : '') + '. Swipe each one done, later or snooze — it drops off.</p>' +
+    '<p style="margin:0 0 10px;color:#555;font-size:13px">From your recorded calls, ' + escHtml(todayYmd) + (breakdown ? ': ' + escHtml(breakdown) : '') + '. ' +
+      (fresh ? 'Only what is new since your last digest, or due today' + (still ? ' (' + still + ' more ' + (still === 1 ? 'is' : 'are') + ' still open and not repeated here)' : '') + '. Tap Done or a snooze under any one: it drops off.' : 'Swipe each one done, later or snooze — it drops off.') + '</p>' +
     '<p style="margin:0 0 16px">' + btn + '</p>' +
     shown.map((i) => '<div style="border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:0 0 10px">' +
       '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:' + (i.kind === 'urgent' ? '#b91c1c' : '#c2410c') + '">' + escHtml(label[i.kind]) + (i.due ? ' · ' + escHtml(i.due) : '') + '</div>' +
@@ -1067,14 +1097,17 @@ function buildSweepEmail({ items, todayYmd, slot, promiseCheckFailed, quietLines
       (i.summary ? '<div style="font-size:13px;color:#444">' + escHtml(i.summary) + '</div>' : '') +
       (hint(i) ? '<div style="font-size:13px;color:#1d4ed8;margin-top:4px">' + escHtml(hint(i)) + '</div>' : '') +
       '<div style="margin-top:6px;font-size:13px"><a href="' + escHtml(doUrl(i)) + '" style="color:#BD5728;font-weight:700">' + (i.kind === 'promise' ? 'Open the customer' : 'Do it') + ' →</a></div>' +
+      actionRow(i) +
       '</div>').join('') +
     (more > 0 ? '<p style="margin:4px 0 0;font-size:14px"><a href="' + escHtml(DECK_URL) + '" style="color:#BD5728;font-weight:700">+ ' + more + ' more — open the list →</a></p>' : '') +
     (quiet.length ? '<div style="margin:12px 0 0;font-size:13px;color:#555"><strong>Repeat unknown numbers</strong>' + quiet.map((l) => '<div>' + escHtml(l) + '</div>').join('') + '</div>' : '') +
     '</div>';
   const text = subject + (breakdown ? '\n' + breakdown : '') + (warn ? '\n' + warn : '') + '\n\nWork through them one at a time: ' + DECK_URL + '\n\n' +
     shown.map((i) => '- [' + label[i.kind] + (i.due ? ' ' + i.due : '') + '] ' + i.who + ': ' +
-      (i.promises.length ? i.promises.join('; ') : i.summary) + '\n  ' + doUrl(i)).join('\n') +
+      (i.promises.length ? i.promises.join('; ') : i.summary) + '\n  ' + doUrl(i) +
+      (i.kind === 'promise' ? '' : '\n  Done: ' + deckItemUrl(i.callId, 'done') + '\n  Snooze 3 days: ' + deckItemUrl(i.callId, 'snooze3'))).join('\n') +
     (more > 0 ? '\n\n+ ' + more + ' more: ' + DECK_URL : '') +
+    (still ? '\n\n' + still + ' more ' + (still === 1 ? 'is' : 'are') + ' still open and not repeated here: ' + DECK_URL : '') +
     (quiet.length ? '\n\nRepeat unknown numbers:\n' + quiet.map((l) => '- ' + l).join('\n') : '');
   return { subject, html, text };
 }
@@ -1108,7 +1141,13 @@ function phonePatchForLead(lead, phoneDigits) {
  *     AI follow-up date, ONLY when the lead has none or its date has passed,
  *     and only for a recent call (TASK_WINDOW_MS, as tasks). A date Jo set
  *     that is still ahead is never touched.
- * Returns { lastContactedAtMs?, lastContactType?, followUp? } or null; the
+ *   callNextStep { action, by, callId, atMs } (2026-12-03) — the AI next step
+ *     of the NEWEST open, recent (30 days) call, so every screen that has the
+ *     lead (board, Smart Follow-up, customer page, Home) shows the same next
+ *     step without reading calls. No "why" text: a lead is readable by a
+ *     viewer, and call content never reaches one (Q11); the why stays on the
+ *     call. callNextStepAfterHandled clears / restores it.
+ * Returns { lastContactedAtMs?, lastContactType?, followUp?, callNextStep? } or null; the
  * caller turns lastContactedAtMs into a Firestore Timestamp.
  */
 function leadContactPatch({ lead, call, notes, todayYmd, nowMs }) {
@@ -1126,7 +1165,35 @@ function leadContactPatch({ lead, call, notes, todayYmd, nowMs }) {
   const haveRaw = String(lead.followUp == null ? '' : lead.followUp).trim();
   // An unparseable non-empty followUp is something Jo typed: leave it.
   if (fu && recent && !haveIsOpen && (have || !haveRaw) && fu !== have) out.followUp = fu;
+  const step = leadStepOf(call, notes && notes.nextStep, nowMs);
+  const curAt = Number(lead.callNextStep && lead.callNextStep.atMs) || 0;
+  if (step && step.atMs >= curAt && !call.handledAtMs) out.callNextStep = step;
   return Object.keys(out).length ? out : null;
+}
+
+const LEAD_STEP_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+/** A call's next step as the lead carries it ({ action, by, callId, atMs }), or null (no / bad step, too old, no id). */
+function leadStepOf(call, nextStep, nowMs) {
+  const n = sanitizeNextStep(nextStep);
+  const at = Number(call && call.startedAtMs) || 0;
+  if (!n || !call || !call.id || at <= 0) return null;
+  if (Number.isFinite(nowMs) && at < nowMs - LEAD_STEP_MAX_AGE_MS) return null;
+  return { action: n.action, by: n.by, callId: String(call.id), atMs: at };
+}
+
+/**
+ * Handled / Not handled on a call → what happens to the lead's callNextStep:
+ * 'clear' when this call's step is the one on the lead and it was handled;
+ * { set } when it was un-handled and its step is at least as new as the
+ * lead's; null otherwise (another call's step is never touched).
+ */
+function callNextStepAfterHandled({ lead, call, handled, nowMs }) {
+  if (!lead || !call) return null;
+  const cur = lead.callNextStep && typeof lead.callNextStep === 'object' ? lead.callNextStep : null;
+  if (handled) return cur && cur.callId === call.id ? 'clear' : null;
+  const step = leadStepOf(call, call.nextStep, nowMs);
+  if (!step || (cur && (Number(cur.atMs) || 0) > step.atMs)) return null;
+  return { set: step };
 }
 
 /** The immediate push for an urgent call: { title, body } (plain text, Jo only). */
@@ -1138,6 +1205,8 @@ function urgentPushText({ call, notes, leadName }) {
 
 module.exports = {
   leadContactPatch,
+  leadStepOf,
+  callNextStepAfterHandled,
   urgentPushText,
   TASK_WINDOW_MS,
   SHORT_CALL_SEC,
@@ -1185,6 +1254,8 @@ module.exports = {
   NOTES_SYSTEM,
   buildNotesPrompt,
   sanitizeNotes,
+  sanitizeNextStep,
+  NEXT_ACTIONS,
   buildCallActivity,
   buildFollowUpTask,
   scrubTaskSummary,

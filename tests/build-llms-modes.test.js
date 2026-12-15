@@ -52,7 +52,7 @@ try {
       else if (/\.(html|txt|xml|json)$/.test(e.name)) { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(s, d); }
     }
   };
-  for (const d of ['areas', 'services', 'blog', 'our-work', 'the-pledge', 'assets/data']) copy(path.join(ROOT, 'docs', d), path.join(tmp, 'docs', d));
+  for (const d of ['areas', 'services', 'blog', 'guides', 'our-work', 'the-pledge', 'assets/data']) copy(path.join(ROOT, 'docs', d), path.join(tmp, 'docs', d));
   for (const f of ['index.html', 'about.html', 'credentials.html', 'llms.txt', 'llms-full.txt', 'sitemap.xml']) fs.copyFileSync(path.join(ROOT, 'docs', f), path.join(tmp, 'docs', f));
   fs.mkdirSync(path.join(tmp, 'scripts', 'lib'), { recursive: true });
   for (const f of ['build-llms.mjs', 'indexnow-ping.mjs', 'lib/date-gate.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(tmp, 'scripts', f));

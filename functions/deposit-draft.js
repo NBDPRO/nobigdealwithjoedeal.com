@@ -213,20 +213,27 @@ async function draftFinalAtInstall(db, args, deps) {
       const t = D.finalTask(decision.jobId, decision, _todayEt(nowMs));
       const taskRef = leadRef.collection('tasks').doc(t.id);
       const ts = await tx.get(taskRef);
+      // Another open final-invoice task for this job under the other id
+      // (no job stamped then, stamped now)? Don't stack a second (CRM-007).
+      const openFinalSnap = ts.exists ? null : await tx.get(leadRef.collection('tasks').where('actionId', '==', 'send_final_invoice').limit(20));
+      const openFinal = openFinalSnap
+        ? D.openFinalTaskFor((openFinalSnap.docs || []).map((d) => Object.assign({ id: d.id }, d.data() || {})), decision.jobId)
+        : null;
+      const writeTask = !ts.exists && !openFinal;
       if (invRef) {
         tx.create(invRef, Object.assign({}, decision.invoice, {
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         }));
       }
-      if (!ts.exists) {
+      if (writeTask) {
         tx.set(taskRef, Object.assign({}, t.doc, { createdAt: FieldValue.serverTimestamp(), createdBy: 'system: final invoice' }));
       }
       return {
         created: !!invRef,
         invoiceId: decision.invoiceId || null,
-        taskId: t.id,
-        taskCreated: !ts.exists,
+        taskId: openFinal ? openFinal.id : t.id,
+        taskCreated: writeTask,
         reason: decision.action === 'create' ? 'drafted' : (decision.reason || decision.action),
       };
     });

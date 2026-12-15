@@ -262,10 +262,12 @@ function anthropicStub(caption, calls) {
     ok('no base64 blob reaches Firestore', !JSON.stringify(db.data).includes(png.toString('base64')));
     const again = await PM._test.measureLeadAndPublish(db, { leadId: 'L1', lead: Object.assign({}, lead, { measurementJobId: 'auto-L1' }), jobDocId: 'auto-L1', withOutline: true, deps: { fetchImpl, bucket } });
     ok('a lead that already has a measurement is not re-ordered', again.ok === false && again.reason === 'already-measured');
-    // The web-lead path is unchanged: no outline unless asked.
+    // The web-lead path asks for no outline unless asked. Since 2026-12-12 a
+    // plain AI measure goes to API v3, which has no outline option at all and
+    // takes the satellite opt-out instead (no picture is wanted here).
     sentBody = null;
     await PM._test.measureLeadAndPublish(makeDb(), { leadId: 'W1', lead, deps: { fetchImpl, bucket } });
-    ok('the public web-lead path still asks for no outline', sentBody && sentBody.resultOptions && sentBody.resultOptions.mapWithOutlineFromImageModel === false);
+    ok('the public web-lead path still asks for no outline', sentBody && !sentBody.resultOptions && sentBody.imagery && sentBody.imagery.satellite === false);
     // Merged with #2164 (NBD_MEASUREMENT_PROVIDER solar|auto): the provider
     // prefixes externalJobId; the web lead keeps '<provider>-weblead-<id>' and
     // the auto-order gets its own '<provider>-auto-<id>'.

@@ -154,6 +154,14 @@ For impact protection on the new roof, the GAF Timberline UHDZ shingle we instal
 
 # Questions homeowners ask
 
+## Does homeowners insurance cover roof damage in Kentucky?
+
+Most Kentucky homeowner policies cover sudden damage from a covered storm, such as hail or wind. Age and wear usually aren't covered. Your own policy decides the rest: your declarations page shows your deductible (some policies have a separate wind or hail deductible) and whether you're paid replacement cost or actual cash value. Whether a claim is paid, and how much, is your insurer's decision.
+
+## Can a Kentucky roofer pay or waive my deductible?
+
+No. On a job paid from insurance proceeds, KRS 367.628 bars a contractor from paying or rebating any part of your deductible to win the job, and from giving you a bonus, gift or other reward worth more than $100. Your deductible is yours to pay. A roofer who offers to "take care of it" is telling you something about how they do business.
+
 ## Do I have to use the contractor my insurance company recommends?
 
 No. You can choose your own contractor. Your insurer pays for the covered damage under your policy, whoever does the work.

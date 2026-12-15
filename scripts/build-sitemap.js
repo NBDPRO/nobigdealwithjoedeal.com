@@ -132,6 +132,7 @@ const CORE_PAGES = [
 const INDEX_HUBS = [
   ['areas', 'areas/index.html', '0.8', 'monthly'],
   ['blog',  'blog/index.html',  '0.7', 'weekly'],
+  ['services', 'services/index.html', '0.8', 'monthly'],
 ];
 
 // Directory-based service pages (docs/services/<slug>/index.html), curated
@@ -176,6 +177,7 @@ const PLAIN_SERVICES = new Set([
   'interior-repair',
   'metal-and-low-slope-roofing',
   'real-estate-roof-inspection',
+  'emergency-roof-tarping',
   'roof-care-plan',
   'roof-cleaning-soft-wash',
   'roof-inspection',

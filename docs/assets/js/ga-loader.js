@@ -24,6 +24,11 @@
   var me = document.currentScript;
   var src = me && me.getAttribute('data-gtag');
   if (!src || src.indexOf('https://www.googletagmanager.com/gtag/js?id=G-') !== 0) return;
+  // Local dev and test servers never report (2026-12-03): a speed audit run on
+  // 127.0.0.1 sent real page_view hits into the GA4 property.
+  var host = String(location.hostname || '');
+  if (!host || host === 'localhost' || host === '[::1]' || host === '::1' ||
+      /^127\./.test(host) || /\.localhost$/.test(host)) return;
 
   var done = false;
   var EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
