@@ -3,28 +3,23 @@
  * sync with the code it describes.
  *
  * functions/cron-gates.js is the one place that lists every feature-gate env
- * var a scheduled function checks before it does real work (health-digest.js's
- * "Cron Gates" table reads it, so ops can see at a glance which of the twelve
- * are on). A hand-copied second list anywhere else is exactly how one of these
- * silently drifts: a new cron ships with its own gate and never gets added
- * here, or a rename leaves a stale entry that no code reads any more — either
- * way the table quietly stops telling the truth. This scans the real
+ * var a scheduled function checks before it does real work (the prod-flags
+ * panel reads it through flags-registry.js; the health digest's "Cron Gates"
+ * table that used to read it was removed 2026-12-10). A hand-copied second list
+ * anywhere else is exactly how one of these silently drifts: a new cron ships
+ * with its own gate and never gets added here, or a rename leaves a stale entry
+ * that no code reads any more — either way the list quietly stops telling the
+ * truth. This scans the real
  * functions/ tree for every `process.env.X_ENABLED` / `process.env.X_DISABLED`
  * read and asserts the set matches the registry exactly, in both directions.
  *
- * health-digest.js imports firebase-functions/firebase-admin at module scope,
- * so it can't be require()d in a worktree with no functions/node_modules
- * (same constraint as tests/health-digest-render-pdf-signal.test.js) — the
- * rendering function under test is lifted out of the source and run in a vm,
- * with the real cron-gates.js (zero deps) required directly and injected in.
- *
- * Zero deps beyond cron-gates.js itself. Run: node tests/cron-gate-drift.test.js
+ * The last block requires health-digest.js, which needs functions/node_modules
+ * (CI installs them for the node bucket). Run: node tests/cron-gate-drift.test.js
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const FN_DIR = path.join(ROOT, 'functions');
@@ -122,57 +117,25 @@ console.log('\ngateStatus() — polarity');
   ok('...and OFF (skips) when set to the literal string "true"', disabledOff.on === false);
 }
 
-// ── health-digest.js's table actually renders what gateStatus() reports ──
-console.log('\nhealth-digest.js renderCronGatesSection() — reflects live env, not a hardcoded table');
+// ── the health digest email no longer carries the table (2026-12-10) ─────
+// It was a ~50-row static settings table in a daily email (Jo: noise). The
+// registry above is still read by flags-registry.js / the prod-flags panel; the
+// email just does not repeat it.
+console.log('\nhealth digest email — the Cron Gates table is gone from both emails');
 {
-  const SRC = fs.readFileSync(path.join(FN_DIR, 'health-digest.js'), 'utf8');
-  function extractFn(src, name) {
-    const decl = src.includes(`async function ${name}(`) ? `async function ${name}(` : `function ${name}(`;
-    const start = src.indexOf(decl);
-    if (start === -1) throw new Error(`extractFn: ${name} not found in health-digest.js`);
-    const open = src.indexOf('{', start);
-    let depth = 0, i = open;
-    for (; i < src.length; i++) {
-      if (src[i] === '{') depth++;
-      else if (src[i] === '}') { depth--; if (depth === 0) { i++; break; } }
-    }
-    if (depth !== 0) throw new Error(`extractFn: unbalanced braces reading ${name}`);
-    return src.slice(start, i);
-  }
-
-  ok('health-digest.js imports gateStatus from ./cron-gates (one source of truth, not a copy)',
-    /require\(['"]\.\/cron-gates['"]\)/.test(SRC));
-
-  const sandbox = { console, Object, Array, String, Number, Math, Date, Promise, Error, gateStatus };
-  vm.createContext(sandbox);
-  vm.runInContext(
-    ['escHtml', 'renderCronGatesSection'].map((n) => extractFn(SRC, n)).join('\n') +
-    '\nglobalThis.API = { renderCronGatesSection };',
-    sandbox
-  );
-  const { renderCronGatesSection } = sandbox.API;
-
-  function rowFor(html, name) {
-    const m = new RegExp(name + '[\\s\\S]*?</tr>').exec(html);
-    return m ? m[0] : '';
-  }
-
-  sandbox.process = { env: { HEALTH_DIGEST_ENABLED: 'true' } };
-  const html = renderCronGatesSection();
-
-  ok('all 12 gate names appear in the rendered table',
-    CRON_GATES.every((g) => html.includes(g.name)));
-  ok('the one gate turned on in this env renders ON',
-    />ON</.test(rowFor(html, 'HEALTH_DIGEST_ENABLED')), rowFor(html, 'HEALTH_DIGEST_ENABLED'));
-  ok('a gate NOT set in this env renders off, not ON',
-    />off</.test(rowFor(html, 'REVIEW_NUDGE_ENABLED')));
-  ok('the disabled-polarity gate with nothing set renders ON (it defaults to running)',
-    />ON</.test(rowFor(html, 'MONTHLY_OVERHEAD_ALERT_DISABLED')));
-
-  sandbox.process = { env: { MONTHLY_OVERHEAD_ALERT_DISABLED: 'true' } };
-  const html2 = renderCronGatesSection();
-  ok('...and flips to off once that env var is actually set — this reads live state, not a cached snapshot',
-    />off</.test(rowFor(html2, 'MONTHLY_OVERHEAD_ALERT_DISABLED')));
+  const HD = require(path.join(FN_DIR, 'health-digest.js'))._test;
+  const base = {
+    vision: { userTotal: 0, userCount: 0, topLeads: [] }, stripe: { total: 0, recentTypes: {} }, api: { total: 0, topUsers: [] },
+    activity: { photos: 0, portalEvents: 0 }, imagePipe: { genuineRecent: false, noDocMatched: 0, noDocMatchedD2d: 0 },
+    renderPdf: { attempted: false }, periodLabel: 'p', aiSpend: null, scorecard: null, emailQueue: { pending: 0, sending: 0, failed: 0 },
+  };
+  const gateNamesIn = (html) => CRON_GATES.filter((g) => html.includes(g.name)).length;
+  const weekly = HD.buildEmailBody(Object.assign({}, base, { issues: [], title: 'NBD Pro · Weekly Health Summary', windowLabel: 'the last 7 days' }));
+  ok('the weekly report has no Cron Gates heading or Gate/Function/State table', !/Cron Gates/.test(weekly) && !/>Gate<\/th>/.test(weekly) && !/>State<\/th>/.test(weekly));
+  ok('...and does not list the gates (at most the one footer mention of its own flag)', gateNamesIn(weekly) <= 1, String(gateNamesIn(weekly)));
+  const alertHtml = HD.buildAlertBody(Object.assign({}, base, { issues: HD.healthIssues({ vision: base.vision, renderPdf: base.renderPdf, imagePipe: base.imagePipe, emailQueue: { pending: 0, sending: 0, failed: 2 }, aiSpend: null, nowMs: Date.now() }) }));
+  ok('the alert email has none either', !/Cron Gates/.test(alertHtml) && !/>Gate<\/th>/.test(alertHtml) && gateNamesIn(alertHtml) <= 1);
+  ok('the registry itself is untouched: gateStatus still reports every gate', gateStatus({}).length === CRON_GATES.length && CRON_GATES.length > 12);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

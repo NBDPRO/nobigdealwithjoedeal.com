@@ -185,6 +185,11 @@
     { key: 'updatedAt',      label: 'Updated' },
     { key: 'stageStartedAt', label: 'Current Stage Since' },
     { key: 'notes',          label: 'Notes' },
+    // One row per pipeline card (CRM-012): a customer with two jobs has two
+    // cards and two rows. This names the job (blank for a customer with one
+    // job, or a job with no title).
+    { key: '_jobTitle',      label: 'Job',
+      value: r => r._jobTitle || '' },
   ];
 
   // ─── Lead export ────────────────────────────────────────────────
@@ -199,9 +204,34 @@
       try { return localStorage.getItem('nbd_crm_show_prospects') === '1'; }
       catch (e) { return false; }
     })();
-    return leads
+    return expandJobRows(leads
       .filter(l => l && !l.deleted)
-      .filter(l => showProspects || !l.isProspect);
+      .filter(l => showProspects || !l.isProspect));
+  }
+
+  // CRM-012 (2026-12-14): the board shows one card per JOB (jobs-store.js
+  // cardsFor); the export wrote one row per customer, so a customer with a
+  // Closed job and an Install Done job (two cards) came out as one row and
+  // the board and the file disagreed. Same expansion as the board's
+  // _expandJobCards, so the two always list the same records. Until the jobs
+  // have loaded, both show one card per customer.
+  function expandJobRows(leads) {
+    const J = window.NBDJobs;
+    if (!J || typeof J.cardsFor !== 'function' || typeof J.forLead !== 'function'
+        || typeof J.loadedAt !== 'function' || !J.loadedAt()) return leads;
+    const out = [];
+    for (const l of leads) {
+      let cards = null, jobs = [];
+      try { jobs = J.forLead(l.id) || []; cards = J.cardsFor(l, jobs); } catch (_) { cards = null; }
+      if (!Array.isArray(cards) || !cards.length) { out.push(l); continue; }
+      cards.forEach((c) => {
+        // The active job's card is the lead itself: name its job too (a copy,
+        // never a change to the lead object the board renders).
+        const active = c === l && jobs.length > 1 ? jobs.find((j) => j && j.id === l.activeJobId) : null;
+        out.push(active && active.title ? Object.assign({}, l, { _jobTitle: active.title }) : c);
+      });
+    }
+    return out;
   }
 
   function exportLeads() {
@@ -220,7 +250,10 @@
     const csv = toCsv(rows, LEAD_HEADERS);
     const fname = `${exportPrefix()}-leads-${todayStamp()}.csv`;
     downloadCsv(fname, csv);
-    _toast(`Exported ${rows.length} lead${rows.length === 1 ? '' : 's'} → ${fname}`, 'success');
+    const _people = new Set(rows.map((r) => r && r.id)).size;
+    _toast(rows.length === _people
+      ? `Exported ${rows.length} lead${rows.length === 1 ? '' : 's'} → ${fname}`
+      : `Exported ${rows.length} rows (${_people} customers, one row per job) → ${fname}`, 'success');
   }
 
   // ─── Estimate export ────────────────────────────────────────────
@@ -381,6 +414,8 @@
     toCsv,
     tsvCell,
     toTsv,
+    collectLeadRows,
+    expandJobRows,
   };
   // Friendly globals for inline onclick handlers — same convention
   // we used for openCmdPalette / toggleNotificationDropdown so the

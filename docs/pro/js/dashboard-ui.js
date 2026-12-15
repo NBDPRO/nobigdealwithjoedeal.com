@@ -1141,6 +1141,10 @@ function initAddressAutocomplete(inputId, onSelect) {
     _acTimers[inputId] = setTimeout(() => fetchAcSuggestions(inputId, q, onSelect), 320);
   });
 
+  // Arrows only HIGHLIGHT (Jo's 2026-12-12 live test): writing each row into
+  // the box while browsing overwrote what was typed before anything was
+  // picked. Enter commits through selectAcItem; the rows listen for mousedown
+  // only, so the old active.click() never committed anything.
   input.addEventListener('keydown', e => {
     if(drop.style.display==='none') return;
     const items = drop.querySelectorAll('.ac-item');
@@ -1148,13 +1152,13 @@ function initAddressAutocomplete(inputId, onSelect) {
     if(e.key==='ArrowDown') {
       e.preventDefault();
       const next = active ? active.nextElementSibling : items[0];
-      if(next) { active?.classList.remove('ac-active'); next.classList.add('ac-active'); input.value=next.dataset.label; }
+      if(next) { active?.classList.remove('ac-active'); next.classList.add('ac-active'); }
     } else if(e.key==='ArrowUp') {
       e.preventDefault();
       const prev = active?.previousElementSibling;
-      if(prev) { active.classList.remove('ac-active'); prev.classList.add('ac-active'); input.value=prev.dataset.label; }
+      if(prev) { active.classList.remove('ac-active'); prev.classList.add('ac-active'); }
     } else if(e.key==='Enter') {
-      if(active) { e.preventDefault(); active.click(); }
+      if(active) { e.preventDefault(); selectAcItem(inputId, Number(active.dataset.idx)); }
     } else if(e.key==='Escape') {
       drop.style.display='none';
     }
@@ -1180,11 +1184,18 @@ function renderAcDrop(inputId, results, onSelect) {
     // disambiguator the rep cares about when two streets share the
     // same name in different towns. Fallback to display_name slice
     // for offline / non-US edge cases.
-    const formatted = (typeof formatMailingAddress === 'function')
-      ? formatMailingAddress(r) : '';
-    const main = formatted || String(r.display_name || '').split(',').slice(0,2).join(',').trim();
+    // The row reads exactly what picking it writes: the suggestion merged with
+    // what was typed (a typed city is never overridden, 2026-12-12). When the
+    // map files the place under another town, the sub-line says so.
+    const typed = input ? input.value : '';
+    const main = _mergeTypedAddress(typed, r) || String(r.display_name || '').split(',').slice(0,2).join(',').trim();
     const a = r.address || {};
-    const sub = a.county ? a.county : String(r.display_name || '').split(',').slice(2,4).join(',').trim();
+    const tCity = _parseTypedAddress(typed).city;
+    const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
+    const sub = [
+      (tCity && mapCity && tCity.toLowerCase() !== mapCity.toLowerCase()) ? 'Map lists it in ' + mapCity : '',
+      a.county ? a.county : String(r.display_name || '').split(',').slice(2,4).join(',').trim(),
+    ].filter(Boolean).join(' · ');
     return `<div class="ac-item nbd-ac-item" data-label="${esc(main)}" data-idx="${i}"><b>${esc(main)}</b>${sub ? `<br><span style="color:var(--m);font-size:10px;">${esc(sub)}</span>` : ''}</div>`;
   }).join('');
   drop.querySelectorAll('.nbd-ac-item').forEach(el => {
@@ -1275,6 +1286,109 @@ function formatMailingAddress(r) {
 }
 window.formatMailingAddress = formatMailingAddress;
 
+// Split what the rep typed into street / city / state / ZIP (2026-12-12).
+// "146 Junedale Dr, Cincinnati OH 45218" and "146 Junedale Dr Cincinnati OH
+// 45218" both give city "Cincinnati". Without a comma, a city is only read
+// between a road suffix (Dr, Road, Ct…) and a state, so "146 Oak Ct" is a
+// street, not a street in Connecticut. A "street" needs a house number or a
+// road suffix; otherwise a lone first part is the city ("Cincinnati, OH").
+function _parseTypedAddress(typed) {
+  const out = { street: '', city: '', state: '', zip: '' };
+  let s = String(typed || '').replace(/\s+/g, ' ').trim().replace(/,?\s*\b(united states(?: of america)?|usa)\.?$/i, '').trim();
+  if (!s) return out;
+  const suffixes = new Set();
+  Object.keys(_USPS_SUFFIX).forEach(k => { suffixes.add(k); suffixes.add(_USPS_SUFFIX[k].toLowerCase()); });
+  const codes = new Set(Object.keys(_STATE_2L).map(k => _STATE_2L[k]));
+  const stateOf = (w) => {
+    const t = String(w || '').trim().replace(/\.$/, '');
+    if (codes.has(t.toUpperCase()) && t.length === 2) return t.toUpperCase();
+    return _STATE_2L[t.toLowerCase()] || '';
+  };
+  const COMMON = new Set(['st','street','rd','road','dr','drive','ave','av','avenue','ln','lane','ct','court','blvd','boulevard','way','pl','place','cir','circle','ter','terrace','pkwy','parkway','pike','hwy','highway','trl','trail']);
+  const isSuffix = (w) => suffixes.has(String(w || '').toLowerCase().replace(/[.,]/g, ''));
+  const looksLikeStreet = (p) => (/\d/.test(p) && /[a-z]/i.test(p)) || p.split(' ').some(isSuffix);
+  // Trailing ZIP, then a trailing state (a 2-letter code or a full name).
+  // A full state name standing alone is read as a CITY (Delaware OH,
+  // Washington Court House) unless a ZIP follows it.
+  const takeTail = (rest) => {
+    const z = rest.match(/[\s,]*\b(\d{5}(?:-\d{4})?)$/);
+    let zip = '';
+    if (z && z.index > 0) { zip = z[1]; rest = rest.slice(0, z.index); }
+    rest = rest.replace(/[\s,]+$/, '');
+    let state = '';
+    const words = rest.split(' ');
+    for (const n of [3, 2, 1]) {
+      const cand = words.slice(-n).join(' ').replace(/^,/, '');
+      const st = stateOf(cand);
+      if (st && (cand.length === 2 || words.length > n || zip)) { state = st; rest = words.slice(0, -n).join(' ').replace(/[\s,]+$/, ''); break; }
+    }
+    return { rest, zip, state };
+  };
+  const parts = s.split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    const tail = takeTail(parts.slice(1).join(', '));
+    out.zip = tail.zip; out.state = tail.state;
+    const city = tail.rest.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+    if (looksLikeStreet(parts[0])) { out.street = parts[0]; out.city = /[a-z]/i.test(city) ? city : ''; }
+    else { out.city = parts[0]; if (!out.state) out.state = stateOf(city); }
+    return out;
+  }
+  // No comma: a ZIP alone is safe to take; a city needs suffix … city … state.
+  const z = s.match(/\s+(\d{5}(?:-\d{4})?)$/);
+  if (z) { out.zip = z[1]; s = s.slice(0, z.index).trim(); }
+  const words = s.split(' ');
+  for (const n of [3, 2, 1]) {
+    const cand = words.slice(-n).join(' ');
+    const st = stateOf(cand);
+    if (!st) continue;
+    const head = words.slice(0, -n);
+    // The LAST everyday suffix (St, Rd, Dr, Ave, Ct…) ends the street, so
+    // "St James Ct" and "Main St Mount Healthy" split right; any suffix
+    // word (Mill, Park, Mount…) only when there is no everyday one.
+    let k = -1, kAny = -1;
+    head.forEach((w, i) => {
+      if (i === 0 || !isSuffix(w)) return;
+      kAny = i;
+      if (COMMON.has(String(w).toLowerCase().replace(/[.,]/g, ''))) k = i;
+    });
+    if (k < 0) k = kAny;
+    if (k >= 0 && k < head.length - 1) {
+      out.state = st;
+      out.street = head.slice(0, k + 1).join(' ');
+      out.city = head.slice(k + 1).join(' ');
+      return out;
+    }
+    break;
+  }
+  if (looksLikeStreet(s)) out.street = s;
+  return out;
+}
+
+// What a picked suggestion writes into the box (2026-12-12, Jo: "never
+// override a city the user typed"). The typed city, state and ZIP win; the
+// suggestion fills only what was not typed. Its street wins when it has one,
+// keeping the typed house number if it has none (Nominatim often matches the
+// road but not the house). A suggestion with no street never replaces a
+// typed street with a city-only label ("Greenhills, OH").
+function _mergeTypedAddress(typed, r) {
+  if (!r) return '';
+  const a = r.address || {};
+  const t = _parseTypedAddress(typed);
+  if (!t.street && !t.city) return formatMailingAddress(r);
+  const road = _abbreviateRoadSuffix(a.road || a.street || a.pedestrian || a.path || '');
+  const tHouse = (t.street.match(/^(\d+[A-Za-z]?(?:-\d+)?)\s/) || [])[1] || '';
+  const street = road ? [a.house_number || tHouse, road].filter(Boolean).join(' ') : t.street;
+  const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
+  // A half-typed city the suggestion completes ("Cinc" → "Cincinnati") is
+  // taken from the suggestion; any other typed city stays exactly as typed.
+  const completes = t.city && mapCity && mapCity.toLowerCase().startsWith(t.city.toLowerCase());
+  const city = (completes ? mapCity : t.city) || mapCity;
+  const state = t.state || _state2letter(a.state, a);
+  const zip = t.zip || a.postcode || '';
+  const cityState = [city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [street, cityState].filter(Boolean).join(', ') || formatMailingAddress(r);
+}
+
 function selectAcItem(inputId, idx) {
   const input = document.getElementById(inputId);
   const drop  = document.getElementById('ac-' + inputId);
@@ -1289,7 +1403,9 @@ function selectAcItem(inputId, idx) {
   // "456, Example Road, Goshen" (wrong on every count: comma
   // after house number, full road name instead of "Rd", missing
   // ZIP, state spelled out, county included).
-  const label = formatMailingAddress(r) || r.display_name || '';
+  // 2026-12-12 (Jo's live test): merged with what was typed, so a typed city
+  // (or street) is never overwritten by the map's own idea of the town.
+  const label = _mergeTypedAddress(input.value, r) || r.display_name || '';
   input.value = label;
   drop.style.display = 'none';
 

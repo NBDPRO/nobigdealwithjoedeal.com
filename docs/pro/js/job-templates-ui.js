@@ -151,6 +151,9 @@
     createdName: '',
     lastResolved: null,
     creating: false,
+    asking: false,           // the "who is this for?" card or the attach card is open
+    attachMsg: '',           // why Attach a customer did not work (a toast sits under this screen)
+    pickedCustomer: null,    // the customer he chose from the card, or looked up (may not be in window._leads)
     // The Create estimate refusal, shown on the preview beside the button
     // (review of #1763, 2026-09-25: a toast sits under #jtModal, unseen).
     createErr: '',
@@ -610,7 +613,11 @@
   // see job-templates.js:customLineItem for why omitting the key would be
   // worse — so the numeric fields are all present and all meaningless. This
   // flag is the only way to tell that apart from a genuine zero-cost line.
-  function isCostUnset(line) { return !!(line && line.costUnset); }
+  //
+  // A line with a fixed customer price (fixedRetail, 2026-12-13: the gutter
+  // reseal and guard reset items) is priced even with no cost basis, so it
+  // shows its price and is not counted as unpriced here.
+  function isCostUnset(line) { return !!(line && line.costUnset && line.fixedRetail == null); }
 
   /**
    * May this user edit the COMPANY's job-template cost book?
@@ -661,9 +668,13 @@
   // Prefer the engine's own tally; fall back to counting lines for a stub or
   // an older cached result that predates costUnsetCount.
   function unpricedCount(res) {
+    // Count lines first: the engine's costUnsetCount also counts lines with a
+    // fixed customer price, which have no cost basis but do have a price.
+    var lines = readLines(res);
+    if (lines.length) return lines.filter(isCostUnset).length;
     var t = res && res.totals;
     if (t && typeof t.costUnsetCount === 'number') return t.costUnsetCount;
-    return readLines(res).filter(isCostUnset).length;
+    return 0;
   }
 
   function lineRetailTotal(line) {
@@ -806,10 +817,13 @@
       '.jt-card-use{width:100%;}',
       '.jt-card-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;}',
       '.jt-btn{padding:8px 14px;border-radius:8px;border:1px solid var(--br,#2a2f35);background:var(--s2,#181c22);color:var(--t,#e8eaf0);cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-btn:hover{border-color:var(--orange,#BD5728);}',
+      // Hover only where a pointer can hover: on iOS a :hover rule makes the first
+      // tap "stick" as hover and the second one click (the double tap on Configure
+      // & Preview). touch-action keeps the 300ms double-tap-zoom delay off buttons.
+      '@media (hover:hover){.jt-btn:hover{border-color:var(--orange,#BD5728);}}',
       '.jt-btn-sm{padding:5px 10px;font-size:11px;border-radius:6px;}',
       '.jt-btn-primary{background:var(--orange,#BD5728);border-color:var(--orange,#BD5728);color:#fff;font-weight:700;}',
-      '.jt-btn-primary:hover{background:#ff8420;border-color:#ff8420;}',
+      '@media (hover:hover){.jt-btn-primary:hover{background:#A14A22;border-color:#A14A22;}}',
       '.jt-btn-primary:disabled{opacity:.55;cursor:default;}',
       '.jt-btn-danger{color:#ef4444;border-color:#7f1d1d;background:transparent;}',
       '.jt-empty{text-align:center;padding:56px 20px;color:var(--m,#9aa3ad);font-size:14px;}',
@@ -820,6 +834,15 @@
       // "Configure & Preview (N)" action was unreachable (QA 2026-09-27).
       '.jt-stickybar{margin-bottom:var(--nbd-bottom-chrome,0px);}',
       '@media (max-width:768px){.jt-stickybar{bottom:calc(62px + 12px + env(safe-area-inset-bottom,0px));z-index:1950;}}',
+      // Inside the full-screen modal (z 10500) the 62px #mobile-nav is covered,
+      // so that offset only made the bar float mid-screen over the filter chips.
+      // Dock it to the real bottom edge; on phones span the width (no
+      // left:50% + translate, which centred on a shrink-wrapped, wrapping box)
+      // with the primary action full-width and 44px+ touch targets.
+      '#jtModal .jt-stickybar{bottom:calc(12px + env(safe-area-inset-bottom,0px));margin-bottom:0;}',
+      '.jt-stickybar,.jt-stickybar .jt-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent;}',
+      '.jt-stickybar .jt-btn{min-height:44px;}',
+      '@media (max-width:640px){.jt-stickybar,#jtModal .jt-stickybar{left:12px;right:12px;transform:none;max-width:none;display:grid;grid-template-columns:1fr auto;gap:10px 12px;padding:12px;}.jt-stickybar .n{align-self:center;}.jt-stickybar .jt-btn-primary{grid-column:1 / -1;min-height:48px;font-size:14px;}}',
       // ── Modal shell ──
       // Phone audit 2026-09-25 (estimate#12): the body had no background, so
       // the full-screen modal was the .96 overlay over the live dashboard —
@@ -836,7 +859,7 @@
       '.jt-m-step{font-size:11px;color:var(--m,#9aa3ad);letter-spacing:.12em;text-transform:uppercase;font-weight:700;}',
       '.jt-m-step b{color:var(--ui-accent-text,var(--orange,#BD5728));}',
       '.jt-m-close{background:var(--orange,#BD5728);border:1px solid var(--orange,#BD5728);color:#fff;padding:10px 18px;cursor:pointer;font-weight:700;border-radius:6px;font-size:13px;min-height:44px;min-width:44px;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}',
-      '.jt-m-close:hover{background:#ff8420;}',
+      '@media (hover:hover){.jt-m-close:hover{background:#A14A22;}}',
       '.jt-m-body{flex:1;overflow-y:auto;min-height:0;padding:18px;color:var(--t,#e8eaf0);background:var(--bg,#0a0c0f);}',
       '.jt-m-body>.jt-col{max-width:960px;margin:0 auto;}',
       '.jt-m-foot{flex-shrink:0;background:var(--s,#111418);border-top:1px solid var(--br,#2a2f35);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}',
@@ -876,31 +899,57 @@
       '.jt-meas{border:1px dashed var(--br,#2a2f35);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--s,#111418);}',
       '.jt-meas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px;}',
       // ── Proposal (customer-facing paper — deliberately light-on-white) ──
-      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
-      '.jt-prop-co{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
+      '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
+      '.jt-prop-co{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
       // Compact legal-name line shown UNDER the logo (letterhead), so the name
       // doesn\'t read as a second giant wordmark beside the logo mark.
-      '.jt-prop-co-sm{font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:7px;line-height:1.1;}',
-      '.jt-prop-kind{font-size:11px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
-      '.jt-prop-meta{font-size:12px;color:#64748b;margin-top:6px;}',
-      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:16px 0;}',
-      '.jt-prop-scope h3{margin:14px 0 3px;font-size:14px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-scope p{margin:0;font-size:12.5px;color:#475569;line-height:1.55;}',
-      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;}',
-      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#334155;}',
-      '.jt-prop td{padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;}',
+      '.jt-prop-co-sm{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:10px;line-height:1.2;}',
+      '.jt-prop-kind{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--ui-accent-text,var(--orange,#BD5728));margin-top:3px;}',
+      '.jt-prop-meta{font-size:12px;line-height:1.5;color:#4b5a6e;margin-top:6px;white-space:nowrap;}',
+      '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:18px 0 20px;}',
+      '.jt-prop-scope h3{margin:0 0 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#12223D;}',
+      '.jt-prop-scope p{margin:0 0 4px;font-size:13px;color:#3b4a5e;line-height:1.6;}',
+      '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;}',
+      '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#334155;}',
+      '.jt-prop td{padding:10px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35;}',
       '.jt-prop .num{text-align:right;white-space:nowrap;}',
-      '.jt-prop-grp td{background:#f8fafc;font-weight:800;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#475569;}',
-      '.jt-prop-tots{margin-top:14px;margin-left:auto;max-width:300px;font-size:13.5px;}',
+      '.jt-prop-grp td{background:#f1f4f8;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#12223D;padding:8px 6px;border-bottom:1px solid #dfe2e7;}',
+      '.jt-prop-tots{margin-top:18px;margin-left:auto;max-width:320px;font-size:14px;}',
       '.jt-prop-tots .r{display:flex;justify-content:space-between;padding:5px 0;color:#334155;}',
-      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:5px;padding-top:9px;font-size:17px;font-weight:800;color:#1a202c;}',
-      '.jt-prop-note{margin-top:20px;font-size:11px;color:#94a3b8;line-height:1.5;}',
+      '.jt-prop-tots .g{border-top:2px solid #1a202c;margin-top:6px;padding-top:10px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:18px;font-weight:800;color:#12223D;}',
+      '.jt-prop-note{margin-top:22px;font-size:11px;color:#5b6b80;line-height:1.5;}',
       '.jt-prop-warranty{margin-top:16px;font-size:12.5px;color:#334155;line-height:1.5;}',
       // Repair-job "1-year workmanship warranty" box: the whole label is the
       // tap target, 44px tall on touch.
       '.jt-warr{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--t,#e8eaf0);cursor:pointer;-webkit-tap-highlight-color:transparent;}',
       '@media (pointer:coarse){.jt-warr{min-height:44px;}}',
-      '@media (max-width:640px){.jt-prop{padding:20px 14px;}}',
+      '@media (max-width:640px){.jt-prop{padding:20px 14px;}.jt-prop table{font-size:12.5px;}.jt-prop th,.jt-prop td{padding-left:4px;padding-right:4px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){width:1%;white-space:nowrap;padding-left:0;padding-right:8px;}.jt-prop td:nth-child(3){color:#5b6b80;font-size:11px;}.jt-prop th:nth-child(2),.jt-prop td:nth-child(2){padding-right:3px;}.jt-prop td:first-child{padding-right:8px;}.jt-prop-scope h3{font-size:16px;}}',
+      // Under 360px the paper is under 340 wide and the five columns' minimum (Qty, Unit,
+      // Unit Price and Total never wrap) is wider than what is left inside its padding, so
+      // the Total column ran past the paper (320px: 15-21px with web fonts, 22-31px with
+      // fallback fonts). Let the header "Unit Price" wrap, break an over-long Item word only when it
+      // has to, and take a pixel or two from the cell padding. The Unit column has its own
+      // padding above (nth-child out-ranks the general rule), so it is trimmed on its own: every
+      // pixel it gives back keeps one more Item word whole. The paper's own side padding goes 14 -> 10:
+      // a phone that hints its text (Android; the CI runner's Chromium) rounds every letter up to a
+      // whole pixel, which made "Demobilization", "Documentation" and "Underlayment" break at 320px
+      // where an unhinted render (iPhone) kept them whole; 8px more room keeps all three whole either way.
+      '@media (max-width:359px){.jt-prop{padding-left:10px;padding-right:10px;}.jt-prop th,.jt-prop td{padding-left:3px;padding-right:3px;}.jt-prop th:nth-child(3),.jt-prop td:nth-child(3){padding-right:4px;}.jt-prop td:first-child{padding-right:6px;overflow-wrap:anywhere;}.jt-prop th.num{white-space:normal;}}',
+      // 72px, not 56: NBD's print logo is a three-line lockup and its two small
+      // lines were not readable at 56px on a 1x screen.
+      '.jt-prop-logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain;}',
+      // Letterhead: the date stays top-right beside the logo (or the masthead
+      // name) at every width; the compact legal name and the proposal kind run
+      // the full width under it. As a wrapping flex row, a name wider than the
+      // space beside the date pushed the date onto its own left-aligned line
+      // (NBD on phones up to 390px wide; wider screens for a long company name).
+      '.jt-prop-head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start;}',
+      '.jt-prop-head .jt-prop-co{min-width:0;overflow-wrap:anywhere;}',
+      '.jt-prop-head .jt-prop-co-sm,.jt-prop-head .jt-prop-kind{grid-column:1/-1;}',
+      '.jt-prop-head .jt-prop-meta{grid-column:2;grid-row:1;}',
+      // Phones, company with no logo: the masthead name takes the full width
+      // under the date (beside it, a long word had to break mid-word).
+      '@media (max-width:640px){.jt-prop-head .jt-prop-co{grid-column:1/-1;grid-row:2;}}',
       '.jt-createbar{max-width:820px;margin:16px auto 0;background:var(--s,#111418);border:1px solid var(--br,#2a2f35);border-radius:10px;padding:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}',
       '.jt-createbar .fld{flex:1;min-width:200px;}',
       '.jt-create-err{flex-basis:100%;font-size:13px;font-weight:700;color:var(--red,#ef4444);line-height:1.4;}',
@@ -943,6 +992,8 @@
       '@media (max-width:640px){.jt-ed-grid{grid-template-columns:1fr;}}',
       '.jt-ed-item{display:flex;gap:8px;align-items:center;padding:8px;border:1px solid var(--br,#2a2f35);border-radius:8px;background:var(--s2,#181c22);flex-wrap:wrap;}',
       '.jt-ed-item .code{flex:1;min-width:160px;}',
+      '.jt-ed-price{min-width:70px;font-weight:700;}',
+      '.jt-ed-total{margin-top:10px;text-align:right;font-size:13px;}',
       '.jt-fork-note{font-size:11.5px;color:#eab308;border:1px solid #713f12;background:rgba(234,179,8,.06);border-radius:8px;padding:8px 12px;margin-bottom:12px;line-height:1.45;}',
       // ── Upgrades card (stage 2, 2026-09-25) ──
       // Thumb-first: every pick is a 56px row, every tool a 48px button, and
@@ -1085,6 +1136,8 @@
     state.creating = false;
     state.createErr = '';
     state.leadId = null; // lead context is per-open, never sticky
+    state.pickedCustomer = null;
+    state.attachMsg = '';
     state.repairWarranty = false; // a warranty is chosen per estimate — never carried into the next one
     state.warrantyPackage = 'standard'; // so is the siding package
     state.upg = freshUpg();       // so are upgrade picks, stars and "No thanks" answers
@@ -1265,6 +1318,7 @@
     var cards = list.map(renderCard).join('');
     var hdrBtns =
       '<div class="jtx-dflex-gap8px">' +
+        '<button type="button" class="jt-btn" data-jt-action="company-prices">Company prices</button>' +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="new-template">+ New Template</button>' +
       '</div>';
     // In modal (picker) mode the dashboard page header isn't around us,
@@ -1324,6 +1378,7 @@
       var res = resolveCurrent();
       state.lastResolved = res;
       var model = upgModel(res);
+      ensurePaperFonts();
       body.innerHTML = ratesNoteHtml(res) + renderPreview(res, model);
       _jtWireLeadPicker();
       foot.innerHTML =
@@ -2268,17 +2323,36 @@
     return (cp && (cp.companyName || cp.name)) || 'No Big Deal Home Solutions';
   }
 
-  // Logo src for the proposal letterhead. The tenant's own brand.logoUrl
-  // wins; only the NBD tenant falls back to the NBD asset — a non-NBD tenant
-  // with no logo gets none, never NBD's (cross-tenant leak guard, mirrors
-  // document-generator.js _logoSrc / review M1).
-  function brandLogo() {
+  // Logo src for the proposal letterhead (white paper). Same rule as
+  // document-generator.js _logoSrc, and NBD is decided FIRST: company-profile.js
+  // always hands NBD a default brand.logoUrl, and that file (nbd-logo.png, the
+  // site lockup) has WHITE lettering for dark headers, so a "logoUrl first"
+  // check printed only "DEAL" on paper (PR 3423 review, 2026-12-10).
+  //   NBD (no legalName, or the canonical one): the navy print logo that
+  //     nbd-logo-asset.js inlines (first in the estimates bundle), or the navy
+  //     light-background file if that script did not load.
+  //   Any other company: its own logo as supplied, or none. Never NBD's.
+  function paperLogo() {
     var b = brandCtx();
-    if (b && b.logoUrl) return String(b.logoUrl);
     var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    if (!isNbd) return '';
+    if (!isNbd) return b.logoUrl ? String(b.logoUrl) : '';
     if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
-    return 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png';
+    return '/assets/images/nbd-logo-light-bg.png';
+  }
+
+  // The paper's faces: Montserrat headings over Lato body, as on a generated
+  // customer document. dashboard.html and customer.html do not load either, so
+  // the first proposal painted asks for the same Google Fonts sheet
+  // document-generator.js links (one cached download for both). The /pro CSP
+  // allows fonts.googleapis.com and fonts.gstatic.com; offline, the fallback
+  // stack in the .jt-prop rules paints instead.
+  function ensurePaperFonts() {
+    if (document.getElementById('jtPaperFonts')) return;
+    var link = document.createElement('link');
+    link.id = 'jtPaperFonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap';
+    document.head.appendChild(link);
   }
 
   // Brand colors for the customer-facing proposal — primary (navy) titles the
@@ -2454,7 +2528,7 @@
       '</div>';
 
     var colors = brandColors();
-    var logo = brandLogo();
+    var logo = paperLogo();
     var coName = companyName();
     var kind = (state.jobMode === 'insurance' ? 'Insurance Proposal' : 'Project Proposal');
     // Letterhead. When a logo is present it is the hero brand mark and the
@@ -2463,19 +2537,17 @@
     // giant wordmark competing with the logo). With no logo (e.g. a white-label
     // tenant that hasn't uploaded one) the legal name IS the masthead.
     // No inline onerror — CSP sets script-src-attr 'none'; the NBD logo src is
-    // same-origin (docs/assets/images/nbd-logo.png) so it resolves under img-src 'self'.
+    // a data: URI or same-origin (see paperLogo), both allowed by img-src.
     var brandBlock = logo
       ? '<img src="' + esc(logo) + '" alt="' + esc(coName) + '" ' +
-          'style="max-height:52px;max-width:240px;display:block;object-fit:contain;">' +
+          'class="jt-prop-logo">' +
         '<div class="jt-prop-co-sm" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>'
       : '<div class="jt-prop-co" style="color:' + esc(colors.primary) + ';">' + esc(coName) + '</div>';
 
     return '<div class="jt-prop">' +
-      '<div class="jtx-dflex-jcspacebet-gap14px">' +
-        '<div>' +
-          brandBlock +
-          '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
-        '</div>' +
+      '<div class="jt-prop-head">' +
+        brandBlock +
+        '<div class="jt-prop-kind" style="color:' + esc(colors.accent) + ';">' + kind + '</div>' +
         '<div class="jt-prop-meta jtx-taright">' +
           esc(dateStr) +
           (tiersApplyNow() ? '<br>' + esc(TIER_LABELS[state.tier] || state.tier) + ' tier' : '') +
@@ -2506,13 +2578,14 @@
   // Wires the real search/quick-create widget into the #jtLeadPickerRoot
   // container renderPreview() just emitted. Called from paintModal AFTER
   // body.innerHTML is set, since the container must be live in the DOM.
+  var _wireTurn = 0;
   function _jtWireLeadPicker() {
     var root = document.getElementById('jtLeadPickerRoot');
     var hidden = document.getElementById('jtLeadSel');
     if (!root || !hidden || !window.EntityResolver) return;
     var leads = Array.isArray(window._leads) ? window._leads : [];
     var initialLead = state.leadId
-      ? leads.filter(function (l) { return l && String(l.id) === String(state.leadId); })[0] || null
+      ? leads.filter(function (l) { return l && String(l.id) === String(state.leadId); })[0] || _jtPicked(state.leadId)
       : null;
     window.EntityResolver.mountLeadPicker(root, {
       hiddenInput: hidden,
@@ -2530,6 +2603,28 @@
         state.leadId = (lead && lead.id != null) ? String(lead.id) : null;
       }
     });
+    if (state.leadId && !initialLead) _jtLookUpLead(String(state.leadId));
+  }
+
+  // The customer he chose from the card, or looked up, when it is the one asked for.
+  function _jtPicked(id) {
+    return state.pickedCustomer && String(state.pickedCustomer.id) === String(id) ? state.pickedCustomer : null;
+  }
+
+  // A customer who is not in this page's list (archived, or the list has not
+  // loaded). Until they are found no customer rides with the estimate; found,
+  // they are shown as the chosen one; not found, he is told (V-7).
+  function _jtLookUpLead(wanted) {
+    var turn = ++_wireTurn;
+    var Link = window.NBDEstimateCustomerLink;
+    Promise.resolve(Link && typeof Link.resolveCustomer === 'function' ? Link.resolveCustomer(wanted) : null).then(function (r) {
+      // The screen moved on, or he picked someone else meanwhile: leave it.
+      if (turn !== _wireTurn || String(state.leadId || '') !== wanted) return;
+      var c = r && r.customer && (r.status === 'live' || r.status === 'archived') ? r.customer : null;
+      if (c) { state.pickedCustomer = c; _jtWireLeadPicker(); return; }
+      state.leadId = null;
+      toast('Could not find that customer, so this estimate will not be attached. Pick a customer below.', 'error');
+    }, function () { /* the picker stays as it is */ });
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -2540,20 +2635,21 @@
     // "Send to customer" only when the estimate was attributed to a lead —
     // the shared estimate-view link mints a portal token whose leadId must
     // match the estimate's leadId (getEstimateForView enforces it). When a
-    // lead is attached it's the primary action (the payoff of quoting a
-    // customer); otherwise the builder is primary.
+    // lead is attached Send is the primary action (the payoff of quoting a
+    // customer); otherwise "Attach a customer" is (2026-12-10).
     var hasLead = !!state.createdLeadId;
     var sendBtn = hasLead
       ? '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="send-to-customer">📤 Send to customer</button>'
-      : '';
+      : '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="attach-customer">Attach a customer</button>';
     return '<div class="jt-success">' +
       '<div class="ic">✓</div>' +
       '<h2>Estimate created</h2>' +
       '<p>' + esc(state.createdName || 'Your estimate') + ' has been saved to your estimates.' +
-        (hasLead ? ' Send the customer a private link to view it.' : '') + '</p>' +
+        (hasLead ? ' Send the customer a private link to view it.' : ' Not attached to a customer yet.') + '</p>' +
+      '<div class="jt-create-err" role="alert">' + esc(state.attachMsg || '') + '</div>' +
       '<div class="btns">' +
         sendBtn +
-        '<button type="button" class="jt-btn' + (hasLead ? '' : ' jt-btn-primary') + '" data-jt-action="open-in-v2">Open in Estimate Builder</button>' +
+        '<button type="button" class="jt-btn" data-jt-action="open-in-v2">Open in Estimate Builder</button>' +
         '<button type="button" class="jt-btn" data-jt-action="done">Done</button>' +
       '</div>' +
       '</div>';
@@ -2591,6 +2687,25 @@
     edState.costEdits = {};   // Cancel means cancel, for costs too.
   }
 
+  function editorPreview(t) {
+    var JT = engine();
+    if (!JT || typeof JT.resolveSelection !== 'function' || !t || !(t.items || []).length) return null;
+    var id = t.id || '__jt_draft__';
+    var res;
+    try {
+      res = JT.resolveSelection([{ templateId: id }], {
+        tier: 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
+      });
+    } catch (e) { return null; }
+    if (!res || !res.totals) return null;
+    var tt = res.totals;
+    // Lines print before overhead & profit (as the build screen's do); the
+    // total is the subtotal, which adds O&P. Tax and the job minimum are left
+    // to the build screen, where the county and the selection are known.
+    var total = num(tt.subtotal);
+    return { map: lineMapFrom(res), unpriced: unpricedCount(res), total: total == null ? 0 : total };
+  }
+
   function paintEditor() {
     var card = document.getElementById('jtEditCard');
     var t = edState.tpl;
@@ -2608,8 +2723,20 @@
       return '<option value="' + esc(c) + '"></option>';
     }).join('') + '</datalist>';
 
+    // Customer prices for the draft (2026-12-13 gutter review, bug 5): the
+    // editor showed codes and quantities only. Priced like the build screen
+    // (Better, cash, typical-house measurements), from the SAVED cost book —
+    // costs typed here show once the template is saved.
+    var edPrev = editorPreview(t);
     var itemsHtml = (t.items || []).map(function (it, i) {
       var isCustomItem = !!it.custom;
+      var edLine = edPrev ? findLineForItem(it, null, edPrev.map) : null;
+      var edPrice = '';
+      if (edPrev) {
+        var edAmt = edLine && !isCostUnset(edLine) ? lineRetailTotal(edLine) : null;
+        edPrice = '<div class="jt-ed-price"><span class="jt-mini-lbl">Price</span><span>' +
+          (edAmt != null ? esc(money0(edAmt)) : '—') + '</span></div>';
+      }
       var codeField = isCustomItem
         ? '<input type="text" class="jt-in code" data-jt-edi="customName" data-idx="' + i + '" value="' + esc(it.custom.name || '') + '" placeholder="Custom item name">'
         : '<input type="text" class="jt-in code" list="jtCodeList" data-jt-edi="code" data-idx="' + i + '" value="' + esc(it.code || '') + '" placeholder="Catalog code">';
@@ -2656,6 +2783,7 @@
         '<div><span class="jt-mini-lbl">Qty</span>' +
           '<input type="number" step="any" min="0" class="jt-in jt-in-qty" placeholder="auto" data-jt-edi="qty" data-idx="' + i + '" value="' + esc(q == null ? '' : q) + '"></div>' +
         costFields +
+        edPrice +
         '<label class="jtx-dflex-aicenter-gap6px">' +
           '<input type="checkbox" data-jt-edi="optional" data-idx="' + i + '"' + (it.optional ? ' checked' : '') + '> optional</label>' +
         '<div class="jtx-dflex-gap4px-mlauto">' +
@@ -2707,6 +2835,11 @@
         '<div class="jtx-dflex-flecolumn-gap8px">' +
           (itemsHtml || '<div class="jt-empty jtx-p22px">No items yet — add catalog codes above.</div>') +
         '</div>' +
+        (edPrev && (t.items || []).length
+          ? '<div class="jt-ed-total">' + (edPrev.unpriced
+              ? esc(edPrev.unpriced + ' item' + (edPrev.unpriced === 1 ? ' has' : 's have') + ' no price yet, so no total')
+              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
+          : '') +
       '</div>' +
       '<div class="jt-ed-foot">' +
         '<button type="button" class="jt-btn" data-jt-action="ed-cancel">Cancel</button>' +
@@ -2871,13 +3004,28 @@
 
   // The refusal beside Create estimate, patched in place so the typed
   // estimate name survives; the toast is kept for any page where it shows.
+  // A double tap on Create refuses twice with the same words: the toast is raised once.
+  var _createErrAt = 0;
   function showCreateErr(msg) {
+    var again = !!msg && msg === state.createErr && Date.now() - _createErrAt < 1500;
     state.createErr = msg || '';
     var el = document.getElementById('jtCreateErr');
     if (el) el.textContent = state.createErr;
-    if (msg) toast(msg, 'error');
+    if (msg && !again) { _createErrAt = Date.now(); toast(msg, 'error'); }
   }
 
+  // The lines createEstimate would refuse as unpriced (the engine's own test, isUnpriced),
+  // named as it names them, and the one sentence both the check and the refusal show.
+  function unpricedNames(res) {
+    var JT = engine();
+    var isBare = (JT && typeof JT.isUnpriced === 'function') ? JT.isUnpriced : isCostUnset;
+    return readLines(res).filter(isBare).map(function (l) { return l.name || l.code || 'item'; });
+  }
+  function unpricedSentence(names) {
+    return 'Not saved — ' + names.length + ' item' + (names.length === 1 ? ' has' : 's have') + ' no price: ' + names.join(', ') + '. Type a $/unit on the line or set it in your cost book.';
+  }
+
+  var _askedForCustomer = false;   // the customer card was answered for this tap of Create
   function doCreateEstimate() {
     if (state.creating) return;
     var JT = engine();
@@ -2896,7 +3044,32 @@
       showCreateErr('Not saved — fix the upgrade first: ' + upgModelNow.errors[0].message);
       return;
     }
+    // A line nobody has priced cannot be saved (createEstimate refuses it), so say so
+    // before the customer card asks who the estimate is for: no answer there can change it.
+    var unpricedNow = unpricedNames(resolveCurrent());
+    if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
+
+    // No customer: ask once before saving (D1). Choosing one goes on with that
+    // customer; "Create without a customer" saves it unattached, and the success
+    // screen offers Attach. Never attached without a tap.
+    var Link = window.NBDEstimateCustomerLink;
+    if (!leadId && !_askedForCustomer && Link && typeof Link.suggest === 'function') {
+      state.creating = true;   // a second tap on Create waits for the card
+      Link.suggest({ typed: {}, noNew: true, browse: 100, allowSkip: true, skipLabel: 'Create without a customer' }).then(function (pick) {
+        state.creating = false;
+        if (!pick || pick.action === 'cancel') return;
+        if (pick.id) {
+          state.leadId = String(pick.id);
+          state.pickedCustomer = pick.customer || null;
+          var sel = document.getElementById('jtLeadSel');
+          if (sel) sel.value = String(pick.id);
+        }
+        _askedForCustomer = true;
+        try { doCreateEstimate(); } finally { _askedForCustomer = false; }
+      }, function () { state.creating = false; });
+      return;
+    }
 
     state.creating = true;
     var btn = document.querySelector('[data-jt-action="create-estimate"]');
@@ -2904,6 +3077,9 @@
 
     var opts = resolveOpts();
     opts.name = name;
+    // The customer is the one in the picker (the same id as state.leadId unless
+    // that customer could not be found), never one it does not show.
+    opts.leadId = leadId;
     // Sent whenever upgrades were offered — even with nothing picked, the
     // offered / declined record (prices frozen) is saved on the estimate.
     if (upgModelNow && !upgModelNow.blocked) opts.upgrades = upgModelNow.sel;
@@ -2916,6 +3092,8 @@
       for (var li = 0; li < leads.length; li++) {
         if (leads[li] && String(leads[li].id) === String(leadId)) { lead = leads[li]; break; }
       }
+      // A customer who is not in window._leads (archived, or chosen from the card).
+      if (!lead && state.pickedCustomer && String(state.pickedCustomer.id) === String(leadId)) lead = state.pickedCustomer;
       if (lead) {
         var ownerName = lead.name || lead.customerName ||
           ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
@@ -2940,6 +3118,7 @@
         // mint a portal token whose leadId matches the estimate's leadId.
         state.createdLeadId = leadId || null;
         state.createdName = name;
+        state.attachMsg = '';
         state.step = 'success';
         paintModal();
         toast('Estimate created', 'success');
@@ -2948,10 +3127,32 @@
         console.error('[job-templates-ui] createEstimate failed:', e);
         state.creating = false;
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
-        state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message : 'Could not create the estimate. Try again.';
+        var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
+        state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
+          : noPrice ? unpricedSentence(noPrice)
+          : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
         paintModal(); // re-enable the button (and show createErr beside it)
       });
+  }
+
+  // The success screen of an estimate saved with no customer: the same card,
+  // then the dashboard's own assign, then Send is offered.
+  async function attachCustomer() {
+    var estId = state.createdId;
+    var Link = window.NBDEstimateCustomerLink;
+    if (!estId || state.asking) return;
+    if (!Link || typeof Link.pickAndAssign !== 'function') { toast('Reload the page and try again.', 'error'); return; }
+    state.asking = true;
+    try {
+      var est = (Array.isArray(window._estimates) ? window._estimates : []).filter(function (e) { return e && e.id === estId; })[0] || { id: estId };
+      var r = await Link.pickAndAssign(estId, est);
+      if (!r) return;
+      toast(r.message, r.ok ? (r.kind || 'success') : 'error');
+      state.attachMsg = (!r.ok || r.kind === 'error') ? r.message : '';
+      if (r.ok && r.leadId) state.createdLeadId = String(r.leadId);
+      paintModal();
+    } finally { state.asking = false; }
   }
 
   function openInV2() {
@@ -2995,14 +3196,16 @@
         catch (e) { console.warn('[job-templates] floor note not saved', e && e.code); }
       }
     }
-    if (!window.CustomerPortal || typeof window.CustomerPortal.mintUrl !== 'function') {
+    // customer.html has CustomerPortal; the dashboard has its own _mintPortalUrl.
+    var hasPortal = !!window.CustomerPortal && typeof window.CustomerPortal.mintUrl === 'function';
+    if (!hasPortal && typeof window._mintPortalUrl !== 'function') {
       toast('Portal module not loaded — open the estimate and share from there', 'error');
       return;
     }
     var btn = document.querySelector('[data-jt-action="send-to-customer"]');
     if (btn) { btn.disabled = true; btn.textContent = 'Creating link…'; }
     try {
-      var portalUrl = await window.CustomerPortal.mintUrl(leadId);
+      var portalUrl = await (hasPortal ? window.CustomerPortal.mintUrl(leadId) : window._mintPortalUrl(leadId));
       var token = '';
       try { token = new URL(portalUrl).searchParams.get('token') || ''; } catch (e) { token = ''; }
       if (!token) throw new Error('No token');
@@ -3092,6 +3295,28 @@
   // handlers anywhere; everything dispatches on data-jt-action.
   // ══════════════════════════════════════════════════════════════════════
 
+  // Company prices (2026-12-14): the company's own price for each template
+  // line, over the preset it ships with. The editor lives in its own file,
+  // loaded on first tap so the dashboard boot stays lean.
+  function openCompanyPrices() {
+    var open = function () {
+      if (window.NBDCompanyPrices && typeof window.NBDCompanyPrices.openEditor === 'function') {
+        window.NBDCompanyPrices.openEditor();
+        return true;
+      }
+      return false;
+    };
+    if (open()) return;
+    var SL = window.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') return;
+    // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
+    Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=1'); })
+      .then(open).catch(function (e) {
+      console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
+    });
+  }
+
   function onDelegatedClick(ev) {
     var t = ev.target.closest && ev.target.closest('[data-jt-action]');
     if (!t) return;
@@ -3122,6 +3347,7 @@
         case 'open-preconfirm': openPreconfirm(); break;
         case 'quick-use': if (id) quickUse(id); break;
         case 'new-template': openEditor(null); break;
+        case 'company-prices': openCompanyPrices(); break;
         case 'edit-template': if (id) openEditor(id); break;
         case 'duplicate-template': if (id) duplicateTemplate(id); break;
         case 'delete-template': if (id) deleteTemplate(id); break;
@@ -3163,6 +3389,7 @@
         case 'insert-into-v2': doInsertIntoV2(); break;
         case 'create-estimate': doCreateEstimate(); break;
         case 'send-to-customer': sendToCustomer(); break;
+        case 'attach-customer': attachCustomer(); break;
         case 'open-in-v2': openInV2(); break;
         case 'done': closeModal(); break;
 

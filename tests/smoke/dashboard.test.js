@@ -2703,7 +2703,7 @@ section('Wave 2B — Mobile job-detail screen');
     'expected matchMedia gate in openLeadDetail');
   // 7. crm.js's handleCardClick was rewired to openLeadDetail.
   assert('crm.js handleCardClick calls openLeadDetail (not openCardDetailModal directly)',
-    /openLeadDetail\(id\)/.test(crmJs) && !/openCardDetailModal\(id\)/.test(crmJs),
+    /openLeadDetail\(id[,)]/.test(crmJs) && !/openCardDetailModal\(id[,)]/.test(crmJs),
     'expected handleCardClick to call openLeadDetail(id), removing the direct openCardDetailModal(id) call');
   // 8. Storm chip ⛈ is rendered via CSS ::before content (NBD differentiator).
   assert('mobile job-detail storm chip uses ⛈ glyph via CSS',
@@ -4703,12 +4703,17 @@ section('Globals Tranche 2c: __NBD_CALL_REGISTRY dispatch layer');
   // by THIS file (dashboard-bootstrap.module.js), which customer.html never
   // loads, so clicking Assign there threw an unhandled rejection instead of
   // showing an error. Now guarded like _deleteEstimate/_renameEstimate above.
-  assert('estimate-crm-ops.js\'s two _assignEstimateToLead call sites (unassign + lead-row pick) both read off the registry, guarded like _deleteEstimate/_renameEstimate',
-    (estCrmOpsSrc.match(/_nbdReg\._assignEstimateToLead\(estimateId, (null|lead\.id)\)/g) || []).length === 2
-    && !/window\._assignEstimateToLead\(/.test(estCrmOpsSrc)
-    && !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(estCrmOpsSrc));
-  assert('both _assignEstimateToLead call sites guard on typeof before calling (customer.html has no _assignEstimateToLead registered)',
-    (estCrmOpsSrc.match(/typeof _nbdReg\._assignEstimateToLead !== 'function'/g) || []).length === 2);
+  // 2026-12-10: Assign shows the one customer card and calls
+  // NBDEstimateCustomerLink.assign (estimate-customer-link.js), so the one call
+  // site moved there with its guard; estimate-crm-ops.js makes no call itself.
+  const estLinkSrc = read(path.join(PRO_JS, 'estimate-customer-link.js'));
+  assert('the one _assignEstimateToLead call site (estimate-customer-link.js assign) reads off the registry; estimate-crm-ops.js makes no call',
+    (estLinkSrc.match(/reg\._assignEstimateToLead\(estimateId, leadId\)/g) || []).length === 1
+    && !/_assignEstimateToLead/.test(estCrmOpsSrc)
+    && !/window\._assignEstimateToLead\(/.test(estLinkSrc)
+    && !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(estLinkSrc));
+  assert('the call and the card both guard on typeof before they run (customer.html has no _assignEstimateToLead registered)',
+    (estLinkSrc.match(/typeof reg\._assignEstimateToLead !== 'function'/g) || []).length === 2);
 
   // ── Tranche 3 T3-C (2026-09-18): the crm-leads.js edge off
   // dashboard-bootstrap.module.js ──
@@ -6403,7 +6408,7 @@ section('Mobile Details-tab parity round 2: Warranty Claim, Insurance Details, J
   assert('dashboard.html: the Details tab reuses the SAME #checklistPanel id customer.html uses (render() hardcodes it, not container-agnostic)',
     /id="checklistPanel"/.test(html));
   assert('dashboard.html now loads customer-checklist.js (not loaded there before this round)',
-    /<script defer src="js\/customer-checklist\.js\?v=2"><\/script>/.test(html));
+    /<script defer src="js\/customer-checklist\.js\?v=60"><\/script>/.test(html));
   assert('openMobileJobDetail calls window.JobChecklist.render UNMODIFIED',
     /window\.JobChecklist && typeof window\.JobChecklist\.render === 'function'\)[\s\S]{0,60}window\.JobChecklist\.render\(lead\)/.test(openMobileFn3));
   assert('a document-level change delegate dispatches checklist checkbox taps to the REAL window.toggleJobChecklistItem (customer-tasks-ui.js\'s own delegate isn\'t loaded on this page)',

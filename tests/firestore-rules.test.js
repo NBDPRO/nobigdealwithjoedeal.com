@@ -69,6 +69,32 @@ async function run() {
   // withSecurityRulesDisabled again.
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    // Section 67 (2026-12-10, Assign / Unassign / Duplicate): fully populated customers, the
+    // estimates attached to them, their open deals, and one customer of another company.
+    await setDoc(doc(db, 'leads/s67-solo'), Object.assign(s66Lead('s67solo', 's67solo'), { primaryEstimateId: 's67-est-solo' }));
+    await setDoc(doc(db, 'leads/s67-rep'), Object.assign(s66Lead('t67rep', 'co-67'), { primaryEstimateId: 's67-est-rep' }));
+    await setDoc(doc(db, 'leads/s67-mate'), { userId: 't67mate', companyId: 'co-67', name: 'ZZ_QA mate', meter: 'manual' });
+    await setDoc(doc(db, 'leads/s67-other'), { userId: 't67other', companyId: 'co-67z', name: 'ZZ_QA other company', meter: 'manual' });
+    await setDoc(doc(db, 'leads/s67-vic-small'), { userId: 't67vic', companyId: 'co-67', name: 'ZZ_QA viewer', meter: 'manual', primaryEstimateId: 'x', jobValue: 100 });
+    for (const [id, uid, co] of [['s67-est-solo', 's67solo', 's67solo'], ['s67-est-rep', 't67rep', 'co-67']]) {
+      await setDoc(doc(db, 'estimates/' + id), { userId: uid, companyId: co, name: 'ZZ_QA estimate', builder: 'v2', leadId: id.replace('est-', ''), owner: 'Pat Example',
+        addr: '12 Sample St, Cincinnati, OH 45202', customerEmail: 'pat@example.test', customerPhone: '(513) 555-0100', grandTotal: 18250, createdAt: new Date('2026-10-01T15:00:00Z') });
+      await setDoc(doc(db, 'deal_rooms/' + id.replace('est', 'deal')), { userId: uid, companyId: co, estimateId: id, customerName: 'Pat Example', status: 'sent', leadId: null, updatedAt: '2026-10-01T15:00:00.000Z' });
+    }
+    // D5 controls (2026-12-14): a rep's estimate that is out for signature, a teammate's estimate, a viewer's own,
+    // and a rep's estimate in ANOTHER company (co-67z), each a plain estimate like the two above.
+    const e67 = (userId, companyId, extra) => Object.assign({ userId, companyId, name: 'ZZ_QA estimate', builder: 'v2', owner: 'Pat Example',
+      addr: '12 Sample St, Cincinnati, OH 45202', customerEmail: 'pat@example.test', customerPhone: '(513) 555-0100', grandTotal: 18250, createdAt: new Date('2026-10-01T15:00:00Z') }, extra || {});
+    await setDoc(doc(db, 'estimates/s67-est-signed'), e67('t67rep', 'co-67', { leadId: 's67-rep', signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-67' }));
+    await setDoc(doc(db, 'estimates/s67-est-mate'), e67('t67mate', 'co-67', { leadId: 's67-mate' }));
+    await setDoc(doc(db, 'estimates/s67-est-vic'), e67('t67vic', 'co-67', { leadId: 's67-vic-small' }));
+    await setDoc(doc(db, 'estimates/s67-est-z'), e67('t67repz', 'co-67z', { leadId: 's67-other' }));
+    // Section 66 (2026-12-10, the estimate's customer): a fully populated customer for a solo
+    // owner and for a rep (s66Lead, declared with the section), and two small ones.
+    await setDoc(doc(db, 'leads/s66-solo'), s66Lead('s66solo', 's66solo'));
+    await setDoc(doc(db, 'leads/s66-rep'), s66Lead('t66rep', 'co-66x'));
+    await setDoc(doc(db, 'leads/s66-rep-small'), { userId: 't66rep', companyId: 'co-66x', name: 'ZZ_QA own', meter: 'manual' });
+    await setDoc(doc(db, 'leads/s66-vic-small'), { userId: 't66vic', companyId: 'co-66x', name: 'ZZ_QA viewer', meter: 'manual' });
     // Section 63 (S0, 2026-11-26): a website lead and a teammate's lead, for the provenance-on-update checks.
     await setDoc(doc(db, 'leads/s63-web'), { userId: 't63', companyId: 'co-63', name: 'ZZ_QA web', meter: 'manual', webLead: true, publicLeadKind: 'inspect' });
     await setDoc(doc(db, 'leads/s63-mate'), { userId: 't63mate', companyId: 'co-63', name: 'ZZ_QA mate', meter: 'manual' });
@@ -213,6 +239,24 @@ async function run() {
   await assertSucceeds(getDoc(doc(alice, 'catalogCosts/co-a')));
   await assertFails(setDoc(doc(alice, 'catalogCosts/co-a'), { costs: {} }));
   await assertSucceeds(setDoc(doc(admin, 'catalogCosts/co-a'), { costs: {} }));
+  //     Company prices (2026-12-14): the per-line customer prices a company
+  //     sets at setup (jtRetail + priceSetup) ride the same doc and so the
+  //     same split. Another tenant can neither read nor set them; a rep reads
+  //     them (estimates need them) but cannot change them; the company admin
+  //     and a self-serve owner (companyId == uid, the wizard's write) can.
+  {
+    const prices = { jtRetail: { 'jt-jtgrreseal-1': 80 }, priceSetup: { mode: 'own', at: '2026-12-14T00:00:00.000Z' } };
+    const sam = env.authenticatedContext('sam', { role: 'company_admin', companyId: 'sam' }).firestore();
+    await assertSucceeds(setDoc(doc(sam, 'catalogCosts/sam'), prices, { merge: true }));
+    await assertSucceeds(getDoc(doc(sam, 'catalogCosts/sam')));
+    await assertFails(getDoc(doc(bob, 'catalogCosts/sam')));
+    await assertFails(setDoc(doc(bob, 'catalogCosts/sam'), prices, { merge: true }));
+    await assertFails(setDoc(doc(sam, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertFails(setDoc(doc(alice, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertSucceeds(setDoc(doc(coAdmin, 'catalogCosts/co-a'), prices, { merge: true }));
+    await assertSucceeds(getDoc(doc(alice, 'catalogCosts/co-a')));
+    await assertFails(setDoc(doc(viewer, 'catalogCosts/co-v'), prices, { merge: true }));
+  }
 
   // 7. user cannot read another user's email_log row
   await assertFails(getDoc(doc(bob, 'email_log/log1')));
@@ -951,7 +995,7 @@ async function run() {
   await assertSucceeds(setDoc(doc(solo, 'leads/bf-solo'), bfLead('solo1', 'solo1')));                        // a solo operator is the owner
   await assertFails(setDoc(doc(alice, 'leads/bf-rep'), bfLead('alice', 'co-a')));                             // a sales rep may not write paymentBackfill
   await assertSucceeds(setDoc(doc(alice, 'leads/not-bf'), bfLead('alice', 'co-a', { paymentBackfill: undefined })));  // an ordinary lead is unchanged
-  await assertFails(setDoc(doc(coAdmin, 'leads/bf-confirmed'), bfLead('carol', 'co-a', { confirmedSource: 'yelp' })));   // the source is never guessed on create
+  await assertFails(setDoc(doc(coAdmin, 'leads/bf-confirmed'), bfLead('carol', 'co-a', { confirmedSource: 'referral' })));   // the source is never guessed on create
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-job'), bfLead('carol', 'co-a', { activeJobId: 'j1' })));               // the job is made by the server mirror
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-consent'), bfLead('carol', 'co-a', { tcpaConsent: true })));           // no texting consent can be written
   await assertFails(setDoc(doc(coAdmin, 'leads/bf-tenant'), bfLead('carol', 'co-b')));
@@ -4209,6 +4253,165 @@ async function run() {
   console.log('  65: ' + s65Pass + ' review-ask-for-companies checks passed, ' + s65Fail.length + ' failed');
   if (s65Fail.length) {
     throw new Error('65 review ask for companies: ' + s65Fail.length + ' check(s) went the wrong way:\n    ' + s65Fail.join('\n    '));
+  }
+
+  // ─── 66. the estimate's customer (2026-12-10, docs/pro/js/estimate-customer-link.js
+  // applyContact): an email or phone typed in an estimate is saved on the customer by
+  // ONE small update: { email | phone + phoneDigits (+ altPhone or phone2) | address,
+  // altEmails: arrayUnion(…), updatedAt }. The leads update rule runs close to the
+  // 1000-expression limit, so every shape is written to a FULLY populated customer by
+  // each kind of writer the builder has. The deny is one the role guard decides
+  // (a rejection that reports the limit is counted apart and never passes as a deny),
+  // paired with an allow by the same writer.
+  function s66Lead(userId, companyId) {
+    return {
+      userId, companyId, name: 'ZZ_QA Pat Example', firstName: 'Pat', lastName: 'Example', stage: 'closed', stageRole: 'won', jobValue: 18250,
+      address: '12 Sample St, Cincinnati, OH 45202', phone: '5135550100', phoneDigits: '5135550100', email: 'pat@example.test',
+      source: 'Referral', jobType: 'insurance', customerId: 'ZZQ-0066', archived: false, deleted: false, meter: 'manual',
+      closedAt: new Date('2026-10-22T15:00:00Z'), stageStartedAt: new Date('2026-11-09T15:00:00Z'), soldTier: 'preferred', claimNumber: 'CLM-66', notes: 'x'.repeat(400),
+      scheduledStart: '08:00', scheduledEndDate: '2026-11-04', scheduledWeek: '2026-11-02', scheduledDurationMin: 480,
+      adjusterMeetingDate: '2026-10-20', adjusterMeetingStart: '13:30', portalNote: { text: 'Crew arrives Tuesday morning.', atMs: 1780000000000 },
+      contractFiledAt: '2026-10-22', permitFiledAt: '2026-10-25', aobFiledAt: '2026-10-22', warrantyCertFiledAt: '2026-11-10', cocFiledAt: '2026-11-09',
+      scope: 'reroof', openWarrantyClaimId: null, referralRewardStatus: 'paid', referralCode: 'PAT66', projectConsent: null,
+      primaryEstimateId: 'est66', lastEstimateAt: new Date('2026-10-01T15:00:00Z'), altPhone: '', lat: 39.1, lng: -84.5,
+      insCarrier: 'Sample Mutual', damageType: 'hail', claimStatus: 'Approved', followUp: '', secondOwnerName: 'Sam Example',
+      confirmedSource: 'referral', confirmedSourceBy: userId, confirmedSourceAt: new Date('2026-10-02T15:00:00Z'),
+      altEmails: ['older@example.test'],
+    };
+  }
+  let s66Pass = 0; const s66Fail = [];
+  const x66 = async (label, want, p) => {
+    let got;
+    try { await p; got = 'allow'; } catch (e) { got = /maximum of 1000 expressions/.test(String(e && e.message)) ? 'limit' : 'deny'; }
+    if (got === want) s66Pass++; else s66Fail.push(label + ' (wanted ' + want + ', got ' + got + ')');
+    console.log('    ' + got.toUpperCase() + '  ' + label);
+  };
+  const { arrayUnion: au66, serverTimestamp: now66 } = require('firebase/firestore');
+  const solo66 = env.authenticatedContext('s66solo', {}).firestore();
+  const rep66 = env.authenticatedContext('t66rep', { role: 'sales_rep', companyId: 'co-66x' }).firestore();
+  const mgr66 = env.authenticatedContext('t66mgr', { role: 'manager', companyId: 'co-66x' }).firestore();
+  const adm66x = env.authenticatedContext('t66adm', { role: 'company_admin', companyId: 'co-66x' }).firestore();
+  const vic66 = env.authenticatedContext('t66vic', { role: 'viewer', companyId: 'co-66x' }).firestore();
+  const writes66 = [
+    ['an email typed in the estimate: { email, updatedAt }', (n) => ({ email: 'typed' + n + '@example.test', updatedAt: now66() })],
+    ['a different email, the old one kept: { email, altEmails: arrayUnion, updatedAt }', (n) => ({ email: 'newer' + n + '@example.test', altEmails: au66('typed' + n + '@example.test'), updatedAt: now66() })],
+    ['a co-owner\'s email: { altEmails: arrayUnion, updatedAt }', (n) => ({ altEmails: au66('co' + n + '@example.test'), updatedAt: now66() })],
+    ['a different phone, the old one kept: { phone, phoneDigits, altPhone, updatedAt }', () => ({ phone: '(513) 555-0199', phoneDigits: '5135550199', altPhone: '5135550100', updatedAt: now66() })],
+    ['…or kept in the second slot: { phone, phoneDigits, phone2, updatedAt }', () => ({ phone: '(513) 555-0188', phoneDigits: '5135550188', phone2: '(513) 555-0199', updatedAt: now66() })],
+    ['an address typed in the estimate: { address, updatedAt }', () => ({ address: '14 Sample St, Cincinnati, OH 45202', updatedAt: now66() })],
+    ['all of it at once: { email, altEmails, phone, phoneDigits, altPhone, address, updatedAt }', (n) => ({ email: 'all' + n + '@example.test', altEmails: au66('newer' + n + '@example.test', 'co2-' + n + '@example.test'),
+      phone: '(513) 555-0177', phoneDigits: '5135550177', altPhone: '(513) 555-0188', address: '16 Sample St, Cincinnati, OH 45202', updatedAt: now66() })],
+  ];
+  let n66 = 0;
+  for (const [who, db66, id] of [['solo owner (no claims), own customer', solo66, 's66-solo'], ['sales_rep, own customer', rep66, 's66-rep'],
+    ['manager, a rep\'s customer', mgr66, 's66-rep'], ['company_admin, a rep\'s customer', adm66x, 's66-rep']]) {
+    n66++;
+    for (const [label, make] of writes66) await x66(who + ': ' + label, 'allow', updateDoc(doc(db66, 'leads/' + id), make(n66)));
+  }
+  // The write is not a way round the role guard: a viewer cannot make it, even on a
+  // customer it owns and can read. (A teammate's or another company's customer is
+  // rejected too, but today's rules answer that with the expression limit, which is
+  // not asserted here.)
+  const small66 = () => ({ email: 'typed@example.test', altEmails: au66('old@example.test'), updatedAt: now66() });
+  await x66('control: a sales_rep makes that write on its own (small) customer', 'allow', updateDoc(doc(rep66, 'leads/s66-rep-small'), small66()));
+  await x66('control: a viewer reads the customer it owns', 'allow', getDoc(doc(vic66, 'leads/s66-vic-small')));
+  await x66('a viewer cannot make that write on it', 'deny', updateDoc(doc(vic66, 'leads/s66-vic-small'), small66()));
+  console.log('  66: ' + s66Pass + ' estimate-customer write-back checks passed, ' + s66Fail.length + ' failed');
+  if (s66Fail.length) {
+    throw new Error('66 the estimate\'s customer: ' + s66Fail.length + ' check(s) went the wrong way:\n    ' + s66Fail.join('\n    '));
+  }
+
+  // ─── 67. Assign, Unassign and Duplicate (2026-12-10, docs/pro/js/estimate-customer-link.js
+  // assign and docs/pro/js/estimate-crm-ops.js): the writes they add to the ones the list
+  // already made. On the customer an estimate LEFT: { primaryEstimateId, jobValue } (the
+  // same two keys Archive writes), on a FULLY populated customer because the leads rule
+  // runs close to the 1000-expression limit. On the estimate: the customer's email and
+  // phone, or all four customer fields emptied on a copy. On the open deal: the customer.
+  // Every deny is decided by a guard (the estimate's company and role guard, the role guard,
+  // the deal's customer check) and is paired with an allow by the same writer.
+  let s67Pass = 0; const s67Fail = [];
+  const x67 = async (label, want, p) => {
+    let got;
+    try { await p; got = 'allow'; } catch (e) { got = /maximum of 1000 expressions/.test(String(e && e.message)) ? 'limit' : 'deny'; }
+    if (got === want) s67Pass++; else s67Fail.push(label + ' (wanted ' + want + ', got ' + got + ')');
+    console.log('    ' + got.toUpperCase() + '  ' + label);
+  };
+  const solo67 = env.authenticatedContext('s67solo', {}).firestore();
+  const rep67 = env.authenticatedContext('t67rep', { role: 'sales_rep', companyId: 'co-67' }).firestore();
+  const mgr67 = env.authenticatedContext('t67mgr', { role: 'manager', companyId: 'co-67' }).firestore();
+  const adm67 = env.authenticatedContext('t67adm', { role: 'company_admin', companyId: 'co-67' }).firestore();
+  const vic67 = env.authenticatedContext('t67vic', { role: 'viewer', companyId: 'co-67' }).firestore();
+  const leadWrites67 = [
+    ['the old customer\'s job value came from that estimate: { primaryEstimateId: null, jobValue: null }', () => ({ primaryEstimateId: null, jobValue: null })],
+    ['its next estimate becomes the main one: { primaryEstimateId, jobValue }', () => ({ primaryEstimateId: 's67-next', jobValue: 12000 })],
+    ['only the pointer: { primaryEstimateId: null }', () => ({ primaryEstimateId: null })],
+  ];
+  for (const [who, db67, id] of [['solo owner (no claims), own customer', solo67, 's67-solo'], ['sales_rep, own customer', rep67, 's67-rep'],
+    ['manager, a rep\'s customer', mgr67, 's67-rep'], ['company_admin, a rep\'s customer', adm67, 's67-rep']]) {
+    for (const [label, make] of leadWrites67) await x67(who + ': ' + label, 'allow', updateDoc(doc(db67, 'leads/' + id), make()));
+  }
+  await x67('control: a viewer reads the customer it owns', 'allow', getDoc(doc(vic67, 'leads/s67-vic-small')));
+  await x67('a viewer cannot clear a job value, even on a customer it owns', 'deny', updateDoc(doc(vic67, 'leads/s67-vic-small'), { primaryEstimateId: null, jobValue: null }));
+
+  const estWrites67 = [
+    ['Assign carries the customer\'s contact: { customerEmail, customerPhone, updatedAt }', () => ({ customerEmail: 'glen@example.test', customerPhone: '(513) 555-0102', updatedAt: now66() })],
+    ['Unassign clears it: { customerEmail: \'\', customerPhone: \'\', updatedAt }', () => ({ customerEmail: '', customerPhone: '', updatedAt: now66() })],
+    ['a copy starts with no customer details: { owner, addr, customerEmail, customerPhone } all empty', () => ({ owner: '', addr: '', customerEmail: '', customerPhone: '' })],
+    // Repair pass (2026-12-11): a copy or an unassigned estimate also drops the first customer's claim,
+    // photos and a name that only repeats them; Assign puts the card's customer on the estimate.
+    ['a copy or Unassign leaves nothing of the first customer: { owner, addr, customerEmail, customerPhone, claim: null, photos: [], name: \'\', updatedAt }', () => ({ owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [], name: '', updatedAt: now66() })],
+    ['Assign puts the customer on it: { owner, addr, customerEmail, customerPhone, claim: null, photos: [], updatedAt }', () => ({ owner: 'Glen Hartley', addr: '2 Oak St, Dayton, OH 45402', customerEmail: 'glen@example.test', customerPhone: '(513) 555-0102', claim: null, photos: [], updatedAt: now66() })],
+  ];
+  for (const [who, db67, id] of [['solo owner, own estimate', solo67, 's67-est-solo'], ['sales_rep, own estimate', rep67, 's67-est-rep']]) {
+    for (const [label, make] of estWrites67) await x67(who + ': ' + label, 'allow', updateDoc(doc(db67, 'estimates/' + id), make()));
+  }
+  // D5 (the owner, 2026-12-10; rule estimateStaffEdit, PR #3440): a manager and a company_admin
+  // edit ANY estimate of their own company, so each write above is allowed to them on a rep's
+  // estimate. The denials below keep that meaningful: each is decided by a guard of its own and
+  // is paired with an allow by the same writer on the same kind of record.
+  for (const [who, db67] of [['manager', mgr67], ['company_admin', adm67]]) {
+    await x67('control: a ' + who + ' reads a rep\'s estimate', 'allow', getDoc(doc(db67, 'estimates/s67-est-rep')));
+    for (const [label, make] of estWrites67) await x67('a ' + who + ' on a rep\'s estimate is allowed (D5): ' + label, 'allow', updateDoc(doc(db67, 'estimates/s67-est-rep'), make()));
+  }
+  // (a) the company line: a manager or company_admin of ANOTHER company edits its own company's
+  // rep estimate (allow) and the same write on this company's estimate is refused.
+  const mgr67z = env.authenticatedContext('t67mgrz', { role: 'manager', companyId: 'co-67z' }).firestore();
+  const adm67z = env.authenticatedContext('t67admz', { role: 'company_admin', companyId: 'co-67z' }).firestore();
+  for (const [who, db67z] of [['manager', mgr67z], ['company_admin', adm67z]]) {
+    for (const [label, make] of estWrites67) {
+      await x67('control: a ' + who + ' of co-67z on a co-67z rep\'s estimate is allowed: ' + label, 'allow', updateDoc(doc(db67z, 'estimates/s67-est-z'), make()));
+      await x67('a ' + who + ' of ANOTHER company cannot write a co-67 rep\'s estimate: ' + label, 'deny', updateDoc(doc(db67z, 'estimates/s67-est-rep'), make()));
+    }
+  }
+  // (b) staff edit the estimate, never who owns it or what the signing says: the same writer changes
+  // the contact on that estimate (allow) but cannot take it over or set the signing state.
+  for (const [who, db67, uid] of [['manager', mgr67, 't67mgr'], ['company_admin', adm67, 't67adm']]) {
+    await x67('control: a ' + who + ' edits the contact on an estimate that is out for signature', 'allow', updateDoc(doc(db67, 'estimates/s67-est-signed'), estWrites67[0][1]()));
+    await x67('a ' + who + ' cannot mark an estimate signed (signatureStatus is read-only for staff)', 'deny', updateDoc(doc(db67, 'estimates/s67-est-signed'), { signatureStatus: 'signed', updatedAt: now66() }));
+    await x67('a ' + who + ' cannot take an estimate over (userId is frozen)', 'deny', updateDoc(doc(db67, 'estimates/s67-est-signed'), { userId: uid, updatedAt: now66() }));
+  }
+  // (c) a viewer reads the company's estimates and writes none: not a rep's, not even its own.
+  await x67('control: a viewer reads a rep\'s estimate', 'allow', getDoc(doc(vic67, 'estimates/s67-est-rep')));
+  await x67('control: a viewer reads the estimate it owns', 'allow', getDoc(doc(vic67, 'estimates/s67-est-vic')));
+  for (const [label, make] of estWrites67) await x67('a viewer cannot write a rep\'s estimate: ' + label, 'deny', updateDoc(doc(vic67, 'estimates/s67-est-rep'), make()));
+  await x67('a viewer cannot write the estimate it owns', 'deny', updateDoc(doc(vic67, 'estimates/s67-est-vic'), estWrites67[0][1]()));
+  // (d) a rep still changes only its own: the manager above is allowed the same write on the rep's
+  // estimate, and the rep (allowed on its own estimate in the loop above) is refused a teammate's.
+  for (const [label, make] of estWrites67) await x67('a sales_rep cannot write a teammate\'s estimate: ' + label, 'deny', updateDoc(doc(rep67, 'estimates/s67-est-mate'), make()));
+
+  const dealTo67 = (leadId) => ({ leadId, updatedAt: '2026-12-10T15:00:00.000Z' });
+  await x67('solo owner: its open deal takes its own customer', 'allow', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealTo67('s67-solo')));
+  await x67('sales_rep: its open deal takes its own customer', 'allow', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealTo67('s67-rep')));
+  await x67('sales_rep: …or a teammate\'s customer in the same company', 'allow', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealTo67('s67-mate')));
+  await x67('sales_rep: never a customer of another company', 'deny', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealTo67('s67-other')));
+  await x67('solo owner: never someone else\'s customer', 'deny', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealTo67('s67-other')));
+  // Unassign takes the customer off the open deal (repair pass, 2026-12-11): no customer, no contact.
+  const dealClear67 = () => ({ leadId: null, customerEmail: '', customerPhone: '', updatedAt: '2026-12-11T15:00:00.000Z' });
+  await x67('solo owner: Unassign takes the customer off its open deal: { leadId: null, customerEmail, customerPhone, updatedAt }', 'allow', updateDoc(doc(solo67, 'deal_rooms/s67-deal-solo'), dealClear67()));
+  await x67('sales_rep: the same on its open deal', 'allow', updateDoc(doc(rep67, 'deal_rooms/s67-deal-rep'), dealClear67()));
+  console.log('  67: ' + s67Pass + ' assign / unassign / duplicate checks passed, ' + s67Fail.length + ' failed');
+  if (s67Fail.length) {
+    throw new Error('67 assign, unassign and duplicate: ' + s67Fail.length + ' check(s) went the wrong way:\n    ' + s67Fail.join('\n    '));
   }
 
   console.log('✓ All firestore rules tests passed');

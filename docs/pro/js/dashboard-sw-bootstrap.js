@@ -2,9 +2,10 @@
 // E4: two kill-switches in case a bad SW ships:
 //   1. ?nosw=1 on the URL → skips registration + unregisters existing.
 //      Drop this in a user's URL bar to unstick them in < 10s.
-//   2. Remote kill — if any GET to /pro/nosw.txt returns non-404, we
-//      unregister and refuse to register. Deploy that file to kill
-//      SW for every user in the next reload.
+//   2. Remote kill — a GET to /pro/nosw.txt whose text starts with "kill"
+//      unregisters and refuses to register. The file ships saying "off"
+//      (a 200, so no 404 line on every load); deploy it saying "kill" to
+//      stop the SW for every user in the next reload.
 // safe-reload.js (the deploy-reload guard) is injected, not a page tag: it
 // stays off the parse-blocking path and the boot budget's tag count. Until it
 // has loaded, an update reloads the old way (reloadForUpdate's fallback).
@@ -44,11 +45,11 @@ function reloadForUpdate(reason) {
   const params = new URLSearchParams(location.search);
   const urlKill = params.has('nosw');
 
-  // Remote kill — cheap HEAD request; 404 (normal) = SW allowed.
+  // Remote kill — cheap GET; "off" (normal) = SW allowed.
   let remoteKill = false;
   try {
-    const r = await fetch('/pro/nosw.txt', { method: 'HEAD', cache: 'no-store' });
-    remoteKill = r.ok;
+    const r = await fetch('/pro/nosw.txt', { cache: 'no-store' });
+    remoteKill = r.ok && /^\s*kill/i.test(await r.text());
   } catch (e) { /* network flake — fail safe (SW allowed) */ }
 
   if (urlKill || remoteKill) {

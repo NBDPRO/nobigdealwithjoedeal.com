@@ -450,7 +450,7 @@
     if (window.NBDSubJobBoard || _boardP || !SL || typeof SL.load !== 'function') return;
     if (!F || typeof F.enabled !== 'function' || !F.enabled('subJobBoard')) return;
     _boardP = SL.load('/pro/js/sub-payments-logic.js?v=2')
-      .then(() => SL.load('/pro/js/sub-job-board-logic.js?v=1'))
+      .then(() => SL.load('/pro/js/sub-job-board-logic.js?v=2'))
       .then(() => SL.load('/pro/js/sub-job-board.js?v=1'))
       .then(() => { _boardP = null; });
   }
@@ -462,7 +462,7 @@
     if (window.NBDLaborBook || _hoursP || !SL || typeof SL.load !== 'function') return;
     if (!F || typeof F.enabled !== 'function' || !F.enabled('laborHoursBook')) return;
     _hoursP = Promise.resolve()
-      .then(() => (window.NBDCatalogCosts ? null : SL.load('/pro/js/catalog-costs.js?v=5')))
+      .then(() => (window.NBDCatalogCosts ? null : SL.load('/pro/js/catalog-costs.js?v=6')))
       .then(() => (window.NBD_LABOR ? null : SL.load('/pro/js/estimate-labor-catalog.js?v=2')))
       .then(() => SL.load('/pro/js/labor-hours-logic.js?v=1'))
       .then(() => SL.load('/pro/js/job-hours-logic.js?v=1'))
