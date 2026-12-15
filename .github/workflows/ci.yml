@@ -1677,6 +1677,14 @@ jobs:
         run: |
           cd tests
           node job-template-proposal-phone-fit-2026-12-10.test.js
+      # Cancel on the customer picker card, same sample account (owner decision 2026-12-15): with 100+ customers in the
+      # list Cancel stays on screen at open, mid-list and at the end on a 390x844 and a 320x568 phone (one button and two),
+      # above a simulated keyboard, clear of the home indicator, a real tap on it cancels, a tap on the strips round it picks
+      # no customer, a row reached with Tab is not left under it, and a short confirm card is unchanged. Same server, same Chromium.
+      - name: Run the customer card pinned Cancel check
+        run: |
+          cd tests
+          node estimate-customer-card-pinned-cancel-2026-12-15.test.js
       # The record button on Catch up my numbers, same sample account (review of the phone change, 2026-12-10):
       # with the Record tab in the bottom nav the tab still opens its menu there, the round button is hidden only
       # where the bottom nav shows, and Catch up does not keep the hidden button's scroll room. Same server, same Chromium.
