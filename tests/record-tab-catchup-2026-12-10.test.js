@@ -71,6 +71,10 @@ async function endOfCatchUp() {
   await new Promise((r) => setTimeout(r, 250));
   let last = null;
   for (const e of sc.querySelectorAll('button, input, select, textarea, a[href]')) {
+    // A control inside a closed <details> ("More details" on a job card, #3427)
+    // cannot be tapped, so it is not "the last control a finger can use". The
+    // browser still hands such a control a layout box, far below the page.
+    if (e.closest('details:not([open])')) continue;
     if (e.getClientRects().length && (!last || e.getBoundingClientRect().bottom > last.getBoundingClientRect().bottom)) last = e;
   }
   const lr = last.getBoundingClientRect();
