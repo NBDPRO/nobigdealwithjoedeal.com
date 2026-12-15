@@ -920,6 +920,7 @@
     "messaging-senders-guarded-2026-10-19.test.js",
     "quick-quote-2026-12-14.test.js",
     "quick-quote-paid-2026-12-14.test.js",
+    "thumbtack-backfill-price-2026-12-15.test.js",
     "customer-output-no-op-no-hours-2026-12-14.test.js",
     "crm-email-send-2026-12-14.test.js",
     "crm-lead-email-2026-12-14.test.js",
