@@ -43,7 +43,8 @@ function boot(flagOn, saved) {
   const win = { document, NBDTriageDeck: { open() {} }, _userClaims: {}, _user: { uid: 'U' }, _leads: [], db: {}, collection: (d, n) => n, where: () => null, orderBy: () => null, limit: () => null, query: (c) => c,
     getDocs: async (c) => ({ docs: (rowsDb[c] || []).map((r) => ({ id: r.id, data: () => Object.assign({}, r) })) }), location: { search: '', pathname: '/pro/dashboard.html', hash: '#/calls' }, _functions: {}, _httpsCallable: () => async () => ({ data: { items: [] } }),
     addEventListener: (t, f) => { (winListeners[t] = winListeners[t] || []).push(f); },
-    NBDFlags: { enabled: (n) => flagOn && n === 'callCenterCompact' },
+    // 2026-12-03: compact is the default; only callCenterCompact === false brings the full layout back.
+    NBDFlags: { get: (n) => (n === 'callCenterCompact' ? !!flagOn : undefined), enabled: (n) => flagOn && n === 'callCenterCompact' },
     localStorage: { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); } } };
   const sandbox = { window: win, document, console, setTimeout, Promise, URLSearchParams, Date, Object, Array, String, Number, JSON, Math, RegExp, CSS: { escape: (s) => String(s) }, history: { replaceState() {} } };
   win.history = sandbox.history;

@@ -25,7 +25,7 @@ await connectEmulatorsIfLocal({ auth, db }); // Audit #3: localhost-only, no-op 
 // Kept in step with crm-stages ROLE 'won' (this standalone page doesn't load
 // it): collections + warranty_claim were missing, so those jobs fell out of
 // "deals closed".
-const WON_STAGES = ['closed','install_complete','final_photos','final_payment','deductible_collected','collections','warranty_claim','Complete'];
+const WON_STAGES = ['closed','install_complete','final_photos','final_payment','deductible_collected','invoiced','collections','warranty_claim','Complete'];
 
 // ── State ──
 let currentTab = 'doors';

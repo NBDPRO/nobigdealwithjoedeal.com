@@ -78,6 +78,7 @@ const EXEMPT = {
   // --- hub pages that predate the partial migration ---
   'index.html': 'homepage — hand-built nav mirrors nav-blog; predates the partials',
   'areas/index.html': 'areas hub — 4-column grid footer, no partial variant covers it yet',
+  'services/index.html': 'services hub (2026-12-03) — built from the areas hub shell by scripts/build-services-hub-2026-12-03.js, same 4-column grid footer',
   'privacy.html': 'legal page — hand-built grid footer',
   'review.html': 'reviews hub — hand-built grid footer',
   'the-pledge/index.html': 'pledge landing — hand-built grid footer + its own sticky CTA',

@@ -48,7 +48,7 @@ const SHIM_PATH = 'docs/pro/js/review-handoff-lazy.js';
 const SHIM = readMaybe(SHIM_PATH);
 const LOADER = read('docs/pro/js/script-loader.js');
 const HANDOFF = read('docs/pro/js/review-handoff.js');
-const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=1'];
+const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=2'];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
 // ── a customer page: real ScriptLoader, a <head> that keeps its tags, manual timers ──
@@ -253,7 +253,7 @@ function makePage(opts) {
     const L = p.ctx.NBDReviewHandoffLazy;
     const lazyDone = L && typeof L.isJobDone === 'function' ? L.isJobDone : () => 'missing';
     const keys = (src) => { const m = /var DONE_STAGES = \{([\s\S]*?)\};/.exec(src); return m ? Array.from(m[1].matchAll(/'?([a-z_-]+)'?\s*:/g), (x) => x[1]).sort().join() : ''; };
-    ok('the same stage list, word for word', keys(HANDOFF).split(',').length === 12 && keys(SHIM) === keys(HANDOFF), keys(SHIM) + ' vs ' + keys(HANDOFF));
+    ok('the same stage list, word for word', keys(HANDOFF).split(',').length === 13 && keys(SHIM) === keys(HANDOFF), keys(SHIM) + ' vs ' + keys(HANDOFF));
     const stages = keys(HANDOFF).split(',').concat(['Install Complete', 'Final Photos', 'CLOSED', ' closed ', 'Closed Won', 'new', 'inspected', 'contract_signed', 'install_scheduled', 'estimate_sent_cash', 'custom_x', '', null]);
     // Dates whole seconds from the epoch: the shim runs in the vm's realm, so an outer-realm Date reaches it through
     // Date.parse(String(d)), which drops milliseconds (in a page there is one realm and instanceof Date holds).

@@ -535,7 +535,8 @@ section('photo-review.html has zero inline scripts (CSP-safe)');
   assert('photo-review.html loads portal-link-helpers.js',
     /<script\s+src="js\/portal-link-helpers\.js/.test(review));
   assert('photo-review.js defines window._mintPortalUrl via createPortalToken',
-    /window\._mintPortalUrl = async function \(leadId\)/.test(reviewJs)
+    /window\._mintPortalUrl = async function \(leadId, purpose\)/.test(reviewJs)
+    && /call\(\{ leadId, ttlDays: 30, purpose \}\)/.test(reviewJs)
     && /httpsCallable\(fns, 'createPortalToken'\)/.test(reviewJs)
     && /const fns = getFunctions\(app\);/.test(reviewJs)
     && /connectEmulatorsIfLocal\(\{[^}]*functions: fns[^}]*\}\)/.test(reviewJs)
@@ -1240,7 +1241,8 @@ section('customer.html: perf — all <script src> defers, preconnect hints prese
 
 section('nbd-doc-viewer: PDF download preserves <head> <style>/<link> in body clone');
 {
-  const dv = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer.js'));
+  // The PDF-save path moved to nbd-doc-viewer-export.js (2026-12-10); same two checks, on that file.
+  const dv = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer-export.js'));
   // html2pdf operates on the body subtree only. Generators that put CSS
   // in <head> (photo-report, contracts, estimates) used to render as
   // unstyled text dumps in Download-PDF. The fix prepends head's

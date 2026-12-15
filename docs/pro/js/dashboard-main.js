@@ -70,7 +70,20 @@ function waitForLeaflet(cb) {
 // ══════════════════════════════════════════════
 // HASHCHANGE — browser back/forward navigation
 // ══════════════════════════════════════════════
+// A tap on an in-page link to another screen (<a href="#/schedule">: Home's
+// "Plan Jobs", the Money close-out list, the breadcrumb) makes the browser
+// change the hash, so it reaches the listener below as the same hashchange
+// that Back and Forward cause. Every click re-marks it (null unless the click
+// is on such a link), so the mark can only name the hash that click is about
+// to set; the listener below clears it.
+let _linkHash = null;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#/"]');
+  _linkHash = a ? a.hash : null;
+});
 window.addEventListener('hashchange', () => {
+  const viaLink = _linkHash === window.location.hash;
+  _linkHash = null;
   // routeFromHash (dashboard-state.js) is the single parser — it strips the
   // leading slash goTo() writes and defaults an empty hash to 'home', the
   // same default the boot below uses. Previously this path sent an empty
@@ -83,6 +96,10 @@ window.addEventListener('hashchange', () => {
   const { name, id } = routeFromHash();
   if (routeConfig[name]) {
     goTo(name, { id, skipHash: true });
+    // A link opens the screen at the top like a bottom-bar tap (Jo,
+    // 2026-12-10); Back/forward leave the page to the browser. The browser
+    // saved the old entry's scroll before this event, so Back still returns.
+    if (viaLink) window.scrollTo(0, 0);
   }
 });
 
@@ -119,3 +136,21 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   ni.click();
 });
+
+// ── warm the Analytics bundle (2026-12-10, follow-up to the analytics lazy load) ──
+// analytics-kpi.js is the ScriptLoader 'analytics' bundle, fetched on first use, so a device that never opened
+// Analytics had no copy to open offline. Once, after the page has loaded and gone idle (rIC, 5 s at most; a
+// plain timer where rIC is missing), fetch it unless the device is offline or on Data Saver. Checked when the
+// callback runs, not at load. Never throws, never retries; opening Analytics later loads it as before.
+(function () {
+  var done = false;
+  function warm() {
+    var c = navigator.connection;
+    if (done) return;
+    done = true;
+    if (navigator.onLine === false || (c && c.saveData)) return;
+    try { Promise.resolve(window.ScriptLoader.loadBundle('analytics')).catch(function () {}); } catch (e) {}
+  }
+  function idle() { if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 5000 }); else setTimeout(warm, 5000); }
+  if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+})();

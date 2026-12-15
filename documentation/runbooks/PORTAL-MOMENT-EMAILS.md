@@ -1,5 +1,17 @@
 # Portal key-moment emails: how to turn them on
 
+> **Update 2026-12-12 (Joe's CRM live test): these are drafts now, not sends.**
+> Each moment puts one draft in the customer's "Docs to review" queue
+> (`leads/{id}/doc_drafts/pmoment_*`, kinds `portal_booked`, `portal_build_day`,
+> `portal_job_done`). Nothing goes to a homeowner until the rep presses Send.
+> The send runs through the server's draft send (`functions/doc-draft-send.js`):
+> the kill switch, do-not-contact, the unsubscribe register, the footer and the
+> List-Unsubscribe headers all run there. The per-recipient cap and the canary
+> below no longer apply at draft time; the claim doc now ends `drafted`, and the
+> log line is `portal_moment_drafted`. The gates and steps below otherwise still
+> decide whether a draft is made. See
+> [the bug log](../qa/crm-live-test-2026-12-12/BUG-LOG.md).
+
 2026-11-04. Customer portal plan, Phase 5 (`functions/portal-moments.js`).
 **Shipped dark.** Nothing goes to a homeowner until Jo turns on all three switches below.
 
