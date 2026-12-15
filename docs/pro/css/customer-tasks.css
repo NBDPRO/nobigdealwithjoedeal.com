@@ -85,3 +85,28 @@
 .ot-btn{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--br,#2a3344);border-radius:8px;background:transparent;color:inherit;font-size:13px;cursor:pointer;}
 .ot-btn.ot-del{color:var(--red,#ef4444);}
 .ot-move{min-height:44px;font-size:16px;flex-basis:100%;}
+
+/* Phone toasts ride the TOP of the screen (Joe, 2026-12-15), as on the dashboard (dashboard-app.css).
+   customer-tasks-ui.js builds #toastContainer with an inline style (bottom-right), so every line here
+   needs !important. The lane runs 12px in from each side, under the notch, under the offline strip
+   (--nbd-top-chrome, which already holds the notch) and under offline-manager.js's sticky banner
+   (--nbd-notice-chrome; photo-queue-recovery.js's too, when its bundle is loaded): the largest, never
+   their sum. This page does not load alert-health-banner.js (see the --z-banner-status note in
+   customer.html), so nothing here publishes --nbd-alert-chrome and the lane does not read it.
+   The lane takes no taps itself: stretched across the screen it would swallow every tap meant
+   for the page (its toasts keep their own pointer-events:auto).
+   The toasts fill it, full width as on the dashboard (their inline 340px cap was for a lane on the right).
+   At most 3 are shown, so a burst cannot cover a button. The installed iPhone app's document viewer
+   (nbd-doc-viewer-export.js) pins this box to the bottom with a footer-height bottom and !important, injected
+   last; the extra html outranks it. The document viewer and the estimate builder (#estV2Modal, opened from
+   the estimate list here) each have a Close button in a header at the top: while one is open the lane starts
+   below it (notch + 74px) and shows 2, so a toast stays clear of Close and Send to homeowner (two very
+   long messages can still reach Send; they are not clamped). Same shape as the rules in dashboard-app.css. */
+@media (max-width: 768px) {
+  #toastContainer { top: max(calc(env(safe-area-inset-top, 0px) + 8px), calc(var(--nbd-top-chrome, 0px) + 8px), calc(var(--nbd-notice-chrome, 0px) + 8px)) !important; bottom: auto !important; left: 12px !important; right: 12px !important; align-items: stretch !important; pointer-events: none !important; }
+  #toastContainer > div { max-width: none !important; }
+  #toastContainer > div:nth-last-child(n+4) { display: none !important; }
+  html body:has(#estV2Modal.open) #toastContainer,
+  html body:has(#nbd-doc-viewer-overlay.open) #toastContainer { top: max(calc(env(safe-area-inset-top, 0px) + 74px), calc(var(--nbd-top-chrome, 0px) + 8px), calc(var(--nbd-notice-chrome, 0px) + 8px)) !important; bottom: auto !important; }
+  html body:has(#estV2Modal.open) #toastContainer > div:nth-last-child(n+3) { display: none !important; }
+}
