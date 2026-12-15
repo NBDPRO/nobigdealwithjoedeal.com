@@ -183,3 +183,43 @@ Quick Quote.
 - The customer page's local script budget was already over at main (2509 of
   2491 KB) and is about 2540 KB now. `dashboard-boot-budget` stays red until
   Joe OKs a raise or the comments are trimmed.
+
+## Update 2026-12-15 (Joe's calls of 2026-12-14 evening)
+
+**Done on PR #3480:**
+- **Deposit:** only on jobs strictly over $2,000 (`>`), both copies of
+  `deposit-rule.js` (bf469f7).
+- **O&P and hours:** `buildDisplayRows`, invoice `buildRowItems` and the V2
+  document payload spread overhead + profit into the priced lines (whole
+  cents, sums exactly); hours print as 1 JOB (ff3e153). This also covers saved
+  builder estimates in the portal and PDF.
+- **Job Templates paper:** no O&P row (folded into the Subtotal); the
+  workmanship warranty line shows no years (82664a5).
+- **Paid status:** `invoiceWebhook` marks a Quick Quote paid when its own card
+  link is paid, same lead, mode, amount and currency (f14bff9).
+- **Sort later** photo phase (d9eb525).
+- **Wording:** 9 template names, 31 descriptions (149bc47) and the item names
+  and custom-item notes that held banned words (827103d). A test now scans
+  every printed template name and item name.
+- **Thumbtack backfill price** (30a2e96): `scripts/_thumbtack-backfill-price.js`
+  takes the CRM job value, else the primary estimate, else the newest priced
+  estimate, and prints "NO PRICE FOUND" otherwise. The Thumbtack lead cost is
+  never used as the price. The output holds prices: it goes to Joe directly,
+  never into the repo, a PR or the shared AI folder.
+
+**Stopped:** the credit-card-only fee. Stripe's surcharge on Payment Links is a
+private preview (US only, API only, preview API version, needs a third-party
+surcharge app). Per Joe, no workaround was built. The live note still reads
+"Card payments include a 3% card processing fee."
+
+**Still open:**
+- The insurance scope PDF keeps its O&P ladder and Labor column, and the
+  estimates.js insurance card shows the carrier's O&P (adjuster-facing; Joe to
+  decide).
+- V2 tier bullets still say "Labor warranty: N years (written)" and the Elite
+  tier text says "annual courtesy inspection".
+- Builder PDFs on the plain email: attachments were removed on purpose in the
+  2026-10-03 security batch. Options: send builder estimates via Quick Quote,
+  or have the plain email attach a server-rendered PDF.
+- The NBD-0308 bugs (scheduling, stages, notes, portal-link confirm, ZIP
+  45011 town) wait for a separate branch.
