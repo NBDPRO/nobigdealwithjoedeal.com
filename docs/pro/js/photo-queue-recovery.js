@@ -137,6 +137,7 @@
     const banner = document.createElement('div');
     banner.id = 'nbd-photo-loss-banner';
     banner.setAttribute('role', 'alert');
+    banner.setAttribute('data-nbd-notice', '');
     banner.style.cssText = [
       'position:fixed', 'top:0', 'left:0', 'right:0',
       'padding:10px 44px 10px 16px',
@@ -154,11 +155,29 @@
     close.setAttribute('aria-label', 'Dismiss photo upload warning');
     close.style.cssText = 'position:absolute;top:6px;right:8px;background:transparent;'
       + 'border:0;color:#fff;font-size:22px;font-weight:700;cursor:pointer;padding:4px 10px;line-height:1;';
-    close.addEventListener('click', function () { banner.remove(); });
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(publishNoticeChrome) : null;
+    close.addEventListener('click', function () { if (watch) watch.disconnect(); banner.remove(); publishNoticeChrome(); });
     banner.appendChild(label);
     banner.appendChild(close);
     document.body.appendChild(banner);
+    publishNoticeChrome();
+    if (watch) watch.observe(banner, { box: 'border-box' }); // offsetHeight is the border box: padding (the notch) counts
     return true;
+  }
+
+  /**
+   * This banner (z-index 99001) outranks the toast layer. Publish the height of the sticky banners that are up
+   * as --nbd-notice-chrome so a phone toast (dashboard-app.css, customer-tasks.css) starts below them: the
+   * largest, not the sum, since they share the top edge. offline-manager.js does the same for its banner.
+   * Removed, not set to 0, when none is left, so a reader's own var() fallback applies.
+   */
+  function publishNoticeChrome() {
+    try {
+      const root = document.documentElement.style;
+      let h = 0;
+      document.querySelectorAll('[data-nbd-notice]').forEach(function (n) { h = Math.max(h, n.offsetHeight); });
+      if (h) root.setProperty('--nbd-notice-chrome', h + 'px'); else root.removeProperty('--nbd-notice-chrome');
+    } catch (_) { /* a toast offset must never stop the warning that called this */ }
   }
 
   /**

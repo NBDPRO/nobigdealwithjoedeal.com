@@ -393,6 +393,7 @@ const CB_IMPORTS = (CB_RAW.match(IMPORT_RE) || []).length;
 const CB_SRC = CB_RAW.replace(IMPORT_RE, '__testImport(');
 const FIRESTORE_URL = '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
 const FUNCTIONS_URL = '/assets/vendor/firebase/10.12.2/firebase-functions.js';
+const STORAGE_URL = '/assets/vendor/firebase/10.12.2/firebase-storage.js';
 
 function fullDeal(over) {
   const tier = (p) => ({ label: 'T', price: p, lineItems: [], description: 'd' });
@@ -495,6 +496,11 @@ function loadCloseBoard(opts) {
       if (spec === './nbd-emulator-connect.js') {
         return { connectEmulatorsIfLocal: async (svc) => { calls.emu.push(svc); } };
       }
+      // 2026-12-10: a link is only made once the deal's page reached Storage, and
+      // a signed-in rep always has window._storage. The page upload succeeds here.
+      if (spec === STORAGE_URL) {
+        return { ref: (st, path) => ({ path }), uploadString: async () => {}, getDownloadURL: async () => 'https://storage.example.test/deal.html' };
+      }
       throw new Error('unexpected import in test: ' + spec);
     },
   };
@@ -503,6 +509,7 @@ function loadCloseBoard(opts) {
   sandbox.showToast = (m, k) => calls.toasts.push({ m: String(m), k });
   sandbox.open = () => null;
   sandbox._db = { name: 'db' };
+  sandbox._storage = { name: 'storage' };
   sandbox._user = { uid: 'u1', email: 'rep@example.test' };
   sandbox._userClaims = { companyId: 'c1' };
   if (opts.presetFunctions) { sandbox._functions = FNS; sandbox._httpsCallable = mintCallable; }

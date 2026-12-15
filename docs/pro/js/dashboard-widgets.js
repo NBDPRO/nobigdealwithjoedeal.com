@@ -161,7 +161,11 @@ function renderEstimatesList(ests) {
           + '👤 ' + esc((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()
           + (lead.firstName || lead.lastName ? '' : esc(lead.address || 'Customer'))
         + '</span>'
-      : '<span class="est-lead-chip unassigned" data-act="assign">➕ Unassigned</span>';
+      : e.leadId
+        // Linked, but the customer is not in the loaded list: say so (a tap does nothing; Assign is still on the row).
+        ? '<span class="est-lead-chip away">' + (window._leadsLoaded === false ? 'Loading customer…'
+            : (window._archivedLeads || []).some(l => l.id === e.leadId) ? 'Customer archived' : 'Customer not in your list') + '</span>'
+        : '<span class="est-lead-chip unassigned" data-act="assign">➕ Unassigned</span>';
     // The chip names the editor ✎ Edit actually opens (viewEstimate's routing),
     // 2026-09-25: a Job Templates doc (builder 'template', estimateVersion
     // 'v2') opens in V2 but was chipped CLASSIC, and a Log Estimate record —
