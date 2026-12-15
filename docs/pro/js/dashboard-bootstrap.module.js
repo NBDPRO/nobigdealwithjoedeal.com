@@ -4560,7 +4560,9 @@
                 // prompt "Use this new estimate's $0 instead?" — which reads as a
                 // broken estimate rather than a warning, and clicking through
                 // wiped the deal's value from the kanban, KPIs and leaderboard.
-                if (!_canStampJobValue(newVal)) {
+                // Same amount already on the customer (in whole cents: 1234.5600000000002 is
+                // 1234.56): nothing to choose, move the pointer only.
+                if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
                   await updateDoc(leadRef, {
                     primaryEstimateId: ref2.id,
                     lastEstimateAt: serverTimestamp(),
@@ -4766,11 +4768,18 @@
               } else {
                 const existingVal = Number(lead.jobValue) || 0;
                 const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-                const useNew = await ask(
+                // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
+                const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
+                const useNew = !sameAmount && await ask(
                   `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
                   `Use this estimate's $${newVal.toLocaleString()} instead?`
                 );
-                if (useNew) {
+                if (sameAmount) {
+                  await updateDoc(leadRef, {
+                    primaryEstimateId: id,
+                    lastEstimateAt: serverTimestamp(),
+                  });
+                } else if (useNew) {
                   await updateDoc(leadRef, {
                     jobValue: newVal,
                     primaryEstimateId: id,
