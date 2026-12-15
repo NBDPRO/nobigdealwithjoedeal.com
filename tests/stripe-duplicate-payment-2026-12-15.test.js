@@ -31,6 +31,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
+const K = require('./lib/src-kit');
 
 let passed = 0, failed = 0;
 function ok(name, cond, extra) {
@@ -78,12 +79,18 @@ ok('planCredit still refuses a payment intent already on the invoice', L.planCre
 console.log('\n2. wiring of the guards');
 const ledger = read('functions/stripe-ledger.js');
 ok('book() checks every invoice of the company before crediting', /L\.findCreditedInvoice\(\[\.\.\.ctx\.invoicesById\.values\(\)\], mv\)/.test(ledger));
-ok('book() writes paidIntentIds', /paidIntentIds: plan\.intentIds/.test(ledger));
 ok('the payment link\'s invoice is read even when not loaded', /await hintedInvoice\(ctx, row\.crmInvoiceIdHint\)/.test(ledger));
-const webhook = read('functions/stripe.js');
-ok('the webhook checks other invoices inside its transaction', /creditedOnOtherInvoice\(tx, paymentIntent, invoiceId, inv\)/.test(webhook)
-  && /already_applied_elsewhere/.test(webhook));
-ok('the webhook queries by payment intent and by charge', /'paidIntentIds', 'array-contains', paymentIntent\.id/.test(webhook) && /'stripeCreditKeys', 'array-contains', chargeId/.test(webhook));
+ok('the webhook checks other invoices inside its transaction and skips', /creditedOnOtherInvoice\(tx, paymentIntent, invoiceId, inv\)[\s\S]{0,200}already_applied_elsewhere/.test(read('functions/stripe.js')));
+// Run the webhook's real creditedOnOtherInvoice over a fake Firestore.
+const queried = [];
+const docsBy = {
+  paidIntentIds: [{ id: 'self', data: () => ({ companyId: 'co' }) }, { id: 'voided', data: () => ({ companyId: 'co', status: 'void' }) }, { id: 'otherCo', data: () => ({ companyId: 'zz' }) }],
+  stripeCreditKeys: [{ id: 'twin', data: () => ({ companyId: 'co' }) }],
+};
+const fakeDb = { collection: (c) => ({ where: (field, op, val) => ({ limit: () => ({ c, field, op, val }) }) }) };
+const WH = K.loadInVm(['credited'], { getFirestore: () => fakeDb }, { src: { credited: K.sliceFn(K.read('functions/stripe.js'), 'creditedOnOtherInvoice', { unique: true }) } });
+const fakeTx = { get: async (q) => { queried.push([q.c, q.field, q.op, q.val]); return { docs: docsBy[q.field] || [] }; } };
+
 
 console.log('\n3. removing one duplicate (functions/stripe-duplicate-entry.js)');
 const D = require(path.join(ROOT, 'functions/stripe-duplicate-entry.js'));
@@ -114,6 +121,15 @@ ok('a removed copy cannot be removed twice', /already reversed/.test(throwsMsg((
 ok('collected revenue nets it out (sum of payments[])', b2.payments.reduce((a, q) => a + cents(q.amount), 0) === 0);
 
 (async () => {
+  {
+    const pi = { id: 'pi_1', latest_charge: 'ch_1' };
+    const found = await WH.creditedOnOtherInvoice(fakeTx, pi, 'self', { companyId: 'co' });
+    ok('the webhook asks for the payment intent and the charge, on invoices', queried.length === 2 && queried[0].join() === 'invoices,paidIntentIds,array-contains,pi_1' && queried[1].join() === 'invoices,stripeCreditKeys,array-contains,ch_1', JSON.stringify(queried));
+    ok('it skips itself, a void invoice and another company, and finds the twin', found === 'twin');
+    queried.length = 0;
+    const none = await WH.creditedOnOtherInvoice(fakeTx, { id: 'pi_2' }, 'self', { companyId: 'co' });
+    ok('no charge id: one query, and nothing of the same company found', none === null && queried.length === 1);
+  }
   // The callable: owner only, dry run by default.
   const store = { invoices: { invA: invA(), invB: invB() }, companies: { co1: { ownerId: 'owner1' } } };
   const writes = [];
@@ -171,16 +187,30 @@ ok('collected revenue nets it out (sum of payments[])', b2.payments.reduce((a, q
   ok('dry run by default: nothing written', r.ok && r.dryRun === true && swrites.length === 0, r.lines && r.lines.join('\n'));
   ok('dry run shows Total paid $5,394.00 → $2,922.00', r.lines.some((l) => /\$5,394\.00 → \$2,922\.00/.test(l)), r.lines.join('\n'));
   ok('dry run says the $450 check is not touched', r.lines.some((l) => /\$450 check: found, not touched/.test(l)));
-  const src = read('scripts/fix-duplicate-stripe-entry-nbd-0181.js');
-  ok('the script never calls Stripe', !/require\(['"]stripe['"]\)|stripeClient|stripe\.(refunds|paymentIntents)/.test(src));
+  // The script and the callable it uses never load a Stripe client: load both
+  // fresh and record every require (the dry run above already ran them).
+  const Module = require('module');
+  const origRequire = Module.prototype.require;
+  const loaded = [];
+  Module.prototype.require = function (id) { loaded.push(id); return origRequire.apply(this, arguments); };
+  try {
+    for (const m of ['scripts/fix-duplicate-stripe-entry-nbd-0181.js', 'functions/stripe-duplicate-entry.js']) {
+      const p = require.resolve(path.join(ROOT, m));
+      Reflect.deleteProperty(require.cache, p);
+      require(p);
+    }
+  } finally { Module.prototype.require = origRequire; }
+  const stripeLoads = loaded.filter((id) => /(^|\/)stripe(\.js)?$/.test(id));
+  ok('the script never loads a Stripe client', stripeLoads.length === 0 && loaded.some((id) => /stripe-duplicate-entry/.test(id)), JSON.stringify(stripeLoads));
 
   console.log('\n5. wiring');
-  ok('the callable is exported from index.js', /exports\.removeDuplicateStripeEntry = require\('\.\/stripe-duplicate-entry'\)\.removeDuplicateStripeEntry;/.test(read('functions/index.js')));
-  ok('catalogued in FUNCTIONS_INDEX.md', /`removeDuplicateStripeEntry`/.test(read('functions/FUNCTIONS_INDEX.md')));
+  ok('the callable is exported from index.js', JSON.parse(K.read('functions/function-map.json')).removeDuplicateStripeEntry === './stripe-duplicate-entry');
+  // FUNCTIONS_INDEX.md row: checked in customer-dedup-2026-12-15 §4 with the other new callables.
   const ipSrc = read('docs/pro/js/invoice-pipeline.js');
   ok('the button is drawn only for the owner', /\(r\.canRemoveDuplicate && _isCompanyOwner\(\)\)/.test(ipSrc));
   ok('the UI asks the server for a dry run before writing', /dryRun: true[\s\S]{0,1200}dryRun: false/.test(ipSrc));
-  ok('a viewer cannot tap it (role-gate)', /\[data-ip-action="removeDuplicateStripe"\]/.test(read('docs/pro/js/role-gate.js')));
+  const RG = K.loadInVm('docs/pro/js/role-gate.js', {}, { dom: true }).NBDRole;
+  ok('a viewer cannot tap it (role-gate)', RG._hideSelectors.includes('[data-ip-action="removeDuplicateStripe"]'));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

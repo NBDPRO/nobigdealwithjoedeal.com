@@ -268,6 +268,8 @@ const WOULD = {
   createSupplementInvoice: 'make this invoice with its insurance supplements',
   reversePayment: 'reverse this payment',
   removeDuplicateStripeEntry: 'remove this duplicate payment',
+  checkCustomerMatch: 'check for this customer',
+  mergeCustomers: 'merge these customers',
   messagingCenter: 'load your text threads',
   mintOwnerClaims: 'refresh your sign-in permissions',
   resolveAddress: 'look up this address',

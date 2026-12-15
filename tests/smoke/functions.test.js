@@ -659,8 +659,10 @@ section('Cal.com webhook');
   // M-2: a cold organic booking (no pre-existing lead to match against) was
   // silently dropped — appointments/{id} got written but nothing appeared in
   // Pipeline. Regression guard so this doesn't quietly regress back to that.
+  // (window 600 -> 1800, 2026-12-15: the shared customer check now runs first
+  // and can link the booking to a known customer instead.)
   assert('creates a CRM lead when no existing lead matches the booking',
-    /if \(!leadId\) \{[\s\S]{0,600}createLeadWithCustomerId\(db, db\.collection\('leads'\)\.doc\(newLeadId\),/.test(src));
+    /if \(!leadId\) \{[\s\S]{0,1800}createLeadWithCustomerId\(db, db\.collection\('leads'\)\.doc\(newLeadId\),/.test(src));
   assert('new-lead id is deterministic (idempotent against retried webhook delivery)',
     /bridgeDocId\('calcom', bookingId\)/.test(src));
   // 2026-09-13: the contact fields (phone, phoneDigits, address) moved into
