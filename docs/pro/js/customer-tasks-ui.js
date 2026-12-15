@@ -810,7 +810,12 @@ window.switchTab = function(tabName) {
 window.loadProjectTimeline = async function(leadId) {
   try {
     const leadSnap = await window.getDoc(window.doc(window.db, 'leads', leadId));
-    if (!leadSnap.exists()) return;
+    if (!leadSnap.exists()) {
+      // NBD-0308: returning here left "Loading timeline..." on screen forever.
+      const el = document.getElementById('projectTimeline');
+      if (el) el.innerHTML = '<div class="empty"><div class="empty-icon">📅</div>No project timeline yet</div>';
+      return;
+    }
 
     const lead = leadSnap.data();
     const currentStage = lead.stage || 'new';
@@ -1888,9 +1893,14 @@ function applyPhotosToView(list) {
 // on screen last time), then refreshes from Firestore in parallel.
 // On Firestore failure (offline / network blip), the cached data
 // stays on screen so Joe can still review the lead in a driveway.
+function _phaseEmpty(msg) {
+  const el = document.getElementById('photosByPhase');
+  if (el) el.innerHTML = '<div class="empty"><div class="empty-icon">&#128248;</div>' + msg + '</div>';
+}
+
 async function loadPhotosByPhase(leadId) {
   const uid = window.auth && window.auth.currentUser && window.auth.currentUser.uid;
-  if (!uid) return;
+  if (!uid) { _phaseEmpty('Sign in again to see photos'); return; }   // NBD-0308: was a bare return (stuck on Loading)
 
   const fetchFresh = async function () {
     // Shared fetch (2026-09-17, customer-bootstrap.module.js) — was its own

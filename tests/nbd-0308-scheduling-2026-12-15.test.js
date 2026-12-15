@@ -8,12 +8,18 @@
  *   4. Three separate scheduling fields: now one lead schedule (scheduledDate
  *      + scheduledStart + scheduledDurationMin / scheduledEndDate), set from
  *      Edit Info, the stage-move sheet or Add Event.
+ *   5. Notes said "No notes yet" and sections hung on "Loading…" because the
+ *      page loaded them one after another.
+ *   8. A stage move left the old stage's tasks open and overdue.
+ * Most checks run the real functions (sliced or loaded in a vm) with stubs.
  *
  * Run: node tests/nbd-0308-scheduling-2026-12-15.test.js
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const { sliceFn, parseTags, loadInVm, spy } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -23,6 +29,57 @@ function ok(name, cond, extra) {
   else { failed++; fails.push(name); console.log('  ✗ ' + name + (extra ? '\n      ' + extra : '')); }
 }
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+// saveEvent from customer-tasks-ui.js, run against stub fields.
+function eventPage(o) {
+  const ui = read('docs/pro/js/customer-tasks-ui.js');
+  const val = (v) => ({ value: v });
+  const els = {
+    eventTitle: val('Siding install'), eventWhen: val('2026-12-16T09:00'), eventNotes: val(''),
+    eventEnd: val(o.end || ''), eventAssignee: { value: o.assignee || '', selectedOptions: [{ textContent: 'Crew Lead' }] },
+    eventNotify: { checked: o.notify !== false }, eventIsSchedule: { checked: !!o.schedule },
+  };
+  const adds = [], updates = [], toasts = [];
+  const E = require(path.join(ROOT, 'docs/pro/js/lead-events.js'));
+  const win = {
+    _customerId: 'L1', db: {}, auth: { currentUser: { uid: 'u1', email: 'r@x.test' } },
+    doc: (...a) => a.slice(1).join('/'), serverTimestamp: () => 'TS',
+    getDoc: async () => ({ exists: () => false }),
+    updateDoc: async (ref, d) => { updates.push([ref, d]); },
+    NBDLeadEvents: { add: async (id, ev) => { adds.push([id, ev]); return 'e1'; }, scheduleFields: E.scheduleFields },
+    NBDCompanyTimeZone: { current: () => 'America/New_York' },
+    NBDOfflineSync: { settle: (p) => Promise.resolve(p).then(() => 'synced') },
+    closeEventModal() {},
+  };
+  win.showToast = (m, t) => toasts.push([m, t]);
+  const ctx = vm.createContext({
+    window: win, console: { log() {}, warn() {}, error() {} }, Promise, Date, String, Object, Intl,
+    document: { getElementById: (id) => els[id] || null, querySelector: () => null },
+    showToast: (m, t) => toasts.push([m, t]), loadTimeline: async () => {},
+  });
+  vm.runInContext(['_taskNotify', '_taskSettle', '_taskBusy', '_evZone'].map((n) => sliceFn(ui, n)).join('\n')
+    + '\nconst _taskSaving = { task: false, event: false };\n' + sliceFn(ui, 'saveEvent') + ';', ctx);
+  return { win, adds, updates, toasts };
+}
+
+// _applyStageOnPage from customer-bootstrap.module.js, run against stub elements.
+function applyPage() {
+  const boot = read('docs/pro/js/customer-bootstrap.module.js');
+  const style = () => ({});
+  const els = {
+    customerStage: { textContent: 'Contacted', className: 'stage-badge stage-contacted csi-stage-btn', classList: { contains(c) { return els.customerStage.className.split(' ').includes(c); } } },
+    editStage: { value: 'contacted', dataset: {} },
+    daysInStageBadge: { textContent: '12 days', style: style() },
+    stageProgressBtn: { textContent: '', style: style() },
+  };
+  const loadNotes = spy(), loadTimeline = spy();
+  const win = { _customerId: 'L1', loadNotes };
+  const ctx = vm.createContext({ window: win, document: { getElementById: (id) => els[id] || null }, String, Date, loadTimeline, _nextStageFor: () => null });
+  vm.runInContext(sliceFn(boot, '_applyStageOnPage') + '\nthis.run = _applyStageOnPage;', ctx);
+  return { els, loadNotes, loadTimeline, call: (...a) => ctx.run(...a) };
+}
+
+(async () => {
 
 // ── 1. Add Event: end time, duration, timezone, assignee, notify ──────────
 console.log('\n1. Add Event fields');
@@ -46,36 +103,45 @@ console.log('\n1. Add Event fields');
   ok('the assignee name is capped', E.build('L1', { title: 'x', when: start, assignedTo: 'u2', assignedToName: 'n'.repeat(500) }, {}).assignedToName.length <= 120);
 
   const ui = read('docs/pro/js/customer-tasks-ui.js');
-  const modal = ui.slice(ui.indexOf('const eventModalHTML'), ui.indexOf('// Inject task modal on page load'));
-  ok('the Add Event form has an end time', /id="eventEnd"/.test(modal));
-  ok('…a duration picker', /id="eventDuration"/.test(modal));
-  ok('…an assignee picker', /id="eventAssignee"/.test(modal));
-  ok('…a notify toggle', /id="eventNotify"[^>]*type="checkbox"|type="checkbox"[^>]*id="eventNotify"/.test(modal));
-  ok('…and shows the time zone', /id="eventTz"/.test(modal));
-  ok('the form adds no inline style or handler', !/\son[a-z]+=/i.test(modal) && !/style="(?!margin:0;)/.test(modal));
-  const save = ui.slice(ui.indexOf('window.saveEvent = async function'), ui.indexOf('window.saveTask = async function'));
-  ok('saveEvent sends end, assignee, notify and zone to the one writer', /end:/.test(save) && /assignedTo:/.test(save) && /notify:/.test(save) && /timeZone:/.test(save));
+  const form = parseTags(ui.slice(ui.indexOf('const eventModalHTML'), ui.indexOf('// Inject task modal on page load')));
+  ok('the Add Event form has an end time', !!form.byId('eventEnd'));
+  ok('…a duration picker', !!form.byId('eventDuration'));
+  ok('…an assignee picker', !!form.byId('eventAssignee'));
+  ok('…a notify toggle', !!form.byId('eventNotify') && form.byId('eventNotify').attr('type') === 'checkbox');
+  ok('…and shows the time zone', !!form.byId('eventTz'));
+  ok('the form adds no inline handler or new inline style', form.all.every((el) => Object.keys(el.attrs).every((k) => !/^on/.test(k)) && (!el.has('style') || el.attr('style').indexOf('margin:0;') === 0)));
+  const run = eventPage({ end: '2026-12-16T15:30', assignee: 'u2', notify: false });
+  await run.win.saveEvent();
+  const sent = run.adds[0] && run.adds[0][1];
+  ok('saveEvent sends end, assignee, notify and zone to the one writer', !!sent && sent.end === '2026-12-16T15:30' && sent.assignedTo === 'u2' && sent.assignedToName === 'Crew Lead' && sent.notify === false && sent.timeZone === 'America/New_York', JSON.stringify(sent));
+  const backwards = eventPage({ end: '2026-12-16T08:00' });
+  await backwards.win.saveEvent();
+  ok('…and refuses an end before the start', backwards.adds.length === 0 && backwards.toasts.some(([m]) => /after the start/.test(m)));
   const html = read('docs/pro/customer.html');
   ok('the customer page loads the team roster helper before the tasks UI', html.indexOf('js/team-names.js') > -1 && html.indexOf('js/team-names.js') < html.indexOf('js/customer-tasks-ui.js'));
 
+  // Server side needs firebase packages to load, so this one reads the text.
   const push = read('functions/push-functions.js');
   const evBlock = push.slice(push.indexOf("collectionGroup('tasks')"), push.indexOf('await Promise.allSettled(evSends)'));
-  ok('the 30-minute reminder skips an event with notify off', /t\.notify === false/.test(evBlock));
-  ok('…and goes to the assignee when there is one', /t\.assignedTo \|\| t\.userId/.test(evBlock));
+  ok('the 30-minute reminder skips notify-off events and goes to the assignee', /if \(t\.notify === false\) return;[\s\S]{0,200}t\.assignedTo \|\| t\.userId/.test(evBlock));
 }
 
 // ── 3. Stage-move sheet ───────────────────────────────────────────────────
 console.log('\n3. Stage-move sheet');
 {
   const sheet = read('docs/pro/js/stage-gate-sheet.js');
-  ok('a tap on the dimmed backdrop no longer cancels the sheet', !/class="sgs-backdrop" data-sgs="cancel"/.test(sheet));
+  ok('a tap on the dimmed backdrop no longer cancels the sheet', /'<div class="sgs-backdrop"><\/div>'/.test(sheet));
   const boot = read('docs/pro/js/customer-bootstrap.module.js');
   const gate = boot.slice(boot.indexOf('const saved = await sheet.open('), boot.indexOf('// ─── Warranty-claim guard'));
   ok('a cancelled sheet says the stage did not change, and why', /if \(!saved\) \{[\s\S]*?showToast\([\s\S]*?not changed[\s\S]*?return;/.test(gate));
-  const apply = boot.slice(boot.indexOf('function _applyStageOnPage('), boot.indexOf('// Undo a one-tap stage move'));
-  ok('the stage button keeps its button class after a move', /csi-stage-btn/.test(apply));
-  ok('…the Edit Info stage picker learns the new stage', /editStage/.test(apply));
-  ok('…and the days-in-stage badge restarts', /daysInStageBadge/.test(apply));
+  const pg = applyPage();
+  pg.call({ stage: 'contacted' }, 'crew_scheduled', 'Crew Scheduled');
+  ok('the stage button keeps its button class after a move', pg.els.customerStage.className.split(' ').includes('csi-stage-btn') && pg.els.customerStage.textContent === 'Crew Scheduled', pg.els.customerStage.className);
+  ok('…the Edit Info stage picker learns the new stage', pg.els.editStage.value === 'crew_scheduled' && pg.els.editStage.dataset.was === 'crew_scheduled');
+  ok('…and the days-in-stage badge restarts', pg.els.daysInStageBadge.textContent === 'Today' && pg.els.daysInStageBadge.style.display === '');
+  const closed = applyPage();
+  closed.call({ stage: 'final_payment' }, 'closed', 'Closed');
+  ok('…and hides on a closed job', closed.els.daysInStageBadge.style.display === 'none');
   const edit = read('docs/pro/js/customer-edit-modal.js');
   const t0 = edit.indexOf('closeEditCustomerModal();', edit.indexOf('jobValue feeds the profit-panel'));
   const tail = edit.slice(t0, edit.indexOf("btn.textContent = 'SAVE CHANGES'", t0));
@@ -99,10 +165,12 @@ console.log('\n4. One schedule');
     ok('what it writes passes the schedule-window rules', SW.check(same).ok && SW.check(multi).ok && SW.check(open).ok);
   }
   const ui = read('docs/pro/js/customer-tasks-ui.js');
-  const modal = ui.slice(ui.indexOf('const eventModalHTML'), ui.indexOf('// Inject task modal on page load'));
-  ok('Add Event can set the job schedule', /id="eventIsSchedule"/.test(modal));
-  const save = ui.slice(ui.indexOf('window.saveEvent = async function'), ui.indexOf('window.saveTask = async function'));
-  ok('…which writes the lead schedule through scheduleFields', /scheduleFields\(/.test(save) && /updateDoc\(/.test(save));
+  const form = parseTags(ui.slice(ui.indexOf('const eventModalHTML'), ui.indexOf('// Inject task modal on page load')));
+  ok('Add Event can set the job schedule', !!form.byId('eventIsSchedule'));
+  const run = eventPage({ end: '2026-12-16T15:30', schedule: true });
+  await run.win.saveEvent();
+  const w = run.updates[0] && run.updates[0][1];
+  ok('…which writes the lead schedule, not a second calendar entry', run.adds.length === 0 && !!w && w.scheduledDate === '2026-12-16' && w.scheduledStart === '09:00' && w.scheduledDurationMin === 390, JSON.stringify(run.updates));
   const S = require(path.join(ROOT, 'docs/pro/js/stage-gate-sheet.js'));
   ok('the stage-move sheet asks for the schedule, not a bare date', S.KIND.scheduledDate === 'schedule');
   const plan = S.planFields({ scheduledDate: '2026-12-16', scheduledStart: '08:00' }, ['scheduledDate'], {});
@@ -117,7 +185,7 @@ console.log('\n4. One schedule');
   ok('…an end with no start is refused', !p4.ok);
   const boot = read('docs/pro/js/customer-bootstrap.module.js');
   const tl = boot.slice(boot.indexOf('async function loadTimeline('), boot.indexOf('// Load tasks — UNIFIED store'));
-  ok('the timeline shows the job schedule', /scheduledDate/.test(tl) && /formatWindow/.test(tl));
+  ok('the timeline shows the job schedule', /lead\.scheduledDate[\s\S]{0,600}formatWindow\(/.test(tl));
 }
 
 // ── 8. Moving forward clears the old stage's work ─────────────────────────
@@ -141,12 +209,52 @@ console.log('\n8. Old stage tasks close on a move');
     ok('the review ask stays open', !ids.includes('d'));
     ok('no stage → nothing closes', C.staleStageTasks(tasks, '').length === 0);
   }
-  const src = read('docs/pro/js/stage-checklist.js');
-  const on = src.slice(src.indexOf('async function onStageChange('));
-  ok('every stage move runs the close first', /^[\s\S]{0,200}closeStaleStageTasks\(leadId, newStage\)/.test(on.slice(on.indexOf('{'))));
+  const order = [];
+  const rows = [
+    { id: 'stage-new-call', source: 'stage_entry', stageKey: 'new', done: false },
+    { id: 'stage-contract_signed-x', source: 'stage_entry', stageKey: 'contract_signed', done: false },
+  ];
+  const ctx = loadInVm('docs/pro/js/stage-checklist.js', {
+    db: {}, CustomEvent: function (n, o) { this.type = n; this.detail = o && o.detail; },
+    document: { dispatchEvent: (e) => order.push('event:' + e.type) },
+    collection: (...a) => a.slice(1).join('/'), query: (r) => r, where: () => null,
+    doc: (...a) => a.slice(1).join('/'),
+    getDocs: async () => ({ docs: rows.map((r) => ({ id: r.id, data: () => r })) }),
+    updateDoc: async (ref, d) => { order.push('close:' + ref); return d; },
+    getDoc: async () => ({ exists: () => false }),
+    setDoc: async (ref) => { order.push('create:' + ref); },
+    serverTimestamp: () => 'TS',
+    preferredActionFor: () => ({ id: 'order_materials', label: 'Order materials' }),
+  });
+  await ctx.window.StageChecklist.onStageChange('L1', 'new', 'contract_signed', 'cash');
+  ok('a move closes the stage it left, keeps the new one, then adds the new task', order[0] === 'close:leads/L1/tasks/stage-new-call' && !order.some((x) => /close:.*contract_signed/.test(x)) && order.includes('create:leads/L1/tasks/stage-contract_signed-order_materials'), JSON.stringify(order));
+  ok('…and tells the page so it can refresh', order.includes('event:nbd:stage-tasks-closed'));
+}
+
+// ── 5. Sections stop hanging on Loading / "No notes yet" ──────────────────
+console.log('\n5. Customer page sections load together');
+{
   const boot = read('docs/pro/js/customer-bootstrap.module.js');
-  ok('days in stage resets to Today on a move', /daysInStageBadge[\s\S]{0,400}Today/.test(boot.slice(boot.indexOf('function _applyStageOnPage'))));
+  ok('timeline, photos, documents, estimates, notes and the portal sections start together', /const _sectionLoads = \[[\s\S]*?loadTimeline\(id, lead\)[\s\S]*?loadAllCustomerPhotos\(id\)[\s\S]*?loadDocuments\(id\)[\s\S]*?loadEstimates\(id\)[\s\S]*?loadNotes\(id\)[\s\S]*?\];[\s\S]*?_sectionLoads\.push\([\s\S]*?loadNewPortalSections\(id\)[\s\S]*?await Promise\.allSettled\(_sectionLoads\)/.test(boot));
+  const page = parseTags(read('docs/pro/customer.html'));
+  const notes = page.byId('notesList');
+  ok('Notes says Loading until the read comes back, not "No notes yet"', !!notes && notes.text.indexOf('Loading notes') > -1 && notes.text.indexOf('No notes yet') === -1);
+  const pg = applyPage();
+  pg.call({ stage: 'contacted' }, 'inspected', 'Inspected');
+  ok('a stage move re-reads Notes and the timeline', pg.loadNotes.calls.length === 1 && pg.loadNotes.calls[0][0] === 'L1' && pg.loadTimeline.calls.length === 1);
+  const ui = read('docs/pro/js/customer-tasks-ui.js');
+  const el = { innerHTML: 'Loading timeline...' };
+  const ptCtx = vm.createContext({ window: { db: {}, doc: () => ({}), getDoc: async () => ({ exists: () => false }) }, document: { getElementById: (id) => (id === 'projectTimeline' ? el : null) }, console: { error() {} } });
+  vm.runInContext(sliceFn(ui, 'loadProjectTimeline'), ptCtx);
+  await ptCtx.window.loadProjectTimeline('L1');
+  ok('a missing lead paints an empty project timeline, not Loading', el.innerHTML.indexOf('Loading') === -1 && el.innerHTML.indexOf('No project timeline yet') > -1, el.innerHTML);
+  const ph = { innerHTML: 'Loading photos...' };
+  const phCtx = vm.createContext({ window: { auth: null }, document: { getElementById: (id) => (id === 'photosByPhase' ? ph : null) }, console });
+  vm.runInContext(sliceFn(ui, '_phaseEmpty') + '\n' + sliceFn(ui, 'loadPhotosByPhase') + '\nthis.run = loadPhotosByPhase;', phCtx);
+  await phCtx.run('L1');
+  ok('no signed-in user paints a message, not Loading photos', ph.innerHTML.indexOf('Loading') === -1 && ph.innerHTML.indexOf('Sign in again') > -1, ph.innerHTML);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
+})().catch((e) => { console.error(e); process.exit(1); });

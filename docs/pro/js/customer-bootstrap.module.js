@@ -1078,44 +1078,44 @@ async function loadCustomerData(id) {
       btn.textContent = `→ Move to ${_next.label}`;
     }
 
-    // Load related data with individual error handling
-    try { 
-      await window.loadTimeline(id, lead); 
-    } catch (e) { 
-      console.error('Timeline load failed:', e); 
-      document.getElementById('timelineList').innerHTML = '<div class="empty"><div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="3" y="4" width="14" height="13" rx="1.5"/><path d="M3 8h14"/><path d="M7 2v4M13 2v4"/></svg></div>No activity yet</div>';
-    }
-    
-    // Load photos into BOTH the overview grid (#photoList) and the
-    // phase-grouped grid (#photosByPhase, normally loaded later by
-    // loadNewPortalSections below) — one call, one shared fetch (see
-    // loadAllCustomerPhotos), instead of the two separate loaders each
-    // running their own getDocs() for the same lead at different points in
-    // this same page-load sequence. Fetching #photosByPhase's data here
-    // also means it starts loading earlier than before (it used to wait
-    // until loadNewPortalSections ran near the end of this function).
-    try { await loadAllCustomerPhotos(id); } catch (e) {
-      console.error('Photos load failed:', e);
-      var pl = document.getElementById('photoList');
-      if (pl) pl.innerHTML = '<div class="empty"><div class="empty-icon">No photos yet</div></div>';
-    }
-    
-    // Documents. window.loadDocuments is customer-documents.js — it paints
-    // the Overview list, the Generated and Uploaded panels, and the nav
-    // count from one read of leads/{id}/documents, and renders its own
-    // error state on failure (deliberately NOT an empty state, which is
-    // what used to make a broken read look like a customer with no docs).
-    try {
-      await window.loadDocuments(id);
-    } catch (e) {
-      console.error('Documents load failed:', e);
-    }
-
-    try { await window.loadEstimates(id); } 
-    catch (e) { console.error('Estimates load failed:', e); }
-    
-    try { await window.loadNotes(id); }
-    catch (e) { console.error('Notes load failed:', e); }
+    // Load related data with individual error handling.
+    // NBD-0308 (2026-12-15): these used to run one after another, so a slow
+    // photo read held Notes on its "No notes yet" placeholder and the portal
+    // sections on "Loading…" until it finished (or forever, if it hung).
+    // They read different collections and paint different boxes, so they
+    // now start together; each keeps its own catch.
+    const _sectionLoads = [
+      (async () => { try {
+        await window.loadTimeline(id, lead);
+      } catch (e) {
+        console.error('Timeline load failed:', e); 
+        document.getElementById('timelineList').innerHTML = '<div class="empty"><div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="3" y="4" width="14" height="13" rx="1.5"/><path d="M3 8h14"/><path d="M7 2v4M13 2v4"/></svg></div>No activity yet</div>';
+      } })(),
+      // Load photos into BOTH the overview grid (#photoList) and the
+      // phase-grouped grid (#photosByPhase, normally loaded later by
+      // loadNewPortalSections below) — one call, one shared fetch (see
+      // loadAllCustomerPhotos), instead of the two separate loaders each
+      // running their own getDocs() for the same lead at different points in
+      // this same page-load sequence. Fetching #photosByPhase's data here
+      // also means it starts loading earlier than before (it used to wait
+      // until loadNewPortalSections ran near the end of this function).
+      (async () => { try { await loadAllCustomerPhotos(id); } catch (e) {
+        console.error('Photos load failed:', e);
+        var pl = document.getElementById('photoList');
+        if (pl) pl.innerHTML = '<div class="empty"><div class="empty-icon">No photos yet</div></div>';
+      } })(),
+      // Documents. window.loadDocuments is customer-documents.js — it paints
+      // the Overview list, the Generated and Uploaded panels, and the nav
+      // count from one read of leads/{id}/documents, and renders its own
+      // error state on failure (deliberately NOT an empty state, which is
+      // what used to make a broken read look like a customer with no docs).
+      (async () => { try { await window.loadDocuments(id); }
+        catch (e) { console.error('Documents load failed:', e); } })(),
+      (async () => { try { await window.loadEstimates(id); }
+        catch (e) { console.error('Estimates load failed:', e); } })(),
+      (async () => { try { await window.loadNotes(id); }
+        catch (e) { console.error('Notes load failed:', e); } })(),
+    ];
 
     // Render Profit Tracker cost panel (external module)
     try {
@@ -1146,11 +1146,13 @@ async function loadCustomerData(id) {
     // Both live in customer-tasks-ui.js, registry-only (Globals Tranche 3
     // T3-C, 2026-09-18). Deliberately unguarded, as before: a missing entry
     // throws into this catch and skips BOTH, exactly like the old window calls.
-    try {
+    // NBD-0308: started alongside the loads above, not after them.
+    _sectionLoads.push((async () => { try {
       await window.__NBD_CALL_REGISTRY.loadNewPortalSections(id);
       // Setup contact tab
       window.__NBD_CALL_REGISTRY.setupContactTab(lead);
-    } catch (e) { console.warn('Portal sections render failed:', e.message); }
+    } catch (e) { console.warn('Portal sections render failed:', e.message); } })());
+    await Promise.allSettled(_sectionLoads);
 
   } catch (error) {
     console.error('Error loading customer data:', error);
@@ -2793,6 +2795,9 @@ function _applyStageOnPage(lead, stage, label) {
   try { if (window.JobChecklist?.render) window.JobChecklist.render(lead); } catch (_) {}
   try { if (window.ClaimPanel?.render) window.ClaimPanel.render('insurancePanel', lead); } catch (_) {}
   try { if (window.WarrantyClaim?.renderPanel) window.WarrantyClaim.renderPanel('warrantyClaimPanel', lead); } catch (_) {}
+  // NBD-0308: the move wrote a "Stage moved to …" note and history entry;
+  // show them now instead of after a page refresh.
+  try { const _id = window._customerId; if (_id) { if (typeof window.loadNotes === 'function') window.loadNotes(_id); loadTimeline(_id, window._leadDoc || lead); } } catch (_) {}
 }
 
 // Undo a one-tap stage move (2026-10-08): the same transaction-guarded write
