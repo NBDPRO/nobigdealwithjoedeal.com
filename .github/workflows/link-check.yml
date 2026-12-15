@@ -1,6 +1,6 @@
 name: Outbound link check
 
-# Weekly lychee run over the site's OUTBOUND links (GAF, TAMKO, Yelp, Cal.com,
+# Weekly lychee run over the site's OUTBOUND links (GAF, TAMKO, Cal.com,
 # Google reviews, partners). Internal links are already covered by
 # scripts/check-site-integrity.js, so lychee only checks http(s) URLs and skips
 # our own domain. REPORT-ONLY: a dead link shows in the run summary and the

@@ -1,6 +1,8 @@
 # Notification policy — how much the system tells Jo (2026-10-18)
 
-Status: **draft for Jo's sign-off.** Nothing here changes behavior yet. Part of [BUILD-PLAN-2026-10-18](BUILD-PLAN-2026-10-18.md).
+Status: **draft for Jo's sign-off.** Part of [BUILD-PLAN-2026-10-18](BUILD-PLAN-2026-10-18.md).
+
+**Update 2026-12-10 (steps 1 and 3 are now built):** the brief's delta mode has been live since 2026-11-26. Jo's email-noise ask then finished step 3 and went past it: the afternoon calls email lists only new or due-today items (one-tap Done / snooze), the "Still open: N people waiting on you" email is retired while the brief carries the list, the health digest is alert-only plus a Monday summary, and every system digest carries `[NBD Pro System]` so a mail rule can file it. Details, assumptions and the deploy checklist: [EMAIL-DIGEST-NOISE-2026-12-10](EMAIL-DIGEST-NOISE-2026-12-10.md). Not touched by that change: the Sunday weekly review (step 2) and the daily cap on scheduled email.
 
 ## Why
 

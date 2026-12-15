@@ -17,6 +17,12 @@
  * browsers). Desktop is untouched.
  *
  * Idempotent: pages already containing a roofing-N-800 reference are skipped.
+ *
+ * Update 2026-12-03 (site power session, batch 4): combo heroes no longer get
+ * the override. roofing-2.webp is now 1600x1200 at 51 KB, lighter than
+ * roofing-2-800.webp (800x600, 69 KB), and the upscaled 800px picture let a
+ * playing hero video's first frame take over as the LCP (Chrome replaces the
+ * LCP only with a strictly larger candidate). Only .city-hero-bg (roofing-1).
  */
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +30,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', 'docs');
 
 const RULE_RE =
-  /\.(city-hero-bg|combo-hero-bg)\{[^}]*?(background:linear-gradient\([^}]*?\),image-set\(url\(\/assets\/images\/roofing-([12])\.webp\) type\("image\/webp"\), url\(\/assets\/images\/roofing-\3\.jpg\) type\("image\/jpeg"\)\) center\/cover no-repeat)[^}]*\}/g;
+  /\.(city-hero-bg)\{[^}]*?(background:linear-gradient\([^}]*?\),image-set\(url\(\/assets\/images\/roofing-(1)\.webp\) type\("image\/webp"\), url\(\/assets\/images\/roofing-\3\.jpg\) type\("image\/jpeg"\)\) center\/cover no-repeat)[^}]*\}/g;
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -44,7 +50,7 @@ let touched = 0;
 let rules = 0;
 for (const file of walk(ROOT)) {
   const orig = fs.readFileSync(file, 'utf8');
-  if (/roofing-[12]-800\.webp/.test(orig)) continue; // already applied
+  if (/roofing-1-800\.webp/.test(orig)) continue; // already applied
   let count = 0;
   const next = orig.replace(RULE_RE, (rule, cls, bg, n) => {
     count++;

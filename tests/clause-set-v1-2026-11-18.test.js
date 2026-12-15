@@ -5,6 +5,8 @@
  *
  *   A. flag OFF is byte-identical to today (golden hashes recorded from origin/main before any
  *      renderer changed: client contract / proposal / work authorization HTML, the server e-sign PDF)
+ *      2026-12-11: the six contract.* hashes re-recorded when the shipped dispute default moved from
+ *      "mediation or binding arbitration" to mediation first, then courts (DISP-3); nothing else changed.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

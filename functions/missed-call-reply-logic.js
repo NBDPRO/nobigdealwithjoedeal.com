@@ -125,6 +125,36 @@ function planAutoText({ env, call, lead, nowMs, companyProfile }) {
   return { send: true, to: '+1' + d, body: AUTO_BODY };
 }
 
+// Thursday answered (2026-12-11): Jo's cell forwards an unanswered call to
+// Thursday, so a "missed" Cube row is often a call Thursday took. The caller
+// just talked to her and was told Jo will call back: a "sorry I missed you"
+// text then reads as if nobody picked up. Same call when the Cube row is
+// already linked to Thursday's copy, or a Thursday call from the same number
+// started inside [missed - 2 min, missed + 10 min] (the forward lands after
+// the ring; Cube's clock and Bland's can differ by a few seconds).
+const THURSDAY_BEFORE_MS = 2 * 60000;
+const THURSDAY_AFTER_MS = 10 * 60000;
+function msOf(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'object' && typeof v._seconds === 'number') return v._seconds * 1000;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : 0;
+}
+/** Did Thursday take this missed call? call: the Cube row; rows: thursday_calls data for its number. Pure. */
+function thursdayAnswered(call, rows) {
+  const c = call || {};
+  if (c.thursdayProjectionId || c.thursdayCallId) return true;
+  const at = Number(c.startedAtMs) || 0;
+  if (!at) return false;
+  return (rows || []).some((r) => {
+    const t = msOf(r && r.startedAt) || msOf(r && r.call && r.call.startedAt);
+    return !!t && t >= at - THURSDAY_BEFORE_MS && t <= at + THURSDAY_AFTER_MS;
+  });
+}
+
 /** One auto-text per number per 24 h: may this number be texted, given its last stamp? */
 function cooldownClear(lastSentAtMs, nowMs) {
   const last = Number(lastSentAtMs) || 0;
@@ -141,5 +171,5 @@ function claimId(tenantKey, phone) {
 module.exports = {
   FLAG, REPLY_BODY, AUTO_BODY, AUTOTEXT_FRESH_MS, AUTOTEXT_COOLDOWN_MS,
   isMissedCall, digits10, smsHref, isSafeSmsHref, replyDraftFor, draftHref,
-  webFormConsent, planAutoText, cooldownClear, claimId,
+  webFormConsent, planAutoText, cooldownClear, claimId, thursdayAnswered,
 };

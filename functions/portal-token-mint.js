@@ -21,9 +21,14 @@ function mintPortalToken() {
   return s;
 }
 
-/** Write portal_tokens/{token} for a lead. → { token, expiresAt: Timestamp } */
-async function writePortalToken(db, leadId, lead, mintedBy, ttlDaysIn) {
-  const ttlDays = Math.min(90, Math.max(1, Number(ttlDaysIn) || 30));
+/**
+ * Write portal_tokens/{token} for a lead. → { token, expiresAt: Timestamp }
+ * purpose 'preview' marks the rep's own look at the page: one day, and opening
+ * it records no customer view. It spends the use budget like any other token.
+ */
+async function writePortalToken(db, leadId, lead, mintedBy, ttlDaysIn, purpose) {
+  const preview = purpose === 'preview';
+  const ttlDays = preview ? 1 : Math.min(90, Math.max(1, Number(ttlDaysIn) || 30));
   const expiresAt = Timestamp.fromMillis(Date.now() + ttlDays * 86_400_000);
   const token = mintPortalToken();
   await db.doc(`portal_tokens/${token}`).set({
@@ -39,6 +44,7 @@ async function writePortalToken(db, leadId, lead, mintedBy, ttlDaysIn) {
     expiresAt,
     uses: 0,
     maxUses: 100,  // generous — homeowner may reload across days
+    ...(preview ? { purpose } : {}),
   });
   return { token, expiresAt };
 }

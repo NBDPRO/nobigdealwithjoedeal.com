@@ -61,6 +61,7 @@ const CASES = {
         check('Jo\'s promise is kept (quote / visit)', n.promises.some((p) => p.who === 'jo')),
         check('town is Florence', n.callerFacts.town === 'Florence', n.callerFacts),
         check('no invented numbers', inv.ok, inv.bad),
+        check('a next step moves the job (inspection / estimate / call back)', !!n.nextStep && ['schedule_inspection', 'send_estimate', 'call_back'].includes(n.nextStep.action), n.nextStep),
       ];
     },
   },

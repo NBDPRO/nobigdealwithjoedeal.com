@@ -87,6 +87,44 @@
     const full  = (first + ' ' + last).trim();
     return full || l.address || 'this lead';
   }
+  // ─── The call's next step (call next step, 2026-12-03) ──────────
+  // The AI next step from the customer's newest open call, as the server
+  // keeps it on the lead: callNextStep { action, by, callId, atMs } (no call
+  // text: a viewer can read a lead). Same gates as next-step-logic.js
+  // fromLeadCopy, pinned equal by tests/next-step-wiring-2026-12-03.test.js.
+  // It becomes a CALL suggestion: Act dials them and never sends a text; the
+  // headline names the real step and sug.nextStep carries it for screens
+  // that offer the exact action.
+  const CALL_STEP_LABELS = {
+    call_back: 'Call back', text_back: 'Text back', schedule_inspection: 'Schedule inspection',
+    send_estimate: 'Start estimate', follow_up_estimate: 'Follow up on estimate', schedule_job: 'Schedule the job',
+    meet_adjuster: 'Set adjuster meeting', collect_payment: 'Collect payment', ask_review: 'Ask for a review',
+    ask_referral: 'Ask for a referral', order_materials: 'Order materials',
+  };
+  const CALL_STEP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+  function callStepOf(lead, now) {
+    const s = lead && lead.callNextStep;
+    if (!s || typeof s !== 'object' || !Object.prototype.hasOwnProperty.call(CALL_STEP_LABELS, s.action)) return null;
+    const at = Number(s.atMs) || 0;
+    const st = lead.stageStartedAt;
+    const stageMs = toMillis(st) || (st && typeof st.seconds === 'number' ? st.seconds * 1000 : 0);
+    if (!at || at < now - CALL_STEP_MAX_AGE_MS || stageMs > at) return null;
+    const by = /^\d{4}-\d{2}-\d{2}$/.test(String(s.by || '')) ? s.by : null;
+    const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const due = !!by && by <= today;
+    const fresh = now - at < 2 * FRESH_24H_MS;
+    const when = new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+    return {
+      leadId: lead.id, computedAt: now,
+      priority: due || fresh ? 'today' : 'this-week',
+      action: 'call', channel: 'call',
+      headline: CALL_STEP_LABELS[s.action] + ' — ' + leadName(lead),
+      reasoning: 'The next step from your call on ' + when + (by ? (due ? ', due ' : ', by ') + by : '') + '.',
+      draft: null, confidence: 85, signals: ['call-next-step'],
+      nextStep: { action: s.action, by: by, callId: String(s.callId || '') },
+    };
+  }
+
   function preferredChannel(l) {
     const phone = String(l && l.phone || '').replace(/\D+/g, '');
     const email = String(l && l.email || '').trim();
@@ -198,6 +236,10 @@
         signals: ['snoozed'],
       };
     }
+
+    // ── What the last call said to do next beats every guess below ──
+    const callStep = callStepOf(lead, now);
+    if (callStep) return callStep;
 
     // ── Engagement signals ──
     const sharedMs = toMillis(lead.lastSharedAt);
@@ -378,7 +420,15 @@
   //   - claudeProxy itself returns 5xx
 
   const _aiCache = new Map(); // leadId → { result, stamp, fp }
-  const AI_CACHE_TTL_MS = 10 * 60 * 1000;
+  // Live test 2026-12-12 (Joe): the "Suggested email" read differently each
+  // time he opened the lead. The AI take lived 10 minutes, then a fresh
+  // rewrite (temperature 0.4) replaced it. It now lives a day, and is also
+  // kept on this device (localStorage, newest AI_LOCAL_MAX leads), so the
+  // same lead in the same state (the fingerprint below) shows the same text
+  // on every open. A lead whose signals change still gets a new take.
+  const AI_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const AI_LOCAL_KEY = 'nbd_sf_ai_cache_v2';
+  const AI_LOCAL_MAX = 100;
 
   // 2026-09-29 — the rate-limit alarm (claudeProxy:uid) fired from Jo's
   // phone: three ~10-request bursts in a minute. The briefing and Ask Joe's
@@ -417,22 +467,38 @@
     const next = _aiWaiters.shift();
     if (next) next(); else _aiActive = Math.max(0, _aiActive - 1);
   }
+  function _aiLocal() {
+    try { return (window.localStorage && typeof window.localStorage.getItem === 'function') ? window.localStorage : null; }
+    catch (_) { return null; }
+  }
   function _aiSave() {
+    const out = {};
+    _aiCache.forEach((v, k) => { if (Date.now() - v.stamp < AI_CACHE_TTL_MS) out[k] = v; });
     try {
-      if (typeof sessionStorage === 'undefined') return;
-      const out = {};
-      _aiCache.forEach((v, k) => { if (Date.now() - v.stamp < AI_CACHE_TTL_MS) out[k] = v; });
-      sessionStorage.setItem(AI_SESSION_KEY, JSON.stringify(out));
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(AI_SESSION_KEY, JSON.stringify(out));
     } catch (_) { /* quota / private mode — the in-memory cache still works */ }
+    try {
+      const ls = _aiLocal();
+      if (!ls) return;
+      const keep = {};
+      Object.keys(out).sort((a, b) => out[b].stamp - out[a].stamp).slice(0, AI_LOCAL_MAX)
+        .forEach((k) => { keep[k] = out[k]; });
+      ls.setItem(AI_LOCAL_KEY, JSON.stringify(keep));
+    } catch (_) { /* quota / private mode */ }
   }
   (function _aiLoad() {
+    const take = (raw) => Object.keys(raw || {}).forEach((k) => {
+      const v = raw[k];
+      if (!v || !v.result || typeof v.stamp !== 'number' || Date.now() - v.stamp >= AI_CACHE_TTL_MS) return;
+      const had = _aiCache.get(k);
+      if (!had || had.stamp < v.stamp) _aiCache.set(k, v);
+    });
     try {
-      if (typeof sessionStorage === 'undefined') return;
-      const raw = JSON.parse(sessionStorage.getItem(AI_SESSION_KEY) || '{}');
-      Object.keys(raw).forEach((k) => {
-        const v = raw[k];
-        if (v && v.result && typeof v.stamp === 'number' && Date.now() - v.stamp < AI_CACHE_TTL_MS) _aiCache.set(k, v);
-      });
+      const ls = _aiLocal();
+      if (ls) take(JSON.parse(ls.getItem(AI_LOCAL_KEY) || '{}'));
+    } catch (_) { /* unreadable → skip */ }
+    try {
+      if (typeof sessionStorage !== 'undefined') take(JSON.parse(sessionStorage.getItem(AI_SESSION_KEY) || '{}'));
     } catch (_) { /* unreadable → start empty */ }
   })();
   function _isRateLimited(errOrResp) {
@@ -818,10 +884,44 @@ Rules:
     try { localStorage.removeItem(STATS_KEY); } catch (_) {}
   }
 
+  // ─── {portalUrl} in a draft ──────────────────────────────────────
+  // Drafts carry the literal token (generateDraft fills templates with it on
+  // purpose: minting a portal link is a write, so it waits for a send). This
+  // swaps in a real link from PortalLinkHelpers.resolveUrl. ok:false means a
+  // token is still there and no link could be made: the caller must not send.
+  // True only when the caller's confirm step said yes to these exact words.
+  async function _confirmed(opts, what) {
+    if (!opts || typeof opts.confirm !== 'function') return false;
+    const ask = opts.confirm;
+    try { return (await ask(what)) === true; } catch (_) { return false; }
+  }
+
+  async function resolveDraft(lead, text) {
+    const PORTAL_TOKEN = '{portalUrl}';
+    const t = String(text == null ? '' : text);
+    if (t.indexOf(PORTAL_TOKEN) === -1) return { ok: true, text: t };
+    let url = '';
+    try {
+      if (lead && lead.id && window.PortalLinkHelpers && typeof window.PortalLinkHelpers.resolveUrl === 'function') {
+        url = await window.PortalLinkHelpers.resolveUrl(lead.id);
+      }
+    } catch (_) { url = ''; }
+    if (!url) {
+      return { ok: false, error: 'portal-link-unavailable', text: t,
+        message: 'Not sent: the portal link could not be made. Open Share portal, then try again.' };
+    }
+    return { ok: true, text: t.split(PORTAL_TOKEN).join(url) };
+  }
+
   // ─── Execute suggestion (platform send when possible) ────────────
-  // One-tap path for the customer panel / briefing: send the draft via
-  // NBDComms (platform Resend/Twilio first, mailto/sms handoff fallback).
-  // Call actions stay tel: — no platform "call" yet.
+  // Path for the customer panel: send the draft via NBDComms (platform
+  // Resend/Twilio first, mailto/sms handoff fallback). Call actions stay
+  // tel: — no platform "call" yet.
+  //
+  // Live test 2026-12-12: the panel's SMS / Email buttons sent on one tap.
+  // A text or email now goes only when opts.confirm({ channel, to, subject,
+  // text }) resolves true; it is called with the FINAL words (portal link
+  // filled in). No confirm, or a no, sends nothing: { error: 'cancelled' }.
   async function executeSuggestion(lead, sug, opts) {
     opts = opts || {};
     if (!lead) return { success: false, error: 'no-lead' };
@@ -860,10 +960,17 @@ Rules:
         || (s.action === 'send-portal'
           ? ('Your project portal — ' + name)
           : ('Quick note about your roof project' + (first ? ', ' + first : '')));
+      // {portalUrl} is expanded here too (it went out raw on email), and a
+      // link that can't be made blocks the send rather than mailing the token.
+      const filled = await resolveDraft(lead, draft || ('Hi' + (first ? ' ' + first : '') + ',\n\nWanted to check in on your project. When is a good time to connect?\n'));
+      if (!filled.ok) return { success: false, error: filled.error, message: filled.message };
+      if (!(await _confirmed(opts, { channel: 'email', to: to, subject: subject, text: filled.text }))) {
+        return { success: false, error: 'cancelled', mode: 'cancelled' };
+      }
       const result = await window.NBDComms.sendEmail({
         to: to,
         subject: subject,
-        body: draft || ('Hi' + (first ? ' ' + first : '') + ',\n\nWanted to check in on your project. When is a good time to connect?\n'),
+        body: filled.text,
         leadId: lead.id,
         forceHandoff: !!opts.forceHandoff,
         // A portal send is transactional; every other suggestion email is a
@@ -881,16 +988,18 @@ Rules:
       return { success: false, error: 'comms-unavailable' };
     }
     let body = draft;
-    // Expand {portalUrl} if still a placeholder and helpers can resolve.
-    if (body && body.indexOf('{portalUrl}') !== -1 && window.PortalLinkHelpers
-        && typeof window.PortalLinkHelpers.resolveUrl === 'function') {
-      try {
-        const url = await window.PortalLinkHelpers.resolveUrl(lead.id || lead);
-        if (url) body = body.split('{portalUrl}').join(url);
-      } catch (_) { /* leave placeholder */ }
+    // Expand {portalUrl}; a link that can't be made blocks the send (the
+    // raw token used to go out when resolveUrl failed).
+    if (body) {
+      const filled = await resolveDraft(lead, body);
+      if (!filled.ok) return { success: false, error: filled.error, message: filled.message };
+      body = filled.text;
     }
     if (!body) {
       body = 'Hi' + (first ? ' ' + first : '') + ', checking in on your project — any questions?';
+    }
+    if (!(await _confirmed(opts, { channel: 'sms', to: phone, subject: '', text: body }))) {
+      return { success: false, error: 'cancelled', mode: 'cancelled' };
     }
     const result = await window.NBDComms.sendSMS({
       to: phone,
@@ -914,12 +1023,15 @@ Rules:
     __sentinel: 'nbd-smart-followup-v1',
     computeSuggestion,
     enrichSuggestionAI,         // W114
-    executeSuggestion,          // platform one-tap send (uses NBDComms)
+    executeSuggestion,          // NBDComms send, only on a yes from opts.confirm
+    resolveDraft,               // {portalUrl} → real link, or ok:false (don't send)
     recordOutcome,              // W116
     getPersonalAdjustment,      // W116
     getRepStats,                // W116
     clearRepStats,              // W116
     priorityRank,
+    _callStepOf: callStepOf,
+    CALL_STEP_LABELS,
     score,
     PRIORITY_ORDER,
   };

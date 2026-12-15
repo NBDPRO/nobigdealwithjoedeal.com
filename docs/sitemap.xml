@@ -24,6 +24,7 @@
   <!-- Index hubs -->
   <url><loc>https://nobigdealwithjoedeal.com/areas</loc><lastmod>2026-11-06</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/blog</loc><lastmod>2026-11-17</lastmod></url>
+  <url><loc>https://nobigdealwithjoedeal.com/services</loc><lastmod>2026-12-03</lastmod></url>
 
   <!-- The NBD Guarantee + Premium Components -->
   <url><loc>https://nobigdealwithjoedeal.com/services/the-nbd-guarantee</loc><lastmod>2026-11-16</lastmod></url>
@@ -42,6 +43,7 @@
 
   <!-- Services -->
   <url><loc>https://nobigdealwithjoedeal.com/services/commercial-roofing</loc><lastmod>2026-11-06</lastmod></url>
+  <url><loc>https://nobigdealwithjoedeal.com/services/emergency-roof-tarping</loc><lastmod>2026-11-16</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/financing</loc><lastmod>2026-11-06</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/fire-water-smoke-damage</loc><lastmod>2026-11-16</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/flashing-repair</loc><lastmod>2026-11-28</lastmod></url>
@@ -72,7 +74,6 @@
   <url><loc>https://nobigdealwithjoedeal.com/services/wood-siding-repair</loc><lastmod>2026-11-06</lastmod></url>
 
   <!-- Service + City Combos (Tier 1: 0.75 | Tier 2: 0.70 | Tier 3: 0.65) -->
-  <url><loc>https://nobigdealwithjoedeal.com/services/emergency-roof-tarping</loc><lastmod>2026-11-16</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/gutter-replacement-anderson-township-oh</loc><lastmod>2026-10-15</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/gutter-replacement-batavia-oh</loc><lastmod>2026-09-07</lastmod></url>
   <url><loc>https://nobigdealwithjoedeal.com/services/gutter-replacement-blue-ash-oh</loc><lastmod>2026-09-07</lastmod></url>
