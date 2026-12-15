@@ -30,11 +30,12 @@ Board job J-021. Customer names and contact details stay out of this note.
 5. **Notes and "Loading…".** The customer page waits for its sections
    together, and Notes refreshes after a stage move instead of showing
    "No notes yet" until a reload.
-6. **Portal link send.** The SMS and Email buttons for the portal link now
-   open the send-confirm sheet first; nothing goes out until the rep taps
-   Send, and the rep sends only the words on the sheet
-   (`portal-link-helpers.js`, `send-confirm.js`, `send-confirm.css`).
-   If the sheet can't load, nothing is sent.
+6. **Portal link send.** Fixed on main first by CRM-028 (#3471): a
+   platform text or email of the portal link asks the rep, with the words,
+   before it goes (`portal-link-helpers.js`, through `nbdConfirm`).
+   Update 2026-12-15: this branch first built its own review sheet; when
+   main was merged in, that second step was dropped so the rep is asked
+   once, and the NBD-0308 suite now checks main's step holds.
 7. **City on the Job card.** A job's address was a snapshot taken when the
    job was made, so a corrected customer address never reached the Jobs
    panel. The jobs mirror now carries the lead's address and map position
@@ -48,7 +49,7 @@ Board job J-021. Customer names and contact details stay out of this note.
 
 ## Tests run
 
-- New suite: 72 checks, 0 failed (5 source-text pins, the ratchet limit).
+- New suite: 70 checks, 0 failed (5 source-text pins, the ratchet limit).
 - Stage, kanban, portal-progress, jobs, portal-share, send-confirm,
   sms-outbox and asset-version suites match the main baseline; the three
   tests that pinned "scheduled folds into Installing" were updated in the
