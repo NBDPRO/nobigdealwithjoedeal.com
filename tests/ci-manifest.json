@@ -1403,7 +1403,8 @@
     "file-handoff-2026-12-10.test.js",
     "standalone-compat-file-windows-2026-12-10.test.js",
     "doc-viewer-installed-pdf-2026-12-10.test.js",
-    "installed-iphone-open-buttons-2026-12-10.test.js"
+    "installed-iphone-open-buttons-2026-12-10.test.js",
+    "nbd-0308-scheduling-2026-12-15.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
