@@ -4703,12 +4703,17 @@ section('Globals Tranche 2c: __NBD_CALL_REGISTRY dispatch layer');
   // by THIS file (dashboard-bootstrap.module.js), which customer.html never
   // loads, so clicking Assign there threw an unhandled rejection instead of
   // showing an error. Now guarded like _deleteEstimate/_renameEstimate above.
-  assert('estimate-crm-ops.js\'s two _assignEstimateToLead call sites (unassign + lead-row pick) both read off the registry, guarded like _deleteEstimate/_renameEstimate',
-    (estCrmOpsSrc.match(/_nbdReg\._assignEstimateToLead\(estimateId, (null|lead\.id)\)/g) || []).length === 2
-    && !/window\._assignEstimateToLead\(/.test(estCrmOpsSrc)
-    && !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(estCrmOpsSrc));
-  assert('both _assignEstimateToLead call sites guard on typeof before calling (customer.html has no _assignEstimateToLead registered)',
-    (estCrmOpsSrc.match(/typeof _nbdReg\._assignEstimateToLead !== 'function'/g) || []).length === 2);
+  // 2026-12-10: Assign shows the one customer card and calls
+  // NBDEstimateCustomerLink.assign (estimate-customer-link.js), so the one call
+  // site moved there with its guard; estimate-crm-ops.js makes no call itself.
+  const estLinkSrc = read(path.join(PRO_JS, 'estimate-customer-link.js'));
+  assert('the one _assignEstimateToLead call site (estimate-customer-link.js assign) reads off the registry; estimate-crm-ops.js makes no call',
+    (estLinkSrc.match(/reg\._assignEstimateToLead\(estimateId, leadId\)/g) || []).length === 1
+    && !/_assignEstimateToLead/.test(estCrmOpsSrc)
+    && !/window\._assignEstimateToLead\(/.test(estLinkSrc)
+    && !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(estLinkSrc));
+  assert('the call and the card both guard on typeof before they run (customer.html has no _assignEstimateToLead registered)',
+    (estLinkSrc.match(/typeof reg\._assignEstimateToLead !== 'function'/g) || []).length === 2);
 
   // ── Tranche 3 T3-C (2026-09-18): the crm-leads.js edge off
   // dashboard-bootstrap.module.js ──

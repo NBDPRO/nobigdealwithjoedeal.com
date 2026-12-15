@@ -191,7 +191,8 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
         document.querySelector('#estV2Modal.open') ||   // V2 estimate builder
         document.getElementById('nbd-ep-overlay') ||    // estimate preview sheet
         document.getElementById('v2Present') && document.getElementById('v2Present').classList.contains('open') ||
-        document.querySelector('.modal-bg.open')        // every standard modal
+        document.querySelector('.modal-bg.open') ||     // every standard modal
+        document.querySelector('.ecl-back')             // the customer card (estimate-customer-link.js)
       );
     } catch (e) { return false; }
   }

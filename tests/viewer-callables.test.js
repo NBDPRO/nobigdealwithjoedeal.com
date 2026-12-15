@@ -614,6 +614,10 @@ const VERDICTS = {
   // points the caller sends; writes only the server's own route_cache (a hash,
   // no coordinates). A viewer looking at the day route may see road times.
   routeDrive: 'read',
+  // Each company's own texting sender (tenant-text-sender-fns.js, 2026-12-12, ships dark):
+  // getStatus returns the caller's own company's status (EIN masked); submitApplication is
+  // owner / company_admin only (requireTeamAdmin) and every other action is platform admin only.
+  textSender: 'role-gated',
   // HTTP functions
   adminAI: 'role-gated', analyzeRoofPhoto: 'refused', calcomWebhook: 'public', claudeProxy: 'read-paid',
   confirmAccountErasure: 'public', createCheckoutSession: 'refused', createCustomerPortalSession: 'refused',
@@ -640,6 +644,9 @@ const VERDICTS = {
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup
   // (Bland's bearer token, no signed-in user).
   thursdayCallerLookup: 'public', thursdayWebhook: 'public',
+  // The companies' own Twilio numbers' inbound webhook (2026-12-12): Twilio-signed with the
+  // owning subaccount's token, no signed-in caller; never sends.
+  tenantSmsInbound: 'public',
   // Apple Health weight (health-shortcut.js, 2026-10-20, ships dark behind system/healthShortcut):
   // the ingest is called by an iPhone Shortcut with the user's own bearer key - no signed-in
   // caller, like the Thursday webhooks. The manage callable only creates / rotates / revokes

@@ -264,6 +264,7 @@ const WOULD = {
   getGameCard: 'load your rep scorecard',
   manageAway: 'turn Away mode on or off',
   manageSmsCompliance: 'change your texting compliance settings',
+  textSender: 'send your company\'s texting registration for review',
   markEmailUnsubscribed: 'mark this email unsubscribed',
   createSupplementInvoice: 'make this invoice with its insurance supplements',
   reversePayment: 'reverse this payment',

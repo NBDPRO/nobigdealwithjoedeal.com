@@ -850,6 +850,11 @@ export const NBDAuth = {
         // turned typing off (WCAG 2.1.4) must not get it back at the next sign-in.
         // Its Quick Keys (nbd_cmd_quickkeys_v1) are still wiped.
         'nbd_runner_type_v1', 'nbd_runner_corner_v1',
+        // Unsaved estimate drafts a rep kept on this phone (estimate-v2-ui.js). Work, not a cache: each
+        // entry carries its owner's uid and the builder lists and opens only the signed-in person's own,
+        // so they come back when that person signs in again. Pruned below. The one autosave slot
+        // (nbd_v2_draft_v1) is not kept: its owner's server copy is offered back instead.
+        'nbd_v2_kept_drafts_v1',
       ]);
       const drop = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -857,6 +862,18 @@ export const NBDAuth = {
         if (k && !KEEP.has(k) && !/^nbd_hk_disabled_/.test(k) && /^(nbd[_-]|nav-)/.test(k)) drop.push(k);
       }
       drop.forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
+      // Kept drafts stay for the person who made them, but not for ever on a shared phone: an entry
+      // with no owner or no date, or older than KEPT_DRAFTS_DAYS, goes at every purge.
+      const KEPT_DRAFTS_DAYS = 30;
+      const keptRaw = localStorage.getItem('nbd_v2_kept_drafts_v1');
+      if (keptRaw !== null) {
+        let list = null;
+        try { list = JSON.parse(keptRaw); } catch (_) { list = null; }
+        const cutoff = Date.now() - KEPT_DRAFTS_DAYS * 864e5;
+        const live = Array.isArray(list) ? list.filter(e => e && e.uid && Number(e.keptAt) > cutoff) : [];
+        if (!live.length) localStorage.removeItem('nbd_v2_kept_drafts_v1');
+        else if (live.length !== list.length) localStorage.setItem('nbd_v2_kept_drafts_v1', JSON.stringify(live));
+      }
     } catch (_) { /* best-effort; never block on a storage error */ }
     // My Skin's private pictures (memory + IndexedDB): gone on sign-out/switch.
     try {

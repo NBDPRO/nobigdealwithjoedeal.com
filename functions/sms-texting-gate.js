@@ -24,6 +24,8 @@ const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1
 // every sender that already asks "is this company's texting on?" is covered
 // by the same call instead of a second, forgotten one.
 const MessagingControls = require('./messaging-controls');
+// Each company's OWN sender (Twilio subaccount + number + A2P campaign), 2026-12-12.
+const TextSender = require('./tenant-text-sender-logic');
 
 /** The tenant key of an authenticated caller (decoded ID token). '' if none. */
 function tenantKeyOf(decoded) {
@@ -60,10 +62,15 @@ function tenantKeyOfRecord(rec) {
 const SETTINGS_COLLECTION = 'sms_settings';
 
 /**
- * @param {{ignoreGlobal?: boolean}} [opts] ignoreGlobal: the company-only answer,
+ * @param {{ignoreGlobal?: boolean, perCompanySender?: boolean}} [opts] ignoreGlobal: the company-only answer,
  *   for the settings screen (it shows THIS company's toggle, not the owner's pause).
- * @returns {Promise<{allowed: boolean, reason: null|'no_tenant'|'not_registered'|'switched_off'|'no_own_sender'|'messaging_paused',
- *   isNbd: boolean, registered: boolean, enabled: boolean, pausedReason?: string}>}
+ *   perCompanySender: the caller sends a non-NBD company's text with THAT
+ *   company's own sender (status.sender) and never with NBD's. Only a send
+ *   path converted to do so passes it (2026-12-12: sendSMS). Every other
+ *   caller keeps 'no_own_sender' for every non-NBD company.
+ * @returns {Promise<{allowed: boolean, reason: null|'no_tenant'|'not_registered'|'switched_off'|'no_own_sender'|'sender_not_active'|'messaging_paused',
+ *   isNbd: boolean, registered: boolean, enabled: boolean, pausedReason?: string,
+ *   sender?: {companyId: string, subaccountSid: string, messagingServiceSid: string, fromE164: string}}>}
  *   REJECTS on a read error (callers: do not send).
  */
 async function textingStatus(db, tenantKey, opts) {
@@ -81,18 +88,43 @@ async function textingStatus(db, tenantKey, opts) {
   // let another company text, or its messages go out on NBD's A2P campaign
   // (review-ask guardrail plan S0, 2026-11-26). Lifted only when each company
   // has its own Twilio subaccount and number and the send paths use it.
-  const reason = !registered ? 'not_registered' : (!enabled ? 'switched_off' : (!isNbd ? 'no_own_sender' : null));
-  if (!reason && !(opts && opts.ignoreGlobal)) {
-    const g = await MessagingControls.channelStatus(db, 'sms');
-    if (!g.allowed) return { allowed: false, reason: 'messaging_paused', pausedReason: g.reason, isNbd, registered, enabled };
+  //
+  // The lift (2026-12-12): a send path that sends with the company's OWN
+  // sender asks with perCompanySender, and gets that sender back. Allowed only
+  // with the platform flag on and text_senders/{key} complete and approved by
+  // the carriers (tenant-text-sender-logic.js isActiveShape). The sender is
+  // the registration then, so sms_settings.registered is not asked.
+  // Flag off: the answer below, exactly as before.
+  if (!isNbd && opts && opts.perCompanySender && TextSender.flagOn(process.env)) {
+    if (!enabled) return finish({ reason: 'switched_off', isNbd, registered, enabled }, opts, db);
+    const ss = await db.doc(TextSender.COLLECTION + '/' + key).get();
+    const sd = ss.exists ? (ss.data() || {}) : null;
+    if (!sd || sd.companyId !== key || !TextSender.isActiveShape(sd)) {
+      return finish({ reason: 'sender_not_active', isNbd, registered: false, enabled }, opts, db);
+    }
+    const sender = { companyId: key, subaccountSid: sd.subaccountSid, messagingServiceSid: sd.messagingServiceSid, fromE164: sd.fromE164 };
+    return finish({ reason: null, isNbd, registered: true, enabled, sender }, opts, db);
   }
-  return { allowed: !reason, reason, isNbd, registered, enabled };
+  const reason = !registered ? 'not_registered' : (!enabled ? 'switched_off' : (!isNbd ? 'no_own_sender' : null));
+  return finish({ reason, isNbd, registered, enabled }, opts, db);
+}
+
+async function finish(s, opts, db) {
+  if (!s.reason && !(opts && opts.ignoreGlobal)) {
+    const g = await MessagingControls.channelStatus(db, 'sms');
+    if (!g.allowed) return { allowed: false, reason: 'messaging_paused', pausedReason: g.reason, isNbd: s.isNbd, registered: s.registered, enabled: s.enabled };
+  }
+  const out = { allowed: !s.reason, reason: s.reason, isNbd: s.isNbd, registered: s.registered, enabled: s.enabled };
+  if (s.sender) out.sender = s.sender;
+  return out;
 }
 
 const REFUSAL_MESSAGES = Object.freeze({
   not_registered: 'Texting needs registration for your company — coming soon. Nothing was sent.',
   switched_off: 'Texting is switched off for your company (Settings → Texting). Nothing was sent.',
   no_own_sender: 'Texting needs your company\'s own registered number — coming soon. Nothing was sent.',
+  sender_not_active: 'Your company\'s own texting number is not approved yet (Settings → Texting shows where it stands). Nothing was sent.',
+  sender_tenant_mismatch: 'This text would have gone from another company\'s number, so it was stopped. Nothing was sent.',
   no_tenant: 'Texting is not set up for this account. Nothing was sent.',
   messaging_paused: 'Customer messaging is paused by the owner. Nothing was sent.',
 });
