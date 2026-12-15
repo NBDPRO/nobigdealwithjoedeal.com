@@ -180,6 +180,56 @@ function loadInto(file, win, extra) {
     ok('an empty list still checks Files for unlogged estimate PDFs (with the empty list)', none.strips.length === 1 && Array.isArray(none.strips[0]) && none.strips[0].length === 0 && /No estimates yet/.test(none.list.innerHTML));
     const some = await loadWith(async () => [{ id: 'e1', data: () => ({ title: 'Roof Estimate', grandTotal: 8200, status: 'Sent' }) }]);
     ok('…and so does a full list', some.strips.length === 1 && /Roof Estimate/.test(some.list.innerHTML));
+
+    // SP-07 (owner decision 2026-12-15): the customer page says "Estimate sent", with the date and the amount, once
+    // an estimate has been emailed for signature. Two fields on the estimate (written by the builder at send time).
+    const day = new Date(2026, 11, 14, 15, 30);
+    const stamp = (d) => ({ toDate: () => d });
+    ok('sentLine exists on the module', typeof L.sentLine === 'function');
+    if (typeof L.sentLine === 'function') {
+      const line = (e) => L.sentLine(e);
+      ok('a stamped estimate reads "Estimate sent · date · $amount" (whole dollars with a comma, no cents when there are none)',
+        line({ signatureSentAt: stamp(day), signatureSentCents: 1200000 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $12,000', line({ signatureSentAt: stamp(day), signatureSentCents: 1200000 }));
+      ok('…cents are shown when the amount has them', line({ signatureSentAt: stamp(day), signatureSentCents: 1234567 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $12,345.67');
+      ok('…small amounts and a single cent digit keep two places', line({ signatureSentAt: stamp(day), signatureSentCents: 9905 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $99.05'
+        && line({ signatureSentAt: stamp(day), signatureSentCents: 100 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $1');
+      ok('…a plain Date works as well as a Firestore timestamp', line({ signatureSentAt: day, signatureSentCents: 50000 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $500');
+      ok('…and the money is computed on whole cents, never on floats', line({ signatureSentAt: day, signatureSentCents: 1000010 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $10,000.10');
+      const quiet = [
+        ['no stamp at all', {}], ['a pending server timestamp (null)', { signatureSentAt: null, signatureSentCents: 50000 }],
+        ['a date with no amount', { signatureSentAt: stamp(day) }], ['an amount with no date', { signatureSentCents: 50000 }],
+        ['an amount of 0', { signatureSentAt: stamp(day), signatureSentCents: 0 }], ['a negative amount', { signatureSentAt: stamp(day), signatureSentCents: -500 }],
+        ['an amount as text', { signatureSentAt: stamp(day), signatureSentCents: '50000' }], ['an amount with a fraction of a cent', { signatureSentAt: stamp(day), signatureSentCents: 1234.5 }],
+        ['NaN', { signatureSentAt: stamp(day), signatureSentCents: NaN }], ['an unreadable date', { signatureSentAt: stamp(new Date('nope')), signatureSentCents: 50000 }],
+        ['a date that is not a date', { signatureSentAt: 'yesterday', signatureSentCents: 50000 }],
+      ];
+      quiet.forEach(([what, e]) => ok('no line for ' + what, line(e) === '', line(e)));
+      ok('no line for nothing at all', line(null) === '' && line(undefined) === '');
+      ok('only the two new fields are read (a cost or margin field on the estimate never reaches the line)',
+        line({ signatureSentAt: stamp(day), signatureSentCents: 50000, cost: 123, margin: 0.4, contractorCost: 99 }) === 'Estimate sent · ' + day.toLocaleDateString() + ' · $500');
+    }
+
+    // The real row, from the real loadEstimates, with the real module doing the words.
+    async function rowsWith(docs) {
+      const list = el('estimateList');
+      const doc = { getElementById: (id) => (id === 'estimateList' ? list : null), querySelectorAll: () => [] };
+      const win = { NBDEstimateLog: Object.assign({}, L, { renderUnlogged() {} }), dispatchEvent() {} };
+      const ctx = { window: win, document: doc, console: { log() {}, warn() {}, error() {} }, CustomEvent: function () {}, _getEstimateDocsForLead: async () => docs.map((d) => ({ id: d.id, data: () => d })) };
+      vm.createContext(ctx);
+      vm.runInContext(lift(read('docs/pro/js/customer-bootstrap.module.js'), 'loadEstimates') + '\nthis.loadEstimates = loadEstimates;', ctx);
+      await ctx.loadEstimates('L1');
+      return list.innerHTML;
+    }
+    const rowHtml = await rowsWith([
+      { id: 'eS', title: 'Roof Estimate', grandTotal: 8200, status: 'Sent', signatureSentAt: stamp(day), signatureSentCents: 820000 },
+      { id: 'eU', title: 'Gutter Estimate', grandTotal: 1500 },
+    ]);
+    const rowOf = (id) => { const m = new RegExp('<div class="estimate-item[^>]*data-est-id="' + id + '"[\\s\\S]*?(?=<div class="estimate-item|$)').exec(rowHtml); return m ? m[0] : ''; };
+    ok('a stamped estimate shows the sent line under its title, in the same small style as the other line',
+      /<div class="est-meta">Estimate sent · [^<]+ · \$8,200<\/div>/.test(rowOf('eS')), rowOf('eS').slice(0, 400));
+    ok('…the existing meta line and amount cell are unchanged', /<div class="est-meta">Sent<\/div>/.test(rowOf('eS')) && /<div class="estimate-amount cbx-amount">\$8,200<\/div>/.test(rowOf('eS')), rowOf('eS').slice(0, 600));
+    ok('an estimate with no stamp has no sent line', !/Estimate sent/.test(rowOf('eU')) && rowOf('eU').length > 0, rowOf('eU').slice(0, 300));
+    ok('the sent line adds no inline style', !/style=/.test(rowOf('eS')));
   }
 
   console.log('\nCRM-006: paid in full asks; closing asks about reminders');

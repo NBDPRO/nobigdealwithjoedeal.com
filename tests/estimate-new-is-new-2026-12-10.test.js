@@ -959,6 +959,64 @@ async function main() {
     ok('and it is still there for its owner', back.V2.keptDrafts().length === 1, back.V2.keptDrafts().length);
   });
 
+  await section('18b. Kept drafts on a phone several people sign in to: kept for their owner, listed to nobody else, never deleted by someone else (owner decision 2026-12-15)', async () => {
+    const lift = require('./lib/auth-purge-lift');
+    const A = boot();
+    await open(A, {});
+    A.type(WALKIN); A.price();
+    A.V2.close();
+    A.answers.push('new');
+    await open(A, {});
+    const aId = (A.V2.keptDrafts()[0] || {}).id;
+    ok('(fixture: A has one kept draft)', !!aId && A.kept().length === 1, A.kept());
+
+    // B signs in on the same phone: the real account switch and purge, on A's storage.
+    lift.signIn(A.store, 'u2');
+    ok('A\'s draft is still on the phone after B signs in', A.kept() && A.kept().length === 1 && A.kept()[0].id === aId && A.kept()[0].uid === 'u1', A.kept());
+    const B = boot({ store: A.store }, { uid: 'u2' });
+    ok('B is shown no drafts and no count', B.V2.keptDrafts().length === 0);
+    await open(B, { keptDraftId: aId });
+    ok('B cannot open A\'s draft by its id (a blank estimate)', B.blank() && B.st().scope.length === 0, B.st().customer);
+    ok('...and it is still stored for A', B.kept().length === 1 && B.kept()[0].id === aId, B.kept());
+
+    // B keeps a draft of their own, then deletes it: A's stays.
+    B.type(WALKIN); B.price();
+    B.V2.close();
+    B.answers.push('new');
+    await open(B, {});
+    ok('B keeps one of their own: two are stored, B sees only theirs', B.kept().length === 2 && B.V2.keptDrafts().length === 1 && B.V2.keptDrafts()[0].id !== aId, [B.kept().length, B.V2.keptDrafts()]);
+    const bId = B.V2.keptDrafts()[0].id;
+    // A delete answer that names A's id, from B's list (not reachable on screen, but it must not work).
+    B.V2.close();
+    B.answers.push('del:' + aId, 'delete', null);
+    await B.V2.showKeptDrafts();
+    ok('a Delete aimed at A\'s draft from B\'s session removes nothing of A\'s', B.kept().some((k) => k.id === aId && k.uid === 'u1'), B.kept());
+    B.answers.push('del:' + bId, 'delete');
+    await B.V2.showKeptDrafts();
+    ok('B deleting their own leaves A\'s alone', B.kept().length === 1 && B.kept()[0].id === aId, B.kept());
+
+    // A signs in again: A, B, A.
+    lift.signIn(A.store, 'u1');
+    const A2 = boot({ store: A.store }, { uid: 'u1' });
+    ok('A signs in again and has the draft, with its label', A2.V2.keptDrafts().length === 1 && A2.V2.keptDrafts()[0].id === aId && A2.V2.keptDrafts()[0].label === 'Wendy Walkin', A2.V2.keptDrafts());
+    await open(A2, { keptDraftId: aId });
+    ok('...and it opens, with the customer and the work in it', A2.st().customer.name === 'Wendy Walkin' && A2.st().scope.length === 1, A2.st().customer);
+
+    // An entry with no owner belongs to nobody.
+    const Z = boot();
+    Z.store[KEPT_KEY] = JSON.stringify([{ id: 'kz', uid: '', keptAt: Date.now(), label: 'Orphan', wasSaved: false, draft: { customer: { name: 'Orphan' } } }]);
+    Z.W._user = {};
+    ok('a draft stamped with no owner is listed to nobody (not even to a session with no person)', Z.V2.keptDrafts().length === 0, Z.V2.keptDrafts());
+    const Z2 = boot();
+    await open(Z2, {});
+    Z2.type(WALKIN); Z2.price();
+    Z2.W._user = {};
+    Z2.V2.close();
+    Z2.answers.push('new');
+    await open(Z2, {});
+    ok('with no signed-in person nothing is kept (it would belong to nobody): the old "could not be kept" message, nothing stored', Z2.toasts().some((t) => /could not be kept as a draft/.test(t)) && !Z2.kept().some((k) => !k.uid), [Z2.toasts().slice(-3), Z2.kept()]);
+  });
+
   await section('18. Kept drafts: this user\'s only, capped, opened without the pin, deleted on request', async () => {
     const B = boot();
     ok('keptDrafts / showKeptDrafts are exposed', typeof B.V2.keptDrafts === 'function' && typeof B.V2.showKeptDrafts === 'function');
@@ -977,7 +1035,7 @@ async function main() {
     B.answers.push(null);
     await B.V2.showKeptDrafts();
     const dlg = B.asked[B.asked.length - 1];
-    ok('the list is titled "Unsaved drafts" and says where drafts live', dlg.title === 'Unsaved drafts' && /kept on this device only, until you sign out/.test(String(dlg.note)), [dlg.title, dlg.note]);
+    ok('the list is titled "Unsaved drafts" and says where drafts live, and for whom', dlg.title === 'Unsaved drafts' && String(dlg.note) === 'Drafts stay on this phone, for you only.', [dlg.title, dlg.note]);
     ok('each row offers Open and Delete', dlg.rows.length === 1 && dlg.rows[0].title === 'Wendy Walkin' && /^Kept /.test(dlg.rows[0].sub)
       && JSON.stringify(dlg.rows[0].acts.map((a) => a.label)) === JSON.stringify(['Open', 'Delete']), dlg.rows);
     // Open: loaded as a NEW estimate (no pin), removed from the list, and unsaved work from then on.

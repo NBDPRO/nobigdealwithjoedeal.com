@@ -2188,6 +2188,7 @@ async function loadEstimates(leadId) {
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
             <div class="cbx-date">${esc(dateStr)}</div>
             ${(window.NBDEstimateLog && window.NBDEstimateLog.metaLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.metaLine(est))}</div>` : ''}
+            ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>

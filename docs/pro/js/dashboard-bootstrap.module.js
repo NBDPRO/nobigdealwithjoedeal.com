@@ -1588,7 +1588,7 @@
   // and leave nbd_last_uid on the previous account so the next load retries.
   const _PURGE_WAIT_MS = 5000;
   // Work, not cache: the normal purge keeps these too (nbd-auth.js KEEP, 2026-10-04).
-  const _FAIL_CLOSED_KEEP = ['nbd_last_uid', 'nbd_d2d_sync_queue', 'nbd_d2d_queue_last_known_size'];
+  const _FAIL_CLOSED_KEEP = ['nbd_last_uid', 'nbd_d2d_sync_queue', 'nbd_d2d_queue_last_known_size', 'nbd_v2_kept_drafts_v1'];
   function _failClosedClear(uid) {
     // Another tab may have settled this very switch meanwhile: then B's own keys are live, not A's.
     try { if (uid && localStorage.getItem('nbd_last_uid') === uid) return; } catch (_) { /* unreadable: clear */ }
