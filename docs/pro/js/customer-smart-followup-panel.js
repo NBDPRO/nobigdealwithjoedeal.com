@@ -219,7 +219,7 @@
       const first = String(lead.firstName || '').trim();
       const email = channel === 'email';
       try {
-        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=1');
+        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=2');
         return await window.NBDSendConfirm.ask({
           channel: channel,
           name: ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name,

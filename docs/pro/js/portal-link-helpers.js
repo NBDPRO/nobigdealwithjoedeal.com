@@ -15,8 +15,8 @@
  * Exposes: window.PortalLinkHelpers
  *   .resolveUrl(leadId)         → Promise<string>
  *   .copyForLead(lead)          → Promise<void>  (toast on success/fail)
- *   .smsForLead(lead)           → Promise<void>  (platform SMS, handoff fallback)
- *   .emailForLead(lead)         → Promise<void>  (platform email, handoff fallback)
+ *   .smsForLead(lead)           → Promise<void>  (review sheet, then platform SMS; handoff fallback)
+ *   .emailForLead(lead)         → Promise<void>  (review sheet, then platform email; handoff fallback)
  */
 (function () {
   'use strict';
@@ -258,6 +258,43 @@
     window.addEventListener('nbd:sms-outbox-ready', _registerPortalSmsReceipts, { once: true });
   }
 
+  // NBD-0308 #6 (Joe's live test, 2026-12-14): one tap on a "Send portal
+  // link" button texted or emailed the homeowner. The review sheet
+  // (send-confirm.js, lazy) now shows who it goes to and the exact words,
+  // and only the words the rep confirms go out. null = cancelled, or the
+  // sheet could not load: the caller sends nothing (fails closed). The
+  // sms: / mailto: handoff needs no sheet: the rep's own app is the review.
+  const SEND_CONFIRM_SRC = '/pro/js/send-confirm.js?v=2';
+  function _hasSheet() {
+    return !!(window.NBDSendConfirm && typeof window.NBDSendConfirm.ask === 'function');
+  }
+  async function _confirmPortalSend(o) {
+    try {
+      if (!_hasSheet()) {
+        if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+          await window.ScriptLoader.load(SEND_CONFIRM_SRC);
+        } else {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = SEND_CONFIRM_SRC;
+            s.defer = true;
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        }
+      }
+      if (!_hasSheet()) return null;
+      const ans = await window.NBDSendConfirm.ask(o);
+      return ans && typeof ans.draft === 'string' && ans.draft.trim() ? ans : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function _nameOf(lead) {
+    return ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name || '';
+  }
+
   // ─── SMS ────────────────────────────────────────────────────────
   // Mirror of Wave 41's prefilled-body + sms: handoff. Bails with a
   // toast when the lead has no phone (since there's no phone on the
@@ -303,6 +340,12 @@
 
       // Platform-first (NBDComms → Twilio); falls back to sms: handoff.
       if (window.NBDComms && typeof window.NBDComms.sendSMS === 'function') {
+        const okd = await _confirmPortalSend({
+          channel: 'sms', name: _nameOf(lead), to: lead.phone || phone, draft: body,
+          note: 'Check the link and the words. Nothing is sent until you tap Send text.',
+        });
+        if (!okd) { _toast('Portal link not sent', 'info'); return; }
+        body = okd.draft;
         const result = await window.NBDComms.sendSMS({
           to: lead.phone || phone,
           message: body,
@@ -401,6 +444,13 @@ Bookmark it; the link stays live as we work through the project.
 — ${brand}`;
 
       if (window.NBDComms && typeof window.NBDComms.sendEmail === 'function') {
+        const okd = await _confirmPortalSend({
+          channel: 'email', name: _nameOf(lead), to: email, draft: body, subject: subject,
+          note: 'Check the link and the words. Nothing is sent until you tap Send email.',
+        });
+        if (!okd) { _toast('Portal link not sent', 'info'); return; }
+        body = okd.draft;
+        if (okd.subject) subject = okd.subject;
         const result = await window.NBDComms.sendEmail({
           to: email,
           subject: subject,

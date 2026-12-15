@@ -132,6 +132,8 @@ function load(opts) {
       if (opts.mintFails && opts.mintFails(id, minted.length)) throw new Error('mint failed');
       return 'https://example.test/pro/portal.html?token=TOK-' + id;
     },
+    // The review sheet (send-confirm.js, NBD-0308 #6): the rep taps Send.
+    NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
     NBDComms: {
       sendSMS: async (a) => { sms.push(a); await flush(); return { success: true, mode: 'platform', sid: 'SM' + sms.length }; },
       sendEmail: async (a) => { email.push(a); await flush(); return { success: true, mode: 'platform', id: 'EM' + email.length }; },

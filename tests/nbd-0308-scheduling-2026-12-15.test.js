@@ -10,6 +10,7 @@
  *      Edit Info, the stage-move sheet or Add Event.
  *   5. Notes said "No notes yet" and sections hung on "Loading…" because the
  *      page loaded them one after another.
+ *   6. "Send portal link" texted or emailed the homeowner on one tap.
  *   8. A stage move left the old stage's tasks open and overdue.
  * Most checks run the real functions (sliced or loaded in a vm) with stubs.
  *
@@ -253,6 +254,53 @@ console.log('\n5. Customer page sections load together');
   vm.runInContext(sliceFn(ui, '_phaseEmpty') + '\n' + sliceFn(ui, 'loadPhotosByPhase') + '\nthis.run = loadPhotosByPhase;', phCtx);
   await phCtx.run('L1');
   ok('no signed-in user paints a message, not Loading photos', ph.innerHTML.indexOf('Loading') === -1 && ph.innerHTML.indexOf('Sign in again') > -1, ph.innerHTML);
+}
+
+// ── #6: the portal-link text / email waits for the rep's Send ───────────────
+console.log('\n#6 portal link send asks first');
+function portalPage(answer, opt) {
+  opt = opt || {};
+  const sms = spy(async () => ({ success: true, mode: 'platform' }));
+  const email = spy(async () => ({ success: true, mode: 'platform' }));
+  const asked = [];
+  const toasts = [];
+  const win = {
+    console: { log() {}, warn() {}, error() {}, info() {} },
+    setTimeout, clearTimeout, URL, Promise, encodeURIComponent,
+    document: { head: { appendChild() {} }, createElement: () => ({}), getElementById: () => null },
+    location: { href: '' },
+    showToast: (m, k) => toasts.push([k, String(m)]),
+    addEventListener() {}, dispatchEvent() {},
+    _mintPortalUrl: async (id) => 'https://x.test/pro/portal.html?token=T-' + id,
+    NBDComms: { sendSMS: sms, sendEmail: email },
+  };
+  if (!opt.noSheet) win.NBDSendConfirm = { ask: async (o) => { asked.push(o); return typeof answer === 'function' ? answer(o) : answer; } };
+  if (opt.noSheet) win.ScriptLoader = { load: async () => { throw new Error('offline'); } };
+  win.window = win;
+  vm.createContext(win);
+  vm.runInContext(read('docs/pro/js/portal-link-helpers.js'), win, { filename: 'portal-link-helpers.js' });
+  return { win, sms, email, asked, toasts, PLH: win.PortalLinkHelpers };
+}
+const LEAD = { id: 'L9', firstName: 'Pat', phone: '(513) 555-0100', email: 'pat@example.test' };
+{
+  let h = portalPage(null);
+  await h.PLH.smsForLead(Object.assign({}, LEAD));
+  ok('SMS: the sheet shows who and the text before anything goes', h.asked.length === 1 && h.asked[0].channel === 'sms' && h.asked[0].to === LEAD.phone && /T-L9/.test(h.asked[0].draft), JSON.stringify(h.asked));
+  ok('SMS: Cancel sends nothing and says so', h.sms.calls.length === 0 && h.toasts.some(([, m]) => /not sent/i.test(m)), JSON.stringify(h.toasts));
+  h = portalPage((o) => ({ draft: 'Edited: ' + o.draft }));
+  await h.PLH.smsForLead(Object.assign({}, LEAD));
+  ok('SMS: Send sends the words the rep confirmed, once', h.sms.calls.length === 1 && /^Edited: /.test(h.sms.calls[0][0].message));
+  ok('the sheet does not claim an AI wrote the portal text', h.asked[0].note && !/AI/.test(h.asked[0].note), String(h.asked[0].note));
+  h = portalPage(null);
+  await h.PLH.emailForLead(Object.assign({}, LEAD));
+  ok('Email: Cancel sends nothing', h.asked.length === 1 && h.asked[0].channel === 'email' && h.asked[0].subject && h.email.calls.length === 0);
+  h = portalPage((o) => ({ draft: o.draft, subject: 'New subject' }));
+  await h.PLH.emailForLead(Object.assign({}, LEAD));
+  ok('Email: Send uses the confirmed subject and body', h.email.calls.length === 1 && h.email.calls[0][0].subject === 'New subject' && /T-L9/.test(h.email.calls[0][0].body));
+  h = portalPage(null, { noSheet: true });
+  await h.PLH.smsForLead(Object.assign({}, LEAD));
+  await h.PLH.emailForLead(Object.assign({}, LEAD));
+  ok('if the sheet cannot load, nothing is sent (fails closed)', h.sms.calls.length === 0 && h.email.calls.length === 0);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
