@@ -103,6 +103,49 @@ async function mirrorStampFor(ctx, lead, src) {
   }
 }
 
+/** Stamp a charge key on an invoice that already holds the money (a link, no credit). */
+async function linkCreditKey(ctx, invoiceId, key) {
+  if (!invoiceId || !key) return;
+  const ref = ctx.db.collection('invoices').doc(invoiceId);
+  await ctx.db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return;
+    const keys = Array.isArray(s.data().stripeCreditKeys) ? s.data().stripeCreditKeys : [];
+    if (!keys.includes(key)) tx.update(ref, { stripeCreditKeys: keys.concat(key), updatedAt: FieldValue.serverTimestamp() });
+  });
+  const row = ctx.invoicesById.get(invoiceId);
+  if (row) {
+    const keys = Array.isArray(row.stripeCreditKeys) ? row.stripeCreditKeys : [];
+    if (!keys.includes(key)) row.stripeCreditKeys = keys.concat(key);
+  }
+}
+
+/**
+ * The CRM invoice a payment link names (pi.metadata.invoiceId), read straight
+ * from Firestore when it is not in the run's context: an older invoice with no
+ * companyId is not loaded by loadContext, and the ledger then booked the same
+ * payment on another invoice while the payment-link path credited this one
+ * (NBD-0181, 2026-12-15). Only the owner's own invoice counts. Read-only.
+ */
+async function hintedInvoice(ctx, invoiceId) {
+  if (!invoiceId || typeof invoiceId !== 'string') return null;
+  const have = ctx.invoicesById.get(invoiceId);
+  if (have) return have;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(invoiceId)) return null;
+  try {
+    const snap = await ctx.db.collection('invoices').doc(invoiceId).get();
+    if (!snap.exists) return null;
+    const inv = Object.assign({ id: snap.id }, snap.data());
+    const mine = inv.companyId ? inv.companyId === OWNER : (inv.userId === OWNER || inv.createdBy === OWNER);
+    if (!mine) return null;
+    ctx.invoicesById.set(inv.id, inv);
+    return inv;
+  } catch (e) {
+    logger.warn('[stripeLedger] hinted invoice read failed', { invoiceId, err: e && e.message });
+    return null;
+  }
+}
+
 // ── the booking step ─────────────────────────────────────────────────────
 /**
  * Credit one movement to the lead's CRM invoice — the one it links to, or the
@@ -114,21 +157,21 @@ async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun }) {
   const lead = ctx.leads.get(leadId);
   if (!lead) return { invoiceId: null, credited: false, why: 'lead_missing' };
   const invs = ctx.invoicesByLead.get(leadId) || [];
+  // Already counted on ANY of the company's invoices (another customer record,
+  // the payment-link path, an earlier run): link it there, never credit it
+  // again (NBD-0181, 2026-12-15 — one payment booked on two invoices).
+  const elsewhere = L.findCreditedInvoice([...ctx.invoicesById.values()], mv);
+  if (elsewhere) {
+    if (!dryRun && elsewhere.via !== 'stripeCreditKeys') await linkCreditKey(ctx, elsewhere.invoiceId, mv.key);
+    return { invoiceId: elsewhere.invoiceId, created: false, credited: false, why: 'already_credited_' + elsewhere.via };
+  }
   const pick = L.pickInvoice(invs, { stripeInvoiceId: stripeInvoice && stripeInvoice.id, chargeId: mv.key, amountCents: mv.amountCents });
   let invoiceId = pick.invoiceId;
   let created = false;
   // Already recorded by hand (Mark Paid) → link it, never count it twice.
   const dup = pick.why !== 'linked' ? L.findManualDuplicate(invs, mv) : null;
   if (dup) {
-    if (!dryRun) {
-      const ref = ctx.db.collection('invoices').doc(dup.invoiceId);
-      await ctx.db.runTransaction(async (tx) => {
-        const s = await tx.get(ref);
-        if (!s.exists) return;
-        const keys = Array.isArray(s.data().stripeCreditKeys) ? s.data().stripeCreditKeys : [];
-        if (!keys.includes(mv.key)) tx.update(ref, { stripeCreditKeys: keys.concat(mv.key), updatedAt: FieldValue.serverTimestamp() });
-      });
-    }
+    if (!dryRun) await linkCreditKey(ctx, dup.invoiceId, mv.key);
     return { invoiceId: dup.invoiceId, created: false, credited: false, why: 'already_recorded_by_hand' };
   }
   // The job was marked "Paid in full?" from Catch up (R6-2-8): this payment
@@ -201,6 +244,7 @@ async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun }) {
       balanceDue: plan.balanceDue,
       depositPaid: plan.depositPaid,
       stripeCreditKeys: plan.keys,
+      paidIntentIds: plan.intentIds,
       lastPaymentAt: plan.payment.at,
       status: plan.status,
       updatedAt: FieldValue.serverTimestamp(),
@@ -360,7 +404,7 @@ async function ingestCharge(ctx, chargeOrId, opts) {
   // (paidIntentIds). Link it, never credit it twice.
   let match;
   let booked = null;
-  const hinted = row.crmInvoiceIdHint && ctx.invoicesById.get(row.crmInvoiceIdHint);
+  const hinted = row.crmInvoiceIdHint ? await hintedInvoice(ctx, row.crmInvoiceIdHint) : null;
   if (hinted) {
     match = { leadId: hinted.leadId || null, method: 'crm_payment_link', confidence: 'high', candidates: [] };
     booked = { invoiceId: hinted.id, credited: false, why: 'credited_by_payment_link_path' };

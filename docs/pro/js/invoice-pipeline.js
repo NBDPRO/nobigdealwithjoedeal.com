@@ -868,6 +868,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         reversed: !!rev,
         reversalReason: rev && rev.reason ? String(rev.reason) : '',
         canReverse: !rev && reversalBlockedReason(inv, index) === '',
+        // An online payment the CRM may have counted twice (NBD-0181): the
+        // server decides whether it really is on another invoice too.
+        canRemoveDuplicate: !rev && isStripe && !!(p.paymentIntentId || p.stripeRef) && (Number(p.amount) || 0) > 0,
         index,
         atMs: k.atMs,
         amount: Number(p.amount) || 0,
@@ -915,6 +918,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const reverse = (r.canReverse && _isCompanyOwner())
         ? `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="reversePayment" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''} title="Typed the wrong amount, or the check bounced">↶ Reverse</button>`
         : '';
+      const dupBtn = (r.canRemoveDuplicate && _isCompanyOwner())
+        ? `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="removeDuplicateStripe" data-ip-id="${id}" data-ip-idx="${r.index}" title="This online payment is also recorded on another invoice">⧉ Remove duplicate</button>`
+        : '';
       const rkey = receiptKeyOf(p, r.index);
       const receipt = rs === 'draft'
         ? `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="sendReceipt" data-ip-id="${id}" data-ip-pay="${escHtml(rkey)}" data-send-receipt>✉️ Send receipt</button>`
@@ -932,6 +938,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             ${proof}
             ${receipt}
             ${reverse}
+            ${dupBtn}
           </div>
         </div>`;
     }).join('');
@@ -4056,6 +4063,52 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     }
   }
 
+  /**
+   * UI: take ONE duplicate copy of an online (Stripe) payment off this invoice
+   * (NBD-0181, 2026-12-15; owner side only). Asks the server for a dry run
+   * first and shows what would change; only on Yes does it write. Stripe is
+   * never touched (functions/stripe-duplicate-entry.js). → true when done.
+   */
+  async function removeDuplicateStripeUI(invoiceId, index) {
+    if (!invoiceId || !Number.isInteger(index)) return false;
+    if (!_isCompanyOwner()) { _toast('Only the company owner can remove a duplicate payment.', 'error'); return false; }
+    let args;
+    try {
+      const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
+      if (!snap.exists()) throw new Error('Invoice not found');
+      const p = ((snap.data() || {}).payments || [])[index];
+      if (!p) throw new Error('That payment changed — reopen the invoice and try again');
+      args = { invoiceId, index, cents: toCents(Number(p.amount) || 0), atMs: _tsMs(p.at) };
+    } catch (e) { _toast((e && e.message) || 'Could not load the invoice', 'error'); return false; }
+    try {
+      if (!window._functions || !window._httpsCallable) {
+        const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+        window._functions = window._functions || mod.getFunctions();
+        window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+      }
+      const call = window._httpsCallable(window._functions, 'removeDuplicateStripeEntry');
+      const dry = ((await call(Object.assign({ dryRun: true }, args))) || {}).data || {};
+      const plan = dry.plan || {};
+      if (dry.ok !== true || !plan.otherInvoiceId) throw new Error('the server did not find the duplicate');
+      const yesNo = (typeof window.nbdConfirm === 'function') ? window.nbdConfirm
+        : (m) => Promise.resolve(typeof window.confirm === 'function' ? window.confirm(m) : false);
+      const where = plan.otherInvoiceId === invoiceId ? 'earlier on this invoice' : 'on another invoice too';
+      const ok = await yesNo('This ' + formatCurrency(plan.cents / 100) + ' online payment is recorded ' + where + '. '
+        + 'Remove this copy? Total paid on this invoice goes from ' + formatCurrency(plan.amountPaidBefore) + ' to ' + formatCurrency(plan.amountPaidAfter)
+        + '. The payment in Stripe is not refunded or changed.');
+      if (!ok) return false;
+      const done = ((await call(Object.assign({ dryRun: false }, args))) || {}).data || {};
+      if (done.ok !== true || done.dryRun !== false) throw new Error('the server did not confirm the change');
+      _toast('Duplicate payment removed', 'success');
+      if (document.getElementById('nbd-inv-detail-host')) renderInvoiceDetail('nbd-inv-detail-host', invoiceId);
+      _refreshCustomerInvoices();
+      return true;
+    } catch (e) {
+      _toast('Could not remove the duplicate: ' + ((e && (e.message || e.code)) || 'error'), 'error');
+      return false;
+    }
+  }
+
   async function attachProofUI(invoiceId, index, recordedAtMs) {
     if (!invoiceId) return false;
     const db = getDb();
@@ -4842,6 +4895,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     reversalPairs,
     reversalBlockedReason,
     reversePaymentUI,
+    removeDuplicateStripeUI,
     paymentKey,
     findPaymentIndex,
     attachProofToPayments,
@@ -4955,6 +5009,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           const idx = parseInt(t.dataset.ipIdx, 10);
           const rec = t.dataset.ipRec != null ? Number(t.dataset.ipRec) : NaN;
           if (typeof IP.reversePaymentUI === 'function' && Number.isInteger(idx)) IP.reversePaymentUI(id, idx, rec);
+          break;
+        }
+        case 'removeDuplicateStripe': {
+          const idx = parseInt(t.dataset.ipIdx, 10);
+          if (typeof IP.removeDuplicateStripeUI === 'function' && Number.isInteger(idx)) IP.removeDuplicateStripeUI(id, idx);
           break;
         }
         case 'viewProof': {

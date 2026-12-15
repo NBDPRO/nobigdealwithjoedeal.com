@@ -192,6 +192,8 @@
      a small monospace badge above the card on hover, plus the
      browser-native title tooltip on every device. */
   .kc-name[data-customer-id]{position:relative;}
+  /* A customer with more than one job: each card names its job (2026-12-15). */
+  .kc-job{font-size:11px;font-weight:700;color:var(--orange,#BD5728);margin:-2px 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .kc-name[data-customer-id]:hover::after{
     content: attr(data-customer-id);
     position: absolute; top: -16px; right: 0;
