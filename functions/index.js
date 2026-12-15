@@ -570,6 +570,9 @@ exports.createSupplementInvoice = require('./supplement-invoice').createSuppleme
 // Reverse a mistyped or bounced manual payment (wave-1 money review, 2026-11-14):
 // owner side only, appends a negative ledger entry, never deletes. payment-reversal.js.
 exports.reversePayment = require('./payment-reversal').reversePayment;
+// NBD-0181 (2026-12-15): take ONE duplicate CRM ledger entry for a Stripe
+// payment off an invoice (owner only, dry run first); Stripe is never touched.
+exports.removeDuplicateStripeEntry = require('./stripe-duplicate-entry').removeDuplicateStripeEntry;
 
 // "Ok to text this customer from my phone?" (review R2-3-1 / R2-3-2,
 // 2026-10-06): the server check every phone send asks before Messages opens

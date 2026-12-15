@@ -267,6 +267,7 @@ const WOULD = {
   markEmailUnsubscribed: 'mark this email unsubscribed',
   createSupplementInvoice: 'make this invoice with its insurance supplements',
   reversePayment: 'reverse this payment',
+  removeDuplicateStripeEntry: 'remove this duplicate payment',
   messagingCenter: 'load your text threads',
   mintOwnerClaims: 'refresh your sign-in permissions',
   resolveAddress: 'look up this address',
