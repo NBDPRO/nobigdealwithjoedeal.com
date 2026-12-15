@@ -180,7 +180,9 @@ console.log('\ncrm-pipeline.js — the reported bug\'s actual fix (source-text)'
   const src = read('docs/pro/js/crm-pipeline.js');
   ok('the old hand-copied _jobStageSet is GONE (both copies)', !/_jobStageSet/.test(src));
   ok('the Jobs-tab COUNT BADGE now calls window.isJobStage',
-    /if \(window\.isJobStage && window\.isJobStage\(sk\)\) counts\.jobs\+\+;/.test(src));
+    // CRM-022 (2026-12-14): the count moved into _pipelineCounts, which renderLeads hands window.isJobStage
+    // (its use is driven in tests/crm-master-fix-g3-2026-12-14.test.js)
+    /isJobStage:\s*window\.isJobStage,/.test(src));
   ok('the Jobs-tab FILTER (the actual reported bug) now calls window.isJobStage',
     /return window\.isJobStage && window\.isJobStage\(sk\);/.test(src));
   ok('the old hand-copied _closedKeys revenue list is GONE',
