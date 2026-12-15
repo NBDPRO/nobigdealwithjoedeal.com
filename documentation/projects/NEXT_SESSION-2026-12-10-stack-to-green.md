@@ -5,6 +5,25 @@ this note was written (the updates below say what has landed since), no producti
 was done, each PR's conflict recipe, the start-up budget and the open questions are in
 [SESSION-2026-12-10-stack-to-green](SESSION-2026-12-10-stack-to-green.md).
 
+**Final reading 2026-12-15 (about 17:50 UTC; `main` `0894f1d60`, and the merge queue held #3405 and #3467, other
+sessions' PRs, at 17:49): the lane is complete, and every paragraph below is history.** All seven PRs are on `main`: #3429 (11 Dec 01:44:45 UTC, `5b60c532b`), #3424 (12 Dec
+16:04:25, `ab85af3a9`), #3433 (14 Dec 13:48:38, `36b072fba`), #3435 (14 Dec 16:55:56, `236562c64`), #3427 (14 Dec
+18:40:40, `e6d4984a9`), #3432 (14 Dec 19:53:15, `4b0d2f464`) and, last, **#3436 (15 Dec 17:29:47 UTC, `b5fd16a0b`)**.
+The `jdealtia-sys` login (the one Jo and every session use) took #3436 out of draft at 16:59:19 UTC and queued it at
+17:00:28; the session that wrote this did neither, and pushed nothing to the branch after 03:12:49 UTC (head
+`b87b21338`, the head that landed). It went in behind #3478 and #3475 (#3479 and the docs PR #3483 had landed by then),
+needed no refresh, and landed 29 minutes 19 seconds after it was queued; #3465, queued behind it, landed at 17:32:04
+(`0894f1d60`). Item 1 below is done. The Pro demo zero-network walk is green again: #3479 (landed 16:45:11 UTC; four
+lines in the helper of `tests/record-tab-catchup-2026-12-10.test.js`, which now skips controls inside a closed "More
+details") fixed the two assertions that #3425 landed red, and the job passed on all five queue runs that ran it (#3479,
+#3478, #3475, #3436 and #3465). Still open: items 3, 5 and 6 below; the phone checks, which test #3436 only after the
+deploy of `0894f1d60` (or a later push) has succeeded (the deploy run for `b5fd16a0b` was cancelled at 17:32:08 UTC when
+the next push's run replaced it, which is how that workflow's concurrency group works); and #3436's cost import, which
+is still a dry run (a real run needs the complete cost book, Jo's figures for the ten new items and Jo's OK in chat; the
+session note's 14 Dec 17:50 section says why). **New in item 3: #3467 and #3484 write the loader number 317 that `main`
+now has.** The session note's 17:45 section has the six queue entries, the queue-run evidence, the deploy state and the
+open PRs read against `main` now; where it and the paragraphs below disagree, it wins.
+
 **Update 2026-12-15 (about 00:38 UTC; read then, so re-read `main`, the queue and the PR heads):** #3461 (queued 00:04,
 **landed 00:28:41 UTC**, `f0298807d`) and #3468 (queued 00:06, **landed 00:35:58**, `92e9bc060`), both queued by someone
 else, are on `main`; nothing is queued. #3461 conflicted with #3436 (loader 300 against 311 on both CRM pages, and line 118
@@ -86,7 +105,8 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
 
 ## Do next, in order
 
-1. **Jo takes #3436 out of draft and queues it** (the 16 required checks on its head are green; the night hold, near
+1. **Done on 15 Dec (the final reading above): #3436 landed at 17:29:47 UTC, and the rest of this item is history.**
+   It read: **Jo takes #3436 out of draft and queues it** (the 16 required checks on its head are green; the night hold, near
    the end of this item, is over by the clock). Its head is `b87b21338` (pushed 03:12:49 UTC, 23 seconds after #3472
    landed: a merge of the old head `7755382f8` and #3472's queue commit, with the loader tag moved to 317); CI run
    49453158271 (started 03:12:54 UTC) finished at 03:26:50 UTC (first attempt, nothing re-run) with 26 of 27 checks
@@ -106,7 +126,8 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    #3425 landed with its new step "Run the record button on Catch up check" failing (2 of 13 assertions; the session
    note's 21:55 section), and that job is not one of the 16 required checks, so it blocks nothing (it also runs on a
    notes-only PR once `main` has moved past that PR's recorded base commit, as it did on the docs PR #3483; the session
-   note's 15 Dec section says why). Push nothing to its branch while it is queued (a push is expected to drop it from
+   note's 15 Dec section says why). **Fixed on 15 Dec: #3479 landed at 16:45:11 UTC, and the job has passed on the five
+   queue runs that ran it since (the final reading above).** Push nothing to its branch while it is queued (a push is expected to drop it from
    the queue; this has not been tried). If the queue
    drops it, read the reason first. `MERGE_CONFLICT`: another PR landed first and rewrote the same two loader tag
    lines (`script-loader.js?v=` in `docs/pro/dashboard.html` and `customer.html`). Refresh by "merge `main`, keep the
@@ -124,7 +145,21 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    the dashboard one to 2595 KB.
 2. **When a PR's checks show `Install Playwright chromium` failing** with `E: Unable to locate package fonts-unifont`,
    it is a runner fault: wait for the whole run to finish, then re-run only the failed jobs. #3437 adds a guard for it.
-3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC and
+3. **Tell the owners of the PRs that collide with this stack.** **Read again at 17:40 UTC on 15 Dec (`main`
+   `0894f1d60`; the older readings that follow are history):** `main` writes 317 for the loader and 11 for
+   `portal-link-helpers.js`. A trial merge with `main` is clean for #3405, #3419, #3420, #3422, #3458, #3467, #3481 and
+   #3484, and conflicts for #3412 and #3413 (the workout files, which this lane never touched), #3464, #3474, #3476,
+   #3477, #3480 and #3482 (the loader or `portal-link-helpers.js` tag lines in the CRM pages, and for some also
+   `script-loader.js`, `documentation/INDEX.md`, a test or other files). **#3467 and #3484 each change `script-loader.js`
+   (4 lines and 1 line) and write `?v=317`, the number #3436 put on `main`:** their merges are clean because both sides
+   made the same edit to the tag lines, so git will not warn, but the file would change under a tag that `main`
+   already serves for other bytes (the repo's rule is that a changed file takes a new tag; hosting serves JS with
+   `max-age=0, must-revalidate`, so browsers revalidate it anyway, but CI cannot check the rule). #3467 was added to
+   the merge queue at 17:48:04 UTC, behind #3405 (17:35:21); #3484 is a draft. Each needs a number above 317 that no
+   other open PR uses (322, 324, 325, 372 and 373 are taken).
+   #3464 (289), #3482 (300) and #3480 (307) are below `main`'s 317 and need a free number above it too; #3474, #3476,
+   #3477, #3481 and #3422 write 322, 324, 325, 372 and 373. #3482 writes 6 for `portal-link-helpers.js`, below `main`'s
+   11, so it needs a number above 11. Older readings: (the loader numbers were read 14 Dec at 23:41 UTC and
    on 15 Dec at 00:17, 00:32, 01:24, 01:28, 02:00 and 03:28 UTC; from 00:32 on they were unchanged except for #3480,
    which has written 307 since its push at 01:36:06 (and the draft #3482, opened at 01:38 UTC, writes 300); `main` is
    316 for the loader since #3472 landed at 03:12:26 (307 from #3473's landing at 02:45:56, 300 from #3461's at
@@ -167,7 +202,7 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    whether it opened before anyone else edits `firestore.rules` (on 14 Dec there was no such branch on GitHub and no pull
    request); #3424's rule, now on `main`, already fixes booked leads for the solo owner and a company admin.
 5. **Walk the phone checks** in the descriptions of #3432, #3427 and #3436 and #3424's (two minutes each, owner login; #3424,
-   #3427 and #3432 are on `main` already, so their checks are now checks of the live site, and #3436's waits for its landing).
+   #3427 and #3432 are on `main` already, so their checks are now checks of the live site, and #3436, which landed at 17:29:47 UTC on 15 Dec, waits only for the deploy).
    None has been reported back as walked (this session has no phone).
 6. **Answer the questions waiting on Jo** (listed per PR in the session note). Each has a conservative default, so
    nothing blocks a merge.

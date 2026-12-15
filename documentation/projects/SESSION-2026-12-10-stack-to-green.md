@@ -15,6 +15,79 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-15 (about 17:45 UTC): #3436, the last PR of the lane, landed at 17:29:47 UTC in a stack of six queued between 16:34 and 17:08
+
+**Read at 17:40 UTC (the queue and the deploy runs again at 17:49); `main` is `0894f1d60`, and all seven PRs of this
+lane are on `main`.** At 17:49 the merge queue held two entries, both other sessions' PRs: #3405 (added 17:35:21 UTC)
+and #3467 (added 17:48:04). The sections below are history; where they and this one disagree, this one wins. The
+`jdealtia-sys` login (the one Jo and every session use) took #3436 out of draft at 16:59:19 UTC and queued it at
+17:00:28. This session took nothing out of draft, queued nothing, merged nothing and pushed nothing to #3436 after
+03:12:49 UTC (head `b87b21338`, the head that landed). No production data was written and no script was run with
+`--apply` or `--yes`; the cost import (below) has never been run for real.
+
+- **The six queue entries.** Each entry's queue branch is built on the one ahead of it, and they landed in the order
+  they were queued (times are UTC on 15 Dec; the squash commit is what `main` got):
+
+  | PR | queued | landed | queued to landed | squash | queue run |
+  |---|---|---|---|---|---|
+  | #3479 (the walk's test helper) | 16:34:43 | 16:45:11 | 10 min 28 s | `31f2e2681` | 49591123940 |
+  | #3483 (the lane notes) | 16:36:22 | 16:58:12 | 21 min 50 s | `9a7b7ec49` | 49591467578 |
+  | #3478 (design polish, 17 files) | 16:38:02 | 17:06:02 | 28 min 0 s | `958bb918e` | 49591782650 |
+  | #3475 (Dependabot, `functions` non-major group, 2 files) | 16:46:51 | 17:19:33 | 32 min 42 s | `ffd30978d` | 49593780548 |
+  | #3436 | 17:00:28 | 17:29:47 | 29 min 19 s | `b5fd16a0b` | 49596761372 |
+  | #3465 (/pro landing: drop Yelp, 2 files) | 17:07:34 | 17:32:04 | 24 min 30 s | `0894f1d60` | 49598327816 |
+
+  #3436 left draft at 16:59:19 and #3465 at 17:06:27 (a draft cannot be queued).
+- **Entries queued behind another one waited two to three times as long as single ones.** Alone, on the morning of 15
+  Dec, #3471, #3473 and #3472 took 12 min 33 s, 9 min 14 s and 10 min 36 s from queue to landing (sections below); here,
+  #3479 was first and took 10 min 28 s, and the five behind another entry took 21 min 50 s to 32 min 42 s. Each queue run
+  builds the same 24 jobs and up to three overlap, so they probably compete for runners; that was not measured.
+- **#3436 needed no refresh.** None of #3479, #3483, #3478 and #3475 changed the loader tag lines or the
+  `portal-link-helpers.js` tag lines, so a trial merge of head `b87b21338` with each of their squash commits was clean;
+  the merge with #3475's (`ffd30978d`) has tree `d90e2bda7`, which is the tree of #3436's own squash commit `b5fd16a0b`.
+  Its queue run (49596761372) ended with 23 of 24 jobs green (all 16 required checks among them) and the optional
+  "Mobile realtime suite (Chromium)" cancelled at 17:29:47, the second #3436 landed. `main` now serves loader 317 and
+  `portal-link-helpers.js` 11 on `dashboard.html`, `customer.html` and `photo-review.html`.
+- **The Pro demo zero-network walk is green again.** #3479 (4 lines in the helper of
+  `tests/record-tab-catchup-2026-12-10.test.js`, which now skips controls inside a closed "More details") fixed the two
+  assertions that #3425 landed red (the 21:55 section of 14 Dec, below). The job, which is not one of the 16 required
+  checks, concluded success on the queue runs of #3479 (job finished 17:04:13), #3478 (17:21:35), #3475 (17:29:46),
+  #3436 (17:44:10) and #3465 (17:43:51). On #3483's run, 7 optional jobs, the walk among them, were skipped because that
+  PR changes notes only, so a green run there says nothing about the walk. The runs of #3479 and #3478 show "cancelled"
+  overall only because their optional mobile WebKit job was cancelled (as was the realtime suite on #3436's run); the
+  rest of each run succeeded.
+- **Deploys (read at 17:44 UTC).** A push to `main` runs the Firebase deploy workflow (hosting first, then rules,
+  storage and functions); its concurrency group keeps one run going and replaces a pending one (`cancel-in-progress:
+  false`). `958bb918e` (#3478) deployed (success, 17:06:04 to 17:16:20). `ffd30978d` (#3475, a `functions` dependency
+  bump) began deploying at 17:30:30 and was at its Cloud Functions step at 17:44. The run for `b5fd16a0b` (#3436) was
+  cancelled at 17:32:08 when the run for `0894f1d60` (49603551492, waiting at 17:44) replaced it: that is how the group
+  works, not a failure. A deploy ships the whole tree, so #3436's code goes out with the deploy of `0894f1d60` (or a
+  later push), and its phone checks mean something only after that run has succeeded.
+- **Open PRs against `main` (`0894f1d60`), read at 17:40 UTC with read-only trial merges** (other sessions' PRs, only
+  read; run `git merge-tree --write-tree <main> <head>` again before telling an owner, since heads move within minutes:
+  #3422 and #3481 read as conflicts at 17:33 on older heads and as clean at 17:40 on newer ones). Clean: #3405, #3419,
+  #3420, #3422, #3458, #3467, #3481 and #3484. Conflicting: #3412 and #3413 (the workout files, `tests/ci-manifest.json`
+  and one test; this lane never touched them), and #3464, #3474, #3476, #3477, #3480 and #3482 (the loader or
+  `portal-link-helpers.js` tag lines in the CRM pages, and for some also `script-loader.js`, `documentation/INDEX.md`, a
+  test or other files). Loader numbers on the heads: 289 (#3464), 300 (#3482) and 307 (#3480) are below `main`'s 317, so
+  each needs a free number above 317 when it takes `main` in; 322 (#3474), 324 (#3476), 325 (#3477), 372 (#3481) and 373
+  (#3422) are above it. `portal-link-helpers.js`: `main` is 11; #3482 writes 6 and changes the file, so it needs a number
+  above 11.
+- **Two open PRs write a loader number that is already live.** #3467 (4 lines of `script-loader.js` changed) and #3484
+  (1 line) write `?v=317`, the number #3436 put on `main`. A trial merge of either is clean, because both sides made the
+  same edit to the two tag lines, so git raises nothing; but the file would then change under a tag that `main`
+  already serves for the old bytes, against the repo's rule that a changed file takes a new tag (`firebase.json` serves
+  JS with `max-age=0, must-revalidate`, so browsers revalidate the file anyway; the rule and its test exist all the
+  same). #3467 was added to the merge queue at 17:48:04 UTC, behind #3405; #3484 is a draft. Each needs a number above
+  317 that no other open PR uses. CI cannot catch it (the asset-version test's bump-on-change check needs git history,
+  which CI's shallow checkout lacks): run it locally on the PR after taking `main`. Item 3 of the NEXT note is the job
+  of telling their owners.
+- **Still waiting on Jo** (the per-PR questions are in the "Waiting on Jo" section below): walk the two-minute phone
+  checks in the descriptions of #3424, #3427, #3432 and #3436 once the deploy has succeeded (none has been walked; this
+  session has no phone); decide #3436's cost import (its dry-run diff predates #3466, so a real run needs the whole cost
+  book, figures for the ten new items and Jo's OK in chat; the 17:50 section of 14 Dec, below, says why); and say yes or
+  no to the small runner change in the `die()` offer (the 21:55 section of 14 Dec; still only an offer).
+
 ## Update 2026-12-15 (about 00:38 UTC, read again at 01:39, 02:00 and 03:28): #3461, #3468, #3469, #3470, #3471, #3473 and #3472 landed, #3436 was refreshed onto #3461, #3471, #3473 and #3472, and the 23:53 section was fact-checked
 
 **Read at 00:38 UTC.** `main` was `92e9bc060` then (from 00:35:58 until 01:27:40). **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
@@ -440,6 +513,8 @@ landing); their reasons were not read.
   **`main` now carries it**: the walk is expected to be red on every later PR's queue run, #3436's included, until the
   check or the layout is fixed. It blocks nothing and is not part of this lane's change; the PR's owner is the first
   session.
+  **Fixed on 15 Dec:** #3479 (4 lines in the test helper) landed at 16:45:11 UTC, and the job has passed on the five
+  queue runs that ran it since (the 17:45 section at the top).
 - **#3436 and #3438 together failed a suite that neither fails alone, so #3436's head was changed before it moved.** The
   rehearsed merge of #3436's `c66c73040` with #3438's group commit `5d2c4acf6` ran the whole node bucket at 1359 of 1360:
   `portal-preview-not-a-view-2026-12-10.test.js` (new in #3438) loads `portal-link-helpers.js` in a vm with a fake
