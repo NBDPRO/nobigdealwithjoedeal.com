@@ -15,7 +15,7 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
-## Update 2026-12-15 (about 00:38 UTC, read again at 01:39): #3461 and #3468 landed, #3436 was refreshed onto #3461, and the 23:53 section was fact-checked
+## Update 2026-12-15 (about 00:38 UTC, read again at 01:39 and 02:00): #3461 and #3468 landed, #3436 was refreshed onto #3461, and the 23:53 section was fact-checked
 
 **Read at 00:38 UTC.** `main` is `92e9bc060`. **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
 merge queue at 00:04:20 UTC and **landed at 00:28:41 UTC** (`f0298807d`); **#3468** (a test that catches contractor cost and
@@ -45,6 +45,22 @@ until #3469 added a line to `documentation/INDEX.md`, which it now conflicts on;
 and #3480 still conflict on the two loader lines (#3472, #3474, #3476 and #3477 also on `documentation/INDEX.md` and the D2D
 test line, #3477 on the field-wrap test too, #3467 on `script-loader.js`). The loader numbers read at 01:28 are the ones
 read at 00:32.
+
+**Read again at 02:00 UTC (the latest reading in this section; re-read before relying on it).** `main` is `8c834a466`:
+**#3470** (CRM group 3, another session's ready PR, ten files) was added to the merge queue again at 01:41:44 UTC (its
+first stay, 01:17:48 to 01:27:40, ended when #3469 landed) and **landed at 01:53:05 UTC**, 11 minutes 21 seconds
+later, and the queue is empty again. It does not change the loader tag, which stays 300 on both pages. #3436's head is
+still `7778433e1` (a draft, no queue event), and a trial merge of it with `8c834a466` is clean (tree `0560e7d87`);
+that tree was gated on #3470's queue commit, which is the commit that landed, at 01:43 to 01:50 UTC: the 11 quick
+gates, smoke 4450 of 4450 and the whole node bucket 1372 of 1372 suites pass (start-up budget unchanged: 126 of 128
+script tags, 15 of 16 KB blocking, 1333 of 1387 KB shipped local script), so no push was made for #3470 either. Trial
+merges with `main` at 02:00 (only read; none of these is this lane's PR): #3422, #3473 (head `cc8feaac3`, pushed at
+01:55:09 UTC with `8c834a466` merged in) and #3480 (head `bdb39c985`, pushed at 01:36:06) merge cleanly; **#3481 (head
+`84f275d99`, unchanged) merged cleanly with `9a404eb33` but now conflicts on `docs/pro/dashboard.html`, a page #3470
+changed**; #3464, #3467, #3472, #3474, #3476 and #3477 conflict on the same files as at 01:29. Loader numbers re-read
+at the same time: the same as at 00:32 except that #3480 now writes 307 (it wrote 306 until its push at 01:36:06) and
+**#3473 writes 307 too, so those two PRs (other sessions' drafts) collide with each other on the cache-bust number and
+one of them needs another**; #3436's 311 is still unique.
 
 - **What the landings did to #3436.** #3461's commit writes loader tag 300 on both CRM pages and carries a D2D cache-bust
   pin edit of its own, so merging `main` into #3436 conflicted on the two loader lines (300 against 311) and on line 118 of

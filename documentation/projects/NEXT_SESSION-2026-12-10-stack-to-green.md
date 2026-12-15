@@ -24,6 +24,13 @@ of 27 checks green, the only red being the non-required Pro demo walk, so #3436 
 queue (item 1). A trial merge of it with `9a404eb33` is clean (tree `4a06ac2e2`, gated at 1371 of 1371 suites), so nothing
 was pushed for #3469.
 
+**Latest reading (about 02:00 UTC):** #3470 (CRM group 3, another session's ready PR; ten files, not the loader tag)
+was added to the queue again at 01:41:44 UTC and landed at 01:53:05 UTC (`8c834a466`), so `main` is `8c834a466` and
+the queue is empty again. #3436's head is unchanged (`7778433e1`, a draft, no queue event); a trial merge of it with
+`8c834a466` is clean (tree `0560e7d87`, gated at 1372 of 1372 suites, smoke 4450 of 4450, start-up budget unchanged),
+so nothing was pushed for #3470 either. Two other sessions' drafts, #3473 and #3480, now both write the loader number
+307 (#3480 wrote 306 until its push at 01:36:06); that is theirs to fix, and #3436's 311 is still unique.
+
 **Earlier update 2026-12-14 (about 23:53 UTC; `main` and the numbers below were read at 23:50), before #3461 and #3468 were
 queued for the landings (#3461 had also been queued at 23:03 and dropped at 23:10):** #3442 (22:37 UTC,
 `93b77ccec`, loader tag 297), #3443 (23:09, `6c71192ee`, 298) and #3444 (23:41, `f3228425d`, 299), all opened by other
@@ -59,9 +66,9 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    49430105217 (00:33:14 to 01:02:32 UTC) finished 26 of 27 green, all 16 required checks green by 00:50:07, the only red
    being the non-required Pro demo walk (as on the previous head `3f62021eb`; its description records both). It
    is the last PR of this lane (#3435, #3427 and #3432 landed, and so did #3423, #3438, #3434, #3431, #3425, #3442, #3443,
-   #3444, #3461 and #3468, which other sessions opened). Nothing is queued ahead of it, and it merges cleanly with `main`
-   (`9a404eb33`, after #3469 landed at 01:27:40 UTC without touching the loader tag: trial merge tree `4a06ac2e2`, gated at
-   1371 of 1371 suites). If another PR that changes the loader tag lands
+   #3444, #3461, #3468, #3469 and #3470, which other sessions opened). Nothing is queued ahead of it, and it merges cleanly
+   with `main` (`8c834a466`, after #3469 (01:27:40 UTC) and #3470 (01:53:05) landed without touching the loader tag: trial
+   merge tree `0560e7d87`, gated at 1372 of 1372 suites). If another PR that changes the loader tag lands
    before it is queued it will conflict again, and the session that wrote this refreshes it by full SHA right after that
    landing (not if it is queued by then). Re-read `main`, the queue and the PR head, and run `git merge-tree --write-tree
    <head> <main>` (a bare tree id means clean), before queueing. The "Pro demo zero-network walk (Chromium)" job is expected to be red on its queue run: #3425 landed
@@ -81,7 +88,7 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    evidence). No ceiling is raised: #3435 lowered the dashboard one to 2595 KB.
 2. **When a PR's checks show `Install Playwright chromium` failing** with `E: Unable to locate package fonts-unifont`,
    it is a runner fault: wait for the whole run to finish, then re-run only the failed jobs. #3437 adds a guard for it.
-3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC and again at 00:17, 00:32 and 01:24 UTC (unchanged between the last two); `main`
+3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC and again at 00:17, 00:32 and 01:24 UTC (unchanged between the last two) and at 02:00 UTC (changed only for #3480, which now writes 307, as #3473 does); `main`
    is 300 for the loader since #3461 landed, and a PR's number can move whenever it is pushed; the other tags below were read at about 21:53 UTC, before #3442 to #3444 landed, so re-read them).
    `script-loader.js?v=`: #3427 and #3432 landed at 294 and 295 (the four landings after them left it there), then #3442,
    #3443 and #3444 at 297, 298 and 299, so #3464 (writes 289) and #3467 (writes 291) are below `main`'s
