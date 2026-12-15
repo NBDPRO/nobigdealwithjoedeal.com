@@ -351,7 +351,7 @@ tests are invented. Nothing was read from or written to production.
     edits the same customer while the question is open is overwritten for the fields the write names.
   - The unsaved-drafts key `nbd_v2_kept_drafts_v1` is removed by the sign-out purge in `nbd-auth.js` (the list says "until you
     sign out"). Adding the key to the purge's keep-list is an owner decision; `nbd-auth.js` was not touched.
-  - A double tap on Duplicate on the Estimates list makes two copies. Not new; not changed.
+  - A double tap on Duplicate on the Estimates list used to make two copies. Fixed on main by #3436 (one copy per tap); after the merge on 2026-12-15 that guard also covers this branch's clearing of the first customer's details.
   - A customer removed outright (not flagged deleted) while the Assign question is open is not caught: the rules answer a permanent delete with a refusal, which reads as "could not be read", the same as no signal. Only a customer that says it is deleted is refused after the question (G4).
 
 ## Gates, repair pass (2026-12-11)
