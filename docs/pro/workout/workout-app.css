@@ -74,3 +74,66 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
 .wa-tick button:focus-visible{outline:2px solid var(--ac-text);outline-offset:2px;}
 
 .ds-sync-badge{position:fixed;top:calc(var(--sat) + 68px);right:max(16px,env(safe-area-inset-right,0px));z-index:9999;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:rgba(189,87,40,.12);border:1px solid rgba(189,87,40,.3);color:var(--ac-text,#E4783F);transition:opacity .4s;opacity:0;pointer-events:none;}
+
+/* The home cards under the coach card (js/workout-home.js). Cards sit on --paper like the coach card; text on the page itself uses the page hooks. */
+.wa-home{display:flex;flex-direction:column;gap:12px;margin-top:12px;}
+.wa-hc{background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;min-width:0;}
+.wa-hc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;}
+.wa-hc h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ac-text);}
+.wa-hc-lead{margin-top:8px;font-size:15px;line-height:1.4;}
+.wa-hc-sub{margin-top:10px;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+.wa-hc-note{margin-top:6px;font-size:13px;line-height:1.4;color:var(--muted);}
+.wa-hc-empty{margin-top:8px;font-size:14px;line-height:1.45;color:var(--muted);}
+.wa-hc-go{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:8px;background:var(--ac);color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}
+.wa-hc-go:hover{background:#A14A22;}
+/* The plan card carries Start (workout-home.js sets .wa-has-plan): the coach card's own Start steps back so there is one. */
+.wa-has-plan .wa-main #wcCard [data-coach-action="start"]{display:none;}
+.wa-hc-link{min-height:44px;margin-top:8px;padding:0 2px;border:0;background:none;color:var(--ac-text);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.wa-pl{list-style:none;margin-top:8px;border-top:1px solid var(--rule);}
+.wa-pl li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px;}
+.wa-pl-n{min-width:0;overflow-wrap:anywhere;}
+.wa-pl-t{flex-shrink:0;font-variant-numeric:tabular-nums;color:var(--muted);}
+.wa-rest{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.wa-rest-chip{display:inline-flex;gap:4px;align-items:baseline;padding:5px 9px;border-radius:999px;font-size:13px;border:1px solid var(--rule);}
+.wa-rest-chip.fresh{border-color:var(--grn);}
+.wa-rest-chip.fresh b{color:var(--grn);}
+.wa-rest-chip.mid b{color:var(--gold);}
+.wa-rest-chip.recent b{color:var(--ac-text);}
+.wa-list{list-style:none;margin-top:6px;}
+.wa-list li{padding:6px 0;font-size:14px;line-height:1.4;border-bottom:1px solid var(--rule);}
+.wa-list li:last-child{border-bottom:0;}
+.wa-list small{color:var(--muted);}
+.wa-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;text-align:center;}
+.wa-stats-2{grid-template-columns:repeat(2,minmax(0,1fr));}
+.wa-stats b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;}
+.wa-stats small{display:block;font-size:12px;color:var(--muted);}
+.wa-wbar{position:relative;height:12px;margin-top:10px;border-radius:6px;background:var(--rule);overflow:hidden;}
+.wa-wbar-band{position:absolute;top:0;bottom:0;background:var(--muted);opacity:.35;}
+.wa-wbar-fill{position:absolute;top:3px;bottom:3px;left:0;border-radius:3px;background:var(--ac);}
+.wa-wbar-fill.in,.wa-wbar-fill.above{background:var(--grn);}
+.wa-big{margin-top:8px;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;}
+.wa-big b{font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:700;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums;}
+.wa-up{color:var(--grn);font-weight:600;}
+.wa-flat{color:var(--muted);}
+.wa-lifts li{display:flex;align-items:baseline;gap:8px;}
+.wa-lifts li span{flex:1;min-width:0;overflow-wrap:anywhere;}
+.wa-lifts li b{font-variant-numeric:tabular-nums;}
+.wa-month{width:100%;margin-top:8px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;}
+.wa-month th,.wa-month td{padding:7px 4px;text-align:right;border-bottom:1px solid var(--rule);}
+.wa-month th[scope="row"],.wa-month thead th:first-child{text-align:left;font-weight:500;color:var(--muted);}
+.wa-month thead th{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+.wa-month tbody tr:last-child th,.wa-month tbody tr:last-child td{border-bottom:0;}
+.wa-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+.wa-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.wa-badge{padding:5px 10px;border-radius:999px;border:1px solid var(--gold);font-size:13px;}
+.wa-prog{height:10px;margin-top:6px;border-radius:5px;background:var(--rule);overflow:hidden;}
+.wa-prog span{display:block;height:100%;width:0;background:var(--ac);}
+.wa-hc-tools{display:flex;gap:6px;}
+.wa-hc-tools button,.wa-hidden button,.wa-edit{min-height:44px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.wa-hc-tools button:disabled{opacity:.35;cursor:default;}
+.wa-hc.editing{border-style:dashed;}
+.wa-hidden{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.wa-hidden .wa-hc-sub{flex-basis:100%;color:var(--page-muted,var(--muted));}
+.wa-edit{align-self:center;border-color:var(--page-rule,var(--rule));color:var(--page-ac,var(--ac-text));}
+.wa-hc button:focus-visible,.wa-hidden button:focus-visible,.wa-edit:focus-visible{outline:2px solid var(--ac-text);outline-offset:2px;}
+@media (min-width:760px){.wa-main{max-width:960px;}.wa-home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}.wa-home .wa-hc-plan,.wa-home .wa-hidden,.wa-home .wa-edit{grid-column:1/-1;}}

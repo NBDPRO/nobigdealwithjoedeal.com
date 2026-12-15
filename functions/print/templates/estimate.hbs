@@ -47,6 +47,16 @@
     {{#if summary.body}}<p class="hero-sub">{{summary.body}}</p>{{/if}}
   </div>
 
+  {{!-- Scope standard: the one-line scope and the Customer Total lead the
+       document; the "subject to confirmation" line sits under them. --}}
+  {{#if scope}}
+  <div class="scope-box avoid-break">
+    <div class="scope-box-line">{{scope.oneLine}}</div>
+    <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
+  </div>
+  {{/if}}
+
   {{#if stats}}
   <div class="stat-grid">
     {{#each stats}}
@@ -82,22 +92,32 @@
       <div class="tier-sub">{{this.subtitle}}</div>
       <div class="tier-price">{{money this.total}}</div>
       {{#if this.priceNote}}<div class="tier-price-note">{{this.priceNote}}</div>{{/if}}
+      {{#if this.payLine}}<div class="tier-pay">{{this.payLine}}</div>{{/if}}
       <ul class="tier-features">
         {{#each this.features}}<li>{{this}}</li>{{/each}}
       </ul>
     </div>
     {{/each}}
   </div>
+  {{#if financeNote}}<p class="tier-pay-note">{{financeNote}}</p>{{/if}}
 </section>
 {{/if}}
 
 {{!-- ─────────── 4. LINE ITEMS ─────────── --}}
+{{!-- A price prints on a line only when the payload says this copy is itemized (linePricing). The Customer Total
+      copy lists the work by name. A payload with no flag gets no price column, whatever its lines carry. --}}
 {{#if lines.length}}
 <section class="page-break">
+  {{#if linePricing}}
   <h2 class="keep-with-next">Scope &amp; Pricing</h2>
   <p class="meta" style="margin-bottom: var(--s-3);">Itemized breakdown of materials and labor included in this estimate.</p>
+  {{else}}
+  <h2 class="keep-with-next">Scope of Work Included</h2>
+  <p class="meta" style="margin-bottom: var(--s-3);">The work included in this estimate.</p>
+  {{/if}}
   <table class="estimate-lines">
     <thead>
+      {{#if linePricing}}
       <tr>
         <th style="width:11%;">Code</th>
         <th>Description</th>
@@ -106,9 +126,15 @@
         <th style="width:13%;" class="num">Unit Price</th>
         <th style="width:14%;" class="num">Line Total</th>
       </tr>
+      {{else}}
+      <tr>
+        <th colspan="6">Work included</th>
+      </tr>
+      {{/if}}
     </thead>
     <tbody>
       {{#each lines}}
+      {{#if @root.linePricing}}
       <tr class="avoid-break">
         <td class="line-code">{{this.code}}</td>
         <td>
@@ -120,6 +146,14 @@
         <td class="num money">{{money this.unitPrice}}</td>
         <td class="num money"><strong>{{money this.lineTotal}}</strong></td>
       </tr>
+      {{else}}
+      <tr class="avoid-break">
+        <td colspan="6">
+          <strong>{{this.description}}</strong>
+          {{#if this.category}}<div class="line-cat">{{this.category}}</div>{{/if}}
+        </td>
+      </tr>
+      {{/if}}
       {{/each}}
     </tbody>
     <tfoot>
@@ -156,6 +190,26 @@
   {{/if}}
 </section>
 
+{{!-- ─────────── 5b. WHAT IS / IS NOT INCLUDED ─────────── --}}
+{{#if scope}}
+{{#if scope.included.length}}
+<section class="avoid-break" style="margin-top: var(--s-6);">
+  <h2>What Is Included</h2>
+  <ul class="scope-list">
+    {{#each scope.included}}<li><strong>{{this.label}}:</strong> {{this.text}}</li>{{/each}}
+  </ul>
+</section>
+{{/if}}
+{{#if scope.notIncluded.length}}
+<section class="avoid-break" style="margin-top: var(--s-4);">
+  <h2>What Is Not Included</h2>
+  <ul class="scope-list">
+    {{#each scope.notIncluded}}<li>{{this}}</li>{{/each}}
+  </ul>
+</section>
+{{/if}}
+{{/if}}
+
 {{!-- ─────────── 6. TERMS ─────────── --}}
 {{#if terms}}
 <section class="avoid-break" style="margin-top: var(--s-6);">
@@ -189,6 +243,13 @@
   {{#if terms.deposit.summary}}
   <p class="deposit-terms" style="margin-top: var(--s-3); line-height:1.6;"><strong>Payment terms:</strong> {{terms.deposit.summary}}</p>
   {{/if}}
+</section>
+{{/if}}
+
+{{#if scope.changeOrders}}
+<section class="avoid-break" style="margin-top: var(--s-4);">
+  <h2>Change Orders</h2>
+  <p class="scope-change-orders">{{scope.changeOrders}}</p>
 </section>
 {{/if}}
 
