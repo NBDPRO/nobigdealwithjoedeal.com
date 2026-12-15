@@ -103,6 +103,19 @@ console.log('\nA2P — texting is coming soon: no A2P registration, so no texts 
      countAcross('shared NBD Pro number') === 0);
   ok('the guided demo says texting from NBD Pro is coming soon', /Texting from NBD Pro itself: coming soon/.test(read('docs/pro/sandbox.html')));
   ok('index.html says texting is coming soon', /Texting: coming soon/.test(read('docs/pro/index.html')));
+  // 2026-12-12: A2P is approved for NBD's own number, so the reason is no
+  // longer "A2P is not live". Every other tenant is refused with
+  // no_own_sender until per-company senders ship (#3464, not merged).
+  // s0-nbd-sender-guard-2026-11-26 runs textingStatus and pins that a
+  // registered, switched-on other company gets no_own_sender; here the page's
+  // wording is tied to the refusal that reason sends back.
+  {
+    const gate = require(path.join(ROOT, 'functions/sms-texting-gate.js'));
+    const said = gate.refusalBody({ reason: 'no_own_sender' });
+    ok('index.html gives the real reason, the one the server refuses with: no own registered number yet',
+      said.reason === 'no_own_sender' && said.error.includes('own registered number')
+        && read('docs/pro/index.html').includes('needs your company’s own registered number, which isn’t available for your account yet'), said.error);
+  }
 }
 
 console.log('\nLEGAL (2026-10-04) — no AOB on the public Pro pages; the FAQ never manages claims or coordinates adjusters');
@@ -276,6 +289,18 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   tie('numbers: one close rate, won ÷ (won + lost)', /won ÷ \(won \+ lost\)/, 'docs/pro/js/numbers-logic.js', 'rate: decided ? won / decided : null');
   ok('numbers: the six lost reasons on /pro are LOST_REASONS', has(/Six lost reasons/)
     && ["label: 'Price'", "label: 'Went with someone else'", "label: 'No damage'", "label: 'No response'", "label: 'Insurance denied'", "label: 'Other'"].every((k) => code('docs/pro/js/numbers-logic.js', k)));
+  // 2026-12-12 refresh: Joe dropped Yelp everywhere; the Sunday Review spend
+  // table lists numbers-logic.js PAID_SOURCES (Yelp is still in that list in
+  // code, so it is left off the page rather than claimed).
+  {
+    const paid = require(path.join(ROOT, 'docs/pro/js/numbers-logic.js')).PAID_SOURCES;
+    const named = { Thumbtack: 'Thumbtack', Angi: 'Angi', HomeAdvisor: 'HomeAdvisor', Facebook: 'Facebook',
+      Nextdoor: 'Nextdoor', 'Google Local Services': 'Google LSA', 'direct mail': 'Direct Mail' };
+    // The spend line names exactly these, so Yelp is not in it.
+    ok('numbers: every spend source named on /pro is in PAID_SOURCES (Yelp left off the spend line)',
+      has(/Track what you spend on Thumbtack, Angi, HomeAdvisor, Facebook, Nextdoor, Google Local Services and direct mail next to the jobs/)
+        && Object.values(named).every((k) => paid.includes(k)), paid.join(', '));
+  }
   // Photos (#2153) — on-site radius
   tie('07 photos: on-site within 75 m', /within 75 m of the address/, 'docs/pro/js/photo-engine.js', 'const ON_SITE_RADIUS_M = 75;');
   // Documents (#2141) — the count is what the three generator files register,
@@ -325,6 +350,8 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   tie('08 Ask Joe actions show a confirm card first', /nothing happens until you tap the button/, 'docs/pro/js/ask-joe-actions.js', "const ACTION_TOOLS = ['send_text', 'add_reminder', 'add_note', 'move_stage'];");
   // 09 crew
   tie('09 the four invite roles', /company admin, manager, sales rep or viewer/, 'functions/handlers/_shared.js', "INVITE_ALLOWED_ROLES = new Set(['company_admin', 'manager', 'sales_rep', 'viewer'])");
+  tie('09 owners and managers can edit and send any estimate in the company (#3440)', /Owners and managers can edit, assign and send any estimate in the company; reps change only their own/,
+    'firestore.rules', 'function estimateStaffEdit()');
   tie('09 per-person calendar feed', /private calendar feed/, 'functions/calendar-feed.js', 'createCalendarFeedToken');
   tie('09 installs to the home screen', /opens full screen, like an app/, 'docs/pro/manifest.json', '"display": "standalone"');
   // 10 Kentucky
@@ -341,9 +368,13 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
     has(/<p class="pl-tag">Live on paid plans<\/p>\s*<h3>Connect your own AI bots/) && has(/Settings → Bots &amp; API/)
       && code('functions/agent-mcp-logic.js', "sub.plan && sub.plan !== 'free'") && code('docs/pro/js/agent-bots-settings.js', 'Bots need a paid plan')
       && !/coming soon for your account/i.test(idx));
+  tie('11 each bot key is tagged with where it runs (#3463)', /tagged with where it runs: Grok, Claude, your own computer or other/,
+    'docs/pro/js/agent-bots-settings.js', "const PLATS = { other: 'Other', grok: 'Grok', claude: 'Claude', local: 'My computer' };");
   tie('11 the bot team cannot text anyone', /None of them can text anyone/, 'functions/agent-mcp.js', 'There is no tool that texts');
   tie('11 Call Center transcribes calls', /Calls from my phone are transcribed/, 'functions/call-center.js', 'transcribeGroqBuffer');
   tie('11 Thursday answers the line and files to an inbox', /AI phone receptionist answers my line/, 'functions/integrations/thursday.js', 'thursdayWebhook');
+  tie('11 a call Thursday could not file shows in Today as a call owed (#3448)', /A call she couldn’t file shows up in Today as a call I owe/, 'functions/thursday-projection-logic.js', 'owedCallback');
+  tie('11 Call Center notes carry the next step (#3411)', /who promised what and the next step/, 'functions/call-center.js', 'nextStep: notes.nextStep');
   // 12 proof — only numbers checkable from NBD's own published records
   {
     const projects = JSON.parse(read('docs/assets/data/projects.json')).projects;
