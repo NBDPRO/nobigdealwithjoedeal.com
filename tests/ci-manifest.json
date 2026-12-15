@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "crm-master-fix-g3-2026-12-14.test.js",
     "data-corrections-dry-run-2026-12-14.test.js",
     "deploy-bundle-cost-privacy-2026-12-14.test.js",
     "gutter-review-bugs-2026-12-13.test.js",
