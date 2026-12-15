@@ -531,6 +531,7 @@
 
     const cc = window.NBDCatalogCosts;
     const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
+    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);
@@ -582,10 +583,25 @@
       // a cost: the cost basis above is untouched, so a line priced this way
       // with no cost-book entry still counts in costUnsetCount and the margin
       // report still says it has no cost basis.
-      fixedRetail:  retailOrNull(custom.fixedRetail),
+      //
+      // The COMPANY's own price wins over the preset (2026-12-14, Jo: "company
+      // / tenant specific with a preset default or set your own defaults"). It
+      // lives in catalogCosts/{companyId}.jtRetail, which only that company's
+      // members can read and only its owner / admins can write. It also lets a
+      // company price a line that ships with no preset at all.
+      fixedRetail:  companyRetail != null ? companyRetail : retailOrNull(custom.fixedRetail),
       tier:         'any',
       source:       'job-template'
     };
+  }
+
+  // The fixed customer price a saved row was quoted at (2026-12-14). Only on
+  // a line that HAD one, so every other row keeps its exact shape. Reopen
+  // (estimate-v2-ui.js rehydrate) pins the line to it, so a company that
+  // changes its prices later never moves an estimate it already saved.
+  function fixedRetailTagOf(line) {
+    const v = line ? retailOrNull(line.fixedRetail) : null;
+    return v != null ? { fixedRetail: v } : {};
   }
 
   function retailOrNull(v) {
@@ -1349,7 +1365,7 @@
         const retailPerUnit = (line.retailPerUnit != null)
           ? Number(line.retailPerUnit)
           : (Number(line.materialCostPerUnit) || 0) * (1 + mk) + (Number(line.laborCostPerUnit) || 0);
-        return {
+        return Object.assign({
           code:   line.code,
           desc:   line.name,
           qty:    (line.quantity || 0).toFixed(2) + (line.unit || ''),
@@ -1366,7 +1382,7 @@
           laborCostPerUnit:    num(line.laborCostPerUnit),
           unitPrice:           num(line.unitPrice),
           qtyOverride:         line.qtyOverridden ? num(line.quantity) : null
-        };
+        }, fixedRetailTagOf(line));
       }),
       // Totals — grandTotal is the canonical customer total (RETAIL after
       // markup + OH&P + tax/minimum rules).
