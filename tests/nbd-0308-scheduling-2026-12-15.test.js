@@ -11,6 +11,8 @@
  *   5. Notes said "No notes yet" and sections hung on "Loading…" because the
  *      page loaded them one after another.
  *   6. "Send portal link" texted or emailed the homeowner on one tap.
+ *   7. The Jobs card kept the city the job was made with (Hamilton) after the
+ *      customer's address was corrected (Fairfield Township, ZIP 45011).
  *   8. A stage move left the old stage's tasks open and overdue.
  * Most checks run the real functions (sliced or loaded in a vm) with stubs.
  *
@@ -301,6 +303,43 @@ const LEAD = { id: 'L9', firstName: 'Pat', phone: '(513) 555-0100', email: 'pat@
   await h.PLH.smsForLead(Object.assign({}, LEAD));
   await h.PLH.emailForLead(Object.assign({}, LEAD));
   ok('if the sheet cannot load, nothing is sent (fails closed)', h.sms.calls.length === 0 && h.email.calls.length === 0);
+}
+
+// ── #7: the job's address follows a corrected customer address ─────────────
+console.log('\n#7 job address follows the customer address');
+{
+  const Module = require('module');
+  const stubs = {
+    'firebase-functions/v2/firestore': { onDocumentWritten: (o, fn) => fn },
+    'firebase-functions/v2': { logger: { info() {}, warn() {}, error() {} } },
+    'firebase-admin/firestore': { getFirestore: () => null, FieldValue: { serverTimestamp: () => ({ __ts: true }) } },
+  };
+  const orig = Module._load;
+  Module._load = function (req) { return stubs[req] || orig.apply(this, arguments); };
+  const J = require(path.join(ROOT, 'functions', 'jobs-logic.js'));
+  const JM = require(path.join(ROOT, 'functions', 'jobs-mirror.js'));
+  Module._load = orig;
+  const OLD = '1 Test Ln, Hamilton, OH 45011';
+  const NEW = '1 Test Ln, Fairfield Township, OH 45011';
+  const job = { stage: 'new', origin: 'add_job', property: { address: OLD, lat: 39.3, lng: -84.5 } };
+  const fp = J.propertyFollowPatch;
+  ok('the job made at the old customer address moves to the corrected one', typeof fp === 'function' && fp({ address: OLD }, { address: NEW, lat: 39.31, lng: -84.51 }, job).property.address === NEW);
+  ok('a job at a different property keeps its own address', fp({ address: OLD }, { address: NEW }, { origin: 'add_job', property: { address: '9 Other Rd, Mason, OH 45040' } }) === null);
+  ok('the first job (built from the lead) follows even with no earlier copy of the lead', fp(null, { address: NEW }, { origin: 'lead', property: { address: OLD } }).property.address === NEW);
+  ok('already in step: nothing to write (keeps the trigger loop-safe)', fp({ address: NEW }, { address: NEW, lat: 1, lng: 2 }, { origin: 'lead', property: { address: NEW, lat: 1, lng: 2 } }) === null);
+  process.env.JOBS_MIRROR_ENABLED = 'true';
+  const store = new Map();
+  const ref = (p) => ({
+    async get() { const d = store.get(p); return { exists: d !== undefined, data: () => JSON.parse(JSON.stringify(d)) }; },
+    async update(patch) { Object.assign(store.get(p), JSON.parse(JSON.stringify(patch))); },
+    collection: (c) => ({ doc: (id) => ref(p + '/' + c + '/' + id), get: async () => ({ docs: [] }) }),
+  });
+  const db = { collection: (c) => ({ doc: (id) => ref(c + '/' + id) }) };
+  store.set('leads/L1', { address: NEW, activeJobId: 'j1', stage: 'new' });
+  store.set('leads/L1/jobs/j1', { stage: 'new', origin: 'lead', property: { address: OLD, lat: null, lng: null } });
+  await JM._internal.mirrorLead(db, 'L1', store.get('leads/L1'), { address: OLD });
+  ok('the mirror trigger writes the corrected address onto the active job', store.get('leads/L1/jobs/j1').property.address === NEW, JSON.stringify(store.get('leads/L1/jobs/j1')));
+  delete process.env.JOBS_MIRROR_ENABLED;
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
