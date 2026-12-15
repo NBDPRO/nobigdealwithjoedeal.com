@@ -123,6 +123,9 @@ function load(opts) {
     },
     showToast: (msg, kind) => { toasts.push([kind, String(msg)]); },
     dispatchEvent() {},
+    // The rep says yes to the confirm step before every platform send
+    // (CRM-028, 2026-12-14); tests/crm-master-fix-g4-2026-12-14.test.js drives the No.
+    nbdConfirm: async () => true,
     _leads: [],
     // Dashboard-shape minter. Async like the real createPortalToken callable,
     // so two taps both reach `await resolveUrl` before either picks.
