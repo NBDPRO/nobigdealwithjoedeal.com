@@ -21,7 +21,6 @@ const WL = require('./weekly-logic');
 // docs/pro/js/lead-source-fixer.js SOURCES (pinned equal by tests/owner-weekly-digest-weekly-2026-12-10.test.js).
 // Only these keys are sources; anything else (a typo, "__proto__") counts as not confirmed, as on the tab.
 const SOURCES = [
-  { key: 'yelp', label: 'Yelp' },
   { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
   { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
   { key: 'referral', label: 'Referral' },
@@ -42,6 +41,10 @@ const SOURCES = [
 ];
 const SOURCE_LABEL = new Map(SOURCES.map((s) => [s.key, s.label]));
 const isSourceKey = (k) => typeof k === 'string' && SOURCE_LABEL.has(k);
+// LEGACY, read-only (2026-12-12, Yelp dropped): an answer stored as 'yelp' counts as Other,
+// the same fold as lead-source-fixer.js LEGACY_SOURCE (pinned equal by the same test).
+const LEGACY_SOURCE = { yelp: 'other' };
+const sourceOf = (k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_SOURCE, k) ? LEGACY_SOURCE[k] : k);
 const sourceLabel = (k) => SOURCE_LABEL.get(k) || 'Not confirmed yet';
 
 const MAX_LINES = 8; // per section; the rest is a "+N more" line
@@ -116,7 +119,7 @@ function buildDigest(inp) {
   let weekly = null, weeklyError = null;
   if (inp.weekly) {
     try {
-      weekly = { report: WL.weekReport({ leads, appointments: inp.weekly.appointments || [], jobsByLead: inp.jobsByLead || {}, isSourceKey, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from }) };
+      weekly = { report: WL.weekReport({ leads, appointments: inp.weekly.appointments || [], jobsByLead: inp.jobsByLead || {}, isSourceKey, sourceOf, nowMs: Date.parse(inp.todayYmd + 'T12:00:00Z'), tz, weekStart: week.from }) };
     } catch (e) {
       weeklyError = String((e && e.message) || e).slice(0, 300);
     }
@@ -193,4 +196,4 @@ function render(d) {
   return { title: ('Monday digest, week of ' + d.thisWeek.from).slice(0, 140), text };
 }
 
-module.exports = { SOURCES, weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };
+module.exports = { SOURCES, LEGACY_SOURCE, sourceOf, weekBounds, lastWeek, buildDigest, render, money, jobsThisWeek };

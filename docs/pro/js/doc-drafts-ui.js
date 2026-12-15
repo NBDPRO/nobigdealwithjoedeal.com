@@ -10,8 +10,8 @@
  *
  * Send is blocked while
  *   - any [[placeholder]] is left in the subject or body,
- *   - the customer has no email on file or came from Thumbtack / Yelp (those
- *     get a COPY button — the message goes through the marketplace app),
+ *   - the customer has no email on file or came from Thumbtack (those get a
+ *     COPY button — the message goes through the Thumbtack app),
  *   - the address is on the do-not-contact list, or — for the thank-you's
  *     review ask, the one COMMERCIAL kind — the person unsubscribed from this
  *     company's email or texted STOP.
@@ -26,7 +26,7 @@
  * tabs / two people: the loser gets a 409 and this card refreshes. A send the
  * server could not confirm leaves the draft 'sending' with a "check your
  * provider" state; it is never retried automatically and never handed to a
- * mail app. "Mark sent" (the Thumbtack / Yelp / text path, or an unconfirmed
+ * mail app. "Mark sent" (the Thumbtack / text path, or an unconfirmed
  * send you verified) writes status 'copied'.
  *
  * Lazy: loaded by customer-bootstrap.module.js after the lead renders
@@ -159,7 +159,7 @@
   function timelineText(draft, subject, how) {
     var d = draft || {};
     var verb = how === 'copied'
-      ? (d.channel === 'copy' ? 'Marked sent (copied to Thumbtack / Yelp / text)' : 'Marked sent (sent outside the CRM)')
+      ? (d.channel === 'copy' ? 'Marked sent (copied to Thumbtack / text)' : 'Marked sent (sent outside the CRM)')
       : 'Emailed';
     return '📧 ' + verb + ': "' + String(subject || '').slice(0, 120) + '" — ' + String(d.label || d.kind || 'document') + ' (from Docs to review)';
   }
@@ -234,7 +234,7 @@
     var head = el('div', { fontWeight: '700', fontSize: '14px' }, data.label || 'Draft');
     var meta = el('div', { fontSize: '12px', color: 'var(--m, #6b7280)', margin: '2px 0 8px', overflowWrap: 'anywhere' });
     meta.textContent = isFailedData(data) ? 'The system could not make this draft. Nothing was sent.'
-      : (data.channel === 'email' && data.to ? 'To: ' + data.to : 'No email to send to — copy it into Thumbtack, Yelp or a text.');
+      : (data.channel === 'email' && data.to ? 'To: ' + data.to : 'No email to send to — copy it into Thumbtack or a text.');
     var subj = el('input', { width: '100%', boxSizing: 'border-box', minHeight: '44px', padding: '8px', fontSize: '16px', borderRadius: '8px', border: '1px solid var(--br, #d1d5db)', marginBottom: '8px' });
     subj.type = 'text'; subj.value = data.subject || ''; subj.setAttribute('aria-label', 'Subject');
     var body = el('textarea', { width: '100%', boxSizing: 'border-box', minHeight: '180px', padding: '8px', fontSize: '16px', borderRadius: '8px', border: '1px solid var(--br, #d1d5db)', fontFamily: 'inherit' });

@@ -1710,6 +1710,11 @@ jobs:
           node scripts/minify-shipped.js --write
           node scripts/concat-shipped.js --write --bundles
           node scripts/check-js-syntax.js --shipped-only
+      # CRM-016 (2026-12-14): the joined _concat-*/_bundle-* files exist only after the step above, so no other
+      # cost-privacy check ever reads them. Scan the bytes that actually ship: no cost / labor / margin value outside
+      # the pinned KNOWN BUG #CRM-016 baseline (tests/cost-basis-ledger.js), and that baseline may not grow.
+      - name: Scan the joined build for cost and labor values (CRM-016)
+        run: node tests/deploy-bundle-cost-privacy-2026-12-14.test.js --shipped
       - name: Run the zero-network walk against the minified build
         run: |
           cd tests
