@@ -17,13 +17,13 @@ node bucket run again (1336 of 1336; start-up bytes unchanged).
 
 ## Update 2026-12-15 (about 00:38 UTC, read again at 01:39, 02:00 and 03:28): #3461, #3468, #3469, #3470, #3471, #3473 and #3472 landed, #3436 was refreshed onto #3461, #3471, #3473 and #3472, and the 23:53 section was fact-checked
 
-**Read at 00:38 UTC.** `main` is `92e9bc060`. **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
+**Read at 00:38 UTC.** `main` was `92e9bc060` then (from 00:35:58 until 01:27:40). **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
 merge queue at 00:04:20 UTC and **landed at 00:28:41 UTC** (`f0298807d`); **#3468** (a test that catches contractor cost and
 labor values in the public deploy bundles, CRM-016) was added behind it at 00:05:56 and **landed at 00:35:58 UTC**
-(`92e9bc060`); their queue runs were 49425596141 and 49425825235. This session queued neither, and the queue is empty at the
-time of writing. **#3436 is still a draft and was never queued; its head is now `7778433e1`**, pushed at about 00:33 UTC,
-about 4½ minutes after #3461 landed (the three earlier pushes took 34 to 61 seconds; this one was slower), and it merges
-cleanly with `92e9bc060`. The 23:50 reading "nothing is queued" in the section below was true then, was false while #3461
+(`92e9bc060`); their queue runs were 49425596141 and 49425825235. This session queued neither, and the queue was empty then.
+**#3436 was still a draft and was never queued; its head was then `7778433e1`**, pushed at about 00:33 UTC (it stayed
+the head until 02:21:34), about 4½ minutes after #3461 landed (the three earlier pushes took 34 to 61 seconds; this one
+was slower), and it merged cleanly with `92e9bc060`. The 23:50 reading "nothing is queued" in the section below was true then, was false while #3461
 and #3468 were queued (00:04:20 to 00:35:58 UTC), was true again from 00:35:58 until #3469 was added at 01:16:09 UTC, and
 was true again at 01:27:40, when #3469 landed and #3470, queued behind it since 01:17:48, was dropped.
 
@@ -35,8 +35,8 @@ seconds later. It changes six files (`documentation/INDEX.md`, two notes, one sc
 test) and not the loader tag, and the queue was empty again then (it was not from 01:41:44 to 01:53:05, from 02:08:40
 to 02:21:13, from 02:36:42 to 02:45:56 and from 03:01:50 to 03:12:26). **#3470** (CRM group 3, another session's ready
 PR) was added at 01:17:48 and dropped at 01:27:40 when #3469 landed; its owner merged `main` into it at 01:28 ("INDEX
-and ci-manifest: keep both lines"). It does not change the loader tag (300) and a trial merge with #3436's head is
-clean, so it needs nothing from #3436 when it lands. The CI run on #3436's head `7778433e1` (49430105217, 00:33:14 to
+and ci-manifest: keep both lines"). It does not change the loader tag (300) and a trial merge with #3436's head (then
+`7778433e1`) was clean, so it needed nothing from #3436 when it landed (01:53:05). The CI run on #3436's head `7778433e1` (49430105217, 00:33:14 to
 01:02:32 UTC, first attempt, nothing re-run) finished with **all 16 required checks green (the last at 00:50:07 UTC)
 and 26 of 27 checks green**; HTML validate (run 49430105269) passed at 00:34:36, and the one red is the non-required
 Pro demo zero-network walk, at #3425's step "Run the record button on Catch up check". #3436 is still a draft with no
@@ -57,18 +57,19 @@ it.
 landed at 02:21:13: **#3470** (CRM group 3, another session's ready PR, ten files) was added to the merge queue again
 at 01:41:44 UTC (its first stay, 01:17:48 to 01:27:40, ended when #3469 landed) and **landed at 01:53:05 UTC**, 11
 minutes 21 seconds later, and the queue was empty again then. It does not change the loader tag, which stays 300 on
-both pages. #3436's head is still `7778433e1` (a draft, no queue event), and a trial merge of it with `8c834a466` is
+both pages. #3436's head was still `7778433e1` then (a draft, no queue event), and a trial merge of it with `8c834a466` is
 clean (tree `0560e7d87`); that tree was gated on #3470's queue commit, which is the commit that landed, at 01:43 to
 01:50 UTC: the 11 quick gates, smoke 4450 of 4450 and the whole node bucket 1372 of 1372 suites pass (start-up budget
 unchanged: 126 of 128 script tags, 15 of 16 KB blocking, 1333 of 1387 KB shipped local script), so no push was made
 for #3470 either. Trial merges with `main` at 02:00 (only read; none of these is this lane's PR): #3422, #3473 (head
-`cc8feaac3`, pushed at 01:55:09 UTC with `8c834a466` merged in) and #3480 (head `bdb39c985`, pushed at 01:36:06) merge
-cleanly; **#3481 (head `84f275d99`, unchanged) merged cleanly with `9a404eb33` at 01:29 but conflicted with `main` on
+`cc8feaac3`, pushed at 01:55:09 UTC with `8c834a466` merged in) and #3480 (head `bdb39c985`, pushed at 01:36:06) merged
+cleanly then; **#3481 (head `84f275d99`, unchanged) merged cleanly with `9a404eb33` at 01:29 but conflicted with `main` on
 `docs/pro/dashboard.html` (the `dashboard-load-status-banner.js` tag, which #3470 moved from 7 to 10 and #3481 writes
-as 17) once #3470 landed at 01:53:05**; #3464, #3467, #3472, #3474, #3476 and #3477 conflict on the same files as at
-01:29. Loader numbers re-read at the same time: the same as at 00:32 except that #3480 now writes 307 (it wrote 306
-until its push at 01:36:06) and **#3473 writes 307 too, so those two PRs (other sessions' drafts) collide with each
-other on the cache-bust number and one of them needs another**; #3436's 311 is still unique.
+as 17) once #3470 landed at 01:53:05**; #3464, #3467, #3472, #3474, #3476 and #3477 conflicted on the same files as at
+01:29. Loader numbers re-read at the same time: the same as at 00:32 except that #3480 then wrote 307 (it wrote 306
+until its push at 01:36:06) and **#3473 wrote 307 too, so those two PRs (other sessions' drafts) collided with each
+other on the cache-bust number and one of them needed another** (#3473 landed with it at 02:45:56, which left #3480
+needing another); #3436's 311 was still unique then.
 
 **Read again at 03:28 UTC (the latest reading in this section; re-read before relying on it).** `main` is `53c10fedc`:
 **#3472** (CRM UI, CRM-036 to 047; another session's PR, ready since 02:11:57, 21 files) was added to the merge queue
@@ -76,8 +77,8 @@ at 03:01:50 UTC and **landed at 03:12:26 UTC**, 10 minutes 36 seconds later, and
 third PR in a row that changed the lines #3436 also changes, and the first to put `main`'s loader number above
 #3436's: both CRM pages carry `script-loader.js?v=316` (`main` was 307 since #3473 landed at 02:45:56 and 300 before),
 so #3436 was given a number of its own (bullet below); `portal-link-helpers.js` stays 10. #3436's head is `b87b21338`
-(a draft, no queue event, pushed at 03:12:49 UTC) and contains `53c10fedc`. Trial merges of the other open PRs with
-`main` at 03:28 (only read; none of these is this lane's PR): all conflict: #3422 (`8b1f28088`), #3467 (`962dd9ae7`),
+(a draft, no queue event, pushed at 03:12:49 UTC) and contains `53c10fedc`. Trial merges of the nine other open PRs that change the
+`script-loader.js` cache number with `main` at 03:28 (only read; none of these is this lane's PR): all nine conflict: #3422 (`8b1f28088`), #3467 (`962dd9ae7`),
 #3481 (`84f275d99`) on both CRM pages and `docs/pro/js/script-loader.js`; #3464 (`0042f974b`) on both CRM pages; #3474
 (`932399f44`) on both CRM pages, `docs/pro/js/script-loader.js` and `documentation/INDEX.md`; #3476 (`43257b99e`) on
 both CRM pages, `docs/pro/js/script-loader.js`, `documentation/INDEX.md`,
@@ -115,7 +116,7 @@ unique.
   minutes 33 seconds later (queue run 49444298716, 02:08:58 to 02:23:29 UTC: 23 of 24 jobs green; the red one is the
   non-required Pro demo zero-network walk, which ended at 02:23:28, after the landing, and the last green job ended at
   02:20:42, 31 seconds before it). It sets `portal-link-helpers.js?v=` to 10 on `dashboard.html`, `customer.html` and
-  `photo-review.html` (`main` carried 5), the same three lines that #3436 sets to 6, so a merge of #3436's head
+  `photo-review.html` (`main` carried 5), the same three lines that #3436 then set to 6, so a merge of #3436's head
   `7778433e1` with `main` conflicted on those three one-line hunks and on nothing else, and #3436, queued behind it,
   would probably have been dropped when it landed, as #3443 and #3444 were. It was not queued (it never was), and the
   merge was done in advance in a scratch worktree against #3471's queue commit, which is the commit that landed (tag
@@ -136,7 +137,7 @@ unique.
   Pro demo zero-network walk, which ended at 02:49:36, after the landing; the last green job, `Authed E2E (emulators,
   @audit)`, ended at 02:45:44, 12 seconds before it, where the three landings before it came 31 to 33 seconds after
   theirs). It sets `script-loader.js?v=` to 307 on `dashboard.html` and `customer.html` (`main` carried 300), the two
-  lines #3436 sets to 311, so a merge of #3436's head `51897dcf4` with `main` conflicted on those two one-line hunks
+  lines #3436 then set to 311, so a merge of #3436's head `51897dcf4` with `main` conflicted on those two one-line hunks
   and on nothing else (`script-loader.js`, `documentation/INDEX.md` and `tests/ci-manifest.json` merged on their own).
   It also made line 118 of the D2D test the open-ended pattern that #3436 already carried, so that file dropped out of
   #3436's change: **against `main` #3436 changed 12 files, one fewer than before.** #3436, queued behind it, would
@@ -159,7 +160,7 @@ unique.
   #3472 landed. #3472 landed 10 minutes 36 seconds after it was added (queue run 49451697973, 03:02:08 to 03:14:31
   UTC: 23 of 24 jobs green; the red one is the non-required Pro demo zero-network walk, which ended at 03:14:31, after
   the landing; the last green job, `Authed E2E (emulators, @audit)`, ended at 03:12:02, 24 seconds before it). It sets
-  `script-loader.js?v=` to 316 on `dashboard.html` and `customer.html` (`main` carried 307), the two lines #3436 sets
+  `script-loader.js?v=` to 316 on `dashboard.html` and `customer.html` (`main` carried 307), the two lines #3436 then set
   to 311, so a merge of #3436's head `7755382f8` with `main` conflicted on those two one-line hunks and on nothing
   else (`docs/pro/js/script-loader.js`, `documentation/INDEX.md` and `tests/ci-manifest.json` merged on their own).
   #3436, queued behind it, would probably have been dropped when it landed, so it was not queued (it never was); the
@@ -175,6 +176,16 @@ unique.
   16 required checks green (the last at 03:23:50 UTC) and HTML validate passed; the non-required Pro demo zero-network
   walk is red, at #3425's step "Run the record button on Catch up check"; the green required checks of `7755382f8` do
   not carry over.
+- **A notes-only PR gets the heavy CI jobs, and the red walk, once `main` has moved past its recorded base.** The
+  `Change scope` job in `.github/workflows/ci.yml` pipes `git diff --name-only "$BASE" HEAD` into
+  `scripts/ci-change-scope.js`, where `BASE` is the base commit that the PR recorded
+  (`github.event.pull_request.base.sha`), not the current tip of `main`, and `HEAD` is the merge ref, so every landing
+  after the PR was opened adds its files to the diff. The docs PR #3483 was opened at 02:03:35 UTC with base `8c834a466`:
+  its first head (`78b7edd02`, 02:04 UTC) saw only its notes and skipped the optional jobs (the walk showed "skipped"),
+  but after #3471, #3473 and #3472 had landed the same diff listed 63 paths, so on `4af4e86cc` (03:29 UTC) `Change
+  scope` said docs-only=false and the heavy jobs ran, the non-required Pro demo zero-network walk among them, which
+  failed at #3425's step, as it does on `main`. The merge ref differs from `main` by the three notes files only, and the
+  required checks were green. One comment on #3483 says this (03:44 UTC); the workflow was not changed.
 - **#3461's pin edit corrects the sections below.** They said #3461 does not carry the D2D pin fix and will fail "Unit
   suites (manifest)" at 300. That was true of its head `76f1ecf8d` (the check failed at 21:15 UTC) and wrong
   afterwards: its commit `fd91ebfe9` (22:02:46 UTC, "widen loader pins past v=299") widened line 118 to 208 to 999,
@@ -195,7 +206,7 @@ unique.
   `docs/pro/js/estimate-crm-ops.js`, the function #3436 gives a double-tap guard, so a trial merge of the two conflicts
   there, in `script-loader.js` (the `estimate-crm-ops.js` entry) and on the two loader tag lines (and, until #3481 merged
   `main` at about 00:50, on the test line): whichever lands second needs a hand merge in that file. #3436 is the smaller
-  PR (13 files against 37); both are drafts. If #3481 lands first, #3436 takes a free number above 373 (373 is #3422's).
+  PR (13 files against 37 at 00:09; 12 against 37 since #3473 landed at 02:45:56); both are drafts. If #3481 lands first, #3436 takes a free number above 373 (373 is #3422's).
   Nothing was sent to that session and nothing on its PR or branch was touched.
 - **Open-PR loader numbers, read 00:32 UTC** (`main` was 300 then, from #3461's landing at 00:28:41 until #3473's at
   02:45:56; it is 316 since #3472 landed at 03:12:26): 306 #3480, 307 #3473, 311 #3436, 316 #3472, 322 #3474, 324
@@ -244,8 +255,9 @@ unique.
   (acts of this session, chat messages and body-edit times, all consistent with what GitHub shows), 14 had gone stale
   and 6 were wrong; the verifiers upheld 19 of those 20 and overturned one (the 01:28:55 loader scan that the notes
   cite is real, so it stays). What they upheld: present-tense sentences about `main`, the queue and #3436's CI that
-  the later landings made false (the queue was not empty again from 01:41:44 to 01:53:05, from 02:08:40 to 02:21:13,
-  from 02:36:42 to 02:45:56 and from 03:01:50 to 03:12:26, and `main` moved at 01:53:05, 02:21:13, 02:45:56 and
+  the later landings made false (at their reading, 02:38 to 02:39 UTC, the queue had not been empty from 01:41:44 to
+  01:53:05, from 02:08:40 to 02:21:13 and from 02:36:42 on, and `main` had moved at 01:53:05 and 02:21:13; it moved
+  again at 02:45:56 and 03:12:26, after they had finished, and the queue was also not empty from 03:01:50 to
   03:12:26); three conflict lists (#3481 on `dashboard.html` once #3470 landed, #3473 on `documentation/INDEX.md` and
   then `dashboard.html` until its push at 01:55:09, #3480 clean since its push at 01:36:06); the span of the second
   workflow (00:42 to 01:38) and the clock behind "62, 36 and 34 seconds"; the time of the second description fix
@@ -255,6 +267,24 @@ unique.
   (a sentence that gave `main` as `9a404eb33` and one about #3480's head) and none wrong; both were already corrected
   on the PR at 01:57 and 02:13 UTC. What the checks cannot see is unchanged: the acts of this session and the chat
   messages sit behind the one shared GitHub login.
+- **Fourth fact-check (the text added between 02:00 and 03:28 UTC, #3436's description since 01:58 and #3483's
+  description).** A fourth read-only workflow (03:31 to 04:43 UTC: two checkers and two verifiers who tried to refute
+  every wrong verdict) checked 139 claims in the lines that the 03:28 commit (`4af4e86cc`) added or changed and 129
+  entries of the two descriptions (with the INDEX line that #3483 changes), against GitHub, git and the gate logs.
+  Notes: 113 confirmed, 9 could not be checked on GitHub (acts of this session, chat messages and body-edit times), 14
+  had gone stale and 3 were wrong; the verifiers upheld 15 of those 17 and overturned two (both sentences were right
+  as written; one got a clearer wording anyway). Descriptions and INDEX line: 107 confirmed, 10 could not be checked, 4
+  stale and 8 wrong; the verifiers upheld 11 of those 12 (five on #3436's description, five on #3483's and one on the
+  INDEX line) and overturned one (a start-up budget figure that was right). What they upheld: present-tense sentences
+  about `main`, the queue and #3436's head that later landings had made false; "ready to queue" for a PR that is still
+  a draft (it is ready once Jo takes it out of draft); the list of landed PRs in #3483's description, which left out
+  #3435 and #3423; "each landing" for #3436's refreshes (11 of the 18 landings from #3435 on needed one, pushed 21 to 266
+  seconds after them, and #3423's was pushed while its node bucket was still running); the "first round" label in
+  #3483's description (its first commit already carried the corrections of an earlier fact-check); the scope of the
+  03:28 trial-merge list (the nine other PRs that change the loader number, not every open PR); #3436's file count (12
+  since #3473 landed, 13 before); and a parenthetical of the third round's bullet that looked ahead of the readings it
+  describes. Every upheld item is corrected in place: the notes and the INDEX line in the commit that adds this bullet,
+  the two descriptions on their PRs (#3436's at 04:44 UTC, #3483's right after this commit's push).
 - **The night hold has less support than it had.** The rule (no queue run between 23:30 and 00:10 UTC) came from
   `inbox-layout` (@shard2) failing every run that reached the window on 10 Dec. On 14 Dec `Authed E2E (@shard2)` passed on
   `3f62021eb` (23:42:13 to 23:53:46, entirely inside the window), on #3461's `5e3d73a46` (pushed 23:49) and on `3cbe4053b`
@@ -321,7 +351,7 @@ before relying on the numbers in this section.
   (the walk ended 23:43:58, the run 23:43:59). That is one thin data point: a queue run builds 24 jobs, without Authed E2E (@shard2) and (@shard3),
   and the walk did not cross midnight, so the hold stayed until a run had covered more of the window. #3436's run on
   `3f62021eb` included @shard2 from 23:42 and it passed (23:42:13 to 23:53:46); see the 15 Dec section above.
-- **Open-PR loader numbers, read 23:41 UTC** (`main` is 299; restamped at 00:32 UTC in the 15 Dec section above; most have not moved for hours, but one can
+- **Open-PR loader numbers, read 23:41 UTC** (`main` was 299 then; restamped at 00:32 UTC in the 15 Dec section above; most have not moved for hours, but one can
   move within minutes): 296 #3422 (373 by 00:17), 300 #3461 and #3480 (#3480 read 306 at 00:17), 307 #3473, 311 #3436,
   316 #3472, 322 #3474, 324 #3476, 325 #3477. #3464 writes 289, #3467 writes 291 and #3422 wrote 296, all below `main`'s,
   so each needed a free number above 299 when it lands. **#3480 (then head `29d8d22af`) does not carry the D2D cache-bust

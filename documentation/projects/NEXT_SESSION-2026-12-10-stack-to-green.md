@@ -13,7 +13,8 @@ of the D2D cache-bust test), so the session that wrote this refreshed #3436 onto
 beforehand (1369 of 1369 suites). It merges cleanly with #3468 (tree `1e3322bae`, gated at 1370 of 1370 suites), so nothing
 more was pushed. CI on the new head (run 49430105217) started at 00:33:14 UTC, and the old head's green checks do not carry
 over. Item 1 says what Jo does with it. The session note's 15 Dec section has the details, the corrected pin facts (#3461
-carried a pin fix of its own, and `main`'s line is now its three-digit one), the new draft #3481 (it overlaps #3436 in
+carried a pin fix of its own, and `main`'s line was then its three-digit one; since #3473 landed at 02:45:56 it is the
+open-ended one), the new draft #3481 (it overlaps #3436 in
 `estimate-crm-ops.js`) and the fact-check of the 23:53 section; where it and the paragraphs below disagree, it wins.
 
 **Later reading (about 01:39 UTC; the two below supersede it):** #3469 (data corrections for 22 CRM records, another
@@ -28,7 +29,7 @@ of it with `9a404eb33` is clean (tree `4a06ac2e2`, gated at 1371 of 1371 suites)
 
 **Reading at about 02:00 UTC (the one below supersedes it):** #3470 (CRM group 3, another session's ready PR; ten
 files, not the loader tag) was added to the queue again at 01:41:44 UTC and landed at 01:53:05 UTC (`8c834a466`), so
-`main` was `8c834a466` and the queue was empty again then. #3436's head is unchanged (`7778433e1`, a draft, no queue
+`main` was `8c834a466` and the queue was empty again then. #3436's head was unchanged then (`7778433e1`, a draft, no queue
 event); a trial merge of it with `8c834a466` is clean (tree `0560e7d87`, gated at 1372 of 1372 suites, smoke 4450 of
 4450, start-up budget unchanged), so nothing was pushed for #3470 either. Two other sessions' drafts, #3473 and #3480,
 then both wrote the loader number 307 (#3480 wrote 306 until its push at 01:36:06; #3473 landed with 307 at 02:45:56,
@@ -40,7 +41,7 @@ UTC and landed at 02:21:13 (`7e91e3aa2`); #3473 (CRM P0 data fixes; 40 files) wa
 02:21:13, added again at 02:36:42 and landed at 02:45:56 (`e92cc6cf3`); #3472 (CRM UI; 21 files) was added at 03:01:50
 and landed at 03:12:26 (`53c10fedc`). So `main` is `53c10fedc` and the queue is empty again. #3471 set the
 `portal-link-helpers.js` tag to 10 on the three pages that load it (the lines #3436 set to 6), #3473 set the loader
-tag to 307 and #3472 to 316 on the two CRM pages (the lines #3436 sets to 311), so the session that wrote this
+tag to 307 and #3472 to 316 on the two CRM pages (the lines #3436 then set to 311), so the session that wrote this
 refreshed #3436 three times: **`51897dcf4` at 02:21:34 UTC** (21 seconds after #3471), **`7755382f8` at 02:47:38**
 (102 seconds after #3473; a merge of `51897dcf4` and #3473's queue commit) and **`b87b21338` at 03:12:49** (23 seconds
 after #3472). Each push has the tree that was gated beforehand (1373, 1376 and 1377 suites, smoke 4450 of 4450,
@@ -58,10 +59,10 @@ were queued for the landings (#3461 had also been queued at 23:03 and dropped at
 `93b77ccec`, loader tag 297), #3443 (23:09, `6c71192ee`, 298) and #3444 (23:41, `f3228425d`, 299), all opened by other
 sessions, are on `main`, which was `f3228425d` at 23:50; nothing was queued then. One PR of this lane is left:
 **#3436**, a draft, refreshed onto each of the three landings (pushed at 22:38:35, 23:10:35 and 23:41:41 UTC, 61, 36
-and 34 seconds after each) and then at `3f62021eb` (then `7778433e1`, then `51897dcf4` and `7755382f8`, now
-`b87b21338`, see the updates above; loader 311; its merged tree passed the quick gates, smoke and the whole node
-bucket, 1369 of 1369 suites; CI run 49421896653, 23:41 to 23:55 UTC, finished 26 of 27 green with all 16 required
-checks green by 23:51:51; on the previous head `3cbe4053b` all 16 required checks were green by 23:24 UTC). Item 1
+and 34 seconds after each) and then at `3f62021eb` (loader 311; its merged tree passed the quick gates, smoke and the
+whole node bucket, 1369 of 1369 suites; CI run 49421896653, 23:41 to 23:55 UTC, finished 26 of 27 green with all 16
+required checks green by 23:51:51; on the previous head `3cbe4053b` all 16 required checks were green by 23:24 UTC);
+the head then moved to `7778433e1`, `51897dcf4`, `7755382f8` and `b87b21338` (loader 317; see the updates above). Item 1
 then said what Jo does with it, and not before 00:10 UTC (it has since been rewritten: the hold is over by the clock).
 The session note's 23:53 section has the landings, the refreshes, the CI results, the queue runs, the night hold and
 the loader numbers; where it and the 21:55 paragraph below disagree about these PRs, it wins.
@@ -103,8 +104,10 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    `main`, the queue and the PR head, and run `git merge-tree --write-tree <head> <main>` (a bare tree id means
    clean), before queueing. The "Pro demo zero-network walk (Chromium)" job is expected to be red on its queue run:
    #3425 landed with its new step "Run the record button on Catch up check" failing (2 of 13 assertions; the session
-   note's 21:55 section), and that job is not one of the 16 required checks, so it blocks nothing. Push nothing to its
-   branch while it is queued (a push is expected to drop it from the queue; this has not been tried). If the queue
+   note's 21:55 section), and that job is not one of the 16 required checks, so it blocks nothing (it also runs on a
+   notes-only PR once `main` has moved past that PR's recorded base commit, as it did on the docs PR #3483; the session
+   note's 15 Dec section says why). Push nothing to its branch while it is queued (a push is expected to drop it from
+   the queue; this has not been tried). If the queue
    drops it, read the reason first. `MERGE_CONFLICT`: another PR landed first and rewrote the same two loader tag
    lines (`script-loader.js?v=` in `docs/pro/dashboard.html` and `customer.html`). Refresh by "merge `main`, keep the
    PR's own loader number (317) while it is above `main`'s, otherwise take the lowest unused number above `main`'s"
