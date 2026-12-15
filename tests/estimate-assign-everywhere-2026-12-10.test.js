@@ -1233,6 +1233,18 @@ async function main() {
     ok('the numbers and the name carry over; the original is untouched', B.fs['estimates/Ecopy'].grandTotal === 12775 && /\(copy\)$/.test(B.fs['estimates/Ecopy'].name) && B.est('E1').customerEmail === 'devon@example.test' && B.writes(/^estimates\/E1$/).length === 0);
     ok('success is said once', same(B.toasts(), ['✓ Estimate duplicated']) && B.of('toast')[0][2] === 'success', B.toasts());
 
+    // main's #3436 one-copy-per-tap guard and this branch's clean-up must work together
+    const D = boot();
+    copyOf(D, true);
+    const tap1 = D.W.duplicateEstimateAction('E1');
+    const tap2 = D.W.duplicateEstimateAction('E1');
+    await Promise.all([tap1, tap2]);
+    ok('a double tap on Duplicate makes ONE copy', D.of('duplicate').length === 1, D.of('duplicate'));
+    ok('and that one copy still has the first customer\'s details cleared', D.writes(/^estimates\//).length === 1 && D.fs['estimates/Ecopy'].owner === '' && D.fs['estimates/Ecopy'].customerEmail === '', D.writes(/^estimates\//));
+    ok('and success is said once', same(D.toasts(), ['✓ Estimate duplicated']), D.toasts());
+    await D.W.duplicateEstimateAction('E1');
+    ok('a later, separate tap makes the next copy (the guard lets go)', D.of('duplicate').length === 2, D.of('duplicate'));
+
     const F = boot();
     copyOf(F, true);
     F.failWrite = /^estimates\//;
