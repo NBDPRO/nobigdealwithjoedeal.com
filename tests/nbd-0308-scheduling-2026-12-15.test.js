@@ -260,10 +260,10 @@ console.log('\n5. Customer page sections load together');
   ok('no signed-in user paints a message, not Loading photos', ph.innerHTML.indexOf('Loading') === -1 && ph.innerHTML.indexOf('Sign in again') > -1, ph.innerHTML);
 }
 
-// ── #6: the portal-link text / email waits for the rep's yes ────────────────
-// Main fixed this first (CRM-028, #3471): portal-link-helpers.js asks through
-// nbdConfirm before a platform send. NBD-0308 keeps that one step and only
-// checks it holds.
+// ── #6: the portal-link text / email waits for the rep's yes ───────────────
+// Merged with main's CRM-028 (#3471), which already asks before a portal-link
+// text or email goes out (nbdConfirm with who and the exact words). That one
+// confirm is kept; these checks pin it from the NBD-0308 side.
 console.log('\n#6 portal link send asks first');
 function portalPage(answer) {
   const sms = spy(async () => ({ success: true, mode: 'platform' }));
@@ -279,28 +279,28 @@ function portalPage(answer) {
     addEventListener() {}, dispatchEvent() {},
     _mintPortalUrl: async (id) => 'https://x.test/pro/portal.html?token=T-' + id,
     NBDComms: { sendSMS: sms, sendEmail: email },
-    nbdConfirm: async (m) => { asked.push(String(m)); return answer; },
   };
+  if (answer !== undefined) win.nbdConfirm = async (m) => { asked.push(String(m)); return answer; };
   win.window = win;
   vm.createContext(win);
   vm.runInContext(read('docs/pro/js/portal-link-helpers.js'), win, { filename: 'portal-link-helpers.js' });
-  return { sms, email, asked, toasts, PLH: win.PortalLinkHelpers };
+  return { win, sms, email, asked, toasts, PLH: win.PortalLinkHelpers };
 }
 const LEAD = { id: 'L9', firstName: 'Pat', phone: '(513) 555-0100', email: 'pat@example.test' };
 {
   let h = portalPage(false);
   await h.PLH.smsForLead(Object.assign({}, LEAD));
-  ok('SMS: the rep is asked, with the words, before anything goes', h.asked.length === 1 && /T-L9/.test(h.asked[0]), JSON.stringify(h.asked));
+  ok('SMS: the confirm shows who and the text before anything goes', h.asked.length === 1 && h.asked[0].indexOf(LEAD.phone) > -1 && /T-L9/.test(h.asked[0]), JSON.stringify(h.asked));
   ok('SMS: No sends nothing and says so', h.sms.calls.length === 0 && h.toasts.some(([, m]) => /not sent/i.test(m)), JSON.stringify(h.toasts));
   h = portalPage(true);
   await h.PLH.smsForLead(Object.assign({}, LEAD));
-  ok('SMS: Yes sends once', h.sms.calls.length === 1);
+  ok('SMS: Yes sends it once', h.sms.calls.length === 1);
   h = portalPage(false);
   await h.PLH.emailForLead(Object.assign({}, LEAD));
   ok('Email: No sends nothing', h.asked.length === 1 && h.email.calls.length === 0);
   h = portalPage(true);
   await h.PLH.emailForLead(Object.assign({}, LEAD));
-  ok('Email: Yes sends once', h.email.calls.length === 1 && /T-L9/.test(h.email.calls[0][0].body));
+  ok('Email: Yes sends it once with the link', h.email.calls.length === 1 && /T-L9/.test(h.email.calls[0][0].body));
 }
 
 // ── #7: the job's address follows a corrected customer address ─────────────
