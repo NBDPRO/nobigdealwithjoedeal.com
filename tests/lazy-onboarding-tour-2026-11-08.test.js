@@ -91,7 +91,7 @@ console.log('\nTOUR: the boot guard in dashboard-actions.js');
   const r = runOpeners({ ls: {} });
   ok('first-run rep (no completion flag): the tour bundle loads at boot', r.loads.join() === 'tour', r.loads);
   ok('…it is registered at runtime as the one tour file, page-relative like the other bundles',
-    JSON.stringify(r.w.ScriptLoader.bundles.tour) === JSON.stringify(['js/onboarding-tour.js?v=4']), JSON.stringify(r.w.ScriptLoader.bundles.tour));
+    JSON.stringify(r.w.ScriptLoader.bundles.tour) === JSON.stringify(['js/onboarding-tour.js?v=10']), JSON.stringify(r.w.ScriptLoader.bundles.tour));
 }
 {
   const r = runOpeners({ ls: { [DONE]: '1' } });
@@ -233,7 +233,7 @@ console.log('\nTOUR: Settings → Help → "▶ Start Tour" (restartOnboardingTo
     ok('control: script-loader.js itself has no tour bundle (it is a blocking script at its byte ceiling)', p0.before > 0 && !p0.tourBefore);
     ok('control: script-loader.js is untouched by this lane (no onboarding-tour entry)', !/onboarding-tour/.test(LOADER));
     ok('dashboard-actions.js adds exactly one bundle, tour, to the real ScriptLoader', Object.keys(p0.w.ScriptLoader.bundles).length === p0.before + 1 && !!p0.w.ScriptLoader.bundles.tour);
-    ok('first-run boot: the real loader injects js/onboarding-tour.js?v=4', p0.scripts().join() === 'js/onboarding-tour.js?v=4', p0.scripts());
+    ok('first-run boot: the real loader injects js/onboarding-tour.js?v=10', p0.scripts().join() === 'js/onboarding-tour.js?v=10', p0.scripts());
 
     // Zero leads, no flags: the tour lands after parse and still starts (1.5 s breath).
     ok('…it lands', p0.land());
@@ -247,7 +247,7 @@ console.log('\nTOUR: Settings → Help → "▶ Start Tour" (restartOnboardingTo
     // how-to.html's Restart Tour: force flag, the rep HAS leads, completion flag cleared by how-to.js.
     const p1 = realPage(makeStorage({ [FORCE]: '1' }), [{ id: 'a' }]);
     await tick();
-    ok('forced boot (how-to.html Restart Tour): the real loader injects the tour', p1.scripts().join() === 'js/onboarding-tour.js?v=4', p1.scripts());
+    ok('forced boot (how-to.html Restart Tour): the real loader injects the tour', p1.scripts().join() === 'js/onboarding-tour.js?v=10', p1.scripts());
     p1.land();
     ok('…the tour consumes the one-shot force flag', p1.ls.m.get(FORCE) === undefined);
     p1.runTimers();
@@ -272,7 +272,7 @@ console.log('\nTOUR: Settings → Help → "▶ Start Tour" (restartOnboardingTo
     ok('returning rep: the real loader injects nothing at boot', p3.scripts().length === 0, p3.scripts());
     p3.w.__NBD_CALL_REGISTRY.restartOnboardingTour();
     await tick();
-    ok('…Start Tour injects js/onboarding-tour.js?v=4', p3.scripts().join() === 'js/onboarding-tour.js?v=4', p3.scripts());
+    ok('…Start Tour injects js/onboarding-tour.js?v=10', p3.scripts().join() === 'js/onboarding-tour.js?v=10', p3.scripts());
     ok('…which lands', p3.land());
     await tick();
     ok('…and the tour restarts (completion flag cleared, styles injected)',

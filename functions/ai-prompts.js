@@ -72,7 +72,6 @@ const FREE_FORM_CALLERS = Object.freeze([
   { file: 'docs/pro/js/pages/ai-tree.js', why: 'the prompt is built per decision-tree node' },
   { file: 'docs/pro/js/pages/understand.js', why: 'appends the contractor\'s pipeline data to the prompt' },
   { file: 'docs/pro/js/project-codex-page.js', why: 'two calls: one built per project, one fixed document prompt (register next)' },
-  { file: 'docs/pro/js/property-intel.js', why: 'posts to claudeProxy directly (not window.callClaude)' },
   { file: 'docs/pro/js/rep-report-generator.js', why: 'fixed sales-coach prompt (register next)' },
   { file: 'docs/pro/js/smart-followup.js', why: 'fixed AI_SYSTEM_PROMPT (register next)' },
   { file: 'docs/pro/js/pages/social-studio.js', why: 'fixed AI_SYSTEM caption prompt (register next)' },

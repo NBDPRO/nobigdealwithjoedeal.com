@@ -328,6 +328,9 @@
 
   function openPlace(editId) {
     if (isViewer()) return;
+    // CRM-037 (2026-12-14): one sheet at a time, so Cancel never closes a
+    // hidden copy underneath the one on screen.
+    removePlaceSheets();
     const sign = editId ? _signs.find((x) => x.id === editId) : null;
     if (editId && !sign) return;
     const L = LG();
@@ -370,7 +373,8 @@
     // Keyboard contract (js/overlay-a11y.js): Escape closes, focus moves in and comes back.
     if (window.nbdOverlay) window.nbdOverlay.attach(ov, { label: sign ? 'Edit yard sign' : 'Place a yard sign', close: closePlace });
   }
-  function closePlace() { const m = document.getElementById('ysPlaceModal'); if (m) m.remove(); _form = null; }
+  function removePlaceSheets() { for (let m, i = 0; i < 20 && (m = document.getElementById('ysPlaceModal')); i++) m.remove(); }
+  function closePlace() { removePlaceSheets(); _form = null; }
 
   // Placed + due from the sheet's current inputs.
   function formTimes() {

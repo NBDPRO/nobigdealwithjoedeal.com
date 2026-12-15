@@ -153,6 +153,27 @@
     } catch (_) { /* render with what we have */ }
   }
 
+  // CRM-046 (2026-12-14): the one valid-through value. setYmd is the rep's
+  // date ('YYYY-MM-DD') or blank; fromYmd is the estimate date. Blank keeps
+  // today's rule (30 days from the estimate date). The save payload, the
+  // customer record and the server PDF (terms.validityDays / validUntil) all
+  // read this, so they cannot disagree.
+  function _v2ValidThrough(setYmd, fromYmd) {
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    const utc = (y) => Date.UTC(+y.slice(0, 4), +y.slice(5, 7) - 1, +y.slice(8, 10));
+    const from = re.test(fromYmd || '') ? fromYmd
+      : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const set = re.test(setYmd || '');
+    const ymd = set ? setYmd : new Date(utc(from) + 30 * 86400000).toISOString().slice(0, 10);
+    return {
+      ymd,
+      set,
+      days: Math.round((utc(ymd) - utc(from)) / 86400000),
+      label: new Date(utc(ymd)).toLocaleDateString('en-US',
+        { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+    };
+  }
+
   async function _v2EstNumber(suffix) {
     const prefix = window._tenantIdPrefix ? await window._tenantIdPrefix() : 'CUS';
     return prefix + '-V2-' + suffix;
@@ -206,6 +227,10 @@
     // not applied). Saved with the estimate; the rule reads them from here.
     specialOrderAmount: null,
     constructionLoan: false,
+    // CRM-046 (2026-12-14): the date this estimate's price holds through,
+    // 'YYYY-MM-DD' or '' (blank = 30 days from the estimate date). Saved on
+    // the estimate doc as validThrough; the PDF prints from the same value.
+    validThrough: '',
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -273,6 +298,7 @@
     measurements: state.measurements, scope: state.scope, photos: state.photos,
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
+    validThrough: state.validThrough,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
@@ -1339,6 +1365,14 @@
             </label>
           </div>
 
+          <!-- CRM-046 (2026-12-14): one structured valid-through date, shown on
+               the customer record and printed on the PDF from the same value. -->
+          <div class="v2-field" id="v2validThroughField">
+            <label for="v2validThrough">Estimate valid through</label>
+            <input type="date" id="v2validThrough" data-state="validThrough" aria-describedby="v2validThroughHint">
+            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date.</div>
+          </div>
+
           <div class="v2-total-card">
             <div class="v2-total-lbl">Grand Total</div>
             <div class="v2-total-val" id="v2total">$0</div>
@@ -1771,6 +1805,11 @@
         if (key === 'constructionLoan') {
           state.constructionLoan = el.checked === true;
           renderDepositLine();
+          saveDraftDebounced();
+          return;
+        }
+        if (key === 'validThrough') {
+          state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(el.value || '') ? el.value : '';
           saveDraftDebounced();
           return;
         }
@@ -4116,6 +4155,7 @@
       jobType: state.jobType,
       specialOrderAmount: state.specialOrderAmount,
       constructionLoan: state.constructionLoan,
+      validThrough: state.validThrough,
       workKind: state.workKind,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
@@ -5053,10 +5093,14 @@
             || (window._user && (window._user.displayName || window._user.email)) || '';
           return name ? { name } : {};
         })();
+    // CRM-046: validity from the one valid-through value (blank = 30 days).
+    const _vt = (meta.estimate && meta.estimate.validThrough && typeof meta.estimate.validThrough === 'object')
+      ? meta.estimate.validThrough
+      : _v2ValidThrough(state.validThrough, meta.estimate && meta.estimate.date);
     const projectMeta = [
       { label: 'Estimate Date',  value: dateFmt },
       { label: 'Estimate No.',   value: estNum },
-      { label: 'Valid For',      value: '30 days' },
+      { label: 'Valid For',      value: _vt.days + ' days' },
     ];
 
     // 2f: a Single Quote is one all-in number, no Good/Better/Best and no
@@ -5202,9 +5246,7 @@
           : 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.',
     };
 
-    const validUntilMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
-    const validUntilFmt = new Date(validUntilMs).toLocaleDateString('en-US',
-      { month: 'long', day: 'numeric', year: 'numeric' });
+    const validUntilFmt = _vt.label;
 
     // Deposit terms (2026-09-25): the SAME plan the on-screen quote prints
     // (deposit-rule.js). Was a hard-coded `depositPct: 25` → "25% at contract
@@ -5269,7 +5311,7 @@
         };
       })(),
       terms: {
-        validityDays: 30,
+        validityDays: _vt.days,
         validUntil:   validUntilFmt,
         deposit:      depositTerms,
         scheduleNote: 'Typical start: 2-4 weeks from signed contract.',
@@ -5578,6 +5620,9 @@
       // re-reads these off the saved doc (invoice, contract, portal, deal).
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan:   state.constructionLoan === true,
+      // CRM-046: the structured valid-through date the record shows and the
+      // PDF prints (blank = 30 days from the save day, the PDF's own default).
+      validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
       materialCost:     estimate.materialCost,
       laborCost:        estimate.laborCost,
       subtotal:         estimate.subtotal,
@@ -5839,6 +5884,7 @@
     state.estimateName = doc.name || '';
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
+    state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
@@ -6040,6 +6086,15 @@
         preparedBy: _v2PreparedBy()
       }
     };
+    // CRM-046: one valid-through value for this print. A customer document
+    // whose date has already passed is not sent out.
+    meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
+    if (format !== 'internal-view' && meta.estimate.validThrough.days < 1) {
+      toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
+      const vtEl = document.getElementById('v2validThrough');
+      if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
+      return;
+    }
     // For retail quote, also pass tier comparison.
     // Line-item mode produces identical totals across tiers because
     // the scope items are fixed. To show real tier differentiation,
@@ -6880,6 +6935,8 @@
     if (soEl) soEl.value = (state.specialOrderAmount > 0) ? state.specialOrderAmount : '';
     const loanEl = document.getElementById('v2constructionLoan');
     if (loanEl) loanEl.checked = state.constructionLoan === true;
+    const vtEl = document.getElementById('v2validThrough');
+    if (vtEl) vtEl.value = state.validThrough || '';
     // Tier — buttons, not an input. Toggle .active class.
     const tier = state.tier || 'better';
     _v2Tiers().forEach(t => {
@@ -8008,6 +8065,7 @@
     _test: {
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
+      validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,

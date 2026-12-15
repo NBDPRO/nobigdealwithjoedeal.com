@@ -310,7 +310,10 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
           <button class="icon-btn" id="togglePw" type="button">👁</button>
         </div>
         <div class="form-row">
-          <label class="remember"><input type="checkbox" id="rememberMe"> Remember me</label>
+          <!-- Ticked by default (CRM-020, 2026-12-14): unticked, the sign-in is
+               kept for this tab only (browserSessionPersistence), so a second
+               tab or an "Open customer" link landed on this page. -->
+          <label class="remember"><input type="checkbox" id="rememberMe" checked> Remember me</label>
           <button class="forgot" id="showResetBtn" type="button">Forgot password?</button>
         </div>
         <button class="btn-main" id="loginBtn" type="submit" disabled>
