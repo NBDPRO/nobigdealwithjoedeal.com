@@ -78,7 +78,10 @@ exports.checkCustomerMatch = onCall(
     timeoutSeconds: 60,
     memory: '512MiB',
   },
-  require('./tenant-guard').wrapCallable((request) => handleCheckCustomerMatch(request))
+  require('./tenant-guard').wrapCallable(async (request) => {
+    await require('./shared').callableRateLimit(request, 'checkCustomerMatch', 60, 60_000);
+    return handleCheckCustomerMatch(request);
+  })
 );
 
 exports.handleCheckCustomerMatch = handleCheckCustomerMatch;

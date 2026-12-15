@@ -304,5 +304,8 @@ exports.removeDuplicateStripeEntry = onCall(
     timeoutSeconds: 30,
     memory: '256MiB', // never below 256MiB: a 128MiB gen2 fails its startup healthcheck
   },
-  require('./tenant-guard').wrapCallable((request) => handleRemoveDuplicateStripeEntry(request))
+  require('./tenant-guard').wrapCallable(async (request) => {
+    await require('./shared').callableRateLimit(request, 'removeDuplicateStripeEntry', 10, 60_000);
+    return handleRemoveDuplicateStripeEntry(request);
+  })
 );

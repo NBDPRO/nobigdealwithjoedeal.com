@@ -139,7 +139,10 @@ exports.mergeCustomers = onCall(
     timeoutSeconds: 120,
     memory: '512MiB',
   },
-  require('./tenant-guard').wrapCallable((request) => handleMergeCustomers(request))
+  require('./tenant-guard').wrapCallable(async (request) => {
+    await require('./shared').callableRateLimit(request, 'mergeCustomers', 10, 60_000);
+    return handleMergeCustomers(request);
+  })
 );
 
 exports.handleMergeCustomers = handleMergeCustomers;
