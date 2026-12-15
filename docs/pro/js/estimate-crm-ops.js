@@ -33,30 +33,28 @@ async function duplicateEstimateAction(id) {
   }
   const src = (window._estimates || []).find(e => e.id === id);
   if (!src) { showToast('Estimate not found', 'error'); return; }
-  // One copy per tap (#3436): a second tap while this one is still being made,
-  // or still being cleared below, does nothing.
   if (_duplicating.has(id)) return;
   _duplicating.add(id);
+  let newId = null;
+  try { newId = await window._duplicateEstimate(id); }
+  finally { _duplicating.delete(id); }
+  if (!newId) { showToast('Failed to duplicate', 'error'); return; }
+  // The copy has no customer, so it starts with none of the first one's details
+  // either (a send would otherwise go to them): name, address, email, phone,
+  // claim details and photos, and a name that only repeats them.
+  const Link = window.NBDEstimateCustomerLink;
+  const clean = (Link && typeof Link.blankDetails === 'function') ? Link.blankDetails(src)
+    : { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [] };
+  let cleared = false;
   try {
-    const newId = await window._duplicateEstimate(id);
-    if (!newId) { showToast('Failed to duplicate', 'error'); return; }
-    // The copy has no customer, so it starts with none of the first one's details
-    // either (a send would otherwise go to them): name, address, email, phone,
-    // claim details and photos, and a name that only repeats them.
-    const Link = window.NBDEstimateCustomerLink;
-    const clean = (Link && typeof Link.blankDetails === 'function') ? Link.blankDetails(src)
-      : { owner: '', addr: '', customerEmail: '', customerPhone: '', claim: null, photos: [] };
-    let cleared = false;
-    try {
-      if (window.db && typeof window.doc === 'function' && typeof window.updateDoc === 'function') {
-        await window.updateDoc(window.doc(window.db, 'estimates', newId), clean);
-        cleared = true;
-        (window._estimates || []).forEach(e => { if (e && e.id === newId) Object.assign(e, clean); });
-      }
-    } catch (_) { /* said below */ }
-    if (cleared) showToast('\u2713 Estimate duplicated', 'success');
-    else showToast('Copied, but the copy still has the first customer\'s details. Open the copy and clear them before you assign it.', 'error');
-  } finally { _duplicating.delete(id); }
+    if (window.db && typeof window.doc === 'function' && typeof window.updateDoc === 'function') {
+      await window.updateDoc(window.doc(window.db, 'estimates', newId), clean);
+      cleared = true;
+      (window._estimates || []).forEach(e => { if (e && e.id === newId) Object.assign(e, clean); });
+    }
+  } catch (_) { /* said below */ }
+  if (cleared) showToast('\u2713 Estimate duplicated', 'success');
+  else showToast('Copied, but the copy still has the first customer\'s details. Open the copy and clear them before you assign it.', 'error');
 }
 
 async function renameEstimateAction(id) {
