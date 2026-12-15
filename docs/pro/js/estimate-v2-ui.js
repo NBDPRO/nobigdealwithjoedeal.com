@@ -2690,6 +2690,13 @@
     return (s && s.savedCost) ? Object.assign({}, base, s.savedCost) : base;
   }
 
+  // A reopened row's saved fixed customer price (2026-12-14: company prices),
+  // merged into its savedCost so withSavedCost pins the line to it.
+  function _withSavedRetail(row, savedCost) {
+    const tag = _fixedRetailTagOf(row);
+    return tag.fixedRetail != null ? Object.assign({}, savedCost || {}, tag) : savedCost;
+  }
+
   // Quantity label for the scope panels.
   //
   // NEVER round a fractional quantity to a whole number. The old rule was
@@ -4682,6 +4689,15 @@
   // rows exactly as a save at that tier would write them. PURE on (estimate,
   // state): `state` is the builder state passed in (it shadows the module's,
   // as in _buildSavePayload) — its scope holds the per-line overrides.
+  // The fixed customer price a row was quoted at (2026-12-14: company prices).
+  // Written only for a line that had one, so other rows keep their shape; the
+  // rehydrate below pins the reopened line to it. Mirrors job-templates.js
+  // fixedRetailTagOf.
+  function _fixedRetailTagOf(line) {
+    const v = line ? line.fixedRetail : null;
+    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? { fixedRetail: Number(v) } : {};
+  }
+
   function _savedRowsOf(estimate, state) {
     const num = (v) => (v != null && isFinite(Number(v)) ? Number(v) : null);
     return (estimate.lines || []).map(line => {
@@ -4720,7 +4736,7 @@
       qtyOverride:         ((state.scope || []).find(s => s.code === line.code)?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                ((state.scope || []).find(s => s.code === line.code)?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line));
+      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
     });
   }
 
@@ -5282,11 +5298,13 @@
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
         code: r.code,
-        savedCost: (Number.isFinite(Number(r.materialCostPerUnit))
+        // A row saved with a fixed customer price (2026-12-14) keeps it too,
+        // so a company price changed after the save never re-prices it.
+        savedCost: _withSavedRetail(r, (Number.isFinite(Number(r.materialCostPerUnit))
                  && Number.isFinite(Number(r.laborCostPerUnit)))
           ? { materialCost: Number(r.materialCostPerUnit),
               laborCost:    Number(r.laborCostPerUnit) }
-          : null,
+          : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
           (r.note ? { note: String(r.note) } : {})

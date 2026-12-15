@@ -299,7 +299,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=5',
+      'js/catalog-costs.js?v=6',
       'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -357,9 +357,9 @@
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=10',
-      'js/job-templates.js?v=14',
+      'js/job-templates.js?v=15',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=25',
+      'js/job-templates-ui.js?v=26',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
