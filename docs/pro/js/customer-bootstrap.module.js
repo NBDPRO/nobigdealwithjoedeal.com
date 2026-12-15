@@ -783,6 +783,7 @@ async function loadCustomerData(id) {
     })();
 
     document.getElementById('customerAddress').textContent = lead.address || '—';
+    window.ScriptLoader?.load?.('/pro/js/customer-record-flags.js?v=1')?.then(() => window.NBDRecordFlags?.paint());   // CRM-046/047
     document.getElementById('customerPhone').textContent = lead.phone || '—';
     document.getElementById('customerEmail').textContent = lead.email || '—';
     // Email unsubscribe badge + rep "Mark unsubscribed" (2026-09-22). Advisory
