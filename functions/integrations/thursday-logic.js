@@ -48,10 +48,12 @@ const INBOX_URL = 'https://nobigdealwithjoedeal.com/pro/dashboard.html#thursday'
 const EXTRACTION_MODEL = 'claude-opus-5-5';
 const MODEL_PRICE_PER_MTOK = { input: 4, output: 20 };
 
-// The twelve canonical lead sources (scripts/normalize-lead-source.js:19).
+// The eleven canonical lead sources (scripts/normalize-lead-source.js:19).
 // Never invent a new one — the funnel is recorded separately as `intake`.
+// (2026-12-12: Yelp dropped. A caller who says they found us there maps to
+// Other, like any source not on this list.)
 const CANONICAL_SOURCES = [
-  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack', 'Yelp',
+  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack',
   'Angi', 'Website', 'Google', 'Online', 'Direct', 'Other',
 ];
 

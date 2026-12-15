@@ -93,16 +93,17 @@ const NOW = utc(2026, 12, 14, 13, 30);
 const TZ = 'America/Chicago';
 const OWNER = 'u1';
 const LEADS = [
-  { id: 'y1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 8, 15) },                                  // booked (owner booking)
-  { id: 'y2', confirmedSource: 'yelp', createdAt: utc(2026, 12, 9, 15) },                                  // only a cancelled booking
-  { id: 'y3', confirmedSource: 'yelp', createdAt: utc(2026, 12, 10, 15), inspectionDate: utc(2026, 12, 12, 15) }, // no booking doc: inspectionDate
+  { id: 'y1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 8, 15) },                                  // booked (owner booking)
+  { id: 'y2', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15) },                                  // only a cancelled booking
+  { id: 'y3', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 10, 15), inspectionDate: utc(2026, 12, 12, 15) }, // no booking doc: inspectionDate
   { id: 'm1', confirmedSource: 'meta_ads', createdAt: utc(2026, 12, 14, 5, 30) },                          // Sun 23:30 Chicago (Mon 00:30 Eastern)
   { id: 'r1', confirmedSource: 'referral', userId: 'rep1', createdAt: utc(2026, 12, 9, 16) },             // booked on the REP's calendar
   { id: 'n1', confirmedSource: 'not_a_source', createdAt: utc(2026, 12, 9, 17) },                          // looks like a key, is not one
   { id: 'n2', createdAt: utc(2026, 12, 11, 17) },                                                          // not confirmed
-  { id: 'i1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 9, 15), importedAt: utc(2026, 12, 9, 15), meter: 'import' },
-  { id: 'p1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 9, 15), isProspect: true },
-  { id: 'd1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 9, 15), deleted: true },
+  { id: 'o1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 11, 18) },                                 // LEGACY Yelp answer (dropped 2026-12-12): counts as Other on both sides
+  { id: 'i1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), importedAt: utc(2026, 12, 9, 15), meter: 'import' },
+  { id: 'p1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), isProspect: true },
+  { id: 'd1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), deleted: true },
   { id: 'k1', confirmedSource: 'door_knock', createdAt: utc(2026, 10, 1, 15), promotedAt: utc(2026, 12, 11, 15) },
   { id: 'g1', confirmedSource: 'google', createdAt: utc(2026, 11, 20, 15) },                               // repeat job added this week
 ];
@@ -112,11 +113,11 @@ const APPTS = [
   { id: 'a2', leadId: 'y2', userId: OWNER, status: 'cancelled', startTime: new Date(utc(2026, 12, 11, 15)) },
   { id: 'a3', leadId: 'r1', userId: 'rep1', status: 'booked', startTime: new Date(utc(2026, 12, 11, 16)) },
 ];
-const SPEND = { '2026-12': { yelp: 777700, facebook: 333300, nextdoor: 222200 } };
+const SPEND = { '2026-12': { thumbtack: 777700, facebook: 333300, nextdoor: 222200 } };
 const LIMITS = { costPerBookedMaxCents: 12345, volumeDropPct: 37, zeroLeadSpend: true };
 // what the owner should see for that week (both sides)
-const EXPECT = { 'Yelp': [3, 2], 'Facebook / Instagram': [1, 0], 'Referral': [1, 0], 'Not confirmed yet': [2, 0], 'Door knock': [1, 0], 'Google': [1, 0] };
-const EXPECT_TOTAL = [9, 2];
+const EXPECT = { 'Thumbtack (paid lead)': [3, 2], 'Facebook / Instagram': [1, 0], 'Referral': [1, 0], 'Not confirmed yet': [2, 0], 'Door knock': [1, 0], 'Google': [1, 0], 'Other': [1, 0] };
+const EXPECT_TOTAL = [10, 2];
 
 function seed(extra) {
   const docs = { 'companies/co1': { ownerId: OWNER }, 'companyProfile/co1': { timeZone: TZ } };
@@ -209,7 +210,7 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     ok('control: the digest was filed', r.filed === 1 && !!inbox, JSON.stringify(r));
     const all = JSON.stringify(inbox || {}) + JSON.stringify(bell || {});
     const text = (inbox && inbox.text) || '';
-    ok('the inbox item carries the new leads and booked (figures managers already see)', /New leads 2026-12-07 to 2026-12-13: 9, 2 with an inspection booked\./.test(text), text);
+    ok('the inbox item carries the new leads and booked (figures managers already see)', /New leads 2026-12-07 to 2026-12-13: 10, 2 with an inspection booked\./.test(text), text);
     ok('no dollar figure other than $0 (nothing was collected or is awaiting)', !/\$[1-9]/.test(all), all);
     ['7777', '7,777', '3333', '3,333', '2222', '2,222', '123.45', '12345', '37%', ' 37 '].forEach((n) => ok('no trace of the owner-only number ' + JSON.stringify(n), all.indexOf(n) < 0));
     [/per lead/i, /per booked/i, /over your/i, /limit/i, /no leads that week/i, /Leads down/i, /Lead alerts:\\n/, /ad spend \$/i, /spent/i]
@@ -237,6 +238,7 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     ok('the digest reads only the owner\'s bookings, from that week\'s Monday in the company zone', db.reads.some((p) => p === 'appointments?userId==u1') && db.reads.some((p) => p === 'appointments?startTime>=date')
       && !db.reads.some((p) => /appointments\?userId==(rep1|co1)$/.test(p)), db.reads.filter((p) => /appointments/.test(p)).join(' | '));
     ok('the digest\'s source names are the tab\'s', D.SOURCES && JSON.stringify(D.SOURCES) === JSON.stringify(FIXER.SOURCES), JSON.stringify(D.SOURCES));
+    ok('the digest folds a legacy answer exactly as the tab does (yelp -> other, 2026-12-12)', JSON.stringify(D.LEGACY_SOURCE) === JSON.stringify(FIXER.LEGACY_SOURCE) && D.sourceOf('yelp') === 'other' && FIXER.sourceOf('yelp') === 'other', JSON.stringify([D.LEGACY_SOURCE, FIXER.LEGACY_SOURCE]));
   }
 
   section('c. prototype keys pollute nothing and are not sources');
@@ -333,7 +335,7 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     db.collectionGroup = () => ({ where: () => ({ limit: () => ({ get: async () => { throw new Error('jobs down'); } }) }) });
     await RUN.runDigest({ db, nowMs: NOW, live: true });
     const text = (db.store['agent_inbox/ownerdigest_co1_2026-12-14'] || {}).text || '';
-    ok('control: with the jobs read failed the lead section is still there', /New leads 2026-12-07 to 2026-12-13: 8,/.test(text), text);
+    ok('control: with the jobs read failed the lead section is still there', /New leads 2026-12-07 to 2026-12-13: 9,/.test(text), text);
     ok('and it says repeat-customer jobs could not be read, next to the count', /New leads[^\n]*\nRepeat-customer jobs could not be read, so the count may be low\./.test(text), text);
     const ok2 = fakeDb(seed());
     await RUN.runDigest({ db: ok2, nowMs: NOW, live: true });
@@ -365,7 +367,7 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     const gaps = (spend) => N.weeklyReview({ leads, nowMs: now, spend }).gaps.paidNoCost.map((l) => l.source).sort().join();
     ok('visible change: with no spend entered for them, the four are now listed as paid leads with no cost (on main they were not)',
       gaps({ months: {} }) === 'Direct Mail,Facebook,Google LSA,Nextdoor', gaps({ months: {} }));
-    ok('once that month\'s spend is entered they drop off the list, as Thumbtack and Yelp always did',
+    ok('once that month\'s spend is entered they drop off the list, as Thumbtack always did',
       gaps({ months: { '2026-12': { facebook: 1000, nextdoor: 1000, google_lsa: 1000, direct_mail: 1000 } } }) === '', gaps({ months: { '2026-12': { facebook: 1000, nextdoor: 1000, google_lsa: 1000, direct_mail: 1000 } } }));
     ok('negative control: an unpaid source is never listed', !/Referral/.test(gaps({ months: {} })));
   }
