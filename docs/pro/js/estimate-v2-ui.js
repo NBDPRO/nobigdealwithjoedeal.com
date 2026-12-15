@@ -2310,6 +2310,7 @@
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
+      reportSqft: meta.passThruHasDocument === false ? 0 : numOr(m.rawSqft, 0),   // "(measured)" only for a report that has a document (an AI measure has none, so 0) and only while rawSqft still equals it
       ridgeLf:  numOr(m.ridge  || m.ridgeLf,  state.measurements.ridgeLf),
       eaveLf:   numOr(m.eave   || m.eaveLf,   state.measurements.eaveLf),
       hipLf:    numOr(m.hip    || m.hipLf,    state.measurements.hipLf),
@@ -4676,8 +4677,7 @@
       // from the preview. null for a Job Template estimate or without the module.
       scope: (function () {
         const ef = window.EstimateFinalization;
-        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
-        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, meta) : null;
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,
@@ -4877,6 +4877,7 @@
         : null,
       // Measurements (echoed so the estimate list can show them)
       raw:              Math.round(ctx.rawSqft || 0),
+      reportSqft:       Math.round(Number(state.measurements.reportSqft) || 0),
       adj:              Math.round(ctx.adjustedSqft || 0),
       sq:               Number((ctx.sq || 0).toFixed(2)),
       wf:               ctx.waste || 1.17,
@@ -5253,6 +5254,7 @@
     // that this doc doesn't carry can't bleed into the reopened estimate.
     state.measurements = {
       rawSqft: Number(doc.raw) || 0,
+      reportSqft: Number(doc.reportSqft) || 0,
       pitch: _parsePitchRise(doc.pl),
       waste: Number(doc.wf) || 1.15,
       ridgeLf: Number(doc.ridge) || 0,
@@ -7110,6 +7112,7 @@
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
       floorRaisePlan: _floorRaisePlan,   // tests/margin-floor-use-price-2026-11-17.test.js
