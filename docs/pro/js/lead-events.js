@@ -28,7 +28,28 @@
     if (!leadId || !title) return null;
     const at = e.when instanceof Date ? e.when : new Date(String(e.when || ''));
     if (!(at instanceof Date) || isNaN(at.getTime())) return null;
-    return {
+    // NBD-0308 (2026-12-15): an end (or a duration), an assignee, a notify
+    // toggle and the zone the time was typed in. durationMin is the field the
+    // calendar feed, Google sync and the Schedule view already read (default
+    // 1 hour when absent). An end at or before the start is dropped.
+    let durationMin = null;
+    const endRaw = e.end instanceof Date ? e.end : (e.end ? new Date(String(e.end)) : null);
+    if (endRaw && !isNaN(endRaw.getTime()) && endRaw.getTime() > at.getTime()) {
+      durationMin = Math.round((endRaw.getTime() - at.getTime()) / 60000);
+    } else if (!e.end && Number(e.durationMin) > 0) {
+      durationMin = Math.round(Number(e.durationMin));
+    }
+    const extra = {};
+    if (durationMin) {
+      extra.durationMin = durationMin;
+      extra.endAt = new Date(at.getTime() + durationMin * 60000).toISOString();
+    }
+    if (e.assignedTo) {
+      extra.assignedTo = String(e.assignedTo).slice(0, 128);
+      extra.assignedToName = String(e.assignedToName || '').trim().slice(0, 120);
+    }
+    if (e.timeZone) extra.timeZone = String(e.timeZone).slice(0, 64);
+    return Object.assign({
       type: 'event',
       leadId: leadId,
       userId: c.uid || null,
@@ -37,10 +58,11 @@
       eventAt: at.toISOString(),
       notes: String(e.notes || '').slice(0, 2000),
       done: false,
+      notify: e.notify !== false,
       source: e.source || 'manual',
       createdAt: c.serverTimestamp ? c.serverTimestamp() : new Date(),
       createdBy: c.email || 'Unknown',
-    };
+    }, extra);
   }
 
   /** Write it. Resolves to the new doc id; throws on a bad event or a write failure. */

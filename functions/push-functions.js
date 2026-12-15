@@ -428,7 +428,11 @@ exports.onAppointmentReminder = onSchedule(
         evSnap.forEach((taskDoc) => {
           const t = taskDoc.data() || {};
           if (t.type !== 'event' || t.done === true || t.deleted === true || t.cancelled === true || t.reminderSentAt) return;
-          const uid = t.userId;
+          // NBD-0308 (2026-12-15): Add Event's "Remind the assigned person"
+          // toggle (notify:false skips it) and its assignee (the reminder
+          // goes to them, else to whoever booked it, as before).
+          if (t.notify === false) return;
+          const uid = t.assignedTo || t.userId;
           if (!uid) return;
           const dedupeKey = `${uid}|evt-${taskDoc.id}`;
           if (recentlySentSet.has(dedupeKey)) return;

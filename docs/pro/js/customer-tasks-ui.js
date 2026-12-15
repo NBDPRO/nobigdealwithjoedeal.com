@@ -156,9 +156,40 @@ const eventModalHTML = `
                class="ct-field">
       </div>
       <div class="ct-mb15">
-        <label class="ct-label">Date & Time *</label>
-        <input type="datetime-local" id="eventWhen" aria-label="Event date and time"
+        <label class="ct-label">Starts *</label>
+        <input type="datetime-local" id="eventWhen" aria-label="Event start date and time"
                class="ct-field">
+        <div id="eventTz" class="ct-hint-inline"></div>
+      </div>
+      <div class="ct-mb15 ct-row10">
+        <div>
+          <label class="ct-label">How long</label>
+          <select id="eventDuration" aria-label="Event length" class="ct-field">
+            <option value="">Pick a length</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="120">2 hours</option>
+            <option value="240">4 hours</option>
+            <option value="480">Full day (8 hours)</option>
+          </select>
+        </div>
+        <div>
+          <label class="ct-label">Ends</label>
+          <input type="datetime-local" id="eventEnd" aria-label="Event end date and time"
+                 class="ct-field">
+        </div>
+      </div>
+      <div class="ct-mb15">
+        <label class="ct-label">Assigned to</label>
+        <select id="eventAssignee" aria-label="Who the event is assigned to" class="ct-field">
+          <option value="">Me</option>
+        </select>
+      </div>
+      <div class="ct-mb15">
+        <label class="ct-row10 ct-muted">
+          <input type="checkbox" id="eventNotify" checked>
+          Remind the assigned person 30 minutes before
+        </label>
       </div>
       <div class="ct-mb15">
         <label class="ct-label">Notes</label>
@@ -204,11 +235,64 @@ window.closeTaskModal = function() {
   window.nbdModal.close('taskModal');
 };
 
+// NBD-0308 (2026-12-15): Add Event had no end, length, zone, assignee or
+// reminder toggle. The length picker fills Ends from Starts; typing an Ends
+// clears the picker. The zone shown is the company's saved one (Settings),
+// else the phone's.
+function _evLocalValue(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function _evZone() {
+  const prof = window._companyProfile || {};
+  const z = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(prof)) || prof.timezone || prof.timeZone;
+  if (z) return String(z);
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; }
+}
+function _evFillEnd() {
+  const startV = document.getElementById('eventWhen').value;
+  const mins = Number(document.getElementById('eventDuration').value);
+  if (!startV || !(mins > 0)) return;
+  const st = new Date(startV);
+  if (isNaN(st.getTime())) return;
+  document.getElementById('eventEnd').value = _evLocalValue(new Date(st.getTime() + mins * 60000));
+}
+function _evWire() {
+  const m = document.getElementById('eventModal');
+  if (!m || m.dataset.wired === '1') return;
+  m.dataset.wired = '1';
+  document.getElementById('eventDuration').addEventListener('change', _evFillEnd);
+  document.getElementById('eventWhen').addEventListener('change', _evFillEnd);
+  document.getElementById('eventEnd').addEventListener('input', () => { document.getElementById('eventDuration').value = ''; });
+}
+function _evLoadAssignees() {
+  const sel = document.getElementById('eventAssignee');
+  if (!sel || !window.NBDTeamNames || typeof window.NBDTeamNames.load !== 'function') return;
+  const me = (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || '';
+  window.NBDTeamNames.load().then((map) => {
+    while (sel.options.length > 1) sel.remove(1);
+    Object.keys(map || {}).filter((uid) => uid && uid !== me).sort((a, b) => String(map[a]).localeCompare(String(map[b]))).forEach((uid) => {
+      const o = document.createElement('option');
+      o.value = uid;
+      o.textContent = map[uid] || 'Team member';
+      sel.appendChild(o);
+    });
+  }).catch(() => {});
+}
+
 window.openEventModal = function() {
   if (window.NBDRole && !window.NBDRole.guard()) return; // CU-F19
   document.getElementById('eventTitle').value = '';
   document.getElementById('eventWhen').value = '';
+  document.getElementById('eventDuration').value = '60';
+  document.getElementById('eventEnd').value = '';
+  document.getElementById('eventAssignee').value = '';
+  document.getElementById('eventNotify').checked = true;
   document.getElementById('eventNotes').value = '';
+  const z = _evZone();
+  document.getElementById('eventTz').textContent = z ? 'Times are ' + z.replace(/_/g, ' ') + ' time' : '';
+  _evWire();
+  _evLoadAssignees();
   window.nbdModal.open('eventModal');
   document.getElementById('eventTitle').focus();
 };
@@ -250,8 +334,17 @@ window.saveEvent = async function() {
   const title = document.getElementById('eventTitle').value.trim();
   const when = document.getElementById('eventWhen').value;
   const notes = document.getElementById('eventNotes').value.trim();
+  const endEl = document.getElementById('eventEnd');
+  const endV = endEl ? endEl.value : '';
+  const aSel = document.getElementById('eventAssignee');
+  const assignedTo = aSel ? aSel.value : '';
+  const assignedToName = assignedTo && aSel.selectedOptions && aSel.selectedOptions[0] ? aSel.selectedOptions[0].textContent : '';
+  const nEl = document.getElementById('eventNotify');
+  const notify = nEl ? !!nEl.checked : true;
+  const timeZone = _evZone();
   if (!title) { _taskNotify('Enter an event title', 'warning'); return; }
   if (!when) { _taskNotify('Pick a date and time', 'warning'); return; }
+  if (endV && new Date(endV).getTime() <= new Date(when).getTime()) { _taskNotify('The end has to be after the start', 'warning'); return; }
   if (!window._customerId) { _taskNotify('Customer ID not found', 'error'); return; }
   _taskBusy('event', true);
   try {
@@ -259,7 +352,7 @@ window.saveEvent = async function() {
     // Set" books through it too. Inline copy kept only for a stale cache.
     let sync;
     if (window.NBDLeadEvents && typeof window.NBDLeadEvents.add === 'function') {
-      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, notes: notes, source: 'manual' }));
+      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' }));
     } else sync = await _taskSettle(window.addDoc(window.collection(window.db, 'leads', window._customerId, 'tasks'), {
       type: 'event',
       leadId: window._customerId,
