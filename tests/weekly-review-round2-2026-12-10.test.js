@@ -169,12 +169,12 @@ const FB = 'Facebook / Instagram';
 (async () => {
   section('1. saving an alert setting redraws the alerts list');
   {
-    // Facebook $3,100 in December = $700 for Dec 7-13; 2 leads, 1 booked = $700 per booked. Yelp $70 that week, no leads.
+    // Facebook $3,100 in December = $700 for Dec 7-13; 2 leads, 1 booked = $700 per booked. Google Local Services $70 that week, no leads.
     const leads = [
       { id: 'f1', createdAt: utc(2026, 12, 8, 15), confirmedSource: 'meta_ads' },
       { id: 'f2', createdAt: utc(2026, 12, 9, 15), confirmedSource: 'meta_ads' },
     ];
-    const base = { leads, spend: { '2026-12': { facebook: 310000, yelp: 31000 } }, appts: [{ leadId: 'f1', status: 'booked' }] };
+    const base = { leads, spend: { '2026-12': { facebook: 310000, google_lsa: 31000 } }, appts: [{ leadId: 'f1', status: 'booked' }] };
     const e = boot(Object.assign({ alerts: { costPerBookedMaxCents: null, volumeDropPct: null, zeroLeadSpend: false } }, base));
     await e.open(); await e.tab('weekly');
     ok('control: no alert while every alert is off', alertList(e.html()) === '');
@@ -184,9 +184,9 @@ const FB = 'Facebook / Instagram';
     ok('its alert shows at once, without pressing Earlier or Later', /Facebook \/ Instagram: \$700 per booked inspection, over your \$100 limit\./.test(alertList(e.html())), alertList(e.html()) || e.html().slice(-1500));
     ok('and the tab is not redrawn (focus and half-typed boxes stay put)', e.paints() === p0, p0 + ' -> ' + e.paints());
     await e.setTh('zeroLeadSpend', true);
-    ok('ticking "Flag spend with zero leads" shows the Yelp alert at once', /Yelp: \$70 spent, no leads that week\./.test(alertList(e.html())), alertList(e.html()));
+    ok('ticking "Flag spend with zero leads" shows the Google Local Services alert at once', /Google Local Services: \$70 spent, no leads that week\./.test(alertList(e.html())), alertList(e.html()));
     await e.setTh('zeroLeadSpend', false);
-    ok('unticking it removes that alert', !/Yelp: \$70 spent/.test(e.html()) && /over your \$100 limit/.test(alertList(e.html())), alertList(e.html()));
+    ok('unticking it removes that alert', !/Google Local Services: \$70 spent/.test(e.html()) && /over your \$100 limit/.test(alertList(e.html())), alertList(e.html()));
 
     const f = boot(Object.assign({ alerts: { costPerBookedMaxCents: 15000, volumeDropPct: 30, zeroLeadSpend: false }, saveOk: false }, base));
     await f.open(); await f.tab('weekly');
@@ -301,7 +301,7 @@ const FB = 'Facebook / Instagram';
   for (const rel of ['docs/pro/js/weekly-logic.js', 'functions/weekly-logic.js']) {
     const W = require(path.join(K.ROOT, rel));
     const TZ = 'America/New_York', LATER = utc(2027, 1, 20, 12);
-    const KEYS = ['referral', 'door_knock', 'yelp'];
+    const KEYS = ['referral', 'door_knock', 'google_lsa'];
     const isKey = (k) => KEYS.indexOf(k) >= 0;
     const rowOf = (rep, k) => rep.rows.filter((r) => r.source === k)[0] || null;
     // Imported Mon Dec 7 (data-import.js stamps createdAt and importedAt now, meter 'import'); a new job Wed Dec 9.
