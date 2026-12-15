@@ -950,6 +950,8 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 .srch-flash{outline:2px solid var(--ac-text,var(--ac,#BD5728));outline-offset:2px;animation:srchFlash 2s ease-out;}
 @keyframes srchFlash{0%{box-shadow:0 0 0 8px rgba(189,87,40,.5);}100%{box-shadow:0 0 0 8px rgba(189,87,40,0);}}
 </style>
+<!-- The app shell (bottom tab bar on a phone, sidebar on a wide screen): last, so it layers over the base offsets above. -->
+<link rel="stylesheet" href="/pro/daily-success/css/app-shell.css?v=1">
 
 <!-- Global #nbd-pro-nav removed April 2026 to fix double-header bug. Navigation back to NBD Pro is via the NBD PRO logo in the .topbar below, which links to /pro/dashboard.html. -->
 
@@ -1120,6 +1122,15 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 </div>
 <div class="sdrop" id="sdrop"></div>
 <div class="tabrow" id="tabrow"></div>
+<!-- The app shell (js/app-shell-ui.js, css/app-shell.css): Dash, Today, Workout, Notebook and Jump. A bottom tab bar under 1024px wide,
+     a sidebar from 1024px. Four buttons use the actions app.js already handles; Workout opens the coach on today's page. -->
+<nav class="ds-nav" id="dsNav" aria-label="Daily Success">
+  <button type="button" class="ds-nav-b" data-nav="dash" data-action="switch-to" data-page-idx="-1"><span class="ds-nav-i" aria-hidden="true">📊</span><span class="ds-nav-l">Dash</span></button>
+  <button type="button" class="ds-nav-b" data-nav="today" data-action="smart-new-page"><span class="ds-nav-i" aria-hidden="true">☀️</span><span class="ds-nav-l">Today</span></button>
+  <button type="button" class="ds-nav-b" data-nav="workout" data-shell-action="workout"><span class="ds-nav-i" aria-hidden="true">🏋️</span><span class="ds-nav-l">Workout</span></button>
+  <button type="button" class="ds-nav-b" data-nav="notebook" data-action="notebook-open"><span class="ds-nav-i" aria-hidden="true">📓</span><span class="ds-nav-l">Notebook</span></button>
+  <button type="button" class="ds-nav-b" data-nav="jump" data-action="qj-open" aria-label="Jump: go to, add, or search"><span class="ds-nav-i" aria-hidden="true">🔍</span><span class="ds-nav-l">Jump</span></button>
+</nav>
 <div class="main" id="main"></div>
 
 <!-- MODALS -->
@@ -1331,6 +1342,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 <script src="/pro/daily-success/js/floor-tick-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/nextup-ui.js?v=3" defer></script>
 <script src="/pro/daily-success/js/quickjump-ui.js?v=2" defer></script>
+<script src="/pro/daily-success/js/app-shell-ui.js?v=1" defer></script>
 
 
 <!-- NBD UNIFIED APPEARANCE ENGINE MODALS -->
