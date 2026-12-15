@@ -167,19 +167,20 @@ if (applySrc && numOrSrc) {
     ok('a numeric string from the vendor stamps as a number', s.state.measurements.reportSqft === 3483 && s.state.measurements.rawSqft === 3483);
   }
   {
-    // An Instant Roofer AI or Solar measure has NO document (functions/integrations/measurement.js sets passThruHasDocument
-    // false for those, and for a reused copy of one), so it is not "a measurement report": the area is applied, the claim is not.
+    // Joe, 2026-12-15: any measure counts. An Instant Roofer AI or Solar measure has no document (functions/integrations/
+    // measurement.js sets passThruHasDocument false for those, and for a reused copy of one), but it is still a measurement of
+    // this roof, so it stamps its area as "the report's" the same as a certified report does. The flag decides the fee line
+    // wording only, never the stamp.
     const ai = runApply({ rawSqft: 3483, pitch: '5/12' }, null, { provider: 'instantroofer', reportType: 'ai', passThruEligible: true, passThruHasDocument: false });
-    ok('an AI measure with no document applies its area but stamps no report area (reportSqft 0)', ai.state.measurements.rawSqft === 3483 && ai.state.measurements.reportSqft === 0, JSON.stringify(ai.state.measurements));
+    ok('an AI measure with no document stamps its area as the report area (any measure counts)', ai.state.measurements.rawSqft === 3483 && ai.state.measurements.reportSqft === 3483, JSON.stringify(ai.state.measurements));
     ok('...and it still fills the other fields (pitch) and re-renders', ai.state.measurements.pitch === 5 && ai._synced === true && ai._rendered === true);
-    // A report that has a document keeps stamping: the human certified report, any other vendor, and an older doc with no flag.
     const human = runApply({ rawSqft: 3483 }, null, { provider: 'instantroofer', reportType: 'human', passThruEligible: true, passThruHasDocument: true });
     ok('a result with a document (passThruHasDocument true: the human certified report) stamps its area', human.state.measurements.reportSqft === 3483 && human.state.measurements.rawSqft === 3483, JSON.stringify(human.state.measurements));
-    ok('a result whose meta does not say (an older measurements doc, no flag) still stamps: only an explicit false drops the claim',
-      [undefined, {}, { provider: 'hover' }, { passThruHasDocument: null }].every(meta => runApply({ rawSqft: 3483 }, null, meta).state.measurements.reportSqft === 3483));
-    // An AI measure after a report replaces the area the report backed: the earlier stamp must not survive to back it.
+    ok('a result stamps its area whatever its meta says (no flag, another vendor, null or an explicit false)',
+      [undefined, {}, { provider: 'hover' }, { passThruHasDocument: null }, { passThruHasDocument: false }].every(meta => runApply({ rawSqft: 3483 }, null, meta).state.measurements.reportSqft === 3483));
+    // A later measure replaces the area, so the stamp follows it: the report's old number must not back the new one.
     const after = runApply({ rawSqft: 3100 }, { measurements: { rawSqft: 3483, reportSqft: 3483 } }, { passThruHasDocument: false });
-    ok('an AI measure applied after a report replaces the report\'s stamp with 0 (the report no longer backs the area)', after.state.measurements.rawSqft === 3100 && after.state.measurements.reportSqft === 0, JSON.stringify(after.state.measurements));
+    ok('a measure applied after another replaces the stamp with its own area (the old report no longer backs the area)', after.state.measurements.rawSqft === 3100 && after.state.measurements.reportSqft === 3100, JSON.stringify(after.state.measurements));
   }
 
   section('the fields it already mapped still work');

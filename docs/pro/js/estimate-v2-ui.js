@@ -2310,7 +2310,7 @@
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
-      reportSqft: meta.passThruHasDocument === false ? 0 : numOr(m.rawSqft, 0),   // "(measured)" only for a report that has a document (an AI measure has none, so 0) and only while rawSqft still equals it
+      reportSqft: numOr(m.rawSqft, 0),   // the measure's own area, for "(measured)": any measure counts (Joe, 2026-12-15), and it prints only while rawSqft still equals it
       ridgeLf:  numOr(m.ridge  || m.ridgeLf,  state.measurements.ridgeLf),
       eaveLf:   numOr(m.eave   || m.eaveLf,   state.measurements.eaveLf),
       hipLf:    numOr(m.hip    || m.hipLf,    state.measurements.hipLf),

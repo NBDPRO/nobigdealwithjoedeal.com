@@ -767,26 +767,26 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
       }
     }
 
-    // 2c. An Instant Roofer AI or Solar measure has no document, so it is not "a measurement report": it fills the area and
-    // the quantity line prints plain. A result that has a document (the human certified report) is measured. Same
-    // applyMeasurementResult call, only the result's own passThruHasDocument differs.
+    // 2c. Joe, 2026-12-15: any measure counts. An Instant Roofer AI or Solar measure has no document, but it is still a
+    // measurement of this roof, so it is "a measurement report" for the quantity line: the same applyMeasurementResult call,
+    // the result's own passThruHasDocument (true or false) changes nothing about the claim.
     {
       const AI = { provider: 'instantroofer', reportType: 'ai', passThruEligible: true, passThruHasDocument: false };
       const HUMAN = { provider: 'instantroofer', reportType: 'human', passThruEligible: true, passThruHasDocument: true };
       const ai = await boot({}); fill(ai, asCashLineItem);
       const aiSeam = applyReport(ai, { rawSqft: 2850, pitch: '6/12' }, AI);
       const va = await views(ai);
-      ok('an AI measure with no document applies its area and stamps no report area (gate)', aiSeam === true && ai.UI.getState().measurements.rawSqft === 2850 && ai.UI.getState().measurements.reportSqft === 0, JSON.stringify(ai.UI.getState().measurements));
-      ok('an AI measure with no document: "Quantity: 28.5-square roof replacement." on screen, in the PDF and in the payload, no "(measured)"', is(va, PLAIN(28.5)), shows(va));
-      ok('...and its Itemized copy says "Roof area used for this estimate: 28.5 squares"', /Roof area used for this estimate: 28\.5 squares/.test(wordsOf((await click(ai, 'insurance-scope')).screen)));
+      ok('an AI measure with no document applies its area and stamps it as the report area (gate)', aiSeam === true && ai.UI.getState().measurements.rawSqft === 2850 && ai.UI.getState().measurements.reportSqft === 2850, JSON.stringify(ai.UI.getState().measurements));
+      ok('an AI measure with no document: "Measured quantity: 28.5-square roof replacement (measured)." on screen, in the PDF and in the payload', is(va, MEASURED(28.5)), shows(va));
+      ok('...and its Itemized copy says "Measured roof area: 28.5 squares"', /Measured roof area: 28\.5 squares/.test(wordsOf((await click(ai, 'insurance-scope')).screen)));
       const hu = await boot({}); fill(hu, asCashLineItem);
       applyReport(hu, { rawSqft: 2850, pitch: '6/12' }, HUMAN);
       const vh = await views(hu);
       ok('a result that has a document (the human certified report): "Measured quantity ... (measured)." everywhere', is(vh, MEASURED(28.5)), shows(vh));
-      // An AI measure after a human report replaces the area the report backed: the claim goes with it.
+      // A later AI measure replaces the area the human report backed and stamps its own: the claim is about the new number.
       applyReport(hu, { rawSqft: 3100, pitch: '6/12' }, AI);
       const vr = await views(hu);
-      ok('an AI measure after a human report replaces its area and its claim: "Quantity: 31-square roof replacement." everywhere', hu.UI.getState().measurements.rawSqft === 3100 && is(vr, PLAIN(31)), shows(vr));
+      ok('an AI measure after a human report replaces its area and its stamp: "Measured quantity: 31-square roof replacement (measured)." everywhere', hu.UI.getState().measurements.rawSqft === 3100 && hu.UI.getState().measurements.reportSqft === 3100 && is(vr, MEASURED(31)), shows(vr));
     }
 
     // 3. An estimate saved before the stamp existed, and a draft/reopen with a typed area.

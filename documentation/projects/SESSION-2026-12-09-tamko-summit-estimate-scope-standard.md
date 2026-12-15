@@ -192,7 +192,8 @@ estimate scope standard PR, with a skeptic pass on each change.
 - **Wording follows the job, price follows the builder.** `estimate.mode` and the builder's job mode do not change, so
   tax, rounding, the job minimum and the per-square price are untouched. The visible consequence: the Itemized insurance
   copy of a Cash-priced Kentucky claim shows an RCV and NET CLAIM that include sales tax and rounding (about $1,450 more
-  on a $20,000 job than the same job priced in Insurance mode). Joe was asked whether to keep that.
+  on a $20,000 job than the same job priced in Insurance mode). Joe was asked and chose to keep it as built (2026-12-15):
+  no note on the copy, no change to the price.
 - **Not changed.** `deposit-rule.js`, `ky-insurance-law.js`, `functions/`, `firestore.rules` are untouched; there is no server
   twin (the Itemized copy never goes to the PDF function). Claim Information prints from the builder's claim box, so a
   blank box prints dashes and a deductible that exists only on the lead shows on the Customer Total but not on the
@@ -214,9 +215,12 @@ estimate scope standard PR, with a skeptic pass on each change.
   reopen. `isReportMeasured(m)` in `estimate-scope-standard.js` is true only when `rawSqft` and `reportSqft` are both positive
   and equal after rounding, so a typed area, a template default, the draw tool, a repair preset or a hand edit after the
   report all print plain by themselves, and typing the report's own number back prints "(measured)", which is true.
-- **An AI measure is not a report.** Instant Roofer AI and Solar results have no document (`passThruHasDocument` false),
-  so they fill the area and print plain; a human certified report, Hover and older results with no flag still stamp. This
-  was the safe default (never overclaim); Joe was asked to confirm it.
+- **Any measure counts (Joe, 2026-12-15).** Instant Roofer AI and Solar results have no document (`passThruHasDocument`
+  false), and they still stamp their area like a certified report, so they print "(measured)". The first build held them
+  back as the safe default (never overclaim); Joe was asked and answered that any measure counts and that the instant roofer
+  does give a real measurement, so the guard was removed and the two pins that held it were flipped in the same change
+  (`instantroofer-field-wiring`, section I of `estimate-two-copies-2026-12-10`). `passThruHasDocument` still decides the
+  fee line's wording ("Aerial roof measurement" vs "Aerial measurement report"), nothing else.
 - **Old estimates.** Estimates and drafts saved before the stamp have no `reportSqft` and print plain even if they were
   measured, until the rep measures again. The area number itself still prints (for example a template default shows
   "20-square roof replacement"); only the word "measured" and the label went.
