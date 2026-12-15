@@ -1336,7 +1336,7 @@ if (floorTpl) {
   catch (e) { refusal = e; }
   ok('createEstimate refuses an unpriced custom line and saves nothing',
     !!refusal && Array.isArray(refusal.unpricedLines) &&
-    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, color-matched)') !== -1 && savedPayloads.length === nBefore,
+    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, closest available color)') !== -1 && savedPayloads.length === nBefore,
     refusal ? String(refusal.message) : 'did not throw');
   const typed = await JT.createEstimate([{ templateId: patchTpl.id, itemChoices: { 1: { unitPriceOverride: 25 }, 2: { unitPriceOverride: 2 } } }],
     smokeOpts(patchTpl, { name: 'Typed price probe' }));

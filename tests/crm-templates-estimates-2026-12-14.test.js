@@ -172,12 +172,28 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     const all = env.win.JobTemplates.list();
     const bad = [];
     all.forEach((t) => {
-      const hits = QQ.scanForbidden(String(t.name || '') + '\n' + String(t.description || ''));
+      const custom = (t.items || []).map((it) => it && it.custom ? String(it.custom.name || '') + '\n' + String(it.custom.desc || '') : '').join('\n');
+      const hits = QQ.scanForbidden(String(t.name || '') + '\n' + String(t.description || '') + '\n' + custom).filter((h) => h.id !== 'hourly');
       if (hits.length) bad.push(t.id + ': ' + hits.map((h) => h.word).join(','));
     });
     ok('control: the check reads all 108 templates', all.length === 108, all.length);
-    ok('no template name or description carries a banned word', bad.length === 0, bad.length + ' — ' + bad.slice(0, 6).join(' | '));
+    ok('no template name, description or custom item carries a banned word', bad.length === 0, bad.length + ' — ' + bad.slice(0, 6).join(' | '));
     ok('control: the check does catch a banned word', QQ.scanForbidden('a free inspection').length === 1);
+
+    // The paper also prints every line's item name (from the catalogs), so the
+    // items the templates pull in pass the same check (J-021, 2026-12-15:
+    // "Photo Documentation (Insurance)" and "Initial Damage Inspection").
+    const badItems = new Set();
+    ['cash', 'insurance'].forEach((jobMode) => all.forEach((t) => {
+      const res = env.win.JobTemplates.resolveSelection([{ templateId: t.id }], { jobMode });
+      ((res && res.lines) || []).forEach((l) => {
+        // An hourly name ("Detail Work (Per Hour)") prints as one JOB with the
+        // hours wording dropped; the hours rule is checked in its own suite.
+        const hits = QQ.scanForbidden(String(l.name || '')).filter((h) => h.id !== 'hourly');
+        if (hits.length) badItems.add(l.code + ' "' + l.name + '"');
+      });
+    }));
+    ok('no item name a template prints carries a banned word', badItems.size === 0, Array.from(badItems).join(' | '));
   }
 
   // ══════════════════════════════════════════════════════════════════
