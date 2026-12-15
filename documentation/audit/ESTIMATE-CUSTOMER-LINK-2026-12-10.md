@@ -63,7 +63,8 @@ be very buggy."
 8. A co-owner's email typed for a signature request is saved on the customer as an alternate email.
 9. Also new: "Keep the one on record" switches the estimate to the customer's value; opening another estimate with
    unsaved work keeps that work as a draft; a kept draft saves as a NEW estimate; kept drafts live on this device
-   and are cleared at sign-out; Assign never writes contact details onto a customer.
+   and (2026-12-15, owner's call) stay there for the same person for 30 days, even when someone else signs in on the
+   phone in between; Assign never writes contact details onto a customer.
 10. C1: the address typed on an estimate is saved on a customer who has none, only when a signature is requested
     (not on a plain Save), because the server's Kentucky test reads the customer's address.
 11. Merged-tree proof, 2026-12-14: Unassign asks first when it would clear the insurance claim details or photos on
@@ -238,8 +239,9 @@ smallest fix, then a commit. A finding that did not hold is refuted below with t
 
 ## Questions still open for the owner
 
-1. Kept drafts are per device and cleared at sign-out. Good enough, or should they follow you across devices (that
-   needs a rules change in a later PR)?
+1. Kept drafts are per device. Good enough, or should they follow you across devices (that needs a rules change in a
+   later PR)? (Answered 2026-12-15 for the sign-out half: they are no longer cleared at sign-out. They stay on the device
+   for the same person for 30 days. Across devices is still open.)
 2. A kept draft made from a saved estimate saves as a NEW estimate when reopened. OK?
 3. Kentucky: when the customer's saved address has no state but the typed one does, should the app offer "Update the
    customer's address to this one?" Today it only says what to fix.
@@ -301,7 +303,8 @@ tests are invented. Nothing was read from or written to production.
   DOM, which is always the case on the dashboard, so Quick Measure "Apply" never reaches the V2 builder. Pre-existing;
   `tools.js` is untouched.
 - (Added 2026-12-14.) The customer card that lists the whole customer book opens at the top (C1), so Cancel needs a
-  scroll. A sticky Cancel footer would fix it; that is an owner call, not made here.
+  scroll. A sticky Cancel footer would fix it; that is an owner call, not made here. **Answered 2026-12-15: pin Cancel;
+  built (see "2026-12-15 follow-ups", section C).**
 - (Added 2026-12-14; fixed the same day by F3 below, kept so the earlier note is not read as still open.) The co-owner
   email only got the old "@" check (`indexOf('@')` in `sendForSignature`). It now gets the server's own pattern, and the
   customer's email is checked again after the card and the contact step.
@@ -320,6 +323,7 @@ tests are invented. Nothing was read from or written to production.
     key follows the new main number (E1). A partial main phone such as "555-0107" with `phoneDigits` mirroring a mobile
     number keeps the key: E1 changed only the phone-empty case.
   - The toasts cover the Send for Signature button for about 3.9 seconds after a send (owner call, F7: not changed).
+    **Answered 2026-12-15: on phones toasts ride the top of the screen; built (see "2026-12-15 follow-ups", section D).**
   - The load-status pill can paint over the customer card for up to a second after the card opens; the banner checks for
     an open overlay once a second.
   - When a send fails, the held success toasts ("Attached to ...", "Saved this email ...") are told after the failure
@@ -349,8 +353,9 @@ tests are invented. Nothing was read from or written to production.
     record this page cannot load. A saved estimate keeps its link by design; for a new one nothing clears it.
   - The contact write after "Update the customer?" is built from the customer as read before the question. Another device that
     edits the same customer while the question is open is overwritten for the fields the write names.
-  - The unsaved-drafts key `nbd_v2_kept_drafts_v1` is removed by the sign-out purge in `nbd-auth.js` (the list says "until you
-    sign out"). Adding the key to the purge's keep-list is an owner decision; `nbd-auth.js` was not touched.
+  - (Superseded 2026-12-15: the owner chose to keep them, so `nbd_v2_kept_drafts_v1` is now on the purge's keep-list in
+    `nbd-auth.js`; see "2026-12-15 follow-ups" at the end.) The unsaved-drafts key was removed by the sign-out purge
+    (the list said "until you sign out").
   - A double tap on Duplicate on the Estimates list used to make two copies. Fixed on main by #3436 (one copy per tap); after the merge on 2026-12-15 the guard sits in front of this branch's Duplicate too: a second tap while the copy is being made does nothing, and the one copy still has the first customer's details cleared (section 8 of the assign suite pins both).
   - A customer removed outright (not flagged deleted) while the Assign question is open is not caught: the rules answer a permanent delete with a refusal, which reads as "could not be read", the same as no signal. Only a customer that says it is deleted is refused after the question (G4).
 
@@ -533,7 +538,7 @@ decisions D1 to D5 were not changed. Names, numbers and addresses in the tests a
 | F4 | The customer card opened with focus on a button at the bottom of a long list (Cancel, or the first row), so Enter closed it and the card scrolled. | The card itself takes focus (`tabindex="-1"`, no outline), at the top; Tab and Shift+Tab loop through its buttons. The old check "focus moves to the first button" in the new-is-new suite was flipped on purpose. Browser check at 390x844 and 320x568, 14 checks each, red before at 390. | `13c410728d` |
 | F5 | If a toast threw while the held toasts were told, the send's `finally` stopped before it released the button and the hold. | The hold is copied to a local and cleared first, the tell is wrapped (the console gets the error name only), and the button is released before the hold is closed. Flow section 20c, 9 red before. | `2b879b227c` |
 | F6 | The lines under Save and Send for Signature are rewritten when a save or send is refused, but a screen reader only heard the share line. | `#v2saveStatus` and `#v2signStatus` carry `role="status"` and `aria-live="polite"`. | `27a000990a` |
-| F7 | (nit) A toast covers the Send for Signature button for about 3.9 seconds after a send. | No change: the owner's call. Nothing in this pass makes it worse (the one new toast, F10's, replaces a silent failure). | none |
+| F7 | (nit) A toast covers the Send for Signature button for about 3.9 seconds after a send. | No change: the owner's call. Nothing in this pass makes it worse (the one new toast, F10's, replaces a silent failure). **Answered 2026-12-15: toasts move to the top on phones (section D of the follow-ups).** | none |
 | F8 | A customer whose main email is "bad@" and whose second email is good opened the builder with "bad@" in the box and the good one never offered. For a customer whose only email is malformed, the "fix it or clear it" refusal had no way out: clearing the box was undone by the contact step and by Send for Signature's auto-fill. | `emailOn` returns the first email that passes (main, then second emails) and falls back to the main one's text only when none does. `contactPlan` takes only a usable email into a cleared box, and the send's auto-fill clears the box again when it put unusable text into an empty one. Logic 5 red before, flow section 20d 7 red before. | `0ee8a2b46d`, follow-up `19c7f6a039` |
 | F9 | `leadPatch` had a helper function `keep` and a variable `keep` in one scope; it worked only because every call came first. | The variable is `toKeep`. The failing test is a source check that the name is declared once (a behaviour test cannot be red for working code); three behaviour tests beside it pass before and after. | `cee2e14d73` |
 | F10 | `_syncContact(true, coEmail)` in Send for Signature was not guarded: a throw rejected the tap's promise, left the line blank and left a Sign Now tab open. | Guarded as the Save path is: the console gets the error name, any signing tab is closed, the line reads "The customer step did not finish - check the customer link. Nothing was sent.", and the call answers "failed". Flow section 17b by fault injection, 10 red before. | `a362c1a032` |
@@ -641,3 +646,136 @@ this branch and must be re-read if main moves): `js/script-loader.js?v=372` in b
 `job-templates-ui.js?v=40`, `estimate-entry.js?v=2`, `estimate-v3-wizard.js?v=13`, `estimates.js?v=16`,
 `maps-routing.js?v=20`; in `dashboard.html` `dashboard-bootstrap.module.js?v=80`, `dashboard-widgets.js?v=20`,
 `dashboard-load-status-banner.js?v=17`; `js/nbd-comms.js?v=28` and `css/estimate-send.css?v=30` in both pages.
+
+## 2026-12-15 follow-ups (the owner's answers to the four open questions)
+
+Joe answered the parked questions on 2026-12-15 (all four "Recommended"), then two more about how far to go. This section
+records what was built, where, and what it does not do. It was built after the estimate-customer link PR (#3481) merged
+and sits on main (PR "Estimate follow-ups"). Sections A and B are one commit, C and D one each, in that order.
+
+### A. The customer page says "Estimate sent" (SP-07)
+
+- **Decision.** After Send for Signature, the customer page shows `Estimate sent · <date> · $<amount>` under the
+  estimate's row. Only when the email really went out (`data.emailed === true` from the send); Sign Now (in person),
+  link-only sends, refused sends and unpriced estimates stamp nothing.
+- **How.** After the send answers, `estimate-v2-ui.js` `_stampSent(estimateId)` re-reads the saved estimate, takes its
+  total in cents and writes exactly two keys on `estimates/{id}`: `signatureSentAt` (server timestamp) and
+  `signatureSentCents` (integer cents, greater than zero). `customer-estimate-log.js` `sentLine(est)` (pure) builds the line and
+  `customer-bootstrap.module.js` prints it under the metadata line of each estimate row. A re-send overwrites the stamp.
+- **A refused or slow stamp never breaks the send.** The write is fire-and-forget after the send is reported (not
+  awaited, so a slow one holds nothing up); a rejection is logged (`estimate-sent stamp failed`, the error code only, no
+  customer) and the send stays "sent".
+- **No rules and no functions change.** `firestore.rules` is byte-identical to its merge base. The estimates update rule is
+  a denylist (`didNotChange`), and `estimateStaffEdit()` freezes only the server-mirrored signing keys, so the creator, a
+  manager and a company admin can write the two new keys; a rep who is not the creator, a viewer and another company
+  cannot. `tests/firestore-rules.estimate-team-access-2026-12-10.test.js` has 14 new allow/deny checks (including that a
+  manager still cannot smuggle `signatureStatus`, `signedAt` or a new envelope id in beside the stamp). 157 pass.
+- **Why not `sentAt`.** Funnel, analytics and the homeowner portal already read `sentAt`; writing it would switch those
+  on. `signatureSentAt` is already read (never written before) by `notif-bell.js`, `needs-attention-filter.js` and
+  `functions/handlers/admin.js`, so they now see e-sign sends. That is a visible side effect and was intended, but name it
+  if someone asks why the bell moved.
+- **Duplicate does not copy it.** A copy was never sent, so `window._duplicateEstimate` (`dashboard-bootstrap.module.js`) strips
+  `signatureSentAt` and `signatureSentCents` with the other signing keys. Found by the final review: without it a copy
+  attached to a customer printed the original's date and amount, and the needs-attention list and the bell read it as a
+  stale send. Pinned in section 12 of `estimate-send-messages-2026-12-10` (the real function, a stamped original, the
+  real `sentLine`; red when the two keys are taken off the list).
+- **Known limits.** The stamp is client-written display evidence; anyone with devtools can forge it on their own
+  estimate. The authoritative send record is the server's signature envelope. If the write after the send fails, the page
+  shows no "Estimate sent" for a send that did happen (false negative, never a false positive). Estimates sent before
+  this change have no stamp and are not back-filled. The stamp is never cleared: if an emailed estimate is later re-sent
+  link-only or in person, or re-priced after the envelope was declined or expired, the row keeps the earlier send's
+  date and amount (the server voids the old envelope on a re-send, so that line can describe a contract the homeowner
+  can no longer open).
+
+### B. Unsaved drafts survive sign-out for the same person (30 days)
+
+- **Decision.** Kept drafts (`nbd_v2_kept_drafts_v1`, the "Unsaved work" list) stay on the device for 30 days for the
+  person who made them, including when someone else signs in on the same phone in between. Only that person ever sees,
+  opens or deletes them.
+- **What was really happening.** The dashboard's sign-out control does not clear storage. `NBDAuth.purgeAccountStorage()`
+  runs when a different person signs in (`nbd_last_uid` differs) and drops every `nbd_`/`nbd-`/`nav-` key that is not on its
+  keep-list, so A signing out and back in already kept the list; the case that lost it was A then B then A on a shared
+  phone. The key is now on the keep-list (`nbd-auth.js`), and on the fail-closed list in `dashboard-bootstrap.module.js`
+  (`_FAIL_CLOSED_KEEP`), so a failed purge does not lose it either.
+- **Privacy.** Each entry carries the `uid` it was kept for; the builder lists, opens and deletes only entries whose `uid`
+  equals the signed-in user. An entry with no `uid` belongs to nobody and is never listed. With no signed-in user nothing
+  is kept (`_keepDraft` answers `'failed'`). The purge prunes entries older than 30 days (`KEPT_DRAFTS_DAYS`) and
+  entries with no uid, and removes the key when nothing is left. The list's note now reads "Drafts stay on this phone, for you only."
+- **Known limits.** Another person's drafts stay in that phone's local storage for up to 30 days, never shown to anyone
+  else. If B signs in after A and nobody switches again, A's entries stay until the next switch prunes them. The one-slot
+  autosave draft (`nbd_v2_draft_v1`) is still purged at a switch. `/pro/login?reset=1` still wipes all local storage.
+- **Tests.** New `tests/estimate-kept-drafts-survive-signout-2026-12-15.test.js` (runs the real purge lifted from
+  `nbd-auth.js` and the account-switch block from `dashboard-bootstrap.module.js` through `tests/lib/auth-purge-lift.js`),
+  an A to B to A section in `estimate-new-is-new-2026-12-10`, additions to `account-switch-purge-fail-closed-2026-10-23`
+  and `signout-keeps-ui-prefs-2026-11-08`.
+
+### C. Cancel stays pinned on the customer picker card
+
+- **Decision.** The card that lists the whole customer book (and every other "who is this for" card that uses
+  `.ecl-btns`: the short confirms too) keeps its button row on screen: a sticky footer at the bottom of the card, the list
+  scrolls under it. This answers the 2026-12-14 "owner call" about a sticky Cancel footer.
+- **How (`docs/pro/css/estimate-send.css`, `?v=31`).** `.ecl-btns` is `position: sticky; bottom: 0; z-index: 1` with the card's
+  own colour behind it. Two strips, `.ecl-btns::before` (12px, above) and `::after` (18px, below, down to the card's
+  edge), carry that colour so rows never show between the buttons and the card's edge; they are `z-index: -1`, behind the
+  buttons, so the buttons' focus ring and glow are drawn all round (the first build painted over the top and bottom of the
+  ring; found by the skeptic pass, now pinned by pixel). `scroll-padding-bottom: 112px` on the card keeps a Tab-focused row
+  clear of the footer; `.ecl-btns .btn { scroll-margin-bottom: -112px }` stops the list jumping about half a screen when a
+  footer button itself takes focus (Shift+Tab from the search box). With the on-screen keyboard open the footer rides the
+  visual viewport (`--nbd-vv-top`).
+- **Tests.** New Playwright suite `tests/estimate-customer-card-pinned-cancel-2026-12-15.test.js` (218 checks at 390x844 and
+  320x568: Cancel visible and hit-testable at the start, middle and end of a 100-customer list, one and two buttons, the
+  keyboard open, the ring on all four sides, no scroll jump on Shift+Tab to a footer button, no row left under the footer
+  or its strip). Two pins in the flow suite (427). Wired into `ci.yml` and `ci-manifest.json`. Red against the old CSS first
+  (60 browser, 7 flow). Mutations that each go red: no `z-index: -1`, no negative scroll-margin, scroll-padding 98px and
+  104px, no footer background, no strips, the keyboard rule's top.
+- **Known limits.** Chromium only: WebKit's handling of a negative `scroll-margin-bottom` on a sticky element is untested
+  (if it misbehaves on the iPhone, delete that one rule and its flow pin and accept the Chromium list jump). The 112px is
+  fixed: it clears a two-button footer up to about 78px including the strip and the ring (the footer is 73px today), so
+  at about 1.2x text scale on a 320px-wide phone, when the two buttons stack (118px), the last rows can end under it.
+  Raise the value if the footer ever grows.
+
+### D. Phone toasts ride the top of the screen
+
+- **Decision.** On phones a toast no longer covers the Send button; it appears at the top. This answers F7 (the toasts cover
+  Send for Signature for about four seconds after a send). Desktop is unchanged.
+- **How.** `dashboard-app.css` (`?v=35`) moves `#toastContainer` to the top of the screen under the notch and clear of the
+  sticky chrome: the top is the largest of safe area + 74px (so the estimate builder's Close and Send stay uncovered), the
+  page's top chrome + 8px (`--nbd-top-chrome`), the alert-health banner + 8px (`--nbd-alert-chrome`, published by
+  `alert-health-banner.js`, `?v=4`) and the sticky-notice banners + 8px (`--nbd-notice-chrome`). While the estimate builder
+  or the document viewer is open the lane shows at most two toasts (older ones are hidden, not queued). The customer page
+  gets the same rule in `customer-tasks.css` (`?v=4`), including the builder rule (the customer page opens the estimate
+  builder too). `#nbd-offline-banner` (`offline-manager.js`, `?v=61`) and `#nbd-photo-loss-banner`
+  (`photo-queue-recovery.js`, `?v=4`) sit above the lane and used to hide every toast while up; each now publishes its
+  height as `--nbd-notice-chrome` (the largest of the banners that are up, border-box `ResizeObserver`, removed when the
+  last one is dismissed). The publish is fail-quiet (a throw there can never stop a "your photos are gone" warning; the
+  loss-witness suite runs the script against a minimal fake DOM and caught it).
+- **Toasts that stay at the bottom on purpose.** `.nbd-toast` (theme-bridge.css, maps.js), `.nbd-vr-toast`, `.cl-undo`,
+  `#nbd-lead-alert-stack`, `.tc-toast`, `.nbd-demo-toast`, `.ss-toast`, `.nbd-voice-toast`, the "Still loading" pill,
+  satellite pages on `toast.js`, and the boot fallback `showToast` in `dashboard-ui-prefs-boot.js`. Things a top toast can
+  briefly cover: the page's top bar, the non-strip sync pill, the buying-intent card, and any modal or drawer with a top
+  Close.
+- **Tests.** New Playwright suite `tests/phone-toast-top-2026-12-15.test.js` (209 checks: both pages, the builder and the
+  viewer, safe-area inset 0 and 59px, 1 and 5 toasts, the chrome terms at 85, 100 and 140px, both banners up with either one
+  taller and either dismissal order, the real `offline-manager.js` and `photo-queue-recovery.js`). The `crm-theme-contract`
+  pin that said toasts sit "above the bar" is flipped on purpose (owner's call). Red first; the skeptic pass found a
+  `css-token-resolution` failure (a `var()` written inside a CSS comment counts as a token read), the customer-page builder
+  rule and the two banners, all closed; 19 mutations (shared rule without the chrome terms, cap `n+3` to `n+2`, the customer
+  builder rule, each notice term) go red. `tests/e2e/phone-chrome.spec.js` got a dated comment only: its titles that say
+  "above the bar" were written for the old lane, and its assertions (toast bottom above the bar, no overlap) were reasoned
+  to still hold with a top toast but were not run.
+- **Known limits.** Two stacked error toasts of 150+ characters can still lie over Send to homeowner while the builder is
+  open for their nine seconds (the cap counts toasts, not their height; clamping would cut an error's words). The customer
+  page does not read `--nbd-alert-chrome` (it never loads `alert-health-banner.js`; if that changes, add the term and its
+  test together). `alert-health-banner.js` observes the content box, so a padding-only change would not re-publish. Chromium
+  only: no real iOS or WebKit, no on-screen keyboard or panned visual viewport, no real slide-in (reduced motion forced in
+  the suite); the authed e2e was not run. The older toasts hidden by the cap are gone (display none), not queued.
+- **Learned.** `css-token-resolution` counts `var()` text inside comments and treats a customer-page token as defined
+  only when a stylesheet declares it or a loaded script calls `setProperty('--x')` with a literal;
+  `offline-sync-status.js` removes `--nbd-top-chrome` on its own timers, so a test must set, measure and unset it in one
+  `evaluate`; `ResizeObserver` defaults to the content box, so a published `offsetHeight` needs `{ box: 'border-box' }`.
+
+### Cache numbers for this follow-up (read with grep; they belong to this branch)
+
+`js/script-loader.js?v=375` in both pages; in `script-loader.js` `estimate-v2-ui.js?v=114`, `photo-queue-recovery.js?v=4`;
+`dashboard-bootstrap.module.js?v=81`, `customer-bootstrap.module.js?v=61`, `css/estimate-send.css?v=31`,
+`css/dashboard-app.css?v=35`, `css/customer-tasks.css?v=4`, `js/alert-health-banner.js?v=4`, `js/offline-manager.js?v=61`.

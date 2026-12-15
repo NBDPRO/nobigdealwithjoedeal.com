@@ -15,13 +15,112 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
+## Update 2026-12-15 (about 17:45 UTC): #3436, the last PR of the lane, landed at 17:29:47 UTC in a stack of six queued between 16:34 and 17:08
+
+**Read at 17:40 UTC (the queue and the deploy runs again at 17:49); `main` was `0894f1d60` then (from 17:32:04 until
+17:58:20 UTC), and all seven PRs of this lane are on `main`.** At 17:49 the merge queue held two entries, both other
+sessions' PRs: #3405 (added 17:35:21 UTC) and #3467 (added 17:48:04). **Since that reading `main` has moved three
+times, each time by another session's PR:** #3405 landed at 17:58:20 (`f05f755b2`), #3467 at 18:06:22 (`5562c5b68`)
+and #3412 (queued 18:25:59) at 18:36:42 (`2ce7d7dd6`, `main` at 18:41). #3422 was queued at 17:57:22 and dropped at
+18:06:21, one second before #3467 landed, and queued again at 18:35:10; #3481 was queued at 18:37:52, so those two
+were in the queue at 18:41. Every reading below that names `main` is as of its own time: re-read `main` and the
+queue before relying on one. The sections below are history; where they and this one disagree, this one wins. The
+`jdealtia-sys` login (the one Jo and every session use) took #3436 out of draft at 16:59:19 UTC and queued it at
+17:00:28. This session took nothing out of draft, queued nothing, merged nothing and pushed nothing to #3436 after
+03:12:49 UTC (head `b87b21338`, the head that landed). No production data was written and no script was run with
+`--apply` or `--yes`; the cost import (below) has never been run for real.
+
+- **The six queue entries.** Each entry's queue branch is built on the one ahead of it, and they landed in the order
+  they were queued (times are UTC on 15 Dec; the squash commit is what `main` got):
+
+  | PR | queued | landed | queued to landed | squash | queue run |
+  |---|---|---|---|---|---|
+  | #3479 (the walk's test helper) | 16:34:43 | 16:45:11 | 10 min 28 s | `31f2e2681` | 49591123940 |
+  | #3483 (the lane notes) | 16:36:22 | 16:58:12 | 21 min 50 s | `9a7b7ec49` | 49591467578 |
+  | #3478 (design polish, 17 files) | 16:38:02 | 17:06:02 | 28 min 0 s | `958bb918e` | 49591782650 |
+  | #3475 (Dependabot, `functions` non-major group, 2 files) | 16:46:51 | 17:19:33 | 32 min 42 s | `ffd30978d` | 49593780548 |
+  | #3436 | 17:00:28 | 17:29:47 | 29 min 19 s | `b5fd16a0b` | 49596761372 |
+  | #3465 (/pro landing: drop Yelp, 2 files) | 17:07:34 | 17:32:04 | 24 min 30 s | `0894f1d60` | 49598327816 |
+
+  #3436 left draft at 16:59:19 and #3465 at 17:06:27 (a draft cannot be queued).
+- **Entries queued behind another one took two to three times as long as single ones in this stack.** With nothing
+  queued ahead of them, on the morning of 15 Dec (UTC), #3471, #3473 (its second stay in the queue) and #3472 took 12
+  min 33 s, 9 min 14 s and 10 min 36 s from queue to landing (sections below); here, #3479 was first and took 10 min
+  28 s, and the five behind another entry took 21 min 50 s to 32 min 42 s. Each queue run builds the same 24 jobs. The
+  ruleset lets up to three entries build at once, and a landed entry's run goes on until its optional jobs end, so up
+  to four runs were alive together (those of #3478, #3475, #3436 and #3465 from 17:07:51 to 17:21:36 UTC); they
+  probably compete for runners, which was not measured. The entries after the stack do not settle it: #3405 (queued
+  three minutes after #3465 landed) took 22 min 59 s, #3467 (queued behind it) 18 min 18 s, and #3412 (queued with
+  nothing ahead of it) 10 min 43 s.
+- **#3436 needed no refresh.** None of #3479, #3483, #3478 and #3475 changed the loader tag lines or the
+  `portal-link-helpers.js` tag lines, so a trial merge of head `b87b21338` with each of their squash commits was clean;
+  the merge with #3475's (`ffd30978d`) has tree `d90e2bda7`, which is the tree of #3436's own squash commit `b5fd16a0b`.
+  Its queue run (49596761372) ended with 23 of 24 jobs green (all 16 required checks among them) and the optional
+  "Mobile realtime suite (Chromium)" cancelled at 17:29:47, the second #3436 landed. `main` serves loader 317 on
+  `dashboard.html` and `customer.html` (`photo-review.html` has no loader tag) and `portal-link-helpers.js` 11 on
+  `dashboard.html`, `customer.html` and `photo-review.html`.
+- **The Pro demo zero-network walk is green again.** #3479 (4 lines in the helper of
+  `tests/record-tab-catchup-2026-12-10.test.js`, which now skips controls inside a closed "More details") fixed the two
+  assertions that #3425 landed red (the 21:55 section of 14 Dec, below). The job, which is not one of the 16 required
+  checks, concluded success on the queue runs of #3479 (job finished 17:04:13), #3478 (17:21:35), #3475 (17:29:46),
+  #3436 (17:44:10) and #3465 (17:43:51). On #3483's run, 7 optional jobs, the walk among them, were skipped because that
+  PR changes notes only, so a green run there says nothing about the walk. The runs of #3479 and #3478 show "cancelled"
+  overall only because their optional mobile WebKit job was cancelled (as was the realtime suite on #3436's run); the
+  rest of each run succeeded.
+- **Deploys (read at 17:44 UTC, again at 18:40).** A push to `main` that changes `docs/`, `functions/`,
+  `firestore.rules`, `firestore.indexes.json`, `storage.rules`, `firebase.json` or the workflow file runs the Firebase
+  deploy workflow (hosting first, then rules, storage and functions; the functions steps are skipped when no function
+  input changed since the last successful functions deploy); the pushes of #3479 (tests only) and #3483 (notes only)
+  ran none. Its concurrency group keeps one run going and replaces a pending one (`cancel-in-progress: false`).
+  `958bb918e` (#3478) deployed (success, 17:06:04 to 17:16:20). `ffd30978d` (#3475, a `functions` dependency bump)
+  began deploying at 17:30:30 and finished green at 18:09:09 (run 49600859682). The run for `b5fd16a0b` (#3436) was
+  cancelled at 17:32:08 when the run for `0894f1d60` (49603551492, waiting at 17:44) replaced it; that run was itself
+  cancelled at 17:58:24 when the run for `f05f755b2` (#3405) replaced it, and that one at 18:06:25 when the run for
+  `5562c5b68` (#3467) replaced it: that is how the group works, not a failure. A deploy ships the whole tree, so
+  #3436's code went out with the deploy of `5562c5b68` (run 49610730403, created 18:06:24): hosting was live at
+  18:14:02 UTC, rules, indexes and storage succeeded, the Cloud Functions steps were skipped, "Verify live site
+  matches main" passed and the run finished green at 18:19:25. #3436's phone checks mean something only after the
+  deploy that carries it has succeeded, so they can be walked from 18:19:25 UTC. The push of #3412 (`2ce7d7dd6`)
+  started run 49616995879 at 18:36:44; it was still running at 18:41.
+- **Open PRs against `main`, read again at about 18:40 UTC** (`main` `2ce7d7dd6`; other sessions' PRs, only read with
+  read-only trial merges, `git merge-tree --write-tree <main> <head>`; run it again before telling an owner, since
+  heads move within minutes: #3422 and #3481 read as conflicts at 17:33 on older heads and as clean at 17:40 on newer
+  ones, and #3412 conflicted at 17:40 and was clean from its new head `957eafa3c`, a merge of `main` made at 17:59:47).
+  Clean: #3413, #3419, #3420, #3422, #3458, #3481 and #3484. Conflicting: #3464, #3474, #3476, #3477, #3480 and #3482
+  (the tag lines in the CRM pages `dashboard.html` and `customer.html` for all six, and for some also
+  `script-loader.js`, `documentation/INDEX.md`, tests or other files). #3422 and #3481 were in the merge queue at
+  18:41, so the lists change as they land. At 17:40, against `0894f1d60`, #3412 and #3413 had conflicted in the
+  Workout Coach files, `tests/ci-manifest.json` and, for #3412, one test; #3405 and #3467, which read clean then,
+  have landed. Loader numbers on the heads: 289 (#3464), 300 (#3482) and 307 (#3480) are below `main`'s 317, so each
+  needs a free number above 317 when it takes `main` in; 322 (#3474), 324 (#3476), 325 (#3477), 372 (#3481) and 373
+  (#3422) are above it. `portal-link-helpers.js`: `main` is 11; #3482 writes 6 and changes the file, so it needs a
+  number above 11.
+- **#3467 landed at 18:06:22 UTC with a loader number that was already on `main`.** It changed 4 lines of
+  `script-loader.js` and kept `?v=317` on `dashboard.html` and `customer.html`, so `main` (`5562c5b68`) serves new
+  bytes under the tag #3436 put there at 17:29:47 (no deploy had carried 317 with the old bytes: the runs for
+  `b5fd16a0b`, `0894f1d60` and `f05f755b2` were cancelled, and hosting first served 317 at 18:14:02, with the new
+  bytes). #3484 (1 line of `script-loader.js`, a draft) writes `?v=317` too. A trial merge of either was clean, because
+  both sides made the same edit to the two tag lines, so git raised nothing; but the repo's rule is that a changed file
+  takes a new tag (`firebase.json` serves JS with `max-age=0, must-revalidate`, so browsers revalidate the file anyway;
+  the rule and its test exist all the same). #3467 was added to the merge queue at 17:48:04 UTC, behind #3405, and
+  landed at 18:06:22; #3484 is a draft and needs a number above 317 that no other open PR uses. CI cannot catch it
+  (the asset-version test's bump-on-change check needs git history, which CI's shallow checkout lacks): run it
+  locally on the PR after taking `main`. Item 3 of the NEXT note is the job of telling their owners.
+- **Still waiting on Jo** (the per-PR questions are in the "Waiting on Jo" section below): walk the two-minute phone
+  checks in the descriptions of #3424, #3427, #3432 and #3436 (the deploy that carries #3436 succeeded at 18:19:25 UTC
+  on 15 Dec; none has been reported back as walked; this session has no phone); decide #3436's cost import (the
+  84-entry cost book its dry run used no longer validates since #3466 added ten custom items, so a real run needs the
+  complete 94-entry book, figures for the ten new items and Jo's OK in chat; the 17:50 section of 14 Dec, below, says
+  why); and say yes or no to the small runner change in the `die()` offer (the 21:55 section of 14 Dec; still only
+  an offer).
+
 ## Update 2026-12-15 (about 00:38 UTC, read again at 01:39, 02:00 and 03:28): #3461, #3468, #3469, #3470, #3471, #3473 and #3472 landed, #3436 was refreshed onto #3461, #3471, #3473 and #3472, and the 23:53 section was fact-checked
 
 **Read at 00:38 UTC.** `main` was `92e9bc060` then (from 00:35:58 until 01:27:40). **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
 merge queue at 00:04:20 UTC and **landed at 00:28:41 UTC** (`f0298807d`); **#3468** (a test that catches contractor cost and
 labor values in the public deploy bundles, CRM-016) was added behind it at 00:05:56 and **landed at 00:35:58 UTC**
 (`92e9bc060`); their queue runs were 49425596141 and 49425825235. This session queued neither, and the queue was empty then.
-**#3436 was still a draft and was never queued; its head was then `7778433e1`**, pushed at about 00:33 UTC (it stayed
+**#3436 was still a draft and had not been queued; its head was then `7778433e1`**, pushed at about 00:33 UTC (it stayed
 the head until 02:21:34), about 4½ minutes after #3461 landed (the three earlier pushes took 34 to 61 seconds; this one
 was slower), and it merged cleanly with `92e9bc060`. The 23:50 reading "nothing is queued" in the section below was true then, was false while #3461
 and #3468 were queued (00:04:20 to 00:35:58 UTC), was true again from 00:35:58 until #3469 was added at 01:16:09 UTC, and
@@ -118,7 +217,7 @@ unique.
   02:20:42, 31 seconds before it). It sets `portal-link-helpers.js?v=` to 10 on `dashboard.html`, `customer.html` and
   `photo-review.html` (`main` carried 5), the same three lines that #3436 then set to 6, so a merge of #3436's head
   `7778433e1` with `main` conflicted on those three one-line hunks and on nothing else, and #3436, queued behind it,
-  would probably have been dropped when it landed, as #3443 and #3444 were. It was not queued (it never was), and the
+  would probably have been dropped when it landed, as #3443 and #3444 were. It was not queued (it was first queued at 17:00:28 UTC on 15 Dec), and the
   merge was done in advance in a scratch worktree against #3471's queue commit, which is the commit that landed (tag
   11, the loader kept at 311: tree `10e45e74a`, the same 13 files as #3436's own change), and gated at 02:10 to 02:17
   UTC: the 11 quick gates, smoke 4450 of 4450 and the whole node bucket 1373 of 1373 suites pass (start-up budget: 126
@@ -141,7 +240,7 @@ unique.
   and on nothing else (`script-loader.js`, `documentation/INDEX.md` and `tests/ci-manifest.json` merged on their own).
   It also made line 118 of the D2D test the open-ended pattern that #3436 already carried, so that file dropped out of
   #3436's change: **against `main` #3436 changed 12 files, one fewer than before.** #3436, queued behind it, would
-  probably have been dropped when it landed, so it was not queued (it never was); the merge was done in advance in a
+  probably have been dropped when it landed, so it was not queued (it was first queued at 17:00:28 UTC on 15 Dec); the merge was done in advance in a
   scratch worktree against #3473's queue commit, which is the commit that landed (loader kept at 311, above `main`'s
   new 307; `portal-link-helpers.js` still 11 against `main`'s 10: tree `45b79f315`), and gated at 02:40 to 02:47 UTC:
   the 11 quick gates, smoke 4450 of 4450 and the whole node bucket 1376 of 1376 suites pass (start-up budget: 126 of
@@ -163,7 +262,7 @@ unique.
   `script-loader.js?v=` to 316 on `dashboard.html` and `customer.html` (`main` carried 307), the two lines #3436 then set
   to 311, so a merge of #3436's head `7755382f8` with `main` conflicted on those two one-line hunks and on nothing
   else (`docs/pro/js/script-loader.js`, `documentation/INDEX.md` and `tests/ci-manifest.json` merged on their own).
-  #3436, queued behind it, would probably have been dropped when it landed, so it was not queued (it never was); the
+  #3436, queued behind it, would probably have been dropped when it landed, so it was not queued (it was first queued at 17:00:28 UTC on 15 Dec); the
   merge was done in advance in a scratch worktree against #3472's queue commit, which is the commit that landed (tree
   `015f9bfe3`): the loader tag moves to **317**, the lowest number above `main`'s 316 that no other open PR writes
   (the others write 289, 291, 300, 307, 322, 324, 325, 372 and 373), and `portal-link-helpers.js` stays 11 (`main`:
@@ -206,10 +305,11 @@ unique.
   `docs/pro/js/estimate-crm-ops.js`, the function #3436 gives a double-tap guard, so a trial merge of the two conflicts
   there, in `script-loader.js` (the `estimate-crm-ops.js` entry) and on the two loader tag lines (and, until #3481 merged
   `main` at about 00:50, on the test line): whichever lands second needs a hand merge in that file. #3436 is the smaller
-  PR (13 files against 37 at 00:09; 12 against 37 since #3473 landed at 02:45:56); both are drafts. If #3481 lands first, #3436 takes a free number above 373 (373 is #3422's).
+  PR (13 files against 37 at 00:09; 12 against 37 since #3473 landed at 02:45:56); both were drafts then. #3436 landed first, at 17:29:47 UTC on 15 Dec, so it never needed a number above 373; #3481
+  left draft at 17:34:16 and was in the merge queue at 18:41.
   Nothing was sent to that session and nothing on its PR or branch was touched.
 - **Open-PR loader numbers, read 00:32 UTC** (`main` was 300 then, from #3461's landing at 00:28:41 until #3473's at
-  02:45:56; it is 316 since #3472 landed at 03:12:26): 306 #3480, 307 #3473, 311 #3436, 316 #3472, 322 #3474, 324
+  02:45:56; it was 316 from #3472's landing at 03:12:26 until #3436 landed at 17:29:47, and is 317 since): 306 #3480, 307 #3473, 311 #3436, 316 #3472, 322 #3474, 324
   #3476, 325 #3477, 372 #3481, 373 #3422 (it read 296 at 23:41); #3464 (289) and #3467 (291) are below `main`'s. Most
   have not moved for hours, but one can move within minutes (#3480 read 299 at 23:10, 300 at 23:41, 305 at 00:05 and
   306 at 00:17 and 00:32; #3422 went from 296 to 373 at 00:05), so re-run the scan (`git fetch origin main
@@ -313,7 +413,7 @@ session queued, merged and approved nothing, wrote no production data and ran no
 **Read at 23:50 UTC:** `main` was `f3228425d` and nothing was queued (the queue was not empty from 00:04:20 to
 00:35:58, from 01:16:09 to 01:27:40, from 01:41:44 to 01:53:05, from 02:08:40 to 02:21:13, from 02:36:42 to 02:45:56
 and from 03:01:50 to 03:12:26, and `main` changed at 00:28:41, 00:35:58, 01:27:40, 01:53:05, 02:21:13, 02:45:56 and
-03:12:26: see the 15 Dec section above), and #3436 was not queued then (it never was). Re-read `main` and the queue
+03:12:26: see the 15 Dec section above), and #3436 was not queued then (it was first queued at 17:00:28 UTC on 15 Dec). Re-read `main` and the queue
 before relying on the numbers in this section.
 
 | PR | Queue (14 Dec, UTC) | Landed | Squash on `main` | Loader tag |
@@ -440,6 +540,8 @@ landing); their reasons were not read.
   **`main` now carries it**: the walk is expected to be red on every later PR's queue run, #3436's included, until the
   check or the layout is fixed. It blocks nothing and is not part of this lane's change; the PR's owner is the first
   session.
+  **Fixed on 15 Dec:** #3479 (4 lines in the test helper) landed at 16:45:11 UTC, and the job has passed on the five
+  queue runs that ran it since (the 17:45 section at the top).
 - **#3436 and #3438 together failed a suite that neither fails alone, so #3436's head was changed before it moved.** The
   rehearsed merge of #3436's `c66c73040` with #3438's group commit `5d2c4acf6` ran the whole node bucket at 1359 of 1360:
   `portal-preview-not-a-view-2026-12-10.test.js` (new in #3438) loads `portal-link-helpers.js` in a vm with a fake
@@ -702,7 +804,9 @@ rehearsed.
 
 ## The stack at hand-off
 
-*Heads and numbers in this table are the 10 to 11 Dec ones. #3429, #3433, #3424 and #3440 have since merged; the 2026-12-14 update at the top has the current heads and numbers of #3435, #3436, #3427 and #3432.*
+*Heads and numbers in this table are the 10 to 11 Dec ones. #3429, #3433, #3424 and #3440 have since merged, and so have #3435, #3427, #3432 and #3436 (the last on 15 Dec at
+17:29:47 UTC; the 14 Dec 14:40 update has their heads and numbers as of that morning, and the 15 Dec 17:45 update at
+the top has the landings).*
 
 | PR | What it is | Head | `script-loader.js?v=` | This session |
 |---|---|---|---|---|
@@ -722,7 +826,9 @@ touched; #3441 was not rehearsed.
 
 ## Merge order, and what each PR needs once the ones before it have landed
 
-*Superseded for #3435, #3436, #3427 and #3432 by the 2026-12-14 update at the top (numbers 292 to 295, and a new conflict list for #3432). What follows is the record of the 11 Dec rehearsal.*
+*Superseded for #3435, #3436, #3427 and #3432 by the 14 Dec 14:40 update (numbers 292 to 295, and a new conflict list
+for #3432) and the later updates above it; all four are on `main` now. What follows is the record of the 11 Dec
+rehearsal.*
 
 The queue squashes. A squash leaves no shared history, so a later PR that carries an earlier PR's commits (#3432
 carries #3435) shows conflicts when it takes `main`. Rehearsed on the heads in the table in this order on a scratch branch

@@ -344,7 +344,7 @@
       'js/estimate-finalization.js?v=26',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=113',
+      'js/estimate-v2-ui.js?v=115',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=13',
@@ -399,7 +399,7 @@
       // dedupes on resolved path, so an eager tag for either file would make
       // loadBundle('photos') a no-op for it and nothing would load lazily.
       'js/photo-queue-store.js?v=4',
-      'js/photo-queue-recovery.js?v=3',
+      'js/photo-queue-recovery.js?v=4',
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',

@@ -185,6 +185,23 @@ html[data-layout="os"][data-os-surface="desk"] .content > .view { display: none 
    The home widget list (.os-hw-desk, css/os/home.css) collapses to one column instead. */
 @media (max-width: 1100px) { .os-widgets:not(.os-hw-desk) { display: none; } }
 
+/* The New version bar (safe-reload.js) and the install banner (pwa-install-nudge.js) sit
+   bottom-right, above the taskbar: never across the taskbar or over the icon strip on the
+   left (2026-12-15). Their own inline left / right lose to these; the banner keeps its
+   translateX(-50%) slide, so its centre is set instead of its edge. */
+html[data-layout="os"][data-os-surface="desk"] #nbdUpdateBar {
+  left: auto !important; right: 16px !important;
+  width: min(420px, calc(100vw - 32px)); box-sizing: border-box;
+  bottom: calc(52px + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+/* a bar that arrives while the banner is up goes above it (the banner clears a bar already there) */
+html[data-layout="os"][data-os-surface="desk"] #nbd-pwa-install-banner ~ #nbdUpdateBar {
+  bottom: calc(52px + 12px + 120px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html[data-layout="os"][data-os-surface="desk"] #nbd-pwa-install-banner {
+  left: calc(100vw - 16px - min(210px, 50vw - 14px)) !important;
+}
+
 /* ═══ PHONE: home screen, bar, app switcher ═════════════════ */
 html[data-layout="os"][data-os-surface="phone"] .sidebar,
 html[data-layout="os"][data-os-surface="phone"] .breadcrumb-container,

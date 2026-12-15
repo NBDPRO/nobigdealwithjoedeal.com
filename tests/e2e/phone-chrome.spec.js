@@ -16,6 +16,17 @@
 // the bar, and toasts landed on the in-flight upload indicator's "View
 // details" (phone and desktop) — both now stack clear.
 //
+// 2026-12-15 (owner's call): on a phone (<=768px) showToast toasts now ride
+// the TOP of the screen, not above the bar (docs/pro/css/customer-tasks.css;
+// tests/phone-toast-top-2026-12-15.test.js walks that lane). The toast tests
+// below whose titles and comments say "above the bar" or "stacks above the
+// upload indicator" were written for the old bottom lane. Read as written,
+// their assertions still hold (a toast at the top ends above the bar's top
+// and overlaps neither the bar, the launcher nor the indicator), but on a
+// phone they no longer exercise the bottom lane; the desktop toast test
+// (bottom lane, unchanged) does. Titles and assertions are left as they
+// were: this spec needs the authed emulator and was not run for that change.
+//
 // Every assertion here is BEHAVIOUR: document.elementFromPoint at a
 // control's centre must return that control, and taps are real taps.
 // A class check ('.open') is what kept the pipeline menus "green" for
