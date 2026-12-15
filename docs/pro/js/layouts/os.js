@@ -811,6 +811,23 @@
   }
   // the windows on the desk being shown
   function here() { return S.wins.filter(function (w) { return WM.deskIndex(w.desk) === S.desk; }); }
+  // the desktop icons' strip as a share of the desk: new windows open right of it, so no
+  // open window hides an icon (2026-12-15). 0 when the icons aren't drawn (no layout yet).
+  function iconBand() {
+    if (!S.iconsEl || !S.winsEl) return 0;
+    var box = S.winsEl.getBoundingClientRect();
+    var right = 0;
+    Array.prototype.forEach.call(S.iconsEl.querySelectorAll('.os-icon'), function (b) {
+      var r = b.getBoundingClientRect();
+      if (r.width > 0 && r.right - box.left > right) right = r.right - box.left;
+    });
+    return WM.iconBand(right, box.width, 12);
+  }
+  // the first free cascade slot beside the icons, among `wins`
+  function cascadeRect(wins) {
+    var band = iconBand();
+    return WM.cascadeFrac(WM.freeCascade(wins, band), band);
+  }
 
   function buildWin(id) {
     var el = doc.createElement('section');
@@ -842,8 +859,10 @@
     var rec = winRec(id);
     if (!rec) {
       // where it was last closed, else the first cascade slot no window on this desk sits in exactly
-      // (the slot used to be the window count: close A, open C, and C landed on B)
-      var f = (S.rects && S.rects[id]) || WM.cascadeFrac(WM.freeCascade(here()));
+      // (the slot used to be the window count: close A, open C, and C landed on B).
+      // A remembered rect still on the old default slot (never moved) opens beside the icons instead.
+      var saved = S.rects && S.rects[id];
+      var f = saved && !WM.onDefaultSlot(saved) ? saved : cascadeRect(here());
       rec = { id: id, x: f.x, y: f.y, w: f.w, h: f.h, z: 0, min: false, zone: null, desk: S.desk };
       S.wins.push(rec);
       if (S.order.indexOf(id) === -1) S.order.push(id);
@@ -1415,6 +1434,16 @@
       adopt(w.id, el.querySelector('.os-win-body'));
     });
     S.order = S.wins.map(function (w) { return w.id; });
+    // a restored window still where the old cascade opened it (on top of the icons, never moved
+    // or resized) moves beside the icons; a window the member placed stays put
+    var moved = false;
+    S.wins.forEach(function (w) {
+      if (!WM.onDefaultSlot(w)) return;
+      var f = cascadeRect(S.wins.filter(function (o) { return o !== w && WM.deskIndex(o.desk) === WM.deskIndex(w.desk); }));
+      if (WM.onDefaultSlot(f)) return;   // no icon strip measured: nothing to clear
+      w.x = f.x; w.y = f.y; w.w = f.w; w.h = f.h; moved = true;
+    });
+    if (moved) save();
     var active = doc.querySelector('.content .view.active');
     // an empty desk saved on purpose stays empty (view-home ships .active), unless the URL deep-links an app;
     // a deep link also wins over the saved front window: a link opens what it links to

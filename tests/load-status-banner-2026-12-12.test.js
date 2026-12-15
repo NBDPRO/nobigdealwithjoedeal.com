@@ -149,5 +149,40 @@ const flush = () => new Promise((r) => setImmediate(r));
     ok('the banner is cache-busted past v4', (() => { const m = HTML.match(/dashboard-load-status-banner\.js\?v=(\d+)/); return !!m && Number(m[1]) >= 5; })());
   }
 
+  section('6. the pill steps aside for the customer card (.ecl-back) like every other overlay (C4, replay 2026-12-14)');
+  {
+    // The Estimates-list Assign card and the job-template card are not .modal-bg
+    // modals, and the pill (z-index 2147483646) painted over them.
+    const h = boot({ _leadsLoaded: false, _loadLeadsLastError: { code: 'unavailable', message: 'x' } });
+    h.clock.tick(1000);
+    ok('precondition: a real error shows the pill', h.visible());
+    const card = h.dom.document.createElement('div');
+    card.className = 'dlg-back ecl-back';
+    h.dom.document.body.appendChild(card);
+    h.clock.tick(1000);
+    ok('with the customer card up the pill is hidden', !h.visible(), h.pill() && h.pill().style.display);
+    h.clock.tick(40000);
+    ok('...and it does not burn its 30 s while hidden behind the card', !!h.pill(), 'the pill was removed');
+    card.remove();
+    h.clock.tick(1000);
+    ok('the moment the card closes the pill is back', h.visible());
+
+    // Every other behaviour stays: a standard modal still hides it, nothing open leaves it.
+    const m = h.dom.document.createElement('div');
+    m.className = 'modal-bg open';
+    h.dom.document.body.appendChild(m);
+    h.clock.tick(1000);
+    ok('control: a standard modal still hides it', !h.visible());
+    m.remove();
+    h.clock.tick(1000);
+    ok('control: with nothing open it shows', h.visible());
+    // A class that only looks like it is not the card.
+    const near = h.dom.document.createElement('div');
+    near.className = 'ecl-backdrop';
+    h.dom.document.body.appendChild(near);
+    h.clock.tick(1000);
+    ok('control: another class does not hide it', h.visible());
+  }
+
   T.done();
 })().catch((e) => { console.error(e); process.exitCode = 1; });

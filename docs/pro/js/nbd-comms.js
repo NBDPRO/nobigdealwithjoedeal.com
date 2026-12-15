@@ -748,9 +748,17 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   // ── EmailDrip ──────────────────────────────────────────────────
   // Stage-change toast (a hint, never a send) and sendStageEmail, which only
   // opens the stage email as a draft in the review modal. Nothing here sends.
+  // A contract sent for signature from the estimate builder saves the estimate,
+  // and that save moves a New customer to Contacted: "Nothing was sent" beside
+  // "Contract sent for signature" is a contradiction (2026-12-14). The send
+  // calls hold(true) around its own save and hold(false) after; a hold nobody
+  // released lapses by itself after 30 s.
+  let _stageToastHeldUntil = 0;
   window.EmailDrip = {
+    hold(on) { _stageToastHeldUntil = on ? Date.now() + 30000 : 0; },
     async onStageChange(leadId, oldStageKey, newStageKey) {
       if (!leadId || !newStageKey) return;
+      if (_stageToastHeldUntil > Date.now()) return;
       if (oldStageKey === newStageKey) return;
       if (newStageKey === 'lost' || newStageKey === 'closed') return;
       try {

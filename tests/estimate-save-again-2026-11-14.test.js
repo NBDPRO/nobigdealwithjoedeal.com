@@ -397,11 +397,12 @@ async function main() {
     const helpers = (h !== -1 && at - h < 2000) ? boot.slice(h, at) : '';
     const CER = require(path.join(ROOT, 'functions', 'customer-estimate-rows.js'));
     async function run({ leads, estimates, store, data, editId, failLeadWrite }) {
-      const writes = []; const toastsM = [];
+      const writes = []; const toastsM = []; const asks = [];
       const db = Object.assign({}, store || {});
       Object.keys(leads || {}).forEach((k) => { db['leads/' + k] = Object.assign({}, leads[k]); });
       const win = { _editingEstimateId: editId, _estimates: estimates || [], _user: { uid: 'u1' }, _userClaims: {},
-        showToast: (m) => toastsM.push(m) };
+        showToast: (m) => toastsM.push(m),
+        nbdConfirm: (m) => { asks.push(m); return Promise.resolve(false); } };
       const api = {
         window: win, db: {},
         doc: (_db, col, id) => ({ path: col + '/' + id }),
@@ -423,7 +424,7 @@ async function main() {
       const names = Object.keys(api);
       const save = new Function(...names, helpers + '\nreturn async (data) => ' + body + ';')(...names.map((k) => api[k]));
       const ret = await save(data);
-      return { ret, writes, db, win, toasts: toastsM };
+      return { ret, writes, db, win, toasts: toastsM, asks };
     }
     if (body) {
       const a = await run({ leads: { L1: { jobValue: 0 } }, editId: 'E1', data: { leadId: 'L1', grandTotal: 16200 } });
@@ -445,6 +446,92 @@ async function main() {
       ok('create: lead stamp fails → warning set too', f.ret === 'NEW' && !!f.win._saveEstimateWarning);
       const g = await run({ leads: { L1: { primaryEstimateId: 'E1', jobValue: 16200 } }, editId: 'E1', data: { leadId: 'L1', grandTotal: 16200 } });
       ok('a clean save clears the warning', g.win._saveEstimateWarning == null);
+      // A new estimate for a customer whose job value is ALREADY that amount (Save as copy,
+      // a re-quote at the same price): nothing to choose, so no question, and the pointer moves.
+      const h = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 16200 } }, editId: null, data: { leadId: 'L1', grandTotal: 16200 } });
+      ok('create, same amount as the customer\'s job value → no question asked', h.asks.length === 0, JSON.stringify(h.asks));
+      ok('… and the new estimate still becomes the customer\'s current one',
+        h.db['leads/L1'].primaryEstimateId === 'NEW' && h.db['leads/L1'].jobValue === 16200, JSON.stringify(h.writes));
+      const i = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, editId: null, data: { leadId: 'L1', grandTotal: 16200 } });
+      ok('create, a different amount → the question is still asked', i.asks.length === 1 && /\$9,000/.test(i.asks[0]) && /\$16,200/.test(i.asks[0]), JSON.stringify(i.asks));
+      ok('… and a "no" leaves the customer alone', i.db['leads/L1'].primaryEstimateId === 'E9' && i.db['leads/L1'].jobValue === 9000);
+      // B5 (repair 2026-12-14): the same price is compared in whole cents, as the lead-sync module does. A float that
+      // differs only in its last binary digit is the same price: no question, the job value is not re-stamped.
+      const noiseUp = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.5600000000002 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.56 } });
+      ok('create, the customer\'s value is 1234.5600000000002 and the estimate 1234.56 → no question', noiseUp.asks.length === 0, JSON.stringify(noiseUp.asks));
+      ok('… the pointer moves and the job value is left exactly as it was (not re-stamped)',
+        noiseUp.db['leads/L1'].primaryEstimateId === 'NEW' && noiseUp.db['leads/L1'].jobValue === 1234.5600000000002 && noiseUp.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify(noiseUp.writes));
+      const noiseDown = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.5600000000002 } });
+      ok('the other way round (the estimate carries the noise) → no question either', noiseDown.asks.length === 0 && noiseDown.db['leads/L1'].primaryEstimateId === 'NEW' && noiseDown.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify([noiseDown.asks, noiseDown.writes]));
+      const sum = 1234.36 + 0.1 + 0.1;   // 1234.56 in dollars, 1234.5599999999997 as a float
+      const noiseSum = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: sum } });
+      ok('a total added up in floats (1234.36 + 0.1 + 0.1) against 1234.56 → no question', sum !== 1234.56 && noiseSum.asks.length === 0 && noiseSum.db['leads/L1'].primaryEstimateId === 'NEW', JSON.stringify(noiseSum.asks));
+      const oneCent = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.57 } });
+      ok('(control) a real difference of one cent is still a different price: the question is asked', oneCent.asks.length === 1 && /\$1,234\.56/.test(oneCent.asks[0]) && /\$1,234\.57/.test(oneCent.asks[0]), JSON.stringify(oneCent.asks));
+      ok('(control) … and a "no" leaves the customer alone', oneCent.db['leads/L1'].primaryEstimateId === 'E9' && oneCent.db['leads/L1'].jobValue === 1234.56, JSON.stringify(oneCent.writes));
+      const oneCentDown = await run({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.57 } }, editId: null, data: { leadId: 'L1', grandTotal: 1234.5600000000002 } });
+      ok('(control) one cent apart, with float noise on top, is still a different price', oneCentDown.asks.length === 1, JSON.stringify(oneCentDown.asks));
+    }
+    // D7 (review 2026-12-14): the ASSIGN path (_assignEstimateToLead, the list's Assign / Unassign card) had no equal-amount check at all, so
+    // assigning an estimate whose total equals the customer's job value to the cent still asked "Use this estimate's $9,400 instead?"
+    // (the Save path above stopped asking in F5 and compares whole cents since B5). Same rule here: the amount is already the customer's,
+    // so there is nothing to choose and only the pointer moves. The real function, sliced from the file as _saveEstimate is.
+    const aAnchor = 'async function _assignEstimateToLead(id, leadId)';
+    const aAt = boot.indexOf(aAnchor);
+    const aBody = aAt === -1 ? null : braceBlock(boot, aAt + aAnchor.length);
+    ok('anchor: _assignEstimateToLead found', !!aBody);
+    async function runAssign({ leads, estimate, answer }) {
+      const writes = []; const asks = [];
+      const db = {};
+      Object.keys(leads || {}).forEach((k) => { db['leads/' + k] = Object.assign({}, leads[k]); });
+      const win = { _estimates: [Object.assign({ id: 'E1', leadId: null }, estimate)], _leads: [], _user: { uid: 'u1' }, _userClaims: {},
+        nbdConfirm: (m) => { asks.push(m); return Promise.resolve(answer === true); } };
+      const api = {
+        window: win, db: {},
+        doc: (_db, col, id) => ({ path: col + '/' + id }),
+        serverTimestamp: () => 'TS',
+        getDoc: async (ref) => ({ exists: () => !!db[ref.path], data: () => db[ref.path] }),
+        updateDoc: async (ref, patch) => { writes.push({ path: ref.path, patch }); if (db[ref.path]) Object.assign(db[ref.path], patch); },
+        loadEstimates: async () => {},
+        _estValue: (e) => CER.estimateValue(e),
+        _canStampJobValue: (v) => Number.isFinite(v) && v > 0,
+        normalizeStage: (x) => x, S: { NEW: 'new' }, _estimateBumpToContacted: async () => {},
+        console: { warn() {}, error() {}, log() {} },
+      };
+      const names = Object.keys(api);
+      const assign = new Function(...names, 'return async function (id, leadId) ' + aBody + ';')(...names.map((k) => api[k]));
+      const ret = await assign('E1', 'L1');
+      return { ret, writes, db, asks };
+    }
+    if (aBody) {
+      const same16 = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 16200 } }, estimate: { grandTotal: 16200 } });
+      ok('assign, the estimate\'s total is the customer\'s job value → no question asked', same16.ret === true && same16.asks.length === 0, JSON.stringify(same16.asks));
+      ok('… and the estimate still becomes the customer\'s current one, with the job value left exactly as it was (not re-stamped)',
+        same16.db['leads/L1'].primaryEstimateId === 'E1' && same16.db['leads/L1'].jobValue === 16200 && same16.writes.filter((w) => w.path === 'leads/L1').every((w) => !('jobValue' in w.patch)), JSON.stringify(same16.writes));
+      // Mutation check (2026-12-14): the pointer-only write is the same one the other pointer-only branch makes: both fields, nothing more.
+      ok('… the pointer-only write carries the estimate id and the time the customer\'s estimate last changed, and nothing else',
+        same16.writes.filter((w) => w.path === 'leads/L1').length === 1 && same16.db['leads/L1'].lastEstimateAt === 'TS'
+        && JSON.stringify(Object.keys(same16.writes.find((w) => w.path === 'leads/L1').patch).sort()) === JSON.stringify(['lastEstimateAt', 'primaryEstimateId']), JSON.stringify(same16.writes));
+      const aUp = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.5600000000002 } }, estimate: { grandTotal: 1234.56 } });
+      ok('assign, 1234.5600000000002 against 1234.56 is the same price (whole cents) → no question, pointer moves, value not re-stamped',
+        aUp.asks.length === 0 && aUp.db['leads/L1'].primaryEstimateId === 'E1' && aUp.db['leads/L1'].jobValue === 1234.5600000000002 && aUp.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify([aUp.asks, aUp.writes]));
+      const aDown = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, estimate: { grandTotal: 1234.5600000000002 } });
+      ok('assign, the estimate carries the noise → no question either', aDown.asks.length === 0 && aDown.db['leads/L1'].primaryEstimateId === 'E1' && aDown.writes.every((w) => !('jobValue' in w.patch)), JSON.stringify([aDown.asks, aDown.writes]));
+      const aSum = 1234.36 + 0.1 + 0.1;
+      const aFloat = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, estimate: { grandTotal: aSum } });
+      ok('assign, a total added up in floats (1234.36 + 0.1 + 0.1) against 1234.56 → no question', aSum !== 1234.56 && aFloat.asks.length === 0 && aFloat.db['leads/L1'].primaryEstimateId === 'E1', JSON.stringify(aFloat.asks));
+      // Controls: a different price is still asked about (in the Assign wording), and a "no" or a "yes" does what it did.
+      const aDiff = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, estimate: { grandTotal: 16200 } });
+      ok('(control) assign, a different amount → the question is still asked, in the Assign wording', aDiff.asks.length === 1 && /\$9,000/.test(aDiff.asks[0]) && /Use this estimate's \$16,200 instead\?/.test(aDiff.asks[0]), JSON.stringify(aDiff.asks));
+      ok('(control) … and a "no" leaves the customer alone', aDiff.db['leads/L1'].primaryEstimateId === 'E9' && aDiff.db['leads/L1'].jobValue === 9000 && aDiff.ret === true, JSON.stringify(aDiff.writes));
+      const aYes = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, estimate: { grandTotal: 16200 }, answer: true });
+      ok('(control) … and a "yes" takes the estimate\'s price and pointer', aYes.db['leads/L1'].primaryEstimateId === 'E1' && aYes.db['leads/L1'].jobValue === 16200, JSON.stringify(aYes.writes));
+      const aCent = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 1234.56 } }, estimate: { grandTotal: 1234.57 } });
+      ok('(control) assign, one real cent apart is a different price: asked', aCent.asks.length === 1 && aCent.db['leads/L1'].primaryEstimateId === 'E9', JSON.stringify(aCent.asks));
+      const aFirst = await runAssign({ leads: { L1: { jobValue: 0 } }, estimate: { grandTotal: 16200 } });
+      ok('(control) assign, a customer with no estimate yet: this one is stamped through, nothing asked', aFirst.asks.length === 0 && aFirst.db['leads/L1'].primaryEstimateId === 'E1' && aFirst.db['leads/L1'].jobValue === 16200, JSON.stringify(aFirst.writes));
+      const aZero = await runAssign({ leads: { L1: { primaryEstimateId: 'E9', jobValue: 9000 } }, estimate: { grandTotal: 0 } });
+      ok('(control) assign, an estimate with no total never offers to trade a real value for zero: pointer only', aZero.asks.length === 0 && aZero.db['leads/L1'].primaryEstimateId === 'E1' && aZero.db['leads/L1'].jobValue === 9000, JSON.stringify(aZero.writes));
     }
     const la = 'async function loadEstimates()';
     const li = boot.indexOf(la);

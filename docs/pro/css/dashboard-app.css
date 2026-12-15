@@ -5023,18 +5023,36 @@ body {
   .modal-bg { padding-top:env(safe-area-inset-top, 0px); box-sizing:border-box; }
   .modal { max-width:100vw!important; width:calc(100% - 16px)!important; margin:8px!important; border-radius:16px!important; max-height:calc(100vh - 80px)!important; max-height:calc(100dvh - 80px)!important; overflow-y:auto!important; -webkit-overflow-scrolling:touch!important; }
 
-  /* ══ TOAST: above the mobile nav AND the speed-dial launcher ══
-     72px cleared only #mobile-nav (62px), which left the toast box at
-     y 72→~122 — right through #nbd-fab-dial, fixed at bottom:78px and 48px
-     tall (tops out ~126px). The mobile toast is full-bleed (left/right:12px),
-     so it swallowed the launcher whole: a rep could not open field tools
-     while any toast was up. 134px clears the launcher with an 8px gap and
-     still sits under the 150px .view-scroll clearance above, so it never
-     covers a row the view has already reserved space for.
-     Do NOT add --nbd-bottom-chrome here — both selectors already take the
-     bottom-strip reservation via margin-bottom from the shared rule near the
-     top of this file, and a second term would double-count it. */
-  .toast-container, #toast.toast { bottom:calc(134px + env(safe-area-inset-bottom, 0px))!important; right:12px!important; left:12px!important; max-width:none!important; }
+  /* ══ TOAST: the TOP of the screen on a phone (Joe, 2026-12-15) ══
+     A toast used to ride the bottom, 134px up (clear of the speed-dial launcher
+     and the bottom bar), and lay over Send for its whole 4 s. On a phone it now
+     rides the top edge, full-bleed (left/right:12px), under the notch and under
+     whatever status strip is up: --nbd-top-chrome is the offline strip's height
+     (offline-sync-status.js; it already holds the notch), --nbd-alert-chrome
+     the red delivery-health banner's (alert-health-banner.js) and --nbd-notice-chrome
+     the sticky offline / photo-loss banners' (offline-manager.js,
+     photo-queue-recovery.js; the taller if both are up). All three outrank the
+     toast layer, so the lane takes the LARGEST of the four, never their sum.
+     The stack keeps DOM order (oldest at the edge, newest below it). At most 3
+     are shown, so a burst cannot reach Send; the older ones stay in the page
+     until their own timers close them. The cap counts toasts, not their height:
+     two error messages of about 150+ characters each can still reach Send while
+     the builder is open. They are not clamped; the words of an error are what
+     the rep needs. The Draw screen keeps its own lane
+     (body.dr-bar-on, draw-reticle.css), so the cap leaves it alone.
+     The estimate builder and the document viewer have a Close button in a header
+     at the top: while one is open the lane starts below it (74px) and shows 2.
+     The viewer's own rule (nbd-doc-viewer-export.js: a footer-height bottom
+     with !important, for the installed iPhone app) would stretch a top-anchored lane
+     over the whole screen and swallow taps, so bottom is put back to auto here;
+     the extra html in that selector outranks it (it is injected last).
+     Keep the selector `.toast-container, #toast.toast` (tests/crm-theme-contract):
+     it must never reach every .toast. */
+  .toast-container, #toast.toast { top:max(calc(env(safe-area-inset-top, 0px) + 8px), calc(var(--nbd-top-chrome, 0px) + 8px), calc(var(--nbd-alert-chrome, 0px) + 8px), calc(var(--nbd-notice-chrome, 0px) + 8px))!important; bottom:auto!important; right:12px!important; left:12px!important; max-width:none!important; }
+  body:not(.dr-bar-on) .toast-container>.toast:nth-last-child(n+4) { display:none!important; }
+  body:has(#estV2Modal.open) .toast-container,
+  html body:has(#nbd-doc-viewer-overlay.open) #toastContainer { top:max(calc(env(safe-area-inset-top, 0px) + 74px), calc(var(--nbd-top-chrome, 0px) + 8px), calc(var(--nbd-alert-chrome, 0px) + 8px), calc(var(--nbd-notice-chrome, 0px) + 8px))!important; bottom:auto!important; }
+  body:has(#estV2Modal.open) .toast-container>.toast:nth-last-child(n+3) { display:none!important; }
 
 }
 

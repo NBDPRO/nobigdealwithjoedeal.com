@@ -1587,9 +1587,9 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
       _leads: leads,
       _mintPortalUrl: async () => 'https://nobigdealwithjoedeal.com/pro/portal.html?token=abc',
       NBDComms: { sendSMS: async (o) => { win._args = o; return QUEUED; } },
-      NBDSendConfirm: { ask: async (o) => ({ draft: o.draft }) }, // the review sheet (NBD-0308 #6): confirmed
       NBDSmsOutbox: { onSent: (src, fn) => { handlers[src] = fn; return true; } },
       showToast: () => {},
+      nbdConfirm: async () => true, // the rep's yes on the confirm step (CRM-028)
       db: {}, doc: (db, c, id) => ({ path: c + '/' + id }),
       updateDoc: async (ref, d) => { writes.push({ path: ref.path, d }); },
       addEventListener: () => {},

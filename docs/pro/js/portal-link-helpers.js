@@ -15,8 +15,8 @@
  * Exposes: window.PortalLinkHelpers
  *   .resolveUrl(leadId)         → Promise<string>
  *   .copyForLead(lead)          → Promise<void>  (toast on success/fail)
- *   .smsForLead(lead)           → Promise<void>  (review sheet, then platform SMS; handoff fallback)
- *   .emailForLead(lead)         → Promise<void>  (review sheet, then platform email; handoff fallback)
+ *   .smsForLead(lead)           → Promise<void>  (platform SMS, handoff fallback)
+ *   .emailForLead(lead)         → Promise<void>  (platform email, handoff fallback)
  */
 (function () {
   'use strict';
@@ -215,9 +215,9 @@
   }
 
   // ─── In-flight guard ────────────────────────────────────────────
-  // smsForLead / emailForLead SEND (NBDComms → Twilio / Resend). There
-  // is no review step after the template pick, and on the one-template
-  // and ⭐-default paths there is no picker at all — so a double-tap on
+  // smsForLead / emailForLead SEND (NBDComms → Twilio / Resend). The
+  // confirm step below waits for the rep, and on the one-template and
+  // ⭐-default paths there is no picker at all — so a double-tap on
   // a share button (the caller surfaces don't disable themselves while
   // a share is in flight) landing inside the async portal-token mint
   // sent the homeowner the same text or email twice. Keyed per channel + lead so different
@@ -258,41 +258,31 @@
     window.addEventListener('nbd:sms-outbox-ready', _registerPortalSmsReceipts, { once: true });
   }
 
-  // NBD-0308 #6 (Joe's live test, 2026-12-14): one tap on a "Send portal
-  // link" button texted or emailed the homeowner. The review sheet
-  // (send-confirm.js, lazy) now shows who it goes to and the exact words,
-  // and only the words the rep confirms go out. null = cancelled, or the
-  // sheet could not load: the caller sends nothing (fails closed). The
-  // sms: / mailto: handoff needs no sheet: the rep's own app is the review.
-  const SEND_CONFIRM_SRC = '/pro/js/send-confirm.js?v=2';
-  function _hasSheet() {
-    return !!(window.NBDSendConfirm && typeof window.NBDSendConfirm.ask === 'function');
+  // ─── Confirm before a platform send (CRM-028, 2026-12-14) ───────
+  // NBDComms sends at once (Twilio / Resend), and with 0 or 1 templates the
+  // rep never saw the words: the Smart follow-up briefing's SMS / Email
+  // buttons and the command palette sent the portal link on one tap. Every
+  // platform send now shows who it goes to and the exact words, and goes
+  // only on an explicit yes. nbdConfirm (standalone-compat.js, both pages)
+  // takes a plain string; native confirm() is the fallback; with neither,
+  // nothing is sent. The sms: / mailto: handoff needs no step: it opens the
+  // rep's own app, where nothing leaves until they tap send there.
+  function _leadName(lead) {
+    const n = [lead.firstName, lead.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+    return n || String(lead.name || '').trim() || 'this customer';
   }
-  async function _confirmPortalSend(o) {
+  function _confirmPlatformSend(o) {
+    const what = o.channel === 'email' ? 'email' : 'text';
+    const message = 'Send this ' + what + ' to ' + _leadName(o.lead) + ' (' + o.to + ')? It goes out now.\n\n'
+      + (o.channel === 'email' ? 'Subject: ' + o.subject + '\n\n' : '')
+      + o.body;
     try {
-      if (!_hasSheet()) {
-        if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-          await window.ScriptLoader.load(SEND_CONFIRM_SRC);
-        } else {
-          await new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = SEND_CONFIRM_SRC;
-            s.defer = true;
-            s.onload = resolve;
-            s.onerror = reject;
-            document.head.appendChild(s);
-          });
-        }
-      }
-      if (!_hasSheet()) return null;
-      const ans = await window.NBDSendConfirm.ask(o);
-      return ans && typeof ans.draft === 'string' && ans.draft.trim() ? ans : null;
+      const ask = typeof window.nbdConfirm === 'function' ? window.nbdConfirm : null;
+      if (ask) return Promise.resolve(ask(message)).then((v) => v === true, () => false);
+      return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
     } catch (_) {
-      return null;
+      return Promise.resolve(false);
     }
-  }
-  function _nameOf(lead) {
-    return ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name || '';
   }
 
   // ─── SMS ────────────────────────────────────────────────────────
@@ -340,12 +330,10 @@
 
       // Platform-first (NBDComms → Twilio); falls back to sms: handoff.
       if (window.NBDComms && typeof window.NBDComms.sendSMS === 'function') {
-        const okd = await _confirmPortalSend({
-          channel: 'sms', name: _nameOf(lead), to: lead.phone || phone, draft: body,
-          note: 'Check the link and the words. Nothing is sent until you tap Send text.',
-        });
-        if (!okd) { _toast('Portal link not sent', 'info'); return; }
-        body = okd.draft;
+        if (!(await _confirmPlatformSend({ channel: 'sms', lead, to: lead.phone || phone, body }))) {
+          _toast('Not sent', 'info');
+          return;
+        }
         const result = await window.NBDComms.sendSMS({
           to: lead.phone || phone,
           message: body,
@@ -444,13 +432,10 @@ Bookmark it; the link stays live as we work through the project.
 — ${brand}`;
 
       if (window.NBDComms && typeof window.NBDComms.sendEmail === 'function') {
-        const okd = await _confirmPortalSend({
-          channel: 'email', name: _nameOf(lead), to: email, draft: body, subject: subject,
-          note: 'Check the link and the words. Nothing is sent until you tap Send email.',
-        });
-        if (!okd) { _toast('Portal link not sent', 'info'); return; }
-        body = okd.draft;
-        if (okd.subject) subject = okd.subject;
+        if (!(await _confirmPlatformSend({ channel: 'email', lead, to: email, subject, body }))) {
+          _toast('Not sent', 'info');
+          return;
+        }
         const result = await window.NBDComms.sendEmail({
           to: email,
           subject: subject,
@@ -569,6 +554,19 @@ Bookmark it; the link stays live as we work through the project.
     const base = hash >= 0 ? s.slice(0, hash) : s;
     const frag = hash >= 0 ? s.slice(hash) : '';
     return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'preview=1' + frag;
+  }
+
+  // The portal shows an estimate only once the rep has shared it, so a
+  // preview of a lead with a private estimate shows none. The banner that
+  // says so (and offers the share) lives in portal-preview-share.js, loaded
+  // only when a preview opens: this file is a dashboard boot script.
+  function _loadShareBanner(overlay, iframe, lead) {
+    const go = () => window.NBDPortalPreviewShare && window.NBDPortalPreviewShare.attach(iframe, lead, _toast);
+    if (window.NBDPortalPreviewShare) return go();
+    const el = document.createElement('script');
+    el.src = '/pro/js/portal-preview-share.js?v=2';
+    el.onload = go;
+    document.head.appendChild(el);
   }
 
   function _openPreviewModal(url, lead) {
@@ -731,6 +729,7 @@ Bookmark it; the link stays live as we work through the project.
     // 3.5s timeout safety net for browsers that fully cancel the
     // navigation (no load + no error events).
     const iframe = overlay.querySelector('#nbd-portal-preview-iframe');
+    try { _loadShareBanner(overlay, iframe, lead); } catch (_) { /* the share bar is an extra: the preview opens without it */ }
     const stateEl = overlay.querySelector('#nbd-portal-preview-overlay-state');
     let resolved = false;
     function _showBlocked() {

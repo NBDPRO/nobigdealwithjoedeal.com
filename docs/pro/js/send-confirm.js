@@ -6,17 +6,15 @@
    sees who it goes to and the exact words, can edit them, and nothing leaves
    until they tap Send.
 
-   NBDSendConfirm.ask({ channel: 'sms'|'email', name, to, draft, subject, note })
-   (note: the line under the message; default says the AI wrote the draft.)
+   NBDSendConfirm.ask({ channel: 'sms'|'email', name, to, draft, subject })
      -> Promise<{ draft, subject } | null>
    null = cancelled (backdrop, Esc, Cancel) or nothing to send. The caller
    sends only on a non-null answer, and treats a load failure of THIS file
    the same way, so the guard fails closed.
 
-   Lazy-loaded (ScriptLoader.load from customer-smart-followup-panel.js and
-   portal-link-helpers.js), so it costs no boot bytes. CSP-safe: no inline
-   style or handler; the look is .scm-* in css/send-confirm.css, linked once
-   here so the dashboard (which has no customer-header.css) gets it too.
+   Lazy-loaded (ScriptLoader.load from customer-smart-followup-panel.js), so
+   it costs the customer page no boot bytes. CSP-safe: no inline style or
+   handler; the look is .scm-* in css/customer-header.css.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -30,15 +28,6 @@
 
   var open = null; // one sheet at a time
 
-  function linkCss(doc) {
-    if (!doc.head || doc.getElementById('sendConfirmCss')) return;
-    var l = doc.createElement('link');
-    l.id = 'sendConfirmCss';
-    l.rel = 'stylesheet';
-    l.href = '/pro/css/send-confirm.css?v=1';
-    doc.head.appendChild(l);
-  }
-
   function ask(o) {
     o = o || {};
     var doc = root.document;
@@ -47,7 +36,6 @@
     var to = String(o.to || '').trim();
     if (!doc || !to) return Promise.resolve(null);
     if (open) open(null);
-    try { linkCss(doc); } catch (e) {}
 
     return new Promise(function (resolve) {
       var bg = doc.createElement('div');
@@ -63,7 +51,7 @@
             : '') +
           '<label class="ui-label" for="scmBody">Message</label>' +
           '<textarea class="ui-field scm-body" id="scmBody" rows="7"></textarea>' +
-          '<div class="scm-note">' + (o.note ? esc(o.note) : 'The AI wrote this draft. Nothing is sent until you tap ' + (isEmail ? 'Send email' : 'Send text') + '.') + '</div>' +
+          '<div class="scm-note">The AI wrote this draft. Nothing is sent until you tap ' + (isEmail ? 'Send email' : 'Send text') + '.</div>' +
           '<div class="scm-btns">' +
             '<button type="button" class="btn" data-scm="cancel">Cancel</button>' +
             '<button type="button" class="btn btn-orange" data-scm="send">' + (isEmail ? 'Send email' : 'Send text') + '</button>' +

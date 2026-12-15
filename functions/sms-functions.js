@@ -107,6 +107,14 @@ const { secretValue } = require('./integrations/_shared');
 const TWILIO_ACCOUNT_SID = defineSecret('TWILIO_ACCOUNT_SID');
 const TWILIO_AUTH_TOKEN = defineSecret('TWILIO_AUTH_TOKEN');
 const TWILIO_PHONE_NUMBER = defineSecret('TWILIO_PHONE_NUMBER');
+// Each company's OWN sender (2026-12-12, tenant-text-sender-logic.js): its
+// texts go through the ISV parent account to that company's subaccount, never
+// through NBD's account. Bound only when the platform flag is on at deploy
+// time, so a deploy before the parent account exists does not fail.
+const TenantSender = require('./tenant-text-sender-logic');
+const TWILIO_ISV_ACCOUNT_SID = defineSecret('TWILIO_ISV_ACCOUNT_SID');
+const TWILIO_ISV_AUTH_TOKEN = defineSecret('TWILIO_ISV_AUTH_TOKEN');
+const ISV_SECRETS = TenantSender.flagOn(process.env) ? [TWILIO_ISV_ACCOUNT_SID, TWILIO_ISV_AUTH_TOKEN] : [];
 
 // T-1 step 2: pull in the AI-texting draft generator + its secret
 // declaration so we can register the same ANTHROPIC_API_KEY secret on
@@ -738,7 +746,8 @@ async function complianceGate(db, decoded, a) {
   // 1. Master switch for the caller's company. Fail CLOSED on a read error.
   let status;
   try {
-    status = await withReadTimeout(TextingGate.textingStatus(db, TextingGate.tenantKeyOf(decoded)), 'texting switch read');
+    status = await withReadTimeout(TextingGate.textingStatus(db, TextingGate.tenantKeyOf(decoded),
+      a.perCompanySender ? { perCompanySender: true } : undefined), 'texting switch read');
   } catch (e) {
     logger.error('texting_switch_unreadable', { err: e && e.message, code: e && e.code });
     return { respond: { status: 503, body: Object.assign({}, TextingGate.UNVERIFIED_BODY) } };
@@ -860,7 +869,7 @@ const SEND_SMS_OPTS = Object.freeze({
   // Run would 403 the browser before handleSendSMS verified the ID token.
   invoker: 'public',
   cors: CORS_ORIGINS,
-  secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER],
+  secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, ...ISV_SECRETS],
   maxInstances: 20,
   concurrency: 40,
   timeoutSeconds: 30,
@@ -1011,6 +1020,8 @@ async function handleSendSMS(req, res, queuedEndpoint) {
       leadId: recip.leadId,
       kind: ConsentDeclined.kindForSource(req.body && req.body.source),
       consentOverrideReason: req.body && req.body.consentOverrideReason,
+      // A rep's own text may go from their company's own number (2026-12-12).
+      perCompanySender: true,
     });
     if (compliance.respond) {
       // A declined-consent refusal leaves a visible 'failed' row with its
@@ -1030,6 +1041,30 @@ async function handleSendSMS(req, res, queuedEndpoint) {
     }
     // A door-knock text may have gained the company + STOP footer.
     const outBody = compliance.body;
+
+    // Whose sender? NBD's own (no sender object), or the caller's company's
+    // own subaccount and number. Checked again here, before any limiter or
+    // claim: the sender must be the caller's company's, and never NBD's number.
+    const ownSender = compliance.status && compliance.status.sender ? compliance.status.sender : null;
+    let isvParent = null;
+    if (ownSender) {
+      const callerKey = TextingGate.tenantKeyOf(decoded);
+      const nbdFrom = TenantSender.e164(secretValue(TWILIO_PHONE_NUMBER) || '');
+      if (ownSender.companyId !== callerKey || callerKey === TextingGate.NBD_OWNER_UID
+        || !TenantSender.senderShapeOk(ownSender, nbdFrom)) {
+        logger.error('sender_tenant_mismatch', { companyId: callerKey });
+        res.status(403).json(TextingGate.refusalBody({ reason: 'sender_tenant_mismatch' }));
+        return;
+      }
+      const sid = secretValue(TWILIO_ISV_ACCOUNT_SID);
+      const tok = secretValue(TWILIO_ISV_AUTH_TOKEN);
+      if (!sid || !tok) {
+        logger.error('isv_parent_secrets_missing', { companyId: callerKey });
+        res.status(403).json(TextingGate.refusalBody({ reason: 'sender_not_active' }));
+        return;
+      }
+      isvParent = { sid, tok };
+    }
 
     // Per-IP cap: 30 SMS/hour from a single IP. After the opt-out check (it
     // used to run first) because its 429 is handed off like the others.
@@ -1219,13 +1254,18 @@ async function handleSendSMS(req, res, queuedEndpoint) {
       // Initialize Twilio client (guarded: kill switch + canary at the send).
       // A rep's own text: exempt from the automations' send window; this
       // handler keeps its own TCPA hours.
-      const client = MessagingControls.guardTwilio(db, _twilio()(
-        TWILIO_ACCOUNT_SID.value(),
-        TWILIO_AUTH_TOKEN.value()
-      ), { sendWindow: 'exempt:manual' });
+      // NBD: NBD's account and number, exactly as before. Another company:
+      // the ISV parent's credentials acting on that company's subaccount
+      // (accountSid), from that company's Messaging Service and number.
+      const client = MessagingControls.guardTwilio(db, ownSender
+        ? _twilio()(isvParent.sid, isvParent.tok, { accountSid: ownSender.subaccountSid })
+        : _twilio()(
+          TWILIO_ACCOUNT_SID.value(),
+          TWILIO_AUTH_TOKEN.value()
+        ), { sendWindow: 'exempt:manual' });
 
       const formattedTo = formatPhoneNumber(to);
-      const fromPhone = TWILIO_PHONE_NUMBER.value();
+      const fromPhone = ownSender ? ownSender.fromE164 : TWILIO_PHONE_NUMBER.value();
 
       if (!formattedTo) {
         await releaseClaim();
@@ -1235,7 +1275,12 @@ async function handleSendSMS(req, res, queuedEndpoint) {
 
       // Send SMS
       twilioAttempted = true;
-      message = await client.messages.create({
+      message = await client.messages.create(ownSender ? {
+        body: outBody,
+        from: fromPhone,
+        messagingServiceSid: ownSender.messagingServiceSid,
+        to: formattedTo
+      } : {
         body: outBody,
         from: fromPhone,
         to: formattedTo

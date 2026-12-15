@@ -123,6 +123,9 @@ function load(opts) {
     },
     showToast: (msg, kind) => { toasts.push([kind, String(msg)]); },
     dispatchEvent() {},
+    // The rep says yes to the confirm step before every platform send
+    // (CRM-028, 2026-12-14); tests/crm-master-fix-g4-2026-12-14.test.js drives the No.
+    nbdConfirm: async () => true,
     _leads: [],
     // Dashboard-shape minter. Async like the real createPortalToken callable,
     // so two taps both reach `await resolveUrl` before either picks.
@@ -132,8 +135,6 @@ function load(opts) {
       if (opts.mintFails && opts.mintFails(id, minted.length)) throw new Error('mint failed');
       return 'https://example.test/pro/portal.html?token=TOK-' + id;
     },
-    // The review sheet (send-confirm.js, NBD-0308 #6): the rep taps Send.
-    NBDSendConfirm: { ask: async (o) => ({ draft: o.draft, subject: o.subject }) },
     NBDComms: {
       sendSMS: async (a) => { sms.push(a); await flush(); return { success: true, mode: 'platform', sid: 'SM' + sms.length }; },
       sendEmail: async (a) => { email.push(a); await flush(); return { success: true, mode: 'platform', id: 'EM' + email.length }; },

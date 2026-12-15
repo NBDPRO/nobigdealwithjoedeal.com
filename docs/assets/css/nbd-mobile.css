@@ -30,6 +30,7 @@ body {
      /pro/diagnostic.html, 8px on /admin/index.html. Verified: no page under
      docs/ sets a narrower body width, so nothing depended on it. */
   min-height: 100vh;      /* fill viewport vertically so html bg doesn't bleed below the fold */
+  min-height: 100svh;     /* small-viewport height: no jump when the iPhone address bar hides (old Safari keeps 100vh) */
   /* Sticky footer pattern — short pages (e.g. some blog posts, 404, offline)
      used to render footer mid-viewport because content didn't fill the
      screen. Flexbox + margin-top:auto on the last child pushes the
@@ -564,6 +565,9 @@ footer .nbd-social a {
    photo backgrounds while light pages look as before. */
 :focus-visible{box-shadow:0 0 0 2px #fff}
 .faq-q:focus-visible{outline:2px solid var(--orange,#bd5728);outline-offset:-2px}
+/* Hang opening quote marks outside the text edge so every line of a quote starts
+   on one edge (design polish pass, 2026-12-14). Safari only; others ignore it. */
+blockquote,blockquote p,.pullquote{hanging-punctuation:first}
 .btn-primary:active,.btn-cal:active,.btn-secondary:active,.nav-cta:active,.form-submit:active,.qlf-btn:active,.filter-btn:active,.mobile-cta-text:active,.mobile-cta-book:active,.mobile-cta-call:active{transform:scale(.97)}
 @keyframes nbdRevealIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .mobile-nav.open{animation:nbdRevealIn .18s ease}

@@ -61,7 +61,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--navy-dark);color:var(-
 .progress-label.done{color:var(--success);}
 
 /* ── Step Container ── */
-.step-container{max-width:620px;margin:0 auto;padding:40px 20px 60px;min-height:calc(100vh - 140px);display:flex;flex-direction:column;justify-content:center;}
+.step-container{max-width:620px;margin:0 auto;padding:40px 20px 60px;min-height:calc(100vh - 140px);min-height:calc(100svh - 140px);display:flex;flex-direction:column;justify-content:center;}
 .step{display:none;animation:fadeSlide .4s ease;}
 .step.active{display:block;}
 @keyframes fadeSlide{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}

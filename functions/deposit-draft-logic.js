@@ -357,6 +357,24 @@ function finalDraftInvoiceId(leadId, jobId) {
 function finalTaskId(jobId) { return 'send-final-invoice-' + (_seg(jobId) || 'job'); }
 
 /**
+ * An OPEN "Send final invoice" task already on the lead for this job (CRM-007).
+ * The task id is per job, so a fire before the job id was stamped
+ * (send-final-invoice-job) and one after (send-final-invoice-<job>) gave the
+ * customer two. One with no job, or the same job, is the same reminder. Pure.
+ *   openTasks = [{ id, ...doc }] from leads/{leadId}/tasks (actionId send_final_invoice)
+ */
+function openFinalTaskFor(openTasks, jobId) {
+  const want = _seg(jobId) || '';
+  for (const t of (openTasks || [])) {
+    if (!t || t.done === true || t.deleted === true) continue;
+    if (t.actionId !== 'send_final_invoice') continue;
+    const have = _seg(t.jobId) || '';
+    if (!want || !have || want === have) return t;
+  }
+  return null;
+}
+
+/**
  * Decide the install-day final invoice. Pure.
  *   ctx = { leadId, lead, est?, estimateId?, invoices: [{ id, ...doc }], jobs?: [{ id, ...doc }], nowMs, sourceId? }
  *   jobs = leads/{leadId}/jobs: with exactly one, a PAID deposit mirrored in
@@ -514,5 +532,5 @@ module.exports = {
   DRAFT_EVENTS, AUTO_DRAFT_KIND, COLLECT_DEPOSIT_TASK_ID,
   jobIdFor, draftInvoiceId, reviewTaskId, isDepositDraft, estimateIdFor, noDepositReason,
   decideDepositDraft, reviewTask, acceptancePending, applyTierTask,
-  FINAL_AUTO_DRAFT_KIND, finalDraftInvoiceId, finalTaskId, decideFinalDraft, finalTask,
+  FINAL_AUTO_DRAFT_KIND, finalDraftInvoiceId, finalTaskId, decideFinalDraft, finalTask, openFinalTaskFor,
 };
