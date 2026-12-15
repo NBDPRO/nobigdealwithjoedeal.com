@@ -408,26 +408,26 @@ const ok = T.ok;
     ok('a job that already has an answer is not asked again, so the card cannot replace it', !h.$('[data-cu="source"]') && h.leadWrites().length === 0);
   }
   {
-    // Undo of a changed answer (an entry saved with prev 'yelp'), logged a day ago by a teammate; the job still has
+    // Undo of a changed answer (an entry saved with prev 'door_knock'), logged a day ago by a teammate; the job still has
     // exactly what that tap wrote (their stamp, an old time, no note). The owner taps Undo.
     const OLD_AT = { seconds: 1700000000, nanoseconds: 0 };
-    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: 'yelp', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: 'u-rep2' };
+    const entry = { kind: 'source', leadId: 'L1', key: 'google', prev: 'door_knock', label: 'Source google — Dana Sample-L1', at: NOW - DAY, by: 'u-rep2' };
     const h = await open({ leads: [wonLead('L1', { confirmedSource: 'google', confirmedSourceBy: 'u-rep2', confirmedSourceAt: OLD_AT, confirmedSourceNote: null })], progress: { doneJobs: {}, log: [entry] } });
     await h.tap('[data-cu="undo"]');
     const u = h.leadWrites();
-    ok('Undo puts "yelp" back', u.length === 1 && u[0].data.confirmedSource === 'yelp', JSON.stringify(u));
+    ok('Undo puts "door_knock" back', u.length === 1 && u[0].data.confirmedSource === 'door_knock', JSON.stringify(u));
     ok('…stamped by the signed-in owner, not the old writer', u[0] && u[0].data.confirmedSourceBy === UID);
     ok('…at the server time, not the old timestamp', u[0] && u[0].data.confirmedSourceAt === h.TS);
     ok('…and only the five fields', u[0] && sortedKeys(u[0].data) === 'confirmedSource,confirmedSourceAt,confirmedSourceBy,confirmedSourceNote,updatedAt');
-    ok('the lead in memory says yelp again', h.lead('L1').confirmedSource === 'yelp');
+    ok('the lead in memory says door_knock again', h.lead('L1').confirmedSource === 'door_knock');
   }
   {
     const h = await open({ leads: [wonLead('L1')] });
     h.fs.failNext = { code: 'permission-denied' };
-    await h.tap('[data-cu="source"][data-key="yelp"]');
+    await h.tap('[data-cu="source"][data-key="door_knock"]');
     ok('a failed source write shows "Could not save"', JSON.stringify(h.lastToast()) === JSON.stringify({ msg: 'Could not save: permission-denied', type: 'error' }), JSON.stringify(h.toasts));
     ok('…logs nothing and saves no progress', h.log().length === 0 && h.progressDoc() === null);
-    ok('…and leaves the lead and the question as they were', h.lead('L1').confirmedSource === undefined && !!h.$('[data-cu="source"][data-key="yelp"]'));
+    ok('…and leaves the lead and the question as they were', h.lead('L1').confirmedSource === undefined && !!h.$('[data-cu="source"][data-key="door_knock"]'));
   }
   {
     const h = await open({ leads: [wonLead('L1')] });
@@ -566,7 +566,7 @@ const ok = T.ok;
     ok('…a read-only user tapping Undo writes nothing and keeps the entry', h.fs.writes.length === 0 && h.log().length === 1, JSON.stringify(h.fs.writes));
   }
   {
-    const entry = { kind: 'source', leadId: 'L1', prev: 'yelp', label: 'Source referral — Dana Sample-L1', at: NOW - DAY, by: UID };
+    const entry = { kind: 'source', leadId: 'L1', prev: 'door_knock', label: 'Source referral — Dana Sample-L1', at: NOW - DAY, by: UID };
     const h = await open({ leads: [wonLead('L1', { confirmedSource: 'referral' })], progress: { doneJobs: {}, log: [entry] } });
     h.fs.failNext = { code: 'unavailable' };
     await h.tap('[data-cu="undo"]');
@@ -574,8 +574,8 @@ const ok = T.ok;
     ok('…and the lead keeps its answer', h.lead('L1').confirmedSource === 'referral');
     h.reset();
     await h.tap('[data-cu="undo"]');
-    ok('tapping Undo again (write works) puts the logged "yelp" back with a fresh stamp', h.leadWrites().length === 1 && h.leadWrites()[0].data.confirmedSource === 'yelp'
-      && h.leadWrites()[0].data.confirmedSourceBy === UID && h.leadWrites()[0].data.confirmedSourceAt === h.TS && h.lead('L1').confirmedSource === 'yelp', JSON.stringify(h.fs.writes));
+    ok('tapping Undo again (write works) puts the logged "door_knock" back with a fresh stamp', h.leadWrites().length === 1 && h.leadWrites()[0].data.confirmedSource === 'door_knock'
+      && h.leadWrites()[0].data.confirmedSourceBy === UID && h.leadWrites()[0].data.confirmedSourceAt === h.TS && h.lead('L1').confirmedSource === 'door_knock', JSON.stringify(h.fs.writes));
   }
 
   // ── 10. Optional questions: only while empty, never toward "jobs done" ─
@@ -586,7 +586,7 @@ const ok = T.ok;
     ok('a job with nothing missing counts as done although all seven optional questions are empty', h.text('[data-cu-progress]') === '1 of 2 jobs done', h.text('[data-cu-progress]'));
     ok('…the tab says 1/2', h.text('[data-cu="tab"][data-tab="jobs"] .cu-tab-s') === '1/2', h.text('[data-cu="tab"][data-tab="jobs"] .cu-tab-s'));
     ok('…and the card on screen is the other job, L1', !!h.$('[data-cu-card="job"][data-id="L1"]') && !h.$('[data-cu-card="job"][data-id="L2"]'));
-    for (const sel of ['[data-cu="work-cat"][data-key="siding"]', '[data-cu="paid-by"][data-key="cash"]', '[data-cu="source"][data-key="yelp"]', '[data-cu="review-asked"]']) await h.tap(sel);
+    for (const sel of ['[data-cu="work-cat"][data-key="siding"]', '[data-cu="paid-by"][data-key="cash"]', '[data-cu="source"][data-key="door_knock"]', '[data-cu="review-asked"]']) await h.tap(sel);
     ok('answering four optional questions on L1 writes four times', h.leadWrites().length === 4, JSON.stringify(h.leadWrites().map((w) => sortedKeys(w.data))));
     ok('…and does not make it done: still 1 of 2', h.text('[data-cu-progress]') === '1 of 2 jobs done' && !!h.$('[data-cu-card="job"][data-id="L1"]'), h.text('[data-cu-progress]'));
     ok('…"More details (3)" counts only what is still empty', h.text('details.cu-more summary') === 'More details (3)', h.text('details.cu-more summary'));
@@ -1262,14 +1262,14 @@ const ok = T.ok;
   }
   {
     const h = await open({ leads: [wonLead('L1', { confirmedSource: null, confirmedSourceBy: 'u-rep2', confirmedSourceAt: { seconds: 1 } })] });
-    await h.tap('[data-cu="source"][data-key="yelp"]');
+    await h.tap('[data-cu="source"][data-key="door_knock"]');
     const w = h.leadWrites();
     ok('a source written over an old empty answer is stamped by the signed-in uid at the server time', w.length === 1 && w[0].data.confirmedSourceBy === UID && w[0].data.confirmedSourceAt === h.TS, JSON.stringify(w));
   }
   {
     const h = await open({ leads: [wonLead('L1', { confirmedSourceNote: 'stale note on screen' })] });
     delete h.fs.docs['leads/L1'].confirmedSourceNote;
-    await h.tap('[data-cu="source"][data-key="yelp"]');
+    await h.tap('[data-cu="source"][data-key="door_knock"]');
     ok('a field removed from the saved job since the screen loaded is removed on screen too', h.lead('L1').confirmedSourceNote === undefined, JSON.stringify(h.lead('L1')));
   }
   {
@@ -1473,7 +1473,7 @@ const ok = T.ok;
     await r.tap('[data-cu="add-co"]');
     ok('…a stored amount that is not whole cents is rounded first: sold price $9,800, not $9,799.996', r.leadWrites().length === 1 && r.leadWrites()[0].data.originalJobValue === 9800, JSON.stringify(r.fs.writes));
   }
-  for (const [what, sel] of [['Paid by', '[data-cu="paid-by"][data-key="cash"]'], ['Source', '[data-cu="source"][data-key="yelp"]']]) {
+  for (const [what, sel] of [['Paid by', '[data-cu="paid-by"][data-key="cash"]'], ['Source', '[data-cu="source"][data-key="door_knock"]']]) {
     const h = await open({ leads: [wonLead('L1')] });
     const gd = h.ctx.getDoc;
     h.ctx.getDoc = async (ref) => { if (String(ref.path).indexOf('leads/') === 0) { const e = new Error('Failed to get document because the client is offline.'); e.code = 'unavailable'; throw e; } return gd(ref); };
