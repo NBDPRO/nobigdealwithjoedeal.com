@@ -2044,6 +2044,12 @@ async function main() {
     ok('the heading is not a button', !buttons().some((b) => /Looks like a customer/.test(b.textContent)));
     ok('typed and stored text is shown as text, never as markup', back.textContent.indexOf(evil) !== -1 && !all(back).some((n) => n.tagName === 'IMG'));
     ok('the buttons: without a customer, and Cancel', buttons().some((b) => b.textContent === 'Save without a customer') && buttons().some((b) => b.textContent === 'Cancel'), buttons().map((b) => b.textContent));
+    // Cancel stays on screen (owner, 2026-12-15): the stylesheet pins the footer row with position: sticky, which only works for the
+    // LAST child of the card (the box that scrolls). The Tab trap wraps at the last button, so the order Cancel-last is also the focus order.
+    const cardBox = all(back).find((n) => /\becl-dlg\b/.test(n.className));
+    const footer = cardBox && cardBox.children[cardBox.children.length - 1];
+    ok('the footer row (.ecl-btns) is the last child of the scrolling card, and Cancel is its last button', !!footer && /\becl-btns\b/.test(footer.className)
+      && footer.children.length === 2 && footer.children.every((n) => n.tagName === 'BUTTON') && footer.children[1].textContent === 'Cancel', footer && footer.children.map((n) => n.textContent));
     const input = all(back).find((n) => n.tagName === 'INPUT');
     ok('a search field', !!input && input.getAttribute('placeholder') === 'Search your customers');
     input.value = 'caleb';
@@ -2270,7 +2276,7 @@ async function main() {
     doc.createElement = olderMk;
   });
 
-  await section('P3. The card\'s search box is a 44px tap target, and the card still fits the screen (C5, replay 2026-12-14)', async () => {
+  await section('P3. The card\'s search box is a 44px tap target, the card still fits the screen (C5, replay 2026-12-14), and Cancel stays on screen (owner, 2026-12-15)', async () => {
     const css = read('docs/pro/css/estimate-send.css');
     const search = kit.cssRule(css, '.ecl-search');
     ok('.ecl-search has min-height 44px (it measured 38px, under the tap minimum)', !!search && search['min-height'] === '44px', search);
@@ -2281,6 +2287,36 @@ async function main() {
     ok('the card\'s buttons are 44px as before', !!btn && btn['min-height'] === '44px', btn);
     const foc = kit.cssRule(css, '.ecl-back:focus');
     ok('F4: the card holds the focus when it opens, and draws no ring round the whole screen for it', !!foc && foc.outline === 'none', foc);
+
+    // Cancel stays on screen (owner, 2026-12-15). A long list scrolls inside the card and Cancel used to sit at the very end of it (6463px
+    // down a 844px phone). Layout is pinned for real in estimate-customer-card-pinned-cancel-2026-12-15.test.js (Chromium); these are the
+    // rules that make it work, so an edit that drops one fails here in a second.
+    const foot = kit.cssRule(css, '.ecl-btns');
+    ok('Cancel: the footer row sticks to the bottom of the card (position: sticky, bottom: 0, above the rows)', !!foot && foot.position === 'sticky' && foot.bottom === '0' && Number(foot['z-index']) >= 1, foot);
+    ok('Cancel: the footer has a solid card-coloured ground, so rows scrolling under it do not show through', !!foot && /^var\(--s\b/.test(foot.background || ''), foot);
+    const bandAbove = kit.cssRule(css, '.ecl-btns::before'), bandBelow = kit.cssRule(css, '.ecl-btns::after');
+    ok('Cancel: the strips round the footer are pseudo-elements of it (absolute, empty content, edge to edge), not a box-shadow', !!bandAbove && !!bandBelow
+      && [bandAbove, bandBelow].every((b) => b.position === 'absolute' && b.content === "''" && b.left === '0' && b.right === '0' && /^var\(--s\b/.test(b.background || ''))
+      && !foot['box-shadow'] && !bandAbove['box-shadow'] && !bandBelow['box-shadow'], [foot, bandAbove, bandBelow]);
+    // A box-shadow is painted but not hit-testable: a tap on the strip went through to a customer row hidden under it (measured), so the strips are real boxes.
+    const row = kit.cssRule(css, '.dlg-row'), box = kit.cssRule(css, '.dlg');
+    const padBottom = box && String(box.padding || '').split(/\s+/).filter(Boolean);
+    ok('Cancel: the strip above covers the row margin (12px) and the strip below the card padding (18px), as the stylesheet has them today',
+      !!bandAbove && !!bandBelow && !!row && !!padBottom && bandAbove.bottom === '100%' && bandBelow.top === '100%'
+      && bandAbove.height === row['margin-top'] && bandBelow.height === (padBottom.length >= 3 ? padBottom[2] : padBottom[0]), { above: bandAbove, below: bandBelow, rowMargin: row && row['margin-top'], padding: box && box.padding });
+    ok('Cancel: a row tabbed to is scrolled clear of the footer (scroll-padding-bottom on the card is at least 104px)', !!dlg && parseInt(dlg['scroll-padding-bottom'], 10) >= 104 && /px$/.test(dlg['scroll-padding-bottom'] || ''), dlg);
+    // Review of the pinned footer (2026-12-15). The strips are boxes of the footer drawn over the rows; with no z-index they also painted over the TOP and BOTTOM of
+    // the buttons' keyboard focus ring (a 2px outline, 2px offset: 2 to 4px outside the button), which the browser suite pins with pixels. Negative = behind the footer's
+    // own content, still above the rows (the footer is a stacking context: sticky with z-index >= 1, pinned just above).
+    ok('Cancel: the strips sit behind the footer\'s own buttons (z-index: -1), so they do not paint over the buttons\' focus ring', !!bandAbove && !!bandBelow && bandAbove['z-index'] === '-1' && bandBelow['z-index'] === '-1', [bandAbove, bandBelow]);
+    // The footer's buttons are already on screen, so focusing one must not scroll the list: scroll-padding-bottom (above) counts them as sitting in the part of the card a
+    // focus scrolls away from, and Chromium moved the list about half a screen per Shift+Tab. The same distance, negative, on the buttons cancels that.
+    const footBtn = kit.cssRule(css, '.ecl-btns .btn');
+    ok('Cancel: a footer button takes a negative scroll-margin-bottom of the same size as the card\'s scroll-padding-bottom (focusing it does not scroll the list)',
+      !!footBtn && !!dlg && /^-\d+px$/.test(footBtn['scroll-margin-bottom'] || '') && footBtn['scroll-margin-bottom'] === '-' + dlg['scroll-padding-bottom'], [footBtn, dlg && dlg['scroll-padding-bottom']]);
+    const kbBack = kit.cssRule(css, 'html.nbd-kb-open .ecl-back'), kbDlg = kit.cssRule(css, 'html.nbd-kb-open .ecl-dlg');
+    ok('Cancel: with the keyboard up the screen follows what is visible (keyboard-viewport.js: --nbd-vv-top, --nbd-vv-h)', !!kbBack && kbBack.top === 'var(--nbd-vv-top, 0px)' && kbBack.bottom === 'auto' && kbBack.height === 'var(--nbd-vv-h, 100%)', kbBack);
+    ok('Cancel: ...and the card is capped to it, so the footer ends above the keyboard', !!kbDlg && kbDlg['max-height'] === 'calc(var(--nbd-vv-h, 100dvh) - 16px)', kbDlg);
   });
 
   await section('21. G3: the unsaved-drafts buttons name their draft, and the status line is not re-told every render (final review, accessibility)', async () => {

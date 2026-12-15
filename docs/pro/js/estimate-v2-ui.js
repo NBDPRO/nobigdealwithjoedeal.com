@@ -4286,7 +4286,9 @@
   // device, reachable from New Estimate > Unsaved drafts. "Unsaved" means the
   // estimate differs from how it was opened or last saved (_isDirty).
   // ═════════════════════════════════════════════════════════
-  const KEPT_KEY = 'nbd_v2_kept_drafts_v1';   // nbd_ prefix: the sign-out purge clears it
+  // Kept through the sign-in purge (nbd-auth.js KEEP), so a rep's drafts are there when that same person signs
+  // in again; every read, delete and write below goes by the signed-in person's uid, so nobody else lists or opens them.
+  const KEPT_KEY = 'nbd_v2_kept_drafts_v1';
   const KEPT_MAX = 20;
   const DRAW_TICKET_KEY = 'nbd_est_draw_return';
   const DRAW_TICKET_TTL_MS = 2 * 60 * 60 * 1000;
@@ -4400,7 +4402,7 @@
   }
   function keptDrafts() {
     const u = _userId();
-    return _keptAll().filter((k) => k.uid === u)
+    return _keptAll().filter((k) => u && k.uid === u)
       .map((k) => ({ id: k.id, keptAt: Number(k.keptAt) || 0, label: String(k.label || ''), wasSaved: k.wasSaved === true }));
   }
   // → 'ok' | 'full' | 'failed'. Never the saved-estimate pin: a kept draft
@@ -4409,6 +4411,7 @@
   function _keepDraft(work, replacing) {
     const all = _keptAll();
     const u = _userId();
+    if (!u) return 'failed';   // a draft with no owner would belong to nobody
     if (all.filter((k) => k.uid === u && k.id !== replacing).length >= KEPT_MAX) return 'full';
     const entry = {
       id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
@@ -4419,11 +4422,12 @@
     return 'ok';
   }
   function _dropKept(id) {
-    try { localStorage.setItem(KEPT_KEY, JSON.stringify(_keptAll().filter((k) => k.id !== id))); } catch (e) { /* it stays listed */ }
+    const u = _userId();   // only this person's own entry: another person's draft on this phone is never touched
+    try { localStorage.setItem(KEPT_KEY, JSON.stringify(_keptAll().filter((k) => !(u && k.id === id && k.uid === u)))); } catch (e) { /* it stays listed */ }
   }
   function _takeKept(id) {
     const u = _userId();
-    const hit = _keptAll().find((k) => k.id === id && k.uid === u) || null;
+    const hit = _keptAll().find((k) => u && k.id === id && k.uid === u) || null;
     if (hit) _dropKept(id);
     return hit;
   }
@@ -4450,7 +4454,7 @@
             acts: [{ id: 'open:' + k.id, label: 'Open', aria: 'Open draft: ' + title }, { id: 'del:' + k.id, label: 'Delete', aria: 'Delete draft: ' + title }],
           };
         }),
-        note: 'Drafts are kept on this device only, until you sign out.',
+        note: 'Drafts stay on this phone, for you only.',
         buttons: [{ id: 'close', label: 'Close' }],
         escId: 'close',
       });
@@ -6861,6 +6865,8 @@
         say('Tap "Sign on this device", then hand the phone to the homeowner.', 'ok');
         return 'link';
       }
+      // The customer page says "Estimate sent" (SP-07): only now, and only when the email really went out.
+      if (data.emailed === true) _stampSent(estimateId);
       say(data.emailed ? '✓ Sent to ' + signerEmail + ' — you will get a bell when it is signed.'
         : 'Link ready — the email did not go out. Copy the link below and text it.', data.emailed ? 'ok' : 'error');
       if (typeof window.showToast === 'function') window.showToast(data.emailed ? 'Contract sent for signature' : 'Signing link ready', data.emailed ? 'success' : 'warning');
@@ -6869,6 +6875,25 @@
       _signBusy = false;
       if (btn) btn.disabled = false;
       _holdClose(heldHere);
+    }
+  }
+
+  // The date and the amount of the estimate just emailed for signature, so the customer page can say
+  // "Estimate sent" without the owner opening Estimates (SP-07). The amount is the SAVED total in whole cents
+  // (the one the contract was just made from, read the way the server reads it), never a typed or cost figure.
+  // Not awaited by the caller: a slow or offline write must not hold the send up. A write that fails only loses
+  // the line, so the page never says "sent" for something that was not.
+  async function _stampSent(estimateId) {
+    try {
+      const r = await _readSavedEstimate(estimateId);
+      const est = r && r.ok ? r.est : null;
+      if (!est) return;
+      const cents = Math.round(Number(est.grandTotal != null ? est.grandTotal : est.total) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) return;
+      if (!window.db || typeof window.doc !== 'function' || typeof window.updateDoc !== 'function' || typeof window.serverTimestamp !== 'function') return;
+      await window.updateDoc(window.doc(window.db, 'estimates', estimateId), { signatureSentAt: window.serverTimestamp(), signatureSentCents: cents });
+    } catch (e) {
+      console.warn('[EstimateV2UI] estimate-sent stamp failed:', e && (e.code || e.name));
     }
   }
 
