@@ -4441,6 +4441,15 @@ async function _gatherNotesForReport(leadId) {
 window.loadTimeline = loadTimeline;
 window.loadEstimates = loadEstimates;
 
+// NBD-0308 (2026-12-15): a stage move closes the stage it left's open tasks
+// (stage-checklist.js). Re-read the timeline so the closed ones stop showing
+// as overdue without a page refresh.
+document.addEventListener('nbd:stage-tasks-closed', (e) => {
+  const id = e && e.detail && e.detail.leadId;
+  if (!id || id !== window._customerId) return;
+  try { loadTimeline(id, window._leadDoc); } catch (_) {}
+});
+
 // ── TIMELINE FILTER & COLLAPSE ──
 window._tlCollapsed = true;
 window._tlActiveFilter = 'all';

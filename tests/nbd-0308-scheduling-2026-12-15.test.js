@@ -120,5 +120,33 @@ console.log('\n4. One schedule');
   ok('the timeline shows the job schedule', /scheduledDate/.test(tl) && /formatWindow/.test(tl));
 }
 
+// ── 8. Moving forward clears the old stage's work ─────────────────────────
+console.log('\n8. Old stage tasks close on a move');
+{
+  const C = require(path.join(ROOT, 'docs/pro/js/stage-checklist.js'));
+  ok('stage-checklist exports staleStageTasks', typeof C.staleStageTasks === 'function');
+  if (typeof C.staleStageTasks === 'function') {
+    const tasks = [
+      { id: 'a', source: 'stage_entry', stageKey: 'new', done: false },
+      { id: 'b', source: 'stage_entry', stageKey: 'contract_signed', done: false },
+      { id: 'c', source: 'stage_entry', stageKey: 'new', done: true },
+      { id: 'd', source: 'stage_entry', stageKey: 'inspected', actionId: 'request_review', done: false },
+      { id: 'e', source: 'manual', stageKey: 'new', done: false },
+      { id: 'f', source: 'stage_entry', stageKey: 'inspected', deleted: true },
+    ];
+    const ids = C.staleStageTasks(tasks, 'contract_signed');
+    ok('an open task from the stage it left closes', ids.includes('a'));
+    ok('the new stage keeps its own task', !ids.includes('b'));
+    ok('done, deleted and hand-made tasks are left alone', !ids.includes('c') && !ids.includes('e') && !ids.includes('f'));
+    ok('the review ask stays open', !ids.includes('d'));
+    ok('no stage → nothing closes', C.staleStageTasks(tasks, '').length === 0);
+  }
+  const src = read('docs/pro/js/stage-checklist.js');
+  const on = src.slice(src.indexOf('async function onStageChange('));
+  ok('every stage move runs the close first', /^[\s\S]{0,200}closeStaleStageTasks\(leadId, newStage\)/.test(on.slice(on.indexOf('{'))));
+  const boot = read('docs/pro/js/customer-bootstrap.module.js');
+  ok('days in stage resets to Today on a move', /daysInStageBadge[\s\S]{0,400}Today/.test(boot.slice(boot.indexOf('function _applyStageOnPage'))));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
