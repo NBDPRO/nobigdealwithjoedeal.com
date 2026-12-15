@@ -1071,6 +1071,11 @@
     background:var(--og);
     box-shadow:inset 0 0 0 1px var(--accent-ring);
   }
+  /* CRM-040 (2026-12-14): the Tools trigger carries a "Tools" label beside
+     its dots, so it grows to fit it. Where the header hides labels (compact
+     density, under 1200px, while scrolling) it is the dots alone again and
+     keeps its aria-label. The id beats the size-mode width rules. */
+  #crmToolsBtn.crm-tools-btn{ width:auto; min-width:30px; padding:0 8px; gap:5px; font-size:11px; }
 
   /* Compact action buttons in the header — half the size of regular .btn */
   .crm-hdr-btn{

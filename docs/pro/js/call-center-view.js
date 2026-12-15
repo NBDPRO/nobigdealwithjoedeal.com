@@ -312,6 +312,26 @@
   ];
   function thEnabled() { var T = window.NBDThursdayHandled; return !!(T && T.enabled()); }
   function nextOn() { return !isViewer() && !!window.NBDNextStep; }
+  // Lead wait (lead-wait.js, 2026-12-10): the "Uncontacted > N min" group on Next steps. home-strips.js registers the
+  // bundle at boot; asking again here gives a failed fetch its retry. Absent or off: null, and the list is unchanged.
+  var leadWaitAsked = false;
+  function leadWaitSplit(rows) {
+    // The bundle is three requests (the stylesheet, the logic, the screen). The screen alone does nothing, so it is the
+    // module only while the logic it stands on is in too.
+    var U = window.NBDLeadWaitUI;
+    if (U && window.NBDLeadWait && typeof U.nextSteps === 'function') { try { return U.nextSteps(rows) || null; } catch (_) { return null; } }
+    var SL = window.ScriptLoader;
+    if (!leadWaitAsked && SL && SL.bundles && SL.bundles.leadwait && typeof SL.loadBundle === 'function') {
+      leadWaitAsked = true;
+      try {
+        Promise.resolve(SL.loadBundle('leadwait')).then(function () {
+          if (!window.NBDLeadWaitUI || !window.NBDLeadWait) { leadWaitAsked = false; return; }
+          if (state.loaded && state.filter === 'nextsteps') render();
+        }, function () { leadWaitAsked = false; });
+      } catch (_) { leadWaitAsked = false; }
+    }
+    return null;
+  }
 
   // The Next steps tab: one row per customer, their best step (an open call's,
   // the lead's copy of one, or a lead rule), highest score first. A row with
@@ -386,6 +406,32 @@
       '<a class="btn btn-ghost pc-play cc-nopen-page" href="/pro/customer.html?id=' + encodeURIComponent(lead.id) + '">Open customer page</a>' +
       (calls.length ? '<div class="cc-ncalls-h">Calls (' + calls.length + ')</div>' + calls.slice(0, 3).map(function (x) { return renderCall(x, L); }).join('') +
         (calls.length > 3 ? '<div class="cc-empty">' + (calls.length - 3) + ' more on their customer page.</div>' : '') : '<div class="cc-empty">No calls on file with them.</div>') + '</div>';
+  }
+  // Re-engage queue (reengage-queue.js, 2026-12-10): open leads quiet for N days, listed under the Next steps rows.
+  // Fetched on the first Next steps render; absent or off: no section. Its rows have no step, so ✓ Done / Snooze /
+  // Not this reach holdStep through stand-ins in state.nextRows.
+  var REENGAGE_FILES = ['/pro/css/reengage.css?v=1', '/pro/js/reengage-logic.js?v=1', '/pro/js/reengage-queue.js?v=1'];
+  var reengageAsked = false, reengageShown = 0;   // reengageShown: the rows the last section drew, for the screen-reader count
+  function reengageSection(L) {
+    var Q = window.NBDReengageQueue;
+    reengageShown = 0;
+    if (!Q || typeof Q.section !== 'function' || !window.NBDReengage) {   // the loader resolves on a failed fetch, so either file can be the one missing
+      var SL = window.ScriptLoader;
+      if (!reengageAsked && SL && typeof SL.load === 'function') {
+        reengageAsked = true;
+        REENGAGE_FILES.reduce(function (p, f) { return p.then(function () { return SL.load(f); }); }, Promise.resolve()).then(function () {
+          if (!window.NBDReengageQueue || !window.NBDReengage) { reengageAsked = false; return; }
+          if (state.loaded && state.filter === 'nextsteps') render();
+        }, function () { reengageAsked = false; });
+      }
+      return '';
+    }
+    var out = null;
+    try { out = Q.section({ leads: L, calls: state.calls, q: state.q, busy: state.busy, snoozeId: state.nextSnooze, nowMs: Date.now(), todayYmd: todayYmd() }); } catch (_) { out = null; }
+    if (!out) return '';
+    (out.ids || []).forEach(function (id) { state.nextRows['L:' + id] = { id: 'L:' + id, leadId: id, reengage: true }; });
+    reengageShown = (out.ids || []).length;
+    return out.html || '';
   }
   function filtersNow() { return FILTERS.filter(function (f) { return !f[3] || f[3](); }); }
 
@@ -998,10 +1044,14 @@
     if (!state.loaded) body = '<div class="cc-empty">Loading calls…</div>';
     else if (state.filter === 'nextsteps' && nextOn()) {
       var tdy = todayYmd();
-      body = nextRows.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
-        nextRows.slice(0, NEXT_MAX).map(function (r) { return nextRowHtml(r, tdy); }).join('') +
-        (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '')
-        : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>';
+      var lw = leadWaitSplit(nextRows) || { head: '', late: [], rest: nextRows };
+      var lateShown = lw.late.slice(0, NEXT_MAX);
+      var restShown = lw.rest.slice(0, NEXT_MAX - lateShown.length);   // none when the late rows alone fill the list
+      body = lw.head + lateShown.map(function (r) { return nextRowHtml(r, tdy); }).join('') +
+        (restShown.length ? '<div class="cc-empty cc-rescue-note">Everyone with a next step, most pressing first. Each button opens the CRM\'s own screen; nothing is sent until you confirm it.</div>' +
+        restShown.map(function (r) { return nextRowHtml(r, tdy); }).join('')
+        : lateShown.length ? '' : '<div class="cc-empty">' + (state.q ? 'No one matches.' : 'No next steps right now. Every customer is either waiting on a date you set or has nothing due.') + '</div>') +
+        (nextRows.length > NEXT_MAX ? '<div class="cc-empty">Showing the top ' + NEXT_MAX + ' of ' + nextRows.length + '. Search to find someone else.</div>' : '');
       shownN = Math.min(nextRows.length, NEXT_MAX);
     }
     else if (state.error && !state.calls.length) body = '<div class="cc-empty">' + esc(state.error) + '</div>';
@@ -1021,6 +1071,7 @@
     }
     else body = rows.slice(0, 150).map(function (c) { return CX ? compactCall(c, L) : renderCall(c, L); }).join('') +
       (rows.length > 150 ? '<div class="cc-empty">Showing the ' + (FX && flt.sort === 'old' ? 'oldest' : 'newest') + ' 150. Search or filter to narrow it down.</div>' : '');
+    if (state.loaded && state.filter === 'nextsteps' && nextOn()) { body += reengageSection(L); shownN += reengageShown; }
     if (state.loaded && state.cappedBefore) body = capBanner() + body;
     if (state.loaded && readProblems().length) body = readBanner() + body;
     var hadFocus = document.activeElement && document.activeElement.id === 'ccSearch';
@@ -1301,7 +1352,7 @@
   // Left = Later; ⋯ = snooze 1 / 3 / 7 days, call or text them, open the
   // customer, mark the whole call handled. A call with no customer gets a
   // "file on a customer" picker on its card. Every action has an Undo.
-  // The email links here: dashboard.html?open=promises[&item=<callId>]#calls.
+  // The email links here: dashboard.html?open=promises[&item=<callId>[&do=done|snooze1|snooze3|snooze7]]#calls.
   var promises = { items: [], counts: null, loaded: false, denied: false, loading: false, error: false };
 
   // The never-forget chain at a glance (2026-10-12 audit): owner / admin only,
@@ -1491,6 +1542,39 @@
   function snoozeOpt(g, days, label) {
     return { label: label, act: eachItem(g, function () { return ['snooze', 'unsnooze', { days: days }]; }) };
   }
+  // The deck's Done: a call with a follow-up task ticks the task, one without is marked handled.
+  function doneAct(g) {
+    return eachItem(g, function (p) { return p.hasTask ? ['taskDone', 'taskUndone'] : ['handled', 'unhandled']; });
+  }
+
+  // One tap from the email (2026-12-10): ?open=promises&item=<callId>&do=done|snooze1|snooze3|snooze7.
+  // Runs the deck's own Done / snooze on THAT call as the signed-in user (callCenterAction, the
+  // same server rules and roles as the deck) and shows the usual Undo toast. The link itself
+  // changes nothing: a mail scanner that fetches it has no session, so it can never act.
+  var EMAIL_DAYS = { snooze1: 1, snooze3: 3, snooze7: 7 };
+  function isEmailAction(w) { return w === 'done' || Object.prototype.hasOwnProperty.call(EMAIL_DAYS, w); }
+  function emailActionFor(what, g) {
+    if (what === 'done') return { verb: 'Done', act: doneAct(g) };
+    var days = isEmailAction(what) ? EMAIL_DAYS[what] : 0;
+    return days ? { verb: days === 1 ? 'Snoozed until tomorrow' : 'Snoozed ' + (days === 7 ? 'a week' : days + ' days'), act: snoozeOpt(g, days, '').act } : null;
+  }
+  function plainToast(message) {
+    if (typeof window.showToast === 'function') window.showToast(message, 'info');
+  }
+  async function runEmailAction(itemId, what) {
+    var p = promises.items.filter(function (x) { return x.callId === itemId; })[0];
+    if (!p) { plainToast('That one is already cleared - nothing left to do.'); return; }
+    var opt = isViewer() ? null : emailActionFor(what, { items: [p] });
+    if (!opt) return openPromiseDeck(itemId);
+    try {
+      var r = await opt.act();
+      undoToast(opt.verb + ': ' + (p.who || 'that call'), r && r.undo ? function () { return r.undo().then(function () { promises.loaded = false; loadPromises(); load(); }); } : null);
+    } catch (e) {
+      plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.');
+      return;
+    }
+    promises.loaded = false; loadPromises(); load();
+  }
 
   function openPromiseDeck(startId) {
     if (!window.NBDTriageDeck) return;
@@ -1509,7 +1593,7 @@
         var tasks = g.items.every(function (p) { return p.hasTask; });
         return {
           label: g.items.length > 1 ? '✓ Done (all ' + g.items.length + ')' : (tasks ? '✓ Done' : '✓ Handled'),
-          act: eachItem(g, function (p) { return p.hasTask ? ['taskDone', 'taskUndone'] : ['handled', 'unhandled']; }),
+          act: doneAct(g),
         };
       },
       left: { label: 'Later' },
@@ -1641,7 +1725,7 @@
     b.disabled = false;
   });
 
-  // Deep link from the email: ?open=promises[&item=<callId>].
+  // Deep link from the email: ?open=promises[&item=<callId>[&do=<one tap action>]].
   // One call's card (2026-10-03): ?call=<callId> — the urgent push, callWatch
   // with one person, the sweep email's names. Opens the tab the call shows
   // on (Needs attention when it is still open, else All), scrolls its card
@@ -1694,8 +1778,10 @@
     }
     if (q.get('open') !== 'promises') return;
     var item = q.get('item') || '';
+    // do= only means something with an item, and only these four words (anything else just opens the deck).
+    var what = /^[A-Za-z0-9_-]{5,140}$/.test(item) && isEmailAction(q.get('do')) ? q.get('do') : '';
     try {
-      q.delete('open'); q.delete('item');
+      q.delete('open'); q.delete('item'); q.delete('do');
       var rest = q.toString();
       history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
     } catch (_) {}
@@ -1709,8 +1795,8 @@
     };
     var tries = 0;
     (function wait() {
-      if (promises.loaded && window.NBDTriageDeck && splashGone()) return openPromiseDeck(item);
-      if (promises.denied || ++tries > 60) return;
+      if (promises.loaded && window.NBDTriageDeck && splashGone()) return what ? runEmailAction(item, what) : openPromiseDeck(item);
+      if (promises.denied || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
       setTimeout(wait, 250);
     })();
   }
@@ -1893,7 +1979,7 @@
   // referral with no dollar amount), lives in next-step-actions.js, shared with
   // Home's opened Today card. This view keeps only its own parts: "file this
   // call first", the date box, and what a saved appointment does to the call.
-  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=1';
+  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=2';
   function nextActions() {
     if (window.NBDNextStepActions) return Promise.resolve(window.NBDNextStepActions);
     if (!window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return Promise.resolve(null);
@@ -1921,6 +2007,7 @@
     var s = NS.forPerson(lead, state.calls.filter(function (x) { return x.leadId === lead.id; }), now, todayYmd());
     var until = kind === 'snooze' ? ymdIn(days) : '';
     var hold = NS.holdFor(kind, s && s.action, now, until ? Date.parse(until + 'T00:00:00') : 0);
+    if (!hold && c.reengage && window.NBDReengage) hold = window.NBDReengage.holdFor(kind, now);   // a re-engage row has no step of its own
     if (!hold) return;
     var prior = { nextStepHold: lead.nextStepHold || null, lastContactedAt: lead.lastContactedAt || null, followUp: lead.followUp == null ? '' : lead.followUp };
     var patch = { nextStepHold: hold };

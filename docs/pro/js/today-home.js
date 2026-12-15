@@ -801,7 +801,7 @@
   // 'todaydetail' bundle (today-card-detail.js paints it and loads the next-step
   // files itself); one card open at a time; tap again to close.
   var openKey = '';
-  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=3'];
+  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=4'];
   function toggleOpen(k) {
     openKey = openKey === k ? '' : k;
     if (openKey && !w.NBDTodayDetail && w.ScriptLoader) w.ScriptLoader.loadBundle('todaydetail').then(render, render); else render();
@@ -857,7 +857,7 @@
   // blocking script with no byte headroom: dashboard-boot-budget). This
   // deferred file always runs before the Call Center / customer page load it.
   if (w.ScriptLoader && w.ScriptLoader.bundles && !w.ScriptLoader.bundles.promise) {
-    w.ScriptLoader.bundles.promise = ['css/promise.css?v=2', 'js/promise-logic.js?v=2', 'js/promise-ui.js?v=4'];
+    w.ScriptLoader.bundles.promise = ['css/promise.css?v=2', 'js/promise-logic.js?v=2', 'js/promise-ui.js?v=5'];
   }
   var promiseLoad = null;
   function ensurePromise() {

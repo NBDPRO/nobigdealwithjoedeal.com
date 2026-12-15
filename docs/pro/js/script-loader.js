@@ -109,13 +109,13 @@
     // window.ProfitTracker.computeJobPLWithExpenses at render — so it must ride
     // this bundle or the margin silently degrades to "set Job Value".
     expenses: [
-      'js/expense-config.js?v=5',
+      'js/expense-config.js?v=6',
       // Same ?v as customer.html, which keeps this file EAGER: its
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=9',
-      'js/expenses.js?v=19',
+      'js/profit-tracker.js?v=10',
+      'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=16'
+      'js/money-dashboard.js?v=18'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -166,7 +166,7 @@
     // reminders. Pure rules first so the view can use them at init.
     signs: [
       'js/yard-signs-logic.js?v=3',
-      'js/yard-signs.js?v=5'
+      'js/yard-signs.js?v=11'
     ],
     // Past Customers win-back list (2026-10-01): pure rules + drafts first,
     // then the view. Nothing is sent without the rep tapping Send.
@@ -190,9 +190,9 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=4',
-      'css/catchup.css?v=1',
-      'js/catchup.js?v=4'
+      'js/catchup-logic.js?v=7',
+      'css/catchup.css?v=2',
+      'js/catchup.js?v=6'
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
@@ -210,6 +210,15 @@
       '/assets/vendor/apexcharts/apexcharts.min.js',
       'js/rep-report-generator.js?v=7'
     ],
+    // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
+    // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
+    // once it is in. The same file paints the Dashboard view's KPI row
+    // (renderKPIRow), so goTo('dash') asks for it too, and loadLeads() in
+    // dashboard-bootstrap.module.js waits for it before it paints that row
+    // (#kpiRow), only while the row is mounted.
+    analytics: [
+      'js/analytics-kpi.js?v=23'
+    ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
     // inside the Docs view. ~420 KB off the boot path. Order matters:
@@ -221,7 +230,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=45',
+      'js/document-generator.js?v=51',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
@@ -229,7 +238,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=22',
+      'js/customer-documents.js?v=23',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -328,10 +337,10 @@
       'js/estimate-finalization.js?v=12',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=52',
+      'js/estimate-v2-ui.js?v=63',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=6',
+      'js/estimate-v3-wizard.js?v=12',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -346,7 +355,7 @@
       'js/job-templates-data.js?v=10',
       'js/job-templates.js?v=15',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=22',
+      'js/job-templates-ui.js?v=26',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -399,7 +408,7 @@
     d2d: [
       // Pure knock→lead rules + the lead event writer the core's convert uses (2026-10-03).
       'js/d2d-knock-lead-logic.js?v=1',
-      'js/lead-events.js?v=1',
+      'js/lead-events.js?v=2',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
       'js/d2d-tracker-core-2026b.js?v=19',
@@ -533,7 +542,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=43'
+      'js/call-center-view.js?v=49'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -629,7 +638,7 @@
     ],
     homestrips: [
       'css/home-strips.css?v=1',
-      'js/home-strips.js?v=2'
+      'js/home-strips.js?v=3'
     ],
     // Storm strip (2026-10-16): Home (Classic, Bento, Island) and Field, only
     // when a warning or hail touches the territory or a customer. Kicked by
@@ -672,6 +681,8 @@
     aitree:      ['decision'],
     understand:  ['decision'],
     reports:     ['reports'],
+    board:       ['analytics'],
+    dash:        ['analytics'],
     map:         ['mapvendor'],
     draw:        ['mapvendor', 'drawtool'],
     settings:    ['theme', 'tenantsettings', 'companydocs']

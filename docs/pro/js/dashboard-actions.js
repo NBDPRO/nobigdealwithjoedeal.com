@@ -88,7 +88,7 @@ function mQuickAddRoute() {
 function tourLoader() {
   const sl = window.ScriptLoader;
   if (!sl || typeof sl.loadBundle !== 'function') return null;
-  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=4'];
+  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=10'];
   return sl;
 }
 function restartOnboardingTour() {
@@ -496,6 +496,7 @@ function goTo(name, params = {}) {
   _hydrateViewTemplate(name);
 
   // Update UI
+  const _prevView = document.querySelector('.view.active');
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.ni').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.crm-sec-btn').forEach(btn => btn.classList.remove('active'));
@@ -510,6 +511,11 @@ function goTo(name, params = {}) {
   if (!view && name !== 'crm') { goTo('crm'); return; }
   if(view) view.classList.add('active');
   if(nav)  nav.classList.add('active');
+  // On a phone the whole page scrolls, so a new screen opened at the previous
+  // one's scroll position (Jo, 2026-12-10: open at the top). After the hash
+  // write above, so the history entry keeps the old position for Back; not for
+  // Back/forward/boot (skipHash) or for the screen that is already open.
+  if (!params.skipHash && view && view !== _prevView) window.scrollTo(0, 0);
 
   // Highlight active secondary toolbar tab
   const secBtns = document.querySelectorAll('.crm-sec-btn');
@@ -683,7 +689,12 @@ function goTo(name, params = {}) {
   if(name==='talk-tank')  { _lazyPreload.then(() => { if (window.TalkTank)  window.TalkTank.init();  }); }
   if(name==='calls')      { _lazyPreload.then(() => { if (window.NBDCallCenter) window.NBDCallCenter.init(); }); }
   if(name==='messaging')  { _lazyPreload.then(() => { if (window.NBDMessaging) window.NBDMessaging.init(); }); }
-  if(name==='board') { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); renderLeaderboard(); }
+  // analytics-kpi.js is lazy (ScriptLoader 'analytics', 2026-12-10): render once it is in. The two cards mount
+  // inside #analyticsContainer, so they still follow the render that owns it. The leaderboard does not wait.
+  // analytics-kpi.js is lazy: say so while it loads, and when it could not load (this .then runs before the cards mount).
+  const _ak = name==='board' && !window.AnalyticsKPI && document.getElementById('analyticsContainer');
+  if(_ak) { _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Loading analytics…</div></div>'; _lazyPreload.then(() => { if(!window.AnalyticsKPI) _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Could not load Analytics</div><div class="ne-sub">Check your signal and try again.</div></div>'; }); }
+  if(name==='board') { _lazyPreload.then(() => { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); }); renderLeaderboard(); }
   if(name==='photos') {
     // Consolidation 2026-07-19: the skeleton system existed with zero
     // callers — the view booted on whatever was previously painted.

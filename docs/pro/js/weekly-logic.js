@@ -191,8 +191,9 @@
 
   /**
    * @param {{leads:Array, appointments:Array, jobsByLead:Object, spendMonths:Object, spendKeyOf:Function,
-   *          sourceKeys:Array, isSourceKey:Function, nowMs:number, tz:string, weekStart:string}} o
-   *   spendKeyOf(sourceKey) -> spend key(s) or null.  weekStart (YYYY-MM-DD, any day) picks the week; default = the
+   *          sourceKeys:Array, isSourceKey:Function, sourceOf:?Function, nowMs:number, tz:string, weekStart:string}} o
+   *   spendKeyOf(sourceKey) -> spend key(s) or null.  sourceOf(stored) (optional) -> the key a stored confirmedSource
+   *   counts under (a retired key folds into its successor: lead-source-fixer.js LEGACY_SOURCE).  weekStart (YYYY-MM-DD, any day) picks the week; default = the
    *   week holding nowMs in tz.
    * @returns {{week:{from,to,startMs,endMs}, partial:boolean, daysCounted:number, rows:Array, total:Object,
    *            imported:number, undated:number}}
@@ -220,7 +221,8 @@
       if (e.ms < week.startMs || e.ms > week.endMs) return;
       if (e.imported) { imported++; return; }
       var l = e.lead;
-      var k = o.isSourceKey && o.isSourceKey(l.confirmedSource) ? l.confirmedSource : 'unconfirmed';
+      var cs = o.sourceOf ? o.sourceOf(l.confirmedSource) : l.confirmedSource;   // sourceOf: a legacy key read as today's
+      var k = o.isSourceKey && o.isSourceKey(cs) ? cs : 'unconfirmed';
       var r = row(k);
       r.leads++;
       if (e.repeat) r.repeat++;

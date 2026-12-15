@@ -836,9 +836,12 @@ window.NBDCustomerInvoices = {
     if (!leadId) return;
     try {
       const IP = await _nbdInvoicePipeline('recordPaymentUI');
+      const _before = window._nbdInvoicePanel || null;
       const paid = await IP.recordPaymentUI(leadId);
       const reload = window.loadInvoices;
       if (paid && typeof reload === 'function') await reload(leadId);
+      // Paid in full now → ASK to close the job (CRM-006; never closes on its own).
+      if (paid && window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(leadId, _before);
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
       if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
@@ -956,11 +959,14 @@ window.NBDCustomerInvoices = {
       // afterwards: the post-write refresh in markPaidUI targets
       // #nbd-inv-detail-host, which is a DASHBOARD host and does not exist on
       // this page. The check was recorded and the row kept saying unpaid.
+      const _before = window._nbdInvoicePanel || null;
       const paid = await window.InvoicePipeline.markPaidUI(invoiceId);
       // Repaint only on a real write. A cancel leaves the row correct already,
       // and repainting then would just cost a read set.
       if (paid && typeof window.loadInvoices === 'function' && window._customerId) {
         await window.loadInvoices(window._customerId);
+        // Paid in full now → ASK to close the job (CRM-006; never closes on its own).
+        if (window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(window._customerId, _before);
       }
     } catch (err) {
       console.error('[invoices] markPaid failed', err);
@@ -1017,7 +1023,14 @@ window.loadInvoices = async function(leadId) {
     const q = teamScope
       ? window.query(invoicesRef, window.where('leadId', '==', leadId), window.where('companyId', '==', companyId))
       : window.query(invoicesRef, window.where('leadId', '==', leadId), window.where('createdBy', '==', uid));
-    const snap = await window.getDocs(q);
+    // CRM-005 (2026-12-14): "Loading invoices…" stayed up forever when this
+    // read never settled. Give up after 20 s with an error state and a retry.
+    let _invTimer = null;
+    const _arm = typeof setTimeout === 'function' ? setTimeout : null;
+    const snap = !_arm ? await window.getDocs(q) : await Promise.race([
+      window.getDocs(q),
+      new Promise((_, rej) => { _invTimer = _arm(() => rej(Object.assign(new Error('invoice read timed out'), { code: 'nbd/timeout' })), window._nbdInvoiceTimeoutMs || 20000); }),
+    ]).finally(() => { if (typeof clearTimeout === 'function') clearTimeout(_invTimer); });
 
     const tsMs = (v) => (v && v.toDate ? v.toDate().getTime() : (v ? new Date(v).getTime() : 0)) || 0;
     const invoices = snap.docs
@@ -1039,9 +1052,31 @@ window.loadInvoices = async function(leadId) {
         if (r && c(r.amount) > 0 && r.status !== 'failed' && r.status !== 'canceled' && r.status !== 'won') net -= c(r.amount);
       });
       if (pays.length) return net;
+      // No payment lines but an amountPaid (CRM-002): that is what was paid,
+      // not total − a balanceDue that may read 0 on a part-paid invoice.
+      if (parseFloat(inv.amountPaid) > 0) return c(inv.amountPaid) + net;
       const amount = c(inv.total != null ? inv.total : inv.amount);
       const bal = (inv.balanceDue != null) ? c(inv.balanceDue) : (inv.status === 'paid' ? 0 : amount);
       return Math.max(0, amount - bal) + net;
+    }
+    // CRM-002 (2026-12-14): what the panel counts as owed on one invoice. The
+    // stored balanceDue (owedDollarsOf, the shared rule) when it is above 0.
+    // An invoice still in an owed status whose balanceDue reads 0 or is
+    // missing while it is only part paid (Blanford, NBD-0328: $3,500
+    // PARTIAL, $3,000 paid, Total Owed $0) owes total − paid instead: paid
+    // from its payment lines, else its amountPaid. Paid / draft / void stay 0.
+    function panelOwedDollars(inv) {
+      if (!isOwedInvoice(inv)) return 0;
+      const stored = owedDollarsOf(inv);
+      if (stored > 0) return stored;
+      const c = (v) => Math.round((parseFloat(v) || 0) * 100);
+      const totalC = c(inv.total != null ? inv.total : inv.amount);
+      const pays = Array.isArray(inv.payments) ? inv.payments : [];
+      let paidC = null;
+      if (pays.length) paidC = paidCentsOf(inv);
+      else if (parseFloat(inv.amountPaid) > 0) paidC = c(inv.amountPaid);
+      if (paidC == null || !(paidC > 0)) return stored;
+      return Math.max(0, totalC - paidC) / 100;
     }
     // The owner side (same set as invoice-pipeline.js _isCompanyOwner) may void.
     const _cl = window._userClaims || {};
@@ -1059,7 +1094,23 @@ window.loadInvoices = async function(leadId) {
     const recordBtn = '<button type="button" class="btn btn-orange ipx-rp-open" data-rp-open'
       + ' data-action="NBDCustomerInvoices.recordPayment" data-arg="' + esc(leadId) + '">💵 Record payment</button>';
 
-    if (!invoices.length) {
+    // Billed outside the CRM (CRM-005): Edit Info's externalInvoice on the
+    // lead and its jobs. Listed with the CRM invoices; one awaiting payment
+    // counts in Total Owed, a paid one in neither (its money is not here).
+    const _extLead = (window._currentLead && typeof window._currentLead === 'object'
+      && (!window._customerId || window._customerId === leadId)) ? window._currentLead : null;
+    const _extJobs = (window.NBDJobs && typeof window.NBDJobs.forLead === 'function') ? (window.NBDJobs.forLead(String(leadId)) || []) : [];
+    // customer-stage-invoice.js rides in on Edit Info's ScriptLoader call, so it
+    // may not be here yet when the panel first loads: fetch the same URL.
+    const _extNeeded = !!(_extLead && (_extLead.externalInvoice || _extJobs.some((j) => j && j.externalInvoice)));
+    if (_extNeeded && !window.NBDCustomerStageInvoice && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=3'); }
+      catch (e) { console.warn('[invoices] outside-invoice helper did not load:', e && e.message); }
+    }
+    const externals = (_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
+      ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [];
+
+    if (!invoices.length && !externals.length) {
       document.getElementById('invoiceList').innerHTML = recordBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
@@ -1128,6 +1179,9 @@ window.loadInvoices = async function(leadId) {
     const showVoided = window._nbdShowVoidInv === true;
     let html = recordBtn;
     let draftTotal = 0;
+    // CRM-006: per-invoice owed facts for the paid-in-full close prompt
+    // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.
+    const _closeRows = [];
 
     invoices.filter((inv) => showVoided || !isVoided(inv)).forEach(inv => {
       // invoice-pipeline writes `total` (never `amount` — that legacy key
@@ -1142,7 +1196,11 @@ window.loadInvoices = async function(leadId) {
 
       totalAmount += amount;
       totalPaid += paidCash;
-      totalOwed += owedDollarsOf(inv);
+      const owedHere = panelOwedDollars(inv);
+      totalOwed += owedHere;
+      if (inv.deleted !== true && !isVoided(inv) && String(inv.status || '').toLowerCase() !== 'draft') {
+        _closeRows.push({ countable: true, owedCents: Math.round(owedHere * 100) });
+      }
       if (String(inv.status || '').toLowerCase() === 'draft' && inv.deleted !== true) draftTotal += amount;
       const depDraft = isDepositDraft(inv);
 
@@ -1173,7 +1231,7 @@ window.loadInvoices = async function(leadId) {
           <div class="invoice-right">
             <div class="invoice-amount">$${amount.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
             <div class="invoice-status ${safeStatus}">${safeStatus}</div>
-            ${bal > 0 && bal < amount ? `<div class="invoice-owed">$${bal.toLocaleString('en-US', {minimumFractionDigits: 2})} owed</div>` : ''}
+            ${owedHere > 0 && owedHere < amount ? `<div class="invoice-owed">$${owedHere.toLocaleString('en-US', {minimumFractionDigits: 2})} owed</div>` : ''}
             ${depDraft ? `
               <button type="button" class="doc-btn" data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
                       title="Open the draft, check it, then Send">Review &amp; send</button>
@@ -1196,6 +1254,27 @@ window.loadInvoices = async function(leadId) {
               <button type="button" class="doc-btn ipx-send-balance" data-send-balance data-action="NBDCustomerInvoices.sendBalance" data-arg="${esc(inv.id)}"
                       title="Send the remaining balance — you pick email, text or portal">Send balance</button>
             ` : ''}
+          </div>
+        </div>
+      `;
+    });
+
+    externals.forEach((x) => {
+      const amt = x.amountCents / 100;
+      if (!x.paid) totalOwed += amt;
+      _closeRows.push({ countable: true, owedCents: x.paid ? 0 : x.amountCents });
+      const dd = x.date ? new Date(x.date + 'T12:00:00') : null;
+      html += `
+        <div class="invoice-item" data-external-invoice>
+          <div class="invoice-left">
+            <div class="invoice-date">${esc(dd && !isNaN(dd.getTime()) ? dd.toLocaleDateString() : '')}</div>
+            <div class="invoice-desc">${esc(x.number ? 'Invoice ' + x.number : 'Invoice')}</div>
+            <span class="ipx-draft-chip">Billed outside the CRM</span>
+          </div>
+          <div class="invoice-right">
+            <div class="invoice-amount">${x.amountCents > 0 ? '$' + amt.toLocaleString('en-US', {minimumFractionDigits: 2}) : 'Amount not set'}</div>
+            <div class="invoice-status ${x.paid ? 'paid' : 'sent'}">${x.paid ? 'paid' : 'awaiting payment'}</div>
+            <button type="button" class="doc-btn" data-action="openEditCustomerModal" title="Change it in Edit Info">Edit</button>
           </div>
         </div>
       `;
@@ -1224,10 +1303,15 @@ window.loadInvoices = async function(leadId) {
     `;
 
     document.getElementById('invoiceList').innerHTML = html;
-    window.nbdTitleCount('invoicesPanelTitle', 'Invoices & Payments', invoices.length);
+    window._nbdInvoicePanel = { leadId: leadId, owedCents: Math.round(totalOwed * 100),
+      paidInFull: !!(window.NBDJobClosePrompts && window.NBDJobClosePrompts.paidInFull(_closeRows)) };
+    window.nbdTitleCount('invoicesPanelTitle', 'Invoices & Payments', invoices.length + externals.length);
   } catch (error) {
     console.error('Invoice load error:', error);
-    document.getElementById('invoiceList').innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div>Failed to load invoices</div>';
+    const _e = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+    document.getElementById('invoiceList').innerHTML = '<div class="empty" data-inv-error><div class="empty-icon">⚠️</div>'
+      + (error && error.code === 'nbd/timeout' ? 'Invoices are taking too long to load.' : 'Failed to load invoices')
+      + ' <button type="button" class="doc-btn" data-action="loadInvoices" data-arg="' + _e(leadId) + '">Try again</button></div>';
   }
 };
 
@@ -1250,7 +1334,7 @@ window.filterPhotos = function(filter, btn) {
   renderPhotoGrid();
 };
 
-// Default cap per phase. Joe's biggest leads (e.g. McCane's 80+ photos)
+// Default cap per phase. Joe's biggest leads (one with 80+ photos)
 // were unscrollable because every phase rendered all photos at once.
 // "Show all" button toggles the per-phase _phaseExpanded flag.
 var PHOTO_PHASE_CAP = 25;
