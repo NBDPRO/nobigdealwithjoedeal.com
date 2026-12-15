@@ -2,12 +2,12 @@
  * speed-to-lead.js — measure and improve first-response time to new leads (2026-10-19).
  *
  * Jo answers most leads OUTSIDE the CRM (texting or calling from his phone,
- * replying inside Thumbtack or Yelp), so the CRM never learns when he
+ * replying inside Thumbtack), so the CRM never learns when he
  * responded and the inbox timer chips are wrong. Thumbtack bills when the
  * customer replies, so fast first response matters. This adds:
  *
  *   1. a one-tap "Replied" per new lead that stamps leads/{id}.firstRespondedAt
- *      (+ firstRespondedChannel: text | call | thumbtack | yelp | other,
+ *      (+ firstRespondedChannel: text | call | thumbtack | other,
  *      firstRespondedSource: 'manual'), only if not already set, with Undo;
  *   2. automatic call matching: an OUTBOUND row in phone_calls (filed by
  *      functions/call-center.js, already matched to a lead by phone, grouped by
@@ -32,8 +32,13 @@
   // ── pure ─────────────────────────────────────────────────────────────
   var MIN = 60000, DAY = 86400000;
   var FLAG = 'speedToLead';
-  var CHANNELS = ['text', 'call', 'thumbtack', 'yelp', 'other'];
-  var CHANNEL_LABEL = { text: 'Text', call: 'Call', thumbtack: 'Thumbtack', yelp: 'Yelp', other: 'Other' };
+  var CHANNELS = ['text', 'call', 'thumbtack', 'other'];
+  var CHANNEL_LABEL = { text: 'Text', call: 'Call', thumbtack: 'Thumbtack', other: 'Other' };
+  // LEGACY, read-only (2026-12-12, Yelp dropped): a firstRespondedChannel stored as
+  // 'yelp' reads as Other. Never offered, never written (stampPatch maps any
+  // channel outside CHANNELS to 'other').
+  var LEGACY_CHANNEL = { yelp: 'other' };
+  function channelOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_CHANNEL, v) ? LEGACY_CHANNEL[v] : v; }
   var WAITING_DAYS = 7;          // the inbox's "new lead" window
   var SUMMARY_DAYS = 30;
   var MATCH_WINDOW_DAYS = 14;    // an outbound call later than this is not the first response to that lead
@@ -70,7 +75,6 @@
   function guessChannel(lead) {
     var s = String((lead && lead.source) || '').toLowerCase();
     if (s.indexOf('thumbtack') >= 0) return 'thumbtack';
-    if (s.indexOf('yelp') >= 0) return 'yelp';
     return 'text';
   }
 
@@ -164,7 +168,7 @@
   function canStamp(cur) { return !!cur && !stampMs(cur); }
   /** Undo clears only a MANUAL stamp, never a call-match one, and never a lead changed since. */
   function undoPatch(cur, channel) {
-    if (!cur || !stampMs(cur) || cur.firstRespondedSource !== 'manual' || cur.firstRespondedChannel !== channel) return null;
+    if (!cur || !stampMs(cur) || cur.firstRespondedSource !== 'manual' || channelOf(cur.firstRespondedChannel) !== channelOf(channel)) return null;
     return { firstRespondedAt: null, firstRespondedChannel: null, firstRespondedSource: null };
   }
 
@@ -222,7 +226,7 @@
     summarize: summarize, waitingLeads: waitingLeads, percentile: percentile, median: median, fmtMin: fmtMin,
     stampPatch: stampPatch, undoPatch: undoPatch, canStamp: canStamp, stampMs: stampMs, guessChannel: guessChannel,
     matchCall: matchCall, planCallMatches: planCallMatches, matchPatch: matchPatch,
-    CHANNELS: CHANNELS, FLAG: FLAG, WAITING_DAYS: WAITING_DAYS, SUMMARY_DAYS: SUMMARY_DAYS, MATCH_WINDOW_DAYS: MATCH_WINDOW_DAYS,
+    CHANNELS: CHANNELS, LEGACY_CHANNEL: LEGACY_CHANNEL, channelOf: channelOf, FLAG: FLAG, WAITING_DAYS: WAITING_DAYS, SUMMARY_DAYS: SUMMARY_DAYS, MATCH_WINDOW_DAYS: MATCH_WINDOW_DAYS,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; }
   if (!root || !root.document) return;
@@ -395,7 +399,7 @@
   function bodyHtml() {
     var h = '<div class="stl-head"><h2 class="stl-title" id="stlTitle">Speed to lead</h2>' +
       '<button type="button" class="stl-x" data-stl-act="close" aria-label="Close">×</button></div>' +
-      '<p class="stl-sub">Tap <b>Replied</b> after you answer a lead on your phone, in Thumbtack or in Yelp. Calls you make from your phone are matched automatically. This only records the time; nothing is sent to anyone.</p>';
+      '<p class="stl-sub">Tap <b>Replied</b> after you answer a lead on your phone or in Thumbtack. Calls you make from your phone are matched automatically. This only records the time; nothing is sent to anyone.</p>';
     if (st.result) {
       h += '<div class="stl-result" role="status"><span>' + esc(st.result) + '</span>' +
         (st.undo ? '<button type="button" class="stl-btn" data-stl-act="undo"' + (st.busy ? ' disabled' : '') + '>Undo</button>' : '') + '</div>';
