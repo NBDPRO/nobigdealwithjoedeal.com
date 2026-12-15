@@ -1313,6 +1313,7 @@
     var cards = list.map(renderCard).join('');
     var hdrBtns =
       '<div class="jtx-dflex-gap8px">' +
+        '<button type="button" class="jt-btn" data-jt-action="company-prices">Company prices</button>' +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="new-template">+ New Template</button>' +
       '</div>';
     // In modal (picker) mode the dashboard page header isn't around us,
@@ -3198,6 +3199,28 @@
   // handlers anywhere; everything dispatches on data-jt-action.
   // ══════════════════════════════════════════════════════════════════════
 
+  // Company prices (2026-12-14): the company's own price for each template
+  // line, over the preset it ships with. The editor lives in its own file,
+  // loaded on first tap so the dashboard boot stays lean.
+  function openCompanyPrices() {
+    var open = function () {
+      if (window.NBDCompanyPrices && typeof window.NBDCompanyPrices.openEditor === 'function') {
+        window.NBDCompanyPrices.openEditor();
+        return true;
+      }
+      return false;
+    };
+    if (open()) return;
+    var SL = window.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') return;
+    // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
+    Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=1'); })
+      .then(open).catch(function (e) {
+      console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
+    });
+  }
+
   function onDelegatedClick(ev) {
     var t = ev.target.closest && ev.target.closest('[data-jt-action]');
     if (!t) return;
@@ -3228,6 +3251,7 @@
         case 'open-preconfirm': openPreconfirm(); break;
         case 'quick-use': if (id) quickUse(id); break;
         case 'new-template': openEditor(null); break;
+        case 'company-prices': openCompanyPrices(); break;
         case 'edit-template': if (id) openEditor(id); break;
         case 'duplicate-template': if (id) duplicateTemplate(id); break;
         case 'delete-template': if (id) deleteTemplate(id); break;
