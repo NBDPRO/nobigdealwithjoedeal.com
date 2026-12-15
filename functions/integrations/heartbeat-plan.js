@@ -55,7 +55,7 @@ const CHECKS = {
   'daily-customer-touches':  { period: '1 day',     grace: '6 hours',    why: 'morning digests + nudges to Jo; e-sign reminders to signers (10:00 ET); invoice overdue sweep (08:15 ET)' },
   'daily-syncs':             { period: '1 day',     grace: '6 hours',    why: 'GBP reviews, Google Calendar reconcile, hail match, website lead-gateway probe' },
   'weekly-crons':            { period: '1 week',    grace: '12 hours',   why: 'weekly digest (Mon) + dormant-lead nudge (Wed) + vendor-config export (Sun)' },
-  'monthly-crons':           { period: 'cron 0 7 1 * * (America/New_York)', grace: '12 hours', why: 'marketing report + overhead alert, 1st of month' },
+  'monthly-crons':           { period: 'cron 0 7 1 * * (America/New_York)', grace: '12 hours', why: 'marketing report + overhead alert + texting fees, 1st of month' },
 };
 
 /** Every scheduled export → { slug } | { exempt: 'YYYY-MM-DD reason' }. */
@@ -130,6 +130,7 @@ const PLAN = {
 
   monthlyMarketingReport:    { slug: 'monthly-crons' },
   monthlyOverheadAlertCron:  { slug: 'monthly-crons' },
+  textSenderMonthlyFees:     { slug: 'monthly-crons' }, // 2026-12-12: 09:00 ET on the 1st, each company's own texting fees (dark)
 };
 
 /**

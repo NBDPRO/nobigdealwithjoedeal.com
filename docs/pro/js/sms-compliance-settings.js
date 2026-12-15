@@ -70,9 +70,19 @@
     return String((e && e.phone) || k);
   }
 
+  let _senderUiAsked = false;
   function switchHtml(s) {
     if (!s) return '';
     if (s.needsRegistration) {
+      // A company's own texting number (2026-12-12): where it stands, and the
+      // form once the platform takes applications (text-sender-onboarding.js).
+      // Loaded on first need, and only once the platform takes applications, so
+      // the boot path carries none of it.
+      if (window.NBDTextSender && typeof window.NBDTextSender.panelHtml === 'function') return window.NBDTextSender.panelHtml(s);
+      if (s.ownSenderOpen && !_senderUiAsked && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+        _senderUiAsked = true;
+        Promise.resolve(window.ScriptLoader.load('js/text-sender-onboarding.js?v=1')).then(render, function () { /* the coming-soon panel stays */ });
+      }
       return `<div class="panel mb-md">
         <div class="panel-hdr"><div><div class="panel-label">Texting</div><div class="panel-title">Texting needs registration — coming soon</div></div></div>
         <div class="panel-body"><div class="body-13">Texts from the CRM are paused for your company until your own texting registration is set up. Calls and email still work.</div></div>
