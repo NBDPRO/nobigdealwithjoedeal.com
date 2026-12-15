@@ -58,7 +58,6 @@ const HELPERS = [
   ['document-generator-templates.js', 'esc'],
   ['storm-center.js', 'esc'],
   ['rep-os.js', 'esc'],
-  ['buying-intent-strike.js', 'esc'],
   ['dashboard-widgets.js', 'escText'],
   ['onboarding-tour.js', 'escHtml'],
   ['ui.js', '_cmdEsc'],

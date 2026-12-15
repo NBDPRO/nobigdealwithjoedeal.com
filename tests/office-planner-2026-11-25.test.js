@@ -41,7 +41,7 @@ const lead = (id, o) => Object.assign({ id, companyId: 'coA', userId: 'coA', fir
 
 function fixture() {
   const leads = [
-    lead('new1', { stage: 'new', createdAt: NOW - 2 * 3600000, source: 'Yelp', damageType: 'hail' }),
+    lead('new1', { stage: 'new', createdAt: NOW - 2 * 3600000, source: 'Angi', damageType: 'hail' }),
     lead('new2', { stage: 'New', createdAt: NOW - 20 * 3600000 }),
     lead('newOld', { stage: 'new', createdAt: NOW - 10 * DAY }),
     lead('contacted', { stage: 'contacted', createdAt: NOW - 3600000 }),

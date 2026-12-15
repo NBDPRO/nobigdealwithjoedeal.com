@@ -107,7 +107,7 @@
   function suggestFor(kind, name, draftText) {
     var f = firstName(name);
     var hi = f ? 'Hi ' + f + ', ' : 'Hi, ';
-    if (kind === 'draft' && draftText) return String(draftText);
+    if ((kind === 'draft' || kind === 'agent') && draftText) return String(draftText);
     if (kind === 'webLead') return hi + 'thanks for reaching out about your roof. When is a good time for a quick call?';
     if (kind === 'missed') return hi + 'sorry I missed you. What\'s a good time to talk?';
     if (kind === 'text' || kind === 'call' || kind === 'carrier') return hi + 'got your message. When is a good time to talk?';
@@ -279,7 +279,10 @@
       p.folders = p.reasons.map(function (r) { return r.folder; });
       p.kinds = p.reasons.map(function (r) { return r.kind; });
       var withDraft = p.reasons.filter(function (r) { return r.draftText; })[0];
-      p.suggested = suggestFor(withDraft ? withDraft.kind : main.kind, p.name, withDraft && withDraft.draftText);
+      // The starter answers the customer's own message; the follow-up wording is for a
+      // customer whose ONLY reason to be here is a follow-up nudge (owner, 2026-12-10).
+      var said = p.reasons.filter(function (r) { return r.kind !== 'nudge'; })[0] || main;
+      p.suggested = suggestFor(withDraft ? withDraft.kind : said.kind, p.name, withDraft && withDraft.draftText);
       p.name = p.name || (p.phone ? fmtPhone(p.phone) : 'Unknown caller');
       out.push(p);
     });

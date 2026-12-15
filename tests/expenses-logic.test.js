@@ -111,7 +111,7 @@ console.log('EXPENSES — leadSpendSummary (per-lead cost + marketing ledger)');
 win._leads = [
   { id: 'L1', source: 'Thumbtack', leadCost: '51.96', deleted: false },
   { id: 'L2', source: 'Thumbtack', leadCost: 20.78, deleted: false },
-  { id: 'L3', source: 'Yelp', leadCost: 15, deleted: false },
+  { id: 'L3', source: 'Angi', leadCost: 15, deleted: false },
   { id: 'L4', source: 'Referral', leadCost: 0, deleted: false },     // 0 excluded — not a real spend
   { id: 'L5', source: 'Thumbtack', deleted: false },                 // no leadCost at all
   { id: 'L6', source: 'Thumbtack', leadCost: 99, deleted: true },    // soft-deleted — excluded
@@ -128,7 +128,7 @@ eq('leadCount excludes 0 / missing / deleted / prospect', lsAgg.leadCount, 3);
 eq('marketingCents = expenses category=marketing incl. tax (200+50+4=254)', lsAgg.marketingCents, 25400);
 eq('sourceRows top is Thumbtack (5196+2078=7274)', lsAgg.sourceRows[0].source, 'Thumbtack');
 eq('sourceRows Thumbtack total', lsAgg.sourceRows[0].cents, 7274);
-eq('sourceRows Yelp total', lsAgg.sourceRows.find(r => r.source === 'Yelp').cents, 1500);
+eq('sourceRows Angi total', lsAgg.sourceRows.find(r => r.source === 'Angi').cents, 1500);
 win._leads = [];
 EX._setData([]);
 const lsEmpty = EX.leadSpendSummary();
