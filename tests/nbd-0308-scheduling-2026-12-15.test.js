@@ -3,6 +3,11 @@
  * on Dec 14 2026 while scheduling a siding job (record NBD-0308).
  *
  *   1. Add Event had no end time, duration, timezone, assignee or notify toggle.
+ *   3. The stage-move sheet was easy to miss, a stray tap reverted the move
+ *      without a word, and the stage button lost its look after a move.
+ *   4. Three separate scheduling fields: now one lead schedule (scheduledDate
+ *      + scheduledStart + scheduledDurationMin / scheduledEndDate), set from
+ *      Edit Info, the stage-move sheet or Add Event.
  *
  * Run: node tests/nbd-0308-scheduling-2026-12-15.test.js
  */
@@ -57,6 +62,62 @@ console.log('\n1. Add Event fields');
   const evBlock = push.slice(push.indexOf("collectionGroup('tasks')"), push.indexOf('await Promise.allSettled(evSends)'));
   ok('the 30-minute reminder skips an event with notify off', /t\.notify === false/.test(evBlock));
   ok('…and goes to the assignee when there is one', /t\.assignedTo \|\| t\.userId/.test(evBlock));
+}
+
+// ── 3. Stage-move sheet ───────────────────────────────────────────────────
+console.log('\n3. Stage-move sheet');
+{
+  const sheet = read('docs/pro/js/stage-gate-sheet.js');
+  ok('a tap on the dimmed backdrop no longer cancels the sheet', !/class="sgs-backdrop" data-sgs="cancel"/.test(sheet));
+  const boot = read('docs/pro/js/customer-bootstrap.module.js');
+  const gate = boot.slice(boot.indexOf('const saved = await sheet.open('), boot.indexOf('// ─── Warranty-claim guard'));
+  ok('a cancelled sheet says the stage did not change, and why', /if \(!saved\) \{[\s\S]*?showToast\([\s\S]*?not changed[\s\S]*?return;/.test(gate));
+  const apply = boot.slice(boot.indexOf('function _applyStageOnPage('), boot.indexOf('// Undo a one-tap stage move'));
+  ok('the stage button keeps its button class after a move', /csi-stage-btn/.test(apply));
+  ok('…the Edit Info stage picker learns the new stage', /editStage/.test(apply));
+  ok('…and the days-in-stage badge restarts', /daysInStageBadge/.test(apply));
+  const edit = read('docs/pro/js/customer-edit-modal.js');
+  const t0 = edit.indexOf('closeEditCustomerModal();', edit.indexOf('jobValue feeds the profit-panel'));
+  const tail = edit.slice(t0, edit.indexOf("btn.textContent = 'SAVE CHANGES'", t0));
+  ok('Edit Info moves the stage before it says "updated", not after', tail.indexOf('progressStage(_si.stage)') > -1 && tail.indexOf('progressStage(_si.stage)') < tail.lastIndexOf("'Customer info updated'"));
+}
+
+// ── 4. One schedule ───────────────────────────────────────────────────────
+console.log('\n4. One schedule');
+{
+  const E = require(path.join(ROOT, 'docs/pro/js/lead-events.js'));
+  ok('lead-events exports scheduleFields', typeof E.scheduleFields === 'function');
+  if (typeof E.scheduleFields === 'function') {
+    const same = E.scheduleFields(new Date(2026, 11, 16, 9, 0), new Date(2026, 11, 16, 15, 30));
+    ok('a same-day start and end → day, start time and length', same && same.scheduledDate === '2026-12-16' && same.scheduledStart === '09:00' && same.scheduledDurationMin === 390 && same.scheduledEndDate === null, JSON.stringify(same));
+    const multi = E.scheduleFields(new Date(2026, 11, 16, 7, 0), new Date(2026, 11, 17, 16, 0));
+    ok('a two-day job → start day, start time and last day', multi && multi.scheduledDate === '2026-12-16' && multi.scheduledStart === '07:00' && multi.scheduledEndDate === '2026-12-17' && multi.scheduledDurationMin === null, JSON.stringify(multi));
+    const open = E.scheduleFields(new Date(2026, 11, 16, 7, 0), null);
+    ok('no end → day and start time only', open && open.scheduledDate === '2026-12-16' && open.scheduledStart === '07:00' && open.scheduledDurationMin === null && open.scheduledEndDate === null);
+    ok('a bad start → null', E.scheduleFields(new Date('x'), null) === null);
+    const SW = require(path.join(ROOT, 'docs/pro/js/schedule-window.js'));
+    ok('what it writes passes the schedule-window rules', SW.check(same).ok && SW.check(multi).ok && SW.check(open).ok);
+  }
+  const ui = read('docs/pro/js/customer-tasks-ui.js');
+  const modal = ui.slice(ui.indexOf('const eventModalHTML'), ui.indexOf('// Inject task modal on page load'));
+  ok('Add Event can set the job schedule', /id="eventIsSchedule"/.test(modal));
+  const save = ui.slice(ui.indexOf('window.saveEvent = async function'), ui.indexOf('window.saveTask = async function'));
+  ok('…which writes the lead schedule through scheduleFields', /scheduleFields\(/.test(save) && /updateDoc\(/.test(save));
+  const S = require(path.join(ROOT, 'docs/pro/js/stage-gate-sheet.js'));
+  ok('the stage-move sheet asks for the schedule, not a bare date', S.KIND.scheduledDate === 'schedule');
+  const plan = S.planFields({ scheduledDate: '2026-12-16', scheduledStart: '08:00' }, ['scheduledDate'], {});
+  ok('…pre-filled from the lead schedule', plan[0] && plan[0].value === '2026-12-16' && plan[0].start === '08:00');
+  const p1 = S.buildPatch({}, 'crew_scheduled', [{ field: 'scheduledDate', kind: 'schedule', label: 'Schedule Date' }], { scheduledDate: '2026-12-16', scheduledStart: '08:00', scheduledEnd: '16:00' });
+  ok('…a day, start and end time write the same fields Edit Info does', p1.ok && p1.patch.scheduledDate === '2026-12-16' && p1.patch.scheduledStart === '08:00' && p1.patch.scheduledDurationMin === 480, JSON.stringify(p1));
+  const p2 = S.buildPatch({}, 'crew_scheduled', [{ field: 'scheduledDate', kind: 'schedule', label: 'Schedule Date' }], { scheduledDate: '2026-12-16' });
+  ok('…a day alone still works (all day)', p2.ok && p2.patch.scheduledDate === '2026-12-16' && !('scheduledDurationMin' in p2.patch));
+  const p3 = S.buildPatch({}, 'crew_scheduled', [{ field: 'scheduledDate', kind: 'schedule', label: 'Schedule Date' }], { scheduledDate: '2026-12-16', scheduledStart: '10:00', scheduledEnd: '09:00' });
+  ok('…an end before the start is refused', !p3.ok);
+  const p4 = S.buildPatch({}, 'crew_scheduled', [{ field: 'scheduledDate', kind: 'schedule', label: 'Schedule Date' }], { scheduledDate: '2026-12-16', scheduledEnd: '09:00' });
+  ok('…an end with no start is refused', !p4.ok);
+  const boot = read('docs/pro/js/customer-bootstrap.module.js');
+  const tl = boot.slice(boot.indexOf('async function loadTimeline('), boot.indexOf('// Load tasks — UNIFIED store'));
+  ok('the timeline shows the job schedule', /scheduledDate/.test(tl) && /formatWindow/.test(tl));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

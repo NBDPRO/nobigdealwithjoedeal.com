@@ -65,6 +65,27 @@
     }, extra);
   }
 
+  /**
+   * NBD-0308 (2026-12-15): the lead's ONE job schedule from a start and an
+   * optional end (local Dates or datetime-local strings), in the fields Edit
+   * Info's presets and the stage-move sheet write (schedule-window.js):
+   * same day → scheduledStart + scheduledDurationMin; across days →
+   * scheduledStart + scheduledEndDate. Null when the start is not a date.
+   */
+  function scheduleFields(start, end) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const st = start instanceof Date ? start : new Date(String(start || ''));
+    if (!(st instanceof Date) || isNaN(st.getTime())) return null;
+    const en = end instanceof Date ? end : (end ? new Date(String(end)) : null);
+    const out = { scheduledDate: ymd(st), scheduledStart: pad(st.getHours()) + ':' + pad(st.getMinutes()), scheduledDurationMin: null, scheduledEndDate: null };
+    if (en && !isNaN(en.getTime()) && en.getTime() > st.getTime()) {
+      if (ymd(en) === out.scheduledDate) out.scheduledDurationMin = Math.round((en.getTime() - st.getTime()) / 60000);
+      else out.scheduledEndDate = ymd(en);
+    }
+    return out;
+  }
+
   /** Write it. Resolves to the new doc id; throws on a bad event or a write failure. */
   async function add(leadId, ev) {
     const w = root || {};
@@ -77,7 +98,7 @@
     return ref && ref.id;
   }
 
-  const api = { build, add };
+  const api = { build, add, scheduleFields };
   if (root) root.NBDLeadEvents = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);

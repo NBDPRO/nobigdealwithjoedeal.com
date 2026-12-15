@@ -180,12 +180,18 @@ const eventModalHTML = `
         </div>
       </div>
       <div class="ct-mb15">
+        <label class="ct-row10 ct-muted">
+          <input type="checkbox" id="eventIsSchedule">
+          This is the job's schedule (sets the job's start and end)
+        </label>
+      </div>
+      <div class="ct-mb15" id="eventAssigneeRow">
         <label class="ct-label">Assigned to</label>
         <select id="eventAssignee" aria-label="Who the event is assigned to" class="ct-field">
           <option value="">Me</option>
         </select>
       </div>
-      <div class="ct-mb15">
+      <div class="ct-mb15" id="eventNotifyRow">
         <label class="ct-row10 ct-muted">
           <input type="checkbox" id="eventNotify" checked>
           Remind the assigned person 30 minutes before
@@ -264,6 +270,13 @@ function _evWire() {
   document.getElementById('eventDuration').addEventListener('change', _evFillEnd);
   document.getElementById('eventWhen').addEventListener('change', _evFillEnd);
   document.getElementById('eventEnd').addEventListener('input', () => { document.getElementById('eventDuration').value = ''; });
+  document.getElementById('eventIsSchedule').addEventListener('change', _evScheduleRows);
+}
+// The job schedule is the lead's own (Edit Info, the stage-move sheet), not a
+// separate event, so the event-only rows step aside while it is ticked.
+function _evScheduleRows() {
+  const on = !!document.getElementById('eventIsSchedule').checked;
+  ['eventAssigneeRow', 'eventNotifyRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
 }
 function _evLoadAssignees() {
   const sel = document.getElementById('eventAssignee');
@@ -288,10 +301,12 @@ window.openEventModal = function() {
   document.getElementById('eventEnd').value = '';
   document.getElementById('eventAssignee').value = '';
   document.getElementById('eventNotify').checked = true;
+  document.getElementById('eventIsSchedule').checked = false;
   document.getElementById('eventNotes').value = '';
   const z = _evZone();
   document.getElementById('eventTz').textContent = z ? 'Times are ' + z.replace(/_/g, ' ') + ' time' : '';
   _evWire();
+  _evScheduleRows();
   _evLoadAssignees();
   window.nbdModal.open('eventModal');
   document.getElementById('eventTitle').focus();
@@ -346,8 +361,28 @@ window.saveEvent = async function() {
   if (!when) { _taskNotify('Pick a date and time', 'warning'); return; }
   if (endV && new Date(endV).getTime() <= new Date(when).getTime()) { _taskNotify('The end has to be after the start', 'warning'); return; }
   if (!window._customerId) { _taskNotify('Customer ID not found', 'error'); return; }
+  const sEl = document.getElementById('eventIsSchedule');
   _taskBusy('event', true);
   try {
+    // NBD-0308 (2026-12-15): "This is the job's schedule" writes the lead's
+    // ONE schedule (the fields Edit Info and the stage-move sheet write), not
+    // a second calendar entry for the same job.
+    if (sEl && sEl.checked && window.NBDLeadEvents && typeof window.NBDLeadEvents.scheduleFields === 'function') {
+      const sf = window.NBDLeadEvents.scheduleFields(when, endV || null);
+      if (!sf) { _taskNotify('Pick a date and time', 'warning'); return; }
+      const sync = await _taskSettle(window.updateDoc(window.doc(window.db, 'leads', window._customerId), Object.assign({}, sf, { updatedAt: window.serverTimestamp() })));
+      [window._currentLead, window._leadDoc].forEach((o, i, arr) => { if (o && arr.indexOf(o) === i) Object.assign(o, sf); });
+      window.closeEventModal();
+      const SW = window.NBDScheduleWindow;
+      const said = (SW && typeof SW.formatWindow === 'function' && SW.formatWindow(sf)) || sf.scheduledDate;
+      if (sync === 'queued') { showToast('📅 Job schedule saved on this phone (' + said + '). It syncs when you have signal.', 'success'); return; }
+      try {
+        const leadSnap = await window.getDoc(window.doc(window.db, 'leads', window._customerId));
+        if (leadSnap.exists()) await loadTimeline(window._customerId, leadSnap.data());
+      } catch (refreshErr) { console.warn('[saveEvent] schedule saved; the timeline refresh failed:', refreshErr); }
+      showToast('📅 Job scheduled: ' + said, 'success');
+      return;
+    }
     // The one event writer (lead-events.js, 2026-10-03) — D2D's "Appointment
     // Set" books through it too. Inline copy kept only for a stale cache.
     let sync;

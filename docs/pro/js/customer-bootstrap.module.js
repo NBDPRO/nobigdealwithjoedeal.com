@@ -1312,6 +1312,23 @@ async function loadTimeline(leadId, lead) {
     });
   }
 
+  // NBD-0308 (2026-12-15): the job's ONE schedule (Edit Info, the stage-move
+  // sheet and Add Event's "job schedule" box all write it) shows here too.
+  try {
+    const SW = window.NBDScheduleWindow;
+    const sd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(lead.scheduledDate || ''));
+    if (sd && SW && typeof SW.formatWindow === 'function') {
+      const st = /^(\d{2}):(\d{2})$/.exec(String(lead.scheduledStart || ''));
+      timeline.push({
+        time: new Date(+sd[1], +sd[2] - 1, +sd[3], st ? +st[1] : 0, st ? +st[2] : 0),
+        icon: '📅',
+        title: 'Job scheduled',
+        desc: SW.formatWindow(lead) || lead.scheduledDate,
+        type: 'event'
+      });
+    }
+  } catch (_) {}
+
   // Load tasks — UNIFIED store: leads/{leadId}/tasks subcollection (same
   // one the dashboard, notification bell, and quick-capture use; the old
   // top-level 'tasks' query couldn't see any of those). Docs may carry
@@ -2630,7 +2647,12 @@ window.progressStage = async function(target, opts) {
           [window._currentLead, window._leadDoc, lead].forEach((o) => { if (o) Object.assign(o, patch); });
         },
       });
-      if (!saved) return;
+      // NBD-0308 (2026-12-15): a closed sheet used to leave the stage where it
+      // was without a word, so the move looked saved until a refresh.
+      if (!saved) {
+        if (window.showToast) window.showToast(`Stage not changed. "${label}" needs ${missing.map(_requiredFieldLabel).join(' and ')} first.`, 'warning');
+        return;
+      }
     }
   }
 
@@ -2731,8 +2753,28 @@ function _applyStageOnPage(lead, stage, label) {
   try {
     const stageBadge = document.getElementById('customerStage');
     if (stageBadge) {
+      // NBD-0308 (2026-12-15): keep csi-stage-btn (customer-stage-invoice.js
+      // wireBadge), which a plain className write dropped, so the badge lost
+      // its button look after a move.
+      const wasBtn = stageBadge.classList.contains('csi-stage-btn');
       stageBadge.textContent = label;
-      stageBadge.className = 'stage-badge stage-' + String(stage).toLowerCase().replace(/[_\s]+/g, '-');
+      stageBadge.className = 'stage-badge stage-' + String(stage).toLowerCase().replace(/[_\s]+/g, '-') + (wasBtn ? ' csi-stage-btn' : '');
+    }
+  } catch (_) {}
+  // NBD-0308: the Edit Info stage picker kept the OLD stage, so the next save
+  // tried to move it back; and days in stage kept counting the old stage.
+  try {
+    const sel = document.getElementById('editStage');
+    if (sel) { sel.value = stage; sel.dataset.was = stage; }
+  } catch (_) {}
+  try {
+    const dis = document.getElementById('daysInStageBadge');
+    if (dis) {
+      const terminal = stage === 'closed' || stage === 'lost';
+      lead.stageStartedAt = new Date();
+      dis.textContent = 'Today';
+      dis.style.color = 'var(--m)'; dis.style.background = 'var(--s)'; dis.style.borderColor = 'var(--br)';
+      dis.style.display = terminal ? 'none' : '';
     }
   } catch (_) {}
   const btnEl = document.getElementById('stageProgressBtn');
