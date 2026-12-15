@@ -249,6 +249,11 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     }
     b.style.borderLeftColor = s.exhausted ? '#dc2626' : '#f80';
 
+    // A read that is still on its way has not failed: past the grace with no
+    // error, the pill says "Still loading…" and keeps Retry. "Data not loaded"
+    // is for a read that answered with an error (CRM-017, 2026-12-14: the pill
+    // called a slow first read on a cold load or on Settings an error).
+    const label = s.err || s.exhausted ? 'Data not loaded' : 'Still loading…';
     const offlineNote = !s.online ? ' · offline' : '';
     const phases = (window.__nbdPhases || []).slice(-8).join(' › ');
     const firstErr = (window.__nbdLoadErrors && window.__nbdLoadErrors[0]) || null;
@@ -275,7 +280,7 @@ let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
     const html =
       '<div style="display:flex;align-items:center;gap:8px;">' +
         '<span class="nbd-ls-spin" style="display:inline-block;width:10px;height:10px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:nbd-ls-spin 0.8s linear infinite;flex-shrink:0;"></span>' +
-        '<span style="flex:1;font-weight:600;font-size:12px;">Data not loaded</span>' +
+        '<span style="flex:1;font-weight:600;font-size:12px;">' + label + '</span>' +
         '<button class="nbd-ls-retry" type="button"' + (_retrying ? ' disabled' : '') + ' style="background:#f80;color:#fff;border:none;border-radius:5px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">' + (_retrying ? '↻ Retrying…' : 'Retry') + '</button>' +
         '<button class="nbd-ls-details-toggle" type="button" aria-label="Details" style="background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:50%;width:22px;height:22px;font-size:11px;line-height:1;cursor:pointer;padding:0;">?</button>' +
         '<button class="nbd-ls-close" type="button" aria-label="Dismiss" style="background:none;border:none;color:rgba(255,255,255,.7);font-size:18px;line-height:1;cursor:pointer;padding:0 2px;">×</button>' +
