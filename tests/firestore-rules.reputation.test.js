@@ -68,7 +68,7 @@ async function run() {
   const log = (db, id) => doc(db, 'review_log/' + id);
   const entry = (uid, id, over) => Object.assign({ companyId: 'co-a', leadId: id, reviewSeen: true, platform: 'google', rating: 2, responded: false, updatedAt: serverTimestamp(), updatedBy: uid }, over || {});
 
-  const base = { companyId: 'co-a', userId: 'co-a', firstName: 'ZZ_QA', lastName: 'Lead', stage: 'won', source: 'Yelp', notes: '' };
+  const base = { companyId: 'co-a', userId: 'co-a', firstName: 'ZZ_QA', lastName: 'Lead', stage: 'won', source: 'Thumbtack', notes: '' };
   await env.withSecurityRulesDisabled(async (c) => {
     const f = c.firestore();
     for (let i = 1; i <= 24; i++) await setDoc(doc(f, 'leads/L' + i), base);
@@ -89,7 +89,7 @@ async function run() {
 
   // who may write
   await check('solo owner CAN log a review', 'allow', setDoc(log(solo, 'L2'), entry('co-a', 'L2')));
-  await check('company_admin of that company CAN log a review', 'allow', setDoc(log(carol, 'L3'), entry('carol', 'L3', { platform: 'yelp', rating: 5 })));
+  await check('company_admin of that company CAN log a review', 'allow', setDoc(log(carol, 'L3'), entry('carol', 'L3', { platform: 'thumbtack', rating: 5 })));
   await check('platform admin CAN log a review for a company lead', 'allow', setDoc(log(joe, 'L4'), entry('joe', 'L4', { platform: 'thumbtack', rating: 3 })));
   await check('manager CANNOT log a review', 'deny', setDoc(log(mike, 'L5'), entry('mike', 'L5')));
   await check('sales rep CANNOT log a review', 'deny', setDoc(log(rep, 'L5'), entry('rep1', 'L5')));
@@ -103,9 +103,10 @@ async function run() {
   await check('owner CANNOT point the doc at a different leadId', 'deny', setDoc(log(solo, 'L6'), entry('co-a', 'L7')));
 
   // shape
-  await check('owner CAN log every platform', 'allow', Promise.all(['google', 'yelp', 'thumbtack', 'other'].map((p, i) => setDoc(log(solo, 'L' + (8 + i)), entry('co-a', 'L' + (8 + i), { platform: p })))));
+  await check('owner CAN log every platform', 'allow', Promise.all(['google', 'thumbtack', 'other'].map((p, i) => setDoc(log(solo, 'L' + (8 + i)), entry('co-a', 'L' + (8 + i), { platform: p })))));
   await check('owner CAN log every star count', 'allow', Promise.all([1, 2, 3, 4, 5].map((n, i) => setDoc(log(solo, 'L' + (12 + i)), entry('co-a', 'L' + (12 + i), { rating: n })))));
   await check('owner CANNOT use a platform outside the list', 'deny', setDoc(log(solo, 'L17'), entry('co-a', 'L17', { platform: 'facebook' })));
+  await check('owner CANNOT log yelp any more (dropped 2026-12-12)', 'deny', setDoc(log(solo, 'L17'), entry('co-a', 'L17', { platform: 'yelp' })));
   await check('owner CANNOT use a rating of 0', 'deny', setDoc(log(solo, 'L17'), entry('co-a', 'L17', { rating: 0 })));
   await check('owner CANNOT use a rating of 6', 'deny', setDoc(log(solo, 'L17'), entry('co-a', 'L17', { rating: 6 })));
   await check('owner CANNOT use a half star', 'deny', setDoc(log(solo, 'L17'), entry('co-a', 'L17', { rating: 4.5 })));
@@ -121,7 +122,9 @@ async function run() {
   await check('owner CANNOT mark replied on a review that is not seen', 'deny', setDoc(log(solo, 'L20'), entry('co-a', 'L20', { reviewSeen: false, platform: null, rating: null, responded: true })));
 
   // update / undo / delete
-  await check('owner CAN mark replied', 'allow', setDoc(log(solo, 'L_done'), entry('co-a', 'L_done', { platform: 'yelp', rating: 1, responded: true })));
+  // L_done is a legacy entry stored as platform 'yelp'; the app re-saves it as 'other' (reputation.js platformOf)
+  await check('owner CANNOT re-save a legacy entry as yelp', 'deny', setDoc(log(solo, 'L_done'), entry('co-a', 'L_done', { platform: 'yelp', rating: 1, responded: true })));
+  await check('owner CAN mark replied (legacy yelp entry saved as other)', 'allow', setDoc(log(solo, 'L_done'), entry('co-a', 'L_done', { platform: 'other', rating: 1, responded: true })));
   await check('owner CAN undo a log (not seen, nulls, stamped)', 'allow', setDoc(log(solo, 'L_done'), entry('co-a', 'L_done', { reviewSeen: false, platform: null, rating: null, responded: false })));
   await check('company_admin of that company CAN update an existing log', 'allow', setDoc(log(carol, 'L_done'), entry('carol', 'L_done', { platform: 'google', rating: 4 })));
   await check("another tenant's company_admin CANNOT update this company's existing log", 'deny', setDoc(log(eve, 'L_done'), entry('eve', 'L_done', { platform: 'google', rating: 5 })));

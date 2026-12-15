@@ -2703,7 +2703,7 @@ section('Wave 2B — Mobile job-detail screen');
     'expected matchMedia gate in openLeadDetail');
   // 7. crm.js's handleCardClick was rewired to openLeadDetail.
   assert('crm.js handleCardClick calls openLeadDetail (not openCardDetailModal directly)',
-    /openLeadDetail\(id\)/.test(crmJs) && !/openCardDetailModal\(id\)/.test(crmJs),
+    /openLeadDetail\(id[,)]/.test(crmJs) && !/openCardDetailModal\(id[,)]/.test(crmJs),
     'expected handleCardClick to call openLeadDetail(id), removing the direct openCardDetailModal(id) call');
   // 8. Storm chip ⛈ is rendered via CSS ::before content (NBD differentiator).
   assert('mobile job-detail storm chip uses ⛈ glyph via CSS',
@@ -6403,7 +6403,7 @@ section('Mobile Details-tab parity round 2: Warranty Claim, Insurance Details, J
   assert('dashboard.html: the Details tab reuses the SAME #checklistPanel id customer.html uses (render() hardcodes it, not container-agnostic)',
     /id="checklistPanel"/.test(html));
   assert('dashboard.html now loads customer-checklist.js (not loaded there before this round)',
-    /<script defer src="js\/customer-checklist\.js\?v=2"><\/script>/.test(html));
+    /<script defer src="js\/customer-checklist\.js\?v=60"><\/script>/.test(html));
   assert('openMobileJobDetail calls window.JobChecklist.render UNMODIFIED',
     /window\.JobChecklist && typeof window\.JobChecklist\.render === 'function'\)[\s\S]{0,60}window\.JobChecklist\.render\(lead\)/.test(openMobileFn3));
   assert('a document-level change delegate dispatches checklist checkbox taps to the REAL window.toggleJobChecklistItem (customer-tasks-ui.js\'s own delegate isn\'t loaded on this page)',

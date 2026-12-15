@@ -455,7 +455,9 @@ function packetComplete(html) {
   ok('the chip text', J.cancelByText('2026-10-06') === 'October 6, 2026');
   // Warn, never block: both stage-move paths keep moving.
   const cb = read('docs/pro/js/customer-bootstrap.module.js');
-  const ps = cb.slice(cb.indexOf('window.progressStage = async function'), cb.indexOf('window.progressStage = async function') + 3000);
+  // 2026-12-12: progressStage grew (the Closed new-job/reopen ask runs first), so read to its end, not a fixed 3000 chars.
+  const psAt = cb.indexOf('window.progressStage = async function');
+  const ps = cb.slice(psAt, cb.indexOf('\nwindow.', psAt + 10));
   ok('customer page: the warning is IN the move confirm (and the move still runs on OK)',
     /workStartWarning\(/.test(ps) && /Move customer to "\$\{label\}" stage anyway\?/.test(ps));
   const pl = read('docs/pro/js/crm-pipeline.js');

@@ -115,6 +115,7 @@
   .kh-instdone{color:#4ade80;}
   .kh-photos{color:#6ee7b7;}
   .kh-deduct{color:#5eead4;}
+  .kh-invoiced{color:#67e8f9;}
   .kh-finpay{color:#2dd4bf;}
   .kh-closed{color:#4ade80;}
   /* Light-mode: deepen stage colors for legibility on light surfaces. */
@@ -145,6 +146,7 @@
   :root[data-mode="light"] .kh-instdone { color:#15803d; }
   :root[data-mode="light"] .kh-photos   { color:#047857; }
   :root[data-mode="light"] .kh-deduct   { color:#0f766e; }
+  :root[data-mode="light"] .kh-invoiced { color:#0e7490; }
   :root[data-mode="light"] .kh-finpay   { color:#0f766e; }
   :root[data-mode="light"] .kh-closed   { color:#15803d; }
   /* View switcher buttons */
@@ -1069,6 +1071,11 @@
     background:var(--og);
     box-shadow:inset 0 0 0 1px var(--accent-ring);
   }
+  /* CRM-040 (2026-12-14): the Tools trigger carries a "Tools" label beside
+     its dots, so it grows to fit it. Where the header hides labels (compact
+     density, under 1200px, while scrolling) it is the dots alone again and
+     keeps its aria-label. The id beats the size-mode width rules. */
+  #crmToolsBtn.crm-tools-btn{ width:auto; min-width:30px; padding:0 8px; gap:5px; font-size:11px; }
 
   /* Compact action buttons in the header — half the size of regular .btn */
   .crm-hdr-btn{
@@ -1493,6 +1500,10 @@
      crm-pipeline.js _renderFollowUpRows); dressed as the old text line. */
   .fa-more{display:block;background:none;border:none;padding:6px 0;font-size:11px;color:var(--m);cursor:pointer;font-family:inherit;text-align:left;}
   .fa-more:hover{color:var(--orange);}
+  /* Follow-up strip header (2026-12-12): Show/Hide sits beside Dismiss and
+     wears the same dress (crm-pipeline.js _syncFollowUpToggle). */
+  .fa-head-acts{display:flex;gap:6px;}
+  .fa-head-btn{background:none;border:1px solid var(--br);color:var(--m);padding:4px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:inherit;}
   /* Phone follow-up rows (2026-09-25 phone audit). The one-line flex row
      above crammed icon, name, street, date and button into 330px: names,
      "Due: 2026- / 09-26" and "View / →" all broke across lines, and View
