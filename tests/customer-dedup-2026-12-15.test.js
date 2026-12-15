@@ -44,7 +44,7 @@ function ok(name, cond, extra) {
 const LEADS = [
   { id: 'a', firstName: 'Pat', lastName: 'Doe', address: '123 Russell St, Town, OH 45000', phone: '5135550101', source: 'manual' },
   { id: 'b', firstName: 'Sam', lastName: 'Roe', address: '9 Oak Avenue', phone: '6695551234', source: 'thumbtack' },
-  { id: 'c', firstName: 'Lee', lastName: 'Kim', email: 'lee@mail-box.net', zip: '45011' },
+  { id: 'c', firstName: 'Lee', lastName: 'Kim', email: 'lee@mail.test', zip: '45011' },
   { id: 'd', firstName: 'Ann', lastName: 'Lu', phone: '5135550000', altPhone: '5135559999' },
   { id: 'x', firstName: 'Old', lastName: 'Gone', phone: '5135554444', deleted: true },
 ];
@@ -65,7 +65,7 @@ console.log('\n1. the rule');
   ok('same street + same name → attach', r.decision === 'attach' && r.leadId === 'a');
   r = decide({ firstName: 'Zed', lastName: 'Q', phone: '513-555-9999' });
   ok('an alternate phone on file counts', r.decision === 'attach' && r.leadId === 'd');
-  r = decide({ email: 'LEE@Mail-Box.net' });
+  r = decide({ email: 'LEE@Mail.Test' });
   ok('email (any case) → attach', r.decision === 'attach' && r.leadId === 'c');
   r = decide({ firstName: 'Lee', lastName: 'Kim', zip: '45011' });
   ok('full name + ZIP when a record has no street → attach', r.decision === 'attach' && r.leadId === 'c');
@@ -83,13 +83,13 @@ console.log('\n1. the rule');
   ok('the record being saved is not matched against itself', r.decision === 'create');
   r = M.decide({ phone: '5135550101' }, LEADS.concat([{ id: 'a2', phone: '5135550101' }]));
   ok('two confident matches → review (never a guess)', r.decision === 'review' && r.candidateIds.length === 2);
-  ok('example.com / relay mailboxes never count as the same email', !M.normEmail('a@example.com') && !M.normEmail('x@thumbtack.com') && !M.normEmail('noreply@x.net'));
+  ok('example.com / relay mailboxes never count as the same email', !M.normEmail('a@example.com') && !M.normEmail('x@thumbtack.com') && !M.normEmail('noreply@x.com'));
 
   const g = M.groupDuplicates(LEADS.concat([{ id: 'e', firstName: 'Pat', lastName: 'Doe', address: '123 Russel St', phone: '5135550101' }]));
   ok('groupDuplicates finds the pair, oldest first, with reasons', g.length === 1 && g[0].ids.join() === 'a,e' && g[0].level === 'strong', JSON.stringify(g));
 
-  const patch = M.attachPatch({ id: 'a', email: '' }, { email: 'p@mail-box.net', phone: '5135550202' }, { sourceId: 'tt_1', label: 'Thumbtack', nowIso: '2026-12-15T12:00:00Z' });
-  ok('attach patch: fills a blank email, records the request id', patch && patch.email === 'p@mail-box.net' && JSON.stringify(patch).indexOf('tt_1') !== -1, JSON.stringify(patch));
+  const patch = M.attachPatch({ id: 'a', email: '' }, { email: 'p@mail.test', phone: '5135550202' }, { sourceId: 'tt_1', label: 'Thumbtack', nowIso: '2026-12-15T12:00:00Z' });
+  ok('attach patch: fills a blank email, records the request id', patch && patch.email === 'p@mail.test' && JSON.stringify(patch).indexOf('tt_1') !== -1, JSON.stringify(patch));
   ok('attach patch is null when that request is already attached', M.attachPatch({ id: 'a', externalLeadIds: ['tt_1'] }, {}, { sourceId: 'tt_1', label: 'Thumbtack' }) === null);
   const log = JSON.stringify(M.decisionLog(decide({ firstName: 'Pat', lastName: 'Doe', address: '123 Russell St' }), { companyId: 'co', source: 'test' }));
   ok('the decision log holds IDs and reason codes, not the customer\'s details', log.indexOf('Russell') === -1 && log.indexOf('Pat') === -1 && log.indexOf('"a"') !== -1, log);
@@ -167,9 +167,9 @@ console.log('\n2. the I/O wrapper');
   ok('merge blocked when the other record is already merged', !!ML.mergeBlockedReason({ id: 'k', companyId: 'co' }, { id: 'd', companyId: 'co', mergedInto: 'z' }, 'co'));
   ok('merge blocked for the same record twice', !!ML.mergeBlockedReason({ id: 'k', companyId: 'co' }, { id: 'k', companyId: 'co' }, 'co'));
   ok('merge allowed for two live records of one company', ML.mergeBlockedReason({ id: 'k', companyId: 'co' }, { id: 'd', userId: 'co' }, 'co') === '');
-  const fp = ML.fillPatch({ phone: '5135550101', email: '', customerId: 'NBD-0001' }, { phone: '5135550202', email: 'z@mail-box.net', customerId: 'NBD-0002', address: '1 Elm Ct' });
+  const fp = ML.fillPatch({ phone: '5135550101', email: '', customerId: 'NBD-0001' }, { phone: '5135550202', email: 'z@mail.test', customerId: 'NBD-0002', address: '1 Elm Ct' });
   ok('fill: blank email and address filled, second phone kept as altPhone, own customer number kept',
-    fp.email === 'z@mail-box.net' && fp.address === '1 Elm Ct' && fp.altPhone === '5135550202' && !('customerId' in fp) && !('phone' in fp), JSON.stringify(fp));
+    fp.email === 'z@mail.test' && fp.address === '1 Elm Ct' && fp.altPhone === '5135550202' && !('customerId' in fp) && !('phone' in fp), JSON.stringify(fp));
   const jobs = ML.jobsToCopy({ id: 'd', stage: 'new', jobType: 'roof' }, []);
   ok('a record with no job yet still brings its work as one job', jobs.length === 1 && jobs[0].id === 'm_d_j1' && jobs[0].data.mergedFromLeadId === 'd');
   ok('re-pointed docs follow the copied job id', ML.repointPatch({ jobId: 'j1' }, 'k', 'd', { j1: 'm_d_j1' }).jobId === 'm_d_j1');
@@ -180,7 +180,7 @@ console.log('\n2. the I/O wrapper');
   const put = (p, d) => { store[p] = Object.assign({}, d); };
   put('companies/co', { ownerId: 'co' });
   put('leads/k', { companyId: 'co', userId: 'co', firstName: 'Pat', phone: '5135550101' });
-  put('leads/d', { companyId: 'co', userId: 'co', firstName: 'Pat', phone: '5135550202', email: 'z@mail-box.net' });
+  put('leads/d', { companyId: 'co', userId: 'co', firstName: 'Pat', phone: '5135550202', email: 'z@mail.test' });
   put('leads/d/jobs/j1', { title: 'Roof', stage: 'won' });
   put('leads/d/notes/n1', { text: 'synthetic', jobId: 'j1' });
   put('leads/k/notes/n1', { text: 'keep' });
@@ -236,7 +236,7 @@ console.log('\n2. the I/O wrapper');
   ok('a note id already taken is copied under a new id; its job follows', !!store['leads/k/notes/m_d_n1'] && store['leads/k/notes/m_d_n1'].jobId === 'm_d_j1' && store['leads/k/notes/n1'].text === 'keep');
   ok('its invoice now names the kept record and the copied job', store['invoices/i1'].leadId === 'k' && store['invoices/i1'].jobId === 'm_d_j1');
   ok('another company\'s invoice is left alone', store['invoices/i2'].leadId === 'd');
-  ok('the kept record gains the blank email and the second phone', store['leads/k'].email === 'z@mail-box.net' && store['leads/k'].altPhone === '5135550202');
+  ok('the kept record gains the blank email and the second phone', store['leads/k'].email === 'z@mail.test' && store['leads/k'].altPhone === '5135550202');
   ok('the merge is written to customer_merges', Object.keys(store).some((k) => /^customer_merges\//.test(k) && store[k].keepId === 'k' && store[k].dupId === 'd'));
   threw = '';
   try { await call({ uid: 'co', token: {} }, { keepId: 'k', dupId: 'd', dryRun: false }); } catch (e) { threw = e.code || e.message; }
