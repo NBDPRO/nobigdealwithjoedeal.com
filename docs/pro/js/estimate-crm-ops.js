@@ -21,6 +21,9 @@
 // loadEstimates() is called inside those helpers.
 // ══════════════════════════════════════════════════════════════
 
+// One duplicate per tap: a double tap used to write two copies (Save as copy
+// in the V2 builder has the same guard, estimate-v2-ui.js _copyBusy).
+const _duplicating = new Set();
 async function duplicateEstimateAction(id) {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
@@ -30,7 +33,11 @@ async function duplicateEstimateAction(id) {
   }
   const src = (window._estimates || []).find(e => e.id === id);
   if (!src) { showToast('Estimate not found', 'error'); return; }
-  const newId = await window._duplicateEstimate(id);
+  if (_duplicating.has(id)) return;
+  _duplicating.add(id);
+  let newId = null;
+  try { newId = await window._duplicateEstimate(id); }
+  finally { _duplicating.delete(id); }
   if (newId) showToast('\u2713 Estimate duplicated', 'success');
   else showToast('Failed to duplicate', 'error');
 }
