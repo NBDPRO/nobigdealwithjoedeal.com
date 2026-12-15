@@ -264,118 +264,49 @@ async function fetchPropertyIntel(nominatimData, targetElId) {
     }
   }
 
+  // CRM-015 (2026-12-14): the old fallback asked Claude for "best estimates"
+  // of the owner, roof age and sale price and labelled the answer "Hamilton
+  // County Auditor". Those were guesses shown as an official record. It is
+  // gone: with no parcel record (Regrid off or a miss) the card says so, keeps
+  // the free public context (census tract, neighbourhood) and links to the
+  // county's own site. Nothing here is labelled as coming from a source it
+  // did not come from.
   try {
-    // Fetch free data sources in parallel
     const [censusData, nominatimContext] = await Promise.all([
       fetchCensusGeodata(fullAddr),
       lat && lon ? fetchNominatimContext(lat, lon) : Promise.resolve(null)
     ]);
-
-    // Build Claude prompt with enriched context
-    const prompt = `You are a property data extraction assistant for a roofing contractor app covering the Cincinnati, Ohio metro area.
-
-Address: "${fullAddr}"
-County: ${countyClean || 'unknown'}
-${censusData?.tract ? `Census Tract: ${censusData.tract}` : ''}
-${nominatimContext?.neighborhood ? `Neighborhood: ${nominatimContext.neighborhood}` : ''}
-
-Return ONLY a valid JSON object (no markdown, no preamble):
-{
-  "ownerName": "FULL NAME OR LLC NAME",
-  "isLLC": true/false,
-  "yearBuilt": 1985,
-  "roofAge": 40,
-  "roofMaterial": "asphalt shingles",
-  "lastSaleDate": "MM/DD/YYYY",
-  "lastSaleAmount": 245000,
-  "marketValue": 310000,
-  "assessedValue": 108500,
-  "propertyType": "Single Family",
-  "bedrooms": 3,
-  "sqft": 1850,
-  "acreage": 0.25,
-  "homestead": true,
-  "ownerOccupied": true,
-  "taxDistrict": "CINTI CORP",
-  "parcelId": "040-0003-0039-00",
-  "auditorUrl": "${auditorUrl}",
-  "dataSource": "Hamilton County Auditor"
-}
-
-Find this data at: ${auditorUrl}
-Use county records, tax assessor data, and MLS history if available.
-Return best estimates with "dataSource": "estimated" if some fields are unavailable.`;
-
-    // Call Cloud Function proxy instead of direct API
-    const token = window._auth?.currentUser ?
-      await window._auth.currentUser.getIdToken(true) : null;
-
-    if (!token) {
-      throw new Error('Not authenticated. Log in to use Property Intel.');
-    }
-
-    // Emulator switch (same Audit #3 rule as nbd-comms.js): otherwise this
-    // always CORS-fails against prod when tested from localhost.
-    const _functionsBase = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(
-      (typeof location !== 'undefined' && location.hostname) || ''
-    )
-      ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
-      : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
-    const proxyResp = await fetch(`${_functionsBase}/claudeProxy`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 600,
-        messages: [{role: 'user', content: prompt}]
-      })
-    });
-
-    if (!proxyResp.ok) {
-      const errData = await proxyResp.json();
-      throw new Error(errData.error || `API ${proxyResp.status}`);
-    }
-
-    const data = await proxyResp.json();
-    let rawText = data?.content?.[0]?.text || '';
-
-    // Parse JSON from response
-    let intel = null;
-    try {
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if(jsonMatch) intel = JSON.parse(jsonMatch[0]);
-    } catch(e) {
-      console.warn('Property intel JSON parse failed:', e.message);
-    }
-
-    if(!intel) throw new Error('No parseable data returned');
-
-    // Compute roofAge if we have yearBuilt but not roofAge
-    if(intel.yearBuilt && !intel.roofAge) {
-      intel.roofAge = new Date().getFullYear() - parseInt(intel.yearBuilt);
-    }
-
-    // Enrich with computed fields
-    intel.roofScore = computeRoofScore(intel);
-    intel.recommendedAction = computeRecommendedAction(intel.roofScore, intel.roofAge || 0);
-    intel.projectValue = estimateProjectValue(intel.sqft || 1500, 'better');
-    intel.censusData = censusData;
-    intel.neighborhood = nominatimContext?.neighborhood;
-
+    const intel = noParcelIntel(auditorUrl, countyClean, censusData, nominatimContext);
     _piCache[cacheKey] = intel;
     renderIntelCard(targetElId, intel, countyClean, fullAddr);
-
   } catch(err) {
     if(targetEl) {
       const card = targetEl.querySelector('.pi-card');
-      const errHtml = `<div class="pi-card"><div class="pi-header"><span class="pi-title">🏠 Property Intel</span><span class="pi-county">${countyClean}</span></div><div class="pi-error">Could not load property data. ${err.message}<br><small>Make sure you're logged in and have an active subscription.</small></div></div>`;
+      const errHtml = `<div class="pi-card"><div class="pi-header"><span class="pi-title">🏠 Property Intel</span><span class="pi-county">${_piEsc(countyClean)}</span></div><div class="pi-error">Could not load property data. ${_piEsc(err && err.message)}</div></div>`;
       if(card) card.outerHTML = errHtml;
     }
     console.error('Property intel error:', err);
   }
+}
+
+/**
+ * PURE. The card's data when there is no parcel record: every owner, value
+ * and roof field empty (never guessed), dataSource 'none', the county site
+ * kept as a link to check by hand.
+ */
+function noParcelIntel(auditorUrl, county, censusData, nominatimContext) {
+  return {
+    ownerName: null, isLLC: false, yearBuilt: null, roofAge: null, roofMaterial: null,
+    lastSaleDate: null, lastSaleAmount: null, marketValue: null, assessedValue: null,
+    propertyType: null, bedrooms: null, sqft: null, acreage: null, homestead: null,
+    ownerOccupied: null, taxDistrict: null, parcelId: null,
+    auditorUrl: auditorUrl || '', county: county || null,
+    dataSource: 'none',
+    roofScore: null, recommendedAction: 'Check the county record',
+    projectValue: { min: 0, max: 0 },
+    censusData: censusData || null,
+    neighborhood: (nominatimContext && nominatimContext.neighborhood) || null,
+  };
 }
 
 function renderIntelCard(targetElId, intel, county, address) {
@@ -425,7 +356,8 @@ function renderIntelCard(targetElId, intel, county, address) {
   const isLLC     = intel.isLLC || /LLC|INC|CORP|TRUST|PROPERTIES|HOLDINGS|INVESTMENTS/i.test(ownerName);
   const lastSale  = intel.lastSaleAmount ? '$'+parseInt(intel.lastSaleAmount).toLocaleString() : null;
   const mktVal    = intel.marketValue ? '$'+parseInt(intel.marketValue).toLocaleString() : null;
-  const dataNote  = intel.dataSource === 'estimated' ? ' (est.)' : '';
+  const noRecord  = intel.dataSource === 'none';
+  const dataNote  = noRecord ? ' (no parcel record found)' : (intel.dataSource === 'estimated' ? ' (est.)' : '');
   const projectValueStr = projectValue.min > 0
     ? `$${parseInt(projectValue.min).toLocaleString()} — $${parseInt(projectValue.max).toLocaleString()}`
     : 'Not available';
@@ -446,7 +378,7 @@ function renderIntelCard(targetElId, intel, county, address) {
         </div>
         <div style="text-align:right;min-width:120px;">
           <div style="font-size:11px;font-weight:700;color:var(--m);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;">Roof Score</div>
-          <div style="font-size:28px;font-weight:700;color:${scoreColor};">${roofScore}</div>
+          <div style="font-size:28px;font-weight:700;color:${noRecord ? 'var(--m)' : scoreColor};">${noRecord ? '—' : roofScore}</div>
           <div style="font-size:9px;color:var(--m);">/ 100</div>
         </div>
       </div>
@@ -470,7 +402,7 @@ function renderIntelCard(targetElId, intel, county, address) {
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
         ${intel.auditorUrl && /^https?:\/\//i.test(intel.auditorUrl) ? `<a class="pi-link" href="${_piEsc(intel.auditorUrl)}" target="_blank" rel="noopener" style="flex:1;">↗ View County Record</a>` : ''}
         <button class="pi-lead-btn" data-pi-action="createLead" data-pi-address="${_piEsc(address)}" data-pi-owner="${_piEsc(ownerName)}" style="flex:1;padding:6px 12px;background:var(--orange);color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:.05em;">+ Create Lead</button>
-        <button class="pi-lead-btn" data-pi-action="roofReport" title="Build a branded, homeowner-safe Roof Health Report and copy a share link" style="flex:1;padding:6px 12px;background:var(--s2);color:var(--t);border:1px solid var(--br);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:.05em;">📄 Roof Report</button>
+        ${noRecord ? '' : `<button class="pi-lead-btn" data-pi-action="roofReport" title="Build a branded, homeowner-safe Roof Health Report and copy a share link" style="flex:1;padding:6px 12px;background:var(--s2);color:var(--t);border:1px solid var(--br);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:.05em;">📄 Roof Report</button>`}
       </div>
     </div>
   </div>`;

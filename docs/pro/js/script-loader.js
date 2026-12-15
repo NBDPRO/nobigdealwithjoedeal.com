@@ -109,13 +109,13 @@
     // window.ProfitTracker.computeJobPLWithExpenses at render — so it must ride
     // this bundle or the margin silently degrades to "set Job Value".
     expenses: [
-      'js/expense-config.js?v=5',
+      'js/expense-config.js?v=6',
       // Same ?v as customer.html, which keeps this file EAGER: its
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=9',
-      'js/expenses.js?v=19',
+      'js/profit-tracker.js?v=10',
+      'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=16'
+      'js/money-dashboard.js?v=18'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -190,7 +190,7 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=6',
+      'js/catchup-logic.js?v=7',
       'css/catchup.css?v=2',
       'js/catchup.js?v=6'
     ],
@@ -217,7 +217,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=15'
+      'js/analytics-kpi.js?v=23'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -238,7 +238,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=22',
+      'js/customer-documents.js?v=23',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -408,7 +408,7 @@
     d2d: [
       // Pure knock→lead rules + the lead event writer the core's convert uses (2026-10-03).
       'js/d2d-knock-lead-logic.js?v=1',
-      'js/lead-events.js?v=1',
+      'js/lead-events.js?v=2',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
       'js/d2d-tracker-core-2026b.js?v=19',
@@ -542,7 +542,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=43'
+      'js/call-center-view.js?v=49'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -638,7 +638,7 @@
     ],
     homestrips: [
       'css/home-strips.css?v=1',
-      'js/home-strips.js?v=2'
+      'js/home-strips.js?v=3'
     ],
     // Storm strip (2026-10-16): Home (Classic, Bento, Island) and Field, only
     // when a warning or hail touches the territory or a customer. Kicked by
