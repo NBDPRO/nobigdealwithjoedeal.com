@@ -44,6 +44,8 @@
     const number = String((v && v.number) || '').trim().slice(0, 40);
     const date = String((v && v.date) || '').trim();
     const rawAmt = String((v && v.amount) == null ? '' : v.amount).replace(/[$,\s]/g, '');
+    // CRM-005 (2026-12-14): paid or still owed. Only 'paid' is stored; empty = awaiting payment.
+    const paid = String((v && v.status) || '').trim().toLowerCase() === 'paid';
     if (!number && !date && !rawAmt) return { value: null };
     if (date && !dayOk(date)) return { error: 'Invoice date isn’t a real date.' };
     const out = {};
@@ -54,7 +56,29 @@
       if (!Number.isFinite(n) || n < 0 || n >= 100000000) return { error: 'Invoice amount must be a dollar amount.' };
       out.amountCents = Math.round(n * 100);
     }
+    if (paid) out.status = 'paid';
     return { value: out };
+  }
+
+  /**
+   * PURE (CRM-005): the outside invoices to list on the Invoices panel, from
+   * the lead (its active job) and its other jobs, once each, as
+   * { number, date, amountCents, paid }.
+   */
+  function externalInvoicesFor(lead, jobs) {
+    const out = [];
+    const seen = new Set();
+    [lead].concat(Array.isArray(jobs) ? jobs : []).forEach((x) => {
+      if (!isInvoiced(x)) return;
+      const e = x.externalInvoice;
+      const row = { number: e.number ? String(e.number) : '', date: e.date ? String(e.date) : '',
+        amountCents: Number(e.amountCents) > 0 ? Math.round(Number(e.amountCents)) : 0, paid: e.status === 'paid' };
+      const key = row.number + '|' + row.date + '|' + row.amountCents;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(row);
+    });
+    return out;
   }
 
   /** PURE: does this lead or job carry an outside invoice? */
@@ -108,6 +132,10 @@
     box.appendChild(field('Invoice date', el('input', { id: 'editExtInvDate', class: 'ui-field', type: 'date' })));
     box.appendChild(field('Amount ($)', el('input', { id: 'editExtInvAmount', class: 'ui-field', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' }),
       'Fill this in if you billed the job somewhere else. Leave it empty otherwise.'));
+    const st = el('select', { id: 'editExtInvStatus', class: 'ui-field' });
+    st.appendChild(el('option', { value: '' }, 'Awaiting payment'));
+    st.appendChild(el('option', { value: 'paid' }, 'Paid'));
+    box.appendChild(field('Status', st, 'Awaiting payment counts in Total Owed on the Invoices panel.'));
     col.insertBefore(box, row);
     return true;
   }
@@ -127,6 +155,8 @@
     document.getElementById('editExtInvNumber').value = e.number || '';
     document.getElementById('editExtInvDate').value = e.date || '';
     document.getElementById('editExtInvAmount').value = Number(e.amountCents) > 0 ? (Number(e.amountCents) / 100).toFixed(2) : '';
+    const st = document.getElementById('editExtInvStatus');
+    if (st) st.value = e.status === 'paid' ? 'paid' : '';
   }
 
   /**
@@ -143,6 +173,7 @@
         number: n.value,
         date: document.getElementById('editExtInvDate').value,
         amount: document.getElementById('editExtInvAmount').value,
+        status: (document.getElementById('editExtInvStatus') || {}).value,
       });
       if (r.error) return { error: r.error, focus: 'editExtInvDate' };
       const before = (lead && lead.externalInvoice) || null;
@@ -177,5 +208,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.NBDCustomerStageInvoice = { fill, read, normalizeInvoice, isInvoiced, stageKeys, _mount: mount, _wireBadge: wireBadge };
+  window.NBDCustomerStageInvoice = { fill, read, normalizeInvoice, isInvoiced, externalInvoicesFor, stageKeys, _mount: mount, _wireBadge: wireBadge };
 })();

@@ -181,7 +181,7 @@
   // rejects and drops a dead tag, so a failed fetch is said here and the next
   // tap fetches again.
   const ADD_BUNDLE = 'customerjobsadd';
-  const ADD_FILES = ['js/customer-jobs-add.js?v=2'];
+  const ADD_FILES = ['js/customer-jobs-add.js?v=3'];
   function loader() {
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return null;

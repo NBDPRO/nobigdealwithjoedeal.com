@@ -64,7 +64,7 @@
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
 <link rel="preload" href="js/crm-leads.js?v=11" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=64" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=65" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=300"></script>
+<script src="js/script-loader.js?v=307"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -7378,7 +7378,7 @@
 <!-- LAZY: rep-report-generator (reports view) loaded via ScriptLoader -->
 
 <script defer src="js/roof-report.js?v=2"></script>
-<script defer src="js/property-intel.js?v=6"></script>
+<script defer src="js/property-intel.js?v=7"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
 <script defer src="js/tools.js?v=9"></script>
 <!-- ALL scripts use defer for consistent load ordering.
@@ -7416,7 +7416,7 @@
 <script defer src="js/jobs-store.js?v=7"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=64"></script>
+<script defer src="js/crm-pipeline.js?v=65"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7447,7 +7447,7 @@
 <script defer src="js/pwa-install-nudge.js?v=6"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
 <script defer src="js/offline-sync-status.js?v=2"></script>
-<script defer src="js/data-export.js?v=5"></script>
+<script defer src="js/data-export.js?v=6"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <!-- The CSV lead importer (data-import.js) loads on the first Import tap
      (2026-12-12, boot weight): dashboard-actions.js holds the openLeadImport stub. -->
@@ -7508,7 +7508,7 @@
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
 <script defer src="js/overlay-a11y.js?v=1"></script>
 <script defer src="js/widgets.js?v=23"></script>
-<script defer src="js/today-home.js?v=28"></script>
+<script defer src="js/today-home.js?v=29"></script>
 <!-- Sheets above the iPhone keyboard (2026-10-08). -->
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
@@ -7691,7 +7691,7 @@
 <!-- W128: NBD Whisper — dictate-anywhere with AI cleanup -->
 <script defer src="js/nbd-whisper.js?v=4"></script>
 <!-- W130: NBD Quick Capture — voice scratchpad with summarize + save-to-lead routing -->
-<script defer src="js/quick-capture.js?v=7"></script>
+<script defer src="js/quick-capture.js?v=8"></script>
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="js/quick-capture-inbox.js?v=4"></script>
 <!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
