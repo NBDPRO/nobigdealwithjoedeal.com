@@ -952,6 +952,7 @@
     "sms-consent-quiet-switch-2026-10-05.test.js",
     "s0-nbd-sender-guard-2026-11-26.test.js",
     "tenant-text-sender-2026-12-12.test.js",
+    "missed-call-own-sender-2026-12-15.test.js",
     "texting-r2-fixes-2026-10-06.test.js",
     "r6-texting-trio-2026-10-07.test.js",
     "ds-week-training-2026-11-04.test.js",
