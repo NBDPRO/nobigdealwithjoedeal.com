@@ -34,6 +34,8 @@ const AK_RUN = AK_SRC.split(HOOK).join('  window.__renderDashboardHTML = renderD
 const CRM_BLOCK = CRM_SRC.slice(CRM_SRC.indexOf('let _stageFilterKey'), CRM_SRC.indexOf('window.handleCardClick'));
 // renderLeads up to its stat helpers: the board's own card choice and count. It hands the cards to the test.
 const PIPE_RUN = K.sliceFn(PIPE_SRC, '_expandJobCards') + '\n' +
+  // CRM-022 (2026-12-14): renderLeads takes its tab and header counts from _pipelineCounts, just above it.
+  PIPE_SRC.slice(PIPE_SRC.indexOf('const _TRACKS'), PIPE_SRC.indexOf('function renderLeads(')) +
   PIPE_SRC.slice(PIPE_SRC.indexOf('function renderLeads('), PIPE_SRC.indexOf('  // ── stat helpers ──')) +
   '  window.__board = list;\n}';
 

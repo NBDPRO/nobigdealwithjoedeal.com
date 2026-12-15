@@ -666,48 +666,17 @@ window.qaUseMyLocation = qaUseMyLocation;
 // (warranty certificate functions removed — canonical source is warranty-cert.js)
 
 // ══ LEAD EXPORT CSV ═══════════════════════════════════════════════════════
-// Spreadsheet formula neutralising (CRM audit 2026-11-06, VW-F150) — the same
-// rule data-export.js applies: a cell starting = + - @ tab or CR is demoted to
-// text with a leading ' unless it is a plain signed number (a -1500 credit
-// must still sum). Lead names and notes come from the public intake form.
-function _csvSafe(s) {
-  if (!/^[=+\-@\t\r]/.test(s)) return s;
-  if (/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(s)) return s;
-  return "'" + s;
-}
-
+// The export (VW-F150 formula neutralising, CRM-041 columns) lives in the
+// lazy js/leads-csv-export.js, fetched on the first Export CSV tap.
 function exportLeadsCSV() {
-  const leads = window._leads || [];
-  if (!leads.length) { showToast('No leads to export', 'error'); return; }
-
-  const headers = [
-    'First Name','Last Name','Address','Phone','Email','Stage','Source',
-    'Damage Type','Claim Status','Insurance Carrier','Job Value','Follow Up',
-    'Notes','Created'
-  ];
-
-  const rows = leads.map(l => [
-    l.firstName||'', l.lastName||'', l.address||'', l.phone||'', l.email||'',
-    l.stage||'', l.source||'', l.damageType||'', l.claimStatus||'',
-    l.insCarrier||'', l.jobValue||'', l.followUp||'',
-    (l.notes||'').replace(/,/g,';').replace(/\n/g,' '),
-    l.createdAt?.toDate ? l.createdAt.toDate().toLocaleDateString() : ''
-  ].map(v => `"${_csvSafe(String(v)).replace(/"/g,'""')}"`));
-
-  const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-  const blob = new Blob([csv], {type:'text/csv'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  let _isNbd = true;
-  try { if (typeof window._isNbdPlatformTenant === 'function') _isNbd = !!window._isNbdPlatformTenant(); } catch (_) { /* keep NBD */ }
-  a.download = `${_isNbd ? 'NBD-' : ''}Leads-${new Date().toISOString().split('T')[0]}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast(`✓ Exported ${leads.length} leads to CSV`, 'success');
+  const run = () => window.NBDLeadsCsv.exportLeadsCSV();
+  if (window.NBDLeadsCsv) return run();
+  const SL = window.ScriptLoader;
+  const fail = () => showToast('Could not load the export. Try again in a moment.', 'error');
+  if (!SL || typeof SL.load !== 'function') return Promise.resolve(fail());
+  return SL.load('js/leads-csv-export.js?v=1').then(() => (window.NBDLeadsCsv ? run() : fail()));
 }
 window.exportLeadsCSV = exportLeadsCSV;
-// ══ END LEAD EXPORT ════════════════════════════════════════════════════════
 
 window.openQMImportModal = openQMImportModal;
 window.closeQMImportModal = closeQMImportModal;

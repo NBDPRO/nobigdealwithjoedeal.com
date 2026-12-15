@@ -186,6 +186,10 @@
       createdBy: 'Promise capture', createdAt: ts(), madeAt: ts(), updatedAt: ts(),
     });
     if (lead.companyId) data.companyId = lead.companyId;
+    // The same promise already open on this customer? Keep the one (CRM-007).
+    var LE = w.NBDLeadEvents;
+    var dup = (LE && typeof LE.findOpenDuplicate === 'function') ? await LE.findOpenDuplicate(lead.id, data) : null;
+    if (dup) { changed(); return dup.id; }
     var ref = await w.addDoc(w.collection(w.db, 'leads', lead.id, 'tasks'), data);
     pushCache(lead.id, Object.assign({}, built, { id: ref.id, leadId: lead.id, text: built.text, createdAt: new Date() }));
     changed();
