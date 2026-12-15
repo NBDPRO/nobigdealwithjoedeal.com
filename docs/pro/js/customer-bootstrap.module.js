@@ -25,6 +25,9 @@ import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stag
 // Estimate archive + lead primary/jobValue sync, shared with the dashboard's
 // Delete (review R5-8-2).
 import { archiveEstimateAndSyncLead } from "./estimate-lead-sync.js";
+import { stageHistoryRow as _stageHistoryRow, stageHistoryTimeText as _stageHistoryTimeText } from "./stage-history-view.js";
+import "./customer-estimate-log.js"; // window.NBDEstimateLog (CRM-004): Log Estimate's extra fields + unlogged-PDF strip
+import "./job-close-prompts.js"; // window.NBDJobClosePrompts (CRM-006): paid in full → ask to close; closed → ask about reminders
 // dashboard-bootstrap.module.js exposes these identically; mirrored here so
 // stage-checklist.js's auto-task generator (window.StageChecklist, a plain
 // script loaded on both pages) has the same functions to call regardless
@@ -1293,12 +1296,19 @@ async function loadTimeline(leadId, lead) {
 
   // Load stage history
   if(lead.stageHistory && Array.isArray(lead.stageHistory)){
+    // CRM-001 (2026-12-14): a board move wrote `at`/`by` and no
+    // `timestamp`/`user`, so this read showed "System" dated the moment the
+    // record was opened. stage-history-view.js reads both shapes and never
+    // invents a time or an actor; with no time the row says so and sorts last.
+    const _shCtx = { uid: (auth && auth.currentUser && auth.currentUser.uid) || null };
     lead.stageHistory.forEach(h => {
+      const r = _stageHistoryRow(h, _shCtx);
       timeline.push({
-        time: h.timestamp ? new Date(h.timestamp) : new Date(),
+        time: r.time || new Date(0),
+        timeUnknown: !r.timeKnown,
         icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><path d="M3 10a7 7 0 0112.9-3.7L17 5"/><path d="M17 10a7 7 0 01-12.9 3.7L3 15"/><path d="M17 2v3h-3M3 18v-3h3"/></svg>',
         title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from} → ${(h.to && window.stageLabel(h.to)) || h.to}`,
-        desc: h.user || 'System',
+        desc: r.desc,
         type: 'stage'
       });
     });
@@ -1589,7 +1599,7 @@ async function loadTimeline(leadId, lead) {
           <div class="timeline-content">
             <div class="timeline-title">${esc(item.title)}</div>
             <div class="timeline-desc">${esc(item.desc)}</div>
-            <div class="timeline-time">${esc(item.time.toLocaleString())}</div>
+            <div class="timeline-time">${esc(item.timeUnknown ? _stageHistoryTimeText(null) : item.time.toLocaleString())}</div>
             ${item.receipt ? `<button type="button" class="doc-btn tl-send-receipt" data-send-receipt data-action="NBDCustomerInvoices.sendReceipt" data-arg="${esc(item.receipt.invoiceId)}" data-arg2="${esc(item.receipt.key)}">✉️ Send receipt</button>` : ''}
             ${item.vb ? `<button type="button" class="doc-btn tl-row-btn" data-action="nbdVisitBrief" data-arg="${esc(item.vb[0])}" data-arg2="${esc(item.vb[1])}" aria-label="Brief this walkthrough from ${esc(item.time.toLocaleString())}">Brief this walkthrough</button>` : ''}
           </div>
@@ -2094,6 +2104,7 @@ async function loadEstimates(leadId) {
           <div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 3V1.5h6V3"/><path d="M7 8h6M7 11h4"/></svg></div>
           No estimates yet
         </div>`;
+      if (window.NBDEstimateLog) window.NBDEstimateLog.renderUnlogged([]);
       // Clear BOTH globals: loadEstimates is re-invoked (setPrimaryEstimate),
       // so returning early without resetting would leave the previous lead's
       // estimates driving this lead's chips and score. Mirrors
@@ -2144,6 +2155,7 @@ async function loadEstimates(leadId) {
     if (!window._customerEstimates.length) {
       document.getElementById('estimateList').innerHTML = `
         <div class="empty"><div class="empty-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 3V1.5h6V3"/><path d="M7 8h6M7 11h4"/></svg></div>No estimates yet</div>`;
+      if (window.NBDEstimateLog) window.NBDEstimateLog.renderUnlogged();
       return;
     }
 
@@ -2161,7 +2173,10 @@ async function loadEstimates(leadId) {
       // Five tiers (2026-10-02): Economy muted, Beyond teal; Good keeps orange.
       const tierColor = tier==='beyond'?'#0e7490':tier==='best'?'var(--green)':tier==='better'?'#9B6DFF':tier==='economy'?'var(--m)':'var(--orange)';
       const tierLabel = tier ? `<span style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${tierColor};border:1px solid ${tierColor};padding:1px 6px;border-radius:3px;margin-left:6px;">${esc(tier)}</span>` : '';
-      const dateStr = est.createdAt?.toDate ? est.createdAt.toDate().toLocaleDateString() : '—';
+      // A logged estimate's own date (CRM-004) before the day it was logged.
+      const _ed = (typeof est.estimateDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(est.estimateDate)) ? est.estimateDate.split('-').map(Number) : null;
+      const dateStr = _ed ? new Date(_ed[0], _ed[1] - 1, _ed[2]).toLocaleDateString()
+        : (est.createdAt?.toDate ? est.createdAt.toDate().toLocaleDateString() : '—');
       const isPrimary = primaryId && String(est.id) === String(primaryId);
       const primaryControl = isPrimary
         ? '<span class="nbd-est-primary-badge cbx-primary-badge">★ Primary</span>'
@@ -2171,6 +2186,7 @@ async function loadEstimates(leadId) {
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
             <div class="cbx-date">${esc(dateStr)}</div>
+            ${(window.NBDEstimateLog && window.NBDEstimateLog.metaLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.metaLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
@@ -2185,6 +2201,7 @@ async function loadEstimates(leadId) {
 
     const estListEl = document.getElementById('estimateList');
     estListEl.innerHTML = '<div class="cbx-est-hint">Job value follows the ★ primary estimate.</div>' + html;
+    if (window.NBDEstimateLog) window.NBDEstimateLog.renderUnlogged();
     estListEl.querySelectorAll('.nbd-est-row').forEach(row => {
       row.addEventListener('click', () => viewEstimate(row.dataset.estId));
     });
@@ -2214,6 +2231,9 @@ async function loadEstimates(leadId) {
     });
   } catch (e) {
     console.error('Error loading estimates:', e);
+    // A failed read is not "No estimates yet" (CRM-004): say so, with a retry.
+    const _el = document.getElementById('estimateList');
+    if (_el) _el.innerHTML = '<div class="empty" data-est-error>Couldn’t load estimates. <button type="button" class="doc-btn" data-action="loadEstimates" data-arg="' + String(leadId || '').replace(/[&<>"']/g, '') + '">Try again</button></div>';
     // _estimateQueryScopes fires a SECOND company-scope query for
     // company_admin / manager / viewer; a rules denial on it throws the whole
     // function. Without this the alias above never runs and all four engines
@@ -2685,6 +2705,12 @@ window.progressStage = async function(target, opts) {
 
     // In-place update — no reload (see _applyStageOnPage).
     _applyStageOnPage(lead, nextStage, label);
+
+    // Closed with reminders still open → ask to close them or keep them
+    // (CRM-006). After the stage toast, never before the write.
+    if (window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
+      setTimeout(() => { window.NBDJobClosePrompts.afterClose(window._customerId).catch(() => {}); }, 0);
+    }
 
     if (window.showToast) {
       if (undoable) {
@@ -4225,11 +4251,14 @@ async function _gatherTimelineForReport(leadId, lead) {
   const timeline = [];
 
   if (lead && Array.isArray(lead.stageHistory)) {
+    const _shCtx = { uid: (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null };
     lead.stageHistory.forEach(h => {
+      const r = _stageHistoryRow(h, _shCtx);   // CRM-001: `at` too; never "System"
       timeline.push({
-        time: h.timestamp ? new Date(h.timestamp) : new Date(0),
+        time: r.time || new Date(0),
+        timeUnknown: !r.timeKnown,
         title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from || '?'} → ${(h.to && window.stageLabel(h.to)) || h.to || '?'}`,
-        desc:  h.user || 'System',
+        desc:  r.desc,
         type:  'stage'
       });
     });
@@ -4249,7 +4278,7 @@ async function _gatherTimelineForReport(leadId, lead) {
   const collection = window.collection;
   const where      = window.where;
   if (!window.db || !uid || typeof getDocs !== 'function' || typeof query !== 'function' || typeof collection !== 'function' || typeof where !== 'function') {
-    return timeline.sort((a, b) => b.time - a.time);
+    return _sortReportTimeline(timeline);
   }
 
   try {
@@ -4345,7 +4374,13 @@ async function _gatherTimelineForReport(leadId, lead) {
     }
   } catch (_) { /* ignore */ }
 
-  return timeline.sort((a, b) => b.time - a.time);
+  return _sortReportTimeline(timeline);
+}
+
+// Newest first; a stage entry with no recorded time sorts last and goes to the
+// report with no time (it prints a dash), never 1969 or "now" (CRM-001).
+function _sortReportTimeline(timeline) {
+  return timeline.sort((a, b) => b.time - a.time).map((t) => (t.timeUnknown ? Object.assign({}, t, { time: null }) : t));
 }
 
 async function _gatherNotesForReport(leadId) {
