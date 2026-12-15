@@ -16,14 +16,22 @@ over. Item 1 says what Jo does with it. The session note's 15 Dec section has th
 carried a pin fix of its own, and `main`'s line is now its three-digit one), the new draft #3481 (it overlaps #3436 in
 `estimate-crm-ops.js`) and the fact-check of the 23:53 section; where it and the paragraphs below disagree, it wins.
 
+**Later reading (about 01:39 UTC):** #3469 (data corrections for 22 CRM records, another session's PR) landed at 01:27:40 UTC
+(`9a404eb33`; six files, not the loader tag), so `main` is `9a404eb33` and the queue is empty; #3470 (CRM group 3, also
+another session's), queued behind it since 01:17:48, was dropped at that moment, and it does not change the loader tag
+either. The CI run on `7778433e1` finished at 01:02:32 UTC with all 16 required checks green (the last at 00:50:07) and 26
+of 27 checks green, the only red being the non-required Pro demo walk, so #3436 is ready for Jo to take out of draft and
+queue (item 1). A trial merge of it with `9a404eb33` is clean (tree `4a06ac2e2`, gated at 1371 of 1371 suites), so nothing
+was pushed for #3469.
+
 **Earlier update 2026-12-14 (about 23:53 UTC; `main` and the numbers below were read at 23:50), before #3461 and #3468 were
-queued:** #3442 (22:37 UTC,
+queued for the landings (#3461 had also been queued at 23:03 and dropped at 23:10):** #3442 (22:37 UTC,
 `93b77ccec`, loader tag 297), #3443 (23:09, `6c71192ee`, 298) and #3444 (23:41, `f3228425d`, 299), all opened by other
 sessions, are on `main`, which was `f3228425d` at 23:50; nothing was queued then. One PR of this lane is left: **#3436**, a draft,
 refreshed onto each of the three landings (pushed at 22:38:35, 23:10:35 and 23:41:41 UTC, 61, 36 and 34 seconds after each)
-and now at `3f62021eb` (loader 311; its merged tree passed the quick gates, smoke and the whole node bucket, 1369 of 1369
+and then at `3f62021eb` (now `7778433e1`, see the update above; loader 311; its merged tree passed the quick gates, smoke and the whole node bucket, 1369 of 1369
 suites; CI run 49421896653, 23:41 to 23:55 UTC, finished 26 of 27 green with all 16 required checks green by 23:51:51; on
-the previous head `3cbe4053b` all 16 required checks were green by 23:24 UTC). Item 1 says what Jo does with it, and not before 00:10 UTC. The session note's
+the previous head `3cbe4053b` all 16 required checks were green by 23:24 UTC). Item 1 then said what Jo does with it, and not before 00:10 UTC (it has since been rewritten: the hold is over by the clock). The session note's
 23:53 section has the landings, the refreshes, the CI results, the queue runs, the night hold and the loader numbers;
 where it and the 21:55 paragraph below disagree about these PRs, it wins.
 
@@ -46,13 +54,14 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
 
 ## Do next, in order
 
-1. **Jo takes #3436 out of draft and queues it once the 16 required checks on its head are green** (the night hold, near the
+1. **Jo takes #3436 out of draft and queues it** (the 16 required checks on its head are green; the night hold, near the
    end of this item, is over by the clock). Its head is `7778433e1` (pushed about 00:33 UTC, after #3461 landed); CI run
-   49430105217 started 00:33:14 UTC, so read its result first (the previous head `3f62021eb` finished 26 of 27 green, all 16
-   required checks green by 23:51:51, the only red being the non-required Pro demo walk; its description records both). It
+   49430105217 (00:33:14 to 01:02:32 UTC) finished 26 of 27 green, all 16 required checks green by 00:50:07, the only red
+   being the non-required Pro demo walk (as on the previous head `3f62021eb`; its description records both). It
    is the last PR of this lane (#3435, #3427 and #3432 landed, and so did #3423, #3438, #3434, #3431, #3425, #3442, #3443,
    #3444, #3461 and #3468, which other sessions opened). Nothing is queued ahead of it, and it merges cleanly with `main`
-   (`92e9bc060`: trial merge tree `1e3322bae`, gated at 1370 of 1370 suites). If another PR that changes the loader tag lands
+   (`9a404eb33`, after #3469 landed at 01:27:40 UTC without touching the loader tag: trial merge tree `4a06ac2e2`, gated at
+   1371 of 1371 suites). If another PR that changes the loader tag lands
    before it is queued it will conflict again, and the session that wrote this refreshes it by full SHA right after that
    landing (not if it is queued by then). Re-read `main`, the queue and the PR head, and run `git merge-tree --write-tree
    <head> <main>` (a bare tree id means clean), before queueing. The "Pro demo zero-network walk (Chromium)" job is expected to be red on its queue run: #3425 landed
@@ -72,16 +81,16 @@ and they went through the queue one at a time. Before that, #3433 and #3466 went
    evidence). No ceiling is raised: #3435 lowered the dashboard one to 2595 KB.
 2. **When a PR's checks show `Install Playwright chromium` failing** with `E: Unable to locate package fonts-unifont`,
    it is a runner fault: wait for the whole run to finish, then re-run only the failed jobs. #3437 adds a guard for it.
-3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC and again at 00:17 and 00:32 UTC; `main`
-   is 300 for the loader since #3461 landed, and every PR's number moves when it is pushed; the other tags below were read at about 21:53 UTC, before #3442 to #3444 landed, so re-read them).
+3. **Tell the owners of the PRs that collide with this stack** (the loader numbers were read 14 Dec at 23:41 UTC and again at 00:17, 00:32 and 01:24 UTC (unchanged between the last two); `main`
+   is 300 for the loader since #3461 landed, and a PR's number can move whenever it is pushed; the other tags below were read at about 21:53 UTC, before #3442 to #3444 landed, so re-read them).
    `script-loader.js?v=`: #3427 and #3432 landed at 294 and 295 (the four landings after them left it there), then #3442,
    #3443 and #3444 at 297, 298 and 299, so #3464 (writes 289) and #3467 (writes 291) are below `main`'s
    and each takes a free number above 300 when it lands (#3422 read 296 at 23:41 and 373 at 00:17). The other open PRs wrote
    300 (#3461, which landed at 00:28 UTC, and #3480), 307 (#3473), 311 (#3436), 316 (#3472), 322 (#3474), 324 (#3476) and 325
    (#3477) at 23:41; at 00:32 #3480 read 306 and the new #3481 372. **Since #3461 landed (00:28 UTC), `main`'s D2D cache-bust pin
    (`tests/d2d-door-import-2026-10-16.test.js`, line 118) accepts 208 to 999.** #3436, #3472, #3473, #3474, #3476 and #3477
-   carry the open-ended pattern (any number from 208 up), which now conflicts with `main`'s line on that one line (keep the
-   open-ended one; #3436 already did); #3422 and #3481 carry the same three-digit pattern as `main`, and #3480 has the old
+   carry the open-ended pattern (any number from 208 up), which conflicted with `main`'s line on that one line at 00:36 (keep the
+   open-ended one; #3436 already did; #3473 merged `main` at about 00:40 and no longer conflicts there); #3422 and #3481 carry the same three-digit pattern as `main`, and #3480 has the old
    narrow one (208 to 299) but does not change it, so a merge takes `main`'s (an earlier version of this item said #3461 lacked
    a fix, which was true only of its head before 22:02 UTC). A second session said (23:17 UTC, second-hand)
    that it will open a draft PR after 00:00 UTC setting the loader to 372 and `estimate-crm-ops.js` to 9: it is #3481 (draft,

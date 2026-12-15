@@ -15,25 +15,46 @@ that has moved since is #3423 (two commits: a font pin in its phone-fit test, th
 padding under 360 px in its lazy `job-templates-ui.js`). Both were applied to the rehearsed tree and the gates and the whole
 node bucket run again (1336 of 1336; start-up bytes unchanged).
 
-## Update 2026-12-15 (about 00:38 UTC): #3461 and #3468 landed, #3436 was refreshed onto #3461, and the 23:53 section was fact-checked
+## Update 2026-12-15 (about 00:38 UTC, read again at 01:39): #3461 and #3468 landed, #3436 was refreshed onto #3461, and the 23:53 section was fact-checked
 
 **Read at 00:38 UTC.** `main` is `92e9bc060`. **#3461** (drop Yelp everywhere; stored Yelp reads as Other) was added to the
 merge queue at 00:04:20 UTC and **landed at 00:28:41 UTC** (`f0298807d`); **#3468** (a test that catches contractor cost and
 labor values in the public deploy bundles, CRM-016) was added behind it at 00:05:56 and **landed at 00:35:58 UTC**
 (`92e9bc060`); their queue runs were 49425596141 and 49425825235. This session queued neither, and the queue is empty at the
 time of writing. **#3436 is still a draft and was never queued; its head is now `7778433e1`**, pushed at about 00:33 UTC,
-about 4½ minutes after #3461 landed (the three earlier pushes took 34 to 62 seconds; this one was slower), and it merges
-cleanly with `92e9bc060`. The 23:50 reading "nothing is queued" in the section below was true then and has been false
-since 00:04.
+about 4½ minutes after #3461 landed (the three earlier pushes took 34 to 61 seconds; this one was slower), and it merges
+cleanly with `92e9bc060`. The 23:50 reading "nothing is queued" in the section below was true then, was false while #3461
+and #3468 were queued (00:04:20 to 00:35:58 UTC), was true again from 00:35:58 until #3469 was added at 01:16:09 UTC, and
+was true again at 01:27:40, when #3469 landed and #3470, queued behind it since 01:17:48, was dropped.
+
+**Read again at 01:39 UTC (later than the rest of this section; re-read before relying on it).** `main` is `9a404eb33`:
+**#3469** (data corrections for 22 CRM records: a dry-run script and its output, not applied; another session's PR, only
+read) was added to the merge queue at 01:16:09 UTC and **landed at 01:27:40 UTC**, 11 minutes 31 seconds later. It changes
+six files (`documentation/INDEX.md`, two notes, one script, `tests/ci-manifest.json` and one test) and not the loader tag,
+and the queue is empty again. **#3470** (CRM group 3, another session's ready PR) was added at 01:17:48 and dropped at
+01:27:40 when #3469 landed; its owner merged `main` into it at 01:28 ("INDEX and ci-manifest: keep both lines"). It does not
+change the loader tag (300) and a trial merge with #3436's head is clean, so it needs nothing from #3436 when it lands. The
+CI run on #3436's head `7778433e1` (49430105217, 00:33:14 to 01:02:32 UTC, first attempt, nothing re-run) finished with
+**all 16 required checks green (the last at 00:50:07 UTC) and 26 of 27 checks green**; HTML validate (run 49430105269)
+passed at 00:34:36, and the one red is the non-required Pro demo zero-network walk, at #3425's step "Run the record button on
+Catch up check". #3436 is still a draft with no queue event, so it is ready for Jo to take out of draft and queue. A trial
+merge of its head with `9a404eb33` is clean (tree `4a06ac2e2`, the same tree a trial merge with #3469's queue commit gave
+beforehand), so no push was made for #3469; that tree was gated at 01:28 to 01:36 UTC: the 11 quick gates, smoke 4450 of 4450 and the whole node bucket 1371 of 1371 suites pass (start-up budget unchanged: 126 of 128 script tags, 15 of 16 KB blocking, 1333 of 1387 KB shipped local script). Trial merges with `main` at 01:29: #3422 and #3481 merge cleanly (each
+merged `main` after 00:36: #3481 at about 00:50, #3422 by about 00:59); #3473 merged `main` at about 00:40 and was clean
+until #3469 added a line to `documentation/INDEX.md`, which it now conflicts on; #3464, #3467, #3472, #3474, #3476, #3477
+and #3480 still conflict on the two loader lines (#3472, #3474, #3476 and #3477 also on `documentation/INDEX.md` and the D2D
+test line, #3477 on the field-wrap test too, #3467 on `script-loader.js`). The loader numbers read at 01:28 are the ones
+read at 00:32.
 
 - **What the landings did to #3436.** #3461's commit writes loader tag 300 on both CRM pages and carries a D2D cache-bust
   pin edit of its own, so merging `main` into #3436 conflicted on the two loader lines (300 against 311) and on line 118 of
   `tests/d2d-door-import-2026-10-16.test.js` (its three-digit pattern against #3436's open-ended one);
   `docs/pro/js/script-loader.js` and `documentation/INDEX.md` merged on their own. Queued behind #3461, #3436 would have
-  been dropped for the conflict, as #3443 and #3444 were, so it was held back while #3461 was queued. The resolution is
+  conflicted with it and probably been dropped, as #3443 and #3444 were when the entry ahead landed (their drop reasons
+  were not read), so it was held back while #3461 was queued. The resolution is
   mechanical (keep 311; keep the open-ended pattern, which accepts everything the three-digit one does) and was done in
   advance, in a scratch worktree, as for #3442 to #3444: tree `b8f0f29f4`, the same 13 files as #3436's own change, gated
-  00:10 to 00:16 UTC on #3461's queue group commit, which is the commit that landed (the 11 quick gates, smoke 4450 of 4450,
+  00:09 to 00:16 UTC on #3461's queue group commit, which is the commit that landed (the 11 quick gates, smoke 4450 of 4450,
   the whole node bucket 1369 of 1369 suites; start-up budget unchanged: 126 of 128 script tags, 15 of 16 KB blocking, 1333
   of 1387 KB shipped local script). It was pushed as a fast-forward by full SHA (`3f62021eb` to `7778433e1`) when #3436 had
   no queue event at all. The CI run on it (49430105217, and HTML validate 49430105269) started at 00:33:14 UTC; the 16 green
@@ -46,22 +67,26 @@ since 00:04.
   suites (manifest)" at 300. That was true of its head `76f1ecf8d` (the check failed at 21:15 UTC) and wrong afterwards: its
   commit `fd91ebfe9` (22:02:46 UTC, "widen loader pins past v=299") widened line 118 to 208 to 999, and "Unit suites
   (manifest)" passed at loader 300 on `aad7dcc53` (22:50:37), on `5e3d73a46` (23:58:46) and in #3461's queue run (00:16:12).
-  Since #3461 landed, `main`'s line is its three-digit one (208 to 999). A trial merge at 00:36 UTC shows the open-ended group
-  (#3472, #3473, #3474, #3476, #3477) conflicting with `main` on that line, as #3436 did; the resolution is one line, keep the
+  Since #3461 landed, `main`'s line is its three-digit one (208 to 999). A trial merge at 00:36 UTC showed the open-ended group
+  (#3472, #3473, #3474, #3476, #3477) conflicting with `main` on that line, as #3436 did (#3473 merged `main` at about
+  00:40 and no longer does); the resolution is one line, keep the
   open-ended pattern, which accepts everything the three-digit one does. #3480 still has the old narrow line but does not
-  change it, so a merge takes `main`'s wider one. All of these PRs, and #3422, #3464, #3467 and #3481, also conflict with
-  `main` on the two loader tag lines (any PR that changes them does after a landing), #3467 on `script-loader.js` itself and
+  change it, so a merge takes `main`'s wider one. All of these PRs, and #3422, #3464, #3467 and #3481, also conflicted with
+  `main` on the two loader tag lines at 00:36 (any PR that changes them does after a landing; #3473, #3481 and #3422 merged
+  `main` at about 00:40, 00:50 and 00:59 and no longer do), #3467 on `script-loader.js` itself and
   #3477 on `tests/field-wrap-review-velocity-2026-10-16.test.js`. Each is another session's PR and was only read.
 - **The second session's PR is #3481** (draft, opened 00:03:32 UTC, branch `claude/estimate-customer-link-1781000016`, 37
   files; read at 00:09): loader 372 on both CRM pages, `estimate-crm-ops.js` 9 (#3436: 311 and 4), and the three-digit pin
-  edit, so unlike the 23:17 heads-up said it does not need #3436 for the pin. It also changes `duplicateEstimateAction` in
+  edit, so it does not need #3436 for the pin (the 23:53 section guessed it might). It also changes `duplicateEstimateAction` in
   `docs/pro/js/estimate-crm-ops.js`, the function #3436 gives a double-tap guard, so a trial merge of the two conflicts
-  there as well as on the loader and test lines: whichever lands second needs a hand merge in that file. #3436 is the
-  smaller PR and is ready; #3481 is a draft. If #3481 lands first, #3436 takes a free number above 373 (373 is #3422's).
+  there, in `script-loader.js` (the `estimate-crm-ops.js` entry) and on the two loader tag lines (and, until #3481 merged
+  `main` at about 00:50, on the test line): whichever lands second needs a hand merge in that file. #3436 is the smaller
+  PR (13 files against 37); both are drafts. If #3481 lands first, #3436 takes a free number above 373 (373 is #3422's).
   Nothing was sent to that session and nothing on its PR or branch was touched.
 - **Open-PR loader numbers, read 00:32 UTC** (`main` is 300 since #3461 landed): 306 #3480, 307 #3473, 311 #3436, 316 #3472,
   322 #3474, 324 #3476, 325 #3477, 372 #3481, 373 #3422 (it read 296 at 23:41); #3464 (289) and #3467 (291) are below
-  `main`'s. They move every few minutes (#3480 read 299 at 23:10, 300 at 23:41, 305 at 00:05 and 306 at 00:17 and 00:32), so
+  `main`'s. Most have not moved for hours, but one can move within minutes (#3480 read 299 at 23:10, 300 at 23:41, 305 at
+  00:05 and 306 at 00:17 and 00:32; #3422 went from 296 to 373 at 00:05), so
   re-run the scan (`git fetch origin main '+refs/pull/*/head:refs/remotes/pr/*'`, then each PR's two CRM pages) right before
   any push.
 - **Fact-check of the 23:53 section.** A read-only workflow (two agents, 79 checks of the new text against GitHub, git and
@@ -77,6 +102,21 @@ since 00:04.
   `--apply` or `--yes`), who opened #3442 to #3444 (two other sessions) and the 23:17 message are chat-sourced or sit behind
   the one shared GitHub login, so GitHub cannot confirm them; what it can show is consistent (no queue event on #3436, no
   review on any of the four PRs, no force-push).
+- **Fact-check of this section, the lane note and #3436's description** (a second read-only workflow, 00:43 to 01:39 UTC:
+  two checkers and two verifiers who tried to refute every wrong verdict). Of 135 entries in the two notes, 97 were
+  confirmed, 18 could not be checked on GitHub (acts of this session, chat messages and who clicked what, which all sit
+  behind the one shared login and are consistent with what GitHub shows), 9 were present-tense sentences that had gone
+  stale and 11 were judged wrong, of which the verifiers upheld 10; the 11th ("34 to 62 seconds") depends on the clock used
+  (62, 36 and 34 seconds from `main`'s ref update to the push, 61, 36 and 34 from the PR's merged time), and the notes and
+  the description now use the second throughout. Every upheld item is corrected in place in the commit that adds this
+  bullet. Of 68 entries in #3436's description, 54 were confirmed, 4 could not be checked, 8 had gone stale and 2 were
+  wrong (one said the HTML validate run was still queued at 00:35; it had passed at 00:34:36); they were corrected on the PR
+  at 01:03 and 01:27 UTC. Worth knowing for the next check: `gh api repos/<owner>/<repo>/activity` lists every push to a
+  branch and every `main` ref update (`merge_queue_merge`) to the second, one second before the PR's merged event, while the
+  repository `/events` feed leaves recent pushes out; a `referenced` event on a PR that a pushed merge message names also
+  gives the push time; GitHub starts no pull-request workflow on a PR that conflicts with `main`, so for such a PR use the
+  commit's check-suite creation time; the queue's group commit is dated when it is built, while `merged_at` is the landing;
+  and the queue lands before the non-required jobs of its run finish.
 - **The night hold has less support than it had.** The rule (no queue run between 23:30 and 00:10 UTC) came from
   `inbox-layout` (@shard2) failing every run that reached the window on 10 Dec. On 14 Dec `Authed E2E (@shard2)` passed on
   `3f62021eb` (23:42:13 to 23:53:46, entirely inside the window), on #3461's `5e3d73a46` (pushed 23:49) and on `3cbe4053b`
@@ -96,19 +136,19 @@ Where this section and the 23:53 one disagree, this one wins.
 
 Landed through the merge queue since the 21:55 update below, all three opened by other sessions: **#3442** at 22:37:34 UTC
 (squash `93b77ccec`, loader tag 297), **#3443** at 23:09:59 (`6c71192ee`, loader tag 298) and **#3444** at 23:41:07
-(`f3228425d`, loader tag 299). Left: **#3436**, a draft, refreshed onto each landing and now at head `3f62021eb` (loader
-311, pushed 23:41:41 UTC, 34 seconds after #3444 landed); the CI run on it (49421896653, 23:41:47 to 23:55:39 UTC) finished
+(`f3228425d`, loader tag 299). Left: **#3436**, a draft, refreshed onto each landing and then at head `3f62021eb` (since 00:33 UTC `7778433e1`, see the 15 Dec section above;
+loader 311, pushed 23:41:41 UTC, 34 seconds after #3444 landed); the CI run on it (49421896653, 23:41:47 to 23:55:39 UTC) finished
 26 of 27 green: all 16 required checks were green by 23:51:51 and the only red was the non-required Pro demo walk, at
 #3425's step. This session queued, merged and approved nothing, wrote no production data and ran no script with `--apply` or
-`--yes`. **Read at 23:50 UTC:** `main` is `f3228425d`, nothing is queued, and #3436 is not queued (changed at 00:04 UTC: see the
-15 Dec section above). Re-read `main` and the queue before relying on the numbers in this section.
+`--yes`. **Read at 23:50 UTC:** `main` is `f3228425d` and nothing is queued (the queue changed at 00:04 and `main` at 00:28:41,
+00:35:58 and 01:27:40: see the 15 Dec section above), and #3436 is not queued (it never was). Re-read `main` and the queue before relying on the numbers in this section.
 
 | PR | Queue (14 Dec, UTC) | Landed | Squash on `main` | Loader tag |
 |---|---|---|---|---|
 | #3442 | added 22:17 | 22:37:34 | `93b77ccec` | 297 |
 | #3443 | added 22:18, dropped 22:37, added 22:51 | 23:09:59 | `6c71192ee` | 298 |
 | #3444 | added 22:20, dropped 22:37, added 23:02, dropped 23:09, added 23:30 | 23:41:07 | `f3228425d` | 299 |
-| #3436 (draft) | not queued | not yet | not yet | 311 (head `3f62021eb`) |
+| #3436 (draft) | not queued | not yet | not yet | 311 (head `3f62021eb` at 23:50; `7778433e1` since 00:33) |
 
 - **The drops came at the moment the entry ahead landed, as in the 21:55 update.** #3443 and #3444 were added at 22:18:56
   and 22:20:38, behind #3442, and both were dropped at 22:37:34, the second #3442 landed; #3444, added again at 23:02:09
@@ -138,8 +178,8 @@ Landed through the merge queue since the 21:55 update below, all three opened by
   (the walk ended 23:43:58, the run 23:43:59). That is one thin data point: a queue run builds 24 jobs, without Authed E2E (@shard2) and (@shard3),
   and the walk did not cross midnight, so the hold stayed until a run had covered more of the window. #3436's run on
   `3f62021eb` included @shard2 from 23:42 and it passed (23:42:13 to 23:53:46); see the 15 Dec section above.
-- **Open-PR loader numbers, read 23:41 UTC** (`main` is 299; restamped at 00:17 UTC in the 15 Dec section above, and they
-  move every few minutes): 296 #3422 (373 by 00:17), 300 #3461 and #3480 (#3480 read 306 at 00:17), 307 #3473, 311 #3436,
+- **Open-PR loader numbers, read 23:41 UTC** (`main` is 299; restamped at 00:32 UTC in the 15 Dec section above; most have not moved for hours, but one can
+  move within minutes): 296 #3422 (373 by 00:17), 300 #3461 and #3480 (#3480 read 306 at 00:17), 307 #3473, 311 #3436,
   316 #3472, 322 #3474, 324 #3476, 325 #3477. #3464 writes 289, #3467 writes 291 and #3422 wrote 296, all below `main`'s,
   so each needed a free number above 299 when it lands. **#3480 (then head `29d8d22af`) does not carry the D2D cache-bust
   pin fix** (`tests/d2d-door-import-2026-10-16.test.js` accepts 208 to 299 only), so above 299 it fails "Unit suites
@@ -307,7 +347,8 @@ loader number kept (the heads in the 14:40 table are superseded):
   stylesheet were cache-busted`) accepted `script-loader.js?v=` 208 to 299 only, and #3436's number is 311 (293 to 299 were
   all taken by open PRs when it moved). The check is a floor, so the fix is one line: `[3-9]\d\d|\d{4,}` added to both
   patterns. #3472, #3473, #3474 and #3476 already carry that line byte for byte, so the PRs merge with no conflict on it
-  whichever lands first, and #3436 has it from `48ce600c7`. **#3461 (loader 300) does not, and will meet the same test** (true of its head then, `76f1ecf8d`; it widened its own pin
+  whichever lands first (true among themselves; against `main` it stopped when #3461 landed at 00:28:41, see the 15 Dec
+  section), and #3436 has it from `48ce600c7`. **#3461 (loader 300) does not, and will meet the same test** (true of its head then, `8b0be6a4e`; it widened its own pin
   at 22:02 UTC, see the 15 Dec section). It
   is a cache-busting pin, not a start-up or test-count ceiling; no ceiling was raised. The lesson for the next renumber: the
   full node bucket has to run on the tree **with the new number**, not only the quick gates.
