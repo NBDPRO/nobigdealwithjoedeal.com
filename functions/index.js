@@ -573,6 +573,11 @@ exports.reversePayment = require('./payment-reversal').reversePayment;
 // NBD-0181 (2026-12-15): take ONE duplicate CRM ledger entry for a Stripe
 // payment off an invoice (owner only, dry run first); Stripe is never touched.
 exports.removeDuplicateStripeEntry = require('./stripe-duplicate-entry').removeDuplicateStripeEntry;
+// One duplicate-customer check for every path that adds a customer (2026-12-15):
+// the browser paths ask checkCustomerMatch; Find duplicates' Merge is
+// mergeCustomers (owner only, dry run first, never deletes).
+exports.checkCustomerMatch = require('./customer-match-fns').checkCustomerMatch;
+exports.mergeCustomers = require('./customer-merge').mergeCustomers;
 
 // "Ok to text this customer from my phone?" (review R2-3-1 / R2-3-2,
 // 2026-10-06): the server check every phone send asks before Messages opens

@@ -37,6 +37,8 @@ const { FieldValue } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
 const { INTAKE_OPTIONAL } = require('./public-lead-intake-spec');
 const { createLeadWithCustomerId } = require('./customer-id-mint');
+const CM = require('./customer-match');
+const CMLogic = require('./customer-match-logic');
 
 // Tenant-zero (NBD) owner uid — Joe / jonathandeal459@gmail.com. Matches the
 // uid in set-jd-claims.js (companyId == uid solo convention). Overridable via
@@ -99,30 +101,35 @@ async function bridgeToCrm(collection, data, sourceId) {
   // two fresh Thumbtack leads as "no CRM card", and stale_days skipped them.
   leadDoc.updatedAt = FieldValue.serverTimestamp();
 
-  // Marketplace repeat (Thumbtack): the same phone already has a card in this
-  // tenant → attach the request to it rather than mint a duplicate. A lookup
-  // failure falls through to the normal create (a duplicate beats a lost lead).
-  if (L.dedupesByPhone(collection) && /^\d{10}$/.test(String(leadDoc.phoneDigits || ''))) {
+  // The shared customer check (customer-match.js, Jo 2026-12-15) replaces the
+  // phone-only Thumbtack check of 2026-10-03, and now covers every bridged
+  // form too: email, a real phone (main or alternate; a Thumbtack 669 proxy
+  // only corroborates), the street address with near spellings, and full name
+  // + ZIP when either side has no street. One strong match → the request is
+  // added to that customer and no card is created. A possible match → the card
+  // is created but held for review (dupReview). A failed lookup creates the
+  // card as before (a duplicate beats a lost lead). Every decision is logged.
+  const match = await CM.findCustomerMatch(db, {
+    companyId: target.companyId, ownerUid: target.ownerUid,
+    probe: Object.assign({ id }, leadDoc),
+  });
+  const logMeta = { companyId: target.companyId, source: 'bridge:' + collection, sourceRef: collection + '/' + sourceId };
+  if (match.decision === 'attach') {
     try {
-      const snap = await db.collection('leads')
-        .where('companyId', '==', target.companyId)
-        .where('phoneDigits', '==', leadDoc.phoneDigits)
-        .limit(10).get();
-      const match = L.pickPhoneMatch(snap.docs.map((d) => ({ id: d.id, data: d.data() || {} })));
-      if (match && match.id !== id) {
-        const patch = L.phoneDuplicatePatch(match.data, leadDoc, sourceId, new Date().toISOString());
-        if (patch) {
-          patch.updatedAt = FieldValue.serverTimestamp();
-          await db.collection('leads').doc(match.id).update(patch);
-        }
-        logger.info('leadBridge: repeat request attached to the existing lead (same phone)', {
-          collection, sourceId, leadId: match.id, attached: !!patch,
-        });
-        return;
-      }
+      const r = await CM.attachToExisting(db, match.leadId, leadDoc, { sourceId, label: leadDoc.source });
+      await CM.recordDecision(db, match, logMeta);
+      logger.info('leadBridge: request added to the existing customer', {
+        collection, sourceId, leadId: match.leadId, attached: r.attached, reasons: match.reasons,
+      });
+      return;
     } catch (e) {
-      logger.warn('leadBridge: phone dedup lookup failed — creating a new lead', { collection, sourceId, err: e && e.message });
+      logger.warn('leadBridge: attach failed, creating a new lead', { collection, sourceId, leadId: match.leadId, err: e && e.message });
+      match.decision = 'create';
+      match.error = 'attach failed: ' + (e && e.message);
     }
+  }
+  if (match.decision === 'review') {
+    Object.assign(leadDoc, CMLogic.reviewFlag(match, { source: 'bridge:' + collection, nowIso: new Date().toISOString() }));
   }
 
   try {
@@ -130,6 +137,7 @@ async function bridgeToCrm(collection, data, sourceId) {
     // overwriting a lead the rep may have already edited. The customerId is
     // minted in the same transaction (customer-id-mint.js) — failure-tolerant.
     const { customerId } = await createLeadWithCustomerId(db, db.collection('leads').doc(id), leadDoc, { nbdOwnerUid: NBD_OWNER_UID });
+    await CM.recordDecision(db, match, Object.assign({ newLeadId: id }, logMeta));
     logger.info('leadBridge: mirrored public lead into CRM', {
       collection, sourceId, leadId: id, companyId: target.companyId, ownerUid: target.ownerUid, customerId,
     });

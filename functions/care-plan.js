@@ -140,6 +140,20 @@ async function findOrCreateLead(db, data, carePlanId) {
   if (data.email) hit = liveFirst(await leads.where('companyId', '==', OWNER).where('email', '==', data.email).limit(5).get());
   if (!hit && data.phoneDigits) hit = liveFirst(await leads.where('companyId', '==', OWNER).where('phoneDigits', '==', data.phoneDigits).limit(5).get());
   if (hit) return { leadId: hit.id, lead: hit.data() || {}, created: false };
+  // The one duplicate-customer check (2026-12-15): an existing customer at the
+  // same address (or a second phone on file) is linked, not made twice.
+  const CM = require('./customer-match');
+  const cm = await CM.findCustomerMatch(db, { companyId: OWNER, probe: {
+    firstName: data.firstName, lastName: data.lastName, phone: data.phone, email: data.email, address: data.address, zip: data.zip,
+  } });
+  const logMeta = { companyId: OWNER, source: 'care-plan', sourceRef: COL + '/' + carePlanId };
+  if (cm.decision === 'attach' && cm.leadId) {
+    const snap = await leads.doc(cm.leadId).get();
+    if (snap.exists && (snap.data() || {}).deleted !== true) {
+      await CM.recordDecision(db, cm, logMeta);
+      return { leadId: cm.leadId, lead: snap.data() || {}, created: false };
+    }
+  }
 
   const LB = require('./lead-bridge-logic');
   const doc = LB.mapPublicLeadToLead({
@@ -154,9 +168,11 @@ async function findOrCreateLead(db, data, carePlanId) {
   doc.stageStartedAt = FieldValue.serverTimestamp();
   const ref = leads.doc(COL + '__' + carePlanId);
   const { createLeadWithCustomerId } = require('./customer-id-mint');
+  if (cm.decision === 'review') Object.assign(doc, require('./customer-match-logic').reviewFlag(cm, { source: 'care-plan', nowIso: new Date().toISOString() }));
   try {
     await createLeadWithCustomerId(db, ref, doc, { nbdOwnerUid: OWNER });
   } catch (e) { if (!isAlreadyExists(e)) throw e; }
+  await CM.recordDecision(db, cm, Object.assign({ newLeadId: ref.id }, logMeta));
   return { leadId: ref.id, lead: doc, created: true };
 }
 
