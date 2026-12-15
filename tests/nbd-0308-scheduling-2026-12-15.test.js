@@ -3,6 +3,8 @@
  * on Dec 14 2026 while scheduling a siding job (record NBD-0308).
  *
  *   1. Add Event had no end time, duration, timezone, assignee or notify toggle.
+ *   2. No Scheduled stage on the boards: a scheduled job sat in Installing,
+ *      and "Sold" / "Scheduled" typed or imported landed in New.
  *   3. The stage-move sheet was easy to miss, a stray tap reverted the move
  *      without a word, and the stage button lost its look after a move.
  *   4. Three separate scheduling fields: now one lead schedule (scheduledDate
@@ -340,6 +342,26 @@ console.log('\n#7 job address follows the customer address');
   await JM._internal.mirrorLead(db, 'L1', store.get('leads/L1'), { address: OLD });
   ok('the mirror trigger writes the corrected address onto the active job', store.get('leads/L1/jobs/j1').property.address === NEW, JSON.stringify(store.get('leads/L1/jobs/j1')));
   delete process.env.JOBS_MIRROR_ENABLED;
+}
+
+// ── #2: a Scheduled column and the Sold / Scheduled names ───────────────────
+console.log('\n#2 Scheduled stage');
+{
+  const { pathToFileURL } = require('url');
+  const M = await import(pathToFileURL(path.join(ROOT, 'docs/pro/js/crm-stages.js')).href);
+  const spine = require(path.join(ROOT, 'functions', 'job-spine-logic.js'));
+  ok('"Sold" reads as Contract Signed', M.normalizeStage('Sold') === 'contract_signed' && M.normalizeStage('sold') === 'contract_signed');
+  ok('"Scheduled" and "Sold/Scheduled" read as the scheduled job stage', M.normalizeStage('Scheduled') === 'crew_scheduled' && M.normalizeStage('Sold/Scheduled') === 'crew_scheduled');
+  ok('the server reads the same names the same way', spine.normalizeStageKey('Sold') === 'contract_signed' && spine.normalizeStageKey('Sold/Scheduled') === 'crew_scheduled');
+  const views = { simple: M.VIEW_SIMPLE, insurance: M.VIEW_INSURANCE, cash: M.VIEW_CASH, finance: M.VIEW_FINANCE };
+  const bad = Object.keys(views).filter((k) => {
+    const v = views[k];
+    const i = v.indexOf('crew_scheduled');
+    return !(i > v.indexOf('contract_signed') && i < v.indexOf('install_in_progress'));
+  });
+  ok('every sales board has a Scheduled column between Contract Signed and Installing', bad.length === 0, bad.join());
+  ok('a scheduled job sits in that column, not in Installing', M.resolveColumn('crew_scheduled', M.VIEW_CASH) === 'crew_scheduled');
+  ok('the other job stages still fold where they did', M.resolveColumn('materials_ordered', M.VIEW_CASH) === 'install_in_progress' && M.resolveColumn('final_payment', M.VIEW_CASH) === 'closed');
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

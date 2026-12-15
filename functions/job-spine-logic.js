@@ -64,6 +64,7 @@ const LEGACY_MAP = {
   'New': 'new', 'New Lead': 'new', 'Inspected': 'inspected', 'Estimate Sent': 'estimate_submitted',
   'Approved': 'contract_signed', 'In Progress': 'install_in_progress', 'Complete': 'closed', 'Lost': 'lost',
   'Contacted': 'contacted', 'Negotiating': 'negotiating', 'Closed Won': 'closed', 'Closed Lost': 'lost',
+  'Sold': 'contract_signed', 'Scheduled': 'crew_scheduled', 'Sold/Scheduled': 'crew_scheduled',
 };
 
 /**
