@@ -1,7 +1,7 @@
 DATA CORRECTIONS 2026-12-14 · DRY RUN · nothing is written
 offline: current values are from JFK's fix list (Dec 13-14), not read from Firestore; run on Joe's PC with ADC for live values
 Source: CRM master fix list 2026-12-14, section 4 (22 rows). Fix list part C (stale leads / reminders) is Joe's call and is not here.
-Note: Morgan-McCane is not a duplicate; Hatley is do-not-contact (no contact action for either).
+Note: J.M.-M. is not a duplicate; R.H. is do-not-contact (no contact action for either).
 Kinds: SET = proposed change · LOG = add a missing record · JOE DECIDES = no change until Joe picks · CHECK = verify only
 
 ━━ ROW 1 ━━ needs Joe first: Yes: Joe doesn't remember the true stage

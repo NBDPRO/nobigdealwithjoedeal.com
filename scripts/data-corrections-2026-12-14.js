@@ -57,7 +57,7 @@ const OFFLINE_LABEL = 'offline: current values are from JFK\'s fix list (Dec 13-
 //       'check'  verify only, no change
 // Text in «token» is a placeholder for a value kept out of this public file.
 // Printed in every run: two records that are never to be treated as rows here.
-const NOTE_LINE = 'Note: Morgan-McCane is not a duplicate; Hatley is do-not-contact (no contact action for either).';
+const NOTE_LINE = 'Note: J.M.-M. is not a duplicate; R.H. is do-not-contact (no contact action for either).';
 
 const MANIFEST = [
   { row: 1, records: [{ nbd: 'NBD-0267', who: 'R.P.' }], needsJoe: 'Yes: Joe doesn\'t remember the true stage',

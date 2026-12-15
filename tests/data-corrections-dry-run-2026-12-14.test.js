@@ -74,8 +74,8 @@ const db = trap({
      r9[0].kind === 'check' && /which invoice is void/.test(r9[0].proposed) && /\$800 invoice PAID 11\/3/.test(r9[0].current)
      && /\$2,500 is the lien position per the Dec 10 log/.test(r9[0].proposed)
      && r9.findIndex((c) => c.kind === 'check') < r9.findIndex((c) => c.kind === 'set'));
-  ok('note line: Morgan-McCane is not a duplicate; Hatley is do-not-contact',
-     /Morgan-McCane is not a duplicate; Hatley is do-not-contact/.test(S.NOTE_LINE));
+  ok('note line: J.M.-M. is not a duplicate; R.H. is do-not-contact',
+     /J.M.-M. is not a duplicate; R.H. is do-not-contact/.test(S.NOTE_LINE));
 
   const manifestText = JSON.stringify(S.MANIFEST);
   ok('manifest holds no phone number or email', !/@[\w-]+\.\w/.test(manifestText) && !/\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(manifestText));
@@ -106,7 +106,7 @@ const db = trap({
   const o2 = [];
   const off = await S.run({ argv: ['--offline', '--private', path.join(__dirname, 'no-such-private-file.json')], db: null, print: (s) => o2.push(s) });
   ok('--offline needs no db and prints the offline label', off.exitCode === 0 && o2[1] === S.OFFLINE_LABEL);
-  ok('--offline prints the Morgan-McCane / Hatley note line', o2.includes(S.NOTE_LINE));
+  ok('--offline prints the J.M.-M. / R.H. note line', o2.includes(S.NOTE_LINE));
   ok('--offline lists every row 1..22', [...Array(22).keys()].every((i) => o2.some((l) => l.startsWith('━━ ROW ' + (i + 1) + ' ━━'))));
   ok('--offline without the private file keeps names and surname-bearing numbers out (initials only)',
      !o2.some((l) => /PATE|Pate|Marmet/.test(l)) && o2.some((l) => /NBD-0267 · R\.P\./.test(l)));
