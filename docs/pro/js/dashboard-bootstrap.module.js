@@ -4659,8 +4659,9 @@
       delete copy.createdAt;
       delete copy.updatedAt;
       // A copy is a new, unsigned estimate: no signature state, and never the
-      // server-only signed price (firestore.rules refuses it on create).
-      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt']
+      // server-only signed price (firestore.rules refuses it on create). It was
+      // never sent either, so it carries no "Estimate sent" stamp.
+      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents']
         .forEach((k) => { delete copy[k]; });
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);

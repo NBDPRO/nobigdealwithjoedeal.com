@@ -662,8 +662,9 @@ and sits on main (PR "Estimate follow-ups"). Sections A and B are one commit, C 
   total in cents and writes exactly two keys on `estimates/{id}`: `signatureSentAt` (server timestamp) and
   `signatureSentCents` (integer cents, greater than zero). `customer-estimate-log.js` `sentLine(est)` (pure) builds the line and
   `customer-bootstrap.module.js` prints it under the metadata line of each estimate row. A re-send overwrites the stamp.
-- **A refused or slow stamp never breaks the send.** The write is awaited after the send is reported; a rejection is
-  logged (`estimate-sent stamp failed`, the error code only, no customer) and the send stays "sent".
+- **A refused or slow stamp never breaks the send.** The write is fire-and-forget after the send is reported (not
+  awaited, so a slow one holds nothing up); a rejection is logged (`estimate-sent stamp failed`, the error code only, no
+  customer) and the send stays "sent".
 - **No rules and no functions change.** `firestore.rules` is byte-identical to its merge base. The estimates update rule is
   a denylist (`didNotChange`), and `estimateStaffEdit()` freezes only the server-mirrored signing keys, so the creator, a
   manager and a company admin can write the two new keys; a rep who is not the creator, a viewer and another company
@@ -673,10 +674,18 @@ and sits on main (PR "Estimate follow-ups"). Sections A and B are one commit, C 
   on. `signatureSentAt` is already read (never written before) by `notif-bell.js`, `needs-attention-filter.js` and
   `functions/handlers/admin.js`, so they now see e-sign sends. That is a visible side effect and was intended, but name it
   if someone asks why the bell moved.
+- **Duplicate does not copy it.** A copy was never sent, so `window._duplicateEstimate` (`dashboard-bootstrap.module.js`) strips
+  `signatureSentAt` and `signatureSentCents` with the other signing keys. Found by the final review: without it a copy
+  attached to a customer printed the original's date and amount, and the needs-attention list and the bell read it as a
+  stale send. Pinned in section 12 of `estimate-send-messages-2026-12-10` (the real function, a stamped original, the
+  real `sentLine`; red when the two keys are taken off the list).
 - **Known limits.** The stamp is client-written display evidence; anyone with devtools can forge it on their own
   estimate. The authoritative send record is the server's signature envelope. If the write after the send fails, the page
   shows no "Estimate sent" for a send that did happen (false negative, never a false positive). Estimates sent before
-  this change have no stamp and are not back-filled.
+  this change have no stamp and are not back-filled. The stamp is never cleared: if an emailed estimate is later re-sent
+  link-only or in person, or re-priced after the envelope was declined or expired, the row keeps the earlier send's
+  date and amount (the server voids the old envelope on a re-send, so that line can describe a contract the homeowner
+  can no longer open).
 
 ### B. Unsaved drafts survive sign-out for the same person (30 days)
 

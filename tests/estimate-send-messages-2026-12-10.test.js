@@ -1123,6 +1123,29 @@ async function main() {
     const w2 = stamps(T2);
     const id2 = ids(T2)[0];
     ok('a re-send writes again, with the total of the version just sent', r2 === 'sent' && w2.length === 2 && w2[1][2].signatureSentCents === centsOf(T2.fs['estimates/' + id2]) && w2[1][2].signatureSentCents !== w2[0][2].signatureSentCents, w2.map((c) => c[2]));
+
+    // A copy is a new estimate that was never sent: Duplicate must not carry the "Estimate sent" stamp onto it (found in
+    // review: a copy attached to a customer printed the original's date and amount, and the needs-attention list read it
+    // as a stale send). The REAL window._duplicateEstimate runs from dashboard-bootstrap.module.js on a stubbed store.
+    {
+      const boot4 = read('docs/pro/js/dashboard-bootstrap.module.js');
+      const dStart = boot4.indexOf('window._duplicateEstimate = async (id) => {');
+      const dEnd = boot4.indexOf('\n  };\n', dStart);
+      ok('fixture: the real _duplicateEstimate is found in dashboard-bootstrap.module.js', dStart > 0 && dEnd > dStart);
+      const written = [];
+      const Wd = { _user: { uid: 'u1' }, _estimates: [{ id: 'E1', name: 'Oak roof', grandTotal: 12345.67, leadId: 'L1', signatureStatus: 'sent', signatureEnvelopeId: 'env1', signedPrice: 99, signatureSentAt: new Date(1700000000000), signatureSentCents: 1234567 }] };
+      const run = new Function('window', 'addDoc', 'collection', 'serverTimestamp', 'loadEstimates', 'db', boot4.slice(dStart, dEnd + 5));
+      run(Wd, async (_c, doc) => { written.push(doc); return { id: 'E2' }; }, () => 'estimates', () => 'ts', async () => {}, {});
+      const newId = await Wd._duplicateEstimate('E1');
+      const cp = written[0] || {};
+      ok('Duplicate returns the new id and writes one copy', newId === 'E2' && written.length === 1, [newId, written.length]);
+      ok('the copy carries no "Estimate sent" stamp (neither the date nor the amount)', !('signatureSentAt' in cp) && !('signatureSentCents' in cp), Object.keys(cp));
+      ok('...nor any other signing state (status, envelope, signed price), as before', !('signatureStatus' in cp) && !('signatureEnvelopeId' in cp) && !('signedPrice' in cp), Object.keys(cp));
+      const Log = require(path.join(ROOT, 'docs', 'pro', 'js', 'customer-estimate-log.js'));
+      ok('fixture: the real sentLine prints a line for the stamped original (so an empty answer for the copy means something)', !!Log && typeof Log.sentLine === 'function' && /^Estimate sent/.test(String(Log.sentLine(Wd._estimates[0]) || '')), Log && Log.sentLine && Log.sentLine(Wd._estimates[0]));
+      ok('...so the customer page prints no "Estimate sent" line for the copy', !!Log && !Log.sentLine(cp), Log && Log.sentLine && Log.sentLine(cp));
+      ok('...and the original keeps its stamp (the source estimate is untouched)', Wd._estimates[0].signatureSentCents === 1234567);
+    }
   });
 
   console.log('\n──────────────────────────────────────────────────');
