@@ -6404,9 +6404,10 @@
     const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
-    // Estimate margin floor (2026-11-17): off unless set, no default. Written
+    // Estimate margin floor (2026-11-17): off unless a floor is set. Written
     // only when a box is filled in, or to clear a floor that is set now, so a
-    // company that never touches it stores nothing.
+    // company that never touches it stores nothing. A blank target or danger
+    // line is stored blank; margin-floor.js fills it from DEFAULT_BANDS.
     const mfNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.marginFloor) || null;
     const mfPct = (id) => {
       const n = parseFloat(document.getElementById(id)?.value);
@@ -6414,8 +6415,9 @@
     };
     const mfFloor = mfPct('cp_pricing_marginFloor_floorPct');
     const mfTarget = mfFloor === null ? null : mfPct('cp_pricing_marginFloor_targetPct');
+    const mfDanger = mfFloor === null ? null : mfPct('cp_pricing_marginFloor_dangerPct');
     if (mfFloor !== null || (mfNow && mfNow.floorPct != null)) {
-      out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget } });
+      out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget, dangerPct: mfDanger } });
     }
     // Supplier price compare (2026-11-17): same rule, off unless set, no default.
     const scNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.supplierCompare) || null;
@@ -6565,6 +6567,8 @@
     if (mfFloorEl) mfFloorEl.value = mf.floorPct != null ? mf.floorPct : '';
     const mfTargetEl = document.getElementById('cp_pricing_marginFloor_targetPct');
     if (mfTargetEl) mfTargetEl.value = mf.targetPct != null ? mf.targetPct : '';
+    const mfDangerEl = document.getElementById('cp_pricing_marginFloor_dangerPct');
+    if (mfDangerEl) mfDangerEl.value = mf.dangerPct != null ? mf.dangerPct : '';
     const sc = (p.pricing && p.pricing.supplierCompare) || {};
     const scTaxEl = document.getElementById('cp_pricing_supplierCompare_taxPct');
     if (scTaxEl) scTaxEl.value = sc.purchaseTaxPct != null ? sc.purchaseTaxPct : '';
