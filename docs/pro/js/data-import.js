@@ -545,9 +545,12 @@
 
       // Dedup against existing leads + already-imported leads (which
       // we accumulate locally so a CSV with internal duplicates also
-      // dedups within itself).
+      // dedups within itself). Only for a row the server did not answer:
+      // the server's 'create' / 'review' stand. The local rule keys on the
+      // text before the first comma, so "123 Main St" in two towns (or with
+      // no town) scored 'high' and dropped a real new customer.
       let isDupe = false;
-      if (window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
+      if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
         const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
         if (matches.some(m => m.confidence === 'high')) {
           isDupe = true;
