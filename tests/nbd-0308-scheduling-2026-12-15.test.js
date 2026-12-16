@@ -243,6 +243,24 @@ console.log('\n5. Customer page sections load together');
   // insurance-claim.js and profit-tracker.js load after this module, so those
   // two panels wait for the page's scripts instead of riding on the old slow order.
   ok('the sections start together; the claim and profit panels wait for the page scripts', /const _pageScriptsReady = new Promise[\s\S]*?DOMContentLoaded[\s\S]*?const _sectionLoads = \[[\s\S]*?loadTimeline\(id, lead\)[\s\S]*?loadAllCustomerPhotos\(id\)[\s\S]*?loadDocuments\(id\)[\s\S]*?loadEstimates\(id\)[\s\S]*?loadNotes\(id\)[\s\S]*?\];[\s\S]*?_sectionLoads\.push\(\(async \(\) => \{\s*await _pageScriptsReady;[\s\S]*?renderCostPanel\('profitPanel', id\)[\s\S]*?renderClaimWorkflow\('insuranceClaimWorkflow', id\)[\s\S]*?_sectionLoads\.push\([\s\S]*?loadNewPortalSections\(id\)[\s\S]*?await Promise\.allSettled\(_sectionLoads\)/.test(boot));
+  // The guard behind that: any section load that calls into a script customer.html
+  // lists AFTER the page module has to wait for _pageScriptsReady. Derived from the
+  // page itself, so the next section added to the list is checked too.
+  {
+    const html = read('docs/pro/customer.html');
+    const afterModule = [...html.slice(html.indexOf('js/customer-bootstrap.module.js')).matchAll(/<script defer src="js\/([\w.-]+\.js)/g)].map((m) => m[1]);
+    const tail = boot.slice(boot.indexOf('const _sectionLoads = ['), boot.indexOf('await Promise.allSettled(_sectionLoads)')).replace(/^\s*\/\/.*$/gm, '');
+    const entries = tail.split(/\(async \(\) => /).slice(1);
+    const lateCalls = [];
+    entries.forEach((e) => {
+      const names = [...e.matchAll(/(?:window\.|__NBD_CALL_REGISTRY\.)(\w+)\??\./g), ...e.matchAll(/(?:window\.|__NBD_CALL_REGISTRY\.)(\w+)\(/g)].map((m) => m[1]);
+      const defines = (f, n) => { const t = read('docs/pro/js/' + f); return t.indexOf('window.' + n + ' =') > -1 || t.indexOf(' ' + n + ': ') > -1; };
+      const late = names.filter((n) => afterModule.some((f) => defines(f, n)));
+      if (late.length) lateCalls.push({ late, waits: /await _pageScriptsReady/.test(e) });
+    });
+    ok('the section loads that call a late script (documents, portal sections, claim, profit) are found', lateCalls.length >= 3);
+    ok('every one of them waits for _pageScriptsReady: ' + JSON.stringify(lateCalls.filter((c) => !c.waits).map((c) => c.late)), lateCalls.every((c) => c.waits));
+  }
   const page = parseTags(read('docs/pro/customer.html'));
   const notes = page.byId('notesList');
   ok('Notes says Loading until the read comes back, not "No notes yet"', !!notes && notes.text.indexOf('Loading notes') > -1 && notes.text.indexOf('No notes yet') === -1);

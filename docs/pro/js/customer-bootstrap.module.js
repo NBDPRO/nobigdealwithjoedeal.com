@@ -1127,7 +1127,9 @@ async function loadCustomerData(id) {
       // count from one read of leads/{id}/documents, and renders its own
       // error state on failure (deliberately NOT an empty state, which is
       // what used to make a broken read look like a customer with no docs).
-      (async () => { try { await window.loadDocuments(id); }
+      // customer-documents.js is a defer script placed after this module, so it
+      // waits for the page's scripts (_pageScriptsReady) like the panels below.
+      (async () => { try { await _pageScriptsReady; await window.loadDocuments(id); }
         catch (e) { console.error('Documents load failed:', e); } })(),
       (async () => { try { await window.loadEstimates(id); }
         catch (e) { console.error('Estimates load failed:', e); } })(),
@@ -1170,7 +1172,8 @@ async function loadCustomerData(id) {
     // T3-C, 2026-09-18). Deliberately unguarded, as before: a missing entry
     // throws into this catch and skips BOTH, exactly like the old window calls.
     // NBD-0308: started alongside the loads above, not after them.
-    _sectionLoads.push((async () => { try {
+    // customer-tasks-ui.js is also placed after this module: wait for the page's scripts.
+    _sectionLoads.push((async () => { await _pageScriptsReady; try {
       await window.__NBD_CALL_REGISTRY.loadNewPortalSections(id);
       // Setup contact tab
       window.__NBD_CALL_REGISTRY.setupContactTab(lead);
