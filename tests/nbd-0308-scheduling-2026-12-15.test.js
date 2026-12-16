@@ -254,7 +254,8 @@ console.log('\n5. Customer page sections load together');
     const lateCalls = [];
     entries.forEach((e) => {
       const names = [...e.matchAll(/(?:window\.|__NBD_CALL_REGISTRY\.)(\w+)\??\./g), ...e.matchAll(/(?:window\.|__NBD_CALL_REGISTRY\.)(\w+)\(/g)].map((m) => m[1]);
-      const late = names.filter((n) => afterModule.some((f) => new RegExp('window\\.' + n + '\\s*=|\\b' + n + '\\s*:').test(read('docs/pro/js/' + f))));
+      const defines = (f, n) => { const t = read('docs/pro/js/' + f); return t.indexOf('window.' + n + ' =') > -1 || t.indexOf(' ' + n + ': ') > -1; };
+      const late = names.filter((n) => afterModule.some((f) => defines(f, n)));
       if (late.length) lateCalls.push({ late, waits: /await _pageScriptsReady/.test(e) });
     });
     ok('the section loads that call a late script (documents, portal sections, claim, profit) are found', lateCalls.length >= 3);

@@ -1173,8 +1173,7 @@ async function loadCustomerData(id) {
     // throws into this catch and skips BOTH, exactly like the old window calls.
     // NBD-0308: started alongside the loads above, not after them.
     // customer-tasks-ui.js is also placed after this module: wait for the page's scripts.
-    _sectionLoads.push((async () => { try {
-      await _pageScriptsReady;
+    _sectionLoads.push((async () => { await _pageScriptsReady; try {
       await window.__NBD_CALL_REGISTRY.loadNewPortalSections(id);
       // Setup contact tab
       window.__NBD_CALL_REGISTRY.setupContactTab(lead);
