@@ -3037,7 +3037,23 @@ window.setUploadPhase = function(phase) {
   window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
-  picker.querySelectorAll('button[data-arg]').forEach(function(b) {
+  let btns = picker.querySelectorAll('button[data-arg]');
+  if (!btns.length) {
+    // The buttons are made here, not in customer.html, to keep that page
+    // inside its size budget (dashboard-boot-budget). The page's own
+    // data-action delegate handles their clicks.
+    UPLOAD_PHASES.concat(UPLOAD_SORT_LATER).forEach(function(p) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'upload-phase-btn';
+      b.setAttribute('data-action', 'setUploadPhase');
+      b.setAttribute('data-arg', p);
+      b.textContent = p;
+      picker.appendChild(b);
+    });
+    btns = picker.querySelectorAll('button[data-arg]');
+  }
+  btns.forEach(function(b) {
     const on = b.getAttribute('data-arg') === phase;
     b.classList.toggle('is-active', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');

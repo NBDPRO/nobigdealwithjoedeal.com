@@ -121,7 +121,7 @@ const head = page.slice(page.indexOf('<div class="panel-head-actions est-head-ac
 ok('Estimates header has the Quick Quote button first', head.indexOf('<button class="btn btn-orange ui-btn-sm" data-action="openQuickQuote"') !== -1
   && head.indexOf('data-action="openQuickQuote"') < head.indexOf('data-action="_openInDashboardEstimate"'));
 ok('on phones Quick Quote is the full-width first button', /\[data-action="openQuickQuote"\] \{ grid-column:1 \/ -1; order:-1; \}/.test(page));
-ok('customer page loads the logic before the screen, deferred', /<script defer src="js\/quick-quote-logic\.js\?v=\d+"><\/script>\s*<script defer src="js\/quick-quote\.js\?v=\d+"><\/script>/.test(page));
+ok('customer page loads the screen deferred (it fetches the logic on first open)', /<script defer src="js\/quick-quote\.js\?v=\d+"><\/script>/.test(page));
 ok('one filled orange button in the estimates header', (head.match(/btn btn-orange/g) || []).length === 1);
 ok('the send screen shows From before Send', ui.indexOf("'From'") !== -1 && ui.indexOf("'From'") < ui.indexOf("'Send to '"));
 

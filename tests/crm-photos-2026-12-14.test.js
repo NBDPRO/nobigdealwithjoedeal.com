@@ -190,8 +190,16 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
   {
     const picker = PAGE.byId('uploadPhasePicker');
     ok('the upload modal has a phase picker', !!picker);
-    const phases = picker ? picker.$$('button[data-action=setUploadPhase]').map((b) => b.attrs['data-arg']) : [];
+    // The buttons are built by setUploadPhase (customer.html size budget):
+    // an empty picker gets one setUploadPhase button per phase, once.
+    const built = [];
+    const S0 = sandbox();
+    Object.assign(S0.els.uploadPhasePicker, { querySelectorAll: () => built.slice(), appendChild: (e) => built.push(e) });
+    S0.win.document.createElement = () => makeEl({});
+    vm.runInContext('window.setUploadPhase("During"); window.setUploadPhase("After");', S0.win);
+    const phases = built.map((b) => (b.getAttribute('data-action') === 'setUploadPhase' ? b.getAttribute('data-arg') : '?'));
     ok('...with Before, During, After and Sort later, each a setUploadPhase button', phases.join() === 'Before,During,After,Sort later', phases.join());
+    ok('...built once, with After pressed', built.length === 4 && built.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,true,false');
     ok('...and no inline style', !!picker && !picker.has('style') && picker.$$('[style]').length === 0);
     ok('the picker sits inside the upload modal', !!picker && !!PAGE.byId('uploadModal') && PAGE.byId('uploadModal').contains(picker));
     // A rule in customer-bootstrap.css whose selector targets the .upload-phase-btn class and sets something.

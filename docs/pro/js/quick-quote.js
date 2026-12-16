@@ -22,7 +22,10 @@
   'use strict';
   if (window.openQuickQuote) return;
 
-  var QQ = window.NBDQuickQuote;
+  // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
+  // the customer page boots without it (dashboard-boot-budget tag ceiling).
+  var QQ = window.NBDQuickQuote || null;
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=2';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -470,7 +473,19 @@
   /** Open a new quote, or an existing quick quote by its estimate record. */
   window.openQuickQuote = function (rec) {
     if (window.NBDRole && !window.NBDRole.guard()) return;
+    if (!QQ) QQ = window.NBDQuickQuote || null;
+    if (!QQ && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      window.ScriptLoader.load(LOGIC_SRC).then(function () {
+        QQ = window.NBDQuickQuote || null;
+        if (QQ) openNow(rec);
+        else toast('Quick Quote did not load. Refresh the page.', 'error');
+      }, function () { toast('Quick Quote did not load. Refresh the page.', 'error'); });
+      return;
+    }
     if (!QQ) { toast('Quick Quote did not load. Refresh the page.', 'error'); return; }
+    openNow(rec);
+  };
+  function openNow(rec) {
     var lead = window._currentLead || window._leadDoc || null;
     if (!lead || !window._customerId) { toast('The customer is still loading. Try again in a moment.', 'warn'); return; }
     var d = QQ.defaultDates();
@@ -482,7 +497,7 @@
     shell();
     renderEditor();
     window.nbdModal.open('qqModal', { static: true });
-  };
+  }
 
   // Buttons use data-action="openQuickQuote": the customer page's own
   // delegate (customer-tasks-ui.js _nbdCustomerActionDispatch) calls it, so

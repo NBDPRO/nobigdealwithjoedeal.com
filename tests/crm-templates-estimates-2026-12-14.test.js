@@ -290,8 +290,14 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     let saved = null;
     env.win.JobTemplates.createEstimate = (sel, opts) => { saved = opts; return Promise.resolve({ id: 'est1' }); };
     env.byId.jtLeadSel = { value: lead.id };
+    // This template's sealant line has no cost in a bare sandbox, and Save
+    // refuses an unpriced line (main #3466). That gate has its own tests;
+    // here it is set aside so the save can show where the lead goes.
+    const realIsUnpriced = env.win.JobTemplates.isUnpriced;
+    env.win.JobTemplates.isUnpriced = () => false;
     env.click('create-estimate');
     await new Promise((r) => setTimeout(r, 0));
+    env.win.JobTemplates.isUnpriced = realIsUnpriced;
     ok('Save writes the estimate to that customer', saved && saved.leadId === lead.id && saved.taxOn === false, saved && { leadId: saved.leadId, taxOn: saved.taxOn });
 
     // Send from the dashboard (no Quick Quote here): hand-off + navigate
@@ -366,6 +372,18 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     env3.win._customerId = 'L1'; env3.win._currentLead = { id: 'L1' }; env3.win.nbdModal = { open() {}, close() {} };
     await new Promise((r) => setTimeout(r, 700));
     ok('a hand-off older than ten minutes is dropped', got3 === null);
+
+    // The customer page boots without the shared logic (boot-budget tag
+    // ceiling): the first open fetches it, then opens.
+    const env4 = makeSandbox();
+    const asked = [], toasts4 = [];
+    env4.win.showToast = (m) => toasts4.push(String(m));
+    env4.win.ScriptLoader = { load: (src) => { asked.push(src); load(env4, 'docs/pro/js/quick-quote-logic.js'); return Promise.resolve(); } };
+    load(env4, 'docs/pro/js/quick-quote.js');
+    env4.win.openQuickQuote();
+    await new Promise((r) => setTimeout(r, 0));
+    ok('the first open fetches quick-quote-logic.js once', asked.length === 1 && /\/pro\/js\/quick-quote-logic\.js\?v=\d+$/.test(asked[0]), asked);
+    ok('...then carries on with the open (here: the customer is not loaded yet)', !!env4.win.NBDQuickQuote && /customer is still loading/.test(toasts4.join('|')), toasts4);
   }
 
   // ══════════════════════════════════════════════════════════════════

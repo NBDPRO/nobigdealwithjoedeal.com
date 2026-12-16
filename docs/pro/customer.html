@@ -1508,8 +1508,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
    gets neither. Wherever the panel is narrow (every phone, and the ~330px
    right-hand column on desktop, where the same cluster squashed the
    title) the actions get their own row: Quick Quote first and full
-   width (2026-12-14, J-021), Log Estimate / Job Templates sharing the row
-   below, Build Estimate full width under them, one size for all four. !important only because the markup carries inline sizes and
+   width, Log Estimate / Job Templates below, Build Estimate full width
+   last. !important only because the markup carries inline sizes and
    the leaking rule is itself !important. */
 @media (max-width:640px), (min-width:901px) {
   .est-head-actions { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; flex:1 1 100%; }
@@ -1795,8 +1795,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
            Call     -> taps #callLink (dials + the header's Comm Log entry)
            Text     -> sms: composer, logged like the bottom bar's Text
            Note     -> openNotesModal (the same sheet as "Open larger editor")
-           Estimate -> openQuickQuote (the Estimates panel's Quick Quote; J-021,
-                       2026-12-14: Build Estimate stays in that panel)
+           Estimate -> openQuickQuote (the Estimates panel's Quick Quote)
            Payment  -> NBDCustomerInvoices.recordPayment (Invoices' Record payment)
            Navigate -> directions to the job address in Maps
          Wired by js/customer-phone-order.js; Email lives in "More" below. -->
@@ -2132,9 +2131,6 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
           <div class="panel-title" style="margin:0;" id="estimatesPanelTitle">Estimates</div>
           <div class="panel-head-actions est-head-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-            <!-- 2026-12-14, J-021: Quick Quote first. Flat-price lines, an
-                 optional add-on, terms, PDF and a send screen that shows From,
-                 all on this page with the customer filled in (quick-quote.js). -->
             <button class="btn btn-orange ui-btn-sm" data-action="openQuickQuote"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z"/></svg> Quick Quote</button>
             <button class="btn btn-ghost ui-btn-sm" data-action="openEstimateModal"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5l2 2h7a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1z"/></svg> Log Estimate</button>
             <!-- 2026-09-17, Jo: job templates are way faster than a full
@@ -2698,16 +2694,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
       <div class="upload-hint">JPG, PNG, HEIC, HEIF, WebP, AVIF • Max 15 MB per file</div>
     </div>
 
-    <!-- Phase for the photos in this batch (J-021, 2026-12-14). openUploadModal
-         presets it from the photo tab in view (else During); setUploadPhase
-         keeps aria-pressed and .is-active in step. Sort later uploads the
-         batch with no phase, for Review & Sort. -->
     <div class="upload-phase" id="uploadPhasePicker" role="group" aria-label="Phase for these photos">
       <span class="upload-phase-label">Phase</span>
-      <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="Before" aria-pressed="false">Before</button>
-      <button type="button" class="upload-phase-btn is-active" data-action="setUploadPhase" data-arg="During" aria-pressed="true">During</button>
-      <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="After" aria-pressed="false">After</button>
-      <button type="button" class="upload-phase-btn" data-action="setUploadPhase" data-arg="Sort later" aria-pressed="false">Sort later</button>
     </div>
     
     <div class="upload-preview" id="uploadPreview"></div>
@@ -2975,9 +2963,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager and small; the lazy docgen bundle reads it. -->
 <script defer src="js/ky-insurance-law.js?v=8"></script>
-<!-- Quick Quote (2026-12-14, J-021): shared math/PDF/wording, then the screen. -->
-<script defer src="js/quick-quote-logic.js?v=2"></script>
-<script defer src="js/quick-quote.js?v=3"></script>
+<!-- Quick Quote (J-021); loads quick-quote-logic.js on first open. -->
+<script defer src="js/quick-quote.js?v=4"></script>
 <script defer src="js/booking-events.js?v=2"></script>
 <script defer src="js/customer-quick-actions.js?v=3"></script>
 <script defer src="js/customer-phone-order.js?v=1"></script>
