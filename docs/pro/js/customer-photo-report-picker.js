@@ -332,7 +332,8 @@
     if (!_reportOptionsFn()
         && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
       window.ScriptLoader.loadBundle('photos').then(function () {
-        if (_reportOptionsFn() && state && state.mode !== 'roofhealth') setPreset(state.mode);
+        if (state && state.mode === 'roofhealth') return; // Roof Health has its own form
+        if (_reportOptionsFn() && state) setPreset(state.mode);
       }).catch(function () { /* builder still works on the report's own defaults */ });
     }
   };
