@@ -174,13 +174,16 @@ const AT = require(path.join(ROOT, 'functions/missed-call-autotext.js'));
   const send = async (m) => { sent.push(m); return { sid: 'SM1' }; };
   const missed = Object.assign({}, cube, { status: 'short', direction: 'inbound', durationSec: 0 });
   const quiet = { info() {}, warn() {} };
-  const r = await AT.maybeAutoTextMissedCall({ db: fdb, call: missed, nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: 'O', logger: quiet });
+  // NBD's own key (2026-12-15): any other key is now another company's path,
+  // which asks that company's own missed-call switch first.
+  const NBDK = require(path.join(ROOT, 'functions', 'sms-texting-gate.js')).NBD_OWNER_UID;
+  const r = await AT.maybeAutoTextMissedCall({ db: fdb, call: missed, nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: NBDK, logger: quiet });
   ok('a consented customer Thursday just talked to gets no auto-text', !r.sent && sent.length === 0, r);
   ok('…and the reason says Thursday answered', r.reason === 'thursday_answered', r.reason);
-  const r2 = await AT.maybeAutoTextMissedCall({ db: fdb, call: Object.assign({}, missed, { thursdayProjectionId: 'thursday_bland_calls__t1' }), nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: 'O', logger: quiet });
+  const r2 = await AT.maybeAutoTextMissedCall({ db: fdb, call: Object.assign({}, missed, { thursdayProjectionId: 'thursday_bland_calls__t1' }), nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: NBDK, logger: quiet });
   ok('a ring already linked to Thursday\'s copy is skipped before any read', r2.reason === 'thursday_answered' && sent.length === 0, r2);
   store.delete('thursday_calls/bland_calls__t1');
-  const r3 = await AT.maybeAutoTextMissedCall({ db: fdb, call: Object.assign({}, missed, { id: 'cube_t2' }), nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: 'O', logger: quiet });
+  const r3 = await AT.maybeAutoTextMissedCall({ db: fdb, call: Object.assign({}, missed, { id: 'cube_t2' }), nowMs: at + 10 * 60000, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send, tenantKey: NBDK, logger: quiet });
   ok('control: with no Thursday call it goes on to the later gates', r3.reason !== 'thursday_answered' && r3.reason !== 'thursday_check_failed', r3);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

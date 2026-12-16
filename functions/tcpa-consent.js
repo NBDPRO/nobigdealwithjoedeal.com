@@ -183,6 +183,30 @@ const CONSENT_TEXTS = Object.freeze({
     V3_HEAD + 'severe weather near my ZIP code (storm alerts, usually 2–4 per season) '
     + 'and related follow-up, such as inspection scheduling and replies to my questions. ' + V3_TAIL,
 });
+// Another company's own consent (2026-12-15, missed-call texts on each
+// company's own number). Every version above names No Big Deal Home
+// Solutions, so none of them is consent to a text from any other company.
+// A company's own wording joins this registry only after counsel approves it
+// and that company's own web form stamps it on the lead (with
+// tcpaConsentCompanyId). Until then it stays empty, so no other company's
+// lead has a consent record an automated text can use.
+const COMPANY_CONSENT_TEXTS = Object.freeze({});
+
+/**
+ * A stored consent that covers a text from THIS company: the strict
+ * tcpaConsent === true, the lead is the company's, the form that stamped it
+ * was the company's, and its version is a registered company wording.
+ * Reads module.exports.COMPANY_CONSENT_TEXTS so a test can stand one in.
+ */
+function hasCompanyConsent(doc, companyId) {
+  const cid = String(companyId || '');
+  if (!cid || !hasWrittenConsent(doc)) return false;
+  if (doc.companyId !== cid || doc.tcpaConsentCompanyId !== cid) return false;
+  const v = doc.tcpaConsentText;
+  const texts = module.exports.COMPANY_CONSENT_TEXTS || {};
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(texts, v);
+}
+
 const CONSENT_VERSION = 'tcpa-v3-2026-10-15';
 const INSPECT_CONSENT_VERSION = 'tcpa-inspect-v3-2026-10-15';
 const ESTIMATE_CONSENT_VERSION = 'tcpa-estimate-v3-2026-10-15';
@@ -247,12 +271,14 @@ module.exports = {
   CONSENT_FIELD,
   CONSENT_COLLECTIONS,
   CONSENT_TEXTS,
+  COMPANY_CONSENT_TEXTS,
   CONSENT_VERSION,
   INSPECT_CONSENT_VERSION,
   ESTIMATE_CONSENT_VERSION,
   STORM_ALERTS_CONSENT_VERSION,
   parseSubmittedConsent,
   hasWrittenConsent,
+  hasCompanyConsent,
   smsAckGate,
   consentVersionForKind,
   consentSourcePath,

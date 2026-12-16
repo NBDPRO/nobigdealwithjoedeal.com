@@ -30,6 +30,10 @@ Board job J-021. Customer names and contact details stay out of this note.
 5. **Notes and "Loading…".** The customer page waits for its sections
    together, and Notes refreshes after a stage move instead of showing
    "No notes yet" until a reload.
+   Update 2026-12-15: the claim and profit panels now wait for the page's
+   scripts (`_pageScriptsReady`). Their scripts load after the page module,
+   and the old one-by-one loads had been giving them time; without the wait
+   the claim panel sometimes stayed empty (the claim-panel E2E caught it).
 6. **Portal link send.** Fixed on main first by CRM-028 (#3471): a
    platform text or email of the portal link asks the rep, with the words,
    before it goes (`portal-link-helpers.js`, through `nbdConfirm`).
