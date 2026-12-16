@@ -112,4 +112,6 @@
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/payment-terms-settings.js?v=19'); } catch (e) { /* Settings works without it */ }
   // Company Profile's Estimate scope fields (2026-12-09) ride the same lazy bundle; saving skips them if this has not loaded.
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/estimate-scope-settings.js?v=4'); } catch (e) { /* Settings works without it */ }
+  // Company Profile's "Videos for booked customers" playlist link (2026-12-16) rides the same lazy bundle the same way.
+  try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/booking-playlist-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
 })();
