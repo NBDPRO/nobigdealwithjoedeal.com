@@ -26,8 +26,8 @@
  *     already-in-the-book customer listed 2+ times, was imported again: the
  *     server pushed every probe into the "rows above" list, including a row it
  *     had just answered 'attach' (not imported), so a later repeat matched two
- *     strong candidates and came back 'review'. An 'attach' row is not
- *     imported, so it is no longer a candidate for the rows below it.
+ *     strong candidates and came back 'review'. (Superseded by Repair 3: the
+ *     'attach' row stays a candidate, as an alias of the customer it repeats.)
  *   - checkMany sends 300 rows per call and the server only sees the book plus
  *     the rows of its own call, so a repeat of a row in an earlier batch came
  *     back 'create'.
@@ -41,6 +41,22 @@
  * already in the book (loadTenantLeads is a live read), so every signal the
  * server rule uses works across the batch edge, at any row count. The backstop
  * is gone.
+ *
+ * Repair 3 (2026-12-16, third review): dropping the 'attach' row from the rows
+ * above (Repair 1) let a duplicate through when only that skipped row matched
+ * it: "Robert Smith, phone" / "Robert Smith, same phone + email" (attach,
+ * skipped) / "Bob Smith, that email" (matches only the skipped row) imported
+ * Robert AND Bob, and the same chain with the first row already in the book
+ * imported the third row as a new customer. Now an 'attach' row stays in the
+ * list as an alias of the customer it repeats ('__rowN' -> that customer), and
+ * strong matches that resolve to one customer are one match: a third listing
+ * is 'attach', a chain through a skipped row is 'attach'. Strong matches that
+ * resolve to two customers are still 'review'.
+ * Only a chain inside one call is closed (it is the server's own list of rows
+ * above). A chain that crosses a 300-row slice edge through a skipped row
+ * still imports: the skipped row was never saved, so the next slice never
+ * sees the phone or email it carried. Accepted: it needs a repeat that is
+ * 300+ rows from the row it repeats AND a signal only the skipped row holds.
  *
  * Everything below runs the real files: data-import.js (driven through its
  * own upload -> mapping -> Import UI), lead-dedup.js, customer-match-client.js
@@ -227,7 +243,7 @@ for (const mode of ['down', 'absent']) {
     names(h).join() === 'Carol' && skippedOn(html) === 2, 'imported: ' + names(h).join(', ') + '; skipped: ' + skippedOn(html));
 }
 
-console.log('REPEATS IN ONE FILE: an attach row is not a candidate for the rows below it');
+console.log('REPEATS IN ONE FILE: a third listing of one customer is a repeat, not "several strong"');
 {
   const rows = (n, r) => new Array(n + 1).join(r);
   const h3 = loadImporter('real');
@@ -260,6 +276,56 @@ console.log('REPEATS IN ONE FILE: an attach row is not a candidate for the rows 
   ok('handler: the third row attaches to the first (not "several strong")',
     out.results[2].reasons.indexOf('several-strong') === -1 && out.results[2].candidateIds.join() === '__row0',
     JSON.stringify(out.results[2]));
+}
+
+console.log('A CHAIN THROUGH A SKIPPED ROW: the repeat of a skipped row is the same customer too');
+{
+  const HEAD5 = 'First Name,Last Name,Phone,Email,Address\n';
+  const call = (probes, book) => F.handleCheckCustomerMatch(
+    { auth: { uid: 'co-1', token: { companyId: 'co-1' } }, data: { probes, dryRun: true } },
+    { db: {}, loadTenantLeads: async () => (book || BOOK).map((l) => Object.assign({}, l)), recordDecision: async () => {} });
+  const decisions = (out) => out.results.map((r) => r.decision).join();
+
+  // One new customer in three rows: the phone; the phone + an email (a repeat,
+  // skipped); the email under another first name (a repeat of the row above).
+  const robert = { firstName: 'Robert', lastName: 'Smith', phone: '513-555-7001' };
+  const robertMail = { firstName: 'Robert', lastName: 'Smith', phone: '513-555-7001', email: 'rsmith@mail.test' };
+  const bob = { firstName: 'Bob', lastName: 'Smith', email: 'rsmith@mail.test' };
+  const out = await call([robert, robertMail, bob]);
+  ok('handler: phone / phone + email / email only answers create, attach, attach',
+    decisions(out) === 'create,attach,attach', decisions(out));
+  ok('handler: the email-only row points at the first row (the one that would be saved), not at the skipped one',
+    out.results[2].candidateIds.join() === '__row0' && out.results[2].leadId === '__row0', JSON.stringify(out.results[2]));
+
+  // The same chain when the first row is already in the book.
+  const alice = { firstName: 'Alice', lastName: 'Nguyen', phone: '513-555-0101', email: 'alice@mail.test' };
+  const ally = { firstName: 'Ally', lastName: 'Nguyen', email: 'alice@mail.test' };
+  const outBook = await call([alice, ally]);
+  ok('handler: a book customer, then the same person with a new email, then that email under another first name: attach, attach',
+    decisions(outBook) === 'attach,attach' && outBook.results[1].candidateIds.join() === 'a', JSON.stringify(outBook.results));
+
+  // The collapse only joins matches that are one customer: an email that two
+  // different customers carry is still a question for Find duplicates.
+  const book2 = BOOK.concat([{ id: 'b', firstName: 'Brian', lastName: 'Cole', phone: '5135550202' }]);
+  const outTwo = await call([
+    { firstName: 'Alice', lastName: 'Nguyen', phone: '513-555-0101', email: 'shared@mail.test' },
+    { firstName: 'Brian', lastName: 'Cole', phone: '513-555-0202', email: 'shared@mail.test' },
+  ], book2);
+  ok('handler: one email on two different customers stays "review, several strong" (not collapsed)',
+    outTwo.results[0].decision === 'attach' && outTwo.results[1].decision === 'review'
+      && outTwo.results[1].reasons.indexOf('several-strong') !== -1
+      && outTwo.results[1].candidateIds.slice().sort().join() === '__row0,b', JSON.stringify(outTwo.results[1]));
+
+  // Through the importer: only the first row of the three is saved.
+  const r = (f, l, p, e) => [f, l, p, e, ''].join(',') + '\n';
+  const hc = loadImporter('real');
+  const htmlc = await importCsv(hc, HEAD5 + r('Robert', 'Smith', '513-555-7001', '') + r('Robert', 'Smith', '513-555-7001', 'rsmith@mail.test') + r('Bob', 'Smith', '', 'rsmith@mail.test'));
+  ok('importer: one customer in three rows (phone / phone + email / email) is imported once, the two repeats counted',
+    names(hc).join() === 'Robert' && skippedOn(htmlc) === 2, 'imported: ' + names(hc).join(', ') + '; skipped: ' + skippedOn(htmlc));
+  const hd = loadImporter('real');
+  const htmld = await importCsv(hd, HEAD5 + r('Alice', 'Nguyen', '513-555-0101', 'alice@mail.test') + r('Ally', 'Nguyen', '', 'alice@mail.test'));
+  ok('importer: a book customer, then a row that brings a new email, then that email under another first name: nothing imported, both skipped',
+    names(hd).length === 0 && skippedOn(htmld) === 2, 'imported: ' + names(hd).join(', ') + '; skipped: ' + skippedOn(htmld));
 }
 
 console.log('MORE THAN ONE SERVER BATCH: a repeat of a row from an earlier batch of 300 is still caught');
