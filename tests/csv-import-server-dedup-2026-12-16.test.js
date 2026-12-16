@@ -28,11 +28,19 @@
  *     had just answered 'attach' (not imported), so a later repeat matched two
  *     strong candidates and came back 'review'. An 'attach' row is not
  *     imported, so it is no longer a candidate for the rows below it.
- *   - checkMany sends 300 rows per call and the server only sees the rows of
- *     its own call, so a repeat of a row in an earlier batch came back
- *     'create'. For a row past the first batch the importer also skips a repeat
- *     of a row IT imported earlier in this run, on the same phone number only
- *     (never on the address: that is the original bug).
+ *   - checkMany sends 300 rows per call and the server only sees the book plus
+ *     the rows of its own call, so a repeat of a row in an earlier batch came
+ *     back 'create'.
+ *
+ * Repair 2 (2026-12-16, second review): the first fix for the batch edge was a
+ * local backstop that skipped a repeat of an earlier batch's row on the same
+ * PHONE only. A repeat by email, or by name + the same address with no phone,
+ * was still imported, and the same-address one was a regression against the
+ * old local 'Same address' veto. Now the importer asks the server one 300-row
+ * slice at a time, just before that slice is saved: the earlier slices are
+ * already in the book (loadTenantLeads is a live read), so every signal the
+ * server rule uses works across the batch edge, at any row count. The backstop
+ * is gone.
  *
  * Everything below runs the real files: data-import.js (driven through its
  * own upload -> mapping -> Import UI), lead-dedup.js, customer-match-client.js
@@ -102,6 +110,7 @@ const BOOK = [
 
 // serverMode: 'real' = the real checkCustomerMatch handler behind the real
 // client; 'down' = the callable fails (the client returns null);
+// 'down-second' = the first call is answered and every later one fails;
 // 'absent' = customer-match-client.js never loaded.
 function loadImporter(serverMode) {
   const calls = { addDoc: [], toast: [], handler: 0, batches: [] };
@@ -124,9 +133,18 @@ function loadImporter(serverMode) {
     win._httpsCallable = (_fns, name) => async (payload) => {
       if (name !== 'checkCustomerMatch') throw new Error('unexpected callable ' + name);
       if (serverMode === 'down') throw Object.assign(new Error('offline'), { code: 'unavailable' });
+      // 'down-second': the first call is answered, every later one fails.
+      if (serverMode === 'down-second' && calls.handler >= 1) throw Object.assign(new Error('offline'), { code: 'unavailable' });
       calls.handler++;
       calls.batches.push((payload.probes || []).length);
-      const deps = { db: {}, loadTenantLeads: async () => BOOK.map((l) => Object.assign({}, l)), recordDecision: async () => {} };
+      // loadTenantLeads is a live Firestore read: the book plus every row the
+      // importer has saved so far (addDoc below keeps them in calls.addDoc).
+      const deps = {
+        db: {},
+        loadTenantLeads: async () => BOOK.map((l) => Object.assign({}, l))
+          .concat(calls.addDoc.map((d, k) => Object.assign({ id: 'new-' + (k + 1) }, d))),
+        recordDecision: async () => {},
+      };
       const data = await F.handleCheckCustomerMatch({ auth: { uid: 'co-1', token: { companyId: 'co-1' } }, data: payload }, deps);
       return { data };
     };
@@ -258,8 +276,9 @@ console.log('MORE THAN ONE SERVER BATCH: a repeat of a row from an earlier batch
   const brandNew = 'Xia,Park,513-555-1998,"41 Cedar Way, Mason, OH 45040"\n';
   const h = loadImporter('real');
   const html = await importCsv(h, HEAD + many.join('') + repeatOfFirst + samePhoneOnly + sameStreetOtherZip + brandNew);
-  // The importer's backstop starts at row 300 (SERVER_BATCH in data-import.js):
-  // this fails if customer-match-client.js changes its batch size without it.
+  // Each 300-row slice is asked just before it is saved (SERVER_BATCH in
+  // data-import.js): this fails if customer-match-client.js changes its batch
+  // size without it.
   ok('control: the file went to the server in a batch of 300 and then the rest', h.calls.batches.join() === '300,9', 'batches: ' + h.calls.batches.join());
   ok('a repeat (same phone and address) of a row in the first batch is not imported again',
     names(h).filter((n) => n === 'Cust0').length === 1, 'Cust0 imported ' + names(h).filter((n) => n === 'Cust0').length + ' times');
@@ -272,6 +291,59 @@ console.log('MORE THAN ONE SERVER BATCH: a repeat of a row from an earlier batch
     names(h).length === 307 && skippedOn(html) === 2, 'imported: ' + names(h).length + '; skipped: ' + skippedOn(html));
   ok('the repeat leaves no review flag behind and the first-batch rows carry none',
     h.calls.addDoc.every((d) => !d.dupReview));
+}
+
+console.log('BATCH EDGE, EVERY SIGNAL: a repeat of an earlier row is skipped on email and on name + address too, not only on the phone');
+{
+  // The server rule treats the email, the name + street and the name + ZIP as
+  // strong. It only sees what is saved, so each 300-row slice is asked after
+  // the slice before it was saved. A repeat in a later slice must be skipped
+  // for each of those signals, at every edge.
+  const HEAD5 = 'First Name,Last Name,Phone,Email,Address\n';
+  const fill = (n) => {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      out.push('C' + k + ',L' + k + ',513-555-' + String(1000 + k) + ',c' + k + '@mail.test,"' + (2000 + k) + ' Test Ave, Mason, OH 45040"\n');
+    }
+    return out;
+  };
+  const repeat = {
+    email:    (k) => 'Zed,Other,513-555-9999,c' + k + '@mail.test,"9 Oak Ln, Lebanon, OH 45036"\n',            // the email only
+    nameAddr: (k) => 'C' + k + ',L' + k + ',,,"' + (2000 + k) + ' Test Ave, Mason, OH 45040"\n',                // name + address, no phone or email
+    phone:    (k) => 'Zed,Other,513-555-' + String(1000 + k) + ',zz@mail.test,"9 Oak Ln, Lebanon, OH 45036"\n', // the phone only
+    exact:    (k) => fill(k + 1)[k],                                                                              // the same row again
+  };
+  const cases = [
+    // [rows before the repeat, which earlier row it repeats, signal]
+    [299, 0, 'email'],       // control: the repeat is in the first batch
+    [300, 0, 'email'], [300, 0, 'nameAddr'], [300, 0, 'phone'], [300, 0, 'exact'],
+    [301, 0, 'email'], [301, 0, 'nameAddr'],
+    [600, 0, 'email'], [600, 0, 'nameAddr'],
+    [600, 300, 'email'], [600, 300, 'nameAddr'], // a third-batch row that repeats a second-batch row
+  ];
+  const expectBatches = (n) => { const b = []; let left = n + 1; while (left > 0) { b.push(Math.min(300, left)); left -= 300; } return b.join(); };
+  for (const [n, target, signal] of cases) {
+    const h = loadImporter('real');
+    const html = await importCsv(h, HEAD5 + fill(n).join('') + repeat[signal](target));
+    const label = n + ' rows + a repeat of row ' + target + ' by ' + signal;
+    ok('(' + label + ') the repeat is skipped and counted, the ' + n + ' real customers land',
+      h.calls.addDoc.length === n && skippedOn(html) === 1,
+      'imported: ' + h.calls.addDoc.length + '; skipped: ' + skippedOn(html));
+    ok('(' + label + ') the file went to the server one slice at a time',
+      h.calls.batches.join() === expectBatches(n), 'batches: ' + h.calls.batches.join());
+  }
+}
+
+console.log('SERVER ANSWERS THE FIRST SLICE ONLY: the later slice falls back to the local check');
+{
+  const rows = [];
+  for (let k = 0; k < 300; k++) rows.push('P' + k + ',Q' + k + ',513-555-' + String(1000 + k) + ',"' + (3000 + k) + ' Pine Rd, Mason, OH 45040"\n');
+  const h = loadImporter('down-second');
+  const html = await importCsv(h, HEAD + rows.join('') + rows[0] + 'New,Person,513-555-8888,"8 Fir Ct, Mason, OH 45040"\n');
+  ok('control: the first call was answered and the second was not', h.calls.handler === 1, 'handler calls: ' + h.calls.handler);
+  ok('the repeat in the unanswered slice is skipped by the local check; the new customer lands',
+    h.calls.addDoc.length === 301 && names(h).indexOf('New') !== -1 && skippedOn(html) === 1,
+    'imported: ' + h.calls.addDoc.length + '; skipped: ' + skippedOn(html));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

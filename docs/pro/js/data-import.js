@@ -512,34 +512,39 @@
     }
 
     let imported = 0;
-    const importedThisRun = [];
     let skippedDupe = 0;
     let skippedEmpty = 0;
     let skippedCap = 0;
     let failed = 0;
 
     // One duplicate check for every path that adds a customer (2026-12-15):
-    // ask the server about the whole file once, before anything is saved. It
-    // checks each row against the CRM and against the rows above it. A row it
+    // ask the server about the rows, 300 at a time (MAX_BATCH in
+    // customer-match-client.js), each slice just before it is saved. It checks
+    // each row against the CRM and against the rows above it in the slice. The
+    // server only sees what is saved, so a slice asked after the slice before
+    // it was saved also catches a repeat of an earlier slice's row, on every
+    // signal (phone, email, name + address), at any row count. A row it
     // matches with confidence is skipped (already a customer); an uncertain
     // match is imported flagged for review in Find duplicates. If the server
-    // cannot be asked, the local check below still runs, as before.
+    // cannot be asked for a slice, the local check below runs for its rows.
     const builtRows = dataRows.map((row) => buildLeadFromRow(row, mapping, headers));
-    const SERVER_BATCH = 300; // rows per server call: MAX_BATCH in customer-match-client.js
-    let serverChecks = null;
-    if (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function') {
-      serverChecks = await window.NBDCustomerMatch.checkMany(
-        builtRows.map((b) => (Object.keys(b).length ? b : {})), { source: 'csv-import' });
-    }
+    const SERVER_BATCH = 300;
+    let sliceChecks = null;
 
     for (let i = 0; i < dataRows.length; i++) {
+      if (i % SERVER_BATCH === 0) {
+        sliceChecks = (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function')
+          ? await window.NBDCustomerMatch.checkMany(
+              builtRows.slice(i, i + SERVER_BATCH).map((b) => (Object.keys(b).length ? b : {})), { source: 'csv-import' })
+          : null;
+      }
       const built = builtRows[i];
 
       // Skip rows where every mapped field is blank.
       if (Object.keys(built).length === 0) { skippedEmpty++; continue; }
       const lead = prepareImportedLead(built, existingLeads);
 
-      const sc = serverChecks && serverChecks[i];
+      const sc = sliceChecks && sliceChecks[i % SERVER_BATCH];
       if (sc && sc.decision === 'attach') { skippedDupe++; continue; }
       if (sc && sc.decision === 'review') {
         lead.dupReview = { status: 'pending', candidateIds: (sc.candidateIds || []).filter((id) => !/^__row/.test(id)).slice(0, 10), reasons: (sc.reasons || []).slice(0, 10), source: 'csv-import', at: new Date().toISOString() };
@@ -551,21 +556,11 @@
       // the server's 'create' / 'review' stand. The local rule keys on the
       // text before the first comma, so "123 Main St" in two towns (or with
       // no town) scored 'high' and dropped a real new customer.
-      // One exception: the server sees only the rows of its own 300-row call
-      // (customer-match-client.js MAX_BATCH), so a repeat of a row from an
-      // earlier call comes back 'create'. Past the first call, skip a row that
-      // repeats the PHONE of one this run already imported. Never on the
-      // address: that is the bug above.
       let isDupe = false;
-      if (window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
-        if (!sc) {
-          const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
-          if (matches.some(m => m.confidence === 'high')) {
-            isDupe = true;
-          }
-        } else if (i >= SERVER_BATCH) {
-          isDupe = window.LeadDedup.findDuplicates(lead, importedThisRun)
-            .some(m => m.confidence === 'high' && m.reason === 'Same phone number');
+      if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
+        const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
+        if (matches.some(m => m.confidence === 'high')) {
+          isDupe = true;
         }
       }
       if (isDupe) { skippedDupe++; continue; }
@@ -634,7 +629,6 @@
         // this same import run catch dupes from earlier rows.
         const savedLead = { id: ref.id, ...lead, userId: uid, companyId };
         existingLeads.push(savedLead);
-        importedThisRun.push(savedLead);
         imported++;
         // No trackUsage here (2026-10-04): the server's create trigger meters
         // every imported lead against the import allowance, and a local bump
