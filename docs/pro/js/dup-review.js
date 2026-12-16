@@ -11,6 +11,12 @@
  *   - "Not duplicates" hides that group for good on this device.
  * Nothing is merged or hard-deleted automatically: v1 is review, not repair.
  *
+ * 2026-12-15 (Jo): "Keep this one" merges the rest of the group into the
+ * record picked (mergeCustomers in functions/customer-merge.js, owner only).
+ * It first asks the server what would move (dry run), shows that, and only
+ * merges after the owner says yes. The other record goes to the trash marked
+ * mergedInto; its jobs land on the kept record as jobs of their own.
+ *
  * Matching reuses LeadDedup.findDuplicates (same phone, same address, or
  * same name on the same street) with one extra guard: Thumbtack hands out
  * masked 669 proxy numbers, so a phone-only match on one of those also has
@@ -51,6 +57,71 @@
   }
   const _groupKey = (ids) => ids.slice().sort().join('|');
 
+  // Merge is the company owner's (the server checks again).
+  function _canMerge() {
+    const c = window._userClaims || {};
+    const u = window._user && window._user.uid;
+    if (!u || c.role === 'viewer') return false;
+    if (c.role === 'company_admin') return true;
+    if (c.role) return false;
+    return !c.companyId || c.companyId === u;
+  }
+
+  async function _mergeCall() {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    return window._httpsCallable(window._functions, 'mergeCustomers');
+  }
+
+  function _countText(r) {
+    const sum = (o) => Object.keys(o || {}).reduce((n, k) => n + (Number(o[k]) || 0), 0);
+    const parts = [];
+    if (r.jobs) parts.push(r.jobs + ' job' + (r.jobs === 1 ? '' : 's'));
+    const moved = sum(r.repointed), copied = sum(r.copied);
+    if (moved) parts.push(moved + ' linked item' + (moved === 1 ? '' : 's') + ' (invoices, photos, estimates…)');
+    if (copied) parts.push(copied + ' note' + (copied === 1 ? '' : 's') + ', task' + (copied === 1 ? '' : 's') + ' or document' + (copied === 1 ? '' : 's'));
+    return parts.length ? parts.join(', ') : 'no linked items';
+  }
+
+  // Keep `keepId`, merge every other lead of the group into it. Dry run first.
+  async function mergeGroup(keepId, otherIds) {
+    const toast = (m, k) => { if (typeof window.showToast === 'function') window.showToast(m, k); };
+    const yesNo = (typeof window.nbdConfirm === 'function') ? window.nbdConfirm
+      : (m) => Promise.resolve(typeof window.confirm === 'function' ? window.confirm(m) : false);
+    try {
+      const call = await _mergeCall();
+      const plans = [];
+      for (const dupId of otherIds) {
+        const dry = ((await call({ keepId, dupId, dryRun: true })) || {}).data || {};
+        if (dry.ok !== true || dry.dryRun !== true) throw new Error('the server did not return a plan');
+        plans.push(dry);
+      }
+      const keep = (window._leads || []).find((l) => l && l.id === keepId) || {};
+      const lines = plans.map((p) => {
+        const other = (window._leads || []).find((l) => l && l.id === p.dupId) || {};
+        return '• ' + _name(other) + (other.customerId ? ' (' + other.customerId + ')' : '') + ': ' + _countText(p) + '.';
+      });
+      const ok = await yesNo('Merge into ' + _name(keep) + (keep.customerId ? ' (' + keep.customerId + ')' : '') + '?\n'
+        + lines.join('\n') + '\n'
+        + 'Their jobs become jobs on this customer. The other record' + (otherIds.length === 1 ? ' goes' : 's go') + ' to Deleted leads, marked as merged. Nothing is deleted.');
+      if (!ok) return false;
+      for (const dupId of otherIds) {
+        const done = ((await call({ keepId, dupId, dryRun: false })) || {}).data || {};
+        if (done.ok !== true || done.dryRun !== false) throw new Error('the server did not confirm the merge');
+      }
+      toast('Merged into ' + _name(keep), 'success');
+      if (typeof window.loadLeads === 'function') { try { await window.loadLeads(); } catch (_) {} }
+      render();
+      return true;
+    } catch (e) {
+      toast('Could not merge: ' + ((e && (e.message || e.code)) || 'error'), 'error');
+      return false;
+    }
+  }
+
   // Union-find over pairwise matches → groups of 2+ leads. Pure: takes the
   // lead list and the matcher so it can be tested without a DOM.
   function findGroups(leads, findDuplicates) {
@@ -88,6 +159,23 @@
     return out;
   }
 
+  // Records the one duplicate check held for review when they were added
+  // (dupReview.status 'pending', 2026-12-15): each is grouped with the
+  // customers it might be. Pure.
+  function heldGroups(leads) {
+    const live = new Map((leads || []).filter((l) => l && l.id && !l.deleted && !l.mergedInto).map((l) => [l.id, l]));
+    const out = [];
+    for (const l of live.values()) {
+      const r = l.dupReview;
+      if (!r || r.status !== 'pending' || !Array.isArray(r.candidateIds)) continue;
+      const others = r.candidateIds.filter((id) => id !== l.id && live.has(id)).map((id) => live.get(id));
+      if (!others.length) continue;
+      const members = [l].concat(others);
+      out.push({ key: _groupKey(members.map((m) => m.id)), leads: members, reasons: ['Held for review when added'] });
+    }
+    return out;
+  }
+
   function _fmtDate(v) {
     try {
       const d = v && v.toDate ? v.toDate() : (v ? new Date(v) : null);
@@ -118,7 +206,12 @@
         if (!t) return;
         const act = t.getAttribute('data-dup-act');
         if (act === 'close') _close();
-        else if (act === 'trash' && typeof window.deleteLead === 'function') {
+        else if (act === 'merge') {
+          const keepId = t.getAttribute('data-id');
+          const key = t.getAttribute('data-key') || '';
+          const others = key.split('|').filter((id) => id && id !== keepId);
+          if (others.length) mergeGroup(keepId, others);
+        } else if (act === 'trash' && typeof window.deleteLead === 'function') {
           // The existing confirm dialog + soft delete + Deleted bin. The list
           // refreshes when the bin write lands (nbd:data-refreshed).
           window.deleteLead(t.getAttribute('data-id'));
@@ -141,7 +234,8 @@
       return;
     }
     const dismissed = _loadDismissed();
-    const groups = findGroups(window._leads || [], LD.findDuplicates).filter((g) => !dismissed.has(g.key));
+    const groups = findGroups(window._leads || [], LD.findDuplicates).concat(heldGroups(window._leads || []))
+      .filter((g, i, all) => !dismissed.has(g.key) && all.findIndex((x) => x.key === g.key) === i);
 
     const card = (l, key) => {
       const open = '/pro/customer?id=' + encodeURIComponent(l.id);
@@ -155,6 +249,7 @@
         + '</div>'
         + '<div style="display:flex;gap:6px;">'
         +   '<a class="btn btn-ghost" style="min-height:40px;display:inline-flex;align-items:center;" href="' + open + '">Open</a>'
+        +   (_canMerge() ? '<button class="btn btn-ghost" style="min-height:40px;" data-dup-act="merge" data-id="' + _esc(l.id) + '" data-key="' + _esc(key) + '" title="Keep this record and merge the others in this group into it">Keep this one</button>' : '')
         +   '<button class="btn btn-ghost" style="min-height:40px;" data-dup-act="trash" data-id="' + _esc(l.id) + '">Move to trash</button>'
         + '</div></div>';
     };
@@ -170,7 +265,7 @@
     o.innerHTML = '<div style="background:var(--s);color:var(--t);border:1px solid var(--br);border-radius:12px;padding:16px;width:100%;max-width:640px;">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
       +   '<div><div style="font-weight:800;font-size:16px;">Possible duplicates</div>'
-      +   '<div style="font-size:12px;color:var(--m);">' + groups.length + ' group' + (groups.length === 1 ? '' : 's') + '. Nothing is merged automatically; trash is restorable from Deleted leads.</div></div>'
+      +   '<div style="font-size:12px;color:var(--m);">' + groups.length + ' group' + (groups.length === 1 ? '' : 's') + '. Nothing is merged unless you pick "Keep this one" and confirm; trash is restorable from Deleted leads.</div></div>'
       +   '<button class="btn btn-ghost" style="min-height:40px;" data-dup-act="close" aria-label="Close">✕</button>'
       + '</div>' + body + '</div>';
   }
@@ -187,5 +282,5 @@
 
   window.openDupReview = openDupReview;
   // Exposed for tests only.
-  window.__NBD_DUP_REVIEW = { findGroups };
+  window.__NBD_DUP_REVIEW = { findGroups, heldGroups, mergeGroup, _canMerge };
 })();

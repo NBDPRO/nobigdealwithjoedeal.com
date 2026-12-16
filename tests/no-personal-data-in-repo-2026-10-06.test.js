@@ -63,6 +63,7 @@ const ALLOWED_EMAIL_DOMAINS = [
   /^nobigdealwithjoedeal\.com$/, /^nobigdeal\.pro$/, /^nobigdeals\.com$/, /^nbdpro\.com$/,
   /^mail\.nobigdealwithjoedeal\.com$/, // the review-ask sending subdomain for other companies (reviews@, 2026-11-26)
   /^oaksrfc\.com$/, /^oaksroofingandconstruction\.com$/, /^oaksroofing\.com$/, /^oaks\.com$/, // the Oaks tenant's business addresses
+  /^thumbtack\.com$/, // Thumbtack's relay mailbox domain: the customer matcher treats it as never identifying (2026-12-15)
   /^resend\.dev$/, /(^|\.)gserviceaccount\.com$/, /\.ingest\.us\.sentry\.io$/, /^lexingtonky\.gov$/,
   // throwaway fixture domains used in unit tests
   /^(x|y|e|b|bar|evil|owner|smith|smithroofing|carrier|company|yourcompany|yourdomain|email)\.(com|co|io)$/,

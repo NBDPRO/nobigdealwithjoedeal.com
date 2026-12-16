@@ -28,6 +28,11 @@
  * (a rep typing into the same browser/session). A scheduled
  * server-side dedup pass is a possible follow-up but out of scope.
  *
+ * 2026-12-15 (Jo): checkAndPrompt asks the server first
+ * (customer-match-client.js → checkCustomerMatch, the same rule every server
+ * path uses). A confident match offers no "Create anyway". findDuplicates
+ * below stays the offline fallback and the Find duplicates grouping.
+ *
  * Exposes: window.LeadDedup
  */
 (function () {
@@ -162,7 +167,8 @@
   //   { action: 'open',        leadId }   — caller should navigate
   //   { action: 'create',      duplicateOf } — caller should save with audit stamp
   //   { action: 'cancel' }
-  function promptUser(matches, candidate) {
+  function promptUser(matches, candidate, opts) {
+    const allowCreate = !(opts && opts.allowCreate === false);
     return new Promise(resolve => {
       const overlay = document.createElement('div');
       overlay.id = 'nbd-dedup-overlay';
@@ -181,7 +187,9 @@
             <h2 style="font-size:17px; margin:0; color:var(--t,#e8eaf0);">Possible duplicate</h2>
           </div>
           <p style="font-size:13px; color:var(--m,#9aa3b2); margin:0 0 16px; line-height:1.5;">
-            We found ${matches.length} ${matches.length === 1 ? 'lead' : 'leads'} that look like the same customer. Open the existing one, add a new job to them (a customer can have more than one), or save anyway if this is a separate household.
+            ${allowCreate
+              ? `We found ${matches.length} ${matches.length === 1 ? 'lead' : 'leads'} that look like the same customer. Open the existing one, add a new job to them (a customer can have more than one), or save anyway if this is a separate household.`
+              : 'This customer is already in the CRM. Open them, or add the new work as a job on their record (a customer can have more than one).'}
           </p>
           <div id="nbd-dedup-matches" style="display:flex; flex-direction:column; gap:8px; margin-bottom:18px;">
             ${matches.slice(0, 3).map(({ lead, confidence, reason }) => {
@@ -217,11 +225,11 @@
               border:1px solid var(--orange,#A14A22); padding:9px 16px;
               border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;
               -webkit-tap-highlight-color:transparent;">＋ Add a job to them</button>
-            <button id="nbd-dedup-create" style="
+            ${allowCreate ? `<button id="nbd-dedup-create" style="
               background:linear-gradient(135deg,var(--orange,#BD5728) 0%,color-mix(in srgb,var(--orange,#BD5728) 85%,#000) 100%);
               color:#fff; border:none; padding:9px 18px; border-radius:8px;
               font-size:13px; font-weight:600; cursor:pointer;
-              -webkit-tap-highlight-color:transparent;">Create anyway</button>
+              -webkit-tap-highlight-color:transparent;">Create anyway</button>` : ''}
           </div>
         </div>`;
       document.body.appendChild(overlay);
@@ -262,7 +270,8 @@
         close();
         resolve({ action: 'addJob', leadId: matches[0].lead.id });
       });
-      overlay.querySelector('#nbd-dedup-create').addEventListener('click', () => {
+      const _createBtn = overlay.querySelector('#nbd-dedup-create');
+      if (_createBtn) _createBtn.addEventListener('click', () => {
         close();
         resolve({ action: 'create', duplicateOf: matches[0].lead.id });
       });
@@ -289,10 +298,44 @@
   //   { proceed: false, openLeadId: <leadId> }     — user picked an existing lead
   //   { proceed: false, openLeadId, addJob: true } — "Add a job to them" (top match)
   //   { proceed: false }                           — user cancelled
+  // The server's answer (customer-match-client.js → checkCustomerMatch) as the
+  // modal's match list. 'attach' = a confident match: the modal offers Open
+  // and "Add a job to them" but no "Create anyway" (Jo, 2026-12-15: never a
+  // second record for the same customer). 'review' = possible matches, and
+  // "Create anyway" stays. null = the server could not be asked.
+  function serverMatches(result, leads) {
+    if (!result || result.decision === 'create') return [];
+    const byId = new Map((leads || []).filter((l) => l && l.id).map((l) => [l.id, l]));
+    const reasonText = (r) => {
+      const has = (k) => (r || []).indexOf(k) !== -1;
+      if (has('email')) return 'Same email';
+      if (has('phone')) return 'Same phone number';
+      if (has('street') || has('street-near')) return has('street-near') ? 'Same address (spelled a little differently)' : 'Same address';
+      if (has('proxy-phone')) return 'Same Thumbtack number';
+      if (has('last-name') && has('zip')) return 'Same name in the same ZIP';
+      return 'Looks like the same customer';
+    };
+    return (result.candidateIds || []).map((id, i) => ({
+      lead: byId.get(id) || { id, firstName: 'An existing customer', lastName: '' },
+      confidence: result.decision === 'attach' && i === 0 ? 'high' : 'medium',
+      reason: reasonText(result.reasons),
+    }));
+  }
+
   async function checkAndPrompt(candidate, existingLeads) {
-    const matches = findDuplicates(candidate, existingLeads || window._leads || []);
+    const leads = existingLeads || window._leads || [];
+    let matches = null;
+    let allowCreate = true;
+    if (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.check === 'function') {
+      const r = await window.NBDCustomerMatch.check(candidate, { source: 'add-lead', excludeId: candidate && candidate.id });
+      if (r) {
+        matches = serverMatches(r, leads);
+        allowCreate = r.decision !== 'attach';
+      }
+    }
+    if (matches === null) matches = findDuplicates(candidate, leads);
     if (matches.length === 0) return { proceed: true };
-    const result = await promptUser(matches, candidate);
+    const result = await promptUser(matches, candidate, { allowCreate });
     if (result.action === 'open')   return { proceed: false, openLeadId: result.leadId };
     if (result.action === 'addJob') return { proceed: false, openLeadId: result.leadId, addJob: true };
     if (result.action === 'create') return { proceed: true,  duplicateOf: result.duplicateOf };
@@ -304,6 +347,7 @@
     findDuplicates,
     checkAndPrompt,
     // Exposed for tests:
+    _serverMatches: serverMatches,
     _normPhone: normPhone,
     _normAddress: normAddress,
     _normName: normName,

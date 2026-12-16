@@ -204,6 +204,12 @@ function _crmMoney(v) {
   return parseFloat(String(v == null ? '' : v).replace(/[^0-9.-]/g, '')) || 0;
 }
 
+// The job name a card shows when its customer has more than one job, so one
+// customer with two jobs never reads as two customers (Jo, 2026-12-15).
+// Keyed by the card object itself (the active job's card IS the lead), so
+// nothing is stamped onto the lead.
+const _jobLabelFor = new WeakMap();
+
 // Customers → pipeline cards. Without jobs-store.js (or before its first load)
 // every customer is its own single card, exactly as before multi-job.
 function _expandJobCards(list) {
@@ -213,7 +219,18 @@ function _expandJobCards(list) {
   const roleOf = window.stageRole;
   const out = [];
   for (const l of list) {
-    const cards = J.cardsFor(l, J.forLead(l.id));
+    const jobs = J.forLead(l.id) || [];
+    const cards = J.cardsFor(l, jobs);
+    if (cards.length > 1) {
+      cards.forEach((c, i) => {
+        const jobId = c === l ? l.activeJobId : c._jobId;
+        const job = jobs.find((j) => j && j.id === jobId);
+        const title = (c !== l && c._jobTitle) || (job && job.title) || '';
+        _jobLabelFor.set(c, String(title || ('Job ' + (i + 1))).slice(0, 60));
+      });
+    } else {
+      _jobLabelFor.delete(l);
+    }
     for (const c of cards) {
       if (c !== l && c._jobId) {
         // The copy still carries the customer's stamped stage keys; restamp
@@ -1715,6 +1732,7 @@ function buildCard(l){
     </div>
     ${val ? `<div class="kc-val-row cpx-taright-mb6px-lh1"><span class="kc-val-badge">${val}</span></div>` : ''}
     <div class="kc-name"${l.customerId ? ` data-customer-id="${escHtml(l.customerId)}" title="${escHtml(l.customerId)}"` : ''}>${name}</div>
+    ${_jobLabelFor.has(l) ? `<div class="kc-job" title="Job">${escHtml(_jobLabelFor.get(l))}</div>` : ''}
     ${addr ? `<div class="kc-addr" title="${escHtml(l.address||'')}">${addr}</div>` : ''}
     ${phone ? `<div class="kc-phone-row">
       <a class="kc-phone-link nbd-kc-stop" href="tel:${phone.replace(/\D/g,'')}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M4 3h3l2 4-2.5 1.5A9 9 0 0011.5 13.5L13 11l4 2v3a1 1 0 01-1 1C8.4 17 3 11.6 3 4a1 1 0 011-1z"/></svg> ${phone}</a>

@@ -508,6 +508,10 @@ const VERDICTS = {
   // tests/supplement-invoice-callable-2026-11-14.test.js section A.
   createSupplementInvoice: 'role-gated',
   reversePayment: 'role-gated',   // the company owner only (payment-reversal.js isCompanyOwner), plus assertNotViewer
+  removeDuplicateStripeEntry: 'role-gated',   // the company owner only (stripe-duplicate-entry.js uses isCompanyOwner), plus assertNotViewer
+  // The one duplicate-customer check (2026-12-15): refuses a viewer itself (customer-match-fns.js);
+  // Merge is the company owner only (customer-merge.js isCompanyOwner). tests/customer-dedup-2026-12-15.test.js.
+  checkCustomerMatch: 'already', mergeCustomers: 'role-gated',
   // Away mode + backup person (2026-10-12, away-mode.js): the owner actions go through
   // requireTeamAdmin (owner / company_admin only); the backup's two actions refuse a
   // viewer / member and then require the caller to BE the verified backup. Proven in
