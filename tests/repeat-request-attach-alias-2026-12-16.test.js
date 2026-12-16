@@ -24,19 +24,37 @@
  *      redelivery changes nothing; a photo that beat the bridge is left as it
  *      is (its leadId still agrees with its Storage path); a failed alias write
  *      retries the trigger instead of making a second card
+ *   A3. a request that already has its own card is never attached to another
+ *      customer on a redelivery (that would orphan the own card)
  *   B. thank-you answers land on the matched card (also when the bridge is
  *      still working on the first read); on an attached card they are notes
  *      only, never its scheduling choice, email or referral code
  *   C. photo upload: the photo points at the matched card, and its leadId
  *      agrees with its Storage path (photoObjectUid, the provenance guard)
+ *   C2. a photo that beats the bridge waits for it and follows the alias
  *   D. estimate finish: syncCardFromUpdate and the update trigger land the
  *      finish on the matched card; the trigger stops throwing
+ *   D3. several open estimates on one card finish one at a time (each
+ *      attached request's started line carries its request id)
  *   D2. a repeat customer's step-1 edits on the website do not rewrite the
- *      customer's card (name, address, phone, location, consent): the finish
- *      and the fill-only email / last name still land
- *   E. the new-lead push deep link opens the matched card
+ *      customer's card (name, address, phone, location, consent, last name):
+ *      the finish and the fill-only email still land
+ *   D4. the matched customer's card is deleted (no retry loop) or merged into
+ *      another (the writers follow it one hop)
+ *   E. the new-lead push deep link opens the matched card; E2. it waits for
+ *      the bridge when it gets there first
  *   F. controls: a request that got its own card behaves exactly as before
- *   G. the resolver: junk aliases and failed reads fall back to the bridge id
+ *   G. the resolver: junk aliases and failed reads fall back to the bridge id;
+ *      G2. the settled resolver waits only while the bridge is still racing
+ *
+ * OPEN OWNER DECISION, pinned here so it is not lost (details in
+ * functions/lead-bridge-alias.js): anyone who knows a customer's phone or
+ * email can submit a web request that is attached to that customer's card, and
+ * with its photo grant add up to 10 photos per request to that customer's
+ * gallery, plus appended notes. The tests above pin what a visitor can NOT do
+ * to the card (name, contact, consent, scheduling, referral code); they do not
+ * pin the photo and note appends, which await Jo's call (accept, hold the
+ * photos as unreviewed, or cap per customer).
  *
  * Drives the real modules with firebase stubbed at the module loader and an
  * in-memory Firestore. Synthetic data only (555-01xx, example.test).

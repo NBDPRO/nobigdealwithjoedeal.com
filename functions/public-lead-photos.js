@@ -208,9 +208,11 @@ exports.uploadPublicLeadPhoto = onRequest(
       // The card the bridge made, or the customer's card the request was attached
       // to. A photo that beats the bridge waits a few seconds for one or the other
       // (a photo filed under the bridge id of a request that is then attached would
-      // belong to a card that never exists). OPEN OWNER DECISION (lead-bridge-alias.js):
-      // a request is attached to a customer on a phone or email alone, so anyone who
-      // knows one can add up to MAX_PHOTOS photos per request to that customer's gallery.
+      // belong to a card that never exists). OPEN OWNER DECISION: a request is
+      // attached to a customer on a phone or email alone, so anyone who knows one
+      // can add up to MAX_PHOTOS photos per request (not per customer) to that
+      // customer's gallery as 'Before' photos, unreviewed; the per-IP limits are the
+      // only brake. Details and the options: lead-bridge-alias.js.
       const { id: leadId } = await resolveCrmLeadSettled(db, grant.collection, grant.publicId, { tries: CRM_LEAD_TRIES, waitMs: CRM_LEAD_WAIT_MS });
       const path = `homeowner-uploads/${target.ownerUid}/${leadId}/web-${Date.now()}-${grant.n}.jpg`;
       const file = getStorage().bucket().file(path);

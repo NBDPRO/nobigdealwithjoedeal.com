@@ -10,8 +10,10 @@
  * These onCreate triggers mirror each high-intent public lead into the
  * tenant's `leads` collection so it shows up in the pipeline (stage "New",
  * source "Website — …"). Purely ADDITIVE — runs alongside lead-alert.js
- * (which still emails/texts) and does NOT touch submitPublicLead or the
- * public collections. A bridge failure never blocks intake or the alert.
+ * (which still emails/texts) and does NOT touch submitPublicLead. The one
+ * thing it writes to a public collection is the alias `attachedLeadId` on a
+ * request it attached to an existing customer (recordAttach below). A bridge
+ * failure never blocks intake or the alert.
  *
  * Routing is tenant-aware: the lead's validated companyId resolves to that
  * tenant's owner (companies/{companyId}.ownerId). NBD's main forms pass no
@@ -53,7 +55,8 @@ const BRIDGE_COLLECTIONS = Object.keys(L.BRIDGE_KINDS);
 // say where it went: the thank-you answers, photos, estimate finish and push
 // link follow `attachedLeadId` (lead-bridge-alias.js). A photo uploaded before
 // this ran stays as it was written: its leadId has to keep agreeing with its
-// Storage path (lead-artifact-paths.photoObjectUid), so it is not re-pointed.
+// Storage path (lead-artifact-paths.photoObjectUid), so it is not re-pointed;
+// uploadPublicLeadPhoto waits for the alias instead (resolveCrmLeadSettled).
 // A public doc that is gone is skipped (update() would not create one); any
 // Firestore error throws so the trigger retries (attachToExisting is
 // idempotent, the redelivery only re-records).

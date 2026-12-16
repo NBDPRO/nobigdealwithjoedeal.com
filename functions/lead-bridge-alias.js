@@ -14,6 +14,25 @@
  * Only the server writes the public collections (firestore.rules denies every
  * client write), so the alias cannot be forged by a visitor.
  *
+ * Writers that run on the same create event as the bridge (the photo upload,
+ * the new-lead push) wait for it briefly (resolveCrmLeadSettled); every writer
+ * follows a merge of the customer's card one hop (followMerge).
+ *
+ * OPEN OWNER DECISION (Jo, not yet answered): the bridge attaches a request to
+ * a customer on a phone or an email alone (or a same-street plus name match),
+ * and the form is anonymous. So anyone who knows a customer's phone or email
+ * can submit a web request that lands on that customer's card, and with it get
+ * a photo grant: up to MAX_PHOTOS (10) photos per REQUEST, not per customer,
+ * go into that customer's gallery (phase 'Before', source 'web_form',
+ * sharedWithHomeowner false; re-encoded, EXIF stripped), and the thank-you
+ * answers and repeat-request notes append text to the card the same way. Only
+ * the per-IP limits stop repeats (submit 20 a minute, upload 30 per 10
+ * minutes). What the visitor can NOT do through an attached request: change
+ * the card's name, address, phone, map point or consent, set a last name,
+ * its scheduling choice or a referral code (estimate-funnel.js buildCrmPatch,
+ * public-lead-photos.js _applyIntake). Options: accept it as it is, or hold an
+ * attached request's photos as unreviewed, or cap them per customer.
+ *
  * No Firebase imports on purpose: estimate-funnel.js loads this inside the
  * public gateway, which must not pull in Storage or sharp.
  */
