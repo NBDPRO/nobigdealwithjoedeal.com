@@ -43,6 +43,20 @@ const REPLY_BODY = "Hi, it's Joe with No Big Deal Home Solutions. Sorry I missed
 const AUTO_BODY = "Hi, it's Joe with No Big Deal Home Solutions. Sorry I missed your call, I'm on a roof. "
   + 'What can I help with? Reply STOP to opt out.';
 
+// Another company's auto-text (2026-12-15): it goes from THAT company's own
+// registered number, so it names that company (its registered legal name,
+// the brand the carriers approved) and no person. GSM-7, one segment: a name
+// that would not fit is refused, never cut, since a cut name is not the brand.
+const TENANT_BODY_HEAD = 'Hi, this is ';
+const TENANT_BODY_TAIL = '. Sorry we missed your call. What can we help with? Reply STOP to opt out.';
+const TENANT_NAME_MAX = 160 - TENANT_BODY_HEAD.length - TENANT_BODY_TAIL.length;
+/** The company's missed-call text, or null when its name is missing or too long. Pure. */
+function tenantAutoBody(name) {
+  const n = String(name == null ? '' : name).replace(/[^A-Za-z0-9&'.,\- ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.,\s]+$/, '');
+  if (n.length < 2 || n.length > TENANT_NAME_MAX) return null;
+  return TENANT_BODY_HEAD + n + TENANT_BODY_TAIL;
+}
+
 const FLAG = 'MISSED_CALL_AUTOTEXT_ENABLED';
 const HOUR = 3600000;
 const AUTOTEXT_FRESH_MS = 3 * HOUR;       // ingest runs every 30 min; Cube ACR uploads lag
@@ -97,9 +111,15 @@ function webFormConsent(lead) {
  * The pre-flight for an automatic text. Pure.
  * → { send: true, to, body } | { send: false, reason }
  * reason ∈ flag_disabled | not_missed | stale | no_number | no_lead | deleted |
- *          number_mismatch | no_consent | do_not_contact | quiet_hours
+ *          number_mismatch | no_consent | do_not_contact | quiet_hours |
+ *          wrong_company | no_company_name
+ *
+ * tenant ({ companyId, name }, 2026-12-15): another company's text, from its
+ * own number. The lead must be that company's, its consent that company's own
+ * (tcpa-consent.js hasCompanyConsent: NBD's consent never counts), and the
+ * body names that company. Absent: NBD, exactly as before.
  */
-function planAutoText({ env, call, lead, nowMs, companyProfile }) {
+function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   const e = env || {};
   if (e[FLAG] !== 'true') return { send: false, reason: 'flag_disabled' };
   if (!isMissedCall(call)) return { send: false, reason: 'not_missed' };
@@ -112,17 +132,21 @@ function planAutoText({ env, call, lead, nowMs, companyProfile }) {
   if (lead.deleted === true || lead.deletedAt) return { send: false, reason: 'deleted' };
   // Archived (2026-11-15): archiving a lead can mean "do not contact".
   if (lead.archived === true) return { send: false, reason: 'archived' };
+  const co = tenant && typeof tenant === 'object' ? tenant : null;
+  if (co && (!co.companyId || lead.companyId !== co.companyId)) return { send: false, reason: 'wrong_company' };
   // The consent is the LEAD's; it covers the number that lead gave us.
   const leadNums = [lead.phone, lead.phoneNumber, lead.altPhone, lead.phoneDigits].map(digits10).filter(Boolean);
   if (leadNums.indexOf(d) === -1) return { send: false, reason: 'number_mismatch' };
-  if (!webFormConsent(lead)) return { send: false, reason: 'no_consent' };
+  if (!(co ? C.hasCompanyConsent(lead, co.companyId) : webFormConsent(lead))) return { send: false, reason: 'no_consent' };
+  const body = co ? tenantAutoBody(co.name) : AUTO_BODY;
+  if (!body) return { send: false, reason: 'no_company_name' };
   if (flagOn(lead.doNotContact) || flagOn(lead.dnc) || flagOn(lead.doNotText) || flagOn(lead.smsOptOut)) {
     return { send: false, reason: 'do_not_contact' };
   }
   // companyProfile: the company zone for a lead with no location (the same one
   // guardTwilio is handed, so both checks give one answer).
   if (!SendWindow.withinRecipientWindow(t, lead) || !CustomerWindow.check(t, lead, companyProfile || null).ok) return { send: false, reason: 'quiet_hours' };
-  return { send: true, to: '+1' + d, body: AUTO_BODY };
+  return { send: true, to: '+1' + d, body };
 }
 
 // Thursday answered (2026-12-11): Jo's cell forwards an unanswered call to
@@ -169,7 +193,7 @@ function claimId(tenantKey, phone) {
 }
 
 module.exports = {
-  FLAG, REPLY_BODY, AUTO_BODY, AUTOTEXT_FRESH_MS, AUTOTEXT_COOLDOWN_MS,
+  FLAG, REPLY_BODY, AUTO_BODY, TENANT_NAME_MAX, tenantAutoBody, AUTOTEXT_FRESH_MS, AUTOTEXT_COOLDOWN_MS,
   isMissedCall, digits10, smsHref, isSafeSmsHref, replyDraftFor, draftHref,
   webFormConsent, planAutoText, cooldownClear, claimId, thursdayAnswered,
 };
