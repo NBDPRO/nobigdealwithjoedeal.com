@@ -347,7 +347,8 @@ async function _applyIntake(db, grant, fields, extras, wait) {
     if (i) await wait(CRM_LEAD_WAIT_MS);
     // A repeat customer's request is attached to their existing card (no card
     // at the bridge id); looked up on every try, the bridge may land mid-wait.
-    const leadRef = db.collection('leads').doc((await resolveCrmLead(db, grant.collection, grant.publicId)).id);
+    const target = await resolveCrmLead(db, grant.collection, grant.publicId);
+    const leadRef = db.collection('leads').doc(target.id);
     const snap = await leadRef.get();
     if (!snap.exists) continue;
     const cur = snap.data() || {};
@@ -356,11 +357,16 @@ async function _applyIntake(db, grant, fields, extras, wait) {
       notes: (prior ? prior + '\n' : '') + 'Added on the thank-you screen:\n' + lines.join('\n'),
       updatedAt: FieldValue.serverTimestamp(),
     };
-    if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
-    // Fill-only: never overwrite an email or referral code already on the card
-    // (a rep's edit, or one typed at submit).
-    if (extra.email && !cur.email) patch.email = extra.email;
-    if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
+    // An attached request lands on an EXISTING customer's card, which an
+    // anonymous visitor does not own: only the notes block goes there (it lists
+    // the scheduling choice, email and referral code for a rep to apply by hand).
+    if (!target.attached) {
+      if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
+      // Fill-only: never overwrite an email or referral code already on the card
+      // (a rep's edit, or one typed at submit).
+      if (extra.email && !cur.email) patch.email = extra.email;
+      if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
+    }
     await leadRef.update(patch);
     crm = true;
   }

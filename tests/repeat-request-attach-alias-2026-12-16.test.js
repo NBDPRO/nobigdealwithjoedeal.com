@@ -25,7 +25,8 @@
  *      is (its leadId still agrees with its Storage path); a failed alias write
  *      retries the trigger instead of making a second card
  *   B. thank-you answers land on the matched card (also when the bridge is
- *      still working on the first read)
+ *      still working on the first read); on an attached card they are notes
+ *      only, never its scheduling choice, email or referral code
  *   C. photo upload: the photo points at the matched card, and its leadId
  *      agrees with its Storage path (photoObjectUid, the provenance guard)
  *   D. estimate finish: syncCardFromUpdate and the update trigger land the
@@ -298,6 +299,22 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     const out = await PLP._internal.saveIntakeUpdate(db, { token, story: 'Leak over the porch', email: 'other@example.test', referralCode: 'NEW-2' }, { wait: noWait });
     ok('an inspect request attached to the card takes the story and keeps the email and code already there', out.json.crm === true && /Leak over the porch/.test(existing(db).notes) && existing(db).email === 'pat@example.test' && existing(db).redeemReferralCode === 'KEEP-1', { out, card: existing(db) });
   }
+  {
+    // The attach itself carries no scheduling choice, email or referral code, so an anonymous
+    // visitor (anyone who knows the customer's phone) must not add them to the customer's card:
+    // a code on the card would pay its owner a bonus on every job the customer closes.
+    // The answers still reach the card, in its notes, for a rep to apply by hand.
+    const db = world();
+    Object.assign(db.store.get('leads/existing1'), { schedulingPreference: 'calendar' });
+    await submit(db, 'inspect_leads', 'ins1', Object.assign({}, REPEAT, { source: '/inspect', estimateStage: undefined }));
+    const token = await mint(db, 'inspect_leads', 'ins1');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, scheduling: 'contact_me', story: 'Leak over the porch', email: 'visitor@example.test', referralCode: 'FRIEND-123' }, { wait: noWait });
+    const card = existing(db);
+    ok('an attached request with a blank card: the thank-you answers reach the card', out.json.crm === true && /Added on the thank-you screen/.test(card.notes) && /Leak over the porch/.test(card.notes), { out, notes: card.notes });
+    ok('…as notes only: the email and referral code typed there are listed for a rep, not applied', /Email: visitor@example\.test/.test(card.notes) && /Referral code: FRIEND-123/.test(card.notes) && card.email === undefined && card.redeemReferralCode === undefined, card);
+    ok('…and the customer\'s scheduling choice is not overwritten', card.schedulingPreference === 'calendar' && /asked to be contacted/.test(card.notes), card);
+    ok('…while the public doc keeps all of it', pubDoc(db, 'inspect_leads', 'ins1').referralCode === 'FRIEND-123' && pubDoc(db, 'inspect_leads', 'ins1').scheduling === 'contact_me', pubDoc(db, 'inspect_leads', 'ins1'));
+  }
 
   // ════════════════════════════════════════════════════════════════════
   console.log('\nC. photo upload points at the matched card');
@@ -481,6 +498,16 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     pushes.length = 0;
     await LA._internal.alertJoe('estimate_leads', Object.assign({}, STRANGER), 'est2', { ack: false });
     ok('the push opens the request\'s own card', pushes[0] && pushes[0].data.leadId === cid && pushes[0].data.notificationId === 'lead-alert-' + cid, pushes[0] && pushes[0].data);
+  }
+  {
+    // The thank-you answers on a request's own card still set its scheduling choice and fill a blank email and code.
+    const db = world();
+    await submit(db, 'inspect_leads', 'ins2', Object.assign({}, STRANGER, { source: '/inspect', estimateStage: undefined }));
+    const cid = bridgeId('inspect_leads', 'ins2');
+    const token = await mint(db, 'inspect_leads', 'ins2');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, scheduling: 'contact_me', story: 'Leak over the porch', email: 'lee@example.test', referralCode: 'FRIEND-123' }, { wait: noWait });
+    const card = db.store.get('leads/' + cid);
+    ok('an own-card /inspect request: the thank-you answers still set the scheduling choice, fill the email and the referral code', out.json.crm === true && card.schedulingPreference === 'contact_me' && card.email === 'lee@example.test' && card.redeemReferralCode === 'FRIEND-123', { out, card });
   }
   {
     // A request that got its own card still follows the homeowner's step-1 edits (the card is theirs).
