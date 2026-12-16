@@ -277,7 +277,8 @@ function campaignFor(app) {
     usAppToPersonUsecase: CAMPAIGN_USECASE,
     description: name + ' texts homeowners who asked for a roofing, siding or gutter estimate or are '
       + 'customers with an open project: replies to their questions, appointment times and project updates. '
-      + 'Messages are sent one at a time by the company\'s staff from its CRM.',
+      + 'Messages are sent one at a time by the company\'s staff from its CRM. When a consenting customer\'s call '
+      + 'to the company is missed, the CRM sends one automatic text asking how the company can help (at most one a day).',
     messageFlow: 'Homeowners opt in on ' + name + '\'s own web form at ' + app.optInUrl + ', which has an unticked '
       + 'checkbox naming ' + name + ' and saying they agree to receive texts about their project; message '
       + 'frequency varies; msg & data rates may apply; reply STOP to opt out, HELP for help. Consent is stored '
@@ -285,6 +286,8 @@ function campaignFor(app) {
     messageSamples: [
       'Hi Sam, this is ' + name + '. Thanks for your estimate request. Does Tuesday at 10am work to look at the roof? Reply STOP to opt out.',
       name + ': your project is scheduled for Thursday. The crew will arrive between 8 and 9am. Reply STOP to opt out.',
+      // The missed-call text (2026-12-15, missed-call-reply-logic.js tenantAutoBody).
+      'Hi, this is ' + name + '. Sorry we missed your call. What can we help with? Reply STOP to opt out.',
     ],
     hasEmbeddedLinks: false,
     hasEmbeddedPhone: false,
