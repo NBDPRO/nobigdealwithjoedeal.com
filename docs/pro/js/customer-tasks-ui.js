@@ -3024,8 +3024,9 @@ window.generateCustomerDoc = async function(type) {
   // estimate saved moments ago refreshes the list without waiting, so read it
   // again before saying "Build an estimate".
   const _needsEst = ((DOC_PREREQUISITES[type] || {}).needs || []).indexOf('estimate') !== -1;
-  if (_needsEst && !(window._customerEstimates || []).length && typeof window.loadEstimates === 'function' && window._customerId) {
-    try { await window.loadEstimates(window._customerId); } catch (_) { /* the check below still runs */ }
+  const _reloadEstimates = window.loadEstimates;
+  if (_needsEst && !(window._customerEstimates || []).length && typeof _reloadEstimates === 'function' && window._customerId) {
+    try { await _reloadEstimates(window._customerId); } catch (_) { /* the check below still runs */ }
   }
   const data = getCustomerDocData();
   const check = checkPrerequisites(type, data);

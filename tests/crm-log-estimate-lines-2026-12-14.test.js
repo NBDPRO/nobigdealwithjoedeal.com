@@ -167,7 +167,7 @@ function finishStatic() {
   console.log('\nPROPOSAL — never refuses on a stale list');
   const tasks = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-tasks-ui.js'), 'utf8');
   const gen = tasks.slice(tasks.indexOf('window.generateCustomerDoc = async function'));
-  const reread = gen.indexOf('await window.loadEstimates(window._customerId)');
+  const reread = gen.indexOf('await _reloadEstimates(window._customerId)');
   const check = gen.indexOf('checkPrerequisites(type, data)');
   ok('generateCustomerDoc re-reads the estimates before the check', reread > 0 && check > reread);
   ok('only when the document needs an estimate and the list is empty',
