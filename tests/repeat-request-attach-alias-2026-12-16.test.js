@@ -564,6 +564,76 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
   }
 
   // ════════════════════════════════════════════════════════════════════
+  console.log('\nD4. the customer card is deleted or merged after the request was attached');
+  {
+    // Deleted for good (a hard delete, within the grant window). The alias is only recorded after the
+    // attach read a card that existed, so retrying cannot bring it back: the update trigger must not
+    // throw "no CRM card yet" until Firebase gives up, and the thank-you answers must not wait for it.
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    await submit(db, 'estimate_leads', 'est3', REPEAT);
+    const token3 = await mint(db, 'estimate_leads', 'est3');
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    db.store.delete('leads/existing1');
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    logs.length = 0;
+    let waits = 0;
+    const r = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: async () => { waits++; }, log: logger });
+    ok('the sync answers "skipped", not "no_card", and does not wait for a card that is gone', r === 'skipped' && waits === 0, { r, waits });
+    ok('…and says so in the log', logs.some((l) => l[0] === 'warn' && /gone/.test(l[1])), logs);
+    let threw = null;
+    try { await TRIG.leadBridgeEstimateUpdate({ params: { leadId: 'est1' }, data: { before: { data: () => before }, after: { data: () => after } } }); } catch (e) { threw = e; }
+    ok('the update trigger does not throw, so it is not redelivered for days', threw === null, threw && threw.message);
+    const fin = await EF.applyEstimateUpdate(db, { token: token3, stage: 'completed', data: { ballparkMin: 12000, ballparkMax: 18000, timeline: 'asap' }, FieldValue, wait: noWait, now: () => Date.now(), log: logger });
+    ok('the inline finish still lands on the public lead and reports crm:false', fin.ok === true && fin.crm === false && pubDoc(db, 'estimate_leads', 'est3').estimateStage === 'completed', fin);
+    ok('…and logs that the card is gone, not that the trigger will retry', logs.some((l) => l[0] === 'warn' && /gone/.test(l[1])) && !logs.some((l) => /trigger retries/.test(l[1])), logs);
+    let intakeWaits = 0;
+    const out = await PLP._internal.saveIntakeUpdate(db, { token: token3, bestTime: 'Evening' }, { wait: async () => { intakeWaits++; } });
+    ok('the thank-you answers say they are on the public lead only, without waiting for a gone card', out.json.crm === false && intakeWaits === 0 && pubDoc(db, 'estimate_leads', 'est3').crmIntakePending === true, { out, intakeWaits });
+    ok('control: a request with no alias and no card still throws so the event is redelivered', await (async () => {
+      db.store.set('estimate_leads/lost2', JSON.parse(JSON.stringify(STRANGER)));
+      const b2 = Object.assign({}, pubDoc(db, 'estimate_leads', 'lost2'));
+      try { await TRIG.leadBridgeEstimateUpdate({ params: { leadId: 'lost2' }, data: { before: { data: () => b2 }, after: { data: () => finishAfter(b2) } } }); return false; } catch (e) { return /no CRM card yet/.test(e.message); }
+    })());
+  }
+  {
+    // Merged into another customer (customer-merge.js trashes the duplicate: deleted + mergedInto).
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const marker = L.startedEstimateNoteFor('est1');
+    // The merge copies the duplicate's notes onto the keeper.
+    db.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer\n\n' + existing(db).notes, source: 'Phone call' });
+    Object.assign(existing(db), { deleted: true, mergedInto: 'keeper1' });
+    const keeper = () => db.store.get('leads/keeper1');
+    ok('the resolver follows a merge one hop', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')) === JSON.stringify({ id: 'keeper1', attached: true }));
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('the thank-you answers reach the keeper, not the trashed copy', out.json.crm === true && /Evening/.test(keeper().notes) && !/Evening/.test(existing(db).notes), { out, trashed: existing(db).notes });
+    const { req, res } = photoReq(token);
+    saved.length = 0;
+    await PLP.uploadPublicLeadPhoto(req, res);
+    ok('a photo is filed on the keeper', res.code === 200 && photos(db).length === 1 && photos(db)[0].leadId === 'keeper1' && saved[0].indexOf('homeowner-uploads/' + OWNER + '/keeper1/') === 0, { ps: photos(db), saved });
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'), { estimateStage: 'started' });
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    const r = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('the finish lands on the keeper and takes this request\'s started line off it', r === 'synced' && /Finished the estimate on the website\./.test(keeper().notes) && keeper().notes.indexOf(marker) === -1, { r, notes: keeper().notes });
+    ok('…and nothing is written to the trashed copy', existing(db).deleted === true && !/Finished the estimate/.test(existing(db).notes) && !/Evening/.test(existing(db).notes), existing(db));
+    // Only one hop: a keeper that was merged again is where the alias leads, and the writers stop there.
+    db.store.set('leads/keeper1', Object.assign({}, keeper(), { mergedInto: 'keeper2' }));
+    ok('…and only one hop (the keeper, even if it was merged again)', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'keeper1');
+    // A junk mergedInto is ignored.
+    existing(db).mergedInto = 'leads/other';
+    ok('a mergedInto that is not an id is ignored', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
+    existing(db).mergedInto = 42;
+    ok('…and so is a number', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
+    // A trashed card with no mergedInto (deleted only) stays the target: the rep may restore it.
+    delete existing(db).mergedInto;
+    ok('a card that was only trashed stays the target', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
+  }
+
+  // ════════════════════════════════════════════════════════════════════
   console.log('\nE. the new-lead push opens the matched card');
   {
     const db = world();

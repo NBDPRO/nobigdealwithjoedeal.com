@@ -45,6 +45,20 @@ async function readPublic(db, collection, publicId) {
   return { exists: !!data, alias: aliasOf(data), createdMs: createdMsOf(data) };
 }
 
+// The customer card the request was attached to, or the card that customer was
+// merged into since (customer-merge.js trashes the duplicate: deleted +
+// mergedInto), one hop: whatever is written after a merge has to reach the
+// card the rep still sees. A failed read answers the alias itself.
+async function followMerge(db, alias) {
+  try {
+    const snap = await db.collection('leads').doc(alias).get();
+    const m = snap && snap.exists ? (snap.data() || {}).mergedInto : '';
+    return typeof m === 'string' && m.trim() && m.indexOf('/') === -1 ? m.trim() : alias;
+  } catch (_) {
+    return alias;
+  }
+}
+
 /**
  * The CRM card for one public request. A failed read answers with the bridge
  * id, as every caller did before the alias existed.
@@ -54,7 +68,7 @@ async function resolveCrmLead(db, collection, publicId) {
   const fallback = { id: L.bridgeDocId(collection, publicId), attached: false };
   try {
     const p = await readPublic(db, collection, publicId);
-    return p.alias ? { id: p.alias, attached: true } : fallback;
+    return p.alias ? { id: await followMerge(db, p.alias), attached: true } : fallback;
   } catch (_) {
     return fallback;
   }
@@ -87,7 +101,7 @@ async function resolveCrmLeadSettled(db, collection, publicId, opts) {
     if (i) await wait(waitMs);
     let p = null;
     try { p = await readPublic(db, collection, publicId); } catch (_) { p = null; }
-    if (p && p.alias) return { id: p.alias, attached: true };
+    if (p && p.alias) return { id: await followMerge(db, p.alias), attached: true };
     if (p && (!p.exists || p.createdMs === null || now() - p.createdMs > BRIDGE_RACE_MS)) return fallback;
     if (p) {
       try {

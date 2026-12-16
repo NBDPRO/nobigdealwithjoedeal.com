@@ -54,7 +54,7 @@ exports.leadBridgeEstimateUpdate = onDocumentUpdated(
   Object.assign({}, BASE_OPTS, { retry: true, document: 'estimate_leads/{leadId}' }),
   async (event) => {
     const leadId = event.params && event.params.leadId;
-    const out = await EstimateFunnel.syncCardFromUpdate(getFirestore(), leadId, snapData(event, 'before'), snapData(event, 'after'), { FieldValue });
+    const out = await EstimateFunnel.syncCardFromUpdate(getFirestore(), leadId, snapData(event, 'before'), snapData(event, 'after'), { FieldValue, log: logger });
     if (out === 'no_card') {
       logger.warn('leadBridgeEstimateUpdate: no CRM card yet for a changed started estimate — will retry', { leadId });
       throw new Error('no CRM card yet for estimate_leads/' + leadId);

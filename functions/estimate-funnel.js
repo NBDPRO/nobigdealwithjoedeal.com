@@ -238,7 +238,10 @@ function sameStamp(x, y) {
  * write is never lost). The bridge makes the card on the step-1 create,
  * normally long before anything changes; if it is not there yet, `tries` > 1
  * waits briefly between reads — never create it here (the bridge's create()
- * would then fail and lose the lead). → true when the card was found.
+ * would then fail and lose the lead). → true when the card was found, false
+ * when it is not there (yet), 'gone' when it is a customer's card the request
+ * was attached to: the alias is only recorded after the attach read that card,
+ * so it was deleted since and waiting will not bring it back.
  */
 async function patchCard(db, publicId, build, wait, tries) {
   for (let i = 0; i < tries; i++) {
@@ -255,6 +258,7 @@ async function patchCard(db, publicId, build, wait, tries) {
       return true;
     });
     if (found) return true;
+    if (target.attached) return 'gone';
   }
   return false;
 }
@@ -335,7 +339,9 @@ async function applyEstimateUpdate(db, a) {
     // this same commit.
     crm = await patchCard(db, out.publicId,
       (card, attached) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage, attached, publicId: out.publicId }, helpers)), wait, 1);
-    if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
+    if (crm === 'gone') log.warn('estimateFunnel: the customer card this request was attached to is gone — public lead updated, nothing to retry', { publicId: out.publicId, stage });
+    else if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
+    crm = crm === true;
   } catch (e) {
     log.error('estimateFunnel: CRM card update failed — public lead updated; the update trigger retries', { publicId: out.publicId, stage, err: e && e.message });
   }
@@ -346,7 +352,8 @@ async function applyEstimateUpdate(db, a) {
  * Second chance for the card (estimate_leads update trigger): rebuild the same
  * patch from the stored before/after of the public lead. buildCrmPatch is
  * idempotent, so running after a successful inline write changes nothing.
- * → 'skipped' | 'synced' | 'no_card'
+ * → 'skipped' | 'synced' | 'no_card'  ('skipped' also when the customer card the
+ * request was attached to is gone: logged, and nothing for the trigger to retry)
  */
 async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const o = opts || {};
@@ -365,7 +372,12 @@ async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const FV = o.FieldValue;
   const helpers = { ts: FV.serverTimestamp(), del: FV.delete() };
   const wait = typeof o.wait === 'function' ? o.wait : (ms) => new Promise((r) => setTimeout(r, ms));
+  const log = o.log || { warn() {} };
   const found = await patchCard(db, String(publicId), (card, attached) => buildCrmPatch(card, b, af, pub, Object.assign({ stage, attached, publicId: String(publicId) }, helpers)), wait, CRM_LEAD_TRIES);
+  if (found === 'gone') {
+    log.warn('syncCardFromUpdate: the customer card this request was attached to is gone — skipped', { publicId: String(publicId) });
+    return 'skipped';
+  }
   return found ? 'synced' : 'no_card';
 }
 

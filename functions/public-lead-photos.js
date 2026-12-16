@@ -355,7 +355,9 @@ async function _applyIntake(db, grant, fields, extras, wait) {
     const target = await resolveCrmLead(db, grant.collection, grant.publicId);
     const leadRef = db.collection('leads').doc(target.id);
     const snap = await leadRef.get();
-    if (!snap.exists) continue;
+    // An attached request's customer card is not coming later: it was there when
+    // the alias was recorded, so a missing one was deleted, and waiting is for nothing.
+    if (!snap.exists) { if (target.attached) break; continue; }
     const cur = snap.data() || {};
     const prior = typeof cur.notes === 'string' ? cur.notes : '';
     const patch = {
