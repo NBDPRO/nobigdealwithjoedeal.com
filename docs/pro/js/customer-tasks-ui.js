@@ -993,7 +993,8 @@ window.NBDCustomerInvoices = {
       }
       if (!(window.NBDExternalInvoice && typeof window.NBDExternalInvoice.openLinkSheet === 'function')) throw new Error('NBDExternalInvoice missing after load');
       const linked = await window.NBDExternalInvoice.openLinkSheet(leadId);
-      if (linked && typeof window.loadInvoices === 'function') await window.loadInvoices(leadId);
+      const reloadInvoices = window.loadInvoices;
+      if (linked && typeof reloadInvoices === 'function') await reloadInvoices(leadId);
     } catch (err) {
       console.error('[invoices] linkExternal failed', err);
       if (typeof window.showToast === 'function') window.showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
