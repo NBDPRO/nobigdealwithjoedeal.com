@@ -3156,10 +3156,10 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
       <!-- Roof Health Report from this job's photos (2026-12-16): built by
            js/roof-report.js (loaded on the first Generate), saved to the
            lead's reports, previewed; the homeowner link goes only on a yes. -->
-      <button type="button" class="prp-card ui-choice" data-prp-preset="roofhealth" style="grid-column:1 / -1;">
-        <div style="font-size:28px;margin-bottom:10px;">🏠</div>
+      <button type="button" class="prp-card prp-card-wide ui-choice" data-prp-preset="roofhealth">
+        <div class="prp-card-ico">🏠</div>
         <div class="ui-sec-title">Roof Health</div>
-        <div style="font-size:12px;color:var(--m);line-height:1.45;">Dated photos · one-page condition summary · recommended next step. You see it first; nothing goes to the homeowner until you say so.</div>
+        <div class="prp-card-desc">Dated photos · one-page condition summary · recommended next step. You see it first; nothing goes to the homeowner until you say so.</div>
       </button>
     </div>
 
@@ -3201,6 +3201,13 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
   #prpBuilder .prp-move { background:none; border:1px solid var(--br); color:var(--m); border-radius:6px; width:26px; height:26px; cursor:pointer; font-size:12px; line-height:1; }
   #prpBuilder .prp-move[disabled] { opacity:.35; cursor:default; }
   #prpBuilder .prp-count { font-size:11px; color:var(--m); white-space:nowrap; }
+  /* Roof Health card + its optional fields (2026-12-16) — classes, not inline styles. */
+  #photoReportPicker .prp-card-wide { grid-column: 1 / -1; }
+  #photoReportPicker .prp-card-ico { font-size:28px; margin-bottom:10px; }
+  #photoReportPicker .prp-card-desc { font-size:12px; color:var(--m); line-height:1.45; }
+  #prpBuilder .prp-rh-intro { display:block; white-space:normal; margin-bottom:10px; }
+  #prpBuilder .prp-rh-field { margin-bottom:10px; }
+  #prpBuilder .prp-rh-field > .prp-label { display:block; margin-bottom:4px; }
 </style>
 <!-- 2026-11-08: the builder (customer-photo-report-picker.js) is LAZY, the
      ScriptLoader 'photoreportpicker' bundle. This boot file registers it, and

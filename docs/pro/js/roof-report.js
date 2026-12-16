@@ -427,36 +427,49 @@
         '.rh-meta{font-size:12px;font-weight:700;color:#14181F;}' +
         '.rh-tags{font-size:12px;color:#4C4C4D;margin-top:2px;}' +
         '.rh-cap{font-size:13px;line-height:1.45;margin-top:4px;}' +
-        '.rh-small{font-size:11px;color:#4C4C4D;line-height:1.5;}' +
+        '.rh-small{font-size:11px;color:#4C4C4D;line-height:1.5;border-top:1px solid #DFE2E7;padding-top:12px;margin-top:18px;}' +
+        '.rh-top{background:' + navy + ';padding:20px 28px;color:#fff;display:flex;align-items:center;gap:12px;}' +
+        '.rh-logo{height:38px;width:auto;border-radius:6px;background:#fff;padding:3px;}' +
+        '.rh-eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:' + accent + ';font-weight:700;}' +
+        '.rh-brand{font-size:19px;font-weight:800;}' +
+        '.rh-muted{font-size:12px;color:#4C4C4D;}' +
+        '.rh-for{font-size:13px;color:#4C4C4D;}' +
+        '.rh-addr{font-size:20px;font-weight:800;}' +
+        '.rh-band{display:inline-block;background:' + cond.color + ';color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:.04em;}' +
+        '.rh-headline{font-size:16px;font-weight:700;margin-top:8px;}' +
+        '.rh-h2{font-size:15px;margin:18px 0 4px;}' +
+        '.rh-next{border-left:4px solid ' + accent + ';}' +
+        '.rh-next-h{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:' + navy + ';}' +
+        '.rh-next .rh-p{margin-bottom:0;}' +
         '@media (max-width:560px){.rh-grid{grid-template-columns:1fr;}}' +
         '@media print{body{background:#fff;}.rh-summary{page-break-after:always;break-after:page;}}' +
       '</style></head><body><div class="rh-wrap">' +
-      '<div style="background:' + navy + ';padding:20px 28px;color:#fff;display:flex;align-items:center;gap:12px;">' +
-        (logo ? '<img src="' + esc(logo) + '" alt="' + brandName + '" style="height:38px;width:auto;border-radius:6px;background:#fff;padding:3px;">' : '') +
-        '<div><div class="rh-h" style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:' + accent + ';font-weight:700;">Roof Health Report</div>' +
-        '<div class="rh-h" style="font-size:19px;font-weight:800;">' + brandName + '</div></div></div>' +
+      '<div class="rh-top">' +
+        (logo ? '<img class="rh-logo" src="' + esc(logo) + '" alt="' + brandName + '">' : '') +
+        '<div><div class="rh-h rh-eyebrow">Roof Health Report</div>' +
+        '<div class="rh-h rh-brand">' + brandName + '</div></div></div>' +
       '<section class="rh-page rh-summary">' +
-        '<div style="font-size:13px;color:#4C4C4D;">Prepared for</div>' +
-        '<div class="rh-h" style="font-size:20px;font-weight:800;">' + address + '</div>' +
-        (dateStr ? '<div style="font-size:12px;color:#4C4C4D;">' + dateStr + '</div>' : '') +
-        '<div style="font-size:12px;color:#4C4C4D;margin-top:2px;">From ' + esc(photoLine) + '</div>' +
+        '<div class="rh-for">Prepared for</div>' +
+        '<div class="rh-h rh-addr">' + address + '</div>' +
+        (dateStr ? '<div class="rh-muted">' + dateStr + '</div>' : '') +
+        '<div class="rh-muted">From ' + esc(photoLine) + '</div>' +
         '<div class="rh-box">' +
-          '<div style="display:inline-block;background:' + cond.color + ';color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:.04em;">' + esc(cond.band) + '</div>' +
-          '<div class="rh-h" style="font-size:16px;font-weight:700;margin-top:8px;">' + esc(cond.headline) + '</div>' +
+          '<div class="rh-band">' + esc(cond.band) + '</div>' +
+          '<div class="rh-h rh-headline">' + esc(cond.headline) + '</div>' +
         '</div>' +
-        '<h2 class="rh-h" style="font-size:15px;margin:18px 0 4px;">Condition summary</h2>' +
+        '<h2 class="rh-h rh-h2">Condition summary</h2>' +
         areasHtml +
         findingsHtml +
         (repSummary ? '<p class="rh-p">' + esc(repSummary) + '</p>' : '') +
-        '<div class="rh-box" style="border-left:4px solid ' + accent + ';">' +
-          '<div class="rh-h" style="font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:' + navy + ';">Recommended next step</div>' +
-          '<p class="rh-p" style="margin-bottom:0;">' + esc(next) + '</p>' +
+        '<div class="rh-box rh-next">' +
+          '<div class="rh-h rh-next-h">Recommended next step</div>' +
+          '<p class="rh-p">' + esc(next) + '</p>' +
         '</div>' +
         contact +
-        '<p class="rh-small" style="border-top:1px solid #DFE2E7;padding-top:12px;margin-top:18px;">This report shows only the areas in the photos, as they looked on the dates shown. It is a record of what was photographed, not a guarantee of the roof\'s condition.</p>' +
+        '<p class="rh-small">This report shows only the areas in the photos, as they looked on the dates shown. It is a record of what was photographed, not a guarantee of the roof\'s condition.</p>' +
       '</section>' +
       (figures
-        ? '<section class="rh-page"><h2 class="rh-h" style="font-size:15px;margin:0 0 12px;">Photos</h2><div class="rh-grid">' + figures + '</div></section>'
+        ? '<section class="rh-page"><h2 class="rh-h rh-h2">Photos</h2><div class="rh-grid">' + figures + '</div></section>'
         : '') +
       '</div></body></html>';
   }

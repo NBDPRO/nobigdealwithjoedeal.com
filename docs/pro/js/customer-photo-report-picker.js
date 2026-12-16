@@ -112,11 +112,11 @@
   ];
   function renderRoofHealth(el) {
     var html = '<div class="prp-group"><div class="prp-legend">Roof Health Report</div>'
-      + '<div class="prp-count" style="margin-bottom:10px;">Every photo on this job prints with its date and caption'
+      + '<div class="prp-count prp-rh-intro">Every photo on this job prints with its date and caption'
       + ' (only the ones marked shared with the homeowner, if you marked any).</div>';
     RH_FIELDS.forEach(function (f) {
-      html += '<div style="margin-bottom:10px;">'
-        + '<label class="prp-label" style="display:block;margin-bottom:4px;" for="prpRh_' + esc(f.key) + '">'
+      html += '<div class="prp-rh-field">'
+        + '<label class="prp-label" for="prpRh_' + esc(f.key) + '">'
         + esc(f.label) + '</label>'
         + '<textarea id="prpRh_' + esc(f.key) + '" data-rh="' + esc(f.key) + '" rows="' + f.rows + '"'
         + ' placeholder="' + esc(f.ph) + '">' + esc(state.rh[f.key]) + '</textarea></div>';
