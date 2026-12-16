@@ -543,6 +543,16 @@ function _showRefreshedIndicator() {
   });
 }
 
+// insurance-claim.js and profit-tracker.js are plain defer scripts placed
+// AFTER this module in customer.html, so they may not have run yet when
+// loadCustomerData reaches their panels. Every defer script has run by
+// DOMContentLoaded (NBD-0308 follow-up, 2026-12-15).
+const _pageScriptsReady = new Promise((resolve) => {
+  if (document.readyState === 'complete') { resolve(); return; }
+  document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+  window.addEventListener('load', () => resolve(), { once: true });
+});
+
 async function loadCustomerData(id) {
   try {
     // CRITICAL: Set global customerId FIRST so all sub-loaders have it
@@ -1125,12 +1135,6 @@ async function loadCustomerData(id) {
         catch (e) { console.error('Notes load failed:', e); } })(),
     ];
 
-    // Render Profit Tracker cost panel (external module)
-    try {
-      if (window.ProfitTracker?.renderCostPanel) {
-        window.ProfitTracker.renderCostPanel('profitPanel', id);
-      }
-    } catch (e) { console.warn('Profit panel render failed:', e.message); }
 
     // NOTE: there was a "Render Lead Scoring panel" block here calling
     // window.LeadScoring.renderScorePanel(). lead-scoring.js only ever
@@ -1143,12 +1147,23 @@ async function loadCustomerData(id) {
     // the old panel would have put two disagreeing 0-100 "lead scores" on
     // one screen. See the matching note in lead-scoring.js.
 
-    // Render Insurance Claim Workflow
-    try {
-      if (window.InsuranceClaim?.renderClaimWorkflow) {
-        window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow', id);
-      }
-    } catch (e) { console.warn('Claim workflow render failed:', e.message); }
+    // Profit Tracker cost panel and Insurance Claim Workflow (external
+    // modules). NBD-0308: these used to run after the awaited loads above,
+    // which gave their scripts time to load. They now wait for the page's
+    // scripts instead (_pageScriptsReady), so they never find them missing.
+    _sectionLoads.push((async () => {
+      await _pageScriptsReady;
+      try {
+        if (window.ProfitTracker?.renderCostPanel) {
+          window.ProfitTracker.renderCostPanel('profitPanel', id);
+        }
+      } catch (e) { console.warn('Profit panel render failed:', e.message); }
+      try {
+        if (window.InsuranceClaim?.renderClaimWorkflow) {
+          window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow', id);
+        }
+      } catch (e) { console.warn('Claim workflow render failed:', e.message); }
+    })());
 
     // Load new portal sections (timeline, invoices, photos by phase, reports, documents, communication log)
     // Both live in customer-tasks-ui.js, registry-only (Globals Tranche 3

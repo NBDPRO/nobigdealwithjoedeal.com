@@ -240,7 +240,9 @@ console.log('\n8. Old stage tasks close on a move');
 console.log('\n5. Customer page sections load together');
 {
   const boot = read('docs/pro/js/customer-bootstrap.module.js');
-  ok('timeline, photos, documents, estimates, notes and the portal sections start together', /const _sectionLoads = \[[\s\S]*?loadTimeline\(id, lead\)[\s\S]*?loadAllCustomerPhotos\(id\)[\s\S]*?loadDocuments\(id\)[\s\S]*?loadEstimates\(id\)[\s\S]*?loadNotes\(id\)[\s\S]*?\];[\s\S]*?_sectionLoads\.push\([\s\S]*?loadNewPortalSections\(id\)[\s\S]*?await Promise\.allSettled\(_sectionLoads\)/.test(boot));
+  // insurance-claim.js and profit-tracker.js load after this module, so those
+  // two panels wait for the page's scripts instead of riding on the old slow order.
+  ok('the sections start together; the claim and profit panels wait for the page scripts', /const _pageScriptsReady = new Promise[\s\S]*?DOMContentLoaded[\s\S]*?const _sectionLoads = \[[\s\S]*?loadTimeline\(id, lead\)[\s\S]*?loadAllCustomerPhotos\(id\)[\s\S]*?loadDocuments\(id\)[\s\S]*?loadEstimates\(id\)[\s\S]*?loadNotes\(id\)[\s\S]*?\];[\s\S]*?_sectionLoads\.push\(\(async \(\) => \{\s*await _pageScriptsReady;[\s\S]*?renderCostPanel\('profitPanel', id\)[\s\S]*?renderClaimWorkflow\('insuranceClaimWorkflow', id\)[\s\S]*?_sectionLoads\.push\([\s\S]*?loadNewPortalSections\(id\)[\s\S]*?await Promise\.allSettled\(_sectionLoads\)/.test(boot));
   const page = parseTags(read('docs/pro/customer.html'));
   const notes = page.byId('notesList');
   ok('Notes says Loading until the read comes back, not "No notes yet"', !!notes && notes.text.indexOf('Loading notes') > -1 && notes.text.indexOf('No notes yet') === -1);
