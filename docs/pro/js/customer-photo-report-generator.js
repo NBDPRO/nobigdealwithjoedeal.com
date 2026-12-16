@@ -661,6 +661,8 @@ window.openEstimateModal = function() {
   if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
     window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1').then(_syncLogEstTotal, function () {});
   }
+  // Number, date, status, valid-through, source PDF (CRM-004, customer-estimate-log.js).
+  if (window.NBDEstimateLog) window.NBDEstimateLog.resetForm();
   // onClose clears the working estimate id on any dismiss (mirrors the
   // create-modal reset in customer-bootstrap.module.js's closeEstimateModal).
   window.nbdModal.open('estimateModal', { onClose: function() {
@@ -702,6 +704,15 @@ window.saveEstimate = async function() {
     _nbdNotify('Customer ID not found', 'error');
     return;
   }
+  // CRM-004: the logged estimate's number, date, status, valid-through and
+  // source PDF. Absent module (an old cached page) → the old Draft save.
+  const _log = window.NBDEstimateLog ? window.NBDEstimateLog.readForm() : { value: {} };
+  if (_log.error) {
+    _nbdNotify(_log.error, 'warning');
+    const _f = _log.focus && document.getElementById(_log.focus);
+    if (_f) { try { _f.focus(); } catch (_) {} }
+    return;
+  }
   
   try {
     const estRef = await window.addDoc(window.collection(window.db, 'estimates'), {
@@ -731,6 +742,7 @@ window.saveEstimate = async function() {
       title: type ? `${type} Estimate` : 'Estimate',
       notes: notes,
       status: 'Draft',
+      ...(_log.value || {}),
       createdAt: window.serverTimestamp(),
       createdBy: auth.currentUser?.email || 'Unknown'
     });

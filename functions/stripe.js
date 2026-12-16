@@ -1942,6 +1942,35 @@ async function applyConnectRefund(db, stripe, charge, meta, destination, nowMs) 
 
 // invoiceWebhook's idempotency marker id in stripe_events. Namespaced so it
 // never collides with stripeWebhook's stripe_events/{event.id}.
+/**
+ * NBD-0181 (2026-12-15): the id of another live invoice of the same company
+ * that already counts this payment (its payment intent on paidIntentIds, or
+ * its charge on stripeCreditKeys, the Stripe ledger's key), or null. Reads in
+ * the caller's transaction. Both are single-field array-contains queries, so
+ * no composite index is needed; the company is checked here.
+ */
+async function creditedOnOtherInvoice(tx, paymentIntent, invoiceId, inv) {
+  const db = getFirestore();
+  const lc = paymentIntent && paymentIntent.latest_charge;
+  const chargeId = typeof lc === 'string' ? lc : (lc && typeof lc.id === 'string' ? lc.id
+    : (paymentIntent && paymentIntent.charges && Array.isArray(paymentIntent.charges.data) && paymentIntent.charges.data[0]
+      ? paymentIntent.charges.data[0].id : null));
+  const queries = [db.collection('invoices').where('paidIntentIds', 'array-contains', paymentIntent.id).limit(10)];
+  if (chargeId) queries.push(db.collection('invoices').where('stripeCreditKeys', 'array-contains', chargeId).limit(10));
+  for (const q of queries) {
+    const snap = await tx.get(q);
+    for (const d of snap.docs) {
+      if (d.id === invoiceId) continue;
+      const o = d.data() || {};
+      const st = String(o.status || '').toLowerCase();
+      if (o.deleted === true || st === 'void' || st === 'cancelled') continue;
+      const sameCompany = inv.companyId ? o.companyId === inv.companyId : (o.createdBy && o.createdBy === inv.createdBy);
+      if (sameCompany) return d.id;
+    }
+  }
+  return null;
+}
+
 function invoiceWebhookMarkerId(eventId) { return 'invoiceWebhook__' + eventId; }
 
 exports.invoiceWebhook = onRequest(
@@ -2099,6 +2128,14 @@ exports.invoiceWebhook = onRequest(
             // Idempotency ledger: this exact payment was already credited.
             const applied = Array.isArray(inv.paidIntentIds) ? inv.paidIntentIds : [];
             if (applied.includes(paymentIntent.id)) return { skipped: 'already_applied' };
+            // NBD-0181 (2026-12-15): the same payment already counted on ANOTHER
+            // invoice of this company (the Stripe ledger booked it first, or a
+            // second customer record holds it). The guard above only looked at
+            // this invoice, so one $2,472 payment landed on two. Read the other
+            // invoices that name this payment intent or its charge, inside the
+            // transaction, and skip if any is a live invoice of the same company.
+            const elsewhere = await creditedOnOtherInvoice(tx, paymentIntent, invoiceId, inv);
+            if (elsewhere) return { skipped: 'already_applied_elsewhere', otherInvoiceId: elsewhere };
 
             // Credit the ACTUAL amount Stripe collected (amount_received, in
             // cents) cumulatively onto any prior payment — the link charges only
@@ -2168,6 +2205,9 @@ exports.invoiceWebhook = onRequest(
           } else if (creditResult.skipped === 'already_applied') {
             logger.info('invoiceWebhook: paymentIntent already credited — idempotent skip',
               { invoiceId, paymentIntentId: paymentIntent.id });
+          } else if (creditResult.skipped === 'already_applied_elsewhere') {
+            logger.warn('invoiceWebhook: paymentIntent already credited on another invoice — not credited twice',
+              { invoiceId, otherInvoiceId: creditResult.otherInvoiceId, paymentIntentId: paymentIntent.id });
           } else if (creditResult.credited) {
             logger.info('invoice_payment_recorded', {
               invoiceId, received: creditResult.received, newPaid: creditResult.newPaid,

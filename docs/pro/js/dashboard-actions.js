@@ -88,7 +88,7 @@ function mQuickAddRoute() {
 function tourLoader() {
   const sl = window.ScriptLoader;
   if (!sl || typeof sl.loadBundle !== 'function') return null;
-  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=4'];
+  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=10'];
   return sl;
 }
 function restartOnboardingTour() {
@@ -138,7 +138,7 @@ if (typeof window.openLeadImport !== 'function') {
     };
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return run();
-    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=6'];
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=7'];
     return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
   };
   window.openLeadImport = leadImportStub;

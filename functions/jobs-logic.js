@@ -114,6 +114,38 @@ function mirrorPatch(lead, job) {
 }
 
 /**
+ * The job's property after the customer's address changed (NBD-0308 #7, Joe's
+ * live test 2026-12-14: the record was corrected to Fairfield Township, but
+ * the Jobs card kept "Hamilton", the city the job was made with). The address
+ * is the customer's, not a job field, so mirrorPatch never carried it.
+ *
+ * A job follows the customer's address when it was built from the lead
+ * (origin 'lead' / 'rebuilt'), has no address, or sat at the lead's previous
+ * address. A job at another property keeps its own. → { property } or null
+ * when nothing changes (so the trigger stays loop-safe).
+ *   before: the lead before this write (null when unknown)
+ */
+function propertyFollowPatch(before, lead, job) {
+  const l = lead || {}, j = job || {};
+  const addr = typeof l.address === 'string' ? l.address.trim() : '';
+  if (!addr) return null;
+  const jp = j.property || {};
+  const cur = typeof jp.address === 'string' ? jp.address : '';
+  const prev = before && typeof before.address === 'string' ? before.address : null;
+  const follows = j.origin === 'lead' || j.origin === 'rebuilt' || !cur || (prev !== null && cur === prev);
+  if (!follows) return null;
+  const next = {
+    address: l.address,
+    lat: Number.isFinite(l.lat) ? l.lat : null,
+    lng: Number.isFinite(l.lng) ? l.lng : null,
+  };
+  const curLat = Number.isFinite(jp.lat) ? jp.lat : null;
+  const curLng = Number.isFinite(jp.lng) ? jp.lng : null;
+  if (cur === next.address && curLat === next.lat && curLng === next.lng) return null;
+  return { property: next };
+}
+
+/**
  * Is this job still OPEN? Jo (J3, 2026-09-30): a job is done only when it is
  * closed out AND paid in full; a lost job is done too. `paidInFull` is set by
  * the invoice side (phase 2); until then a won-and-closed job without the flag
@@ -219,4 +251,4 @@ function jobsByLeadFromDocs(docs) {
   return byLead;
 }
 
-module.exports = { JOB_FIELDS, FIRST_JOB_ID, titleFor, firstJobFromLead, mirrorPatch, isOpen, same, pickPromotion, promotionPatch, jobView, jobRecords, jobsByLeadFromDocs };
+module.exports = { JOB_FIELDS, FIRST_JOB_ID, titleFor, firstJobFromLead, mirrorPatch, propertyFollowPatch, isOpen, same, pickPromotion, promotionPatch, jobView, jobRecords, jobsByLeadFromDocs };

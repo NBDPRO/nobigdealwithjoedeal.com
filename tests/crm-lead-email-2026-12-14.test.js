@@ -6,7 +6,8 @@
  *   1. functions/integrations/thumbtack-logic.js normalizeLead finds the email
  *      wherever the payload carries it (named paths, any email key in the
  *      customer block, or one address the customer wrote in the request).
- *   2. functions/lead-bridge-logic.js phoneDuplicatePatch fills a blank email
+ *   2. functions/customer-match-logic.js attachPatch fills a blank email
+ *      (the repeat-request attach moved there from lead-bridge-logic, #3484)
  *      on the existing card when a repeat request brings one (it never
  *      overwrites an email that is already there).
  *   3. docs/pro/js/customer-edit-modal.js fills Edit Info from the lead's other
@@ -30,6 +31,7 @@ function ok(name, cond, detail) {
 
 const T = require(path.join(ROOT, 'functions/integrations/thumbtack-logic.js'));
 const L = require(path.join(ROOT, 'functions/lead-bridge-logic.js'));
+const CML = require(path.join(ROOT, 'functions/customer-match-logic.js'));
 
 console.log('THUMBTACK — the email lands on the lead');
 ok('data.customer.email still read', T.normalizeLead({ data: { customer: { email: 'a@example.com' } } }).email === 'a@example.com');
@@ -53,11 +55,11 @@ ok('no email still says so on the card', /does not provide customer email/i.test
 
 console.log('\nLEAD BRIDGE — a repeat request fills a blank email');
 {
-  const p = L.phoneDuplicatePatch({ notes: '', email: '' }, { source: 'Thumbtack', notes: 'again', email: 'new@example.com' }, 'tt2', '2026-12-14T10:00:00Z');
-  ok('blank email on the card is filled from the repeat request', p && p.email === 'new@example.com', p);
-  const q = L.phoneDuplicatePatch({ notes: '', email: 'kept@example.com' }, { source: 'Thumbtack', email: 'new@example.com' }, 'tt3', '2026-12-14T10:00:00Z');
+  const p = CML.attachPatch({ notes: '', email: '' }, { source: 'Thumbtack', notes: 'again', email: 'new@mail.test' }, { sourceId: 'tt2', nowIso: '2026-12-14T10:00:00Z' });
+  ok('blank email on the card is filled from the repeat request', p && p.email === 'new@mail.test', p);
+  const q = CML.attachPatch({ notes: '', email: 'kept@mail.test' }, { source: 'Thumbtack', email: 'new@mail.test' }, { sourceId: 'tt3', nowIso: '2026-12-14T10:00:00Z' });
   ok('an email already on the card is never overwritten', q && !('email' in q), q);
-  const r = L.phoneDuplicatePatch({ notes: '' }, { source: 'Thumbtack', email: 'not-an-email' }, 'tt4', '2026-12-14T10:00:00Z');
+  const r = CML.attachPatch({ notes: '' }, { source: 'Thumbtack', email: 'not-an-email' }, { sourceId: 'tt4', nowIso: '2026-12-14T10:00:00Z' });
   ok('a malformed email is not written', r && !('email' in r), r);
   const m = L.mapPublicLeadToLead({ collection: 'thumbtack_leads', sourceId: 's1', data: T.normalizeLead({ data: { customer: { firstName: 'A', emailAddress: 'e@example.com' } } }), ownerUid: 'u', companyId: 'c' });
   ok('the bridged CRM lead carries the email', m.email === 'e@example.com', m.email);

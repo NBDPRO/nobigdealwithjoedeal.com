@@ -72,12 +72,20 @@
     close.style.cssText =
       'position:absolute;right:8px;top:50%;transform:translateY(-50%);' +
       'background:none;border:none;color:var(--accent-fg);font-size:15px;cursor:pointer;padding:4px 8px;';
+    // The banner outranks the toast layer: publish its height so the phone toast lane
+    // (dashboard-app.css) starts below it. Removed, not set to 0, on dismiss.
+    const root = document.documentElement.style;
+    const watch = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(function () { root.setProperty('--nbd-alert-chrome', banner.offsetHeight + 'px'); }) : null;
     close.addEventListener('click', function () {
       try { localStorage.setItem(DISMISS_KEY, new Date().toISOString().slice(0, 10)); } catch (e) {}
+      if (watch) watch.disconnect();
+      root.removeProperty('--nbd-alert-chrome');
       banner.remove();
     });
     banner.appendChild(close);
     document.body.appendChild(banner);
+    if (watch) watch.observe(banner);
   }
 
   async function check() {

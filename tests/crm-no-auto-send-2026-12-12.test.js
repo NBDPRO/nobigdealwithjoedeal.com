@@ -112,7 +112,7 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
   // ════════════════════════════════════════════════════════════════════
   section('2. stage moves: an honest toast, and sendStageEmail only drafts');
   {
-    function comms(extra) {
+    function comms(extra, sandboxExtra) {
       const toasts = [];
       const sends = [];
       const drafts = [];
@@ -128,6 +128,7 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
         location: { hostname: 'x' }, setTimeout, clearTimeout, AbortController,
         CustomEvent: function () {},
       };
+      Object.assign(sandbox, sandboxExtra || {});
       win.window = win;
       vm.createContext(sandbox);
       vm.runInContext(read('docs/pro/js/nbd-comms.js'), sandbox, { filename: 'nbd-comms.js' });
@@ -151,6 +152,38 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
     ok('a stage with no stage email of its own gets no toast', c.toasts.length === 0, JSON.stringify(c.toasts));
     await c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
     ok('a stage that has one still gets the honest toast', c.toasts.length === 1 && /Nothing was sent/.test(c.toasts[0].msg));
+
+    // C6 (replay 2026-12-14): a contract just sent for signature from the estimate builder moves a New
+    // customer to Contacted as a side effect of the save. "Nothing was sent" beside "Contract sent for
+    // signature" reads as a contradiction, so the send path holds this toast for its own save only.
+    c = comms();
+    ok('EmailDrip.hold exists (the send path calls it)', typeof c.win.EmailDrip.hold === 'function');
+    c.win.EmailDrip.hold(true);
+    await c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
+    ok('held: the stage move raises no toast', c.toasts.length === 0, JSON.stringify(c.toasts));
+    c.win.EmailDrip.hold(false);
+    await c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
+    ok('released: the same move toasts again (nothing else changed)', c.toasts.length === 1 && /Nothing was sent/.test(c.toasts[0].msg), JSON.stringify(c.toasts));
+    // A hold the sender never released lapses by itself.
+    let now = 1000000;
+    const RealDate = Date;
+    const FakeDate = function () { return new RealDate(now); };
+    FakeDate.now = () => now;
+    c = comms(null, { Date: FakeDate });
+    c.win.EmailDrip.hold(true);
+    now += 29000;
+    await c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
+    ok('29 s into a hold: still quiet', c.toasts.length === 0, JSON.stringify(c.toasts));
+    now += 2000;
+    await c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
+    ok('31 s in: the hold has lapsed, the toast is back', c.toasts.length === 1, JSON.stringify(c.toasts));
+    // The check is made when the move happens, before anything is awaited: a lead the page must fetch first.
+    c = comms({ _leads: [], db: {}, doc: (_d, ...s) => s.join('/'), getDoc: async () => ({ exists: () => true, data: () => ({ firstName: 'Bob', email: 'bob@example.com' }) }) });
+    c.win.EmailDrip.hold(true);
+    const slow = c.win.EmailDrip.onStageChange('L1', 'new', 'contacted');
+    c.win.EmailDrip.hold(false);
+    await slow;
+    ok('a move made while held stays quiet even if the hold ends before its lead has loaded', c.toasts.length === 0, JSON.stringify(c.toasts));
 
     // sendStageEmail: every stage opens the review modal; nothing posts.
     c = comms({ emailSystem: { stageTemplates: {}, buildStageEmail: async () => ({ to: 'bob@example.com', subject: 's', body: 'b', stage: 'contract_signed' }) } });

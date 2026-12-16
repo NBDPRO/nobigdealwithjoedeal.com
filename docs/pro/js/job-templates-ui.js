@@ -152,6 +152,9 @@
     createdName: '',
     lastResolved: null,
     creating: false,
+    asking: false,           // the "who is this for?" card or the attach card is open
+    attachMsg: '',           // why Attach a customer did not work (a toast sits under this screen)
+    pickedCustomer: null,    // the customer he chose from the card, or looked up (may not be in window._leads)
     // The Create estimate refusal, shown on the preview beside the button
     // (review of #1763, 2026-09-25: a toast sits under #jtModal, unseen).
     createErr: '',
@@ -1150,6 +1153,8 @@
     state.creating = false;
     state.createErr = '';
     state.leadId = null; // lead context is per-open, never sticky
+    state.pickedCustomer = null;
+    state.attachMsg = '';
     state.repairWarranty = false; // a warranty is chosen per estimate — never carried into the next one
     state.taxOn = false;          // so is sales tax
     state.warrantyPackage = 'standard'; // so is the siding package
@@ -1330,6 +1335,7 @@
     var list = getFiltered();
     var hdrBtns =
       '<div class="jtx-dflex-gap8px">' +
+        '<button type="button" class="jt-btn" data-jt-action="company-prices">Company prices</button>' +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="new-template">+ New Template</button>' +
       '</div>';
     // In modal (picker) mode the dashboard page header isn't around us,
@@ -2707,13 +2713,14 @@
   // Wires the real search/quick-create widget into the #jtLeadPickerRoot
   // container renderPreview() just emitted. Called from paintModal AFTER
   // body.innerHTML is set, since the container must be live in the DOM.
+  var _wireTurn = 0;
   function _jtWireLeadPicker() {
     var root = document.getElementById('jtLeadPickerRoot');
     var hidden = document.getElementById('jtLeadSel');
     if (!root || !hidden || !window.EntityResolver) return;
     var leads = Array.isArray(window._leads) ? window._leads : [];
     var initialLead = state.leadId
-      ? leads.filter(function (l) { return l && String(l.id) === String(state.leadId); })[0] || null
+      ? leads.filter(function (l) { return l && String(l.id) === String(state.leadId); })[0] || _jtPicked(state.leadId)
       : null;
     window.EntityResolver.mountLeadPicker(root, {
       hiddenInput: hidden,
@@ -2731,6 +2738,28 @@
         state.leadId = (lead && lead.id != null) ? String(lead.id) : null;
       }
     });
+    if (state.leadId && !initialLead) _jtLookUpLead(String(state.leadId));
+  }
+
+  // The customer he chose from the card, or looked up, when it is the one asked for.
+  function _jtPicked(id) {
+    return state.pickedCustomer && String(state.pickedCustomer.id) === String(id) ? state.pickedCustomer : null;
+  }
+
+  // A customer who is not in this page's list (archived, or the list has not
+  // loaded). Until they are found no customer rides with the estimate; found,
+  // they are shown as the chosen one; not found, he is told (V-7).
+  function _jtLookUpLead(wanted) {
+    var turn = ++_wireTurn;
+    var Link = window.NBDEstimateCustomerLink;
+    Promise.resolve(Link && typeof Link.resolveCustomer === 'function' ? Link.resolveCustomer(wanted) : null).then(function (r) {
+      // The screen moved on, or he picked someone else meanwhile: leave it.
+      if (turn !== _wireTurn || String(state.leadId || '') !== wanted) return;
+      var c = r && r.customer && (r.status === 'live' || r.status === 'archived') ? r.customer : null;
+      if (c) { state.pickedCustomer = c; _jtWireLeadPicker(); return; }
+      state.leadId = null;
+      toast('Could not find that customer, so this estimate will not be attached. Pick a customer below.', 'error');
+    }, function () { /* the picker stays as it is */ });
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -2741,20 +2770,21 @@
     // "Send to customer" only when the estimate was attributed to a lead —
     // the shared estimate-view link mints a portal token whose leadId must
     // match the estimate's leadId (getEstimateForView enforces it). When a
-    // lead is attached it's the primary action (the payoff of quoting a
-    // customer); otherwise the builder is primary.
+    // lead is attached Send is the primary action (the payoff of quoting a
+    // customer); otherwise "Attach a customer" is (2026-12-10).
     var hasLead = !!state.createdLeadId;
     var sendBtn = hasLead
       ? '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="send-to-customer">📤 Send to customer</button>'
-      : '';
+      : '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="attach-customer">Attach a customer</button>';
     return '<div class="jt-success">' +
       '<div class="ic">✓</div>' +
       '<h2>Estimate created</h2>' +
       '<p>' + esc(state.createdName || 'Your estimate') + ' has been saved to your estimates.' +
-        (hasLead ? ' Send the customer a private link to view it.' : '') + '</p>' +
+        (hasLead ? ' Send the customer a private link to view it.' : ' Not attached to a customer yet.') + '</p>' +
+      '<div class="jt-create-err" role="alert">' + esc(state.attachMsg || '') + '</div>' +
       '<div class="btns">' +
         sendBtn +
-        '<button type="button" class="jt-btn' + (hasLead ? '' : ' jt-btn-primary') + '" data-jt-action="open-in-v2">Open in Estimate Builder</button>' +
+        '<button type="button" class="jt-btn" data-jt-action="open-in-v2">Open in Estimate Builder</button>' +
         '<button type="button" class="jt-btn" data-jt-action="done">Done</button>' +
       '</div>' +
       '</div>';
@@ -3109,13 +3139,28 @@
 
   // The refusal beside Create estimate, patched in place so the typed
   // estimate name survives; the toast is kept for any page where it shows.
+  // A double tap on Create refuses twice with the same words: the toast is raised once.
+  var _createErrAt = 0;
   function showCreateErr(msg) {
+    var again = !!msg && msg === state.createErr && Date.now() - _createErrAt < 1500;
     state.createErr = msg || '';
     var el = document.getElementById('jtCreateErr');
     if (el) el.textContent = state.createErr;
-    if (msg) toast(msg, 'error');
+    if (msg && !again) { _createErrAt = Date.now(); toast(msg, 'error'); }
   }
 
+  // The lines createEstimate would refuse as unpriced (the engine's own test, isUnpriced),
+  // named as it names them, and the one sentence both the check and the refusal show.
+  function unpricedNames(res) {
+    var JT = engine();
+    var isBare = (JT && typeof JT.isUnpriced === 'function') ? JT.isUnpriced : isCostUnset;
+    return readLines(res).filter(isBare).map(function (l) { return l.name || l.code || 'item'; });
+  }
+  function unpricedSentence(names) {
+    return 'Not saved — ' + names.length + ' item' + (names.length === 1 ? ' has' : 's have') + ' no price: ' + names.join(', ') + '. Type a $/unit on the line or set it in your cost book.';
+  }
+
+  var _askedForCustomer = false;   // the customer card was answered for this tap of Create
   function doCreateEstimate() {
     if (state.creating) return;
     var JT = engine();
@@ -3134,7 +3179,32 @@
       showCreateErr('Not saved — fix the upgrade first: ' + upgModelNow.errors[0].message);
       return;
     }
+    // A line nobody has priced cannot be saved (createEstimate refuses it), so say so
+    // before the customer card asks who the estimate is for: no answer there can change it.
+    var unpricedNow = unpricedNames(resolveCurrent());
+    if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
+
+    // No customer: ask once before saving (D1). Choosing one goes on with that
+    // customer; "Create without a customer" saves it unattached, and the success
+    // screen offers Attach. Never attached without a tap.
+    var Link = window.NBDEstimateCustomerLink;
+    if (!leadId && !_askedForCustomer && Link && typeof Link.suggest === 'function') {
+      state.creating = true;   // a second tap on Create waits for the card
+      Link.suggest({ typed: {}, noNew: true, browse: 100, allowSkip: true, skipLabel: 'Create without a customer' }).then(function (pick) {
+        state.creating = false;
+        if (!pick || pick.action === 'cancel') return;
+        if (pick.id) {
+          state.leadId = String(pick.id);
+          state.pickedCustomer = pick.customer || null;
+          var sel = document.getElementById('jtLeadSel');
+          if (sel) sel.value = String(pick.id);
+        }
+        _askedForCustomer = true;
+        try { doCreateEstimate(); } finally { _askedForCustomer = false; }
+      }, function () { state.creating = false; });
+      return;
+    }
 
     state.creating = true;
     var btn = document.querySelector('[data-jt-action="create-estimate"]');
@@ -3142,6 +3212,9 @@
 
     var opts = resolveOpts();
     opts.name = name;
+    // The customer is the one in the picker (the same id as state.leadId unless
+    // that customer could not be found), never one it does not show.
+    opts.leadId = leadId;
     // Sent whenever upgrades were offered — even with nothing picked, the
     // offered / declined record (prices frozen) is saved on the estimate.
     if (upgModelNow && !upgModelNow.blocked) opts.upgrades = upgModelNow.sel;
@@ -3154,6 +3227,8 @@
       for (var li = 0; li < leads.length; li++) {
         if (leads[li] && String(leads[li].id) === String(leadId)) { lead = leads[li]; break; }
       }
+      // A customer who is not in window._leads (archived, or chosen from the card).
+      if (!lead && state.pickedCustomer && String(state.pickedCustomer.id) === String(leadId)) lead = state.pickedCustomer;
       if (lead) {
         var ownerName = lead.name || lead.customerName ||
           ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
@@ -3178,6 +3253,7 @@
         // mint a portal token whose leadId matches the estimate's leadId.
         state.createdLeadId = leadId || null;
         state.createdName = name;
+        state.attachMsg = '';
         state.step = 'success';
         paintModal();
         toast('Estimate created', 'success');
@@ -3188,11 +3264,30 @@
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
-          : noPrice ? 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: ' + noPrice.join(', ') + '. Type a $/unit on the line or set it in your cost book.'
+          : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
         paintModal(); // re-enable the button (and show createErr beside it)
       });
+  }
+
+  // The success screen of an estimate saved with no customer: the same card,
+  // then the dashboard's own assign, then Send is offered.
+  async function attachCustomer() {
+    var estId = state.createdId;
+    var Link = window.NBDEstimateCustomerLink;
+    if (!estId || state.asking) return;
+    if (!Link || typeof Link.pickAndAssign !== 'function') { toast('Reload the page and try again.', 'error'); return; }
+    state.asking = true;
+    try {
+      var est = (Array.isArray(window._estimates) ? window._estimates : []).filter(function (e) { return e && e.id === estId; })[0] || { id: estId };
+      var r = await Link.pickAndAssign(estId, est);
+      if (!r) return;
+      toast(r.message, r.ok ? (r.kind || 'success') : 'error');
+      state.attachMsg = (!r.ok || r.kind === 'error') ? r.message : '';
+      if (r.ok && r.leadId) state.createdLeadId = String(r.leadId);
+      paintModal();
+    } finally { state.asking = false; }
   }
 
   function openInV2() {
@@ -3236,14 +3331,16 @@
         catch (e) { console.warn('[job-templates] floor note not saved', e && e.code); }
       }
     }
-    if (!window.CustomerPortal || typeof window.CustomerPortal.mintUrl !== 'function') {
+    // customer.html has CustomerPortal; the dashboard has its own _mintPortalUrl.
+    var hasPortal = !!window.CustomerPortal && typeof window.CustomerPortal.mintUrl === 'function';
+    if (!hasPortal && typeof window._mintPortalUrl !== 'function') {
       toast('Portal module not loaded — open the estimate and share from there', 'error');
       return;
     }
     var btn = document.querySelector('[data-jt-action="send-to-customer"]');
     if (btn) { btn.disabled = true; btn.textContent = 'Creating link…'; }
     try {
-      var portalUrl = await window.CustomerPortal.mintUrl(leadId);
+      var portalUrl = await (hasPortal ? window.CustomerPortal.mintUrl(leadId) : window._mintPortalUrl(leadId));
       var token = '';
       try { token = new URL(portalUrl).searchParams.get('token') || ''; } catch (e) { token = ''; }
       if (!token) throw new Error('No token');
@@ -3401,6 +3498,28 @@
   // handlers anywhere; everything dispatches on data-jt-action.
   // ══════════════════════════════════════════════════════════════════════
 
+  // Company prices (2026-12-14): the company's own price for each template
+  // line, over the preset it ships with. The editor lives in its own file,
+  // loaded on first tap so the dashboard boot stays lean.
+  function openCompanyPrices() {
+    var open = function () {
+      if (window.NBDCompanyPrices && typeof window.NBDCompanyPrices.openEditor === 'function') {
+        window.NBDCompanyPrices.openEditor();
+        return true;
+      }
+      return false;
+    };
+    if (open()) return;
+    var SL = window.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') return;
+    // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
+    Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=1'); })
+      .then(open).catch(function (e) {
+      console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
+    });
+  }
+
   function onDelegatedClick(ev) {
     var t = ev.target.closest && ev.target.closest('[data-jt-action]');
     if (!t) return;
@@ -3431,6 +3550,7 @@
         case 'open-preconfirm': openPreconfirm(); break;
         case 'quick-use': if (id) quickUse(id); break;
         case 'new-template': openEditor(null); break;
+        case 'company-prices': openCompanyPrices(); break;
         case 'edit-template': if (id) openEditor(id); break;
         case 'duplicate-template': if (id) duplicateTemplate(id); break;
         case 'delete-template': if (id) deleteTemplate(id); break;
@@ -3473,6 +3593,7 @@
         case 'create-estimate': doCreateEstimate(); break;
         case 'send-to-customer': sendToCustomer(); break;
         case 'send-quick-quote': sendViaQuickQuote(); break;
+        case 'attach-customer': attachCustomer(); break;
         case 'open-in-v2': openInV2(); break;
         case 'done': closeModal(); break;
 

@@ -124,6 +124,7 @@ const LEGACY_STAGE = Object.freeze({
   'new': 'new', 'new lead': 'new', 'contacted': 'contacted', 'inspected': 'inspected',
   'estimate sent': 'estimate_submitted', 'negotiating': 'negotiating',
   'approved': 'contract_signed', 'in progress': 'install_in_progress',
+  'sold': 'contract_signed', 'scheduled': 'crew_scheduled', 'sold/scheduled': 'crew_scheduled',
   'complete': 'closed', 'closed won': 'closed', 'closed_won': 'closed', 'closed-won': 'closed',
   'won': 'closed', 'closed': 'closed',
   'lost': 'lost', 'closed lost': 'lost',

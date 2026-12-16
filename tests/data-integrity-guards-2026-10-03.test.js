@@ -116,7 +116,10 @@ function makeDb() {
     };
   }
   function col(c) { return Object.assign(query(c, [], 0), { doc: (id) => ref(c + '/' + id) }); }
-  return { store, collection: col };
+  // runTransaction: the shared customer check (customer-match.js) attaches a
+  // repeat request inside a transaction.
+  const runTransaction = async (fn) => fn({ get: (r) => r.get(), update: (r, p) => r.update(p), set: (r, d, o) => r.set(d, o) });
+  return { store, collection: col, runTransaction };
 }
 
 (async () => {
@@ -466,7 +469,9 @@ function makeDb() {
     await tt(db, 'tt-4', { firstName: 'X', phone: '5135550177', phoneDigits: '5135550177', notes: 'y' });
     ok('a match in ANOTHER tenant or a deleted lead does not swallow the request', leadsOf(db).length === 3);
   }
-  ok('website forms are not phone-deduped (Thumbtack only)', L.dedupesByPhone('contact_leads') === false && L.dedupesByPhone('thumbtack_leads') === true);
+  // 2026-12-15: lead-bridge.js now runs the shared customer check (customer-match.js)
+  // for every form; dedupesByPhone is kept for its callers and still names Thumbtack only.
+  ok('dedupesByPhone still names Thumbtack only', L.dedupesByPhone('contact_leads') === false && L.dedupesByPhone('thumbtack_leads') === true);
 
   // ══════════════════════════════════════════════════════════════════
   console.log('\n7. soft deletes stamp deletedAt');

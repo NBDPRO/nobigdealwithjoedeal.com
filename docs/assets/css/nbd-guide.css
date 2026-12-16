@@ -126,6 +126,7 @@ html{scroll-padding-top:84px}
 .g-form label{font-weight:700;font-size:.85rem}
 .g-form input[type=text],.g-form input[type=email]{width:100%;min-height:var(--tap-min);padding:10px 12px;border-radius:8px;border:2px solid transparent;font:inherit;font-size:16px;color:var(--ink);background:#fff}
 .g-form input:focus{outline:none;border-color:var(--orange-light)}
+.g-form input:focus-visible{outline:3px solid var(--orange-light);outline-offset:2px}
 .g-consent{display:flex;gap:10px;align-items:flex-start;font-weight:500!important;font-size:.84rem!important;line-height:1.45;color:rgba(255,255,255,.85);cursor:pointer}
 .g-consent input{width:20px;height:20px;margin-top:2px;flex:0 0 auto}
 .g-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}

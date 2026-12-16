@@ -759,29 +759,20 @@ async function saveEstimate() {
   if(_savingEstimate) return;
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
 
-  // Resolve leadId — from URL param flow, QM import, or strict address
-  // match against loaded leads. The previous 12-char substring match was
-  // too loose ("123 Main St" matched "123 Main Street NW" or any other
-  // address sharing the same prefix). We now require either a fully
-  // normalized equality or a unique normalized prefix; ambiguous matches
-  // fall through and let the user pick a lead explicitly.
+  // Which customer is this estimate for? From the link in the address bar, a
+  // Quick Measure import or an estimate that already has one, it is known.
+  // Otherwise it is never guessed from the address (2026-12-10: a part-of-an-
+  // address match attached the wrong customer): the same card as the builder
+  // shows the customer with the same phone, email or address, and one tap
+  // attaches it. With no card on the page the estimate saves unattached.
   let leadId = window._estLinkedLeadId || null;
-  if (!leadId && estData.addr) {
-    const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const addrNorm = norm(estData.addr);
-    if (addrNorm) {
-      const exact = (window._leads || []).filter(l => norm(l.address) === addrNorm);
-      if (exact.length === 1) {
-        leadId = exact[0].id;
-      } else if (exact.length === 0) {
-        // No exact match — try a prefix match but ONLY if exactly one
-        // lead matches, to avoid silently linking to the wrong customer.
-        const prefix = (window._leads || []).filter(l => {
-          const ln = norm(l.address);
-          return ln && ln.length >= addrNorm.length && ln.startsWith(addrNorm);
-        });
-        if (prefix.length === 1) leadId = prefix[0].id;
-      }
+  if (!leadId) {
+    const _Link = window.NBDEstimateCustomerLink;
+    if (_Link && typeof _Link.suggest === 'function') {
+      const _pick = await _Link.suggest({ typed: { name: estData.owner, address: estData.addr }, allowSkip: true });
+      if (_pick && _pick.createFailed) { showToast('The customer was not added, so the estimate is not saved yet.', 'error'); return; }
+      if (!_pick || _pick.action === 'cancel') return;
+      if (_pick.id) leadId = String(_pick.id);
     }
   }
 

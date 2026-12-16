@@ -54,6 +54,28 @@ async function sendAutoText({ to, body, recipient, companyProfile, nowMs }) {
   if (!sid || !tok || !from) throw new Error('twilio-not-configured');
   return MessagingControls.guardTwilio(getFirestore(), require('twilio')(sid, tok)).messages.create({ to, from, body }, { recipient, companyProfile, nowMs });
 }
+// Another company's missed-call text (2026-12-15): from THAT company's own
+// sender only (tenant-text-sender-logic.js), through the ISV parent account
+// acting on the company's subaccount, never NBD's account or number. The
+// parent's secrets are bound only when the platform flag is on at deploy
+// time (the same rule as sendSMS), so a deploy before the parent account
+// exists does not fail.
+const TenantSender = require('./tenant-text-sender-logic');
+const TWILIO_ISV_ACCOUNT_SID = _defineSecret('TWILIO_ISV_ACCOUNT_SID');
+const TWILIO_ISV_AUTH_TOKEN = _defineSecret('TWILIO_ISV_AUTH_TOKEN');
+const ISV_SECRETS = TenantSender.flagOn(process.env) ? [TWILIO_ISV_ACCOUNT_SID, TWILIO_ISV_AUTH_TOKEN] : [];
+async function sendTenantAutoText({ to, body, recipient, companyProfile, nowMs, sender, companyId }) {
+  if (!TenantSender.flagOn(process.env)) throw new Error('tenant-senders-off');
+  if (!sender || !companyId || sender.companyId !== companyId) throw new Error('sender-tenant-mismatch');
+  const { secretValue: sv } = require('./integrations/_shared');
+  if (!TenantSender.senderShapeOk(sender, sv(TWILIO_PHONE_NUMBER))) throw new Error('sender-shape');
+  const isvSid = sv(TWILIO_ISV_ACCOUNT_SID), isvTok = sv(TWILIO_ISV_AUTH_TOKEN);
+  if (!isvSid || !isvTok) throw new Error('twilio-isv-not-configured');
+  const client = require('twilio')(isvSid, isvTok, { accountSid: sender.subaccountSid });
+  return MessagingControls.guardTwilio(getFirestore(), client).messages.create(
+    { to, from: sender.fromE164, messagingServiceSid: sender.messagingServiceSid, body },
+    { recipient, companyProfile, nowMs });
+}
 const CONFIG = 'integrations/callCenter';
 const COLLECTION = 'phone_calls';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -278,6 +300,19 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
             if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
           }
         }
+        // Another company's missed call (2026-12-15): texted only from that
+        // company's OWN number, in its own name, with its own consent
+        // (missed-call-autotext.js tenant path). Dark unless the platform
+        // sender flag is on AND the company turned its own switch on.
+        if (!fd.nbd && !callDoc.replyDraft && process.env.MISSED_CALL_AUTOTEXT_ENABLED === 'true' && TenantSender.flagOn(process.env)) {
+          const auto = await MessagingControls.automationStatus(db, 'missedCallAutotext', 'sms', true);
+          if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun) {
+            const r = await require('./missed-call-autotext').maybeAutoTextMissedCall({
+              db, call: Object.assign({ id: docRef.id }, callDoc, thuLink ? { thursdayProjectionId: thuLink.projectionId } : {}), nowMs, tenantKey: fd.companyId, send: sendTenantAutoText, logger,
+            });
+            if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
+          }
+        }
       } catch (e) {
         counts.failed++;
         finishedDay = false;
@@ -481,7 +516,7 @@ async function syncTenantTxFlags({ db, env }) {
 }
 
 exports.callCenterIngest = onSchedule(
-  { schedule: 'every 30 minutes', timeZone: 'America/New_York', timeoutSeconds: 540, memory: '1GiB', secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER] },
+  { schedule: 'every 30 minutes', timeZone: 'America/New_York', timeoutSeconds: 540, memory: '1GiB', secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, ...ISV_SECRETS] },
   async () => {
     const db = getFirestore();
     const live = enabled();
@@ -2075,5 +2110,6 @@ exports._test = {
   setClient(c) { _testClient = c; },
   setDeps(x) { _deps = x; },
   OWNER, COLLECTION, CONFIG,
+  sendTenantAutoText, ISV_SECRETS,
   NBD_FEED, loadTenantFeeds, runTenantIngest, runTenantTranscribe, feedForCall, syncTenantTxFlags, TX_SYNC_MAX,
 };
