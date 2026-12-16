@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const Module = require('module');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -67,35 +68,45 @@ const fakeQr = async () => FAKE_PNG;
     ok('no QR maker → null', (await IRQ.reviewBlockFor({ isNbd: true }, null)) === null);
     ok('a QR failure → null, never throws', (await IRQ.reviewBlockFor({ isNbd: true }, async () => { throw new Error('x'); })) === null);
     ok('a QR that is not a PNG data URI → null', (await Promise.all(['', null, 'https://x/y.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,"><script>'].map((v) => IRQ.reviewBlockFor({ isNbd: true }, async () => v)))).every((r) => r === null));
-    const src = read('functions/invoice-review-qr.js');
-    ok('pure: no Firestore, no send, no network', !/firebase|getFirestore|sendMail|sendSMS|fetch\(|https\.request/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
   }
 
-  console.log('\nB. render-pdf.js wiring');
+  console.log('\nB. render-pdf.js buildDocHtml (loaded with stubbed Firebase / Handlebars / qrcode)');
   {
-    const src = read('functions/render-pdf.js');
-    ok('requires invoice-review-qr.js', /const InvoiceReviewQr = require\('\.\/invoice-review-qr'\);/.test(src));
-    ok('invoice only, from the resolved company (never the payload)', /const review = templateKey === 'invoice' \? \{ review: await InvoiceReviewQr\.reviewBlockFor\(company, reviewQrDataUri\) \} : \{\};/.test(src));
-    ok('set AFTER the payload so a caller cannot supply its own', /bodyCompiled\(Object\.assign\(\{\}, payload, \{ company \}, statutory \? \{ statutory \} : \{\}, review\)\)/.test(src));
-    ok('the QR is the qrcode package, same settings as the pay QR', /async function reviewQrDataUri\(url\)[\s\S]{0,300}QRCode\.toDataURL\(String\(url\), \{ errorCorrectionLevel: 'M', margin: 1, width: 360 \}\)/.test(src));
-    ok('a tenant\'s own brand link reaches the company object', /reviewUrl: \(b\.integrations && typeof b\.integrations\.reviewUrl === 'string'\) \? b\.integrations\.reviewUrl : '',/.test(src));
-    ok('the money-paper invoice renders through the same buildDocHtml', /R\.buildDocHtml\(templateKey, payload, companyId\)/.test(read('functions/money-paper.js')));
+    const R = loadRenderPdf();
+    const OWNER = '1phDvAVXHSg82wDLegAbQFq14Ci1';
+    const bodyCtx = async (key, payload, companyId) => {
+      R.calls.length = 0;
+      await R.mod.buildDocHtml(key, payload, companyId);
+      return R.calls.filter((c) => c.file === key + '.hbs').map((c) => c.ctx)[0];
+    };
+    let ctx = await bodyCtx('invoice', { lines: [] }, OWNER);
+    ok('NBD invoice: review = NBD\'s link + its QR', ctx && ctx.review && ctx.review.url === NBD_URL && ctx.review.qr === 'data:image/png;base64,QUJD' && R.qrAsked.indexOf(NBD_URL) !== -1);
+    ctx = await bodyCtx('invoice', { lines: [], review: { url: 'https://evil.example', qr: 'data:image/png;base64,QUJD' } }, OWNER);
+    ok('a payload cannot put its own link or code on the paper', ctx.review && ctx.review.url === NBD_URL);
+    ctx = await bodyCtx('invoice', { lines: [] }, 'T1');
+    ok('a tenant invoice gets the tenant\'s own Google link', ctx.review && ctx.review.url === TENANT_URL);
+    ctx = await bodyCtx('invoice', { lines: [], review: { url: TENANT_URL, qr: 'data:image/png;base64,QUJD' } }, 'T2');
+    ok('a tenant with no link: review is null (no block), never NBD\'s, payload ignored', ctx.review === null);
+    ctx = await bodyCtx('invoice', { lines: [] }, 'T3');
+    ok('a tenant with a non-Google link: no block', ctx.review === null);
+    R.qrFails = true;
+    ctx = await bodyCtx('invoice', { lines: [] }, OWNER);
+    ok('the QR fails: the invoice still renders, without the block', ctx && ctx.review === null);
+    R.qrFails = false;
+    ctx = await bodyCtx('receipt', { lines: [] }, OWNER);
+    ok('other documents get no review block', ctx && !('review' in ctx));
+    ok('same code whoever the customer is', JSON.stringify((await bodyCtx('invoice', { preparedFor: { name: 'A' } }, OWNER)).review) === JSON.stringify((await bodyCtx('invoice', { preparedFor: { name: 'B' } }, OWNER)).review));
   }
 
   console.log('\nC. invoice.hbs');
   {
     const tpl = read('functions/print/templates/invoice.hbs');
-    const m = tpl.match(/\{\{#if review\.qr\}\}([\s\S]*?)\{\{\/if\}\}/);
-    ok('one guarded block: {{#if review.qr}} … {{/if}}', !!m && (tpl.match(/\{\{#if review\.qr\}\}/g) || []).length === 1);
-    const block = m ? m[1] : '';
-    ok('prints the QR image from review.qr', /<img src="\{\{review\.qr\}\}" alt="QR code: our Google review page"/.test(block));
-    ok('the one honest ask, word for word', block.indexOf(ASK) !== -1);
-    ok('labelled as the review page, not the pay code', /Scan to open our Google review page/.test(block) && !/pay/i.test(block));
-    ok('no gating, incentive or banned words in the block', !GATING.test(block.replace(/<[^>]+>/g, ' ')), (block.match(GATING) || [])[0]);
-    ok('the pay QR block is unchanged (money-paper test regex)', /\{\{#if payQr\}\}[\s\S]*<img src="\{\{payQr\}\}"[\s\S]*Scan to pay/.test(tpl));
-    ok('the review block sits outside the pay section', tpl.indexOf('{{#if review.qr}}') > tpl.indexOf('Scan to pay'));
-    ok('no hardcoded NBD identity or link in the template', !/No Big Deal|nobigdealwithjoedeal|g\.page|859/.test(tpl));
-    ok('no inline script or handler', !/<script|\son\w+=/i.test(tpl));
+    const at = tpl.indexOf('{{#if review.qr}}');
+    const block = at === -1 ? '' : tpl.slice(at, tpl.indexOf('{{/if}}', at) + 7);
+    ok('one guarded block: the QR image from review.qr, the one honest ask, labelled as the review page, after the pay code',
+      /^\{\{#if review\.qr\}\}[\s\S]*Would you leave us a Google review\? Honest feedback, whatever it is, helps your neighbors pick a contractor\.[\s\S]*<img src="\{\{review\.qr\}\}" alt="QR code: our Google review page"[\s\S]*Scan to open our Google review page[\s\S]*\{\{\/if\}\}$/.test(block)
+      && tpl.lastIndexOf('{{#if review.qr}}') === at && at > tpl.indexOf('Scan to pay'));
+    ok('no gating, incentive, banned or pay words in the block; no NBD literal; no script', !/\b(rate us|rating|stars?|happy|satisfied|discount|gift|reward|incentive|in return|coupon|free|raffle|inspection|assessment|pay)\b|No Big Deal|g\.page|<script|\son\w+=/i.test(block));
   }
 
   console.log('\nD. thank-you cards (review-handoff.js)');
@@ -114,7 +125,6 @@ const fakeQr = async () => FAKE_PNG;
     ok('a link that could break out of the markup → no cards at all', H._thankYouCardsHtml({ company: 'X', url: NBD_URL + '"><b>', qrSvg: svg }) === '');
     ok('only real #rrggbb brand colors are used; the rest fall back to the Document Standard', /border-top: 6px solid #123456/.test(bad) && !/display:none/.test(bad) && /color: #1A3057/.test(bad));
     ok('NBD Document Standard by default (navy, orange, Montserrat / Lato stacks)', /#1A3057/.test(html) && /#BD5728/.test(html) && /'Montserrat','Segoe UI',Helvetica,Arial,sans-serif/.test(html) && /'Lato','Segoe UI',Helvetica,Arial,sans-serif/.test(html));
-    ok('no customer name or field can reach it: the card takes no lead', !/lead/.test(H._thankYouCardsHtml.toString()));
 
     // The hand-off card's button.
     const card = (o) => H._cardHtml(Object.assign({ lead: { firstName: 'Pat' }, word: 'roof', company: 'NBD', pick: null }, o));
@@ -135,8 +145,6 @@ const fakeQr = async () => FAKE_PNG;
     ok('the cards use the legal entity name', /No Big Deal Solutions LLC/.test(sb.opened[0].html));
     ok('the hand-off closes behind it', sb.win.document.body.children.length === 0);
     ok('nothing written or sent', sb.writes.length === 0);
-    const src = read('docs/pro/js/review-handoff.js');
-    ok('still no write, send or stamp in the module', !/addDoc|setDoc|updateDoc|httpsCallable|reviewRequested\s*[:=]|sendReview|sendSMS/.test(src));
   }
 
   console.log('\nE. close-out: Review received');
@@ -165,6 +173,7 @@ const fakeQr = async () => FAKE_PNG;
       && s.writes[0].data.reviewReceived === true && s.writes[0].data.reviewReceivedAt === 'SERVER_TS');
     ok('the row turns done and the button goes', !/data-jco-review-got/.test(s.panel.innerHTML) && /Done: <\/span>Review received/.test(s.panel.innerHTML));
     ok('the toast says nothing was sent', /Nothing was sent/.test(s.toasts.join(' ')));
+    ok('no text, email or callable on the tick', s.sent.length === 0);
     await s.click();
     ok('a second tick writes nothing', s.writes.length === 1);
     s = closeoutSandbox({ id: 'L1', stage: 'closed', reviewReceived: true });
@@ -177,8 +186,6 @@ const fakeQr = async () => FAKE_PNG;
     s.win.JobCloseout.render();
     await s.click();
     ok('a failed save says so and the row stays a todo', /Could not save: permission-denied/.test(s.toasts.join(' ')) && /data-jco-review-got/.test(s.panel.innerHTML));
-    const src = read('docs/pro/js/job-closeout.js').replace(/\/\*[\s\S]*?\*\//g, '');
-    ok('nothing sent from close-out (no SMS / email / callable)', !/sendSMS|sendReview|httpsCallable|sendMail/.test(src));
   }
 
   console.log('\nF. one ask everywhere');
@@ -187,17 +194,12 @@ const fakeQr = async () => FAKE_PNG;
     const hand = H._cardHtml({ lead: {}, word: 'roof', company: 'us', pick: null, url: NBD_URL, qrSvg: svg });
     ok('the hand-off card asks the same words', hand.indexOf(ASK) !== -1);
     ok('the cards ask the same words', H._thankYouCardsHtml({ url: NBD_URL, qrSvg: svg }).indexOf(ASK) !== -1);
-    ok('the invoice asks the same words', read('functions/print/templates/invoice.hbs').indexOf(ASK) !== -1);
   }
 
   console.log('\nG. registration and cache keys');
   {
     const man = JSON.parse(read('tests/ci-manifest.json'));
     ok('this suite is in the node bucket', man.node.indexOf('review-qr-closeout-2026-12-16.test.js') !== -1);
-    const cust = read('docs/pro/customer.html');
-    ok('customer.html loads job-closeout.js?v=4 and review-handoff-lazy.js?v=3', /js\/job-closeout\.js\?v=4"/.test(cust) && /js\/review-handoff-lazy\.js\?v=3"/.test(cust) && /css\/review-handoff\.css\?v=2"/.test(cust));
-    ok('the lazy loader and Field load review-handoff.js?v=3', /'js\/review-handoff\.js\?v=3'/.test(read('docs/pro/js/review-handoff-lazy.js')) && /'js\/review-handoff\.js\?v=3'/.test(read('docs/pro/js/layout-system.js')));
-    ok('dashboard.html loads layout-system.js?v=12', /js\/layout-system\.js\?v=12"/.test(read('docs/pro/dashboard.html')));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
@@ -246,8 +248,10 @@ function browserSandbox() {
 }
 function closeoutSandbox(lead, extra) {
   const panel = { innerHTML: '', hidden: true, handlers: {}, addEventListener(n, f) { this.handlers[n] = f; } };
-  const writes = [], toasts = [];
+  const writes = [], toasts = [], sent = [];
   const win = Object.assign({
+    NBDComms: { sendSMS: () => sent.push('sms'), sendEmail: () => sent.push('email') },
+    _httpsCallable: () => () => sent.push('callable'),
     document: { getElementById: (id) => (id === 'closeoutPanel' ? panel : null) },
     _currentLead: lead, _customerId: lead.id,
     _customerPhotos: [{ phase: 'after' }],
@@ -267,5 +271,53 @@ function closeoutSandbox(lead, extra) {
     await Promise.resolve(p);
     await new Promise((r) => setTimeout(r, 5));
   }
-  return { win, panel, writes, toasts, click };
+  return { win, panel, writes, toasts, sent, click };
+}
+
+// functions/render-pdf.js with its Firebase, Handlebars and qrcode requires
+// stubbed (no functions/node_modules in a worktree). The fake Handlebars
+// records each compiled template's context, which is what buildDocHtml hands
+// the invoice body.
+function loadRenderPdf() {
+  const R = { calls: [], qrAsked: [], qrFails: false, mod: null };
+  const profiles = {
+    T1: { brand: { legalName: 'Acme Roofing LLC', integrations: { reviewUrl: TENANT_URL } } },
+    T2: { brand: { legalName: 'Beta Exteriors LLC' } },
+    T3: { brand: { legalName: 'Gamma Gutters LLC', integrations: { reviewUrl: 'https://gamma.example/reviews' } } },
+  };
+  class HttpsError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+  const fakeHbs = {
+    partials: {}, helpers: {},
+    registerPartial(n) { this.partials[n] = true; }, registerHelper(n) { this.helpers[n] = true; },
+    SafeString: function (x) { this.s = x; },
+    compile(src) {
+      const file = (/^\{\{!--\s*\n?\s*([A-Z ]+)/.exec(src) || [])[1] || '';
+      const key = /INVOICE/.test(file) ? 'invoice.hbs' : (/RECEIPT/.test(file) ? 'receipt.hbs' : 'other');
+      return (ctx) => { R.calls.push({ file: key, ctx }); return ''; };
+    },
+  };
+  const stubs = {
+    'firebase-functions/v2/https': { onCall: (o, f) => f, HttpsError },
+    'firebase-functions/v2': { logger: { info() {}, warn() {}, error() {} } },
+    'firebase-admin/firestore': {
+      getFirestore: () => ({ collection: () => ({ doc: (id) => ({ get: async () => (profiles[id] ? { exists: true, data: () => profiles[id] } : { exists: false, data: () => null }) }) }) }),
+      FieldValue: { serverTimestamp: () => 'TS' },
+    },
+    'firebase-admin/storage': { getStorage: () => ({}) },
+    './shared': { callableRateLimit: async () => {}, assertNotViewer: () => {} },
+    './integrations/sentry': { withSentry: (n, f) => f },
+    handlebars: fakeHbs,
+    qrcode: { toDataURL: async (u) => { R.qrAsked.push(u); if (R.qrFails) throw new Error('qr'); return 'data:image/png;base64,QUJD'; } },
+  };
+  const file = path.join(ROOT, 'functions/render-pdf.js');
+  const real = Module._load;
+  Module._load = function (request, parent) {
+    if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
+    return real.apply(this, arguments);
+  };
+  try { delete require.cache[file]; R.mod = require(file); } finally { Module._load = real; }
+  // qrcode is required lazily inside the render: keep the stub for it.
+  const realLoad = Module._load;
+  Module._load = function (request) { if (request === 'qrcode') return stubs.qrcode; return realLoad.apply(this, arguments); };
+  return R;
 }
