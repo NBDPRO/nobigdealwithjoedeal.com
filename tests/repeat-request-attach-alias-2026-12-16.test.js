@@ -21,13 +21,18 @@
  * it (functions/lead-bridge-alias.js), falling back to the bridge id.
  *
  *   A. the bridge: an attach records the alias; a new card does not; a
- *      redelivery changes nothing; photos that beat the bridge are re-pointed;
- *      a failed alias write retries the trigger instead of making a second card
+ *      redelivery changes nothing; a photo that beat the bridge is left as it
+ *      is (its leadId still agrees with its Storage path); a failed alias write
+ *      retries the trigger instead of making a second card
  *   B. thank-you answers land on the matched card (also when the bridge is
  *      still working on the first read)
- *   C. photo upload: the photo points at the matched card
+ *   C. photo upload: the photo points at the matched card, and its leadId
+ *      agrees with its Storage path (photoObjectUid, the provenance guard)
  *   D. estimate finish: syncCardFromUpdate and the update trigger land the
  *      finish on the matched card; the trigger stops throwing
+ *   D2. a repeat customer's step-1 edits on the website do not rewrite the
+ *      customer's card (name, address, phone, location, consent): the finish
+ *      and the fill-only email / last name still land
  *   E. the new-lead push deep link opens the matched card
  *   F. controls: a request that got its own card behaves exactly as before
  *   G. the resolver: junk aliases and failed reads fall back to the bridge id
@@ -156,6 +161,7 @@ const EF = require(F('estimate-funnel.js'));
 const TRIG = require(F('estimate-funnel-triggers.js'));
 const LA = require(F('lead-alert.js'));
 const ALIAS = require(F('lead-bridge-alias.js'));
+const { photoObjectUid } = require(F('lead-artifact-paths.js'));
 
 const bridgeId = (coll, id) => L.bridgeDocId(coll, id);
 const noWait = async () => {};
@@ -197,13 +203,19 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
   console.log('\nA. the bridge records where an attached request went');
   {
     const db = world();
-    // A photo that beat the bridge by a moment: written against the bridge id.
-    db.store.set('photos/early', { leadId: bridgeId('estimate_leads', 'est1'), userId: OWNER, companyId: OWNER, source: 'web_form', path: 'homeowner-uploads/x/early.jpg' });
+    // A photo that beat the bridge by a moment: written against the bridge id,
+    // under the bridge id's Storage folder (what uploadPublicLeadPhoto does).
+    const earlyPath = 'homeowner-uploads/' + OWNER + '/' + bridgeId('estimate_leads', 'est1') + '/web-1-1.jpg';
+    db.store.set('photos/early', { leadId: bridgeId('estimate_leads', 'est1'), userId: OWNER, companyId: OWNER, source: 'web_form', path: earlyPath });
     await submit(db, 'estimate_leads', 'est1', REPEAT);
     ok('control: no card is made for the attached request', !db.store.has('leads/' + bridgeId('estimate_leads', 'est1')));
     ok('control: the request is added to the existing customer', /Repeat Website — Instant Estimate request/.test(existing(db).notes) && existing(db).notes.indexOf(L.STARTED_ESTIMATE_NOTE) !== -1, existing(db).notes);
     ok('the public doc records the card it was attached to', pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1', pubDoc(db, 'estimate_leads', 'est1'));
-    ok('a photo that beat the bridge is re-pointed at the matched card', db.store.get('photos/early').leadId === 'existing1', db.store.get('photos/early'));
+    // Not re-pointed: leadId alone would no longer match the path segment that
+    // photoObjectUid requires (the 2026-10-06 provenance guard), and social
+    // studio, reel studio, invoice plates and the export signer would refuse it.
+    const early = db.store.get('photos/early');
+    ok('a photo that beat the bridge keeps its leadId, so it still agrees with its Storage path', early.leadId === bridgeId('estimate_leads', 'est1') && photoObjectUid(early.path, early) === OWNER, { early, uid: photoObjectUid(early.path, early) });
     const notesBefore = existing(db).notes;
     await submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1'));
     ok('a redelivered trigger changes nothing (no second note, same alias)', existing(db).notes === notesBefore && pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1');
@@ -248,15 +260,6 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     let threw = null;
     try { await BR.leadBridgeEstimate({ data: { data: () => gone, ref: { get: async () => ({ exists: false }) } }, params: { leadId: 'gone1' } }); } catch (e) { threw = e; }
     ok('a request deleted before the bridge ran does not throw, and no public doc is invented', threw === null && !db.store.has('estimate_leads/gone1'), threw && threw.message);
-  }
-  {
-    // A failure moving early photos is only logged: the alias is already there for new uploads.
-    const db = world();
-    const realCollection = db.collection;
-    db.collection = (c) => { if (c === 'photos') throw new Error('photos index building'); return realCollection(c); };
-    let threw = null;
-    try { await submit(db, 'estimate_leads', 'est1', REPEAT); } catch (e) { threw = e; }
-    ok('a failure moving early photos does not fail the bridge', threw === null && pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1', threw && threw.message);
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -309,6 +312,8 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('the upload is accepted', res.code === 200 && res.body && res.body.success === true, { code: res.code, body: res.body });
     ok('the photos doc carries the matched card\'s id, so the rep\'s gallery shows it', ps.length === 1 && ps[0].leadId === 'existing1', ps);
     ok('the file is stored under the matched card', saved.length === 1 && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, saved);
+    // The provenance guard every server reader of a photo runs (social studio, invoice plates, the export signer).
+    ok('the photo\'s leadId agrees with its Storage path, so those readers accept it', ps.length === 1 && photoObjectUid(saved[0], ps[0]) === OWNER, { path: saved[0], leadId: ps[0] && ps[0].leadId });
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -383,6 +388,65 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
   }
 
   // ════════════════════════════════════════════════════════════════════
+  console.log('\nD2. a repeat customer\'s website edits do not rewrite the customer\'s card');
+  // The visitor is anonymous: whoever types a customer's name and address into
+  // /estimate is matched to that customer's card, then edits step 1. The card
+  // keeps what the CRM knows (attachPatch's rule: fill blanks only, never
+  // overwrite what the owner typed); the public doc keeps what was typed.
+  const EDIT = { firstName: 'Patricia', address: '9 New Rd, Lebanon, OH 45036', phone: '(513) 555-0188', lat: 39.43, lon: -84.2, tcpaConsent: true };
+  const CONSENT_KEYS = ['tcpaConsent', 'tcpaConsentAt', 'tcpaConsentText', 'tcpaConsentSource', 'tcpaConsentRenewedAt', 'tcpaConsentWithdrawnAt', 'tcpaConsentHistory'];
+  function repeatWorld() {
+    const db = world();
+    // The public doc equals the card, as it does when the repeat customer typed the same autocomplete string.
+    Object.assign(db.store.get('leads/existing1'), { tcpaConsent: false, lat: 39.36, lng: -84.31 });
+    return db;
+  }
+  const REPEAT_GEO = Object.assign({}, REPEAT, { tcpaConsent: false, lat: 39.36, lon: -84.31 });
+  {
+    const db = repeatWorld();
+    await submit(db, 'estimate_leads', 'est1', REPEAT_GEO);
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const card0 = JSON.stringify(existing(db));
+    const out = await EF.applyEstimateUpdate(db, { token, stage: 'started', data: EDIT, FieldValue, wait: noWait, now: () => Date.now() });
+    const c = existing(db);
+    ok('the step-1 edit is accepted and the public doc keeps what the homeowner typed', out.ok === true && pubDoc(db, 'estimate_leads', 'est1').address === EDIT.address && pubDoc(db, 'estimate_leads', 'est1').firstName === 'Patricia', out);
+    ok('the customer\'s name, address and phone on the card are unchanged', c.firstName === 'Pat' && c.address === EXISTING.address && c.phone === EXISTING.phone && c.phoneDigits === EXISTING.phoneDigits, c);
+    ok('the customer\'s map point is unchanged and no roof measurement is voided', c.lat === 39.36 && c.lng === -84.31 && c.publicMeasurementVoid === undefined, c);
+    ok('the consent on the card is untouched (no tick, no stamps)', c.tcpaConsent === false && CONSENT_KEYS.slice(1).every((k) => c[k] === undefined), c);
+    ok('no "address changed" note is added to a card whose address did not change', c.notes.indexOf(EF.LOCATION_CHANGED_NOTE) === -1, c.notes);
+    ok('the card is exactly what it was before the edit', JSON.stringify(c) === card0, c);
+
+    // The finish, with the address still different on the public doc.
+    const fin = await EF.applyEstimateUpdate(db, { token, stage: 'completed', data: { ballparkMin: 12000, ballparkMax: 18000, timeline: 'asap', address: '12 Other Ln, Lebanon, OH 45036' }, FieldValue, wait: noWait, now: () => Date.now() });
+    const f = existing(db);
+    ok('the finish still lands on the matched card', fin.ok === true && fin.crm === true && f.estimateStage === 'completed' && /Finished the estimate on the website\./.test(f.notes) && f.notes.indexOf(L.STARTED_ESTIMATE_NOTE) === -1, { fin, notes: f.notes });
+    ok('…without touching the customer\'s name, address, phone or consent', f.firstName === 'Pat' && f.address === EXISTING.address && f.phone === EXISTING.phone && f.tcpaConsent === false && f.notes.indexOf(EF.LOCATION_CHANGED_NOTE) === -1, f);
+  }
+  {
+    // The update trigger rebuilds the same patch from the stored before/after.
+    const db = repeatWorld();
+    await submit(db, 'estimate_leads', 'est1', REPEAT_GEO);
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = Object.assign({}, before, EDIT, { tcpaConsentAt: { atMs: 5 }, tcpaConsentText: 'I agree to be texted', tcpaConsentSource: 'estimate' });
+    db.store.set('estimate_leads/est1', after);
+    const card0 = JSON.stringify(existing(db));
+    const r = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('the update trigger finds the card and leaves the customer\'s record as it was', r === 'synced' && JSON.stringify(existing(db)) === card0, { r, card: existing(db) });
+  }
+  {
+    // Fill-only fields still fill, and never overwrite.
+    const db = repeatWorld();
+    await submit(db, 'estimate_leads', 'est1', REPEAT_GEO);
+    delete existing(db).email;
+    existing(db).lastName = '';
+    const token = await mint(db, 'estimate_leads', 'est1');
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'pat@example.test', lastName: 'Doe-Smith' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('a blank email and a blank last name on the card are filled from the request', existing(db).email === 'pat@example.test' && existing(db).lastName === 'Doe-Smith', existing(db));
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'other@example.test', lastName: 'Other' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('…and a later edit does not overwrite them', existing(db).email === 'pat@example.test' && existing(db).lastName === 'Doe-Smith', existing(db));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
   console.log('\nE. the new-lead push opens the matched card');
   {
     const db = world();
@@ -417,6 +481,18 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     pushes.length = 0;
     await LA._internal.alertJoe('estimate_leads', Object.assign({}, STRANGER), 'est2', { ack: false });
     ok('the push opens the request\'s own card', pushes[0] && pushes[0].data.leadId === cid && pushes[0].data.notificationId === 'lead-alert-' + cid, pushes[0] && pushes[0].data);
+  }
+  {
+    // A request that got its own card still follows the homeowner's step-1 edits (the card is theirs).
+    const db = world();
+    await submit(db, 'estimate_leads', 'est2', Object.assign({}, STRANGER, { tcpaConsent: false, lat: 39.36, lon: -84.31 }));
+    const cid = bridgeId('estimate_leads', 'est2');
+    const token = await mint(db, 'estimate_leads', 'est2');
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { firstName: 'Leigh', address: '9 New Rd, Lebanon, OH 45036', phone: '(513) 555-0188', lat: 39.43, lon: -84.2, tcpaConsent: true }, FieldValue, wait: noWait, now: () => Date.now() });
+    const own = db.store.get('leads/' + cid);
+    ok('its own card follows the edited name, address, phone and map point', own.firstName === 'Leigh' && own.address === '9 New Rd, Lebanon, OH 45036' && own.phone === '(513) 555-0188' && own.lat === 39.43 && own.lng === -84.2, own);
+    ok('…takes the consent tick with its stamps and the roof-check note', own.tcpaConsent === true && own.tcpaConsentAt !== undefined && own.tcpaConsentSource === '/estimate' && own.notes.indexOf(EF.LOCATION_CHANGED_NOTE) !== -1, own);
+    ok('…and the existing customer is untouched', existing(db).notes === 'Called about gutters' && existing(db).address === EXISTING.address);
   }
   {
     // A request with no card at all (bridge never ran): the old fallback stays.

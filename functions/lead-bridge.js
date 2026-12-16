@@ -49,13 +49,11 @@ const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1
 
 const BRIDGE_COLLECTIONS = Object.keys(L.BRIDGE_KINDS);
 
-// Photos one request can hold (public-lead-photos.js MAX_PHOTOS).
-const ATTACH_PHOTO_LIMIT = 10;
-
 // A request attached to an existing customer has no card at its bridge id, so
 // say where it went: the thank-you answers, photos, estimate finish and push
 // link follow `attachedLeadId` (lead-bridge-alias.js). A photo uploaded before
-// this ran was filed under the bridge id; move it to the matched card too.
+// this ran stays as it was written: its leadId has to keep agreeing with its
+// Storage path (lead-artifact-paths.photoObjectUid), so it is not re-pointed.
 // A public doc that is gone is skipped (update() would not create one); any
 // Firestore error throws so the trigger retries (attachToExisting is
 // idempotent, the redelivery only re-records).
@@ -66,13 +64,6 @@ async function recordAttach(db, collection, sourceId, leadId) {
     return;
   }
   await pubRef.update({ [ALIAS_FIELD]: String(leadId) });
-  try {
-    const early = await db.collection('photos').where('leadId', '==', L.bridgeDocId(collection, sourceId)).limit(ATTACH_PHOTO_LIMIT).get();
-    for (const d of early.docs || []) await d.ref.update({ leadId: String(leadId) });
-  } catch (e) {
-    // New uploads already resolve through the alias; only an early one is at stake.
-    logger.warn('leadBridge: could not move early photos onto the matched customer', { collection, sourceId, leadId, err: e && e.message });
-  }
 }
 
 async function bridgeToCrm(collection, data, sourceId) {

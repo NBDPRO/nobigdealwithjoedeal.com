@@ -153,32 +153,39 @@ function buildCrmPatch(card, prev, merged, pub, a) {
   const c = card || {};
   const p = prev || {};
   const patch = {};
+  // The card the bridge made for this request is the homeowner's: what they
+  // change on the website follows onto it (name, address, phone, point,
+  // consent). An attached request (a repeat customer's existing card,
+  // lead-bridge-alias.js) is not: the visitor is anonymous and the card is the
+  // CRM's record of the customer, so their edits stay on the public lead and
+  // the card keeps its fill-only email / last name, the notes and the finish.
+  const follow = !a.attached;
   // Contact fields the rep has not edited (the card still shows what the
   // public lead said) follow the homeowner's change.
   for (const k of ['firstName', 'address']) {
-    if (pub[k] !== undefined && String(c[k] || '') === String(p[k] || '')) patch[k] = String(pub[k]);
+    if (follow && pub[k] !== undefined && String(c[k] || '') === String(p[k] || '')) patch[k] = String(pub[k]);
   }
-  if (pub.phone !== undefined && String(c.phone || '') === String(p.phone || '')) {
+  if (follow && pub.phone !== undefined && String(c.phone || '') === String(p.phone || '')) {
     patch.phone = String(pub.phone);
     patch.phoneDigits = phoneDigits10(pub.phone);
   }
   // Fill-only: never overwrite what a rep typed.
   if (pub.lastName && !c.lastName) patch.lastName = String(pub.lastName);
   if (pub.email && !c.email) patch.email = String(pub.email);
-  if ((pub.lat !== undefined || pub.lon !== undefined) && c.lat === p.lat && c.lng === p.lon
+  if (follow && (pub.lat !== undefined || pub.lon !== undefined) && c.lat === p.lat && c.lng === p.lon
       && isFinite(Number(merged.lat)) && isFinite(Number(merged.lon))) {
     patch.lat = Number(merged.lat);
     patch.lng = Number(merged.lon);
   }
   // Consent: the card is what the CRM's send gates read, so it follows every
   // change (and, from the update trigger, any change it missed).
-  if (pub.tcpaConsent !== undefined && c.tcpaConsent !== pub.tcpaConsent) patch.tcpaConsent = pub.tcpaConsent;
+  if (follow && pub.tcpaConsent !== undefined && c.tcpaConsent !== pub.tcpaConsent) patch.tcpaConsent = pub.tcpaConsent;
   for (const k of ['tcpaConsentAt', 'tcpaConsentText', 'tcpaConsentSource', 'tcpaConsentRenewedAt', 'tcpaConsentWithdrawnAt']) {
-    if (pub[k] !== undefined && !sameStamp(c[k], pub[k])) patch[k] = pub[k];
+    if (follow && pub[k] !== undefined && !sameStamp(c[k], pub[k])) patch[k] = pub[k];
   }
   let notes = typeof c.notes === 'string' ? c.notes : '';
   let notesChanged = false;
-  if ((pub.address !== undefined || pub.lat !== undefined || pub.lon !== undefined)
+  if (follow && (pub.address !== undefined || pub.lat !== undefined || pub.lon !== undefined)
       && notes.split(/\r?\n/).indexOf(LOCATION_CHANGED_NOTE) === -1) {
     notes = (notes ? notes + '\n' : '') + LOCATION_CHANGED_NOTE;
     notesChanged = true;
