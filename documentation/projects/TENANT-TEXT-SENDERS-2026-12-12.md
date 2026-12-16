@@ -45,8 +45,9 @@ company's texts would have gone out under NBD's brand.
 - **`sendSMS`** (a rep's own text) is the one path converted: it sends
   through the ISV parent acting on the company's subaccount, from the
   company's number and Messaging Service. NBD's own call is byte-for-byte
-  what it was. Door-knock texts, missed-call auto-texts, AI drafts, storm
-  and lead alerts and review asks stay NBD-only for now.
+  what it was. Door-knock texts, AI drafts, storm and lead alerts and
+  review asks stay NBD-only for now. (2026-12-15: missed-call auto-texts
+  moved too; see the update at the end.)
 - **Texting screen**: `docs/pro/js/text-sender-onboarding.js` shows where
   the company's number stands and, once the platform is open, the form.
 - `firestore.rules`: `text_senders`, `text_sender_audit` and
@@ -109,7 +110,9 @@ figures before anything more is billed).
 - The per-company consent and opt-in wording (counsel review).
 - A START reply to a company's number lifts nothing yet: the shared STOP
   register can't tell which sender it was for, so the team checks.
-- The order to convert the other send paths.
+- The order to convert the other send paths. (Joe, 2026-12-15: missed-call
+  texts first, then review asks, door-knock texts and AI drafts, each only
+  when he asks.)
 
 ## Tests
 
@@ -117,3 +120,46 @@ figures before anything more is billed).
 callable, inbound webhook, screen, and section G: the company pays its own
 fees, billed once, never while the switches are off). The S0 guard suite and the Texting
 rules screen suite still pass unchanged.
+
+## 2026-12-15 update: missed-call texts on the company's own number
+
+Joe's calls (2026-12-15): he sets up the ISV parent Twilio account himself
+(NBD Pro, his EIN); the missed-call text-back moves first; fees stay as
+built; the low-volume brand stays an open choice (not built).
+
+- **`functions/missed-call-autotext.js`**: a non-NBD `tenantKey` (passed by
+  the caller, never guessed from the lead) takes the company path: the lead
+  must be that company's; the company's own switch
+  `sms_settings/{companyId}.missedCallAutotext === true` (off unless the
+  owner or a company admin turns it on); its registered legal name from
+  `text_senders/{companyId}`; the gate asked with `perCompanySender`; and
+  `send()` is handed that company's own sender. NBD's path is unchanged.
+- **`functions/missed-call-reply-logic.js`**: `tenantAutoBody(name)`, "Hi,
+  this is {legal name}. Sorry we missed your call. What can we help with?
+  Reply STOP to opt out." One GSM-7 segment; a name that would not fit is
+  refused, never cut. `planAutoText({ tenant })` needs the company's own
+  consent.
+- **`functions/tcpa-consent.js`**: `hasCompanyConsent(lead, companyId)` and
+  the registry `COMPANY_CONSENT_TEXTS`, **which ships empty**. Every NBD
+  consent version names No Big Deal Home Solutions, so none covers another
+  company's text. Until counsel approves a company wording and that
+  company's own form stamps it (with `tcpaConsentCompanyId`), no company's
+  missed call can be texted.
+- **`functions/call-center.js`**: a tenant feed's missed call goes to the
+  company path only with `MISSED_CALL_AUTOTEXT_ENABLED` and
+  `TENANT_TEXT_SENDERS_ENABLED` both on, under the same platform automation
+  switch and per-run cap. `sendTenantAutoText` sends through the ISV parent
+  acting on the company's subaccount, from its Messaging Service and number,
+  never NBD's account or number. The ISV secrets bind to `callCenterIngest`
+  only when the platform flag is on at deploy time.
+- **`functions/tenant-text-sender-logic.js` `campaignFor`**: the campaign
+  description and samples now cover the one automatic missed-call text (no
+  campaign has been filed yet).
+- **Texting screen**: `manageSmsCompliance setMissedCallAutotext` and a "Text
+  back missed calls" toggle, shown only once the company's own sender is
+  approved.
+- **Tests**: `tests/missed-call-own-sender-2026-12-15.test.js`.
+
+Still open: the per-company consent wording (counsel) and a way for a
+company's own web form to stamp it; until both exist the feature sends
+nothing even with every switch on.
