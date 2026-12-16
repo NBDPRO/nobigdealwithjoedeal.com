@@ -712,10 +712,16 @@ async function assign(db, ledgerId, leadId, byUid) {
   } else {
     stripeInvoice = await stripe.invoices.retrieve(ledgerId);
   }
+  // Assigning is the answer "second payment" only to a question the owner was
+  // asked: the row carries the equal-payment warning, and it was about THIS
+  // customer. A row never flagged (a name-only suggestion) or flagged for
+  // another customer gets the warning first; the next Assign then credits.
+  const warned = row.review && row.review.reason === 'equal_payment_entered_by_hand'
+    ? (row.review.leadId || (row.match && row.match.leadId) || null) : null;
   const booked = await book(ctx, { leadId,
     mv: { key: row.kind === 'charge' ? ledgerId : ledgerId + ':oob', amountCents: row.amountCents, atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId || null,
       reference: row.nbdInvoiceNumber || row.stripeInvoiceNumber || null },
-    stripeInvoice, sourceObject, ownerAssigned: true });
+    stripeInvoice, sourceObject, ownerAssigned: warned === leadId });
   const lead = ctx.leads.get(leadId);
   if (booked.needsReview) {
     // Not booked (R6-2-8): it would count a catch-up "paid in full" job

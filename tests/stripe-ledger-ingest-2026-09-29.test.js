@@ -266,6 +266,7 @@ const seedInvoices = [
   {
     const ms = (secFromT0) => (T0 + secFromT0) * 1000;
     const PAT = cust('cus_pat', 'Pat Example', 'pat@example.com');
+    const PAT_NAME = cust('cus_patname', 'Pat Example', null, null, null);
     const lead = { id: 'L1', companyId: 'OWNER', userId: 'OWNER', firstName: 'Pat', lastName: 'Example', email: 'pat@example.com', address: '9 Test St' };
 
     // A $12,000 job on the 50% deposit rule, $6,000 taken by hand, $6,000 still owed.
@@ -282,20 +283,24 @@ const seedInvoices = [
     }
 
     // One sync of the Stripe account's final payment (or an invoice marked paid outside Stripe).
+    // o.nameOnly: the paying Stripe customer carries only a name, so the match is a low-confidence suggestion.
+    // o.extra: more leads / invoices to seed.
     async function scenario(o) {
       const cents = o.finalCents || 600000;
+      const payer = o.nameOnly ? PAT_NAME : PAT;
       const objs = { charges: [], invoices: [], refunds: [], payouts: [], disputes: [] };
       let id;
       if (o.oob) {
         id = 'in_oob';
-        objs.invoices.push(stripeInvoice('in_oob', cents, PAT, { amount_paid: 0, paid_out_of_band: true, charge: null, payment_intent: null, status_transitions: { paid_at: T0 } }));
+        objs.invoices.push(stripeInvoice('in_oob', cents, payer, { amount_paid: 0, paid_out_of_band: true, charge: null, payment_intent: null, status_transitions: { paid_at: T0 } }));
       } else {
         id = 'ch_final';
-        const sInv = stripeInvoice('in_final', cents, PAT, { charge: 'ch_final', payment_intent: 'pi_ch_final' });
-        objs.charges.push(charge('ch_final', cents, PAT, { invoice: sInv }));
+        const sInv = stripeInvoice('in_final', cents, payer, { charge: 'ch_final', payment_intent: 'pi_ch_final' });
+        objs.charges.push(charge('ch_final', cents, payer, { invoice: sInv }));
         objs.invoices.push(sInv);
       }
-      const db = makeDb({ leads: [lead], invoices: [depositInvoice(o)] });
+      const extra = o.extra || {};
+      const db = makeDb({ leads: [lead].concat(extra.leads || []), invoices: [depositInvoice(o)].concat(extra.invoices || []) });
       X.setStripe(makeStripe(objs));
       const res = await X.sync(db, { sinceSec: null, dryRun: !!o.dryRun });
       return {
@@ -388,6 +393,57 @@ const seedInvoices = [
       ok('...the preview puts it under Needs review', /needs review/.test(s.line().action));
       const paidUp = await scenario({ oob: true, atMs: ms(-3 * DAY), recordedAtMs: ms(-2 * DAY), total: 6000, paid: 6000 });
       ok('a hand payment that paid that invoice in full is still just linked', paidUp.inv().amountPaid === 6000 && (paidUp.inv().stripeCreditKeys || []).includes('in_oob:oob') && paidUp.row().needsReview === false);
+    }
+
+    console.log('\n7f. a low-confidence (name-only) match was never warned: the first Assign shows the warning, the second credits');
+    // Only a high-confidence match is booked at ingest, so only those rows get the "equal payment entered by hand"
+    // message. A name-only row lands in review with no message; the owner tapping Assign to pick the customer is not
+    // an answer to a question he was never asked. The hand entry has no record time (typed before the ledger
+    // stamped one), the case the duplicate check exists for.
+    {
+      const s = await scenario({ atMs: ms(-10 * DAY), nameOnly: true });
+      ok('at sync: a suggestion in review, no warning yet, nothing booked',
+        s.row().needsReview === true && s.row().match.confidence === 'suggest' && s.row().match.leadId === 'L1' && !s.row().review
+        && s.inv().amountPaid === 6000 && s.inv().payments.length === 1, JSON.stringify({ row: s.row(), inv: s.inv() }));
+
+      let err = null;
+      try { await X.assign(s.db, s.id, 'L1', 'OWNER'); } catch (e) { err = e; }
+      ok('the first Assign refuses with the equal-payment message instead of crediting',
+        err && err.code === 'failed-precondition' && /by hand/.test(err.message) && /second payment/i.test(err.message) && /reverse/i.test(err.message), err ? err.code + ' ' + err.message : 'it did not throw');
+      ok('...nothing is booked: still $6,000 paid, one payment, no charge key, no mirror invoice',
+        s.inv().amountPaid === 6000 && s.inv().balanceDue === 6000 && s.inv().payments.length === 1 && !(s.inv().stripeCreditKeys || []).includes(s.id) && s.mirrors().length === 0, JSON.stringify(s.inv()));
+      ok('...the row stays in review, now carrying the reason and the message',
+        s.row().needsReview === true && s.row().review && s.row().review.reason === 'equal_payment_entered_by_hand' && /by hand/.test(s.row().review.message || ''), JSON.stringify(s.row().review));
+
+      const a = await X.assign(s.db, s.id, 'L1', 'OWNER');
+      ok('the second Assign (the owner has now read it) credits: paid in full, two payments',
+        a.ok && a.credited && s.inv().amountPaid === 12000 && s.inv().balanceDue === 0 && s.inv().status === 'paid' && s.inv().payments.length === 2, JSON.stringify({ a, inv: s.inv() }));
+      ok('...the row leaves the review list, marked manual', s.row().needsReview === false && !s.row().review && s.row().match.method === 'manual');
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      ok('...and a later sync does not credit it again', s.inv().payments.length === 2 && s.inv().amountPaid === 12000);
+
+      const diff = await scenario({ atMs: ms(-10 * DAY), nameOnly: true, finalCents: 599900 });
+      const d = await X.assign(diff.db, diff.id, 'L1', 'OWNER');
+      ok('a name-only $5,999 payment (not the deposit amount) is credited on the first Assign, as before', d.ok && d.credited && diff.inv().amountPaid === 11999 && diff.inv().payments.length === 2, JSON.stringify({ d, inv: diff.inv() }));
+    }
+
+    console.log('\n7g. the warning was about one customer: assigning the row to a different customer asks again');
+    {
+      // Flagged at sync for Pat (high-confidence). The owner assigns it to Sam instead, who also has a same-cents
+      // hand entry on an invoice that still owes that much. Pat's warning does not cover Sam's invoice.
+      const sam = { id: 'L2', companyId: 'OWNER', userId: 'OWNER', firstName: 'Sam', lastName: 'Sample', email: 'sam@example.com', address: '11 Test St' };
+      const samInv = { id: 'INV2', companyId: 'OWNER', createdBy: 'OWNER', leadId: 'L2', total: 12000, amountPaid: 6000, balanceDue: 6000, status: 'partial',
+        depositAmount: 6000, depositPaid: true, payments: [{ amount: 6000, at: new Date(ms(-10 * DAY)), method: 'check', recordedBy: 'u1', paymentId: 'pay_2' }] };
+      const s = await scenario({ atMs: ms(-3 * DAY), recordedAtMs: ms(DAY), extra: { leads: [sam], invoices: [samInv] } });
+      ok('flagged for Pat at sync', s.row().needsReview === true && s.row().review && s.row().review.reason === 'equal_payment_entered_by_hand' && s.row().match.leadId === 'L1');
+      const sInv = () => s.db._dump('invoices').find((i) => i.id === 'INV2');
+      let err = null;
+      try { await X.assign(s.db, s.id, 'L2', 'OWNER'); } catch (e) { err = e; }
+      ok('assigning it to Sam refuses with Sam\'s own warning and books nothing on either invoice',
+        err && err.code === 'failed-precondition' && /by hand/.test(err.message) && sInv().amountPaid === 6000 && sInv().payments.length === 1 && s.inv().amountPaid === 6000 && s.inv().payments.length === 1,
+        JSON.stringify({ err: err && err.message, sam: sInv(), pat: s.inv() }));
+      const a = await X.assign(s.db, s.id, 'L2', 'OWNER');
+      ok('the second Assign to Sam credits Sam\'s invoice, Pat\'s is untouched', a.ok && a.credited && sInv().amountPaid === 12000 && s.inv().amountPaid === 6000 && s.inv().payments.length === 1, JSON.stringify({ a, sam: sInv() }));
     }
   }
 
