@@ -221,7 +221,8 @@ function planCredit(inv, mv) {
   if (!inv || !mv || !mv.key || !(mv.amountCents > 0)) return null;
   const keys = Array.isArray(inv.stripeCreditKeys) ? inv.stripeCreditKeys : [];
   if (keys.includes(mv.key)) return null;
-  if (mv.paymentIntentId && Array.isArray(inv.paidIntentIds) && inv.paidIntentIds.includes(mv.paymentIntentId)) return null;
+  const intents = Array.isArray(inv.paidIntentIds) ? inv.paidIntentIds : [];
+  if (mv.paymentIntentId && intents.includes(mv.paymentIntentId)) return null;
   const totalC = cents(inv.total);
   const paidC = cents(inv.amountPaid);
   const newPaidC = paidC + mv.amountCents;
@@ -238,8 +239,41 @@ function planCredit(inv, mv) {
     status: balC === 0 ? 'paid' : 'partial',
     depositPaid: !!inv.depositPaid || (depC > 0 && newPaidC >= depC),
     keys: keys.concat(mv.key),
+    // The payment intent goes on paidIntentIds too, the list the payment-link
+    // path (stripe.js invoiceWebhook) checks, so neither path credits the same
+    // payment a second time on any invoice (NBD-0181, 2026-12-15).
+    intentIds: mv.paymentIntentId && !intents.includes(mv.paymentIntentId) ? intents.concat(mv.paymentIntentId) : intents,
     overpaidCents: Math.max(0, newPaidC - totalC),
   };
+}
+
+/**
+ * Is this Stripe payment already counted on one of the company's invoices?
+ * (NBD-0181, 2026-12-15.) One payment intent was booked on two CRM invoices:
+ * every guard before this looked only at the invoice being credited, so the
+ * payment-link path and the ledger could each credit a different invoice.
+ * A payment counts as recorded when an invoice that is not voided or deleted
+ * lists its payment intent (paidIntentIds), its charge (stripeCreditKeys), or
+ * carries a payments[] entry naming the payment intent.
+ * ref = { paymentIntentId, key } ; exceptId = an invoice to skip.
+ * Returns { invoiceId, via } or null. Pure.
+ */
+function findCreditedInvoice(invoices, ref, exceptId) {
+  const r = ref || {};
+  const pi = typeof r.paymentIntentId === 'string' && r.paymentIntentId ? r.paymentIntentId : '';
+  const key = typeof r.key === 'string' && r.key ? r.key : '';
+  if (!pi && !key) return null;
+  for (const inv of invoices || []) {
+    if (!inv || !inv.id || inv.id === exceptId || inv.deleted === true) continue;
+    const st = String(inv.status || '').toLowerCase();
+    if (st === 'void' || st === 'cancelled') continue;
+    if (pi && Array.isArray(inv.paidIntentIds) && inv.paidIntentIds.includes(pi)) return { invoiceId: inv.id, via: 'paidIntentIds' };
+    if (key && Array.isArray(inv.stripeCreditKeys) && inv.stripeCreditKeys.includes(key)) return { invoiceId: inv.id, via: 'stripeCreditKeys' };
+    if (pi && Array.isArray(inv.payments) && inv.payments.some((p) => p && p.paymentIntentId === pi && cents(p.amount) > 0)) {
+      return { invoiceId: inv.id, via: 'payments' };
+    }
+  }
+  return null;
 }
 
 // ── catch-up "Paid in full?" vs a real Stripe payment (R6-2-8) ───────────
@@ -648,7 +682,7 @@ function mirrorInvoice(src, lead, companyId, nowMs, stamp) {
 module.exports = {
   normEmail, normPhone, addressKey, nameTokens, leadName,
   buildLeadIndex, matchLead, nameAgrees,
-  cents, pickInvoice, findManualDuplicate, planCredit,
+  cents, pickInvoice, findManualDuplicate, planCredit, findCreditedInvoice,
   CATCHUP_BASIS, isCatchUpPayment, findCatchUpInvoice, planCatchUpAbsorb, catchUpConflictMessage,
   methodOfCharge, partyFromCustomer, nbdNumberOf,
   chargeEntry, refundEntry, disputeEntry, payoutEntry, outOfBandEntry, isPaidOutOfBand, oobAmountCents, mirrorInvoice, mirrorJobStamp,

@@ -1,0 +1,113 @@
+/**
+ * functions/customer-merge-logic.js — pure rules for merging two customer
+ * records into one (Jo, 2026-12-15: "Give Find duplicates a merge option").
+ *
+ * The record kept is the one the owner picked. The other is never deleted:
+ * it goes to the trash marked mergedInto, and everything that belonged to it
+ * (its jobs, notes, tasks, documents, invoices, photos …) is moved or copied
+ * onto the record kept. customer-merge.js does the reads and writes.
+ */
+'use strict';
+
+const J = require('./jobs-logic');
+
+// Contact fields the kept record takes from the other one only when its own
+// is blank. A different second phone goes to altPhone.
+const FILL_FIELDS = Object.freeze(['email', 'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'address', 'city', 'state', 'zip', 'lat', 'lng', 'customerId']);
+
+// Top-level collections whose docs name the customer by leadId.
+const REPOINT_COLLECTIONS = Object.freeze([
+  'invoices', 'estimates', 'photos', 'appointments', 'notes', 'expenses', 'communications',
+  'phone_texts', 'phone_calls', 'sms_log', 'email_log', 'doc_sign_tokens', 'esign_envelopes',
+  'portal_tokens', 'deal_rooms', 'report_share_tokens', 'job_events', 'attic_overrides',
+  'yardSigns', 'tasks', 'customerAuditEvents', 'agent_inbox', 'notifications',
+]);
+
+// Subcollections under leads/{id} copied onto the record kept (jobs are
+// handled on their own so each gets a fresh id).
+const SUB_COLLECTIONS = Object.freeze([
+  'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
+  'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
+  'ai_drafts', 'signatures',
+]);
+
+const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+const digits10 = (v) => String(v == null ? '' : v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(-10);
+
+function tenantOf(lead) {
+  if (!lead) return '';
+  return String(lead.companyId || lead.userId || '');
+}
+
+/** Why the two records cannot be merged, or '' when they can. */
+function mergeBlockedReason(keep, dup, companyId) {
+  if (!keep || !dup) return 'One of the two customers was not found.';
+  if (keep.id && dup.id && keep.id === dup.id) return 'Pick two different customers.';
+  if (tenantOf(keep) !== companyId || tenantOf(dup) !== companyId) return 'Both customers must be in your company.';
+  if (keep.deleted === true || keep.mergedInto) return 'The customer to keep is in the trash. Restore it first.';
+  if (dup.deleted === true || dup.mergedInto) return 'That customer was already merged or moved to the trash.';
+  return '';
+}
+
+/** The fields the kept record takes from the other one. */
+function fillPatch(keep, dup) {
+  const patch = {};
+  FILL_FIELDS.forEach((f) => {
+    if (blank(keep[f]) && !blank(dup[f])) patch[f] = dup[f];
+  });
+  // A second, different phone is kept as the alternate number.
+  const kp = digits10(keep.phone), dp = digits10(dup.phone);
+  if (kp && dp && kp !== dp && blank(keep.altPhone) && blank(patch.altPhone)) {
+    patch.altPhone = dup.phone;
+    patch.altPhoneDigits = dp;
+  }
+  // The other record's customer number is not reused: the kept record keeps its own.
+  if (!blank(keep.customerId)) delete patch.customerId;
+  return patch;
+}
+
+/** New id for a job copied from the other record (never collides with the kept record's own). */
+function copiedJobId(dupId, jobId) {
+  return 'm_' + String(dupId).slice(0, 60) + '_' + String(jobId).slice(0, 60);
+}
+
+/** New id for a subcollection doc copied over: its own id when free, else prefixed. */
+function copiedDocId(dupId, docId, taken) {
+  return taken && taken[docId] ? 'm_' + String(dupId).slice(0, 60) + '_' + docId : docId;
+}
+
+/**
+ * The jobs the kept record gains: each of the other record's jobs, or, when
+ * it has none yet (its first job is made by a trigger), one built from it.
+ * → [{ id, from, data }]
+ */
+function jobsToCopy(dup, dupJobs) {
+  const list = (dupJobs && dupJobs.length) ? dupJobs : [Object.assign({ id: J.FIRST_JOB_ID }, J.firstJobFromLead(dup))];
+  return list.map((j) => {
+    const data = Object.assign({}, j);
+    delete data.id;
+    data.mergedFromLeadId = dup.id;
+    data.mergedFromJobId = j.id;
+    return { id: copiedJobId(dup.id, j.id), from: j.id, data };
+  });
+}
+
+/** The patch on a re-pointed top-level doc (its job id follows the copied job). */
+function repointPatch(doc, keepId, dupId, jobMap) {
+  const patch = { leadId: keepId, mergedFromLeadId: dupId };
+  if (doc && typeof doc.jobId === 'string' && jobMap && jobMap[doc.jobId]) patch.jobId = jobMap[doc.jobId];
+  return patch;
+}
+
+/** Whether a top-level doc belongs to this company (never touch another tenant's doc). */
+function docInTenant(doc, companyId) {
+  if (!doc) return false;
+  if (typeof doc.companyId === 'string' && doc.companyId) return doc.companyId === companyId;
+  if (typeof doc.userId === 'string' && doc.userId) return doc.userId === companyId;
+  return false;
+}
+
+module.exports = {
+  FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS,
+  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, docInTenant,
+};
