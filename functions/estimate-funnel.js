@@ -39,6 +39,7 @@
 
 const crypto = require('crypto');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLead } = require('./lead-bridge-alias');
 const TCPA = require('./tcpa-consent');
 
 // Mirrors public-lead-photos.js (GRANTS, GRANT_TTL_MS, hashToken); pinned equal
@@ -183,8 +184,14 @@ function buildCrmPatch(card, prev, merged, pub, a) {
     notesChanged = true;
   }
   // Finishing: once (a card already marked completed is left alone, so the
-  // inline write and the update trigger can both run this).
-  if (a.stage === L.ESTIMATE_STAGE_COMPLETED && c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED) {
+  // inline write and the update trigger can both run this). An attached
+  // request (a repeat customer's existing card, lead-bridge-alias.js) has a
+  // stage of its own from earlier work, so for that card the request's own
+  // "started" line says whether its finish is still to come.
+  const finishOpen = a.attached
+    ? notes.split(/\r?\n/).indexOf(L.STARTED_ESTIMATE_NOTE) !== -1
+    : c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED;
+  if (a.stage === L.ESTIMATE_STAGE_COMPLETED && finishOpen) {
     patch.estimateStage = L.ESTIMATE_STAGE_COMPLETED;
     patch.estimateCompletedAt = a.ts;
     const kept = notes.split(/\r?\n/).filter((line) => line !== L.STARTED_ESTIMATE_NOTE).join('\n');
@@ -221,13 +228,16 @@ function sameStamp(x, y) {
  * would then fail and lose the lead). → true when the card was found.
  */
 async function patchCard(db, publicId, build, wait, tries) {
-  const leadRef = db.collection('leads').doc(L.bridgeDocId(COLLECTION, publicId));
   for (let i = 0; i < tries; i++) {
     if (i) await wait(CRM_LEAD_WAIT_MS);
+    // The card the bridge made, or (a repeat customer) the existing card the
+    // request was attached to; looked up on every try, the bridge may land mid-wait.
+    const target = await resolveCrmLead(db, COLLECTION, publicId);
+    const leadRef = db.collection('leads').doc(target.id);
     const found = await db.runTransaction(async (tx) => {
       const snap = await tx.get(leadRef);
       if (!snap.exists) return false;
-      const patch = build(snap.data() || {});
+      const patch = build(snap.data() || {}, target.attached);
       if (patch) tx.update(leadRef, patch);
       return true;
     });
@@ -311,7 +321,7 @@ async function applyEstimateUpdate(db, a) {
     // retried update trigger's job (leadBridgeEstimateUpdate), which fires on
     // this same commit.
     crm = await patchCard(db, out.publicId,
-      (card) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage }, helpers)), wait, 1);
+      (card, attached) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage, attached }, helpers)), wait, 1);
     if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
   } catch (e) {
     log.error('estimateFunnel: CRM card update failed — public lead updated; the update trigger retries', { publicId: out.publicId, stage, err: e && e.message });
@@ -342,7 +352,7 @@ async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const FV = o.FieldValue;
   const helpers = { ts: FV.serverTimestamp(), del: FV.delete() };
   const wait = typeof o.wait === 'function' ? o.wait : (ms) => new Promise((r) => setTimeout(r, ms));
-  const found = await patchCard(db, String(publicId), (card) => buildCrmPatch(card, b, af, pub, Object.assign({ stage }, helpers)), wait, CRM_LEAD_TRIES);
+  const found = await patchCard(db, String(publicId), (card, attached) => buildCrmPatch(card, b, af, pub, Object.assign({ stage, attached }, helpers)), wait, CRM_LEAD_TRIES);
   return found ? 'synced' : 'no_card';
 }
 

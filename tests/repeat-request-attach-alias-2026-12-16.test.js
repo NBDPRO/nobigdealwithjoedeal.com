@@ -1,0 +1,450 @@
+/**
+ * tests/repeat-request-attach-alias-2026-12-16.test.js
+ *
+ * Repo sweep 2026-12-16, lead-intake INV-1. Since #3484 (2026-12-15) the
+ * bridge attaches a repeat customer's web request (same phone, email or
+ * address plus name as a card already in the CRM) to that card and makes no
+ * card of its own. Everything that follows a web request keyed on the card
+ * the bridge would have made, leads/<collection>__<publicId>, so for an
+ * attached request it wrote against a card that never exists:
+ *
+ *   - the thank-you answers (updatePublicLeadIntake) told the homeowner
+ *     "Saved" but stayed on the public doc (crmIntakePending),
+ *   - uploaded photos got a leadId no rep's gallery ever queries,
+ *   - the estimate finish never reached the card (the "has not finished it
+ *     yet, no message was sent" note stayed for good) and the
+ *     leadBridgeEstimateUpdate trigger threw "no CRM card yet" on every event,
+ *   - the new-lead push opened ?leadId=<a card that does not exist>.
+ *
+ * Fix: the bridge records where the request went (attachedLeadId on the
+ * public doc) and each of those consumers resolves its target card through
+ * it (functions/lead-bridge-alias.js), falling back to the bridge id.
+ *
+ *   A. the bridge: an attach records the alias; a new card does not; a
+ *      redelivery changes nothing; photos that beat the bridge are re-pointed;
+ *      a failed alias write retries the trigger instead of making a second card
+ *   B. thank-you answers land on the matched card (also when the bridge is
+ *      still working on the first read)
+ *   C. photo upload: the photo points at the matched card
+ *   D. estimate finish: syncCardFromUpdate and the update trigger land the
+ *      finish on the matched card; the trigger stops throwing
+ *   E. the new-lead push deep link opens the matched card
+ *   F. controls: a request that got its own card behaves exactly as before
+ *   G. the resolver: junk aliases and failed reads fall back to the bridge id
+ *
+ * Drives the real modules with firebase stubbed at the module loader and an
+ * in-memory Firestore. Synthetic data only (555-01xx, example.test).
+ *
+ * Needs functions/node_modules. Run: node tests/repeat-request-attach-alias-2026-12-16.test.js
+ */
+'use strict';
+
+const path = require('path');
+const Module = require('module');
+
+const ROOT = path.join(__dirname, '..');
+const F = (rel) => path.join(ROOT, 'functions', rel);
+
+const OWNER = 'owner-uid-test';
+process.env.NBD_OWNER_UID = OWNER;
+
+let passed = 0, failed = 0; const fails = [];
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + JSON.stringify(detail) : '')); }
+}
+
+// ── in-memory Firestore with the sentinels the code uses ────────────────
+const TS = { __ts: true };
+const DEL = { __del: true };
+const FieldValue = {
+  serverTimestamp: () => TS,
+  delete: () => DEL,
+  increment: (n) => ({ __inc: n }),
+  arrayUnion: (...xs) => ({ __au: xs }),
+};
+function makeDb() {
+  const store = new Map();
+  const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const apply = (prev, patch) => {
+    const out = Object.assign({}, prev || {});
+    for (const [k, v] of Object.entries(patch || {})) {
+      if (v === DEL) delete out[k];
+      else if (v === TS) out[k] = { atMs: Date.now() };
+      else if (v && typeof v === 'object' && v.__inc !== undefined) out[k] = (Number(out[k]) || 0) + v.__inc;
+      else if (v && typeof v === 'object' && v.__au) out[k] = (Array.isArray(out[k]) ? out[k] : []).concat(v.__au);
+      else out[k] = v;
+    }
+    return clone(out);
+  };
+  let seq = 0;
+  function ref(p) {
+    return {
+      path: p, id: p.split('/').pop(),
+      async get() { const d = store.get(p); return { exists: d !== undefined, id: p.split('/').pop(), data: () => clone(d), ref: ref(p) }; },
+      async set(d, o) { store.set(p, o && o.merge ? apply(store.get(p), d) : apply({}, d)); },
+      async update(d) { if (!store.has(p)) { const e = new Error('NOT_FOUND ' + p); e.code = 5; throw e; } store.set(p, apply(store.get(p), d)); },
+      async create(d) { if (store.has(p)) { const e = new Error('already exists'); e.code = 6; throw e; } store.set(p, apply({}, d)); },
+    };
+  }
+  function query(c, filters, lim) {
+    const q = {
+      where(f, op, v) { return query(c, filters.concat([[f, v]]), lim); },
+      select() { return q; },
+      limit(n) { return query(c, filters, n); },
+      async get() {
+        const docs = [];
+        for (const [k, v] of store) {
+          if (!k.startsWith(c + '/') || k.split('/').length !== c.split('/').length + 1) continue;
+          if (filters.every(([f, val]) => v[f] === val)) docs.push({ id: k.split('/').pop(), data: () => clone(v), ref: ref(k) });
+        }
+        const out = lim ? docs.slice(0, lim) : docs;
+        return { docs: out, empty: !out.length, size: out.length };
+      },
+    };
+    return q;
+  }
+  function col(c) {
+    return Object.assign(query(c, [], 0), {
+      doc: (id) => ref(c + '/' + id),
+      async add(d) { const id = 'auto' + (++seq); store.set(c + '/' + id, apply({}, d)); return { id }; },
+    });
+  }
+  const db = {
+    store, collection: col,
+    async runTransaction(fn) {
+      return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o), create: (r, d) => r.create(d) });
+    },
+  };
+  return db;
+}
+
+// ── module loader stubs ───────────────────────────────────────────────────
+let _db = null;
+const logs = [];
+const logger = { info: (m, x) => logs.push(['info', m, x]), warn: (m, x) => logs.push(['warn', m, x]), error: (m, x) => logs.push(['error', m, x]), debug() {} };
+const pushes = [];
+const saved = [];
+const stubs = {
+  'firebase-functions/v2/firestore': { onDocumentCreated: (o, fn) => fn, onDocumentUpdated: (o, fn) => fn },
+  'firebase-functions/v2/https': { onRequest: (o, fn) => fn, onCall: (o, fn) => fn, HttpsError: class extends Error {} },
+  'firebase-functions/params': { defineSecret: (name) => ({ name, value: () => 'test-' + name }) },
+  'firebase-functions/v2': { logger },
+  'firebase-admin/firestore': { getFirestore: () => _db, FieldValue },
+  'firebase-admin/storage': {
+    getStorage: () => ({ bucket: () => ({ file: (p) => ({ async save() { saved.push(p); }, async getSignedUrl() { return ['https://files.example.test/' + p]; } }) }) }),
+  },
+  './integrations/upstash-ratelimit': { enforceRateLimit: async () => ({}), clientIp: () => '198.51.100.7' },
+  './rate-limit': { enforceRateLimit: async () => ({}), rateLimitIpKey: (x) => x },
+  './photo-reencode': { reencodePhoto: async (b) => b },
+  './messaging-controls': require('./lib/messaging-controls-stub'),
+  './sms-send-window': Object.assign({}, require(F('sms-send-window.js')), { withinRecipientWindow: () => true }),
+  './push-functions': { sendCustomNotification: async (uid, title, body, data) => { pushes.push({ uid, title, body, data }); return { sent: 1 }; } },
+  resend: { Resend: function () { this.emails = { send: async () => ({ data: { id: 're_1' }, error: null }) }; } },
+  twilio: () => ({ messages: { create: async () => ({ sid: 'SM1' }) } }),
+};
+const realLoad = Module._load;
+Module._load = function (request) {
+  if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
+  return realLoad.apply(this, arguments);
+};
+
+const BR = require(F('lead-bridge.js'));
+const L = require(F('lead-bridge-logic.js'));
+const PLP = require(F('public-lead-photos.js'));
+const EF = require(F('estimate-funnel.js'));
+const TRIG = require(F('estimate-funnel-triggers.js'));
+const LA = require(F('lead-alert.js'));
+const ALIAS = require(F('lead-bridge-alias.js'));
+
+const bridgeId = (coll, id) => L.bridgeDocId(coll, id);
+const noWait = async () => {};
+
+// A customer already in the CRM (invented), and requests that match or miss her.
+const EXISTING = {
+  companyId: OWNER, userId: OWNER, firstName: 'Pat', lastName: 'Doe',
+  phone: '5135550101', phoneDigits: '5135550101', address: '123 Russell St, Mason, OH 45040',
+  stage: 'new', notes: 'Called about gutters', source: 'Phone call',
+};
+const REPEAT = { firstName: 'Pat', lastName: 'Doe', phone: '(513) 555-0101', address: '123 Russell St, Mason, OH 45040', source: '/estimate', estimateStage: 'started', service: 'Roof Replacement', wantsFollowUp: true };
+const STRANGER = { firstName: 'Lee', phone: '(513) 555-0177', address: '9 Elm Ct, Mason, OH 45040', source: '/estimate', estimateStage: 'started', service: 'Roof Repair', wantsFollowUp: true };
+
+function world() {
+  const db = makeDb();
+  _db = db;
+  db.store.set('leads/existing1', JSON.parse(JSON.stringify(EXISTING)));
+  return db;
+}
+// The homeowner's browser creates the public doc; the create trigger runs the bridge.
+async function submit(db, collection, id, data) {
+  db.store.set(collection + '/' + id, JSON.parse(JSON.stringify(data)));
+  const pub = () => db.store.get(collection + '/' + id);
+  const trigger = { estimate_leads: BR.leadBridgeEstimate, inspect_leads: BR.leadBridgeInspect, contact_leads: BR.leadBridgeContact }[collection];
+  await trigger({ data: { data: () => pub(), ref: { get: async () => ({ exists: true, data: () => pub() }) } }, params: { leadId: id } });
+}
+const mint = (db, collection, id) => PLP._internal.mintPhotoGrant(db, { collection, publicId: id, companyId: null });
+const existing = (db) => db.store.get('leads/existing1');
+const pubDoc = (db, collection, id) => db.store.get(collection + '/' + id);
+
+function photoReq(token) {
+  const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, set() { return this; } };
+  return { req: { method: 'POST', headers: {}, body: { token, dataUrl: 'data:image/jpeg;base64,AAAA', caption: 'Front slope' } }, res };
+}
+const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('photos/')).map(([, v]) => v);
+
+(async () => {
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nA. the bridge records where an attached request went');
+  {
+    const db = world();
+    // A photo that beat the bridge by a moment: written against the bridge id.
+    db.store.set('photos/early', { leadId: bridgeId('estimate_leads', 'est1'), userId: OWNER, companyId: OWNER, source: 'web_form', path: 'homeowner-uploads/x/early.jpg' });
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    ok('control: no card is made for the attached request', !db.store.has('leads/' + bridgeId('estimate_leads', 'est1')));
+    ok('control: the request is added to the existing customer', /Repeat Website — Instant Estimate request/.test(existing(db).notes) && existing(db).notes.indexOf(L.STARTED_ESTIMATE_NOTE) !== -1, existing(db).notes);
+    ok('the public doc records the card it was attached to', pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1', pubDoc(db, 'estimate_leads', 'est1'));
+    ok('a photo that beat the bridge is re-pointed at the matched card', db.store.get('photos/early').leadId === 'existing1', db.store.get('photos/early'));
+    const notesBefore = existing(db).notes;
+    await submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1'));
+    ok('a redelivered trigger changes nothing (no second note, same alias)', existing(db).notes === notesBefore && pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1');
+
+    await submit(db, 'estimate_leads', 'est2', STRANGER);
+    ok('control: a request that matches nobody still gets its own card', db.store.has('leads/' + bridgeId('estimate_leads', 'est2')));
+    ok('…and no alias is written for it', pubDoc(db, 'estimate_leads', 'est2').attachedLeadId === undefined, pubDoc(db, 'estimate_leads', 'est2'));
+  }
+
+  console.log('\nA2. a failed alias write retries the trigger; nothing else breaks it');
+  {
+    const db = world();
+    const realCollection = db.collection;
+    let failAlias = true;
+    db.collection = (c) => {
+      const col = realCollection(c);
+      if (c !== 'estimate_leads') return col;
+      const realDoc = col.doc;
+      col.doc = (id) => {
+        const r = realDoc(id);
+        const realUpdate = r.update;
+        r.update = async (d) => {
+          if (failAlias && 'attachedLeadId' in d) { const e = new Error('unavailable'); e.code = 14; throw e; }
+          return realUpdate(d);
+        };
+        return r;
+      };
+      return col;
+    };
+    let threw = null;
+    try { await submit(db, 'estimate_leads', 'est1', REPEAT); } catch (e) { threw = e; }
+    ok('a failed alias write makes the trigger throw, so it is redelivered', !!threw && /unavailable/.test(threw.message), threw && threw.message);
+    ok('…and the attach is not undone by a second card', !db.store.has('leads/' + bridgeId('estimate_leads', 'est1')));
+    failAlias = false;
+    await submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1'));
+    ok('the redelivery records the alias without repeating the note', pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1' && existing(db).notes.split('Repeat Website').length === 2, existing(db).notes);
+  }
+  {
+    // The public doc was deleted before the bridge got to it: nothing to record, nothing to retry.
+    const db = world();
+    const gone = JSON.parse(JSON.stringify(REPEAT));
+    let threw = null;
+    try { await BR.leadBridgeEstimate({ data: { data: () => gone, ref: { get: async () => ({ exists: false }) } }, params: { leadId: 'gone1' } }); } catch (e) { threw = e; }
+    ok('a request deleted before the bridge ran does not throw, and no public doc is invented', threw === null && !db.store.has('estimate_leads/gone1'), threw && threw.message);
+  }
+  {
+    // A failure moving early photos is only logged: the alias is already there for new uploads.
+    const db = world();
+    const realCollection = db.collection;
+    db.collection = (c) => { if (c === 'photos') throw new Error('photos index building'); return realCollection(c); };
+    let threw = null;
+    try { await submit(db, 'estimate_leads', 'est1', REPEAT); } catch (e) { threw = e; }
+    ok('a failure moving early photos does not fail the bridge', threw === null && pubDoc(db, 'estimate_leads', 'est1').attachedLeadId === 'existing1', threw && threw.message);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nB. thank-you answers (updatePublicLeadIntake) land on the matched card');
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening', insuranceClaim: 'yes', howHeard: 'Neighbor' }, { wait: noWait });
+    ok('the homeowner is told it reached the CRM', out.status === 200 && out.json.crm === true, out);
+    ok('the answers are on the existing customer\'s card', /Added on the thank-you screen/.test(existing(db).notes) && /Evening/.test(existing(db).notes), existing(db).notes);
+    ok('the earlier notes are kept', /Called about gutters/.test(existing(db).notes) && /Repeat Website — Instant Estimate request/.test(existing(db).notes));
+    ok('nothing is parked as "pending" on the public doc', pubDoc(db, 'estimate_leads', 'est1').crmIntakePending === undefined, pubDoc(db, 'estimate_leads', 'est1'));
+    ok('no phantom card is made', !db.store.has('leads/' + bridgeId('estimate_leads', 'est1')));
+    ok('the public doc still carries the answers', pubDoc(db, 'estimate_leads', 'est1').bestTime === 'Evening');
+  }
+  {
+    // The homeowner reaches the thank-you screen before the bridge has run:
+    // the first read finds nothing, the bridge lands during the wait.
+    const db = world();
+    db.store.set('estimate_leads/est1', JSON.parse(JSON.stringify(REPEAT)));
+    const token = await mint(db, 'estimate_leads', 'est1');
+    let waits = 0;
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Morning' }, {
+      wait: async () => { waits++; await submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1')); },
+    });
+    ok('the bridge landing mid-wait is picked up on the next read', out.json.crm === true && waits === 1 && /Morning/.test(existing(db).notes), { out, waits });
+  }
+  {
+    // Fill-only fields on the matched card are never overwritten.
+    const db = world();
+    db.store.get('leads/existing1').email = 'pat@example.test';
+    db.store.get('leads/existing1').redeemReferralCode = 'KEEP-1';
+    await submit(db, 'inspect_leads', 'ins1', Object.assign({}, REPEAT, { source: '/inspect', estimateStage: undefined }));
+    const token = await mint(db, 'inspect_leads', 'ins1');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, story: 'Leak over the porch', email: 'other@example.test', referralCode: 'NEW-2' }, { wait: noWait });
+    ok('an inspect request attached to the card takes the story and keeps the email and code already there', out.json.crm === true && /Leak over the porch/.test(existing(db).notes) && existing(db).email === 'pat@example.test' && existing(db).redeemReferralCode === 'KEEP-1', { out, card: existing(db) });
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nC. photo upload points at the matched card');
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const { req, res } = photoReq(token);
+    saved.length = 0;
+    await PLP.uploadPublicLeadPhoto(req, res);
+    const ps = photos(db);
+    ok('the upload is accepted', res.code === 200 && res.body && res.body.success === true, { code: res.code, body: res.body });
+    ok('the photos doc carries the matched card\'s id, so the rep\'s gallery shows it', ps.length === 1 && ps[0].leadId === 'existing1', ps);
+    ok('the file is stored under the matched card', saved.length === 1 && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, saved);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nD. estimate finish reaches the matched card; the update trigger stops throwing');
+  const finishAfter = (b) => Object.assign({}, b, { estimateStage: 'completed', ballparkMin: 12000, ballparkMax: 18000, timeline: 'asap' });
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    const r = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('syncCardFromUpdate finds the card', r === 'synced', r);
+    const n = existing(db).notes;
+    ok('the "has not finished it yet" note is gone', n.indexOf(L.STARTED_ESTIMATE_NOTE) === -1, n);
+    ok('the finished-estimate lines are on the card', /Finished the estimate on the website\./.test(n) && /Instant Estimate — Roof Replacement · timeline: asap/.test(n), n);
+    ok('the card is marked completed', existing(db).estimateStage === 'completed');
+    ok('the earlier notes are kept', /Called about gutters/.test(n));
+    const n1 = existing(db).notes;
+    const again = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('running it again (inline write, then the trigger) changes nothing', again === 'synced' && existing(db).notes === n1);
+  }
+  {
+    // The finish event is handled before the bridge has attached the request:
+    // the first read finds neither card nor alias, the bridge lands during the wait.
+    const db = world();
+    db.store.set('estimate_leads/est1', JSON.parse(JSON.stringify(REPEAT)));
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    let waits = 0;
+    const r = await EF.syncCardFromUpdate(db, 'est1', before, after, {
+      FieldValue,
+      wait: async () => { waits++; await submit(db, 'estimate_leads', 'est1', before); },
+    });
+    ok('an alias that lands during the retry wait is picked up', r === 'synced' && waits === 1 && /Finished the estimate on the website\./.test(existing(db).notes), { r, waits });
+  }
+  {
+    // The trigger itself, driven the way Firestore does.
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    const snap = (d) => ({ data: () => d });
+    let threw = null;
+    try { await TRIG.leadBridgeEstimateUpdate({ params: { leadId: 'est1' }, data: { before: snap(before), after: snap(after) } }); } catch (e) { threw = e; }
+    ok('leadBridgeEstimateUpdate does not throw "no CRM card yet" for an attached request', threw === null, threw && threw.message);
+    ok('…and the finish is on the matched card', /Finished the estimate on the website\./.test(existing(db).notes));
+  }
+  {
+    // The matched customer already finished an estimate of her own once.
+    const db = world();
+    Object.assign(db.store.get('leads/existing1'), { estimateStage: 'completed', notes: 'Finished the estimate on the website.\nInstant Estimate — Gutters' });
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est1', after);
+    await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    const n = existing(db).notes;
+    ok('a card that finished an earlier estimate still gets this request\'s finish and loses its started note', n.indexOf(L.STARTED_ESTIMATE_NOTE) === -1 && /Instant Estimate — Roof Replacement/.test(n) && /Instant Estimate — Gutters/.test(n), n);
+  }
+  {
+    // Control: with no card and no alias the trigger still retries (throws).
+    const db = world();
+    db.store.set('estimate_leads/lost1', JSON.parse(JSON.stringify(STRANGER)));
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'lost1'));
+    const after = finishAfter(before);
+    let threw = null;
+    try { await TRIG.leadBridgeEstimateUpdate({ params: { leadId: 'lost1' }, data: { before: { data: () => before }, after: { data: () => after } } }); } catch (e) { threw = e; }
+    ok('control: a request with no card and no alias still throws so the event is redelivered', !!threw && /no CRM card yet/.test(threw.message), threw && threw.message);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nE. the new-lead push opens the matched card');
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    pushes.length = 0;
+    await LA._internal.alertJoe('estimate_leads', Object.assign({}, REPEAT), 'est1', { ack: false });
+    const p = pushes[0];
+    ok('a push went out', !!p, pushes.length);
+    ok('its deep link opens the card that exists', p && p.data.leadId === 'existing1' && /leadId=existing1$/.test(p.data.clickUrl), p && p.data);
+    ok('its notification id stays per request (a second repeat request does not replace this one)', p && p.data.notificationId === 'lead-alert-' + bridgeId('estimate_leads', 'est1'), p && p.data.notificationId);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nF. controls: a request that got its own card behaves exactly as before');
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'est2', STRANGER);
+    const cid = bridgeId('estimate_leads', 'est2');
+    const token = await mint(db, 'estimate_leads', 'est2');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('thank-you answers go to the request\'s own card', out.json.crm === true && /Evening/.test(db.store.get('leads/' + cid).notes), out);
+    ok('…and the existing customer is untouched', existing(db).notes === 'Called about gutters');
+    const { req, res } = photoReq(token);
+    await PLP.uploadPublicLeadPhoto(req, res);
+    ok('a photo is filed under the request\'s own card id', res.code === 200 && photos(db).length === 1 && photos(db)[0].leadId === cid, photos(db));
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est2'));
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/est2', after);
+    const r = await EF.syncCardFromUpdate(db, 'est2', before, after, { FieldValue, wait: noWait });
+    const card = db.store.get('leads/' + cid);
+    ok('the finish lands on the request\'s own card', r === 'synced' && card.estimateStage === 'completed' && card.notes.indexOf(L.STARTED_ESTIMATE_NOTE) === -1 && /Finished the estimate on the website\./.test(card.notes), card);
+    pushes.length = 0;
+    await LA._internal.alertJoe('estimate_leads', Object.assign({}, STRANGER), 'est2', { ack: false });
+    ok('the push opens the request\'s own card', pushes[0] && pushes[0].data.leadId === cid && pushes[0].data.notificationId === 'lead-alert-' + cid, pushes[0] && pushes[0].data);
+  }
+  {
+    // A request with no card at all (bridge never ran): the old fallback stays.
+    const db = world();
+    db.store.set('contact_leads/c9', JSON.parse(JSON.stringify(STRANGER)));
+    const token = await mint(db, 'contact_leads', 'c9');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('control: no card and no alias still reports crm:false and parks the answers on the public doc', out.json.crm === false && pubDoc(db, 'contact_leads', 'c9').crmIntakePending === true, { out, pub: pubDoc(db, 'contact_leads', 'c9') });
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nG. the resolver falls back to the bridge id');
+  {
+    const db = world();
+    const fb = (c, id) => ({ id: bridgeId(c, id), attached: false });
+    db.store.set('estimate_leads/ok1', { attachedLeadId: ' existing1 ' });
+    db.store.set('estimate_leads/slash', { attachedLeadId: 'leads/other' });
+    db.store.set('estimate_leads/num', { attachedLeadId: 42 });
+    db.store.set('estimate_leads/blank', { attachedLeadId: '  ' });
+    db.store.set('estimate_leads/none', { firstName: 'Lee' });
+    ok('a stored alias is used, trimmed', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'ok1')) === JSON.stringify({ id: 'existing1', attached: true }));
+    ok('an alias with a slash is ignored (never a path)', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'slash')) === JSON.stringify(fb('estimate_leads', 'slash')));
+    ok('a non-string or blank alias is ignored', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'num')) === JSON.stringify(fb('estimate_leads', 'num')) && JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'blank')) === JSON.stringify(fb('estimate_leads', 'blank')));
+    ok('no alias, or no public doc, is the bridge id', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'none')) === JSON.stringify(fb('estimate_leads', 'none')) && JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'missing')) === JSON.stringify(fb('estimate_leads', 'missing')));
+    const broken = { collection() { throw new Error('offline'); } };
+    ok('a failed read is the bridge id, never a throw', JSON.stringify(await ALIAS.resolveCrmLead(broken, 'estimate_leads', 'ok1')) === JSON.stringify(fb('estimate_leads', 'ok1')));
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
+})().catch((e) => { console.error(e); process.exit(1); });

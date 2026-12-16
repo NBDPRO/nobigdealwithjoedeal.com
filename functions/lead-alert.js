@@ -49,6 +49,7 @@ let _twilioSdk = null;
 const _twilio = () => (_twilioSdk = _twilioSdk || require('twilio'));
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLead } = require('./lead-bridge-alias');
 const C = require('./tcpa-consent');
 // Homeowner-ack text: the checks every send path makes (2026-10-05).
 const OptOut = require('./sms-optout');
@@ -464,7 +465,11 @@ async function recordAlertOutbox(collection, leadId, d, target, outcomes) {
 async function pushLeadAlert(target, collection, d, leadId, label, s, notice) {
   if (!target || !target.pushUid) return 'skipped:no-target';
   try {
-    const crmLeadId = collection === 'leads' ? String(leadId || '') : L.bridgeDocId(collection, leadId);
+    // requestId names this request (one notification each); crmLeadId is the card the
+    // link opens: the one the bridge made, or the customer's card a repeat request
+    // was attached to (lead-bridge-alias.js).
+    const requestId = collection === 'leads' ? String(leadId || '') : L.bridgeDocId(collection, leadId);
+    const crmLeadId = collection === 'leads' ? requestId : (await resolveCrmLead(getFirestore(), collection, leadId)).id;
     const title = (notice && notice.subject ? `⚠ ${notice.subject} — ` : '🔔 ') + `New lead — ${label}`;
     const body = [s.name, s.phone, s.address].filter(Boolean).join(' · ').slice(0, 180);
     const r = await require('./push-functions').sendCustomNotification(target.pushUid, title, body, {
@@ -472,7 +477,7 @@ async function pushLeadAlert(target, collection, d, leadId, label, s, notice) {
       leadId: crmLeadId,
       phone: String(d.phone || d.phoneNumber || '').replace(/[^\d+]/g, ''),
       clickUrl: `/pro/dashboard.html?tab=leads&leadId=${encodeURIComponent(crmLeadId)}`,
-      notificationId: `lead-alert-${crmLeadId}`,
+      notificationId: `lead-alert-${requestId}`,
       requireInteraction: 'true',
     });
     if (r && r.sent > 0) return 'sent';

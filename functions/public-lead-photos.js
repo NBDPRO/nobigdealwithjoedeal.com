@@ -39,6 +39,7 @@ const { CORS_ORIGINS } = require('./handlers/_shared');
 const { enforceRateLimit, clientIp } = require('./integrations/upstash-ratelimit');
 const { rateLimitIpKey } = require('./rate-limit');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLead } = require('./lead-bridge-alias');
 const { reencodePhoto } = require('./photo-reencode');
 
 const GRANTS = 'public_lead_photo_grants';
@@ -204,7 +205,8 @@ exports.uploadPublicLeadPhoto = onRequest(
       }
       const target = L.resolveBridgeTarget(grant.companyId, companyDoc, { nbdOwnerUid: NBD_OWNER_UID });
       if (!target) { res.status(409).json({ error: helpLine('attachFailed', contact) }); return; }
-      const leadId = L.bridgeDocId(grant.collection, grant.publicId);
+      // The card the bridge made, or the customer's card the request was attached to.
+      const { id: leadId } = await resolveCrmLead(db, grant.collection, grant.publicId);
       const path = `homeowner-uploads/${target.ownerUid}/${leadId}/web-${Date.now()}-${grant.n}.jpg`;
       const file = getStorage().bucket().file(path);
       await file.save(jpeg, { contentType: 'image/jpeg', resumable: false });
@@ -336,7 +338,6 @@ async function _applyIntake(db, grant, fields, extras, wait) {
   // lead's create, normally seconds before anyone reaches the thank-you
   // screen; if it has not landed yet, wait briefly — never create the card
   // here (that would make the bridge's create() fail and lose the lead).
-  const leadRef = db.collection('leads').doc(L.bridgeDocId(grant.collection, grant.publicId));
   const lines = L.intakeNoteLines(fields);
   if (extra.story) lines.push('What happened: ' + extra.story);
   if (extra.email) lines.push('Email: ' + extra.email);
@@ -344,6 +345,9 @@ async function _applyIntake(db, grant, fields, extras, wait) {
   let crm = false;
   for (let i = 0; i < CRM_LEAD_TRIES && !crm; i++) {
     if (i) await wait(CRM_LEAD_WAIT_MS);
+    // A repeat customer's request is attached to their existing card (no card
+    // at the bridge id); looked up on every try, the bridge may land mid-wait.
+    const leadRef = db.collection('leads').doc((await resolveCrmLead(db, grant.collection, grant.publicId)).id);
     const snap = await leadRef.get();
     if (!snap.exists) continue;
     const cur = snap.data() || {};
