@@ -718,6 +718,87 @@ const tokenFor = (db, envelopeId, signerId) => {
   }
 
   // ═══════════════════════════════════════════════════════════
+  console.log('\nK. The signing page names the sender the way the emails do — the server decides');
+  // ═══════════════════════════════════════════════════════════
+  // getEsignEnvelope hands the page senderName (ESL.senderName: NBD's name only for NBD, '' for another
+  // contractor that has no legal name on file, never NBD's). The page used to fall back to static NBD markup.
+  {
+    const { PDFDocument: P } = require(path.join(FN, 'node_modules', 'pdf-lib'));
+    const NBD_UID = require(path.join(FN, 'doc-evidence.js')).NBD_OWNER_UID_FOR_TESTS;
+    const pdf = await P.create(); pdf.addPage([612, 792]);
+    const bytes = Buffer.from(await pdf.save());
+    // The envelope as an uploaded PDF creates it (the real createEsignEnvelope + resolveCompanyName), sent, and
+    // opened by its homeowner through the link.
+    const openLink = async (tenantKey, profile) => {
+      const srcPath = `esign/${tenantKey}/LEADK/ENVK0001/source.pdf`;
+      const stK = makeStorage();
+      stK.files.set(srcPath, bytes);
+      const dbK = makeDb(Object.assign({
+        'leads/LEADK': { userId: tenantKey, companyId: tenantKey, firstName: 'Pat', lastName: 'Smith', address: '5 Vine St, Cincinnati, OH 45202', email: 'pat@example.test' },
+      }, profile ? { ['companyProfile/' + tenantKey]: profile } : {}));
+      const LK = load(dbK, stK);
+      const made = await call(LK.fns.createEsignEnvelope, { auth: { uid: tenantKey, token: { role: 'owner' } }, data: { leadId: 'LEADK', envelopeId: 'ENVK0001', sourcePath: srcPath, title: 'Change Order' } });
+      const stored = dbK._get('esign_envelopes/ENVK0001');
+      dbK._store.set('esign_envelopes/ENVK0001', Object.assign({}, stored, {
+        status: 'sent', signerName: 'Pat', signerEmail: 'pat@example.test',
+        fields: [{ id: 'sig', type: 'signature', page: 0, x: 72, y: 100, w: 200, h: 50, required: true, label: '', role: 'signer' }],
+      }));
+      dbK._store.set('esign_tokens/KTOKEN000001', { envelopeId: 'ENVK0001', ownerUid: tenantKey, leadId: 'LEADK', status: 'pending', expiresAt: { toMillis: () => Date.now() + 86_400_000 } });
+      const view = await http(LK.fns.getEsignEnvelope, { token: 'KTOKEN000001' });
+      return { made, stored, view };
+    };
+    const NBD_FULL = 'No Big Deal Home Solutions';
+    const other = await openLink('TENANT_T2_UID', { brand: {} });
+    ok('another contractor with no legal name: the envelope is created with an empty company name', !other.made.error && other.stored.companyName === '', JSON.stringify(other.made.error && other.made.error.message));
+    ok('...and its signing page is sent an EMPTY sender name, never NBD\'s', other.view.statusCode === 200 && other.view.body.senderName === '' && !JSON.stringify(other.view.body).includes(NBD_FULL), JSON.stringify(other.view.body && other.view.body.senderName));
+    const noProfile = await openLink('TENANT_T3_UID', null);
+    ok('a contractor with no company profile at all: empty sender name too', noProfile.view.statusCode === 200 && noProfile.view.body.senderName === '', JSON.stringify(noProfile.view.body && noProfile.view.body.senderName));
+    const named = await openLink('TENANT_T4_UID', { brand: { legalName: 'Oak Roofing LLC' } });
+    ok('a contractor with a legal name: the page is sent that name', named.view.body.senderName === 'Oak Roofing LLC' && named.view.body.companyName === 'Oak Roofing LLC', JSON.stringify(named.view.body && named.view.body.senderName));
+    const nbd = await openLink(NBD_UID, { brand: { legalName: NBD_FULL } });
+    ok('NBD itself: resolveCompanyName stores \'\' but the page is still sent NBD\'s own name', nbd.stored.companyName === '' && nbd.view.body.senderName === NBD_FULL, JSON.stringify(nbd.view.body && nbd.view.body.senderName));
+    ok('the page and the emails agree (same ESL.senderName for the same envelope)',
+      [other, noProfile, named, nbd].every((x, k) => x.view.body.senderName === ESL.senderName(x.stored.companyName, x.stored.companyId || x.stored.ownerUid)), 'k=' + [other, noProfile, named, nbd].findIndex((x) => x.view.body.senderName !== ESL.senderName(x.stored.companyName, x.stored.companyId || x.stored.ownerUid)));
+
+    // The page's half: the real boot() of docs/pro/js/esign-sign.js over the header element exactly as esign.html ships it,
+    // answered with what the server sends. (No browser: boot() is cut out of the file and run in a vm with stubs.)
+    const vm = require('vm');
+    const SK = require('./lib/src-kit');
+    const brandTag = SK.parseTags(SK.read('docs/pro/esign.html')).byId('esBrand');
+    const bootSrc = SK.sliceFn(SK.read('docs/pro/js/esign-sign.js'), 'boot', { unique: true });
+    const openPage = async (answer) => {
+      const brand = { textContent: brandTag.text, hidden: brandTag.has('hidden'), style: { visibility: /visibility\s*:\s*hidden/.test(brandTag.attr('style') || '') ? 'hidden' : '' } };
+      const doc = { title: 'Review & Sign' };
+      const ctx = {
+        el: { brand, title: { textContent: '', appendChild() {} }, declineBtn: { hidden: true }, consentText: {}, signerName: {} },
+        document: doc, atob, Uint8Array, setTimeout, token: 'TESTTOKEN123456',
+        post: async () => ({ ok: true, status: 200, data: answer }),
+        showMsg() {}, hideMsg() {}, updateProgress() {}, remaining: () => [], computeFitScale: () => 1, renderAll: async () => {}, scrollToField() {},
+        pdfjsLib: { getDocument: () => ({ promise: Promise.reject(new Error('not reached')) }) },
+      };
+      vm.createContext(ctx);
+      // fields: [] ends boot() right after the header is filled in ("can't be signed"), so no PDF is needed.
+      vm.runInContext('let envelope = null;\n' + bootSrc + '\nthis.__run = boot;', ctx);
+      await ctx.__run();
+      return { brand, title: doc.title };
+    };
+    const answerFor = (senderName) => ({ title: 'Change Order', companyName: senderName === NBD_FULL ? '' : senderName, senderName, signerName: 'Pat', fields: [], signerCount: 1 });
+    ok('the page: esign.html starts the brand hidden and carries no company name in its markup (positive control: the element and boot() are found)',
+      !!brandTag && bootSrc !== null && /visibility\s*:\s*hidden/.test(brandTag.attr('style') || '') && brandTag.text.trim() === '', JSON.stringify(brandTag && brandTag.text));
+    const pOther = await openPage(answerFor(''));
+    ok('the page: another contractor with no legal name sees NO name in the header (not NBD\'s), and the tab title stays neutral',
+      pOther.brand.textContent === '' && !pOther.title.includes(NBD_FULL) && pOther.title === 'Review & Sign', JSON.stringify([pOther.brand.textContent, pOther.title]));
+    ok('the page: ...the empty header is taken out of the bar rather than left reserving room, and boot() still released the hidden state',
+      pOther.brand.hidden === true && pOther.brand.style.visibility === '', JSON.stringify([pOther.brand.hidden, pOther.brand.style]));
+    const pNamed = await openPage(answerFor('Oak Roofing LLC'));
+    ok('the page: a contractor with a legal name shows it in the header and the tab title',
+      pNamed.brand.textContent === 'Oak Roofing LLC' && pNamed.brand.hidden === false && pNamed.brand.style.visibility === '' && pNamed.title === 'Review & Sign · Oak Roofing LLC', JSON.stringify([pNamed.brand, pNamed.title]));
+    const pNbd = await openPage(answerFor(NBD_FULL));
+    ok('the page: NBD keeps its name in the header, from the server (the tab title is left neutral, as before)',
+      pNbd.brand.textContent === NBD_FULL && pNbd.brand.hidden === false && pNbd.brand.style.visibility === '' && pNbd.title === 'Review & Sign', JSON.stringify([pNbd.brand, pNbd.title]));
+  }
+
+  // ═══════════════════════════════════════════════════════════
   console.log('\nH. Pure rules (esign-logic.js)');
   // ═══════════════════════════════════════════════════════════
   {

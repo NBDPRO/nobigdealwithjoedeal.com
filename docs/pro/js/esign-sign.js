@@ -888,9 +888,11 @@ async function boot() {
     return;
   }
 
+  // The server names the sender: senderName is NBD's own name for NBD and '' for a contractor with no legal name
+  // on file. esign.html holds no name, so with none there is nothing to show.
+  if (el.brand) { el.brand.textContent = r.data.senderName || ''; el.brand.hidden = !r.data.senderName; }
   envelope = r.data;
   if (envelope.companyName) {
-    el.brand.textContent = envelope.companyName;
     try { document.title = `Review & Sign · ${envelope.companyName}`; } catch (_) {}
   }
   // CRM audit 2026-11-06 (ED-F24): the brand starts hidden (esign.html) so a
