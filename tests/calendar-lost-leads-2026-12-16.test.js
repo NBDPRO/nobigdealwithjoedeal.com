@@ -276,6 +276,12 @@ console.log('\nE3. tomorrow\'s installs and sub double-booking — production-lo
   for (const id of LOST_IDS) ok(id + ': no "tomorrow\'s installs" row (so no Text button)', tomorrow([due(id, L[id])]).indexOf(id) === -1, J(tomorrow([due(id, L[id])])));
   // A lead the client has already normalised carries _stageKey beside its raw stage.
   ok('a client lead with _stageKey lost: no row', tomorrow([due('ck', { stage: 'Closed Lost', _stageKey: 'lost', _stageRole: 'lost' })]).length === 0);
+  // In-tab moves: the lead book is not live, and crm-pipeline moveCard rewrites stage, _stageKey and
+  // _stageRole but never the persisted stageRole. The in-memory role wins (numbers-logic roleOf does the
+  // same), or the customer-facing "see you tomorrow" list is wrong until the next page load. Main read
+  // _stageKey and was right in-tab; reading stageRole first alone would have regressed both directions.
+  ok('just dragged to Lost (_stageRole lost, persisted stageRole still job): no row', tomorrow([due('dragLost', { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost', stageRole: 'job' })]).length === 0);
+  ok('just reopened from Lost (_stageRole new, persisted stageRole still lost): a row', tomorrow([due('reopen', { stage: 'new', _stageKey: 'new', _stageRole: 'new', stageRole: 'lost' })]).indexOf('reopen') !== -1);
   for (const id of ['open', 'reopened']) ok(id + ': still a "tomorrow\'s installs" row', tomorrow([due(id, L[id])]).indexOf(id) !== -1, J(tomorrow([due(id, L[id])])));
   ok('(unchanged) a finished job (closed) is not an install tomorrow', tomorrow([due('won', L.won)]).length === 0);
 
@@ -321,6 +327,56 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
     if (board !== lost || listed === lost || feed !== lost || home === lost || strip !== lost || tomorrowOff !== (lost || closed) || subFree !== lost) wrong.push(J({ stage, stageRole, lost, board, listed, feed, home, strip, tomorrowOff, subFree }));
   }
   ok('every stage × stageRole combination: board, Today list, Home Today list, busy strip, tomorrow installs, sub double-booking and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
+
+  // F2. In-memory leads. window._leads is not live (it reloads on page load or tab re-show), and
+  // crm-pipeline.js moveCard rewrites stage, _stageKey and _stageRole on a drag but never the persisted
+  // stageRole. So right after a drag the in-memory role (_stageRole) is the truth and stageRole is stale.
+  // numbers-logic.js roleOf (the repo's client definition) reads _stageRole || stageRole; every mirror here
+  // has to agree with it, in both directions. The server never sees _stageRole, so the grid above is
+  // untouched.
+  const NL = require(path.join(ROOT, 'docs', 'pro', 'js', 'numbers-logic.js'));
+  const shapes = [
+    ['just dragged to Lost (stageRole still job)',               { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost', stageRole: 'job' }, true],
+    ['just dragged to Lost (stageRole still new)',               { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost', stageRole: 'new' }, true],
+    ['just dragged to Lost (no stageRole yet)',                  { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost' }, true],
+    ['just reopened from Lost (stageRole still lost)',           { stage: 'new', _stageKey: 'new', _stageRole: 'new', stageRole: 'lost' }, false],
+    ['just reopened from Lost to a job stage',                   { stage: 'crew_scheduled', _stageKey: 'crew_scheduled', _stageRole: 'job', stageRole: 'lost' }, false],
+    ['just dragged to a tenant\'s own lost stage (no stageRole)', { stage: 'dead_deal', _stageKey: 'dead_deal', _stageRole: 'lost' }, true],
+    ['just dragged out of a tenant\'s own lost stage',           { stage: 'custom_review', _stageKey: 'custom_review', _stageRole: 'active', stageRole: 'lost' }, false],
+    ['loaded as lost (both agree)',                              { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost', stageRole: 'lost' }, true],
+    ['loaded as open (both agree)',                              { stage: 'crew_scheduled', _stageKey: 'crew_scheduled', _stageRole: 'job', stageRole: 'job' }, false],
+  ];
+  const wrongShapes = [];
+  for (const [name, extra, expectLost] of shapes) {
+    const d = Object.assign({ id: 'g', firstName: 'Grid', scheduledDate: TODAY, scheduledStart: '07:00' }, extra);
+    const dT = Object.assign({}, d, { scheduledDate: '2026-12-17', subId: 'S1' });
+    const seen = {
+      numbers: NL.isLostLead(d) === expectLost,
+      board: (EC.leadEvent(d) === null) === expectLost,
+      listed: (() => { const t = ctx.window.NBDSchedule.leadDayItems([d], TODAY, new Set()); return (t.timed.length + t.untimed.length > 0) === !expectLost; })(),
+      home: TPF.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }, { SW }).some((i) => i.source === 'job') === !expectLost,
+      strip: (PLF.busyStrip({ today: TODAY, days: 1, blocks: [], orders: [], leads: [d] })[0].jobs.length === 0) === expectLost,
+      tomorrow: (PLF.tomorrowInstalls([dT], TODAY, { repName: 'Pat', companyName: 'Test Roofing Co' }).length === 0) === expectLost,
+      subFree: (PLF.subConflicts([dT], 'S1', { start: '2026-12-17', end: '2026-12-17' }, 'me').length === 0) === expectLost,
+    };
+    const bad = Object.keys(seen).filter((k) => !seen[k]);
+    if (bad.length) wrongShapes.push(name + ': ' + bad.join(','));
+  }
+  ok('in-memory leads (stage moved in this tab, persisted stageRole stale): board, Today list, Home Today list, busy strip, tomorrow installs and sub double-booking follow the in-memory role, as numbers-logic does (' + shapes.length + ' shapes)', wrongShapes.length === 0, wrongShapes.join(' | '));
+
+  // An OTHER job's view is laid over its customer's lead, so the customer's _stageRole (copied in by
+  // jobView) must never decide that job, in either direction; only the job's own stage and stageRole do.
+  const custMem = lead('custMem', 'CustMem', { stage: 'crew_scheduled', stageRole: 'job', _stageKey: 'crew_scheduled', _stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined, activeJobId: 'jMain' });
+  const otherJobs = [
+    { id: 'jLostOwn', leadId: 'custMem', title: 'Gutters', stage: 'lost', stageRole: 'lost', scheduledDate: TODAY },
+    { id: 'jLostName', leadId: 'custMem', title: 'Siding', stage: 'Closed Lost', scheduledDate: TODAY },
+    { id: 'jOpenOwn', leadId: 'custMem', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job', scheduledDate: TODAY },
+  ];
+  const keyList = (c) => TPF.collectTodayItems({ appointments: [], leads: [c], jobs: otherJobs, nowMs: NOW }, { SW }).map((i) => i.key);
+  const k1 = keyList(custMem);
+  ok('other jobs: the customer\'s open _stageRole does not rescue a lost other job (by its own stageRole or its own stage name)', k1.indexOf('job:custMem/jLostOwn') === -1 && k1.indexOf('job:custMem/jLostName') === -1 && k1.indexOf('job:custMem/jOpenOwn') !== -1, J(k1));
+  const k2 = keyList(Object.assign({}, custMem, { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost' }));   // customer card just dragged to Lost, stageRole stale
+  ok('other jobs: a customer card just dragged to Lost does not hide that customer\'s open other job', k2.indexOf('job:custMem/jOpenOwn') !== -1 && k2.indexOf('job:custMem/jLostOwn') === -1, J(k2));
 }
 
 /* ══ G. the real Google sync removes a lead's event once it is lost ═ */

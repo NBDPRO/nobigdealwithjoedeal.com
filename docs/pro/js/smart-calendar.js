@@ -312,9 +312,11 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   // Is this lead lost? Moving a lead to Lost keeps its scheduledDate, so the
   // job must be dropped here (2026-12-16; the crew board does the same). Same
   // rule as functions/stage-roles.js isLost, whose role list and aliases this
-  // mirrors: a persisted stageRole wins, the stage name is the fallback.
+  // mirrors, with the in-memory role first the way numbers-logic.js roleOf reads
+  // it: moveCard rewrites _stageRole (never the persisted stageRole) on a drag and
+  // the lead book is not live. Then the persisted stageRole, then the stage name.
   function _isLostLead(l) {
-    const r = l.stageRole;
+    const r = l._stageRole || l.stageRole;
     if (r === 'lost') return true;
     if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
     const s = String(l._stageKey || l.stage || '').trim();

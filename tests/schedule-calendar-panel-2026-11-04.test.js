@@ -161,7 +161,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   ok('NOT on the dashboard boot path (no <script> tag loads it; boot-budget ratchet)', !/<script\b[^>]*schedule-calendar-panel\.js/.test(dash));
   const planner = read('docs/pro/js/schedule-planner.js').replace(/\r/g, '');
   const loader = planner.slice(planner.indexOf('function loadCalendarPanel()'), planner.indexOf('function maybeRender()'));
-  ok('Plan Jobs lazy-loads it from its own path', loader.indexOf("ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=3')") > 0);
+  ok('Plan Jobs lazy-loads it from its own path', loader.indexOf("ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=4')") > 0);
   const mr = planner.slice(planner.indexOf('function maybeRender()'), planner.indexOf('function maybeRender()') + 200);
   ok('…on every Schedule visit (maybeRender calls it after the hash check)', mr.indexOf('loadCalendarPanel();') > mr.indexOf("location.hash"));
   // 2026-11-08: the planner is a lazy bundle registered in production.js, no longer a dashboard.html tag.

@@ -52,10 +52,13 @@
   // list of booked days here (the 7-day strip, tomorrow's installs, who a sub is
   // already on) drops it (2026-12-16), as the feed, the Google sync, the brief
   // and the Today lists do. Same rule as functions/stage-roles.js isLost, whose
-  // role list and aliases this mirrors: a persisted stageRole wins, the stage
-  // name is the fallback.
+  // role list and aliases this mirrors, with the in-memory role first the way
+  // numbers-logic.js roleOf reads it: moveCard rewrites _stageRole (never the
+  // persisted stageRole) on a drag and the lead book is not live, so right after
+  // a move _stageRole is the truth. Then the persisted stageRole, then the stage
+  // name.
   function isLostLead(l) {
-    const r = l.stageRole;
+    const r = l._stageRole || l.stageRole;
     if (r === 'lost') return true;
     if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
     const s = str(l._stageKey || l.stage);

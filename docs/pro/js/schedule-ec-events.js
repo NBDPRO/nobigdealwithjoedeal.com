@@ -80,9 +80,12 @@
   // Is this lead lost? Moving a lead to Lost keeps its scheduledDate, so the
   // job is dropped here, as the feed and the Google sync do (2026-12-16). Same
   // rule as functions/stage-roles.js isLost, whose role list and aliases this
-  // mirrors: a persisted stageRole wins, the stage name is the fallback.
+  // mirrors, with the in-memory role first the way numbers-logic.js roleOf reads
+  // it: moveCard rewrites _stageRole (never the persisted stageRole) on a drag and
+  // the lead book is not live. Then the persisted stageRole, then the stage name.
+  // (A server doc never carries _stageRole, so the feed's isLost is unchanged.)
   function isLostLead(doc) {
-    var r = doc.stageRole;
+    var r = doc._stageRole || doc.stageRole;
     if (r === 'lost') return true;
     if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
     var s = String(doc._stageKey || doc.stage || '').trim();

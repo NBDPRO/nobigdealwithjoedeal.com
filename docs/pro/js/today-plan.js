@@ -311,12 +311,14 @@
 
   // Is this job lost? Moving a lead to Lost keeps its scheduledDate, so the job
   // is dropped here, as the morning brief does (2026-12-16). Same rule as
-  // functions/stage-roles.js isLost, whose role list and aliases this mirrors:
-  // a persisted stageRole wins, the stage name is the fallback. An OTHER job's
-  // view is laid over its customer's lead, so only the job's own stage counts
-  // (never the customer's _stageKey).
+  // functions/stage-roles.js isLost, whose role list and aliases this mirrors,
+  // with the in-memory role first the way numbers-logic.js roleOf reads it:
+  // moveCard rewrites _stageRole (never the persisted stageRole) on a drag and the
+  // lead book is not live. Then the persisted stageRole, then the stage name. An
+  // OTHER job's view is laid over its customer's lead, so only the job's own
+  // stage counts (never the customer's _stageKey or _stageRole).
   function isLostJob(view, other) {
-    var r = view.stageRole;
+    var r = (!other && view._stageRole) || view.stageRole;
     if (r === 'lost') return true;
     if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
     var s = String((!other && view._stageKey) || view.stage || '').trim();
