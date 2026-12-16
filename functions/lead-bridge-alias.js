@@ -29,6 +29,22 @@ function aliasOf(data) {
   return typeof a === 'string' && a.trim() && a.indexOf('/') === -1 ? a.trim() : '';
 }
 
+/** Pure: milliseconds of a stored creation stamp (Timestamp, {seconds}, number), or null. */
+function createdMsOf(data) {
+  const v = data && data.createdAt;
+  if (v && typeof v.toMillis === 'function') { const n = v.toMillis(); return Number.isFinite(n) ? n : null; }
+  const sec = v && (v.seconds != null ? v.seconds : v._seconds);
+  if (sec != null && sec !== '' && Number.isFinite(Number(sec))) return Number(sec) * 1000;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+// One read of the public doc: its alias, and when it was made. Throws on a failed read.
+async function readPublic(db, collection, publicId) {
+  const snap = await db.collection(collection).doc(String(publicId)).get();
+  const data = snap && snap.exists ? snap.data() : null;
+  return { exists: !!data, alias: aliasOf(data), createdMs: createdMsOf(data) };
+}
+
 /**
  * The CRM card for one public request. A failed read answers with the bridge
  * id, as every caller did before the alias existed.
@@ -37,12 +53,52 @@ function aliasOf(data) {
 async function resolveCrmLead(db, collection, publicId) {
   const fallback = { id: L.bridgeDocId(collection, publicId), attached: false };
   try {
-    const snap = await db.collection(collection).doc(String(publicId)).get();
-    const alias = snap && snap.exists ? aliasOf(snap.data()) : '';
-    return alias ? { id: alias, attached: true } : fallback;
+    const p = await readPublic(db, collection, publicId);
+    return p.alias ? { id: p.alias, attached: true } : fallback;
   } catch (_) {
     return fallback;
   }
 }
 
-module.exports = { ALIAS_FIELD, aliasOf, resolveCrmLead };
+// A request the bridge has had this long is not still racing its caller.
+const BRIDGE_RACE_MS = 60 * 1000;
+
+/**
+ * resolveCrmLead for a writer that cannot be retried by a trigger (the photo
+ * upload, the new-lead push). The bridge runs on the same create event as
+ * they do, so a request it has not reached yet has neither an alias nor its own
+ * card, and the bridge id is a guess that is wrong if the bridge then attaches
+ * the request. For a request made in the last minute, re-resolve up to `tries`
+ * times, `waitMs` apart, until the alias is recorded or the request's own card
+ * exists, then answer what resolves (the bridge id after the last try, as every
+ * caller did before the alias). An older request (or a public doc with no
+ * creation stamp, or none at all) is not waited on: the bridge has had its
+ * time. A failed read is tried again like a card that is not there yet.
+ * → { id, attached }
+ */
+async function resolveCrmLeadSettled(db, collection, publicId, opts) {
+  const o = opts || {};
+  const tries = Math.max(1, Math.floor(Number(o.tries)) || 3);
+  const waitMs = Number(o.waitMs) >= 0 ? Number(o.waitMs) : 1500;
+  const wait = typeof o.wait === 'function' ? o.wait : (ms) => new Promise((r) => setTimeout(r, ms));
+  const now = typeof o.now === 'function' ? o.now : Date.now;
+  const fallback = { id: L.bridgeDocId(collection, publicId), attached: false };
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(waitMs);
+    let p = null;
+    try { p = await readPublic(db, collection, publicId); } catch (_) { p = null; }
+    if (p && p.alias) return { id: p.alias, attached: true };
+    if (p && (!p.exists || p.createdMs === null || now() - p.createdMs > BRIDGE_RACE_MS)) return fallback;
+    if (p) {
+      try {
+        const own = await db.collection('leads').doc(fallback.id).get();
+        if (own && own.exists) return fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+  }
+  return fallback;
+}
+
+module.exports = { ALIAS_FIELD, aliasOf, createdMsOf, resolveCrmLead, resolveCrmLeadSettled, BRIDGE_RACE_MS };

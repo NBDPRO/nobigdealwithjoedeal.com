@@ -39,7 +39,7 @@ const { CORS_ORIGINS } = require('./handlers/_shared');
 const { enforceRateLimit, clientIp } = require('./integrations/upstash-ratelimit');
 const { rateLimitIpKey } = require('./rate-limit');
 const L = require('./lead-bridge-logic');
-const { resolveCrmLead } = require('./lead-bridge-alias');
+const { resolveCrmLead, resolveCrmLeadSettled } = require('./lead-bridge-alias');
 const { reencodePhoto } = require('./photo-reencode');
 
 const GRANTS = 'public_lead_photo_grants';
@@ -205,8 +205,13 @@ exports.uploadPublicLeadPhoto = onRequest(
       }
       const target = L.resolveBridgeTarget(grant.companyId, companyDoc, { nbdOwnerUid: NBD_OWNER_UID });
       if (!target) { res.status(409).json({ error: helpLine('attachFailed', contact) }); return; }
-      // The card the bridge made, or the customer's card the request was attached to.
-      const { id: leadId } = await resolveCrmLead(db, grant.collection, grant.publicId);
+      // The card the bridge made, or the customer's card the request was attached
+      // to. A photo that beats the bridge waits a few seconds for one or the other
+      // (a photo filed under the bridge id of a request that is then attached would
+      // belong to a card that never exists). OPEN OWNER DECISION (lead-bridge-alias.js):
+      // a request is attached to a customer on a phone or email alone, so anyone who
+      // knows one can add up to MAX_PHOTOS photos per request to that customer's gallery.
+      const { id: leadId } = await resolveCrmLeadSettled(db, grant.collection, grant.publicId, { tries: CRM_LEAD_TRIES, waitMs: CRM_LEAD_WAIT_MS });
       const path = `homeowner-uploads/${target.ownerUid}/${leadId}/web-${Date.now()}-${grant.n}.jpg`;
       const file = getStorage().bucket().file(path);
       await file.save(jpeg, { contentType: 'image/jpeg', resumable: false });

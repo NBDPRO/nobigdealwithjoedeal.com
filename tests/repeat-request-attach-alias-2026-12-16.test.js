@@ -166,6 +166,8 @@ const { photoObjectUid } = require(F('lead-artifact-paths.js'));
 
 const bridgeId = (coll, id) => L.bridgeDocId(coll, id);
 const noWait = async () => {};
+// A public doc as Firestore stores its creation stamp (a Timestamp is {seconds, nanoseconds}).
+const justNow = () => ({ seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 });
 
 // A customer already in the CRM (invented), and requests that match or miss her.
 const EXISTING = {
@@ -353,6 +355,25 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('the file is stored under the matched card', saved.length === 1 && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, saved);
     // The provenance guard every server reader of a photo runs (social studio, invoice plates, the export signer).
     ok('the photo\'s leadId agrees with its Storage path, so those readers accept it', ps.length === 1 && photoObjectUid(saved[0], ps[0]) === OWNER, { path: saved[0], leadId: ps[0] && ps[0].leadId });
+  }
+
+  console.log('\nC2. a photo that beats the bridge waits for it, then follows the alias');
+  {
+    // The bridge has not run when the first photo arrives (no card, no alias): a photo filed under the
+    // bridge id now would belong to a card that never exists if the bridge then attaches the request.
+    // Real timers: the photo waits CRM_LEAD_WAIT_MS (2.5 s) once, the bridge lands 0.3 s in.
+    const db = world();
+    db.store.set('estimate_leads/est1', Object.assign(JSON.parse(JSON.stringify(REPEAT)), { createdAt: justNow() }));
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const { req, res } = photoReq(token);
+    saved.length = 0;
+    const bridgeLands = new Promise((r) => setTimeout(() => submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1')).then(r, r), 300));
+    await PLP.uploadPublicLeadPhoto(req, res);
+    await bridgeLands;
+    const ps = photos(db);
+    ok('the early photo is accepted', res.code === 200 && res.body && res.body.success === true, { code: res.code, body: res.body });
+    ok('…and filed on the customer\'s card the bridge attached the request to', ps.length === 1 && ps[0].leadId === 'existing1' && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, { ps, saved });
+    ok('…with a leadId that agrees with its Storage path', ps.length === 1 && photoObjectUid(saved[0], ps[0]) === OWNER, { path: saved[0], leadId: ps[0] && ps[0].leadId });
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -555,6 +576,22 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('its notification id stays per request (a second repeat request does not replace this one)', p && p.data.notificationId === 'lead-alert-' + bridgeId('estimate_leads', 'est1'), p && p.data.notificationId);
   }
 
+  console.log('\nE2. the push waits for the bridge when it gets there first');
+  {
+    // leadAlert* and leadBridge* fire on the same create event. When the push is built first there is
+    // no alias and no card yet, and a link to the bridge id would open a card that never exists.
+    // Real timers: the push waits 1.5 s once, the bridge lands 0.3 s in.
+    const db = world();
+    db.store.set('estimate_leads/est1', Object.assign(JSON.parse(JSON.stringify(REPEAT)), { createdAt: justNow() }));
+    pushes.length = 0;
+    const bridgeLands = new Promise((r) => setTimeout(() => submit(db, 'estimate_leads', 'est1', pubDoc(db, 'estimate_leads', 'est1')).then(r, r), 300));
+    await LA._internal.alertJoe('estimate_leads', Object.assign({}, REPEAT), 'est1', { ack: false });
+    await bridgeLands;
+    const p = pushes[0];
+    ok('its deep link opens the card the request was attached to', p && p.data.leadId === 'existing1' && /leadId=existing1$/.test(p.data.clickUrl), p && p.data);
+    ok('…and the notification id is still the request\'s', p && p.data.notificationId === 'lead-alert-' + bridgeId('estimate_leads', 'est1'), p && p.data.notificationId);
+  }
+
   // ════════════════════════════════════════════════════════════════════
   console.log('\nF. controls: a request that got its own card behaves exactly as before');
   {
@@ -636,6 +673,64 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('no alias, or no public doc, is the bridge id', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'none')) === JSON.stringify(fb('estimate_leads', 'none')) && JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'missing')) === JSON.stringify(fb('estimate_leads', 'missing')));
     const broken = { collection() { throw new Error('offline'); } };
     ok('a failed read is the bridge id, never a throw', JSON.stringify(await ALIAS.resolveCrmLead(broken, 'estimate_leads', 'ok1')) === JSON.stringify(fb('estimate_leads', 'ok1')));
+  }
+
+  console.log('\nG2. resolveCrmLeadSettled waits only while the bridge is still racing the caller');
+  {
+    const db = world();
+    const bid = (id) => bridgeId('estimate_leads', id);
+    const pub = (extra) => Object.assign({ firstName: 'Lee', createdAt: justNow() }, extra);
+    const settled = (id, landing) => {
+      let waits = 0;
+      return ALIAS.resolveCrmLeadSettled(db, 'estimate_leads', id, { tries: 3, waitMs: 1, wait: async () => { waits++; if (landing && landing[waits]) await landing[waits](); } })
+        .then((r) => ({ r, waits }));
+    };
+    db.store.set('estimate_leads/a1', pub({ attachedLeadId: 'existing1' }));
+    let o = await settled('a1');
+    ok('an alias is answered at once, no wait', o.r.id === 'existing1' && o.r.attached === true && o.waits === 0, o);
+    db.store.set('leads/' + bid('own1'), { firstName: 'Lee' });
+    db.store.set('estimate_leads/own1', pub());
+    o = await settled('own1');
+    ok('a request whose own card exists is answered at once, no wait', o.r.id === bid('own1') && o.r.attached === false && o.waits === 0, o);
+    db.store.set('estimate_leads/e1', pub());
+    o = await settled('e1', { 1: async () => { db.store.set('estimate_leads/e1', pub({ attachedLeadId: 'existing1' })); } });
+    ok('an alias that lands during the wait is picked up', o.r.id === 'existing1' && o.r.attached === true && o.waits === 1, o);
+    db.store.set('estimate_leads/e2', pub());
+    o = await settled('e2', { 1: async () => {}, 2: async () => { db.store.set('leads/' + bid('e2'), { firstName: 'Lee' }); } });
+    ok('an own card that lands on the second wait is picked up (the bridge id)', o.r.id === bid('e2') && o.r.attached === false && o.waits === 2, o);
+    db.store.set('estimate_leads/e3', pub());
+    o = await settled('e3');
+    ok('with neither after the last try it answers the bridge id, having waited tries-1 times', o.r.id === bid('e3') && o.r.attached === false && o.waits === 2, o);
+
+    // The bridge has had its time (or nothing says it is racing): no wait, the bridge id as before.
+    db.store.set('estimate_leads/old1', pub({ createdAt: { seconds: Math.floor(Date.now() / 1000) - 600, nanoseconds: 0 } }));
+    o = await settled('old1');
+    ok('a request made ten minutes ago is not waited on', o.r.id === bid('old1') && o.r.attached === false && o.waits === 0, o);
+    db.store.set('estimate_leads/nostamp', { firstName: 'Lee' });
+    o = await settled('nostamp');
+    ok('a public doc with no creation stamp is not waited on', o.r.id === bid('nostamp') && o.waits === 0, o);
+    o = await settled('no-public-doc');
+    ok('a request with no public doc is not waited on', o.r.id === bid('no-public-doc') && o.r.attached === false && o.waits === 0, o);
+    ok('creation stamps are read from a Timestamp, {seconds}, {_seconds} or a number', ALIAS.createdMsOf({ createdAt: { toMillis: () => 5000 } }) === 5000 && ALIAS.createdMsOf({ createdAt: { seconds: 5 } }) === 5000 && ALIAS.createdMsOf({ createdAt: { _seconds: 5 } }) === 5000 && ALIAS.createdMsOf({ createdAt: 5000 }) === 5000 && ALIAS.createdMsOf({}) === null && ALIAS.createdMsOf({ createdAt: 'soon' }) === null && ALIAS.createdMsOf(null) === null);
+
+    // A failed alias read is tried again, not answered as the bridge id on the first miss.
+    db.store.set('estimate_leads/f1', pub({ attachedLeadId: 'existing1' }));
+    const realCollection = db.collection;
+    let failFirst = true;
+    db.collection = (c) => { if (c === 'estimate_leads' && failFirst) { failFirst = false; throw new Error('offline'); } return realCollection(c); };
+    o = await settled('f1');
+    db.collection = realCollection;
+    ok('a failed alias read is retried instead of silently answering the bridge id', o.r.id === 'existing1' && o.r.attached === true && o.waits === 1, o);
+    // …and when every try fails it still answers the bridge id, never throws.
+    const dead = { collection() { throw new Error('offline'); } };
+    let w = 0;
+    const r3 = await ALIAS.resolveCrmLeadSettled(dead, 'estimate_leads', 'f1', { tries: 3, waitMs: 1, wait: async () => { w++; } });
+    ok('a read that keeps failing answers the bridge id without throwing', r3.id === bid('f1') && r3.attached === false && w === 2, { r3, w });
+    // A failed read of the card itself: nothing is known, so no more waiting.
+    const broken = { collection: (c) => (c === 'estimate_leads' ? realCollection(c) : { doc: () => ({ get: async () => { throw new Error('offline'); } }) }) };
+    w = 0;
+    const r2 = await ALIAS.resolveCrmLeadSettled(broken, 'estimate_leads', 'e3', { tries: 3, waitMs: 1, wait: async () => { w++; } });
+    ok('when the card read itself fails it answers the bridge id without waiting', r2.id === bid('e3') && r2.attached === false && w === 0, { r2, w });
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
