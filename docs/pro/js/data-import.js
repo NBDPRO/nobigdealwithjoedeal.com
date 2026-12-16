@@ -627,8 +627,7 @@
 
         // Push into in-memory cache so subsequent dedup checks within
         // this same import run catch dupes from earlier rows.
-        const savedLead = { id: ref.id, ...lead, userId: uid, companyId };
-        existingLeads.push(savedLead);
+        existingLeads.push({ id: ref.id, ...lead, userId: uid, companyId });
         imported++;
         // No trackUsage here (2026-10-04): the server's create trigger meters
         // every imported lead against the import allowance, and a local bump
