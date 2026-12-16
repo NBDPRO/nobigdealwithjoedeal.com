@@ -98,17 +98,17 @@
       order: SECTION_IDS.slice(),
       disabled: {},
       titles: {},
-      // Roof Health preset only: the rep's optional words (roof-report.js).
+      // Roof Health preset only: the rep's optional words (roof-health-photos.js).
       rh: { summary: '', nextStep: '' },
     };
   }
 
   // Roof Health Report from the job's photos (2026-12-16). Its builder is
-  // roof-report.js, eager on the dashboard and loaded here on first use.
-  var ROOF_REPORT_SRC = 'js/roof-report.js?v=3';
+  // roof-health-photos.js, loaded here on first use (never at boot).
+  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=1';
   var RH_FIELDS = [
-    { key: 'summary',  label: 'Condition summary (optional)', rows: 3, ph: 'A line or two in your words. Prints under the photo findings.' },
-    { key: 'nextStep', label: 'Recommended next step (optional)', rows: 2, ph: 'Replaces the standard next step for this condition.' },
+    { field: 'summary', label: 'Condition summary (optional)', rows: 3, ph: 'A line or two in your words. Prints under the photo findings.' },
+    { field: 'nextStep', label: 'Recommended next step (optional)', rows: 2, ph: 'Replaces the standard next step for this condition.' },
   ];
   function renderRoofHealth(el) {
     var html = '<div class="prp-group"><div class="prp-legend">Roof Health Report</div>'
@@ -116,21 +116,21 @@
       + ' (only the ones marked shared with the homeowner, if you marked any).</div>';
     RH_FIELDS.forEach(function (f) {
       html += '<div class="prp-rh-field">'
-        + '<label class="prp-label" for="prpRh_' + esc(f.key) + '">'
+        + '<label class="prp-label" for="prpRh_' + esc(f.field) + '">'
         + esc(f.label) + '</label>'
-        + '<textarea id="prpRh_' + esc(f.key) + '" data-rh="' + esc(f.key) + '" rows="' + f.rows + '"'
-        + ' placeholder="' + esc(f.ph) + '">' + esc(state.rh[f.key]) + '</textarea></div>';
+        + '<textarea id="prpRh_' + esc(f.field) + '" data-rh="' + esc(f.field) + '" rows="' + f.rows + '"'
+        + ' placeholder="' + esc(f.ph) + '">' + esc(state.rh[f.field]) + '</textarea></div>';
     });
     el.innerHTML = html + '</div>';
   }
   function runRoofHealth(input) {
     var leadId = window._customerId;
     var go = function () {
-      var RR = window.RoofReport;
+      var RR = window.RoofHealthPhotos;
       if (RR && typeof RR.buildFromJobPhotos === 'function') return RR.buildFromJobPhotos(leadId, input);
       if (typeof showToast === 'function') showToast('Roof report module failed to load — try again', 'error');
     };
-    if (window.RoofReport && typeof window.RoofReport.buildFromJobPhotos === 'function') return go();
+    if (window.RoofHealthPhotos && typeof window.RoofHealthPhotos.buildFromJobPhotos === 'function') return go();
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
       if (typeof showToast === 'function') showToast('Report module unavailable — refresh and try again', 'error');
       return;

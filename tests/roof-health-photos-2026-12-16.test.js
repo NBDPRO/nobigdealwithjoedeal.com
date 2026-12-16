@@ -1,6 +1,6 @@
 /**
  * tests/roof-health-photos-2026-12-16.test.js — the Roof Health Report built
- * from the job's own photos (docs/pro/js/roof-report.js,
+ * from the job's own photos (docs/pro/js/roof-health-photos.js,
  * buildRoofHealthPhotoReportHtml + buildFromJobPhotos), J-024.
  *
  * Acceptance (Joe, Dec 16):
@@ -29,7 +29,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const RR = require(path.join(ROOT, 'docs', 'pro', 'js', 'roof-report.js'));
+const RR = require(path.join(ROOT, 'docs', 'pro', 'js', 'roof-health-photos.js'));
 const CW = require(path.join(ROOT, 'docs', 'pro', 'js', 'claim-wording-filter.js'));
 const { parseTags, sliceFn, loadInVm, makeDom, fire, click } = require('./lib/src-kit');
 
@@ -252,8 +252,8 @@ async function runGlue(confirmAnswer) {
     showToast: (m, t) => calls.toasts.push([m, t]),
   };
   const ctx = vm.createContext({ window: win, console, Promise, Date, Object, Array, String, Number, Math, JSON, RegExp, isFinite });
-  vm.runInContext(read('docs/pro/js/roof-report.js'), ctx);
-  const id = await win.RoofReport.buildFromJobPhotos('lead_demo_1', { summary: 'Overall the roof is in fair shape.', nextStep: '' });
+  vm.runInContext(read('docs/pro/js/roof-health-photos.js'), ctx);
+  const id = await win.RoofHealthPhotos.buildFromJobPhotos('lead_demo_1', { summary: 'Overall the roof is in fair shape.', nextStep: '' });
   return { id, calls };
 }
 async function glueChecks() {
@@ -293,7 +293,7 @@ async function pickerChecks() {
     showToast() {},
     nbdModal: { open() {}, close: (id) => closed.push(id) },
     ScriptLoader: {
-      load: (src) => { loads.push(src); ctx.RoofReport = { buildFromJobPhotos: (l, i) => { builds.push({ l, i }); } }; return Promise.resolve(); },
+      load: (src) => { loads.push(src); ctx.RoofHealthPhotos = { buildFromJobPhotos: (l, i) => { builds.push({ l, i }); } }; return Promise.resolve(); },
       loadBundle: () => Promise.resolve(),
     },
   });
@@ -307,8 +307,8 @@ async function pickerChecks() {
   ok('Generate closes the picker and builds for the open customer with the rep\'s words',
     closed.indexOf('photoReportPicker') >= 0 && builds.length === 1 && builds[0].l === 'lead_demo_1'
     && builds[0].i.summary === 'Overall in fair shape.' && builds[0].i.nextStep === '', JSON.stringify(builds));
-  const dashSrc = parseTags(read('docs/pro/dashboard.html')).$$('script').map((s) => s.attr('src') || '').find((s) => /^js\/roof-report\.js/.test(s));
-  ok('roof-report.js is fetched on demand with the same ?v= as dashboard.html', loads.length === 1 && loads[0] === dashSrc, loads[0] + ' vs ' + dashSrc);
+  const bootPages = ['dashboard.html', 'customer.html'].filter((f) => /roof-health-photos\.js/.test(read('docs/pro/' + f)));
+  ok('roof-health-photos.js is fetched on demand, never at boot', loads.length === 1 && /^js\/roof-health-photos\.js\?v=\d+$/.test(loads[0]) && bootPages.length === 0, loads[0] + ' / boot: ' + bootPages.join());
 }
 
 (async () => {
