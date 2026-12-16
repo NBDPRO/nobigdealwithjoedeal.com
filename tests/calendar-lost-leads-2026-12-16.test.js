@@ -148,6 +148,62 @@ console.log('\nD. Today list — leadDayItems');
   ok('(unchanged) an adjuster meeting is still listed', adj.timed.some((t) => t.id === 'adj:lostBoth'));
 }
 
+/* ══ D2. Home "Today" list (docs/pro/js/today-plan.js) ═════════════ */
+// Jo's ONE Home: the Today list, the Today's Schedule widget and the Next stop
+// card all read today-plan.js collectTodayItems, a port of the morning brief's
+// (tests/today-plan-2026-10-03.test.js pins "same rows, same order"). It has to
+// drop a lost job exactly as the brief does, or the two lists disagree.
+console.log('\nD2. Home Today list — today-plan.js collectTodayItems, same rows as the morning brief');
+{
+  const TP = require(path.join(ROOT, 'docs', 'pro', 'js', 'today-plan.js'));
+  const rows = (xs) => xs.map((i) => [i.key, i.leadId, i.jobId, i.name, i.timeLabel, i.allDay, i.sortMs].join('|'));
+  const keysOf = (xs) => xs.map((i) => i.key);
+  const today = (o) => TP.collectTodayItems(Object.assign({ appointments: [], jobs: [], nowMs: NOW }, o), { SW });
+  const brief = (o) => MB.collectTodayItems(Object.assign({ appointments: [], jobs: [], nowMs: NOW }, o));
+  const same = (name, o) => {
+    const a = rows(brief(o)), b = rows(today(o));
+    ok(name, J(a) === J(b), '\n    brief: ' + a.join(' ; ') + '\n    today: ' + b.join(' ; '));
+  };
+
+  const all = Object.values(L);
+  const keys = keysOf(today({ leads: all }));
+  for (const id of LOST_IDS) ok(id + ': not on the Home Today list', keys.indexOf('job:' + id + '/-') === -1, J(keys));
+  for (const id of KEEP_IDS) ok(id + ': still on the Home Today list', keys.indexOf('job:' + id + '/-') !== -1, J(keys));
+  same('the Home Today list and the morning brief agree on every lead (lost and kept)', { leads: all });
+
+  // Another job of a customer: its own stage decides, not the customer's.
+  const cust = lead('cust', 'Cust', { stage: 'crew_scheduled', stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined, activeJobId: 'jMain' });
+  const jobs = [
+    { id: 'jLost', leadId: 'cust', title: 'Gutters', stage: 'lost', stageRole: 'lost', scheduledDate: TODAY },
+    { id: 'jOpen', leadId: 'cust', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job', scheduledDate: TODAY },
+  ];
+  const jk = keysOf(today({ leads: [cust], jobs }));
+  ok('a lost OTHER job is not on the Home Today list', jk.indexOf('job:cust/jLost') === -1, J(jk));
+  ok('an open other job still is', jk.indexOf('job:cust/jOpen') !== -1, J(jk));
+  same('…and the Home Today list matches the brief for other jobs', { leads: [cust], jobs });
+
+  // The client holds the customer's own _stageKey / _stageRole on every lead it
+  // loads; an other job's view is laid over that copy, so it must not borrow them.
+  const lostCust = Object.assign({}, cust, { stage: 'lost', stageRole: 'lost', _stageKey: 'lost', _stageRole: 'lost' });
+  const jk2 = keysOf(today({ leads: [lostCust], jobs }));
+  ok('a lost customer card does not hide that customer\'s OPEN other job', jk2.indexOf('job:cust/jOpen') !== -1 && jk2.indexOf('job:cust/jLost') === -1, J(jk2));
+  same('…same rows as the brief', { leads: [lostCust], jobs });
+  const keptCust = Object.assign({}, cust, { _stageKey: 'crew_scheduled', _stageRole: 'job' });
+  const noStageJob = [{ id: 'jBare', leadId: 'cust', title: 'Deck', scheduledDate: TODAY }];
+  ok('an other job with no stage of its own is not lost', keysOf(today({ leads: [keptCust], jobs: noStageJob })).indexOf('job:cust/jBare') !== -1);
+
+  // A client lead carries _stageKey (the normalised key) as well as its raw stage.
+  const clientLost = lead('clientLost', 'ClientLost', { stage: 'Closed Lost', _stageKey: 'lost', _stageRole: 'lost' });
+  ok('a client lead with _stageKey lost is off the list', keysOf(today({ leads: [clientLost] })).indexOf('job:clientLost/-') === -1);
+
+  // (unchanged) a lost lead's appointment and adjuster meeting are still listed.
+  const lostBooked = lead('lostBooked', 'LostBooked', { stage: 'lost', stageRole: 'lost', adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  const appt = { id: 'a1', startTime: '2026-12-16T15:00:00Z', endTime: '2026-12-16T16:00:00Z', title: 'Free roof inspection', leadId: 'lostBooked' };
+  const ak = keysOf(today({ leads: [lostBooked], appointments: [appt] }));
+  ok('(unchanged) a lost lead\'s booked appointment and adjuster meeting are still listed', ak.indexOf('appt:a1') !== -1 && ak.indexOf('adj:lostBooked/-') !== -1, J(ak));
+  same('…same rows as the brief', { leads: [lostBooked], appointments: [appt] });
+}
+
 /* ══ E. in-CRM calendar panel (docs/pro/js/schedule-ec-events.js) ══ */
 console.log('\nE. calendar panel — leadEvent, same answer as the feed');
 for (const id of LOST_IDS) ok(id + ': no board event', EC.leadEvent(L[id]) === null);
@@ -163,6 +219,7 @@ for (const d of Object.values(L).concat([weekLost, weekOpen])) {
 console.log('\nF. the client files and the server agree on what is lost (stage-roles.js isLost)');
 {
   const SR = require(path.join(FN, 'stage-roles.js'));
+  const TPF = require(path.join(ROOT, 'docs', 'pro', 'js', 'today-plan.js'));
   const noop = () => {};
   const win = { addEventListener: noop, fetch: async () => { throw new Error('network disabled'); }, sessionStorage: null, CSS: { escape: (s) => s }, NBDScheduleWindow: SW };
   const ctx = { window: win, document: { addEventListener: noop, getElementById: () => null }, console, setTimeout, clearTimeout, Date, Number, Math, JSON, Array, String, Set, Promise, isFinite, Error, Intl, getComputedStyle: () => ({ display: 'none' }) };
@@ -179,10 +236,11 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
     const today = ctx.window.NBDSchedule.leadDayItems([d], TODAY, new Set());
     const listed = today.timed.length + today.untimed.length > 0;
     const feed = CF.normalizeLead(d) === null;
+    const home = TPF.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }, { SW }).some((i) => i.source === 'job');
     cells++; if (lost) lostCells++;
-    if (board !== lost || listed === lost || feed !== lost) wrong.push(J({ stage, stageRole, lost, board, listed, feed }));
+    if (board !== lost || listed === lost || feed !== lost || home === lost) wrong.push(J({ stage, stageRole, lost, board, listed, feed, home }));
   }
-  ok('every stage × stageRole combination: board, Today list and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
+  ok('every stage × stageRole combination: board, Today list, Home Today list and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
 }
 
 /* ══ G. the real Google sync removes a lead's event once it is lost ═ */
