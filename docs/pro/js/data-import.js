@@ -512,6 +512,7 @@
     }
 
     let imported = 0;
+    const importedThisRun = [];
     let skippedDupe = 0;
     let skippedEmpty = 0;
     let skippedCap = 0;
@@ -524,6 +525,7 @@
     // match is imported flagged for review in Find duplicates. If the server
     // cannot be asked, the local check below still runs, as before.
     const builtRows = dataRows.map((row) => buildLeadFromRow(row, mapping, headers));
+    const SERVER_BATCH = 300; // rows per server call: MAX_BATCH in customer-match-client.js
     let serverChecks = null;
     if (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function') {
       serverChecks = await window.NBDCustomerMatch.checkMany(
@@ -549,11 +551,21 @@
       // the server's 'create' / 'review' stand. The local rule keys on the
       // text before the first comma, so "123 Main St" in two towns (or with
       // no town) scored 'high' and dropped a real new customer.
+      // One exception: the server sees only the rows of its own 300-row call
+      // (customer-match-client.js MAX_BATCH), so a repeat of a row from an
+      // earlier call comes back 'create'. Past the first call, skip a row that
+      // repeats the PHONE of one this run already imported. Never on the
+      // address: that is the bug above.
       let isDupe = false;
-      if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
-        const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
-        if (matches.some(m => m.confidence === 'high')) {
-          isDupe = true;
+      if (window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
+        if (!sc) {
+          const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
+          if (matches.some(m => m.confidence === 'high')) {
+            isDupe = true;
+          }
+        } else if (i >= SERVER_BATCH) {
+          isDupe = window.LeadDedup.findDuplicates(lead, importedThisRun)
+            .some(m => m.confidence === 'high' && m.reason === 'Same phone number');
         }
       }
       if (isDupe) { skippedDupe++; continue; }
@@ -620,7 +632,9 @@
 
         // Push into in-memory cache so subsequent dedup checks within
         // this same import run catch dupes from earlier rows.
-        existingLeads.push({ id: ref.id, ...lead, userId: uid, companyId });
+        const savedLead = { id: ref.id, ...lead, userId: uid, companyId };
+        existingLeads.push(savedLead);
+        importedThisRun.push(savedLead);
         imported++;
         // No trackUsage here (2026-10-04): the server's create trigger meters
         // every imported lead against the import allowance, and a local bump

@@ -21,6 +21,19 @@
  * review = imported flagged, create = imported). The local check runs only
  * for a row the server did not answer (offline, App Check, an old deploy).
  *
+ * Repair (2026-12-16, reviewer): two more cases the first cut broke.
+ *   - A customer listed 3+ times in one file (one row per job), or an
+ *     already-in-the-book customer listed 2+ times, was imported again: the
+ *     server pushed every probe into the "rows above" list, including a row it
+ *     had just answered 'attach' (not imported), so a later repeat matched two
+ *     strong candidates and came back 'review'. An 'attach' row is not
+ *     imported, so it is no longer a candidate for the rows below it.
+ *   - checkMany sends 300 rows per call and the server only sees the rows of
+ *     its own call, so a repeat of a row in an earlier batch came back
+ *     'create'. For a row past the first batch the importer also skips a repeat
+ *     of a row IT imported earlier in this run, on the same phone number only
+ *     (never on the address: that is the original bug).
+ *
  * Everything below runs the real files: data-import.js (driven through its
  * own upload -> mapping -> Import UI), lead-dedup.js, customer-match-client.js
  * and the real checkCustomerMatch handler over customer-match-logic.js. Only
@@ -91,7 +104,7 @@ const BOOK = [
 // client; 'down' = the callable fails (the client returns null);
 // 'absent' = customer-match-client.js never loaded.
 function loadImporter(serverMode) {
-  const calls = { addDoc: [], toast: [], handler: 0 };
+  const calls = { addDoc: [], toast: [], handler: 0, batches: [] };
   const doc = fakeDocument();
   const win = {
     document: doc, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
@@ -112,6 +125,7 @@ function loadImporter(serverMode) {
       if (name !== 'checkCustomerMatch') throw new Error('unexpected callable ' + name);
       if (serverMode === 'down') throw Object.assign(new Error('offline'), { code: 'unavailable' });
       calls.handler++;
+      calls.batches.push((payload.probes || []).length);
       const deps = { db: {}, loadTenantLeads: async () => BOOK.map((l) => Object.assign({}, l)), recordDecision: async () => {} };
       const data = await F.handleCheckCustomerMatch({ auth: { uid: 'co-1', token: { companyId: 'co-1' } }, data: payload }, deps);
       return { data };
@@ -193,6 +207,71 @@ for (const mode of ['down', 'absent']) {
     names(h).filter((n) => n === 'Carol').length === 1, 'imported: ' + names(h).join(', '));
   ok('(' + label + ') the new customer is imported and the two duplicates are counted',
     names(h).join() === 'Carol' && skippedOn(html) === 2, 'imported: ' + names(h).join(', ') + '; skipped: ' + skippedOn(html));
+}
+
+console.log('REPEATS IN ONE FILE: an attach row is not a candidate for the rows below it');
+{
+  const rows = (n, r) => new Array(n + 1).join(r);
+  const h3 = loadImporter('real');
+  const html3 = await importCsv(h3, HEAD + rows(3, ROW.carol));
+  ok('a new customer listed three times is imported once and the two repeats are counted',
+    names(h3).join() === 'Carol' && skippedOn(html3) === 2, 'imported: ' + names(h3).join(', ') + '; skipped: ' + skippedOn(html3));
+  ok('...and the one that landed carries no review flag', !!byName(h3, 'Carol') && !byName(h3, 'Carol').dupReview);
+
+  const h5 = loadImporter('real');
+  const html5 = await importCsv(h5, HEAD + rows(5, ROW.carol));
+  ok('listed five times: still one import, four skipped', names(h5).join() === 'Carol' && skippedOn(html5) === 4,
+    'imported: ' + names(h5).join(', ') + '; skipped: ' + skippedOn(html5));
+
+  const h2 = loadImporter('real');
+  const html2 = await importCsv(h2, HEAD + rows(2, ROW.alice));
+  ok('a customer already in the book, listed twice: nothing imported, both skipped',
+    names(h2).length === 0 && skippedOn(html2) === 2, 'imported: ' + names(h2).join(', ') + '; skipped: ' + skippedOn(html2));
+
+  const hb = loadImporter('real');
+  const htmlb = await importCsv(hb, HEAD + rows(3, ROW.alice));
+  ok('a customer already in the book, listed three times: nothing imported, all three skipped',
+    names(hb).length === 0 && skippedOn(htmlb) === 3, 'imported: ' + names(hb).join(', ') + '; skipped: ' + skippedOn(htmlb));
+
+  // The handler itself: the three answers for Carol x3 are create, attach, attach.
+  const probe = { firstName: 'Carol', lastName: 'Ruiz', phone: '513-555-0333', address: '9 Elm Ct, Mason, OH 45040' };
+  const deps = { db: {}, loadTenantLeads: async () => BOOK.map((l) => Object.assign({}, l)), recordDecision: async () => {} };
+  const out = await F.handleCheckCustomerMatch({ auth: { uid: 'co-1', token: { companyId: 'co-1' } }, data: { probes: [probe, probe, probe], dryRun: true } }, deps);
+  ok('handler: a row listed three times answers create, attach, attach',
+    out.results.map((r) => r.decision).join() === 'create,attach,attach', out.results.map((r) => r.decision).join());
+  ok('handler: the third row attaches to the first (not "several strong")',
+    out.results[2].reasons.indexOf('several-strong') === -1 && out.results[2].candidateIds.join() === '__row0',
+    JSON.stringify(out.results[2]));
+}
+
+console.log('MORE THAN ONE SERVER BATCH: a repeat of a row from an earlier batch of 300 is still caught');
+{
+  // 305 different customers (distinct phone, name and house number), then
+  // rows past the 300-row batch edge.
+  const many = [];
+  for (let i = 0; i < 305; i++) {
+    many.push('Cust' + i + ',Lane' + i + ',513-555-' + String(1000 + i) + ',"' + (2000 + i) + ' Test Ave, Mason, OH 45040"\n');
+  }
+  const repeatOfFirst = 'Cust0,Lane0,513-555-1000,"2000 Test Ave, Mason, OH 45040"\n';               // row 0 again, row 305
+  const samePhoneOnly = 'Zed,Other,513-555-1001,"77 Birch Ln, Lebanon, OH 45036"\n';                  // row 1's phone, new person/address
+  const sameStreetOtherZip = 'Yan,Wells,513-555-1999,"2301 Test Ave, Lebanon, OH 45036"\n';           // row 301's number + street, other ZIP
+  const brandNew = 'Xia,Park,513-555-1998,"41 Cedar Way, Mason, OH 45040"\n';
+  const h = loadImporter('real');
+  const html = await importCsv(h, HEAD + many.join('') + repeatOfFirst + samePhoneOnly + sameStreetOtherZip + brandNew);
+  // The importer's backstop starts at row 300 (SERVER_BATCH in data-import.js):
+  // this fails if customer-match-client.js changes its batch size without it.
+  ok('control: the file went to the server in a batch of 300 and then the rest', h.calls.batches.join() === '300,9', 'batches: ' + h.calls.batches.join());
+  ok('a repeat (same phone and address) of a row in the first batch is not imported again',
+    names(h).filter((n) => n === 'Cust0').length === 1, 'Cust0 imported ' + names(h).filter((n) => n === 'Cust0').length + ' times');
+  ok('the same phone on a different person past the batch edge is skipped too (the phone is the unambiguous signal)',
+    names(h).indexOf('Zed') === -1, 'Zed imported: ' + (names(h).indexOf('Zed') !== -1));
+  ok('same house number and street in another ZIP, past the batch edge, is a different customer: imported (the original bug stays fixed)',
+    names(h).indexOf('Yan') !== -1, 'Yan imported: ' + (names(h).indexOf('Yan') !== -1));
+  ok('a new customer past the batch edge is imported', names(h).indexOf('Xia') !== -1);
+  ok('305 + Yan + Xia landed, the two repeats are counted',
+    names(h).length === 307 && skippedOn(html) === 2, 'imported: ' + names(h).length + '; skipped: ' + skippedOn(html));
+  ok('the repeat leaves no review flag behind and the first-batch rows carry none',
+    h.calls.addDoc.every((d) => !d.dupReview));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

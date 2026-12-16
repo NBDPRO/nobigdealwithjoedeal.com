@@ -49,12 +49,15 @@ async function handleCheckCustomerMatch(request, deps) {
   const db = d.db || getFirestore();
   const leads = await (d.loadTenantLeads || loadTenantLeads)(db, companyId);
   // A batch (CSV import) also checks each row against the rows before it, so
-  // a file that lists one customer twice is caught too.
+  // a file that lists one customer twice is caught too. A row answered
+  // 'attach' is not saved (the caller skips it), so it is not a candidate for
+  // the rows below: otherwise a third listing of one customer matches two
+  // strong rows and comes back 'review', and gets imported.
   const pending = [];
   const results = list.map((raw, i) => {
     const probe = cleanProbe(raw);
     const r = M.decide(probe, leads.concat(pending), { excludeIds: excludeId ? [excludeId] : [] });
-    pending.push(Object.assign({ id: '__row' + i }, probe));
+    if (r.decision !== 'attach') pending.push(Object.assign({ id: '__row' + i }, probe));
     return publicResult(r);
   });
   if (!data.dryRun) {
