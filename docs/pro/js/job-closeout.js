@@ -124,7 +124,9 @@
       link = kind === 'review' ? await RE.getReviewLink() : await RE.referralLinkFor(lead.id);
     } catch (e) { link = ''; }
     var p = root._companyProfile;
-    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name) });
+    // The referral thank-you is the company's own setting (blank = no amount named).
+    var reward = typeof PD.rewardUsd === 'function' ? PD.rewardUsd(p) : null;
+    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name), rewardUsd: reward });
     if (!d) { if (typeof root.showToast === 'function') root.showToast('No link set up yet for this draft', 'error'); return; }
     panel.__jcoDraft = { lead: lead.id, draft: d };
     api.render(lead);

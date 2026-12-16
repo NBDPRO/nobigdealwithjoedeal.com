@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=81"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=82"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4630,6 +4630,19 @@
             <div class="sf-row">
               <div class="sf"><label>Deal link lasts (days, 1–90)</label>
                 <input type="number" id="cp_salesLinks_dealLinkDays" min="1" max="90" step="1" placeholder="14" inputmode="numeric"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Referral thank-you (2026-12-16): companyProfile.referrals.rewardUsd, blank by
+             default. Read by post-job-drafts-logic.js rewardUsd() for the referral-ask
+             draft on the finished-job card; blank = the draft names no amount. -->
+        <div class="panel mb-md">
+          <div class="panel-hdr"><div><div class="panel-label">The thank-you your referral-ask draft offers a past customer when a friend they send is completed and paid in full. Blank = the draft names no amount. Whole dollars, $100 at most (Kentucky's limit on an insured homeowner). Nothing is paid or sent from this setting.</div><div class="panel-title">Referral Thank-You</div></div></div>
+          <div class="panel-body">
+            <div class="sf-row">
+              <div class="sf"><label>Referral thank-you ($, 1–100)</label>
+                <input type="number" id="cp_referrals_rewardUsd" min="1" max="100" step="1" placeholder="None" inputmode="numeric"></div>
             </div>
           </div>
         </div>
