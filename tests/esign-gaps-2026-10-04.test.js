@@ -579,6 +579,49 @@ const tokenFor = (db, envelopeId, signerId) => {
   }
 
   // ═══════════════════════════════════════════════════════════
+  console.log('\nF2. Reminder emails state the days the link REALLY has left (a reminder re-sends the link minted at send time)');
+  // ═══════════════════════════════════════════════════════════
+  // Sweep 2026-12-16 (INV-3): every reminder said "expires in 14 days" although the same 14-day link had 12, 10 and 8
+  // left at the +2, +4 and +6 day reminders. A fresh link (first send, next-signer handoff) still says 14.
+  {
+    const DAY = 86_400_000;
+    const mailedF2 = [];
+    const ESLspy = Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); mailedF2.push({ reminder: !!o.reminder, name: o.name, html: m.html }); return m; } });
+    const expiry = (html) => { const m = /This secure link expires in (\d+ days?) and can only be used once/.exec(html); return m ? m[1] : null; };
+    const dbR = makeDb(seed());
+    const LR = load(dbR, makeStorage(), { './esign-logic': ESLspy });
+    const s = await call(LR.fns.sendEstimateEnvelope, Object.assign({ data: { estimateId: 'EST1', signers: [{ name: 'Pat', email: 'pat@example.test' }] } }, AUTH));
+    const tok = tokenFor(dbR, s.value.envelopeId, 'signer');
+    ok('the first send carries a fresh link and says 14 days', mailedF2.length === 1 && !mailedF2[0].reminder && expiry(mailedF2[0].html) === '14 days', JSON.stringify(mailedF2.map((m) => expiry(m.html))));
+    const t0 = Date.now() + 2 * DAY + 1000;
+    await LR.rem._runSweep(dbR, t0);
+    await LR.rem._runSweep(dbR, t0 + 2 * DAY + 1);
+    await LR.rem._runSweep(dbR, t0 + 4 * DAY + 2);
+    const reminders = mailedF2.filter((m) => m.reminder);
+    ok('three reminders went out', reminders.length === 3, String(reminders.length));
+    ok('the +2, +4 and +6 day reminders say 12, 10 and 8 days', reminders.map((m) => expiry(m.html)).join() === '12 days,10 days,8 days', JSON.stringify(reminders.map((m) => expiry(m.html))));
+    ok('...and it is still the same link the rep sent', tokenFor(dbR, s.value.envelopeId, 'signer') === tok && dbR._all('esign_tokens').length === 1);
+    // Less than a day left rounds UP to 1 and reads as a singular.
+    const dbS = makeDb(seed());
+    const spyS = [];
+    const LS = load(dbS, makeStorage(), { './esign-logic': Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); spyS.push(expiry(m.html)); return m; } }) });
+    const s2 = await call(LS.fns.sendEstimateEnvelope, Object.assign({ data: { estimateId: 'EST1', signers: [{ name: 'Pat', email: 'pat@example.test' }] } }, AUTH));
+    const tokS = tokenFor(dbS, s2.value.envelopeId, 'signer');
+    dbS._store.set('esign_tokens/' + tokS, Object.assign({}, dbS._get('esign_tokens/' + tokS), { expiresAt: { toMillis: () => t0 + 3 * 3600_000 } }));
+    await LS.rem._runSweep(dbS, t0);
+    ok('three hours left reads "1 day" (rounded up, singular)', spyS.length === 2 && spyS[1] === '1 day', JSON.stringify(spyS));
+    // The next signer's handoff mints a new link: 14 days, not a reminder.
+    const dbH = makeDb(seed());
+    const mailedH = [];
+    const LH = load(dbH, makeStorage(), { './esign-logic': Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); mailedH.push({ reminder: !!o.reminder, name: o.name, days: expiry(m.html) }); return m; } }) });
+    const s3 = await call(LH.fns.sendEstimateEnvelope, Object.assign({ data: { estimateId: 'EST1', signers: [{ name: 'Pat Smith', email: 'pat@example.test' }, { name: 'Sam Smith', email: 'sam@example.test' }] } }, AUTH));
+    const tokH = tokenFor(dbH, s3.value.envelopeId, 'signer');
+    const sub = await http(LH.fns.submitEsignEnvelope, { token: tokH, consent: true, signerName: 'Pat Smith', values: { sig_signer: { png: PNG }, date_signer: { text: '10/04/2026' } } });
+    ok('signer 1 signs; the handoff to signer 2 is a fresh link saying 14 days (not a reminder)',
+      sub.statusCode === 200 && mailedH.length === 2 && mailedH[1].name === 'Sam Smith' && !mailedH[1].reminder && mailedH[1].days === '14 days', JSON.stringify(mailedH));
+  }
+
+  // ═══════════════════════════════════════════════════════════
   console.log('\nG. A pre-multi-signer envelope still signs (no signers[], token without signerId)');
   // ═══════════════════════════════════════════════════════════
   {
