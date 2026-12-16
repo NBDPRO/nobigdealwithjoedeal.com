@@ -405,6 +405,53 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
   }
 
   // ════════════════════════════════════════════════════════════════════
+  console.log('\nD3. several open estimates on one card are finished one at a time');
+  // Every started request writes the same "has not finished it yet" line, so the test for "this
+  // request is still open" and the clean-up on finish used to see all of them at once: finishing
+  // one closed the others and their finish data was dropped. An attached request's line carries
+  // its request id.
+  const finish = async (db, id) => {
+    // Always the started doc as `before`, so a second call is the update trigger running after the inline write.
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', id), { estimateStage: 'started' });
+    const after = finishAfter(before);
+    db.store.set('estimate_leads/' + id, after);
+    return EF.syncCardFromUpdate(db, id, before, after, { FieldValue, wait: noWait });
+  };
+  const startedLines = (card) => card.notes.split('\n').filter((l) => l.indexOf(L.STARTED_ESTIMATE_NOTE) === 0);
+  const finishBlocks = (card) => card.notes.split('Finished the estimate on the website.').length - 1;
+  {
+    const db = world();
+    await submit(db, 'estimate_leads', 'estA', REPEAT);
+    await submit(db, 'estimate_leads', 'estB', Object.assign({}, REPEAT, { service: 'Gutters' }));
+    ok('control: both requests are attached to the customer', pubDoc(db, 'estimate_leads', 'estA').attachedLeadId === 'existing1' && pubDoc(db, 'estimate_leads', 'estB').attachedLeadId === 'existing1');
+    ok('each open request has a started line of its own', startedLines(existing(db)).length === 2 && startedLines(existing(db))[0] !== startedLines(existing(db))[1], existing(db).notes);
+    await finish(db, 'estA');
+    ok('finishing the first removes only its own line: the second still reads as unfinished', startedLines(existing(db)).length === 1 && /estB/.test(startedLines(existing(db))[0]) && finishBlocks(existing(db)) === 1, existing(db).notes);
+    const r = await finish(db, 'estB');
+    ok('the second one\'s finish still lands, with its own lines', r === 'synced' && finishBlocks(existing(db)) === 2 && startedLines(existing(db)).length === 0 && /Instant Estimate — Gutters/.test(existing(db).notes), existing(db).notes);
+    const n = existing(db).notes;
+    await finish(db, 'estB');
+    ok('running a finish again adds nothing', existing(db).notes === n);
+  }
+  {
+    // The customer's card is another request's own card, still unfinished: a repeat request attached to it
+    // neither closes it nor takes its place.
+    const db = world();
+    await submit(db, 'estimate_leads', 'estA', STRANGER);
+    const cidA = bridgeId('estimate_leads', 'estA');
+    await submit(db, 'estimate_leads', 'estB', Object.assign({}, STRANGER, { service: 'Gutters' }));
+    const own = () => db.store.get('leads/' + cidA);
+    ok('control: the second request is attached to the first one\'s own card, which is waiting for its finish', pubDoc(db, 'estimate_leads', 'estB').attachedLeadId === cidA && own().estimateStage === 'started', { alias: pubDoc(db, 'estimate_leads', 'estB').attachedLeadId, stage: own().estimateStage });
+    await finish(db, 'estB');
+    ok('finishing the attached one keeps the card\'s own unfinished line', startedLines(own()).some((l) => l === L.STARTED_ESTIMATE_NOTE) && !startedLines(own()).some((l) => /estB/.test(l)) && finishBlocks(own()) === 1, own().notes);
+    await finish(db, 'estA');
+    ok('the card\'s own request then still finishes, as before', own().estimateStage === 'completed' && startedLines(own()).length === 0 && finishBlocks(own()) === 2 && /Instant Estimate — Roof Repair · timeline: asap/.test(own().notes), own().notes);
+    const n = own().notes;
+    await finish(db, 'estA');
+    ok('…once: a second run (the inline write, then the update trigger) adds nothing', own().notes === n, own().notes);
+  }
+
+  // ════════════════════════════════════════════════════════════════════
   console.log('\nD2. a repeat customer\'s website edits do not rewrite the customer\'s card');
   // The visitor is anonymous: whoever types a customer's name and address into
   // /estimate is matched to that customer's card, then edits step 1. The card
@@ -451,16 +498,26 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('the update trigger finds the card and leaves the customer\'s record as it was', r === 'synced' && JSON.stringify(existing(db)) === card0, { r, card: existing(db) });
   }
   {
-    // Fill-only fields still fill, and never overwrite.
+    // The email is fill-only (attachPatch's own rule, so it adds no capability). The last name is
+    // NOT filled: a request matches a customer on phone or email alone, whatever name it carries,
+    // so a household member or a stranger who knows the phone could otherwise set a blank surname
+    // on the customer's card, and name + ZIP matching and customer-addressed documents read it.
     const db = repeatWorld();
     await submit(db, 'estimate_leads', 'est1', REPEAT_GEO);
     delete existing(db).email;
     existing(db).lastName = '';
     const token = await mint(db, 'estimate_leads', 'est1');
     await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'pat@example.test', lastName: 'Doe-Smith' }, FieldValue, wait: noWait, now: () => Date.now() });
-    ok('a blank email and a blank last name on the card are filled from the request', existing(db).email === 'pat@example.test' && existing(db).lastName === 'Doe-Smith', existing(db));
-    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'other@example.test', lastName: 'Other' }, FieldValue, wait: noWait, now: () => Date.now() });
-    ok('…and a later edit does not overwrite them', existing(db).email === 'pat@example.test' && existing(db).lastName === 'Doe-Smith', existing(db));
+    ok('a blank email on the card is filled from the request', existing(db).email === 'pat@example.test', existing(db));
+    ok('…but a blank last name on the card is not set by the visitor', existing(db).lastName === '', existing(db));
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'other@example.test', lastName: 'Intruder' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('…and a later edit overwrites neither', existing(db).email === 'pat@example.test' && existing(db).lastName === '', existing(db));
+    // The update trigger rebuilds the same patch from the stored before/after.
+    const before = Object.assign({}, pubDoc(db, 'estimate_leads', 'est1'));
+    const after = Object.assign({}, before, { lastName: 'Intruder-2' });
+    db.store.set('estimate_leads/est1', after);
+    await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('the update trigger does not set it either', existing(db).lastName === '', existing(db));
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -520,6 +577,17 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('its own card follows the edited name, address, phone and map point', own.firstName === 'Leigh' && own.address === '9 New Rd, Lebanon, OH 45036' && own.phone === '(513) 555-0188' && own.lat === 39.43 && own.lng === -84.2, own);
     ok('…takes the consent tick with its stamps and the roof-check note', own.tcpaConsent === true && own.tcpaConsentAt !== undefined && own.tcpaConsentSource === '/estimate' && own.notes.indexOf(EF.LOCATION_CHANGED_NOTE) !== -1, own);
     ok('…and the existing customer is untouched', existing(db).notes === 'Called about gutters' && existing(db).address === EXISTING.address);
+  }
+  {
+    // A request's own card (the homeowner's) still fills a blank last name, and never overwrites one.
+    const db = world();
+    await submit(db, 'estimate_leads', 'est2', STRANGER);
+    const cid = bridgeId('estimate_leads', 'est2');
+    const token = await mint(db, 'estimate_leads', 'est2');
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { lastName: 'Okafor' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('its own card takes the last name typed later on the website', db.store.get('leads/' + cid).lastName === 'Okafor', db.store.get('leads/' + cid));
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { lastName: 'Other' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('…and a later change does not overwrite what is there', db.store.get('leads/' + cid).lastName === 'Okafor', db.store.get('leads/' + cid));
   }
   {
     // A request with no card at all (bridge never ran): the old fallback stays.

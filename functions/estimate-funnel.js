@@ -158,7 +158,7 @@ function buildCrmPatch(card, prev, merged, pub, a) {
   // consent). An attached request (a repeat customer's existing card,
   // lead-bridge-alias.js) is not: the visitor is anonymous and the card is the
   // CRM's record of the customer, so their edits stay on the public lead and
-  // the card keeps its fill-only email / last name, the notes and the finish.
+  // the card keeps its fill-only email, the notes and the finish.
   const follow = !a.attached;
   // Contact fields the rep has not edited (the card still shows what the
   // public lead said) follow the homeowner's change.
@@ -169,8 +169,10 @@ function buildCrmPatch(card, prev, merged, pub, a) {
     patch.phone = String(pub.phone);
     patch.phoneDigits = phoneDigits10(pub.phone);
   }
-  // Fill-only: never overwrite what a rep typed.
-  if (pub.lastName && !c.lastName) patch.lastName = String(pub.lastName);
+  // Fill-only: never overwrite what a rep typed. An attached request fills the
+  // email only (attachPatch's own rule): it matched on a phone or an email
+  // whatever name it carried, so the visitor does not get to set a surname.
+  if (follow && pub.lastName && !c.lastName) patch.lastName = String(pub.lastName);
   if (pub.email && !c.email) patch.email = String(pub.email);
   if (follow && (pub.lat !== undefined || pub.lon !== undefined) && c.lat === p.lat && c.lng === p.lon
       && isFinite(Number(merged.lat)) && isFinite(Number(merged.lon))) {
@@ -193,15 +195,19 @@ function buildCrmPatch(card, prev, merged, pub, a) {
   // Finishing: once (a card already marked completed is left alone, so the
   // inline write and the update trigger can both run this). An attached
   // request (a repeat customer's existing card, lead-bridge-alias.js) has a
-  // stage of its own from earlier work, so for that card the request's own
-  // "started" line says whether its finish is still to come.
-  const finishOpen = a.attached
-    ? notes.split(/\r?\n/).indexOf(L.STARTED_ESTIMATE_NOTE) !== -1
-    : c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED;
+  // stage of its own from earlier work, and the card may hold other open
+  // estimates, so for that card the request's own "started" line (the shared
+  // line plus its request id) says whether its finish is still to come, and
+  // only that line is removed. A card's own request still has the exact
+  // shared line when an attached request finished first and marked the card
+  // completed, so the line keeps that request's own finish open too.
+  const startedLine = a.attached ? L.startedEstimateNoteFor(a.publicId) : L.STARTED_ESTIMATE_NOTE;
+  const hasStartedLine = notes.split(/\r?\n/).indexOf(startedLine) !== -1;
+  const finishOpen = a.attached ? hasStartedLine : (c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED || hasStartedLine);
   if (a.stage === L.ESTIMATE_STAGE_COMPLETED && finishOpen) {
     patch.estimateStage = L.ESTIMATE_STAGE_COMPLETED;
     patch.estimateCompletedAt = a.ts;
-    const kept = notes.split(/\r?\n/).filter((line) => line !== L.STARTED_ESTIMATE_NOTE).join('\n');
+    const kept = notes.split(/\r?\n/).filter((line) => line !== startedLine).join('\n');
     const lines = ['Finished the estimate on the website.'].concat(L.estimateContextLines(merged));
     notes = (kept ? kept + '\n' : '') + lines.join('\n');
     notesChanged = true;
@@ -328,7 +334,7 @@ async function applyEstimateUpdate(db, a) {
     // retried update trigger's job (leadBridgeEstimateUpdate), which fires on
     // this same commit.
     crm = await patchCard(db, out.publicId,
-      (card, attached) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage, attached }, helpers)), wait, 1);
+      (card, attached) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage, attached, publicId: out.publicId }, helpers)), wait, 1);
     if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
   } catch (e) {
     log.error('estimateFunnel: CRM card update failed — public lead updated; the update trigger retries', { publicId: out.publicId, stage, err: e && e.message });
@@ -359,7 +365,7 @@ async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const FV = o.FieldValue;
   const helpers = { ts: FV.serverTimestamp(), del: FV.delete() };
   const wait = typeof o.wait === 'function' ? o.wait : (ms) => new Promise((r) => setTimeout(r, ms));
-  const found = await patchCard(db, String(publicId), (card, attached) => buildCrmPatch(card, b, af, pub, Object.assign({ stage, attached }, helpers)), wait, CRM_LEAD_TRIES);
+  const found = await patchCard(db, String(publicId), (card, attached) => buildCrmPatch(card, b, af, pub, Object.assign({ stage, attached, publicId: String(publicId) }, helpers)), wait, CRM_LEAD_TRIES);
   return found ? 'synced' : 'no_card';
 }
 

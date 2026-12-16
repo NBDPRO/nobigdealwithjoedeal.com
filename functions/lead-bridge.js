@@ -134,8 +134,12 @@ async function bridgeToCrm(collection, data, sourceId) {
   const logMeta = { companyId: target.companyId, source: 'bridge:' + collection, sourceRef: collection + '/' + sourceId };
   if (match.decision === 'attach') {
     let attached = false;
+    // The started-estimate line of this request names it: the customer's card can hold several.
+    const attachDoc = Object.assign({}, leadDoc, {
+      notes: String(leadDoc.notes || '').split('\n').map((line) => (line === L.STARTED_ESTIMATE_NOTE ? L.startedEstimateNoteFor(sourceId) : line)).join('\n'),
+    });
     try {
-      const r = await CM.attachToExisting(db, match.leadId, leadDoc, { sourceId, label: leadDoc.source });
+      const r = await CM.attachToExisting(db, match.leadId, attachDoc, { sourceId, label: leadDoc.source });
       await CM.recordDecision(db, match, logMeta);
       logger.info('leadBridge: request added to the existing customer', {
         collection, sourceId, leadId: match.leadId, attached: r.attached, reasons: match.reasons,
