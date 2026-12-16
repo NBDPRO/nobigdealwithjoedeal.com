@@ -28,6 +28,7 @@ const {
   CORS_ORIGINS,
   LEGACY_ACCESS_CODES,
   requireTeamAdmin,
+  teamAdminDecision,
   callerMayManageTarget,
   protectedTargetRefusal,
   normalizeRole,
@@ -1243,7 +1244,13 @@ exports.listTeamMembers = onCall(
     const ownerId = companySnap.exists
       ? companySnap.data().ownerId
       : (isSelfWorkspace ? uid : null);
-    if (!isGlobalAdmin && !isManager && ownerId !== uid) {
+    // The owner, a company_admin of THIS company (a second admin, or the former
+    // owner after transferCompanyOwnership) and the platform admin come from the
+    // same teamAdminDecision the other team callables use; a manager reads too.
+    const { allow } = teamAdminDecision({
+      uid, claims, companyId, ownerId, companyExists: companySnap.exists,
+    });
+    if (!allow && !isManager) {
       throw new HttpsError('permission-denied', 'Owner, manager, or admin required');
     }
 
