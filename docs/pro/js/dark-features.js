@@ -39,7 +39,7 @@
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=14'],
-    speedtolead: ['js/speed-to-lead.js?v=2'],
+    speedtolead: ['js/speed-to-lead.js?v=3'],
     reputation: ['js/reputation.js?v=2'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=2'],
     followupboard: [
