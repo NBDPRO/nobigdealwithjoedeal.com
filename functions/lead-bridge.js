@@ -132,6 +132,16 @@ async function bridgeToCrm(collection, data, sourceId) {
     probe: Object.assign({ id }, leadDoc),
   });
   const logMeta = { companyId: target.companyId, source: 'bridge:' + collection, sourceRef: collection + '/' + sourceId };
+  // A request that already has its own card (the delivery that made it is being
+  // redelivered, after a rep typed a matching customer in) stays on that card:
+  // attaching now would orphan it, since the thank-you answers, photos and the
+  // finish follow the alias. create() below is then the idempotent
+  // ALREADY_EXISTS no-op. A failed read throws before any write, so the trigger
+  // retries.
+  if (match.decision === 'attach' && (await db.collection('leads').doc(id).get()).exists) {
+    logger.info('leadBridge: the request already has its own card — not attaching it to another customer', { collection, sourceId, leadId: id, matchedLeadId: match.leadId });
+    match.decision = 'create';
+  }
   if (match.decision === 'attach') {
     let attached = false;
     // The started-estimate line of this request names it: the customer's card can hold several.

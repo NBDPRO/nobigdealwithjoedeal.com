@@ -263,6 +263,28 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('a request deleted before the bridge ran does not throw, and no public doc is invented', threw === null && !db.store.has('estimate_leads/gone1'), threw && threw.message);
   }
 
+  console.log('\nA3. a request that already has its own card is not attached to another customer on a redelivery');
+  {
+    // The first delivery made the request's own card (create(), then say the create event is
+    // delivered again, e.g. a timeout after the create). A rep has typed a customer with the same
+    // phone in since: attaching now would leave the own card orphaned (the thank-you answers, photos
+    // and the finish would follow the alias to the other customer).
+    const db = world();
+    await submit(db, 'estimate_leads', 'est2', STRANGER);
+    const cid = bridgeId('estimate_leads', 'est2');
+    db.store.set('leads/existing2', { companyId: OWNER, userId: OWNER, firstName: 'Lee', phone: '5135550177', phoneDigits: '5135550177', address: '9 Elm Ct, Mason, OH 45040', stage: 'new', notes: 'Typed in by a rep', source: 'Phone call' });
+    const own0 = JSON.stringify(db.store.get('leads/' + cid));
+    let threw = null;
+    try { await submit(db, 'estimate_leads', 'est2', pubDoc(db, 'estimate_leads', 'est2')); } catch (e) { threw = e; }
+    ok('the redelivery does not throw', threw === null, threw && threw.message);
+    ok('no alias is recorded: the request keeps its own card', pubDoc(db, 'estimate_leads', 'est2').attachedLeadId === undefined, pubDoc(db, 'estimate_leads', 'est2'));
+    ok('the other customer is not touched', db.store.get('leads/existing2').notes === 'Typed in by a rep' && db.store.get('leads/existing2').externalLeadIds === undefined, db.store.get('leads/existing2'));
+    ok('the request\'s own card is as it was', JSON.stringify(db.store.get('leads/' + cid)) === own0);
+    const token = await mint(db, 'estimate_leads', 'est2');
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('the thank-you answers still go to the own card', out.json.crm === true && /Evening/.test(db.store.get('leads/' + cid).notes) && db.store.get('leads/existing2').notes === 'Typed in by a rep', out);
+  }
+
   // ════════════════════════════════════════════════════════════════════
   console.log('\nB. thank-you answers (updatePublicLeadIntake) land on the matched card');
   {
