@@ -16,6 +16,7 @@ const path = require('path');
 process.env.NBD_OWNER_UID = 'OWNER';
 const ledger = require(path.join(__dirname, '..', 'functions', 'stripe-ledger.js'));
 const { _internal: X } = ledger;
+const U = require(path.join(__dirname, '..', 'docs', 'pro', 'js', 'stripe-ledger-ui-logic.js'));
 
 let passed = 0, failed = 0;
 const fails = [];
@@ -255,6 +256,139 @@ const seedInvoices = [
     delete process.env.STRIPE_LEDGER_DISABLED;
     const r4 = await ledger.onEvent(db, { type: 'payment_intent.succeeded', data: { object: { latest_charge: 'ch_open' } } });
     ok('payment_intent.succeeded ingests its charge (idempotently)', r4 && r4.id === 'ch_open' && inv('INV_OPEN').payments.length === 1);
+  }
+
+  console.log('\n7. a hand-typed payment of the same cents must not swallow a real Stripe payment');
+  // NBD's 50% deposit rule makes the final balance EQUAL the deposit. A $6,000 Zelle deposit typed in by hand
+  // and a $6,000 Stripe final payment inside 14 days used to look like ONE payment: the charge was linked to the
+  // deposit, nothing was credited, the invoice kept owing $6,000 and nothing was flagged. `recordedAt` is when the
+  // owner typed the entry (buildManualPaymentEntry); `at` is only the date he chose, so it is never used for this.
+  {
+    const ms = (secFromT0) => (T0 + secFromT0) * 1000;
+    const PAT = cust('cus_pat', 'Pat Example', 'pat@example.com');
+    const lead = { id: 'L1', companyId: 'OWNER', userId: 'OWNER', firstName: 'Pat', lastName: 'Example', email: 'pat@example.com', address: '9 Test St' };
+
+    // A $12,000 job on the 50% deposit rule, $6,000 taken by hand, $6,000 still owed.
+    function handPayment(o) {
+      const p = { amount: 6000, at: new Date(o.atMs), method: 'zelle', recordedBy: 'u1', paymentId: 'pay_1' };
+      if (o.recordedAtMs != null) p.recordedAt = new Date(o.recordedAtMs);
+      return p;
+    }
+    function depositInvoice(o) {
+      const total = o.total == null ? 12000 : o.total;
+      const paid = o.paid == null ? 6000 : o.paid;
+      return { id: 'INV1', companyId: 'OWNER', createdBy: 'OWNER', leadId: 'L1', total, amountPaid: paid, balanceDue: total - paid, status: total === paid ? 'paid' : 'partial',
+        depositAmount: 6000, depositPaid: true, payments: [handPayment(o)] };
+    }
+
+    // One sync of the Stripe account's final payment (or an invoice marked paid outside Stripe).
+    async function scenario(o) {
+      const cents = o.finalCents || 600000;
+      const objs = { charges: [], invoices: [], refunds: [], payouts: [], disputes: [] };
+      let id;
+      if (o.oob) {
+        id = 'in_oob';
+        objs.invoices.push(stripeInvoice('in_oob', cents, PAT, { amount_paid: 0, paid_out_of_band: true, charge: null, payment_intent: null, status_transitions: { paid_at: T0 } }));
+      } else {
+        id = 'ch_final';
+        const sInv = stripeInvoice('in_final', cents, PAT, { charge: 'ch_final', payment_intent: 'pi_ch_final' });
+        objs.charges.push(charge('ch_final', cents, PAT, { invoice: sInv }));
+        objs.invoices.push(sInv);
+      }
+      const db = makeDb({ leads: [lead], invoices: [depositInvoice(o)] });
+      X.setStripe(makeStripe(objs));
+      const res = await X.sync(db, { sinceSec: null, dryRun: !!o.dryRun });
+      return {
+        db, res, id,
+        inv: () => db._dump('invoices').find((i) => i.id === 'INV1'),
+        mirrors: () => db._dump('invoices').filter((i) => i.source === 'stripe'),
+        row: () => db._dump('stripeLedger').find((r) => r.id === id),
+        line: () => (res.charges.concat(res.invoices)).find((c) => c.id === id) || {},
+      };
+    }
+    const snapshot = (s) => JSON.stringify([s.db._dump('invoices'), s.db._dump('stripeLedger').map((r) => [r.id, r.needsReview, r.review && r.review.reason])]);
+
+    console.log('\n7a. $6,000 hand deposit recorded when received + $6,000 Stripe final 10 days later (the reported bug)');
+    {
+      const s = await scenario({ atMs: ms(-10 * DAY), recordedAtMs: ms(-10 * DAY) });
+      ok('the Stripe final payment is credited: paid in full, $0 owed', s.inv().amountPaid === 12000 && s.inv().balanceDue === 0 && s.inv().status === 'paid',
+        JSON.stringify({ p: s.inv().amountPaid, b: s.inv().balanceDue, st: s.inv().status, a: s.line().action }));
+      ok('...as a second payment line, the deposit untouched', s.inv().payments.length === 2 && s.inv().payments[0].method === 'zelle' && s.inv().payments[1].stripeRef === 'ch_final' && s.inv().payments[1].amount === 6000);
+      ok('...not flagged for review, and the charge is on the invoice (no mirror invoice)', s.row().needsReview === false && s.row().match.invoiceId === 'INV1' && s.mirrors().length === 0,
+        JSON.stringify({ n: s.row().needsReview, m: s.row().match }));
+      const before = snapshot(s);
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      ok('a second sync changes nothing (idempotent)', snapshot(s) === before && s.inv().payments.length === 2);
+    }
+
+    console.log('\n7b. the hand entry may be a record of this Stripe payment (no record time, or typed in after it): flag, book nothing');
+    for (const [label, o] of [
+      ['an older hand entry with no record time', { atMs: ms(-10 * DAY) }],
+      ['a hand entry typed in a day AFTER the charge, dated 3 days before it', { atMs: ms(-3 * DAY), recordedAtMs: ms(DAY) }],
+    ]) {
+      console.log('  — ' + label);
+      const dry = await scenario(Object.assign({ dryRun: true }, o));
+      const pv = U.previewModel(dry.res, {});
+      const inBucket = (key) => (pv.groups.find((g) => g.key === key) || { rows: [] }).rows.some((r) => r.id === dry.id);
+      ok('the dry run says "needs review" and the preview lists it under Needs review (not linked, not recorded)',
+        /needs review/.test(dry.line().action) && inBucket('review') && !inBucket('linked') && !inBucket('records'), JSON.stringify({ a: dry.line().action, b: pv.groups.map((g) => g.key + ':' + g.count).join(',') }));
+      ok('...the dry run is not counted as booked money', dry.res.totals.booked === 0, JSON.stringify(dry.res.totals));
+
+      const s = await scenario(o);
+      ok('nothing is booked: the invoice still owes $6,000, one payment, no charge key', s.inv().amountPaid === 6000 && s.inv().balanceDue === 6000 && s.inv().payments.length === 1
+        && !(s.inv().stripeCreditKeys || []).includes('ch_final') && s.mirrors().length === 0, JSON.stringify(s.inv()));
+      const r = s.row();
+      ok('the ledger row is in the review list with a reason', r.needsReview === true && r.review && r.review.reason && r.match.invoiceId === null, JSON.stringify({ n: r.needsReview, rv: r.review, m: r.match }));
+      const msg = (r.review && r.review.message) || '';
+      ok('the message names the amount, the hand entry and what to do about each reading',
+        /\$6,000\.00/.test(msg) && /by hand/.test(msg) && /zelle/i.test(msg) && /second payment/i.test(msg) && /reverse/i.test(msg) && /assign/i.test(msg), msg);
+      ok('the row shows up in the review list the owner sees', U.reviewRows(s.db._dump('stripeLedger')).some((x) => x.id === s.id));
+      ok('the panel offers the matched customer to assign it to', U.suggestionsFor(r, { L1: lead }).some((x) => x.leadId === 'L1' && x.name));
+
+      const snap = snapshot(s);
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      ok('re-syncing keeps it flagged, books nothing, writes nothing new (idempotent)', snapshot(s) === snap && s.row().needsReview === true && s.inv().payments.length === 1
+        && s.db._dump('stripeLedger').filter((x) => x.id === s.id).length === 1);
+
+      const a = await X.assign(s.db, s.id, 'L1', 'OWNER');
+      ok('assigning it is the owner deciding it is a second payment → credited, paid in full', a.ok && a.credited && s.inv().amountPaid === 12000 && s.inv().balanceDue === 0 && s.inv().status === 'paid' && s.inv().payments.length === 2,
+        JSON.stringify({ a, inv: s.inv() }));
+      ok('...the row leaves the review list', s.row().needsReview === false && !s.row().review && s.row().match.method === 'manual');
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      ok('...and a later sync does not credit it again', s.inv().payments.length === 2 && s.inv().amountPaid === 12000);
+    }
+
+    console.log('\n7c. the case the duplicate check was written for stays a duplicate');
+    {
+      const paidUp = { atMs: ms(-1 * DAY), total: 6000, paid: 6000 };
+      const s = await scenario(paidUp);
+      ok('a hand payment that paid the invoice in full + the same Stripe amount → linked, not counted twice', s.inv().amountPaid === 6000 && s.inv().payments.length === 1
+        && (s.inv().stripeCreditKeys || []).includes('ch_final') && s.mirrors().length === 0, JSON.stringify(s.inv()));
+      ok('...reported as already recorded by hand, not in review', s.line().action === 'already_recorded_by_hand' && s.row().needsReview === false, JSON.stringify({ a: s.line().action, n: s.row().needsReview }));
+    }
+
+    console.log('\n7d. nothing else changes');
+    {
+      const five = await scenario({ atMs: ms(-10 * DAY), finalCents: 599900 });
+      ok('a $59.99-short final ($5,999) is a different amount → credited, $1 still owed', five.inv().amountPaid === 11999 && five.inv().balanceDue === 1 && five.inv().payments.length === 2 && five.row().needsReview === false,
+        JSON.stringify(five.inv()));
+      const far = await scenario({ atMs: ms(-40 * DAY), recordedAtMs: ms(-40 * DAY) });
+      ok('a deposit 40 days earlier is outside the 14-day window → credited, paid', far.inv().amountPaid === 12000 && far.inv().status === 'paid' && far.row().needsReview === false);
+      const farNoStamp = await scenario({ atMs: ms(-40 * DAY) });
+      ok('...same without a record time', farNoStamp.inv().amountPaid === 12000 && farNoStamp.row().needsReview === false);
+    }
+
+    console.log('\n7e. an invoice marked paid outside Stripe (the ":oob" key) is held to the review rule, never the record-time rule');
+    {
+      // Typed into the CRM two days BEFORE the owner marked the Stripe invoice paid: normal order for a real duplicate.
+      const s = await scenario({ oob: true, atMs: ms(-3 * DAY), recordedAtMs: ms(-2 * DAY) });
+      ok('not credited, not silently linked: flagged for review', s.inv().payments.length === 1 && s.inv().amountPaid === 6000 && !(s.inv().stripeCreditKeys || []).includes('in_oob:oob')
+        && s.row().needsReview === true && s.row().review && s.row().review.message, JSON.stringify({ inv: s.inv(), row: s.row() }));
+      ok('...the preview puts it under Needs review', /needs review/.test(s.line().action));
+      const paidUp = await scenario({ oob: true, atMs: ms(-3 * DAY), recordedAtMs: ms(-2 * DAY), total: 6000, paid: 6000 });
+      ok('a hand payment that paid that invoice in full is still just linked', paidUp.inv().amountPaid === 6000 && (paidUp.inv().stripeCreditKeys || []).includes('in_oob:oob') && paidUp.row().needsReview === false);
+    }
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
