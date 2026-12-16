@@ -2029,6 +2029,7 @@
     "firestore-rules.install-completed-at.test.js",
     "firestore-rules.photo-exif-fields.test.js",
     "firestore-rules.project-consent.test.js",
+    "firestore-rules.lead-update-budget.test.js",
     "firestore-rules.test.js",
     "inline-html-scripts.test.js",
     "lead-artifact-cleanup.integration.test.js",

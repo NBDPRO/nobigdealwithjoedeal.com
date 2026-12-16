@@ -745,6 +745,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-pconsent-test 'node firestore-rules.project-consent.test.js'
+      # Lead update rule budget (2026-12-10): every client writer of leads/{id} fits Firestore's 1000-expression limit with room, and the must-deny list stays denied by the rule. Own file.
+      - name: Run lead-update budget rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-leadbudget-test 'node firestore-rules.lead-update-budget.test.js'
       # Month close (2026-10-19): monthCloses/{companyId_YYYY-MM}, owner-only writes. Own file.
       - name: Run month-close rules tests under emulator
         run: |
