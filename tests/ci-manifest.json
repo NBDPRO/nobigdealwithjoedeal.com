@@ -935,6 +935,7 @@
     "storm-center-mesh-swaths-2026-11-05.test.js",
     "calendar-phase0-2026-09-29.test.js",
     "calendar-lost-leads-2026-12-16.test.js",
+    "calendar-lost-leads-readers-2026-12-16.test.js",
     "calendar-feed-week-only-2026-12-16.test.js",
     "sms-optout-key.test.js",
     "sms-stop-intent-2026-10-05.test.js",

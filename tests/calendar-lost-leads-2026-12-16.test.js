@@ -9,7 +9,9 @@
  * skips lost leads (layouts/crew.js), but every other place a job's day shows
  * up did not: the phone's .ics feed, the Google "NBD Jobs" calendar (an opaque
  * event there blocks Cal.com for that slot), the 6am morning brief, the Today
- * list and the in-CRM calendar panel.
+ * list and the in-CRM calendar panel. A second pass found the Schedule view's
+ * 7-day busy strip (production-logic.js busyStrip) drew a lost lead's booked
+ * day as a job too.
  *
  * Lost = functions/stage-roles.js isLost (the persisted stageRole wins, the
  * stage name is the fallback) on the server; the client files mirror that rule.
@@ -215,11 +217,84 @@ for (const d of Object.values(L).concat([weekLost, weekOpen])) {
   ok(d.id + ': the board and the feed agree on whether it exists', (EC.leadEvent(d) === null) === (feed === null));
 }
 
+/* ══ E2. the Schedule view's 7-day busy strip (docs/pro/js/production-logic.js) ══ */
+// production.js renderSchedExtras hands every lead to busyStrip, which shades
+// the day's hourly cells 'job', counts it in day.jobs (the "🔨 N" note under
+// the day) and names it in the cell titles. A lost lead's booked day was drawn
+// as a job there.
+console.log('\nE2. 7-day busy strip — busyStrip, same answer as the feed');
+{
+  const PL = require(path.join(ROOT, 'docs', 'pro', 'js', 'production-logic.js'));
+  const DAY = '2026-12-17';
+  const strip = (leads, days) => PL.busyStrip({ today: TODAY, days: days || 7, blocks: [], orders: [], leads });
+  const dayOf = (leads, ymd) => strip(leads).find((d) => d.date === ymd);
+  const shaded = (d) => d.cells.filter((c) => c.kind === 'job').length;
+  const booked = (id, extra) => lead(id, id, Object.assign({}, extra, { scheduledDate: DAY, scheduledStart: '09:00', scheduledDurationMin: 120 }));
+
+  // The reviewer's repro: one lost lead booked on 2026-12-17.
+  const repro = dayOf([lead('a', 'Lost', { firstName: 'ZZ_QA', scheduledDate: DAY, scheduledStart: undefined, stage: 'lost', stageRole: 'lost' })], DAY);
+  ok('a lost lead booked on the day: no job is listed for that day', repro.jobs.length === 0, J(repro.jobs));
+  ok('...and no cell is shaded as a job', shaded(repro) === 0, repro.cells.map((c) => c.kind[0]).join(''));
+
+  for (const id of LOST_IDS) {
+    const d = dayOf([booked(id, L[id])], DAY);
+    ok(id + ': not on the strip (no job, no shaded hour, no title)', d.jobs.length === 0 && shaded(d) === 0 && d.cells.every((c) => c.titles.length === 0), J(d.jobs));
+  }
+  for (const id of KEEP_IDS) {
+    const d = dayOf([booked(id, L[id])], DAY);
+    ok(id + ': still on the strip', d.jobs.length === 1 && d.jobs[0].id === id && shaded(d) === 2, J(d.jobs) + ' ' + shaded(d));
+  }
+
+  // A lost lead among open ones: only it goes, and the neighbour's note and shading stay.
+  const mixed = dayOf([booked('lostBoth', L.lostBoth), booked('open', L.open)], DAY);
+  ok('lost and open on the same day: only the open one is listed', J(mixed.jobs.map((j) => j.id)) === J(['open']), J(mixed.jobs));
+
+  // A multi-day project runs start..end; once lost, none of its days is drawn.
+  const proj = (extra) => lead('proj', 'Proj', Object.assign({ scheduledDate: TODAY, scheduledEndDate: '2026-12-18', scheduledStart: undefined }, extra));
+  const projDays = (extra) => strip([proj(extra)], 4).map((d) => d.jobs.length).join('');
+  ok('a lost multi-day project is on none of its days', projDays({ stage: 'lost', stageRole: 'lost' }) === '0000', projDays({ stage: 'lost', stageRole: 'lost' }));
+  ok('an open multi-day project is on every one of its days', projDays({ stage: 'crew_scheduled', stageRole: 'job' }) === '1110', projDays({ stage: 'crew_scheduled', stageRole: 'job' }));
+
+  // Google busy and a delivery are not leads: they are not part of this change.
+  const withBlock = PL.busyStrip({ today: TODAY, days: 2, leads: [booked('lostBoth', L.lostBoth)], orders: [{ deliveryDate: DAY, store: 'HD' }],
+    blocks: [{ startMs: SW.localToUtcMs(DAY, '13:00'), endMs: SW.localToUtcMs(DAY, '14:00'), titles: ['Dentist'] }] }).find((d) => d.date === DAY);
+  ok('(unchanged) Google busy and a delivery day still show on that day', withBlock.deliveries.length === 1 && withBlock.cells.some((c) => c.kind === 'busy') && shaded(withBlock) === 0);
+}
+
+/* ══ E3. the rest of production-logic.js: tomorrow's installs, and who the crew is double-booked with ══ */
+// tomorrowInstalls already skipped a lead whose stage KEY is "lost", but not a
+// tenant's own lost stage (stageRole lost) nor the legacy "Closed Lost" name, so a
+// cancelled customer still got a 💬 Text "see you tomorrow" row. subConflicts
+// warned "⚠ <sub> is already on <cancelled customer>" for a job that is off.
+console.log('\nE3. tomorrow\'s installs and sub double-booking — production-logic.js');
+{
+  const PL = require(path.join(ROOT, 'docs', 'pro', 'js', 'production-logic.js'));
+  const TOMORROW = '2026-12-17';
+  const ctx = { repName: 'Pat', companyName: 'Test Roofing Co' };
+  const tomorrow = (leads) => PL.tomorrowInstalls(leads, TODAY, ctx).map((r) => r.id);
+  const due = (id, extra) => lead(id, id, Object.assign({}, extra, { scheduledDate: TOMORROW, scheduledStart: '09:00' }));
+  for (const id of LOST_IDS) ok(id + ': no "tomorrow\'s installs" row (so no Text button)', tomorrow([due(id, L[id])]).indexOf(id) === -1, J(tomorrow([due(id, L[id])])));
+  // A lead the client has already normalised carries _stageKey beside its raw stage.
+  ok('a client lead with _stageKey lost: no row', tomorrow([due('ck', { stage: 'Closed Lost', _stageKey: 'lost', _stageRole: 'lost' })]).length === 0);
+  for (const id of ['open', 'reopened']) ok(id + ': still a "tomorrow\'s installs" row', tomorrow([due(id, L[id])]).indexOf(id) !== -1, J(tomorrow([due(id, L[id])])));
+  ok('(unchanged) a finished job (closed) is not an install tomorrow', tomorrow([due('won', L.won)]).length === 0);
+
+  // Sub double-booking: a lost job frees the sub.
+  const range = { start: TOMORROW, end: TOMORROW };
+  const withSub = (id, extra) => due(id, Object.assign({ subId: 'S1' }, extra));
+  const hits = (leads) => PL.subConflicts(leads, 'S1', range, 'me').map((h) => h.id);
+  for (const id of LOST_IDS) ok(id + ': the sub is not "already on" a lost job', hits([withSub(id, L[id])]).indexOf(id) === -1, J(hits([withSub(id, L[id])])));
+  for (const id of KEEP_IDS) ok(id + ': the sub is still "already on" an open or finished job that day', hits([withSub(id, L[id])]).indexOf(id) !== -1, J(hits([withSub(id, L[id])])));
+  const warn = PL.subWarnings({ id: 'S1', name: 'Crew A', certExpires: '2027-12-31' }, range, [withSub('lostBoth', L.lostBoth)], 'me', TODAY);
+  ok('subWarnings carries no double-booking line for a lost job', !warn.some((w) => /already on/.test(w)), J(warn));
+}
+
 /* ══ F. one definition of lost ═════════════════════════════════════ */
 console.log('\nF. the client files and the server agree on what is lost (stage-roles.js isLost)');
 {
   const SR = require(path.join(FN, 'stage-roles.js'));
   const TPF = require(path.join(ROOT, 'docs', 'pro', 'js', 'today-plan.js'));
+  const PLF = require(path.join(ROOT, 'docs', 'pro', 'js', 'production-logic.js'));
   const noop = () => {};
   const win = { addEventListener: noop, fetch: async () => { throw new Error('network disabled'); }, sessionStorage: null, CSS: { escape: (s) => s }, NBDScheduleWindow: SW };
   const ctx = { window: win, document: { addEventListener: noop, getElementById: () => null }, console, setTimeout, clearTimeout, Date, Number, Math, JSON, Array, String, Set, Promise, isFinite, Error, Intl, getComputedStyle: () => ({ display: 'none' }) };
@@ -237,10 +312,15 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
     const listed = today.timed.length + today.untimed.length > 0;
     const feed = CF.normalizeLead(d) === null;
     const home = TPF.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }, { SW }).some((i) => i.source === 'job');
+    const strip = PLF.busyStrip({ today: TODAY, days: 1, blocks: [], orders: [], leads: [d] })[0].jobs.length === 0;
+    const dT = Object.assign({}, d, { scheduledDate: '2026-12-17', subId: 'S1' });
+    const closed = String(d._stageKey || d.stage || '').trim().toLowerCase() === 'closed';   // tomorrow's installs also drops a finished job
+    const tomorrowOff = PLF.tomorrowInstalls([dT], TODAY, { repName: 'Pat', companyName: 'Test Roofing Co' }).length === 0;
+    const subFree = PLF.subConflicts([dT], 'S1', { start: '2026-12-17', end: '2026-12-17' }, 'me').length === 0;
     cells++; if (lost) lostCells++;
-    if (board !== lost || listed === lost || feed !== lost || home === lost) wrong.push(J({ stage, stageRole, lost, board, listed, feed, home }));
+    if (board !== lost || listed === lost || feed !== lost || home === lost || strip !== lost || tomorrowOff !== (lost || closed) || subFree !== lost) wrong.push(J({ stage, stageRole, lost, board, listed, feed, home, strip, tomorrowOff, subFree }));
   }
-  ok('every stage × stageRole combination: board, Today list, Home Today list and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
+  ok('every stage × stageRole combination: board, Today list, Home Today list, busy strip, tomorrow installs, sub double-booking and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
 }
 
 /* ══ G. the real Google sync removes a lead's event once it is lost ═ */
