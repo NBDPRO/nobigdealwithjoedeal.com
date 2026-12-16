@@ -239,6 +239,7 @@ function runDeepLink(search) {
     ok('removeOptionalLine drops it', V2.removeOptionalLine(st().optionalLines[0].code) === true && st().optionalLines.length === 0 && (est().optionalLines || []).length === 0);
 
     section('C. O&P opt-in leaves existing catalog pricing alone');
+    W._user = W._user || { uid: 'u-test' };   // a kept draft needs an owner (main's ask-first open, D4)
     V2.open({ leadId: 'L-cat' });   // another customer → a new estimate
     W._leads.push({ id: 'L-cat', firstName: 'Sam', lastName: 'Ray', address: '3 Oak St' });
     V2.open({ leadId: 'L-cat' });
@@ -266,32 +267,17 @@ function runDeepLink(search) {
     await tick(500);   // the 400 ms autosave
     const d = JSON.parse(vstore[DRAFT_KEY] || 'null');
     ok('the draft records the customer it belongs to', d && d.leadId === 'L-cat' && d.estimateId === null, d && { leadId: d.leadId, estimateId: d.estimateId });
+    // Main's ask-first open (owner decision D4, 2026-12-10) replaced the silent restore this
+    // section first pinned: a new open with unsaved work asks "Continue it, or start new?",
+    // and Start new is a blank estimate (the old work is kept as a draft on this device).
+    let asked = 0;
+    W.NBDEstimateCustomerLink = { ask: () => { asked++; return Promise.resolve('new'); } };
     toasts.length = 0;
     V2.close();
     V2.open({});   // a fresh "new estimate" with no customer
     await tick(50);
-    ok('a fresh estimate with no customer does not restore another customer\'s draft', !toasts.some((t) => /Restored unsaved draft/.test(t)) && !(st().customer && st().customer.leadId) && st().scope.length === 0 && st().passThru.length === 0, { toasts, c: st().customer, n: st().scope.length });
-    // A lead-less draft still restores into a lead-less open.
-    V2.close();
-    vstore[DRAFT_KEY] = JSON.stringify({ mode: 'line-item', tier: 'better', jobMode: 'cash', county: '', scope: [], customer: { name: 'Walk-in', address: '', phone: '', email: '' },
-      passThru: [{ code: 'SVC CUSTOM-1', desc: 'Patch', amount: 90, source: 'custom' }], optionalLines: [], ohpOn: false, taxOn: false, leadId: null, estimateId: null, savedAt: Date.now() });
-    toasts.length = 0;
-    V2.open({});
-    await tick(50);
-    ok('a draft with no customer and no saved estimate still restores (accidental close)', toasts.some((t) => /Restored unsaved draft/.test(t)) && st().passThru.length === 1 && st().customer.name === 'Walk-in', { toasts, pt: st().passThru });
-    // A draft of a saved estimate does not restore into a new one.
-    V2.close();
-    vstore[DRAFT_KEY] = JSON.stringify({ mode: 'line-item', jobMode: 'cash', scope: [], customer: { name: 'Old', address: '', phone: '', email: '' }, passThru: [], leadId: null, estimateId: 'est_123', savedAt: Date.now() });
-    toasts.length = 0;
-    V2.open({});
-    await tick(50);
-    ok('a draft of a saved estimate does not restore into a new estimate', !toasts.some((t) => /Restored unsaved draft/.test(t)) && st().customer.name !== 'Old', { toasts, n: st().customer.name });
-    // The map hand-off (open({ importMeasurements })) still resumes the draft it left.
-    V2.close();
-    vstore[DRAFT_KEY] = JSON.stringify({ mode: 'line-item', jobMode: 'cash', scope: [], customer: { name: 'Map', address: '9 Map St', phone: '', email: '', leadId: 'L-map' }, passThru: [], leadId: 'L-map', estimateId: null, savedAt: Date.now() });
-    V2.open({ importMeasurements: { rawSqft: 2000 } });
-    await tick(50);
-    ok('Draw it → import still resumes the estimate it left for the map', st().customer.name === 'Map' && st().measurements.rawSqft === 2000, { n: st().customer.name, sq: st().measurements.rawSqft });
+    ok('a fresh estimate with no customer asks first, and Start new carries no other customer\'s work', asked === 1 && !(st().customer && st().customer.leadId) && st().scope.length === 0 && st().passThru.length === 0 && st().ohpOn === null, { asked, c: st().customer, n: st().scope.length });
+    delete W.NBDEstimateCustomerLink;
   }
 
   // ════════════════════════════════════════════════════════════════════

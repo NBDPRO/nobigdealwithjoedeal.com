@@ -682,7 +682,7 @@ window.saveEstimate = async function() {
   const notes = document.getElementById('estimateNotes').value.trim();
   // Line items: the total is their sum (in cents), never the Amount box.
   let lineItems = null;
-  if (_logEstHasLines()) {
+  if (typeof _logEstHasLines === 'function' && _logEstHasLines()) {
     if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
       try { await window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1'); } catch (_) { /* refused below */ }
     }

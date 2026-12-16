@@ -235,7 +235,7 @@
       const first = String(lead.firstName || '').trim();
       const email = channel === 'email';
       try {
-        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=2');
+        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=3');
         const C = window.NBDComms;
         return await window.NBDSendConfirm.ask({
           channel: channel,
