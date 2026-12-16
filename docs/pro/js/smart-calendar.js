@@ -309,6 +309,18 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     return out;
   }
 
+  // Is this lead lost? Moving a lead to Lost keeps its scheduledDate, so the
+  // job must be dropped here (2026-12-16; the crew board does the same). Same
+  // rule as functions/stage-roles.js isLost, whose role list and aliases this
+  // mirrors: a persisted stageRole wins, the stage name is the fallback.
+  function _isLostLead(l) {
+    const r = l.stageRole;
+    if (r === 'lost') return true;
+    if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
+    const s = String(l._stageKey || l.stage || '').trim();
+    return s === 'Closed Lost' || s.toLowerCase() === 'lost';
+  }
+
   // Today's install/repair jobs and adjuster meetings from the lead book
   // (calendar hub Phase 0, 2026-09-29). A lead's arrival window
   // (schedule-window.js) decides where it goes:
@@ -335,7 +347,7 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       if (!l || !l.id || l.deleted === true) return;
       const name = `${l.firstName || ''} ${l.lastName || ''}`.trim() || l.address || 'Lead';
 
-      if (!skip.has(l.id)) {
+      if (!skip.has(l.id) && !_isLostLead(l)) {
         const w = W ? W.normalize(l) : null;
         // No module, or a window that contradicts itself: the date alone, as before.
         const onToday = w ? W.coversDay(l, todayYmd) : l.scheduledDate === todayYmd;

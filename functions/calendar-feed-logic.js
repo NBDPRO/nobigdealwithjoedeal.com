@@ -31,6 +31,7 @@
 // its own and cannot require docs/). tests/schedule-window-2026-09-29.test.js
 // holds the two equal.
 const SW = require('./schedule-window');
+const SR = require('./stage-roles');
 
 const PRODID = '-//NBD Pro//Calendar Feed//EN';
 const UID_DOMAIN = 'nobigdealwithjoedeal.com';
@@ -226,6 +227,9 @@ function jobSuffix(doc) {
 function normalizeLead(doc) {
   if (!doc || typeof doc !== 'object') return null;
   if (doc.deleted === true) return null;
+  // A lost lead keeps its scheduledDate (moving a lead to Lost clears nothing
+  // else), but the job is off — the crew board skips it too (2026-12-16).
+  if (SR.isLost(doc)) return null;
   const ymd = String(doc.scheduledDate || '');
   if (!YMD_RE.test(ymd)) return null;
   const name = `${doc.firstName || ''} ${doc.lastName || ''}`.trim();
@@ -261,6 +265,7 @@ function normalizeLead(doc) {
  */
 function normalizeLeadWeek(doc) {
   if (!doc || typeof doc !== 'object' || doc.deleted === true) return null;
+  if (SR.isLost(doc)) return null;                 // a lost lead's plan is off too
   if (YMD_RE.test(String(doc.scheduledDate || ''))) return null;
   const monday = SW.mondayOf(String(doc.scheduledWeek || ''));
   if (!monday) return null;

@@ -77,9 +77,22 @@
     return String(doc.subId || '') || NO_CREW;
   }
 
+  // Is this lead lost? Moving a lead to Lost keeps its scheduledDate, so the
+  // job is dropped here, as the feed and the Google sync do (2026-12-16). Same
+  // rule as functions/stage-roles.js isLost, whose role list and aliases this
+  // mirrors: a persisted stageRole wins, the stage name is the fallback.
+  function isLostLead(doc) {
+    var r = doc.stageRole;
+    if (r === 'lost') return true;
+    if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
+    var s = String(doc._stageKey || doc.stage || '').trim();
+    return s === 'Closed Lost' || s.toLowerCase() === 'lost';
+  }
+
   // A lead's job (day, week plan) → one event, or null.
   function leadEvent(doc, tz) {
     if (!doc || typeof doc !== 'object' || doc.deleted === true) return null;
+    if (isLostLead(doc)) return null;
     var id = String(doc.id || '');
     var ymd = String(doc.scheduledDate || '');
     if (YMD_RE.test(ymd)) {
