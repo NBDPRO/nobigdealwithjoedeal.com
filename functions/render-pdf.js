@@ -57,6 +57,8 @@ const Handlebars = require('handlebars');
 // Kentucky SB 153 + FTC Cooling-Off statutory text — byte-identical copy of
 // docs/pro/js/ky-insurance-law.js (pinned by tests/ky-insurance-law.test.js).
 const KyLaw = require('./ky-insurance-law');
+// The company's Google review code on the invoice (2026-12-16): one link per company, never per customer.
+const InvoiceReviewQr = require('./invoice-review-qr');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -545,6 +547,9 @@ async function resolveDocCompany(companyId) {
           // set name/number without imageUrl gets affiliateRow.hbs's plain
           // text-card fallback, same as the client-side renderer.
           affiliates: Array.isArray(b.affiliates) ? b.affiliates : [],
+          // The tenant's own Google review link, raw: invoice-review-qr.js keeps
+          // it only when it is a Google review / Maps page (never NBD's).
+          reviewUrl: (b.integrations && typeof b.integrations.reviewUrl === 'string') ? b.integrations.reviewUrl : '',
         };
       }
     }
@@ -649,6 +654,19 @@ function buildContractStatutory(payload, contractor, company) {
   return out;
 }
 
+// data:image/png;base64 QR of an https link, or null — the same settings as
+// money-paper.js payQr (the qrcode package, Jo OK'd it 2026-09-30).
+async function reviewQrDataUri(url) {
+  if (!/^https:\/\//i.test(String(url || ''))) return null;
+  try {
+    const QRCode = require('qrcode');
+    return await QRCode.toDataURL(String(url), { errorCorrectionLevel: 'M', margin: 1, width: 360 });
+  } catch (e) {
+    logger.warn('[renderPdf] review QR skipped', { err: e && e.message });
+    return null;
+  }
+}
+
 // ─── Main callable ─────────────────────────────────────────────
 // ─── Shared render helpers (2026-09-30) ─────────────────────────
 // Split out of renderPdf so functions/money-paper.js can render and FILE an
@@ -682,7 +700,11 @@ async function buildDocHtml(templateKey, payload, companyId) {
     }
   }
 
-  const bodyHtml = bodyCompiled(Object.assign({}, payload, { company }, statutory ? { statutory } : {}));
+  // Invoice only: the company's Google review code (invoice-review-qr.js). Set
+  // here, never taken from the payload, so a caller cannot put its own link on
+  // the paper; null (no link set, or the QR failed) prints no block.
+  const review = templateKey === 'invoice' ? { review: await InvoiceReviewQr.reviewBlockFor(company, reviewQrDataUri) } : {};
+  const bodyHtml = bodyCompiled(Object.assign({}, payload, { company }, statutory ? { statutory } : {}, review));
   // Hoisted so the native footer template (page.pdf below) can stamp the same
   // document number the layout puts in the masthead.
   const docNumberForChrome = payload.certNumber || payload.docNumber || '';
