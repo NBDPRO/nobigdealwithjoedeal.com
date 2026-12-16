@@ -251,6 +251,7 @@ async function renderAs(owner) {
   const sb = { window: win, document, console: { log() {}, warn() {}, error() {} }, setTimeout, Promise, Math, JSON, Date, Object, Number, String, Array, parseInt, isNaN };
   vm.createContext(sb);
   vm.runInContext(fs.readFileSync(JS('numbers-logic.js'), 'utf8'), sb, { filename: 'numbers-logic.js' });
+  vm.runInContext(fs.readFileSync(JS('lead-source-scoreboard.js'), 'utf8'), sb, { filename: 'lead-source-scoreboard.js' });
   vm.runInContext(fs.readFileSync(JS('lead-source-roi.js'), 'utf8'), sb, { filename: 'lead-source-roi.js' });
   win.LeadSourceROI.render('roiPanel');
   await flush(); await flush();
@@ -267,7 +268,7 @@ async function renderAs(owner) {
   // Customer surfaces never load the scoreboard (dashboard.html is the rep / owner CRM).
   const pro = path.join(ROOT, 'docs', 'pro');
   const pages = fs.readdirSync(pro).filter((f) => /\.html$/.test(f) && f !== 'dashboard.html');
-  const leaks = pages.filter((f) => /lead-source-roi\.js|sourceScoreboard/.test(fs.readFileSync(path.join(pro, f), 'utf8')));
+  const leaks = pages.filter((f) => /lead-source-roi\.js|lead-source-scoreboard\.js|sourceScoreboard/.test(fs.readFileSync(path.join(pro, f), 'utf8')));
   ok('no other Pro page (portal, estimate view, invoices...) loads the scoreboard', pages.length > 3 && leaks.length === 0, leaks.join());
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

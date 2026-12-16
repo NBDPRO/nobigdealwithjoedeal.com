@@ -112,7 +112,6 @@
   // SAME expenses read as the marketing spend (no second read). null = not read
   // or the read failed: every job then reads "costs missing", never $0 of cost.
   let _costsByLead = null;
-  let _sbRange = 'all';
   let _sbState = '';   // '' not asked | 'loading' | 'done' (loaded, or the load failed)
 
   // Resolves {spendKey: cents}, or null when the read failed (unknown).
@@ -159,13 +158,7 @@
   // job-cost-audit-logic.js sourceScoreboard; the confirmed-source list is
   // lead-source-fixer.js's (its pure part only; its button keeps its own flag).
   // ────────────────────────────────────────────────────────────────────
-  const SB_FILES = ['js/job-cost-audit-logic.js?v=4', 'js/lead-source-fixer.js?v=14'];
-  function _sbDeps() {
-    const A = window.NBDJobCostAudit;
-    const F = window.NBDLeadSourceFixer;
-    const P = F && F._pure;
-    return A && typeof A.sourceScoreboard === 'function' && P ? { A, P } : null;
-  }
+  const SB_FILES = ['js/job-cost-audit-logic.js?v=4', 'js/lead-source-fixer.js?v=14', 'js/lead-source-scoreboard.js?v=1'];
   function _sbLoad() {
     const L = window.ScriptLoader;
     if (_sbState || !L || typeof L.load !== 'function') return;
@@ -174,106 +167,15 @@
       .catch(function () { /* the section says it could not load */ })
       .then(function () { _sbState = 'done'; if (_targetId && document.getElementById(_targetId)) render(_targetId); });
   }
-  const SB_BAND = { target: ['nb-green', 'target'], under: ['lsroi-warn', 'under target'], red: ['nb-red', 'red'], danger: ['nb-red lsroi-danger', 'danger'] };
-  const SB_ROI_CLASS = { green: 'nb-green', yellow: 'lsroi-warn', red: 'nb-red' };
-  const SB_NO_ROI = {
-    source_unconfirmed: 'Source unconfirmed', no_spend: 'Spend not entered', no_sales: 'No sales yet',
-    costs_missing: 'Costs missing', no_finished_jobs: 'No finished jobs yet'
-  };
-  function _sbName(l) {
-    const n = ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || String(l.name || '').trim();
-    return n || String(l.address || '').split(',')[0] || 'Customer';
-  }
-
-  function scoreboardHtml(collectedByLead) {
-    const head = '<div class="lsroi-sb"><div class="lsroi-sb-hdr"><div class="lsroi-sb-title">Profit by confirmed source</div>';
-    const D = _sbDeps();
-    if (!D) {
-      _sbLoad();
-      return window.ScriptLoader ? head + '</div><div class="nb-foot" role="status">' + (_sbState === 'done' ? 'Profit could not load. Refresh the page.' : 'Loading profit…') + '</div></div>' : '';
+  // Payments not read yet (invsReady false) -> the scoreboard says so; never $0 collected.
+  function scoreboardHtml(collectedDollarsByLead, invsReady) {
+    const S = window.NBDSourceScoreboard;
+    if (S && S.ready()) {
+      return S.html({ collectedDollarsByLead, invsReady, costsByLead: _costsByLead, spend: _spend, fetching: _fetching, esc: escHtml, N: N(),
+        rerender: () => { if (_targetId && document.getElementById(_targetId)) render(_targetId); } });
     }
-    const A = D.A, P = D.P, Nn = N();
-    const range = P.rangeFor(_sbRange);
-    const sel = '<select class="lsroi-sb-range" data-lsroi-range aria-label="Time range">' +
-      P.RANGES.map((r) => '<option value="' + escHtml(r.key) + '"' + (r.key === _sbRange ? ' selected' : '') + '>' + escHtml(r.label) + '</option>').join('') + '</select>';
-    if (_costsByLead === null) {
-      return head + sel + '</div><div class="nb-foot" role="status">' + (_fetching ? 'Loading job costs…' : 'Job costs could not be read, so no margin is shown.') + '</div></div>';
-    }
-    const now = Date.now();
-    const sb = A.sourceScoreboard({
-      leads: window._leads || [],
-      collectedByLead: collectedByLead,
-      costsByLead: _costsByLead,
-      spendMonths: _spend && _spend.months ? _spend.months : null,
-      range: range,
-      sources: { keys: P.SOURCE_KEYS, isSourceKey: P.isValidSource, sourceOf: P.sourceOf, labelOf: P.labelOf, spendKeysOf: P.spendKeysOf },
-      isSale: (l) => Nn.isSale(l),
-      hadAppointment: (l) => P.wpReachedInspection(l, now, (x) => Nn.isSale(x)),
-      phaseOf: (l, c) => A.phaseFor(Nn.roleOf(l), c),
-      toMs: Nn.toMs
-    });
-    const money = (c) => c == null ? '—' : Nn.fmtMoney(c);
-    const gm = (pct, band) => {
-      if (pct == null) return '—';
-      const b = SB_BAND[band] || ['', ''];
-      return '<span class="' + b[0] + '">' + escHtml(pct.toFixed(1)) + '%</span><div class="nb-dim nb-xs">' + escHtml(b[1]) + '</div>';
-    };
-    const roi = (r) => r.roi == null
-      ? '<span class="nb-dim">' + escHtml(SB_NO_ROI[r.roiStatus] || '—') + '</span>'
-      : '<span class="' + SB_ROI_CLASS[r.roiBand] + '">' + escHtml(r.roi.toFixed(1)) + ' : 1</span>';
-    const extra = (r) => {
-      const bits = [];
-      if (r.costsMissing) bits.push(r.costsMissing + ' costs missing');
-      if (r.open) bits.push(r.open + ' not finished');
-      if (r.noPayment) bits.push(r.noPayment + ' unpaid');
-      return bits.length ? '<div class="nb-dim nb-xs">' + escHtml(bits.join(' · ')) + '</div>' : '';
-    };
-    const rowHtml = (r) =>
-      '<tr>' +
-        '<td class="lsroi-source">' + escHtml(r.label) + '</td>' +
-        '<td class="lsroi-num">' + r.leads + '</td>' +
-        '<td class="lsroi-num">' + r.appointments + '</td>' +
-        '<td class="lsroi-num">' + r.sales + extra(r) + '</td>' +
-        '<td class="lsroi-num">' + (r.key === 'unconfirmed' ? '—' : money(r.spendCents)) + '</td>' +
-        '<td class="lsroi-num">' + money(r.cacCents) + '</td>' +
-        '<td class="lsroi-num">' + gm(r.gmPct, r.gmBand) + '</td>' +
-        '<td class="lsroi-num">' + roi(r) + '</td>' +
-      '</tr>';
-    const rows = sb.rows.concat(sb.unconfirmed ? [sb.unconfirmed] : []);
-    const T = sb.totals;
-    const tot = (label, val) => '<div class="lsroi-tot"><div class="lsroi-tot-label">' + label + '</div><div class="lsroi-tot-val">' + val + '</div></div>';
-    const totals = '<div class="lsroi-totals">' +
-      tot('Jobs with full costs', String(T.counted)) +
-      tot('Costs missing', String(T.costsMissing)) +
-      tot('Gross profit', T.counted ? money(T.grossProfitCents) : '—') +
-      tot('GM %', gm(T.gmPct, T.gmBand)) +
-      tot('Source unconfirmed', String(sb.unconfirmed ? sb.unconfirmed.leads : 0) + ' leads') +
-      '</div>';
-    const MAX_JOBS = 60;
-    const jobRows = sb.jobs.slice(0, MAX_JOBS).map((j) => {
-      const label = j.source === 'unconfirmed' ? 'Source unconfirmed' : P.labelOf(j.source);
-      let tail;
-      if (j.status === 'ok') {
-        tail = '<td class="lsroi-num">' + money(j.costCents) + (j.estimated ? '<div class="nb-dim nb-xs">includes an estimate</div>' : '') + '</td>' +
-          '<td class="lsroi-num">' + money(j.grossProfitCents) + '</td><td class="lsroi-num">' + gm(j.gmPct, j.band) + '</td>';
-      } else {
-        const why = j.status === 'costs_missing' ? 'Costs missing: ' + j.missingText
-          : j.status === 'no_payment' ? 'No payment collected yet' : 'Not finished yet';
-        tail = '<td class="lsroi-num">' + money(j.costCents) + '</td><td class="lsroi-num" colspan="2"><span class="' + (j.status === 'costs_missing' ? 'lsroi-warn' : 'nb-dim') + '">' + escHtml(why) + '</span></td>';
-      }
-      return '<tr><td class="lsroi-source">' + escHtml(_sbName(j.lead)) + '<div class="nb-dim nb-xs">' + escHtml(label) + '</div></td>' +
-        '<td class="lsroi-num">' + money(j.collectedCents) + '</td>' + tail + '</tr>';
-    }).join('');
-    const more = sb.jobs.length > MAX_JOBS ? '<div class="nb-foot">' + (sb.jobs.length - MAX_JOBS) + ' more jobs not shown (costs missing first, then biggest collected).</div>' : '';
-    return head + sel + '</div>' + totals +
-      '<div class="lsroi-table-wrap"><table class="lsroi-table lsroi-v2"><thead><tr>' +
-        '<th>Source</th><th>Leads</th><th>Appts</th><th>Sales</th><th>Spend</th><th>CAC</th><th>GM %</th><th>Profit ROI</th>' +
-      '</tr></thead><tbody>' + rows.map(rowHtml).join('') + '</tbody></table></div>' +
-      '<div class="nb-foot">Gross profit = money collected minus every logged job cost. A finished job with no crew / sub cost or no materials logged reads "costs missing" and is left out of GM % and Profit ROI until the cost is in (or marked not applicable / costs complete in the Job cost auditor). ' +
-        'CAC = the source’s spend ÷ its sales. Profit ROI = gross profit per finished job ÷ CAC, both from the confirmed source: under 2 : 1 red, 2 : 1 to 3 : 1 yellow, 3 : 1 or better green. A lead with no confirmed source is never in a ratio.</div>' +
-      (sb.jobs.length ? '<div class="lsroi-table-wrap"><table class="lsroi-table lsroi-v2"><thead><tr>' +
-        '<th>Job</th><th>Collected</th><th>Costs</th><th>Gross profit</th><th>GM %</th></tr></thead><tbody>' + jobRows + '</tbody></table></div>' + more : '') +
-      '</div>';
+    _sbLoad();
+    return '<div class="lsroi-sb"><div class="nb-foot" role="status">' + (_sbState === 'done' ? 'Profit could not load. Refresh the page.' : 'Loading profit…') + '</div></div>';
   }
 
   function render(targetId) {
@@ -375,13 +277,7 @@
       '</div>' +
       '<div class="nb-foot">Won % = won ÷ (won + lost); a signed contract counts as won. Booked is job value — projected, not money in hand.' +
         (owner ? ' Spend: your monthly spend per source where entered (Sunday review → Lead spend), else each lead’s own cost.' : '') + '</div>' +
-      (owner ? (_invs ? scoreboardHtml(_centsByLead(collByLead)) : '<div class="lsroi-sb"><div class="nb-foot" role="status">Loading payments for profit…</div></div>') : '');
-  }
-  // collectedByLead is dollars; the scoreboard works in integer cents.
-  function _centsByLead(byLead) {
-    const out = {}, Nn = N();
-    Object.keys(byLead || {}).forEach((id) => { out[id] = Nn.dollarsToCents(byLead[id]); });
-    return out;
+      (owner ? scoreboardHtml(collByLead, !!_invs) : '');
   }
 
   // ────────────────────────────────────────────────────────────────────
@@ -401,14 +297,6 @@
       // edited on the Sunday review).
       // Only re-read when the panel is actually showing; otherwise mark the
       // cache stale and let the next Reports visit refresh it (VW-F11).
-      // The scoreboard's time range (owner only; the select is only drawn for the owner).
-      document.addEventListener('change', (ev) => {
-        const t = ev && ev.target;
-        if (!t || !t.hasAttribute || !t.hasAttribute('data-lsroi-range')) return;
-        const D = _sbDeps();
-        _sbRange = D && D.P.RANGES.some((r) => r.key === t.value) ? t.value : 'all';
-        if (document.getElementById(targetId)) render(targetId);
-      });
       document.addEventListener('leadsChanged', () => {
         const el = document.getElementById(targetId);
         const visible = !!(el && el.offsetParent !== null);
