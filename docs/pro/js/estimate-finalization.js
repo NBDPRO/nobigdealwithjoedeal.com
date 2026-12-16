@@ -635,13 +635,12 @@
     const customer = (meta && meta.customer) || {};
     // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
     const covering = _roofCovering(estimate);
-    // Does this document show package cards? The same test the cards themselves use (meta.tiers holds a tier).
-    // Only then may the underlayment line point at "the package table".
-    const packages = !!(meta && meta.tiers && _tierOrder().some(k => meta.tiers[k]));
+    // "(measured)" only when a measurement report supplied the squares (the builder stamps the report's own area).
+    const measured = S.isReportMeasured(meta && meta.measurements);
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, packages: packages }).map(l => ({ label: l.label, text: l.text })),
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };
@@ -677,14 +676,23 @@
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
-  // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
-  // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
-  // The Payment Terms do not stop there on a Kentucky job: deposit-rule.js also counts a linked lead with a claim
-  // on file as insurance (the Kentucky hold, 2026-10-03). So a Kentucky claim lead priced in Cash mode prints
-  // deductible wording in the Customer Total copy's Payment Terms and plain estimate wording here. Which one the
-  // Itemized copy should follow is an open question for Jo.
-  function _isInsuranceJob(estimate) {
-    return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
+  // The deposit plan of the job this estimate is for: the one the builder stamped, or the deposit rule's own for
+  // the estimate and its linked lead. Both copies read this one answer: Payment Terms on Customer Total, the
+  // insurance or cash wording on Itemized. Without the rule (not loaded) it is the stamp, or null.
+  function _jobDepositPlan(estimate, meta) {
+    const rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
+    return _quoteDepositPlan(rule, estimate, meta || {}, estimate.total, (meta && meta.depositPlan) || estimate.depositPlan || null);
+  }
+
+  // Is this estimate an insurance job? Its own mode (the builder's Insurance / Cash switch, same test as
+  // deposit-rule.js isInsuranceMode), or the job's deposit plan holds it for Kentucky: deposit-rule.js also counts a
+  // linked lead with a claim on file as insurance (the Kentucky hold, 2026-10-03). A Kentucky claim lead priced in
+  // Cash is an insurance job for the wording of BOTH copies (Joe, 2026-12-15): Payment Terms already said nothing
+  // is due at signing, and the Itemized copy is now an insurance scope. The wording follows the job; the price does
+  // not. The estimate keeps its Cash price (tax, rounding, job minimum, per square).
+  function _isInsuranceJob(estimate, meta) {
+    if (String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance') return true;
+    return _isKyPlan(_jobDepositPlan(estimate, meta));
   }
 
   // Insurance additions for the itemized copy of an insurance job (the caller checks the job, not a claim
@@ -736,15 +744,16 @@
 
     // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
-    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
-    const insurance = _isInsuranceJob(estimate);
+    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
+    // exception is the job the deposit rule holds for Kentucky (a claim lead): see _isInsuranceJob.
+    const insurance = _isInsuranceJob(estimate, meta);
     // A per-square price is the price of the package. The lines are the work it takes, not what the price is
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
-    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
+    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
       waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block
@@ -1180,9 +1189,7 @@ ${footer}
     // all-in total); anything else is computed from the estimate + meta.claim.
     // This block used to fall back to its own 50/50 split, which is how the
     // on-screen quote and the server PDF ("25%") came to disagree.
-    const _rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
-    const depositPlan = _quoteDepositPlan(_rule, estimate, meta, estimate.total,
-      meta.depositPlan || estimate.depositPlan || null);
+    const depositPlan = _jobDepositPlan(estimate, meta);
     const deposit = depositPlan ? depositPlan.depositCents / 100 : null;
     const balance = depositPlan ? depositPlan.balanceCents / 100 : null;
     const _planOk = !!(depositPlan && depositPlan.totalCents > 0);
