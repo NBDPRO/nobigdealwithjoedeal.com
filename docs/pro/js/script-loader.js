@@ -155,9 +155,11 @@
     money: [
       'js/stripe-ledger-ui-logic.js?v=1',
       'js/stripe-ledger-panel.js?v=5',
+      // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
+      'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=18'
+      'js/invoice-reminder.js?v=8',
+      'js/money-dashboard.js?v=19'
     ],
     repos: [
       'js/rep-os.js?v=4'
