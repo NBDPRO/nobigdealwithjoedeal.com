@@ -26,6 +26,15 @@
   .lsroi-table.lsroi-v2 th, .lsroi-table.lsroi-v2 td { display: table-cell; }
 }
 
+/* Profit by confirmed source (lead-source-roi.js scoreboardHtml, owner only). */
+.lsroi-sb { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--br, #2a2d35); }
+.lsroi-sb-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.lsroi-sb-title { font-size: 15px; font-weight: 800; color: var(--t, #e8eaf0); }
+.lsroi-sb-range { min-height: 44px; background: var(--s2, #22262e); color: var(--t, #e8eaf0); border: 1px solid var(--br, #2a2d35); border-radius: 8px; padding: 0 10px; font-size: 14px; }
+.lsroi-sb .lsroi-num { font-variant-numeric: tabular-nums; }
+.lsroi-warn { color: var(--ui-warn-text, var(--gold)); }
+.lsroi-danger { font-weight: 800; }
+
 /* ── Required lost-reason sheet ── */
 .nb-sheet-bg { position: fixed; inset: 0; z-index: 9998; background: rgba(0, 0, 0, .7); display: flex; align-items: flex-end; justify-content: center; }
 .nb-sheet { background: var(--s, #1a1d23); color: var(--t, #e8eaf0); border: 1px solid var(--br, #2a2d35); border-radius: 16px 16px 0 0; width: 100%; max-width: 520px; max-height: 92vh; max-height:min(92vh, calc(100dvh - env(safe-area-inset-top, 0px) - 12px)); overflow-y: auto; box-sizing: border-box; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
