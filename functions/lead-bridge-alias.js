@@ -67,7 +67,9 @@ async function readPublic(db, collection, publicId) {
 // The customer card the request was attached to, or the card that customer was
 // merged into since (customer-merge.js trashes the duplicate: deleted +
 // mergedInto), one hop: whatever is written after a merge has to reach the
-// card the rep still sees. A failed read answers the alias itself.
+// card the rep still sees. A failed read answers the alias itself. (The merge
+// does not copy the lead's notes text, so a finish that reads its started line
+// from the notes adds no finish block on the keeper; answers and photos do land.)
 async function followMerge(db, alias) {
   try {
     const snap = await db.collection('leads').doc(alias).get();

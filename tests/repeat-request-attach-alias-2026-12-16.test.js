@@ -619,15 +619,15 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     // Merged into another customer (customer-merge.js trashes the duplicate: deleted + mergedInto).
     const db = world();
     await submit(db, 'estimate_leads', 'est1', REPEAT);
-    const marker = L.startedEstimateNoteFor('est1');
-    // The merge copies the duplicate's notes onto the keeper.
-    db.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer\n\n' + existing(db).notes, source: 'Phone call' });
+    // The merge moves sub-collections and linked docs and fills blank contact fields; it does not copy the
+    // duplicate's notes text, so the keeper has no started line for this request.
+    db.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer', source: 'Phone call' });
     Object.assign(existing(db), { deleted: true, mergedInto: 'keeper1' });
     const keeper = () => db.store.get('leads/keeper1');
     ok('the resolver follows a merge one hop', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')) === JSON.stringify({ id: 'keeper1', attached: true }));
     const token = await mint(db, 'estimate_leads', 'est1');
     const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
-    ok('the thank-you answers reach the keeper, not the trashed copy', out.json.crm === true && /Evening/.test(keeper().notes) && !/Evening/.test(existing(db).notes), { out, trashed: existing(db).notes });
+    ok('the thank-you answers reach the keeper, not the trashed copy', out.json.crm === true && /Evening/.test(keeper().notes) && keeper().notes.indexOf('Kept customer') === 0 && !/Evening/.test(existing(db).notes), { out, keeper: keeper().notes, trashed: existing(db).notes });
     const { req, res } = photoReq(token);
     saved.length = 0;
     await PLP.uploadPublicLeadPhoto(req, res);
@@ -636,7 +636,9 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     const after = finishAfter(before);
     db.store.set('estimate_leads/est1', after);
     const r = await EF.syncCardFromUpdate(db, 'est1', before, after, { FieldValue, wait: noWait });
-    ok('the finish lands on the keeper and takes this request\'s started line off it', r === 'synced' && /Finished the estimate on the website\./.test(keeper().notes) && keeper().notes.indexOf(marker) === -1, { r, notes: keeper().notes });
+    // Known limit, left as is: "this request's finish is still to come" is read from its started line in the
+    // card's notes, which the merge did not carry over, so the finish block is not added on the keeper.
+    ok('a finish with no started line on the keeper adds nothing there (the answers and photos above are what reach it)', r === 'synced' && !/Finished the estimate/.test(keeper().notes), { r, notes: keeper().notes });
     ok('…and nothing is written to the trashed copy', existing(db).deleted === true && !/Finished the estimate/.test(existing(db).notes) && !/Evening/.test(existing(db).notes), existing(db));
     // Only one hop: a keeper that was merged again is where the alias leads, and the writers stop there.
     db.store.set('leads/keeper1', Object.assign({}, keeper(), { mergedInto: 'keeper2' }));
