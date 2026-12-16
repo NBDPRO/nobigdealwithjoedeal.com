@@ -524,12 +524,17 @@
     // server only sees what is saved, so a slice asked after the slice before
     // it was saved also catches a repeat of an earlier slice's row, on every
     // signal (phone, email, name + address), at any row count. A row it
-    // matches with confidence is skipped (already a customer); an uncertain
+    // matches with confidence is skipped (already a customer, including a row
+    // that strongly matches two customers already in the book); an uncertain
     // match is imported flagged for review in Find duplicates. If the server
     // cannot be asked for a slice, the local check below runs for its rows.
     const builtRows = dataRows.map((row) => buildLeadFromRow(row, mapping, headers));
     const SERVER_BATCH = 300;
     let sliceChecks = null;
+    // ZIP of an address for the offline check below: only after the first
+    // comma, so a 5-digit house number ("12345 Reading Rd") is never a ZIP
+    // (the server's zipOf guards the same case). No comma, no ZIP.
+    const zipOf = (a) => { const z = String(a || '').split(',').slice(1).join(',').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/); return z ? z[1] : ''; };
 
     for (let i = 0; i < dataRows.length; i++) {
       if (i % SERVER_BATCH === 0) {
@@ -546,6 +551,11 @@
 
       const sc = sliceChecks && sliceChecks[i % SERVER_BATCH];
       if (sc && sc.decision === 'attach') { skippedDupe++; continue; }
+      // 'several-strong': the row matches two or more customers already in the
+      // CRM with confidence (the book holds a duplicate pair the server will
+      // not pick between). It is already a customer, so skip it; importing it
+      // would add one more copy per listing. Find duplicates handles the pair.
+      if (sc && sc.decision === 'review' && (sc.reasons || []).indexOf('several-strong') !== -1) { skippedDupe++; continue; }
       if (sc && sc.decision === 'review') {
         lead.dupReview = { status: 'pending', candidateIds: (sc.candidateIds || []).filter((id) => !/^__row/.test(id)).slice(0, 10), reasons: (sc.reasons || []).slice(0, 10), source: 'csv-import', at: new Date().toISOString() };
       }
@@ -560,7 +570,6 @@
       // server rule's ZIP conflict), not a duplicate.
       let isDupe = false;
       if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
-        const zipOf = (a) => { const z = String(a || '').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/); return z ? z[1] : ''; };
         const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
         const otherZip = (m) => m.reason === 'Same address' && zipOf(lead.address) && zipOf(m.lead.address) && zipOf(lead.address) !== zipOf(m.lead.address);
         if (matches.some(m => m.confidence === 'high' && !otherZip(m))) {

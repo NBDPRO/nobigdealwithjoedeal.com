@@ -58,6 +58,20 @@
  * sees the phone or email it carried. Accepted: it needs a repeat that is
  * 300+ rows from the row it repeats AND a signal only the skipped row holds.
  *
+ * Repair 4 (2026-12-16, fourth review): a book that already holds a duplicate
+ * pair (two customers with the same phone, not yet merged in Find duplicates)
+ * makes the server answer 'review, several-strong' for a row that matches both
+ * ("never guess which"), and the importer imported that row flagged: one more
+ * copy per listing of a customer who is certainly in the CRM, a regression
+ * against the old local 'Same phone number' / 'Same address' veto. Now a
+ * 'review' whose reasons carry 'several-strong' is skipped like an 'attach'
+ * (counted on the done screen). The handler still answers review /
+ * several-strong (its other callers need the question); only this importer
+ * reads it as "already a customer". A 'review' that is only "possible" (Dan
+ * above) is still imported flagged. The local ZIP read (offline only) also
+ * looks only after the first comma, so a 5-digit house number is never taken
+ * for a ZIP (12345 Reading Rd, ZIP on one side only: skipped, as before).
+ *
  * Offline fallback (the server could not be asked for a slice: callable down,
  * App Check, rate limit, an old deploy): the local LeadDedup check decides, as
  * before, with one change: a 'Same address' match whose two ZIPs differ is
@@ -138,8 +152,10 @@ const BOOK = [
 // serverMode: 'real' = the real checkCustomerMatch handler behind the real
 // client; 'down' = the callable fails (the client returns null);
 // 'down-second' = the first call is answered and every later one fails;
-// 'absent' = customer-match-client.js never loaded.
-function loadImporter(serverMode) {
+// 'absent' = customer-match-client.js never loaded. `book` is the tenant's
+// customers (default BOOK).
+function loadImporter(serverMode, book) {
+  const bookRows = book || BOOK;
   const calls = { addDoc: [], toast: [], handler: 0, batches: [] };
   const doc = fakeDocument();
   const win = {
@@ -168,7 +184,7 @@ function loadImporter(serverMode) {
       // importer has saved so far (addDoc below keeps them in calls.addDoc).
       const deps = {
         db: {},
-        loadTenantLeads: async () => BOOK.map((l) => Object.assign({}, l))
+        loadTenantLeads: async () => bookRows.map((l) => Object.assign({}, l))
           .concat(calls.addDoc.map((d, k) => Object.assign({ id: 'new-' + (k + 1) }, d))),
         recordDecision: async () => {},
       };
@@ -178,7 +194,7 @@ function loadImporter(serverMode) {
     vm.runInContext(CLIENT_SRC, ctx, { filename: 'customer-match-client.js' });
   }
   vm.runInContext(IMPORT_SRC, ctx, { filename: 'data-import.js' });
-  win._leads = BOOK.map((l) => Object.assign({}, l));
+  win._leads = bookRows.map((l) => Object.assign({}, l));
   win._leadsLoaded = true;
   win._user = { uid: 'owner-1' };
   win._userClaims = { companyId: 'co-1' };
@@ -432,6 +448,53 @@ console.log('SERVER ANSWERS THE FIRST SLICE ONLY: the later slice falls back to 
   ok('the repeat in the unanswered slice is skipped by the local check; the new customer lands',
     h.calls.addDoc.length === 301 && names(h).indexOf('New') !== -1 && skippedOn(html) === 1,
     'imported: ' + h.calls.addDoc.length + '; skipped: ' + skippedOn(html));
+}
+
+console.log('A BOOK THAT ALREADY HOLDS A DUPLICATE PAIR: a row that strongly matches the pair is a duplicate, not a new customer');
+{
+  // Find duplicates has not been run yet: the book holds Alice twice (same
+  // phone). A row for Alice matches both strongly, so the server answers
+  // 'review, several-strong' ("never guess which"). The importer treats a
+  // strong match on an existing customer as already in the CRM: skipped.
+  const PAIR = BOOK.concat([{ id: 'a2', firstName: 'Alicia', lastName: 'Nguyen', phone: '5135550101', address: '4 Oak St, Lebanon, OH 45036' }]);
+  const probe = { firstName: 'Alice', lastName: 'Nguyen', phone: '513-555-0101', address: '123 Main St, Mason, OH 45040' };
+  const deps = { db: {}, loadTenantLeads: async () => PAIR.map((l) => Object.assign({}, l)), recordDecision: async () => {} };
+  const out = await F.handleCheckCustomerMatch({ auth: { uid: 'co-1', token: { companyId: 'co-1' } }, data: { probes: [probe], dryRun: true } }, deps);
+  ok('control, handler: a row matching both customers of a duplicate pair still answers review / several-strong',
+    out.results[0].decision === 'review' && out.results[0].reasons.indexOf('several-strong') !== -1
+      && out.results[0].candidateIds.slice().sort().join() === 'a,a2', JSON.stringify(out.results[0]));
+
+  const once = loadImporter('real', PAIR);
+  const htmlOnce = await importCsv(once, HEAD + ROW.alice);
+  ok('a customer who is in the book twice, listed once: nothing imported, the row is skipped',
+    names(once).length === 0 && skippedOn(htmlOnce) === 1, 'imported: ' + names(once).join(', ') + '; skipped: ' + skippedOn(htmlOnce));
+
+  const thrice = loadImporter('real', PAIR);
+  const htmlThrice = await importCsv(thrice, HEAD + ROW.alice + ROW.alice + ROW.alice);
+  ok('...listed three times: nothing imported, all three skipped (no copy per listing)',
+    names(thrice).length === 0 && skippedOn(htmlThrice) === 3, 'imported: ' + names(thrice).join(', ') + '; skipped: ' + skippedOn(htmlThrice));
+
+  const mixed = loadImporter('real', PAIR);
+  const htmlMixed = await importCsv(mixed, HEAD + ROW.carol + ROW.alice + ROW.dan);
+  ok('the rest of the file is unaffected: a new street and a "maybe" (Dan, flagged) still land',
+    names(mixed).join() === 'Carol,Dan' && !!byName(mixed, 'Dan').dupReview && skippedOn(htmlMixed) === 1,
+    'imported: ' + names(mixed).join(', ') + '; skipped: ' + skippedOn(htmlMixed));
+}
+
+console.log('OFFLINE, A 5-DIGIT HOUSE NUMBER: the house number is never read as a ZIP');
+for (const mode of ['down', 'absent']) {
+  const label = mode === 'down' ? 'callable fails' : 'client not loaded';
+  const BIG = [{ id: 'a', firstName: 'Alice', lastName: 'Nguyen', phone: '5135550101', address: '12345 Reading Rd, Mason, OH 45040' }];
+  // The same person and street, no ZIP in the file: still the same address.
+  const h = loadImporter(mode, BIG);
+  const html = await importCsv(h, HEAD + 'Alice,Nguyen,,"12345 Reading Rd"\n');
+  ok('(' + label + ') same 5-digit house number + street, ZIP on only one side: skipped as the same address',
+    names(h).length === 0 && skippedOn(html) === 1, 'imported: ' + names(h).join(', ') + '; skipped: ' + skippedOn(html));
+  // A real ZIP on both sides still tells two houses apart.
+  const h2 = loadImporter(mode, BIG);
+  const html2 = await importCsv(h2, HEAD + 'Bob,Ortiz,,"12345 Reading Rd, Lebanon, OH 45036"\n');
+  ok('(' + label + ') same 5-digit house number + street, a different ZIP on both sides: another house, imported',
+    names(h2).join() === 'Bob' && skippedOn(html2) === 0, 'imported: ' + names(h2).join(', ') + '; skipped: ' + skippedOn(html2));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
