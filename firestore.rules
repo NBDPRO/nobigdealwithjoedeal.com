@@ -5082,6 +5082,25 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── A COMPANY'S OWN TEXTING SENDER (admin-SDK only, 2026-12-12) ──
+    // text_senders/{companyId}: the company's answers (its EIN), its Twilio
+    // subaccount, brand, campaign and number. text_sender_audit/{id}: every
+    // platform-admin step. Read and written only through functions
+    // (textSender, tenant-text-sender-fns.js). A client write could point a
+    // company's texts at another company's number or skip the review.
+    match /text_senders/{id} {
+      allow read, write: if false;
+    }
+    match /text_sender_audit/{id} {
+      allow read, write: if false;
+    }
+    // text_sender_fees/{companyId}__{feeKey}: each Twilio fee billed back to
+    // the company (Joe, 2026-12-12: the roofer pays). One row per fee, written
+    // once, so a client write could bill a company twice or wipe a fee.
+    match /text_sender_fees/{id} {
+      allow read, write: if false;
+    }
+
     // ── MESSAGING KILL SWITCH (admin-SDK only, 2026-10-19) ──
     // messaging_controls/{global,internal}: the master customer-send switch,
     // canary flag and the owner's alert contact. messaging_controls_audit and

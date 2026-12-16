@@ -19,7 +19,7 @@
   'use strict';
   if (typeof window === 'undefined' || window.NBDNextStepActions) return;
   var w = window;
-  var LEAD_EVENTS_JS = '/pro/js/lead-events.js?v=2';
+  var LEAD_EVENTS_JS = '/pro/js/lead-events.js?v=3';
   var SCHED_TITLE = { schedule_inspection: 'Inspection', meet_adjuster: 'Adjuster meeting' };
   var NEEDS_LEAD = { schedule_inspection: 1, meet_adjuster: 1, schedule_job: 1, send_estimate: 1, collect_payment: 1, ask_review: 1, ask_referral: 1, order_materials: 1 };
 

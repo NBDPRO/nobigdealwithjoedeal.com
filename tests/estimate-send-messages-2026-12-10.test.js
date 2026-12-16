@@ -1013,6 +1013,141 @@ async function main() {
     ok('no company name: no "from", and the sentence still ends', t.indexOf('Hi Devon! Here\'s your roof estimate.' + TAIL) === 0, t);
   });
 
+  await section('12. SP-07: the customer page shows "Estimate sent", so the send puts the date and the amount on the estimate, only when the email really went out (owner decision 2026-12-15)', async () => {
+    const stamps = (B) => B.calls.filter((c) => c[0] === 'updateDoc' && /^estimates\//.test(c[1]));
+    const centsOf = (est) => Math.round(Number(est.grandTotal != null ? est.grandTotal : est.total) * 100);
+    const ids = (B) => B.saves().map((s) => s.id);
+    const link = 'https://example.test/pro/esign.html?t=LINK';
+
+    // A send that goes out by email: one small write, after the request, with the stored total in cents.
+    const S = boot();
+    await open(S, { leadId: 'L1' });
+    S.price();
+    const rs = await S.T.sendForSignature();
+    await flush(30);
+    const id = ids(S)[0];
+    const w = stamps(S);
+    ok('fixture: the send went out by email', rs === 'sent' && !!id && S.of('callable').length === 1, [rs, id]);
+    ok('exactly one write on the estimate, after the request was made', w.length === 1 && w[0][1] === 'estimates/' + id
+      && S.calls.findIndex((c) => c[0] === 'updateDoc' && /^estimates\//.test(c[1])) > S.calls.findIndex((c) => c[0] === 'callable'), w);
+    ok('it carries the date (a server timestamp) and the amount in cents, and nothing else',
+      w.length === 1 && Object.keys(w[0][2]).sort().join() === 'signatureSentAt,signatureSentCents' && w[0][2].signatureSentAt === 'ts', w[0] && w[0][2]);
+    const stored = S.fs['estimates/' + id] || {};
+    ok('the amount is the saved total in whole cents (an integer above zero), not a typed or cost figure',
+      w.length === 1 && Number.isInteger(w[0][2].signatureSentCents) && w[0][2].signatureSentCents > 0 && w[0][2].signatureSentCents === centsOf(stored), [w[0] && w[0][2], stored.grandTotal, stored.total]);
+
+    // Sends that did not email the homeowner write nothing to the estimate (owner: only when the email really went out).
+    const none = async (label, setup, run) => {
+      const B = boot();
+      await open(B, { leadId: (setup && setup.lead) || 'L1' });
+      (setup && setup.prep) ? setup.prep(B) : B.price();
+      const r = await run(B);
+      await flush(30);
+      ok(label, stamps(B).length === 0, [r, stamps(B)]);
+      return { B, r };
+    };
+    await none('an in-person Sign Now (nothing is emailed) writes nothing', null, (B) => B.T.sendForSignature({ inPerson: true }));
+    await none('"Link ready, the email did not go out" (link only) writes nothing', null, (B) => {
+      B.W._httpsCallable = () => async () => ({ data: { ok: true, emailed: false, link } });
+      return B.T.sendForSignature();
+    });
+    await none('a request that throws writes nothing', null, (B) => {
+      B.W._httpsCallable = () => async () => { throw Object.assign(new Error('internal'), { code: 'functions/internal' }); };
+      return B.T.sendForSignature();
+    });
+    await none('a request answered "not ok" writes nothing', null, (B) => {
+      B.W._httpsCallable = () => async () => ({ data: { ok: false } });
+      return B.T.sendForSignature();
+    });
+    await none('an answer with no link writes nothing', null, (B) => {
+      B.W._httpsCallable = () => async () => ({ data: { ok: true, emailed: true } });
+      return B.T.sendForSignature();
+    });
+    await none('a refusal before the send (no email on the customer) writes nothing', { lead: 'L2' }, (B) => B.T.sendForSignature());
+    await none('a Kentucky refusal writes nothing', { lead: 'K1', prep: (B) => B.insure() }, (B) => B.T.sendForSignature());
+    await none('an unpriced estimate (nothing to send) writes nothing', { prep: () => {} }, (B) => B.T.sendForSignature());
+
+    // A stored estimate with no usable total is never stamped (the line would show a made-up amount).
+    for (const bad of [0, -5, 'abc', null]) {
+      const B = boot();
+      await open(B, { leadId: 'L1' });
+      B.price();
+      B.W._httpsCallable = () => async (arg) => {
+        const eid = arg.estimateId;
+        B.fs['estimates/' + eid].grandTotal = bad;
+        delete B.fs['estimates/' + eid].total;
+        return { data: { ok: true, emailed: true, link } };
+      };
+      const r = await B.T.sendForSignature();
+      await flush(30);
+      ok('a stored total of ' + JSON.stringify(bad) + ' writes nothing (and the send itself still reports sent)', r === 'sent' && stamps(B).length === 0, [r, stamps(B)]);
+    }
+
+    // The stamp never holds up or breaks the send.
+    const unhandled = [];
+    const onUnhandled = (e) => unhandled.push(String(e && e.message || e));
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const R = boot();
+      await open(R, { leadId: 'L1' });
+      R.price();
+      const realUpdate = R.W.updateDoc;
+      R.W.updateDoc = async (ref, data) => {
+        if (/^estimates\//.test(ref.path)) { R.calls.push(['updateDoc', ref.path, JSON.parse(JSON.stringify(data))]); throw Object.assign(new Error('Missing or insufficient permissions for devon@example.test'), { code: 'permission-denied' }); }
+        return realUpdate(ref, data);
+      };
+      const rr = await R.T.sendForSignature();
+      await flush(40);
+      ok('a refused stamp write: the send still says it went out', rr === 'sent' && /^✓ Sent to devon@example\.test/.test(R.el('v2signStatus').textContent), [rr, R.el('v2signStatus').textContent]);
+      ok('...the write was tried once, and the rep is not shown an error for it', stamps(R).length === 1 && !R.toasts().some((t) => /permission|stamp|sent line/i.test(t)), [stamps(R).length, R.toasts()]);
+      ok('...nothing is left unhandled, and the console line names no customer', unhandled.length === 0 && R.env.logs.some((l) => /estimate-sent stamp failed/.test(l)) && !R.env.logs.some((l) => /devon@example\.test/.test(l)), [unhandled, R.env.logs]);
+
+      const H = boot();
+      await open(H, { leadId: 'L1' });
+      H.price();
+      const realUpdate2 = H.W.updateDoc;
+      H.W.updateDoc = (ref, data) => (/^estimates\//.test(ref.path) ? new Promise(() => {}) : realUpdate2(ref, data));
+      const rh = await Promise.race([H.T.sendForSignature(), tick(800).then(() => 'timeout')]);
+      ok('a stamp write that never answers does not hold the send up (the button is freed)', rh === 'sent' && H.el('v2signBtn').disabled === false, [rh, H.el('v2signBtn').disabled]);
+    } finally { process.removeListener('unhandledRejection', onUnhandled); }
+
+    // A re-send restamps with the new send.
+    const T2 = boot();
+    await open(T2, { leadId: 'L1' });
+    T2.price(2000);
+    await T2.T.sendForSignature();
+    await flush(30);
+    T2.price(3500);
+    const r2 = await T2.T.sendForSignature();
+    await flush(30);
+    const w2 = stamps(T2);
+    const id2 = ids(T2)[0];
+    ok('a re-send writes again, with the total of the version just sent', r2 === 'sent' && w2.length === 2 && w2[1][2].signatureSentCents === centsOf(T2.fs['estimates/' + id2]) && w2[1][2].signatureSentCents !== w2[0][2].signatureSentCents, w2.map((c) => c[2]));
+
+    // A copy is a new estimate that was never sent: Duplicate must not carry the "Estimate sent" stamp onto it (found in
+    // review: a copy attached to a customer printed the original's date and amount, and the needs-attention list read it
+    // as a stale send). The REAL window._duplicateEstimate runs from dashboard-bootstrap.module.js on a stubbed store.
+    {
+      const boot4 = read('docs/pro/js/dashboard-bootstrap.module.js');
+      const dStart = boot4.indexOf('window._duplicateEstimate = async (id) => {');
+      const dEnd = boot4.indexOf('\n  };\n', dStart);
+      ok('fixture: the real _duplicateEstimate is found in dashboard-bootstrap.module.js', dStart > 0 && dEnd > dStart);
+      const written = [];
+      const Wd = { _user: { uid: 'u1' }, _estimates: [{ id: 'E1', name: 'Oak roof', grandTotal: 12345.67, leadId: 'L1', signatureStatus: 'sent', signatureEnvelopeId: 'env1', signedPrice: 99, signatureSentAt: new Date(1700000000000), signatureSentCents: 1234567 }] };
+      const run = new Function('window', 'addDoc', 'collection', 'serverTimestamp', 'loadEstimates', 'db', boot4.slice(dStart, dEnd + 5));
+      run(Wd, async (_c, doc) => { written.push(doc); return { id: 'E2' }; }, () => 'estimates', () => 'ts', async () => {}, {});
+      const newId = await Wd._duplicateEstimate('E1');
+      const cp = written[0] || {};
+      ok('Duplicate returns the new id and writes one copy', newId === 'E2' && written.length === 1, [newId, written.length]);
+      ok('the copy carries no "Estimate sent" stamp (neither the date nor the amount)', !('signatureSentAt' in cp) && !('signatureSentCents' in cp), Object.keys(cp));
+      ok('...nor any other signing state (status, envelope, signed price), as before', !('signatureStatus' in cp) && !('signatureEnvelopeId' in cp) && !('signedPrice' in cp), Object.keys(cp));
+      const Log = require(path.join(ROOT, 'docs', 'pro', 'js', 'customer-estimate-log.js'));
+      ok('fixture: the real sentLine prints a line for the stamped original (so an empty answer for the copy means something)', !!Log && typeof Log.sentLine === 'function' && /^Estimate sent/.test(String(Log.sentLine(Wd._estimates[0]) || '')), Log && Log.sentLine && Log.sentLine(Wd._estimates[0]));
+      ok('...so the customer page prints no "Estimate sent" line for the copy', !!Log && !Log.sentLine(cp), Log && Log.sentLine && Log.sentLine(cp));
+      ok('...and the original keeps its stamp (the source estimate is untouched)', Wd._estimates[0].signatureSentCents === 1234567);
+    }
+  });
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }

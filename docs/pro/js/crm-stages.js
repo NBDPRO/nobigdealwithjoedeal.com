@@ -159,6 +159,10 @@ export const LEGACY_MAP = {
   'Negotiating':    S.NEGOTIATING,
   'Closed Won':     S.CLOSED,
   'Closed Lost':    S.LOST,
+  // NBD-0308 #2 (Joe's live test, 2026-12-14): the names reps say and imports carry.
+  'Sold':           S.CONTRACT_SIGNED,
+  'Scheduled':      S.CREW_SCHEDULED,
+  'Sold/Scheduled': S.CREW_SCHEDULED,
 };
 
 // Reverse: new stage key → closest legacy name (for backward compat)
@@ -308,6 +312,9 @@ export const VIEW_SIMPLE = [
   S.INSPECTED,
   S.ESTIMATE_SUBMITTED,
   S.CONTRACT_SIGNED,
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -333,6 +340,9 @@ export const VIEW_INSURANCE = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -352,6 +362,9 @@ export const VIEW_CASH = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -371,6 +384,9 @@ export const VIEW_FINANCE = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,

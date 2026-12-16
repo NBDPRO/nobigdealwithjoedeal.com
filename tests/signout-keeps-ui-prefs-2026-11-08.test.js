@@ -50,6 +50,15 @@ console.log('\nSIGN-OUT PURGE: device UI prefs stay');
   ok('a key without the nbd/nav prefix is not touched', left.indexOf('unrelated_key') >= 0);
   ok('the prefix rule is narrow: nbd_hk_disabled_ only', purge(['nbd_hk_disabledx', 'nbd_hkey_disabled_x']).length === 0);
 }
+console.log('\nSIGN-OUT PURGE: unsaved estimate drafts (2026-12-15)');
+{
+  // Kept drafts are the one account-shaped key that stays on purpose: every entry carries the uid it was kept
+  // for and is only ever listed or opened for that person (and pruned at 30 days). The one-slot autosave is NOT kept.
+  const left = purge(['nbd_v2_kept_drafts_v1', 'nbd_v2_draft_v1', 'nbd_leads_cache']);
+  ok('the kept-drafts list survives the purge', left.indexOf('nbd_v2_kept_drafts_v1') >= 0);
+  ok('the one-slot autosave draft is still dropped', left.indexOf('nbd_v2_draft_v1') < 0);
+  ok('account data next to it is still dropped', left.indexOf('nbd_leads_cache') < 0);
+}
 console.log('\nSIGN-OUT PURGE: the header tells the truth');
 {
   ok('the method\'s header names the kept groups, sidebar/mode/hotkeys included', /onboarding\/kanban\/sidebar\/mode\/hotkeys\) are deliberately preserved/.test(AUTH));

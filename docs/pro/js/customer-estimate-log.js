@@ -109,6 +109,27 @@
     return bits.join(' · ');
   }
 
+  /**
+   * PURE: "Estimate sent · 12/14/2026 · $12,345.67" for an estimate that was emailed for signature (SP-07),
+   * or '' when it was not. Reads only the two fields the builder writes at send time: signatureSentAt (a
+   * Firestore timestamp or a Date) and signatureSentCents (whole cents, an integer above zero). Anything else
+   * (no stamp, a pending timestamp, 0, a fraction, text) is no line, never a guess. The money is built from
+   * whole cents, not floats.
+   */
+  function sentLine(est) {
+    const e = est || {};
+    const at = e.signatureSentAt;
+    let d = null;
+    if (at instanceof Date) d = at;
+    else if (at && typeof at.toDate === 'function') { try { d = at.toDate(); } catch (_) { d = null; } }
+    if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+    const cents = e.signatureSentCents;
+    if (typeof cents !== 'number' || !Number.isInteger(cents) || cents <= 0) return '';
+    const dollars = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const rest = cents % 100;
+    return 'Estimate sent · ' + d.toLocaleDateString() + ' · $' + dollars + (rest ? '.' + String(rest).padStart(2, '0') : '');
+  }
+
   // ── DOM (customer.html only) ───────────────────────────────────────
   function $(id) { return root.document ? root.document.getElementById(id) : null; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -183,7 +204,7 @@
     });
   }
 
-  const api = { STATUSES, guessNumber, looksLikeEstimatePdf, unloggedEstimatePdfs, normalizeLog, metaLine, resetForm, readForm, renderUnlogged, openFromPdf };
+  const api = { STATUSES, guessNumber, looksLikeEstimatePdf, unloggedEstimatePdfs, normalizeLog, metaLine, sentLine, resetForm, readForm, renderUnlogged, openFromPdf };
   if (root && root.document) root.NBDEstimateLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

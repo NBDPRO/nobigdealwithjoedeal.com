@@ -163,6 +163,11 @@ const cleared = (w) => !w.ls.m.has('nbd_leads_cache') && !w.ls.m.has('nbd_ds_wor
     ok('fail closed keeps the unsent door-knock queue and its size counter', w.ls.m.has('nbd_d2d_sync_queue') && w.ls.m.has('nbd_d2d_queue_last_known_size'));
     ok('control: ...while still clearing A\'s cached data', !w.ls.m.has('nbd_leads_cache'));
 
+    // unsaved estimate drafts are WORK too (kept for their own person through the normal purge, 2026-12-15)
+    const wd = world({ auth: 'never', storage: { nbd_v2_kept_drafts_v1: '[{"id":"k1","uid":"A","keptAt":1}]' } });
+    await FULL(wd)({ uid: 'B' });
+    ok('fail closed keeps the kept estimate drafts too (each entry is read by its own uid only)', wd.ls.m.has('nbd_v2_kept_drafts_v1') && !wd.ls.m.has('nbd_leads_cache'));
+
     // another tab settled this switch while we waited: do not wipe B's live keys
     const r = world({ auth: 'never' });
     setTimeout(() => { r.ls.m.set('nbd_last_uid', 'B'); r.ls.m.set('nbd_b_live', '1'); }, 120);

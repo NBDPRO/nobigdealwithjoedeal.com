@@ -139,7 +139,7 @@ console.log('\n2/3. stage-gate sheet: only the missing fields, pre-filled, re-ch
   const ps = boot.slice(boot.indexOf('window.progressStage = async function'));
   const gate = ps.slice(0, ps.indexOf('Warranty-claim guard'));
   ok('customer page: the gate opens the sheet with the real gate as missingFn', /await sheet\.open\(\{/.test(gate) && /missingFn: _missingRequiredFields/.test(gate));
-  ok('customer page: it saves the patch on the lead, then the move continues', /updateDoc\(doc\(db, 'leads', window\._customerId\), \{ \.\.\.patch/.test(gate) && /if \(!saved\) return;/.test(gate));
+  ok('customer page: it saves the patch on the lead, then the move continues', /updateDoc\(doc\(db, 'leads', window\._customerId\), \{ \.\.\.patch/.test(gate) && /if \(!saved\) (return;|\{[\s\S]*?return;)/.test(gate)); // NBD-0308: a cancel now says so before returning
   ok('customer page: no page exit left in the gate', !/location\.href/.test(gate) && !/Open full editor/.test(gate.replace(/\/\/.*$/gm, '')));
   const html = read('docs/pro/customer.html');
   ok('customer.html loads the sheet + its stylesheet', /<script defer src="js\/stage-gate-sheet\.js\?v=\d+"><\/script>/.test(html) && /css\/stage-gate-sheet\.css\?v=\d+/.test(html));

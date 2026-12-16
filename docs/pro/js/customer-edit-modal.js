@@ -212,10 +212,13 @@ async function saveCustomerEdits() {
       try { window.loadInvoices(window._customerId); } catch (e) {}
     }
     closeEditCustomerModal();
-    if (typeof showToast === 'function') showToast('Customer info updated', 'success');
+    // NBD-0308 (2026-12-15): the stage move (and its "fill these first" sheet)
+    // runs BEFORE the "updated" toast. The toast used to land first, so the
+    // sheet opening under it was easy to miss and the stage quietly stayed.
     if (_si.stage && typeof window.progressStage === 'function') {
       try { await window.progressStage(_si.stage); } catch (e) { console.warn('[editCustomer] stage move failed', e && e.message); }
     }
+    if (typeof showToast === 'function') showToast('Customer info updated', 'success');
   } catch(e) {
     console.error('Save failed:', e);
     if (typeof showToast === 'function') showToast('Failed to save: ' + e.message, 'error');
