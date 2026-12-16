@@ -26,6 +26,13 @@
  *      for another company, and nobody signed in.
  *   C. the roster a company_admin gets is the roster an owner or manager gets:
  *      same rows, same fields, nothing extra.
+ *   D. a DISABLED company_admin is refused. requireTeamAdmin does two things:
+ *      teamAdminDecision, then assertCallerAccountEnabled (an ID token outlives
+ *      the Auth disable by up to an hour, and a company_admin is admitted on
+ *      that token's claims alone). The first version of this fix reused only
+ *      the first half. Covers the second admin and the former owner, an enabled
+ *      one still getting in, an unreadable Auth record failing closed, and pins
+ *      the paths this fix does NOT change (owner, manager, platform admin).
  *
  * Invented data only. Run: node tests/team-list-company-admin-2026-12-16.test.js
  */
@@ -97,7 +104,11 @@ function fakeAuth(users) {
   const err = (code) => Object.assign(new Error(code), { code });
   const rec = (uid) => Object.assign({ uid, disabled: false, metadata: { lastSignInTime: 'Mon, 14 Dec 2026 10:00:00 GMT', creationTime: 'Mon, 01 Jun 2026 10:00:00 GMT' } }, users[uid]);
   return {
-    async getUser(uid) { if (!users[uid]) throw err('auth/user-not-found'); return rec(uid); },
+    async getUser(uid) {
+      if (!users[uid]) throw err('auth/user-not-found');
+      if (users[uid].lookupFails) throw err('auth/internal-error');
+      return rec(uid);
+    },
     async getUserByEmail(email) {
       const uid = Object.keys(users).find((u) => users[u].email === email);
       if (!uid) throw err('auth/user-not-found');
@@ -273,6 +284,74 @@ const REFUSAL = 'Owner, manager, or admin required';
       !asAdmin.err && JSON.stringify(emails(asAdmin)) === JSON.stringify(['admin2@example.test', 'mgr@example.test', 'new@example.test', 'owner@example.test', 'rep@example.test', 'view@example.test'])
       && asAdmin.out.members.find((m) => m.uid === 'repUid').leadCount === 2 && asAdmin.out.members[0].uid === 'ownerUid' && asAdmin.out.members[0].leadCount === 1,
       asAdmin.err ? asAdmin.err.message : JSON.stringify(emails(asAdmin)));
+  }
+
+  // ═════════════════════════════════════════════════════════════════════
+  console.log('D. a disabled company_admin is refused (the Auth record decides, not the token)');
+  {
+    // Same token before and after: the claims in the ID token never change when
+    // the Auth account is disabled, which is the whole point of the guard.
+    const SUSPENDED = /suspended/;
+    users.adminUid.disabled = true;
+    const tokenWhileDisabled = JSON.stringify(tokenOf('adminUid'));
+    const off = await listAs('adminUid');
+    ok('a DISABLED company_admin of co1 (token still valid) is refused',
+      !!off.err && off.err.code === 'permission-denied' && SUSPENDED.test(off.err.message), off.err ? off.err.code + ': ' + off.err.message : 'got a roster');
+    ok('...and gets no roster at all', off.out === null);
+    const offAsking = await listAs('adminUid', { companyId: 'co1' });
+    ok('...also when it names its own company explicitly', !!offAsking.err && offAsking.err.code === 'permission-denied' && SUSPENDED.test(offAsking.err.message));
+
+    users.adminUid.disabled = false;
+    const on = await listAs('adminUid');
+    ok('the SAME account re-enabled gets the roster again (same token claims)',
+      !on.err && on.out.success === true && on.out.companyId === 'co1' && JSON.stringify(tokenOf('adminUid')) === tokenWhileDisabled, on.err && (on.err.code + ': ' + on.err.message));
+    ok('...and it is the same roster as before it was disabled', !on.err && JSON.stringify(on.out.members) === JSON.stringify(asAdmin.out.members));
+
+    // The former owner after the hand-off is a company_admin too.
+    users.ow1.disabled = true;
+    const formerOff = await listAs('ow1');
+    ok('a DISABLED former owner (now company_admin of ow1) is refused',
+      !!formerOff.err && formerOff.err.code === 'permission-denied' && SUSPENDED.test(formerOff.err.message), formerOff.err ? formerOff.err.code + ': ' + formerOff.err.message : 'got a roster');
+    users.ow1.disabled = false;
+    const formerOn = await listAs('ow1');
+    ok('...and gets the roster once re-enabled', !formerOn.err && formerOn.out.companyId === 'ow1', formerOn.err && formerOn.err.message);
+
+    // Fail closed: an account whose Auth record cannot be read is not an admin either.
+    users.adminUid.lookupFails = true;
+    const unreadable = await listAs('adminUid');
+    ok('a company_admin whose Auth record cannot be read is refused (fail closed, unavailable)',
+      !!unreadable.err && unreadable.err.code === 'unavailable' && unreadable.out === null, unreadable.err ? unreadable.err.code + ': ' + unreadable.err.message : 'got a roster');
+    delete users.adminUid.lookupFails;
+
+    // A caller who is not admitted at all still gets the original refusal and
+    // never reaches the account check (nothing to leak about their account).
+    users.repUid.disabled = true;
+    const repOff = await listAs('repUid');
+    ok('a disabled sales_rep still gets the ordinary refusal, not the suspended one',
+      !!repOff.err && repOff.err.code === 'permission-denied' && repOff.err.message === REFUSAL, repOff.err ? repOff.err.message : 'got a roster');
+    users.repUid.disabled = false;
+    users.otherAdminUid.disabled = true;
+    const otherOff = await listAs('otherAdminUid', { companyId: 'co1' });
+    ok('a disabled company_admin of ANOTHER company asking for co1 still gets "Cannot view another company"',
+      !!otherOff.err && otherOff.err.message === 'Cannot view another company', otherOff.err ? otherOff.err.message : 'got a roster');
+    users.otherAdminUid.disabled = false;
+
+    // PINS for what this fix leaves alone. These admitted callers pre-date the
+    // company_admin change and have no account check in this callable; the notes
+    // on the fix say why they were not widened. Flip these only in a PR that
+    // decides to guard them (Jo's call), not as a side effect.
+    users.ownerUid.disabled = true;
+    const ownerOff = await listAs('ownerUid');
+    ok('PIN (unchanged, pre-existing): a disabled OWNER still lists the roster', !ownerOff.err && ownerOff.out.companyId === 'co1', ownerOff.err && ownerOff.err.message);
+    users.ownerUid.disabled = false;
+    users.mgrUid.disabled = true;
+    const mgrOff = await listAs('mgrUid');
+    ok('PIN (unchanged, pre-existing): a disabled MANAGER still lists the roster', !mgrOff.err && mgrOff.out.companyId === 'co1', mgrOff.err && mgrOff.err.message);
+    users.mgrUid.disabled = false;
+    users.platformUid.disabled = true;
+    const platOff = await listAs('platformUid', { companyId: 'co1' });
+    ok('PIN (unchanged, pre-existing): a disabled PLATFORM admin still lists any company', !platOff.err && platOff.out.companyId === 'co1', platOff.err && platOff.err.message);
+    users.platformUid.disabled = false;
   }
 
   Module._load = realLoad;
