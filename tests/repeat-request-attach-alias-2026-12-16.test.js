@@ -41,6 +41,9 @@
  *      the finish and the fill-only email still land
  *   D4. the matched customer's card is deleted (no retry loop) or merged into
  *      another (the writers follow it one hop)
+ *   D5. a merge pointer is followed only into the same company: `mergedInto` is
+ *      writable by the card's own rep, so a pointer at another company's card
+ *      (or at no card) must not aim the public writers there
  *   E. the new-lead push deep link opens the matched card; E2. it waits for
  *      the bridge when it gets there first
  *   F. controls: a request that got its own card behaves exactly as before
@@ -51,10 +54,16 @@
  * functions/lead-bridge-alias.js): anyone who knows a customer's phone or
  * email can submit a web request that is attached to that customer's card, and
  * with its photo grant add up to 10 photos per request to that customer's
- * gallery, plus appended notes. The tests above pin what a visitor can NOT do
- * to the card (name, contact, consent, scheduling, referral code); they do not
- * pin the photo and note appends, which await Jo's call (accept, hold the
- * photos as unreviewed, or cap per customer).
+ * gallery, plus appended notes. The attach itself (attachPatch, on main since
+ * #3484) also fills a blank email, phone, alternate phone and address on the
+ * card from the request. After the attach, the tests above pin what a visitor
+ * can NOT do through the alias paths (change the name, address, phone, map
+ * point or consent, set a last name, the scheduling choice or a referral
+ * code); they do not pin the photo and note appends, which await Jo's call
+ * (accept, hold the photos as unreviewed, or cap per customer). The photo is
+ * filed under the tenant owner's userId, so a sales_rep who owns the matched
+ * card does not see it in their own gallery (owner, admin and manager do); that
+ * is part of the same open question and is not pinned either.
  *
  * Drives the real modules with firebase stubbed at the module loader and an
  * in-memory Firestore. Synthetic data only (555-01xx, example.test).
@@ -651,6 +660,65 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     // A trashed card with no mergedInto (deleted only) stays the target: the rep may restore it.
     delete existing(db).mergedInto;
     ok('a card that was only trashed stays the target', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
+  }
+
+  console.log('\nD5. a merge pointer is followed only inside the customer\'s own company');
+  {
+    // firestore.rules does not freeze `mergedInto`, so a lead's own rep can write any id there from the
+    // browser, and the public writers (admin SDK, no rules) would then write to that card. Cross-company
+    // probe 2026-12-16: a co-a lead's mergedInto set to a co-b lead's id (and to 'calcom__123456') was
+    // allowed, and the thank-you notes, the blank-email fill, the photo and the push link all followed it.
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const VICTIM = { companyId: 'other-co', userId: 'other-uid', firstName: 'Vic', lastName: 'Tim', phone: '5135550133', phoneDigits: '5135550133', address: '9 Elm Ct, Mason, OH 45040', stage: 'new', notes: 'Victim notes', source: 'Phone call' };
+    db.store.set('leads/victim1', JSON.parse(JSON.stringify(VICTIM)));
+    existing(db).mergedInto = 'victim1'; // what the owner writes: the pointer only, no merge
+    const victim0 = JSON.stringify(db.store.get('leads/victim1'));
+    const token = await mint(db, 'estimate_leads', 'est1');
+    ok('the resolver does not follow a pointer into another company', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')) === JSON.stringify({ id: 'existing1', attached: true }), await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1'));
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('the thank-you answers stay on the customer\'s own card', out.json.crm === true && /Evening/.test(existing(db).notes), { out, notes: existing(db).notes });
+    const { req, res } = photoReq(token);
+    saved.length = 0;
+    await PLP.uploadPublicLeadPhoto(req, res);
+    ok('a photo is filed on the customer\'s own card', res.code === 200 && photos(db).length === 1 && photos(db)[0].leadId === 'existing1' && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, { ps: photos(db), saved });
+    delete existing(db).email;
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'attacker@example.test' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('the blank-email fill stays on the customer\'s own card', existing(db).email === 'attacker@example.test', existing(db));
+    pushes.length = 0;
+    await LA._internal.alertJoe('estimate_leads', Object.assign({}, REPEAT), 'est1', { ack: false });
+    ok('the push link opens the customer\'s own card', pushes[0] && pushes[0].data.leadId === 'existing1', pushes[0] && pushes[0].data);
+    ok('nothing at all was written to the other company\'s card', JSON.stringify(db.store.get('leads/victim1')) === victim0, db.store.get('leads/victim1'));
+    ok('…and no photo carries its id', photos(db).every((p) => p.leadId !== 'victim1'), photos(db));
+
+    // A pointer at an id that is no card at all (a calendar-booking id, a made-up id) is not followed either.
+    existing(db).mergedInto = 'calcom__123456';
+    const out2 = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Morning' }, { wait: noWait });
+    ok('a pointer at a card that does not exist is not followed, and no card is made there', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1' && out2.json.crm === true && /Morning/.test(existing(db).notes) && !db.store.has('leads/calcom__123456'), { out2, notes: existing(db).notes });
+
+    // The tenant is the card's companyId, or its owner's uid when it has none (a solo owner's legacy card).
+    const merged = (keep) => { db.store.set('leads/keeper2', keep); Object.assign(existing(db), { deleted: true, mergedInto: 'keeper2' }); return ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1'); };
+    ok('control: a keeper with the same companyId is followed', (await merged({ companyId: OWNER, userId: 'rep-uid', notes: 'k' })).id === 'keeper2');
+    ok('control: a keeper that has only the same owner uid (no companyId) is followed', (await merged({ userId: OWNER, notes: 'k' })).id === 'keeper2');
+    ok('a keeper with no company and no owner is not followed', (await merged({ notes: 'k' })).id === 'existing1');
+    ok('a keeper owned by someone else, with no companyId, is not followed', (await merged({ userId: 'other-uid', notes: 'k' })).id === 'existing1');
+    const soloAlias = { companyId: 'co-a', userId: 'rep-a', deleted: true, mergedInto: 'keeper2' };
+    db.store.set('leads/existing1', soloAlias);
+    ok('control: two reps of one company (different owner uids) is the same company', (await merged({ companyId: 'co-a', userId: 'rep-b', notes: 'k' })).id === 'keeper2');
+    db.store.set('leads/existing1', { deleted: true, mergedInto: 'keeper2' });
+    ok('a customer card with no company and no owner is not followed anywhere', (await merged({ companyId: OWNER, userId: OWNER, notes: 'k' })).id === 'existing1');
+    // A failed read of the keeper answers the alias, like every other failed read here.
+    db.store.set('leads/existing1', { companyId: OWNER, userId: OWNER, deleted: true, mergedInto: 'keeper2' });
+    const realCol = db.collection;
+    db.collection = (c) => {
+      const col = realCol(c);
+      if (c !== 'leads') return col;
+      const realDoc = col.doc;
+      col.doc = (id) => { const r = realDoc(id); if (id === 'keeper2') r.get = async () => { throw new Error('unavailable'); }; return r; };
+      return col;
+    };
+    ok('a failed read of the keeper answers the card the request was attached to', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
+    db.collection = realCol;
   }
 
   // ════════════════════════════════════════════════════════════════════

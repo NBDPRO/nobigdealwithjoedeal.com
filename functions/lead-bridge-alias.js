@@ -16,7 +16,8 @@
  *
  * Writers that run on the same create event as the bridge (the photo upload,
  * the new-lead push) wait for it briefly (resolveCrmLeadSettled); every writer
- * follows a merge of the customer's card one hop (followMerge).
+ * follows a merge of the customer's card one hop, inside the same company
+ * (followMerge).
  *
  * OPEN OWNER DECISION (Jo, not yet answered): the bridge attaches a request to
  * a customer on a phone or an email alone (or a same-street plus name match),
@@ -27,11 +28,34 @@
  * sharedWithHomeowner false; re-encoded, EXIF stripped), and the thank-you
  * answers and repeat-request notes append text to the card the same way. Only
  * the per-IP limits stop repeats (submit 20 a minute, upload 30 per 10
- * minutes). What the visitor can NOT do through an attached request: change
- * the card's name, address, phone, map point or consent, set a last name,
- * its scheduling choice or a referral code (estimate-funnel.js buildCrmPatch,
- * public-lead-photos.js _applyIntake). Options: accept it as it is, or hold an
- * attached request's photos as unreviewed, or cap them per customer.
+ * minutes).
+ *
+ * What the attach does to the card (customer-match-logic.js attachPatch, on
+ * main since #3484, not added by the alias): it appends a "Repeat ... request"
+ * block to the notes and fills what the card has BLANK from the request: the
+ * email, the phone, the alternate phone (a request that matched on the email
+ * with a different phone, when the card has no alternate), and the address.
+ * After the attach a visitor can NOT change the card's name, address, phone,
+ * map point or consent, set a last name, its scheduling choice or a referral
+ * code through the alias paths (estimate-funnel.js buildCrmPatch,
+ * public-lead-photos.js _applyIntake); the one fill left there is a blank email.
+ *
+ * Where the photos show: the web photo is filed under the tenant OWNER's userId
+ * (public-lead-photos.js, target.ownerUid), not the matched card's owner. The
+ * CRM gallery reads photos by leadId plus userId == the signed-in user (and a
+ * companyId scope for company_admin, manager and viewer only: photo-engine.js,
+ * photo-cache.js scopesFor). So the owner, an admin and a manager see an
+ * attached photo; a sales_rep who owns the matched card does not, although it
+ * has the right leadId. (On a card the bridge made, the card's owner IS the
+ * tenant owner, so nothing was missing there; the gap comes with attached
+ * cards that a rep owns.) Setting the photo's userId to the matched card's
+ * owner would fix it, but the Storage path stays under the owner's uid and has
+ * to keep agreeing with the photo doc (lead-artifact-paths photoObjectUid), so
+ * it needs its own check, and it is left alone here.
+ *
+ * Options: accept it as it is, or hold an attached request's photos as
+ * unreviewed, or cap them per customer (and, separately, file them under the
+ * matched card's owner).
  *
  * No Firebase imports on purpose: estimate-funnel.js loads this inside the
  * public gateway, which must not pull in Storage or sharp.
@@ -64,17 +88,38 @@ async function readPublic(db, collection, publicId) {
   return { exists: !!data, alias: aliasOf(data), createdMs: createdMsOf(data) };
 }
 
+// The company a lead card belongs to: its companyId, or its owner's uid for a
+// solo owner's card that has none (companyId == uid). '' when the card names
+// neither. The same rule as customer-merge-logic.js tenantOf, copied here
+// because that file pulls in jobs-logic and this module stays light.
+const tenantOf = (card) => String((card && (card.companyId || card.userId)) || '');
+
 // The customer card the request was attached to, or the card that customer was
 // merged into since (customer-merge.js trashes the duplicate: deleted +
 // mergedInto), one hop: whatever is written after a merge has to reach the
 // card the rep still sees. A failed read answers the alias itself. (The merge
 // does not copy the lead's notes text, so a finish that reads its started line
 // from the notes adds no finish block on the keeper; answers and photos do land.)
+//
+// The pointer is only followed into the same company. `mergedInto` is a field
+// the card's own rep can write from the browser (firestore.rules does not
+// freeze it), and the writers that follow it use the admin SDK, which skips the
+// rules: an unchecked pointer would let that rep aim a public request's notes,
+// blank-email fill, photos and push link at any card in any company (and read
+// whether an id exists, from the answer). A merge only ever joins two cards of
+// one company (customer-merge.js mergeBlockedReason), so a pointer that leaves
+// the company, or names a card that is not there, is not a merge: the alias
+// itself stays the target.
 async function followMerge(db, alias) {
   try {
     const snap = await db.collection('leads').doc(alias).get();
-    const m = snap && snap.exists ? (snap.data() || {}).mergedInto : '';
-    return typeof m === 'string' && m.trim() && m.indexOf('/') === -1 ? m.trim() : alias;
+    const card = snap && snap.exists ? (snap.data() || {}) : null;
+    const m = card ? card.mergedInto : '';
+    const keepId = typeof m === 'string' && m.trim() && m.indexOf('/') === -1 ? m.trim() : '';
+    if (!keepId || keepId === alias) return alias;
+    const keep = await db.collection('leads').doc(keepId).get();
+    const company = tenantOf(card);
+    return keep && keep.exists && company && tenantOf(keep.data()) === company ? keepId : alias;
   } catch (_) {
     return alias;
   }
