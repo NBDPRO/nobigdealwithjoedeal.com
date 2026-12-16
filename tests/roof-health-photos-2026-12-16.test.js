@@ -31,6 +31,7 @@ const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const RR = require(path.join(ROOT, 'docs', 'pro', 'js', 'roof-report.js'));
 const CW = require(path.join(ROOT, 'docs', 'pro', 'js', 'claim-wording-filter.js'));
+const { parseTags, sliceFn, loadInVm, makeDom, fire, click } = require('./lib/src-kit');
 
 let passed = 0, failed = 0;
 const fails = [];
@@ -179,16 +180,58 @@ section('6. Photo selection: homeowner curation and order');
   ok('when the rep marked any photo shared, only those print', cur.map((p) => p.id).join() === 'x');
 }
 
-section('7. Share pipeline unchanged; nothing sent unless the rep says yes');
-{
-  const ENG = read('docs/pro/js/inspection-report-engine.js');
-  const share = ENG.slice(ENG.indexOf('async _shareReport(reportId)'));
-  ok('_shareReport still calls createReportShareToken with { reportId } only', /httpsCallable\(window\._functions, 'createReportShareToken'\)[\s\S]{0,80}await fn\(\{ reportId \}\)/.test(share.slice(0, 1200)));
-  ok('saveReport still writes reports/{id} with userId + companyId', /setDoc\(doc\(window\._db, REPORTS_COLLECTION, reportId\), reportDoc\)/.test(ENG) && /userId: window\._user\.uid/.test(ENG));
-  ok('saveReport takes the caller\'s type when there is no engine template', /type: this\.getTemplate\(templateId\)\?\.name \|\| reportData\.type \|\| null/.test(ENG));
-  ok('saveReport never writes an undefined metadata field', /inspectorName: reportData\.inspectorName === undefined \? null : reportData\.inspectorName/.test(ENG));
-  const PI = read('docs/pro/js/property-intel.js');
-  ok('the public-records Roof Report names its type too (share email reads "Roof Health Report")', /saveReport\(leadId, 'roof-health', \{[\s\S]{0,200}type: 'Roof Health Report'/.test(PI));
+// 7. Share pipeline unchanged. The REAL inspection-report-engine.js runs in a
+// vm; its dynamic import() of the Firebase SDK is pointed at fakes, so the
+// checks read what saveReport writes and what _shareReport calls.
+async function engineChecks() {
+  section('7. Share pipeline unchanged; nothing sent unless the rep says yes');
+  const engFile = 'docs/pro/js/inspection-report-engine.js';
+  const writes = [], callables = [], toasts = [];
+  const sdk = {
+    doc: (db, coll, id) => ({ db, path: coll + '/' + id }),
+    setDoc: async (ref, data) => { writes.push({ ref, data }); },
+    collection: () => ({}),
+    serverTimestamp: () => ({ __ts: true }),
+    getFunctions: () => ({ __fns: true }),
+    httpsCallable: (fns, name) => async (payload) => { callables.push({ name, payload }); return { data: { shareUrl: 'https://example.test/report/t' } }; },
+  };
+  const engSrc = { [engFile]: read(engFile).replace(/\bimport\(/g, '__import(') };
+  const ctx = loadInVm(engFile, {
+    __import: async () => sdk,
+    _db: { __db: true }, _user: { uid: 'u1' }, _userClaims: { companyId: 'co1' },
+    showToast: (m, t) => toasts.push([m, t]),
+    navigator: {}, document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; } },
+    setTimeout, clearTimeout,
+  }, { src: engSrc });
+  const Engine = ctx.InspectionReportEngine;
+  const id = await Engine.saveReport('lead_demo_1', 'roof-health', { html: '<p>x</p>', type: 'Roof Health Report', data: { source: 'job-photos', photoCount: 2 }, photoIds: ['p1', 'p2'] });
+  const w = writes[0] || { ref: {}, data: {} };
+  ok('saveReport writes reports/{id} for the lead', /^report_\d+$/.test(String(id)) && w.ref.path === 'reports/' + id && w.data.leadId === 'lead_demo_1');
+  ok('the doc keeps userId + companyId (the /reports rules key off them)', w.data.userId === 'u1' && w.data.companyId === 'co1');
+  ok('saveReport takes the caller\'s type when there is no engine template', w.data.type === 'Roof Health Report');
+  const deepKeys = (o) => Object.keys(o).every((k) => o[k] !== undefined && (o[k] === null || typeof o[k] !== 'object' || deepKeys(o[k])));
+  ok('no undefined field anywhere (Firestore refuses one)', deepKeys(w.data) && w.data.metadata.inspectorName === null && w.data.metadata.propertyAddress === null);
+  ctx._functions = null; ctx._httpsCallable = null;
+  await Engine._shareReport('report_123');
+  ok('_shareReport still calls createReportShareToken with { reportId } only',
+    callables.length === 1 && callables[0].name === 'createReportShareToken' && JSON.stringify(callables[0].payload) === '{"reportId":"report_123"}');
+
+  // The public-records Roof Report (property-intel.js) names its type too, so
+  // its share email reads "Roof Health Report". Its real function runs here.
+  const piFn = sliceFn(read('docs/pro/js/property-intel.js'), 'shareRoofReport', { unique: true });
+  const saves = [];
+  const pctx = vm.createContext({
+    window: {
+      _lastIntel: { leadId: 'lead_demo_1', address: '100 Example Ave' },
+      RoofReport: { buildRoofReportHtml: () => '<p>records</p>' },
+      InspectionReportEngine: { saveReport: async (l, t, d) => { saves.push({ l, t, d }); return 'report_9'; }, _shareReport: async () => {} },
+      showToast() {}, _brand: () => ({}),
+    },
+    console, Date, Promise,
+  });
+  vm.runInContext(piFn + '\nthis.run = shareRoofReport;', pctx);
+  await pctx.run();
+  ok('the public-records Roof Report saves with type "Roof Health Report"', saves.length === 1 && saves[0].t === 'roof-health' && saves[0].d.type === 'Roof Health Report');
 }
 
 // Behavioural: run the browser glue against a fake window.
@@ -228,26 +271,50 @@ async function glueChecks() {
   ok('rep says yes → the existing _shareReport runs once for that report', yes.calls.share.length === 1 && yes.calls.share[0] === 'report_123');
 }
 
-function pickerChecks() {
+// 8. The REAL picker runs over the REAL #photoReportPicker markup from
+// customer.html (tests/lib's small fake DOM): pick the Roof Health card, type
+// a summary, press Generate.
+async function pickerChecks() {
   section('8. The customer page\'s Photo Report picker offers it');
-  const HTML = read('docs/pro/customer.html');
-  const PICK = read('docs/pro/js/customer-photo-report-picker.js');
-  const DASH = read('docs/pro/dashboard.html');
-  ok('picker has a Roof Health card (data-prp-preset="roofhealth")', /data-prp-preset="roofhealth"/.test(HTML) && /Roof Health/.test(HTML));
-  ok('Generate on the Roof Health preset runs RoofReport.buildFromJobPhotos for the open customer', /state\.mode === 'roofhealth'[\s\S]{0,200}runRoofHealth\(rh\)/.test(PICK) && /RR\.buildFromJobPhotos\(leadId, input\)/.test(PICK) && /var leadId = window\._customerId/.test(PICK));
-  ok('roof-report.js is loaded on demand when the page lacks it', /ScriptLoader\.load\(ROOF_REPORT_SRC\)/.test(PICK));
-  const want = (DASH.match(/js\/roof-report\.js\?v=(\d+)/) || [])[1];
-  const got = (PICK.match(/ROOF_REPORT_SRC = 'js\/roof-report\.js\?v=(\d+)'/) || [])[1];
-  ok('the on-demand src carries the same ?v= as dashboard.html', want && want === got, want + ' vs ' + got);
-  ok('the rep\'s optional summary / next step fields are bound', /data-rh="/.test(PICK) && /state\.rh\[t\.getAttribute\('data-rh'\)\] = t\.value/.test(PICK));
-  ok('no inline handlers or scripts added to the card', !/data-prp-preset="roofhealth"[^>]*\son[a-z]+=/i.test(HTML));
-  const card = HTML.slice(HTML.indexOf('data-prp-preset="roofhealth"'), HTML.indexOf('data-prp-preset="roofhealth"') + 600);
-  ok('the card copy carries no banned wording', !/inspect|assess/i.test(card));
+  const page = parseTags(read('docs/pro/customer.html'));
+  const modal = page.byId('photoReportPicker');
+  const cardEl = modal && modal.$('[data-prp-preset="roofhealth"]');
+  ok('picker has a Roof Health card', !!cardEl && /Roof Health/.test(cardEl.text));
+  ok('no inline handlers on the card', !!cardEl && !Object.keys(cardEl.attrs).some((k) => /^on/.test(k)));
+  ok('the card copy carries no banned wording', !!cardEl && !/inspect|assess/i.test(cardEl.text));
+
+  const dom = makeDom();
+  const inner = modal.html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+  dom.document.body.innerHTML = '<div id="photoReportPicker">' + inner + '</div>';
+  const loads = [], builds = [], closed = [];
+  const ctx = loadInVm('docs/pro/js/customer-photo-report-picker.js', {
+    document: dom.document, _customerId: 'lead_demo_1',
+    location: { hash: '' }, history: { replaceState() {} }, setTimeout: () => 0,
+    showToast() {},
+    nbdModal: { open() {}, close: (id) => closed.push(id) },
+    ScriptLoader: {
+      load: (src) => { loads.push(src); ctx.RoofReport = { buildFromJobPhotos: (l, i) => { builds.push({ l, i }); } }; return Promise.resolve(); },
+      loadBundle: () => Promise.resolve(),
+    },
+  });
+  const q = (sel) => dom.document.querySelector(sel);
+  click(dom, q('[data-prp-preset="roofhealth"]'));
+  const ta = q('[data-rh="summary"]');
+  ok('choosing Roof Health shows its two optional fields', !!ta && !!q('[data-rh="nextStep"]'));
+  if (ta) { ta.value = 'Overall in fair shape.'; fire(dom, ta, 'input'); }
+  click(dom, q('#prpGenerate'));
+  await new Promise((r) => setImmediate(r));
+  ok('Generate closes the picker and builds for the open customer with the rep\'s words',
+    closed.indexOf('photoReportPicker') >= 0 && builds.length === 1 && builds[0].l === 'lead_demo_1'
+    && builds[0].i.summary === 'Overall in fair shape.' && builds[0].i.nextStep === '', JSON.stringify(builds));
+  const dashSrc = parseTags(read('docs/pro/dashboard.html')).$$('script').map((s) => s.attr('src') || '').find((s) => /^js\/roof-report\.js/.test(s));
+  ok('roof-report.js is fetched on demand with the same ?v= as dashboard.html', loads.length === 1 && loads[0] === dashSrc, loads[0] + ' vs ' + dashSrc);
 }
 
 (async () => {
+  try { await engineChecks(); } catch (e) { ok('engine ran without throwing', false, e && e.stack); }
   try { await glueChecks(); } catch (e) { ok('glue ran without throwing', false, e && e.stack); }
-  pickerChecks();
+  try { await pickerChecks(); } catch (e) { ok('picker ran without throwing', false, e && e.stack); }
   console.log('\n──────────────────────────────');
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) {
