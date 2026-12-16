@@ -5458,12 +5458,22 @@
     // (Σ retail lines == retailBeforeOHP by identity, + O&P) and no O&P row
     // prints. A pass-through (fee, report) and a picked upgrade carry no O&P,
     // so they keep their face value. Flat rate, never hourly: an hours line
-    // prints as one JOB at its price.
+    // prints as one JOB at its price. The Internal View (owner and admin
+    // only, never a customer) keeps O&P as its own row, as before.
     const scopeLineCount = lines.length;   // stats card counts SCOPE lines, not the O&P row
     const _ohp = (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0);
     const _cer = (typeof window !== 'undefined') ? window.NBDCustomerEstimateRows : null;
     const _srcLines = estimate.lines || [];
-    if (lines.length && _ohp > 0) {
+    if (lines.length && _ohp > 0 && format === 'internal-view') {
+      const _ohpPct = Math.round(((Number(estimate.overheadPct) || 0) + (Number(estimate.profitPct) || 0)) * 100);
+      lines.push({
+        code: '', category: '',
+        description: 'Overhead & Profit' + (_ohpPct ? ' (' + _ohpPct + '%)' : ''),
+        quantity: 1, unit: 'ea',
+        unitPrice: Math.round(_ohp * 100) / 100,
+        lineTotal: Math.round(_ohp * 100) / 100,
+      });
+    } else if (lines.length && _ohp > 0) {
       const _isFace = (l) => (_cer && typeof _cer.isFaceValueRow === 'function')
         ? _cer.isFaceValueRow(l) : !!(l && (l.upgrade === true || l.source === 'passthru' || /^SVC /.test(String(l.code || ''))));
       let _take = lines.map((ln, i) => i).filter((i) => !_isFace(_srcLines[i]));

@@ -103,6 +103,26 @@ function _pipelineFor(lead) {
 }
 window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; } catch (_) { return null; } };
 
+// Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
+// fetches quick-quote.js on the first open, and that file replaces it. A Job
+// Templates hand-off waiting in sessionStorage fetches it at once.
+const QQ_SRC = '/pro/js/quick-quote.js?v=5';
+function _loadQuickQuote() {
+  const SL = window.ScriptLoader;
+  return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
+}
+if (typeof window.openQuickQuote !== 'function') {
+  const lazyQuickQuote = function (rec) {
+    _loadQuickQuote().then(() => {
+      if (window.openQuickQuote !== lazyQuickQuote && typeof window.openQuickQuote === 'function') window.openQuickQuote(rec);
+      else throw new Error('not loaded');
+    }).catch(() => { if (window.showToast) window.showToast('Quick Quote did not load. Refresh the page.', 'error'); });
+  };
+  lazyQuickQuote._lazy = true;
+  window.openQuickQuote = lazyQuickQuote;
+  try { if (window.sessionStorage && window.sessionStorage.getItem('nbd_qq_prefill_v1')) _loadQuickQuote().catch(() => {}); } catch (_) {}
+}
+
 function _nextStageFor(lead) {
   const { pipeline, resolved } = _pipelineFor(lead);
 

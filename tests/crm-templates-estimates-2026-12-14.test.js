@@ -384,6 +384,26 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     await new Promise((r) => setTimeout(r, 0));
     ok('the first open fetches quick-quote-logic.js once', asked.length === 1 && /\/pro\/js\/quick-quote-logic\.js\?v=\d+$/.test(asked[0]), asked);
     ok('...then carries on with the open (here: the customer is not loaded yet)', !!env4.win.NBDQuickQuote && /customer is still loading/.test(toasts4.join('|')), toasts4);
+
+    // quick-quote.js is not a boot script either: the customer page's bootstrap
+    // installs a stand-in that fetches it on the first open, and the real
+    // screen replaces the stand-in. Runs the bootstrap's own stand-in block.
+    const BOOT = read(path.join(ROOT, 'docs/pro/js/customer-bootstrap.module.js'));
+    const from = BOOT.indexOf('// Quick Quote (J-021) is not a boot script');
+    const block = from < 0 ? '' : BOOT.slice(from, BOOT.indexOf('\nfunction _nextStageFor', from));
+    const env5 = makeSandbox();
+    const asked5 = [], toasts5 = [];
+    env5.win.showToast = (m) => toasts5.push(String(m));
+    env5.win.ScriptLoader = { load: (src) => { asked5.push(src);
+      if (/quick-quote\.js/.test(src)) load(env5, 'docs/pro/js/quick-quote.js'); else load(env5, 'docs/pro/js/quick-quote-logic.js');
+      return Promise.resolve(); } };
+    vm.runInContext(block, env5.sandbox, { filename: 'customer-bootstrap.module.js(quick quote stand-in)' });
+    const stand = env5.win.openQuickQuote;
+    stand();
+    await new Promise((r) => setTimeout(r, 0));
+    ok('customer page: the first open fetches quick-quote.js, which replaces the stand-in and opens',
+      !!block && asked5.length === 2 && /\/pro\/js\/quick-quote\.js\?v=\d+$/.test(asked5[0]) && env5.win.openQuickQuote !== stand
+        && /customer is still loading/.test(toasts5.join('|')), { asked5, toasts5 });
   }
 
   // ══════════════════════════════════════════════════════════════════

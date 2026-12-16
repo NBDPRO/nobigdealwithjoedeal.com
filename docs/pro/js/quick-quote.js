@@ -15,12 +15,13 @@
  *       decides Kentucky insurance from the lead. Nothing here is trusted for
  *       those.
  *
- * CSP: external file, loaded with defer; no inline handlers; every user value
+ * CSP: external file, fetched on first open by the stand-in in
+ * customer-bootstrap.module.js (window.openQuickQuote._lazy); no inline handlers; every user value
  * reaches the page through textContent or .value, never innerHTML.
  */
 (function () {
   'use strict';
-  if (window.openQuickQuote) return;
+  if (window.openQuickQuote && !window.openQuickQuote._lazy) return;
 
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
