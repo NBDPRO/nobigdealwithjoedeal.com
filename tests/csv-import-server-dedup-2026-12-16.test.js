@@ -58,6 +58,17 @@
  * sees the phone or email it carried. Accepted: it needs a repeat that is
  * 300+ rows from the row it repeats AND a signal only the skipped row holds.
  *
+ * Offline fallback (the server could not be asked for a slice: callable down,
+ * App Check, rate limit, an old deploy): the local LeadDedup check decides, as
+ * before, with one change: a 'Same address' match whose two ZIPs differ is
+ * another house and the row is imported. Residue, accepted (same as before this
+ * branch): when either address has no ZIP ("Dan Perez, 123 Main St", no town),
+ * the local rule cannot tell the houses apart and skips the row as 'Same
+ * address' (counted on the done screen), where the server would import it
+ * flagged for review. Also with the server up: a same-surname, same number +
+ * street row in another town with no ZIP in the file is skipped, because the
+ * server rule ignores the city (the rule Jo approved).
+ *
  * Everything below runs the real files: data-import.js (driven through its
  * own upload -> mapping -> Import UI), lead-dedup.js, customer-match-client.js
  * and the real checkCustomerMatch handler over customer-match-logic.js. Only
@@ -241,6 +252,17 @@ for (const mode of ['down', 'absent']) {
     names(h).filter((n) => n === 'Carol').length === 1, 'imported: ' + names(h).join(', '));
   ok('(' + label + ') the new customer is imported and the two duplicates are counted',
     names(h).join() === 'Carol' && skippedOn(html) === 2, 'imported: ' + names(h).join(', ') + '; skipped: ' + skippedOn(html));
+}
+
+console.log('SERVER NOT ANSWERED: the local check does not skip the same street in another ZIP');
+for (const mode of ['down', 'absent']) {
+  const h = loadImporter(mode);
+  const html = await importCsv(h, HEAD + ROW.bob + ROW.carol + ROW.alice);
+  const label = mode === 'down' ? 'callable fails' : 'client not loaded';
+  ok('(' + label + ') same house number + street, other town and ZIP, is a different customer: imported',
+    names(h).indexOf('Bob') !== -1, 'imported: ' + names(h).join(', '));
+  ok('(' + label + ') the same person already in the book (same address, same ZIP) is still skipped; the new street is imported',
+    names(h).join() === 'Bob,Carol' && skippedOn(html) === 1, 'imported: ' + names(h).join(', ') + '; skipped: ' + skippedOn(html));
 }
 
 console.log('REPEATS IN ONE FILE: a third listing of one customer is a repeat, not "several strong"');

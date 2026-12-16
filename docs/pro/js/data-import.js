@@ -556,10 +556,14 @@
       // the server's 'create' / 'review' stand. The local rule keys on the
       // text before the first comma, so "123 Main St" in two towns (or with
       // no town) scored 'high' and dropped a real new customer.
+      // A 'Same address' match whose ZIPs differ is another house (the
+      // server rule's ZIP conflict), not a duplicate.
       let isDupe = false;
       if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
+        const zipOf = (a) => { const z = String(a || '').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/); return z ? z[1] : ''; };
         const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
-        if (matches.some(m => m.confidence === 'high')) {
+        const otherZip = (m) => m.reason === 'Same address' && zipOf(lead.address) && zipOf(m.lead.address) && zipOf(lead.address) !== zipOf(m.lead.address);
+        if (matches.some(m => m.confidence === 'high' && !otherZip(m))) {
           isDupe = true;
         }
       }
