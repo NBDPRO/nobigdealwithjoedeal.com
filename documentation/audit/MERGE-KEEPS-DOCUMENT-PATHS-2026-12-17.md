@@ -27,7 +27,10 @@ each token or envelope it re-points. An earlier stamp is never overwritten, so a
 chain A, then B, then C still points at A. Each path check runs its own existing
 test a second time with the stamped owner in place of the lead id, so the uid or
 tenant segment, the `..` rejection and the folder-prefix rule are exactly what
-they were.
+they were. The one extra gate a claimed owner passes first (`plainPath`) judges `..`
+as a whole path segment, so a file called `Roof..v2.pdf` is a plain name after a
+merge, while a `..` or `.` segment, an empty segment, a backslash, a NUL or a
+percent-encoded dot, slash or backslash is refused (round 3b).
 
 | Row | Who can write it | What the readers believe |
 | --- | --- | --- |
