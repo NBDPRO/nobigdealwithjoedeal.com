@@ -727,7 +727,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const leadDed = R.fromEstimate({ grandTotal: 12000, mode: 'insurance' }, { lead: { deductibleOrOwedByHO: '1500', address: '1 Elm St, Cincinnati, OH 45202' } });
     ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 150000);
     // Doc pre-flight: a rep-edited Deposit Amount flows into the contract.
-    const c6 = CASES[2];
+    // By name, not index: the $2,000.00 / $2,000.01 edge rows (2026-12-17) moved it off CASES[2].
+    const c6 = CASES.find((x) => x.name === 'cash $6,988.13');
     const d6 = Object.assign({ id: 'est_ovr', leadId: 'lead_ovr' }, V2.buildSavePayload(
       (W._estimates = [savedDocFor(c6, 'est_ovr')], V2.rehydrateFromSaved('est_ovr'), V2.effectiveEstimate()), V2.getState()));
     const k = await contractFor(d6, null, '2000.00');
