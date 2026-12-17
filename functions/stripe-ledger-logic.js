@@ -205,7 +205,11 @@ function findManualDuplicate(invoices, mv) {
     // A manual payment the owner reversed (a negative entry naming it) is not money that arrived.
     const reversed = require('./reversal-pairs').reversedIndexes(inv.payments || []);
     for (const [pi, p] of (inv.payments || []).entries()) {
-      if (!p || p.source === 'stripe_ledger' || p.stripeRef) continue;
+      // A payment naming its payment intent is Stripe money, never a hand entry: the CRM pay-link path (stripe.js)
+      // writes { method: 'stripe', paymentIntentId } with no source or stripeRef. A charge on that SAME intent never
+      // gets here (findCreditedInvoice stops it first, by paidIntentIds or this entry, on any live invoice of the
+      // company), so a charge that does is a different payment.
+      if (!p || p.source === 'stripe_ledger' || p.stripeRef || p.paymentIntentId) continue;
       if (reversed.has(pi)) continue;
       // A catch-up "Paid in full?" entry is a stand-in, not a payment Jo
       // typed for this charge: planCatchUpAbsorb replaces it with the real
@@ -242,7 +246,7 @@ function handDuplicateMessage(dup, amountCents) {
   const $ = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return 'This ' + $(amountCents) + ' Stripe payment is the same amount as a payment you entered by hand' + (dup && dup.method ? ' (' + dup.method + ')' : '')
     + ' on this customer\'s invoice, and that invoice still owes ' + $(dup && dup.balanceCents) + '. It can\'t be told whether Stripe is that same money or a second equal payment, so nothing was recorded. '
-    + 'If it is a second payment, assign it to the customer and it is added to the invoice. '
+    + 'If it is a second payment, assign it to the customer and it is recorded as a payment: on the invoice if one clearly fits, otherwise as a new Stripe invoice. '
     + 'If it is the money you already entered, reverse that hand entry on the invoice first, then assign this one so the Stripe payment replaces it.';
 }
 

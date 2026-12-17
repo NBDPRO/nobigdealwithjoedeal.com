@@ -275,16 +275,18 @@ const seedInvoices = [
       if (o.recordedAtMs != null) p.recordedAt = new Date(o.recordedAtMs);
       return p;
     }
+    // o.payments / o.invoiceExtra: a deposit that is not a hand entry (the CRM pay link's), with its paidIntentIds.
     function depositInvoice(o) {
       const total = o.total == null ? 12000 : o.total;
       const paid = o.paid == null ? 6000 : o.paid;
-      return { id: 'INV1', companyId: 'OWNER', createdBy: 'OWNER', leadId: 'L1', total, amountPaid: paid, balanceDue: total - paid, status: total === paid ? 'paid' : 'partial',
-        depositAmount: 6000, depositPaid: true, payments: [handPayment(o)] };
+      return Object.assign({ id: 'INV1', companyId: 'OWNER', createdBy: 'OWNER', leadId: 'L1', total, amountPaid: paid, balanceDue: total - paid, status: total === paid ? 'paid' : 'partial',
+        depositAmount: 6000, depositPaid: true, payments: o.payments || [handPayment(o)] }, o.invoiceExtra || {});
     }
 
     // One sync of the Stripe account's final payment (or an invoice marked paid outside Stripe).
     // o.nameOnly: the paying Stripe customer carries only a name, so the match is a low-confidence suggestion.
     // o.extra: more leads / invoices to seed.
+    // o.piId: the payment intent the final charge ran on (default pi_ch_final, one nothing else has seen).
     async function scenario(o) {
       const cents = o.finalCents || 600000;
       const payer = o.nameOnly ? PAT_NAME : PAT;
@@ -295,8 +297,8 @@ const seedInvoices = [
         objs.invoices.push(stripeInvoice('in_oob', cents, payer, { amount_paid: 0, paid_out_of_band: true, charge: null, payment_intent: null, status_transitions: { paid_at: T0 } }));
       } else {
         id = 'ch_final';
-        const sInv = stripeInvoice('in_final', cents, payer, { charge: 'ch_final', payment_intent: 'pi_ch_final' });
-        objs.charges.push(charge('ch_final', cents, payer, { invoice: sInv }));
+        const sInv = stripeInvoice('in_final', cents, payer, { charge: 'ch_final', payment_intent: o.piId || 'pi_ch_final' });
+        objs.charges.push(charge('ch_final', cents, payer, { invoice: sInv, payment_intent: { id: o.piId || 'pi_ch_final', metadata: {} } }));
         objs.invoices.push(sInv);
       }
       const extra = o.extra || {};
@@ -324,6 +326,7 @@ const seedInvoices = [
       const before = snapshot(s);
       await X.sync(s.db, { sinceSec: null, dryRun: false });
       ok('a second sync changes nothing (idempotent)', snapshot(s) === before && s.inv().payments.length === 2);
+      ok('the totals count nothing as needing review', s.res.totals.needsReview === 0 && s.res.totals.booked === 1, JSON.stringify(s.res.totals));
     }
 
     console.log('\n7b. the hand entry may be a record of this Stripe payment (no record time, or typed in after it): flag, book nothing');
@@ -338,8 +341,11 @@ const seedInvoices = [
       ok('the dry run says "needs review" and the preview lists it under Needs review (not linked, not recorded)',
         /needs review/.test(dry.line().action) && inBucket('review') && !inBucket('linked') && !inBucket('records'), JSON.stringify({ a: dry.line().action, b: pv.groups.map((g) => g.key + ':' + g.count).join(',') }));
       ok('...the dry run is not counted as booked money', dry.res.totals.booked === 0, JSON.stringify(dry.res.totals));
+      ok('...and it IS counted as needing review (a high-confidence match that was held back, not only low-confidence ones)', dry.res.totals.needsReview === 1 && pv.needsReviewCount === 1,
+        JSON.stringify({ t: dry.res.totals, pv: pv.needsReviewCount }));
 
       const s = await scenario(o);
+      ok('the real run\'s totals count the held row as needing review, booked money as none', s.res.totals.needsReview === 1 && s.res.totals.booked === 0 && s.res.totals.dryRun === false, JSON.stringify(s.res.totals));
       ok('nothing is booked: the invoice still owes $6,000, one payment, no charge key', s.inv().amountPaid === 6000 && s.inv().balanceDue === 6000 && s.inv().payments.length === 1
         && !(s.inv().stripeCreditKeys || []).includes('ch_final') && s.mirrors().length === 0, JSON.stringify(s.inv()));
       const r = s.row();
@@ -347,6 +353,8 @@ const seedInvoices = [
       const msg = (r.review && r.review.message) || '';
       ok('the message names the amount, the hand entry and what to do about each reading',
         /\$6,000\.00/.test(msg) && /by hand/.test(msg) && /zelle/i.test(msg) && /second payment/i.test(msg) && /reverse/i.test(msg) && /assign/i.test(msg), msg);
+      ok('...and says where Assign puts it: recorded as a payment, on the invoice if one clearly fits, otherwise a new Stripe invoice (never "added to the invoice")',
+        /recorded as a payment/i.test(msg) && /clearly fits/i.test(msg) && /new Stripe invoice/i.test(msg) && !/added to the invoice/i.test(msg), msg);
       ok('the row shows up in the review list the owner sees', U.reviewRows(s.db._dump('stripeLedger')).some((x) => x.id === s.id));
       ok('the panel offers the matched customer to assign it to', U.suggestionsFor(r, { L1: lead }).some((x) => x.leadId === 'L1' && x.name));
 
@@ -371,6 +379,7 @@ const seedInvoices = [
       ok('a hand payment that paid the invoice in full + the same Stripe amount → linked, not counted twice', s.inv().amountPaid === 6000 && s.inv().payments.length === 1
         && (s.inv().stripeCreditKeys || []).includes('ch_final') && s.mirrors().length === 0, JSON.stringify(s.inv()));
       ok('...reported as already recorded by hand, not in review', s.line().action === 'already_recorded_by_hand' && s.row().needsReview === false, JSON.stringify({ a: s.line().action, n: s.row().needsReview }));
+      ok('...and not counted as needing review', s.res.totals.needsReview === 0, JSON.stringify(s.res.totals));
     }
 
     console.log('\n7d. nothing else changes');
@@ -391,6 +400,7 @@ const seedInvoices = [
       ok('not credited, not silently linked: flagged for review', s.inv().payments.length === 1 && s.inv().amountPaid === 6000 && !(s.inv().stripeCreditKeys || []).includes('in_oob:oob')
         && s.row().needsReview === true && s.row().review && s.row().review.message, JSON.stringify({ inv: s.inv(), row: s.row() }));
       ok('...the preview puts it under Needs review', /needs review/.test(s.line().action));
+      ok('...and the totals count it', s.res.totals.needsReview === 1 && s.res.totals.booked === 0, JSON.stringify(s.res.totals));
       const paidUp = await scenario({ oob: true, atMs: ms(-3 * DAY), recordedAtMs: ms(-2 * DAY), total: 6000, paid: 6000 });
       ok('a hand payment that paid that invoice in full is still just linked', paidUp.inv().amountPaid === 6000 && (paidUp.inv().stripeCreditKeys || []).includes('in_oob:oob') && paidUp.row().needsReview === false);
     }
@@ -484,6 +494,56 @@ const seedInvoices = [
       ok('...the invoice keeps its two hand payments and is not credited again', s.inv().amountPaid === 12000 && s.inv().payments.length === 2 && (s.inv().stripeCreditKeys || []).includes(s.id), JSON.stringify(s.inv()));
       ok('...no mirror invoice for the charge', s.mirrors().length === 0, JSON.stringify(s.mirrors()));
       ok('...the row leaves the review list, matched to that invoice', s.row().needsReview === false && !s.row().review && s.row().match.invoiceId === 'INV1' && s.row().match.method === 'manual', JSON.stringify(s.row()));
+    }
+
+    console.log('\n7j. Assign does not always credit "the invoice": with two open invoices and no clear fit it is mirrored as a new Stripe invoice');
+    {
+      // Why the review message cannot promise "added to the invoice": Pat owes $14,000 on the job with the $6,000 hand
+      // deposit and $9,000 on another job. Neither balance equals the charge and two have room, so pickInvoice
+      // returns no_clear_fit (the rule the message now describes).
+      const other = { id: 'INV3', companyId: 'OWNER', createdBy: 'OWNER', leadId: 'L1', total: 9000, amountPaid: 0, balanceDue: 9000, status: 'sent', payments: [] };
+      const s = await scenario({ atMs: ms(-10 * DAY), total: 20000, paid: 6000, extra: { invoices: [other] } });
+      ok('set up: flagged for Pat at sync', s.row().needsReview === true && s.row().review && s.row().review.reason === 'equal_payment_entered_by_hand');
+      const a = await X.assign(s.db, s.id, 'L1', 'OWNER');
+      ok('Assign records it as a NEW Stripe invoice, credited, and leaves both open invoices as they were',
+        a.ok && a.credited && a.created && a.invoiceId !== 'INV1' && a.invoiceId !== 'INV3' && s.mirrors().length === 1 && s.mirrors()[0].payments.length === 1 && s.mirrors()[0].payments[0].amount === 6000
+        && s.inv().amountPaid === 6000 && s.inv().payments.length === 1 && s.db._dump('invoices').find((i) => i.id === 'INV3').balanceDue === 9000, JSON.stringify({ a, mirrors: s.mirrors() }));
+    }
+
+    console.log('\n7k. a payment the CRM pay link credited is Stripe money, never "a hand entry" that swallows the next Stripe payment');
+    {
+      // stripe.js invoiceWebhook writes { amount, at, method: 'stripe', paymentIntentId } and paidIntentIds, with no
+      // source, stripeRef or recordedAt. A $6,000 deposit paid on the CRM's own link, and the $6,000 final paid on a
+      // Stripe-dashboard invoice (no link, no hint) 10 days later: two payments, both real.
+      const linkDeposit = (extra) => Object.assign({ amount: 6000, at: new Date(ms(-10 * DAY)), method: 'stripe', paymentIntentId: 'pi_link_deposit' }, extra || {});
+      const s = await scenario({ atMs: ms(-10 * DAY), payments: [linkDeposit()], invoiceExtra: { paidIntentIds: ['pi_link_deposit'] } });
+      ok('the dashboard final is credited: paid in full, $0 owed, not held in review',
+        s.inv().amountPaid === 12000 && s.inv().balanceDue === 0 && s.inv().status === 'paid' && s.row().needsReview === false && s.row().match.invoiceId === 'INV1',
+        JSON.stringify({ inv: s.inv(), a: s.line().action, n: s.row().needsReview }));
+      ok('...as a second payment line, the link deposit untouched', s.inv().payments.length === 2 && s.inv().payments[0].paymentIntentId === 'pi_link_deposit' && s.inv().payments[1].stripeRef === 'ch_final',
+        JSON.stringify(s.inv().payments));
+      ok('...no mirror invoice, and the totals say one booked, none to review', s.mirrors().length === 0 && s.res.totals.booked === 1 && s.res.totals.needsReview === 0, JSON.stringify(s.res.totals));
+      const before = snapshot(s);
+      await X.sync(s.db, { sinceSec: null, dryRun: false });
+      ok('a second sync changes nothing (idempotent)', snapshot(s) === before && s.inv().payments.length === 2);
+
+      // A real hand entry of the same cents beside the link deposit is still found: the warning is not lost.
+      const both = await scenario({ atMs: ms(-10 * DAY), payments: [linkDeposit(), handPayment({ atMs: ms(-10 * DAY) })], total: 18000, paid: 12000, invoiceExtra: { paidIntentIds: ['pi_link_deposit'] } });
+      ok('...but a same-cents hand entry beside the link deposit is still flagged, nothing booked',
+        both.row().needsReview === true && both.row().review && both.row().review.reason === 'equal_payment_entered_by_hand' && both.inv().payments.length === 2 && both.inv().amountPaid === 12000,
+        JSON.stringify({ inv: both.inv(), r: both.row().review }));
+
+      // Why skipping it is safe: the charge that IS that deposit is caught before any hand-entry check, by payment intent.
+      console.log('  — the same charge as the link deposit is still never credited twice');
+      for (const [label, o, why] of [
+        ['the invoice lists the intent in paidIntentIds', { payments: [linkDeposit({ paymentIntentId: 'pi_same' })], invoiceExtra: { paidIntentIds: ['pi_same'] } }, 'already_credited_paidIntentIds'],
+        ['only its payments[] entry names the intent', { payments: [linkDeposit({ paymentIntentId: 'pi_same' })] }, 'already_credited_payments'],
+      ]) {
+        const same = await scenario(Object.assign({ atMs: ms(-10 * DAY), piId: 'pi_same' }, o));
+        ok(label + ' → linked, nothing credited, not in review',
+          same.line().action === why && same.inv().amountPaid === 6000 && same.inv().payments.length === 1 && same.row().needsReview === false && same.mirrors().length === 0,
+          JSON.stringify({ a: same.line().action, inv: same.inv() }));
+      }
     }
   }
 

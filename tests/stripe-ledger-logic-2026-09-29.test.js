@@ -146,6 +146,15 @@ console.log('\n4c. a hand entry of the same cents is not always THE payment (50%
   const both = [{ id: 'A', total: 12000, amountPaid: 6000, balanceDue: 6000, payments: [hand()] }, { id: 'B', total: 6000, amountPaid: 6000, balanceDue: 0, payments: [hand()] }];
   const d4 = L.findManualDuplicate(both, mv);
   ok('a definite duplicate on another invoice wins over an ambiguous one', d4 && d4.invoiceId === 'B' && !d4.ambiguous, JSON.stringify(d4));
+  // The CRM pay-link path (stripe.js invoiceWebhook) writes { amount, at, method: 'stripe', paymentIntentId } with no
+  // source, stripeRef or recordedAt. It is Stripe money naming its own payment intent, never something typed in by hand.
+  const crmLink = { amount: 6000, at: new Date(D0), method: 'stripe', paymentIntentId: 'pi_link' };
+  ok('a payment the CRM pay link credited (names its payment intent) is not a hand entry → no duplicate, no ambiguity',
+    L.findManualDuplicate(jobWith([crmLink]), mv) === null);
+  const d5 = L.findManualDuplicate(jobWith([crmLink, hand()]), mv);
+  ok('...the skip is per entry: a real hand entry of the same cents beside it is still found', d5 && d5.invoiceId === 'I' && d5.ambiguous === true && d5.method === 'zelle', JSON.stringify(d5));
+  const d6 = L.findManualDuplicate([{ id: 'J', total: 6000, amountPaid: 6000, balanceDue: 0, payments: [crmLink] }], mv);
+  ok('...even on an invoice it paid up: the pay link\'s own entry is never "the same money" as a different charge', d6 === null, JSON.stringify(d6));
 }
 
 console.log('\n5. ledger rows from Stripe objects');

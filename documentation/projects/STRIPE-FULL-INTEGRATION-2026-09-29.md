@@ -91,7 +91,9 @@ for this and turning on bank (ACH) payments.
 > `partial` with the final balance still owing, and nothing flagged it.
 > `findManualDuplicate` in `functions/stripe-ledger-logic.js` now sorts a
 > same-cents hand payment (not reversed, not a Stripe entry, its `at` date
-> within 14 days of the charge) three ways:
+> within 14 days of the charge) three ways. A payment the CRM pay link credited
+> names its `paymentIntentId`; that is Stripe money, never a hand entry, so it
+> is skipped here and a different charge of the same cents is credited:
 >
 > - **Typed in well before the charge: a separate payment.** `recordedAt` is
 >   when the entry was typed in; `at` is only the date picked for the money.
@@ -113,16 +115,18 @@ for this and turning on bank (ACH) payments.
 >   credit key is written, the row is flagged `needsReview` with reason
 >   `equal_payment_entered_by_hand`, and the review card says the amount, the
 >   hand entry's method, what the invoice still owes, and both ways out. A
->   re-sync or the nightly reconcile leaves it flagged and books nothing.
+>   re-sync or the nightly reconcile leaves it flagged and books nothing, and
+>   the sync's `needsReview` total counts it.
 >
 > **Resolving a held-back row.** Assign is the owner's decision. If it is a
-> second payment, Assign credits it to the invoice. If it is the money Jo
+> second payment, Assign records it as a payment: on the invoice if one
+> clearly fits, otherwise as a new Stripe invoice. If it is the money Jo
 > already entered, reverse that hand entry on the invoice first, then Assign so
 > the Stripe payment replaces it. Assign counts as that decision only when the
 > row carries this warning and the warning was about the customer being
 > assigned. A row never warned (for example a name-only suggestion) or warned
 > about a different customer gets the warning first, and the next Assign
-> credits. Pinned in `tests/stripe-ledger-ingest-2026-09-29.test.js` (7a–7g) and
+> credits. Pinned in `tests/stripe-ledger-ingest-2026-09-29.test.js` (7a–7k) and
 > `tests/stripe-ledger-logic-2026-09-29.test.js`.
 
 ## 3. Rollout order (must be followed)

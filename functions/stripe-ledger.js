@@ -648,7 +648,9 @@ async function sync(db, { sinceSec, dryRun }) {
   out.totals = {
     collected: Math.round(money.reduce((s, c) => s + L.cents(c.amount), 0)) / 100,
     booked: money.filter((c) => /recorded/.test(c.action || '')).length,
-    needsReview: money.filter((c) => c.match && c.match.confidence !== 'high').length,
+    // A high-confidence match that book() held back (equal payment entered by hand, catch-up conflict) is in
+    // review too: summarize() labels it action 'needs review'.
+    needsReview: money.filter((c) => (c.match && c.match.confidence !== 'high') || c.action === 'needs review').length,
     dryRun: !!dryRun,
   };
   return out;
