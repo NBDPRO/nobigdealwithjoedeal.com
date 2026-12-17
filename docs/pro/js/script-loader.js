@@ -190,7 +190,7 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=7',
+      'js/catchup-logic.js?v=8',
       'css/catchup.css?v=2',
       'js/catchup.js?v=6'
     ],
