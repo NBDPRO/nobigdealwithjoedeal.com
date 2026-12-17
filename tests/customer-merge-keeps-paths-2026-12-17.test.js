@@ -97,13 +97,17 @@ class Ref {
 }
 let failTrailRead = false; // the merge trail cannot be read (one case below)
 let failUserRead = false;  // users/{uid} cannot be read (one case below)
+let trailReadsLeft = null; // a number: that many merge-trail reads work, the next ones fail (one case below)
 class Q {
   constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
   where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim); }
   limit(n) { return new Q(this.col, this.filters, n); }
   select() { return this; }
   async get() {
-    if (failTrailRead && this.col.path === 'customer_merges') throw new Error('trail unreadable');
+    if (this.col.path === 'customer_merges') {
+      if (failTrailRead || trailReadsLeft === 0) throw new Error('trail unreadable');
+      if (trailReadsLeft !== null) trailReadsLeft--;
+    }
     const prefix = this.col.path + '/'; const docs = [];
     for (const [p, d] of store) {
       if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
@@ -1187,6 +1191,19 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('leads/dupL', { companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
   await merge('keepL', 'dupL');
   ok('a duplicate with no userId leaves the field off the trail row', !('dupUserId' in store.get(trailOf('dupL'))), JSON.stringify(store.get(trailOf('dupL'))));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n21. a merge trail that fails PART-WAY reaps only the duplicates it had already verified');
+  // A -> B -> C, A and B removed from Trash while C lives (their files stay), then C removed. The first trail read finds B,
+  // the second (what went into B) fails: B's folders are reaped, A's are kept, and the log line says what was left.
+  reset();
+  seedLead('aL', 'A'); seedAudio('aL'); seedLead('bL', 'B'); seedAudio('bL'); seedLead('cL', 'C');
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  await removeFromTrash('aL'); await removeFromTrash('bL');
+  trailReadsLeft = 1;
+  await removeFromTrash('cL');
+  trailReadsLeft = null;
+  ok('the duplicate verified before the failure is reaped, the one behind it is kept, the removed customer\'s own goes', reapable('bL').length === 0 && reapable('aL').length === 3 && reapable('cL').length === 0, JSON.stringify({ a: reapable('aL'), b: reapable('bL'), c: reapable('cL') }));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

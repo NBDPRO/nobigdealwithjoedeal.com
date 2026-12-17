@@ -50,6 +50,7 @@ third lead or another company is ignored.
 
 ## Checks changed
 
+(Round 4 adds one gate to four of these, see "Whose files these are" below.)
 `getDocumentHtml`, `getDocumentPdfUrl` (`document-view.js`); the e-sign owner
 view, signer page and submit (`esign-envelope.js`, the signed copy is written
 beside the source); the review-link and sign-link guards (`estimate-send-logic.js`
@@ -79,6 +80,63 @@ beacon's "opened" alert goes to the kept customer's owner (it was always sent to
 lead's owner; the beacon now hands `recordEstimateView` that uid, so its own owner
 check passes). The "viewing right now" bell still goes to the token's `ownerUid`, the rep
 the link was made under.
+
+## Review round 4 (2026-12-17): whose folder, call audio, the duplicate's rep
+
+A fresh reviewer raised four minor findings against the round 3b head. All four are
+server-side; no file under `docs/` changed (no cache bump), so the functions deploy
+carries them and a deploy ahead of or behind hosting is harmless.
+
+1. **Whose files these are.** The merge-kept path check compared only the lead id
+   segment of `documents/<uid>/<lead>/...`. A removed duplicate's files linger while its
+   keeper lives, so another company could re-create the freed lead id, plant a
+   `documents` row naming it, and read the old files. `path-owner.js`
+   `pathUidInTenant(db, uid, lead, callerUid)` now also asks that the uid segment belongs
+   to the lead's company: the same rule as `uidInLeadTenant` (the lead's `userId`, its
+   `companyId`, or a `users/<uid>` whose server-only `companyId` is the lead's), one
+   `users/<uid>` read, and any read error refuses. The caller's own uid also passes (the
+   folder was made by the person asking; `storage.rules` agrees). It guards the four
+   readers that hand file bytes or a link to someone: `getDocumentHtml` and
+   `getDocumentPdfUrl` (`document-view.js`), minting a review link for a filed
+   `documents/` PDF (`estimate-send.js` `resolveReviewPdf`), and the portal document view
+   (`portal.js`). `signableHtmlPathOk` (`remote-signing.js`) already did this for the
+   signing link. The pure classifiers in `estimate-send-logic.js` are untouched: the check
+   is at the one async place that mints. Known limit, the same one `signableHtmlPathOk`
+   has: a lead with no `companyId` admits only its owner's uid (and the caller's own
+   folder), not teammates. Not changed: the in-person signing evidence read
+   (`in-person-signing-logic.js`) has the same shape but never returns the bytes to the
+   caller (it computes the signed copy's SHA-256 and keeps the evidence on the lead), so
+   it is left as it was.
+2. **Call audio retention.** `retentionAudioPathFor` needs the audio's lead id to equal
+   the recording row's lead id, so it refused the kept customer's copied recording row
+   (the audio stays under the duplicate's id) and the audio outlived the retention
+   promise. `recordings` joined `PATH_STAMPED_SUB` (the merge stamps `pathLeadId` on the
+   copied row; `recordings` rows are `allow write: if false`, the stamp is the server's
+   own word). The retention cron's hard-delete phase falls back to
+   `voice-intelligence.js` `mergedRetentionAudioPathFor` only when the old test says no:
+   the row sits at `leads/<kept>/recordings/<id>`, its id is the recording's id or the
+   merge's copied id, its claim (`pathLeadId`, else `mergedFromLeadId`) names the audio's
+   lead, `customer_merges` shows that lead merged into this one in the same company
+   (`mergedInto`, up to 8 hops), and the uid segment is in the kept lead's company.
+   Rows merged before this change carry only the one-hop `mergedFromLeadId`, so a chain
+   merged earlier keeps the earlier customers' audio until the last customer is removed.
+3. **A rep only the duplicate's lead document named.** When the kept customer is removed,
+   `onLeadDeleted` reaps the removed duplicates' folders under every uid it can verify.
+   It found uids from the keeper's own data, so a rep whose uid appeared only on the
+   duplicate's lead document (a lead created by rep B, rep B's folders only) was missed.
+   The merge's final transaction now writes the duplicate's `userId` to its trail row as
+   `dupUserId` (nothing about `mergedInto` or `mergedLeadIds` changed: PR #3508 reads the
+   back-link); `removedMergedDups` returns it with the ids, and the reap adds it to the
+   duplicates' uids after the same company check every uid gets (users read cap, a
+   reserved-name guard, a foreign or unknown uid is dropped). The kept customer's own
+   folders still use only its own uids. A trail row written before this change has no
+   `dupUserId` (a hand look: the sweep script lists those folders under MERGED AWAY).
+4. **Accuracy.** (a) The sentence above about an unreadable trail now says what the code
+   does: `removedMergedDups` hands back the ids it had already verified when a deeper
+   hop fails, so a trail that fails part-way reaps only those; a test fails the trail read
+   after the first hop of a three-customer chain to pin it (section 21). (b) The `/photos`
+   step of `onLeadDeleted` is not held back by the merge guard, on purpose: see "Open for
+   Joe", item 1.
 
 ## Cross-rep leftovers: three flows that still refuse (Joe's call)
 
@@ -161,26 +219,24 @@ Same-uid merges (one rep, or the owner merging their own customers) are unaffect
      (Trash, live, or an id someone re-created, in any company: it reaps itself when it is
      removed), for a trail row of another company, for a folder under a uid outside the
      removed customer's company, or when this customer itself went into a customer that still
-     exists (everything then waits for that one). A trail that cannot be read reaps nothing
-     of the duplicates' (the kept customer's own folders still go).
-   Left over, none done here:
-   - **Call audio and the recordings retention cron.** The cron (`retentionAudioPathFor` in
-     `functions/integrations/voice-intelligence.js`) deletes an audio object only when the
-     audio's lead id equals the lead id of the recordings row. The kept customer's copy of a
-     merged recording names `audio/<uid>/<dup>/...`, so for that row it returns null: the
-     audio is kept and the row is deleted anyway. While the duplicate is still in Trash its own
-     recordings row still expires the audio on schedule; once the duplicate is removed from
-     Trash and the kept customer lives, that audio is no longer expired by retention. It is
-     reaped when the kept customer is removed (above) or on account erasure. Main reaped it at
-     the duplicate's removal, so retention for a merged-then-removed duplicate's calls is the
-     one promise this decision still weakens. A fix teaches the cron to follow the merge trail
-     (or stamps `pathLeadId` on copied recordings rows).
-   - **A uid only the duplicate's own lead document named.** The kept customer's removal looks
-     for a duplicate's folders under the uids its own data names (its owner, the uid segment of
-     its documents rows' paths, the uids its subcollection rows' files name), each checked to be
-     in its company. A rep's uid that only the removed duplicate's lead document knew, with no
-     copied row naming it, is not found, and the sweep script lists those folders as merged away
-     (below), never as orphans: a hand look.
+     exists (everything then waits for that one). A trail that cannot be read reaps only the
+     duplicates it had already verified (a failure part-way down a chain keeps the ones behind
+     it; the kept customer's own folders still go).
+   Round 4 closed two of the leftovers this list used to carry (both below, "Review round 4"):
+   the call audio and the recordings retention cron, and a rep's folders only the duplicate's own
+   lead document named. What is still left:
+   - **A trail row written before round 4** has no `dupUserId` (the duplicate's owner uid), so
+     for a duplicate merged earlier a rep's folders only its own lead document named are still
+     not found when the kept customer is removed. The sweep script lists those folders as merged
+     away (below), never as orphans: a hand look. Likewise a chain merged before the stamp keeps
+     the audio of its earlier customers until the last customer is removed (the retention cron
+     can only follow one hop on a row with no `pathLeadId`).
+   - **The `/photos` step of `onLeadDeleted` is not held back by the merge guard, on purpose.** It
+     reaps the objects of `photos` documents still naming the removed duplicate. A merge
+     re-points every `photos` document it reads (500 at most), and a re-pointed document is the
+     kept customer's, so only a photo the merge did not re-point (a duplicate with more than 500
+     photo documents) reaches that step, and nothing of the kept customer names those objects.
+     Reaping them is right; holding them would only leave them behind.
    - **`scripts/sweep-orphan-lead-artifacts.js`** (admin, run by hand, dry run by default) now
      skips a lead id that appears as `dupId` in `customer_merges`: its folders print under
      MERGED AWAY and are never deleted by it. A trail it cannot read aborts the run (never read
@@ -213,4 +269,9 @@ customer that still exists, a reserved folder name, another company's uid, a re-
 id, an unreadable trail); section 14 a four-customer chain; section 15 the e-sign
 signer completing a merged envelope and the homeowner submitting a merged signing
 link; section 16 `..` inside a file name versus as a segment; section 17 the sweep
-script's classifier on fakes.
+script's classifier on fakes; section 18 a freed lead id re-created by another company
+(the four readers refuse the old folder, the owner and a teammate still open it, a legacy
+lead without `companyId`, a users read that fails closed); section 19 the retention cron
+over merged recordings (one hop, a chain, a copy renamed by the merge, a row with no
+stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
+of forged value refused; section 21 a trail that fails part-way.
