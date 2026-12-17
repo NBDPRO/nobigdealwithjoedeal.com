@@ -28,6 +28,11 @@
  * company, and onLeadDeleted for a duplicate removed from Trash) against an
  * in-memory Firestore and Storage, with invented data only.
  *
+ * It also pins the merge's own back-link, which this fix leaves alone and the repeat-request alias follow
+ * (PR #3508) reads: the keeper's mergedLeadIds lists the duplicate, the duplicate's mergedInto names the
+ * keeper, and customer_merges holds one row per merge (companyId, keepId, dupId), for a single merge and
+ * for a chain A -> B -> C (each keeper lists its own direct duplicate).
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -63,12 +68,25 @@ class Snap {
 }
 // The names directly under a path, for listCollections() / listDocuments().
 const childNames = (prefix) => { const out = new Set(); for (const p of store.keys()) if (p.startsWith(prefix + '/')) out.add(p.slice(prefix.length + 1).split('/')[0]); return [...out]; };
+// FieldValue.arrayUnion(x) is a marker the write resolves against the stored array: add x unless it is already there.
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const resolveFields = (cur, d) => {
+  const out = {};
+  Object.keys(d).forEach((k) => {
+    const v = d[k];
+    if (v && Array.isArray(v.__arrayUnion)) {
+      const have = Array.isArray(cur[k]) ? cur[k] : [];
+      out[k] = have.concat(v.__arrayUnion.filter((x) => !have.some((y) => sameValue(x, y))));
+    } else out[k] = v;
+  });
+  return out;
+};
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
   async get() { return new Snap(this, store.get(this.path)); }
-  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && o.merge ? Object.assign(cur, d) : d); return Promise.resolve(); }
-  update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, d); return Promise.resolve(); }
+  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && o.merge ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
+  update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
@@ -101,7 +119,7 @@ const db = {
   async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
 };
 const FV = {
-  serverTimestamp: () => 'TS', arrayUnion: (x) => ['U', x], increment: (n) => n, delete: () => null,
+  serverTimestamp: () => 'TS', arrayUnion: (...xs) => ({ __arrayUnion: xs }), increment: (n) => n, delete: () => null,
 };
 const missing = () => { const e = new Error('No such object'); e.code = 404; return e; };
 const storage = {
@@ -263,6 +281,12 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('the dry-run preview still reports counts and writes nothing', dry.dryRun === true && !store.has('leads/keepL/documents/doc-D'), JSON.stringify(dry));
   const done = await merge('keepL', 'dupL');
   ok('the merge completes', done.ok === true && done.dryRun === false, JSON.stringify(done));
+  // The merge's own back-link, which the repeat-request alias follow (PR #3508) reads to believe a mergedInto pointer:
+  // the keeper lists the duplicate in mergedLeadIds, the duplicate points at the keeper, and the trail names both.
+  ok('the keeper lists the duplicate in mergedLeadIds (the back-link a mergedInto pointer is believed by)', Array.isArray(store.get('leads/keepL').mergedLeadIds) && store.get('leads/keepL').mergedLeadIds.length === 1 && store.get('leads/keepL').mergedLeadIds[0] === 'dupL', JSON.stringify(store.get('leads/keepL').mergedLeadIds));
+  ok('the duplicate is trashed and points at the keeper (mergedInto)', store.get('leads/dupL').deleted === true && store.get('leads/dupL').mergedInto === 'keepL');
+  const trailRows = [...store.keys()].filter((k) => k.startsWith('customer_merges/')).map((k) => store.get(k));
+  ok('one customer_merges row records the company, the keeper and the duplicate', trailRows.length === 1 && trailRows[0].dupId === 'dupL' && trailRows[0].keepId === 'keepL' && trailRows[0].companyId === OWNER, JSON.stringify(trailRows));
   ok('a copied documents row carries pathLeadId = the duplicate', (store.get('leads/keepL/documents/doc-D') || {}).pathLeadId === 'dupL');
   ok('the copied PDF row carries it too', (store.get('leads/keepL/documents/inv-D') || {}).pathLeadId === 'dupL');
   ok('the review link token is re-pointed and stamped', store.get('report_share_tokens/REVIEWDTOKEN1').leadId === 'keepL' && store.get('report_share_tokens/REVIEWDTOKEN1').pathLeadId === 'dupL');
@@ -401,7 +425,11 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   seedLead('bL', 'B');
   await merge('bL', 'aL');
   ok('after A -> B the stamp is A', store.get('leads/bL/documents/doc-A').pathLeadId === 'aL' && store.get('esign_envelopes/ENVA0001').pathLeadId === 'aL');
+  ok('after A -> B, B lists A as merged and A points at B', JSON.stringify(store.get('leads/bL').mergedLeadIds) === '["aL"]' && store.get('leads/aL').mergedInto === 'bL');
   await merge('cL', 'bL');
+  // Each hop is recorded where its keeper is: C lists B (its direct duplicate), B still lists A, and the mergedInto pointers chain A -> B -> C.
+  ok('after B -> C, C lists B, B still lists A, and the pointers chain A -> B -> C', JSON.stringify(store.get('leads/cL').mergedLeadIds) === '["bL"]' && JSON.stringify(store.get('leads/bL').mergedLeadIds) === '["aL"]' && store.get('leads/aL').mergedInto === 'bL' && store.get('leads/bL').mergedInto === 'cL');
+  ok('the trail holds both merges, one row per hop', [...store.keys()].filter((k) => k.startsWith('customer_merges/')).map((k) => store.get(k).dupId + '>' + store.get(k).keepId + '@' + store.get(k).companyId).sort().join() === `aL>bL@${OWNER},bL>cL@${OWNER}`);
   ok('after B -> C the earliest stamp is kept (A), never overwritten by B', store.get('leads/cL/documents/doc-A').pathLeadId === 'aL' && store.get('esign_envelopes/ENVA0001').pathLeadId === 'aL' && store.get('doc_sign_tokens/SIGNATOKEN12345').pathLeadId === 'aL' && store.get('report_share_tokens/REVIEWATOKEN1').pathLeadId === 'aL');
   ok('B\'s own items are stamped B', store.get('leads/cL/documents/doc-B').pathLeadId === 'bL' && store.get('esign_envelopes/ENVB0001').pathLeadId === 'bL');
   ok('everything now belongs to C', store.get('esign_envelopes/ENVA0001').leadId === 'cL' && store.get('doc_sign_tokens/SIGNATOKEN12345').leadId === 'cL');
