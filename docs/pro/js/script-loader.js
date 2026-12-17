@@ -351,8 +351,8 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=6',
-      'js/supplement-ui.js?v=5',
+      'js/estimate-supplement.js?v=7',
+      'js/supplement-ui.js?v=6',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -563,7 +563,7 @@
     tenantsettings: [
       'js/tenant-rules-settings.js?v=2',
       'js/tenant-account-ui.js?v=21',
-      'js/sms-compliance-settings.js?v=3',
+      'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
     ],
