@@ -376,7 +376,7 @@ const seedInvoices = [
     console.log('\n7d. nothing else changes');
     {
       const five = await scenario({ atMs: ms(-10 * DAY), finalCents: 599900 });
-      ok('a $59.99-short final ($5,999) is a different amount → credited, $1 still owed', five.inv().amountPaid === 11999 && five.inv().balanceDue === 1 && five.inv().payments.length === 2 && five.row().needsReview === false,
+      ok('a $1-short final ($5,999) is a different amount → credited, $1 still owed', five.inv().amountPaid === 11999 && five.inv().balanceDue === 1 && five.inv().payments.length === 2 && five.row().needsReview === false,
         JSON.stringify(five.inv()));
       const far = await scenario({ atMs: ms(-40 * DAY), recordedAtMs: ms(-40 * DAY) });
       ok('a deposit 40 days earlier is outside the 14-day window → credited, paid', far.inv().amountPaid === 12000 && far.inv().status === 'paid' && far.row().needsReview === false);
@@ -444,6 +444,46 @@ const seedInvoices = [
         JSON.stringify({ err: err && err.message, sam: sInv(), pat: s.inv() }));
       const a = await X.assign(s.db, s.id, 'L2', 'OWNER');
       ok('the second Assign to Sam credits Sam\'s invoice, Pat\'s is untouched', a.ok && a.credited && sInv().amountPaid === 12000 && s.inv().amountPaid === 6000 && s.inv().payments.length === 1, JSON.stringify({ a, sam: sInv() }));
+    }
+
+    console.log('\n7h. only the equal-payment warning counts as the question: a row held for another reason still gets it first');
+    {
+      // Flagged at sync for Pat (equal payment), then the row is held for ANOTHER reason about the same customer: the
+      // shape assign() writes when it refuses for a catch-up conflict (reason, message, leadId, by, at). Assigning to
+      // that customer is not an answer to the equal-payment question, which the owner has not been shown on this row.
+      const s = await scenario({ atMs: ms(-10 * DAY) });
+      await s.db.collection('stripeLedger').doc(s.id).set({
+        review: { reason: 'several_paid_in_full_jobs', message: 'This payment could fit more than one paid-in-full job.', leadId: 'L1', by: 'OWNER', at: new Date(ms(DAY)) },
+      }, { merge: true });
+      ok('set up: the row is in review for the other reason, matched to Pat', s.row().needsReview === true && s.row().review.reason === 'several_paid_in_full_jobs' && s.row().match.leadId === 'L1');
+      let err = null;
+      try { await X.assign(s.db, s.id, 'L1', 'OWNER'); } catch (e) { err = e; }
+      ok('the first Assign refuses with the equal-payment message, not credits',
+        err && err.code === 'failed-precondition' && /by hand/.test(err.message) && /second payment/i.test(err.message), err ? err.code + ' ' + err.message : 'it did not throw');
+      ok('...nothing is booked: still $6,000 paid, one payment, no charge key, no mirror invoice',
+        s.inv().amountPaid === 6000 && s.inv().balanceDue === 6000 && s.inv().payments.length === 1 && !(s.inv().stripeCreditKeys || []).includes(s.id) && s.mirrors().length === 0, JSON.stringify(s.inv()));
+      ok('...the row now carries the equal-payment reason, so the next Assign is the owner\'s answer',
+        s.row().needsReview === true && s.row().review && s.row().review.reason === 'equal_payment_entered_by_hand', JSON.stringify(s.row().review));
+      const a = await X.assign(s.db, s.id, 'L1', 'OWNER');
+      ok('...and that second Assign credits: paid in full, two payments', a.ok && a.credited && s.inv().amountPaid === 12000 && s.inv().payments.length === 2, JSON.stringify({ a, inv: s.inv() }));
+    }
+
+    console.log('\n7i. the warning only ever covers an ambiguous hand entry: if the owner paid the invoice up by hand since, Assign just links');
+    {
+      // Flagged at sync (the invoice owed $6,000). Before assigning, the owner types the same $6,000 in again by hand, so
+      // the invoice is paid in full. A DEFINITE duplicate is never credited, warned or not: crediting it would
+      // count the money a third time, and book() would mirror the charge as a new invoice on top.
+      const s = await scenario({ atMs: ms(-10 * DAY) });
+      ok('set up: flagged for Pat at sync', s.row().needsReview === true && s.row().review && s.row().review.reason === 'equal_payment_entered_by_hand' && s.row().match.leadId === 'L1');
+      await s.db.collection('invoices').doc('INV1').update({
+        payments: s.inv().payments.concat({ amount: 6000, at: new Date(ms(DAY)), method: 'check', recordedBy: 'u1', paymentId: 'pay_2', recordedAt: new Date(ms(DAY)) }),
+        amountPaid: 12000, balanceDue: 0, status: 'paid',
+      });
+      const a = await X.assign(s.db, s.id, 'L1', 'OWNER');
+      ok('Assign links it to the paid-up invoice and credits nothing', a.ok && a.credited === false && !a.created && a.invoiceId === 'INV1', JSON.stringify(a));
+      ok('...the invoice keeps its two hand payments and is not credited again', s.inv().amountPaid === 12000 && s.inv().payments.length === 2 && (s.inv().stripeCreditKeys || []).includes(s.id), JSON.stringify(s.inv()));
+      ok('...no mirror invoice for the charge', s.mirrors().length === 0, JSON.stringify(s.mirrors()));
+      ok('...the row leaves the review list, matched to that invoice', s.row().needsReview === false && !s.row().review && s.row().match.invoiceId === 'INV1' && s.row().match.method === 'manual', JSON.stringify(s.row()));
     }
   }
 
