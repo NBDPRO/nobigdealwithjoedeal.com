@@ -98,7 +98,7 @@
 
   function costLogic() {
     if (root && root.NBDJobCostAudit) return root.NBDJobCostAudit;
-    if (typeof require === 'function') { try { return require('./job-cost-audit-logic.js'); } catch (e) { /* not in this context */ } }
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') { try { return require('./job-cost-audit-logic.js'); } catch (e) { /* not in this context */ } }
     return null;
   }
   function int(v) { var n = parseInt(v, 10); return isFinite(n) ? n : 0; }
