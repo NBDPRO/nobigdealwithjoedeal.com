@@ -716,8 +716,10 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('the sync answers "skipped", not "no_card", and does not wait for a card that is gone', r === 'skipped' && waits === 0, { r, waits });
     ok('…and says so in the log', logs.some((l) => l[0] === 'warn' && /gone/.test(l[1])), logs);
     let threw = null;
+    logs.length = 0;
     try { await TRIG.leadBridgeEstimateUpdate({ params: { leadId: 'est1' }, data: { before: { data: () => before }, after: { data: () => after } } }); } catch (e) { threw = e; }
     ok('the update trigger does not throw, so it is not redelivered for days', threw === null, threw && threw.message);
+    ok('…and the trigger hands its logger to the sync, so the "gone" warning is not lost in production', logs.some((l) => l[0] === 'warn' && /gone/.test(l[1])), logs);
     const fin = await EF.applyEstimateUpdate(db, { token: token3, stage: 'completed', data: { ballparkMin: 12000, ballparkMax: 18000, timeline: 'asap' }, FieldValue, wait: noWait, now: () => Date.now(), log: logger });
     ok('the inline finish still lands on the public lead and reports crm:false', fin.ok === true && fin.crm === false && pubDoc(db, 'estimate_leads', 'est3').estimateStage === 'completed', fin);
     ok('…and logs that the card is gone, not that the trigger will retry', logs.some((l) => l[0] === 'warn' && /gone/.test(l[1])) && !logs.some((l) => /trigger retries/.test(l[1])), logs);
@@ -814,6 +816,7 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('control: two reps of one company (different owner uids) is the same company', (await merged({ companyId: 'co-a', userId: 'rep-b', notes: 'k' })).id === 'keeper2');
     db.store.set('leads/existing1', { deleted: true, mergedInto: 'keeper2' });
     ok('a customer card with no company and no owner is not followed anywhere', (await merged({ companyId: OWNER, userId: OWNER, notes: 'k' })).id === 'existing1');
+    ok('…and two docs that both have no company and no owner are not "the same company" either, back-link or not', (await merged({ notes: 'k' })).id === 'existing1');
     // A failed read of the keeper answers the alias, like every other failed read here.
     db.store.set('leads/existing1', { companyId: OWNER, userId: OWNER, deleted: true, mergedInto: 'keeper2' });
     const realCol = db.collection;

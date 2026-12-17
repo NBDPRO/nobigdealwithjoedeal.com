@@ -264,9 +264,10 @@ exports.uploadPublicLeadPhoto = onRequest(
 // submission (wantsFollowUp → the same 60-minute photoToken): the browser can
 // only ever touch the one public lead + the CRM lead for this request (the
 // matched customer card when the bridge attached it, attachedLeadId, else the
-// card the bridge created, id bridgeDocId), never choose a document. Answers go through sanitizeIntake — the SAME allowlist, caps and
-// enums submitPublicLead applies — and at most INTAKE_MAX_UPDATES saves per
-// grant. Nothing here alerts anyone; the lead already did.
+// card the bridge created, id bridgeDocId), never choose a document. Answers
+// go through sanitizeIntake — the SAME allowlist, caps and enums
+// submitPublicLead applies — and at most INTAKE_MAX_UPDATES saves per grant.
+// Nothing here alerts anyone; the lead already did.
 // ═════════════════════════════════════════════════════════════
 const { sanitizeIntake, sanitizeFollowUpExtras, FOLLOWUP_EXTRA_COLLECTIONS } = require('./public-lead-intake-spec');
 const INTAKE_MAX_UPDATES = 3;
@@ -344,8 +345,9 @@ async function _applyIntake(db, grant, fields, extras, wait) {
   await db.collection(grant.collection).doc(grant.publicId)
     .set(Object.assign({}, fields, extra, { intakeUpdatedAt: FieldValue.serverTimestamp() }), { merge: true });
 
-  // The CRM card the bridge made for this submission. The bridge runs on the
-  // lead's create, normally seconds before anyone reaches the thank-you
+  // The CRM lead for this submission: the matched customer card when the bridge
+  // attached it (attachedLeadId), else the card the bridge made (id
+  // bridgeDocId). The bridge runs on the lead's create, normally seconds before anyone reaches the thank-you
   // screen; if it has not landed yet, wait briefly — never create the card
   // here (that would make the bridge's create() fail and lose the lead).
   const lines = L.intakeNoteLines(fields);
