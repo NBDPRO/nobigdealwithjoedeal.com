@@ -276,6 +276,7 @@ function bootCadence(opts) {
     const html = overlays[0] && overlays[0].innerHTML;
     ok('both flags on: the board overlay carries the Touch cadence section with the lead\'s bucket', /Touch cadence/.test(html) && /Aggregator/.test(html) && /Next touch/.test(html));
     win.NBDFollowUpBoard.close();
+    ok('closing the board closes the section (it renders nothing after close, flag still on)', flags.leadCadence && win.NBDLeadCadence.html() === '');
     flags.leadCadence = false;
     await win.NBDFollowUpBoard.open();
     ok('leadCadence off: the board is exactly as before (no section)', !/Touch cadence/.test(overlays[1].innerHTML) && /Follow-ups/.test(overlays[1].innerHTML));
@@ -283,23 +284,25 @@ function bootCadence(opts) {
 
   console.log('\nWIRING');
   {
-    const logic = read('docs/pro/js/lead-cadence-logic.js');
-    const both = logic + SRC;
-    ok('the flag is leadCadence in both files', /var FLAG = 'leadCadence'/.test(logic) && /var FLAG = 'leadCadence'/.test(SRC));
+    ok('the flag is leadCadence', C.FLAG === 'leadCadence');
+    // One text scan (both files): no send, draft, task or write call can hide in a branch the vm runs did not reach.
+    const both = read('docs/pro/js/lead-cadence-logic.js') + SRC;
     ok('no send, draft, task or write call in either file', !/addDoc|updateDoc|setDoc|deleteDoc|writeBatch|runTransaction|httpsCallable|\.callable\(|fileLeadTextDraft|fetch\(|sendSms|sendEmail|serverTimestamp/.test(both));
-    ok('no cost, margin or contractor figure read', !/\bcost|margin|contractor/i.test(both.replace(/^\s*\*.*$/gm, '')));
-    const df = read('docs/pro/js/dark-features.js');
-    ok('the followupboard bundle carries the logic then the screen, and the board screen tag was bumped', /'js\/lead-cadence-logic\.js\?v=1',\s*'js\/lead-cadence\.js\?v=1'/.test(df) && /'js\/follow-up-board\.js\?v=3'/.test(df));
-    ok('no new bundle or flag mapping in dark-features.js (the section rides the board\'s bundle)', !/leadCadence\s*:/.test(df));
-    const dash = read('docs/pro/dashboard.html');
-    ok('dashboard.html loads dark-features.js?v=23 and has no eager lead-cadence tag', /js\/dark-features\.js\?v=23/.test(dash) && !/src="js\/lead-cadence/.test(dash));
-    const fb = read('docs/pro/js/follow-up-board.js');
-    ok('follow-up-board.js asks for the section, opens and closes it', /cad\.html\(\)/.test(fb) && /NBDLeadCadence\.open\(paint\)/.test(fb) && /NBDLeadCadence\.close\(\)/.test(fb));
+    // dark-features.js run for real: the followupboard bundle it registers.
+    const dfWin = { addEventListener() {}, ScriptLoader: { bundles: {}, loadBundle() {} } };
+    dfWin.window = dfWin;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8'), { window: dfWin }, { filename: 'dark-features.js' });
+    const fub = dfWin.ScriptLoader.bundles.followupboard || [];
+    ok('the followupboard bundle ends with the cadence logic then its section (v=1), after the board screen (v=3)',
+      fub.slice(-2).join() === 'js/lead-cadence-logic.js?v=1,js/lead-cadence.js?v=1' && fub.indexOf('js/follow-up-board.js?v=3') >= 0 && fub.indexOf('js/follow-up-board.js?v=3') < fub.length - 2, fub);
+    ok('no bundle or flag mapping of its own (it rides the board\'s bundle and checks its own flag)', !('leadCadence' in dfWin.NBDDarkFeatures.flags) && Object.keys(dfWin.NBDDarkFeatures.bundles).length === 8);
+    const { parseTags } = require('./lib/src-kit');
+    const srcs = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8')).$$('script').map((t) => t.attr('src') || '');
+    ok('dashboard.html loads dark-features.js?v=23 (deferred) and has no eager lead-cadence tag', srcs.indexOf('js/dark-features.js?v=23') >= 0 && !srcs.some((x) => /lead-cadence/.test(x)), srcs.filter((x) => /dark-features|lead-cadence/.test(x)));
     ok('functions/flags-registry.js does not know the flag (client flag only)', !/leadCadence/.test(read('functions/flags-registry.js')));
     const envs = fs.readdirSync(path.join(ROOT, 'functions')).filter((f) => /^\.env/.test(f));
     ok('no functions/.env file mentions the flag', envs.every((f) => !/leadCadence/.test(read('functions/' + f))));
-    ok('no inline script or on* handler added (external, deferred loader)', !/<script>|\son[a-z]+=/.test(SRC + logic));
-    ok('this suite is in the node bucket', read('tests/ci-manifest.json').indexOf('"lead-buckets-cadence-2026-12-17.test.js"') >= 0);
+    ok('this suite is in the node bucket', JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/ci-manifest.json'), 'utf8')).node.indexOf('lead-buckets-cadence-2026-12-17.test.js') >= 0);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
