@@ -21,9 +21,11 @@
  *   3. It lands exactly where portal homeowner uploads land —
  *      homeowner-uploads/{ownerUid}/{crmLeadId}/web-*.jpg (owner-only
  *      storage read; signImageUrl already re-signs this prefix) — with a
- *      /photos doc on the CRM lead the bridge creates for this submission
- *      (id bridgeDocId(collection, publicId)), so the rep's gallery shows
- *      it with no CRM change, even if the photo beats the lead by a second.
+ *      /photos doc on the CRM lead for this request: the matched customer
+ *      card when the bridge attached it (attachedLeadId), else the card the
+ *      bridge created (id bridgeDocId(collection, publicId)), so the rep's
+ *      gallery shows it with no CRM change, even if the photo beats the
+ *      lead by a second.
  *
  * Owner = the same target the lead bridge uses (resolveBridgeTarget):
  * NBD's forms → Joe; a tenant microsite → that tenant's owner.
@@ -260,8 +262,9 @@ exports.uploadPublicLeadPhoto = onRequest(
 //
 // Authorisation is the grant submitPublicLead already mints for this exact
 // submission (wantsFollowUp → the same 60-minute photoToken): the browser can
-// only ever touch the one public lead + its bridged CRM card, never choose a
-// document. Answers go through sanitizeIntake — the SAME allowlist, caps and
+// only ever touch the one public lead + the CRM lead for this request (the
+// matched customer card when the bridge attached it, attachedLeadId, else the
+// card the bridge created, id bridgeDocId), never choose a document. Answers go through sanitizeIntake — the SAME allowlist, caps and
 // enums submitPublicLead applies — and at most INTAKE_MAX_UPDATES saves per
 // grant. Nothing here alerts anyone; the lead already did.
 // ═════════════════════════════════════════════════════════════
