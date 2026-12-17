@@ -108,7 +108,10 @@ change referral rewards) and the unknown-number text convert
   with no address is filled in only from a street with a house number (the rule
   from before this change), so a rural address on a blank card is neither filled
   in nor noted; a house number spelled out (`One Main Street`) reads as no house
-  number at all, so it adds no line. The four are pinned as `KNOWN LIMIT` tests.
+  number at all, so it adds no line; a hyphenated unit (`Apt 2-A` against `Apt 2-B`)
+  reads as one unit because the hyphen becomes a space and the letter is lost, so two
+  units of one building read as the same property (`2A` against `2B` is told apart).
+  The five are pinned as `KNOWN LIMIT` tests.
   The other way round, an address with no house number written two ways (`RR 2
   Box 15` and `Rural Route 2 Box 15`, or `Apt 3, 123 Main St` against `123 Main
   St Apt 3`) gets one Property line too many, which beats a lost address. So

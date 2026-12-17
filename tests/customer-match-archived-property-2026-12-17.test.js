@@ -224,6 +224,17 @@ console.log('\n2. attachPatch: the Property line');
     ok('…and another house number is still another property', M.attachPatch(rg, IN('127-129 Main St, Mason'), meta).notes === NOTE('127-129 Main St, Mason'));
   }
 
+  // KNOWN LIMIT (review round 5), left as it is on purpose. The unit test keeps the first unit word
+  // and the token after it, and a hyphen turns into a space, so a hyphenated unit ("Apt 2-A") reads
+  // as unit "2" and the letter is lost: two units of one building ("Apt 2-A" / "Apt 2-B") read as the
+  // same property (no Property line). Rare (a repeat customer writing for another unit of the same
+  // building, with a hyphen), and the unit written without the hyphen ("2A" / "2B") IS told apart.
+  {
+    const hu = Object.assign({}, EX, { address: '123 Russell St Apt 2-A, Mason' });
+    ok('KNOWN LIMIT: "Apt 2-A" and "Apt 2-B" read as the same property', M.attachPatch(hu, IN('123 Russell St Apt 2-B, Mason'), meta).notes === PLAIN);
+    ok('…but "Apt 2A" and "Apt 2B" are told apart', M.attachPatch(Object.assign({}, hu, { address: '123 Russell St Apt 2A, Mason' }), IN('123 Russell St Apt 2B, Mason'), meta).notes === NOTE('123 Russell St Apt 2B, Mason'));
+  }
+
   // The card has no address yet: it is filled in, no Property line.
   ['', '   ', undefined].forEach((blank) => {
     const e = Object.assign({}, EX); if (blank === undefined) delete e.address; else e.address = blank;
