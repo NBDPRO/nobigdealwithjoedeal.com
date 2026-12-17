@@ -1,7 +1,7 @@
 /* tests/real-phone-flows-2026-12-17.test.js
  *
  * 2026-12-17, owner (Joe): "start using the Artemis repo for real phone testing"
- * (J-025). tests/real-phone/flows.json holds plain-English flows that Google's
+ * (J-027). tests/real-phone/flows.json holds plain-English flows that Google's
  * Artemis runs on a real Android phone against the live site, so the guard
  * rails live in data a later edit could drop. This suite pins them:
  *   - every instruction gets the fixed safety preamble (no Send, Call, Pay,

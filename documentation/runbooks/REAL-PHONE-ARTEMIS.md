@@ -1,6 +1,6 @@
 # Real-phone testing with Google Artemis
 
-2026-12-17, J-025. Joe: "we need to start using the Artemis repo for real phone testing".
+2026-12-17, J-027. Joe: "we need to start using the Artemis repo for real phone testing".
 
 This is a setup plan plus a small runner. Nothing is installed on Joe's computer
 or phones by this PR, and nothing here runs in CI.
