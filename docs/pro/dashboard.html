@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=377"></script>
+<script src="js/script-loader.js?v=378"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=81"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=82"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4498,6 +4498,8 @@
               <div class="sf"><label>Badge</label>
                 <input type="text" id="cp_tier2_badge" placeholder="Extended"></div>
             </div>
+            <div class="sf"><label><input type="checkbox" id="cp_showMonthlyPaymentLine" class="ac-orange"> Show an &ldquo;as low as&rdquo; monthly payment on estimates</label>
+              <p class="fs-11">Off unless you tick it. It prints only when a partner name is set and a tier above has a real APR and term. The lender sets the actual rate, term and payment.</p></div>
           </div>
         </div>
 
