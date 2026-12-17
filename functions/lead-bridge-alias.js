@@ -16,8 +16,8 @@
  *
  * Writers that run on the same create event as the bridge (the photo upload,
  * the new-lead push) wait for it briefly (resolveCrmLeadSettled); every writer
- * follows a merge of the customer's card one hop, inside the same company
- * (followMerge).
+ * follows a merge of the customer's card one hop, inside the same company and
+ * only when the keeper records the merge (followMerge).
  *
  * OPEN OWNER DECISION (Jo, not yet answered): the bridge attaches a request to
  * a customer on a phone or an email alone (or a same-street plus name match),
@@ -110,6 +110,14 @@ const tenantOf = (card) => String((card && (card.companyId || card.userId)) || '
 // one company (customer-merge.js mergeBlockedReason), so a pointer that leaves
 // the company, or names a card that is not there, is not a merge: the alias
 // itself stays the target.
+//
+// Inside one company the pointer alone is still forgeable: a sales_rep who owns
+// the card can aim `mergedInto` at a colleague's card. A real merge also writes
+// `mergedLeadIds: arrayUnion(duplicate)` on the keeper in the same transaction
+// (customer-merge.js, the only writer of either field on a lead), and a rep
+// cannot write that on a card they do not own. So the keeper must list the card
+// the pointer comes from; a pointer without that back-link is not a merge and
+// is not followed.
 async function followMerge(db, alias) {
   try {
     const snap = await db.collection('leads').doc(alias).get();
@@ -118,8 +126,11 @@ async function followMerge(db, alias) {
     const keepId = typeof m === 'string' && m.trim() && m.indexOf('/') === -1 ? m.trim() : '';
     if (!keepId || keepId === alias) return alias;
     const keep = await db.collection('leads').doc(keepId).get();
+    const kd = keep && keep.exists ? (keep.data() || {}) : null;
     const company = tenantOf(card);
-    return keep && keep.exists && company && tenantOf(keep.data()) === company ? keepId : alias;
+    const sameCompany = !!kd && !!company && tenantOf(kd) === company;
+    const recorded = !!kd && Array.isArray(kd.mergedLeadIds) && kd.mergedLeadIds.indexOf(alias) !== -1;
+    return sameCompany && recorded ? keepId : alias;
   } catch (_) {
     return alias;
   }

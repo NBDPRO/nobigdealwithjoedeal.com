@@ -44,6 +44,9 @@
  *   D5. a merge pointer is followed only into the same company: `mergedInto` is
  *      writable by the card's own rep, so a pointer at another company's card
  *      (or at no card) must not aim the public writers there
+ *   D6. ...and only when the keeper lists the card in `mergedLeadIds`, which a
+ *      real merge writes (customer-merge.js) and a rep cannot write on a
+ *      colleague's card: a same-company forged pointer is no merge
  *   E. the new-lead push deep link opens the matched card; E2. it waits for
  *      the bridge when it gets there first
  *   F. controls: a request that got its own card behaves exactly as before
@@ -118,6 +121,7 @@ function makeDb() {
       async set(d, o) { store.set(p, o && o.merge ? apply(store.get(p), d) : apply({}, d)); },
       async update(d) { if (!store.has(p)) { const e = new Error('NOT_FOUND ' + p); e.code = 5; throw e; } store.set(p, apply(store.get(p), d)); },
       async create(d) { if (store.has(p)) { const e = new Error('already exists'); e.code = 6; throw e; } store.set(p, apply({}, d)); },
+      collection: (c) => col(p + '/' + c),
     };
   }
   function query(c, filters, lim) {
@@ -145,6 +149,10 @@ function makeDb() {
   }
   const db = {
     store, collection: col,
+    batch() {
+      const ops = [];
+      return { set: (r, d, o) => { ops.push(() => r.set(d, o)); }, update: (r, d) => { ops.push(() => r.update(d)); }, async commit() { for (const f of ops) await f(); } };
+    },
     async runTransaction(fn) {
       return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o), create: (r, d) => r.create(d) });
     },
@@ -630,7 +638,8 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     await submit(db, 'estimate_leads', 'est1', REPEAT);
     // The merge moves sub-collections and linked docs and fills blank contact fields; it does not copy the
     // duplicate's notes text, so the keeper has no started line for this request.
-    db.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer', source: 'Phone call' });
+    // customer-merge.js writes mergedLeadIds on the keeper in the same transaction as mergedInto on the duplicate.
+    db.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer', source: 'Phone call', mergedLeadIds: ['existing1'] });
     Object.assign(existing(db), { deleted: true, mergedInto: 'keeper1' });
     const keeper = () => db.store.get('leads/keeper1');
     ok('the resolver follows a merge one hop', JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')) === JSON.stringify({ id: 'keeper1', attached: true }));
@@ -697,7 +706,7 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('a pointer at a card that does not exist is not followed, and no card is made there', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1' && out2.json.crm === true && /Morning/.test(existing(db).notes) && !db.store.has('leads/calcom__123456'), { out2, notes: existing(db).notes });
 
     // The tenant is the card's companyId, or its owner's uid when it has none (a solo owner's legacy card).
-    const merged = (keep) => { db.store.set('leads/keeper2', keep); Object.assign(existing(db), { deleted: true, mergedInto: 'keeper2' }); return ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1'); };
+    const merged = (keep) => { db.store.set('leads/keeper2', Object.assign({ mergedLeadIds: ['existing1'] }, keep)); Object.assign(existing(db), { deleted: true, mergedInto: 'keeper2' }); return ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1'); };
     ok('control: a keeper with the same companyId is followed', (await merged({ companyId: OWNER, userId: 'rep-uid', notes: 'k' })).id === 'keeper2');
     ok('control: a keeper that has only the same owner uid (no companyId) is followed', (await merged({ userId: OWNER, notes: 'k' })).id === 'keeper2');
     ok('a keeper with no company and no owner is not followed', (await merged({ notes: 'k' })).id === 'existing1');
@@ -719,6 +728,62 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     };
     ok('a failed read of the keeper answers the card the request was attached to', (await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1')).id === 'existing1');
     db.collection = realCol;
+  }
+
+  console.log('\nD6. a merge pointer is followed only when the keeper records the merge');
+  {
+    // The company check (D5) leaves a hole inside one company: a sales_rep who owns the matched card can
+    // write `mergedInto` (firestore.rules does not freeze it) naming a COLLEAGUE's card, and the writers use
+    // the admin SDK. A real merge also writes `mergedLeadIds` on the keeper in the same transaction
+    // (customer-merge.js), and a rep cannot write that on a card they do not own, so the keeper has to name
+    // the card the pointer comes from. Without that back-link the pointer is no merge and is not followed.
+    const COLLEAGUE = { companyId: OWNER, userId: 'rep-b', firstName: 'Colin', lastName: 'Rep', phone: '5135550144', phoneDigits: '5135550144', address: '4 Oak Ln, Mason, OH 45040', stage: 'new', notes: 'Colleague notes', source: 'Phone call' };
+    const forged = async (keeper) => {
+      const db = world();
+      await submit(db, 'estimate_leads', 'est1', REPEAT);
+      db.store.set('leads/colleague1', Object.assign(JSON.parse(JSON.stringify(COLLEAGUE)), keeper));
+      Object.assign(existing(db), { mergedInto: 'colleague1' }); // what the rep writes: the pointer only
+      return db;
+    };
+    const target = async (db) => JSON.stringify(await ALIAS.resolveCrmLead(db, 'estimate_leads', 'est1'));
+    const OWN = JSON.stringify({ id: 'existing1', attached: true });
+
+    const db = await forged({});
+    const colleague0 = JSON.stringify(db.store.get('leads/colleague1'));
+    const token = await mint(db, 'estimate_leads', 'est1');
+    ok('a same-company pointer whose keeper does not list this card is not followed', await target(db) === OWN, await target(db));
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    ok('the thank-you answers stay on the customer\'s own card', out.json.crm === true && /Evening/.test(existing(db).notes), { out, notes: existing(db).notes });
+    const { req, res } = photoReq(token);
+    saved.length = 0;
+    await PLP.uploadPublicLeadPhoto(req, res);
+    ok('a photo is filed on the customer\'s own card', res.code === 200 && photos(db).length === 1 && photos(db)[0].leadId === 'existing1' && saved[0].indexOf('homeowner-uploads/' + OWNER + '/existing1/') === 0, { ps: photos(db), saved });
+    delete existing(db).email;
+    await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { email: 'forged@example.test' }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('the blank-email fill stays on the customer\'s own card', existing(db).email === 'forged@example.test' && db.store.get('leads/colleague1').email === undefined, { own: existing(db).email, colleague: db.store.get('leads/colleague1') });
+    pushes.length = 0;
+    await LA._internal.alertJoe('estimate_leads', Object.assign({}, REPEAT), 'est1', { ack: false });
+    ok('the push link opens the customer\'s own card', pushes[0] && pushes[0].data.leadId === 'existing1', pushes[0] && pushes[0].data);
+    ok('nothing at all was written to the colleague\'s card', JSON.stringify(db.store.get('leads/colleague1')) === colleague0, db.store.get('leads/colleague1'));
+    ok('…and no photo carries its id', photos(db).every((p) => p.leadId !== 'colleague1'), photos(db));
+
+    // Keepers that name something else, or name it in the wrong shape, are no merge either.
+    ok('a keeper that lists other cards, not this one, is not followed', await target(await forged({ mergedLeadIds: ['someone-else'] })) === OWN);
+    ok('a keeper with an empty list is not followed', await target(await forged({ mergedLeadIds: [] })) === OWN);
+    ok('a back-link that is a string, not a list, is not followed', await target(await forged({ mergedLeadIds: 'existing1' })) === OWN);
+    ok('a back-link that is a map, not a list, is not followed', await target(await forged({ mergedLeadIds: { existing1: true } })) === OWN);
+    ok('control: a keeper that lists this card among others is followed', await target(await forged({ mergedLeadIds: ['someone-else', 'existing1'] })) === JSON.stringify({ id: 'colleague1', attached: true }));
+
+    // A real merge: drive customer-merge.js itself and let the resolver follow what it wrote.
+    const dbm = world();
+    await submit(dbm, 'estimate_leads', 'est1', REPEAT);
+    dbm.store.set('companies/' + OWNER, { ownerId: OWNER });
+    dbm.store.set('leads/keeper1', { companyId: OWNER, userId: OWNER, firstName: 'Patricia', lastName: 'Doe', phone: '5135550199', phoneDigits: '5135550199', stage: 'new', notes: 'Kept customer', source: 'Phone call' });
+    const CMG = require(F('customer-merge.js'));
+    const merge = await CMG.handleMergeCustomers({ auth: { uid: OWNER, token: {} }, data: { keepId: 'keeper1', dupId: 'existing1', dryRun: false } }, { db: dbm, FieldValue });
+    ok('control: the real merge ran', merge.ok === true && merge.dryRun === false && dbm.store.get('leads/existing1').mergedInto === 'keeper1', merge);
+    ok('a real merge lists the merged card on the keeper', Array.isArray(dbm.store.get('leads/keeper1').mergedLeadIds) && dbm.store.get('leads/keeper1').mergedLeadIds.indexOf('existing1') !== -1, dbm.store.get('leads/keeper1'));
+    ok('…so the resolver follows what the real merge wrote', await target(dbm) === JSON.stringify({ id: 'keeper1', attached: true }), await target(dbm));
   }
 
   // ════════════════════════════════════════════════════════════════════
