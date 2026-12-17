@@ -52,6 +52,7 @@ const L = require('./agent-mcp-logic');
 const P = require('./pixel-draft-logic');
 const EstimateFollow = require('./estimate-follow-templates');
 const FollowUp = require('./follow-up-templates');
+const NearJobs = require('./near-job-templates');
 const OptOut = require('./sms-optout');
 const TextingGate = require('./sms-texting-gate');
 
@@ -127,6 +128,16 @@ async function fileLeadTextDraft(request) {
     const fuFlagDocId = c.uid;
     const [fuDefault, fuMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + fuFlagDocId)]);
     if (!Object.assign({}, fuDefault || {}, fuMine || {}).followUpBoard) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
+      return notAllowed('feature_off');
+    }
+  }
+
+  // The Near my jobs wording (nj_*) is dark behind its own flag, nearJobsList, checked the same way.
+  if (NearJobs.TEMPLATE_KEYS.indexOf(template) !== -1) {
+    const njFlagDocId = c.uid;
+    const [njDefault, njMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + njFlagDocId)]);
+    if (!Object.assign({}, njDefault || {}, njMine || {}).nearJobsList) {
       logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
       return notAllowed('feature_off');
     }

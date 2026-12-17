@@ -55,7 +55,9 @@ const TEMPLATE_KEYS = Object.freeze(Object.keys(TEMPLATES));
 const EstimateFollow = require('./estimate-follow-templates');
 // 2026-11-03 (Follow-up board, flag followUpBoard): three more, same builder and gates.
 const FollowUp = require('./follow-up-templates');
-const ALL_TEMPLATES = Object.freeze(Object.assign({}, TEMPLATES, EstimateFollow.TEMPLATES, FollowUp.TEMPLATES));
+// 2026-12-17 (Near my jobs, flag nearJobsList): one more, same builder and gates.
+const NearJobs = require('./near-job-templates');
+const ALL_TEMPLATES = Object.freeze(Object.assign({}, TEMPLATES, EstimateFollow.TEMPLATES, FollowUp.TEMPLATES, NearJobs.TEMPLATES));
 const ALL_TEMPLATE_KEYS = Object.freeze(Object.keys(ALL_TEMPLATES));
 
 /** The words no template line may contain (see the header). Tested, not run on a finished body. */

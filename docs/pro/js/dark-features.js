@@ -19,6 +19,9 @@
  *                                              Thumbtack opportunities cards)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
+ *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
+ *                                              old leads and past customers near a job
+ *                                              in production, 2026-12-17)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -50,7 +53,8 @@
       'js/opp-approval.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
-    recordvisittab: ['js/visit-recorder-tab.js?v=2']
+    recordvisittab: ['js/visit-recorder-tab.js?v=2'],
+    nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -60,7 +64,8 @@
     estimateFollowBoard: 'estimatefollowboard',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
-    recordVisitTab: 'recordvisittab'
+    recordVisitTab: 'recordvisittab',
+    nearJobsList: 'nearjobs'
   };
   var requested = {};
 
