@@ -108,3 +108,6 @@ scratch-*.log
 # Session scratch only; never commit it (this repo is public).
 .planning/
 .superpowers/
+
+# Artemis real-phone run results (may hold screenshots of test-account screens)
+tests/real-phone/results/
