@@ -356,27 +356,34 @@ async function _applyIntake(db, grant, fields, extras, wait) {
     // at the bridge id); looked up on every try, the bridge may land mid-wait.
     const target = await resolveCrmLead(db, grant.collection, grant.publicId);
     const leadRef = db.collection('leads').doc(target.id);
-    const snap = await leadRef.get();
+    // Read, build and write in one transaction (as estimate-funnel.js patchCard):
+    // the notes go back whole, and the card is a live customer's that a rep may be
+    // editing, so an edit made between the read and the write must not be lost.
+    const found = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(leadRef);
+      if (!snap.exists) return false;
+      const cur = snap.data() || {};
+      const prior = typeof cur.notes === 'string' ? cur.notes : '';
+      const patch = {
+        notes: (prior ? prior + '\n' : '') + 'Added on the thank-you screen:\n' + lines.join('\n'),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      // An attached request lands on an EXISTING customer's card, which an
+      // anonymous visitor does not own: only the notes block goes there (it lists
+      // the scheduling choice, email and referral code for a rep to apply by hand).
+      if (!target.attached) {
+        if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
+        // Fill-only: never overwrite an email or referral code already on the card
+        // (a rep's edit, or one typed at submit).
+        if (extra.email && !cur.email) patch.email = extra.email;
+        if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
+      }
+      tx.update(leadRef, patch);
+      return true;
+    });
     // An attached request's customer card is not coming later: it was there when
     // the alias was recorded, so a missing one was deleted, and waiting is for nothing.
-    if (!snap.exists) { if (target.attached) break; continue; }
-    const cur = snap.data() || {};
-    const prior = typeof cur.notes === 'string' ? cur.notes : '';
-    const patch = {
-      notes: (prior ? prior + '\n' : '') + 'Added on the thank-you screen:\n' + lines.join('\n'),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    // An attached request lands on an EXISTING customer's card, which an
-    // anonymous visitor does not own: only the notes block goes there (it lists
-    // the scheduling choice, email and referral code for a rep to apply by hand).
-    if (!target.attached) {
-      if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
-      // Fill-only: never overwrite an email or referral code already on the card
-      // (a rep's edit, or one typed at submit).
-      if (extra.email && !cur.email) patch.email = extra.email;
-      if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
-    }
-    await leadRef.update(patch);
+    if (!found) { if (target.attached) break; continue; }
     crm = true;
   }
   if (!crm) {

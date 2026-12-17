@@ -29,6 +29,9 @@
  *   B. thank-you answers land on the matched card (also when the bridge is
  *      still working on the first read); on an attached card they are notes
  *      only, never its scheduling choice, email or referral code
+ *   B2. the notes are appended in a transaction: a rep's edit made between the
+ *      read and the write is kept (the fake aborts and re-runs a transaction
+ *      whose read doc was written to meanwhile, as Firestore does)
  *   C. photo upload: the photo points at the matched card, and its leadId
  *      agrees with its Storage path (photoObjectUid, the provenance guard)
  *   C2. a photo that beats the bridge waits for it and follows the alias
@@ -114,13 +117,23 @@ function makeDb() {
     return clone(out);
   };
   let seq = 0;
+  // Per-path write counter: what a transaction compares at commit, the way Firestore
+  // aborts and re-runs a transaction whose reads were written to meanwhile.
+  const versions = new Map();
+  const bump = (p) => versions.set(p, (versions.get(p) || 0) + 1);
   function ref(p) {
     return {
       path: p, id: p.split('/').pop(),
-      async get() { const d = store.get(p); return { exists: d !== undefined, id: p.split('/').pop(), data: () => clone(d), ref: ref(p) }; },
-      async set(d, o) { store.set(p, o && o.merge ? apply(store.get(p), d) : apply({}, d)); },
-      async update(d) { if (!store.has(p)) { const e = new Error('NOT_FOUND ' + p); e.code = 5; throw e; } store.set(p, apply(store.get(p), d)); },
-      async create(d) { if (store.has(p)) { const e = new Error('already exists'); e.code = 6; throw e; } store.set(p, apply({}, d)); },
+      async get() {
+        const d = store.get(p);
+        const snap = { exists: d !== undefined, id: p.split('/').pop(), data: () => clone(d), ref: ref(p), _v: versions.get(p) || 0 };
+        // Test hook: a write that lands after the read, before whatever the caller does next.
+        if (db.afterGet) await db.afterGet(p);
+        return snap;
+      },
+      async set(d, o) { store.set(p, o && o.merge ? apply(store.get(p), d) : apply({}, d)); bump(p); },
+      async update(d) { if (!store.has(p)) { const e = new Error('NOT_FOUND ' + p); e.code = 5; throw e; } store.set(p, apply(store.get(p), d)); bump(p); },
+      async create(d) { if (store.has(p)) { const e = new Error('already exists'); e.code = 6; throw e; } store.set(p, apply({}, d)); bump(p); },
       collection: (c) => col(p + '/' + c),
     };
   }
@@ -153,8 +166,23 @@ function makeDb() {
       const ops = [];
       return { set: (r, d, o) => { ops.push(() => r.set(d, o)); }, update: (r, d) => { ops.push(() => r.update(d)); }, async commit() { for (const f of ops) await f(); } };
     },
+    // Optimistic like Firestore: writes are held until the function returns, and when a doc it
+    // read was written to since (a rep's edit), they are dropped and the function runs again.
     async runTransaction(fn) {
-      return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o), create: (r, d) => r.create(d) });
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        const reads = new Map();
+        const writes = [];
+        const out = await fn({
+          get: async (r) => { const snap = await r.get(); if (r.path !== undefined) reads.set(r.path, snap._v); return snap; },
+          update: (r, d) => { writes.push(() => r.update(d)); },
+          set: (r, d, o) => { writes.push(() => r.set(d, o)); },
+          create: (r, d) => { writes.push(() => r.create(d)); },
+        });
+        if ([...reads].some(([path, v]) => (versions.get(path) || 0) !== v)) continue;
+        for (const w of writes) await w();
+        return out;
+      }
+      throw new Error('ABORTED: too much contention');
     },
   };
   return db;
@@ -373,6 +401,32 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('…as notes only: the email and referral code typed there are listed for a rep, not applied', /Email: visitor@example\.test/.test(card.notes) && /Referral code: FRIEND-123/.test(card.notes) && card.email === undefined && card.redeemReferralCode === undefined, card);
     ok('…and the customer\'s scheduling choice is not overwritten', card.schedulingPreference === 'calendar' && /asked to be contacted/.test(card.notes), card);
     ok('…while the public doc keeps all of it', pubDoc(db, 'inspect_leads', 'ins1').referralCode === 'FRIEND-123' && pubDoc(db, 'inspect_leads', 'ins1').scheduling === 'contact_me', pubDoc(db, 'inspect_leads', 'ins1'));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  console.log('\nB2. a rep\'s edit between the read and the write of the thank-you notes is kept');
+  {
+    // The target is a live customer card a rep may be editing: the notes are read, a block is
+    // appended and the whole string written back, so the write has to be a transaction (as
+    // estimate-funnel.js patchCard) or an edit made in between is overwritten. The fake aborts
+    // and re-runs a transaction whose read doc was written to meanwhile, as Firestore does.
+    const REP_EDIT = 'Rep added: roof is 22 years old, gate code 4455';
+    const db = world();
+    await submit(db, 'estimate_leads', 'est1', REPEAT);
+    const token = await mint(db, 'estimate_leads', 'est1');
+    // The card is read twice before anything is written: once when the alias is resolved (the merge
+    // check), once by the intake handler. The rep's edit lands right after the second read.
+    let reads = 0, fired = false;
+    db.afterGet = async (path) => {
+      if (path !== 'leads/existing1' || fired) return;
+      if (++reads === 2) { fired = true; await db.collection('leads').doc('existing1').update({ notes: existing(db).notes + '\n' + REP_EDIT }); }
+    };
+    const out = await PLP._internal.saveIntakeUpdate(db, { token, bestTime: 'Evening' }, { wait: noWait });
+    db.afterGet = null;
+    ok('control: the rep\'s edit really did land between the handler\'s read and its write', fired === true, { reads });
+    ok('the answers still reach the card', out.status === 200 && out.json.crm === true && /Added on the thank-you screen/.test(existing(db).notes) && /Evening/.test(existing(db).notes), { out, notes: existing(db).notes });
+    ok('the rep\'s edit is not overwritten', existing(db).notes.indexOf(REP_EDIT) !== -1, existing(db).notes);
+    ok('…nor is anything that was there before, and the answers are added once', existing(db).notes.indexOf('Called about gutters') === 0 && existing(db).notes.split('Added on the thank-you screen').length === 2, existing(db).notes);
   }
 
   // ════════════════════════════════════════════════════════════════════
