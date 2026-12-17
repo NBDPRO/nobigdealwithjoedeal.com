@@ -1478,9 +1478,11 @@ exports.getPortalDocumentHtml = onRequest(
       // point anywhere in the bucket. A document a customer merge copied onto
       // this lead still sits under the original customer's folder; that owner
       // counts only when the server's merge trail agrees (path-owner.js).
-      const htmlOwner = await PO.ownerForClientRow(db, meta, tok.leadId, null, htmlPath,
+      // Its uid segment must be somebody in this lead's tenant: a lead id can be re-created by another
+      // company once the lead is removed, and the files a merge kept must not open through that id.
+      const htmlOwner = await PO.ownerForClientRow(db, meta, tok.leadId, link.lead, htmlPath,
         (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
-      if (!htmlOwner) {
+      if (!htmlOwner || !(await PO.pathUidInTenant(db, htmlPath.split('/')[1], link.lead))) {
         logger.error('[getPortalDocumentHtml] htmlPath outside lead prefix', { leadId: tok.leadId, docId, htmlPath });
         res.status(500).json({ error: 'Document path is not readable' });
         return;

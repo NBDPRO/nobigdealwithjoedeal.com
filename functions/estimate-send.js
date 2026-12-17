@@ -126,6 +126,12 @@ async function resolveReviewPdf(db, { uid, isAdmin, lead, leadId, documentId }, 
     throw new HttpsError('failed-precondition',
       cls.reason === 'not_pdf' ? 'Only a PDF can be sent for review.' : 'This file cannot be sent as a link.');
   }
+  // A filed PDF (documents/<uid>/<lead>/...) names its lead by an id another company can re-create once
+  // the lead is removed, so its uid segment must be somebody in this lead's tenant (the uploads under
+  // docs/ already had to be the lead owner's own folder).
+  if (cls.kind === 'filed' && !(await PO.pathUidInTenant(db, storagePath.split('/')[1], lead, uid))) {
+    throw new HttpsError('failed-precondition', 'This file cannot be sent as a link.');
+  }
   let meta;
   try {
     [meta] = await storage.bucket().file(storagePath).getMetadata();

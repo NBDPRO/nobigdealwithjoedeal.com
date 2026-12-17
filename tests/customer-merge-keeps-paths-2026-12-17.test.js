@@ -89,13 +89,14 @@ const resolveFields = (cur, d) => {
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
-  async get() { return new Snap(this, store.get(this.path)); }
+  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); return new Snap(this, store.get(this.path)); }
   set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
   update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
 let failTrailRead = false; // the merge trail cannot be read (one case below)
+let failUserRead = false;  // users/{uid} cannot be read (one case below)
 class Q {
   constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
   where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim); }
@@ -220,7 +221,7 @@ const callable = async (fn, request) => { try { return { v: await fn.run(request
 const viewHtml = (leadId, docId, a) => callable(DV.getDocumentHtml, { auth: a || auth, data: { leadId, docId }, rawRequest: {} });
 const viewPdf = (leadId, docId, a) => callable(DV.getDocumentPdfUrl, { auth: a || auth, data: { leadId, docId }, rawRequest: {} });
 const ownerEnvelope = (envelopeId) => callable(ES.getEsignEnvelopeForOwner, { auth, data: { envelopeId }, rawRequest: {} });
-const sendForReview = (leadId, documentId) => callable(ESEND.createEstimateReviewLink, { auth, data: { leadId, documentId }, rawRequest: {} });
+const sendForReview = (leadId, documentId, a) => callable(ESEND.createEstimateReviewLink, { auth: a || auth, data: { leadId, documentId }, rawRequest: {} });
 const mintSign = (leadId, docId) => callable(RS.createSignRequest, { auth, data: { leadId, docId, signerEmail: 'pat@example.test' }, rawRequest: {} });
 
 const app = express(); app.use(express.json());
@@ -897,6 +898,106 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   try { swept = await SW.classifyObjects([file(`documents/${OWNER}/${GONE}/doc.html`)], SW.makeLeadChecker(db)); } catch (e) { sweepErr = e; }
   failTrailRead = false;
   ok('an unreadable merge trail aborts the run, never reads as "no trail" and never makes an orphan', !!sweepErr && !swept, sweepErr ? sweepErr.message : JSON.stringify(swept && swept.orphans.length));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n18. a removed duplicate\'s kept files cannot be read through its id once ANOTHER company re-creates it');
+  // Round 4 (2026-12-17). The readers check the lead-id segment of documents/<uid>/<lead>/..., and a lead's id is its
+  // creator's choice: once the duplicate is removed from Trash its id is free for anyone to create again. Before the
+  // merge decision its files were reaped with it. Now they stay for the kept customer, so the uid segment has to say whose
+  // they are: somebody in the reading lead's own tenant (the owner, the company id, a users/{uid}.companyId member).
+  const OTHERAUTH = { uid: OTHER, token: {} };
+  const keptGhost = async () => {
+    reset();
+    const gf = seedLead('dupL', 'D');
+    seedLead('keepL', 'K');
+    await merge('keepL', 'dupL');
+    await removeFromTrash('dupL');
+    // Another company re-creates the freed id as its own lead and plants rows that name the kept files.
+    put('leads/dupL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
+    put('leads/dupL/documents/plantH', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: gf.hp });
+    put('leads/dupL/documents/plantP', { name: 'x.pdf', filename: 'x.pdf', type: 'application/pdf', pdfPath: gf.pp });
+    put('portal_tokens/PORTALPLANT0001', { leadId: 'dupL', ownerUid: OTHER, companyId: OTHER });
+    return gf;
+  };
+  const ghost = await keptGhost();
+  ok('baseline: the removed duplicate\'s files are still in Storage for the kept customer', objects.has(ghost.hp) && objects.has(ghost.pp));
+  r = await viewHtml('keepL', 'doc-D');
+  ok('...and the kept customer still opens the merged document', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await viewHtml('dupL', 'plantH', OTHERAUTH);
+  ok('View refuses the other company\'s lead that names the kept document', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened another company\'s contract');
+  r = await viewPdf('dupL', 'plantP', OTHERAUTH);
+  ok('the filed-PDF link is refused for the other company too', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : JSON.stringify(r.v));
+  r = await sendForReview('dupL', 'plantP', OTHERAUTH);
+  ok('Send for review will not mint a link to the other company\'s PDF', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted ' + JSON.stringify(r.v));
+  ok('...and no review link was written', ![...store.keys()].some((k) => k.startsWith('report_share_tokens/') && store.get(k).leadId === 'dupL' && store.get(k).ownerUid === OTHER));
+  r = await portalDoc('PORTALPLANT0001', 'plantH');
+  ok('the homeowner portal of that lead gets nothing of it', r.code === 500 && !r.hasHtml, JSON.stringify(r));
+
+  // The same four readers, for the people who really are in the lead's tenant.
+  const SOLO = 'soloUid77', ADMINU = 'platformAdm5', STRAY = 'strayUid42';
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/repL', { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+  const rf = seedLead('repL', 'R', REPB);
+  put('leads/repL/documents/doc-R', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: rf.hp });
+  put('portal_tokens/PORTALREPTOKEN1', { leadId: 'repL', ownerUid: OWNER, companyId: OWNER });
+  r = await viewHtml('repL', 'doc-R');
+  ok('a document a rep of the lead\'s company made opens for the owner', !r.e && /contract repL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('repL', 'inv-R');
+  ok('...and so does that rep\'s filed PDF', !r.e && /signed/.test(r.v.url), r.e && r.e.message);
+  r = await sendForReview('repL', 'inv-R');
+  ok('...Send for review works on it', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  r = await portalDoc('PORTALREPTOKEN1', 'doc-R');
+  ok('...and the homeowner portal opens it', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  put('leads/soloL', { userId: SOLO, companyId: SOLO, firstName: 'Pat', lastName: 'Doe' });
+  seedLead('soloL', 'S', SOLO);
+  r = await viewHtml('soloL', 'doc-S', { uid: SOLO, token: {} });
+  ok('a solo owner\'s own document opens (the uid is the lead\'s owner and its company id)', !r.e && /contract soloL/.test(r.v.html), r.e && r.e.message);
+  put('leads/oldL', { userId: OWNER, firstName: 'Pat', lastName: 'Doe' }); // a lead written before companyId was stamped on leads
+  seedLead('oldL', 'G');
+  r = await viewHtml('oldL', 'doc-G');
+  ok('a lead with no companyId still opens its owner\'s own document (no users read needed)', !r.e && /contract oldL/.test(r.v.html), r.e && r.e.message);
+  put('leads/oldL/documents/doc-G', Object.assign({}, store.get('leads/oldL/documents/doc-G'), { generated: true }));
+  put('portal_tokens/PORTALOLDTOKEN01', { leadId: 'oldL', ownerUid: OWNER, companyId: OWNER });
+  r = await portalDoc('PORTALOLDTOKEN01', 'doc-G');
+  ok('...and so does that lead\'s homeowner portal (no caller there: the lead\'s own owner uid passes on its own)', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  put('leads/repL/documents/stray', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  put('leads/repL/documents/strayP', { name: 'x.pdf', type: 'application/pdf', pdfPath: `documents/${STRAY}/repL/inv-X.pdf` });
+  putFile(`documents/${STRAY}/repL/doc-X.html`, '<html>stray</html>'); putFile(`documents/${STRAY}/repL/inv-X.pdf`, PDF, 'application/pdf');
+  r = await viewHtml('repL', 'stray');
+  ok('a uid that is nobody in the lead\'s company is refused on the lead\'s own id', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  // A uid that IS a user of ANOTHER company is not in the tenant either, the same uid is once its users document says
+  // it is (so the refusals are the check, not the fixture), and a users document that cannot be read fails closed.
+  put('users/' + STRAY, { companyId: OTHER });
+  r = await viewHtml('repL', 'stray');
+  ok('...also when that uid is a user of ANOTHER company', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('users/' + STRAY, { companyId: OWNER });
+  r = await viewHtml('repL', 'stray');
+  ok('...and the same uid opens once its users document says it belongs to the lead\'s company', !r.e, r.e && r.e.message);
+  failUserRead = true;
+  r = await viewHtml('repL', 'stray');
+  failUserRead = false;
+  ok('a users document that cannot be read counts as "not in the tenant" (fails closed)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  store.delete('users/' + STRAY);
+  r = await viewPdf('repL', 'strayP');
+  ok('...for the PDF link as well', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  r = await sendForReview('repL', 'strayP');
+  ok('...and Send for review', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  put('leads/repL/documents/strayQ', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  r = await portalDoc('PORTALREPTOKEN1', 'strayQ');
+  ok('...and the portal', r.code === 500, JSON.stringify(r));
+  const adminHp = htmlPathFor(ADMINU, 'repL', 'doc-A'); const adminPdf = `documents/${ADMINU}/repL/inv-A.pdf`;
+  putFile(adminHp, HTML('repL', 'doc-A')); putFile(adminPdf, PDF, 'application/pdf');
+  put('leads/repL/documents/doc-A', { typeName: 'Contract', type: 'estimate', htmlPath: adminHp });
+  put('leads/repL/documents/inv-A', { name: 'a.pdf', type: 'application/pdf', pdfPath: adminPdf });
+  r = await viewHtml('repL', 'doc-A', { uid: ADMINU, token: { role: 'admin' } });
+  ok('a platform admin still opens a document made under their own uid (their own folder is theirs to read)', !r.e && /contract repL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('repL', 'inv-A', { uid: ADMINU, token: { role: 'admin' } });
+  ok('...and the filed PDF', !r.e, r.e && r.e.message);
+  r = await sendForReview('repL', 'inv-A', { uid: ADMINU, token: { role: 'admin' } });
+  ok('...and Send for review', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  r = await viewHtml('repL', 'doc-A');
+  ok('...but the same file is not opened for somebody else on that lead', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

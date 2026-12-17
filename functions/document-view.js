@@ -128,10 +128,12 @@ exports.getDocumentHtml = onCall(
     // bucket and read it back through their own authorized call.
     // A document a merge copied here still lives under the folder of the
     // customer it came from: that owner counts only when the server's merge
-    // trail says it was merged into this lead (path-owner.js).
+    // trail says it was merged into this lead (path-owner.js). Whoever's folder it is, the uid
+    // segment must be somebody in this lead's tenant: a lead's id can be re-created by another
+    // company once the lead is removed, and its kept files must not open through that id.
     const htmlOwner = await PO.ownerForClientRow(db, meta, leadId, lead, htmlPath,
       (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
-    if (!htmlOwner) {
+    if (!htmlOwner || !(await PO.pathUidInTenant(db, htmlPath.split('/')[1], lead, uid))) {
       logger.error('[getDocumentHtml] htmlPath outside lead prefix', { leadId, docId, htmlPath });
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }
@@ -203,7 +205,7 @@ exports.getDocumentPdfUrl = onCall(
     // (or under the folder of a customer merged into this one, as above).
     const pdfOwner = await PO.ownerForClientRow(db, row, leadId, lead, pdfPath,
       (id) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(pdfPath) && pdfPath.split('/')[2] === id);
-    if (!pdfOwner) {
+    if (!pdfOwner || !(await PO.pathUidInTenant(db, pdfPath.split('/')[1], lead, uid))) {
       logger.error('[getDocumentPdfUrl] pdfPath outside lead prefix', { leadId, docId, pdfPath });
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }

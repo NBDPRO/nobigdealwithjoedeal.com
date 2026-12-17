@@ -41,6 +41,8 @@
  */
 'use strict';
 
+const { uidInLeadTenant } = require('./lead-artifact-paths');
+
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_HOPS = 8;
 const MAX_DUPS = 100;
@@ -146,6 +148,33 @@ async function ownerForClientRow(db, row, leadId, lead, path, check) {
     if (await mergedInto(db, claims[i], leadId, tenant)) return claims[i];
   }
   return null;
+}
+
+/**
+ * Is the uid segment of a lead's stored file path somebody in the lead's own tenant?
+ *
+ * Every reader of a client-written documents row checks the LEAD-ID segment of
+ * documents/<uid>/<lead>/..., and that is not enough on its own: a lead's id is its creator's
+ * choice, and once a lead is removed its id is free for anyone to create again. A removed
+ * lead's files used to go with it, so a re-created id found nothing. A merged duplicate's files
+ * now stay for the customer it went into (this file's whole point), so the uid segment has to
+ * say whose they are: the lead's owner, its company id (a solo tenant's own uid), or a user
+ * whose server-only users/{uid}.companyId is the lead's (uidInLeadTenant, the test
+ * remote-signing.js signableHtmlPathOk already runs on a signing path). Fails closed.
+ *
+ * `callerUid`, when the reader has one, also passes its own folder: storage.rules lets a
+ * signed-in user read documents/<their uid>/ already, so naming it reveals nothing new
+ * (a platform admin's document on another company's customer).
+ */
+async function pathUidInTenant(db, uid, lead, callerUid) {
+  if (typeof uid !== 'string' || !uid || uid.indexOf('/') !== -1 || !lead) return false;
+  if (typeof callerUid === 'string' && callerUid === uid) return true;
+  if (uidInLeadTenant(uid, lead, null)) return true;
+  if (typeof lead.companyId !== 'string' || !lead.companyId) return false;
+  try {
+    const u = await db.doc('users/' + uid).get();
+    return uidInLeadTenant(uid, lead, u.exists ? (u.data() || {}) : null);
+  } catch (_) { return false; }
 }
 
 /**
@@ -275,5 +304,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  tokenOwnerMatchesLead, mergedAwayState, removedMergedDups,
+  pathUidInTenant, tokenOwnerMatchesLead, mergedAwayState, removedMergedDups,
 };
