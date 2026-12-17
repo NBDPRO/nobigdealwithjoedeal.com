@@ -85,7 +85,7 @@ class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
   async get() { return new Snap(this, store.get(this.path)); }
-  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && o.merge ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
+  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
   update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
@@ -181,7 +181,7 @@ function reset() {
   store.clear(); objects.clear();
   put('companies/' + OWNER, { ownerId: OWNER });
   put('companies/' + OTHER, { ownerId: OTHER });
-  ['keepL', 'dupL', 'thirdL', 'aL', 'bL', 'cL'].forEach((id) => put('leads/' + id, { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' }));
+  ['keepL', 'dupL', 'thirdL', 'aL', 'bL', 'cL', 'dL'].forEach((id) => put('leads/' + id, { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' }));
   put('leads/otherL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
 }
 
@@ -224,6 +224,8 @@ app.post('/sign', (req, res) => RS.getSignDocument(req, res));
 app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
 app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
+app.post('/esignsubmit', (req, res) => ES.submitEsignEnvelope(req, res));
+app.post('/signsubmit', (req, res) => RS.submitSignature(req, res));
 let srv, port;
 async function hit(method, url, body) {
   const r = await fetch('http://127.0.0.1:' + port + url, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -654,6 +656,94 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   await removeFromTrash('unreadL');
   failTrailRead = false;
   ok('when the merge trail cannot be read the files are kept, never guessed away', objects.has(up.hp) && objects.has(up.pp));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n14. a four-customer chain A -> B -> C -> D: the first owner\'s stamp survives every later merge');
+  reset();
+  seedLead('aL', 'A'); seedLead('bL', 'B'); seedLead('cL', 'C');
+  await merge('bL', 'aL'); await merge('cL', 'bL'); await merge('dL', 'cL');
+  const stampOf = (k) => (store.get(k) || {}).pathLeadId;
+  ok('A\'s documents rows still say A after three merges', stampOf('leads/dL/documents/doc-A') === 'aL' && stampOf('leads/dL/documents/inv-A') === 'aL', JSON.stringify([stampOf('leads/dL/documents/doc-A'), stampOf('leads/dL/documents/inv-A')]));
+  ok('A\'s review link, signing link and envelope still say A', stampOf('report_share_tokens/REVIEWATOKEN1') === 'aL' && stampOf('doc_sign_tokens/SIGNATOKEN12345') === 'aL' && stampOf('esign_envelopes/ENVA0001') === 'aL', JSON.stringify([stampOf('report_share_tokens/REVIEWATOKEN1'), stampOf('doc_sign_tokens/SIGNATOKEN12345'), stampOf('esign_envelopes/ENVA0001')]));
+  ok('B\'s rows say B and C\'s rows say C (each is the first owner of its own)', stampOf('leads/dL/documents/doc-B') === 'bL' && stampOf('esign_envelopes/ENVB0001') === 'bL' && stampOf('leads/dL/documents/doc-C') === 'cL' && stampOf('esign_envelopes/ENVC0001') === 'cL');
+  r = await viewHtml('dL', 'doc-A');
+  ok('A\'s document opens on D', !r.e && /contract aL/.test(r.v.html), r.e && r.e.message);
+  r = await viewHtml('dL', 'doc-C');
+  ok('C\'s document opens on D', !r.e && /contract cL/.test(r.v.html), r.e && r.e.message);
+  r = await signerOpens('ESIGNATOKEN1234');
+  ok('A\'s envelope loads for the signer on D', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await reviewLink('REVIEWATOKEN1');
+  ok('A\'s review link serves on D', r.code === 200 && r.isPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNATOKEN12345');
+  ok('A\'s signing link loads on D', r.code === 200 && r.hasHtml, JSON.stringify(r));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n15. signing a merged item: the e-sign signer completes it, the homeowner submits the signing link');
+  // 15a. an envelope in flight when the merge happens, on a real PDF with one signature field
+  const { PDFDocument } = require(path.join(FN, 'node_modules', 'pdf-lib'));
+  const blankPdf = await PDFDocument.create(); blankPdf.addPage([612, 792]);
+  const realPdf = Buffer.from(await blankPdf.save());
+  const digest = (b) => require('crypto').createHash('sha256').update(b).digest('hex');
+  const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  reset();
+  const envSrc = `esign/${OWNER}/dupL/ENVSIGN001/source.pdf`;
+  putFile(envSrc, realPdf, 'application/pdf');
+  put('esign_envelopes/ENVSIGN001', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, status: 'sent', title: 'Change order', sourcePath: envSrc, sourceSha256: digest(realPdf),
+    pages: [{ w: 612, h: 792, rotation: 0 }], pageCount: 1,
+    signers: [{ id: 's1', name: 'Pat Doe', email: 'pat@example.test', status: 'pending', order: 1 }],
+    fields: [{ id: 'sig', type: 'signature', page: 0, x: 72, y: 100, w: 200, h: 50, required: true, label: '', role: 'signer' }], audit: [] });
+  put('esign_tokens/ESIGNSIGNTOKEN12', { envelopeId: 'ENVSIGN001', signerId: 's1', status: 'pending', ownerUid: OWNER });
+  await merge('keepL', 'dupL');
+  ok('the in-flight envelope was re-pointed to the kept customer and stamped', store.get('esign_envelopes/ENVSIGN001').leadId === 'keepL' && store.get('esign_envelopes/ENVSIGN001').pathLeadId === 'dupL');
+  const signed = await hit('POST', '/esignsubmit', { token: 'ESIGNSIGNTOKEN12', consent: true, signerName: 'Pat Doe', values: { sig: { png: PNG1 } } });
+  ok('the signer submits the merged envelope and it completes', signed.code === 200 && signed.json && signed.json.complete === true, JSON.stringify([signed.code, signed.json]));
+  const envDone = store.get('esign_envelopes/ENVSIGN001');
+  ok('the envelope reads completed', envDone.status === 'completed', envDone.status);
+  ok('the signed copy is written beside the source, in the duplicate\'s own folder', envDone.signedPath === `esign/${OWNER}/dupL/ENVSIGN001/signed.pdf` && objects.has(`esign/${OWNER}/dupL/ENVSIGN001/signed.pdf`), String(envDone.signedPath));
+  ok('and not in a folder the source is not in', !objects.has(`esign/${OWNER}/keepL/ENVSIGN001/signed.pdf`));
+
+  // 15b. a signing link the merge moved: the homeowner submits it
+  const SIGN_ORIGINAL = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Roofing Agreement</title></head>
+<body>
+  <h1>Roofing Agreement</h1>
+  <p>Prepared for the homeowner.</p>
+  <div class="nbd-sig-block" data-nbd-sig="homeowner" data-label="Homeowner" data-required="true">
+    <div class="nbd-sig-label">Homeowner</div>
+    <canvas class="nbd-sig-canvas"></canvas>
+    <div class="nbd-sig-controls">
+      <button type="button" data-nbd-sig-action="clear">Clear</button>
+      <span class="nbd-sig-state"></span>
+    </div>
+    <div class="nbd-sig-print-name">Print Name &amp; Date</div>
+  </div>
+</body></html>`;
+  // What the signature widget does to the served page when the homeowner signs.
+  const widgetSigned = SIGN_ORIGINAL
+    .replace('<canvas class="nbd-sig-canvas"></canvas>', `<img src="${PNG1}" alt="Homeowner" class="nbd-sig-img">`)
+    .replace(/<div class="nbd-sig-controls">[\s\S]*?<\/span>\s*<\/div>/, '<div class="nbd-sig-date">Signed December 17, 2026</div>')
+    .replace('data-nbd-sig="homeowner"', 'data-nbd-sig="homeowner" data-nbd-sig-finalized="1" data-nbd-sig-signed-at="2026-12-17T15:00:00.000Z"');
+  reset();
+  const signHp = htmlPathFor(OWNER, 'dupL', 'doc-S');
+  putFile(signHp, SIGN_ORIGINAL);
+  put('leads/dupL/documents/doc-S', { typeName: 'Contract', type: 'estimate', status: 'sent', htmlPath: signHp });
+  put('doc_sign_tokens/SIGNSUBTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-S', htmlPath: signHp, status: 'pending', docType: 'estimate', consentAsked: false, signerName: 'Pat Doe' });
+  seedLead('thirdL', 'T');
+  put('doc_sign_tokens/SIGNSUBBADTOKEN1', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-S', htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), status: 'pending', docType: 'estimate', consentAsked: false });
+  await merge('keepL', 'dupL');
+  ok('the signing link was re-pointed to the kept customer and stamped', store.get('doc_sign_tokens/SIGNSUBTOKEN1234').leadId === 'keepL' && store.get('doc_sign_tokens/SIGNSUBTOKEN1234').pathLeadId === 'dupL');
+  // The same link, but aimed at a third customer's file: the stamp names dupL and the file is not dupL's.
+  put('doc_sign_tokens/SIGNSUBBADTOKEN1', Object.assign({}, store.get('doc_sign_tokens/SIGNSUBBADTOKEN1'), { leadId: 'keepL', pathLeadId: 'dupL' }));
+  const refused = await hit('POST', '/signsubmit', { token: 'SIGNSUBBADTOKEN1', signedHtml: widgetSigned });
+  ok('a signing link aimed at a third customer\'s file is refused on submit and its link is not used up', refused.code === 410 && store.get('doc_sign_tokens/SIGNSUBBADTOKEN1').status === 'pending', JSON.stringify([refused.code, store.get('doc_sign_tokens/SIGNSUBBADTOKEN1').status]));
+  const sent = await hit('POST', '/signsubmit', { token: 'SIGNSUBTOKEN1234', signedHtml: widgetSigned });
+  ok('the homeowner submits the merged signing link and it is recorded', sent.code === 200 && sent.json && sent.json.ok === true, JSON.stringify([sent.code, sent.json]));
+  ok('the link is used up', store.get('doc_sign_tokens/SIGNSUBTOKEN1234').status === 'signed');
+  ok('the signed copy is stored at the document\'s own file, in the duplicate\'s folder', objects.get(signHp).body.toString('utf8').indexOf(PNG1) !== -1);
+  const keptRow = store.get('leads/keepL/documents/doc-S') || {};
+  ok('the kept customer\'s document row reads signed and still points at that file', keptRow.status === 'signed' && keptRow.htmlPath === signHp && keptRow.pathLeadId === 'dupL', JSON.stringify([keptRow.status, keptRow.htmlPath, keptRow.pathLeadId]));
+  ok('nothing was written into a folder of the kept customer', [...objects.keys()].every((k) => k.indexOf('/keepL/') === -1));
+
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
