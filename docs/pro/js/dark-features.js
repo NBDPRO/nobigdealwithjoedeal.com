@@ -19,6 +19,9 @@
  *                                              Thumbtack opportunities cards)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
+ *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
+ *                                              the Reminders due section of the Follow-up
+ *                                              board, 2026-12-17)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -45,12 +48,13 @@
     followupboard: [
       'js/estimate-follow-board.js?v=2',
       'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=2',
+      'js/follow-up-board.js?v=3',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
-    recordvisittab: ['js/visit-recorder-tab.js?v=2']
+    recordvisittab: ['js/visit-recorder-tab.js?v=2'],
+    apptreminders: ['js/estimate-follow-board.js?v=2', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -60,7 +64,8 @@
     estimateFollowBoard: 'estimatefollowboard',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
-    recordVisitTab: 'recordvisittab'
+    recordVisitTab: 'recordvisittab',
+    apptReminders: 'apptreminders'
   };
   var requested = {};
 
