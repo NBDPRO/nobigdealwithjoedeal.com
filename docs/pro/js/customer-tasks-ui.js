@@ -603,7 +603,17 @@ window.saveTask = async function() {
       input.disabled = true;
       // A moved event clears the sent marker (null: this page has no deleteField;
       // the reminder cron skips only a truthy one), so it reminds for the new time.
-      const patch = ev ? { eventAt: new Date(input.value).toISOString(), reminderSentAt: null } : { dueDate: input.value };
+      // The same instant picked again is not a move: the marker stays, so the
+      // next tick does not push twice for a time that never changed. endAt
+      // (lead-events.js: eventAt + durationMin) follows the start.
+      let patch;
+      if (ev) {
+        const when = new Date(input.value).toISOString();
+        patch = { eventAt: when };
+        if (Date.parse(when) !== Date.parse(t.eventAt)) patch.reminderSentAt = null;
+        const len = Number(t.durationMin);
+        if (isFinite(len) && len > 0) patch.endAt = new Date(Date.parse(when) + len * 60000).toISOString();
+      } else patch = { dueDate: input.value };
       const ok = await _write(window.updateDoc(_ref(t.id), patch), ev ? 'Event moved' : 'Task rescheduled');
       if (ok) { Object.assign(t, patch); render(_leadId, _rows); }
       else input.disabled = false;

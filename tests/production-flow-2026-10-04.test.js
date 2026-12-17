@@ -306,9 +306,12 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
         'leads/A': L('Alpha'),
         'leads/A/tasks/fired': ev('fired', 'Inspection', 12),
         'leads/A/tasks/early': ev('early', 'Estimate visit', 180),
+        // An event with a length: lead-events.js writes endAt = eventAt + durationMin beside it.
+        'leads/A/tasks/long': Object.assign(ev('long', 'Roof walk', 200), { durationMin: 90 }),
         'leads/A/tasks/plain': { title: 'Order ridge cap', dueDate: day(1), userId: 'OWNER', done: false },
       }));
-      const rowsNow = () => ['fired', 'early', 'plain'].map((id) => Object.assign({ id }, pdb._docs['leads/A/tasks/' + id]));
+      pdb._docs['leads/A/tasks/long'].endAt = new Date(Date.parse(pdb._docs['leads/A/tasks/long'].eventAt) + 90 * 60000).toISOString();
+      const rowsNow = () => ['fired', 'early', 'long', 'plain'].map((id) => Object.assign({ id }, pdb._docs['leads/A/tasks/' + id]));
       sent.length = 0;
       await push.onAppointmentReminder.__handler({});
       ok('setup: the 12-minute event is reminded once; the 3-hour one waits', sent.length === 1 && /Inspection/.test(sent[0].notification.body)
@@ -323,6 +326,46 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
       ok('...so the next tick reminds the rep again, for the new time', sent.length === 1 && /Inspection/.test(sent[0].notification.body) && /starts in (19|20|21) minutes/.test(sent[0].notification.body), JSON.stringify(sent.map((s) => s.notification)));
       await push.onAppointmentReminder.__handler({});
       ok('...once: the marker is back, so the tick after that is quiet', sent.length === 1);
+      ok('an event with no length gets no endAt written (only the start moved)', !!moved && !('endAt' in moved[1]), JSON.stringify(moved));
+
+      // The SAME time picked again is not a move: the marker stays, so the next
+      // tick does not push a second time for a time that never changed. One
+      // minute later IS a move (the instants differ), and clears it.
+      {
+        const firedDoc = () => pdb._docs['leads/A/tasks/fired'];
+        const sameAt = firedDoc().eventAt;
+        const markerBefore = firedDoc().reminderSentAt;
+        sent.length = 0;
+        const same = await reschedule(rowsNow(), 'fired', localInput(Date.parse(sameAt)));
+        await push.onAppointmentReminder.__handler({});
+        ok('re-picking the SAME time writes the time but leaves the sent marker alone',
+          !!same && same[0] === 'leads/A/tasks/fired' && same[1].eventAt === sameAt && !('reminderSentAt' in same[1]) && !!markerBefore && firedDoc().reminderSentAt === markerBefore, JSON.stringify(same));
+        ok('...so the next tick sends no second push for an unchanged time', sent.length === 0, JSON.stringify(sent.map((s) => s.notification)));
+        const oneMin = await reschedule(rowsNow(), 'fired', localInput(Date.parse(sameAt) + 60000));
+        ok('moving it by a single minute is a move: the sent marker is cleared',
+          !!oneMin && oneMin[1].eventAt === new Date(Date.parse(sameAt) + 60000).toISOString() && oneMin[1].reminderSentAt === null, JSON.stringify(oneMin));
+        await push.onAppointmentReminder.__handler({});
+        ok('...and that tick reminds the rep once more (the marker is set again for the controls below)', sent.length === 1 && /Inspection/.test(sent[0].notification.body) && !!firedDoc().reminderSentAt, JSON.stringify(sent.map((s) => s.notification)));
+      }
+
+      // endAt follows the start: lead-events.js writes endAt = eventAt + durationMin
+      // at create, and a moved event used to keep the old end beside the new start.
+      {
+        const lv = localInput(min(300));
+        const lStart = new Date(lv).getTime();
+        const lm = await reschedule(rowsNow(), 'long', lv);
+        ok('moving an event that has a length writes the new endAt (start + durationMin)',
+          !!lm && lm[0] === 'leads/A/tasks/long' && lm[1].eventAt === new Date(lStart).toISOString() && lm[1].endAt === new Date(lStart + 90 * 60000).toISOString(), JSON.stringify(lm));
+        ok('...the length itself is left alone, and the stored doc holds the new end',
+          !!lm && !('durationMin' in lm[1]) && pdb._docs['leads/A/tasks/long'].durationMin === 90 && pdb._docs['leads/A/tasks/long'].endAt === new Date(lStart + 90 * 60000).toISOString());
+        // Same instant, stored in another ISO form (no milliseconds) with the marker set: compared as instants, not strings.
+        pdb._docs['leads/A/tasks/long'].eventAt = new Date(lStart).toISOString().replace('.000Z', 'Z');
+        pdb._docs['leads/A/tasks/long'].reminderSentAt = '__ts__';
+        const lsame = await reschedule(rowsNow(), 'long', lv);
+        ok('...and the same time again (stored without milliseconds) keeps that end and does not re-arm',
+          !!lsame && lsame[1].endAt === new Date(lStart + 90 * 60000).toISOString() && !('reminderSentAt' in lsame[1]) && pdb._docs['leads/A/tasks/long'].reminderSentAt === '__ts__', JSON.stringify(lsame));
+      }
+      sent.length = 0;
 
       // Control: moving an event BEFORE its reminder fired is unchanged: no early push, then exactly one.
       sent.length = 0;
