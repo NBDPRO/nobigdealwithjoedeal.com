@@ -197,8 +197,8 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
   if (DL) {
     ok('email on file -> one-click email', DL.channelFor(leadOf()) === 'email');
     ok('Thumbtack customer -> COPY even with an email', DL.channelFor(leadOf({ source: 'Thumbtack' })) === 'copy' && DL.channelFor(leadOf({ leadSource: 'thumbtack_leads' })) === 'copy');
-    // 2026-12-12: Yelp dropped. A legacy Yelp-tagged customer is an ordinary (Other) customer: email when one is on file.
-    ok('legacy Yelp customer -> no longer a marketplace COPY; email when on file', DL.channelFor(leadOf({ source: 'Yelp' })) === 'email' && DL.channelFor(leadOf({ leadSource: 'yelp_leads' })) === 'email');
+    // 2026-12-16: Yelp is a source again (Joe). A Yelp customer is reached inside Yelp: COPY, as before 2026-12-12.
+    ok('Yelp customer -> COPY even with an email', DL.channelFor(leadOf({ source: 'Yelp' })) === 'copy' && DL.channelFor(leadOf({ leadSource: 'yelp_leads' })) === 'copy');
     ok('phone-only customer -> COPY', DL.channelFor(leadOf({ email: '' })) === 'copy' && DL.channelFor(leadOf({ email: 'not-an-email' })) === 'copy');
     const d = DL.decide({ leadId: 'L1', event: 'paid_in_full', kind: 'paid_receipt', lead: leadOf({ source: 'Thumbtack' }), profile: OAKS, tenantKey: 'u1', jobId: 'j1', paidCents: 100 });
     ok('a copy draft stores no recipient', d.action === 'create' && d.doc.channel === 'copy' && d.doc.to === '');
@@ -463,8 +463,8 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
     }
     // (3) Copy / Mark sent
     ok('Mark sent is blocked while a [[placeholder]] is left', UI.markSentBlockers({ subject: 's', body: 'x [[amount paid]]' }).length === 1 && UI.markSentBlockers({ subject: 's', body: 'x' }).length === 0);
-    ok('"copied" timeline text names Thumbtack only for a copy-channel draft',
-      /Thumbtack/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')) && !/Thumbtack|Yelp/.test(UI.timelineText({ channel: 'email', label: 'L' }, 'S', 'copied')) && !/Yelp/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')));
+    ok('"copied" timeline text names Thumbtack / Yelp only for a copy-channel draft',
+      /Thumbtack \/ Yelp/.test(UI.timelineText({ channel: 'copy', label: 'L' }, 'S', 'copied')) && !/Thumbtack|Yelp/.test(UI.timelineText({ channel: 'email', label: 'L' }, 'S', 'copied')));
     {
       const code = stripComments(read('docs/pro/js/doc-drafts-ui.js'));
       ok('bookkeeping failure after a delivered send is its own message, never "Could not send"',

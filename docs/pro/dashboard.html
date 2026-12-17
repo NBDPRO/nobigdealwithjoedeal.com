@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=81"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=82"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -2222,6 +2222,7 @@
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
+          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5737,15 +5738,14 @@
                value missing from this list renders the select BLANK, and
                saving then writes the blank over the real source. That is how
                nine Thumbtack leads became 'Online' on 2026-09-06.
-               Yelp was taken out on 2026-12-12 (the owner dropped Yelp). A lead
-               still stored as 'Yelp' is read as 'Other' (dashboard-bootstrap
-               loadLeads and numbers-logic.js
-               SOURCE_ALIASES), so it opens as Other and saves as Other. -->
+               Yelp is a source again (Joe, 2026-12-16; it was folded into
+               Other from 2026-12-12). A lead stored as 'Yelp' opens as Yelp. -->
           <option value="Door Knock">Door Knock</option>
           <option value="Storm Canvass">Storm Canvass</option>
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
+          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5943,7 +5943,7 @@
     </div>
     <div class="mrow">
       <div class="mfield"><label>Source</label>
-        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
+        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Yelp</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
       </div>
       <div class="mfield"><label>Referral Code <span class="mlabel-hint">(if referred)</span></label>
         <input type="text" id="lReferralCode" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
@@ -7530,8 +7530,8 @@
      spend + cost per lead, the required lost reason. numbers-logic.js is the
      pure rules; numbers-data.js the owner-only reads/writes; the picker is
      the required "Why was it lost?" sheet (crm-pipeline / crm-leads). -->
-<script defer src="js/numbers-logic.js?v=6"></script>
-<script defer src="js/numbers-data.js?v=3"></script>
+<script defer src="js/numbers-logic.js?v=7"></script>
+<script defer src="js/numbers-data.js?v=4"></script>
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <!-- Keyboard contract for the self-built dialogs (Escape, focus in / back, Tab trap): window.nbdOverlay.
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
