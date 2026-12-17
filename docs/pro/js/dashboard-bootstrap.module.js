@@ -6852,6 +6852,7 @@
     }
     const overrides = _cpReadFormToProfile();
     if (scopeRes.write) overrides.estimateScope = scopeRes.write;
+    if (typeof scopeRes.monthlyLine === 'boolean') overrides.showMonthlyPaymentLine = scopeRes.monthlyLine; // "as low as" switch, same lazy file
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');
