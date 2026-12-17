@@ -249,6 +249,14 @@ function signablePathUid(htmlPath, leadId) {
  * this misses one.
  */
 const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+/**
+ * A pending link that is this customer's to retire: the owner's own, or one a customer merge moved onto this
+ * customer from another rep's duplicate (the merge left its ownerUid where it was and stamped mergedFromLeadId;
+ * doc_sign_tokens is admin-SDK-only, so only the server writes that stamp, after its own tenant check).
+ */
+function linkIsThisCustomers(t, ownerUid) {
+  return t.ownerUid === ownerUid || (typeof t.mergedFromLeadId === 'string' && t.mergedFromLeadId !== '');
+}
 async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, linkSeq) {
   let n = 0;
   try {
@@ -256,7 +264,7 @@ async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, lin
     for (const d of snap.docs) {
       if (d.id === keepToken) continue;
       const t = d.data() || {};
-      if (t.ownerUid !== ownerUid) continue;
+      if (!linkIsThisCustomers(t, ownerUid)) continue;
       let type = t.docType || null;
       if (!type && typeof t.docId === 'string' && t.docId) {
         try { const ds = await db.doc(`leads/${leadId}/documents/${t.docId}`).get(); type = ds.exists ? (ds.data() || {}).type : null; } catch (_) { type = null; }
@@ -289,7 +297,7 @@ async function supersedeDocTokens(db, leadId, ownerUid, docId, keepToken, why, l
     for (const d of snap.docs) {
       if (d.id === keepToken) continue;
       const t = d.data() || {};
-      if (t.ownerUid !== ownerUid || t.docId !== docId) continue;
+      if (!linkIsThisCustomers(t, ownerUid) || t.docId !== docId) continue;
       const theirs = Number.isFinite(t.linkSeq) ? t.linkSeq : -Infinity;
       if (theirs > linkSeq || (theirs === linkSeq && String(d.id) > String(keepToken))) continue; // newer than this mint: leave it live
       await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });

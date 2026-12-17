@@ -1335,6 +1335,33 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   trailReadsLeft = null;
   ok('a walk that cannot read the trail aborts the run, it is never read as "no keeper"', !!sweepErr24 && !swept24, sweepErr24 ? sweepErr24.message : JSON.stringify(swept24 && swept24.mergedAway.length));
 
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n25. two small guards the review found unpinned: a foreign company\'s trail row, and a merged-in link from another rep');
+  // (a) The walk from a removed customer to the one it went on into counts only trail rows of its OWN company.
+  reset();
+  put('leads/liveL', { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
+  const goneLead = { userId: OWNER, companyId: OWNER, deleted: true, mergedInto: 'midGoneL' };
+  put('customer_merges/own1', { companyId: OWNER, keepId: 'midGoneL', dupId: 'dupL' });          // dupL went into midGoneL (since removed)
+  put('customer_merges/foreign1', { companyId: OTHER, keepId: 'liveL', dupId: 'midGoneL' });      // ANOTHER company's row says midGoneL went into liveL
+  const stateForeign = await PO.mergedAwayState(db, 'dupL', goneLead);
+  ok('another company\'s trail row does not carry the walk on to a live customer', stateForeign === 'not-merged', stateForeign);
+  put('customer_merges/foreign1', { companyId: OWNER, keepId: 'liveL', dupId: 'midGoneL' });      // the same row, in this company
+  const stateOwn = await PO.mergedAwayState(db, 'dupL', goneLead);
+  ok('control: the same row in the duplicate\'s own company does', stateOwn === 'merged', stateOwn);
+
+  // (b) A new contract link retires the customer's other pending links, including one a merge moved over from ANOTHER rep's duplicate.
+  await mergedPair();
+  const REP2 = 'repUid2';
+  put('leads/keepL/documents/doc-D', Object.assign({}, store.get('leads/keepL/documents/doc-D'), { type: 'contract' }));   // only a contract's new link retires the older ones
+  const packetHtml = '<html><body>contract<!--nbd-cancel-packet:start--><div data-nbd-noc="ftc"><p>NOTICE OF CANCELLATION. NOT LATER THAN MIDNIGHT OF November 17, 2026</p></div><div data-nbd-noc="ftc"><p>NOTICE OF CANCELLATION. NOT LATER THAN MIDNIGHT OF November 17, 2026</p></div><!--nbd-cancel-packet:end--><div data-nbd-sig="homeowner">x</div></body></html>';
+  putFile(htmlPathFor(OWNER, 'dupL', 'doc-D'), packetHtml);   // a contract file that carries the cancellation forms, still under the duplicate's folder
+  put('doc_sign_tokens/SIGNREP2MOVED123', { leadId: 'keepL', mergedFromLeadId: 'dupL', pathLeadId: 'dupL', ownerUid: REP2, companyId: OWNER, docId: 'doc-D', docType: 'contract', htmlPath: htmlPathFor(OWNER, 'dupL', 'doc-D'), status: 'pending' });
+  put('doc_sign_tokens/SIGNREP2PLAIN123', { leadId: 'keepL', ownerUid: REP2, companyId: OWNER, docId: 'doc-D', docType: 'contract', htmlPath: htmlPathFor(OWNER, 'keepL', 'doc-K'), status: 'pending' });
+  r = await mintSign('keepL', 'doc-D');
+  ok('a new signing link is minted for the kept customer', !r.e, r.e && (r.e.code + ' ' + r.e.message));
+  ok('the pending link the merge moved over from another rep is retired', store.get('doc_sign_tokens/SIGNREP2MOVED123').status === 'superseded', store.get('doc_sign_tokens/SIGNREP2MOVED123').status);
+  ok('a link of another rep that no merge moved is left alone, as before', store.get('doc_sign_tokens/SIGNREP2PLAIN123').status === 'pending', store.get('doc_sign_tokens/SIGNREP2PLAIN123').status);
+
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

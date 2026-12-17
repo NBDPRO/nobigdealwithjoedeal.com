@@ -173,6 +173,33 @@ behind hosting is harmless.
    own; `1e944ddf930`, the head before this round, fixes it and all suites passed there. Squash or
    merge-queue merges are unaffected; only a `git bisect` across that one commit would notice.
 
+## Review round 6 (2026-12-17): one more fix, one pin, two honest sentences
+
+The last review found no important defect, only these four. One is fixed, one is pinned, two
+are written down here.
+
+1. **A new contract link now retires a link another rep's duplicate left behind.**
+   `remote-signing.js` `supersedeContractTokens` / `supersedeDocTokens` only retired pending
+   links whose `ownerUid` was the lead owner's, so a signing link the merge moved over from
+   rep B's duplicate (same customer, `ownerUid` still rep B) stayed live next to the new one.
+   Both now go through `linkIsThisCustomers`: the owner's own link, or a link carrying
+   `mergedFromLeadId`. `doc_sign_tokens` is admin-SDK-only in `firestore.rules`, so only the
+   merge writes that stamp, after its own tenant check; a link of another rep that no merge
+   moved is left alone, as before (section 25 pins both; dropping the stamp test makes it fail).
+2. **The `nextKeeper` company filter is pinned** (section 25): a trail row of ANOTHER company
+   that says the gone middle customer went into a live one does not carry the walk on; the
+   same row in the duplicate's own company does. Dropping the company compare fails the suite.
+3. **A residual, stated plainly:** a user of the same company can create `leads/<dupId>` again
+   after the duplicate is removed and plant a `documents` row whose path names the duplicate's
+   kept file, but only with the file's exact auto-id name, and the reader still needs the uid
+   segment to be in that company. The merge trail, not the row, is what holds the files.
+4. **A behaviour the review noticed, left as built:** `pathUidInTenant` also gates ordinary
+   own-lead documents. A legacy lead with no `companyId` whose document was generated under a
+   uid other than the lead's `userId` is refused where it used to open (a platform admin who
+   opens such a document is affected too). It fails closed, none of the merged flows depend on
+   it, and Joe's decision (keep documents, links and envelopes working) does not ask for it. It
+   is named in the PR so Joe can say whether to restrict the check to stamped rows.
+
 ## Cross-rep leftovers: three flows that still refuse (Joe's call)
 
 When the duplicate belonged to rep B and the kept customer to the owner, the links and
