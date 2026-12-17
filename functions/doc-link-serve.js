@@ -61,7 +61,7 @@ async function bellLocked(db, tok) {
 async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLeadPdf, awaitBriefly }) {
   const path = typeof tok.storagePath === 'string' ? tok.storagePath : '';
   if (!tok.leadId || !tok.ownerUid || !tok.companyId
-    || (!RENDER_PATH_RE.test(path) && !ESL.isServableLeadDocPath(path, tok.leadId))) {
+    || (!RENDER_PATH_RE.test(path) && !ESL.isServableTokenPath(tok))) {
     errPage(404, 'This report is no longer available.'); return;
   }
   const now = Date.now();

@@ -48,6 +48,7 @@ const { spineAfterRemoteSign } = require('./job-spine');
 const KyLaw = require('./ky-insurance-law');
 const CW = require('./cancel-window');
 const { uidInLeadTenant } = require('./lead-artifact-paths');
+const PO = require('./path-owner');
 const ESL = require('./esign-logic');
 const { awaitBriefly } = require('./await-briefly');
 const SP = require('./signed-price');
@@ -315,6 +316,23 @@ async function signableHtmlPathOk(db, htmlPath, leadId, lead) {
   }
 }
 
+/**
+ * signableHtmlPathOk, for the lead the file may sit under. Returns the lead id
+ * (this lead's, or the customer merged into it that the file still sits under),
+ * or null. `row` is where the path came from: the token (only the server writes
+ * it; clientRow false) or the documents row (a client can write it; clientRow
+ * true, so a claimed owner needs the server's merge trail to agree). The uid
+ * segment is still tenant-checked against `lead` exactly as before.
+ */
+async function signablePathOwner(db, htmlPath, leadId, lead, row, clientRow) {
+  const shape = (id) => signablePathUid(htmlPath, id) !== null;
+  const owner = clientRow
+    ? await PO.ownerForClientRow(db, row, leadId, lead, htmlPath, shape)
+    : PO.ownerForServerRow(row, leadId, htmlPath, shape);
+  if (!owner) return null;
+  return (await signableHtmlPathOk(db, htmlPath, owner, lead)) ? owner : null;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // EXECUTED RECORD = THE ORIGINAL + THE SIGNATURES (security review 2026-10-05)
 //
@@ -503,7 +521,8 @@ exports.createSignRequest = onCall(
     if (!htmlPath) throw new HttpsError('failed-precondition', 'This document has no signable HTML on file');
     // htmlPath is client-written: confine it to THIS lead's own documents/
     // object before anything reads it or a token carries it.
-    if (!(await signableHtmlPathOk(db, htmlPath, leadId, lead))) {
+    const pathOwner = await signablePathOwner(db, htmlPath, leadId, lead, docMeta, true);
+    if (!pathOwner) {
       logger.error('[createSignRequest] htmlPath outside lead prefix — refusing', { leadId, docId });
       throw new HttpsError('failed-precondition', 'This document cannot be sent for signature. Generate it again, then send that one.');
     }
@@ -672,6 +691,8 @@ exports.createSignRequest = onCall(
       ownerUid: lead.userId,
       mintedBy: uid,
       htmlPath,
+      // A document a customer merge copied here still sits under the original customer's folder.
+      ...(pathOwner !== leadId ? { pathLeadId: pathOwner } : {}),
       docTypeName: docMeta.typeName || docMeta.type || 'Document',
       signerName: signerName || (lead.firstName ? `${lead.firstName} ${lead.lastName || ''}`.trim() : ''),
       signerEmail: noEmailMint ? '' : signerEmail,
@@ -815,7 +836,7 @@ exports.getSignDocument = onRequest(
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
-      if (!(await signableHtmlPathOk(db, tok.htmlPath, tok.leadId, lead))) {
+      if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
         res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' }); return;
       }
@@ -952,7 +973,7 @@ exports.submitSignature = onRequest(
         // bytes to whatever it named.
         let lead = null;
         try { const ls = await db.doc(`leads/${p.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
-        if (!(await signableHtmlPathOk(db, p.htmlPath, p.leadId, lead))) {
+        if (!(await signablePathOwner(db, p.htmlPath, p.leadId, lead, p, false))) {
           logger.error('[submitSignature] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: p.leadId || null });
           res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' });
           return;

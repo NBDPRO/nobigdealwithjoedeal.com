@@ -113,6 +113,7 @@ function scheduleWindowFor(lead) {
 // claim, crew or note — and the reader's browser decides past/future.
 const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
+const PO = require('./path-owner');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -1474,8 +1475,12 @@ exports.getPortalDocumentHtml = onRequest(
 
       // Same lead-prefix confinement as getDocumentHtml — htmlPath is
       // client-written, so without this a malformed/tampered row could
-      // point anywhere in the bucket.
-      if (!/^documents\/[^/]+\/[^/]+\//.test(htmlPath) || htmlPath.split('/')[2] !== tok.leadId) {
+      // point anywhere in the bucket. A document a customer merge copied onto
+      // this lead still sits under the original customer's folder; that owner
+      // counts only when the server's merge trail agrees (path-owner.js).
+      const htmlOwner = await PO.ownerForClientRow(db, meta, tok.leadId, null, htmlPath,
+        (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
+      if (!htmlOwner) {
         logger.error('[getPortalDocumentHtml] htmlPath outside lead prefix', { leadId: tok.leadId, docId, htmlPath });
         res.status(500).json({ error: 'Document path is not readable' });
         return;

@@ -1,0 +1,480 @@
+/**
+ * customer-merge-keeps-paths-2026-12-17.test.js
+ *
+ * Joe (2026-12-16): when duplicate customers are merged, the generated
+ * documents, outstanding review links, signing links and in-flight e-sign
+ * envelopes of the duplicate must KEEP WORKING on the kept customer.
+ *
+ * The bug (sweep finding 13): the merge copies a documents row or re-points a
+ * report_share_tokens / doc_sign_tokens / esign_envelopes row to the kept
+ * customer, but the Storage path inside it still names the duplicate
+ * (documents/<uid>/<dupId>/..., esign/<uid>/<dupId>/...), and every path check
+ * compared that path to the row's NEW lead id. So View said "Document path is
+ * not readable", Send for review failed, a homeowner's review link and signing
+ * link went dead, and a signer's e-sign envelope would not load.
+ *
+ * The fix: the merge stamps the ORIGINAL path owner (pathLeadId) on those rows
+ * (an earlier stamp is never overwritten, so A -> B -> C keeps pointing at A),
+ * and the path checks accept the lead's own id OR that owner. A row in a
+ * client-writable collection (a documents row) is believed only when the
+ * merge trail the server wrote (customer_merges) agrees.
+ *
+ * This suite runs the REAL handlers (handleMergeCustomers, getDocumentHtml,
+ * getDocumentPdfUrl, getEsignEnvelope, getEsignEnvelopeForOwner, getSignDocument,
+ * createSignRequest, createEstimateReviewLink, getSharedReport, serveSecureDoc,
+ * getPortalDocumentHtml, handleInPersonSignature, attestWetSigned) against an
+ * in-memory Firestore and Storage, with invented data only.
+ *
+ * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
+ */
+'use strict';
+
+const path = require('path');
+const http = require('http');
+const Module = require('module');
+const { Readable } = require('stream');
+
+const FN = path.join(__dirname, '..', 'functions');
+// createSignRequest reads these two settings when it mails a link; there is no mailbox here.
+process.env.RESEND_API_KEY = 'test-only';
+process.env.EMAIL_FROM = 'noreply@example.test';
+
+let passed = 0, failed = 0;
+function ok(name, cond, extra) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (extra ? '\n      ' + extra : '')); }
+}
+
+// ── in-memory Firestore + Storage ───────────────────────────────────────────
+const store = new Map();
+const objects = new Map(); // Storage: path -> { body, type }
+const put = (p, d) => store.set(p, JSON.parse(JSON.stringify(d)));
+const putFile = (p, body, type) => objects.set(p, { body: Buffer.from(body), type: type || 'text/html' });
+
+class Snap {
+  constructor(ref, data) { this.ref = ref; this.id = ref.id; this.exists = data !== undefined; this._d = data; }
+  data() { return this._d === undefined ? undefined : JSON.parse(JSON.stringify(this._d)); }
+}
+class Ref {
+  constructor(p) { this.path = p; this.id = p.split('/').pop(); }
+  collection(n) { return new Col(this.path + '/' + n); }
+  async get() { return new Snap(this, store.get(this.path)); }
+  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && o.merge ? Object.assign(cur, d) : d); return Promise.resolve(); }
+  update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, d); return Promise.resolve(); }
+}
+class Q {
+  constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
+  where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim); }
+  limit(n) { return new Q(this.col, this.filters, n); }
+  select() { return this; }
+  async get() {
+    const prefix = this.col.path + '/'; const docs = [];
+    for (const [p, d] of store) {
+      if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
+      if (this.filters.every(([f, v]) => d[f] === v)) docs.push(new Snap(new Ref(p), d));
+    }
+    const out = docs.slice(0, this.lim || 1e9);
+    return { docs: out, size: out.length, empty: !out.length };
+  }
+}
+class Col extends Q {
+  constructor(p) { super({ path: p }, [], 0); this.path = p; this.col = this; }
+  doc(id) { return new Ref(this.path + '/' + (id || ('auto' + Math.random().toString(36).slice(2, 8)))); }
+  async add(d) { const r = this.doc(); await r.set(d); return r; }
+}
+const db = {
+  collection: (n) => new Col(n), doc: (p) => new Ref(p),
+  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), commit: async () => { ops.forEach((f) => f()); } }; },
+  async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
+};
+const FV = {
+  serverTimestamp: () => 'TS', arrayUnion: (x) => ['U', x], increment: (n) => n, delete: () => null,
+};
+const missing = () => { const e = new Error('No such object'); e.code = 404; return e; };
+const storage = {
+  bucket: () => ({
+    file: (p) => ({
+      exists: async () => [objects.has(p)],
+      getMetadata: async () => { if (!objects.has(p)) throw missing(); const o = objects.get(p); return [{ size: String(o.body.length), contentType: o.type, generation: 1, metadata: { renderedBy: 'ownerUid1' } }]; },
+      download: async (opts) => { if (!objects.has(p)) throw missing(); const b = objects.get(p).body; return [opts && opts.end != null ? b.subarray(opts.start || 0, opts.end) : b]; },
+      save: async (buf, o) => { objects.set(p, { body: Buffer.from(buf), type: (o && o.contentType) || 'application/octet-stream' }); },
+      getSignedUrl: async () => ['https://storage.example.test/signed/' + encodeURIComponent(p)],
+      createReadStream: () => Readable.from([objects.get(p).body]),
+    }),
+  }),
+};
+const origLoad = Module._load;
+Module._load = function (req) {
+  if (req === 'firebase-admin/firestore') return { getFirestore: () => db, FieldValue: FV, Timestamp: { fromMillis: (m) => ({ toMillis: () => m }), fromDate: (d) => ({ toMillis: () => d.getTime() }) } };
+  if (req === 'firebase-admin/auth') return { getAuth: () => ({}) };
+  if (req === 'firebase-admin/storage') return { getStorage: () => storage };
+  if (req === 'firebase-admin/app') return { initializeApp: () => ({}), getApps: () => [{}] };
+  if (req === 'resend') return { Resend: class { constructor() { this.emails = { send: async () => ({ data: { id: 'm1' } }) }; } } };
+  return origLoad.apply(this, arguments);
+};
+// The handlers log every refusal; this suite checks the answers, not the log.
+const { logger } = require(require.resolve('firebase-functions/v2', { paths: [FN] }));
+['debug', 'log', 'info', 'warn', 'error', 'write'].forEach((k) => { logger[k] = () => {}; });
+// Rate limits are not under test.
+const shared = require(path.join(FN, 'shared.js'));
+shared.callableRateLimit = async () => {};
+const rl = require(path.join(FN, 'integrations/upstash-ratelimit.js'));
+rl.httpRateLimit = async () => true;
+
+const MG = require(path.join(FN, 'customer-merge.js'));
+const DV = require(path.join(FN, 'document-view.js'));
+const ES = require(path.join(FN, 'esign-envelope.js'));
+const RS = require(path.join(FN, 'remote-signing.js'));
+const ESEND = require(path.join(FN, 'estimate-send.js'));
+const SR = require(path.join(FN, 'report-sharing.js'));
+const DLS = require(path.join(FN, 'doc-link-serve.js'));
+const PORTAL = require(path.join(FN, 'portal.js'));
+const IPS = require(path.join(FN, 'in-person-signing-logic.js'));
+const PAPER = require(path.join(FN, 'paper-cert-logic.js'));
+const express = require(path.join(FN, 'node_modules', 'express'));
+
+// ── the world ───────────────────────────────────────────────────────────────
+const OWNER = 'ownerUid1';      // the company owner (and the writer of every file here)
+const OTHER = 'otherUid9';      // another company
+const auth = { uid: OWNER, token: {} };
+
+function reset() {
+  store.clear(); objects.clear();
+  put('companies/' + OWNER, { ownerId: OWNER });
+  put('companies/' + OTHER, { ownerId: OTHER });
+  ['keepL', 'dupL', 'thirdL', 'aL', 'bL', 'cL'].forEach((id) => put('leads/' + id, { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' }));
+  put('leads/otherL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
+}
+
+const HTML = (leadId, docId) => `<html><body>contract ${leadId}/${docId}<div data-nbd-sig="homeowner">x</div></body></html>`;
+const PDF = '%PDF-1.4 invented bytes';
+const htmlPathFor = (uid, lead, doc) => `documents/${uid}/${lead}/${doc}.html`;
+
+/** A lead's own generated document (HTML contract) + filed PDF, a review link, a signing link and an e-sign envelope. */
+function seedLead(leadId, tag) {
+  const t = tag || leadId;
+  const hp = htmlPathFor(OWNER, leadId, 'doc-' + t);
+  const pp = `documents/${OWNER}/${leadId}/inv-${t}.pdf`;
+  const sp = `esign/${OWNER}/${leadId}/ENV${t}0001/source.pdf`;
+  putFile(hp, HTML(leadId, 'doc-' + t)); putFile(pp, PDF, 'application/pdf'); putFile(sp, PDF, 'application/pdf');
+  put(`leads/${leadId}/documents/doc-${t}`, { typeName: 'Contract', type: 'estimate', htmlPath: hp });
+  put(`leads/${leadId}/documents/inv-${t}`, { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
+  put(`report_share_tokens/REVIEW${t}TOKEN1`, { kind: 'lead_document', purpose: 'estimate_review', leadId, ownerUid: OWNER, companyId: OWNER, documentId: 'inv-' + t, storagePath: pp, filename: 'Invoice.pdf', status: 'active' });
+  put(`doc_sign_tokens/SIGN${t}TOKEN12345`, { leadId, ownerUid: OWNER, companyId: OWNER, docId: 'doc-' + t, htmlPath: hp, status: 'pending', docType: 'estimate', consentAsked: false });
+  put(`esign_envelopes/ENV${t}0001`, { leadId, ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: sp, title: 'Agreement',
+    signers: [{ id: 's1', name: 'Pat Doe', email: 'pat@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
+  put(`esign_tokens/ESIGN${t}TOKEN1234`, { envelopeId: `ENV${t}0001`, signerId: 's1', status: 'pending', ownerUid: OWNER });
+  return { hp, pp, sp, t };
+}
+
+// ── drivers: the real handlers ───────────────────────────────────────────────
+const callable = async (fn, request) => { try { return { v: await fn.run(request) }; } catch (e) { return { e }; } };
+const viewHtml = (leadId, docId, a) => callable(DV.getDocumentHtml, { auth: a || auth, data: { leadId, docId }, rawRequest: {} });
+const viewPdf = (leadId, docId, a) => callable(DV.getDocumentPdfUrl, { auth: a || auth, data: { leadId, docId }, rawRequest: {} });
+const ownerEnvelope = (envelopeId) => callable(ES.getEsignEnvelopeForOwner, { auth, data: { envelopeId }, rawRequest: {} });
+const sendForReview = (leadId, documentId) => callable(ESEND.createEstimateReviewLink, { auth, data: { leadId, documentId }, rawRequest: {} });
+const mintSign = (leadId, docId) => callable(RS.createSignRequest, { auth, data: { leadId, docId, signerEmail: 'pat@example.test' }, rawRequest: {} });
+
+const app = express(); app.use(express.json());
+app.post('/esign', (req, res) => ES.getEsignEnvelope(req, res));
+app.post('/sign', (req, res) => RS.getSignDocument(req, res));
+app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
+app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
+let srv, port;
+async function hit(method, url, body) {
+  const r = await fetch('http://127.0.0.1:' + port + url, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const buf = Buffer.from(await r.arrayBuffer());
+  let json = null; try { json = JSON.parse(buf.toString('utf8')); } catch (_) { /* not json */ }
+  return { code: r.status, json, text: buf.toString('latin1') };
+}
+const signerOpens = async (tok) => { const r = await hit('POST', '/esign', { token: tok }); return { code: r.code, hasPdf: !!(r.json && r.json.pdf), err: r.json && r.json.error }; };
+const homeownerSigns = async (tok) => { const r = await hit('POST', '/sign', { token: tok }); return { code: r.code, hasHtml: !!(r.json && r.json.html), err: r.json && r.json.error }; };
+const reviewLink = async (tok) => { const r = await hit('GET', '/report/' + tok); return { code: r.code, isPdf: r.text.startsWith('%PDF'), text: r.text.slice(0, 120) }; };
+/** The secure-link serve path: its first line is the path guard; "file" is what a homeowner's viewer then asks for. */
+async function secureLink(tok) {
+  let out = null;
+  await DLS.serveSecureDoc({
+    req: { get: () => '', method: 'GET' }, res: {}, db, token: 'X', tok, sub: 'file',
+    errPage: (c, m) => { out = { code: c, msg: m }; }, streamLeadPdf: async () => { out = { code: 200, msg: 'streams the PDF' }; return null; }, awaitBriefly: async () => {},
+  });
+  return out;
+}
+const portalDoc = async (token, docId) => { const r = await hit('POST', '/portaldoc', { token, docId }); return { code: r.code, hasHtml: !!(r.json && r.json.html), err: r.json && r.json.error }; };
+const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: { keepId, dupId, dryRun: dryRun === true } }, { db, FieldValue: FV });
+
+(async () => {
+  srv = http.createServer(app); await new Promise((r) => srv.listen(0, r)); port = srv.address().port;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n1. before the merge: the duplicate\'s own items work (baseline)');
+  reset();
+  const d = seedLead('dupL', 'D');
+  let r = await viewHtml('dupL', 'doc-D');
+  ok('the duplicate\'s document opens for the duplicate', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await signerOpens('ESIGNDTOKEN1234');
+  ok('its e-sign envelope loads for the signer', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('its signing link loads for the homeowner', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('its review link serves the PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n2. the merge stamps the original path owner');
+  const keepOwn = seedLead('keepL', 'K'); // the kept customer\'s OWN files, for the "behaves as before" checks
+  const dry = await merge('keepL', 'dupL', true);
+  ok('the dry-run preview still reports counts and writes nothing', dry.dryRun === true && !store.has('leads/keepL/documents/doc-D'), JSON.stringify(dry));
+  const done = await merge('keepL', 'dupL');
+  ok('the merge completes', done.ok === true && done.dryRun === false, JSON.stringify(done));
+  ok('a copied documents row carries pathLeadId = the duplicate', (store.get('leads/keepL/documents/doc-D') || {}).pathLeadId === 'dupL');
+  ok('the copied PDF row carries it too', (store.get('leads/keepL/documents/inv-D') || {}).pathLeadId === 'dupL');
+  ok('the review link token is re-pointed and stamped', store.get('report_share_tokens/REVIEWDTOKEN1').leadId === 'keepL' && store.get('report_share_tokens/REVIEWDTOKEN1').pathLeadId === 'dupL');
+  ok('the signing link token is re-pointed and stamped', store.get('doc_sign_tokens/SIGNDTOKEN12345').leadId === 'keepL' && store.get('doc_sign_tokens/SIGNDTOKEN12345').pathLeadId === 'dupL');
+  ok('the e-sign envelope is re-pointed and stamped', store.get('esign_envelopes/ENVD0001').leadId === 'keepL' && store.get('esign_envelopes/ENVD0001').pathLeadId === 'dupL');
+  ok('the kept customer\'s own rows are not stamped', !('pathLeadId' in store.get('leads/keepL/documents/doc-K')) && !('pathLeadId' in store.get('esign_envelopes/ENVK0001')) && !('pathLeadId' in store.get('doc_sign_tokens/SIGNKTOKEN12345')));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n3. after the merge: the duplicate\'s items keep working on the kept customer');
+  r = await viewHtml('keepL', 'doc-D');
+  ok('View: the merged document opens on the kept customer', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('keepL', 'inv-D');
+  ok('View: the merged filed PDF opens on the kept customer', !r.e && /signed/.test(r.v.url), r.e && r.e.message);
+  r = await ownerEnvelope('ENVD0001');
+  ok('the rep can open the merged e-sign envelope', !r.e && !!r.v.pdf, r.e && r.e.message);
+  r = await signerOpens('ESIGNDTOKEN1234');
+  ok('the signer\'s in-flight envelope still loads', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('the outstanding signing link still loads', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('the outstanding review link still serves the PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+  r = await secureLink(store.get('report_share_tokens/REVIEWDTOKEN1'));
+  ok('a secure document link still passes its path guard', r && r.code === 200, JSON.stringify(r));
+  r = await sendForReview('keepL', 'inv-D');
+  ok('Send for review works for the merged PDF', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  if (r.v && r.v.token) {
+    const minted = store.get('report_share_tokens/' + r.v.token);
+    ok('the new review link is stamped with the original path owner', minted && minted.leadId === 'keepL' && minted.pathLeadId === 'dupL');
+    const served = await reviewLink(r.v.token);
+    ok('and the homeowner can open it', served.code === 200 && served.isPdf, JSON.stringify(served));
+  }
+  r = await mintSign('keepL', 'doc-D');
+  ok('a new signing link can be minted for the merged document', !r.e, r.e && (r.e.code + ' ' + r.e.message));
+  const newSign = [...store.keys()].filter((k) => k.startsWith('doc_sign_tokens/') && store.get(k).docId === 'doc-D' && store.get(k).status === 'pending' && k !== 'doc_sign_tokens/SIGNDTOKEN12345');
+  if (newSign.length) {
+    const t2 = store.get(newSign[0]);
+    ok('the new signing link is stamped with the original path owner', t2.leadId === 'keepL' && t2.pathLeadId === 'dupL');
+    const opened = await homeownerSigns(newSign[0].split('/')[1]);
+    ok('and the homeowner can open it', opened.code === 200 && opened.hasHtml, JSON.stringify(opened));
+  } else {
+    ok('the new signing link is stamped with the original path owner', false, 'no new pending token');
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n4. the kept customer\'s own files behave exactly as before');
+  r = await viewHtml('keepL', 'doc-K');
+  ok('its own document opens', !r.e && /contract keepL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('keepL', 'inv-K');
+  ok('its own PDF opens', !r.e, r.e && r.e.message);
+  r = await signerOpens('ESIGNKTOKEN1234');
+  ok('its own envelope loads for the signer', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNKTOKEN12345');
+  ok('its own signing link loads', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWKTOKEN1');
+  ok('its own review link serves the PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+  r = await sendForReview('keepL', 'inv-K');
+  ok('Send for review on its own PDF works and stamps nothing', !r.e && !('pathLeadId' in store.get('report_share_tokens/' + r.v.token)), r.e && r.e.message);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n5. a path that belongs to a THIRD lead or ANOTHER tenant is still refused');
+  const third = seedLead('thirdL', 'T');
+  const otherPath = htmlPathFor(OTHER, 'otherL', 'secret');
+  putFile(otherPath, '<html>another company\'s contract</html>');
+  const otherPdf = `documents/${OTHER}/otherL/secret.pdf`;
+  putFile(otherPdf, PDF, 'application/pdf');
+  // A rep can write a documents row on their own lead (Firestore rules do not stop extra fields). None of these may widen access.
+  put('leads/keepL/documents/forge1', { typeName: 'x', htmlPath: third.hp });
+  r = await viewHtml('keepL', 'forge1');
+  ok('a row pointing at a third lead\'s file is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge2', { typeName: 'x', htmlPath: third.hp, pathLeadId: 'thirdL' });
+  r = await viewHtml('keepL', 'forge2');
+  ok('...even when the row itself claims pathLeadId = that lead (never merged into this one)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge3', { typeName: 'x', htmlPath: third.hp, mergedFromLeadId: 'thirdL' });
+  r = await viewHtml('keepL', 'forge3');
+  ok('...or mergedFromLeadId = that lead', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge4', { typeName: 'x', htmlPath: otherPath, pathLeadId: 'otherL' });
+  r = await viewHtml('keepL', 'forge4');
+  ok('another company\'s lead folder is refused, claim or not', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge5', { name: 'x.pdf', pdfPath: otherPdf, pathLeadId: 'otherL' });
+  r = await viewPdf('keepL', 'forge5');
+  ok('a PDF in another company\'s folder gets no signed link', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : JSON.stringify(r.v));
+  put('leads/keepL/documents/forge6', { name: 'x.pdf', pdfPath: third.pp, pathLeadId: 'thirdL', mergedFromLeadId: 'thirdL' });
+  r = await viewPdf('keepL', 'forge6');
+  ok('a third lead\'s PDF gets no signed link', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : JSON.stringify(r.v));
+  // A forged claim that a REAL merge trail contradicts: dupL was merged into keepL, not into thirdL.
+  put('leads/thirdL/documents/forge7', { typeName: 'x', htmlPath: d.hp, pathLeadId: 'dupL' });
+  r = await viewHtml('thirdL', 'forge7');
+  ok('a lead that dupL was NOT merged into cannot open dupL\'s file by claiming it', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge8', { name: 'x.pdf', pdfPath: third.pp });
+  r = await sendForReview('keepL', 'forge8');
+  ok('Send for review refuses a third lead\'s PDF', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'sent');
+  put('leads/keepL/documents/forge9', { name: 'x.pdf', pdfPath: third.pp, pathLeadId: 'thirdL' });
+  r = await sendForReview('keepL', 'forge9');
+  ok('...and does not believe a forged claim either', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'sent');
+  put('leads/keepL/documents/forge10', { typeName: 'x', htmlPath: `documents/${OWNER}/dupL/../thirdL/doc-T.html`, pathLeadId: 'dupL' });
+  r = await viewHtml('keepL', 'forge10');
+  ok('a ".." path is refused even for a real merged owner', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  put('leads/keepL/documents/forge11', { typeName: 'x', htmlPath: `photos/${OWNER}/dupL/p.html`, pathLeadId: 'dupL' });
+  r = await viewHtml('keepL', 'forge11');
+  ok('a different folder prefix is refused for a real merged owner', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+
+  // Server-written rows (tokens, envelopes) are never client-writable, but a wrong stamp must not open anything either.
+  put('esign_envelopes/ENVBAD0001', { leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: third.sp, title: 'x', signers: [{ id: 's1', name: 'P', email: 'p@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
+  put('esign_tokens/ESIGNBADTOKEN123', { envelopeId: 'ENVBAD0001', signerId: 's1', status: 'pending', ownerUid: OWNER });
+  r = await signerOpens('ESIGNBADTOKEN123');
+  ok('an envelope whose file is a third lead\'s is refused (stamp names a different lead)', r.code === 500, JSON.stringify(r));
+  put('esign_envelopes/ENVBAD0002', { leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: `esign/${OTHER}/dupL/ENVBAD0002/source.pdf`, title: 'x', signers: [{ id: 's1', name: 'P', email: 'p@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
+  put('esign_tokens/ESIGNBAD2TOKEN12', { envelopeId: 'ENVBAD0002', signerId: 's1', status: 'pending', ownerUid: OWNER });
+  putFile(`esign/${OTHER}/dupL/ENVBAD0002/source.pdf`, PDF, 'application/pdf');
+  r = await signerOpens('ESIGNBAD2TOKEN12');
+  ok('an envelope under another uid\'s folder is refused even with a matching stamp', r.code === 500, JSON.stringify(r));
+  put('esign_envelopes/ENVBAD0003', { leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: `esign/${OWNER}/dupL/../thirdL/ENVBAD0003/source.pdf`, title: 'x', signers: [{ id: 's1', name: 'P', email: 'p@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
+  put('esign_tokens/ESIGNBAD3TOKEN12', { envelopeId: 'ENVBAD0003', signerId: 's1', status: 'pending', ownerUid: OWNER });
+  r = await signerOpens('ESIGNBAD3TOKEN12');
+  ok('an envelope path with ".." is refused', r.code === 500, JSON.stringify(r));
+  put('doc_sign_tokens/SIGNBADTOKEN1234', { leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-D', htmlPath: third.hp, status: 'pending' });
+  r = await homeownerSigns('SIGNBADTOKEN1234');
+  ok('a signing link whose file is a third lead\'s is refused', r.code === 410, JSON.stringify(r));
+  put('doc_sign_tokens/SIGNBAD2TOKEN123', { leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-D', htmlPath: otherPath.replace('otherL', 'dupL'), status: 'pending' });
+  putFile(otherPath.replace('otherL', 'dupL'), '<html>x</html>');
+  r = await homeownerSigns('SIGNBAD2TOKEN123');
+  ok('a signing link in another company\'s uid folder is refused even with a matching stamp (tenant check unchanged)', r.code === 410, JSON.stringify(r));
+  put('report_share_tokens/REVIEWBADTOKEN', { kind: 'lead_document', leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, storagePath: third.pp, status: 'active', filename: 'x.pdf' });
+  r = await reviewLink('REVIEWBADTOKEN');
+  ok('a review link to a third lead\'s PDF is refused', r.code === 404, JSON.stringify(r));
+  r = await secureLink(store.get('report_share_tokens/REVIEWBADTOKEN'));
+  ok('a secure link to a third lead\'s PDF is refused', r && r.code === 404, JSON.stringify(r));
+  put('report_share_tokens/REVIEWBAD2TOKE', { kind: 'lead_document', leadId: 'keepL', pathLeadId: 'dupL', ownerUid: OWNER, companyId: OWNER, storagePath: `photos/${OWNER}/dupL/x.pdf`, status: 'active', filename: 'x.pdf' });
+  r = await reviewLink('REVIEWBAD2TOKE');
+  ok('a review link into a different folder prefix is refused', r.code === 404, JSON.stringify(r));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n6. a chain merge A -> B -> C keeps everything working');
+  reset();
+  seedLead('aL', 'A');
+  seedLead('bL', 'B');
+  await merge('bL', 'aL');
+  ok('after A -> B the stamp is A', store.get('leads/bL/documents/doc-A').pathLeadId === 'aL' && store.get('esign_envelopes/ENVA0001').pathLeadId === 'aL');
+  await merge('cL', 'bL');
+  ok('after B -> C the earliest stamp is kept (A), never overwritten by B', store.get('leads/cL/documents/doc-A').pathLeadId === 'aL' && store.get('esign_envelopes/ENVA0001').pathLeadId === 'aL' && store.get('doc_sign_tokens/SIGNATOKEN12345').pathLeadId === 'aL' && store.get('report_share_tokens/REVIEWATOKEN1').pathLeadId === 'aL');
+  ok('B\'s own items are stamped B', store.get('leads/cL/documents/doc-B').pathLeadId === 'bL' && store.get('esign_envelopes/ENVB0001').pathLeadId === 'bL');
+  ok('everything now belongs to C', store.get('esign_envelopes/ENVA0001').leadId === 'cL' && store.get('doc_sign_tokens/SIGNATOKEN12345').leadId === 'cL');
+  r = await viewHtml('cL', 'doc-A');
+  ok('A\'s document opens on C', !r.e && /contract aL/.test(r.v.html), r.e && r.e.message);
+  r = await viewHtml('cL', 'doc-B');
+  ok('B\'s document opens on C', !r.e && /contract bL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('cL', 'inv-A');
+  ok('A\'s PDF opens on C', !r.e, r.e && r.e.message);
+  r = await signerOpens('ESIGNATOKEN1234');
+  ok('A\'s envelope loads for the signer on C', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await signerOpens('ESIGNBTOKEN1234');
+  ok('B\'s envelope loads for the signer on C', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNATOKEN12345');
+  ok('A\'s signing link loads on C', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWATOKEN1');
+  ok('A\'s review link serves on C', r.code === 200 && r.isPdf, JSON.stringify(r));
+  r = await sendForReview('cL', 'inv-A');
+  ok('Send for review works for A\'s PDF on C', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  // A is not B's or C's to claim from another direction: a lead that was never in the chain still cannot.
+  seedLead('thirdL', 'T');
+  put('leads/thirdL/documents/forgeA', { typeName: 'x', htmlPath: htmlPathFor(OWNER, 'aL', 'doc-A'), pathLeadId: 'aL' });
+  r = await viewHtml('thirdL', 'forgeA');
+  ok('a lead outside the chain cannot open A\'s file', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n7. rows merged BEFORE the stamp existed (only mergedFromLeadId) work too, and a foreign trail does not');
+  reset();
+  const pre = seedLead('dupL', 'D');
+  await merge('keepL', 'dupL');
+  // Put the rows back the way the 2026-12-15 merge left them: no pathLeadId.
+  ['report_share_tokens/REVIEWDTOKEN1', 'doc_sign_tokens/SIGNDTOKEN12345', 'esign_envelopes/ENVD0001', 'leads/keepL/documents/doc-D', 'leads/keepL/documents/inv-D'].forEach((k) => { delete store.get(k).pathLeadId; });
+  r = await viewHtml('keepL', 'doc-D');
+  ok('a copied document (no stamp, mergedFromLeadId only) opens once the merge trail agrees', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await signerOpens('ESIGNDTOKEN1234');
+  ok('an envelope re-pointed before the stamp existed loads', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('a signing link re-pointed before the stamp existed loads', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('a review link re-pointed before the stamp existed serves', r.code === 200 && r.isPdf, JSON.stringify(r));
+  // The merge trail is what a documents row's claim rests on: take it away, or make it another company's, and the claim is worth nothing.
+  const trailKey = [...store.keys()].find((k) => k.startsWith('customer_merges/') && store.get(k).dupId === 'dupL');
+  const trail = store.get(trailKey);
+  store.delete(trailKey);
+  r = await viewHtml('keepL', 'doc-D');
+  ok('with no merge trail on record the same row is refused (the claim alone is not believed)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  store.set(trailKey, Object.assign({}, trail, { companyId: OTHER }));
+  r = await viewHtml('keepL', 'doc-D');
+  ok('a trail written for another company is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  store.set(trailKey, Object.assign({}, trail, { keepId: 'thirdL' }));
+  r = await viewHtml('keepL', 'doc-D');
+  ok('a trail that merged the lead into a different customer is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+  store.set(trailKey, trail);
+  r = await viewHtml('keepL', 'doc-D');
+  ok('and the real trail restores it', !r.e, r.e && r.e.message);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n8. the homeowner portal opens a merged document');
+  reset();
+  seedLead('dupL', 'D');
+  put('leads/dupL/documents/doc-D', Object.assign({}, store.get('leads/dupL/documents/doc-D'), { generated: true }));
+  put('portal_tokens/PORTALTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER });
+  r = await portalDoc('PORTALTOKEN1234', 'doc-D');
+  ok('before the merge the portal opens the duplicate\'s document', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  await merge('keepL', 'dupL');
+  r = await portalDoc('PORTALTOKEN1234', 'doc-D');
+  ok('after the merge the same portal link still opens it', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  seedLead('thirdL', 'T');
+  put('leads/keepL/documents/forgeP', { generated: true, htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' });
+  r = await portalDoc('PORTALTOKEN1234', 'forgeP');
+  ok('a row claiming a third lead\'s file gets nothing from the portal', r.code === 500, JSON.stringify(r));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n9. signing in person and certifying a paper copy on a merged document');
+  reset();
+  seedLead('dupL', 'D');
+  const signedRow = { type: 'contract', typeName: 'Contract', status: 'signed', signedAt: 1760000000000, signedSigners: [{ role: 'homeowner' }], htmlPath: htmlPathFor(OWNER, 'dupL', 'doc-D') };
+  put('leads/dupL/documents/doc-D', signedRow);
+  const upPath = `docs/${OWNER}/dupL/scan.pdf`;
+  putFile(upPath, PDF, 'application/pdf');
+  put('leads/dupL/documents/scan1', { source: 'signed_upload', status: 'wet_signed_uploaded', wetSignedDocType: 'contract', wetSignedOn: '2026-12-01', name: 'scan.pdf', storagePath: upPath });
+  await merge('keepL', 'dupL');
+  const reads = [];
+  const evidence = { enabled: true, readBytes: async (p) => { reads.push(p); return Buffer.from(HTML('dupL', 'doc-D')); } };
+  let ipErr = null;
+  try { await IPS.handleInPersonSignature(db, auth, { leadId: 'keepL', docId: 'doc-D' }, { evidence }); } catch (e) { ipErr = e; }
+  ok('in-person signing reads the merged document\'s stored copy', reads.indexOf(htmlPathFor(OWNER, 'dupL', 'doc-D')) !== -1 && !(ipErr && ipErr.code === 'unavailable'), ipErr ? ipErr.code + ' ' + ipErr.message : 'no error');
+  seedLead('thirdL', 'T');
+  put('leads/keepL/documents/forgeI', Object.assign({}, signedRow, { htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' }));
+  reads.length = 0; ipErr = null;
+  try { await IPS.handleInPersonSignature(db, auth, { leadId: 'keepL', docId: 'forgeI' }, { evidence }); } catch (e) { ipErr = e; }
+  ok('in-person signing never reads a third lead\'s file for a forged claim', reads.length === 0 && ipErr && ipErr.code === 'unavailable', JSON.stringify({ reads, code: ipErr && ipErr.code }));
+  const paperDeps = { flagOn: async () => true, statFile: async () => ({ size: 10, contentType: 'application/pdf' }), readBytes: async () => Buffer.from(PDF), now: () => 1796000000000, facts: {} };
+  let paper = null; let paperErr = null;
+  try { paper = await PAPER.attestWetSigned(db, auth, { leadId: 'keepL', docId: 'scan1' }, paperDeps); } catch (e) { paperErr = e; }
+  ok('a merged paper copy can still be certified', paper && paper.ok === true && !paper.already && store.get('leads/keepL/documents/scan1').status === 'signed', paperErr ? paperErr.code + ' ' + paperErr.message : JSON.stringify(paper));
+  put('leads/keepL/documents/forgeS', { source: 'signed_upload', status: 'wet_signed_uploaded', wetSignedDocType: 'contract', wetSignedOn: '2026-12-01', storagePath: `docs/${OWNER}/thirdL/scan.pdf`, pathLeadId: 'thirdL' });
+  paperErr = null;
+  try { await PAPER.attestWetSigned(db, auth, { leadId: 'keepL', docId: 'forgeS' }, paperDeps); } catch (e) { paperErr = e; }
+  ok('a paper copy claiming a third lead\'s file is refused', paperErr && paperErr.code === 'failed-precondition', paperErr ? paperErr.message : 'certified');
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n10. a merge that moves no path-bearing rows stamps nothing');
+  reset();
+  put('leads/dupL/notes/n1', { text: 'synthetic' });
+  put('invoices/i1', { leadId: 'dupL', companyId: OWNER });
+  await merge('keepL', 'dupL');
+  ok('notes and invoices are copied / re-pointed exactly as before (no pathLeadId noise)', !('pathLeadId' in store.get('leads/keepL/notes/n1')) && !('pathLeadId' in store.get('invoices/i1')) && store.get('invoices/i1').leadId === 'keepL');
+
+  srv.close();
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) process.exit(1);
+})().catch((e) => { console.error(e); try { srv.close(); } catch (_) { /* closed */ } process.exit(1); });
