@@ -833,6 +833,8 @@ function goTo(name, params = {}) {
     } else if (window.LeadSourceROI) {
       window.LeadSourceROI.render('leadSourceROIPanel');
     }
+    // Claim outcomes (2026-12-17): win/loss from the carrier-response logs.
+    if (window.ClaimOutcomes) { try { window.ClaimOutcomes.render('claimOutcomesPanel'); } catch (e) { console.warn('[reports] claim outcomes panel failed', e); } }
     // Package mix / losses by reason / results per storm (2026-10-04).
     if (window.NBDReportsNumbers) { try { window.NBDReportsNumbers.render(); } catch (e) { console.warn('[reports] numbers panel failed', e); } }
     // Pipeline Forecast — same init-once-then-live-update pattern.
