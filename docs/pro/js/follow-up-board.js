@@ -16,6 +16,8 @@
  * The Thumbtack Opportunities approval cards (flag thumbtackOpportunities, opp-approval.js) render as
  * one more section at the top of this overlay when that second flag is on; this file only asks for
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
+ * The Rehash and visit recap sections (flag rehashRecap, unsold-rehash.js, 2026-12-17) join at the
+ * bottom the same way. Draft recap files one pending draft; nothing sends.
  *
  * Ships DARK behind the `followUpBoard` feature flag (feature_flags/_default).
  * Absent / false = the toolbar button stays hidden and nothing is read or
@@ -188,6 +190,8 @@
     if (d.held.dnc) held.push(d.held.dnc + ' marked do-not-contact');
     if (d.held.snoozed) held.push(d.held.snoozed + ' snoozed');
     if (held.length) h += '<p class="fub-foot">Not shown: ' + esc(held.join(' · ')) + '.</p>';
+    var rh = w.NBDUnsoldRehash;
+    if (rh && typeof rh.html === 'function') h += rh.html();   // '' unless rehashRecap is on
     return h;
   }
   function paint() {
@@ -210,12 +214,14 @@
     doc.body.appendChild(overlay);
     paint();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.open === 'function') w.NBDUnsoldRehash.open(paint);   // reads its waiting drafts, repaints
     await loadWaiting();
     paint();
     return true;
   }
   function close() {
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.close === 'function') w.NBDUnsoldRehash.close();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     overlay = null;
   }
