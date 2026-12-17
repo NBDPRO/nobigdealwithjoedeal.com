@@ -576,6 +576,50 @@ const photos = (db) => [...db.store.entries()].filter(([k]) => k.startsWith('pho
     ok('the update trigger finds the card and leaves the customer\'s record as it was', r === 'synced' && JSON.stringify(existing(db)) === card0, { r, card: existing(db) });
   }
   {
+    // The phone is the one field the cases above cannot pin: the card holds "5135550101" and the request
+    // typed "(513) 555-0101", so the "card still shows what the public lead said" test is false whether or
+    // not the request is attached, and the attached-request gate on the phone is never what holds it. Here
+    // the card's phone is the same string the visitor typed at step 1 (a rep who copied it from the
+    // request, or a card made from an earlier form), so only the gate keeps the edit off the customer.
+    const SAME = '(513) 555-0101';
+    const PHONE_EDIT = '(513) 555-0188';
+    const sameWorld = async () => {
+      const db = repeatWorld();
+      Object.assign(existing(db), { phone: SAME });
+      await submit(db, 'estimate_leads', 'est1', REPEAT_GEO);
+      return db;
+    };
+    const db = await sameWorld();
+    const token = await mint(db, 'estimate_leads', 'est1');
+    const card0 = JSON.stringify(existing(db));
+    ok('setup: the card\'s phone is byte-equal to the public lead\'s phone', existing(db).phone === pubDoc(db, 'estimate_leads', 'est1').phone && existing(db).phone === SAME, { card: existing(db).phone, pub: pubDoc(db, 'estimate_leads', 'est1').phone });
+    const out = await EF.applyEstimateUpdate(db, { token, stage: 'started', data: { phone: PHONE_EDIT }, FieldValue, wait: noWait, now: () => Date.now() });
+    ok('the phone edit is accepted and the public lead keeps what the visitor typed', out.ok === true && pubDoc(db, 'estimate_leads', 'est1').phone === PHONE_EDIT, out);
+    ok('the customer\'s phone and phoneDigits are unchanged although the card showed the typed string', existing(db).phone === SAME && existing(db).phoneDigits === EXISTING.phoneDigits, existing(db));
+    ok('the card is exactly what it was before the phone edit', JSON.stringify(existing(db)) === card0, existing(db));
+
+    // The update trigger rebuilds the same patch from the stored before/after.
+    const dbT = await sameWorld();
+    const before = Object.assign({}, pubDoc(dbT, 'estimate_leads', 'est1'));
+    const after = Object.assign({}, before, { phone: PHONE_EDIT });
+    dbT.store.set('estimate_leads/est1', after);
+    const cardT = JSON.stringify(existing(dbT));
+    const r = await EF.syncCardFromUpdate(dbT, 'est1', before, after, { FieldValue, wait: noWait });
+    ok('the update trigger leaves the customer\'s phone as it was', r === 'synced' && existing(dbT).phone === SAME && JSON.stringify(existing(dbT)) === cardT, { r, card: existing(dbT) });
+
+    // Mirror: a request that got its own card is the homeowner's, so the same phone edit still follows.
+    const dbO = world();
+    await submit(dbO, 'estimate_leads', 'est2', STRANGER);
+    const cidO = bridgeId('estimate_leads', 'est2');
+    const tokenO = await mint(dbO, 'estimate_leads', 'est2');
+    const own0 = dbO.store.get('leads/' + cidO);
+    ok('setup: the own card\'s phone is byte-equal to the public lead\'s phone', own0.phone === pubDoc(dbO, 'estimate_leads', 'est2').phone && own0.phone === STRANGER.phone, { card: own0.phone, pub: pubDoc(dbO, 'estimate_leads', 'est2').phone });
+    await EF.applyEstimateUpdate(dbO, { token: tokenO, stage: 'started', data: { phone: PHONE_EDIT }, FieldValue, wait: noWait, now: () => Date.now() });
+    const own = dbO.store.get('leads/' + cidO);
+    ok('its own card follows the same phone edit (phone and phoneDigits)', own.phone === PHONE_EDIT && own.phoneDigits === '5135550188', own);
+    ok('…and the existing customer is untouched', existing(dbO).phone === EXISTING.phone && existing(dbO).notes === 'Called about gutters', existing(dbO));
+  }
+  {
     // The email is fill-only (attachPatch's own rule, so it adds no capability). The last name is
     // NOT filled: a request matches a customer on phone or email alone, whatever name it carries,
     // so a household member or a stranger who knows the phone could otherwise set a blank surname
