@@ -218,14 +218,18 @@ portal note and debit note already say so. Turning on the credit-only fee later
 is its own change: the link would use Stripe's automatic surcharge (preview API
 version, a surcharge provider app) in place of our own fee line.
 
+**Update 2026-12-17:** Joe decided both PDF questions.
+- **Insurance scope PDF:** it stays as built, with its Labor column and O&P
+  ladder. It is the adjuster's copy; the homeowner gets the customer copy,
+  with O&P spread into the line prices. Its NBD contact email (and the retail
+  quote's, in the same file) now reads info@, per Joe's 2026-12-14 rule
+  (`tests/estimate-paper-info-email-2026-12-17.test.js`).
+- **Builder PDFs on the plain email:** builder estimates go out through Quick
+  Quote, which already attaches the PDF. The plain email stays attachment-free,
+  as the 2026-10-03 security batch left it.
+
 **Still open:**
-- The insurance scope PDF keeps its O&P ladder and Labor column, and the
-  estimates.js insurance card shows the carrier's O&P (adjuster-facing; Joe to
-  decide).
 - V2 tier bullets still say "Labor warranty: N years (written)" and the Elite
   tier text says "annual courtesy inspection".
-- Builder PDFs on the plain email: attachments were removed on purpose in the
-  2026-10-03 security batch. Options: send builder estimates via Quick Quote,
-  or have the plain email attach a server-rendered PDF.
 - The NBD-0308 bugs (scheduling, stages, notes, portal-link confirm, ZIP
-  45011 town) wait for a separate branch.
+  45011 town) went in on their own branch, merged as #3482 on 2026-12-15.

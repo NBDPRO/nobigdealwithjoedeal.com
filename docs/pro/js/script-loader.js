@@ -341,7 +341,7 @@
       'js/estimate-scope-standard.js?v=7',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=22',
+      'js/estimate-finalization.js?v=23',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=115',
