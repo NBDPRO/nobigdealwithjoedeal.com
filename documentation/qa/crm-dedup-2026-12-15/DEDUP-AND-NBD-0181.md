@@ -69,40 +69,54 @@ change referral rewards) and the unknown-number text convert
   membership is still handed back to the sign-up (`archivedMemberCard`), so
   `already_member` (409) fires and a customer whose card was archived cannot
   subscribe twice, whether or not a live card exists for them as well (its
-  residual is open question 2 below). Calls and texts were left alone on
-  purpose (open question 1 below). `scripts/dedup-report.js` no longer lists
-  archived cards (it reads the same profile). The CSV importer also counts an archived card's Customer # as taken
+  residual is open question 2 below). Calls, texts, the call-center ingest
+  and the Twilio line were left alone on purpose (open question 1 below).
+  `scripts/dedup-report.js` no longer lists archived cards (it reads the same
+  profile). The CSV importer also counts an archived card's Customer # as taken
   (`window._archivedLeads`), so the new lead imported for an archived customer
   gets a fresh number instead of sharing the archived card's (two cards with one
   number make that customer's referral link ambiguous).
 - *A different street address is kept in the note.* A matched returning customer
-  still attaches to their card, and when the request's street address is not the
+  still attaches to their card, and when the request's address is not the
   card's, the repeat-request block gets a `Property: <address>` line directly
   under its header. The comparison reads the street (house number and street
-  name), the unit (`Apt 2`, `#2`, `Unit 2` are one) and the city wherever they
-  sit in the text, with or without commas. Case, spacing, punctuation,
-  Street/St, a missing city, state or ZIP, and a unit the request leaves off
-  are not a difference; another house number, street, unit, city, ZIP or
-  two-letter state (when both sides name one: Franklin, OH against Franklin, KY)
-  is, and so is a unit the request names that the card does not have. Known
-  limit: a town that is another town plus a leading word (West Chester /
-  Chester) with no ZIP on either side reads as one property, the same looseness
-  that lets Mt Healthy and Mount Healthy read as one; a ZIP on both sides still
-  separates them. A card with no
-  address is filled in instead (no Property line), and a request with only a ZIP
-  or city (no street) adds nothing. A second known limit: a hyphenated
-  house-number range (`123-125 Main St`) in two towns with no ZIP on either side
-  reads as one property (no Property line), because the range puts both numbers
-  into the address words and the town test never lines up; another house number
-  or a ZIP on both sides still separates them. Both limits are pinned as `KNOWN
-  LIMIT` tests. Tests:
+  name), what follows the street (a direction, so `Main St E` and `Main St W`
+  are two properties, and the suffix of a street whose name holds a suffix word,
+  so `Fox Run Dr` and `Fox Run Ct` are two), the unit (`Apt 2`, `#2`, `Unit 2`
+  are one) and the city wherever they sit in the text, with or without commas.
+  Case, spacing, punctuation, Street/St, East/E, a missing city, state or ZIP,
+  a direction or suffix one side leaves off, and a unit the request leaves off
+  are not a difference; another house number, street, direction, suffix, unit,
+  city, ZIP or two-letter state (when both sides name one: Franklin, OH against
+  Franklin, KY) is, and so is a unit the request names that the card does not
+  have. An address with no house number (`Rural Route 2 Box 15, Walton, KY`,
+  `Highway 42`, `PO Box 15`, a unit written first) is kept the same way when the
+  card has an address; only the bridge's stand-in (a bare ZIP, or a city and
+  state, when no address was typed) adds nothing. If Joe wants rural addresses
+  left out, it is one condition in `attachPatch` (`isAddress`). A card with no
+  address is filled in instead (no Property line). Known limits, each left as it
+  is on purpose (the data-loss direction, rare):
+  a town that is another town plus a leading word (West Chester / Chester) with
+  no ZIP on either side reads as one property, the same looseness that lets Mt
+  Healthy and Mount Healthy read as one, and a ZIP on both sides still separates
+  them; a hyphenated house-number range (`123-125 Main St`) in two towns with no
+  ZIP on either side reads as one property (no Property line), because the range
+  puts both numbers into the address words and the town test never lines up,
+  while another house number or a ZIP on both sides still separates them; a card
+  with no address is filled in only from a street with a house number (the rule
+  from before this change), so a rural address on a blank card is neither filled
+  in nor noted; a house number spelled out (`One Main Street`) reads as no house
+  number at all, so it adds no line. The four are pinned as `KNOWN LIMIT` tests.
+  The other way round, an address with no house number written two ways (`RR 2
+  Box 15` and `Rural Route 2 Box 15`, or `Apt 3, 123 Main St` against `123 Main
+  St Apt 3`) gets one Property line too many, which beats a lost address. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
 - *Open questions for Joe (policy, no code change; each goes to the PR body).*
   1. *Calls and texts still read archived cards.* Answer (a) is about web
-     requests, so Thursday calls and inbound texts were left alone. But a
-     returning customer whose card was archived now has an archived card AND a
-     fresh live card on the same phone, and both paths ignore `archived`. Calls
-     (`thursday-logic.js` `matchLeads`, fields in `thursday.js`
+     requests, so Thursday calls, inbound texts, the call-center ingest and the
+     Twilio line were left alone. But a returning customer whose card was
+     archived now has an archived card AND a fresh live card on the same phone,
+     and these paths ignore `archived`. Calls (`thursday-logic.js` `matchLeads`, fields in `thursday.js`
      `LEAD_MATCH_FIELDS`): both cards are strong matches on the phone, two
      strong matches are downgraded to "possible", so the route is
      `possible_match` and no task is made; every later call from that customer is
@@ -116,7 +130,18 @@ change referral rewards) and the unknown-number text convert
      main (there the whole request was hidden). To make calls and texts follow
      (a): add `archived` to `LEAD_MATCH_FIELDS` and treat `archived === true` like
      deleted in `isDeletedLead`, and in `incomingSMS` drop archived candidates
-     when a non-archived one exists; one test each.
+     when a non-archived one exists; one test each. Two more phone readers
+     ignore `archived` the same way. The call-center ingest (Cube ACR
+     recordings: `call-center-logic.js` `buildPhoneIndex` and `proxyNumbers`,
+     `call-center.js` `refileNumber`) skips only deleted cards, and it treats a
+     number on 3 or more cards (`PROXY_MIN_LEADS`) as a proxy that identifies
+     nobody. Archived cards count toward that 3 and every archive-and-return adds
+     one on the same phone, so once a customer's phone is on three cards their
+     recordings and texts are no longer matched to them or re-filed. And
+     `twilio-line.js` `leadCandidates` looks leads up by phone with no archived
+     filter (`twilio-line-logic.js` `nbdLeads` drops only deleted and test
+     cards). To make them follow (a) it is the same one-line change in each place
+     (skip `archived === true` where `deleted === true` is skipped).
   2. *Care Plan's one-membership guard, a different email AND phone.* An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer
