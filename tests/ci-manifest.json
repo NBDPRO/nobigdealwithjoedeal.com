@@ -517,6 +517,7 @@
     "month-close-2026-10-19.test.js",
     "ds-review-guards-2026-11-14.test.js",
     "reputation-2026-10-19.test.js",
+    "review-attribution-2026-12-17.test.js",
     "invoice-followups-2026-10-20.test.js",
     "speed-to-lead-2026-10-19.test.js",
     "lead-wait-logic-2026-12-10.test.js",
