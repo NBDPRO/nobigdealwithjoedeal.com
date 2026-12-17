@@ -751,7 +751,12 @@ function postJob(leads, invoices, nowMs, args, tz) {
 }
 // The owner's own answer to "where did this customer come from" (leads/{id}.confirmedSource,
 // docs/pro/js/lead-source-fixer.js). The intake `source` is only a hint.
-const CONFIRMED_SOURCES = ['thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator', 'other'];
+// 2026-12-17: the nine sources the CRM added on 2026-12-09 (Angi / HomeAdvisor, Facebook, ...) were
+// missing here, so a lead the owner had confirmed as one of them still counted as unconfirmed.
+// Same keys as lead-source-fixer.js SOURCE_KEYS; tests/lead-dispositions-2026-12-17.test.js pins it.
+const CONFIRMED_SOURCES = ['thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
+  'angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner',
+  'direct_mail', 'other'];
 // LEGACY, read-only (2026-12-12, Yelp dropped): a confirmedSource stored as 'yelp' reads as 'other',
 // and an intake source of 'Yelp' as 'Other' (same fold as lead-source-fixer.js / numbers-logic.js).
 const LEGACY_CONFIRMED = { yelp: 'other' };
