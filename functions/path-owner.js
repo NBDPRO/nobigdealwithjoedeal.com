@@ -36,13 +36,14 @@
  *
  * What does NOT change: the uid segment of every path is checked exactly as
  * each reader checked it before, and a claimed owner never relaxes the shape
- * (no "..", no other folder prefix, same file extension rules): the reader's own
+ * (no ".." segment, no other folder prefix, same file extension rules): the reader's own
  * check just runs a second time with the owner's id in place of the lead's.
  */
 'use strict';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_HOPS = 8;
+const MAX_DUPS = 100;
 
 const validId = (v) => typeof v === 'string' && ID_RE.test(v);
 
@@ -63,11 +64,16 @@ function stampFor(row, dupId) {
   return dupId;
 }
 
-/** A path a claimed owner may be tried against: a plain object name, no traversal. */
+/**
+ * A path a claimed owner may be tried against: a plain object name, no traversal.
+ * `..` is traversal only as a whole segment, so a file called Roof..v2.pdf is a plain name;
+ * an empty or `.` segment, a backslash, a NUL and a percent-encoded dot, slash or backslash
+ * (the spellings of those) are refused.
+ */
 function plainPath(p) {
-  return typeof p === 'string' && p.length > 0 && p.length <= 600
-    && p.indexOf('..') === -1 && p.indexOf('\\') === -1 && p.indexOf('\0') === -1
-    && p.indexOf('//') === -1 && p.charAt(0) !== '/';
+  if (typeof p !== 'string' || p.length === 0 || p.length > 600) return false;
+  if (p.indexOf('\\') !== -1 || p.indexOf('\0') !== -1 || /%2[ef]|%5c/i.test(p)) return false;
+  return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
 /** The other lead ids a row names as its path owner, own id first dropped. */
@@ -164,6 +170,16 @@ function tokenOwnerMatchesLead(tok, lead) {
     && tenantOf(l) === t.companyId;
 }
 
+/** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
+async function nextKeeper(db, fromId, tenant) {
+  const snap = await db.collection('customer_merges').where('dupId', '==', fromId).limit(5).get();
+  for (let i = 0; i < snap.docs.length; i++) {
+    const m = snap.docs[i].data() || {};
+    if (String(m.companyId || '') === tenant && validId(m.keepId)) return m.keepId;
+  }
+  return null;
+}
+
 /**
  * Was this lead merged into another customer (customer-merge.js), so that the other
  * customer's rows still name files in its folders? Its own `mergedInto` is only a claim,
@@ -171,10 +187,17 @@ function tokenOwnerMatchesLead(tok, lead) {
  * the server writes in the merge transaction and no client rule reaches: a trail from this
  * lead to the customer it names, in its company.
  *
- *   'merged'     the trail agrees: keep its files
- *   'not-merged' no mergedInto, or no trail for it: judge it as any other lead
- *   'unknown'    the trail could not be read: keep its files too (a file deleted by a
- *                guess cannot be brought back; a file kept by one is only a file)
+ * The files are only worth keeping while somebody still names them. The customer it went
+ * into counts while its lead document exists in this company (in Trash too: that one is
+ * restorable). When that customer was removed from Trash as well, the walk goes on to the
+ * customer THAT one was merged into, and so on, up to MAX_HOPS. When every customer on the
+ * way is gone, nothing points at the files and the lead is judged as any other lead, so a
+ * removed pair is reaped like a plain delete.
+ *
+ *   'merged'     the trail agrees and a customer that holds its files still exists: keep them
+ *   'not-merged' no mergedInto, or no trail for it, or nobody left holds them: judge it as any other lead
+ *   'unknown'    the trail could not be read (or the chain is longer than MAX_HOPS): keep its
+ *                files too (a file deleted by a guess cannot be brought back; a file kept by one is only a file)
  */
 async function mergedAwayState(db, leadId, lead) {
   const into = lead && lead.mergedInto;
@@ -183,15 +206,74 @@ async function mergedAwayState(db, leadId, lead) {
   if (!tenant) return 'not-merged';
   try {
     const snap = await db.collection('customer_merges').where('dupId', '==', leadId).limit(5).get();
+    let agreed = false;
     for (let i = 0; i < snap.docs.length; i++) {
       const m = snap.docs[i].data() || {};
-      if (m.keepId === into && String(m.companyId || '') === tenant) return 'merged';
+      if (m.keepId === into && String(m.companyId || '') === tenant) agreed = true;
     }
-    return 'not-merged';
+    if (!agreed) return 'not-merged';
+    const seen = [leadId];
+    let cur = into;
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
+      seen.push(cur);
+      const keeper = await db.doc('leads/' + cur).get();
+      if (keeper.exists && tenantOf(keeper.data() || {}) === tenant) return 'merged';
+      const next = await nextKeeper(db, cur, tenant);
+      if (!next || seen.indexOf(next) !== -1) return 'not-merged';
+      cur = next;
+    }
+    return 'unknown';
   } catch (_) { return 'unknown'; }
+}
+
+/**
+ * The other end of the same promise: when a customer is removed from Trash, which merged
+ * duplicates have already been removed and left their files behind for it?
+ *
+ * Walks customer_merges (one single-field equality query per customer, no index: keepId ==
+ * this one) from `keepId` down through the duplicates merged into it and into them, up to
+ * MAX_HOPS deep and MAX_DUPS in all. A trail row counts only in the removed customer's own
+ * company (`lead` is its document; filtered here, not in the query). A duplicate whose lead
+ * document still exists, in Trash or live, in any company (an id someone re-created too), is
+ * left out and not walked past: it reaps its own folders when it is removed, and so do the
+ * duplicates merged into it.
+ *
+ * Returns { ids, notes }: the duplicates to reap and what could not be settled. The caller
+ * still confines every uid to the customer's company and skips a reserved id; nothing here
+ * says which uid's folder to look in.
+ */
+async function removedMergedDups(db, keepId, lead) {
+  const out = { ids: [], notes: [] };
+  const tenant = tenantOf(lead);
+  if (!validId(keepId) || !tenant) return out;
+  const seen = [keepId];
+  let level = [keepId];
+  for (let hop = 0; hop < MAX_HOPS && level.length && out.ids.length < MAX_DUPS; hop++) {
+    const below = [];
+    for (let i = 0; i < level.length && out.ids.length < MAX_DUPS; i++) {
+      let snap;
+      try { snap = await db.collection('customer_merges').where('keepId', '==', level[i]).limit(MAX_DUPS + 1).get(); }
+      catch (e) { out.notes.push('merge trail unreadable (' + e.message + ') — merged duplicates\' Storage objects kept'); return out; }
+      if (snap.docs.length > MAX_DUPS) out.notes.push('more than ' + MAX_DUPS + ' duplicates merged into one customer — the rest kept');
+      for (let j = 0; j < snap.docs.length && j < MAX_DUPS && out.ids.length < MAX_DUPS; j++) {
+        const m = snap.docs[j].data() || {};
+        if (String(m.companyId || '') !== tenant || !validId(m.dupId) || seen.indexOf(m.dupId) !== -1) continue;
+        seen.push(m.dupId);
+        let still;
+        try { still = (await db.doc('leads/' + m.dupId).get()).exists; }
+        catch (e) { out.notes.push('duplicate lead unreadable (' + e.message + ') — its Storage objects kept'); continue; }
+        if (still) continue;
+        out.ids.push(m.dupId);
+        below.push(m.dupId);
+      }
+    }
+    level = below;
+  }
+  if (level.length) out.notes.push(out.ids.length >= MAX_DUPS ? 'more than ' + MAX_DUPS + ' removed duplicates — the rest kept' : 'merge chain deeper than ' + MAX_HOPS + ' hops — the rest kept');
+  return out;
 }
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  tokenOwnerMatchesLead, mergedAwayState,
+  tokenOwnerMatchesLead, mergedAwayState, removedMergedDups,
 };

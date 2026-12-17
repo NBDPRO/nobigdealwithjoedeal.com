@@ -174,8 +174,18 @@
  * names) is swept in Firestore as before (tokens, rows, the subtree) but its
  * Storage objects are left alone: no row-named object, no lead-keyed prefix.
  * Its own `mergedInto` is not trusted by itself (a rep can write any field on a
- * lead), and a trail that cannot be read keeps the files too. The kept
- * customer's own deletion does not yet reap the folders it inherited; see
+ * lead), and a trail that cannot be read keeps the files too.
+ *
+ * The files are kept only while a customer that holds them still exists
+ * (path-owner.js mergedAwayState walks the trail to the first one that does).
+ * Hard-deleting the kept customer first, then the duplicate, reaps the
+ * duplicate's folders like any plain delete. Hard-deleting the duplicate first,
+ * then the kept customer, reaps them at the kept customer's delete: it asks the
+ * trail (customer_merges, keepId == this lead, one equality query, filtered to
+ * its company in code) for the duplicates already gone and sweeps each one's
+ * lead-keyed folders under the same uids, race rule and reserved-id guard as its
+ * own. A duplicate whose lead document still exists (Trash, live, or an id
+ * someone re-created) is left alone: it reaps itself when it is removed. See
  * documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md.
  *
  * Idempotent and best-effort throughout: a missing object, a missing
@@ -362,6 +372,15 @@ exports.onLeadDeleted = onDocumentDeleted(
     const mergeState = reserved ? 'not-merged' : await PO.mergedAwayState(db, leadId, lead);
     const keepStorage = mergeState !== 'not-merged';
     if (mergeState === 'unknown') failures.push('merge trail unreadable — Storage objects kept');
+    // The other order: duplicates merged into THIS lead that were removed from Trash before it
+    // and left their files for it. Only when this lead's own files are being reaped too: a lead
+    // merged into a customer that still exists leaves everything to that customer.
+    const dupFolders = [];
+    if (!reserved && !keepStorage) {
+      const gone = await PO.removedMergedDups(db, leadId, lead);
+      for (const id of gone.ids) if (id !== leadId && !isReservedLeadId(id)) dupFolders.push(id);
+      for (const n of gone.notes) failures.push(n);
+    }
 
     // ── Owner uids ─────────────────────────────────────────────────
     // The lead's userId is trustworthy (the create rule pins it to the
@@ -558,7 +577,15 @@ exports.onLeadDeleted = onDocumentDeleted(
     // The subtree's last look at the lead may be minutes old.
     if (!reserved) await watch.refresh();
     let prefixStopped = false;
-    for (const uid of ((reserved || keepStorage) ? [] : prefixUids)) {
+    // Whose folder in whose uid: this lead's, then each removed merged duplicate's. The uids are the
+    // same tenant-confined set for both (prefixUids), so a duplicate's folder under another
+    // company's uid is never listed.
+    const folders = [];
+    if (!reserved && !keepStorage) {
+      for (const uid of prefixUids) folders.push({ uid, folderId: leadId });
+      for (const folderId of dupFolders) for (const uid of prefixUids) folders.push({ uid, folderId });
+    }
+    for (const { uid, folderId } of folders) {
       for (const { prefix, flat } of LEAD_KEYED_PREFIXES) {
         if (late()) { prefixStopped = true; break; }
         // Directory shape: {prefix}/{uid}/{leadId}/...
@@ -572,7 +599,7 @@ exports.onLeadDeleted = onDocumentDeleted(
         // first also gives an honest count and names each object in the log,
         // which is what makes a partial sweep visible.
         try {
-          const [files] = await bucket.getFiles({ prefix: `${prefix}/${uid}/${leadId}/` });
+          const [files] = await bucket.getFiles({ prefix: `${prefix}/${uid}/${folderId}/` });
           for (const f of files) {
             if (late()) { prefixStopped = true; break; }
             if (deletedPaths.has(f.name)) continue;
@@ -592,14 +619,14 @@ exports.onLeadDeleted = onDocumentDeleted(
             }
           }
         } catch (e) {
-          failures.push(`prefix ${prefix}/${uid}/${leadId}/: ${e.message}`);
+          failures.push(`prefix ${prefix}/${uid}/${folderId}/: ${e.message}`);
         }
         // Flat legacy shapes: {prefix}/{uid}/{leadId}.html etc. Judged by the
         // object's own timeCreated too (2026-09-25), and counted only when
         // there was an object to delete.
         for (const suffix of flat) {
           if (late()) { prefixStopped = true; break; }
-          const p = `${prefix}/${uid}/${leadId}${suffix}`;
+          const p = `${prefix}/${uid}/${folderId}${suffix}`;
           if (deletedPaths.has(p)) continue;
           try {
             const [md] = await bucket.file(p).getMetadata();
@@ -624,6 +651,7 @@ exports.onLeadDeleted = onDocumentDeleted(
       leadId,
       reserved,
       storageKept: keepStorage ? mergeState : false,
+      mergedDupFolders: dupFolders.length,
       ownerUids: [...ownerUids],
       objectsDeleted,
       // docsDeleted/claimsDeleted keep their names so existing log queries

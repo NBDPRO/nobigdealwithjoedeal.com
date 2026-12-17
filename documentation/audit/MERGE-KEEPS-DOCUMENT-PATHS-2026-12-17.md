@@ -77,6 +77,26 @@ lead's owner; the beacon now hands `recordEstimateView` that uid, so its own own
 check passes). The "viewing right now" bell still goes to the token's `ownerUid`, the rep
 the link was made under.
 
+## Cross-rep leftovers: three flows that still refuse (Joe's call)
+
+When the duplicate belonged to rep B and the kept customer to the owner, the links and
+documents work (the decision is met) but three flows still refuse or stay quiet. All three
+fail closed; none is a dead link.
+
+1. **Send for review on a PDF the other rep uploaded** (`classifyLeadPdfPath`,
+   `docs/<repB>/<dup>_*.pdf`): "This file cannot be sent as a link" (`not_owner_prefix`).
+   A generated `documents/` PDF is fine.
+2. **Certifying a paper copy the other rep uploaded** (`paper-cert-logic.js`): the owner cannot,
+   rep B can, or the copy can be uploaded again.
+3. **"Viewed" alerts for review, signing and portal links** (`recordEstimateView`
+   `owner_mismatch`): the stamp and alert are dropped when the link moved to a customer another
+   rep owns. The Secure Document Link's own "opened" alert goes to the kept customer's owner, its
+   "viewing right now" bell and 24-hour reminder go to the token's `ownerUid` (rep B).
+
+Same-uid merges (one rep, or the owner merging their own customers) are unaffected. Widening
+1 and 2 needs a tenant check on the folder's uid; 3 needs each caller to pass the token's
+`mergedFromLeadId` and `companyId`. Not done.
+
 ## Checks left on purpose
 
 - `createEsignEnvelope`: a fresh envelope for the lead it is created on.
@@ -107,7 +127,7 @@ the link was made under.
 
 ## Open for Joe
 
-1. **Hard-deleting the trashed duplicate: fixed here, with three follow-ups.**
+1. **Hard-deleting the trashed duplicate and the kept customer: both orders fixed (round 3b).**
    The merge only trashes the duplicate (`mergedInto`). Removing it from Trash fires
    `onLeadDeleted`, which reaps the lead-keyed folders (`documents/<uid>/<dup>/`,
    `docs/`, `audio/`, `photos/`, `portals/`, `galleries/`; it never touches `esign/`)
@@ -115,23 +135,60 @@ the link was made under.
    that the kept customer's merged documents, review and signing links and filed PDFs
    pointed at nothing (an e-sign envelope's source PDF under `esign/` survived, because
    no lead clean-up reaches `esign/`, but generated documents did not).
-   Now, when the server's own merge trail (`customer_merges`: this lead, merged into
-   the customer its `mergedInto` names, in its company) confirms the merge, the
-   clean-up still sweeps every Firestore row, token and subcollection but leaves
-   **every Storage object alone**. The lead's own `mergedInto` is not believed by itself
-   (a rep can write any field on a lead; a lead that only says it was merged is reaped
-   as before), and a trail that cannot be read keeps the files too.
-   Follow-ups, none done here:
-   - **The kept customer's own hard delete does not yet reap the folders it inherited.**
-     Those folders now stay until the account is erased (erasure deletes by uid prefix).
-     A fix walks `customer_merges` for the customer being deleted and reaps each merged
-     duplicate's folders under the same checks.
-   - **`scripts/sweep-orphan-lead-artifacts.js`** (admin, run by hand, dry run by
-     default) judges a folder an orphan when `leads/<id>` is gone, so its report lists a
-     removed merged duplicate's folders. Do not `--apply` those until it learns to skip a
-     lead id that appears as `dupId` in `customer_merges`.
+   The first fix kept every Storage object of a merged duplicate for good, which was wrong
+   the other way: remove the kept customer, then the duplicate (or the duplicate, then the
+   kept customer) and the duplicate's document, filed PDF and **call audio** stayed forever
+   with no row pointing at them (erase-on-delete and the retention promise). Now:
+   - **The duplicate is removed while a customer that holds its files still exists** (the
+     customer it went into, or, if that one is gone, the one that one went into, up to 8
+     hops; a customer in Trash counts, it is restorable): every Firestore row, token and
+     subcollection is swept as ever and **no Storage object is touched**
+     (`path-owner.js` `mergedAwayState`, trail-confirmed; a lead that only says `mergedInto`
+     is reaped as before; a trail that cannot be read keeps the files).
+   - **The duplicate is removed and nobody holds its files** (the kept customer was removed
+     first, or the chain ended): it is reaped exactly like a plain delete.
+   - **The kept customer is removed after its duplicates already were** (`onLeadDeleted`,
+     `path-owner.js` `removedMergedDups`): it asks `customer_merges` for rows with
+     `keepId ==` this lead (one single-field equality query per customer, no index, no
+     composite query), keeps only rows of its own company (filtered in code), walks down
+     through duplicates merged into those, and sweeps each already-removed duplicate's
+     lead-keyed folders (the same six prefixes a plain delete reaps, flat legacy shapes
+     included) under the same uids, the same newer-than-the-delete race rule and the same
+     reserved-id guard. Nothing is reaped for a duplicate whose lead document still exists
+     (Trash, live, or an id someone re-created, in any company: it reaps itself when it is
+     removed), for a trail row of another company, for a folder under a uid outside the
+     removed customer's company, or when this customer itself went into a customer that still
+     exists (everything then waits for that one). A trail that cannot be read reaps nothing
+     of the duplicates' (the kept customer's own folders still go).
+   Left over, none done here:
+   - **Call audio and the recordings retention cron.** The cron (`retentionAudioPathFor` in
+     `functions/integrations/voice-intelligence.js`) deletes an audio object only when the
+     audio's lead id equals the lead id of the recordings row. The kept customer's copy of a
+     merged recording names `audio/<uid>/<dup>/...`, so for that row it returns null: the
+     audio is kept and the row is deleted anyway. While the duplicate is still in Trash its own
+     recordings row still expires the audio on schedule; once the duplicate is removed from
+     Trash and the kept customer lives, that audio is no longer expired by retention. It is
+     reaped when the kept customer is removed (above) or on account erasure. Main reaped it at
+     the duplicate's removal, so retention for a merged-then-removed duplicate's calls is the
+     one promise this decision still weakens. A fix teaches the cron to follow the merge trail
+     (or stamps `pathLeadId` on copied recordings rows).
+   - **A uid only the duplicate's own lead document named.** The kept customer's removal looks
+     for a duplicate's folders under the uids its own data names (its owner, the uid segment of
+     its documents rows' paths, the uids its subcollection rows' files name), each checked to be
+     in its company. A rep's uid that only the removed duplicate's lead document knew, with no
+     copied row naming it, is not found, and the sweep script lists those folders as merged away
+     (below), never as orphans: a hand look.
+   - **`scripts/sweep-orphan-lead-artifacts.js`** (admin, run by hand, dry run by default) now
+     skips a lead id that appears as `dupId` in `customer_merges`: its folders print under
+     MERGED AWAY and are never deleted by it. A trail it cannot read aborts the run (never read
+     as "no trail"). Folders of a removed duplicate whose keeper is gone too are reaped by
+     `onLeadDeleted` going forward, not by this script.
    - **`esign/` is never reaped by a lead delete** (before or after this change), so
      envelope PDFs of a deleted customer survive. Pre-existing; not touched.
+   - **The chain walk stops at 8 hops** (`MAX_HOPS`, the same cap `mergedInto` has). A chain
+     longer than that fails closed: a row's claim is not believed, and a removed duplicate whose
+     8 nearest keepers are all gone keeps its files. More than 100 duplicates merged into one
+     customer: the rest are kept (noted in the clean-up's log line).
 2. **Homeowner photos still degrade.** `photos` rows are re-pointed, but
    `homeowner-uploads/<uid>/<dup>/` stays compared with the kept id in the portal
    photo refresh and the review-ask photo pick: stale 7-day links are not
@@ -147,4 +204,10 @@ Tests: `tests/customer-merge-keeps-paths-2026-12-17.test.js`, real handlers over
 an in-memory Firestore and Storage; no source-text assertions. Section 11 is the
 two-reps case (the page, its beacon, the reminder, and the refusals that must stay);
 section 12 runs the real `onLeadDeleted` for a removed merged duplicate and for the
-leads it must still reap.
+leads it must still reap; section 13 is removing both ends of a merge in both orders
+and through chains, with what must never be reaped (another company's trail row, a
+customer that still exists, a reserved folder name, another company's uid, a re-created
+id, an unreadable trail); section 14 a four-customer chain; section 15 the e-sign
+signer completing a merged envelope and the homeowner submitting a merged signing
+link; section 16 `..` inside a file name versus as a segment; section 17 the sweep
+script's classifier on fakes.

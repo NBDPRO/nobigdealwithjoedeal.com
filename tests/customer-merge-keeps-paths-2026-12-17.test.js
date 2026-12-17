@@ -33,6 +33,11 @@
  * keeper, and customer_merges holds one row per merge (companyId, keepId, dupId), for a single merge and
  * for a chain A -> B -> C (each keeper lists its own direct duplicate).
  *
+ * Repair round 3b (2026-12-17): 13 removes BOTH ends of a merge from Trash in either order and through chains (the files go
+ * once no customer holds them, never before, never another company's, never a customer that still exists); 14 a four-customer
+ * chain; 15 the e-sign signer and the homeowner signing a merged item; 16 a ".." inside a file name versus as a segment; 17 the
+ * orphan sweep script's classifier on fakes.
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -658,6 +663,109 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('when the merge trail cannot be read the files are kept, never guessed away', objects.has(up.hp) && objects.has(up.pp));
 
   // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n13. removing BOTH ends of a merge from Trash: the files go once nothing needs them (either order)');
+  // Section 12 keeps the duplicate's files while the kept customer needs them. The other half of the promise (erase on
+  // delete): when the kept customer is gone too, or goes later, the duplicate's folders are reaped like any plain delete.
+  const audioOf = (lead) => `audio/${OWNER}/${lead}/R1.webm`;
+  const seedAudio = (lead) => { putFile(audioOf(lead), 'invented audio bytes', 'audio/webm'); put(`leads/${lead}/recordings/R1`, { status: 'ready', audioPath: audioOf(lead) }); };
+  // What a lead delete reaps for a lead (esign/ is never reaped by it, merged or not: that is as it was on main).
+  const reapable = (lead) => [...objects.keys()].filter((k) => !k.startsWith('esign/') && k.split('/')[2] === lead);
+  const mergedPair = async () => {
+    reset();
+    const dupFiles = seedLead('dupL', 'D'); seedAudio('dupL');
+    const keepFiles = seedLead('keepL', 'K');
+    await merge('keepL', 'dupL');
+    return { dupFiles, keepFiles };
+  };
+
+  // 13a. the kept customer is removed first, the duplicate (still in Trash) afterwards
+  await mergedPair();
+  ok('baseline: the duplicate has a document, a filed PDF and call audio', reapable('dupL').length === 3, JSON.stringify(reapable('dupL')));
+  await removeFromTrash('keepL');
+  ok('kept customer removed first: the duplicate is still a (trashed) customer, so its files wait for its own removal', reapable('dupL').length === 3, JSON.stringify(reapable('dupL')));
+  ok('...and the kept customer\'s own files are reaped as ever', reapable('keepL').length === 0, JSON.stringify(reapable('keepL')));
+  await removeFromTrash('dupL');
+  ok('then the duplicate is removed: its document, filed PDF and call audio are reaped like a plain delete', reapable('dupL').length === 0, JSON.stringify(reapable('dupL')));
+
+  // 13b. the duplicate is removed first, the kept customer afterwards
+  const pair = await mergedPair();
+  await removeFromTrash('dupL');
+  ok('duplicate removed first while the kept customer lives: every file stays', reapable('dupL').length === 3, JSON.stringify(reapable('dupL')));
+  r = await viewHtml('keepL', 'doc-D');
+  ok('...and the kept customer still opens the merged document', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  ok('...and nothing of the kept customer was touched', reapable('keepL').length === 2, JSON.stringify(reapable('keepL')));
+  await removeFromTrash('keepL');
+  ok('then the kept customer is removed: the duplicate\'s document, filed PDF and call audio are reaped with it', !objects.has(pair.dupFiles.hp) && !objects.has(pair.dupFiles.pp) && !objects.has(audioOf('dupL')), JSON.stringify(reapable('dupL')));
+  ok('...and the kept customer\'s own files too', reapable('keepL').length === 0, JSON.stringify(reapable('keepL')));
+
+  // 13c. a chain A -> B -> C: the files go only when the LAST customer holding them is gone
+  reset();
+  seedLead('aL', 'A'); seedAudio('aL'); seedLead('bL', 'B'); seedAudio('bL'); seedLead('cL', 'C');
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  await removeFromTrash('bL');
+  ok('the middle customer removed while the last still holds its files: its folders and A\'s stay', reapable('bL').length === 3 && reapable('aL').length === 3, JSON.stringify({ b: reapable('bL'), a: reapable('aL') }));
+  await removeFromTrash('aL');
+  ok('A removed after its keeper B is gone, but B went on into the live C: A\'s files stay', reapable('aL').length === 3, JSON.stringify(reapable('aL')));
+  r = await viewHtml('cL', 'doc-A');
+  ok('...and C still opens A\'s document', !r.e && /contract aL/.test(r.v.html), r.e && r.e.message);
+  await removeFromTrash('cL');
+  ok('the last customer removed: A\'s, B\'s and C\'s folders are all reaped', reapable('aL').length === 0 && reapable('bL').length === 0 && reapable('cL').length === 0, JSON.stringify([...objects.keys()].filter((k) => !k.startsWith('esign/'))));
+  // ...and the other way round: the last customer first, then each earlier one as it is removed
+  reset();
+  seedLead('aL', 'A'); seedAudio('aL'); seedLead('bL', 'B'); seedAudio('bL'); seedLead('cL', 'C');
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  await removeFromTrash('cL');
+  ok('last customer removed first: B and A are still customers (trashed), so their files stay', reapable('aL').length === 3 && reapable('bL').length === 3 && reapable('cL').length === 0, JSON.stringify({ a: reapable('aL'), b: reapable('bL'), c: reapable('cL') }));
+  await removeFromTrash('bL');
+  ok('then B: its folder goes, A is still a trashed customer so A\'s stays', reapable('bL').length === 0 && reapable('aL').length === 3, JSON.stringify({ a: reapable('aL'), b: reapable('bL') }));
+  await removeFromTrash('aL');
+  ok('then A: its folder goes', reapable('aL').length === 0, JSON.stringify(reapable('aL')));
+
+  // ...and the earliest first, then the middle, while the last still holds everything
+  reset();
+  seedLead('aL', 'A'); seedAudio('aL'); seedLead('bL', 'B'); seedAudio('bL'); seedLead('cL', 'C');
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  await removeFromTrash('aL');
+  await removeFromTrash('bL');
+  ok('A then B removed while C lives: nothing of A\'s or B\'s is reaped (B went into a customer that still exists)', reapable('aL').length === 3 && reapable('bL').length === 3, JSON.stringify({ a: reapable('aL'), b: reapable('bL') }));
+  r = await viewHtml('cL', 'doc-A');
+  ok('...and C still opens A\'s document', !r.e && /contract aL/.test(r.v.html), r.e && r.e.message);
+  await removeFromTrash('cL');
+  ok('C removed last: A\'s, B\'s and C\'s folders are all reaped', reapable('aL').length === 0 && reapable('bL').length === 0 && reapable('cL').length === 0, JSON.stringify([...objects.keys()].filter((k) => !k.startsWith('esign/'))));
+
+  // 13d. what a kept customer's removal must never reap
+  const g = await mergedPair();
+  const third13 = seedLead('thirdL', 'T');                       // a live customer of the same company
+  putFile(`documents/${OWNER}/ghostL/x.pdf`, PDF, 'application/pdf');
+  put('customer_merges/trailG', { companyId: OTHER, keepId: 'keepL', dupId: 'ghostL' });   // another company's trail row
+  put('customer_merges/trailT', { companyId: OWNER, keepId: 'keepL', dupId: 'thirdL' });   // names a customer that still exists
+  putFile(`audio/${OWNER}/d2d/memo.webm`, 'invented', 'audio/webm');
+  put('customer_merges/trailR', { companyId: OWNER, keepId: 'keepL', dupId: 'd2d' });      // a reserved folder name
+  putFile(`documents/${OTHER}/dupL/x.pdf`, PDF, 'application/pdf');                        // the duplicate's id under ANOTHER company's uid
+  await removeFromTrash('dupL');
+  await removeFromTrash('keepL');
+  ok('the real duplicate\'s folders are reaped (the same removal that the guards below must not widen)', !objects.has(g.dupFiles.hp) && !objects.has(g.dupFiles.pp) && !objects.has(audioOf('dupL')));
+  ok('another company\'s trail row reaps nothing', objects.has(`documents/${OWNER}/ghostL/x.pdf`));
+  ok('a trail row naming a customer that still exists reaps nothing of theirs', objects.has(third13.hp) && objects.has(third13.pp));
+  ok('a reserved folder name reaps nothing', objects.has(`audio/${OWNER}/d2d/memo.webm`));
+  ok('a folder under another company\'s uid is never reaped, even for the duplicate\'s id', objects.has(`documents/${OTHER}/dupL/x.pdf`));
+
+  // 13e. an id that was re-created after the duplicate was removed is a live customer's: its folder is left alone
+  await mergedPair();
+  await removeFromTrash('dupL');
+  put('leads/dupL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
+  await removeFromTrash('keepL');
+  ok('a duplicate id that someone re-created is left alone when the kept customer is removed', reapable('dupL').length === 3, JSON.stringify(reapable('dupL')));
+
+  // 13f. a merge trail that cannot be read is never guessed at
+  await mergedPair();
+  await removeFromTrash('dupL');
+  failTrailRead = true;
+  await removeFromTrash('keepL');
+  failTrailRead = false;
+  ok('kept customer removed while the merge trail is unreadable: the duplicate\'s files are kept, the kept customer\'s own still go', reapable('dupL').length === 3 && reapable('keepL').length === 0, JSON.stringify({ d: reapable('dupL'), k: reapable('keepL') }));
+
+  // ══════════════════════════════════════════════════════════════════════════
   console.log('\n14. a four-customer chain A -> B -> C -> D: the first owner\'s stamp survives every later merge');
   reset();
   seedLead('aL', 'A'); seedLead('bL', 'B'); seedLead('cL', 'C');
@@ -744,6 +852,51 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('the kept customer\'s document row reads signed and still points at that file', keptRow.status === 'signed' && keptRow.htmlPath === signHp && keptRow.pathLeadId === 'dupL', JSON.stringify([keptRow.status, keptRow.htmlPath, keptRow.pathLeadId]));
   ok('nothing was written into a folder of the kept customer', [...objects.keys()].every((k) => k.indexOf('/keepL/') === -1));
 
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n16. a ".." inside a file NAME is not traversal; a ".." SEGMENT, an encoded separator or a backslash still is');
+  const PLAIN = require(path.join(FN, 'path-owner.js')).plainPath;
+  const names = ['documents/u1/L1/doc.html', 'documents/u1/L1/Roof..v2.pdf', 'docs/u1/L1_Smith..pdf', 'documents/u1/L1/..hidden.pdf', 'documents/u1/L1/a...b.pdf'];
+  ok('plain paths pass, with double dots inside a name included', names.every((p) => PLAIN(p) === true), JSON.stringify(names.filter((p) => PLAIN(p) !== true)));
+  const bad = ['documents/u1/L1/../L2/x.pdf', '../x.pdf', 'documents/u1/..', 'documents/u1/./L1/x.pdf', 'documents/u1/L1/x.pdf/..',
+    'documents/u1/L1/%2e%2e/x.pdf', 'documents/u1/L1/..%2fL2%2fx.pdf', 'documents/u1/L1/%2E%2E%5Cx.pdf', 'documents\\u1\\L1\\x.pdf', 'documents//u1/L1/x.pdf', '/documents/u1/L1/x.pdf', 'documents/u1/L1/', 'documents/u1/L1/x\0.pdf', '', null, 42];
+  ok('traversal segments, encoded separators, backslashes, empty segments, NULs and non-strings are refused', bad.every((p) => PLAIN(p) === false), JSON.stringify(bad.filter((p) => PLAIN(p) !== false)));
+  reset();
+  const dots = seedLead('dupL', 'D');
+  const dotsHtml = htmlPathFor(OWNER, 'dupL', 'Roof..v2'); const dotsPdf = `documents/${OWNER}/dupL/Roof..v2.pdf`;
+  putFile(dotsHtml, HTML('dupL', 'Roof..v2')); putFile(dotsPdf, PDF, 'application/pdf');
+  put('leads/dupL/documents/doc-R', { typeName: 'Contract', type: 'estimate', htmlPath: dotsHtml });
+  put('leads/dupL/documents/inv-R', { name: 'Roof.pdf', filename: 'Roof.pdf', type: 'application/pdf', pdfPath: dotsPdf });
+  put('report_share_tokens/REVIEWDOTSTOKEN', { kind: 'lead_document', purpose: 'estimate_review', leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, documentId: 'inv-R', storagePath: dotsPdf, filename: 'Roof.pdf', status: 'active' });
+  await merge('keepL', 'dupL');
+  r = await viewHtml('keepL', 'doc-R');
+  ok('after the merge a document named Roof..v2 opens on the kept customer', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await viewPdf('keepL', 'inv-R');
+  ok('...and so does its filed PDF', !r.e && /signed/.test(r.v.url), r.e && r.e.message);
+  r = await reviewLink('REVIEWDOTSTOKEN');
+  ok('...and a review link to that PDF serves it', r.code === 200 && r.isPdf, JSON.stringify(r));
+  put('leads/keepL/documents/forgeDots', { typeName: 'x', htmlPath: `documents/${OWNER}/dupL/..%2fthirdL%2fdoc-T.html`, pathLeadId: 'dupL' });
+  r = await viewHtml('keepL', 'forgeDots');
+  ok('an encoded-separator path is still refused for a real merged owner', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n17. the orphan sweep script leaves a removed merged duplicate\'s folders alone (admin script, run here on fakes)');
+  const SW = require(path.join(__dirname, '..', 'scripts', 'sweep-orphan-lead-artifacts.js'));
+  reset();
+  const MERGED = 'mergedDup00000000001', GONE = 'goneLead000000000002', LIVE = 'liveLead000000000003';
+  put('leads/' + LIVE, { userId: OWNER, companyId: OWNER });
+  put('customer_merges/sweepM1', { companyId: OWNER, keepId: LIVE, dupId: MERGED });
+  const file = (n) => ({ name: n, metadata: {} });
+  const sweepFiles = [file(`documents/${OWNER}/${MERGED}/doc.html`), file(`audio/${OWNER}/${MERGED}/R1.webm`), file(`documents/${OWNER}/${GONE}/doc.html`), file(`documents/${OWNER}/${LIVE}/doc.html`)];
+  const sorted = await SW.classifyObjects(sweepFiles, SW.makeLeadChecker(db));
+  const names17 = (list) => list.map((o) => o.file.name).sort();
+  ok('a lead with no row and no merge trail is an orphan, as before', JSON.stringify(names17(sorted.orphans)) === JSON.stringify([`documents/${OWNER}/${GONE}/doc.html`]), JSON.stringify(names17(sorted.orphans)));
+  ok('a removed merged duplicate\'s files are listed as merged away, never as orphans', JSON.stringify(names17(sorted.mergedAway)) === JSON.stringify([`audio/${OWNER}/${MERGED}/R1.webm`, `documents/${OWNER}/${MERGED}/doc.html`]), JSON.stringify(names17(sorted.mergedAway)));
+  ok('a live lead\'s files are neither', sorted.orphans.concat(sorted.mergedAway).every((o) => o.leadId !== LIVE));
+  failTrailRead = true;
+  let swept = null; let sweepErr = null;
+  try { swept = await SW.classifyObjects([file(`documents/${OWNER}/${GONE}/doc.html`)], SW.makeLeadChecker(db)); } catch (e) { sweepErr = e; }
+  failTrailRead = false;
+  ok('an unreadable merge trail aborts the run, never reads as "no trail" and never makes an orphan', !!sweepErr && !swept, sweepErr ? sweepErr.message : JSON.stringify(swept && swept.orphans.length));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

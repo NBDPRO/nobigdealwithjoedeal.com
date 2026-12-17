@@ -28,6 +28,12 @@
  *   {prefix}/{uid}/{leadId}.html       → same, flat legacy shape
  *   {prefix}/{uid}/{leadId}-photos.html
  *
+ * A lead that is gone BECAUSE it was merged into another customer is not an orphan
+ * (2026-12-17): the kept customer's documents, links and envelopes still name its
+ * folders (functions/path-owner.js), and onLeadDeleted reaps them when the last
+ * customer holding them is removed. So a lead id that appears as `dupId` in
+ * customer_merges is reported under MERGED AWAY and never deleted by this script.
+ *
  * Prefixes swept: portals, documents, galleries, audio, docs, photos.
  *
  * photos/ joined 2026-09-03. Its leadId-keyed shape
@@ -187,7 +193,9 @@ async function listAllObjects(bucket, prefixes) {
 
 // Cache lead-existence lookups: one bucket can hold hundreds of objects per
 // lead, and each would otherwise be its own Firestore read.
-// Returns { exists, softDeleted }.
+// Returns { exists, softDeleted, mergedAway }. mergedAway is only ever true for a lead
+// that is gone and appears as `dupId` in customer_merges (a merged duplicate removed
+// from Trash): its folders belong to the customer it was merged into.
 //
 // The two states are NOT the same and must not be collapsed. Deleting a lead
 // in the CRM is a SOFT delete (`deleted: true` — the restorable trash bin);
@@ -212,10 +220,38 @@ function makeLeadChecker(db) {
     const state = {
       exists: snap.exists,
       softDeleted: snap.exists && (snap.data() || {}).deleted === true,
+      mergedAway: false,
     };
+    if (!snap.exists) {
+      // Same rule as the lead read: an unreadable merge trail throws and aborts the
+      // run. It is never read as "no trail", which would make an orphan of a folder
+      // a kept customer still uses.
+      const trail = await db.collection('customer_merges').where('dupId', '==', leadId).limit(1).get();
+      state.mergedAway = trail.docs.length > 0;
+    }
     cache.set(leadId, state);
     return state;
   };
+}
+
+/**
+ * Sort the bucket's objects: orphans (lead gone, not merged away), mergedAway (lead gone
+ * because it was merged into another customer: left alone), softDeletedTokened and
+ * liveTokened (lead exists, object carries a download token), unparsed. `leadState` is
+ * makeLeadChecker(db); it throws on an unreadable lead or merge trail, and so does this.
+ */
+async function classifyObjects(files, leadState) {
+  const out = { orphans: [], mergedAway: [], liveTokened: [], softDeletedTokened: [], unparsed: [] };
+  for (const f of files) {
+    const parsed = parseObjectPath(f.name);
+    if (!parsed) { out.unparsed.push({ name: f.name, tokened: hasDownloadToken(f) }); continue; }
+    const state = await leadState(parsed.leadId);
+    if (!state.exists) (state.mergedAway ? out.mergedAway : out.orphans).push({ file: f, ...parsed });
+    else if (hasDownloadToken(f)) {
+      (state.softDeleted ? out.softDeletedTokened : out.liveTokened).push({ file: f, ...parsed });
+    }
+  }
+  return out;
 }
 
 function hasDownloadToken(file) {
@@ -285,20 +321,7 @@ async function main() {
   const files = await listAllObjects(bucket, prefixes);
   console.log('  ' + files.length + ' object(s) under lead-keyed prefixes\n');
 
-  const orphans = [];
-  const liveTokened = [];
-  const softDeletedTokened = [];
-  const unparsed = [];
-
-  for (const f of files) {
-    const parsed = parseObjectPath(f.name);
-    if (!parsed) { unparsed.push({ name: f.name, tokened: hasDownloadToken(f) }); continue; }
-    const state = await leadState(parsed.leadId);
-    if (!state.exists) orphans.push({ file: f, ...parsed });
-    else if (hasDownloadToken(f)) {
-      (state.softDeleted ? softDeletedTokened : liveTokened).push({ file: f, ...parsed });
-    }
-  }
+  const { orphans, mergedAway, liveTokened, softDeletedTokened, unparsed } = await classifyObjects(files, leadState);
 
   // ── Report ────────────────────────────────────────────────────
   const byLead = new Map();
@@ -316,6 +339,14 @@ async function main() {
       console.log(`    ${o.file.name}${tok}`);
     }
   }
+  console.log('');
+
+  console.log('─── MERGED AWAY (lead gone because it was merged into another customer) ───');
+  console.log(`  ${mergedAway.length} object(s) under ${new Set(mergedAway.map((o) => o.leadId)).size} removed duplicate(s).`);
+  console.log('  NOT orphans: the kept customer\'s documents, links and envelopes still name them.');
+  console.log('  onLeadDeleted reaps them when the last customer holding them is removed. Never deleted here.');
+  for (const o of mergedAway.slice(0, 40)) console.log('    ' + o.file.name);
+  if (mergedAway.length > 40) console.log(`    … and ${mergedAway.length - 40} more`);
   console.log('');
 
   console.log('─── SOFT-DELETED LEADS WITH PUBLIC DOWNLOAD TOKENS ────────');
@@ -390,6 +421,7 @@ async function main() {
   console.log('\n═══════════════════════════════════════════════════════════');
   console.log(`orphan objects   : ${orphans.length}`);
   console.log(`orphan leads     : ${byLead.size}`);
+  console.log(`merged away      : ${mergedAway.length}`);
   console.log(`soft-del w/ token: ${softDeletedTokened.length}`);
   console.log(`active w/ token  : ${liveTokened.length}`);
   console.log(`unparsed         : ${unparsed.length}`);
@@ -406,7 +438,7 @@ async function main() {
 // exported and covered by tests/orphan-sweep-parser.test.js. A false positive
 // here deletes a live customer document; the guard against that is a test, not
 // care. Requiring this file must therefore never start a sweep.
-module.exports = { parseObjectPath, LEAD_KEYED_PREFIXES, LEAD_ID_RE };
+module.exports = { parseObjectPath, LEAD_KEYED_PREFIXES, LEAD_ID_RE, makeLeadChecker, classifyObjects };
 
 if (require.main === module) {
   main().catch((e) => {
