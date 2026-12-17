@@ -156,6 +156,13 @@ console.log('\n2. attachPatch: the Property line');
     ['a town written short on one side (Mt / Mount)', '123 Russell St, Mt Healthy, OH', '123 Russell St, Mount Healthy, OH', false],
     ['a street direction after the street is not a state (NE)', '123 Main St NE', '123 Main St, Mason, OH', false],
     ['…and one after a city is (Lincoln, NE against Lincoln, OH)', '123 Main St, Lincoln, NE', '123 Main St, Lincoln, OH', true],
+    // Review round 3b: a "#" unit on a street with no suffix word (Broadway) must not hide the town and state test.
+    ['a # unit on a street with no suffix word, another town, no ZIPs', '123 Broadway #3, Mason, OH', '123 Broadway #3, Lebanon, OH', true],
+    ['…another state', '123 Broadway #3, Mason, OH', '123 Broadway #3, Mason, KY', true],
+    ['…another unit', '123 Broadway #3, Mason, OH', '123 Broadway #4, Mason, OH', true],
+    ['…the same unit, town and state', '123 Broadway #3, Mason, OH', '123 Broadway #3, Mason, OH', false],
+    ['…the same unit written Apt', '123 Broadway #3, Mason, OH', '123 Broadway Apt 3, Mason, OH', false],
+    ['…a town left off the request', '123 Broadway #3, Mason, OH', '123 Broadway #3', false],
   ].forEach(([label, card, request, line]) => {
     const e = Object.assign({}, EX, typeof card === 'string' ? { address: card } : card);
     const q = M.attachPatch(e, IN(request), meta);
@@ -171,6 +178,19 @@ console.log('\n2. attachPatch: the Property line');
     const wc = Object.assign({}, EX, { address: '123 Russell St, West Chester, OH' });
     ok('KNOWN LIMIT: "West Chester" and "Chester" with no ZIPs read as the same property', M.attachPatch(wc, IN('123 Russell St, Chester, OH'), meta).notes === PLAIN);
     ok('…but a ZIP on both sides still tells them apart', M.attachPatch(Object.assign({}, wc, { address: '123 Russell St, West Chester, OH 45069' }), IN('123 Russell St, Chester, OH 45014'), meta).notes === NOTE('123 Russell St, Chester, OH 45014'));
+  }
+
+  // KNOWN LIMIT (review round 3b), left as it is on purpose. A hyphenated house-number range
+  // ("123-125 Main St") reads as one number, but the comparable words of the address still carry
+  // both numbers, so the street key and the words never line up and the town and state are not
+  // compared. With no ZIP on either side the same street in another town reads as one property
+  // (no Property line). Data-loss direction, rare (a range address, a town differing only by name).
+  // The house number itself and a ZIP on both sides still separate properties.
+  {
+    const rg = Object.assign({}, EX, { address: '123-125 Main St, Mason' });
+    ok('KNOWN LIMIT: "123-125 Main St" in two towns with no ZIPs reads as the same property', M.attachPatch(rg, IN('123-125 Main St, Lebanon'), meta).notes === PLAIN);
+    ok('…but a ZIP on both sides still tells them apart', M.attachPatch(Object.assign({}, rg, { address: '123-125 Main St, Mason, OH 45040' }), IN('123-125 Main St, Mason, OH 45041'), meta).notes === NOTE('123-125 Main St, Mason, OH 45041'));
+    ok('…and another house number is still another property', M.attachPatch(rg, IN('127-129 Main St, Mason'), meta).notes === NOTE('127-129 Main St, Mason'));
   }
 
   // The card has no address yet: it is filled in, no Property line.
@@ -476,7 +496,7 @@ const CONTACT = (extra) => Object.assign({ firstName: 'Pat', lastName: 'Doe', ph
   }
 
   // Cal.com's own first lookup (the rep's leads by the attendee's email or phone) runs BEFORE the
-  // shared check. It must not link a booking to an archived (or deleted) card either.
+  // shared check. It must not link a booking to an archived card either.
   console.log('\n4b. Cal.com\'s first lookup and Care Plan\'s own lookup skip an archived card');
   {
     const CAL = require('../functions/integrations/calcom-logic');
@@ -488,7 +508,8 @@ const CONTACT = (extra) => Object.assign({ firstName: 'Pat', lastName: 'Doe', ph
     ok('a booking by email from an archived customer: no match, so a fresh card is made', CAL.matchExistingLead(rows(A), byEmail) === null);
     ok('…by phone too', CAL.matchExistingLead(rows(A), byPhone) === null);
     ok('…an archived card first and a live one after: the live one', CAL.matchExistingLead(rows(A, L), byEmail) === 'live' && CAL.matchExistingLead(rows(A, L), byPhone) === 'live');
-    ok('…a deleted card is skipped the same way', CAL.matchExistingLead(rows(Object.assign({}, L, { id: 'gone', deleted: true })), byEmail) === null);
+    // Only `archived` changed here (Joe's answer a). A soft-deleted card is matched exactly as it was on main.
+    ok('…a soft-deleted card (not archived) is still matched as before', CAL.matchExistingLead(rows(Object.assign({}, L, { id: 'gone', deleted: true })), byEmail) === 'gone' && CAL.matchExistingLead(rows(Object.assign({}, L, { id: 'gone', deleted: true })), byPhone) === 'gone');
     [['archived: false', false], ['archived absent', undefined], ['archived: "true" (a string)', 'true']].forEach(([label, v]) => {
       const c = Object.assign({}, A); if (v === undefined) delete c.archived; else c.archived = v;
       ok('control, ' + label + ': still matched', CAL.matchExistingLead(rows(c), byEmail) === 'arch' && CAL.matchExistingLead(rows(c), byPhone) === 'arch');

@@ -342,10 +342,14 @@ function addressWords(v) {
  * unit and "FL 33101" never reads a ZIP as one.
  */
 function placeOf(rec) {
-  const s = parseStreet(rec);
+  // "#3" is read as the word "unit 3" for the key AND the word list alike: parseStreet
+  // drops a bare "#", so on a street with no suffix word (Broadway) a "#3" would
+  // otherwise land in the key and leave the words and the key out of line.
+  const text = str(rec.address || rec.street).replace(/#/g, ' unit ');
+  const s = parseStreet(text);
   if (!s) return null;
   const flat = addressWords(s.key).replace(/ /g, '');
-  const words = addressWords(str(rec.address || rec.street).replace(/#/g, ' unit ')).split(' ');
+  const words = addressWords(text).split(' ');
   let used = 0;
   let got = '';
   while (used < words.length && got.length < flat.length) got += words[used++];
