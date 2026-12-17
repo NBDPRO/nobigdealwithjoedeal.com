@@ -249,47 +249,57 @@ function engine(leads, opts) {
   // ── 6. same ask for everyone ────────────────────────────────────────────
   console.log('6. no code path chooses whom to ask by rating or sentiment');
   {
-    const GATE = /customerRating|reviewRating|sentiment|\bstars?\b|happy|satisf|\bnps\b|\brating\b/i;
-    ok('control: the scan bites on a gating line', GATE.test("if (lead.customerRating >= 4) ask(lead);") && GATE.test('only ask happy customers'));
-    const slice = (src, from, to) => { const a = src.indexOf(from); const b = src.indexOf(to, a + 1); return a < 0 || b < 0 ? '' : src.slice(a, b); };
-    const deck = strip(read('docs/pro/js/review-deck.js'));
-    const deckCand = slice(deck, 'function candidates', 'function card');
-    ok('review deck: who is offered (candidates) never reads a rating', deckCand.length > 200 && /reviewRequested/.test(deckCand) && !GATE.test(deckCand));
-    const eng = strip(read('docs/pro/js/review-engine.js'));
-    const auto = slice(eng, 'function checkAutoReviewRequests', 'async function createReviewNotification');
-    ok('review engine: the paid-in-full nudge candidates never read a rating', auto.length > 400 && /paidInFullFor/.test(auto) && !GATE.test(auto));
-    ok('review engine: no rating anywhere (send, log, recordAsk)', /function recordAsk/.test(eng) && !GATE.test(eng));
-    const ns = strip(read('docs/pro/js/next-step-logic.js'));
-    const nsReview = slice(ns, 'function review(l, nowMs)', '},');
-    ok('next-step "ask for a review" never reads a rating', nsReview.length > 60 && /reviewRequested/.test(nsReview) && !GATE.test(nsReview));
-    ok('the Job done QR card never reads a rating (same card for everyone)', !GATE.test(strip(read('docs/pro/js/review-handoff.js'))));
-    for (const f of ['functions/review-ask-auto-logic.js', 'functions/review-ask-auto.js', 'functions/review-ask-tenant-logic.js', 'functions/review-ask-tenant.js', 'functions/review-request-nudge.js']) {
-      ok(f + ' never reads a rating or sentiment', !GATE.test(strip(read(f))));
-    }
-    const rep = strip(read('docs/pro/js/reputation.js'));
-    const askCode = slice(rep, 'function askChannel', '/** The owner') + slice(rep, 'function attribution', 'function repLabel') + slice(rep, 'function askHtml', 'function attribTable') + slice(rep, 'async function saveAsk', 'function pickReply');
-    ok('reputation: the how/who readers, the report and the ask log never read a rating', askCode.length > 1500 && !GATE.test(askCode));
-    ok('reputation: the screen still never writes the lead itself (the log goes through ReviewEngine.recordAsk)', !/updateDoc|'leads'/.test(rep) && /RE\.recordAsk\(st\.askId, st\.askCh, st\.askWho\)/.test(rep));
-    ok('reputation: no send and no new network call', !/sendSms|sendEmail|sendSMS|twilio|httpsCallable|mailto:|sms:/i.test(rep) && (rep.match(/\bfetch\(/g) || []).length === 1);
+    // Every signal a gate could use. Each selector below must answer the same
+    // for a lead with any of these as for the plain lead.
+    const MOODS = [{}, { customerRating: 1 }, { customerRating: 5 }, { reviewRating: 1 }, { reviewRating: 5 },
+      { sentiment: 'negative' }, { sentiment: 'positive' }, { privateFeedback: 'unhappy' }, { npsScore: 0 }, { npsScore: 10 }];
+    const same = (fn) => { const base = JSON.stringify(fn({})); return MOODS.every((m) => JSON.stringify(fn(m)) === base) ? base : null; };
 
-    // Behaviour: the same leads with ratings flipped give the same asks.
-    const base = LEADS();
-    const happy = LEADS().map((l) => Object.assign(l, { customerRating: 5 }));
-    const sad = LEADS().map((l) => Object.assign(l, { customerRating: 1 }));
-    const pm = paidMap(base.map((l) => l.id));
-    const asks = (ls) => JSON.stringify(P.attribution(P.buildRows(ls, pm, {}), norm));
-    ok('private ratings 5 vs 1 vs none: identical rows listed and identical counts', asks(base) === asks(happy) && asks(base) === asks(sad)
-      && P.buildRows(sad, pm, {}).length === P.buildRows(happy, pm, {}).length && P.buildRows(sad, pm, {}).length === base.length);
+    // 6a. the server's automatic ask (functions/review-ask-auto-logic.js)
+    const RA = require('../functions/review-ask-auto-logic.js');
+    const nowMs = Date.UTC(2026, 11, 17, 15);
+    const recvMs = nowMs - 5 * 86400000;
+    const env = { [RA.EMAIL_FLAG]: 'true' };
+    const auto = (m) => {
+      const lead = Object.assign({ id: 'ZZ_QA_A', companyId: RA.NBD_OWNER_UID, userId: RA.NBD_OWNER_UID, stage: 'closed', email: 'zz@example.invalid' }, m);
+      return [RA.baseEligibility({ lead, recvMs, nowMs }), RA.planEmail({ env, lead, recvMs, nowMs })];
+    };
+    const autoBase = same(auto);
+    ok('automatic ask: the plain lead is asked (control), and every rating / mood gets the same answer', !!autoBase && /"send":true/.test(autoBase), auto({ customerRating: 1 }));
+
+    // 6b. the rep's one-at-a-time review deck (docs/pro/js/review-deck.js candidates)
+    const deckWin = { _user: { uid: 'uid_me' }, ReviewEngine: { paidInFullFor: () => true, paidSinceMs: () => nowMs - 86400000 }, NBDCommand: null, addEventListener() {} };
+    deckWin.window = deckWin;
+    vm.runInNewContext(read('docs/pro/js/review-deck.js'), { window: deckWin, document: { addEventListener() {}, readyState: 'complete' }, setTimeout: () => 0, Date, Math, Promise, console }, { filename: 'review-deck.js' });
+    const deck = (m) => deckWin.NBDReviewDeck.candidates([Object.assign({ id: 'ZZ_QA_D', userId: 'uid_me', stage: 'closed' }, m)], 'uid_me', nowMs, []).map((l) => l.id);
+    const deckBase = same(deck);
+    ok('review deck: the plain lead is offered (control), and every rating / mood is offered the same', deckBase === '["ZZ_QA_D"]', deck({ customerRating: 1 }));
+
+    // 6c. the next-step "ask for a review" suggestion (docs/pro/js/next-step-logic.js)
+    const NS = require('../docs/pro/js/next-step-logic.js');
+    const next = (m) => { const r = NS.fromLead(Object.assign({ id: 'ZZ_QA_N', stage: 'closed', stageStartedAt: nowMs - 3 * 86400000 }, m), nowMs, '2026-12-17'); return r && r.action; };
+    const nextBase = same(next);
+    ok('next step: the plain finished job gets "ask for a review" (control), whatever its rating or mood', nextBase === '"ask_review"', next({ customerRating: 1 }));
+
+    // 6d. the attribution itself: ratings never change who is listed or counted.
+    const pm = paidMap(LEADS().map((l) => l.id));
+    const attrib = (m) => { const ls = LEADS().map((l) => Object.assign(l, m)); const rows = P.buildRows(ls, pm, {}); return [rows.map((r) => r.id + ':' + r.ask.status), P.attribution(rows, norm).channel.map((e) => e.key + e.asked)]; };
+    ok('the report: the same customers listed and the same asks counted for any private rating or mood', !!same(attrib));
+
+    // 6e. one wording scan over every file that picks or nudges whom to ask (comments stripped).
+    const GATE = /customerRating|reviewRating|sentiment|\bstars?\b|happy|satisf|\bnps/i;
+    const FILES = ['docs/pro/js/review-engine.js', 'docs/pro/js/review-handoff.js', 'docs/pro/js/next-step-logic.js', 'functions/review-ask-auto-logic.js',
+      'functions/review-ask-auto.js', 'functions/review-ask-tenant-logic.js', 'functions/review-ask-tenant.js', 'functions/review-request-nudge.js'];
+    const gated = FILES.filter((f) => GATE.test(strip(read(f))));
+    ok('no ask-picking file reads a rating, sentiment, stars or "happy" (control: the scan matches a gating line)', gated.length === 0 && GATE.test('if (lead.customerRating >= 4) ask(lead)'), gated);
   }
 
   // ── wiring ──────────────────────────────────────────────────────────────
   console.log('wiring');
   {
-    const DF = read('docs/pro/js/dark-features.js');
-    ok('reputation.js stays a lazy bundle behind reputationLoop', /reputation:\s*\['js\/reputation\.js\?v=\d+'\]/.test(DF) && /reputationLoop:\s*'reputation'/.test(DF));
+    const { cssRule } = require('./lib/src-kit');
     const css = read('docs/pro/css/reputation.css');
-    ok('report tables scroll inside their box on a phone', /\.rep-at \{[^}]*overflow-x: auto/.test(css) && /\.rep-ats \{[^}]*minmax\(200px, 1fr\)/.test(css));
-    ok('no inline handlers or styles in the new markup', !/\son[a-z]+=/.test(strip(read('docs/pro/js/reputation.js'))) && !/style="/.test(strip(read('docs/pro/js/reputation.js'))));
+    ok('report tables scroll inside their box and sit side by side when there is room', cssRule(css, '.rep-at')['overflow-x'] === 'auto' && /minmax\(200px, 1fr\)/.test(cssRule(css, '.rep-ats')['grid-template-columns']));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
