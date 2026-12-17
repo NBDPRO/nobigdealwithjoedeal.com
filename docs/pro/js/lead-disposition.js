@@ -207,14 +207,18 @@
   function render(force) {
     var el = host(), l = lead();
     if (!el) return;
+    // The host sits inside the "Where it stands" phone fold (customer.html), which
+    // carries the panel chrome and the title; it shows once there is a lead.
+    var fold = el.closest ? el.closest('details') : null;
+    if (fold) fold.hidden = !l;
     if (!l) { el.innerHTML = ''; el.classList.remove('panel'); return; }
     var id = w._customerId || l.id || null;
     // A refresh must not wipe answers the rep is still choosing.
     if (!force && state.dirty && state.leadId === id) return;
     state.leadId = id; state.dirty = false;
     var vm = viewModel(l), dis = state.saving ? ' disabled' : '';
-    el.classList.add('panel');
-    el.innerHTML = '<div class="panel-title">Where it stands</div>' +
+    if (!fold) el.classList.add('panel');
+    el.innerHTML = (fold ? '' : '<div class="panel-title">Where it stands</div>') +
       (vm.prefilled ? '<p class="cn-val">Filled in from the lost reason. Tap Save to keep it.</p>' : '') +
       '<div class="cn-grid">' +
       selectHtml('outcome', OUTCOMES, vm.outcome, 'Outcome') +

@@ -296,6 +296,9 @@ function bootDisp(leadDoc, opts) {
   {
     const page = parseTags(read('docs/pro/customer.html'));
     ok('customer.html has the panel host', !!page.$('#dispositionPanel'));
+    // CI fix (2026-12-17): the form sits in a phone fold so it adds no screen on a phone.
+    const html = read('docs/pro/customer.html');
+    ok('the panel sits inside a phone fold', /<details class="panel cpo-fold[^"]*" data-fold="phone" id="dispositionFold" open hidden>[\s\S]{0,400}<div id="dispositionPanel"><\/div>\s*<\/details>/.test(html));
     const tag = page.$$('script[src]').filter((s) => /^js\/lead-disposition\.js\?v=\d+$/.test(s.attr('src')));
     ok('the script is an external, deferred file', tag.length === 1 && tag[0].has('defer'));
     const lazySrc = read('docs/pro/js/dark-features.js');

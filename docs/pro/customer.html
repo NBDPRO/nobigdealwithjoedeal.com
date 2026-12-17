@@ -2116,8 +2116,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
       <div id="numbersPanel" class="mb-md"></div>
 
       <!-- WHERE IT STANDS (2026-12-17, js/lead-disposition.js): outcome, main
-           objection, next step + date (the follow-up date). Optional, internal. -->
-      <div id="dispositionPanel" class="mb-md"></div>
+           objection, next step + date (the follow-up date). Optional, internal.
+           A phone fold (customer-phone-order.js closes it on a phone, open on
+           desktop), hidden until the module paints a lead, so the form does
+           not add a screen to every customer page on a phone. -->
+      <details class="panel cpo-fold mb-md" data-fold="phone" id="dispositionFold" open hidden>
+        <summary class="cpo-fold-sum"><span class="panel-title">Where it stands</span><span class="cpo-fold-hint">Outcome, main objection, next step</span></summary>
+        <div id="dispositionPanel"></div>
+      </details>
 
       <!-- JOB COSTS & PROFIT -->
       <div id="profitPanel" style="margin-bottom:16px;"></div>
