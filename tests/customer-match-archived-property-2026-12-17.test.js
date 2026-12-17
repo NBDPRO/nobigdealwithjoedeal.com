@@ -143,11 +143,35 @@ console.log('\n2. attachPatch: the Property line');
     ['the card keeps its city in its own field, the request names the same town', { address: '123 Russell St', city: 'Mason' }, '123 Russell St, Mason, OH 45040', false],
     ['Florida is not unit "FL" (state, then a ZIP on one side only)', '123 Ocean Dr, Miami, FL', '123 Ocean Dr, Miami, FL 33101', false],
     ['a second floor written after the street is not a different property', '5 Elm Ct, 2nd Floor, Mason', '5 Elm Court, 2nd Floor, Mason, OH', false],
+    // Review round 3: the state counts when both sides name one (Ohio and Kentucky share town names).
+    ['the same street and town name in another state, no ZIPs', '5 Elm Ct, Franklin, OH', '5 Elm Ct, Franklin, KY', true],
+    ['…written without commas', '5 Elm Ct Franklin OH', '5 Elm Ct Franklin KY', true],
+    ['…the card keeps its state in its own field', { address: '5 Elm Ct, Franklin', state: 'OH' }, '5 Elm Ct, Franklin, KY', true],
+    ['…a unit on both sides', '5 Elm Ct Apt 2, Franklin, OH', '5 Elm Ct Apt 2, Franklin, KY', true],
+    ['…FL is the state Florida here, not the word floor', '123 Ocean Dr, Miami, FL', '123 Ocean Dr, Miami, OH', true],
+    ['the same state in another letter case', '5 Elm Ct, Franklin, oh', '5 Elm Ct, Franklin, OH', false],
+    ['the card names a state, the request does not', '5 Elm Ct, Franklin, OH', '5 Elm Ct, Franklin', false],
+    ['the request names a state, the card does not', '5 Elm Ct, Franklin', '5 Elm Ct, Franklin, KY', false],
+    ['the card keeps its state in its own field, the request names the same one', { address: '5 Elm Ct, Franklin', state: 'KY' }, '5 Elm Ct, Franklin, KY 41011', false],
+    ['a town written short on one side (Mt / Mount)', '123 Russell St, Mt Healthy, OH', '123 Russell St, Mount Healthy, OH', false],
+    ['a street direction after the street is not a state (NE)', '123 Main St NE', '123 Main St, Mason, OH', false],
+    ['…and one after a city is (Lincoln, NE against Lincoln, OH)', '123 Main St, Lincoln, NE', '123 Main St, Lincoln, OH', true],
   ].forEach(([label, card, request, line]) => {
     const e = Object.assign({}, EX, typeof card === 'string' ? { address: card } : card);
     const q = M.attachPatch(e, IN(request), meta);
     ok((line ? 'Property line: ' : 'no Property line: ') + label, q.notes === (line ? NOTE(request) : PLAIN), show(q.notes));
   });
+
+  // KNOWN LIMIT (review round 3), left as it is on purpose. A town that is another town plus a
+  // leading word ("West Chester" / "Chester") reads as one property when no ZIP tells them apart,
+  // because the city test lets one side's words be part of the other's. That same looseness is what
+  // lets "Mt Healthy" and "Mount Healthy" (above) read as one town; the other way round, every
+  // abbreviated town would get a redundant Property line. A different ZIP still separates them.
+  {
+    const wc = Object.assign({}, EX, { address: '123 Russell St, West Chester, OH' });
+    ok('KNOWN LIMIT: "West Chester" and "Chester" with no ZIPs read as the same property', M.attachPatch(wc, IN('123 Russell St, Chester, OH'), meta).notes === PLAIN);
+    ok('…but a ZIP on both sides still tells them apart', M.attachPatch(Object.assign({}, wc, { address: '123 Russell St, West Chester, OH 45069' }), IN('123 Russell St, Chester, OH 45014'), meta).notes === NOTE('123 Russell St, Chester, OH 45014'));
+  }
 
   // The card has no address yet: it is filled in, no Property line.
   ['', '   ', undefined].forEach((blank) => {
@@ -496,6 +520,77 @@ const CONTACT = (extra) => Object.assign({ firstName: 'Pat', lastName: 'Doe', ph
       CURRENT_DB = db;
       const r = await CP.findOrCreateLead(db, signup, 'cp3');
       ok('control, archived: false: linked to the card as before', r.created === false && r.leadId === 'old1');
+    }
+  }
+
+  // A Care Plan sign-up from an archived customer gets a fresh card (4b), but the "one membership
+  // per customer" guard (409 already_member) reads the plans of the card it lands on. If the
+  // archived card holds the membership, skipping it would let the same customer buy twice.
+  console.log('\n4b2. Care Plan: an archived card that holds a membership still blocks a second one');
+  {
+    const CP = requireStubbed('care-plan.js')._internal;
+    const stripeFake = () => {
+      const s = { sessions: [] };
+      s.products = { create: async () => ({ id: 'prod_test' }) };
+      s.checkout = { sessions: { create: async (p) => { s.sessions.push(p); return { id: 'cs_test_' + s.sessions.length, url: 'https://checkout.stripe.test/cs_' + s.sessions.length }; } } };
+      return s;
+    };
+    const form = (extra) => Object.assign({ action: 'checkout', interval: 'year', termsAccepted: true, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '513 555 0101', address: '123 Russell St, Mason, OH 45040' }, extra || {});
+    const plan = (leadId, status) => ({ companyId: OWNER, leadId, status });
+    const plansOf = (db) => [...db.store.keys()].filter((k) => /^careplans\/[^/]+$/.test(k)).sort();
+    const seed = (cards, plans) => {
+      const db = makeDb();
+      Object.entries(cards).forEach(([id, c]) => db.store.set('leads/' + id, c));
+      Object.entries(plans).forEach(([id, c]) => db.store.set('careplans/' + id, c));
+      CURRENT_DB = db;
+      return db;
+    };
+    const archivedPat = (extra) => oldCard(Object.assign({ archived: true, email: 'pat@example.test' }, extra || {}));
+
+    for (const [label, status] of [['an active', 'active'], ['a past_due', 'past_due']]) {
+      const db = seed({ arch1: archivedPat() }, { cpM: plan('arch1', status) });
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form(), 'live');
+      ok('archived card with ' + label + ' membership, sign-up by email: 409 already_member', r.status === 409 && r.body.error === 'already_member', show(r));
+      ok('…no second plan, no Stripe session, no new card', plansOf(db).join() === 'careplans/cpM' && stripe.sessions.length === 0 && leadKeys(db).join() === 'leads/arch1', show([plansOf(db), stripe.sessions.length, leadKeys(db)]));
+    }
+    {
+      const db = seed({ arch1: archivedPat() }, { cpM: plan('arch1', 'active') });
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form({ email: 'other@example.test' }), 'live');
+      ok('…found by phone (a different email on the sign-up): 409 too', r.status === 409 && stripe.sessions.length === 0 && plansOf(db).length === 1, show(r));
+    }
+    {
+      // The customer was archived, then a new web request made them a fresh live card (answer a).
+      // The membership stays on the old card; a sign-up by the same email must still be refused.
+      const db = seed({ arch1: archivedPat({ createdAt: 1000 }), live1: oldCard({ email: 'pat@example.test', createdAt: 5000 }) }, { cpM: plan('arch1', 'active') });
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form(), 'live');
+      ok('a live card AND an archived card with a membership: 409, no second subscription', r.status === 409 && stripe.sessions.length === 0 && plansOf(db).join() === 'careplans/cpM', show([r.status, stripe.sessions.length, plansOf(db)]));
+    }
+    // Not a member: the fresh card of answer (a) still applies.
+    for (const [label, plans] of [['no plan at all', {}], ['a canceled plan', { cpOld: plan('arch1', 'canceled') }], ['an unpaid (pending) plan', { cpOld: plan('arch1', 'pending') }]]) {
+      const db = seed({ arch1: archivedPat() }, plans);
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form(), 'live');
+      const planKeys = plansOf(db).filter((k) => k !== 'careplans/cpOld');
+      const fresh = planKeys.length === 1 ? db.store.get(planKeys[0]) : {};
+      ok('archived card with ' + label + ': the sign-up goes ahead on a FRESH card', r.status === 200 && !!r.body.url && stripe.sessions.length === 1 && fresh.leadId === 'careplans__' + planKeys[0].split('/')[1] && leadKeys(db).length === 2, show([r.status, stripe.sessions.length, planKeys, fresh.leadId, leadKeys(db)]));
+      ok('…and the archived card is left alone', db.store.get('leads/arch1').archived === true && db.store.get('leads/arch1').notes === 'Old lead');
+    }
+    {
+      // A deleted card with a membership is not a customer's card any more: never found.
+      const db = seed({ gone1: archivedPat({ deleted: true }) }, { cpM: plan('gone1', 'active') });
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form(), 'live');
+      ok('control: a DELETED archived card with a membership does not block (as before)', r.status === 200 && stripe.sessions.length === 1, show(r));
+    }
+    {
+      // Control, unchanged: a live card with a membership is refused as before.
+      const db = seed({ live1: oldCard({ email: 'pat@example.test' }) }, { cpM: plan('live1', 'active') });
+      const stripe = stripeFake();
+      const r = await CP.handleCheckout(db, stripe, form(), 'live');
+      ok('control: a live card with a membership is still refused', r.status === 409 && stripe.sessions.length === 0, show(r));
     }
   }
 

@@ -43,6 +43,7 @@ const DIRECTIONS = {
   northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', ne: 'ne', nw: 'nw', se: 'se', sw: 'sw',
 };
 const UNIT_WORDS = /^(apt|apartment|unit|suite|ste|lot|bldg|building|fl|floor|rm|room)$/;
+const US_STATES = new Set('al ak az ar ca co ct dc de fl ga hi ia id il in ks ky la ma md me mi mn mo ms mt nc nd ne nh nj nm nv ny oh ok or pa ri sc sd tn tx ut va vt wa wi wv wy'.split(' '));
 
 // Phone fields a lead can carry. alternatePhones may be an array.
 const PHONE_FIELDS = ['phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'phone2', 'secondaryPhone', 'mobilePhone', 'cellPhone', 'homePhone', 'workPhone'];
@@ -332,9 +333,10 @@ function addressWords(v) {
 }
 
 /**
- * What a typed address says after its street: the unit ("Apt 2", "#2") and the
- * city words, as comparable text, wherever they sit (commas or not). A card's
- * own `city` field stands in when the address text names no city. null when
+ * What a typed address says after its street: the unit ("Apt 2", "#2"), the
+ * city words and the two-letter state, as comparable text, wherever they sit
+ * (commas or not). A card's own `city` and `state` fields stand in when the
+ * address text names no city or state. null when
  * there is no house number + street (parseStreet). The unit needs a digit or a
  * single letter after its word, so "2nd Floor, Mason" never reads Mason as a
  * unit and "FL 33101" never reads a ZIP as one.
@@ -349,21 +351,32 @@ function placeOf(rec) {
   while (used < words.length && got.length < flat.length) got += words[used++];
   const rest = got === flat ? words.slice(used) : [];
   let unit = '';
+  let state = '';
   const city = [];
   for (let i = 0; i < rest.length; i++) {
     if (UNIT_WORDS.test(rest[i])) {
       if (/^(?:\d{1,4}[a-z]?|[a-z]\d{0,4})$/.test(rest[i + 1] || '')) { if (!unit) unit = rest[i + 1]; i++; }
-    } else if (rest[i].length > 2 && !/^\d+$/.test(rest[i])) city.push(rest[i]);
+      else if (rest[i] === 'fl' && city.length) state = 'fl';
+    } else if (rest[i].length > 2 && !/^\d+$/.test(rest[i])) { city.push(rest[i]); state = ''; }
+    // The state is the last word after the street, and only after a city word:
+    // "123 Main St NE" ends in a direction, not in Nebraska.
+    else if (/^[a-z]{2}$/.test(rest[i])) state = city.length && US_STATES.has(rest[i]) ? rest[i] : '';
   }
-  return { key: s.key, unit, city: city.length ? city : addressWords(rec.city).split(' ').filter((w) => w.length > 2) };
+  const field = str(rec.state).trim().toLowerCase();
+  return {
+    key: s.key, unit,
+    city: city.length ? city : addressWords(rec.city).split(' ').filter((w) => w.length > 2),
+    state: state || (US_STATES.has(field) ? field : ''),
+  };
 }
 
 /**
  * Do the card and the request name the same property? Written differently is
  * still the same (case, spacing, punctuation, Street/St, a city or state left
  * off, a unit left off the request, "#2" or "Apt 2"). Another house number,
- * street, unit, city or ZIP is another property. Near spellings are NOT folded
- * together: one Property line too many beats a lost address.
+ * street, unit, city, state or ZIP is another property (a state counts only when
+ * both sides name one, as two-letter abbreviations). Near spellings are NOT
+ * folded together: one Property line too many beats a lost address.
  */
 function sameProperty(existing, incoming) {
   if (addressWords(existing.address) === addressWords(incoming.address)) return true;
@@ -371,6 +384,7 @@ function sameProperty(existing, incoming) {
   const b = placeOf(incoming);
   if (!a || !b || a.key !== b.key) return false;
   if (b.unit && b.unit !== a.unit) return false;
+  if (a.state && b.state && a.state !== b.state) return false;
   const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
   if (a.city.length && b.city.length && !within(a.city, b.city) && !within(b.city, a.city)) return false;
   const za = zipOf(existing);

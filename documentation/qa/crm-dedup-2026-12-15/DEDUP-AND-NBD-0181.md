@@ -63,10 +63,20 @@ change referral rewards) and the unknown-number text convert
   this one rule. Two lookups that run BEFORE the shared check skip an archived
   card as well: Cal.com's first lookup of the rep's leads by the attendee's email
   or phone (`matchExistingLead`, which skips a deleted card too) and Care
-  Plan's own email / phone lookup (`liveFirst`). Not changed: Thursday's own
-  first match (`thursday-logic.js` matchLeads) does not read `archived`, and
-  `scripts/dedup-report.js` no longer lists archived cards (it reads the same
-  profile). The CSV importer also counts an archived card's Customer # as taken
+  Plan's own email / phone lookup (`liveFirst`). One exception keeps a money
+  guard whole: an archived card that holds an active or past-due Care Plan
+  membership is still handed back to the sign-up (`archivedMemberCard`), so
+  `already_member` (409) fires and a customer whose card was archived cannot
+  subscribe twice, whether or not a live card exists for them as well. Residual:
+  the guard finds that card by the sign-up's email or phone; an archived member
+  who signs up again with a different email AND phone (only the name and address
+  match) gets a fresh card, because the shared check no longer sees archived
+  cards. Not changed: Thursday's own
+  first match (`thursday-logic.js` matchLeads) does not read `archived`, so a
+  phone call from an archived customer can still attach to the archived card;
+  calls are outside Joe's answer (a), which is about web requests, and were
+  left alone on purpose. `scripts/dedup-report.js` no longer lists archived
+  cards (it reads the same profile). The CSV importer also counts an archived card's Customer # as taken
   (`window._archivedLeads`), so the new lead imported for an archived customer
   gets a fresh number instead of sharing the archived card's (two cards with one
   number make that customer's referral link ambiguous).
@@ -77,8 +87,13 @@ change referral rewards) and the unknown-number text convert
   name), the unit (`Apt 2`, `#2`, `Unit 2` are one) and the city wherever they
   sit in the text, with or without commas. Case, spacing, punctuation,
   Street/St, a missing city, state or ZIP, and a unit the request leaves off
-  are not a difference; another house number, street, unit, city or ZIP is, and
-  so is a unit the request names that the card does not have. A card with no
+  are not a difference; another house number, street, unit, city, ZIP or
+  two-letter state (when both sides name one: Franklin, OH against Franklin, KY)
+  is, and so is a unit the request names that the card does not have. Known
+  limit: a town that is another town plus a leading word (West Chester /
+  Chester) with no ZIP on either side reads as one property, the same looseness
+  that lets Mt Healthy and Mount Healthy read as one; a ZIP on both sides still
+  separates them. A card with no
   address is filled in instead (no Property line), and a request with only a ZIP
   or city (no street) adds nothing. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
