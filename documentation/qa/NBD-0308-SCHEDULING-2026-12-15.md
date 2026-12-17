@@ -30,6 +30,18 @@ Board job J-021. Customer names and contact details stay out of this note.
 5. **Notes and "Loading…".** The customer page waits for its sections
    together, and Notes refreshes after a stage move instead of showing
    "No notes yet" until a reload.
+   Update 2026-12-15: the claim and profit panels now wait for the page's
+   scripts (`_pageScriptsReady`). Their scripts load after the page module,
+   and the old one-by-one loads had been giving them time; without the wait
+   the claim panel sometimes stayed empty (the claim-panel E2E caught it).
+   Second update 2026-12-16: two more section loads had the same dependency,
+   the Documents list (`customer-documents.js`) and the portal sections
+   (`customer-tasks-ui.js`'s call registry). They wait too. Proven in the
+   authed emulator rig by holding those scripts back three seconds: before,
+   "window.loadDocuments is not a function" and the Timeline stuck on
+   "Loading…"; after, both fill in. The suite now reads `customer.html` for
+   the scripts listed after the page module and requires every section load
+   that calls into one of them to wait.
 6. **Portal link send.** Fixed on main first by CRM-028 (#3471): a
    platform text or email of the portal link asks the rep, with the words,
    before it goes (`portal-link-helpers.js`, through `nbdConfirm`).
