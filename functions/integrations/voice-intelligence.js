@@ -1139,8 +1139,7 @@ exports.recordingRetentionCron = onSchedule(
           // R4-7-7 (2026-10-06): if the audio delete fails, KEEP the doc (the
           // only pointer to the audio) so the next run retries; deleting it
           // anyway orphaned the recording in Storage forever.
-          let audioPath = retentionAudioPathFor(d.ref.path, rec.audioPath);
-          if (!audioPath && rec.audioPath) audioPath = await mergedRetentionAudioPathFor(db, d.ref.path, rec);
+          const audioPath = retentionAudioPathFor(d.ref.path, rec.audioPath) || await mergedRetentionAudioPathFor(db, d.ref.path, rec);
           if (audioPath) {
             try { await bucket.file(audioPath).delete({ ignoreNotFound: true }); }
             catch (e) { audioFailed++; logger.error('retention: audio delete failed, doc kept', { path: audioPath, err: e.message }); continue; }
