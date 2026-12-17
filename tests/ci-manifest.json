@@ -778,6 +778,7 @@
     "margin-floor-part3-2026-11-17.test.js",
     "month-close-2026-10-01.test.js",
     "margin-floor-display-2026-11-17.test.js",
+    "discount-impact-2026-12-17.test.js",
     "kanban-board-logic-2026-10-01.test.js",
     "clarity-2026-10-01.test.js",
     "speculation-rules-2026-11-04.test.js",
