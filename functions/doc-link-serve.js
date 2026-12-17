@@ -19,6 +19,7 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { logger } = require('firebase-functions/v2');
 const L = require('./doc-link-logic');
 const ESL = require('./estimate-send-logic');
+const PO = require('./path-owner');
 const RENDER_PATH_RE = /^pdf-renders\/[A-Za-z0-9_-]{1,128}\/[^/\\]{1,240}$/;
 
 function newViewId() {
@@ -105,7 +106,8 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
   const leadRef = db.doc('leads/' + tok.leadId);
   const leadSnap = await leadRef.get();
   const lead = leadSnap.exists ? (leadSnap.data() || {}) : null;
-  if (!lead || lead.deleted === true || lead.isDeleted === true || lead.userId !== tok.ownerUid) {
+  // A link a customer merge moved to a customer another rep owns keeps its first owner's uid (path-owner.js).
+  if (!lead || lead.deleted === true || lead.isDeleted === true || !PO.tokenOwnerMatchesLead(tok, lead)) {
     errPage(404, 'This report is no longer available.'); return;
   }
   const ua = req.get('user-agent');

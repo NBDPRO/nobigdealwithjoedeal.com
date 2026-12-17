@@ -159,6 +159,25 @@
  *   - Soft delete (`deleted: true`) does NOT fire this. That is the trash bin;
  *     the lead is restorable and its artifacts must survive.
  *
+ * UPDATE 2026-12-17 — a lead a customer merge moved away keeps its FILES.
+ * ─────────────────────────────────────────────────────────────────────
+ * customer-merge.js copies a duplicate's documents onto the customer kept,
+ * re-points its review links, signing links and e-sign envelopes there, and
+ * only TRASHES the duplicate (mergedInto). The files stay under the
+ * duplicate's id (documents/{uid}/{dup}/..., audio/, docs/, photos/), and the
+ * kept customer's rows name them (path-owner.js, Joe 2026-12-16). Removing the
+ * duplicate from Trash fires this trigger, which would reap those folders and
+ * leave the kept customer's documents and links pointing at nothing.
+ *
+ * So a lead whose merge the server's own trail confirms (path-owner.js
+ * mergedAwayState: customer_merges, in its company, into the customer it
+ * names) is swept in Firestore as before (tokens, rows, the subtree) but its
+ * Storage objects are left alone: no row-named object, no lead-keyed prefix.
+ * Its own `mergedInto` is not trusted by itself (a rep can write any field on a
+ * lead), and a trail that cannot be read keeps the files too. The kept
+ * customer's own deletion does not yet reap the folders it inherited; see
+ * documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md.
+ *
  * Idempotent and best-effort throughout: a missing object, a missing
  * subcollection, or an unresolvable uid must never leave the function retrying
  * against data that is already gone.
@@ -170,6 +189,7 @@ const { onDocumentDeleted } = require('firebase-functions/v2/firestore');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
+const PO = require('./path-owner');
 
 // Every Storage prefix whose path shape embeds the leadId. Kept in one place
 // so a new leadId-keyed prefix is one line here rather than a fresh orphan
@@ -337,6 +357,12 @@ exports.onLeadDeleted = onDocumentDeleted(
     const reserved = isReservedLeadId(leadId);
     if (reserved) failures.push('reserved lead id — tokens revoked, nothing else swept');
 
+    // A lead merged into another customer: its files now belong to that customer's
+    // documents and links, so no Storage object goes (see the 2026-12-17 note up top).
+    const mergeState = reserved ? 'not-merged' : await PO.mergedAwayState(db, leadId, lead);
+    const keepStorage = mergeState !== 'not-merged';
+    if (mergeState === 'unknown') failures.push('merge trail unreadable — Storage objects kept');
+
     // ── Owner uids ─────────────────────────────────────────────────
     // The lead's userId is trustworthy (the create rule pins it to the
     // creator; server writers set it). Row uids are not; see tenantUids().
@@ -502,6 +528,7 @@ exports.onLeadDeleted = onDocumentDeleted(
         db, bucket, leadId, cutoffNs, watch,
         deadlineAt: Math.min(startedAt + SUBTREE_BUDGET_MS, deadlineAt),
         deletedPaths,
+        keepStorage,
       });
       objectsDeleted += subtree.objectsDeleted;
       objectsSkippedNewer += subtree.objectsSkippedNewer;
@@ -531,7 +558,7 @@ exports.onLeadDeleted = onDocumentDeleted(
     // The subtree's last look at the lead may be minutes old.
     if (!reserved) await watch.refresh();
     let prefixStopped = false;
-    for (const uid of (reserved ? [] : prefixUids)) {
+    for (const uid of ((reserved || keepStorage) ? [] : prefixUids)) {
       for (const { prefix, flat } of LEAD_KEYED_PREFIXES) {
         if (late()) { prefixStopped = true; break; }
         // Directory shape: {prefix}/{uid}/{leadId}/...
@@ -596,6 +623,7 @@ exports.onLeadDeleted = onDocumentDeleted(
     const summary = {
       leadId,
       reserved,
+      storageKept: keepStorage ? mergeState : false,
       ownerUids: [...ownerUids],
       objectsDeleted,
       // docsDeleted/claimsDeleted keep their names so existing log queries

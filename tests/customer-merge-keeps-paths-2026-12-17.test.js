@@ -51,23 +51,32 @@ const objects = new Map(); // Storage: path -> { body, type }
 const put = (p, d) => store.set(p, JSON.parse(JSON.stringify(d)));
 const putFile = (p, body, type) => objects.set(p, { body: Buffer.from(body), type: type || 'text/html' });
 
+// Every doc is "created and last written" a second after the epoch: long before any delete event, as the
+// lead-delete sweep needs (it keeps rows newer than the delete).
+const OLD = { seconds: 1, nanoseconds: 0 };
 class Snap {
-  constructor(ref, data) { this.ref = ref; this.id = ref.id; this.exists = data !== undefined; this._d = data; }
+  constructor(ref, data) { this.ref = ref; this.id = ref.id; this.exists = data !== undefined; this._d = data; this.createTime = OLD; this.updateTime = OLD; }
   data() { return this._d === undefined ? undefined : JSON.parse(JSON.stringify(this._d)); }
 }
+// The names directly under a path, for listCollections() / listDocuments().
+const childNames = (prefix) => { const out = new Set(); for (const p of store.keys()) if (p.startsWith(prefix + '/')) out.add(p.slice(prefix.length + 1).split('/')[0]); return [...out]; };
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
   async get() { return new Snap(this, store.get(this.path)); }
   set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && o.merge ? Object.assign(cur, d) : d); return Promise.resolve(); }
   update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, d); return Promise.resolve(); }
+  delete() { store.delete(this.path); return Promise.resolve(); }
+  async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
+let failTrailRead = false; // the merge trail cannot be read (one case below)
 class Q {
   constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
   where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim); }
   limit(n) { return new Q(this.col, this.filters, n); }
   select() { return this; }
   async get() {
+    if (failTrailRead && this.col.path === 'customer_merges') throw new Error('trail unreadable');
     const prefix = this.col.path + '/'; const docs = [];
     for (const [p, d] of store) {
       if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
@@ -78,13 +87,14 @@ class Q {
   }
 }
 class Col extends Q {
-  constructor(p) { super({ path: p }, [], 0); this.path = p; this.col = this; }
+  constructor(p) { super({ path: p }, [], 0); this.path = p; this.col = this; this.id = p.split('/').pop(); }
   doc(id) { return new Ref(this.path + '/' + (id || ('auto' + Math.random().toString(36).slice(2, 8)))); }
   async add(d) { const r = this.doc(); await r.set(d); return r; }
+  async listDocuments() { return childNames(this.path).map((n) => new Ref(this.path + '/' + n)); }
 }
 const db = {
   collection: (n) => new Col(n), doc: (p) => new Ref(p),
-  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), commit: async () => { ops.forEach((f) => f()); } }; },
+  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { ops.forEach((f) => f()); } }; },
   async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
 };
 const FV = {
@@ -93,7 +103,12 @@ const FV = {
 const missing = () => { const e = new Error('No such object'); e.code = 404; return e; };
 const storage = {
   bucket: () => ({
+    // The lead-delete sweep lists a folder, then deletes each object.
+    getFiles: async (o) => [[...objects.keys()].filter((p) => p.startsWith((o && o.prefix) || '')).map((p) => ({
+      name: p, metadata: {}, delete: async () => { objects.delete(p); },
+    }))],
     file: (p) => ({
+      delete: async () => { objects.delete(p); },
       exists: async () => [objects.has(p)],
       getMetadata: async () => { if (!objects.has(p)) throw missing(); const o = objects.get(p); return [{ size: String(o.body.length), contentType: o.type, generation: 1, metadata: { renderedBy: 'ownerUid1' } }]; },
       download: async (opts) => { if (!objects.has(p)) throw missing(); const b = objects.get(p).body; return [opts && opts.end != null ? b.subarray(opts.start || 0, opts.end) : b]; },
@@ -131,6 +146,9 @@ const DLS = require(path.join(FN, 'doc-link-serve.js'));
 const PORTAL = require(path.join(FN, 'portal.js'));
 const IPS = require(path.join(FN, 'in-person-signing-logic.js'));
 const PAPER = require(path.join(FN, 'paper-cert-logic.js'));
+const PING = require(path.join(FN, 'doc-link-ping.js'));
+const DLL = require(path.join(FN, 'doc-link-logic.js'));
+const LAC = require(path.join(FN, 'lead-artifact-cleanup.js'));
 const express = require(path.join(FN, 'node_modules', 'express'));
 
 // ── the world ───────────────────────────────────────────────────────────────
@@ -150,20 +168,24 @@ const HTML = (leadId, docId) => `<html><body>contract ${leadId}/${docId}<div dat
 const PDF = '%PDF-1.4 invented bytes';
 const htmlPathFor = (uid, lead, doc) => `documents/${uid}/${lead}/${doc}.html`;
 
-/** A lead's own generated document (HTML contract) + filed PDF, a review link, a signing link and an e-sign envelope. */
-function seedLead(leadId, tag) {
+/**
+ * A lead's own generated document (HTML contract) + filed PDF, a review link, a signing link and an e-sign envelope.
+ * `uid` is the rep whose uid the files and links were made under (the company owner unless a test says otherwise).
+ */
+function seedLead(leadId, tag, repUid) {
   const t = tag || leadId;
-  const hp = htmlPathFor(OWNER, leadId, 'doc-' + t);
-  const pp = `documents/${OWNER}/${leadId}/inv-${t}.pdf`;
-  const sp = `esign/${OWNER}/${leadId}/ENV${t}0001/source.pdf`;
+  const U = repUid || OWNER;
+  const hp = htmlPathFor(U, leadId, 'doc-' + t);
+  const pp = `documents/${U}/${leadId}/inv-${t}.pdf`;
+  const sp = `esign/${U}/${leadId}/ENV${t}0001/source.pdf`;
   putFile(hp, HTML(leadId, 'doc-' + t)); putFile(pp, PDF, 'application/pdf'); putFile(sp, PDF, 'application/pdf');
   put(`leads/${leadId}/documents/doc-${t}`, { typeName: 'Contract', type: 'estimate', htmlPath: hp });
   put(`leads/${leadId}/documents/inv-${t}`, { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
-  put(`report_share_tokens/REVIEW${t}TOKEN1`, { kind: 'lead_document', purpose: 'estimate_review', leadId, ownerUid: OWNER, companyId: OWNER, documentId: 'inv-' + t, storagePath: pp, filename: 'Invoice.pdf', status: 'active' });
-  put(`doc_sign_tokens/SIGN${t}TOKEN12345`, { leadId, ownerUid: OWNER, companyId: OWNER, docId: 'doc-' + t, htmlPath: hp, status: 'pending', docType: 'estimate', consentAsked: false });
-  put(`esign_envelopes/ENV${t}0001`, { leadId, ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: sp, title: 'Agreement',
+  put(`report_share_tokens/REVIEW${t}TOKEN1`, { kind: 'lead_document', purpose: 'estimate_review', leadId, ownerUid: U, companyId: OWNER, documentId: 'inv-' + t, storagePath: pp, filename: 'Invoice.pdf', status: 'active' });
+  put(`doc_sign_tokens/SIGN${t}TOKEN12345`, { leadId, ownerUid: U, companyId: OWNER, docId: 'doc-' + t, htmlPath: hp, status: 'pending', docType: 'estimate', consentAsked: false });
+  put(`esign_envelopes/ENV${t}0001`, { leadId, ownerUid: U, companyId: OWNER, status: 'sent', sourcePath: sp, title: 'Agreement',
     signers: [{ id: 's1', name: 'Pat Doe', email: 'pat@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
-  put(`esign_tokens/ESIGN${t}TOKEN1234`, { envelopeId: `ENV${t}0001`, signerId: 's1', status: 'pending', ownerUid: OWNER });
+  put(`esign_tokens/ESIGN${t}TOKEN1234`, { envelopeId: `ENV${t}0001`, signerId: 's1', status: 'pending', ownerUid: U });
   return { hp, pp, sp, t };
 }
 
@@ -179,6 +201,7 @@ const app = express(); app.use(express.json());
 app.post('/esign', (req, res) => ES.getEsignEnvelope(req, res));
 app.post('/sign', (req, res) => RS.getSignDocument(req, res));
 app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
+app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 let srv, port;
 async function hit(method, url, body) {
@@ -198,6 +221,18 @@ async function secureLink(tok) {
     errPage: (c, m) => { out = { code: c, msg: m }; }, streamLeadPdf: async () => { out = { code: 200, msg: 'streams the PDF' }; return null; }, awaitBriefly: async () => {},
   });
   return out;
+}
+/** A homeowner opening a Secure Document Link: the viewer page, or (sub 'file') its PDF. */
+const secureGet = async (tok, sub) => { const r = await hit('GET', '/report/' + tok + (sub ? '/' + sub : '')); return { code: r.code, isPdf: r.text.startsWith('%PDF'), text: r.text.slice(0, 160) }; };
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+/** The viewer page's own "I was opened" beacon (docLinkPing). */
+async function beacon(token, viewId, kind, seconds) {
+  const res = { code: 0, status(c) { this.code = c; return this; }, end() {} };
+  await PING.handle({ method: 'POST', body: { t: token, v: viewId, k: kind, s: seconds }, get: (h) => (String(h).toLowerCase() === 'user-agent' ? IPHONE : '') }, res, {
+    db, now: () => Date.now(), httpRateLimit: async () => true, enforceRateLimit: async () => {},
+    push: { sendCustomNotification: async () => {} }, evaDeps: { push: { sendCustomNotification: async () => {} } },
+  });
+  return res.code;
 }
 const portalDoc = async (token, docId) => { const r = await hit('POST', '/portaldoc', { token, docId }); return { code: r.code, hasHtml: !!(r.json && r.json.html), err: r.json && r.json.error }; };
 const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: { keepId, dupId, dryRun: dryRun === true } }, { db, FieldValue: FV });
@@ -473,6 +508,121 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('invoices/i1', { leadId: 'dupL', companyId: OWNER });
   await merge('keepL', 'dupL');
   ok('notes and invoices are copied / re-pointed exactly as before (no pathLeadId noise)', !('pathLeadId' in store.get('leads/keepL/notes/n1')) && !('pathLeadId' in store.get('invoices/i1')) && store.get('invoices/i1').leadId === 'keepL');
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n11. the duplicate and the kept customer belong to DIFFERENT reps of one company');
+  // The files, links and envelope were made under rep B's uid; the customer kept is the owner's. The merge
+  // leaves the token's ownerUid (the uid segment of its files) alone, so the token and the lead disagree
+  // about who the owner is. The tenant is the same, and that is what the secure link's owner check has to settle.
+  const REPB = 'repBUid3';
+  process.env.SECURE_DOC_LINK_ENABLED = 'true';
+  reset();
+  put('users/' + REPB, { companyId: OWNER }); // a rep of the owner's company (users/{uid}.companyId is server-written)
+  put('leads/dupL', { userId: REPB, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+  const x = seedLead('dupL', 'D', REPB);
+  const secureTok = { kind: 'lead_document', purpose: 'secure_doc', leadId: 'dupL', ownerUid: REPB, companyId: OWNER, documentId: 'inv-D', storagePath: x.pp, filename: 'Invoice.pdf', docLabel: 'Invoice', status: 'active', passwordRequired: false, expiresAt: 4102444800000 };
+  put('report_share_tokens/SECUREDTOKEN1X', secureTok);
+  r = await secureGet('SECUREDTOKEN1X');
+  ok('baseline: before the merge the secure link shows its viewer page', r.code === 200 && !r.isPdf, JSON.stringify(r));
+  await merge('keepL', 'dupL');
+  ok('the merge left the token on the old rep\'s uid and moved it to the kept customer', store.get('report_share_tokens/SECUREDTOKEN1X').ownerUid === REPB && store.get('report_share_tokens/SECUREDTOKEN1X').leadId === 'keepL' && store.get('leads/keepL').userId === OWNER);
+  r = await secureGet('SECUREDTOKEN1X');
+  ok('after the merge the secure link still shows its viewer page (not "no longer available")', r.code === 200 && !r.isPdf, JSON.stringify(r));
+  r = await secureGet('SECUREDTOKEN1X', 'file');
+  ok('and its PDF still streams', r.code === 200 && r.isPdf, JSON.stringify(r));
+  const viewKey = [...store.keys()].find((k) => k.startsWith('leads/keepL/docViews/'));
+  ok('the view is recorded on the kept customer', !!viewKey);
+  if (viewKey) {
+    const code = await beacon('SECUREDTOKEN1X', viewKey.split('/').pop(), 'open', 5);
+    ok('the page\'s "opened" beacon is accepted and promotes the view to an open', code === 204 && store.get(viewKey).openedAt === 'TS', JSON.stringify({ code, openedAt: store.get(viewKey).openedAt }));
+    ok('the kept customer is stamped viewed, and the alert goes to the kept customer\'s owner', store.get('leads/keepL').lastViewedAt === 'TS'
+      && [...store.entries()].some(([k, v]) => k.startsWith('notifications/') && v.type === 'estimate_viewed' && v.userId === OWNER && v.leadId === 'keepL'));
+  }
+  const dueTok = { followUpDueAtMs: 1000, purpose: 'secure_doc', status: 'active', ownerUid: REPB, companyId: OWNER, firstOpenedAt: 500 };
+  const keepNow = { userId: OWNER, companyId: OWNER, stage: 'new' };
+  ok('the 24-hour reminder still files for a link the merge moved', DLL.followUpDecision(Object.assign({ mergedFromLeadId: 'dupL' }, dueTok), keepNow, 2000).action === 'file', JSON.stringify(DLL.followUpDecision(Object.assign({ mergedFromLeadId: 'dupL' }, dueTok), keepNow, 2000)));
+  // The rest of the merged items, with the files under rep B's uid and the owner at the controls.
+  r = await viewHtml('keepL', 'doc-D');
+  ok('View: the document made under rep B opens for the owner on the kept customer', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  // The envelope's owner view is its sender, or a company admin / manager of its company (esign team access).
+  r = await callable(ES.getEsignEnvelopeForOwner, { auth: { uid: OWNER, token: { role: 'company_admin', companyId: OWNER } }, data: { envelopeId: 'ENVD0001' }, rawRequest: {} });
+  ok('the company admin can open the merged e-sign envelope', !r.e && !!r.v.pdf, r.e && r.e.message);
+  r = await signerOpens('ESIGNDTOKEN1234');
+  ok('the signer\'s envelope loads', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('the signing link loads', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('the review link serves the PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+  // What the owner check must still refuse.
+  const plain = Object.assign({}, secureTok, { leadId: 'keepL', storagePath: `documents/${REPB}/keepL/x.pdf` });
+  put('report_share_tokens/SECUREPLAIN001', plain);
+  r = await secureGet('SECUREPLAIN001');
+  ok('a link on the kept customer that no merge moved, with another uid as owner, is still refused', r.code === 404, JSON.stringify(r));
+  put('report_share_tokens/SECUREOTHER001', Object.assign({}, plain, { leadId: 'otherL', mergedFromLeadId: 'dupL', storagePath: `documents/${REPB}/otherL/x.pdf` }));
+  r = await secureGet('SECUREOTHER001');
+  ok('a moved link pointing at another company\'s lead is still refused', r.code === 404, JSON.stringify(r));
+  put('report_share_tokens/SECURETENANT01', Object.assign({}, plain, { mergedFromLeadId: 'dupL', companyId: OTHER }));
+  r = await secureGet('SECURETENANT01');
+  ok('a moved link whose company is not the lead\'s company is still refused', r.code === 404, JSON.stringify(r));
+  ok('the reminder is still dropped for an unmoved link whose owner differs, and for another company\'s lead', DLL.followUpDecision(dueTok, keepNow, 2000).reason === 'owner_mismatch'
+    && DLL.followUpDecision(Object.assign({ mergedFromLeadId: 'dupL' }, dueTok), { userId: OTHER, companyId: OTHER }, 2000).reason === 'owner_mismatch');
+  delete process.env.SECURE_DOC_LINK_ENABLED;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n12. hard-deleting the trashed duplicate does not reap the kept customer\'s files');
+  // The merge only trashes the duplicate. Removing it from Trash fires onLeadDeleted, which reaps every folder
+  // keyed by the duplicate's id: the very folders the kept customer's merged documents, links and envelopes name.
+  const removeFromTrash = async (leadId) => {
+    const data = store.get('leads/' + leadId); store.delete('leads/' + leadId);
+    await LAC.onLeadDeleted.run({ params: { leadId }, data: { data: () => data } });
+  };
+  reset();
+  const dd = seedLead('dupL', 'D');
+  put('leads/dupL/notes/n1', { text: 'synthetic' });
+  put('portal_tokens/PORTALTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER });
+  await merge('keepL', 'dupL');
+  ok('the merge trashed the duplicate and marked where it went', store.get('leads/dupL').deleted === true && store.get('leads/dupL').mergedInto === 'keepL');
+  await removeFromTrash('dupL');
+  ok('the duplicate\'s generated document is still in Storage', objects.has(dd.hp));
+  ok('so is its filed PDF and its e-sign source file', objects.has(dd.pp) && objects.has(dd.sp));
+  r = await viewHtml('keepL', 'doc-D');
+  ok('View still opens the merged document on the kept customer', !r.e && /contract dupL/.test(r.v.html), r.e && r.e.message);
+  r = await signerOpens('ESIGNDTOKEN1234');
+  ok('the signer\'s envelope still loads', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('the signing link still loads', r.code === 200 && r.hasHtml, JSON.stringify(r));
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('the review link still serves the PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+  ok('the duplicate\'s Firestore rows are still swept (its notes and its own copy of the documents rows)', !store.has('leads/dupL/notes/n1') && !store.has('leads/dupL/documents/doc-D'));
+  ok('the kept customer\'s own copies of those rows stay', store.has('leads/keepL/notes/n1') && store.has('leads/keepL/documents/doc-D'));
+  ok('the links the merge moved stay (they now belong to the kept customer)', store.has('doc_sign_tokens/SIGNDTOKEN12345') && store.has('report_share_tokens/REVIEWDTOKEN1') && store.has('esign_envelopes/ENVD0001'));
+  // The guard is for a lead the merge trail vouches for. Every other hard delete reaps exactly as before.
+  const tp = seedLead('thirdL', 'T');
+  put('leads/thirdL/notes/n1', { text: 'synthetic' });
+  await removeFromTrash('thirdL');
+  ok('a lead that was never merged is reaped as before (its folder is gone)', !objects.has(tp.hp) && !objects.has(tp.pp) && !store.has('leads/thirdL/notes/n1'));
+  // A trashed lead: its lead doc says it went into `keepL`; whether the server's merge trail agrees varies.
+  const trashed = (id, tag, mergedInto) => {
+    put('leads/' + id, { userId: OWNER, companyId: OWNER, deleted: true, mergedInto, firstName: 'Pat', lastName: 'Doe' });
+    return seedLead(id, tag);
+  };
+  const fp = trashed('forgedL', 'F', 'keepL');
+  await removeFromTrash('forgedL');
+  ok('a lead that only SAYS it was merged (no merge trail) is reaped as before', !objects.has(fp.hp) && !objects.has(fp.pp));
+  const wp = trashed('wrongL', 'W', 'thirdL');
+  put('customer_merges/trailX', { companyId: OWNER, keepId: 'keepL', dupId: 'wrongL' });
+  await removeFromTrash('wrongL');
+  ok('a trail that merged it into a different customer than it names does not protect it', !objects.has(wp.hp));
+  const op = trashed('alienL', 'A', 'keepL');
+  put('customer_merges/trailY', { companyId: OTHER, keepId: 'keepL', dupId: 'alienL' });
+  await removeFromTrash('alienL');
+  ok('a trail written for another company does not protect it', !objects.has(op.hp));
+  const up = trashed('unreadL', 'U', 'keepL');
+  put('customer_merges/trailZ', { companyId: OWNER, keepId: 'keepL', dupId: 'unreadL' });
+  failTrailRead = true;
+  await removeFromTrash('unreadL');
+  failTrailRead = false;
+  ok('when the merge trail cannot be read the files are kept, never guessed away', objects.has(up.hp) && objects.has(up.pp));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

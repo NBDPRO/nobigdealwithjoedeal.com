@@ -142,4 +142,56 @@ async function ownerForClientRow(db, row, leadId, lead, path, check) {
   return null;
 }
 
-module.exports = { ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf };
+/**
+ * Does a link token agree with the lead it points at about who owns it?
+ *
+ * A token's ownerUid is the uid its files sit under (documents/<uid>/..., docs/<uid>/...)
+ * and the rep the alerts are for. The lead's userId is the rep who owns the customer. They
+ * are the same uid until a merge moves a duplicate's link onto a customer another rep of the
+ * company owns: the merge leaves ownerUid where it is (the files still sit under it) and
+ * stamps mergedFromLeadId. So a token the merge moved is believed on the company instead:
+ * the lead must be in the token's own company. report_share_tokens is `allow write: if
+ * false` in firestore.rules, so only the merge writes mergedFromLeadId on one. Any other
+ * token keeps the owner-equals-owner rule it always had, and a lead id re-created under
+ * another company still never matches.
+ */
+function tokenOwnerMatchesLead(tok, lead) {
+  const t = tok || {};
+  const l = lead || {};
+  if (typeof t.ownerUid !== 'string' || !t.ownerUid) return false;
+  if (l.userId === t.ownerUid) return true;
+  return validId(t.mergedFromLeadId) && typeof t.companyId === 'string' && t.companyId !== ''
+    && tenantOf(l) === t.companyId;
+}
+
+/**
+ * Was this lead merged into another customer (customer-merge.js), so that the other
+ * customer's rows still name files in its folders? Its own `mergedInto` is only a claim,
+ * because a rep can write any field on a lead, so the answer rests on customer_merges, which
+ * the server writes in the merge transaction and no client rule reaches: a trail from this
+ * lead to the customer it names, in its company.
+ *
+ *   'merged'     the trail agrees: keep its files
+ *   'not-merged' no mergedInto, or no trail for it: judge it as any other lead
+ *   'unknown'    the trail could not be read: keep its files too (a file deleted by a
+ *                guess cannot be brought back; a file kept by one is only a file)
+ */
+async function mergedAwayState(db, leadId, lead) {
+  const into = lead && lead.mergedInto;
+  if (!validId(leadId) || !validId(into)) return 'not-merged';
+  const tenant = tenantOf(lead);
+  if (!tenant) return 'not-merged';
+  try {
+    const snap = await db.collection('customer_merges').where('dupId', '==', leadId).limit(5).get();
+    for (let i = 0; i < snap.docs.length; i++) {
+      const m = snap.docs[i].data() || {};
+      if (m.keepId === into && String(m.companyId || '') === tenant) return 'merged';
+    }
+    return 'not-merged';
+  } catch (_) { return 'unknown'; }
+}
+
+module.exports = {
+  ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
+  tokenOwnerMatchesLead, mergedAwayState,
+};
