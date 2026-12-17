@@ -98,7 +98,7 @@
 
   // ── speakers ─────────────────────────────────────────────────────────
   var CALLER_LABELS = { user: 1, caller: 1, customer: 1, client: 1, homeowner: 1, them: 1, they: 1, other: 1, human: 1, lead: 1, prospect: 1 };
-  var OWNER_LABELS = { assistant: 1, agent: 1, ai: 1, bot: 1, thursday: 1, rep: 1, me: 1, owner: 1, you: 1, contractor: 1, receptionist: 1, system: 1 };
+  var OWNER_LABELS = { assistant: true, agent: true, ai: true, bot: true, thursday: true, rep: true, me: true, owner: true, you: true, contractor: true, receptionist: true, system: true };
   var LABEL_RE = /^\s*([A-Za-z][A-Za-z0-9 _.'-]{0,23}?)\s*:\s*(.*)$/;
 
   function normLabel(l) { return str(l).trim().toLowerCase().replace(/\s+/g, ' '); }
