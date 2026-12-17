@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const kit = require('./lib/src-kit');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -192,31 +193,45 @@ const json = (body) => () => Promise.resolve({ ok: true, json: () => Promise.res
 
   // ── 4. pages ───────────────────────────────────────────────────────────
   section('4. Pages: hidden slot inside the post-submit screen, external deferred script');
-  const inspect = read('docs/inspect.html');
-  const rc = read('docs/roof-check.html');
-  const succ = inspect.indexOf('id="inspectSuccess"');
-  const slotAt = inspect.indexOf('data-nbd-videos');
-  const detailsAt = inspect.indexOf('id="insDetails"');
-  ok('/inspect has one slot, hidden', (inspect.match(/<div[^>]*data-nbd-videos[^>]*>/g) || []).length === 1 && /<div[^>]*data-nbd-videos[^>]*\bhidden\b[^>]*><\/div>/.test(inspect));
-  ok('/inspect slot sits inside the thank-you screen (#inspectSuccess, before the details step)', succ > -1 && slotAt > succ && slotAt < detailsAt);
-  ok('/inspect loads homeowner-videos.js with defer', /<script src="\/assets\/js\/homeowner-videos\.js" defer><\/script>/.test(inspect));
-  const res = rc.indexOf('id="rc-result"');
-  const rcSlot = rc.indexOf('data-nbd-videos');
-  const rcReport = rc.indexOf('id="rc-report"');
-  ok('/roof-check has one slot, hidden', (rc.match(/<div[^>]*data-nbd-videos[^>]*>/g) || []).length === 1 && /<div[^>]*data-nbd-videos[^>]*\bhidden\b[^>]*><\/div>/.test(rc));
-  ok('/roof-check slot sits inside the result step', res > -1 && rcSlot > res && rcSlot < rcReport);
-  ok('/roof-check loads homeowner-videos.js with defer', /<script defer src="\/assets\/js\/homeowner-videos\.js"><\/script>/.test(rc));
-  ok('the slot CSS keeps [hidden] hidden on both pages', /\.nbd-videos\[hidden\]\{display:none\}/.test(inspect) && /\.nbd-videos\[hidden\]\{display:none\}/.test(rc));
+  function page(rel) {
+    const dom = kit.parseTags(kit.read(rel));
+    const css = dom.$$('style').map((el) => el.text).join('\n');
+    return { dom, css };
+  }
+  function scriptTag(dom) {
+    return dom.$$('script').filter((el) => (el.attr('src') || '').split('?')[0] === '/assets/js/homeowner-videos.js');
+  }
+  const ins = page('docs/inspect.html');
+  const insSlots = ins.dom.$$('[data-nbd-videos]');
+  const insOk = ins.dom.$('#inspectSuccess');
+  const insDetails = ins.dom.$('#insDetails');
+  ok('/inspect has exactly one slot, hidden and empty', insSlots.length === 1 && insSlots[0].has('hidden') && insSlots[0].children.length === 0);
+  ok('/inspect slot sits inside the thank-you screen (#inspectSuccess)', !!insOk && insSlots.length === 1 && insOk.contains(insSlots[0]));
+  ok('/inspect slot comes before the optional details step', !!insDetails && insSlots.length === 1 && insSlots[0].start < insDetails.start);
+  const insJs = scriptTag(ins.dom);
+  ok('/inspect loads homeowner-videos.js once, external, with defer', insJs.length === 1 && insJs[0].has('defer') && insJs[0].text.trim() === '');
+  const rc = page('docs/roof-check.html');
+  const rcSlots = rc.dom.$$('[data-nbd-videos]');
+  const rcRes = rc.dom.$('#rc-result');
+  ok('/roof-check has exactly one slot, hidden and empty', rcSlots.length === 1 && rcSlots[0].has('hidden') && rcSlots[0].children.length === 0);
+  ok('/roof-check slot sits inside the result step (#rc-result)', !!rcRes && rcSlots.length === 1 && rcRes.contains(rcSlots[0]));
+  ok('/roof-check slot asks for an h3 (its siblings are h3 sections)', rcSlots.length === 1 && rcSlots[0].attr('data-nbd-videos-heading') === 'h3');
+  const rcJs = scriptTag(rc.dom);
+  ok('/roof-check loads homeowner-videos.js once, external, with defer', rcJs.length === 1 && rcJs[0].has('defer') && rcJs[0].text.trim() === '');
+  [['/inspect', ins.css], ['/roof-check', rc.css]].forEach(([name, css]) => {
+    const r = kit.cssRule(css, '.nbd-videos[hidden]');
+    ok(name + ': .nbd-videos[hidden] stays display:none', !!r && r.display === 'none');
+  });
 
   // ── 5. no embed, CSP not loosened ──────────────────────────────────────
   section('5. Link out only: no iframe, CSP frame-src not loosened');
-  const fb = read('firebase.json');
+  const fb = kit.read('firebase.json');
   const frameSrcs = fb.match(/frame-src[^;"]*/g) || [];
   ok('firebase.json frame-src never lists YouTube', frameSrcs.length > 0 && frameSrcs.every((f) => !/youtube|youtu\.be/i.test(f)));
   ok('homeowner-videos.js builds no iframe and uses no innerHTML/style attribute',
-    ((code) => !/iframe/i.test(code) && !/innerHTML/.test(code) && !/\.style\b|'style'/.test(code))(
-      SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
-  ok('no youtube iframe on either page', !/<iframe[^>]*youtu/i.test(inspect) && !/<iframe[^>]*youtu/i.test(rc));
+    ((code) => !/iframe/i.test(code) && !/innerHTML/.test(code) && !/\.style\b|'style'/.test(code))(kit.stripJsComments(SRC)));
+  ok('no iframe on either page points at YouTube',
+    ins.dom.$$('iframe').concat(rc.dom.$$('iframe')).every((f) => !/youtu/i.test(f.attr('src') || '')));
 
   // ── 6. wording ─────────────────────────────────────────────────────────
   section('6. Customer-facing strings avoid the banned words');
