@@ -85,7 +85,9 @@ change referral rewards) and the unknown-number text convert
   so `Fox Run Dr` and `Fox Run Ct` are two), the unit (`Apt 2`, `#2`, `Unit 2`
   are one) and the city wherever they sit in the text, with or without commas.
   Case, spacing, punctuation, Street/St, East/E, a missing city, state or ZIP,
-  a direction or suffix one side leaves off, and a unit the request leaves off
+  a direction written after the street that one side leaves off (`Main St E` /
+  `Main St`), the suffix of a street whose name holds a suffix word that one
+  side leaves off (`Fox Run Dr` / `Fox Run`), and a unit the request leaves off
   are not a difference; another house number, street, direction, suffix, unit,
   city, ZIP or two-letter state (when both sides name one: Franklin, OH against
   Franklin, KY) is, and so is a unit the request names that the card does not
@@ -109,7 +111,11 @@ change referral rewards) and the unknown-number text convert
   number at all, so it adds no line. The four are pinned as `KNOWN LIMIT` tests.
   The other way round, an address with no house number written two ways (`RR 2
   Box 15` and `Rural Route 2 Box 15`, or `Apt 3, 123 Main St` against `123 Main
-  St Apt 3`) gets one Property line too many, which beats a lost address. Tests:
+  St Apt 3`) gets one Property line too many, which beats a lost address. So
+  does a suffix or a leading direction that one side leaves off a plain street
+  (`123 Russell St` / `123 Russell`, `1912 N Russell Ave` / `1912 Russell Ave`,
+  `1 Main St W` / `1 W Main St`), because it changes the street key; those
+  rows are pinned in the section 2 table as a Property line. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
 - *Open questions for Joe (policy, no code change; each goes to the PR body).*
   1. *Calls and texts still read archived cards.* Answer (a) is about web
@@ -141,7 +147,27 @@ change referral rewards) and the unknown-number text convert
      `twilio-line.js` `leadCandidates` looks leads up by phone with no archived
      filter (`twilio-line-logic.js` `nbdLeads` drops only deleted and test
      cards). To make them follow (a) it is the same one-line change in each place
-     (skip `archived === true` where `deleted === true` is skipped).
+     (skip `archived === true` where `deleted === true` is skipped). Three more
+     readers are archived-blind too, all low impact (best effort, manual, or
+     switched off), and none is a regression against a customer who has a live
+     card only. (i) The tenant text line (`tenant-text-sender-fns.js`
+     `tenantSmsInbound`, behind `TENANT_TEXT_SENDERS_ENABLED`, registered dark,
+     and never NBD's own number) reads up to 10 leads on the phone and takes the
+     first of this company's with no ordering and no archived or deleted filter,
+     so a customer's text to a company's own text line, with its note and
+     `lastContactedAt`, can land on the archived card. (ii) The admin "convert
+     unmatched text" lookup (`handlers/inbound-sms-convert.js`, the path the "Not
+     wired" paragraph above calls already phone-checked: that check is
+     archived-blind) takes `limit(1)` by phone with no archived or deleted filter,
+     so it can graft the draft onto the archived card. (iii) Away mode's
+     "While you were away" note (`away-mode.js` `fileHandBackTimeline` and
+     `away-handback-settle.js` `leadIdFor`, behind `AWAY_MODE_ENABLED`) skips
+     deleted cards only and files nothing when a phone is on more than one
+     non-deleted card, so with an archived card and a fresh card on one phone the
+     note is filed nowhere. Same one-line remedy where the card is picked: skip
+     `archived === true` (in (iii) next to the `deleted !== true` test; in (i) and
+     (ii) as a new filter, since no `deleted` filter exists there today). These
+     three were read against the code, not run.
   2. *Care Plan's one-membership guard, a different email AND phone.* An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer

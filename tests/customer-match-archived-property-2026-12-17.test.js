@@ -184,6 +184,16 @@ console.log('\n2. attachPatch: the Property line');
     ['…the same suffix, a unit the card has and the request leaves off', '123 Fox Run Dr, Apt 2, Mason', '123 Fox Run Dr, Mason', false],
     ['…a suffix on the card only is not read as a town (Ave / a request naming Mason)', '123 Fox Run Ave', '123 Fox Run, Mason', false],
     ['…nor a longer one (Blvd)', '123 Fox Run, Mason', '123 Fox Run Blvd', false],
+    // Review round 5, pinned as it is on purpose: the other way round, a suffix or a leading
+    // direction that one side leaves off a PLAIN street changes the street key, so it reads as
+    // another property and gets one Property line too many, which beats a lost address. (The rows
+    // above are the only two places where a left-off word is not a difference: a direction written
+    // after the street, and the suffix of a street whose name holds a suffix word.)
+    ['a suffix left off a plain street (St / none) reads as another property', '123 Russell St, Mason', '123 Russell, Mason', true],
+    ['…the other way round', '123 Russell, Mason', '123 Russell St, Mason', true],
+    ['a leading direction left off a plain street (N Russell Ave / Russell Ave)', '1912 N Russell Ave', '1912 Russell Ave', true],
+    ['…the other way round', '1912 Russell Ave', '1912 N Russell Ave', true],
+    ['a direction written before the street against after it (1 Main St W / 1 W Main St)', '1 Main St W', '1 W Main St', true],
   ].forEach(([label, card, request, line]) => {
     const e = Object.assign({}, EX, typeof card === 'string' ? { address: card } : card);
     const q = M.attachPatch(e, IN(request), meta);
