@@ -332,18 +332,47 @@ function addressWords(v) {
 }
 
 /**
+ * What a typed address says after its street: the unit ("Apt 2", "#2") and the
+ * city words, as comparable text, wherever they sit (commas or not). A card's
+ * own `city` field stands in when the address text names no city. null when
+ * there is no house number + street (parseStreet). The unit needs a digit or a
+ * single letter after its word, so "2nd Floor, Mason" never reads Mason as a
+ * unit and "FL 33101" never reads a ZIP as one.
+ */
+function placeOf(rec) {
+  const s = parseStreet(rec);
+  if (!s) return null;
+  const flat = addressWords(s.key).replace(/ /g, '');
+  const words = addressWords(str(rec.address || rec.street).replace(/#/g, ' unit ')).split(' ');
+  let used = 0;
+  let got = '';
+  while (used < words.length && got.length < flat.length) got += words[used++];
+  const rest = got === flat ? words.slice(used) : [];
+  let unit = '';
+  const city = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (UNIT_WORDS.test(rest[i])) {
+      if (/^(?:\d{1,4}[a-z]?|[a-z]\d{0,4})$/.test(rest[i + 1] || '')) { if (!unit) unit = rest[i + 1]; i++; }
+    } else if (rest[i].length > 2 && !/^\d+$/.test(rest[i])) city.push(rest[i]);
+  }
+  return { key: s.key, unit, city: city.length ? city : addressWords(rec.city).split(' ').filter((w) => w.length > 2) };
+}
+
+/**
  * Do the card and the request name the same property? Written differently is
  * still the same (case, spacing, punctuation, Street/St, a city or state left
- * off). Another house number, street, unit or ZIP is another property. Near
- * spellings are NOT folded together: one Property line too many beats a lost
- * address.
+ * off, a unit left off the request, "#2" or "Apt 2"). Another house number,
+ * street, unit, city or ZIP is another property. Near spellings are NOT folded
+ * together: one Property line too many beats a lost address.
  */
 function sameProperty(existing, incoming) {
-  const a = str(existing.address);
-  const b = str(incoming.address);
-  if (addressWords(a) === addressWords(b)) return true;
-  const head = (v) => addressWords(str(v).split(',')[0]);
-  if (!head(a) || head(a) !== head(b)) return false;
+  if (addressWords(existing.address) === addressWords(incoming.address)) return true;
+  const a = placeOf(existing);
+  const b = placeOf(incoming);
+  if (!a || !b || a.key !== b.key) return false;
+  if (b.unit && b.unit !== a.unit) return false;
+  const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
+  if (a.city.length && b.city.length && !within(a.city, b.city) && !within(b.city, a.city)) return false;
   const za = zipOf(existing);
   const zb = zipOf(incoming);
   return !(za && zb && za !== zb);

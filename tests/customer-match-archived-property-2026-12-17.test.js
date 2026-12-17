@@ -21,7 +21,8 @@
  *   2. attachPatch: the Property line
  *   3. the real lead bridge over an in-memory Firestore that HONOURS select()
  *      (so a production query that forgets to select `archived` fails here)
- *   4. the other callers of the one check: Add Lead, CSV import, Cal.com
+ *   4. the other callers of the one check: Add Lead, CSV import, Cal.com,
+ *      Care Plan, and the CSV importer's Customer # rule
  *
  * Synthetic people only (555 numbers, example.test emails): the repo is public.
  *
@@ -115,6 +116,39 @@ console.log('\n2. attachPatch: the Property line');
     ok('different property gets a line (' + label + ')', q.notes === HEAD + 'Property: ' + a + '\nService: Roof Replacement', show(q.notes));
   });
 
+  // Review findings 1 and 2: the test looks at the street (house number, street
+  // name), the unit and the city wherever they sit, not at the text before the
+  // first comma. Table: [what it shows, card address, request address, line?]
+  const NOTE = (a) => HEAD + 'Property: ' + a + '\nService: Roof Replacement';
+  [
+    ['another unit after a comma (Apt 2 / Apt 3)', '123 Russell St, Apt 2, Mason, OH 45040', '123 Russell St, Apt 3, Mason, OH 45040', true],
+    ['another unit written with # (#2 / #3)', '123 Russell St #2, Mason, OH 45040', '123 Russell St #3, Mason, OH 45040', true],
+    ['another unit, letter suffix (4B / 4A)', '123 Russell St Unit 4B, Mason', '123 Russell St Unit 4A, Mason', true],
+    ['the request names a unit the card does not have', '123 Russell St, Mason, OH 45040', '123 Russell St, Apt 2, Mason, OH 45040', true],
+    ['the same street name in another town, no ZIPs', '123 Main St, Mason, OH', '123 Main St, Lebanon, OH', true],
+    ['the same street name in another town, no commas', '123 Main St Mason OH', '123 Main St Lebanon OH', true],
+    ['a street whose name is a suffix word (Court St), another town', '12 Court St, Mason', '12 Court St, Lebanon', true],
+    ['a house-number letter written apart (123 A Main St), another town', '123 A Main St, Mason', '123 A Main St, Lebanon', true],
+    ['the same street and town, another ZIP', '123 Russell St, Mason, OH 45040', '123 Russell St, Mason, OH 45041', true],
+    ['the card keeps its ZIP in its own field, the request has another', { address: '123 Russell St, Mason', zip: '45040' }, '123 Russell St, Mason, OH 45041', true],
+    ['the same ZIP, with its +4', '123 Russell St, Mason, OH 45040', '123 Russell St, Mason, OH 45040-1234', false],
+    ['the card keeps its city in its own field, the request is in another town', { address: '123 Main St', city: 'Mason' }, '123 Main St, Lebanon, OH', true],
+    ['the same unit written another way (#2 / Apt 2 / unit 2)', '123 Russell St #2, Mason, OH 45040', '123 russell st., APT 2, Mason OH 45040', false],
+    ['the same unit, another word (Unit 2 / Apt 2)', '123 Russell St Unit 2', '123 Russell St, Apt 2, Mason', false],
+    ['the request leaves off the unit the card has', '123 Russell St, Apt 2, Mason, OH 45040', '123 Russell St, Mason, OH 45040', false],
+    ['the card has no commas, the request has a city, state and ZIP', '123 Russell St', '123 Russell St Mason OH 45040', false],
+    ['the request has no commas, the card has a city', '123 Russell St Mason OH', '123 Russell St, Mason, OH 45040', false],
+    ['a state spelled out', '123 Russell St Mason OH', '123 Russell St Mason Ohio', false],
+    ['a city on the card and none on the request', '123 Russell St, Mason, OH', '123 Russell St', false],
+    ['the card keeps its city in its own field, the request names the same town', { address: '123 Russell St', city: 'Mason' }, '123 Russell St, Mason, OH 45040', false],
+    ['Florida is not unit "FL" (state, then a ZIP on one side only)', '123 Ocean Dr, Miami, FL', '123 Ocean Dr, Miami, FL 33101', false],
+    ['a second floor written after the street is not a different property', '5 Elm Ct, 2nd Floor, Mason', '5 Elm Court, 2nd Floor, Mason, OH', false],
+  ].forEach(([label, card, request, line]) => {
+    const e = Object.assign({}, EX, typeof card === 'string' ? { address: card } : card);
+    const q = M.attachPatch(e, IN(request), meta);
+    ok((line ? 'Property line: ' : 'no Property line: ') + label, q.notes === (line ? NOTE(request) : PLAIN), show(q.notes));
+  });
+
   // The card has no address yet: it is filled in, no Property line.
   ['', '   ', undefined].forEach((blank) => {
     const e = Object.assign({}, EX); if (blank === undefined) delete e.address; else e.address = blank;
@@ -175,16 +209,18 @@ function makeDb() {
       collection(c) { return col(p + '/' + c); },
     };
   }
-  function query(c, filters, fields) {
+  function query(c, filters, fields, max) {
     return {
-      where(f, op, v) { if (op !== '==') throw new Error('fake db: only =='); return query(c, filters.concat([[f, v]]), fields); },
-      select(...f) { return query(c, filters, f); },
+      where(f, op, v) { if (op !== '==') throw new Error('fake db: only =='); return query(c, filters.concat([[f, v]]), fields, max); },
+      select(...f) { return query(c, filters, f, max); },
+      limit(n) { return query(c, filters, fields, n); },
       async get() {
         const docs = [];
         for (const [k, v] of store) {
           if (!k.startsWith(c + '/') || k.split('/').length !== c.split('/').length + 1) continue;
           if (!filters.every(([f, val]) => v[f] === val)) continue;
           const row = fields ? Object.fromEntries(fields.filter((f) => f in v).map((f) => [f, v[f]])) : v;
+          if (max && docs.length >= max) break;
           docs.push({ id: k.split('/').pop(), data: () => clone(row) });
         }
         return { docs, empty: !docs.length };
@@ -313,6 +349,30 @@ const CONTACT = (extra) => Object.assign({ firstName: 'Pat', lastName: 'Doe', ph
     ok('the same street written differently adds no Property line', at > 0 && lines[at + 1] === 'Storm damage, please call' && lines.every((l) => !/^Property:/.test(l)), show(lines));
   }
   {
+    // A landlord's request for another unit of the same building (review finding 1).
+    const db = makeDb();
+    db.store.set('leads/live1', oldCard({ address: '123 Russell St, Apt 2, Mason, OH 45040' }));
+    await contact(db, 'c1', CONTACT({ address: '123 Russell St, Apt 3, Mason, OH 45040' }));
+    const lines = noteLines(db, 'live1');
+    const at = lines.findIndex((l) => /^Repeat Website — Contact form request/.test(l));
+    ok('another unit of the same building: attached, with the unit in the Property line', leadKeys(db).join() === 'leads/live1' && at > 0 && lines[at + 1] === 'Property: 123 Russell St, Apt 3, Mason, OH 45040', show(lines));
+  }
+  {
+    // The same property typed without commas on the card (review finding 2).
+    const db = makeDb();
+    db.store.set('leads/live1', oldCard({ address: '123 Russell St' }));
+    await contact(db, 'c1', CONTACT({ address: '123 Russell St Mason OH 45040' }));
+    const lines = noteLines(db, 'live1');
+    const at = lines.findIndex((l) => /^Repeat Website — Contact form request/.test(l));
+    ok('a card typed without commas, the same property with a city: no Property line', at > 0 && lines[at + 1] === 'Storm damage, please call' && lines.every((l) => !/^Property:/.test(l)), show(lines));
+  }
+  {
+    const db = makeDb();
+    db.store.set('leads/live1', oldCard({ address: '123 Main St, Mason, OH' }));
+    await contact(db, 'c1', CONTACT({ address: '123 Main St, Lebanon, OH' }));
+    ok('the same house number and street name in another town (no ZIPs): the new address is in the note', noteLines(db, 'live1').indexOf('Property: 123 Main St, Lebanon, OH') > 0, show(noteLines(db, 'live1')));
+  }
+  {
     const db = makeDb();
     db.store.set('leads/live1', oldCard({ address: '' }));
     await contact(db, 'c1', CONTACT({ address: '9 New Rd, Lebanon, OH 45036' }));
@@ -389,6 +449,80 @@ const CONTACT = (extra) => Object.assign({ firstName: 'Pat', lastName: 'Doe', ph
     try { await CMN.attachToExisting(db, m.leadId || 'no-match', booking, { sourceId: 'calcom_b1', label: 'Cal.com booking' }); } catch (e) { attachErr = String(e && e.message); }
     const noted = String(db.store.get('leads/live1').notes || '');
     ok('…and the booking at another address is noted on it', !attachErr && /\nProperty: 9 New Rd, Lebanon, OH 45036$/.test(noted) && /Repeat Cal\.com booking request/.test(noted), attachErr || show(noted));
+  }
+
+  // Cal.com's own first lookup (the rep's leads by the attendee's email or phone) runs BEFORE the
+  // shared check. It must not link a booking to an archived (or deleted) card either.
+  console.log('\n4b. Cal.com\'s first lookup and Care Plan\'s own lookup skip an archived card');
+  {
+    const CAL = require('../functions/integrations/calcom-logic');
+    const rows = (...cards) => cards.map((d, i) => ({ id: d.id || ('c' + i), data: d }));
+    const byEmail = { email: 'pat@example.test' };
+    const byPhone = { phoneDigits: '5135550101' };
+    const A = { id: 'arch', email: 'Pat@Example.test', phone: '(513) 555-0101', phoneDigits: '5135550101', archived: true };
+    const L = { id: 'live', email: 'pat@example.test', phone: '(513) 555-0101', phoneDigits: '5135550101' };
+    ok('a booking by email from an archived customer: no match, so a fresh card is made', CAL.matchExistingLead(rows(A), byEmail) === null);
+    ok('…by phone too', CAL.matchExistingLead(rows(A), byPhone) === null);
+    ok('…an archived card first and a live one after: the live one', CAL.matchExistingLead(rows(A, L), byEmail) === 'live' && CAL.matchExistingLead(rows(A, L), byPhone) === 'live');
+    ok('…a deleted card is skipped the same way', CAL.matchExistingLead(rows(Object.assign({}, L, { id: 'gone', deleted: true })), byEmail) === null);
+    [['archived: false', false], ['archived absent', undefined], ['archived: "true" (a string)', 'true']].forEach(([label, v]) => {
+      const c = Object.assign({}, A); if (v === undefined) delete c.archived; else c.archived = v;
+      ok('control, ' + label + ': still matched', CAL.matchExistingLead(rows(c), byEmail) === 'arch' && CAL.matchExistingLead(rows(c), byPhone) === 'arch');
+    });
+  }
+  {
+    const CP = requireStubbed('care-plan.js')._internal;
+    const signup = { firstName: 'Pat', lastName: 'Doe', phone: '(513) 555-0101', phoneDigits: '5135550101', email: 'pat@example.test', address: '123 Russell St, Mason, OH 45040', interval: 'year' };
+    for (const [label, key] of [['email', { phoneDigits: '' }], ['phone (no email on the sign-up)', { email: '' }]]) {
+      const db = makeDb();
+      db.store.set('leads/arch1', oldCard({ archived: true, email: 'pat@example.test' }));
+      const before = show(db.store.get('leads/arch1'));
+      CURRENT_DB = db;
+      const r = await CP.findOrCreateLead(db, Object.assign({}, signup, key), 'cp1');
+      ok('Care Plan sign-up from an archived customer, found by ' + label + ': a fresh lead is made', r.created === true && r.leadId === 'careplans__cp1' && leadKeys(db).join() === 'leads/arch1,leads/careplans__cp1', show([r.created, r.leadId, leadKeys(db)]));
+      ok('…and the archived card is left as it was', show(db.store.get('leads/arch1')) === before);
+    }
+    {
+      const db = makeDb();
+      db.store.set('leads/arch1', oldCard({ archived: true, email: 'pat@example.test', createdAt: 1000 }));
+      db.store.set('leads/live1', oldCard({ email: 'pat@example.test', createdAt: 5000 }));
+      CURRENT_DB = db;
+      const r = await CP.findOrCreateLead(db, signup, 'cp2');
+      ok('with a live card too, the sign-up goes to the live card', r.created === false && r.leadId === 'live1' && leadKeys(db).length === 2, show([r.created, r.leadId]));
+    }
+    {
+      const db = makeDb();
+      db.store.set('leads/old1', oldCard({ archived: false, email: 'pat@example.test' }));
+      CURRENT_DB = db;
+      const r = await CP.findOrCreateLead(db, signup, 'cp3');
+      ok('control, archived: false: linked to the card as before', r.created === false && r.leadId === 'old1');
+    }
+  }
+
+  // The CSV importer keeps a row's Customer # only when no card has it. An archived card's number is
+  // taken too, or the imported copy would share it and the referral link turns ambiguous.
+  console.log('\n4c. CSV import: an archived card\'s Customer # is taken');
+  {
+    const src = fs.readFileSync(path.join(ROOT, 'docs/pro/js/data-import.js'), 'utf8');
+    const at = src.indexOf('function prepareImportedLead(');
+    let depth = 0, end = at;
+    for (let i = src.indexOf('{', at); i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) { end = i + 1; break; }
+    }
+    const win = {};
+    const ctx = vm.createContext({ window: win });
+    vm.runInContext(src.slice(at, end) + '\nglobalThis.prep = prepareImportedLead;', ctx);
+    const row = (cid) => ({ firstName: 'Pat', lastName: 'Doe', customerId: cid });
+    const live = [{ id: 'l1', customerId: 'ACME-0001' }];
+    win._archivedLeads = [{ id: 'a1', customerId: ' ACME-0007 ' }];
+    ok('a Customer # an archived card has is dropped (a fresh one is minted)', !('customerId' in ctx.prep(row('ACME-0007'), live)));
+    ok('a Customer # a live card has is still dropped', !('customerId' in ctx.prep(row('ACME-0001'), live)));
+    ok('a Customer # nobody has is kept', ctx.prep(row('ACME-0099'), live).customerId === 'ACME-0099');
+    win._archivedLeads = undefined;
+    ok('control: before the archived list loads (undefined), the row is judged on the live cards alone', ctx.prep(row('ACME-0007'), live).customerId === 'ACME-0007' && !('customerId' in ctx.prep(row('ACME-0001'), live)));
+    win._archivedLeads = [];
+    ok('control: an empty archived list changes nothing', ctx.prep(row('ACME-0007'), live).customerId === 'ACME-0007');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

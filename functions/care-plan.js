@@ -130,9 +130,11 @@ async function ensurePortalConfig(db, stripe) {
 }
 
 // ── Leads: link by email / phone, or create one like submitPublicLead ────
+// An archived card is out of the board like a deleted one: a sign-up is not
+// linked to it, the customer gets a fresh card (Jo, 2026-12-16).
 function liveFirst(snap) {
   const docs = (snap && snap.docs) || [];
-  return docs.find((d) => (d.data() || {}).deleted !== true) || null;
+  return docs.find((d) => (d.data() || {}).deleted !== true && (d.data() || {}).archived !== true) || null;
 }
 async function findOrCreateLead(db, data, carePlanId) {
   const leads = db.collection('leads');

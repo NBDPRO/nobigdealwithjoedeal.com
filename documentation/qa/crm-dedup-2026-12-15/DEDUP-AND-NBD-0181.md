@@ -60,17 +60,27 @@ change referral rewards) and the unknown-number text convert
   Add Lead (no "An existing customer" row for an archived customer), CSV import
   (a row that matches only an archived customer is imported as a new lead),
   Cal.com, Thursday's create path and Care Plan sign-ups, because they all call
-  this one rule. Not changed: Thursday's own first match (`thursday-logic.js`
-  matchLeads) and Care Plan's email / phone lookup do not read `archived`, and
+  this one rule. Two lookups that run BEFORE the shared check skip an archived
+  card as well: Cal.com's first lookup of the rep's leads by the attendee's email
+  or phone (`matchExistingLead`, which skips a deleted card too) and Care
+  Plan's own email / phone lookup (`liveFirst`). Not changed: Thursday's own
+  first match (`thursday-logic.js` matchLeads) does not read `archived`, and
   `scripts/dedup-report.js` no longer lists archived cards (it reads the same
-  profile).
+  profile). The CSV importer also counts an archived card's Customer # as taken
+  (`window._archivedLeads`), so the new lead imported for an archived customer
+  gets a fresh number instead of sharing the archived card's (two cards with one
+  number make that customer's referral link ambiguous).
 - *A different street address is kept in the note.* A matched returning customer
   still attaches to their card, and when the request's street address is not the
   card's, the repeat-request block gets a `Property: <address>` line directly
-  under its header. Case, spacing, punctuation, Street/St and a missing city or
-  state are not a difference; another house number, street, unit or ZIP is. A
-  card with no address is filled in instead (no Property line), and a request
-  with only a ZIP or city (no street) adds nothing. Tests:
+  under its header. The comparison reads the street (house number and street
+  name), the unit (`Apt 2`, `#2`, `Unit 2` are one) and the city wherever they
+  sit in the text, with or without commas. Case, spacing, punctuation,
+  Street/St, a missing city, state or ZIP, and a unit the request leaves off
+  are not a difference; another house number, street, unit, city or ZIP is, and
+  so is a unit the request names that the card does not have. A card with no
+  address is filled in instead (no Property line), and a request with only a ZIP
+  or city (no street) adds nothing. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
 
 ## 2. Job names on job cards
