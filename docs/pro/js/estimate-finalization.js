@@ -765,11 +765,13 @@
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
-    // No forced Overhead & Profit line (2026-12-17): a $0 O&P (the shop's
-    // rates are 0%, or this estimate carries O&P in its line prices) prints
-    // no Overhead / Profit rows, no "(before O&P)" and no "calculated at"
-    // sentence. Any O&P amount above $0 prints exactly as before.
-    const showOhp = !byPackage && ((Number(estimate.overhead) || 0) !== 0 || (Number(estimate.profit) || 0) !== 0);
+    // No forced Overhead & Profit line (2026-12-17): an estimate that carries
+    // its O&P in the line prices (ohpInPrices), or a company whose overhead
+    // and profit rates are both 0%, prints no Overhead / Profit rows, no
+    // "(before O&P)" and no "calculated at" sentence. Every other estimate
+    // prints them exactly as before (an unset rate still reads 10%).
+    const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
+    const showOhp = !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
