@@ -1,6 +1,6 @@
 {
   "//": "Real-phone flows for NBD Pro, run by Google's Artemis on an Android phone. Each instruction is plain English that Artemis reads off the phone screen and acts on. run-flows.js puts SAFETY_RULES (in run-flows.js) in front of every one. Run ONLY on the E2E test account (tests/e2e/README.md, Path A) and never on a real customer account. Every record a flow creates starts with [E2E]. Guarded by tests/real-phone-flows-2026-12-17.test.js.",
-  "version": 1,
+  "version": 2,
   "baseUrl": "https://nobigdealwithjoedeal.com",
   "testName": "[E2E] Artemis Phone Test",
   "flows": [
@@ -32,6 +32,13 @@
       "writes": false,
       "instruction": "On the NBD Pro dashboard, open the lead named '{{TEST_NAME}}' so its customer page shows. Check that the name, the address and the call and text buttons are visible. Scroll the whole page to the bottom and open each tab or section once. Report anything cut off, overlapping, or that does not open. Do not tap Call or Text.",
       "passWhen": "The customer page shows the name and address, and every section opens without layout problems."
+    },
+    {
+      "id": "phone-navigation",
+      "title": "Back button, pull to reload and the keyboard on a real phone",
+      "writes": false,
+      "instruction": "On the customer page for '{{TEST_NAME}}', press the phone's Back button once and check that you land on the NBD Pro dashboard or pipeline, still in Chrome and still signed in. Open the customer page for '{{TEST_NAME}}' again, pull down from the top of the page to reload it, and check that it loads again with the same name and address. Then go back to the dashboard, tap New Lead, and tap the name field so the keyboard opens. Check that the field you are typing in and the Save button can both be seen or reached with the keyboard open. Type nothing, then close the form without saving.",
+      "passWhen": "Back returns to the dashboard inside NBD Pro, the reload keeps the customer page, and the keyboard hides neither the name field nor Save."
     },
     {
       "id": "photo-upload",
