@@ -50,6 +50,29 @@ Not wired: the referral form (`functions/referrals.js`, where attaching would
 change referral rewards) and the unknown-number text convert
 (`handlers/inbound-sms-convert.js`, already phone-checked). Joe's call.
 
+**Update 2026-12-17 (Joe's answers of 2026-12-16).**
+
+- *Archived cards never match.* `profileOf` treats `archived === true` like a
+  deleted or merged-away card, and `MATCH_FIELDS` selects `archived`, so the
+  production query can see the flag. A returning customer whose only match is an
+  archived card gets a fresh card (the archived one is left alone); when a live
+  card and an archived card both match, the live card wins. The same holds for
+  Add Lead (no "An existing customer" row for an archived customer), CSV import
+  (a row that matches only an archived customer is imported as a new lead),
+  Cal.com, Thursday's create path and Care Plan sign-ups, because they all call
+  this one rule. Not changed: Thursday's own first match (`thursday-logic.js`
+  matchLeads) and Care Plan's email / phone lookup do not read `archived`, and
+  `scripts/dedup-report.js` no longer lists archived cards (it reads the same
+  profile).
+- *A different street address is kept in the note.* A matched returning customer
+  still attaches to their card, and when the request's street address is not the
+  card's, the repeat-request block gets a `Property: <address>` line directly
+  under its header. Case, spacing, punctuation, Street/St and a missing city or
+  state are not a difference; another house number, street, unit or ZIP is. A
+  card with no address is filled in instead (no Property line), and a request
+  with only a ZIP or city (no street) adds nothing. Tests:
+  `tests/customer-match-archived-property-2026-12-17.test.js`.
+
 ## 2. Job names on job cards
 
 `docs/pro/js/crm-pipeline.js`: when a customer has more than one job, each

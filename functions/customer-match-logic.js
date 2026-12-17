@@ -212,7 +212,11 @@ function profileOf(rec) {
     zip: zipOf(r),
     first: n.first,
     last: n.last,
-    deleted: r.deleted === true || !!r.mergedInto,
+    // An archived card is out of the board, kanban and search (managers archive
+    // instead of delete), so a new request must not be filed on it where no rep
+    // would see it: it never matches, like a deleted or merged-away card (Jo,
+    // 2026-12-16). Strictly `true`, the way the board splits them.
+    deleted: r.deleted === true || !!r.mergedInto || r.archived === true,
     createdMs: millis(r.createdAt),
   };
 }
@@ -287,7 +291,7 @@ function scoreMatch(p, c) {
 /**
  * probe: the new record (raw lead-shaped object). candidates: [{ id, ...lead }].
  * → { decision:'attach'|'review'|'create', leadId, candidateIds, reasons, strong, possible }
- * Deleted / merged-away records never match. The probe's own id is skipped.
+ * Deleted / merged-away / archived records never match. The probe's own id is skipped.
  */
 function decide(probe, candidates, opts) {
   const o = opts || {};
@@ -320,12 +324,40 @@ function decide(probe, candidates, opts) {
   return { decision: 'create', leadId: null, candidateIds: [], reasons: [], strong: [], possible: [] };
 }
 
+/** An address as comparable words: case, spacing and punctuation ignored, St/Street and N/North folded as parseStreet does. */
+function addressWords(v) {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  return str(v).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    .map((w) => (has(STREET_SUFFIX, w) ? STREET_SUFFIX[w] : has(DIRECTIONS, w) ? DIRECTIONS[w] : w)).join(' ');
+}
+
+/**
+ * Do the card and the request name the same property? Written differently is
+ * still the same (case, spacing, punctuation, Street/St, a city or state left
+ * off). Another house number, street, unit or ZIP is another property. Near
+ * spellings are NOT folded together: one Property line too many beats a lost
+ * address.
+ */
+function sameProperty(existing, incoming) {
+  const a = str(existing.address);
+  const b = str(incoming.address);
+  if (addressWords(a) === addressWords(b)) return true;
+  const head = (v) => addressWords(str(v).split(',')[0]);
+  if (!head(a) || head(a) !== head(b)) return false;
+  const za = zipOf(existing);
+  const zb = zipOf(incoming);
+  return !(za && zb && za !== zb);
+}
+
 /**
  * The update that adds a new request to the customer it matched. Pure: the
  * caller adds updatedAt. Fills blanks only (never overwrites what Jo typed),
  * keeps the request in the notes and its source id in externalLeadIds, and
- * puts a new real phone in altPhone. → null when this request is already on
- * the record (a re-delivered trigger), so the caller writes nothing.
+ * puts a new real phone in altPhone. When the request is for a street address
+ * that is not the card's, the repeat note says so ("Property: <address>", Jo
+ * 2026-12-16): the card keeps attaching, and the work site is not lost. →
+ * null when this request is already on the record (a re-delivered trigger),
+ * so the caller writes nothing.
  */
 function attachPatch(existing, incoming, meta) {
   const e = existing || {};
@@ -337,7 +369,12 @@ function attachPatch(existing, incoming, meta) {
   if (sid) ids.push(sid);
   const label = str(m.label || n.source || 'New');
   const day = str(m.nowIso).slice(0, 10);
-  const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' + (n.notes ? '\n' + str(n.notes) : '');
+  // Only a street counts (a bare ZIP or city is the bridge's stand-in when no
+  // address was typed), and only against a card that has an address: a blank one
+  // is filled in below instead.
+  const typed = str(n.address).replace(/[\r\n]+/g, ' ').trim();
+  const property = typed && parseStreet(typed) && str(e.address).trim() && !sameProperty(e, n) ? typed : '';
+  const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' + (property ? '\nProperty: ' + property : '') + (n.notes ? '\n' + str(n.notes) : '');
   const prior = typeof e.notes === 'string' ? e.notes : '';
   const patch = {
     notes: (prior ? prior + '\n\n' : '') + block,
