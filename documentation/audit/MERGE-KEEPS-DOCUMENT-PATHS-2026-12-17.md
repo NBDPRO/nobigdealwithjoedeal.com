@@ -21,7 +21,7 @@ e-sign page that could not load.
 
 ## The fix
 
-`functions/path-owner.js` (pure, no requires). The merge stamps `pathLeadId`
+`functions/path-owner.js` (pure; its only require is `./lead-artifact-paths`, itself pure, so a test that stubs or allow-lists modules must keep that one loadable). The merge stamps `pathLeadId`
 (the lead whose folder holds the file) on each `documents` row it copies and
 each token or envelope it re-points. An earlier stamp is never overwritten, so a
 chain A, then B, then C still points at A. Each path check runs its own existing
@@ -138,6 +138,41 @@ carries them and a deploy ahead of or behind hosting is harmless.
    step of `onLeadDeleted` is not held back by the merge guard, on purpose: see "Open for
    Joe", item 1.
 
+## Review round 5 (2026-12-17): two pins, one report line, two stale sentences
+
+A fresh reviewer found nothing wrong in the shipped behaviour and five minor items. No file
+under `docs/` changed (no cache bump); the functions deploy carries it and a deploy ahead of or
+behind hosting is harmless.
+
+1. **Two behaviours with no test.** (a) `mergedAwayState` counts a keeper only when its lead
+   document is in the trail row's own company, so another company that creates the kept
+   customer's freed id again cannot pin the duplicate's files for as long as that customer lives
+   (section 22). (b) A review or secure link the merge moved is judged on its path as well as its
+   folder: an encoded dot or separator in the file name (`Roof%2e%2ev2.pdf`) passes the reader's
+   own check, and `ownerForServerRow` refuses it for a stamped owner; a stamp that is not a lead
+   id (an envelope stamped `dupL/sub` naming a nested folder) is refused too (section 23). Both
+   were mutation-checked: dropping the tenant compare, the path gate or the lead-id filter now
+   fails the suite. The one surviving mutant of the review (the `audio.leadId` guard in the
+   retention fallback) is equivalent: `claimsOf` never lists a row's own lead id, so the claim
+   check right after it refuses the same case.
+2. **The sweep script lists what nothing holds any more.** A lead id that is a `dupId` in
+   `customer_merges` is still never offered as an orphan and never deleted. But folders left from
+   before `onLeadDeleted` reaped them (the kept customer was removed too, nothing was merged on
+   from it) were never visible. `path-owner.js` `keeperHeldState` is the walk `mergedAwayState`
+   ends in, now callable on its own (same 8-hop cap, same company rule, an unreadable lead or
+   trail throws); the script runs it for each trail row of a removed duplicate and, only when
+   **every** row says no customer of its company holds the files, adds the folder to a separate
+   "no surviving keeper" list in the dry-run report and the summary (`keeper gone`). A row with no
+   company, no usable keeper id, a chain past 8 hops, or a read that fails does not list it (a
+   failed read aborts the run). Still a report: nothing here deletes (section 24, on fakes; the
+   script was also run end to end on an in-memory Firestore and bucket to read the text, never
+   against anything real).
+3. **Two stale sentences** in this note and in `INDEX.md` (the "pure, no requires" claim above, and
+   the INDEX line that still listed hard-deleting the trashed duplicate as open).
+4. **Bisecting.** `e0af49e6075` (the retention-cron commit) fails the smoke C5 source pin on its
+   own; `1e944ddf930`, the head before this round, fixes it and all suites passed there. Squash or
+   merge-queue merges are unaffected; only a `git bisect` across that one commit would notice.
+
 ## Cross-rep leftovers: three flows that still refuse (Joe's call)
 
 When the duplicate belonged to rep B and the kept customer to the owner, the links and
@@ -241,7 +276,8 @@ Same-uid merges (one rep, or the owner merging their own customers) are unaffect
      skips a lead id that appears as `dupId` in `customer_merges`: its folders print under
      MERGED AWAY and are never deleted by it. A trail it cannot read aborts the run (never read
      as "no trail"). Folders of a removed duplicate whose keeper is gone too are reaped by
-     `onLeadDeleted` going forward, not by this script.
+     `onLeadDeleted` going forward, not by this script; the ones left from before are listed
+     (round 5, below) under MERGED AWAY as having no surviving keeper, for a hand look.
    - **`esign/` is never reaped by a lead delete** (before or after this change), so
      envelope PDFs of a deleted customer survive. Pre-existing; not touched.
    - **The chain walk stops at 8 hops** (`MAX_HOPS`, the same cap `mergedInto` has). A chain
@@ -274,4 +310,6 @@ script's classifier on fakes; section 18 a freed lead id re-created by another c
 lead without `companyId`, a users read that fails closed); section 19 the retention cron
 over merged recordings (one hop, a chain, a copy renamed by the merge, a row with no
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
-of forged value refused; section 21 a trail that fails part-way.
+of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
+company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list.
