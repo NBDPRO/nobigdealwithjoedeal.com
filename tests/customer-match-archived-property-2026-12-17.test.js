@@ -163,6 +163,27 @@ console.log('\n2. attachPatch: the Property line');
     ['…the same unit, town and state', '123 Broadway #3, Mason, OH', '123 Broadway #3, Mason, OH', false],
     ['…the same unit written Apt', '123 Broadway #3, Mason, OH', '123 Broadway Apt 3, Mason, OH', false],
     ['…a town left off the request', '123 Broadway #3, Mason, OH', '123 Broadway #3', false],
+    // Review round 4: what follows the street counts too. A direction after the street
+    // (Main St E / Main St W), and the real suffix of a street whose name holds a suffix word
+    // (Fox Run Dr / Fox Run Ct: the street key ends at "run", so the suffix is read after it).
+    ['a direction after the street (E / W), same town', '123 Main St E, Mason', '123 Main St W, Mason', true],
+    ['…N / S', '123 Main St N, Mason, OH 45040', '123 Main St S, Mason, OH 45040', true],
+    ['…NE / SW', '123 Main St NE, Mason', '123 Main St SW, Mason', true],
+    ['…NE / SE, no commas', '123 Main St NE Mason OH', '123 Main St SE Mason OH', true],
+    ['…the same direction written out (East / E)', '123 Main Street East, Mason', '123 Main St E, Mason', false],
+    ['…the direction on the card only', '123 Main St E, Mason', '123 Main St, Mason', false],
+    ['…the direction on the request only', '123 Main St, Mason', '123 Main St W, Mason', false],
+    ['…a direction, then another town (still another property)', '123 Main St E, Mason', '123 Main St E, Lebanon', true],
+    ['a street name that holds a suffix word: another suffix (Fox Run Dr / Ct)', '123 Fox Run Dr, Mason', '123 Fox Run Ct, Mason', true],
+    ['…(Maple Ridge Ave / Rd)', '123 Maple Ridge Ave, Mason', '123 Maple Ridge Rd, Mason', true],
+    ['…the same suffix written another way (Drive / Dr)', '123 Fox Run Drive, Mason', '123 Fox Run Dr, Mason', false],
+    ['…the suffix on one side only', '123 Fox Run Dr', '123 Fox Run', false],
+    ['…a suffix and a direction (Dr NE / Dr SE)', '123 Fox Run Dr NE, Mason', '123 Fox Run Dr SE, Mason', true],
+    ['…the same suffix and direction', '123 Fox Run Dr NE, Mason', '123 Fox Run Drive Northeast, Mason', false],
+    ['…the same suffix, another unit', '123 Fox Run Dr, Apt 2, Mason', '123 Fox Run Dr, Apt 3, Mason', true],
+    ['…the same suffix, a unit the card has and the request leaves off', '123 Fox Run Dr, Apt 2, Mason', '123 Fox Run Dr, Mason', false],
+    ['…a suffix on the card only is not read as a town (Ave / a request naming Mason)', '123 Fox Run Ave', '123 Fox Run, Mason', false],
+    ['…nor a longer one (Blvd)', '123 Fox Run, Mason', '123 Fox Run Blvd', false],
   ].forEach(([label, card, request, line]) => {
     const e = Object.assign({}, EX, typeof card === 'string' ? { address: card } : card);
     const q = M.attachPatch(e, IN(request), meta);
@@ -200,10 +221,37 @@ console.log('\n2. attachPatch: the Property line');
     ok('card address ' + show(blank) + ' → filled in, no Property line', q.address === '9 New Rd, Lebanon, OH 45036' && q.notes === PLAIN, show(q));
   });
   // The request has no address (or only a city or ZIP, which the bridge puts there when no street was typed).
-  [undefined, '', '   ', '45036', 'Lebanon, OH 45036'].forEach((a) => {
+  [undefined, '', '   ', '45036', 'Lebanon, OH 45036', '45036-1234', 'OH 45036', 'Lebanon, OH', 'Lebanon', 'n/a'].forEach((a) => {
     const q = M.attachPatch(EX, IN(a), meta);
     ok('request address ' + show(a) + ' → nothing added', q.notes === PLAIN && !('address' in q), show(q));
   });
+  // Review round 4: a request for another property at an address with no leading house
+  // number (rural route, highway, county road, PO box, unit first) is kept in the note too.
+  // Only the stand-ins above (a ZIP, or a city and state) add nothing.
+  [
+    ['a rural route', 'Rural Route 2 Box 15, Walton, KY'],
+    ['a highway', 'Highway 42, Walton, KY 41094'],
+    ['a county road, no commas', 'County Road 12 Walton KY'],
+    ['a PO box', 'PO Box 15, Walton, KY'],
+    ['the unit written first', 'Apt 3, 123 Main St'],
+    ['a five-digit house number', '12345 Reading Rd, Mason, OH 45040'],
+  ].forEach(([label, a]) => {
+    const q = M.attachPatch(EX, IN(a), meta);
+    ok('different property gets a line (' + label + ')', q.notes === HEAD + 'Property: ' + a + '\nService: Roof Replacement', show(q.notes));
+  });
+  {
+    const rural = Object.assign({}, EX, { address: 'Rural Route 2 Box 15, Walton, KY' });
+    ok('the same rural address again, written differently → no line', M.attachPatch(rural, IN('rural route 2 box 15 walton ky'), meta).notes === PLAIN);
+    ok('…another box on the same route is another property', M.attachPatch(rural, IN('Rural Route 2 Box 16, Walton, KY'), meta).notes === HEAD + 'Property: Rural Route 2 Box 16, Walton, KY\nService: Roof Replacement');
+    // KNOWN LIMIT (review round 4), the old fill-blank rule, left as it is on purpose: a card with NO
+    // address is filled in only from a street with a house number, so a rural address on a blank card
+    // is neither filled in nor noted (same as before this change).
+    const blank = Object.assign({}, EX, { address: '' });
+    const q = M.attachPatch(blank, IN('Rural Route 2 Box 15, Walton, KY'), meta);
+    ok('KNOWN LIMIT: a blank card and a rural request → not filled in, no Property line', q.notes === PLAIN && !('address' in q), show(q));
+    // …and a house number spelled out reads as no number at all, so nothing is added (no digit to tell it from a city).
+    ok('KNOWN LIMIT: "One Main Street, Mason" against a card with another address → no Property line', M.attachPatch(EX, IN('One Main Street, Mason'), meta).notes === PLAIN);
+  }
   p = M.attachPatch(Object.assign({}, EX, { address: 'Mason, OH 45040' }), IN('9 New Rd, Lebanon, OH 45036'), meta);
   ok('the card only has a city and the request a street → the street is kept in the note', p.notes === HEAD + 'Property: 9 New Rd, Lebanon, OH 45036\nService: Roof Replacement' && !('address' in p), show(p));
 

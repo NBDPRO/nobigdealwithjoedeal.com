@@ -43,6 +43,8 @@ const DIRECTIONS = {
   northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', ne: 'ne', nw: 'nw', se: 'se', sw: 'sw',
 };
 const UNIT_WORDS = /^(apt|apartment|unit|suite|ste|lot|bldg|building|fl|floor|rm|room)$/;
+// The folded forms (addressWords) of a street suffix or a direction.
+const TAIL_WORDS = new Set(Object.values(STREET_SUFFIX).concat(Object.values(DIRECTIONS)));
 const US_STATES = new Set('al ak az ar ca co ct dc de fl ga hi ia id il in ks ky la ma md me mi mn mo ms mt nc nd ne nh nj nm nv ny oh ok or pa ri sc sd tn tx ut va vt wa wi wv wy'.split(' '));
 
 // Phone fields a lead can carry. alternatePhones may be an array.
@@ -333,8 +335,9 @@ function addressWords(v) {
 }
 
 /**
- * What a typed address says after its street: the unit ("Apt 2", "#2"), the
- * city words and the two-letter state, as comparable text, wherever they sit
+ * What a typed address says after its street: the tail (a direction, and the
+ * suffix of a street whose name holds a suffix word), the unit ("Apt 2", "#2"),
+ * the city words and the two-letter state, as comparable text, wherever they sit
  * (commas or not). A card's own `city` and `state` fields stand in when the
  * address text names no city or state. null when
  * there is no house number + street (parseStreet). The unit needs a digit or a
@@ -354,10 +357,15 @@ function placeOf(rec) {
   let got = '';
   while (used < words.length && got.length < flat.length) got += words[used++];
   const rest = got === flat ? words.slice(used) : [];
+  // What follows the street key and still belongs to the street: a direction ("Main St E")
+  // and, when the street name holds a suffix word ("Fox Run Dr": parseStreet ends the name
+  // at "run"), the real suffix. Up to two words; the unit, city and state come after.
+  let k = 0;
+  while (k < 2 && k < rest.length && TAIL_WORDS.has(rest[k])) k++;
   let unit = '';
   let state = '';
   const city = [];
-  for (let i = 0; i < rest.length; i++) {
+  for (let i = k; i < rest.length; i++) {
     if (UNIT_WORDS.test(rest[i])) {
       if (/^(?:\d{1,4}[a-z]?|[a-z]\d{0,4})$/.test(rest[i + 1] || '')) { if (!unit) unit = rest[i + 1]; i++; }
       else if (rest[i] === 'fl' && city.length) state = 'fl';
@@ -368,7 +376,7 @@ function placeOf(rec) {
   }
   const field = str(rec.state).trim().toLowerCase();
   return {
-    key: s.key, unit,
+    key: s.key, tail: rest.slice(0, k).join(' '), unit,
     city: city.length ? city : addressWords(rec.city).split(' ').filter((w) => w.length > 2),
     state: state || (US_STATES.has(field) ? field : ''),
   };
@@ -378,15 +386,18 @@ function placeOf(rec) {
  * Do the card and the request name the same property? Written differently is
  * still the same (case, spacing, punctuation, Street/St, a city or state left
  * off, a unit left off the request, "#2" or "Apt 2"). Another house number,
- * street, unit, city, state or ZIP is another property (a state counts only when
- * both sides name one, as two-letter abbreviations). Near spellings are NOT
- * folded together: one Property line too many beats a lost address.
+ * street, direction or suffix after the street (Main St E / Main St W, Fox Run
+ * Dr / Fox Run Ct), unit, city, state or ZIP is another property (a state counts
+ * only when both sides name one, as two-letter abbreviations; so does a tail).
+ * Near spellings are NOT folded together: one Property line too many beats a
+ * lost address.
  */
 function sameProperty(existing, incoming) {
   if (addressWords(existing.address) === addressWords(incoming.address)) return true;
   const a = placeOf(existing);
   const b = placeOf(incoming);
   if (!a || !b || a.key !== b.key) return false;
+  if (a.tail && b.tail && a.tail !== b.tail) return false;
   if (b.unit && b.unit !== a.unit) return false;
   if (a.state && b.state && a.state !== b.state) return false;
   const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
@@ -416,11 +427,13 @@ function attachPatch(existing, incoming, meta) {
   if (sid) ids.push(sid);
   const label = str(m.label || n.source || 'New');
   const day = str(m.nowIso).slice(0, 10);
-  // Only a street counts (a bare ZIP or city is the bridge's stand-in when no
-  // address was typed), and only against a card that has an address: a blank one
-  // is filled in below instead.
+  // Only a real address counts: a street, or an address with no house number (Rural
+  // Route 2 Box 15, Highway 42, PO Box 15). A bare ZIP, or a city and state, is the
+  // bridge's stand-in when no address was typed and adds nothing. And only against a
+  // card that has an address: a blank one is filled in below instead.
   const typed = str(n.address).replace(/[\r\n]+/g, ' ').trim();
-  const property = typed && parseStreet(typed) && str(e.address).trim() && !sameProperty(e, n) ? typed : '';
+  const isAddress = !!parseStreet(typed) || (/[a-z]{2}/i.test(typed) && /\d/.test(typed.replace(/\b\d{5}(?:-\d{4})?\b/g, '')));
+  const property = typed && isAddress && str(e.address).trim() && !sameProperty(e, n) ? typed : '';
   const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' + (property ? '\nProperty: ' + property : '') + (n.notes ? '\n' + str(n.notes) : '');
   const prior = typeof e.notes === 'string' ? e.notes : '';
   const patch = {
