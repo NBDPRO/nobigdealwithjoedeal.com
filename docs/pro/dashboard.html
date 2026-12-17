@@ -3114,6 +3114,12 @@
         </div>
       </div>
 
+      <!-- Seven basics + funnel check (2026-12-17): owner / admin only, dark behind
+           the sevenBasicsReport client flag. js/reports-basics.js (lazy, reports bundle). -->
+      <div class="panel mb-lg" id="reportsBasicsWrap" hidden>
+        <div class="panel-body" id="reportsBasicsPanel"></div>
+      </div>
+
       <!-- Lead-source table (2026-10-04): one row per source — leads, won %,
            booked (projected), collected, spend, cost per job won, booked per $1.
            js/lead-source-roi.js off window._leads; re-renders on leadsChanged. -->
@@ -6465,7 +6471,7 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=20"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=36"></script>
+<script defer src="js/dashboard-actions.js?v=37"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->

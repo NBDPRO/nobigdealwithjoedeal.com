@@ -751,8 +751,13 @@ function postJob(leads, invoices, nowMs, args, tz) {
 }
 // The owner's own answer to "where did this customer come from" (leads/{id}.confirmedSource,
 // docs/pro/js/lead-source-fixer.js). The intake `source` is only a hint.
+// 2026-12-17: the nine sources the CRM added on 2026-12-09 (Angi / HomeAdvisor, Facebook, ...) were
+// missing here, so a lead the owner had confirmed as one of them still counted as unconfirmed.
+// Same keys as lead-source-fixer.js SOURCE_KEYS; tests/lead-dispositions-2026-12-17.test.js pins it.
 // 2026-12-16: 'yelp' is a source again (Joe: Yelp is active); from 2026-12-12 it was read as 'other' (#3461).
-const CONFIRMED_SOURCES = ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator', 'other'];
+const CONFIRMED_SOURCES = ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
+  'angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner',
+  'direct_mail', 'other'];
 // A source is free text from intake forms and expense rows; the bots read these rows as data, so a row key is one
 // printable line, capped (pass-2 item 6, 2026-10-25). The same raw text still lands on the same row.
 function sourceKey(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
