@@ -96,7 +96,7 @@ function seed(over) {
   }
   return Object.assign(m, o.extra || {});
 }
-const REAL = ['./esign-stamp', './esign-logic', './doc-evidence', './estimate-esign-pdf', './ky-insurance-law', './customer-estimate-rows', './deposit-plan-view', './cancel-window', './cancel-notice-pdf'];
+const REAL = ['./path-owner', './esign-stamp', './esign-logic', './doc-evidence', './estimate-esign-pdf', './ky-insurance-law', './customer-estimate-rows', './deposit-plan-view', './cancel-window', './cancel-notice-pdf'];
 function load(db, st) {
   const rate = []; const spine = [];
   const extra = {

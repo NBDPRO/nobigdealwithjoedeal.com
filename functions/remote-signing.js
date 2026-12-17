@@ -48,6 +48,7 @@ const { spineAfterRemoteSign } = require('./job-spine');
 const KyLaw = require('./ky-insurance-law');
 const CW = require('./cancel-window');
 const { uidInLeadTenant } = require('./lead-artifact-paths');
+const PO = require('./path-owner');
 const ESL = require('./esign-logic');
 const { awaitBriefly } = require('./await-briefly');
 const SP = require('./signed-price');
@@ -248,6 +249,14 @@ function signablePathUid(htmlPath, leadId) {
  * this misses one.
  */
 const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+/**
+ * A pending link that is this customer's to retire: the owner's own, or one a customer merge moved onto this
+ * customer from another rep's duplicate (the merge left its ownerUid where it was and stamped mergedFromLeadId;
+ * doc_sign_tokens is admin-SDK-only, so only the server writes that stamp, after its own tenant check).
+ */
+function linkIsThisCustomers(t, ownerUid) {
+  return t.ownerUid === ownerUid || (typeof t.mergedFromLeadId === 'string' && t.mergedFromLeadId !== '');
+}
 async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, linkSeq) {
   let n = 0;
   try {
@@ -255,7 +264,7 @@ async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, lin
     for (const d of snap.docs) {
       if (d.id === keepToken) continue;
       const t = d.data() || {};
-      if (t.ownerUid !== ownerUid) continue;
+      if (!linkIsThisCustomers(t, ownerUid)) continue;
       let type = t.docType || null;
       if (!type && typeof t.docId === 'string' && t.docId) {
         try { const ds = await db.doc(`leads/${leadId}/documents/${t.docId}`).get(); type = ds.exists ? (ds.data() || {}).type : null; } catch (_) { type = null; }
@@ -288,7 +297,7 @@ async function supersedeDocTokens(db, leadId, ownerUid, docId, keepToken, why, l
     for (const d of snap.docs) {
       if (d.id === keepToken) continue;
       const t = d.data() || {};
-      if (t.ownerUid !== ownerUid || t.docId !== docId) continue;
+      if (!linkIsThisCustomers(t, ownerUid) || t.docId !== docId) continue;
       const theirs = Number.isFinite(t.linkSeq) ? t.linkSeq : -Infinity;
       if (theirs > linkSeq || (theirs === linkSeq && String(d.id) > String(keepToken))) continue; // newer than this mint: leave it live
       await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
@@ -313,6 +322,23 @@ async function signableHtmlPathOk(db, htmlPath, leadId, lead) {
     logger.warn('[remote-signing] tenant check failed', { leadId, err: e.message });
     return false;
   }
+}
+
+/**
+ * signableHtmlPathOk, for the lead the file may sit under. Returns the lead id
+ * (this lead's, or the customer merged into it that the file still sits under),
+ * or null. `row` is where the path came from: the token (only the server writes
+ * it; clientRow false) or the documents row (a client can write it; clientRow
+ * true, so a claimed owner needs the server's merge trail to agree). The uid
+ * segment is still tenant-checked against `lead` exactly as before.
+ */
+async function signablePathOwner(db, htmlPath, leadId, lead, row, clientRow) {
+  const shape = (id) => signablePathUid(htmlPath, id) !== null;
+  const owner = clientRow
+    ? await PO.ownerForClientRow(db, row, leadId, lead, htmlPath, shape)
+    : PO.ownerForServerRow(row, leadId, htmlPath, shape);
+  if (!owner) return null;
+  return (await signableHtmlPathOk(db, htmlPath, owner, lead)) ? owner : null;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -503,7 +529,8 @@ exports.createSignRequest = onCall(
     if (!htmlPath) throw new HttpsError('failed-precondition', 'This document has no signable HTML on file');
     // htmlPath is client-written: confine it to THIS lead's own documents/
     // object before anything reads it or a token carries it.
-    if (!(await signableHtmlPathOk(db, htmlPath, leadId, lead))) {
+    const pathOwner = await signablePathOwner(db, htmlPath, leadId, lead, docMeta, true);
+    if (!pathOwner) {
       logger.error('[createSignRequest] htmlPath outside lead prefix — refusing', { leadId, docId });
       throw new HttpsError('failed-precondition', 'This document cannot be sent for signature. Generate it again, then send that one.');
     }
@@ -672,6 +699,8 @@ exports.createSignRequest = onCall(
       ownerUid: lead.userId,
       mintedBy: uid,
       htmlPath,
+      // A document a customer merge copied here still sits under the original customer's folder.
+      ...(pathOwner !== leadId ? { pathLeadId: pathOwner } : {}),
       docTypeName: docMeta.typeName || docMeta.type || 'Document',
       signerName: signerName || (lead.firstName ? `${lead.firstName} ${lead.lastName || ''}`.trim() : ''),
       signerEmail: noEmailMint ? '' : signerEmail,
@@ -815,7 +844,7 @@ exports.getSignDocument = onRequest(
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
-      if (!(await signableHtmlPathOk(db, tok.htmlPath, tok.leadId, lead))) {
+      if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
         res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' }); return;
       }
@@ -952,7 +981,7 @@ exports.submitSignature = onRequest(
         // bytes to whatever it named.
         let lead = null;
         try { const ls = await db.doc(`leads/${p.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
-        if (!(await signableHtmlPathOk(db, p.htmlPath, p.leadId, lead))) {
+        if (!(await signablePathOwner(db, p.htmlPath, p.leadId, lead, p, false))) {
           logger.error('[submitSignature] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: p.leadId || null });
           res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' });
           return;
