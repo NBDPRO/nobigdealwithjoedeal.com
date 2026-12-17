@@ -355,6 +355,8 @@ const seedInvoices = [
         /\$6,000\.00/.test(msg) && /by hand/.test(msg) && /zelle/i.test(msg) && /second payment/i.test(msg) && /reverse/i.test(msg) && /assign/i.test(msg), msg);
       ok('...and says where Assign puts it: recorded as a payment, on the invoice if one clearly fits, otherwise a new Stripe invoice (never "added to the invoice")',
         /recorded as a payment/i.test(msg) && /clearly fits/i.test(msg) && /new Stripe invoice/i.test(msg) && !/added to the invoice/i.test(msg), msg);
+      ok('...and the reverse-it-first reading promises no more than the first one: recorded the same way, never "replaces it" (two open invoices mean a new Stripe invoice)',
+        /reverse that hand entry on the invoice first/i.test(msg) && /recorded the same way/i.test(msg) && !/replaces it/i.test(msg), msg);
       ok('the row shows up in the review list the owner sees', U.reviewRows(s.db._dump('stripeLedger')).some((x) => x.id === s.id));
       ok('the panel offers the matched customer to assign it to', U.suggestionsFor(r, { L1: lead }).some((x) => x.leadId === 'L1' && x.name));
 

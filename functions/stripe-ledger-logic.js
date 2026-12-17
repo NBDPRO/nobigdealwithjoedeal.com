@@ -247,7 +247,7 @@ function handDuplicateMessage(dup, amountCents) {
   return 'This ' + $(amountCents) + ' Stripe payment is the same amount as a payment you entered by hand' + (dup && dup.method ? ' (' + dup.method + ')' : '')
     + ' on this customer\'s invoice, and that invoice still owes ' + $(dup && dup.balanceCents) + '. It can\'t be told whether Stripe is that same money or a second equal payment, so nothing was recorded. '
     + 'If it is a second payment, assign it to the customer and it is recorded as a payment: on the invoice if one clearly fits, otherwise as a new Stripe invoice. '
-    + 'If it is the money you already entered, reverse that hand entry on the invoice first, then assign this one so the Stripe payment replaces it.';
+    + 'If it is the money you already entered, reverse that hand entry on the invoice first; the Stripe payment is then recorded the same way (on the invoice if one clearly fits, otherwise as a new Stripe invoice).';
 }
 
 /**

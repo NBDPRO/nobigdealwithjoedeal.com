@@ -121,8 +121,9 @@ for this and turning on bank (ACH) payments.
 > **Resolving a held-back row.** Assign is the owner's decision. If it is a
 > second payment, Assign records it as a payment: on the invoice if one
 > clearly fits, otherwise as a new Stripe invoice. If it is the money Jo
-> already entered, reverse that hand entry on the invoice first, then Assign so
-> the Stripe payment replaces it. Assign counts as that decision only when the
+> already entered, reverse that hand entry on the invoice first; Assign then
+> records the Stripe payment the same way (on the invoice if one clearly fits,
+> otherwise as a new Stripe invoice). Assign counts as that decision only when the
 > row carries this warning and the warning was about the customer being
 > assigned. A row never warned (for example a name-only suggestion) or warned
 > about a different customer gets the warning first, and the next Assign
