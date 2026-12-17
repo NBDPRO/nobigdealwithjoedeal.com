@@ -53,6 +53,7 @@ const { callableRateLimit } = require('./shared');
 const L = require('./agent-mcp-logic');
 const SO = require('./storm-outreach-logic');
 const SW = require('./schedule-window');
+const StageRoles = require('./stage-roles');
 const OptOut = require('./sms-optout');
 const Suppress = require('./email-suppression');
 const TextingGate = require('./sms-texting-gate');
@@ -232,7 +233,8 @@ async function runTool(name, args, key) {
     const items = [];
     leads.forEach((l) => {
       const covers = typeof SW.coversDay === 'function' ? SW.coversDay(l, date) : l.scheduledDate === date;
-      if (covers) items.push({ what: 'Job', lead_id: l.id, name: L.minimalLead(l).name, address: l.address || '', start: l.scheduledStart || null });
+      // A lost lead keeps its scheduledDate, but the job is off (2026-12-16); its adjuster meeting and follow-up stay.
+      if (covers && !StageRoles.isLost(l)) items.push({ what: 'Job', lead_id: l.id, name: L.minimalLead(l).name, address: l.address || '', start: l.scheduledStart || null });
       if (l.adjusterMeetingDate === date) items.push({ what: 'Adjuster meeting', lead_id: l.id, name: L.minimalLead(l).name, address: l.address || '', start: l.adjusterMeetingStart || null });
       if (l.followUp === date) items.push({ what: 'Follow-up due', lead_id: l.id, name: L.minimalLead(l).name });
     });

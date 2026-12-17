@@ -309,6 +309,22 @@
     return v;
   }
 
+  // Is this job lost? Moving a lead to Lost keeps its scheduledDate, so the job
+  // is dropped here, as the morning brief does (2026-12-16). Same rule as
+  // functions/stage-roles.js isLost, whose role list and aliases this mirrors,
+  // with the in-memory role first the way numbers-logic.js roleOf reads it:
+  // moveCard rewrites _stageRole (never the persisted stageRole) on a drag and the
+  // lead book is not live. Then the persisted stageRole, then the stage name. An
+  // OTHER job's view is laid over its customer's lead, so only the job's own
+  // stage counts (never the customer's _stageKey or _stageRole).
+  function isLostJob(view, other) {
+    var r = (!other && view._stageRole) || view.stageRole;
+    if (r === 'lost') return true;
+    if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
+    var s = String((!other && view._stageKey) || view.stage || '').trim();
+    return s === 'Closed Lost' || s.toLowerCase() === 'lost';
+  }
+
   /**
    * Every appointment / job day / adjuster meeting on the New York calendar
    * day of nowMs: all-day first, then by start time. Same rows, keys and
@@ -357,7 +373,7 @@
     var bookedToday = new Set(appts.filter(function (a) { return a.leadId; }).map(function (a) { return String(a.leadId); }));
     views.forEach(function (x) {
       var view = x.view;
-      if (SW.coversDay(view, today) && !(bookedToday.has(x.leadId) && !x.other)) {
+      if (!isLostJob(view, x.other) && SW.coversDay(view, today) && !(bookedToday.has(x.leadId) && !x.other)) {
         var w = SW.normalize(view);
         var dayN = SW.parseYmd(today).day - SW.parseYmd(w.date).day + 1;
         var timed = w.start != null;
