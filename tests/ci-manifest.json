@@ -58,6 +58,7 @@
     "q11-task-summary-backfill-2026-11-09.test.js",
     "q11-call-text-backfill-2026-11-09.test.js",
     "install-completed-at-2026-11-09.test.js",
+    "seven-basics-2026-12-17.test.js",
     "merge-catalog-costs-2026-11-09.test.js",
     "photo-exif-capture-2026-11-09.test.js",
     "prod-switches-2026-11-09.test.js",

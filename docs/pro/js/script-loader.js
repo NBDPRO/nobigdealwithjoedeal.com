@@ -208,7 +208,10 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7'
+      'js/rep-report-generator.js?v=7',
+      // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
+      'js/seven-basics-logic.js?v=1',
+      'js/reports-basics.js?v=1'
     ],
     // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
     // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
