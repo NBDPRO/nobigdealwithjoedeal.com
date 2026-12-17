@@ -21,8 +21,9 @@
    optional lines. It only holds the close-out count: payments and invoices are
    never held. Owner roles also see the job's gross margin in Joe's bands
    (Master Pricing v7) once the costs are in; internal only, never on paper.
-   Kinds and sums come from job-cost-audit-logic.js; the margin is the profit
-   scoreboard's (#3494) math. Its one write: the "none on this job" tick.
+   Kinds and sums come from job-cost-audit-logic.js (loaded on demand through
+   ScriptLoader while the flag is on); the margin is the profit scoreboard's
+   (#3494) math. Its one write: the "none on this job" tick.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -329,6 +330,23 @@
     });
   }
 
+  // job-cost-audit-logic.js rides the Expenses bundle, not the customer page's
+  // boot: load it here, only while the flag is on and a finished job is open.
+  var COST_LOGIC_SRC = 'js/job-cost-audit-logic.js?v=3';
+  function ensureCostLogic() {
+    // Once a load has resolved it is not tried again (no reload loop if the file
+    // did not define the logic); a failed fetch is retried on the next render.
+    if (costLogic() || root.__jcoLogicLoading || root.__jcoLogicLoaded) return;
+    var SL = root.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') return;
+    root.__jcoLogicLoading = true;
+    Promise.resolve().then(function () { return SL.load(COST_LOGIC_SRC); }).then(function () {
+      root.__jcoLogicLoading = false;
+      root.__jcoLogicLoaded = true;
+      if (root._currentLead) api.render(root._currentLead);
+    }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
+  }
+
   function money0(cents) { var CA = costLogic(); return CA ? CA.money(cents) : '$' + Math.round((Number(cents) || 0) / 100); }
 
   // The owner-only detail under the rows: the two kinds, the optional lines, the margin.
@@ -413,6 +431,7 @@
     try { paid = !!(RE && typeof RE.paidInFullFor === 'function' && RE.paidInFullFor(lead, inv === null ? undefined : inv)); } catch (e) { paid = false; }
     var costCtx = {};
     if (costsOn()) {
+      ensureCostLogic();
       var colBy = null;
       try {
         var all = root.NBDRevenue && typeof root.NBDRevenue.cached === 'function' ? root.NBDRevenue.cached() : null;

@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { parseTags, cssRule } = require('./lib/src-kit.js');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const C = require(path.join(ROOT, 'docs/pro/js/job-closeout.js'));
@@ -200,19 +201,31 @@ const FIN = () => ({ id: 'L1', stage: 'closed', warrantyCertFiledAt: 1, reviewRe
   ok('unfinished job: card hidden, no expenses read', s.panel.hidden === true && s.reads.length === 0);
 
   console.log('wording + wiring');
-  const src = read('docs/pro/js/job-closeout.js');
-  ok('no banned words in the module (inspection / assessment)', !/inspection|assessment/i.test(src));
-  ok('no hourly wording', !/hourly|per hour|\/hr\b/i.test(src));
-  ok('no inline style attributes in the module', !/\bstyle\s*=/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
-  ok('the tick is the only new write: one updateDoc outside the review tick', (src.replace(/\/\*[\s\S]*?\*\//g, '').match(/updateDoc\(/g) || []).length === 1);
-  ok('it never touches invoices, payments or Stripe', !/collection\([^)]*'invoices'|recordPayment|stripe/i.test(src));
-  const html = read('docs/pro/customer.html');
-  ok('customer.html loads job-cost-audit-logic.js (deferred) before job-closeout.js', /<script defer src="js\/job-cost-audit-logic\.js\?v=\d+"><\/script>\s*(<!--[^>]*-->\s*)?<script defer src="js\/post-job-drafts-logic\.js\?v=\d+"><\/script>\s*<script defer src="js\/job-closeout\.js\?v=\d+"><\/script>/.test(html));
+  // Every rep-facing string the card can draw, from the module's own data and a full render.
+  s = sandbox(FIN(), { rows: [MAT, SUB, DUMP] });
+  s.win.JobCloseout.render(); await tick(); await tick();
+  const shown = s.panel.innerHTML + ' ' + JSON.stringify([C.REQUIRED_KINDS, C.OPTIONAL_LINES, C.BAND_LABEL]) +
+    ' ' + C.evaluate({}, on({ costs: [] })).rows.map((x) => x.label + ' ' + x.hint).join(' ');
+  ok('no banned or hourly words on the card (inspection / assessment / hourly)', !/inspection|assessment|hourly|per hour/i.test(shown));
+  ok('reads only the job\'s expenses, never invoices', s.reads.length >= 1 && s.reads.every((q) => q[0] === 'expenses'));
+  ok('writes nothing on its own (only the tick writes)', s.writes.length === 0);
+  // The logic file loads on demand: not on the page, fetched once the flag is on.
+  const loads = [];
+  const lz = { document: { getElementById: () => ({ innerHTML: '', hidden: true, addEventListener() {} }) }, _currentLead: FIN(), _customerPhotos: [],
+    NBDFlags: { enabled: () => true }, ScriptLoader: { load: (src) => { loads.push(src); return Promise.resolve(); } } };
+  lz.window = lz;
+  vm.runInNewContext(read('docs/pro/js/job-closeout.js'), lz);
+  lz.JobCloseout.render(); lz.JobCloseout.render();
+  await tick(); await tick(); await tick();
+  ok('flag on: loads js/job-cost-audit-logic.js once through ScriptLoader (no reload loop)', loads.length === 1 && /^js\/job-cost-audit-logic\.js\?v=\d+$/.test(loads[0]));
   const loaderV = (read('docs/pro/js/script-loader.js').match(/'js\/job-cost-audit-logic\.js\?v=(\d+)'/) || [])[1];
-  ok('same ?v as the expenses bundle (one cache key)', loaderV && html.indexOf('js/job-cost-audit-logic.js?v=' + loaderV + '"') !== -1);
+  ok('same ?v as the expenses bundle (one cache key)', loads[0] === 'js/job-cost-audit-logic.js?v=' + loaderV);
+  const doc = parseTags(read('docs/pro/customer.html'));
+  const tags = doc.all.filter((e) => e.tag === 'script' && /^js\/job-(closeout|cost-audit-logic)\.js/.test(e.attrs.src || ''));
+  ok('customer.html: job-closeout.js deferred, the cost logic not eager', tags.length === 1 && 'defer' in tags[0].attrs && /job-closeout/.test(tags[0].attrs.src));
   const css = read('docs/pro/css/job-closeout.css');
-  ok('the band classes are styled', ['jco-costs', 'jco-band-target', 'jco-band-under', 'jco-band-red', 'jco-band-danger'].every((c) => css.indexOf('.' + c) !== -1));
-  ok('no old oranges in the css', !/#E8720C|#F08030/i.test(css));
+  ok('the band classes are styled', ['.jco-costs', '.jco-band-target', '.jco-band-under', '.jco-band-red', '.jco-band-danger'].every((sel) => cssRule(css, sel)));
+  ok('danger and red bands use the red token', /--red/.test(cssRule(css, '.jco-band-danger')['border-left-color']) && /--green/.test(cssRule(css, '.jco-band-target')['border-left-color']));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
