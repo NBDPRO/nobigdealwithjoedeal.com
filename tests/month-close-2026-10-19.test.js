@@ -393,7 +393,9 @@ const inv = (leadId, pays, extra) => Object.assign({
         e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: [], expenses: credOnly });
         e.act('open'); await flush();
         html = e.overlay().innerHTML;
-        ok('credit-only month: the screen shows the negative direct cost and the profit it makes', /Direct job costs dated in the month<\/span><b>-\$300\.00<\/b>/.test(html) && /Profit \(collected - direct costs - overhead\)<\/span><b class="">\$300\.00<\/b>/.test(html), html.slice(html.indexOf('2. Costs'), html.indexOf('2. Costs') + 400));
+        // the value inside the <b> that follows a row label on the rendered screen
+        const kvOf = (h, label) => { const k = '<span>' + label + '</span><b'; const i = h.indexOf(k); if (i < 0) return null; const a = h.indexOf('>', i + k.length) + 1; return h.slice(a, h.indexOf('</b>', a)); };
+        ok('credit-only month: the screen shows the negative direct cost and the profit it makes', kvOf(html, 'Direct job costs dated in the month') === '-$300.00' && kvOf(html, 'Profit (collected - direct costs - overhead)') === '$300.00', JSON.stringify([kvOf(html, 'Direct job costs dated in the month'), kvOf(html, 'Profit (collected - direct costs - overhead)')]));
         e.num('rate', '25'); e.act('save'); await flush();
         const dn = e.writes[0] && e.writes[0].data;
         ok('credit-only month: Save writes exactly one close with direct -30000, profit 30000, set-aside 7500', e.writes.length === 1 && e.writes[0].ref.id === 'co_2026-09' && dn && dn.totals.collectedCents === 0 && dn.totals.directCents === -30000 && dn.totals.profitCents === 30000 && dn.totals.setAsideCents === 7500 && dn.totals.rateBp === 2500, JSON.stringify(dn && dn.totals));
@@ -403,14 +405,15 @@ const inv = (leadId, pays, extra) => Object.assign({
         const denied = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
         e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: [], expenses: credOnly, setDocError: denied });
         e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
-        const msg = (e.toasts.filter((x) => /Could not save/.test(x[0])).pop() || [''])[0];
-        ok('refused by the rules: the toast is a sentence that says the CRM refused it and to try again, not a bare error code', /the CRM refused/.test(msg) && /try again/i.test(msg) && !/^Could not save: permission-denied$/.test(msg), msg);
-        ok('refused by the rules, negative direct cost: the toast says costs below zero need a CRM update that may still be rolling out', /below zero/.test(msg) && /rolling out/.test(msg), msg);
-        ok('refused by the rules: the screen is not stuck (Save is enabled again, the state is repainted) and a retry reaches the server again', e.reads.setDocAttempts === 1 && !/data-mc-act="save" disabled/.test(e.overlay().innerHTML) && (e.act('save'), await flush(), e.reads.setDocAttempts === 2));
+        const REFUSED = 'Could not save: the CRM refused this close (permission-denied).';
+        const BELOW_ZERO = ' Direct costs read below zero this month, and the CRM update that allows that may still be rolling out.';
+        const RETRY = ' Wait a few minutes and try again.';
+        const errToasts = () => e.toasts.filter((x) => x[1] === 'error').map((x) => x[0]);
+        ok('refused by the rules, negative direct cost: ONE error toast, a sentence (not the bare code) that says the CRM refused it, that costs below zero need a CRM update still rolling out, and to try again', errToasts().length === 1 && errToasts()[0] === REFUSED + BELOW_ZERO + RETRY, JSON.stringify(errToasts()));
+        ok('refused by the rules: the screen is not stuck (saving is reset, so Save works again) and a retry reaches the server again', e.reads.setDocAttempts === 1 && (e.act('save'), await flush(), e.reads.setDocAttempts === 2) && errToasts().length === 2);
         e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: invs, expenses: exps, setDocError: denied });
         e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
-        const msg2 = (e.toasts.filter((x) => /Could not save/.test(x[0])).pop() || [''])[0];
-        ok('refused by the rules on an ordinary (non-negative) month: the same readable sentence, without the below-zero line', /the CRM refused/.test(msg2) && !/below zero/.test(msg2), msg2);
+        ok('refused by the rules on an ordinary (non-negative) month: the same readable sentence, without the below-zero line', e.writes.length === 0 && errToasts().length === 1 && errToasts()[0] === REFUSED + RETRY, JSON.stringify(errToasts()));
         e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: invs, expenses: exps, setDocError: Object.assign(new Error('offline'), { code: 'unavailable' }) });
         e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
         ok('any other failure keeps its own code in the message', e.toasts.some((x) => x[0] === 'Could not save: unavailable' && x[1] === 'error'), JSON.stringify(e.toasts));
