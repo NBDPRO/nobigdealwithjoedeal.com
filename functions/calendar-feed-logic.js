@@ -322,14 +322,16 @@ function normalizeAdjusterMeeting(doc) {
  * Drop a lead's all-day event when one of its own appointments already sits on
  * the same New York day — otherwise the rep sees the job twice, once timed and
  * once all-day. smart-calendar.js does this for today only; the feed spans a
- * window, so it compares per lead per DAY.
+ * window, so it compares per lead per DAY. A week bar (weekPlan) is exempt: its
+ * date is the week's Monday, a Mon–Fri plan rather than that day's visit, so a
+ * Monday appointment says nothing about it.
  */
 function dedupLeads(leads, appts) {
   const taken = new Set();
   for (const a of appts) {
     if (a && a.leadId) taken.add(a.leadId + '@' + nyDateOf(a.startMs));
   }
-  return leads.filter((l) => !taken.has(l.id + '@' + l.date));
+  return leads.filter((l) => l.weekPlan || !taken.has(l.id + '@' + l.date));
 }
 
 // ─── serialization ───────────────────────────────────────────────

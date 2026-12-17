@@ -25,6 +25,7 @@
 
 const path = require('path');
 const Module = require('module');
+const CF = require('../functions/calendar-feed-logic');
 
 const ROOT = path.join(__dirname, '..');
 const FN = path.join(ROOT, 'functions');
@@ -207,6 +208,27 @@ const lead = (extra) => Object.assign({ userId: 'rep', companyId: 'co-a', stage:
     const close = await fetchFeed({ 'leads/G1': wk('2027-06-21', 'OnLastDay'), 'leads/G2': wk('2027-06-28', 'AfterLastDay') }, Date.parse('2026-12-23T13:00:00Z'));
     ok('a week that starts on the last day of the window is served', has(close, 'Week of: Week OnLastDay'), JSON.stringify(summaries(close)));
     ok('...the week after it is not', !has(close, 'Week AfterLastDay'));
+
+    // scheduledWeek is typed by hand, so the handler must test the week's
+    // MONDAY (SW.mondayOf), not the raw string. now = Mon 2026-12-21, window
+    // opens Sat 2026-11-21. The raw Friday 2026-11-20 is "before" the window
+    // only by a day, but its week (Mon 11-16 .. Fri 11-20) is over, so it is
+    // out; tested raw, 11-20 + 5 days = 11-25 would wrongly pull it in.
+    const snap = await fetchFeed({
+      'leads/H1': wk('2026-11-20', 'FridayTyped'),
+      // A Sunday snaps BACK to its week's Monday: Sun 12-27 is the week of Mon 12-21.
+      'leads/H2': wk('2026-12-27', 'SundayTyped'),
+    }, Date.parse('2026-12-21T13:00:00Z'));
+    ok('a past week typed as its Friday is snapped to its Monday and stays out', !has(snap, 'FridayTyped'), JSON.stringify(summaries(snap)));
+    ok('a week typed as its Sunday is served as the bar of the Monday before it',
+      has(snap, 'SUMMARY:Week of: Week SundayTyped')
+      && /DTSTART;VALUE=DATE:20261221\r\nDTEND;VALUE=DATE:20261226\r\n(?:[^\r]*\r\n)*?SUMMARY:Week of: Week SundayTyped/.test(snap.body),
+      JSON.stringify(summaries(snap)));
+    // The same Sunday at the far edge: now = Wed 2026-12-23, the window closes
+    // Mon 2027-06-21. Sun 2027-06-27 is the week of Mon 06-21 (in); tested raw
+    // it is past the close and would be dropped.
+    const farSun = await fetchFeed({ 'leads/H3': wk('2027-06-27', 'FarSunday') }, Date.parse('2026-12-23T13:00:00Z'));
+    ok('a Sunday-typed week whose Monday is the last day of the window is served', has(farSun, 'SUMMARY:Week of: Week FarSunday'), JSON.stringify(summaries(farSun)));
   }
 
   /* ══ C. a real day wins over a stale week ══════════════════════════ */
@@ -238,6 +260,37 @@ const lead = (extra) => Object.assign({ userId: 'rep', companyId: 'co-a', stage:
     ok('...one planned to a week long past is not', !has(res, 'Gutters'));
     ok('...a day-planned other job is still served (unchanged)', has(res, 'SUMMARY:Multi Job — Deck'));
     ok('...and the active job with nothing planned adds nothing', !has(res, 'Roof'));
+  }
+
+  /* ══ E. a week bar is not an appointment's duplicate ═══════════════ */
+  console.log('\nE. dedupLeads — an appointment on the Monday does not eat the "Week of:" bar');
+  {
+    // A week bar's date is its Monday. dedupLeads drops a lead's all-day event
+    // when the same lead has an appointment that New York day (the rep would
+    // see the job twice); a week bar is a plan for Mon–Fri, not that day's
+    // visit, so the Monday appointment must not take it with it.
+    const nowMs = Date.parse('2026-12-20T13:00:00Z');
+    const weekLead = { id: 'W1', firstName: 'Week', lastName: 'Only', address: '1 Test St', stage: 'crew_scheduled', stageRole: 'job', scheduledWeek: '2026-12-21' };
+    const dayLead = { id: 'D1', firstName: 'Day', lastName: 'Job', address: '2 Test St', stage: 'crew_scheduled', stageRole: 'job', scheduledDate: '2026-12-21' };
+    const appt = (leadId, startIso) => ({ id: 'A-' + leadId, leadId, title: 'Inspection', startTime: Date.parse(startIso), endTime: Date.parse(startIso) + 3600000 });
+    const subjects = (ics) => ics.split('\r\n').filter((l) => l.startsWith('SUMMARY:'));
+    const feed = (leads, appointments) => subjects(CF.buildCalendar({ appointments, leads, nowMs }));
+    const mon = '2026-12-21T15:00:00Z';   // 10:00 ET Monday 12-21
+    const tue = '2026-12-22T15:00:00Z';
+
+    ok('a week-only lead keeps its bar when it has an appointment on that Monday',
+      feed([weekLead], [appt('W1', mon)]).some((l) => l.indexOf('Week of: Week Only') !== -1), JSON.stringify(feed([weekLead], [appt('W1', mon)])));
+    ok('...and the appointment is still there too', feed([weekLead], [appt('W1', mon)]).some((l) => l.indexOf('Inspection') !== -1));
+    ok('...a Tuesday appointment never touched the bar (unchanged)',
+      feed([weekLead], [appt('W1', tue)]).some((l) => l.indexOf('Week of: Week Only') !== -1));
+    ok('dedupLeads itself keeps a weekPlan event on its own Monday',
+      CF.dedupLeads([CF.normalizeLeadWeek(weekLead)], [CF.normalizeAppointment(appt('W1', mon))]).length === 1);
+    // The control the rule was written for: a DAY job and its own timed visit.
+    const dayFeed = feed([dayLead], [appt('D1', mon)]);
+    ok('a day job with an appointment the same day is still shown once (the appointment)',
+      dayFeed.length === 1 && dayFeed[0].indexOf('Inspection') !== -1, JSON.stringify(dayFeed));
+    ok('...the same day job with the appointment on another day is shown twice',
+      feed([dayLead], [appt('D1', tue)]).length === 2);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
