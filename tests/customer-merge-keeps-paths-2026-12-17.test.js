@@ -119,8 +119,26 @@ class Col extends Q {
   async add(d) { const r = this.doc(); await r.set(d); return r; }
   async listDocuments() { return childNames(this.path).map((n) => new Ref(this.path + '/' + n)); }
 }
+// collectionGroup(name): every doc whose parent collection is `name`, with the == and < filters the retention cron uses.
+class GroupQ {
+  constructor(name, filters) { this.name = name; this.filters = filters; }
+  where(f, op, v) { return new GroupQ(this.name, this.filters.concat([[f, op, v]])); }
+  orderBy() { return this; }
+  limit() { return this; }
+  startAfter() { return this; }
+  async get() {
+    const docs = [];
+    for (const [p, d] of store) {
+      const segs = p.split('/');
+      if (segs.length < 2 || segs[segs.length - 2] !== this.name) continue;
+      const hit = this.filters.every(([f, op, v]) => (op === '==' ? d[f] === v : Number(d[f]) < (v && v.toMillis ? v.toMillis() : v)));
+      if (hit) docs.push(new Snap(new Ref(p), d));
+    }
+    return { docs, size: docs.length, empty: !docs.length };
+  }
+}
 const db = {
-  collection: (n) => new Col(n), doc: (p) => new Ref(p),
+  collection: (n) => new Col(n), doc: (p) => new Ref(p), collectionGroup: (n) => new GroupQ(n, []),
   batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { ops.forEach((f) => f()); } }; },
   async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
 };
@@ -147,7 +165,7 @@ const storage = {
 };
 const origLoad = Module._load;
 Module._load = function (req) {
-  if (req === 'firebase-admin/firestore') return { getFirestore: () => db, FieldValue: FV, Timestamp: { fromMillis: (m) => ({ toMillis: () => m }), fromDate: (d) => ({ toMillis: () => d.getTime() }) } };
+  if (req === 'firebase-admin/firestore') return { getFirestore: () => db, FieldValue: FV, Timestamp: { now: () => ({ toMillis: () => Date.now() }), fromMillis: (m) => ({ toMillis: () => m }), fromDate: (d) => ({ toMillis: () => d.getTime() }) } };
   if (req === 'firebase-admin/auth') return { getAuth: () => ({}) };
   if (req === 'firebase-admin/storage') return { getStorage: () => storage };
   if (req === 'firebase-admin/app') return { initializeApp: () => ({}), getApps: () => [{}] };
@@ -176,6 +194,7 @@ const PAPER = require(path.join(FN, 'paper-cert-logic.js'));
 const PING = require(path.join(FN, 'doc-link-ping.js'));
 const DLL = require(path.join(FN, 'doc-link-logic.js'));
 const LAC = require(path.join(FN, 'lead-artifact-cleanup.js'));
+const VIM = require(path.join(FN, 'integrations/voice-intelligence.js'));
 const express = require(path.join(FN, 'node_modules', 'express'));
 
 // ── the world ───────────────────────────────────────────────────────────────
@@ -998,6 +1017,122 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('...and Send for review', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
   r = await viewHtml('repL', 'doc-A');
   ok('...but the same file is not opened for somebody else on that lead', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n19. the recordings retention cron still expires a merged duplicate\'s call audio');
+  // A merge copies the duplicate's recordings rows onto the kept customer; the audio stays under audio/<uid>/<dup>/. The
+  // cron deletes an audio object only when the row sits at the lead whose folder holds it, which the copy does not. So once
+  // the duplicate was removed from Trash (its own row gone) nothing expired that audio while the kept customer lived.
+  const audioAt = (uid, lead, rec) => `audio/${uid}/${lead}/${rec}.webm`;
+  const seedRec = (lead, id, extra, uid) => {
+    const ap = audioAt(uid || OWNER, lead, id);
+    putFile(ap, 'invented audio bytes', 'audio/webm');
+    put(`leads/${lead}/recordings/${id}`, Object.assign({ status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: ap }, extra || {}));
+    return ap;
+  };
+  const runRetention = () => VIM.recordingRetentionCron.run({});
+  const trailOf = (dup) => [...store.keys()].find((k) => k.startsWith('customer_merges/') && store.get(k).dupId === dup);
+
+  // 19a. one merge: the copy expires the audio the duplicate's removal left behind
+  reset();
+  const recA = seedRec('dupL', 'R1');
+  await merge('keepL', 'dupL');
+  ok('the copied recordings row is stamped with the folder its audio is in', (store.get('leads/keepL/recordings/R1') || {}).pathLeadId === 'dupL', JSON.stringify(store.get('leads/keepL/recordings/R1')));
+  await removeFromTrash('dupL');
+  ok('baseline: the duplicate is removed, its audio is kept for the kept customer, the kept customer\'s copy of the row is there', objects.has(recA) && store.has('leads/keepL/recordings/R1'));
+  await runRetention();
+  ok('the cron deletes the audio through the kept customer\'s copy when its time is up', !objects.has(recA), objects.has(recA) ? 'audio still in Storage' : '');
+  ok('...and then the row', !store.has('leads/keepL/recordings/R1'));
+
+  // 19b. rows copied before the stamp existed carry only mergedFromLeadId
+  reset();
+  const recB = seedRec('dupL', 'R1');
+  await merge('keepL', 'dupL');
+  delete store.get('leads/keepL/recordings/R1').pathLeadId;
+  delete store.get('leads/keepL/recordings/R1').companyId;   // and a row older still has no companyId: the lead's company decides
+  await removeFromTrash('dupL');
+  await runRetention();
+  ok('a copy made before the stamp existed (mergedFromLeadId only, no companyId) expires its audio too', !objects.has(recB));
+
+  // 19c. what must never be deleted
+  reset();
+  const recThird = seedRec('thirdL', 'R7', { status: 'complete', hardDeleteAt: null });   // not due: only a forged row would reach it
+  const recOwn = seedRec('keepL', 'R9');
+  put('leads/keepL/recordings/forgeR', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recThird, pathLeadId: 'thirdL', mergedFromLeadId: 'thirdL' });
+  put('leads/keepL/recordings/R7', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recThird, pathLeadId: 'thirdL' });
+  await runRetention();
+  ok('a row that claims a lead which was never merged into this one deletes none of that lead\'s audio', objects.has(recThird), 'a third lead\'s audio was deleted');
+  ok('...and the row itself still goes, as every expired row does', !store.has('leads/keepL/recordings/forgeR') && !store.has('leads/keepL/recordings/R7'));
+  ok('a recording at the lead it names expires as before', !objects.has(recOwn) && !store.has('leads/keepL/recordings/R9'));
+
+  reset();
+  const recC = seedRec('dupL', 'R1');
+  await merge('keepL', 'dupL');
+  await removeFromTrash('dupL');
+  const tk = trailOf('dupL'); const tv = store.get(tk);
+  store.delete(tk);
+  await runRetention();
+  ok('with no merge trail on record the claim is not believed: the audio is kept', objects.has(recC));
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  store.set(tk, Object.assign({}, tv, { companyId: OTHER }));
+  await runRetention();
+  ok('a trail written for another company is not believed either', objects.has(recC));
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  store.set(tk, Object.assign({}, tv, { keepId: 'thirdL' }));
+  await runRetention();
+  ok('a trail that merged the lead into a different customer is not believed', objects.has(recC));
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  store.set(tk, tv);
+  failTrailRead = true;
+  await runRetention();
+  failTrailRead = false;
+  ok('a trail that cannot be read keeps the audio', objects.has(recC));
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  put('leads/keepL/recordings/zzz', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  store.delete('leads/keepL/recordings/R1');
+  await runRetention();
+  ok('a row whose id is neither the recording\'s nor its merge-renamed copy does not delete that audio', objects.has(recC));
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recC, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  await runRetention();
+  ok('...and the real copy, with the real trail, deletes it (the refusals above are the checks, not the fixture)', !objects.has(recC));
+
+  // ...and a row on the kept customer that names the duplicate's audio but was never copied by the merge (no stamp at all) is not one
+  reset();
+  const recLoose = seedRec('dupL', 'R1');
+  await merge('keepL', 'dupL');
+  await removeFromTrash('dupL');
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recLoose });
+  await runRetention();
+  ok('a row that names the duplicate\'s audio with no merge stamp on it deletes nothing of it (the trail alone is not enough)', objects.has(recLoose));
+
+  // 19d. the audio's uid segment must be somebody in the kept customer's tenant
+  reset();
+  const recAlien = seedRec('dupL', 'R1', null, OTHER);      // audio/<another company's uid>/dupL/R1.webm
+  store.delete('leads/dupL/recordings/R1');                 // not through the duplicate's own row: only the claim below reaches it
+  put('leads/keepL/recordings/R1', { status: 'soft_deleted', hardDeleteAt: 1000, companyId: OWNER, userId: OWNER, audioPath: recAlien, pathLeadId: 'dupL', mergedFromLeadId: 'dupL' });
+  put('customer_merges/trailAlien', { companyId: OWNER, keepId: 'keepL', dupId: 'dupL' });
+  await runRetention();
+  ok('audio under another company\'s uid is never deleted through a merged row', objects.has(recAlien));
+
+  // 19e. the copy of a recording the kept customer already had an id for is renamed; its audio still expires
+  reset();
+  const recDupE = seedRec('dupL', 'R1');
+  const recKeepE = seedRec('keepL', 'R1', { status: 'complete', hardDeleteAt: null });
+  await merge('keepL', 'dupL');
+  ok('the copy took the merge\'s renamed id', store.has('leads/keepL/recordings/m_dupL_R1'), JSON.stringify([...store.keys()].filter((k) => k.indexOf('/recordings/') !== -1)));
+  await removeFromTrash('dupL');
+  await runRetention();
+  ok('the renamed copy expires the duplicate\'s audio', !objects.has(recDupE));
+  ok('...and not the kept customer\'s own recording of the same id', objects.has(recKeepE) && store.has('leads/keepL/recordings/R1'));
+
+  // 19f. a chain A -> B -> C: the audio is in A's folder, the copy on C
+  reset();
+  const recChainA = seedRec('aL', 'R1'); const recChainB = seedRec('bL', 'R2');
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  ok('after two merges C\'s copy of A\'s recording still says A', (store.get('leads/cL/recordings/R1') || {}).pathLeadId === 'aL' && (store.get('leads/cL/recordings/R2') || {}).pathLeadId === 'bL', JSON.stringify([store.get('leads/cL/recordings/R1'), store.get('leads/cL/recordings/R2')]));
+  await removeFromTrash('aL'); await removeFromTrash('bL');
+  await runRetention();
+  ok('the audio of both earlier customers expires through the last one', !objects.has(recChainA) && !objects.has(recChainB), JSON.stringify([objects.has(recChainA), objects.has(recChainB)]));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

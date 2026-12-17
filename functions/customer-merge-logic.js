@@ -33,10 +33,11 @@ const SUB_COLLECTIONS = Object.freeze([
 ]);
 
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,
-// esign/<uid>/<id>/…): the merge stamps the original path owner on them (pathLeadId,
-// see path-owner.js) so the document, link or envelope keeps working on the kept record.
+// esign/<uid>/<id>/…, audio/<uid>/<id>/…): the merge stamps the original path owner on them
+// (pathLeadId, see path-owner.js) so the document, link or envelope keeps working on the kept
+// record, and the retention cron can still expire a recording's audio through the copy.
 const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens']);
-const PATH_STAMPED_SUB = Object.freeze(['documents']);
+const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
 const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 const digits10 = (v) => String(v == null ? '' : v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(-10);
