@@ -212,6 +212,12 @@ private preview (US only, API only, preview API version, needs a third-party
 surcharge app). Per Joe, no workaround was built. The live note still reads
 "Card payments include a 3% card processing fee."
 
+**Update 2026-12-16:** Joe chose to apply for Stripe's surcharge preview. Until
+Stripe grants it, the link keeps the 3% fee on every card, and the quote email,
+portal note and debit note already say so. Turning on the credit-only fee later
+is its own change: the link would use Stripe's automatic surcharge (preview API
+version, a surcharge provider app) in place of our own fee line.
+
 **Still open:**
 - The insurance scope PDF keeps its O&P ladder and Labor column, and the
   estimates.js insurance card shows the carrier's O&P (adjuster-facing; Joe to
