@@ -561,7 +561,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=1',
+      'js/tenant-rules-settings.js?v=2',
       'js/tenant-account-ui.js?v=21',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
