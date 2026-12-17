@@ -20,10 +20,12 @@
  *                 stage filter as "needs" (READY unless opts.all), oldest
  *                 first. A needs / missed row can be marked "Already
  *                 completed" — completedOffer + completionIssue below.
- *   fieldsFor(input) → { ok, fields } | { ok:false, error }
+ *   fieldsFor(input[, lead]) → { ok, fields } | { ok:false, error }
  *     input { date, start, days, week } → the lead's schedule fields,
  *     validated by NBDScheduleWindow.check (the same rules the firestore
- *     scheduleWindowOk and the Google sync read).
+ *     scheduleWindowOk and the Google sync read). lead (optional) is the
+ *     job as it is now: a row has no length input, so it supplies the
+ *     length the save keeps (keptLength).
  *
  * Week planning (Jo, 2026-09-29): "schedule jobs by assigning them to a week
  * and then refining… once I get it figured out closer by date I'll put a real
@@ -108,13 +110,29 @@
   }
 
   /**
+   * The length (minutes) a row save keeps (SCH-5, 2026-12-16). The row has no
+   * length input, and Edit Info and the stage-gate sheet do set one, so a
+   * save used to erase it: the homeowner's "2:30-4:00 pm" became "2:30 pm"
+   * after a date-only or crew-only change. Kept while the start time is the
+   * same and the job is one day; a cleared or new start, or a multi-day job,
+   * drops it, and a stored length the shared validator refuses is dropped
+   * rather than blocking the save. No lead passed → none, as before.
+   */
+  function keptLength(lead, date, start, days) {
+    const l = lead || {};
+    if (days !== 1 || !start || start !== str(l.scheduledStart)) return null;
+    const w = W().check({ scheduledDate: date, scheduledStart: start, scheduledDurationMin: l.scheduledDurationMin });
+    return w.ok ? w.window.durationMin : null;
+  }
+
+  /**
    * One row's inputs → lead fields. An exact date wins: days > 1 = a
    * multi-day project (end date); a start time with days 1 = an arrival time;
    * no time = all day — and any planned week is cleared. No date but a week →
    * scheduledWeek (that week's Monday) and no day. Neither → everything
    * cleared.
    */
-  function fieldsFor(input) {
+  function fieldsFor(input, lead) {
     const i = input || {};
     const date = str(i.date);
     const empty = { scheduledDate: '', scheduledStart: null, scheduledDurationMin: null, scheduledEndDate: null };
@@ -129,7 +147,7 @@
     const fields = {
       scheduledDate: date,
       scheduledStart: start,
-      scheduledDurationMin: null,
+      scheduledDurationMin: keptLength(lead, date, start, days),
       scheduledEndDate: days > 1 ? W().addDays(date, days - 1) : null,
     };
     const c = W().check(fields);
