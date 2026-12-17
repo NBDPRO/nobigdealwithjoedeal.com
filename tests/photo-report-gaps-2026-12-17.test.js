@@ -370,6 +370,9 @@ test('no "inspection" / "assessment" in customer-visible template text', () => {
   for (const f of ['functions/print/templates/inspection.hbs', 'functions/print/templates/photoReport.hbs']) {
     ok(f + ' has no "inspect…" or "assess…" in its text', !/inspect|assess/i.test(strip(read(f))));
   }
+  // The PDF footer label and seal for the roof check report (render-pdf.js).
+  ok('the renderer footer/seal for inspection.hbs carries no banned word',
+    !/inspection:\s*\{[^}]*(docType|seal): '[^']*(Inspect|Assess)/i.test(read('functions/render-pdf.js')));
 });
 
 (async () => {
