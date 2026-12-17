@@ -543,6 +543,16 @@ function _showRefreshedIndicator() {
   });
 }
 
+// insurance-claim.js and profit-tracker.js are plain defer scripts placed
+// AFTER this module in customer.html, so they may not have run yet when
+// loadCustomerData reaches their panels. Every defer script has run by
+// DOMContentLoaded (NBD-0308 follow-up, 2026-12-15).
+const _pageScriptsReady = new Promise((resolve) => {
+  if (document.readyState === 'complete') { resolve(); return; }
+  document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+  window.addEventListener('load', () => resolve(), { once: true });
+});
+
 async function loadCustomerData(id) {
   try {
     // CRITICAL: Set global customerId FIRST so all sub-loaders have it
@@ -1117,7 +1127,9 @@ async function loadCustomerData(id) {
       // count from one read of leads/{id}/documents, and renders its own
       // error state on failure (deliberately NOT an empty state, which is
       // what used to make a broken read look like a customer with no docs).
-      (async () => { try { await window.loadDocuments(id); }
+      // customer-documents.js is a defer script placed after this module, so it
+      // waits for the page's scripts (_pageScriptsReady) like the panels below.
+      (async () => { try { await _pageScriptsReady; await window.loadDocuments(id); }
         catch (e) { console.error('Documents load failed:', e); } })(),
       (async () => { try { await window.loadEstimates(id); }
         catch (e) { console.error('Estimates load failed:', e); } })(),
@@ -1125,12 +1137,6 @@ async function loadCustomerData(id) {
         catch (e) { console.error('Notes load failed:', e); } })(),
     ];
 
-    // Render Profit Tracker cost panel (external module)
-    try {
-      if (window.ProfitTracker?.renderCostPanel) {
-        window.ProfitTracker.renderCostPanel('profitPanel', id);
-      }
-    } catch (e) { console.warn('Profit panel render failed:', e.message); }
 
     // NOTE: there was a "Render Lead Scoring panel" block here calling
     // window.LeadScoring.renderScorePanel(). lead-scoring.js only ever
@@ -1143,19 +1149,31 @@ async function loadCustomerData(id) {
     // the old panel would have put two disagreeing 0-100 "lead scores" on
     // one screen. See the matching note in lead-scoring.js.
 
-    // Render Insurance Claim Workflow
-    try {
-      if (window.InsuranceClaim?.renderClaimWorkflow) {
-        window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow', id);
-      }
-    } catch (e) { console.warn('Claim workflow render failed:', e.message); }
+    // Profit Tracker cost panel and Insurance Claim Workflow (external
+    // modules). NBD-0308: these used to run after the awaited loads above,
+    // which gave their scripts time to load. They now wait for the page's
+    // scripts instead (_pageScriptsReady), so they never find them missing.
+    _sectionLoads.push((async () => {
+      await _pageScriptsReady;
+      try {
+        if (window.ProfitTracker?.renderCostPanel) {
+          window.ProfitTracker.renderCostPanel('profitPanel', id);
+        }
+      } catch (e) { console.warn('Profit panel render failed:', e.message); }
+      try {
+        if (window.InsuranceClaim?.renderClaimWorkflow) {
+          window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow', id);
+        }
+      } catch (e) { console.warn('Claim workflow render failed:', e.message); }
+    })());
 
     // Load new portal sections (timeline, invoices, photos by phase, reports, documents, communication log)
     // Both live in customer-tasks-ui.js, registry-only (Globals Tranche 3
     // T3-C, 2026-09-18). Deliberately unguarded, as before: a missing entry
     // throws into this catch and skips BOTH, exactly like the old window calls.
     // NBD-0308: started alongside the loads above, not after them.
-    _sectionLoads.push((async () => { try {
+    // customer-tasks-ui.js is also placed after this module: wait for the page's scripts.
+    _sectionLoads.push((async () => { await _pageScriptsReady; try {
       await window.__NBD_CALL_REGISTRY.loadNewPortalSections(id);
       // Setup contact tab
       window.__NBD_CALL_REGISTRY.setupContactTab(lead);
