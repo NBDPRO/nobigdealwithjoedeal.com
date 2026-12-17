@@ -1,8 +1,8 @@
 /**
  * tests/deposit-rule.test.js — ONE deposit rule, and every surface prints it.
  *
- * Jo's rule (2026-09-25): cash under $2,000 no deposit; cash $2,000+ 50% at
- * signing, balance on completion; insurance the deductible + the ACV payment
+ * Jo's rule (2026-09-25; threshold edge 2026-12-17): cash $2,000 or less no
+ * deposit; cash over $2,000 50% at signing, balance on completion; insurance the deductible + the ACV payment
  * (the carrier's first check) up front when possible, the deductible the
  * minimum and never waived / reduced. Before this suite the app answered five
  * ways at once: V2's on-screen Retail Quote fell back to 50/50, the server
@@ -171,10 +171,16 @@ const CASES = [
     dep: 0, bal: 199999, label: 'Due at signing', value: 'No deposit',
     summary: 'No deposit. The full $1,999.99 is due on completion.',
     rows: [['Payment in full', 'On completion', '$1,999.99']] },
+  // Exactly $2,000.00 is paid in full at completion; the 50% deposit is only
+  // OVER $2,000 (Joe, 2026-12-14 / 12-17). This pin read 50% until then.
   { name: 'cash $2,000.00', mode: 'cash', total: 2000,
-    dep: 100000, bal: 100000, label: 'Due at signing', value: '$1,000',
-    summary: '50% deposit of $1,000 due at signing; balance of $1,000 due on completion.',
-    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000']] },
+    dep: 0, bal: 200000, label: 'Due at signing', value: 'No deposit',
+    summary: 'No deposit. The full $2,000 is due on completion.',
+    rows: [['Payment in full', 'On completion', '$2,000']] },
+  { name: 'cash $2,000.01', mode: 'cash', total: 2000.01,
+    dep: 100000, bal: 100001, label: 'Due at signing', value: '$1,000',
+    summary: '50% deposit of $1,000 due at signing; balance of $1,000.01 due on completion.',
+    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
   { name: 'cash $6,988.13', mode: 'cash', total: 6988.13,
     dep: 350000, bal: 348813, label: 'Due at signing', value: '$3,500',
     summary: '50% deposit of $3,500 due at signing; balance of $3,488.13 due on completion.',
