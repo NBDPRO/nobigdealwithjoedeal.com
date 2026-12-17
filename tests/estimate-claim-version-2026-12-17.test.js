@@ -283,11 +283,16 @@ section('E. Claim version — like-kind scope only');
   ok('claim version: every like-kind line with its quantity', /Synthetic shingles/.test(h) && /Synthetic flashing/.test(h) && /20\.00 SQ|20 SQ/.test(h) && /33(\.00)? LF/.test(h));
   ok('claim version: an obvious total ($5,125) in the header and the summary', (h.match(/\$5,125/g) || []).length >= 2);
   ok('claim version: no packages / tiers, no upgrade or upsell copy', !/tier-card|Good \/ Better|Better\/Best|three tiers|Our recommendation|upgrade/i.test(h.replace(/<style[\s\S]*?<\/style>/g, '')));
-  ok('claim version: no deposit, payment-plan or financing copy', !/deposit|financ|per month|\/mo\b|down payment/i.test(h));
+  ok('claim version: no deposit, payment-plan or financing copy', !/deposit|financing|finance|per month|\/mo\b|down payment|balance due/i.test(h));
   ok('claim version: no "matching", "inspection" or "assessment" wording', !/matching|inspection|assessment/i.test(h));
   ok('claim version: no signature block (documentation, not an agreement)', !/<h2>Signatures<\/h2>/.test(h));
   ok('claim version: the claim details still head it', /Test Mutual/.test(h) && /CLM-1/.test(h));
-  ok('claim version: the NBD Document Standard palette (navy #1A3057 / orange #BD5728)', /#1a3057/i.test(h) && /#bd5728/i.test(h));
+  const firstStyle = (html) => (html.match(/<style>[\s\S]*?<\/style>/) || [''])[0];
+  const itemizedHtml = FIN.formatEstimate(ins, 'insurance-scope', cmeta).html;
+  ok('claim version: the same house style as the Itemized copy (identical base stylesheet, brand orange #BD5728)',
+    !!firstStyle(h) && firstStyle(h) === firstStyle(itemizedHtml) && /#BD5728/i.test(firstStyle(h)));
+  ok('the Itemized copy itself is unchanged by the claim version: still titled and signed as before',
+    /<h2>Signatures<\/h2>/.test(itemizedHtml) && !/Claim Version/.test(itemizedHtml) && !/Like-kind/.test(itemizedHtml));
 
   const withUpgrade = Object.assign({}, ins, { lines: ins.lines.concat([{ code: 'UPG X', name: 'Designer shingle upgrade', quantity: 1, unit: 'EA', upgrade: true, retailTotal: 900, retailPerUnit: 900 }]) });
   const bad = safe(() => FIN.formatEstimate(withUpgrade, 'claim-version', cmeta));
