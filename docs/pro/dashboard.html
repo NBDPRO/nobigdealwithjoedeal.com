@@ -4988,6 +4988,10 @@
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(max(124px,min((100% - 16px) / 3 - 1px,(652px - 100%) * 10000)),1fr));gap:8px;margin-bottom:14px;" id="billingPlanCards">
               <!-- Rendered by JS below -->
             </div>
+            <!-- Shown by renderBillingTab in place of the Upgrade buttons for a rep or
+                 manager (only the owner, a company_admin and a platform admin may
+                 start a checkout; Jo 2026-12-16). -->
+            <p class="meta-12-mb14" id="billingPlanChangeNote" hidden>Ask the owner or an admin to change the plan.</p>
             <div style="text-align:center;">
               <a href="/pro/pricing.html" style="font-size:12px;color:var(--orange);text-decoration:none;font-weight:600;">View full pricing page with feature comparison →</a>
             </div>
@@ -5015,7 +5019,7 @@
         </div>
       </div><!-- /stab-panel-billing -->
 
-      <script src="js/dashboard-billing-tab.js?v=4"></script>
+      <script src="js/dashboard-billing-tab.js?v=5"></script>
       <script src="js/dashboard-connect-tab.js?v=4"></script>
 
       <!-- ══ TAB: NOTIFICATIONS ══ -->
