@@ -131,7 +131,10 @@ async function handleMergeCustomers(request, deps) {
       updatedAt: now,
     }));
     tx.update(dupRef, { deleted: true, deletedAt: now, mergedInto: keepId, mergedAt: now, mergedBy: auth.uid, updatedAt: now });
-    tx.set(db.collection('customer_merges').doc(), Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now }, out));
+    // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
+    // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.
+    tx.set(db.collection('customer_merges').doc(), Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
+      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, out));
   });
   return Object.assign({ ok: true, dryRun: false, keepId, dupId }, out);
 }

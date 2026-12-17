@@ -376,9 +376,11 @@ exports.onLeadDeleted = onDocumentDeleted(
     // and left their files for it. Only when this lead's own files are being reaped too: a lead
     // merged into a customer that still exists leaves everything to that customer.
     const dupFolders = [];
+    let dupOwnerCandidates = [];
     if (!reserved && !keepStorage) {
       const gone = await PO.removedMergedDups(db, leadId, lead);
       for (const id of gone.ids) if (id !== leadId && !isReservedLeadId(id)) dupFolders.push(id);
+      dupOwnerCandidates = gone.uids;
       for (const n of gone.notes) failures.push(n);
     }
 
@@ -577,13 +579,18 @@ exports.onLeadDeleted = onDocumentDeleted(
     // The subtree's last look at the lead may be minutes old.
     if (!reserved) await watch.refresh();
     let prefixStopped = false;
-    // Whose folder in whose uid: this lead's, then each removed merged duplicate's. The uids are the
-    // same tenant-confined set for both (prefixUids), so a duplicate's folder under another
-    // company's uid is never listed.
+    // Whose folder in whose uid: this lead's, then each removed merged duplicate's. Both are tenant-confined,
+    // so a folder under another company's uid is never listed. A duplicate's folders are also looked for under the
+    // owner uid its trail row recorded (a rep no copied row names), checked against this lead's company like any
+    // other uid taken from data.
     const folders = [];
     if (!reserved && !keepStorage) {
       for (const uid of prefixUids) folders.push({ uid, folderId: leadId });
-      for (const folderId of dupFolders) for (const uid of prefixUids) folders.push({ uid, folderId });
+      const dupUids = new Set(prefixUids);
+      if (dupFolders.length && dupOwnerCandidates.length) {
+        for (const u of await tenantUids(db, dupOwnerCandidates, lead, failures)) dupUids.add(u);
+      }
+      for (const folderId of dupFolders) for (const uid of dupUids) folders.push({ uid, folderId });
     }
     for (const { uid, folderId } of folders) {
       for (const { prefix, flat } of LEAD_KEYED_PREFIXES) {

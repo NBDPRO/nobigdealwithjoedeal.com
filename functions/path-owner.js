@@ -267,12 +267,13 @@ async function mergedAwayState(db, leadId, lead) {
  * left out and not walked past: it reaps its own folders when it is removed, and so do the
  * duplicates merged into it.
  *
- * Returns { ids, notes }: the duplicates to reap and what could not be settled. The caller
- * still confines every uid to the customer's company and skips a reserved id; nothing here
- * says which uid's folder to look in.
+ * Returns { ids, uids, notes }: the duplicates to reap, the owner uid each trail row recorded for
+ * them (dupUserId, written by the merge; rows from before it have none), and what could not be
+ * settled. The uids are only candidates, like every uid taken from data: the caller still
+ * confines every uid to the customer's company and skips a reserved id.
  */
 async function removedMergedDups(db, keepId, lead) {
-  const out = { ids: [], notes: [] };
+  const out = { ids: [], uids: [], notes: [] };
   const tenant = tenantOf(lead);
   if (!validId(keepId) || !tenant) return out;
   const seen = [keepId];
@@ -294,6 +295,7 @@ async function removedMergedDups(db, keepId, lead) {
         if (still) continue;
         out.ids.push(m.dupId);
         below.push(m.dupId);
+        if (typeof m.dupUserId === 'string' && m.dupUserId && out.uids.indexOf(m.dupUserId) === -1) out.uids.push(m.dupUserId);
       }
     }
     level = below;

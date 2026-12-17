@@ -1134,6 +1134,60 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   await runRetention();
   ok('the audio of both earlier customers expires through the last one', !objects.has(recChainA) && !objects.has(recChainB), JSON.stringify([objects.has(recChainA), objects.has(recChainB)]));
 
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n20. removing the kept customer after its duplicate: a folder under a rep only the duplicate knew is reaped too');
+  // The kept customer's removal looks for a removed duplicate's folders under the uids its own data names. A rep of the
+  // company whose uid only the DUPLICATE's lead document carried (no copied row names it) was never looked in. The merge
+  // now writes the duplicate's owner uid on its customer_merges row (the trail only the server writes).
+  const repLeft = async () => {
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('leads/dupL', { userId: REPB, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+    const left = { audio: `audio/${REPB}/dupL/memo1.webm`, photo: `photos/${REPB}/dupL/p1.jpg`, other: `audio/${OWNER}/dupL/memo2.webm`, keeper: `audio/${OWNER}/keepL/memo3.webm` };
+    putFile(left.audio, 'invented audio', 'audio/webm'); putFile(left.photo, 'invented photo', 'image/jpeg'); putFile(left.other, 'invented audio', 'audio/webm');
+    putFile(left.keeper, 'invented audio', 'audio/webm');   // the kept customer's own, named by no row: only the folder sweep finds it
+    put('photos/p1', { leadId: 'dupL', userId: REPB, companyId: OWNER, storagePath: left.photo });
+    put('leads/dupL/notes/n1', { text: 'synthetic' });
+    await merge('keepL', 'dupL');
+    return left;
+  };
+  let left = await repLeft();
+  const trail20 = store.get(trailOf('dupL'));
+  ok('the merge records the duplicate\'s owner uid on its trail row, next to the ids it always had', trail20.dupUserId === REPB && trail20.keepId === 'keepL' && trail20.dupId === 'dupL' && trail20.companyId === OWNER, JSON.stringify(trail20));
+  ok('...and the back-links are written as before', store.get('leads/dupL').mergedInto === 'keepL' && JSON.stringify(store.get('leads/keepL').mergedLeadIds) === '["dupL"]');
+  await removeFromTrash('dupL');
+  ok('baseline: the duplicate removed first, every file stays for the kept customer', objects.has(left.audio) && objects.has(left.photo) && objects.has(left.other));
+  await removeFromTrash('keepL');
+  ok('then the kept customer is removed: the rep\'s audio and photo folders of the duplicate are reaped', !objects.has(left.audio) && !objects.has(left.photo), JSON.stringify([objects.has(left.audio), objects.has(left.photo)]));
+  ok('...and the owner\'s folder of the duplicate, as before', !objects.has(left.other));
+  ok('...and the kept customer\'s own folder (an object no row names)', !objects.has(left.keeper));
+
+  // A trail row written before the merge recorded the uid has none: it behaves as it did, and does not fail.
+  left = await repLeft();
+  delete store.get(trailOf('dupL')).dupUserId;
+  await removeFromTrash('dupL');
+  await removeFromTrash('keepL');
+  ok('a trail row with no dupUserId reaps what it always did (the owner\'s folder) and keeps the rest for a hand look', !objects.has(left.other) && objects.has(left.audio) && objects.has(left.photo), JSON.stringify([objects.has(left.other), objects.has(left.audio), objects.has(left.photo)]));
+
+  // The uid on the row is a candidate, checked against the kept customer's company like every other uid.
+  const alienAudio = `audio/${OTHER}/dupL/memo9.webm`; const strayAudio = `audio/strayUid42/dupL/memo8.webm`; const noneAudio = `audio/noUserUid77/dupL/memo7.webm`;
+  for (const [what, uid] of [['another company\'s uid', OTHER], ['a user of another company', 'strayUid42'], ['a uid with no users document', 'noUserUid77'], ['a number', 42], ['a path', OWNER + '/../' + OTHER]]) {
+    left = await repLeft();
+    putFile(alienAudio, 'invented audio', 'audio/webm'); putFile(strayAudio, 'invented audio', 'audio/webm'); putFile(noneAudio, 'invented audio', 'audio/webm');
+    put('users/strayUid42', { companyId: OTHER });
+    store.get(trailOf('dupL')).dupUserId = uid;
+    await removeFromTrash('dupL');
+    await removeFromTrash('keepL');
+    ok('a recorded uid that is ' + what + ' is never listed', objects.has(alienAudio) && objects.has(strayAudio) && objects.has(noneAudio), JSON.stringify([objects.has(alienAudio), objects.has(strayAudio), objects.has(noneAudio)]));
+    ok('...and the rep\'s own folders are then only found the way they were before (kept for a hand look)', objects.has(left.audio) && objects.has(left.photo) && !objects.has(left.other));
+  }
+
+  // A duplicate that has no owner on record writes no empty field.
+  reset();
+  put('leads/dupL', { companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
+  await merge('keepL', 'dupL');
+  ok('a duplicate with no userId leaves the field off the trail row', !('dupUserId' in store.get(trailOf('dupL'))), JSON.stringify(store.get(trailOf('dupL'))));
+
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);
