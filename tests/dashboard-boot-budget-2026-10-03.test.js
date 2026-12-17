@@ -457,7 +457,9 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-11-18 (attic acknowledgment, phase 3): attic-panel.js, attic-ack.js, attic-ack-text.js (lazy docgen group,
 // dark behind docAtticAckV1) + the signature widget's tick controls: shipped local 1370 -> 1385 KB.
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
-const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 196 * 1024,
+// deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
+// work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
   localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1387 * 1024, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
