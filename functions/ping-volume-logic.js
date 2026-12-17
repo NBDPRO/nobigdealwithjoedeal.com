@@ -208,6 +208,40 @@ function digestUnchanged(last, items, nowMs) {
   return !!(last && last.ymd === etYmd(nowMs) && last.sig && last.sig === digestSig(items));
 }
 
+// ── (c2) 2026-12-10: the 15:15 calls email lists what is NEW, not the standing list ──
+// Jo: "stop resending the same ~40 open items every day. Only email new or
+// due-today promises." digestSig above only compared the SAME day's list, so a
+// standing list went out again every afternoon. The stamp now also keeps one key
+// per listed item; the email lists the items whose key is not there (new, or
+// changed), plus any dated item that is due today.
+const DIGEST_KEYS_MAX = 500;
+/** One item as a digest remembers it: id | kind | a short hash of its promise texts. A new promise on an old call, or a call that turned urgent, is a different key; the same item day after day is not. */
+function itemKey(i) {
+  const texts = ((i && i.promises) || []).join('~');
+  let h = 5381;
+  for (let k = 0; k < texts.length; k++) h = ((h << 5) + h + texts.charCodeAt(k)) | 0;
+  return [String((i && (i.callId || i.leadId)) || ''), (i && i.kind) || '', (h >>> 0).toString(36)].join('|');
+}
+const digestKeys = (items) => Array.from(new Set((items || []).map(itemKey))).slice(0, DIGEST_KEYS_MAX);
+/**
+ * Due today = a dated follow-up or promise whose date IS today. Urgent and
+ * no-customer rows carry a stand-in date (today) whenever they have none, so
+ * they never count: they are listed once, when new.
+ */
+const dueToday = (i, todayYmd) => !!(i && (i.kind === 'due' || i.kind === 'promise') && i.due && i.due === todayYmd);
+/**
+ * What the calls email lists. `last` = integrations/digestSig as the last brief
+ * or sweep left it. With no keys on it (the doc predates this rule, or could not
+ * be read) there is no baseline: list what is due today plus what started in the
+ * last 24 h, never the whole standing list; the stamp this run writes becomes
+ * the baseline.
+ */
+function sweepFresh({ last, items, todayYmd, nowMs }) {
+  const keys = last && Array.isArray(last.keys) ? new Set(last.keys) : null;
+  const isNew = keys ? (i) => !keys.has(itemKey(i)) : (i) => Number(i.startedAtMs) >= nowMs - 24 * 3600000;
+  return { fresh: (items || []).filter((i) => dueToday(i, todayYmd) || isNew(i)), baseline: !keys };
+}
+
 // ── (b) F6: the one-line summary the brief carries for repeat low-value numbers ──
 /**
  * Unlabelled numbers with 2+ open "unknown number" / "missed call" calls in the
@@ -261,6 +295,6 @@ const thursdayAlreadyPushed = (row) => !!(row && row.notifyState && row.notifySt
 
 module.exports = {
   DAY, PERSON_PUSH_DAY_MAX, LOW_RE, etYmd, kindOf, isLow, personFacts, planPush, applyRun, emailedToday,
-  digestSig, digestUnchanged, quietNumbers, quietNumberLines, mergePush,
+  digestSig, digestUnchanged, itemKey, digestKeys, dueToday, sweepFresh, quietNumbers, quietNumberLines, mergePush,
   inQuietHours, holdThursday, thursdayAlreadyPushed,
 };

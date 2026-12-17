@@ -584,6 +584,8 @@
     create_job:     'job_created',
     start_install:  'install_in_progress',
     close_job:      'closed',
+    // Jo's live test (2026-12-12): Invoiced → paid in full.
+    mark_paid:      'final_payment',
     // 2026-09-15 (Warranty Claim lane): both route through moveCard() same as
     // every other kind:'stage' action above — the actual UI (gathering a
     // reason/description, or requiring resolution notes) is a GUARD inside
@@ -680,6 +682,17 @@
     const tab = params.get('tab');
     if (tab !== 'crm' && tab !== 'leads') return null;
     return params.get('lead') || params.get('leadId') || null;
+  }
+
+  // A deep link that waits for leads must not act after the user has moved on:
+  // it used to pop the lead over a view they had clicked to, or send them to
+  // the customer page (Dec 13 gutter review, bug 1). True once they click,
+  // tap or press a key.
+  function userActedSince() {
+    let acted = false;
+    const on = (e) => { if (e.isTrusted) acted = true; };
+    ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, on, { capture: true, once: true }));
+    return () => acted;
   }
 
   function _logLeadActivity(leadId, actionId, label) {
@@ -1575,7 +1588,7 @@
   // and leave nbd_last_uid on the previous account so the next load retries.
   const _PURGE_WAIT_MS = 5000;
   // Work, not cache: the normal purge keeps these too (nbd-auth.js KEEP, 2026-10-04).
-  const _FAIL_CLOSED_KEEP = ['nbd_last_uid', 'nbd_d2d_sync_queue', 'nbd_d2d_queue_last_known_size'];
+  const _FAIL_CLOSED_KEEP = ['nbd_last_uid', 'nbd_d2d_sync_queue', 'nbd_d2d_queue_last_known_size', 'nbd_v2_kept_drafts_v1'];
   function _failClosedClear(uid) {
     // Another tab may have settled this very switch meanwhile: then B's own keys are live, not A's.
     try { if (uid && localStorage.getItem('nbd_last_uid') === uid) return; } catch (_) { /* unreadable: clear */ }
@@ -2465,10 +2478,12 @@
       // through to a BLANK new-lead form, which saves a duplicate (R14,
       // 2026-09-28; the customer page's "Open full editor" lands here).
       window.history.replaceState({}, '', '/pro/dashboard.html' + window.location.hash);
+      const _acted = userActedSince();
       (async () => {
         for (let i = 0; i < 40 && window._leadsLoaded !== true; i++) {
           await new Promise(r => setTimeout(r, 250));
         }
+        if (_acted()) return;
         goTo('crm');
         if ((window._leads || []).some(l => l && l.id === editId)) {
           editLead(editId);
@@ -2487,10 +2502,12 @@
       //    rep's cache opens on its customer page instead of doing nothing.
       const _openId = leadDeepLinkId(urlParams);
       window.history.replaceState({}, '', '/pro/dashboard.html' + window.location.hash);
+      const _acted = userActedSince();
       (async () => {
         for (let i = 0; i < 40 && window._leadsLoaded !== true; i++) {
           await new Promise(r => setTimeout(r, 250));
         }
+        if (_acted()) return;
         goTo('crm');
         const _hit = (window._leads || []).some(l => l && l.id === _openId);
         if (_hit && typeof window.openCardDetailModal === 'function') {
@@ -3167,8 +3184,12 @@
       // Archive (2026-11-14): archived leads leave the board, kanban, map,
       // search and every other reader of window._leads; the Archived drawer
       // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
+      // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
+      // as 'Other' on every board, report and picker, and the next save of the
+      // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
+      const _legacySrc = (l) => { if (/^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
-        .map(d => ({id:d.id,...d.data()}))
+        .map(d => _legacySrc({id:d.id,...d.data()}))
         .filter(l => !l.deleted)
         .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
         .filter(l => {
@@ -3206,6 +3227,11 @@
       // must not act on it. The cards still render; a re-read is scheduled
       // for when the server can answer.
       window._leadsFromCache = _anyFromCache;
+      // The read answered, so an earlier failed attempt no longer describes the
+      // board. The error was only ever cleared on an account switch, so a cold-
+      // start failure followed by a good retry kept the "Data not loaded" pill
+      // up (and the CRM diagnostic armed) over a loaded board (2026-12-12).
+      window._loadLeadsLastError = null;
       if (!_anyFromCache) { window._leadsLoaded = true; _leadsCacheRetries = 0; }
       else _scheduleServerLeadsReload();
       _leadsCacheUid = finalUid;
@@ -3397,7 +3423,12 @@
       }
     }, 2400);
     // Render KPI analytics row on home dashboard (with margin card)
-    if (typeof renderKPIRow === 'function') setTimeout(() => {
+    // analytics-kpi.js (renderKPIRow) is lazy since 2026-12-10 (ScriptLoader
+    // 'analytics'; goTo('dash') asks for it). This step waits for it, and only
+    // while the Dashboard view's #kpiRow is mounted, so Home never fetches it.
+    // Once loaded, loadBundle resolves at once.
+    const _paintKpiRow = () => {
+      if (typeof renderKPIRow !== 'function') return;
       renderKPIRow();
       // Inject margin KPI card if profit data exists
       if (window.ProfitTracker?.getMarginKPICard) {
@@ -3412,7 +3443,8 @@
       // registers it (Globals Tranche 3 T3-C); a missing entry is a no-op.
       const _nbdReg = window.__NBD_CALL_REGISTRY;
       if (_nbdReg && typeof _nbdReg.renderDoorsVerifiedCard === 'function') _nbdReg.renderDoorsVerifiedCard();
-    }, 200);
+    };
+    setTimeout(() => { if (document.getElementById('kpiRow') && window.ScriptLoader) window.ScriptLoader.loadBundle('analytics').then(_paintKpiRow); }, 200);
     // Auto-check for review requests on recently closed jobs
     if (window.ReviewEngine?.checkAutoReviews) setTimeout(() => window.ReviewEngine.checkAutoReviews(), 3000);
     // Keep the Customers map layer in step with the book (no-op unless the
@@ -4528,7 +4560,9 @@
                 // prompt "Use this new estimate's $0 instead?" — which reads as a
                 // broken estimate rather than a warning, and clicking through
                 // wiped the deal's value from the kanban, KPIs and leaderboard.
-                if (!_canStampJobValue(newVal)) {
+                // Same amount already on the customer (in whole cents: 1234.5600000000002 is
+                // 1234.56): nothing to choose, move the pointer only.
+                if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
                   await updateDoc(leadRef, {
                     primaryEstimateId: ref2.id,
                     lastEstimateAt: serverTimestamp(),
@@ -4625,8 +4659,9 @@
       delete copy.createdAt;
       delete copy.updatedAt;
       // A copy is a new, unsigned estimate: no signature state, and never the
-      // server-only signed price (firestore.rules refuses it on create).
-      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt']
+      // server-only signed price (firestore.rules refuses it on create). It was
+      // never sent either, so it carries no "Estimate sent" stamp.
+      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents']
         .forEach((k) => { delete copy[k]; });
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);
@@ -4734,11 +4769,18 @@
               } else {
                 const existingVal = Number(lead.jobValue) || 0;
                 const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-                const useNew = await ask(
+                // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
+                const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
+                const useNew = !sameAmount && await ask(
                   `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
                   `Use this estimate's $${newVal.toLocaleString()} instead?`
                 );
-                if (useNew) {
+                if (sameAmount) {
+                  await updateDoc(leadRef, {
+                    primaryEstimateId: id,
+                    lastEstimateAt: serverTimestamp(),
+                  });
+                } else if (useNew) {
                   await updateDoc(leadRef, {
                     jobValue: newVal,
                     primaryEstimateId: id,
@@ -6486,6 +6528,8 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
+    if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6799,7 +6843,15 @@
   };
 
   const _saveCompanyProfileSettings = async function () {
+    // Estimate scope boxes -> { error, write }, read by the lazy estimate-scope-settings.js.
+    // Until that file has loaded nothing is written for them, so a stored value is never cleared.
+    const scopeRes = typeof window._estimateScopeRead === 'function' ? window._estimateScopeRead() : { error: null, write: null };
+    if (scopeRes.error) {
+      if (typeof showToast === 'function') showToast(scopeRes.error, 'error');
+      return;
+    }
     const overrides = _cpReadFormToProfile();
+    if (scopeRes.write) overrides.estimateScope = scopeRes.write;
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');

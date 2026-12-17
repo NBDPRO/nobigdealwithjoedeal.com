@@ -9,18 +9,23 @@
  *   build_day_set the build date is set or moved on a signed job
  *   job_done      the job reaches the final walkthrough
  *
- * Sends ONLY when all of these hold, every one failing closed:
+ * DRAFTS ONLY (Joe, 2026-12-12 live test: nothing may auto-send to a
+ * customer). Each moment becomes a draft in the lead's "Docs to review" queue
+ * (leads/{id}/doc_drafts/pmoment_*); the rep reviews it and presses Send. The
+ * send goes through the server's draft send (doc-draft-send.js), where the
+ * kill switch, do-not-contact, the unsubscribe register, the CAN-SPAM footer
+ * and List-Unsubscribe headers all run. Nothing here calls an email provider.
+ *
+ * A draft is made ONLY when all of these hold, every one failing closed:
  *   - env PORTAL_MOMENT_EMAILS_ENABLED === 'true' (checked before any read)
  *   - messaging_controls/automations.portalMomentEmail === true, the global
  *     customer switch and the email switch (MessagingControls.automationStatus)
  *   - the lead is NBD's (the sender is Joe's own address; tenants need their
  *     own sender before this can speak for them)
  *   - the address is not on the suppression register and NBD's postal
- *     address is set (Suppression.gateCommercialEmail: List-Unsubscribe
- *     headers + footer on every email)
- *   - the per-recipient daily cap
- *   - a one-time claim doc portal_moment_sends/{id} created BEFORE the send
- *     (a redelivered trigger or a second write can never send twice)
+ *     address is set (Suppression.gateCommercialEmail)
+ *   - a one-time claim doc portal_moment_sends/{id} created BEFORE the draft
+ *     (a redelivered trigger or a second write can never draft twice)
  *
  * Wording (KY + crews): no claim / carrier / adjuster words, no "our team".
  * The portal link is an existing live link with at least 7 days left, else a
@@ -29,18 +34,13 @@
 'use strict';
 
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
-const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const HP = require('./homeowner-progress');
 const SW = require('./schedule-window');
 
-const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
-const EMAIL_FROM = defineSecret('EMAIL_FROM');
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
 const AUTOMATION_KEY = 'portalMomentEmail';
 const ENV_FLAG = 'PORTAL_MOMENT_EMAILS_ENABLED';
-const RECIPIENT_DAILY_CAP = 3;
 const LINK_MIN_LIFE_MS = 7 * 86_400_000;
 
 // ALL customer-facing wording. Edit here, nowhere else.
@@ -140,10 +140,10 @@ function claimId(leadId, m) {
 /** A live portal link with >= 7 days left, else a fresh 30-day one. */
 async function portalLinkFor(db, leadId, lead) {
   const PAS = require('./portal-after-signing');
-  const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(20).get();
+  const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get();
   const rows = qs.docs.map((d) => {
     const x = d.data() || {};
-    return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid,
+    return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid, purpose: x.purpose,
       expiresAtMs: x.expiresAt && x.expiresAt.toMillis ? x.expiresAt.toMillis() : 0, uses: x.uses, maxUses: x.maxUses };
   });
   const reuse = PAS.portalUrlFor(rows, leadId, lead.userId, Date.now() + LINK_MIN_LIFE_MS);
@@ -152,82 +152,96 @@ async function portalLinkFor(db, leadId, lead) {
   return 'https://nobigdealwithjoedeal.com/pro/portal.html?token=' + minted.token;
 }
 
+/** The Docs-to-review kind for each moment (doc-drafts-logic.js PORTAL_MOMENT_KINDS). */
+const DRAFT_KIND = Object.freeze({ booked: 'portal_booked', build_day_set: 'portal_build_day', job_done: 'portal_job_done' });
+
 /**
- * Send one moment email if every gate allows it. Never throws.
- * deps (tests): { db, env, resend, nowMs }
+ * Put one moment email in the lead's "Docs to review" queue as a DRAFT if
+ * every gate allows it. NEVER sends (Joe, 2026-12-12: nothing auto-sends to a
+ * customer). The rep reviews it and presses Send, which goes through the
+ * server's draft send (doc-draft-send.js): kill switch, do-not-contact, the
+ * unsubscribe register, footer and headers all run there, at send time.
+ * Never throws.
+ * deps (tests): { db, env, nowMs }
  */
-async function sendMoment(leadId, m, deps) {
+async function draftMoment(leadId, m, deps) {
   const d = deps || {};
-  const env = d.env || process.env;
   // Literal read so flags-registry-drift sees the flag in use.
   const envOn = (d.env ? d.env.PORTAL_MOMENT_EMAILS_ENABLED : process.env.PORTAL_MOMENT_EMAILS_ENABLED) === 'true';
-  if (!envOn) { logger.info('portal_moment_dark', { moment: m.moment }); return { sent: false, reason: 'env_flag_off' }; }
+  if (!envOn) { logger.info('portal_moment_dark', { moment: m.moment }); return { drafted: false, reason: 'env_flag_off' }; }
   const db = d.db || getFirestore();
   const MessagingControls = require('./messaging-controls');
   const auto = await MessagingControls.automationStatus(db, AUTOMATION_KEY, 'email', true);
-  if (!auto.enabled) return { sent: false, reason: auto.reason };
+  if (!auto.enabled) return { drafted: false, reason: auto.reason };
   let claimRef = null;
   try {
     const snap = await db.doc('leads/' + leadId).get();
     const lead = snap.exists ? snap.data() || {} : null;
-    if (!lead || lead.deleted === true) return { sent: false, reason: 'no_lead' };
+    if (!lead || lead.deleted === true) return { drafted: false, reason: 'no_lead' };
     // Archived (2026-11-15): archiving a lead can mean "do not contact".
-    if (lead.archived === true) return { sent: false, reason: 'archived' };
+    if (lead.archived === true) return { drafted: false, reason: 'archived' };
     const tenant = String(lead.companyId || lead.userId || '');
-    if (!require('./zelle-contact').isNbdCompany(tenant)) return { sent: false, reason: 'not_nbd' };
+    if (!require('./zelle-contact').isNbdCompany(tenant)) return { drafted: false, reason: 'not_nbd' };
     const email = String(lead.email || '').trim();
-    if (!EMAIL_RE.test(email)) return { sent: false, reason: 'no_email' };
+    if (!EMAIL_RE.test(email)) return { drafted: false, reason: 'no_email' };
+    const kind = DRAFT_KIND[m.moment];
+    if (!kind) return { drafted: false, reason: 'unknown_moment' };
 
     claimRef = db.doc('portal_moment_sends/' + claimId(leadId, m));
     try {
       await claimRef.create({ leadId, moment: m.moment, key: m.key, status: 'claimed', claimedAt: FieldValue.serverTimestamp() });
     } catch (e) {
-      return { sent: false, reason: 'already_claimed' };
+      return { drafted: false, reason: 'already_claimed' };
     }
 
+    // An unsubscribed address gets no draft at all (the send would refuse it).
     const Suppression = require('./email-suppression');
     const unsub = await Suppression.gateCommercialEmail(db, { companyId: tenant, email, source: 'portal-moment' },
       { timeoutMs: Suppression.READ_TIMEOUT_MS, serverTimestamp: FieldValue.serverTimestamp });
     if (unsub.suppressed || unsub.blocked) {
       await claimRef.update({ status: unsub.suppressed ? 'suppressed' : 'blocked_no_postal_address' });
-      return { sent: false, reason: unsub.suppressed ? 'suppressed' : 'no_postal_address' };
+      return { drafted: false, reason: unsub.suppressed ? 'suppressed' : 'no_postal_address' };
     }
-    const cap = await require('./alert-recipients').capRecipients('portal-moment', [email], { limit: RECIPIENT_DAILY_CAP });
-    if (!cap.allowed.length) { await claimRef.update({ status: 'capped' }); return { sent: false, reason: 'capped' }; }
 
     const url = await portalLinkFor(db, leadId, lead);
     const first = String(lead.firstName || '').trim().split(/\s+/)[0] || 'there';
     const rep = String(lead.repName || '').trim().split(/\s+/)[0] || 'Joe';
     const built = buildMomentEmail(m.moment, { first, rep, url, date: dayLabel(m.key) });
-    const body = Suppression.applyFooter(unsub, built.html, built.text);
-    const gated = await MessagingControls.guardEmail(db, {
-      from: env.EMAIL_FROM || 'Joe Deal <jd@nobigdealwithjoedeal.com>',
-      to: email, replyTo: REPLY_TO, subject: built.subject, html: body.html, text: body.text,
-      headers: Object.assign({ 'X-NBD-Campaign': 'portal-moment-' + m.moment }, unsub.headers),
-      tags: unsub.tags,
+    const draftId = ('pmoment_' + claimId(leadId, m)).slice(0, 128);
+    const customerName = String(lead.name || [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.customerName || '')
+      .replace(/\s+/g, ' ').trim().slice(0, 100);
+    await db.doc('leads/' + leadId + '/doc_drafts/' + draftId).create({
+      status: 'draft',
+      kind,
+      label: require('./doc-drafts-logic').PORTAL_MOMENT_KINDS[kind].label,
+      emailKind: '',            // commercial: unsubscribe register + footer at send, as before
+      event: 'portal_moment',
+      channel: 'email',
+      to: email,
+      subject: built.subject,
+      body: built.text,
+      leadId,
+      jobId: typeof lead.activeJobId === 'string' ? lead.activeJobId.slice(0, 40) : '',
+      companyId: lead.companyId || null,
+      userId: lead.userId || null,
+      customerName,
+      sourceId: ('portal-moment:' + m.moment + ':' + m.key).slice(0, 120),
+      scheduleBasis: '',
+      createdAt: FieldValue.serverTimestamp(),
+      createdBy: 'system: portal moments',
     });
-    if (!gated.send) { await claimRef.update({ status: 'paused', reason: String(gated.reason || '') }); return { sent: false, reason: gated.reason }; }
-    let resend = d.resend;
-    if (!resend) {
-      if (!env.RESEND_API_KEY) throw new Error('portal_moment_missing_api_key');
-      const { Resend } = require('resend');
-      resend = new Resend(env.RESEND_API_KEY);
-    }
-    const { resendRejected, resendErrorMessage } = require('./resend-guard');
-    const response = await resend.emails.send(gated.msg);
-    if (resendRejected(response)) throw new Error(resendErrorMessage(response));
-    await claimRef.update({ status: 'sent', sentAt: FieldValue.serverTimestamp() }).catch(() => {});
-    logger.info('portal_moment_sent', { leadId, moment: m.moment });
-    return { sent: true };
+    await claimRef.update({ status: 'drafted', draftId, draftedAt: FieldValue.serverTimestamp() }).catch(() => {});
+    logger.info('portal_moment_drafted', { leadId, moment: m.moment });
+    return { drafted: true, draftId };
   } catch (e) {
     logger.error('portal_moment_failed', { leadId, moment: m.moment, err: e && e.message });
-    // The claim stays: a failed send is looked at, never auto-retried into a duplicate.
+    // The claim stays: a failed draft is looked at, never auto-retried into a duplicate.
     if (claimRef) await claimRef.update({ status: 'failed', error: String((e && e.message) || '').slice(0, 200) }).catch(() => {});
-    return { sent: false, reason: 'error' };
+    return { drafted: false, reason: 'error' };
   }
 }
 
-const TRIGGER_OPTS = { region: 'us-central1', secrets: [RESEND_API_KEY, EMAIL_FROM], maxInstances: 10, memory: '256MiB', timeoutSeconds: 30 };
+const TRIGGER_OPTS = { region: 'us-central1', maxInstances: 10, memory: '256MiB', timeoutSeconds: 30 };
 
 exports.portalMomentOnLead = onDocumentUpdated({ ...TRIGGER_OPTS, document: 'leads/{leadId}' }, async (event) => {
   const before = event.data && event.data.before && event.data.before.data();
@@ -236,18 +250,18 @@ exports.portalMomentOnLead = onDocumentUpdated({ ...TRIGGER_OPTS, document: 'lea
   const PF = require('./production-flow-logic');
   const m = momentFromLeadChange(before, after, PF.nyDate(Date.now()));
   if (!m) return;
-  await sendMoment(event.params.leadId, m);
+  await draftMoment(event.params.leadId, m);
 });
 
 exports.portalMomentOnBooking = onDocumentCreated({ ...TRIGGER_OPTS, document: 'appointments/{apptId}' }, async (event) => {
   const appt = event.data && event.data.data();
   const m = momentFromAppointment(appt, Date.now());
   if (!m) return;
-  await sendMoment(appt.leadId, m);
+  await draftMoment(appt.leadId, m);
 });
 
 // Tests only. NON-enumerable: index.js re-exports Cloud Functions only.
 Object.defineProperty(exports, '_internal', {
   enumerable: false,
-  value: { MOMENT_COPY, AUTOMATION_KEY, ENV_FLAG, momentFromLeadChange, momentFromAppointment, buildMomentEmail, claimId, dayLabel, sendMoment, stepOf },
+  value: { MOMENT_COPY, AUTOMATION_KEY, ENV_FLAG, momentFromLeadChange, momentFromAppointment, buildMomentEmail, claimId, dayLabel, draftMoment, stepOf, DRAFT_KIND },
 });

@@ -482,11 +482,13 @@ function baseWorld(extra) {
         navigator: {},
         __testImport: async (spec) => {
           if (/firebase-firestore/.test(spec)) return { doc: () => ({}), setDoc: async () => {}, updateDoc: async () => {}, deleteDoc: async () => {}, collection: () => ({}), where: () => ({}), query: () => ({}), getDocs: async () => ({ empty: true, forEach() {}, docs: [] }) };
+          // 2026-12-10: a link is only made once the deal's page reached Storage; a signed-in rep has window._storage.
+          if (/firebase-storage/.test(spec)) return { ref: (st, p) => ({ p }), uploadString: async () => {}, getDownloadURL: async () => 'https://storage.example.test/deal.html' };
           throw new Error('unexpected import ' + spec);
         },
       };
       sb.window = sb; sb.addEventListener = () => {}; sb.showToast = () => {}; sb.open = () => null;
-      sb._db = {}; sb._user = { uid: 'u1', email: 'jo@example.test', displayName: 'Joe Deal' }; sb._userClaims = { companyId: 'u1' };
+      sb._db = {}; sb._storage = {}; sb._user = { uid: 'u1', email: 'jo@example.test', displayName: 'Joe Deal' }; sb._userClaims = { companyId: 'u1' };
       sb._functions = {};
       sb._httpsCallable = (fns, name) => async () => ({ data: { acceptUrl: 'https://nobigdealwithjoedeal.com/deal/TOKENTOKENTOKEN', a2pApproved: a2p } });
       sb.NBDComms = { sendSMS: async (o) => { smsCalls.push(o); return { success: true, mode: 'sent' }; } };

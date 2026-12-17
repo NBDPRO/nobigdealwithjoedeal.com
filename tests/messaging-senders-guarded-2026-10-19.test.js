@@ -105,7 +105,6 @@ const CUSTOMER_EMAIL_RULES = {
   'functions/review-ask-v2.js': ['MessagingControls.guardEmail(', "MessagingControls.channelStatus(db, 'email')"],
   // The review ask for OTHER companies, email only (2026-11-26, dark): guardEmail at the send + the automation status for the run.
   'functions/review-ask-tenant.js': ['MessagingControls.guardEmail(', 'MessagingControls.automationStatus('],
-  'functions/portal-moments.js': ['MessagingControls.guardEmail(', 'MessagingControls.automationStatus('],
   'functions/lead-alert.js': ['MessagingControls.guardEmail(', 'MessagingControls.automationStatus('],
   'functions/estimate-email.js': ['MessagingControls.guardEmail('],
   'functions/storm-report-email.js': ['MessagingControls.guardEmail('],
@@ -196,6 +195,10 @@ for (const rel of ['functions/esign-io.js', 'functions/remote-signing.js', 'func
     'functions/messaging-center-logic.js': ['aliased-client'],
     'functions/call-watch.js': ['raw-http-host'],
     'functions/lead-alert-watchdog.js': ['raw-http-host'],
+    // 2026-12-12: a company's own sender setup (subaccount, Trust Hub, brand,
+    // campaign, number). It never sends a message (no /Messages path; pinned
+    // in tests/tenant-text-sender-2026-12-12.test.js).
+    'functions/tenant-text-sender.js': ['raw-http-host'],
   };
   for (const f of files) {
     const r = SENDER.scan(fs.readFileSync(path.join(ROOT, f.rel), 'utf8'));

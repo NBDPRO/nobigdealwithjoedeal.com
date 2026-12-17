@@ -281,10 +281,30 @@
   function lineLabTotal(l) {
     return l.laborTotal != null ? Number(l.laborTotal) : (Number(l.quantity) || 0) * (Number(l.laborCostPerUnit) || 0);
   }
+  // A row the engine did not price as cost plus markup: a fixed customer price
+  // (catalog 'MAT DEL', $150 a job with O&P in it, so a $125 row at 10% + 10%).
+  // The engine puts that row price on the line as retailTotal and builds the
+  // Financial Summary on it, so the row has to print it. Cost plus markup put
+  // $343.75 on that row and the scope stopped adding up to its Subtotal. This
+  // reads the figures, not the fixedRetail flag: a reopened estimate replays
+  // its saved rows, and they do not carry the flag. null = a cost-plus row.
+  function lineRowPrice(l, markup) {
+    const row = l.retailTotal != null ? Number(l.retailTotal) : NaN;
+    const mat = lineMatTotal(l);
+    const lab = lineLabTotal(l);
+    if (!isFinite(row) || (mat === 0 && lab === 0)) return null;
+    return Math.abs(row - (mat * (1 + markup) + lab)) >= 0.01 ? row : null;
+  }
   function lineMatRetailPerUnit(l, markup) {
+    const row = lineRowPrice(l, markup);
+    const qty = Number(l.quantity) || 0;
+    // Labor prints as-is beside it, so the material column holds the rest of the row price.
+    if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
   function lineRetailTotal(l, markup) {
+    const row = lineRowPrice(l, markup);
+    if (row != null) return row;
     const mat = lineMatTotal(l);
     const lab = lineLabTotal(l);
     // Pass-through / pre-priced line (e.g. the $75 aerial-measurement report, an
@@ -298,6 +318,14 @@
       if (l.unitPrice != null) return (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
     }
     return mat * (1 + markup) + lab;
+  }
+  // A line the estimate carries at nothing: quantity 0 and no price (a dumpster size the job does not use, step
+  // flashing on a roof with no wall). The Itemized copy prints it with its "0 EA". The Customer Total copy names
+  // the work with no quantity beside it, so a name alone would read as work included: it leaves this line out.
+  function isZeroLine(l) {
+    const q = l ? l.quantity : null;
+    if (q == null || q === '' || Number(q) !== 0) return false;
+    return !Number(l.retailTotal) && !Number(l.lineTotal) && !Number(l.total) && !Number(l.materialTotal) && !Number(l.laborTotal);
   }
 
   // ═════════════════════════════════════════════════════════
@@ -530,6 +558,152 @@
   const BASE_CSS = buildBaseCss(NBD_ACCENT);
 
   // ═════════════════════════════════════════════════════════
+  // Scope standard blocks (Dec 9, 2026 — estimate template rebuild).
+  // Pure data comes from estimate-scope-standard.js (window.NBDEstimateScope);
+  // when that file is not loaded every block is '' and no scope block prints.
+  // One change does not depend on that file: the Customer Total copy prints
+  // Warranty before Payment Terms (it was the other way round), so it is not
+  // byte-identical to the old Retail Quote even then.
+  // ═════════════════════════════════════════════════════════
+
+  function _scopeProfile() {
+    try {
+      return (typeof window._legal === 'function' ? window._legal() : window.NBD_COMPANY_PROFILE_DEFAULTS) || {};
+    } catch (_) { return {}; }
+  }
+
+  // Is the signed-in company the NBD platform tenant? Asked of company-profile.js (_isNbdPlatformTenant: the
+  // company key, never the brand). resolveBrand().isNbd is also true for any tenant that has not set a legal
+  // name yet, so it cannot gate something that is NBD's alone. Unknown is false.
+  function _isNbdPlatform() {
+    try { return typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) { return false; }
+  }
+
+  // Classes for the scope-standard blocks, emitted with the blocks themselves (not
+  // in buildBaseCss) so documents without them stay byte-identical, and with no
+  // inline style attributes (the inline-style ratchet only goes down).
+  function _scopeCss(acc) {
+    return '<style>.scope-cover{margin:14px 0 6px;padding:12px 14px;background:#F6F7F8;border-left:4px solid ' + acc + ';}' +
+      '.scope-cover .sc-line{font-size:14px;font-weight:700;}' +
+      '.scope-cover .sc-total{font-size:12px;color:#4C4C4D;margin-top:2px;}' +
+      '.scope-cover .sc-fine{font-size:10px;color:#4C4C4D;margin-top:8px;border-top:1px solid #DFE2E7;padding-top:6px;}' +
+      '.scope-list{padding-left:18px;font-size:12px;line-height:1.5;}' +
+      '.scope-note{font-size:12px;color:#4C4C4D;}</style>';
+  }
+
+  // What covers the roof on this estimate: 'shingle', 'other' (metal, a low-slope membrane, wood, tile, slate),
+  // or null when no line says. Read from the roof-covering line itself, by its catalog subcategory: a live line
+  // carries it, a reopened line is looked up by its code. A roof with any shingle line reads as shingle.
+  function _roofCovering(estimate) {
+    const cat = window.NBD_XACT_CATALOG, byCode = (cat && cat.byCode) || {};
+    let shingle = false, other = false;
+    ((estimate && estimate.lines) || []).forEach(l => {
+      const sub = String((l && (l.subcategory || (byCode[l.code] && byCode[l.code].sub))) || '');
+      if (/^shingles/.test(sub)) shingle = true;
+      else if (/^(metal|low-slope|wood|tile|slate)$/.test(sub)) other = true;
+    });
+    return shingle ? 'shingle' : (other ? 'other' : null);
+  }
+
+  // The scope-standard CONTENT, as data. One source for the client HTML below and
+  // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
+  // two cannot drift. null when it does not apply: the module is not loaded, or
+  // this is a Job Template estimate (gutters, repair, inspection), which has its
+  // own scope and warranty. Roofing estimates only.
+  function scopeData(estimate, meta) {
+    const S = window.NBDEstimateScope;
+    if (!S) return null;
+    // A job-template or repair estimate (it carries a job warranty): a roof-replacement template gets the full
+    // standard; any other (repair, gutters, vents, inspection) gets the short block. Joe's decision 2026-12-09.
+    if (jobWarrantyText(estimate) !== null) {
+      const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
+      const roofing = !!(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
+      if (!roofing) {
+        const c = (meta && meta.customer) || {};
+        const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
+        return {
+          oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
+          subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
+          included: [],
+          notIncluded: S.SHORT_NOT_INCLUDED.slice(),
+          changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
+        };
+      }
+    }
+    const cp = _scopeProfile();
+    const squares = S.squaresFromMeasurements(meta && meta.measurements);
+    const customer = (meta && meta.customer) || {};
+    // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
+    const covering = _roofCovering(estimate);
+    // Does this document show package cards? The same test the cards themselves use (meta.tiers holds a tier).
+    // Only then may the underlayment line point at "the package table".
+    const packages = !!(meta && meta.tiers && _tierOrder().some(k => meta.tiers[k]));
+    return {
+      oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
+      subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, packages: packages }).map(l => ({ label: l.label, text: l.text })),
+      notIncluded: S.resolveNotIncluded(cp),
+      changeOrders: S.changeOrderClause(cp),
+    };
+  }
+
+  function _scopeBlocks(estimate, meta, acc) {
+    const none = { cover: '', included: '', changeOrders: '', formNumber: '' };
+    const D = scopeData(estimate, meta);
+    if (!D) return none;
+    const lines = D.included, notIncluded = D.notIncluded;
+    const cover = _scopeCss(acc) + `
+      <div class="scope-cover">
+        <div class="sc-line">${escapeHtml(D.oneLine)}</div>
+        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
+        <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
+      </div>`;
+    const included = (lines.length || notIncluded.length) ? `
+      ${lines.length ? `<h2>What Is Included</h2>
+      <ul class="scope-list">
+        ${lines.map(l => `<li><strong>${escapeHtml(l.label)}:</strong> ${escapeHtml(l.text)}</li>`).join('')}
+      </ul>` : ''}
+      ${notIncluded.length ? `<h2>What Is Not Included</h2>
+      <ul class="scope-list">
+        ${notIncluded.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
+      </ul>` : ''}` : '';
+    // Form number: No Big Deal's own documents only (the registry is NBD's), and only once Jo has confirmed
+    // the number order: stampFor() answers '' until form-numbers.js ORDER_CONFIRMED is on.
+    const FN = window.NBDFormNumbers, fmLabel = (FN && resolveBrand().isNbd && _isNbdPlatform()) ? FN.stampFor('estimate_scope') : '';
+    const changeOrders = `
+      <h2>Change Orders</h2>
+      <p class="scope-note">${escapeHtml(D.changeOrders)}</p>${fmLabel ? `
+      <p class="scope-note">${escapeHtml(fmLabel)}</p>` : ''}`;
+    return { cover: cover, included: included, changeOrders: changeOrders };
+  }
+
+  // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
+  // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
+  // The Payment Terms do not stop there on a Kentucky job: deposit-rule.js also counts a linked lead with a claim
+  // on file as insurance (the Kentucky hold, 2026-10-03). So a Kentucky claim lead priced in Cash mode prints
+  // deductible wording in the Customer Total copy's Payment Terms and plain estimate wording here. Which one the
+  // Itemized copy should follow is an open question for Jo.
+  function _isInsuranceJob(estimate) {
+    return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
+  }
+
+  // Insurance additions for the itemized copy of an insurance job (the caller checks the job, not a claim
+  // field): the "repair estimate" wording, plus what the linked lead really has, its Damage Type and its roof
+  // age. A fact the lead does not have prints no row.
+  function _insuranceAdditionsBlock(meta) {
+    const S = window.NBDEstimateScope;
+    const lead = _quoteLead(meta) || {};
+    const add = S ? S.insuranceAdditions({ damageType: lead.damageType, roofAge: lead.roofAge }) : null;
+    if (!add) return '';
+    return _scopeCss(NBD_ACCENT) + `
+      <h2>${escapeHtml(add.title)}</h2>
+      <p class="scope-note">${escapeHtml(add.intro)}</p>${add.rows.length ? `
+      <div class="field-grid">
+        ${add.rows.map(r => `<div class="field"><label>${escapeHtml(r.label)}</label><div class="v">${escapeHtml(r.value)}</div></div>`).join('')}
+      </div>` : ''}`;
+  }
+
+  // ═════════════════════════════════════════════════════════
   // 1. INSURANCE SCOPE FORMATTER
   // ═════════════════════════════════════════════════════════
 
@@ -560,27 +734,47 @@
 
     const groups = groupByCategory(estimate.lines || []);
 
+    // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
+    // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
+    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
+    const insurance = _isInsuranceJob(estimate);
+    // A per-square price is the price of the package. The lines are the work it takes, not what the price is
+    // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
+    // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
+    const byPackage = estimate.priceMode === 'per-sq';
+    // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
+    const _S = window.NBDEstimateScope;
+    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
+      waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
+
     // Header block
     const header = `
       <div class="hdr">
         <div>
           <div class="brand">${brandHeaderHtml(_b)}</div>
           <div class="sub">${escapeHtml(company.tagline)}</div>
-          <div class="badge">Insurance Restoration Scope</div>
+          <div class="badge">${insurance ? 'Insurance Restoration Scope' : 'Itemized Estimate'}</div>
         </div>
         <div class="doc-hdr">
-          <div class="doc-title">Insurance Scope</div>
+          <div class="doc-title">${insurance ? 'Insurance Scope' : 'Estimate'}</div>
           <div class="doc-date">${fmtDate(est.date)}</div>
           <div class="doc-date">Estimate #${escapeHtml(est.number || (_b.docPrefix ? _b.docPrefix + '-' : '') + Date.now())}</div>
           ${est.revision ? `<div class="doc-date">Revision ${escapeHtml(est.revision)}</div>` : ''}
-          <div class="doc-total-lbl">Scope Total (RCV)</div>
+          <div class="doc-total-lbl">${insurance ? 'Scope Total (RCV)' : 'Estimate Total'}</div>
           <div class="doc-total-val">${fmtMoneyBig(estimate.total)}</div>
         </div>
       </div>
     `;
 
     // Claim & property info
-    const claimBlock = `
+    const claimBlock = !insurance ? `
+      <h2>Property & Customer</h2>
+      <div class="field-grid">
+        <div class="field"><label>Customer</label><div class="v">${escapeHtml(customer.name || '—')}</div></div>
+        <div class="field"><label>Property Address</label><div class="v">${escapeHtml(customer.address || '—')}</div></div>
+        <div class="field"><label>Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
+      </div>
+    ` : `
       <h2>Claim Information</h2>
       <div class="field-grid">
         <div class="field"><label>Insured</label><div class="v">${escapeHtml(customer.name || '—')}</div></div>
@@ -636,10 +830,10 @@
               ${repNote}
               ${codeRefsHtml}
             </td>
-            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>
+            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : `
             <td class="num">${fmtMoney(lineMatRetailPerUnit(line, markup))}</td>
             <td class="num">${fmtMoney(line.laborCostPerUnit)}</td>
-            <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>
+            <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>`}
           </tr>
         `;
       }).join('');
@@ -652,20 +846,20 @@
             <tr>
               <th style="width:100px;">Code</th>
               <th>Description</th>
-              <th class="num" style="width:70px;">Qty</th>
+              <th class="num" style="width:70px;">Qty</th>${byPackage ? '' : `
               <th class="num" style="width:75px;">Material</th>
               <th class="num" style="width:75px;">Labor</th>
-              <th class="num" style="width:90px;">Line Total</th>
+              <th class="num" style="width:90px;">Line Total</th>`}
             </tr>
           </thead>
           <tbody>
-            ${rows}
+            ${rows}${byPackage ? '' : `
             <tr class="cat-subtotal">
               <td></td>
               <td><strong>${escapeHtml(catDef.label)} Subtotal</strong></td>
               <td colspan="3"></td>
               <td class="num"><strong>${fmtMoney(catSubtotal)}</strong></td>
-            </tr>
+            </tr>`}
           </tbody>
         </table>
       `;
@@ -674,7 +868,7 @@
     // Grand "Line Item Total" — the sum of every category subtotal (retail,
     // pre-O&P). This is the anchor the Financial Summary's O&P ladder builds on,
     // so the visible scope always adds up to the RCV.
-    scopeTables += `
+    if (!byPackage) scopeTables += `
       <table>
         <tbody>
           <tr class="cat-subtotal grand-row">
@@ -700,7 +894,9 @@
     // and can follow the math to RCV. (B-8: replaces the old Material/Labor
     // aggregate rows, which showed retailed material yet didn't match the
     // cost-basis line totals.)
-    const summaryRows = [
+    const summaryRows = byPackage ? [
+      ['Subtotal', fmtMoney(estimate.subtotal)]
+    ] : [
       ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
       ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
       ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
@@ -718,8 +914,8 @@
       const label = (estimate.minJobApplied && adj > 0) ? 'Minimum Job Charge Adjustment' : 'Rounding';
       summaryRows.push([label, (adj < 0 ? '−' : '') + fmtMoney(Math.abs(adj))]);
     }
-    summaryRows.push(['REPLACEMENT COST VALUE (RCV)', fmtMoneyBig(rcv), 'grand']);
-    if (acv) {
+    summaryRows.push([insurance ? 'REPLACEMENT COST VALUE (RCV)' : 'ESTIMATE TOTAL', fmtMoneyBig(rcv), 'grand']);
+    if (insurance && acv) {
       summaryRows.push(['Actual Cash Value (ACV)', fmtMoneyBig(acv)]);
       summaryRows.push(['Recoverable Depreciation', fmtMoneyBig(depreciation || (rcv - acv))]);
     }
@@ -728,7 +924,7 @@
     // paper going to a homeowner and an adjuster, which reads as though the
     // carrier is owed money. Floor it at zero and say plainly what happened —
     // the RCV above is still the price, the homeowner just pays all of it.
-    if (deductible) {
+    if (insurance && deductible) {
       const netClaim = Math.max(0, rcv - deductible);
       summaryRows.push(['Less: Deductible', '(' + fmtMoneyBig(deductible) + ')']);
       summaryRows.push(['NET CLAIM', fmtMoneyBig(netClaim), 'grand']);
@@ -778,7 +974,7 @@
     const photoItems = (estimate.lines || []).filter(l => l.requiresPhoto);
     const photoSummary = photoItems.length ? `
       <h2>Photo Documentation Required</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code or adjuster review:</p>
+      <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code${insurance ? ' or adjuster review' : ''}:</p>
       <ul style="font-size:11px;color:#555;margin-left:20px;">
         ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs) || 'documentation')}</li>`).join('')}
       </ul>
@@ -796,14 +992,15 @@
         </div>
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Insured / Property Owner<br>
+          <div class="sig-line">${insurance ? 'Insured' : 'Customer'} / Property Owner<br>
                ${escapeHtml(customer.name || '')}<br>
                Date: ____________________</div>
         </div>
       </div>
 
       <div class="terms">
-        <strong>Scope Terms:</strong> This scope of work is prepared based on damage
+        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is valid for 30 days.
+        Items required by building code cite the code that applies.` : `<strong>Scope Terms:</strong> This scope of work is prepared based on damage
         observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
@@ -813,9 +1010,9 @@
           : `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the local market.
         Code-required items cite applicable state and local residential codes and the
-        International Residential Code (IRC) where applicable.`}
-        Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
-        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.
+        International Residential Code (IRC) where applicable.`}`}
+        ${byPackage ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
+        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.`}
       </div>
 
       <div class="footer">
@@ -828,13 +1025,16 @@
 
     const html = `<!DOCTYPE html>
 <html class="nbd-est-doc"><head><meta charset="UTF-8">
-<title>Insurance Scope — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
+<title>${insurance ? 'Insurance Scope' : 'Itemized Estimate'} — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
 ${header}
 ${claimBlock}
-<h2>Scope of Work</h2>
+${insurance ? _insuranceAdditionsBlock(meta) : ''}
+<h2>Scope of Work</h2>${(byPackage || qtyNote) ? _scopeCss(_acc) : ''}${byPackage ? `
+<p class="scope-note">This job is priced by the package, at one price per square of roof. The lines below are the work and materials it includes, with their quantities. The price is in the summary that follows.</p>` : ''}${qtyNote ? `
+<p class="scope-note">${escapeHtml(qtyNote)}</p>` : ''}
 ${scopeTables}
 ${summaryTable}
 ${codeSummary}
@@ -845,6 +1045,8 @@ ${footer}
 
     return {
       format: 'insurance-scope',
+      // What to call this copy on screen and in the file name.
+      title: insurance ? 'Insurance Scope' : 'Itemized Estimate',
       html,
       lineCount: (estimate.lines || []).length,
       codeRefCount: codeRequired.length,
@@ -882,6 +1084,8 @@ ${footer}
       address: _b.address
     });
     const tiers = meta.tiers || null;  // Optional: { good, better, best } per-tier totals
+    const _scope = _scopeBlocks(estimate, meta, _acc);
+    const _fmEstimate = (window.NBDFormNumbers && _b.isNbd && _isNbdPlatform()) ? window.NBDFormNumbers.stampFor('proposal') : '';
 
     // Bullet-style scope summary (by category, no prices)
     const groups = groupByCategory(estimate.lines || []);
@@ -891,7 +1095,7 @@ ${footer}
       // Deduplicate by name
       const seen = new Set();
       lines.forEach(l => {
-        if (!l.name || seen.has(l.name)) return;
+        if (!l.name || seen.has(l.name) || isZeroLine(l)) return;
         seen.add(l.name);
         bullets.push({ cat: catDef.label, name: l.name, note: l.repNote || '' });
       });
@@ -914,6 +1118,7 @@ ${footer}
       // carries gets a card; Economy says 1-year labor, Beyond says HailGuard.
       // The grid wraps (auto-fit) so five cards print 3 + 2 on a letter page
       // instead of squeezing five big prices into one row.
+      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.financeLine === 'function' ? window.NBDEstimateScope : null;
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
       const tierDefs = _tierOrder().map(key => ({
         key,
@@ -957,6 +1162,7 @@ ${footer}
                   ${fmtMoneyBig(tierEst.total)}
                 </div>
                 ${tierDep}
+                ${_fin ? (() => { const fl = _fin.financeLine(_scopeProfile(), tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
                 ${selected ? `<div style="font-size:9px;font-weight:700;letter-spacing:.15em;
                                           text-transform:uppercase;color:${t.color};margin-top:8px;">
                               ✓ Selected</div>` : ''}
@@ -964,6 +1170,7 @@ ${footer}
             `;
           }).join('')}
         </div>
+        ${(_fin && _fin.financeOffer(_scopeProfile())) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.FINANCE_DISCLAIMER)}</p>` : ''}
       `;
     }
 
@@ -1087,7 +1294,8 @@ ${footer}
         <div style="display:flex;justify-content:space-between;">
           <span>${escapeHtml(company.name)} · ${escapeHtml(company.phone)}</span>
           <span>${escapeHtml(company.email)}${company.address ? ' · ' + escapeHtml(company.address) : ''}</span>
-        </div>
+        </div>${_fmEstimate ? `
+        <div>${escapeHtml(_fmEstimate)}</div>` : ''}
       </div>
     `;
 
@@ -1098,12 +1306,15 @@ ${footer}
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
 ${header}
+${_scope.cover}
 ${propertyBlock}
 ${tierCards}
 ${scopeBlock}
 ${photoBlock(meta.photos, _acc)}
-${depositTerms}
+${_scope.included}
 ${warranty}
+${depositTerms}
+${_scope.changeOrders}
 ${footer}
 </body></html>`;
 
@@ -1373,8 +1584,37 @@ ${orderLines}
   // ═════════════════════════════════════════════════════════
   // Public API
   // ═════════════════════════════════════════════════════════
+  // One estimate, two documents (Dec 9, 2026): the Customer Total copy (scope,
+  // total and packages, no minor line pricing) and the full itemized copy (every
+  // line with its quantity, for the insurer and the file). Same estimate
+  // and meta in, so the two can never disagree on the total.
+  function formatEstimatePair(estimate, meta) {
+    return {
+      customerTotal: formatRetailQuote(estimate, meta),
+      itemized: formatInsuranceScope(estimate, meta)
+    };
+  }
+
+  // The monthly-payment line for one tier and the one-time disclaimer, for the server PDF payload
+  // (estimate-v2-ui.js _buildEstimatePayload). Same helpers the on-screen tier cards use; '' when
+  // the tenant has no real APR set (the line is off by default).
+  function financeFor(totalDollars) {
+    const S = window.NBDEstimateScope;
+    if (!S || typeof S.financeLine !== 'function') return '';
+    return S.financeLine(_scopeProfile(), totalDollars) || '';
+  }
+  function financeNote() {
+    const S = window.NBDEstimateScope;
+    return (S && typeof S.financeOffer === 'function' && S.financeOffer(_scopeProfile())) ? S.FINANCE_DISCLAIMER : '';
+  }
+
   window.EstimateFinalization = {
     formatEstimate,
+    financeFor,
+    financeNote,
+    formatEstimatePair,
+    scopeData,
+    isZeroLine,
     formatInsuranceScope,
     formatRetailQuote,
     formatSingleQuote,

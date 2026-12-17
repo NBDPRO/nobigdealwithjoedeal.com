@@ -52,7 +52,7 @@ const STAGE_LABELS = {
   job_created: 'Job Created', permit_pulled: 'Permit', materials_ordered: 'Materials Ordered',
   materials_delivered: 'Materials Here', crew_scheduled: 'Crew Scheduled', install_in_progress: 'Installing',
   install_complete: 'Install Done', final_photos: 'Final Photos', deductible_collected: 'Deductible',
-  final_payment: 'Final Payment', collections: 'Collections', closed: 'Closed', warranty_claim: 'Warranty Claim',
+  invoiced: 'Invoiced', final_payment: 'Final Payment', collections: 'Collections', closed: 'Closed', warranty_claim: 'Warranty Claim',
   warranty_scheduled: 'Warranty Visit', warranty_repaired: 'Repair Done',
   service_quoted: 'Service Quoted', service_approved: 'Service Approved',
   lost: 'Lost',
@@ -64,6 +64,7 @@ const LEGACY_MAP = {
   'New': 'new', 'New Lead': 'new', 'Inspected': 'inspected', 'Estimate Sent': 'estimate_submitted',
   'Approved': 'contract_signed', 'In Progress': 'install_in_progress', 'Complete': 'closed', 'Lost': 'lost',
   'Contacted': 'contacted', 'Negotiating': 'negotiating', 'Closed Won': 'closed', 'Closed Lost': 'lost',
+  'Sold': 'contract_signed', 'Scheduled': 'crew_scheduled', 'Sold/Scheduled': 'crew_scheduled',
 };
 
 /**
@@ -103,7 +104,7 @@ const STAGE_RANK = {
   contract_signed: 40,
   job_created: 50, permit_pulled: 51, materials_ordered: 52, materials_delivered: 53,
   crew_scheduled: 54, install_in_progress: 55,
-  install_complete: 60, final_photos: 61, deductible_collected: 62, collections: 63, final_payment: 64,
+  install_complete: 60, final_photos: 61, deductible_collected: 62, invoiced: 62.5, collections: 63, final_payment: 64,
   closed: 70, warranty_claim: 80,
   // lost is deliberately absent — a lost lead is never moved (and never a target).
 };
@@ -289,6 +290,7 @@ const STAGE_ACTIONS = {
   final_photos: [A('collect_deduct', 'Collect Deductible', '💵', 'action', ['insurance']), A('final_invoice', 'Final Invoice', '🧾', 'doc')],
   deductible_collected: [A('request_payment', 'Request Final Payment', '🏦', 'action')],
   final_payment: [A('warranty_cert', 'Warranty Certificate', '🏆', 'doc'), A('close_job', 'Close Job', '🎉', 'stage')],
+  invoiced: [A('send_payment_reminder', 'Send Payment Reminder', '📧', 'action'), A('mark_paid', 'Paid in Full', '🏦', 'stage')],
   collections: [A('send_payment_reminder', 'Send Payment Reminder', '📧', 'action'), A('close_job', 'Close Job', '🎉', 'stage')],
   closed: [A('request_review', 'Request Review', '⭐', 'action'), A('file_warranty_claim', 'File Warranty Claim', '🛟', 'stage')],
   warranty_claim: [A('log_claim_visit', 'Log Claim Visit', '📝', 'action'), A('resolve_warranty_claim', 'Resolve Claim', '✅', 'stage')],

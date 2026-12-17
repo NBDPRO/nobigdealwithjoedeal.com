@@ -156,9 +156,46 @@ const eventModalHTML = `
                class="ct-field">
       </div>
       <div class="ct-mb15">
-        <label class="ct-label">Date & Time *</label>
-        <input type="datetime-local" id="eventWhen" aria-label="Event date and time"
+        <label class="ct-label">Starts *</label>
+        <input type="datetime-local" id="eventWhen" aria-label="Event start date and time"
                class="ct-field">
+        <div id="eventTz" class="ct-hint-inline"></div>
+      </div>
+      <div class="ct-mb15 ct-row10">
+        <div>
+          <label class="ct-label">How long</label>
+          <select id="eventDuration" aria-label="Event length" class="ct-field">
+            <option value="">Pick a length</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="120">2 hours</option>
+            <option value="240">4 hours</option>
+            <option value="480">Full day (8 hours)</option>
+          </select>
+        </div>
+        <div>
+          <label class="ct-label">Ends</label>
+          <input type="datetime-local" id="eventEnd" aria-label="Event end date and time"
+                 class="ct-field">
+        </div>
+      </div>
+      <div class="ct-mb15">
+        <label class="ct-row10 ct-muted">
+          <input type="checkbox" id="eventIsSchedule">
+          This is the job's schedule (sets the job's start and end)
+        </label>
+      </div>
+      <div class="ct-mb15" id="eventAssigneeRow">
+        <label class="ct-label">Assigned to</label>
+        <select id="eventAssignee" aria-label="Who the event is assigned to" class="ct-field">
+          <option value="">Me</option>
+        </select>
+      </div>
+      <div class="ct-mb15" id="eventNotifyRow">
+        <label class="ct-row10 ct-muted">
+          <input type="checkbox" id="eventNotify" checked>
+          Remind the assigned person 30 minutes before
+        </label>
       </div>
       <div class="ct-mb15">
         <label class="ct-label">Notes</label>
@@ -204,11 +241,73 @@ window.closeTaskModal = function() {
   window.nbdModal.close('taskModal');
 };
 
+// NBD-0308 (2026-12-15): Add Event had no end, length, zone, assignee or
+// reminder toggle. The length picker fills Ends from Starts; typing an Ends
+// clears the picker. The zone shown is the company's saved one (Settings),
+// else the phone's.
+function _evLocalValue(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function _evZone() {
+  const prof = window._companyProfile || {};
+  const z = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(prof)) || prof.timezone || prof.timeZone;
+  if (z) return String(z);
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; }
+}
+function _evFillEnd() {
+  const startV = document.getElementById('eventWhen').value;
+  const mins = Number(document.getElementById('eventDuration').value);
+  if (!startV || !(mins > 0)) return;
+  const st = new Date(startV);
+  if (isNaN(st.getTime())) return;
+  document.getElementById('eventEnd').value = _evLocalValue(new Date(st.getTime() + mins * 60000));
+}
+function _evWire() {
+  const m = document.getElementById('eventModal');
+  if (!m || m.dataset.wired === '1') return;
+  m.dataset.wired = '1';
+  document.getElementById('eventDuration').addEventListener('change', _evFillEnd);
+  document.getElementById('eventWhen').addEventListener('change', _evFillEnd);
+  document.getElementById('eventEnd').addEventListener('input', () => { document.getElementById('eventDuration').value = ''; });
+  document.getElementById('eventIsSchedule').addEventListener('change', _evScheduleRows);
+}
+// The job schedule is the lead's own (Edit Info, the stage-move sheet), not a
+// separate event, so the event-only rows step aside while it is ticked.
+function _evScheduleRows() {
+  const on = !!document.getElementById('eventIsSchedule').checked;
+  ['eventAssigneeRow', 'eventNotifyRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
+}
+function _evLoadAssignees() {
+  const sel = document.getElementById('eventAssignee');
+  if (!sel || !window.NBDTeamNames || typeof window.NBDTeamNames.load !== 'function') return;
+  const me = (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || '';
+  window.NBDTeamNames.load().then((map) => {
+    while (sel.options.length > 1) sel.remove(1);
+    Object.keys(map || {}).filter((uid) => uid && uid !== me).sort((a, b) => String(map[a]).localeCompare(String(map[b]))).forEach((uid) => {
+      const o = document.createElement('option');
+      o.value = uid;
+      o.textContent = map[uid] || 'Team member';
+      sel.appendChild(o);
+    });
+  }).catch(() => {});
+}
+
 window.openEventModal = function() {
   if (window.NBDRole && !window.NBDRole.guard()) return; // CU-F19
   document.getElementById('eventTitle').value = '';
   document.getElementById('eventWhen').value = '';
+  document.getElementById('eventDuration').value = '60';
+  document.getElementById('eventEnd').value = '';
+  document.getElementById('eventAssignee').value = '';
+  document.getElementById('eventNotify').checked = true;
+  document.getElementById('eventIsSchedule').checked = false;
   document.getElementById('eventNotes').value = '';
+  const z = _evZone();
+  document.getElementById('eventTz').textContent = z ? 'Times are ' + z.replace(/_/g, ' ') + ' time' : '';
+  _evWire();
+  _evScheduleRows();
+  _evLoadAssignees();
   window.nbdModal.open('eventModal');
   document.getElementById('eventTitle').focus();
 };
@@ -250,16 +349,45 @@ window.saveEvent = async function() {
   const title = document.getElementById('eventTitle').value.trim();
   const when = document.getElementById('eventWhen').value;
   const notes = document.getElementById('eventNotes').value.trim();
+  const endEl = document.getElementById('eventEnd');
+  const endV = endEl ? endEl.value : '';
+  const aSel = document.getElementById('eventAssignee');
+  const assignedTo = aSel ? aSel.value : '';
+  const assignedToName = assignedTo && aSel.selectedOptions && aSel.selectedOptions[0] ? aSel.selectedOptions[0].textContent : '';
+  const nEl = document.getElementById('eventNotify');
+  const notify = nEl ? !!nEl.checked : true;
+  const timeZone = _evZone();
   if (!title) { _taskNotify('Enter an event title', 'warning'); return; }
   if (!when) { _taskNotify('Pick a date and time', 'warning'); return; }
+  if (endV && new Date(endV).getTime() <= new Date(when).getTime()) { _taskNotify('The end has to be after the start', 'warning'); return; }
   if (!window._customerId) { _taskNotify('Customer ID not found', 'error'); return; }
+  const sEl = document.getElementById('eventIsSchedule');
   _taskBusy('event', true);
   try {
+    // NBD-0308 (2026-12-15): "This is the job's schedule" writes the lead's
+    // ONE schedule (the fields Edit Info and the stage-move sheet write), not
+    // a second calendar entry for the same job.
+    if (sEl && sEl.checked && window.NBDLeadEvents && typeof window.NBDLeadEvents.scheduleFields === 'function') {
+      const sf = window.NBDLeadEvents.scheduleFields(when, endV || null);
+      if (!sf) { _taskNotify('Pick a date and time', 'warning'); return; }
+      const sync = await _taskSettle(window.updateDoc(window.doc(window.db, 'leads', window._customerId), Object.assign({}, sf, { updatedAt: window.serverTimestamp() })));
+      [window._currentLead, window._leadDoc].forEach((o, i, arr) => { if (o && arr.indexOf(o) === i) Object.assign(o, sf); });
+      window.closeEventModal();
+      const SW = window.NBDScheduleWindow;
+      const said = (SW && typeof SW.formatWindow === 'function' && SW.formatWindow(sf)) || sf.scheduledDate;
+      if (sync === 'queued') { showToast('📅 Job schedule saved on this phone (' + said + '). It syncs when you have signal.', 'success'); return; }
+      try {
+        const leadSnap = await window.getDoc(window.doc(window.db, 'leads', window._customerId));
+        if (leadSnap.exists()) await loadTimeline(window._customerId, leadSnap.data());
+      } catch (refreshErr) { console.warn('[saveEvent] schedule saved; the timeline refresh failed:', refreshErr); }
+      showToast('📅 Job scheduled: ' + said, 'success');
+      return;
+    }
     // The one event writer (lead-events.js, 2026-10-03) — D2D's "Appointment
     // Set" books through it too. Inline copy kept only for a stale cache.
     let sync;
     if (window.NBDLeadEvents && typeof window.NBDLeadEvents.add === 'function') {
-      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, notes: notes, source: 'manual' }));
+      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' }));
     } else sync = await _taskSettle(window.addDoc(window.collection(window.db, 'leads', window._customerId, 'tasks'), {
       type: 'event',
       leadId: window._customerId,
@@ -313,6 +441,15 @@ window.saveTask = async function() {
   
   _taskBusy('task', true);
   try {
+    // Same open task already on this customer? Don't stack a duplicate (NBD-0133 carried 8 identical overdue reminders).
+    try {
+      const _k = title.toLowerCase().replace(/\s+/g, ' ').trim();
+      const _open = await window.getDocs(window.query(window.collection(window.db, 'leads', window._customerId, 'tasks'), window.where('done', '==', false)));
+      if (_open.docs.some((d) => { const x = d.data() || {}; return String(x.text || x.title || '').toLowerCase().replace(/\s+/g, ' ').trim() === _k; })) {
+        _taskNotify('An open task with that title is already on this customer', 'warning');
+        return;
+      }
+    } catch (_dupErr) { /* offline / rules: fall through and add */ }
     // Task unification: the CANONICAL store is the leads/{leadId}/tasks
     // subcollection — the same one the dashboard (tasks.js), notification
     // bell (_taskCache), and voice quick-capture already use. The old
@@ -673,7 +810,12 @@ window.switchTab = function(tabName) {
 window.loadProjectTimeline = async function(leadId) {
   try {
     const leadSnap = await window.getDoc(window.doc(window.db, 'leads', leadId));
-    if (!leadSnap.exists()) return;
+    if (!leadSnap.exists()) {
+      // NBD-0308: returning here left "Loading timeline..." on screen forever.
+      const el = document.getElementById('projectTimeline');
+      if (el) el.innerHTML = '<div class="empty"><div class="empty-icon">📅</div>No project timeline yet</div>';
+      return;
+    }
 
     const lead = leadSnap.data();
     const currentStage = lead.stage || 'new';
@@ -700,6 +842,7 @@ window.loadProjectTimeline = async function(leadId) {
       { stage: 'install_complete', label: 'Install Done', icon: '✓', desc: 'Installation finished' },
       { stage: 'final_photos', label: 'Final Photos', icon: '📸', desc: 'Final photos taken' },
       { stage: 'deductible_collected', label: 'Deductible', icon: '💳', desc: 'Payment collected' },
+      { stage: 'invoiced', label: 'Invoiced', icon: '🧾', desc: 'Invoice out, awaiting payment' },
       { stage: 'final_payment', label: 'Final Payment', icon: '✓', desc: 'Project paid in full' },
       { stage: 'closed', label: 'Closed', icon: '✅', desc: 'Project complete' }
     ];
@@ -804,7 +947,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -826,9 +969,12 @@ window.NBDCustomerInvoices = {
     if (!leadId) return;
     try {
       const IP = await _nbdInvoicePipeline('recordPaymentUI');
+      const _before = window._nbdInvoicePanel || null;
       const paid = await IP.recordPaymentUI(leadId);
       const reload = window.loadInvoices;
       if (paid && typeof reload === 'function') await reload(leadId);
+      // Paid in full now → ASK to close the job (CRM-006; never closes on its own).
+      if (paid && window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(leadId, _before);
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
       if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
@@ -881,7 +1027,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -895,6 +1041,11 @@ window.NBDCustomerInvoices = {
   // Void (2026-11-16): the owner side voids an ordinary invoice that has no
   // money on it (never paid, or every payment reversed). The checks, the
   // reason prompt and the write live in invoice-void.js, loaded on first tap.
+  // Voided invoices are folded away by default (2026-12-11): they are history, not part of what is owed.
+  toggleVoided: function () {
+    window._nbdShowVoidInv = !window._nbdShowVoidInv;
+    if (typeof window.loadInvoices === 'function' && window._customerId) window.loadInvoices(window._customerId);
+  },
   voidInvoice: async function (invoiceId) {
     if (!invoiceId) return;
     try {
@@ -929,7 +1080,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=46');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -941,11 +1092,14 @@ window.NBDCustomerInvoices = {
       // afterwards: the post-write refresh in markPaidUI targets
       // #nbd-inv-detail-host, which is a DASHBOARD host and does not exist on
       // this page. The check was recorded and the row kept saying unpaid.
+      const _before = window._nbdInvoicePanel || null;
       const paid = await window.InvoicePipeline.markPaidUI(invoiceId);
       // Repaint only on a real write. A cancel leaves the row correct already,
       // and repainting then would just cost a read set.
       if (paid && typeof window.loadInvoices === 'function' && window._customerId) {
         await window.loadInvoices(window._customerId);
+        // Paid in full now → ASK to close the job (CRM-006; never closes on its own).
+        if (window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(window._customerId, _before);
       }
     } catch (err) {
       console.error('[invoices] markPaid failed', err);
@@ -1002,7 +1156,14 @@ window.loadInvoices = async function(leadId) {
     const q = teamScope
       ? window.query(invoicesRef, window.where('leadId', '==', leadId), window.where('companyId', '==', companyId))
       : window.query(invoicesRef, window.where('leadId', '==', leadId), window.where('createdBy', '==', uid));
-    const snap = await window.getDocs(q);
+    // CRM-005 (2026-12-14): "Loading invoices…" stayed up forever when this
+    // read never settled. Give up after 20 s with an error state and a retry.
+    let _invTimer = null;
+    const _arm = typeof setTimeout === 'function' ? setTimeout : null;
+    const snap = !_arm ? await window.getDocs(q) : await Promise.race([
+      window.getDocs(q),
+      new Promise((_, rej) => { _invTimer = _arm(() => rej(Object.assign(new Error('invoice read timed out'), { code: 'nbd/timeout' })), window._nbdInvoiceTimeoutMs || 20000); }),
+    ]).finally(() => { if (typeof clearTimeout === 'function') clearTimeout(_invTimer); });
 
     const tsMs = (v) => (v && v.toDate ? v.toDate().getTime() : (v ? new Date(v).getTime() : 0)) || 0;
     const invoices = snap.docs
@@ -1024,9 +1185,31 @@ window.loadInvoices = async function(leadId) {
         if (r && c(r.amount) > 0 && r.status !== 'failed' && r.status !== 'canceled' && r.status !== 'won') net -= c(r.amount);
       });
       if (pays.length) return net;
+      // No payment lines but an amountPaid (CRM-002): that is what was paid,
+      // not total − a balanceDue that may read 0 on a part-paid invoice.
+      if (parseFloat(inv.amountPaid) > 0) return c(inv.amountPaid) + net;
       const amount = c(inv.total != null ? inv.total : inv.amount);
       const bal = (inv.balanceDue != null) ? c(inv.balanceDue) : (inv.status === 'paid' ? 0 : amount);
       return Math.max(0, amount - bal) + net;
+    }
+    // CRM-002 (2026-12-14): what the panel counts as owed on one invoice. The
+    // stored balanceDue (owedDollarsOf, the shared rule) when it is above 0.
+    // An invoice still in an owed status whose balanceDue reads 0 or is
+    // missing while it is only part paid (Blanford, NBD-0328: $3,500
+    // PARTIAL, $3,000 paid, Total Owed $0) owes total − paid instead: paid
+    // from its payment lines, else its amountPaid. Paid / draft / void stay 0.
+    function panelOwedDollars(inv) {
+      if (!isOwedInvoice(inv)) return 0;
+      const stored = owedDollarsOf(inv);
+      if (stored > 0) return stored;
+      const c = (v) => Math.round((parseFloat(v) || 0) * 100);
+      const totalC = c(inv.total != null ? inv.total : inv.amount);
+      const pays = Array.isArray(inv.payments) ? inv.payments : [];
+      let paidC = null;
+      if (pays.length) paidC = paidCentsOf(inv);
+      else if (parseFloat(inv.amountPaid) > 0) paidC = c(inv.amountPaid);
+      if (paidC == null || !(paidC > 0)) return stored;
+      return Math.max(0, totalC - paidC) / 100;
     }
     // The owner side (same set as invoice-pipeline.js _isCompanyOwner) may void.
     const _cl = window._userClaims || {};
@@ -1044,7 +1227,23 @@ window.loadInvoices = async function(leadId) {
     const recordBtn = '<button type="button" class="btn btn-orange ipx-rp-open" data-rp-open'
       + ' data-action="NBDCustomerInvoices.recordPayment" data-arg="' + esc(leadId) + '">💵 Record payment</button>';
 
-    if (!invoices.length) {
+    // Billed outside the CRM (CRM-005): Edit Info's externalInvoice on the
+    // lead and its jobs. Listed with the CRM invoices; one awaiting payment
+    // counts in Total Owed, a paid one in neither (its money is not here).
+    const _extLead = (window._currentLead && typeof window._currentLead === 'object'
+      && (!window._customerId || window._customerId === leadId)) ? window._currentLead : null;
+    const _extJobs = (window.NBDJobs && typeof window.NBDJobs.forLead === 'function') ? (window.NBDJobs.forLead(String(leadId)) || []) : [];
+    // customer-stage-invoice.js rides in on Edit Info's ScriptLoader call, so it
+    // may not be here yet when the panel first loads: fetch the same URL.
+    const _extNeeded = !!(_extLead && (_extLead.externalInvoice || _extJobs.some((j) => j && j.externalInvoice)));
+    if (_extNeeded && !window.NBDCustomerStageInvoice && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=3'); }
+      catch (e) { console.warn('[invoices] outside-invoice helper did not load:', e && e.message); }
+    }
+    const externals = (_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
+      ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [];
+
+    if (!invoices.length && !externals.length) {
       document.getElementById('invoiceList').innerHTML = recordBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
@@ -1106,9 +1305,18 @@ window.loadInvoices = async function(leadId) {
     const _J = window.NBDJurisdiction;
     const _payLead = (window._currentLead && typeof window._currentLead === 'object'
       && (!window._customerId || window._customerId === leadId)) ? window._currentLead : null;
+    // Voided / cancelled invoices cluttered the ledger (NBD-0223: a $4,500 and an $800 void above the live ones). Hidden by
+    // default behind one toggle; nothing is deleted and the owed math below never counted them.
+    const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
+    const voidedN = invoices.filter(isVoided).length;
+    const showVoided = window._nbdShowVoidInv === true;
     let html = recordBtn;
+    let draftTotal = 0;
+    // CRM-006: per-invoice owed facts for the paid-in-full close prompt
+    // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.
+    const _closeRows = [];
 
-    invoices.forEach(inv => {
+    invoices.filter((inv) => showVoided || !isVoided(inv)).forEach(inv => {
       // invoice-pipeline writes `total` (never `amount` — that legacy key
       // rendered every pipeline invoice as $0.00 here). Paid cash = the
       // invoice's own collected math (total − balanceDue), NOT a
@@ -1121,7 +1329,12 @@ window.loadInvoices = async function(leadId) {
 
       totalAmount += amount;
       totalPaid += paidCash;
-      totalOwed += owedDollarsOf(inv);
+      const owedHere = panelOwedDollars(inv);
+      totalOwed += owedHere;
+      if (inv.deleted !== true && !isVoided(inv) && String(inv.status || '').toLowerCase() !== 'draft') {
+        _closeRows.push({ countable: true, owedCents: Math.round(owedHere * 100) });
+      }
+      if (String(inv.status || '').toLowerCase() === 'draft' && inv.deleted !== true) draftTotal += amount;
       const depDraft = isDepositDraft(inv);
 
       const safeStatus = ALLOWED_STATUSES.has(inv.status) ? inv.status : 'draft';
@@ -1151,7 +1364,7 @@ window.loadInvoices = async function(leadId) {
           <div class="invoice-right">
             <div class="invoice-amount">$${amount.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
             <div class="invoice-status ${safeStatus}">${safeStatus}</div>
-            ${bal > 0 && bal < amount ? `<div class="invoice-owed">$${bal.toLocaleString('en-US', {minimumFractionDigits: 2})} owed</div>` : ''}
+            ${owedHere > 0 && owedHere < amount ? `<div class="invoice-owed">$${owedHere.toLocaleString('en-US', {minimumFractionDigits: 2})} owed</div>` : ''}
             ${depDraft ? `
               <button type="button" class="doc-btn" data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
                       title="Open the draft, check it, then Send">Review &amp; send</button>
@@ -1179,24 +1392,59 @@ window.loadInvoices = async function(leadId) {
       `;
     });
 
+    externals.forEach((x) => {
+      const amt = x.amountCents / 100;
+      if (!x.paid) totalOwed += amt;
+      _closeRows.push({ countable: true, owedCents: x.paid ? 0 : x.amountCents });
+      const dd = x.date ? new Date(x.date + 'T12:00:00') : null;
+      html += `
+        <div class="invoice-item" data-external-invoice>
+          <div class="invoice-left">
+            <div class="invoice-date">${esc(dd && !isNaN(dd.getTime()) ? dd.toLocaleDateString() : '')}</div>
+            <div class="invoice-desc">${esc(x.number ? 'Invoice ' + x.number : 'Invoice')}</div>
+            <span class="ipx-draft-chip">Billed outside the CRM</span>
+          </div>
+          <div class="invoice-right">
+            <div class="invoice-amount">${x.amountCents > 0 ? '$' + amt.toLocaleString('en-US', {minimumFractionDigits: 2}) : 'Amount not set'}</div>
+            <div class="invoice-status ${x.paid ? 'paid' : 'sent'}">${x.paid ? 'paid' : 'awaiting payment'}</div>
+            <button type="button" class="doc-btn" data-action="openEditCustomerModal" title="Change it in Edit Info">Edit</button>
+          </div>
+        </div>
+      `;
+    });
+
+    // Owed = SENT invoices only; a draft was never sent, so it is shown apart as "not sent", never inside the owed figure
+    // (NBD-0223 read $4,200 when $2,500 was actually owed).
     html += `
       <div class="payment-summary">
         <div class="summary-item">
           <div class="summary-label">Total Owed</div>
           <div class="summary-value">$${totalOwed.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+          <div class="summary-sub">Sent invoices only</div>
         </div>
         <div class="summary-item">
           <div class="summary-label">Total Paid</div>
           <div class="summary-value">$${totalPaid.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
         </div>
+        ${draftTotal > 0 ? `<div class="summary-item" data-draft-total>
+          <div class="summary-label">Drafts, not sent</div>
+          <div class="summary-value">$${draftTotal.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+          <div class="summary-sub">Not owed until sent</div>
+        </div>` : ''}
       </div>
+      ${voidedN ? `<button type="button" class="doc-btn" data-void-toggle data-action="NBDCustomerInvoices.toggleVoided" aria-pressed="${showVoided}">${showVoided ? 'Hide' : 'Show'} ${voidedN} voided invoice${voidedN === 1 ? '' : 's'}</button>` : ''}
     `;
 
     document.getElementById('invoiceList').innerHTML = html;
-    window.nbdTitleCount('invoicesPanelTitle', 'Invoices & Payments', invoices.length);
+    window._nbdInvoicePanel = { leadId: leadId, owedCents: Math.round(totalOwed * 100),
+      paidInFull: !!(window.NBDJobClosePrompts && window.NBDJobClosePrompts.paidInFull(_closeRows)) };
+    window.nbdTitleCount('invoicesPanelTitle', 'Invoices & Payments', invoices.length + externals.length);
   } catch (error) {
     console.error('Invoice load error:', error);
-    document.getElementById('invoiceList').innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div>Failed to load invoices</div>';
+    const _e = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+    document.getElementById('invoiceList').innerHTML = '<div class="empty" data-inv-error><div class="empty-icon">⚠️</div>'
+      + (error && error.code === 'nbd/timeout' ? 'Invoices are taking too long to load.' : 'Failed to load invoices')
+      + ' <button type="button" class="doc-btn" data-action="loadInvoices" data-arg="' + _e(leadId) + '">Try again</button></div>';
   }
 };
 
@@ -1219,7 +1467,7 @@ window.filterPhotos = function(filter, btn) {
   renderPhotoGrid();
 };
 
-// Default cap per phase. Joe's biggest leads (e.g. McCane's 80+ photos)
+// Default cap per phase. Joe's biggest leads (one with 80+ photos)
 // were unscrollable because every phase rendered all photos at once.
 // "Show all" button toggles the per-phase _phaseExpanded flag.
 var PHOTO_PHASE_CAP = 25;
@@ -1729,9 +1977,14 @@ function applyPhotosToView(list) {
 // on screen last time), then refreshes from Firestore in parallel.
 // On Firestore failure (offline / network blip), the cached data
 // stays on screen so Joe can still review the lead in a driveway.
+function _phaseEmpty(msg) {
+  const el = document.getElementById('photosByPhase');
+  if (el) el.innerHTML = '<div class="empty"><div class="empty-icon">&#128248;</div>' + msg + '</div>';
+}
+
 async function loadPhotosByPhase(leadId) {
   const uid = window.auth && window.auth.currentUser && window.auth.currentUser.uid;
-  if (!uid) return;
+  if (!uid) { _phaseEmpty('Sign in again to see photos'); return; }   // NBD-0308: was a bare return (stuck on Loading)
 
   const fetchFresh = async function () {
     // Shared fetch (2026-09-17, customer-bootstrap.module.js) — was its own
@@ -2655,6 +2908,7 @@ window._STAGE_TEMPLATE_PRIORITY = {
   'install_complete':           ['closeout','install'],
   'final_photos':               ['closeout'],
   'deductible_collected':       ['closeout'],
+  'invoiced':                   ['closeout'],
   'final_payment':              ['closeout'],
   'closed':                     ['closeout']
 };

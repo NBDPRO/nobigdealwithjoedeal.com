@@ -29,22 +29,24 @@ That query string triggers an unregister + cache flush on first page load. No de
 
 ## Site-wide (next-reload)
 
-Deploy a file to `docs/pro/nosw.txt` with any content (even empty).
-Every one of the three registration sites above makes a
-`HEAD /pro/nosw.txt` on every page load; a 200 OK means "kill SW" there
-too. The file ships via the next hosting deploy and takes effect on the
-user's next navigation, on every page.
+`docs/pro/nosw.txt` ships with the word `off` in it, so every page load finds
+it (a 200, no 404 line in the console or Network tab; it used to be absent
+and answered a red 404 on every load, 2026-12-11). To kill the service
+worker for everyone, put a first word of `kill` in it and deploy. Every one
+of the three registration sites above does a `GET /pro/nosw.txt` on every
+page load and kills the SW only when the file starts with `kill`. It takes
+effect on the user's next navigation, on every page.
 
 ```bash
-echo "sw disabled $(date)" > docs/pro/nosw.txt
+echo "kill $(date)" > docs/pro/nosw.txt
 firebase deploy --only hosting
 ```
 
 To re-enable SW site-wide:
 
 ```bash
-git rm docs/pro/nosw.txt
+echo "off" > docs/pro/nosw.txt
 firebase deploy --only hosting
 ```
 
-After redeploy, the HEAD returns 404 and the bootstrap resumes normal SW registration.
+After redeploy the file no longer starts with `kill` and the bootstrap resumes normal SW registration.

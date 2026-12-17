@@ -9,7 +9,8 @@
  *
  *   - a lead with no `activeJobId` → create leads/{id}/jobs/j1 from its fields
  *     and point `activeJobId` at it (fixed id: a retry never makes two);
- *   - otherwise → copy any per-job field that changed onto the active job.
+ *   - otherwise → copy any per-job field that changed onto the active job,
+ *     and its property when the customer's address changed (propertyFollowPatch).
  *
  * Loop-safe: the `activeJobId` write re-fires this trigger, and the second run
  * finds the job already in step (mirrorPatch → {}), so it writes nothing.
@@ -23,8 +24,10 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const J = require('./jobs-logic');
 
-/** One lead write → at most one job write (+ the activeJobId pointer once). */
-async function mirrorLead(db, leadId, lead) {
+/** One lead write → at most one job write (+ the activeJobId pointer once).
+ *  before: the lead before this write, so a corrected customer address can
+ *  move the active job's property with it (NBD-0308 #7). */
+async function mirrorLead(db, leadId, lead, before) {
   // OFF until Jo says go: this writes to live customer records (a jobs/j1
   // doc + activeJobId on each lead as it is next saved). Enable by setting
   // JOBS_MIRROR_ENABLED=true in functions/.env.nobigdeal-pro.
@@ -56,7 +59,7 @@ async function mirrorLead(db, leadId, lead) {
     logger.warn('[jobsMirror] active job was missing — rebuilt', { leadId, activeId });
     return { rebuilt: activeId };
   }
-  const patch = J.mirrorPatch(lead, snap.data());
+  const patch = Object.assign(J.mirrorPatch(lead, snap.data()), J.propertyFollowPatch(before || null, lead, snap.data()) || {});
   const fields = Object.keys(patch);
   if (fields.length) await jobRef.update(Object.assign({}, patch, { mirroredAt: FieldValue.serverTimestamp() }));
   // Stage 2b: the active job just finished (closed + paid in full, or lost)
@@ -116,8 +119,9 @@ exports.jobsMirrorOnLead = onDocumentWritten(
   { document: 'leads/{leadId}', region: 'us-central1', memory: '256MiB', timeoutSeconds: 30 },
   async (event) => {
     const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
     try {
-      await mirrorLead(getFirestore(), event.params.leadId, after);
+      await mirrorLead(getFirestore(), event.params.leadId, after, before);
     } catch (e) {
       // Never throw on a lead write: a failed mirror is repaired by the next
       // write to the same lead (the patch is recomputed from scratch).

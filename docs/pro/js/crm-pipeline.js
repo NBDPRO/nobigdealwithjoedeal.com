@@ -138,6 +138,37 @@ function _followUpDueText(v) {
   return 'Due ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+// Collapsed by default (2026-12-12 live test): up to five rows sat above the
+// board and pushed the list below the fold. The strip is one line now,
+// "N Follow-ups Due · Show · Dismiss"; Show opens the rows, and the choice
+// holds for the rest of the day (kept in memory too, for blocked storage).
+const _FU_OPEN_KEY = 'nbd_crm_followup_open';
+let _fuOpenMem = null; // the day string it was opened on, '' = closed, null = unset
+function _followUpOpen() {
+  const today = new Date().toLocaleDateString('en-CA');
+  if (_fuOpenMem !== null) return _fuOpenMem === today;
+  try { return localStorage.getItem(_FU_OPEN_KEY) === today; } catch (_) { return false; }
+}
+function _syncFollowUpToggle(box) {
+  const open = _followUpOpen();
+  box.style.display = open ? '' : 'none';
+  const t = document.getElementById('followUpAlertsToggle');
+  if (!t) return;
+  t.textContent = open ? 'Hide' : 'Show';
+  t.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (t.getAttribute('data-fu-bound')) return;
+  t.setAttribute('data-fu-bound', '1');
+  t.addEventListener('click', () => {
+    const today = new Date().toLocaleDateString('en-CA');
+    _fuOpenMem = _followUpOpen() ? '' : today;
+    try {
+      if (_fuOpenMem) localStorage.setItem(_FU_OPEN_KEY, today);
+      else localStorage.removeItem(_FU_OPEN_KEY);
+    } catch (_) {}
+    _syncFollowUpToggle(document.getElementById('followUpAlerts') || box);
+  });
+}
+
 function _renderFollowUpRows(box, overdue) {
   _fuLast = { box, overdue };
   const phone = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
@@ -173,6 +204,12 @@ function _crmMoney(v) {
   return parseFloat(String(v == null ? '' : v).replace(/[^0-9.-]/g, '')) || 0;
 }
 
+// The job name a card shows when its customer has more than one job, so one
+// customer with two jobs never reads as two customers (Jo, 2026-12-15).
+// Keyed by the card object itself (the active job's card IS the lead), so
+// nothing is stamped onto the lead.
+const _jobLabelFor = new WeakMap();
+
 // Customers → pipeline cards. Without jobs-store.js (or before its first load)
 // every customer is its own single card, exactly as before multi-job.
 function _expandJobCards(list) {
@@ -182,7 +219,18 @@ function _expandJobCards(list) {
   const roleOf = window.stageRole;
   const out = [];
   for (const l of list) {
-    const cards = J.cardsFor(l, J.forLead(l.id));
+    const jobs = J.forLead(l.id) || [];
+    const cards = J.cardsFor(l, jobs);
+    if (cards.length > 1) {
+      cards.forEach((c, i) => {
+        const jobId = c === l ? l.activeJobId : c._jobId;
+        const job = jobs.find((j) => j && j.id === jobId);
+        const title = (c !== l && c._jobTitle) || (job && job.title) || '';
+        _jobLabelFor.set(c, String(title || ('Job ' + (i + 1))).slice(0, 60));
+      });
+    } else {
+      _jobLabelFor.delete(l);
+    }
     for (const c of cards) {
       if (c !== l && c._jobId) {
         // The copy still carries the customer's stamped stage keys; restamp
@@ -220,6 +268,52 @@ function _dashboardTileCounts(all) {
 }
 window.nbdDashboardTileCounts = _dashboardTileCounts;
 
+// One count of the book for the header and the view tabs (CRM-022,
+// 2026-12-14). The header counted customers without prospects while the All
+// tab counted them, so the two numbers could not agree, and nothing said why
+// the board or list showed fewer rows. Now the tabs count the same customers
+// the header does (prospects only when "Show prospects" is on), and the
+// header names what the board leaves out. Archived and deleted customers are
+// never in `all` (dashboard-bootstrap loadLeads), so neither count has them.
+// A customer with a job type outside the five tracks shows only under All
+// (otherType). Jobs counts post-contract stages, so it overlaps the others.
+const _TRACKS = ['insurance', 'cash', 'finance', 'warranty', 'service'];
+function _pipelineCounts(all, opts) {
+  const o = opts || {};
+  const tabs = { insurance: 0, cash: 0, finance: 0, warranty: 0, service: 0, jobs: 0, simple: 0 };
+  const out = { customers: 0, prospects: 0, snoozed: 0, otherType: 0, tabs };
+  for (const l of (all || [])) {
+    if (!l) continue;
+    if (l.isProspect) { out.prospects++; if (!o.showProspects) continue; }
+    else out.customers++;
+    if (typeof o.isSnoozed === 'function' && o.isSnoozed(l)) out.snoozed++;
+    tabs.simple++;
+    const jt = l.jobType || '';
+    // Same tests as the view filter in renderLeads below
+    if (!jt) tabs.insurance++;
+    else if (_TRACKS.indexOf(jt) !== -1) tabs[jt]++;
+    else out.otherType++;
+    const sk = l._stageKey || (typeof o.normalize === 'function' ? o.normalize(l.stage) : l.stage || 'new');
+    if (typeof o.isJobStage === 'function' && o.isJobStage(sk)) tabs.jobs++;
+  }
+  return out;
+}
+window.nbdPipelineCounts = _pipelineCounts;
+
+// The header's hover text: what each number counts and what the board hides.
+function _pipelineCountsNote(c, shown, opts) {
+  const o = opts || {};
+  const parts = [c.customers + ' customers, each counted once (archived and deleted ones are not counted).'];
+  parts.push('This tab shows ' + shown + ' of them; a customer with more than one open job gets a card for each.');
+  const hid = [];
+  if (c.prospects && !o.showProspects) hid.push(c.prospects + ' prospect' + (c.prospects === 1 ? '' : 's'));
+  if (c.snoozed && !o.showSnoozed) hid.push(c.snoozed + ' snoozed');
+  if (hid.length) parts.push('Hidden from the board: ' + hid.join(', ') + '.');
+  parts.push('Tabs count by job type; Jobs counts signed and later stages, so it overlaps the others.');
+  if (c.otherType) parts.push(c.otherType + ' with another job type show only under All.');
+  return parts.join(' ');
+}
+
 function renderLeads(leads, filtered){
   const all   = (leads  || window._leads || []);
   // No subset passed (undefined, or the explicit "unfiltered" null) → keep
@@ -235,34 +329,24 @@ function renderLeads(leads, filtered){
   // Computed from `all` (pre-filter) so the counts reflect the rep's
   // real workload, not what's currently filtered in. Skipped if the
   // switcher isn't rendered yet (initial boot before kanban mounts).
-  (() => {
-    const swEl = document.getElementById('kview-count-insurance');
-    if (!swEl) return;
-    // 2026-09-15 (Kanban filter unification): was a hand-copied Set that had
-    // already drifted from crm-stages.js's VIEW_JOBS within hours of the
-    // Collections stage being added — window.isJobStage is the one
-    // canonical membership test now (crm-stages.js), so this count can
-    // never drift from the filter below or from the Jobs board's own
-    // column list again.
-    const _norm = window.normalizeStage;
-    const counts = { insurance: 0, cash: 0, finance: 0, warranty: 0, service: 0, jobs: 0, simple: all.length };
-    for (const l of all) {
-      if (!l) continue;
-      const jt = l.jobType || '';
-      // Same logic as the view-filter in renderLeads below
-      if (!jt || jt === 'insurance') counts.insurance++;
-      if (jt === 'cash')             counts.cash++;
-      if (jt === 'finance')          counts.finance++;
-      if (jt === 'warranty')         counts.warranty++;
-      if (jt === 'service')          counts.service++;
-      const sk = l._stageKey || (_norm ? _norm(l.stage) : l.stage || 'new');
-      if (window.isJobStage && window.isJobStage(sk)) counts.jobs++;
-    }
+  // 2026-09-15 (Kanban filter unification): window.isJobStage is the one
+  // canonical membership test (crm-stages.js), so the Jobs count can never
+  // drift from the filter below or from the Jobs board's own column list.
+  // CRM-022 (2026-12-14): one helper, _pipelineCounts, for the tabs and the header.
+  const _showProspects = (localStorage.getItem('nbd_crm_show_prospects') === '1');
+  const _showSnoozed = (localStorage.getItem('nbd_crm_show_snoozed') === '1');
+  const _counts = _pipelineCounts(all, {
+    showProspects: _showProspects,
+    normalize: window.normalizeStage,
+    isJobStage: window.isJobStage,
+    isSnoozed: window.LeadSnooze && typeof window.LeadSnooze.isSnoozed === 'function' ? (l) => window.LeadSnooze.isSnoozed(l) : null,
+  });
+  if (document.getElementById('kview-count-insurance')) {
     ['insurance','cash','finance','warranty','service','jobs','simple'].forEach(k => {
       const el = document.getElementById('kview-count-' + k);
-      if (el) el.textContent = counts[k] > 0 ? String(counts[k]) : '';
+      if (el) el.textContent = _counts.tabs[k] > 0 ? String(_counts.tabs[k]) : '';
     });
-  })();
+  }
 
   // ─── Prospect segregation (April 2026) ─────────────────
   // Leads marked { isProspect: true } represent knocks that
@@ -275,7 +359,6 @@ function renderLeads(leads, filtered){
   // Appointments are the exception — they skip the Prospect stage
   // entirely because a set meeting is already a qualified customer.
   // See convertToLead() in d2d-tracker.js for the routing logic.
-  const _showProspects = (localStorage.getItem('nbd_crm_show_prospects') === '1');
   if (!_showProspects) {
     list = list.filter(l => !l.isProspect);
   }
@@ -284,7 +367,6 @@ function renderLeads(leads, filtered){
   // can flip "Show snoozed" in the CRM header to bring them back.
   // We keep snoozed leads in `all` so the stat row totals are
   // unaffected — the filter only narrows what renders as cards.
-  const _showSnoozed = (localStorage.getItem('nbd_crm_show_snoozed') === '1');
   if (!_showSnoozed && window.LeadSnooze) {
     list = list.filter(l => !window.LeadSnooze.isSnoozed(l));
   }
@@ -357,7 +439,9 @@ function renderLeads(leads, filtered){
     if (countSpan) {
       // Customers, not cards: a customer with two open jobs is one match.
       const shown = new Set(list.map((c) => c.id)).size;
+      countSpan.dataset.shown = shown; // crm.js's "N in stage" label reads it
       const hiddenN = Math.max(0, filtered.length - shown);
+      countSpan.dataset.hidden = hiddenN; // ...and this
       countSpan.textContent = `${shown} match${shown === 1 ? '' : 'es'}`
         + (hiddenN ? ` · ${hiddenN} hidden (prospects, snoozed, or another pipeline tab)` : '');
     }
@@ -446,7 +530,9 @@ function renderLeads(leads, filtered){
       ? '$' + Math.round(pipeVal/1000) + 'K'
       : '$' + pipeVal;
   const _subLineEl = document.getElementById('crmSubLine');
-  if (_subLineEl) {
+  // Leave the header's "Loading customers…" alone until the first book has landed: a render before then used to paint
+  // "0 customers" over a book of hundreds (Jo's live test, 2026-12-10).
+  if (_subLineEl && (all.length || window._leadsLoaded || window._loadLeadsExhausted)) {
     _subLineEl.innerHTML =
       '<span class="crm-stat-num">' + _realCount + '</span>' +
       '<span class="crm-stat-word"> customers</span>' +
@@ -457,7 +543,13 @@ function renderLeads(leads, filtered){
       (_prospectCount > 0
         ? ' · <span class="crm-stat-num">' + _prospectCount + '</span>' +
           '<span class="crm-stat-word"> prospects</span>'
+        : '') +
+      // CRM-022: the board hides snoozed customers the count includes; say so.
+      (_counts.snoozed > 0 && !_showSnoozed
+        ? ' · <span class="crm-stat-num">' + _counts.snoozed + '</span>' +
+          '<span class="crm-stat-word"> snoozed (hidden)</span>'
         : '');
+    _subLineEl.title = _pipelineCountsNote(_counts, list.length, { showProspects: _showProspects, showSnoozed: _showSnoozed });
   }
   // dashboard cards
   // Active Leads = deals still in play (not won, not lost). It used to be
@@ -476,6 +568,16 @@ function renderLeads(leads, filtered){
   setEl('statVal',   '$'+pipeVal.toLocaleString());
   setEl('statClosed','$'+closedRev.toLocaleString());
   const lb=document.getElementById('leadBadge'); if(lb) lb.textContent=all.length;
+  // Not loaded yet is not zero (2026-12-12 live test). Before the first read
+  // answers, `all` is [] and the header read "0 customers · $0 pipeline" (and
+  // Active Leads 0) as if the book were empty. Nothing to count yet → say so.
+  // A board painted from the device cache has rows, so it keeps its counts.
+  if (all.length === 0 && window._leadsLoaded !== true) {
+    const _pend = window._loadLeadsLastError ? 'Not loaded yet' : 'Loading…';
+    ['crmTotalLeads', 'crmPipeVal', 'statLeads', 'statVal', 'statClosed'].forEach((id) => setEl(id, '…'));
+    if (lb) lb.textContent = '…';
+    if (_subLineEl) _subLineEl.textContent = _pend;
+  }
 
   // Dashboard "Lead Stages" tiles — every lead counts in exactly ONE tile,
   // decided by crm-stages.js dashboardTileFor (role first, then the Simple
@@ -611,6 +713,7 @@ function renderLeads(leads, filtered){
       const label = document.getElementById('followUpAlertsLabel');
       if (label) label.textContent = overdue.length + ' Follow-up' + (overdue.length === 1 ? '' : 's') + ' Due';
       _renderFollowUpRows(alertBox, overdue);
+      _syncFollowUpToggle(alertBox);
       alertWrap.style.display = narrowed ? 'none' : 'block';
     } else { alertWrap.style.display='none'; }
   }
@@ -1629,6 +1732,7 @@ function buildCard(l){
     </div>
     ${val ? `<div class="kc-val-row cpx-taright-mb6px-lh1"><span class="kc-val-badge">${val}</span></div>` : ''}
     <div class="kc-name"${l.customerId ? ` data-customer-id="${escHtml(l.customerId)}" title="${escHtml(l.customerId)}"` : ''}>${name}</div>
+    ${_jobLabelFor.has(l) ? `<div class="kc-job" title="Job">${escHtml(_jobLabelFor.get(l))}</div>` : ''}
     ${addr ? `<div class="kc-addr" title="${escHtml(l.address||'')}">${addr}</div>` : ''}
     ${phone ? `<div class="kc-phone-row">
       <a class="kc-phone-link nbd-kc-stop" href="tel:${phone.replace(/\D/g,'')}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M4 3h3l2 4-2.5 1.5A9 9 0 0011.5 13.5L13 11l4 2v3a1 1 0 01-1 1C8.4 17 3 11.6 3 4a1 1 0 011-1z"/></svg> ${phone}</a>
@@ -1743,11 +1847,12 @@ function _highlightCardMatches(rootEl){
   });
 }
 
-function handleCardClick(id, event) {
+function handleCardClick(id, event, jobId) {
   // If clicking a button/link inside card, don't open modal
   if(event.target.closest('button,a')) return;
-  // Open card detail modal (snapshot view with quick actions)
-  openLeadDetail(id);
+  // Open card detail modal (snapshot view with quick actions). A second job's
+  // card passes its job id, so the snapshot shows THAT job (Jo, 2026-12-12).
+  openLeadDetail(id, jobId);
 }
 
 // Drag & drop — handlers now attached per-column in renderLeads()
@@ -1920,7 +2025,61 @@ function _stageWriteMod() {
 // path applies that make sense per job (viewer, same-stage no-op, required
 // fields for the destination), written through NBDJobs.update to
 // leads/{id}/jobs/{jobId}. → true when the move committed.
+// Jo's live test (2026-12-12): a Closed job dragged back to an earlier stage
+// asks first. Yes → a NEW job at that stage, the closed one is kept (with its
+// payment, dates and card). No → a second ask to reopen the closed job, the
+// old behaviour. Cancelling both cancels the move.
+// → 'new' | 'reopen' | 'cancel'
+async function _askNewJobOrReopen(stageKey) {
+  const name = (typeof window.stageLabel === 'function' && window.stageLabel(stageKey)) || stageKey;
+  const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+  if (await ask('This job is Closed. Start a NEW job for this customer at "' + name + '"?\n\nThe closed job stays as it is, with its own card.')) return 'new';
+  if (await ask('Reopen the closed job and move it back to "' + name + '" instead?')) return 'reopen';
+  return 'cancel';
+}
+
+// The new job for _askNewJobOrReopen's yes. Its stage gate is the same as
+// a move's: a stage that needs fields the new job doesn't have yet is refused.
+async function _startNewJobAt(lead, stageKey, jobType) {
+  const J = window.NBDJobs;
+  const role = typeof window.stageRole === 'function' ? window.stageRole(stageKey) : undefined;
+  if (typeof window.missingRequiredFields === 'function') {
+    const missing = window.missingRequiredFields({ jobType: jobType || lead.jobType, stage: stageKey }) || [];
+    if (missing.length) {
+      const lbl = (f) => (typeof window.requiredFieldLabel === 'function' ? window.requiredFieldLabel(f) : f);
+      if (typeof showToast === 'function') showToast('A new job can\u2019t start there yet. It needs: ' + missing.map(lbl).join(', ') + '. Start it at an earlier stage.', 'error');
+      return false;
+    }
+  }
+  try {
+    await J.startNewJobAt(lead, stageKey, { stageRole: role, jobType: jobType || lead.jobType });
+    if (typeof showToast === 'function') showToast('New job started. The closed job is kept.', 'success');
+    renderLeads(window._leads, window._filteredLeads);
+    return true;
+  } catch (e) {
+    console.warn('[moveCard] new job failed', e && e.code, e && e.message);
+    if (typeof showToast === 'function') showToast('Could not start the new job. Try again.', 'error');
+    return false;
+  }
+}
+
 async function _moveJobCard(lead, jobId, newStage, isDrag) {
+  // A board move's stageHistory entry (CRM-001, 2026-12-14). It used to carry
+  // only {from, to, at, by, drag}; the customer timeline read `timestamp` and
+  // `user`, so a real move showed as "System" dated when the record was opened.
+  // Same shape as stage-write.js historyEvent (timestamp ISO, user label, by
+  // uid, byEmail/byName when known), plus `at` for older readers and `drag`.
+  function _boardStageEvent(from, to, now, isDrag) {
+    const u = (window.auth && window.auth.currentUser) || (window._auth && window._auth.currentUser) || window._user || null;
+    const uid = (u && u.uid) || null;
+    const email = (u && u.email) || null;
+    const name = (u && u.displayName) || null;
+    const iso = (now instanceof Date ? now : new Date()).toISOString();
+    const ev = { from: from, to: to, timestamp: iso, at: iso, user: email || name || uid || 'unknown', by: uid, drag: !!isDrag, via: 'board' };
+    if (email) ev.byEmail = email;
+    if (name) ev.byName = name;
+    return ev;
+  }
   const J = window.NBDJobs;
   if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return false;
   const card = (J.cardsFor(lead, J.forLead(lead.id)) || []).find((c) => c._jobId === jobId)
@@ -1929,6 +2088,11 @@ async function _moveJobCard(lead, jobId, newStage, isDrag) {
   const fromKey = norm(card.stage || 'new');
   const toKey = norm(newStage);
   if (fromKey === toKey) return false;
+  if (typeof J.isReopenMove === 'function' && J.isReopenMove(fromKey, toKey, window.stageRole)) {
+    const pick = await _askNewJobOrReopen(newStage);
+    if (pick === 'cancel') { if (typeof showToast === 'function') showToast('Move canceled', 'info'); return false; }
+    if (pick === 'new') return _startNewJobAt(lead, newStage, card.jobType);
+  }
   if (typeof window.missingRequiredFields === 'function') {
     const missing = window.missingRequiredFields(Object.assign({}, card, { stage: newStage })) || [];
     if (missing.length) {
@@ -1952,7 +2116,7 @@ async function _moveJobCard(lead, jobId, newStage, isDrag) {
   if (toKey === 'install_complete' && !card.installCompletedAt) patch.installCompletedAt = now;
   if (role) patch.stageRole = role;
   if (typeof window.arrayUnion === 'function') {
-    patch.stageHistory = window.arrayUnion({ from: card.stage || null, to: newStage, at: now.toISOString(), by: (window._user && window._user.uid) || null, drag: !!isDrag });
+    patch.stageHistory = window.arrayUnion(_boardStageEvent(card.stage || null, newStage, now, isDrag));
   }
   // The SALE closes the job, once (2026-10-04): entering contract signed, a
   // job stage or a won stage stamps closedAt unless the job was already a
@@ -1997,18 +2161,27 @@ async function _leadHasInvoice(leadId) {
   }
 }
 
+// Billed outside the CRM (Jo's live test, 2026-12-12): Edit Info and the
+// Add job sheet save externalInvoice { number, date, amountCents } on the job.
+// Same rule as customer-stage-invoice.js isInvoiced.
+function _externallyInvoiced(lead) {
+  const e = lead && lead.externalInvoice;
+  return !!(e && typeof e === 'object' && (e.number || e.date || Number(e.amountCents) > 0));
+}
+
 // After a move onto a won stage: no invoice yet → a toast with a
 // "Create invoice" button (invoice-pipeline.js createInvoiceUI). Revenue is
 // still collected payments only — this just stops a won job going unbilled.
 async function _offerInvoiceOnWin(lead) {
   try {
     if (!lead || !lead.id) return false;
+    if (_externallyInvoiced(lead)) return false;
     const IP = window.InvoicePipeline;
     if (!IP || typeof IP.createInvoiceUI !== 'function' || typeof showToast !== 'function') return false;
     if ((await _leadHasInvoice(lead.id)) === true) return false;
     const who = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.address || 'this job';
     showToast({
-      message: 'Won — ' + who + ' has no invoice yet.',
+      message: 'Won — ' + who + ' has no invoice in the CRM yet. Billed it elsewhere? Mark it in Edit Info on their record.',
       type: 'info',
       duration: 12000,
       undoText: 'Create invoice',
@@ -2069,6 +2242,19 @@ async function moveCard(id, newStage, opts){
   if (lead.userId && _meUid && lead.userId !== _meUid && _myRole !== 'admin' && !_mcStaff) {
     if (typeof showToast === 'function') showToast("This lead belongs to a teammate — only its owner can move it.", 'info');
     return;
+  }
+
+  // ─── Closed job moved back (2026-12-12) ───
+  // A new job, or reopen this one? Asked before anything is written.
+  {
+    const _J = window.NBDJobs;
+    const _norm = window.normalizeStage || ((x) => x);
+    const _from = _norm(lead._stageKey || lead.stage || 'new');
+    if (_J && typeof _J.isReopenMove === 'function' && _J.isReopenMove(_from, _norm(newStage), window.stageRole)) {
+      const pick = await _askNewJobOrReopen(newStage);
+      if (pick === 'cancel') { if (typeof showToast === 'function') showToast('Move canceled', 'info'); return; }
+      if (pick === 'new') return _startNewJobAt(lead, newStage, lead.jobType);
+    }
   }
 
   // ─── Prospect status-change trap ───
@@ -2369,9 +2555,43 @@ async function moveCard(id, newStage, opts){
  * pattern but leaves `stage` alone; resolveColumn() handles cross-track
  * display in the kanban. We log a timeline note so the change is auditable.
  */
-async function changeLeadType(id, newType){
+// Jo's live test (2026-12-12) said a job type change put the job back at New.
+// The write below never touches the stage, so the likely cause is the board:
+// a stage with no column on the new type's board is shown in the closest one
+// (resolveColumn). PURE: the note that says so, or '' when the stage has its
+// own column there.
+function _typeChangeStageNote(stageKey, newType, newLabel) {
+  if (!stageKey || typeof window.stageOptionsForType !== 'function') return '';
+  let opts = [];
+  try { opts = window.stageOptionsForType(newType) || []; } catch (_) { return ''; }
+  if (!opts.length || opts.some((o) => o && o.value === stageKey)) return '';
+  const name = (typeof window.stageLabel === 'function' && window.stageLabel(stageKey)) || stageKey;
+  return ' Its stage is still ' + name + ', which has no column on the ' + newLabel + ' board, so the card shows in the closest one.';
+}
+
+async function changeLeadType(id, newType, opts){
   const lead = (window._leads||[]).find(l=>l.id===id);
   if(!lead) return;
+  // A card for one of the customer's OTHER jobs changes that job's type, not
+  // the active job's (2026-12-12: the right-click menu passed only the lead
+  // id, so a second job's card retyped the first job).
+  const _jid = opts && opts.jobId ? String(opts.jobId) : '';
+  if (_jid && _jid !== lead.activeJobId && window.NBDJobs && typeof window.NBDJobs.update === 'function') {
+    if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return;
+    const _vt = Object.keys(window.JOB_TYPE_META || {});
+    if (_vt.length && !_vt.includes(newType)) { if (typeof showToast === 'function') showToast(`Unknown classification: ${newType}`, 'error'); return; }
+    const _lbl = (window.JOB_TYPE_META?.[newType]?.label) || newType;
+    try {
+      const _job = (window.NBDJobs.forLead(lead.id) || []).find((j) => j.id === _jid) || {};
+      await window.NBDJobs.update(lead, _jid, { jobType: newType });
+      renderLeads(window._leads, window._filteredLeads);
+      if (typeof showToast === 'function') showToast('This job is now ' + _lbl + '.' + _typeChangeStageNote(_job.stage, newType, _lbl), 'success');
+    } catch (e) {
+      console.warn('[changeLeadType] job update failed', e && e.code, e && e.message);
+      if (typeof showToast === 'function') showToast('Could not change that job. Try again.', 'error');
+    }
+    return;
+  }
   if(lead._pending){ if(typeof showToast==='function') showToast('Change in progress...','info'); return; }
 
   // Same guard as moveCard (manager edit rights, 2026-07): viewers are
@@ -2446,7 +2666,7 @@ async function changeLeadType(id, newType){
       } catch(_){}
     }, 1000);
 
-    if(typeof showToast==='function') showToast(`Classification → ${newLabel}`, 'success');
+    if(typeof showToast==='function') showToast(`Classification → ${newLabel}.` + _typeChangeStageNote(lead._stageKey || lead.stage, newType, newLabel), 'success');
   } catch(e){
     console.error('changeLeadType error', e);
     lead.jobType = oldType || undefined;
@@ -2568,7 +2788,7 @@ function wireKanbanCardListeners(container) {
   container.__nbdWired = true;
 
   const handlers = {
-    'card-click':   (el, ev) => typeof handleCardClick === 'function' && handleCardClick(el.dataset.id, ev),
+    'card-click':   (el, ev) => typeof handleCardClick === 'function' && handleCardClick(el.dataset.id, ev, el.dataset.jobId || undefined),
     'toggle-select':(el)     => typeof toggleCardSelection === 'function' && toggleCardSelection(el.dataset.id),
     'open-tasks':   (el, ev) => typeof openTaskModal === 'function' && openTaskModal(el.dataset.id, ev),
     'move-card':    (el)     => typeof moveCard === 'function' && moveCard(el.dataset.id, el.dataset.targetStage, el.dataset.jobId ? { jobId: el.dataset.jobId } : undefined),

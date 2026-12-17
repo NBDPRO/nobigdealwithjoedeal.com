@@ -50,6 +50,9 @@ export const S = {
   INSTALL_COMPLETE:   'install_complete',
   FINAL_PHOTOS:       'final_photos',
   DEDUCTIBLE_COLLECTED:'deductible_collected',
+  // Jo's live test (2026-12-12): the invoice is out and the money isn't in.
+  // Role WON like Collections (sold and done); never counts as paid.
+  INVOICED:           'invoiced',
   FINAL_PAYMENT:      'final_payment',
   // 2026-09-15 (Collections foundation): a job that's done but the final
   // payment didn't land on FINAL_PAYMENT's timeline — was previously
@@ -119,6 +122,7 @@ export const STAGE_META = {
   [S.INSTALL_COMPLETE]:   { label: 'Install Done',       color: '#22c55e', headerClass: 'kh-instdone',  track: 'shared',    type: 'job',  icon: '✅' },
   [S.FINAL_PHOTOS]:       { label: 'Final Photos',       color: '#10b981', headerClass: 'kh-photos',    track: 'shared',    type: 'job',  icon: '📸' },
   [S.DEDUCTIBLE_COLLECTED]:{ label: 'Deductible',        color: '#14b8a6', headerClass: 'kh-deduct',    track: 'shared',    type: 'job',  icon: '💵' },
+  [S.INVOICED]:           { label: 'Invoiced',           color: '#0e7490', headerClass: 'kh-invoiced',  track: 'shared',    type: 'job',  icon: '🧾' },
   [S.FINAL_PAYMENT]:      { label: 'Final Payment',      color: '#0d9488', headerClass: 'kh-finpay',    track: 'shared',    type: 'job',  icon: '🏦' },
   [S.COLLECTIONS]:        { label: 'Collections',        color: '#dc2626', headerClass: 'kh-collect',   track: 'shared',    type: 'job',  icon: '⏰' },
   [S.CLOSED]:             { label: 'Closed',             color: '#22C55E', headerClass: 'kh-closed',    track: 'shared',    type: 'job',  icon: '🏆' },
@@ -155,6 +159,10 @@ export const LEGACY_MAP = {
   'Negotiating':    S.NEGOTIATING,
   'Closed Won':     S.CLOSED,
   'Closed Lost':    S.LOST,
+  // NBD-0308 #2 (Joe's live test, 2026-12-14): the names reps say and imports carry.
+  'Sold':           S.CONTRACT_SIGNED,
+  'Scheduled':      S.CREW_SCHEDULED,
+  'Sold/Scheduled': S.CREW_SCHEDULED,
 };
 
 // Reverse: new stage key → closest legacy name (for backward compat)
@@ -222,7 +230,7 @@ export const ROLE = { NEW: 'new', ACTIVE: 'active', JOB: 'job', WON: 'won', LOST
 
 // WON = closed + the job-completion/paid stages (the legacy WON_STAGES set).
 // JOB = post-contract, in-production stages that are NOT yet won.
-const _ROLE_WON  = [S.CLOSED, S.INSTALL_COMPLETE, S.FINAL_PHOTOS, S.FINAL_PAYMENT, S.DEDUCTIBLE_COLLECTED, S.COLLECTIONS, S.WARRANTY_CLAIM];
+const _ROLE_WON  = [S.CLOSED, S.INSTALL_COMPLETE, S.FINAL_PHOTOS, S.FINAL_PAYMENT, S.DEDUCTIBLE_COLLECTED, S.INVOICED, S.COLLECTIONS, S.WARRANTY_CLAIM];
 const _ROLE_JOB  = [S.JOB_CREATED, S.PERMIT_PULLED, S.MATERIALS_ORDERED, S.MATERIALS_DELIVERED, S.CREW_SCHEDULED, S.INSTALL_IN_PROGRESS];
 const _ROLE_LOST = [S.LOST];
 const _ROLE_NEW  = [S.NEW];
@@ -304,6 +312,9 @@ export const VIEW_SIMPLE = [
   S.INSPECTED,
   S.ESTIMATE_SUBMITTED,
   S.CONTRACT_SIGNED,
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -329,6 +340,9 @@ export const VIEW_INSURANCE = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -348,6 +362,9 @@ export const VIEW_CASH = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -367,6 +384,9 @@ export const VIEW_FINANCE = [
   // contract. Without these two columns every installing, complete, paid and
   // closed job on this board piled into Contract Signed. Same pair the All
   // board has; resolveColumn folds the finer job stages into them.
+  // NBD-0308 #2 (2026-12-14): a scheduled job has its own column instead of
+  // folding into Installing ("there's no Scheduled stage").
+  S.CREW_SCHEDULED,
   S.INSTALL_IN_PROGRESS,
   S.CLOSED,
   S.LOST,
@@ -398,6 +418,11 @@ export const VIEW_SERVICE = [
   S.SERVICE_APPROVED,
   S.INSTALL_IN_PROGRESS,
   S.INSTALL_COMPLETE,
+  // Jo's live test (2026-12-12): a service job had nowhere to sit between
+  // "work done" and "Closed" while the invoice was out: Invoiced holds that
+  // wait, Final Payment means paid in full.
+  S.INVOICED,
+  S.FINAL_PAYMENT,
   S.CLOSED,
   S.LOST,
 ];
@@ -415,6 +440,7 @@ export const VIEW_JOBS = [
   S.INSTALL_COMPLETE,
   S.FINAL_PHOTOS,
   S.DEDUCTIBLE_COLLECTED,
+  S.INVOICED,
   S.FINAL_PAYMENT,
   S.COLLECTIONS,
   S.CLOSED,
@@ -990,6 +1016,10 @@ export const STAGE_ACTIONS = {
   [S.FINAL_PAYMENT]: [
     { id: 'warranty_cert',   label: 'Warranty Certificate',    icon: '🏆',  kind: 'doc' },
     { id: 'close_job',       label: 'Close Job',               icon: '🎉',  kind: 'stage' },
+  ],
+  [S.INVOICED]: [
+    { id: 'send_payment_reminder', label: 'Send Payment Reminder', icon: '📧', kind: 'action' },
+    { id: 'mark_paid',             label: 'Paid in Full',          icon: '🏦', kind: 'stage' },
   ],
   [S.COLLECTIONS]: [
     // send_payment_reminder is log-only (kind:'action') — there's no

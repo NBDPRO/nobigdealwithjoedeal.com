@@ -156,7 +156,7 @@ const ago = (d) => NOW - d * DAY;
       { id: 'p1', source: 'Thumbtack', leadCost: 51.96, createdAt: sep },
       { id: 'p2', source: 'Thumbtack', createdAt: sep },
       { id: 'p3', source: 'Thumbtack', createdAt: sep },
-      { id: 'p4', source: 'Yelp', createdAt: sep },
+      { id: 'p4', source: 'Angi', createdAt: sep },
       { id: 'p5', source: 'Referral', createdAt: sep },
     ];
     const mlc = N.monthLeadCounts(leads);
@@ -165,8 +165,17 @@ const ago = (d) => NOW - d * DAY;
     ok('no price → month spend ÷ month leads ($300 / 3 = $100)', N.leadCostOf(leads[1], spend, mlc).cents === 10000 && N.leadCostOf(leads[1], spend, mlc).basis === 'monthly');
     ok('no price, no spend → none', N.leadCostOf(leads[3], spend, mlc).basis === 'none');
     const miss = N.missingLeadCost(leads, spend);
-    ok('paid-source leads with no leadCost flagged (Thumbtack ×2 + Yelp), not Referral', miss.length === 3 && miss.every((x) => x.lead.source !== 'Referral'));
-    ok('…Thumbtack ones covered by the month\'s spend, Yelp not', miss.filter((x) => x.covered).length === 2 && !miss.find((x) => x.lead.id === 'p4').covered);
+    ok('paid-source leads with no leadCost flagged (Thumbtack ×2 + Angi), not Referral', miss.length === 3 && miss.every((x) => x.lead.source !== 'Referral'));
+    ok('…Thumbtack ones covered by the month\'s spend, Angi not', miss.filter((x) => x.covered).length === 2 && !miss.find((x) => x.lead.id === 'p4').covered);
+
+    // 2026-12-12: Yelp dropped. A lead stored as 'Yelp' reads as Other. Spend saved under the old
+    // 'yelp' key is folded into 'other' when numbers-data.js loads it (section 3 below).
+    ok('legacy: Yelp is no longer a paid source and a stored Yelp reads as Other', N.PAID_SOURCES.indexOf('Yelp') === -1 && N.normalizeSource('Yelp') === 'Other' && N.normalizeSource(' yelp ') === 'Other' && N.spendKey('Yelp') === 'other');
+    const lgLeads = [{ id: 'y1', source: 'Yelp', createdAt: sep }, { id: 'y2', source: 'Other', createdAt: sep }];
+    const lgSpend = { months: { '2026-09': { other: 20000 } } };
+    const lgTable = N.sourceTable(lgLeads, { spend: lgSpend }).rows;
+    ok('legacy: the lead-source table has one Other row with both leads and the spend, no Yelp row', lgTable.length === 1 && lgTable[0].source === 'Other' && lgTable[0].leads === 2 && lgTable[0].spendCents === 20000, JSON.stringify(lgTable));
+    ok('legacy: with no spend entered, a stored Yelp lead is not flagged as a paid lead missing its price', !N.missingLeadCost([{ id: 'y', source: 'Yelp', createdAt: sep }], { months: {} }).length);
 
     const csv = '﻿Date,Description,Amount\n09/03/2026,"Lead: Roof repair, Mason",$51.96\n9/15/2026,Lead,"$1,048.00"\n2026-10-01,Lead,$20.00\n2026-10-02,Refund,($20.00)\n,blank,\n';
     const pc = N.parseSpendCsv(csv);
@@ -189,6 +198,12 @@ const ago = (d) => NOW - d * DAY;
     vm.runInContext(read('docs/pro/js/numbers-data.js'), sb);
     const okSave = await win.NBDNumbersData.saveSpendMonth('2026-09', 'thumbtack', 30000);
     ok('saveSpendMonth → companies/{owner}/owner_numbers/lead_spend, merge', okSave && writes[0].ref === 'companies/OWNER/owner_numbers/lead_spend' && writes[0].opt.merge === true && writes[0].data.months['2026-09'].thumbtack === 30000);
+    ok('legacy: saving Other\'s month also zeroes the old yelp key (never counted twice), other sources do not', writes[0].data.months['2026-09'].yelp === undefined
+      && (await win.NBDNumbersData.saveSpendMonth('2026-09', 'other', 500)) && writes[1].data.months['2026-09'].other === 500 && writes[1].data.months['2026-09'].yelp === 0
+      && (await win.NBDNumbersData.mergeSpendMonths({ '2026-10': 700 }, 'other')) && writes[2].data.months['2026-10'].yelp === 0);
+    win.getDoc = async () => ({ exists: () => true, data: () => ({ months: { '2026-09': { yelp: 20000, other: 5000 }, '2026-10': { yelp: 300 }, '2026-11': { thumbtack: 100 } } }) });
+    const lgLoaded = await win.NBDNumbersData.loadSpend({ force: true });
+    ok('legacy: loadSpend folds old Yelp spend into Other (no yelp key left in what readers see)', lgLoaded.months['2026-09'].other === 25000 && !('yelp' in lgLoaded.months['2026-09']) && lgLoaded.months['2026-10'].other === 300 && !('other' in lgLoaded.months['2026-11']), JSON.stringify(lgLoaded));
     win._user = { uid: 'MGR' }; win._userClaims = { companyId: 'OWNER', role: 'manager' };
     ok('a manager is not the owner → no spend read/write', win.NBDNumbersData.isOwner() === false && (await win.NBDNumbersData.loadSpend()) === null);
     const rules = read('firestore.rules');

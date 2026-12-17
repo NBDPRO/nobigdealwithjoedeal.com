@@ -531,6 +531,7 @@
 
     const cc = window.NBDCatalogCosts;
     const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
+    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);
@@ -575,9 +576,44 @@
       laborCost:    Number.isFinite(lab) ? lab : 0,
       costUnset:    costSource === null,
       costSource:   costSource,
+      // A fixed CUSTOMER price per unit, O&P included — the same field and
+      // engine path as catalog 'MAT DEL' (estimate-logic-engine.js
+      // resolveEstimate). Added 2026-12-13 for the gutter reseal and guard
+      // reset items, whose sell prices Joe set. It is a RETAIL figure, never
+      // a cost: the cost basis above is untouched, so a line priced this way
+      // with no cost-book entry still counts in costUnsetCount and the margin
+      // report still says it has no cost basis.
+      //
+      // The COMPANY's own price wins over the preset (2026-12-14, Jo: "company
+      // / tenant specific with a preset default or set your own defaults"). It
+      // lives in catalogCosts/{companyId}.jtRetail, which only that company's
+      // members can read and only its owner / admins can write. It also lets a
+      // company price a line that ships with no preset at all.
+      fixedRetail:  companyRetail != null ? companyRetail : retailOrNull(custom.fixedRetail),
       tier:         'any',
       source:       'job-template'
     };
+  }
+
+  // The fixed customer price a saved row was quoted at (2026-12-14). Only on
+  // a line that HAD one, so every other row keeps its exact shape. Reopen
+  // (estimate-v2-ui.js rehydrate) pins the line to it, so a company that
+  // changes its prices later never moves an estimate it already saved.
+  function fixedRetailTagOf(line) {
+    const v = line ? retailOrNull(line.fixedRetail) : null;
+    return v != null ? { fixedRetail: v } : {};
+  }
+
+  function retailOrNull(v) {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return (Number.isFinite(n) && n >= 0) ? n : null;
+  }
+
+  // A line nobody has priced: no cost-book entry, no fixed customer price,
+  // no typed $/unit. This, not costUnset alone, is what blocks a save.
+  function isUnpriced(line) {
+    return !!(line && line.costUnset && line.fixedRetail == null);
   }
 
   function registerCustomItems(tpl) {
@@ -1002,7 +1038,10 @@
     const xact = window.NBD_XACT_CATALOG;
 
     sel.forEach(entry => {
-      const tpl = get(entry.templateId);
+      // opts.draftTemplate: the template open in the editor, priced before it
+      // is saved (2026-12-13 gutter review, bug 5). Same id → the draft wins.
+      const tpl = (opts.draftTemplate && opts.draftTemplate.id === entry.templateId)
+        ? opts.draftTemplate : get(entry.templateId);
       if (!tpl) {
         warnings.push('Unknown template: ' + entry.templateId);
         return;
@@ -1037,6 +1076,10 @@
           const line = customLineItem(c, tpl.id, i);
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
             : (c.qty != null ? Number(c.qty) : 1);
+          // An add-on line (item.adder, 2026-12-13: reseal and guard reset
+          // adders) starts at qty 0 and only joins the estimate once the rep
+          // gives it a count, so a customer never sees "0 EA $0.00" rows.
+          if (item.adder === true && !(qty > 0)) return;
           line.qtyOverride = qty;
           if (choice && choice.unitPriceOverride != null) {
             // Override = customer per-unit retail. Priced as labor (no
@@ -1051,9 +1094,10 @@
             line.materialCost = 0;
             line.laborCost = Number(choice.unitPriceOverride) || 0;
             line.costUnset = false;
+            line.fixedRetail = null; // the typed price wins over a template fixed price
             warnings.push('Priced manually: ' + line.name);
           }
-          if (line.costUnset) unpricedLines.push(line.name);
+          if (isUnpriced(line)) unpricedLines.push(line.name);
           lineItems.push(line);
           return;
         }
@@ -1064,6 +1108,9 @@
           : (item.qty != null ? item.qty : null);
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
+        // A catalog add-on line (item.adder, 2026-12-13: the reseal template's
+        // trip, end cap and detail-hour lines) is skipped at 0, like a custom one.
+        if (item.adder === true && !(fixedQty > 0)) return;
 
         if (SINGLETON_CODES[code] && seenSingleton[code]) {
           // Once-per-job code collision: keep ONE line at the MAX fixed qty
@@ -1318,7 +1365,7 @@
         const retailPerUnit = (line.retailPerUnit != null)
           ? Number(line.retailPerUnit)
           : (Number(line.materialCostPerUnit) || 0) * (1 + mk) + (Number(line.laborCostPerUnit) || 0);
-        return {
+        return Object.assign({
           code:   line.code,
           desc:   line.name,
           qty:    (line.quantity || 0).toFixed(2) + (line.unit || ''),
@@ -1335,7 +1382,7 @@
           laborCostPerUnit:    num(line.laborCostPerUnit),
           unitPrice:           num(line.unitPrice),
           qtyOverride:         line.qtyOverridden ? num(line.quantity) : null
-        };
+        }, fixedRetailTagOf(line));
       }),
       // Totals — grandTotal is the canonical customer total (RETAIL after
       // markup + OH&P + tax/minimum rules).
@@ -1604,6 +1651,17 @@
     if (!resolved.totals) {
       throw new Error('[JobTemplates] resolve failed: ' + resolved.warnings.join('; '));
     }
+    // A line with no cost-book entry and no typed $/unit resolves at $0
+    // (costUnset). Saving it put "10 EA = $0" on a customer estimate (Dec 10
+    // Glencross Ave; 2026-12-13 gutter review, bug 4). Refuse the save and
+    // name the lines; opts.allowUnpriced is the explicit escape hatch.
+    const unpriced = (resolved.lines || []).filter(isUnpriced);
+    if (unpriced.length && opts.allowUnpriced !== true) {
+      const names = unpriced.map(l => l.name || l.code || 'item');
+      const err = new Error('[JobTemplates] unpriced: ' + names.join(', '));
+      err.unpricedLines = names;
+      throw err;
+    }
     let payload = buildEstimatePayload(resolved, opts);
     if (opts.upgrades) {
       const up = applyUpgrades(payload, resolved, opts.upgrades);
@@ -1700,6 +1758,7 @@
           code = customCode(tpl.id, i);
           qty = (choice && choice.qty != null) ? choice.qty
             : (item.custom.qty != null ? item.custom.qty : 1);
+          if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
           code = pickBrandCode(item, choice);
@@ -1708,6 +1767,7 @@
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
           ? Number(qty) : null;
+        if (item.adder === true && !(fixedQty > 0)) return; // same as resolveSelection
         if (!groups[code]) { groups[code] = []; groupOrder.push(code); }
         groups[code].push(fixedQty);
       });
@@ -1795,6 +1855,7 @@
     applyJtCostSeed,
     adoptLegacyCosts,
     jtCostKey,
+    isUnpriced,
     hydrateFromCloud,
     tiersApply,
     warrantyKindOf,

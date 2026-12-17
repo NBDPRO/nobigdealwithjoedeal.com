@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=18'
+      'js/close-board.js?v=39'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -109,28 +109,28 @@
     // window.ProfitTracker.computeJobPLWithExpenses at render — so it must ride
     // this bundle or the margin silently degrades to "set Job Value".
     expenses: [
-      'js/expense-config.js?v=5',
+      'js/expense-config.js?v=6',
       // Same ?v as customer.html, which keeps this file EAGER: its
       // renderCostPanel('profitPanel') runs during the customer render, so it
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
-      'js/profit-tracker.js?v=8',
-      'js/expenses.js?v=19',
+      'js/profit-tracker.js?v=10',
+      'js/expenses.js?v=20',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
-      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=3',
+      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=4',
       // Sub payments sorter (2026-10-19): inert until the subPaymentsSorter flag is on.
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
       // Month close (2026-10-19): inert until the monthClose flag is on.
       'css/month-close.css?v=1', 'js/month-close-logic.js?v=2', 'js/month-close.js?v=1',
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
-      'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=1',
+      'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=2',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
       'css/sub-paperwork.css?v=1', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=3',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
-      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=3',
+      'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
       // renders when this has loaded.
       'js/hd-import.js?v=5',
@@ -157,7 +157,7 @@
       'js/stripe-ledger-panel.js?v=5',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=15'
+      'js/money-dashboard.js?v=18'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -166,7 +166,7 @@
     // reminders. Pure rules first so the view can use them at init.
     signs: [
       'js/yard-signs-logic.js?v=3',
-      'js/yard-signs.js?v=5'
+      'js/yard-signs.js?v=11'
     ],
     // Past Customers win-back list (2026-10-01): pure rules + drafts first,
     // then the view. Nothing is sent without the rep tapping Send.
@@ -190,9 +190,9 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=4',
-      'css/catchup.css?v=1',
-      'js/catchup.js?v=4'
+      'js/catchup-logic.js?v=7',
+      'css/catchup.css?v=2',
+      'js/catchup.js?v=6'
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
@@ -210,6 +210,15 @@
       '/assets/vendor/apexcharts/apexcharts.min.js',
       'js/rep-report-generator.js?v=7'
     ],
+    // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
+    // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
+    // once it is in. The same file paints the Dashboard view's KPI row
+    // (renderKPIRow), so goTo('dash') asks for it too, and loadLeads() in
+    // dashboard-bootstrap.module.js waits for it before it paints that row
+    // (#kpiRow), only while the row is mounted.
+    analytics: [
+      'js/analytics-kpi.js?v=23'
+    ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
     // inside the Docs view. ~420 KB off the boot path. Order matters:
@@ -221,15 +230,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=44',
+      'js/document-generator.js?v=51',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=30',
+      'js/doc-preflight.js?v=31',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=21',
+      'js/customer-documents.js?v=23',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -290,8 +299,8 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=5',
-      'js/product-library.js?v=25',
+      'js/catalog-costs.js?v=6',
+      'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
@@ -307,7 +316,7 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=4',
+      'js/estimate-catalog-xactimate.js?v=5',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -315,23 +324,30 @@
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
       'js/margin-floor.js?v=3',
+      // An estimate and its customer (2026-12-10): the small dialog the
+      // builder and the New Estimate chooser ask with. Called at event time.
+      'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=15',
+      'js/estimates.js?v=16',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
-      'js/estimate-entry.js?v=1',
+      'js/estimate-entry.js?v=2',
       // Rock 2 PR 6: the estimates-list row actions (Firestore CRM ops, no
       // pricing math) split out of estimates.js.
-      'js/estimate-crm-ops.js?v=3',
-      'js/estimate-finalization.js?v=12',
+      'js/estimate-crm-ops.js?v=9',
+      // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
+      'js/estimate-scope-standard.js?v=7',
+      // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
+      'js/form-numbers.js?v=2',
+      'js/estimate-finalization.js?v=22',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=49',
+      'js/estimate-v2-ui.js?v=114',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=6',
+      'js/estimate-v3-wizard.js?v=13',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -343,10 +359,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=7',
-      'js/job-templates.js?v=11',
+      'js/job-templates-data.js?v=10',
+      'js/job-templates.js?v=15',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=19',
+      'js/job-templates-ui.js?v=40',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -360,7 +376,7 @@
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
       'css/upgrade-price-settings.css?v=1',
-      'js/upgrade-library.js?v=1',
+      'js/upgrade-library.js?v=2',
       'js/upgrade-pricing.js?v=2',
       'js/upgrade-price-settings.js?v=3'
     ],
@@ -372,7 +388,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=13',
+      'js/photo-engine.js?v=14',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -383,12 +399,12 @@
       // dedupes on resolved path, so an eager tag for either file would make
       // loadBundle('photos') a no-op for it and nothing would load lazily.
       'js/photo-queue-store.js?v=4',
-      'js/photo-queue-recovery.js?v=3',
+      'js/photo-queue-recovery.js?v=4',
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=5'
+      'js/photo-report.js?v=6'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -399,7 +415,7 @@
     d2d: [
       // Pure knock→lead rules + the lead event writer the core's convert uses (2026-10-03).
       'js/d2d-knock-lead-logic.js?v=1',
-      'js/lead-events.js?v=1',
+      'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
       'js/d2d-tracker-core-2026b.js?v=19',
@@ -407,7 +423,7 @@
       'js/d2d-tracker-2026b.js?v=6'
     ],
     // PDF export libs (PR 2b2). Consumers: the doc-viewer's "Download PDF"
-    // (nbd-doc-viewer.js handlePdf -> window.html2pdf) and customer.html's
+    // (nbd-doc-viewer-export.js -> window.html2pdf) and customer.html's
     // estimate export (window.jspdf). 2026-10-16: jsPDF 4.2.1 + html2pdf 0.14.0
     // (security advisories). html2pdf is built by scripts/vendor-pdf-libs.js
     // WITHOUT its own jsPDF copy and uses window.jspdf, so jsPDF downloads once
@@ -416,6 +432,17 @@
     pdfexport: [
       '/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js',
       '/assets/vendor/html2pdf/0.14.0/html2pdf.nbd.min.js'
+    ],
+    // The document viewer's PDF buttons (2026-12-10): Download PDF, or Share
+    // PDF / Preview PDF in the installed iPhone app. nbd-doc-viewer.js fetches
+    // this a few seconds after start-up and when a document opens, ahead of
+    // the first tap (loadPdfTools). The engine above is loaded from the
+    // export file only when a PDF has to be built. file-handoff.js is not
+    // here: only the installed iPhone app uses it. It is a start-up tag there
+    // (standalone-compat.js) and the export file asks for it again if that
+    // tag failed, so no other platform downloads it for a Download PDF.
+    docexport: [
+      'js/nbd-doc-viewer-export.js?v=1'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
@@ -503,7 +530,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=11',
+      'js/maps-routing.js?v=20',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -522,7 +549,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=42'
+      'js/call-center-view.js?v=50'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -535,8 +562,8 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=1',
-      'js/tenant-account-ui.js?v=17',
-      'js/sms-compliance-settings.js?v=2',
+      'js/tenant-account-ui.js?v=21',
+      'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
     ],
@@ -561,7 +588,7 @@
     // dashboard-bootstrap.module.js once the claims are known (no boot <script> tag).
     canvasser: [
       'css/canvasser.css?v=2',
-      'js/canvasser-logic.js?v=2',
+      'js/canvasser-logic.js?v=3',
       'js/canvasser-ui.js?v=1'
     ],
     closesweek: [
@@ -618,7 +645,7 @@
     ],
     homestrips: [
       'css/home-strips.css?v=1',
-      'js/home-strips.js?v=2'
+      'js/home-strips.js?v=3'
     ],
     // Storm strip (2026-10-16): Home (Classic, Bento, Island) and Field, only
     // when a warning or hail touches the territory or a customer. Kicked by
@@ -661,6 +688,8 @@
     aitree:      ['decision'],
     understand:  ['decision'],
     reports:     ['reports'],
+    board:       ['analytics'],
+    dash:        ['analytics'],
     map:         ['mapvendor'],
     draw:        ['mapvendor', 'drawtool'],
     settings:    ['theme', 'tenantsettings', 'companydocs']

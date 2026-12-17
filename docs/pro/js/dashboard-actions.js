@@ -88,7 +88,7 @@ function mQuickAddRoute() {
 function tourLoader() {
   const sl = window.ScriptLoader;
   if (!sl || typeof sl.loadBundle !== 'function') return null;
-  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=4'];
+  if (sl.bundles && !sl.bundles.tour) sl.bundles.tour = ['js/onboarding-tour.js?v=10'];
   return sl;
 }
 function restartOnboardingTour() {
@@ -120,6 +120,28 @@ function tourWantedAtBoot() {
 }
 if (tourLoader() && tourWantedAtBoot()) {
   try { window.ScriptLoader.loadBundle('tour'); } catch (e) {}
+}
+// CSV lead import (boot weight, 2026-12-12): js/data-import.js is the lazy
+// 'leadimport' ScriptLoader bundle, registered here like 'tour' above. Nothing
+// in it runs before a rep taps Import (it only defines window.openLeadImport),
+// so this stub stands in at boot: it loads the bundle, the importer's own
+// assignment replaces the stub as it runs, and the stub then calls it. Guarded
+// on typeof, so the sample account's openLeadImport (demo-sdk/real-account.js)
+// is never replaced. A failed fetch leaves the stub in place and says so.
+if (typeof window.openLeadImport !== 'function') {
+  const leadImportStub = function () {
+    const args = arguments;
+    const run = function () {
+      const fn = window.openLeadImport;
+      if (typeof fn === 'function' && fn !== leadImportStub) return fn.apply(window, args);
+      if (typeof showToast === 'function') showToast('Could not load the importer. Check your connection and tap Import again.', 'error');
+    };
+    const sl = window.ScriptLoader;
+    if (!sl || typeof sl.loadBundle !== 'function') return run();
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=7'];
+    return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
+  };
+  window.openLeadImport = leadImportStub;
 }
 function openDecisionPicker() {
   // NEW-D15: the decision-engine bundle is lazy and wired (in script-loader's
@@ -474,6 +496,7 @@ function goTo(name, params = {}) {
   _hydrateViewTemplate(name);
 
   // Update UI
+  const _prevView = document.querySelector('.view.active');
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.ni').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.crm-sec-btn').forEach(btn => btn.classList.remove('active'));
@@ -488,6 +511,11 @@ function goTo(name, params = {}) {
   if (!view && name !== 'crm') { goTo('crm'); return; }
   if(view) view.classList.add('active');
   if(nav)  nav.classList.add('active');
+  // On a phone the whole page scrolls, so a new screen opened at the previous
+  // one's scroll position (Jo, 2026-12-10: open at the top). After the hash
+  // write above, so the history entry keeps the old position for Back; not for
+  // Back/forward/boot (skipHash) or for the screen that is already open.
+  if (!params.skipHash && view && view !== _prevView) window.scrollTo(0, 0);
 
   // Highlight active secondary toolbar tab
   const secBtns = document.querySelectorAll('.crm-sec-btn');
@@ -661,7 +689,12 @@ function goTo(name, params = {}) {
   if(name==='talk-tank')  { _lazyPreload.then(() => { if (window.TalkTank)  window.TalkTank.init();  }); }
   if(name==='calls')      { _lazyPreload.then(() => { if (window.NBDCallCenter) window.NBDCallCenter.init(); }); }
   if(name==='messaging')  { _lazyPreload.then(() => { if (window.NBDMessaging) window.NBDMessaging.init(); }); }
-  if(name==='board') { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); renderLeaderboard(); }
+  // analytics-kpi.js is lazy (ScriptLoader 'analytics', 2026-12-10): render once it is in. The two cards mount
+  // inside #analyticsContainer, so they still follow the render that owns it. The leaderboard does not wait.
+  // analytics-kpi.js is lazy: say so while it loads, and when it could not load (this .then runs before the cards mount).
+  const _ak = name==='board' && !window.AnalyticsKPI && document.getElementById('analyticsContainer');
+  if(_ak) { _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Loading analytics…</div></div>'; _lazyPreload.then(() => { if(!window.AnalyticsKPI) _ak.innerHTML = '<div class="nbd-empty"><div class="ne-msg">Could not load Analytics</div><div class="ne-sub">Check your signal and try again.</div></div>'; }); }
+  if(name==='board') { _lazyPreload.then(() => { if(window.AnalyticsKPI) window.AnalyticsKPI.render('analyticsContainer'); if(window.AiTextingStatsCard) window.AiTextingStatsCard.render(); if(window.AdjusterTacticCard) window.AdjusterTacticCard.render(); }); renderLeaderboard(); }
   if(name==='photos') {
     // Consolidation 2026-07-19: the skeleton system existed with zero
     // callers — the view booted on whatever was previously painted.
@@ -1325,7 +1358,7 @@ if (typeof window.PhotoEngine === 'undefined' || typeof window.InspectionReportE
 // and says so; ScriptLoader drops the dead tag, so the next tap fetches again.
 if (typeof window.KanbanContextMenu === 'undefined') {
   const _kcmSl = window.ScriptLoader;
-  if (_kcmSl && _kcmSl.bundles && !_kcmSl.bundles.kanbanctx) _kcmSl.bundles.kanbanctx = ['js/kanban-context-menu.js?v=7'];
+  if (_kcmSl && _kcmSl.bundles && !_kcmSl.bundles.kanbanctx) _kcmSl.bundles.kanbanctx = ['js/kanban-context-menu.js?v=8'];
   const _kcmStub = { __nbdLazyKanbanCtxStub: true, close: function () {} };
   const _kcmLoad = function () {
     const sl = window.ScriptLoader;
@@ -2651,13 +2684,13 @@ function _mCreate(kind) {
 // Mobile-aware router. Card clicks (handleCardClick / openLeadDetail
 // callers) go here; we pick mobile overlay vs desktop modal at click
 // time so changing viewport (tablet rotation) just works.
-function openLeadDetail(leadId) {
+function openLeadDetail(leadId, jobId) {
   const mobile = (typeof matchMedia === 'function')
     && matchMedia('(max-width: 768px)').matches;
   if (mobile && typeof openMobileJobDetail === 'function') {
     openMobileJobDetail(leadId);
   } else {
-    openCardDetailModal(leadId);
+    openCardDetailModal(leadId, jobId);
   }
 }
 window.openLeadDetail = openLeadDetail;
@@ -2926,7 +2959,10 @@ window._stashLeadForCustomerPage = _stashLeadForCustomerPage;
 function _customerHref(id, hash) {
   const base = (window.NBDUrl && window.NBDUrl.customer(id))
     || ('/pro/customer.html?id=' + encodeURIComponent(id));
-  return base + (hash || '');
+  // Opened from a second job's card: the customer page shows that job's
+  // stage in its header (customer-jobs.js, Jo 2026-12-12).
+  const job = (id === window._cardDetailLeadId && window._cardDetailJobId) ? window._cardDetailJobId : '';
+  return base + (job ? (base.indexOf('?') === -1 ? '?' : '&') + 'job=' + encodeURIComponent(job) : '') + (hash || '');
 }
 
 function openPhotosForLead() {

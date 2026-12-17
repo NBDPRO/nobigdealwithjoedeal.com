@@ -39,8 +39,8 @@ ok('a doubled quote and a quoted newline are kept', B.splitTable('"a ""b"" c","x
 ok('blank lines are dropped, CRLF is fine', B.splitTable('a,b\r\n\r\nc,d\r\n').length === 2);
 const withHeader = B.parse('Customer Name,Address,Date,Amount,Method,Check #,Memo\nAnn Sample,12 Oak St,2026-10-03,1200,Check,1042,tear-off', TODAY);
 ok('a header row is recognised by its names (and not counted as a payment)', withHeader.header === true && withHeader.rows.length === 1 && withHeader.rows[0].input.ref === '1042' && withHeader.rows[0].input.payer === 'Ann Sample');
-const noHeader = B.parse('Ann Sample\t12 Oak St\t513-555-0101\t10/3/2026\t$1,200.00\tzelle\t\ttear-off\tcash\tYelp', TODAY);
-ok('with no header the columns are payer, address, phone, date, amount, method, check no., memo, job type, source', noHeader.header === false && noHeader.rows[0].v.cents === 120000 && noHeader.rows[0].v.method === 'zelle' && noHeader.rows[0].v.jobType === 'cash' && noHeader.rows[0].v.sourceHint === 'Yelp' && noHeader.rows[0].v.phoneDigits === '5135550101' && noHeader.rows[0].errors.length === 0, noHeader.rows[0]);
+const noHeader = B.parse('Ann Sample\t12 Oak St\t513-555-0101\t10/3/2026\t$1,200.00\tzelle\t\ttear-off\tcash\tAngi', TODAY);
+ok('with no header the columns are payer, address, phone, date, amount, method, check no., memo, job type, source', noHeader.header === false && noHeader.rows[0].v.cents === 120000 && noHeader.rows[0].v.method === 'zelle' && noHeader.rows[0].v.jobType === 'cash' && noHeader.rows[0].v.sourceHint === 'Angi' && noHeader.rows[0].v.phoneDigits === '5135550101' && noHeader.rows[0].errors.length === 0, noHeader.rows[0]);
 ok('an empty paste is an error, not zero rows', !!B.parse('   \n  ', TODAY).error);
 ok('more than the row cap is cut and said so', (() => { const t = Array.from({ length: 305 }, (_, i) => 'N' + i + ',1 A St,2026-10-01,10,cash').join('\n'); const p = B.parse(t, TODAY); return p.rows.length === 300 && p.truncated === true; })());
 
@@ -151,7 +151,7 @@ const row1 = rv[0]; row1.jobType = 'cash';
 const lead = B.buildLead(row1, { stageRole: 'won', uid: 'u1', nowMs: Date.UTC(2026, 9, 19, 15) });
 ok('lead: finished + quiet: closed, won, completedBackfill.quiet, paymentBackfill, backfill history', lead.stage === 'closed' && lead.stageRole === 'won' && lead.completedBackfill.quiet === true && lead.paymentBackfill === true && lead.stageHistory.some((h) => h.to === 'install_complete' && h.backfill === true), lead);
 ok('lead: the form fields: names, address, job type, notes, dollars', lead.firstName === 'Zed' && lead.lastName === 'Fresh' && lead.address === '3 New Ln' && lead.jobType === 'cash' && lead.jobValue === 100 && /Backfilled/.test(lead.notes));
-ok('lead: source is Other and NEVER a guess, even when the paste says Yelp', B.buildLead({ v: mk({ payer: 'A B', source: 'Yelp' }), jobType: 'cash' }, {}).source === 'Other' && B.buildLead({ v: mk({ source: 'Thumbtack' }), jobType: 'cash' }, {}).confirmedSource === undefined);
+ok('lead: source is Other and NEVER a guess, even when the paste says Angi', B.buildLead({ v: mk({ payer: 'A B', source: 'Angi' }), jobType: 'cash' }, {}).source === 'Other' && B.buildLead({ v: mk({ source: 'Thumbtack' }), jobType: 'cash' }, {}).confirmedSource === undefined);
 ok('lead: nothing that can reach the customer (no email, rep, schedule, consent, referral)', ['assignedTo', 'scheduledDate', 'scheduledStart', 'tcpaConsent', 'tcpaConsentAt', 'referredBy', 'redeemReferralCode', 'webLead', 'publicLeadKind', 'activeJobId', 'confirmedSource'].every((k) => lead[k] === undefined) && lead.email === '');
 ok('lead: finished date is the payment date, at noon', lead.closedAt.getDate() === 1 && lead.closedAt.getMonth() === 9 && lead.closedAt.getHours() === 12 && lead.completedAt.getTime() === lead.closedAt.getTime());
 ok('lead: the backfill key is stored so a retry finds it', lead.backfill.key === B.paymentKey(row1.v));

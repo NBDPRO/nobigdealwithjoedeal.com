@@ -828,11 +828,19 @@
           createdAt: fb.serverTimestamp(),
         }
       );
-      // Then add each action item as a task on the lead.
-      let added = 0, tried = 0;
+      // Then add each action item as a task on the lead, skipping one that is
+      // already open there or said twice in this capture (CRM-007).
+      const _LE = window.NBDLeadEvents;
+      let added = 0, tried = 0, skipped = 0;
+      const _batch = [];
       for (const text of items) {
         if (typeof text !== 'string' || !text.trim()) continue;
         tried++;
+        const _cand = { text: text.trim().slice(0, 200) };
+        if (_LE && typeof _LE.openDuplicateIn === 'function') {
+          if (_LE.openDuplicateIn(_batch, _cand) || await _LE.findOpenDuplicate(leadId, _cand)) { skipped++; continue; }
+          _batch.push(_cand);
+        }
         try {
           await fb.addDoc(
             fb.collection(fb.db, 'leads', leadId, 'tasks'),
@@ -878,8 +886,12 @@
         await fb.updateDoc(ref, { updatedAt: fb.serverTimestamp() });
       } catch (_) {}
 
-      // Real counts: a failed task write is never reported as added.
-      if (added === tried) toast('Added ' + added + ' task' + (added === 1 ? '' : 's') + ' ✓', 'success');
+      // Real counts: a failed task write is never reported as added, and one
+      // already on the lead is said as such, not as a failure.
+      tried -= skipped;
+      const _dupNote = skipped ? ' (' + skipped + ' already on this customer)' : '';
+      if (added === tried && skipped && !added) toast('Those tasks are already on this customer', 'info');
+      else if (added === tried) toast('Added ' + added + ' task' + (added === 1 ? '' : 's') + ' ✓' + _dupNote, 'success');
       else if (added === 0) toast('Couldn\'t add the ' + tried + ' task' + (tried === 1 ? '' : 's') + ' — add them by hand on the lead', 'error');
       else toast('Added ' + added + ' of ' + tried + ' tasks — ' + (tried - added) + ' failed, add ' + (tried - added === 1 ? 'it' : 'them') + ' by hand on the lead', 'warning');
       // Tell the kanban + bell to refresh.

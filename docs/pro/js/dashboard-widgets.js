@@ -161,7 +161,11 @@ function renderEstimatesList(ests) {
           + '👤 ' + esc((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()
           + (lead.firstName || lead.lastName ? '' : esc(lead.address || 'Customer'))
         + '</span>'
-      : '<span class="est-lead-chip unassigned" data-act="assign">➕ Unassigned</span>';
+      : e.leadId
+        // Linked, but the customer is not in the loaded list: say so (a tap does nothing; Assign is still on the row).
+        ? '<span class="est-lead-chip away">' + (window._leadsLoaded === false ? 'Loading customer…'
+            : (window._archivedLeads || []).some(l => l.id === e.leadId) ? 'Customer archived' : 'Customer not in your list') + '</span>'
+        : '<span class="est-lead-chip unassigned" data-act="assign">➕ Unassigned</span>';
     // The chip names the editor ✎ Edit actually opens (viewEstimate's routing),
     // 2026-09-25: a Job Templates doc (builder 'template', estimateVersion
     // 'v2') opens in V2 but was chipped CLASSIC, and a Log Estimate record —
@@ -1090,9 +1094,14 @@ function _nbdChipInk(color) {
   return 'color-mix(in srgb, ' + color + ' 40%, var(--t))';
 }
 
-function openCardDetailModal(leadId) {
-  const lead = (window._leads || []).find(l => l.id === leadId);
-  if (!lead) return;
+function openCardDetailModal(leadId, jobId) {
+  const base = (window._leads || []).find(l => l.id === leadId);
+  if (!base) return;
+  // Opened from a second job's card (Jo, 2026-12-12): show THAT job's stage,
+  // type and value, not the customer's current job.
+  const jobCard = _cardDetailJobCard(base, jobId);
+  const lead = jobCard || base;
+  window._cardDetailJobId = jobCard ? jobCard._jobId : null;
 
   // cardDetailModal and all its cardDetail* children are mounted as
   // one block in the CRM/kanban template. Bail if the root isn't on
@@ -1166,7 +1175,10 @@ function openCardDetailModal(leadId) {
   // Sync the kind label so we don't show "CUSTOMER" on a prospect
   // (and vice versa). Belt-and-suspenders alongside the banner above.
   const kindLabel = document.getElementById('cardDetailKindLabel');
-  if (kindLabel) kindLabel.textContent = lead.isProspect ? 'PROSPECT' : 'CUSTOMER';
+  if (kindLabel) {
+    kindLabel.textContent = (lead.isProspect ? 'PROSPECT' : 'CUSTOMER')
+      + (jobCard ? ' · ' + String(jobCard._jobTitle || 'Another job').toUpperCase() : '');
+  }
 
   // Show modal — use the cached `modal` ref from the entry-guard above.
   // nbdModal owns Esc/backdrop/focus on dashboard.html; classList fallback on
@@ -1183,8 +1195,9 @@ window.openCardDetailModal = openCardDetailModal;
 // the modal isn't open on this lead.
 function refreshCardDetailChips(leadId) {
   if (!leadId || window._cardDetailLeadId !== leadId) return;
-  const lead = (window._leads || []).find(l => l.id === leadId);
-  if (!lead) return;
+  const base = (window._leads || []).find(l => l.id === leadId);
+  if (!base) return;
+  const lead = _cardDetailJobCard(base, window._cardDetailJobId) || base;
   const rawStage = lead._stageKey || lead.stage || 'new';
   const stageLabel = (typeof window.stageLabel === 'function')
     ? window.stageLabel(rawStage)
@@ -1235,6 +1248,17 @@ window.refreshCardDetailChips = refreshCardDetailChips;
 // onClose on dashboard.html, and directly on the legacy classList path.
 function _cardDetailReset() {
   window._cardDetailLeadId = null;
+  window._cardDetailJobId = null;
+}
+/**
+ * The card of one of this customer's OTHER jobs (NBDJobs.cardsFor: the lead
+ * with that job's fields laid over it), or null for the current job, an
+ * unknown id, or no jobs loaded.
+ */
+function _cardDetailJobCard(lead, jobId) {
+  const J = window.NBDJobs;
+  if (!lead || !jobId || !J || typeof J.cardsFor !== 'function' || typeof J.forLead !== 'function') return null;
+  return (J.cardsFor(lead, J.forLead(lead.id)) || []).find((c) => c && c._jobId === jobId) || null;
 }
 function closeCardDetailModal() {
   if (window.nbdModal) { window.nbdModal.close('cardDetailModal'); }
