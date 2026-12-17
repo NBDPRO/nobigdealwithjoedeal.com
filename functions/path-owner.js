@@ -241,18 +241,31 @@ async function mergedAwayState(db, leadId, lead) {
       if (m.keepId === into && String(m.companyId || '') === tenant) agreed = true;
     }
     if (!agreed) return 'not-merged';
-    const seen = [leadId];
-    let cur = into;
-    for (let hop = 0; hop < MAX_HOPS; hop++) {
-      seen.push(cur);
-      const keeper = await db.doc('leads/' + cur).get();
-      if (keeper.exists && tenantOf(keeper.data() || {}) === tenant) return 'merged';
-      const next = await nextKeeper(db, cur, tenant);
-      if (!next || seen.indexOf(next) !== -1) return 'not-merged';
-      cur = next;
-    }
-    return 'unknown';
+    return await keeperHeldState(db, leadId, into, tenant);
   } catch (_) { return 'unknown'; }
+}
+
+/**
+ * The walk mergedAwayState ends in, on its own: starting at the customer `firstKeeper` that `leadId`
+ * was merged into, does a customer in `tenant` that holds its files still exist? 'merged' when one
+ * does (the first keeper, else the customer that one was merged into, and so on, up to MAX_HOPS);
+ * 'not-merged' when the chain ends with every customer gone; 'unknown' when it is longer than MAX_HOPS.
+ * A lead document that exists only in ANOTHER company (its id created again there) is not a keeper.
+ * An unreadable lead or trail THROWS: the caller decides what an unreadable answer means (the delete
+ * keeps the files, the admin sweep script aborts).
+ */
+async function keeperHeldState(db, leadId, firstKeeper, tenant) {
+  const seen = [leadId];
+  let cur = firstKeeper;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    seen.push(cur);
+    const keeper = await db.doc('leads/' + cur).get();
+    if (keeper.exists && tenantOf(keeper.data() || {}) === tenant) return 'merged';
+    const next = await nextKeeper(db, cur, tenant);
+    if (!next || seen.indexOf(next) !== -1) return 'not-merged';
+    cur = next;
+  }
+  return 'unknown';
 }
 
 /**
@@ -306,5 +319,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, tokenOwnerMatchesLead, mergedAwayState, removedMergedDups,
+  pathUidInTenant, tokenOwnerMatchesLead, mergedAwayState, keeperHeldState, removedMergedDups,
 };

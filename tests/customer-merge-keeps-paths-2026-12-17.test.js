@@ -38,6 +38,10 @@
  * chain; 15 the e-sign signer and the homeowner signing a merged item; 16 a ".." inside a file name versus as a segment; 17 the
  * orphan sweep script's classifier on fakes.
  *
+ * Review round 5 (2026-12-17): 22 the kept customer's id created again by another company (and a trail that loops) does not hold the
+ * duplicate's files; 23 a moved review or secure link is judged on its path as well as its folder, and a stamp that is not a lead id
+ * names nobody; 24 the sweep script lists merged-away folders that no customer holds any more (a report line, never a deletion).
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -1204,6 +1208,132 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   await removeFromTrash('cL');
   trailReadsLeft = null;
   ok('the duplicate verified before the failure is reaped, the one behind it is kept, the removed customer\'s own goes', reapable('bL').length === 0 && reapable('aL').length === 3 && reapable('cL').length === 0, JSON.stringify({ a: reapable('aL'), b: reapable('bL'), c: reapable('cL') }));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n22. a kept customer\'s id created again by ANOTHER company does not hold the duplicate\'s files for ever');
+  // The trail says dupL went into keepL, in company OWNER. When keepL is removed from Trash its id is free, and anybody can
+  // create it again. A lead that exists is the keeper only when it is in the trail row's own company: otherwise another
+  // company's customer would pin this company's files for as long as it lives.
+  const PO = require(path.join(FN, 'path-owner.js'));
+  const stateOfDup = async () => PO.mergedAwayState(db, 'dupL', store.get('leads/dupL'));
+  await mergedPair();
+  ok('baseline: the kept customer is alive in the same company, so the duplicate\'s files are held', (await stateOfDup()) === 'merged');
+  await removeFromTrash('keepL');
+  ok('the kept customer is removed from Trash: nobody holds the files any more', (await stateOfDup()) === 'not-merged', await stateOfDup());
+  put('leads/keepL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });   // the id, created again by another company
+  ok('another company\'s customer with the keeper\'s id is not the keeper the trail named', (await stateOfDup()) === 'not-merged', await stateOfDup());
+  await removeFromTrash('dupL');
+  ok('so removing the duplicate reaps its document, filed PDF and call audio', reapable('dupL').length === 0, JSON.stringify(reapable('dupL')));
+  ok('...and the other company\'s customer is untouched', store.has('leads/keepL') && store.get('leads/keepL').companyId === OTHER);
+  // The same id created again inside the SAME company is the keeper the trail named: the files stay.
+  await mergedPair();
+  await removeFromTrash('keepL');
+  put('leads/keepL', { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
+  ok('control: the id created again in the same company holds the files', (await stateOfDup()) === 'merged', await stateOfDup());
+  await removeFromTrash('dupL');
+  ok('...so removing the duplicate leaves its files', reapable('dupL').length === 3, JSON.stringify(reapable('dupL')));
+  // Two customers merged into each other (one restored from Trash and merged the other way): the trail has a cycle. The walk ends
+  // at the first customer it has already seen, so the answer is "nobody holds the files", not "unknown" after the hop cap.
+  reset();
+  store.delete('leads/dupL'); store.delete('leads/keepL');    // both removed from Trash
+  put('customer_merges/cycA', { companyId: OWNER, keepId: 'keepL', dupId: 'dupL' });
+  put('customer_merges/cycB', { companyId: OWNER, keepId: 'dupL', dupId: 'keepL' });
+  const cycState = await PO.mergedAwayState(db, 'dupL', { userId: OWNER, companyId: OWNER, deleted: true, mergedInto: 'keepL' });
+  ok('a trail that loops back on itself ends the walk: not held, not "unknown"', cycState === 'not-merged', cycState);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n23. a link only the server writes is judged on its PATH too once a stamp is involved');
+  // Review and secure links (report_share_tokens): the stamped owner must pass the reader's own folder test AND the path must be a
+  // plain object name. The reader's test lets an encoded dot or separator in a file name through; the stamp does not.
+  reset();
+  seedLead('dupL', 'D');
+  const encoded = [`documents/${OWNER}/dupL/Roof%2e%2ev2.pdf`, `documents/${OWNER}/dupL/a%2Fb.pdf`, `documents/${OWNER}/dupL/a%5cb.pdf`];
+  const plainOk = `documents/${OWNER}/dupL/Roof.v2.pdf`;
+  encoded.concat([plainOk]).forEach((p2) => putFile(p2, PDF, 'application/pdf'));
+  const stampedReview = (id, p2, stamp) => put('report_share_tokens/' + id, Object.assign({ kind: 'lead_document', leadId: 'keepL', ownerUid: OWNER, companyId: OWNER, storagePath: p2, status: 'active', filename: 'x.pdf' }, stamp));
+  stampedReview('REVIEWPLAINTOKE', plainOk, { pathLeadId: 'dupL' });
+  r = await reviewLink('REVIEWPLAINTOKE');
+  ok('control: a stamped review link to a plain file name serves it', r.code === 200 && r.isPdf, JSON.stringify(r));
+  r = await secureLink(store.get('report_share_tokens/REVIEWPLAINTOKE'));
+  ok('...and so does the secure-link guard', r && r.code === 200, JSON.stringify(r));
+  for (let i = 0; i < encoded.length; i++) {
+    stampedReview('REVIEWENCODED' + i + 'TK', encoded[i], { pathLeadId: 'dupL' });
+    r = await reviewLink('REVIEWENCODED' + i + 'TK');
+    ok('a stamped review link to ' + encoded[i].split('/').pop() + ' is refused (an encoded dot or separator in the name)', r.code === 404, JSON.stringify(r));
+    r = await secureLink(store.get('report_share_tokens/REVIEWENCODED' + i + 'TK'));
+    ok('...and the secure-link guard refuses it', r && r.code === 404, JSON.stringify(r));
+    stampedReview('REVIEWOLDSTAMP' + i + 'K', encoded[i], { mergedFromLeadId: 'dupL' });
+    r = await reviewLink('REVIEWOLDSTAMP' + i + 'K');
+    ok('...also when only the older mergedFromLeadId names the owner', r.code === 404, JSON.stringify(r));
+  }
+  // A stamp that is not a lead id at all names nobody: the signing link and the review link are refused.
+  const weird = ['../thirdL', '%2e%2e', 'dupL/../thirdL', '..'];
+  for (let i = 0; i < weird.length; i++) {
+    const wp2 = `documents/${OWNER}/${weird[i]}/doc-D.html`;
+    putFile(wp2, '<html>x</html>');
+    put('doc_sign_tokens/SIGNWEIRDSTAMP' + i + 'X', { leadId: 'keepL', pathLeadId: weird[i], ownerUid: OWNER, companyId: OWNER, docId: 'doc-D', htmlPath: wp2, status: 'pending' });
+    r = await homeownerSigns('SIGNWEIRDSTAMP' + i + 'X');
+    ok('a signing link stamped ' + JSON.stringify(weird[i]) + ' is refused', r.code === 410, JSON.stringify(r));
+    stampedReview('REVIEWWEIRDSTAMP' + i, `documents/${OWNER}/${weird[i]}/x.pdf`, { pathLeadId: weird[i] });
+    r = await reviewLink('REVIEWWEIRDSTAMP' + i);
+    ok('...and so is a review link stamped ' + JSON.stringify(weird[i]), r.code === 404, JSON.stringify(r));
+  }
+
+  // An envelope's path is an exact string, so a stamp that is not a lead id (it holds a "/") could name a folder nested under the
+  // duplicate's own and still match. The stamp has to be a single lead id.
+  const envOf = (id, stamp, sp2) => {
+    putFile(sp2, PDF, 'application/pdf');
+    put('esign_envelopes/' + id, { leadId: 'keepL', pathLeadId: stamp, ownerUid: OWNER, companyId: OWNER, status: 'sent', sourcePath: sp2, title: 'x', signers: [{ id: 's1', name: 'P', email: 'p@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
+    put('esign_tokens/TOK' + id, { envelopeId: id, signerId: 's1', status: 'pending', ownerUid: OWNER });
+  };
+  envOf('ENVSTAMPOK01', 'dupL', `esign/${OWNER}/dupL/ENVSTAMPOK01/source.pdf`);
+  r = await signerOpens('TOKENVSTAMPOK01');
+  ok('control: an envelope stamped with the duplicate\'s lead id loads for the signer', r.code === 200 && r.hasPdf, JSON.stringify(r));
+  envOf('ENVSTAMPSUB1', 'dupL/sub', `esign/${OWNER}/dupL/sub/ENVSTAMPSUB1/source.pdf`);
+  r = await signerOpens('TOKENVSTAMPSUB1');
+  ok('an envelope stamped "dupL/sub" (a nested folder, not a lead id) is refused', r.code === 500, JSON.stringify(r));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n24. the orphan sweep script says which merged-away folders have no keeper left (a report line; it still deletes nothing)');
+  // A lead id that is a dupId in customer_merges is never offered as an orphan. When the customer that held its files is gone too
+  // and nothing was merged on from it, nothing names those folders any more: the dry-run lists them for a hand look.
+  reset();
+  const LIVE24 = 'liveKeeper000000000001', GONE24 = 'goneKeeper000000000002', MID24 = 'midKeeper00000000000003', ALIEN24 = 'alienKeeper00000000004';
+  put('leads/' + LIVE24, { userId: OWNER, companyId: OWNER });
+  put('leads/' + ALIEN24, { userId: OTHER, companyId: OTHER });
+  const trail24 = (id, row) => put('customer_merges/' + id, row);
+  const dup = (n) => 'removedDup' + n + '0000000000000';
+  trail24('t1', { companyId: OWNER, keepId: LIVE24, dupId: dup(1) });                    // keeper alive
+  trail24('t2', { companyId: OWNER, keepId: GONE24, dupId: dup(2) });                    // keeper gone, nothing after it
+  trail24('t3', { companyId: OWNER, keepId: MID24, dupId: dup(3) });                     // keeper gone, but it went on into a live customer
+  trail24('t3b', { companyId: OWNER, keepId: LIVE24, dupId: MID24 });
+  trail24('t4', { companyId: OWNER, keepId: ALIEN24, dupId: dup(4) });                   // the keeper's id now belongs to another company
+  trail24('t5', { keepId: GONE24, dupId: dup(5) });                                      // a row with no company: cannot be judged
+  trail24('t7a', { companyId: OWNER, keepId: GONE24, dupId: dup(7) });                   // two trail rows: one keeper gone, one alive
+  trail24('t7b', { companyId: OWNER, keepId: LIVE24, dupId: dup(7) });
+  trail24('t8a', { companyId: OWNER, keepId: GONE24, dupId: dup(8) });                   // two trail rows, both keepers gone
+  trail24('t8b', { companyId: OWNER, keepId: MID24 + 'x', dupId: dup(8) });
+  trail24('t9a', { companyId: OWNER, keepId: 'cycleKeeper00000000001', dupId: dup(9) });  // a trail that loops: dup9 -> cycleKeeper -> dup9
+  trail24('t9b', { companyId: OWNER, keepId: dup(9), dupId: 'cycleKeeper00000000001' });
+  for (let i = 0; i < 10; i++) trail24('deep' + i, { companyId: OWNER, keepId: 'deepKeeper' + (i + 1) + '000000000000', dupId: i === 0 ? dup(6) : 'deepKeeper' + i + '000000000000' });   // a chain longer than the walk
+  const f24 = (n) => file(`documents/${OWNER}/${dup(n)}/doc.html`);
+  const sorted24 = await SW.classifyObjects([1, 2, 3, 4, 5, 6, 7, 8, 9].map(f24), SW.makeLeadChecker(db));
+  const gone24 = sorted24.mergedAway.filter((o) => o.keeperGone).map((o) => o.leadId).sort();
+  ok('every one of them is listed as merged away and none is an orphan', sorted24.mergedAway.length === 9 && sorted24.orphans.length === 0, JSON.stringify({ m: sorted24.mergedAway.length, o: sorted24.orphans.length }));
+  ok('the duplicate whose keeper is gone with nothing after it is flagged', gone24.indexOf(dup(2)) !== -1, JSON.stringify(gone24));
+  ok('so is the one whose keeper\'s id now belongs to another company', gone24.indexOf(dup(4)) !== -1, JSON.stringify(gone24));
+  ok('a live keeper is not flagged', gone24.indexOf(dup(1)) === -1);
+  ok('a gone keeper that went on into a live customer is not flagged', gone24.indexOf(dup(3)) === -1);
+  ok('a trail row with no company is not flagged (it cannot be judged)', gone24.indexOf(dup(5)) === -1);
+  ok('a chain longer than the walk is not flagged (unknown is kept quiet)', gone24.indexOf(dup(6)) === -1);
+  ok('a duplicate with two trail rows is flagged only when every one of them has lost its keeper', gone24.indexOf(dup(7)) === -1 && gone24.indexOf(dup(8)) !== -1, JSON.stringify(gone24));
+  ok('a trail that loops back on itself is flagged, not left "unknown"', gone24.indexOf(dup(9)) !== -1, JSON.stringify(gone24));
+  ok('exactly those four are flagged', gone24.length === 4, JSON.stringify(gone24));
+  trailReadsLeft = 1;   // the lead's own trail read works, the walk to its keeper fails
+  let swept24 = null; let sweepErr24 = null;
+  try { swept24 = await SW.classifyObjects([f24(2)], SW.makeLeadChecker(db)); } catch (e) { sweepErr24 = e; }
+  trailReadsLeft = null;
+  ok('a walk that cannot read the trail aborts the run, it is never read as "no keeper"', !!sweepErr24 && !swept24, sweepErr24 ? sweepErr24.message : JSON.stringify(swept24 && swept24.mergedAway.length));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
