@@ -86,7 +86,14 @@ the link was made under.
   `pdf-renders/` paths: keyed by something other than the lead id, or a clean-up
   rule, not a readability check.
 - `classifyLeadPdfPath` for `docs/<uid>/<lead>_…`: still requires the uid segment
-  to equal the kept lead's `userId`, as before.
+  to equal the kept lead's `userId`, as before. Across two reps this means Send for
+  review on a PDF the OTHER rep uploaded says "This file cannot be sent as a link"
+  (a refusal, not a dead link: links already sent keep serving, and a generated
+  `documents/` PDF is fine). The same uid rule is why the owner cannot certify a paper
+  copy the other rep uploaded (`paper-cert-logic.js` accepts the lead's owner, its
+  company id or the caller as the folder's uid); that rep can, or the copy can be
+  uploaded again. Widening either needs a tenant check on the folder's uid (the way
+  `signableHtmlPathOk` reads `users/<uid>.companyId`); not done here.
 - `estimate-view-alert.js` `recordEstimateView`: its `owner_mismatch` still drops the
   "viewed" stamp and alert for the review link, signing link, portal and deal room
   when the link moved to a customer another rep owns (the link itself serves). It

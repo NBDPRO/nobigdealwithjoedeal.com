@@ -22,7 +22,10 @@
  * This suite runs the REAL handlers (handleMergeCustomers, getDocumentHtml,
  * getDocumentPdfUrl, getEsignEnvelope, getEsignEnvelopeForOwner, getSignDocument,
  * createSignRequest, createEstimateReviewLink, getSharedReport, serveSecureDoc,
- * getPortalDocumentHtml, handleInPersonSignature, attestWetSigned) against an
+ * getPortalDocumentHtml, handleInPersonSignature, attestWetSigned, and for the
+ * two repairs after review: docLinkPing and the Secure Document Link's viewer
+ * page for a duplicate and a kept customer owned by DIFFERENT reps of one
+ * company, and onLeadDeleted for a duplicate removed from Trash) against an
  * in-memory Firestore and Storage, with invented data only.
  *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
