@@ -3397,6 +3397,9 @@ service cloud.firestore {
     // doc must name its own company and month, the stamps must be the caller
     // and server time, and nothing outside the allowlist rides along. No client
     // delete (a platform admin can).
+    // collected, profit and direct cost can be negative (refunds past payments;
+    // vendor returns / credits past purchases, flag costCredits); the other
+    // money figures cannot.
     function monthCloseIdOk(closeId) {
       let d = request.resource.data;
       return d.companyId is string && d.monthKey is string
@@ -3420,7 +3423,7 @@ service cloud.firestore {
         && monthCloseCentsOk(t.get('collectedCents', null), -99999999999)
         && monthCloseCentsOk(t.get('grossCents', null), 0)
         && monthCloseCentsOk(t.get('refundsCents', null), 0)
-        && monthCloseCentsOk(t.get('directCents', null), 0)
+        && monthCloseCentsOk(t.get('directCents', null), -99999999999)
         && monthCloseCentsOk(t.get('overheadCents', null), 0)
         && monthCloseCentsOk(t.get('profitCents', null), -99999999999)
         && (t.get('depositsCents', null) == null || monthCloseCentsOk(t.get('depositsCents', null), 0))
