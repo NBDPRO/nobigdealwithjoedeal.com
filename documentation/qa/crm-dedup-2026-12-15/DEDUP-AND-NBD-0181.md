@@ -62,21 +62,16 @@ change referral rewards) and the unknown-number text convert
   Cal.com, Thursday's create path and Care Plan sign-ups, because they all call
   this one rule. Two lookups that run BEFORE the shared check skip an archived
   card as well: Cal.com's first lookup of the rep's leads by the attendee's email
-  or phone (`matchExistingLead`, which skips a deleted card too) and Care
+  or phone (`matchExistingLead`, which skips an archived card only: a
+  soft-deleted card is matched exactly as it was before) and Care
   Plan's own email / phone lookup (`liveFirst`). One exception keeps a money
   guard whole: an archived card that holds an active or past-due Care Plan
   membership is still handed back to the sign-up (`archivedMemberCard`), so
   `already_member` (409) fires and a customer whose card was archived cannot
-  subscribe twice, whether or not a live card exists for them as well. Residual:
-  the guard finds that card by the sign-up's email or phone; an archived member
-  who signs up again with a different email AND phone (only the name and address
-  match) gets a fresh card, because the shared check no longer sees archived
-  cards. Not changed: Thursday's own
-  first match (`thursday-logic.js` matchLeads) does not read `archived`, so a
-  phone call from an archived customer can still attach to the archived card;
-  calls are outside Joe's answer (a), which is about web requests, and were
-  left alone on purpose. `scripts/dedup-report.js` no longer lists archived
-  cards (it reads the same profile). The CSV importer also counts an archived card's Customer # as taken
+  subscribe twice, whether or not a live card exists for them as well (its
+  residual is open question 2 below). Calls and texts were left alone on
+  purpose (open question 1 below). `scripts/dedup-report.js` no longer lists
+  archived cards (it reads the same profile). The CSV importer also counts an archived card's Customer # as taken
   (`window._archivedLeads`), so the new lead imported for an archived customer
   gets a fresh number instead of sharing the archived card's (two cards with one
   number make that customer's referral link ambiguous).
@@ -95,8 +90,46 @@ change referral rewards) and the unknown-number text convert
   that lets Mt Healthy and Mount Healthy read as one; a ZIP on both sides still
   separates them. A card with no
   address is filled in instead (no Property line), and a request with only a ZIP
-  or city (no street) adds nothing. Tests:
+  or city (no street) adds nothing. A second known limit: a hyphenated
+  house-number range (`123-125 Main St`) in two towns with no ZIP on either side
+  reads as one property (no Property line), because the range puts both numbers
+  into the address words and the town test never lines up; another house number
+  or a ZIP on both sides still separates them. Both limits are pinned as `KNOWN
+  LIMIT` tests. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
+- *Open questions for Joe (policy, no code change; each goes to the PR body).*
+  1. *Calls and texts still read archived cards.* Answer (a) is about web
+     requests, so Thursday calls and inbound texts were left alone. But a
+     returning customer whose card was archived now has an archived card AND a
+     fresh live card on the same phone, and both paths ignore `archived`. Calls
+     (`thursday-logic.js` `matchLeads`, fields in `thursday.js`
+     `LEAD_MATCH_FIELDS`): both cards are strong matches on the phone, two
+     strong matches are downgraded to "possible", so the route is
+     `possible_match` and no task is made; every later call from that customer is
+     held for a person, where with a live card alone it attaches by itself.
+     Texts (`inbound-sms-route-logic.js` `pickLeadForInbound`, called from
+     `sms-functions.js` `incomingSMS`): the card with the newest outbound text
+     wins, which is the archived card (it was texted, the fresh card was not yet),
+     so the customer's reply is filed on the hidden card until a text has gone
+     out from the fresh one. Nothing is lost, but it is the "reply goes to a card
+     nobody sees" failure answer (a) removes for web requests. Not worse than
+     main (there the whole request was hidden). To make calls and texts follow
+     (a): add `archived` to `LEAD_MATCH_FIELDS` and treat `archived === true` like
+     deleted in `isDeletedLead`, and in `incomingSMS` drop archived candidates
+     when a non-archived one exists; one test each.
+  2. *Care Plan's one-membership guard, a different email AND phone.* An active
+     or past-due member whose card was archived, who signs up again with a new
+     email and a new phone (only the name and address match), is no longer
+     attached to the archived card (the shared check skips it), so a second
+     pending plan and a second Stripe Checkout session are created. On main the
+     shared check attached the sign-up to the archived card and the guard
+     returned 409 `already_member`. The repair (`archivedMemberCard`) covers a
+     sign-up that matches the archived card by email or by phone, which is the
+     usual double sign-up. Who is affected: archived members only, signing up
+     again with fully new contact data. To close it: after the shared check says
+     "create", look at archived cards with a name plus street (or name plus ZIP)
+     match, and if one holds a member plan hand it back; that needs an
+     archived-aware match helper.
 
 ## 2. Job names on job cards
 
