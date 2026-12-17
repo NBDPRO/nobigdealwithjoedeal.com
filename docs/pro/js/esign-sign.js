@@ -888,21 +888,32 @@ async function boot() {
     return;
   }
 
+  // The server names the sender: senderName is NBD's own name for NBD and '' for a contractor with no legal name
+  // on file, and then there is nothing to show (never NBD's). An older server sends no senderName at all (hosting
+  // deploys before functions): that is answered as this page always did, companyName when there is one, else the
+  // name esign.html ships.
+  let brandShown = true;
+  if (typeof r.data.senderName === 'string') {
+    brandShown = r.data.senderName !== '';
+    if (el.brand) { el.brand.textContent = r.data.senderName; el.brand.hidden = !brandShown; }
+  } else if (r.data.companyName && el.brand) {
+    el.brand.textContent = r.data.companyName;
+  }
   envelope = r.data;
   if (envelope.companyName) {
-    el.brand.textContent = envelope.companyName;
     try { document.title = `Review & Sign · ${envelope.companyName}`; } catch (_) {}
   }
   // CRM audit 2026-11-06 (ED-F24): the brand starts hidden (esign.html) so a
   // homeowner never sees NBD's name while another contractor's envelope loads.
   if (el.brand) el.brand.style.visibility = '';
-  el.title.textContent = envelope.title ? `· ${envelope.title}` : '';
+  // The "· " only joins what comes before it: with no brand the title opens the line.
+  el.title.textContent = envelope.title ? `${brandShown ? '· ' : ''}${envelope.title}` : '';
   if (Number(envelope.signerCount) > 1) {
     // Multi-signer: say whose turn this is, so a co-owner knows the first
     // signature is not missing — it is drawn in when everyone has signed.
     const of = document.createElement('span');
     of.className = 'es-signer-of';
-    of.textContent = ` · Signer ${(Number(envelope.signerIndex) || 0) + 1} of ${envelope.signerCount}`;
+    of.textContent = `${brandShown || envelope.title ? ' · ' : ''}Signer ${(Number(envelope.signerIndex) || 0) + 1} of ${envelope.signerCount}`;
     el.title.appendChild(of);
   }
   if (el.declineBtn && envelope.canDecline !== false) el.declineBtn.hidden = false;
