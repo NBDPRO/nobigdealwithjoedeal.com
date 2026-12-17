@@ -3,7 +3,8 @@
  *
  * Claim jobs get two internal records (Joe, 2026-12-17, game plan rows 32 /
  * 63 / Q1, top-20 #20), both on the existing Claim Details card
- * (docs/pro/js/claim-core.js), documentation only:
+ * (docs/pro/js/claim-core.js; the code lives in claim-evidence-log.js, loaded
+ *  on first use), documentation only:
  *   1. the four-pillar evidence checklist (date of loss, cause of loss,
  *      product specifications, detailed estimate), each with a checkbox, a
  *      date and the file in the customer folder, plus the checkpoint
@@ -26,6 +27,9 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const CORE_PATH = path.join(ROOT, 'docs', 'pro', 'js', 'claim-core.js');
+// The evidence checklist, the carrier log and the Reports summary live in their own
+// file, loaded on first use (not at boot: tests/dashboard-boot-budget-2026-10-03.test.js).
+const LOG_PATH = path.join(ROOT, 'docs', 'pro', 'js', 'claim-evidence-log.js');
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -34,7 +38,8 @@ function ok(name, cond, detail) {
 }
 
 // A tiny DOM: elements by id, createElement + body.appendChild, events.
-function makeWorld() {
+function makeWorld(opts) {
+  const o = opts || {};
   const els = {};
   const listeners = {};
   function el(id) {
@@ -58,8 +63,13 @@ function makeWorld() {
     _customerId: 'lead_test_1'
   };
   const sandbox = { window, document, console, Date, Math, Number, String, Array, Object, JSON, isFinite, isNaN, Promise };
-  vm.runInNewContext(fs.readFileSync(CORE_PATH, 'utf8'), sandbox, { filename: 'claim-core.js' });
-  return { window, document, els, el, writes, toasts, fire: (t) => (listeners[t] || []).forEach((f) => f({})) };
+  const loads = [];
+  // ScriptLoader stand-in: records the src and runs claim-evidence-log.js, the one file claim-core asks for.
+  if (o.loader) window.ScriptLoader = { load: (src) => { loads.push(src); vm.runInContext(fs.readFileSync(LOG_PATH, 'utf8'), ctx, { filename: 'claim-evidence-log.js' }); return Promise.resolve(); } };
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(CORE_PATH, 'utf8'), ctx, { filename: 'claim-core.js' });
+  if (!o.coreOnly) vm.runInContext(fs.readFileSync(LOG_PATH, 'utf8'), ctx, { filename: 'claim-evidence-log.js' });
+  return { window, document, els, el, writes, toasts, loads, fire: (t) => (listeners[t] || []).forEach((f) => f({})) };
 }
 
 function textOf(html) { return String(html).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '); }
@@ -202,6 +212,25 @@ const BANNED = /\bmatching\b|\binspection\b|\bassessment\b/i;
     W.window.ClaimPanel.render('insurancePanel', { jobType: 'insurance' });
     ok('an empty claim job shows 0 of 4 and "Nothing logged yet."', textOf(W.els.insurancePanel.innerHTML).includes('Claim evidence · 0 of 4')
       && textOf(W.els.insurancePanel.innerHTML).includes('Nothing logged yet.'));
+
+    // Lazy: claim-core.js alone paints the card without the two blocks, asks the
+    // loader for claim-evidence-log.js once, and repaints when it arrives.
+    const L2 = makeWorld({ coreOnly: true, loader: true });
+    L2.els.insurancePanel = L2.el('insurancePanel');
+    L2.window.ClaimPanel.render('insurancePanel', lead);
+    const before = L2.els.insurancePanel.innerHTML;
+    ok('claim-core.js alone: the claim card paints without the evidence blocks and asks for the file',
+      before.includes('Insurance Claim Details') && !before.includes('Claim evidence ·')
+      && L2.loads.length === 1 && /^\/pro\/js\/claim-evidence-log\.js\?v=\d+$/.test(L2.loads[0]), JSON.stringify(L2.loads));
+    L2.window.ClaimPanel.render('insurancePanel', lead);
+    ok('...a second paint while it loads does not ask again', L2.loads.length === 1);
+    await new Promise((r) => setTimeout(r, 0));
+    ok('...and the card repaints with both blocks once it is in', textOf(L2.els.insurancePanel.innerHTML).includes('Claim evidence · 2 of 4')
+      && textOf(L2.els.insurancePanel.innerHTML).includes('Carrier responses') && L2.window.ClaimCore.summarizeOutcomes === L2.window.ClaimEvidence.summarizeOutcomes);
+    const L3 = makeWorld({ coreOnly: true });
+    L3.els.insurancePanel = L3.el('insurancePanel');
+    L3.window.ClaimPanel.render('insurancePanel', lead);
+    ok('no loader on the page: the claim card still paints (without the blocks)', L3.els.insurancePanel.innerHTML.includes('Insurance Claim Details'));
   }
 
   console.log('\n5. the editors write the lead doc and nothing else');
@@ -276,14 +305,15 @@ const BANNED = /\bmatching\b|\binspection\b|\bassessment\b/i;
     ok('the Claim outcomes panel sits in the Reports view', a !== -1 && dash.slice(a, b).includes('id="claimOutcomesPanel"'));
     const actions = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'js', 'dashboard-actions.js'), 'utf8');
     ok('opening Reports renders it', /ClaimOutcomes\.render\('claimOutcomesPanel'\)/.test(actions));
-    const core = fs.readFileSync(CORE_PATH, 'utf8');
-    // The three regions this change added: the pure logic, the card's
-    // render helpers, and the editors + Reports summary.
-    const cut = (from, to) => { const i = core.indexOf(from); const j = core.indexOf(to, i); return (i === -1 || j === -1) ? null : core.slice(i, j); };
-    const parts = [cut('Claim evidence checklist + carrier-response log', 'window.ClaimCore = {'),
-      cut('function centsLabel(', 'function render('), cut('Claim evidence + carrier log editors', 'Late-load self-render')];
-    const added = parts.every((x) => x) ? parts.join('\n') : '';
-    ok('the new claim-core code sends nothing: no tel/sms/mailto links, fetch, callables or mail APIs',
+    ok('...after loading claim-evidence-log.js on demand', /ScriptLoader\.load\('\/pro\/js\/claim-evidence-log\.js\?v=\d+'\)/.test(actions));
+    const { parseTags } = require('./lib/src-kit');
+    const bootTags = ['dashboard.html', 'customer.html'].map((f) => parseTags(fs.readFileSync(path.join(ROOT, 'docs', 'pro', f), 'utf8')).$$('script[src]'))
+      .reduce((all, tags) => all.concat(tags), []).filter((t) => /claim-evidence-log\.js/.test(t.attr('src')));
+    ok('claim-evidence-log.js is on neither page\'s boot path (no <script> tag on the dashboard or the customer page)', bootTags.length === 0);
+    // The whole file is this change's code: the pure logic, the card's blocks,
+    // and the editors + Reports summary.
+    const added = fs.readFileSync(LOG_PATH, 'utf8');
+    ok('the new claim code sends nothing: no tel/sms/mailto links, fetch, callables or mail APIs',
       added.length > 0 && !/tel:|sms:|mailto:|fetch\(|httpsCallable|sendEmail|sendSms|addDoc\(/.test(added));
     ok('...and adds no inline handlers or inline styles', added.length > 0 && !/\son[a-z]+\s*=\s*["']|\sstyle\s*=/.test(added));
   }

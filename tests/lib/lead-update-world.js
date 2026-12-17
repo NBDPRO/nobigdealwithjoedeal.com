@@ -327,11 +327,11 @@ const WRITES = [
     adjusterName: 'Alex Adjuster', adjusterPhone: '5135550111', adjusterEmail: 'alex@example.com', adjusterMeetingDate: '2026-12-16', adjusterMeetingStart: '10:00', claimHandlerName: '', claimHandlerPhone: '', claimHandlerEmail: '',
     mortgageCompanyName: '', mortgageCompanyPhone: '', updatedAt: new Date() })),
   W('claim editor clearing the adjuster meeting {adjusterMeetingDate:"", adjusterMeetingStart:""}', 'claim-core.js:396', 'any', () => ({ claimNumber: 'CLM-2', adjusterMeetingDate: '', adjusterMeetingStart: '', updatedAt: new Date() })),
-  W('claim evidence editor {claimEvidence:{4 pillars + checkpoint}, updatedAt}', 'claim-core.js saveClaimEvidence', 'any', () => ({ claimEvidence: {
+  W('claim evidence editor {claimEvidence:{4 pillars + checkpoint}, updatedAt}', 'claim-evidence-log.js saveClaimEvidence', 'any', () => ({ claimEvidence: {
     dateOfLoss: { done: true, date: '2026-08-14', ref: 'Docs/storm-report.pdf' }, causeOfLoss: { done: true, date: '2026-08-20', ref: 'Photos/2026-08-20' },
     productSpecs: { done: false, date: '', ref: '' }, detailedEstimate: { done: true, date: '2026-08-22', ref: 'Docs/estimate.pdf' },
     estimateInCarrierFile: { done: false, date: '', ref: '' }, updatedAtMs: 1781000000000 }, updatedAt: new Date() })),
-  W('carrier log entry {carrierLog:[..., {id, date, kind, outcome, requestedCents, approvedCents, note, atMs}], updatedAt}', 'claim-core.js saveCarrierLogEntry', 'any', () => ({ carrierLog: [
+  W('carrier log entry {carrierLog:[..., {id, date, kind, outcome, requestedCents, approvedCents, note, atMs}], updatedAt}', 'claim-evidence-log.js saveCarrierLogEntry', 'any', () => ({ carrierLog: [
     { id: 'cl_a', date: '2026-08-22', kind: 'submitted', outcome: '', requestedCents: 1825000, approvedCents: null, note: 'Estimate submitted', atMs: 1781000000000 },
     { id: 'cl_b', date: '2026-09-10', kind: 'outcome', outcome: 'partial', requestedCents: 1825000, approvedCents: 1500000, note: '', atMs: 1781000001000 }], updatedAt: new Date() })),
   // ── schedule ──
