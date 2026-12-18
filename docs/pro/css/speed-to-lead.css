@@ -4,6 +4,7 @@
 #speedToLeadBtn[hidden] { display: none; }
 .stl-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--orange); color: #fff; font-size: 11px; font-weight: 800; text-align: center; }
 .stl-badge[hidden] { display: none; }
+.stl-badge.stl-late { background: var(--red); }
 
 .stl-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .6); overflow-y: auto; overflow-x: hidden; padding: 12px; display: flex; align-items: flex-start; justify-content: center; }
 .stl-box { width: 100%; max-width: 760px; margin: 8px 0; background: var(--s, #1a1d23); color: var(--t); border: 1px solid var(--br, #2a2d35); border-radius: 12px; padding: 14px; box-sizing: border-box; min-width: 0; }
@@ -23,6 +24,14 @@
 .stl-btn { font: inherit; font-size: 14px; font-weight: 700; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); cursor: pointer; touch-action: manipulation; }
 .stl-btn.stl-go { color: #fff; background: var(--orange); border-color: var(--orange); }
 .stl-btn:disabled { opacity: .45; cursor: not-allowed; }
+/* Response target (2026-12-16): the setting line, and a waiting lead past it. */
+.stl-target { margin: 4px 0 10px; font-size: 13px; color: var(--m); }
+.stl-target-say { margin: 0 0 6px; }
+.stl-target-lbl { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 700; color: var(--t); }
+.stl-target-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stl-target-in { font: inherit; font-size: 14px; width: 96px; min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); box-sizing: border-box; }
+.stl-item-late { box-shadow: inset 3px 0 0 var(--red); padding-left: 8px; }
+.stl-late-txt { color: var(--ui-danger-text, var(--red)); font-weight: 700; }
 .stl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .stl-table { width: 100%; border-collapse: collapse; font-size: 13px; }

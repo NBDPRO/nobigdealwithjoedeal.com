@@ -92,6 +92,10 @@ async function bridgeToCrm(collection, data, sourceId) {
     companyId: target.companyId,
   });
   leadDoc.createdAt = FieldValue.serverTimestamp();
+  // When the lead reached us (speed to lead, 2026-12-16): the source record's own
+  // time, only when it holds a real one (lead-bridge-logic.js bridgeReceivedAt).
+  const receivedAt = L.bridgeReceivedAt(collection, data);
+  if (receivedAt) leadDoc.receivedAt = receivedAt;
   leadDoc.stageStartedAt = FieldValue.serverTimestamp();
   // updatedAt on create too (2026-10-06). Every other lead writer stamps it
   // (CRM saves, thursday.js, calcom.js); the bridge did not, so 60 of NBD's 76

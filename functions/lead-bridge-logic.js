@@ -402,7 +402,35 @@ function dedupesByPhone(collection) {
   return EXTERNAL_SOURCE_COLLECTIONS.indexOf(collection) !== -1;
 }
 
+// When the lead reached us (speed to lead, 2026-12-16). The CRM card's own
+// createdAt is the moment the bridge ran, which can be later than the moment
+// the lead arrived (a retried trigger). The source record holds the real one:
+// thumbtack_leads.receivedAt (Thumbtack's webhook delivery, thumbtack.js) and
+// the website forms' createdAt (submitPublicLead's server time). Returned as
+// stored, a Firestore Timestamp (or a Date). Anything else (a plain map, a
+// string, a number, a pending sentinel) is not trusted: null, and the caller
+// writes no receivedAt, so the CRM falls back to the card's createdAt. A time
+// is never made up here.
+function readableMoment(v) {
+  if (!v || typeof v !== 'object') return false;
+  let ms = 0;
+  try {
+    if (Object.prototype.toString.call(v) === '[object Date]') ms = v.getTime();
+    else if (typeof v.toMillis === 'function') ms = v.toMillis();
+  } catch (_) { return false; }
+  return typeof ms === 'number' && isFinite(ms) && ms > 0;
+}
+function bridgeReceivedAt(collection, data) {
+  const d = data || {};
+  const order = EXTERNAL_SOURCE_COLLECTIONS.indexOf(collection) !== -1 ? ['receivedAt', 'createdAt'] : ['createdAt', 'receivedAt'];
+  for (let i = 0; i < order.length; i++) {
+    if (readableMoment(d[order[i]])) return d[order[i]];
+  }
+  return null;
+}
+
 module.exports = {
+  bridgeReceivedAt,
   dedupesByPhone,
   BRIDGE_KINDS,
   EXTERNAL_SOURCE_COLLECTIONS,
