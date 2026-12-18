@@ -338,6 +338,9 @@ const WRITES = [
   W('paperwork tick {contractFiledAt: ISO}', 'paperwork-write.js:49; document-generator.js:1346; customer-bootstrap.module.js:2607 (stage gate sheet)', 'any', () => ({ contractFiledAt: ISO })),
   W('paperwork untick {cocFiledAt: ""}', 'paperwork-write.js:49', 'any', () => ({ cocFiledAt: '' })),
   W('stage gate sheet {permitFiledAt, warrantyCertFiledAt, cocFiledAt, claimNumber, updatedAt}', 'customer-bootstrap.module.js:2607', 'any', () => ({ permitFiledAt: ISO, warrantyCertFiledAt: ISO, cocFiledAt: ISO, claimNumber: 'CLM-3', updatedAt: ts() })),
+  // ── claim timing strip (2026-12-17): the dates the rep recorded, a key per entered date ──
+  W('claim timing editor {claimTiming:{roofCheckDate, estimateDeliveredDate, carrierFileDate, updatedAtMs}, updatedAt}', 'claim-timing.js saveClaimTiming', 'any', () => ({ claimTiming: {
+    roofCheckDate: '2026-12-16', estimateDeliveredDate: '2026-12-18', carrierFileDate: '2026-12-19', updatedAtMs: 1781000000000 }, updatedAt: new Date() })),
   // ── soft delete / restore / archive ──
   W('soft delete {deleted:true, deletedAt}', 'dashboard-bootstrap.module.js:4221 _deleteLead; crm-portal-bridge.js:342 bulk (batch); repos.js:174 (+updatedAt)', 'ownerSide', () => ({ deleted: true, deletedAt: ts() })),
   W('restore {deleted:false, deletedAt:null}', 'dashboard-bootstrap.module.js:4243 _restoreLead', 'ownerSide', () => ({ deleted: false, deletedAt: null }), { prep: (r) => { r.deleted = true; r.deletedAt = D('2026-11-20T15:00:00Z'); } }),

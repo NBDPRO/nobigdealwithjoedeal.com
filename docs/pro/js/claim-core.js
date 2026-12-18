@@ -129,6 +129,31 @@
   }
   function dt(s) { return s ? esc(s) : '—'; }
 
+  // The "Claim timing" strip (2026-12-17, claim-timing.js): loaded the first
+  // time a card paints (not at boot), then appended under the card after each
+  // paint. Queued a microtask so it lands after render's innerHTML write;
+  // two renders of one card in a row paint the strip once, from the latest lead.
+  var TIMING_SRC = '/pro/js/claim-timing.js?v=1';
+  var timingLoad = null;
+  var timingQueued = {};
+  function paintTimingSoon(containerId, lead) {
+    var id = containerId || 'insurancePanel';
+    var queued = Object.prototype.hasOwnProperty.call(timingQueued, id);
+    timingQueued[id] = lead;
+    if (queued) return;
+    Promise.resolve().then(function () {
+      if (window.ClaimTiming) return null;
+      if (!timingLoad && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+        timingLoad = Promise.resolve(window.ScriptLoader.load(TIMING_SRC)).then(function () { if (!window.ClaimTiming) timingLoad = null; });
+      }
+      return timingLoad;
+    }).then(function () {
+      var latest = timingQueued[id];
+      delete timingQueued[id];
+      if (window.ClaimTiming) window.ClaimTiming.paint(id, latest || window._currentLead || {});
+    }).catch(function () { delete timingQueued[id]; });
+  }
+
   // "Tue, Oct 6 · 10:00 am" via schedule-window.js when it is loaded (both
   // pages load it); the raw values otherwise. Returned ESCAPED — the date and
   // time are rep-typed fields on the lead doc.
@@ -181,6 +206,7 @@
   }
 
   function render(containerId, lead) {
+    paintTimingSoon(containerId, lead);
     var el = document.getElementById(containerId || 'insurancePanel');
     if (!el) return;
     var c = normalizeClaim(lead || window._currentLead || {});
