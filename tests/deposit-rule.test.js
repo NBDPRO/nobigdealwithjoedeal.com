@@ -171,10 +171,16 @@ const CASES = [
     dep: 0, bal: 199999, label: 'Due at signing', value: 'No deposit',
     summary: 'No deposit. The full $1,999.99 is due on completion.',
     rows: [['Payment in full', 'On completion', '$1,999.99']] },
+  // Joe 2026-12-14: the 50% deposit is for jobs strictly OVER $2,000. A $2,000
+  // job is paid in full at completion (Quick Quote already said "over $2,000").
   { name: 'cash $2,000.00', mode: 'cash', total: 2000,
-    dep: 100000, bal: 100000, label: 'Due at signing', value: '$1,000',
-    summary: '50% deposit of $1,000 due at signing; balance of $1,000 due on completion.',
-    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000']] },
+    dep: 0, bal: 200000, label: 'Due at signing', value: 'No deposit',
+    summary: 'No deposit. The full $2,000 is due on completion.',
+    rows: [['Payment in full', 'On completion', '$2,000']] },
+  { name: 'cash $2,000.01', mode: 'cash', total: 2000.01,
+    dep: 100000, bal: 100001, label: 'Due at signing', value: '$1,000',
+    summary: '50% deposit of $1,000 due at signing; balance of $1,000.01 due on completion.',
+    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
   { name: 'cash $6,988.13', mode: 'cash', total: 6988.13,
     dep: 350000, bal: 348813, label: 'Due at signing', value: '$3,500',
     summary: '50% deposit of $3,500 due at signing; balance of $3,488.13 due on completion.',
@@ -721,7 +727,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const leadDed = R.fromEstimate({ grandTotal: 12000, mode: 'insurance' }, { lead: { deductibleOrOwedByHO: '1500', address: '1 Elm St, Cincinnati, OH 45202' } });
     ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 150000);
     // Doc pre-flight: a rep-edited Deposit Amount flows into the contract.
-    const c6 = CASES[2];
+    const c6 = CASES.find((c) => c.name === 'cash $6,988.13');
     const d6 = Object.assign({ id: 'est_ovr', leadId: 'lead_ovr' }, V2.buildSavePayload(
       (W._estimates = [savedDocFor(c6, 'est_ovr')], V2.rehydrateFromSaved('est_ovr'), V2.effectiveEstimate()), V2.getState()));
     const k = await contractFor(d6, null, '2000.00');

@@ -113,7 +113,8 @@ async function runExport(win) {
     const files = Array.from({ length: 26 }, (_, i) => ({ name: 'p' + i + '.jpg', size: 20 * 1024 * 1024 }));
     ctx.__files = files;
     vm.runInContext(CB_NOTIFY + '\nconst PHOTO_MAX_BATCH = 25;\nfunction isSupportedImageFile() { return true; }\n' + ADD + '\naddFilesToQueue(__files);', ctx);
-    ok('no alert, the cap notice is logged', calls.alert.length === 0 && calls.log.some((m) => /Only the first 25 photos will upload/.test(m)), JSON.stringify(calls).slice(0, 300));
+    // J-021 (2026-12-14): the 25 cap is gone, so all 26 reach the per-file check and each notice is logged.
+    ok('no alert, the per-file notices are logged', calls.alert.length === 0 && calls.log.filter((m) => /is too large/.test(m)).length === 26, JSON.stringify(calls).slice(0, 300));
   }
 
   console.log('\nREVIEW & SORT before the customer has loaded (showToast missing)');

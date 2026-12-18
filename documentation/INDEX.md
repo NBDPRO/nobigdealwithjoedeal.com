@@ -9,6 +9,7 @@ Map of content for the `documentation/` corpus (~115 files) plus the other place
 ## Standing notes — open these weekly
 
 - [LIVE-TEST-FIXES-2026-12-11](qa/LIVE-TEST-FIXES-2026-12-11.md) — the Dec 10 live-test fixes (nosw 404, Sentry 429s, stuck drawers, confirm-before-AI-send, claim notes, task dedupe, carrier grounding, invoice toggle) and what waits on Jo
+- [QUICK-QUOTE-LIVE-TEST-2026-12-14](qa/QUICK-QUOTE-LIVE-TEST-2026-12-14.md) — the Dec 14 live quote test fixes: Quick Quote on the customer page (flat-price lines, options outside the total, opt-in tax, no O&P, terms by rule, PDF, send screen that shows the From address, test-mode card link), the debit-fee question for Jo, and the later bug PRs
 - [WEEKLY_CADENCE](projects/WEEKLY_CADENCE.md) — the Monday-morning checklist: Jo's weekly content/marketing loop, the agent weekly sweep, and the consolidated one-off queue (sessions keep it current)
 - [IN-PERSON-CAPTURE-RECON-AND-DESIGN-2026-10-13](projects/IN-PERSON-CAPTURE-RECON-AND-DESIGN-2026-10-13.md) — recon + design for in-person conversation capture (record first, attach by appointment/geotag/spoken name, durable local buffer, promises into never-forget); finds the in-person path built but unused (0 captures, 0 recordings in prod), lead lat/lng coverage 48%, phased plan and Jo questions
 - [BIG_ROCKS](projects/BIG_ROCKS.md) — the standing priority list

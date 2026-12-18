@@ -317,9 +317,9 @@
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
-      'js/estimate-labor-catalog.js?v=2',
+      'js/estimate-labor-catalog.js?v=3',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=5',
+      'js/estimate-catalog-xactimate.js?v=6',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -344,13 +344,13 @@
       'js/estimate-scope-standard.js?v=7',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=22',
+      'js/estimate-finalization.js?v=23',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=115',
+      'js/estimate-v2-ui.js?v=116',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=13',
+      'js/estimate-v3-wizard.js?v=14',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -362,10 +362,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=10',
-      'js/job-templates.js?v=15',
+      'js/job-templates-data.js?v=12',
+      'js/job-templates.js?v=16',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=40',
+      'js/job-templates-ui.js?v=41',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -564,7 +564,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=1',
+      'js/tenant-rules-settings.js?v=2',
       'js/tenant-account-ui.js?v=21',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
