@@ -180,10 +180,28 @@
            '<div class="ccx-taright-minw0">' + inner + '</div></div>';
   }
 
+  // The claim evidence checklist + carrier-response log (2026-12-17) live in
+  // claim-evidence-log.js, loaded the first time a card paints (not at boot);
+  // once it is in, the card repaints with its two blocks.
+  var EVIDENCE_SRC = '/pro/js/claim-evidence-log.js?v=1';
+  var evidenceLoad = null;
+  var evidenceWaiting = {};
+  function loadEvidence(containerId, lead) {
+    evidenceWaiting[containerId || 'insurancePanel'] = lead;
+    if (evidenceLoad || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
+    evidenceLoad = Promise.resolve(window.ScriptLoader.load(EVIDENCE_SRC)).then(function () {
+      if (!window.ClaimEvidence) return;
+      var waiting = evidenceWaiting; evidenceWaiting = {};
+      Object.keys(waiting).forEach(function (id) { try { render(id, waiting[id]); } catch (e) {} });
+    }, function () {});
+  }
+
   function render(containerId, lead) {
     var el = document.getElementById(containerId || 'insurancePanel');
     if (!el) return;
-    var c = normalizeClaim(lead || window._currentLead || {});
+    var editable = !containerId || containerId === 'insurancePanel';
+    var L = lead || window._currentLead || {};
+    var c = normalizeClaim(L);
     var color = STATUS_COLORS[c.status] || '#9ca3af';
     el.innerHTML =
       '<div class="ccx-dflex-jcspacebet-aistart">' +
@@ -216,7 +234,9 @@
         contactRow('Adjuster', c.adjuster, 'adjuster') +
         contactRow('Claim Handler', c.claimHandler, 'handler') +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
-      '</div>';
+      '</div>' +
+      (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, editable) : '');
+    if (!window.ClaimEvidence) loadEvidence(containerId, lead);
   }
 
   // Re-fetch the lead (the workflow widget writes claimStage/claimStatus
@@ -235,7 +255,8 @@
     }
   }
 
-  window.ClaimPanel = { render: render, refresh: refresh };
+  // _form: the editor's field helpers, shared with claim-evidence-log.js's two modals.
+  window.ClaimPanel = { render: render, refresh: refresh, _form: { field: field, selectField: selectField, row: row, section: section } };
 
   /* ── Claim editor modal ──────────────────────────────────────────── */
 
