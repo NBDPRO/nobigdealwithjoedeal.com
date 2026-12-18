@@ -1885,7 +1885,32 @@ window.NBDDocGen = {
    * @param {string} type - Document type
    */
   fillAndGenerate(type) {
+    // 2026-12-18: an uploaded PDF template can stand in for the built-in
+    // Roofing Contract (/pro/pdf-templates). Any failure keeps the built-in.
+    if (type === 'contract' && !this._ptChecked) {
+      this._ptChecked = true;
+      return this._pdfTemplateFor('contract').then((id) => {
+        if (id) { location.href = '/pro/pdf-templates?use=' + encodeURIComponent(id); return; }
+        this.renderFillFormModal(type);
+      }, () => this.renderFillFormModal(type));
+    }
+    if (type === 'contract' && this._ptContract) {
+      location.href = '/pro/pdf-templates?use=' + encodeURIComponent(this._ptContract);
+      return;
+    }
     this.renderFillFormModal(type);
+  },
+
+  async _pdfTemplateFor(builtin) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const r = await window._httpsCallable(window._functions, 'listPdfTemplates')({});
+    const t = ((r && r.data && r.data.templates) || []).find((x) => x && x.replaces === builtin);
+    this._ptContract = t ? t.id : '';
+    return this._ptContract;
   },
 
   /**
