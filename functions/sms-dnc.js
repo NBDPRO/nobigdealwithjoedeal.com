@@ -28,6 +28,12 @@
  *         Owner or company_admin. OFF is always allowed; ON only once the
  *         company is registered (NBD is; `registered` is admin-SDK only and
  *         this callable never writes it).
+ *     setMissedCallAutotext { enabled } → { ok, missedCallAutotext }
+ *         Owner or company_admin of a company that is NOT NBD (2026-12-15):
+ *         its own missed-call text (missed-call-autotext.js tenant path),
+ *         off unless turned on here. ON only once the company's own sender
+ *         is approved; OFF is always allowed. NBD's missed-call text keeps
+ *         its own platform switch (messaging_controls/automations).
  *
  * The list itself is sms_dnc/{companyId}__{key} (functions/sms-optout.js),
  * admin-SDK only — no client reads or writes it directly (firestore.rules).
@@ -142,6 +148,12 @@ async function handleManageSmsCompliance(request) {
     // so the screen shows the answer that path gets.
     const s = await TextingGate.textingStatus(db, caller.companyId, { ignoreGlobal: true, perCompanySender: true });
     const own = s.isNbd ? null : await ownSenderState(db, caller.companyId);
+    // The company's own missed-call text (2026-12-15): shown once its own sender is approved.
+    let missedCallAutotext = false;
+    if (!s.isNbd) {
+      const ss = await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + caller.companyId).get();
+      missedCallAutotext = !!(ss.exists && (ss.data() || {}).missedCallAutotext === true);
+    }
     return {
       allowed: s.allowed, reason: s.reason, registered: s.isNbd ? s.registered : !!(own && own.ready), enabled: s.enabled,
       // The CRM shows the registration panel from this. NBD: registered by definition.
@@ -151,7 +163,28 @@ async function handleManageSmsCompliance(request) {
       ownSender: own ? own.view : null,
       // The onboarding form shows only once the platform takes applications.
       ownSenderOpen: s.isNbd ? false : TextSender.flagOn(process.env),
+      missedCallAutotext,
+      missedCallAutotextAvailable: !s.isNbd && !!(own && own.ready),
     };
+  }
+
+  if (action === 'setMissedCallAutotext') {
+    await requireTeamAdmin(request);
+    if (typeof data.enabled !== 'boolean') throw new HttpsError('invalid-argument', 'enabled must be true or false');
+    if (caller.companyId === TextingGate.NBD_OWNER_UID) {
+      throw new HttpsError('failed-precondition', 'This switch is for companies with their own texting number.');
+    }
+    // OFF always; ON only with the company's own approved sender.
+    if (data.enabled && !(await ownSenderState(db, caller.companyId)).ready) {
+      throw new HttpsError('failed-precondition', 'Missed-call texts need your company\'s own approved texting number first.');
+    }
+    await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + caller.companyId).set({
+      missedCallAutotext: data.enabled,
+      missedCallAutotextUpdatedAt: FieldValue.serverTimestamp(),
+      missedCallAutotextUpdatedBy: caller.uid,
+    }, { merge: true });
+    logger.info('sms_missed_call_switch', { companyId: caller.companyId, enabled: data.enabled });
+    return { ok: true, missedCallAutotext: data.enabled };
   }
 
   if (action === 'setEnabled') {
