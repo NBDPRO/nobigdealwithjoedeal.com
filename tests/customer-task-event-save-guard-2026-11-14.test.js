@@ -71,7 +71,8 @@ function page(online, withEvents) {
   };
   vm.createContext(ctx);
   const helpers = [slice('function _taskNotify('), slice('function _taskSettle('),
-    SRC.includes('const _taskSaving') ? 'const _taskSaving = { task: false, event: false };' : '', slice('function _taskBusy(')].join('\n');
+    SRC.includes('const _taskSaving') ? 'const _taskSaving = { task: false, event: false };' : '', slice('function _taskBusy('),
+    slice('function _evZone(')].join('\n'); // _evZone: NBD-0308 (2026-12-15)
   vm.runInContext(helpers + '\nwindow.closeEventModal = function () { window.nbdModal.close(); };\n'
     + slice('window.saveEvent = async function', ';') + '\n' + slice('window.saveTask = async function', ';'), ctx);
   return { win, writes, btns, rec };

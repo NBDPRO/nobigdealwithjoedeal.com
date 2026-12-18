@@ -36,8 +36,10 @@ function ok(name, cond, detail) {
   ok('All board shows Contacted (was folded into New)', cols('simple').includes(S.CONTACTED));
   for (const b of ['insurance', 'cash', 'finance']) {
     const c = cols(b);
-    ok(`${b}: Installing and Closed columns follow Contract Signed`,
-      c.indexOf(S.CONTRACT_SIGNED) >= 0 && c.indexOf(S.INSTALL_IN_PROGRESS) === c.indexOf(S.CONTRACT_SIGNED) + 1
+    // NBD-0308 #2 (2026-12-15): Scheduled sits between Contract Signed and Installing.
+    ok(`${b}: Scheduled, Installing and Closed columns follow Contract Signed`,
+      c.indexOf(S.CONTRACT_SIGNED) >= 0 && c.indexOf(S.CREW_SCHEDULED) === c.indexOf(S.CONTRACT_SIGNED) + 1
+      && c.indexOf(S.INSTALL_IN_PROGRESS) === c.indexOf(S.CREW_SCHEDULED) + 1
       && c.indexOf(S.CLOSED) === c.indexOf(S.INSTALL_IN_PROGRESS) + 1);
     ok(`${b}: Lost is the last column`, c[c.length - 1] === S.LOST);
   }

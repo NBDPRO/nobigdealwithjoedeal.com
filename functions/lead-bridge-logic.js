@@ -396,54 +396,14 @@ function mapPublicLeadToLead(args) {
 // same person showed up two or three times. For the EXTERNAL collections, a
 // lead already in the same tenant with the same 10-digit phone is the same
 // customer — attach the new request to it instead of creating another card.
+// 2026-12-15: lead-bridge.js now runs the shared customer check
+// (customer-match.js) for every collection; the attach patch moved there.
 function dedupesByPhone(collection) {
   return EXTERNAL_SOURCE_COLLECTIONS.indexOf(collection) !== -1;
 }
 
-// docs: [{ id, data }] from `leads where companyId == X and phoneDigits == Y`.
-// → the lead to attach to, or null. Skips deleted leads; prefers the oldest
-// (the original card the rep has been working).
-function pickPhoneMatch(docs) {
-  const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis()
-    : (t && typeof t.seconds === 'number') ? t.seconds * 1000
-    : (t instanceof Date ? t.getTime() : (Number(t) || Infinity));
-  const live = (docs || []).filter((d) => d && d.id && d.data && d.data.deleted !== true);
-  if (!live.length) return null;
-  live.sort((a, b) => ms(a.data.createdAt) - ms(b.data.createdAt));
-  return live[0];
-}
-
-// The update that attaches a repeat request to the existing lead. Pure: the
-// caller adds updatedAt. → null when this request is already attached (a
-// re-delivered trigger), so the caller writes nothing.
-function phoneDuplicatePatch(existing, newLead, sourceId, nowIso) {
-  existing = existing || {};
-  newLead = newLead || {};
-  const sid = String(sourceId || '');
-  const ids = Array.isArray(existing.externalLeadIds) ? existing.externalLeadIds.slice() : [];
-  if (sid && (ids.indexOf(sid) !== -1 || existing.publicLeadId === sid)) return null;
-  if (sid) ids.push(sid);
-  const label = newLead.source || 'Marketplace';
-  const day = String(nowIso || '').slice(0, 10);
-  const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' +
-    (newLead.notes ? '\n' + String(newLead.notes) : '');
-  const prior = typeof existing.notes === 'string' ? existing.notes : '';
-  const patch = {
-    notes: (prior ? prior + '\n\n' : '') + block,
-    externalLeadIds: ids,
-    lastExternalRequestAt: String(nowIso || ''),
-  };
-  // Thumbtack bills every lead, repeats included — keep the card's cost whole.
-  if (Number(newLead.leadCost) > 0) {
-    patch.leadCost = Math.round(((Number(existing.leadCost) || 0) + Number(newLead.leadCost)) * 100) / 100;
-  }
-  return patch;
-}
-
 module.exports = {
   dedupesByPhone,
-  pickPhoneMatch,
-  phoneDuplicatePatch,
   BRIDGE_KINDS,
   EXTERNAL_SOURCE_COLLECTIONS,
   ESTIMATE_EVENT_TYPES,

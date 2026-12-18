@@ -107,7 +107,10 @@
   // one more. Listed once so "is this a real book?" has a single answer — a
   // tenant legitimately holds some of these and not others, and requiring any
   // particular one has already thrown a valid cache away once.
-  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs'];
+  // `jtRetail` (2026-12-14): the company's own CUSTOMER prices for job-template
+  // lines, keyed like jtCosts. Retail, never cost: it overrides the preset
+  // fixedRetail a template line ships with (job-templates.js customLineItem).
+  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail'];
   const hasAnyMap = function (o) {
     return !!o && typeof o === 'object' &&
       BOOK_MAPS.some(function (f) { return o[f] && typeof o[f] === 'object'; });
@@ -133,9 +136,21 @@
   const NEUTRAL_MARGIN = 0;   // percent
   const NEUTRAL_DEFAULTS = { overheadMultiplier: NEUTRAL_OVERHEAD, profitMarginPct: NEUTRAL_MARGIN };
 
-  let book = null;        // { version, defaults, costs, jtCosts }
+  // A company price, in dollars per unit, rounded to the cent. null for
+  // anything that is not a finite number from 0 to MAX_RETAIL: a corrupted
+  // book must not price work, and a typo of 750000 for 75 must not quote it.
+  const MAX_RETAIL = 100000;
+  function cleanRetail(v) {
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+    const n = Number(v);
+    if (!isFinite(n) || n < 0 || n > MAX_RETAIL) return null;
+    return Math.round(n * 100) / 100;
+  }
+
+  let book = null;        // { version, defaults, costs, jtCosts, jtRetail, priceSetup }
   let tenantKey = null;   // resolved companyId
   let inflight = null;
+  let readCount = 0;       // reads that reached the server, so a caller can tell a fresh read from the cache
   let loaded = false;     // a Firestore read completed (exists or not)
 
   function cacheKeyFor(key) { return CACHE_PREFIX + ':' + key; }
@@ -375,12 +390,20 @@
     if (!key || !window.db || !entries || !Object.keys(entries).length) return false;
     try {
       const mod = await fsMod();
-      const { setDoc, updateDoc, doc } = mod;
+      const { setDoc, updateDoc, doc, deleteField } = mod;
       const ref = doc(window.db, COLLECTION, key);
 
+      // A null entry REMOVES that key (jtRetail: "no company price, follow the
+      // preset"). Without deleteField there is no way to say that, so refuse
+      // rather than write a null the getters would have to special-case.
+      const ids = Object.keys(entries);
+      const clears = ids.filter(function (id) { return entries[id] === null; });
+      if (clears.length && typeof deleteField !== 'function') return false;
+
       const paths = {};
-      Object.keys(entries).forEach(function (id) { paths[field + '.' + id] = entries[id]; });
+      ids.forEach(function (id) { paths[field + '.' + id] = entries[id] === null ? deleteField() : entries[id]; });
       if (extra && extra.defaults) paths.defaults = extra.defaults;
+      if (extra && extra.priceSetup) paths.priceSetup = extra.priceSetup;
 
       let wrote = false;
       if (typeof updateDoc === 'function') {
@@ -388,10 +411,12 @@
         catch (e) { if (!/not-found|No document to update/i.test((e && (e.code || e.message)) || '')) throw e; }
       }
       if (!wrote) {
+        // No document yet: nothing to clear, so only the set values go up.
         const payload = { version: SEED_VERSION };
         payload[field] = {};
-        Object.keys(entries).forEach(function (id) { payload[field][id] = entries[id]; });
+        ids.forEach(function (id) { if (entries[id] !== null) payload[field][id] = entries[id]; });
         if (extra && extra.defaults) payload.defaults = extra.defaults;
+        if (extra && extra.priceSetup) payload.priceSetup = extra.priceSetup;
         await setDoc(ref, payload, { merge: true });
       }
 
@@ -399,8 +424,12 @@
       // per-entry value here too, so a cleared cost disappears locally as well.
       book = book || {};
       book[field] = book[field] || {};
-      Object.keys(entries).forEach(function (id) { book[field][id] = entries[id]; });
+      ids.forEach(function (id) {
+        if (entries[id] === null) delete book[field][id];
+        else book[field][id] = entries[id];
+      });
       if (extra && extra.defaults) book.defaults = extra.defaults;
+      if (extra && extra.priceSetup) book.priceSetup = extra.priceSetup;
       writeCache(key, book);
       return true;
     } catch (e) {
@@ -541,6 +570,7 @@
       try {
         remote = await readBook(key);
         loaded = true;
+        readCount++;
       } catch (e) {
         console.warn('[catalog-costs] cost book read failed:', (e && (e.code || e.message)) || e);
         return book; // keep the cache; do NOT set loaded (adoptLocal stays off)
@@ -618,6 +648,8 @@
     adoptLocal,
     get: function () { return book; },
     isLoaded: function () { return loaded; },
+    /** How many reads have reached the server: a caller compares before and after hydrate({force}) to know the read was fresh. */
+    readCount: function () { return readCount; },
 
     /**
      * Persist one product's cost/labor to the tenant book. Called by
@@ -833,6 +865,62 @@
       return writeEntries('jtCosts', clean);
     },
 
+    /**
+     * The company's own CUSTOMER price per unit for one job-template line
+     * (jtRetail, 2026-12-14), keyed like jobItem(). null = the company has
+     * not set one, so the line keeps the preset fixedRetail it ships with.
+     * A stored value that is not a finite number >= 0 is treated as absent.
+     */
+    jobRetail: function (key) {
+      const map = book && book.jtRetail;
+      if (!key || !map || !Object.prototype.hasOwnProperty.call(map, key)) return null;
+      return cleanRetail(map[key]);
+    },
+
+    /** Every company price this tenant has set, as a fresh { key: dollars } copy. */
+    jobRetails: function () {
+      const map = book && book.jtRetail;
+      const out = {};
+      if (map && typeof map === 'object') {
+        Object.keys(map).forEach(function (k) { const v = cleanRetail(map[k]); if (v != null) out[k] = v; });
+      }
+      return out;
+    },
+
+    /** How the company chose its prices at setup: { mode: 'preset' | 'own', at }, or null. */
+    priceSetup: function () {
+      const p = book && book.priceSetup;
+      return (p && typeof p === 'object' && (p.mode === 'preset' || p.mode === 'own'))
+        ? { mode: p.mode, at: p.at || null } : null;
+    },
+
+    /**
+     * Save company prices. `entries` maps a line key to dollars per unit, or to
+     * null to remove the company price (the line follows the preset again).
+     * opts.setupMode ('preset' | 'own') also records how setup was answered.
+     * Owner / company_admin only (firestore.rules catalogCosts); resolves false
+     * for anyone else and never throws. On success every job-template line is
+     * re-registered so an open library shows the new prices at once.
+     */
+    recordJobRetails: function (entries, opts) {
+      const clean = {};
+      Object.keys(entries || {}).forEach(function (k) {
+        if (!/^jt-[a-z0-9-]+-\d+$/.test(k)) return;
+        const raw = entries[k];
+        if (raw === null) { clean[k] = null; return; }
+        const v = cleanRetail(raw);
+        if (v != null) clean[k] = v;
+      });
+      const mode = opts && opts.setupMode;
+      const extra = (mode === 'preset' || mode === 'own')
+        ? { priceSetup: { mode: mode, at: new Date().toISOString() } } : null;
+      if (!Object.keys(clean).length) return Promise.resolve(false);
+      return writeEntries('jtRetail', clean, extra).then(function (ok) {
+        if (ok) pushToJobTemplates(book);
+        return ok;
+      });
+    },
+
     /** Add-Product form prefill: the tenant's own policy, or neutral. */
     defaults: function () {
       const d = book && book.defaults;
@@ -844,7 +932,8 @@
 
     COLLECTION: COLLECTION,
     CACHE_PREFIX: CACHE_PREFIX,
-    NEUTRAL_DEFAULTS: NEUTRAL_DEFAULTS
+    NEUTRAL_DEFAULTS: NEUTRAL_DEFAULTS,
+    MAX_RETAIL: MAX_RETAIL
   };
 
   // Kick the read off without blocking the rest of the bundle.

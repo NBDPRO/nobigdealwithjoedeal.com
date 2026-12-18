@@ -179,7 +179,7 @@ ok('the check evaluates the DESTINATION stage, not the current one',
 // page. Behaviour of the sheet: tests/stage-flow-ui-2026-10-03.test.js.
 ok('the block offers a way forward ON this page (the stage-gate sheet), not a page exit',
   /window\.NBDStageGateSheet/.test(progressFn) && /await sheet\.open\(\{/.test(progressFn)
-  && /if \(!saved\) return;/.test(progressFn)
+  && /if \(!saved\) (return;|\{[\s\S]*?return;)/.test(progressFn) // NBD-0308: a cancel now says so
   && !/Open full editor/.test(progressFnNoComments) && !/location\.href/.test(progressFnNoComments),
   'a hard block with no way forward strands the rep worse than the silent advance it replaced');
 

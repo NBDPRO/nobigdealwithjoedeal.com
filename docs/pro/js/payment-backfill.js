@@ -313,6 +313,27 @@
     const jobType = ch.jobType || r.v.jobType;
     if (!existingId && !jobType) return rowErr(n, 'Pick a job type.');
     if (!w.db || !w.addDoc || !w.collection || !w.serverTimestamp || !IP() || typeof IP().markPaid !== 'function') return rowErr(n, 'Not connected. Try again.');
+    // One duplicate check for every path that adds a customer (2026-12-15):
+    // before a NEW customer is made, the server's check runs too (it also
+    // catches a near-spelled street and a second phone the row match above
+    // does not). Any customer it finds that the owner has not been shown is
+    // added to the row's choices, and nothing is created until they confirm.
+    if (!existingId && w.NBDCustomerMatch && typeof w.NBDCustomerMatch.check === 'function') {
+      const resumed = S.leads.some((l) => l && l.deleted !== true && l.paymentBackfill === true && l.backfill && l.backfill.key === r.key);
+      if (!resumed) {
+        const sc = await w.NBDCustomerMatch.check({ firstName: r.v.first, lastName: r.v.last, address: r.v.address, phone: r.v.phoneDigits || r.v.phone }, { source: 'payment-backfill' });
+        const shown = {}; (r.matches || []).forEach((m) => { shown[m.leadId] = true; });
+        const found = sc && sc.decision !== 'create' ? (sc.candidateIds || []).filter((id) => !shown[id]) : [];
+        const extra = found.map((id) => S.leads.find((l) => l && l.id === id && l.deleted !== true)).filter(Boolean);
+        if (extra.length) {
+          r.matches = (r.matches || []).concat(extra.map((l) => ({ leadId: l.id, name: L.leadName ? L.leadName(l) : ((l.firstName || '') + ' ' + (l.lastName || '')).trim(), address: String(l.address || ''), customerId: l.customerId || '', score: 0, reasons: [sc.decision === 'attach' ? 'the CRM check says same customer' : 'the CRM check says maybe'] })));
+          if (r.status === 'new') r.status = 'match';
+          ch.pick = '';
+          render();
+          return rowErr(n, 'This looks like a customer already in the CRM. Confirm the customer first: same customer, or different.');
+        }
+      }
+    }
     S.busy[n] = true; render();
     const me = uid(), cid = tenant();
     const made = { lead: null, invoice: null };

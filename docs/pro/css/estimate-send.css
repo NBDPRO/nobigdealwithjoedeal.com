@@ -50,3 +50,86 @@
 .dlg-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 /* Estimate V2 "Save as copy" (Save Again PR #3067): full width under Save, as a class so the inline-style ratchet holds. */
 .btn.btn-ghost.v2-save-copy { width: 100%; justify-content: center; padding: 10px; margin-top: 6px; }
+/* …and really hidden while there is no saved estimate to copy: .btn sets display, which beats the hidden attribute (2026-12-10). */
+.btn.btn-ghost.v2-save-copy[hidden] { display: none; }
+
+/* Estimate builder: the line under Save and under Send for Signature (2026-12-10). It was a
+   10px inline style that the "Estimate saved" toast sat on, so a refusal could not be read. */
+.v2-status { font-size: 13px; line-height: 1.4; color: var(--m, #888); text-align: center; }
+#v2saveStatus.v2-status { margin-top: 6px; }
+
+/* Estimate and customer dialogs (js/estimate-customer-link.js, 2026-12-10): one small
+   dialog above the estimate builder (10000) and the New Estimate chooser (10020). */
+/* Above the Job Templates screen (#jtModal, 10500): the card opens from it too. */
+.ecl-back { z-index: 10510; }
+/* The card itself takes the focus when it opens (a role=dialog with tabindex -1, so Enter presses no button unseen); no ring round the whole screen for it. */
+.ecl-back:focus { outline: none; }
+.ecl-dlg { max-width: 420px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.ecl-body { margin: 0 0 10px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+/* The Unassign title carries a customer's first name ("Unassign Glen?"): a long unbroken one wraps inside the card. */
+.ecl-dlg .dlg-h { overflow-wrap: anywhere; }
+.ecl-rows { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.ecl-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 48px;
+  padding: 10px 12px; text-align: left; font-family: inherit; font-size: 14px; color: inherit;
+  background: var(--s2, #1b2028); border: 1px solid var(--br, #2a2d35); border-radius: 10px;
+}
+button.ecl-row { cursor: pointer; }
+.ecl-row-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ecl-row-t { font-weight: 600; overflow-wrap: anywhere; }
+.ecl-row-s { font-size: 12px; color: var(--m, #8b8e96); }
+.ecl-tag { flex: none; font-size: 11px; color: var(--m, #8b8e96); border: 1px solid var(--br, #2a2d35); border-radius: 999px; padding: 2px 8px; }
+.ecl-acts { flex: none; display: flex; gap: 6px; }
+.ecl-back .btn { min-height: 44px; }
+.ecl-label { font-size: 12px; font-weight: 600; color: var(--m, #8b8e96); padding: 2px 2px 0; }
+.ecl-search { margin: 0 0 10px; min-height: 44px; }
+.ecl-btns { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .ecl-btns .btn { flex: 1 1 0; justify-content: center; }
+  .ecl-row-acts { flex-wrap: wrap; }
+  .ecl-acts { flex: 1 1 100%; }
+  .ecl-acts .btn { flex: 1 1 0; justify-content: center; }
+}
+/* Cancel stays on screen (owner decision 2026-12-15, follow-up 3). The footer row is the last child of the card, and the card
+   (.ecl-dlg) is what scrolls, so a sticky footer keeps Cancel in view however long the customer list is; a card that fits is
+   untouched (sticky does nothing without overflow).
+   - Sticky sticks at the card's CONTENT edge, 18px above its padding edge (.dlg padding), so ::after covers that padding and ::before
+     covers the 12px .dlg-row margin above the row: no customer row shows between the footer and the card edge. They are boxes of the
+     footer, not a box-shadow: a shadow cannot be hit-tested, and a tap on it reached a customer hidden under it. 12px and 18px must
+     stay equal to .dlg-row margin-top and .dlg padding (tests pin that).
+   - The footer needs its own ground (rows' borders would show at Cancel's rounded corners). The strips are z-index: -1 inside it (the
+     footer is a stacking context: sticky with z-index 1): still above the rows scrolling under it, but behind its own buttons, so they do
+     not paint over the top and bottom of a button's keyboard focus ring (2px outline, 2px offset: 2 to 4px outside the button).
+   - scroll-padding-bottom: a row reached with Tab is scrolled clear of the footer, the 12px strip above it and the row's own 4px ring
+     (two buttons, 73px). The 112px is fixed, not measured, and has a limit: it clears a footer up to about 78px that way (94px for the
+     footer alone: 112px less the 18px card padding under it). The two-button footer is 118px at 1.2x text scale on a 320px-wide phone
+     (the buttons stack), where the last rows end up under it: raise the value with the footer if it grows. The footer's own buttons take
+     the same distance as a negative scroll-margin-bottom: they are already on screen, so a keyboard focus on one must not scroll the list
+     (Chromium moved it about half a screen per press). Checked in Chromium only: WebKit's handling of a negative scroll-margin on a
+     sticky element is untested.
+   - With the keyboard up js/keyboard-viewport.js sets --nbd-vv-h and --nbd-vv-top (mobile-polish.css section 7 fits .modal-bg.open the
+     same way): the screen and the card follow the visible area, so Cancel ends above the keyboard. */
+.ecl-btns { position: sticky; bottom: 0; z-index: 1; background: var(--s, #1a1d24); }
+.ecl-btns::before, .ecl-btns::after { content: ''; position: absolute; left: 0; right: 0; z-index: -1; background: var(--s, #1a1d24); }
+.ecl-btns::before { bottom: 100%; height: 12px; }
+.ecl-btns::after { top: 100%; height: 18px; }
+.ecl-dlg { scroll-padding-bottom: 112px; }
+.ecl-btns .btn { scroll-margin-bottom: -112px; }
+html.nbd-kb-open .ecl-back { top: var(--nbd-vv-top, 0px); bottom: auto; height: var(--nbd-vv-h, 100%); padding-top: 8px; padding-bottom: 8px; }
+html.nbd-kb-open .ecl-dlg { max-height: calc(var(--nbd-vv-h, 100dvh) - 16px); }
+
+/* The estimate's customer (js/estimate-v2-ui.js, 2026-12-10): one line under the
+   builder's header, in the full editor and in the step-by-step layout. */
+.v2-cust-link {
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 4px 20px;
+  font-size: 13px; line-height: 1.35; color: var(--m, #8b8e96);
+  background: var(--s2, #181c22); border-bottom: 1px solid var(--br, #2a2d35);
+}
+.v2-cust-link[hidden], .btn.btn-ghost.v2-cust-link-btn[hidden] { display: none; }
+#v2custLinkText { flex: 1 1 auto; min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.btn.btn-ghost.v2-cust-link-btn { flex: none; min-height: 44px; padding: 0 14px; font-size: 13px; }
+@media (max-width: 600px) { .v2-cust-link { padding: 4px 14px; } }
+
+/* The Estimates list chip for an estimate whose customer is not in the loaded
+   list (js/dashboard-widgets.js, 2026-12-10): words only, nothing to tap. */
+.est-lead-chip.away { cursor: default; color: var(--m, #8b8e96); background: var(--s3, #1a1d23); }

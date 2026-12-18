@@ -142,25 +142,44 @@ const HUB_CODE = decomment(HUB);
 
 // ── 3. Assign is guarded against the dashboard-only registry entry ────
 {
+  // 2026-12-10: Assign no longer has its own picker in estimate-crm-ops.js. It
+  // shows the one customer card and calls NBDEstimateCustomerLink.assign
+  // (js/estimate-customer-link.js), so the guard moved with the call. Same rule:
+  // the registry entry is read into a local, checked with typeof, and the old
+  // words are shown when it is missing. Three text checks (the count this
+  // section always had) and the behaviour below.
   const OPS = read('estimate-crm-ops.js');
   const OPS_CODE = decomment(OPS);
+  const LINK_CODE = decomment(read('estimate-customer-link.js'));
 
-  // Both call sites inside showAssignLeadPicker — the "Unassign" button and
-  // a lead row — must guard before calling into the registry.
-  const guardedCallRe =
-    /var _nbdReg = window\.__NBD_CALL_REGISTRY;\s*if \(!_nbdReg \|\| typeof _nbdReg\._assignEstimateToLead !== 'function'\) \{\s*showToast\([^)]*'error'\);\s*return;\s*\}\s*const ok = await _nbdReg\._assignEstimateToLead\(estimateId, (null|lead\.id)\);/g;
-  const guardedCalls = OPS_CODE.match(guardedCallRe) || [];
-  ok('both showAssignLeadPicker call sites guard _assignEstimateToLead before calling it',
-    guardedCalls.length === 2,
-    `found ${guardedCalls.length} guarded call sites, expected 2 (Unassign button + lead row click)`);
+  ok('estimate-crm-ops.js no longer calls _assignEstimateToLead at all: Assign goes through the customer card',
+    !/_assignEstimateToLead/.test(OPS_CODE),
+    'the one call site is in js/estimate-customer-link.js assign()');
+
+  ok('the one call site of _assignEstimateToLead is guarded before it is called',
+    (LINK_CODE.match(/var reg = root && root\.__NBD_CALL_REGISTRY;\s*if \(!reg \|\| typeof reg\._assignEstimateToLead !== 'function'\) return Promise\.resolve\(no\(MSG_NO_ASSIGN\)\);(?:(?!reg\._assignEstimateToLead\()[\s\S])*reg\._assignEstimateToLead\(estimateId, leadId\)/g) || []).length === 1,
+    'assign() must read the registry into reg, check typeof, and only then call reg._assignEstimateToLead');
 
   ok('no call site invokes _assignEstimateToLead straight off window.__NBD_CALL_REGISTRY (unguarded)',
-    !/window\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(OPS_CODE),
-    'the guarded form reads the registry into _nbdReg first and calls _nbdReg._assignEstimateToLead — a direct window.__NBD_CALL_REGISTRY._assignEstimateToLead(...) call bypasses the guard and reintroduces the unhandled-rejection bug');
+    !/\.__NBD_CALL_REGISTRY\._assignEstimateToLead\(/.test(OPS_CODE + LINK_CODE),
+    'the guarded form reads the registry into a local first — a direct window.__NBD_CALL_REGISTRY._assignEstimateToLead(...) call bypasses the guard and reintroduces the unhandled-rejection bug');
 
-  ok('a missing _assignEstimateToLead shows an error toast, not a silent no-op',
-    (OPS_CODE.match(/showToast\('Assign not available on this page/g) || []).length === 2);
-
+  // Behaviour: the customer page's shape (no _assignEstimateToLead registered) says the
+  // old words and touches nothing — from the call AND before any card is shown.
+  {
+    const vm = require('vm');
+    const win = { __NBD_CALL_REGISTRY: {}, getDoc() { throw new Error('read'); }, updateDoc() { throw new Error('write'); } };
+    win.window = win;
+    const sb = vm.createContext({ window: win, setTimeout, clearTimeout, Promise });
+    vm.runInContext(fs.readFileSync(path.join(PRO_JS, 'estimate-customer-link.js'), 'utf8'), sb, { filename: 'estimate-customer-link.js' });
+    const Link = win.NBDEstimateCustomerLink;
+    const words = /^Assign not available on this page \u2014 use the Dashboard estimates list$/;
+    Promise.all([Link.assign('e1', 'L1'), Link.assign('e1', null), Link.pickAndAssign('e1', {})]).then((rs) => {
+      ok('a missing _assignEstimateToLead gives the old error words, not a silent no-op, and nothing is read or written (assign, unassign, and before the card)',
+        rs.every((r) => r && r.ok === false && r.kind === 'error' && words.test(r.message)), JSON.stringify(rs));
+      finish();
+    });
+  }
   // Root cause stays true: _assignEstimateToLead is dashboard-bootstrap-only.
   // If a future migration moves/mirrors it onto customer-bootstrap.module.js
   // (or registers a customer.html fallback), this guard becomes dead code
@@ -174,10 +193,12 @@ const HUB_CODE = decomment(HUB);
     'if this now exists, the guard added here may no longer be the right fix — re-check whether Assign can just work on customer.html');
 }
 
-console.log('\n──────────────────────────────');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed) {
-  console.log('\nFailures:');
-  fails.forEach((f) => console.log('  - ' + f));
-  process.exit(1);
+function finish() {
+  console.log('\n──────────────────────────────');
+  console.log(`${passed} passed, ${failed} failed`);
+  if (failed) {
+    console.log('\nFailures:');
+    fails.forEach((f) => console.log('  - ' + f));
+    process.exit(1);
+  }
 }

@@ -464,6 +464,8 @@
       _inflight = fetchAll(id);
       window._customerDocs = await _inflight;
       render();
+      // An estimate PDF here that no estimate is logged from (CRM-004).
+      if (window.NBDEstimateLog) { try { window.NBDEstimateLog.renderUnlogged(); } catch (_) {} }
       return window._customerDocs;
     } catch (e) {
       window._customerDocs = [];

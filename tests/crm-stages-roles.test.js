@@ -231,9 +231,11 @@ ok('simple: supplement_approved → Estimate Sent (was New)',  scol('supplement_
 ['install_complete', 'final_photos', 'deductible_collected', 'final_payment'].forEach(k => {
   ok('simple: won job stage ' + k + ' → Closed (revived branch)', scol(k) === S.CLOSED);
 });
-['job_created', 'permit_pulled', 'materials_ordered', 'crew_scheduled', 'install_in_progress'].forEach(k => {
+['job_created', 'permit_pulled', 'materials_ordered', 'install_in_progress'].forEach(k => {
   ok('simple: in-production job stage ' + k + ' → Installing', scol(k) === S.INSTALL_IN_PROGRESS);
 });
+// NBD-0308 #2 (2026-12-15): a scheduled job has its own Scheduled column.
+ok('simple: crew_scheduled has its own column', scol('crew_scheduled') === S.CREW_SCHEDULED);
 
 // ── Preservation guards (no drift in the primary views) ─────────────────────
 // Full Insurance view: every stage is its own column — collapse never fires.

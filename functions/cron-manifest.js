@@ -46,6 +46,8 @@ const none = (gate, why) => Object.assign({ sendsToCustomers: 'none', usesSendWi
 const CALL_CENTER_WHY = 'shares call-center.js, whose one customer send (the missed-call auto-text) only callCenterIngest runs; this cron mails the owner at most';
 
 const ENTRIES = Object.freeze({
+  // each company's own Twilio campaign + number fees onto its NBD Pro bill (Stripe invoice items), dark
+  textSenderMonthlyFees: none(['env:TENANT_TEXT_SENDERS_ENABLED', 'env:TWILIO_ISV_LIVE_ENABLED'], 'shares tenant-text-sender-fns.js with tenantSmsInbound, which never sends; this cron only adds fee lines to each company\'s own NBD Pro bill'),
   // ── automated CUSTOMER sends: every one waits for the send window ──
   esignReminderSweep: { sendsToCustomers: 'email', usesSendWindow: true, gate: ['env:ESIGN_REMINDERS_DISABLED'] },
   stormTipsSweep: { sendsToCustomers: 'email', usesSendWindow: true, gate: ['env:STORM_TIPS_EMAIL_ENABLED', 'automation:stormTipsEmail'] },

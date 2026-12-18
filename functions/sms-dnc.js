@@ -22,12 +22,18 @@
  *         homeowner texted to NBD's number never lifts here — only their
  *         START reply does. `removeDnc` is the old name for this action.
  *
- *     getSettings             → { allowed, reason, registered, enabled, needsRegistration }
+ *     getSettings             → { allowed, reason, registered, enabled, needsRegistration, ownSender, ownSenderOpen }
  *         Any member. The company's texting master switch.
  *     setEnabled { enabled }  → { ok, allowed, ... }
  *         Owner or company_admin. OFF is always allowed; ON only once the
  *         company is registered (NBD is; `registered` is admin-SDK only and
  *         this callable never writes it).
+ *     setMissedCallAutotext { enabled } → { ok, missedCallAutotext }
+ *         Owner or company_admin of a company that is NOT NBD (2026-12-15):
+ *         its own missed-call text (missed-call-autotext.js tenant path),
+ *         off unless turned on here. ON only once the company's own sender
+ *         is approved; OFF is always allowed. NBD's missed-call text keeps
+ *         its own platform switch (messaging_controls/automations).
  *
  * The list itself is sms_dnc/{companyId}__{key} (functions/sms-optout.js),
  * admin-SDK only — no client reads or writes it directly (firestore.rules).
@@ -43,6 +49,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const OptOut = require('./sms-optout');
 const TextingGate = require('./sms-texting-gate');
+const TextSender = require('./tenant-text-sender-logic');
 const { requireTeamAdmin } = require('./handlers/_shared');
 
 const CORS_ORIGINS = [
@@ -70,6 +77,14 @@ function phoneArg(data) {
     throw new HttpsError('invalid-argument', 'Enter a 10-digit US phone number');
   }
   return raw.trim();
+}
+
+/** A non-NBD company's own sender: { ready, view } (tenant-text-sender-logic.js). */
+async function ownSenderState(db, companyId) {
+  const snap = await db.doc(TextSender.COLLECTION + '/' + companyId).get();
+  const d = snap.exists ? (snap.data() || {}) : {};
+  const ready = TextSender.flagOn(process.env) && d.companyId === companyId && TextSender.isActiveShape(d);
+  return { ready, view: TextSender.publicView(d) };
 }
 
 async function handleManageSmsCompliance(request) {
@@ -129,13 +144,47 @@ async function handleManageSmsCompliance(request) {
 
   // ── The master switch (sms-texting-gate.js) ──
   if (action === 'getSettings') {
-    const s = await TextingGate.textingStatus(db, caller.companyId, { ignoreGlobal: true });
+    // A rep's own text (sendSMS) may go from the company's own number (2026-12-12),
+    // so the screen shows the answer that path gets.
+    const s = await TextingGate.textingStatus(db, caller.companyId, { ignoreGlobal: true, perCompanySender: true });
+    const own = s.isNbd ? null : await ownSenderState(db, caller.companyId);
+    // The company's own missed-call text (2026-12-15): shown once its own sender is approved.
+    let missedCallAutotext = false;
+    if (!s.isNbd) {
+      const ss = await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + caller.companyId).get();
+      missedCallAutotext = !!(ss.exists && (ss.data() || {}).missedCallAutotext === true);
+    }
     return {
-      allowed: s.allowed, reason: s.reason, registered: s.registered, enabled: s.enabled,
-      // The CRM shows "needs registration — coming soon" from this. A registered company that is
-      // not NBD has no own sender yet (S0, 2026-11-26): it still needs registration.
-      needsRegistration: !s.registered || !s.isNbd,
+      allowed: s.allowed, reason: s.reason, registered: s.isNbd ? s.registered : !!(own && own.ready), enabled: s.enabled,
+      // The CRM shows the registration panel from this. NBD: registered by definition.
+      // Every other company: until its own sender is approved and the platform flag is on.
+      needsRegistration: s.isNbd ? !s.registered : !(own && own.ready),
+      // Where the company's own sender stands (Settings → Texting), EIN masked.
+      ownSender: own ? own.view : null,
+      // The onboarding form shows only once the platform takes applications.
+      ownSenderOpen: s.isNbd ? false : TextSender.flagOn(process.env),
+      missedCallAutotext,
+      missedCallAutotextAvailable: !s.isNbd && !!(own && own.ready),
     };
+  }
+
+  if (action === 'setMissedCallAutotext') {
+    await requireTeamAdmin(request);
+    if (typeof data.enabled !== 'boolean') throw new HttpsError('invalid-argument', 'enabled must be true or false');
+    if (caller.companyId === TextingGate.NBD_OWNER_UID) {
+      throw new HttpsError('failed-precondition', 'This switch is for companies with their own texting number.');
+    }
+    // OFF always; ON only with the company's own approved sender.
+    if (data.enabled && !(await ownSenderState(db, caller.companyId)).ready) {
+      throw new HttpsError('failed-precondition', 'Missed-call texts need your company\'s own approved texting number first.');
+    }
+    await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + caller.companyId).set({
+      missedCallAutotext: data.enabled,
+      missedCallAutotextUpdatedAt: FieldValue.serverTimestamp(),
+      missedCallAutotextUpdatedBy: caller.uid,
+    }, { merge: true });
+    logger.info('sms_missed_call_switch', { companyId: caller.companyId, enabled: data.enabled });
+    return { ok: true, missedCallAutotext: data.enabled };
   }
 
   if (action === 'setEnabled') {
@@ -145,8 +194,10 @@ async function handleManageSmsCompliance(request) {
     const s = await TextingGate.textingStatus(db, caller.companyId, { ignoreGlobal: true });
     // Turning OFF is always allowed. Turning ON cannot get past registration:
     // `registered` is admin-SDK only and this callable never writes it.
-    // A registered company that is not NBD has no own sender yet (S0, 2026-11-26): same refusal.
-    if (data.enabled && (!s.registered || !s.isNbd)) {
+    // A company that is not NBD needs its OWN approved sender (S0, 2026-11-26;
+    // own senders 2026-12-12). This callable never writes that either.
+    const ownReady = s.isNbd ? false : !!((await ownSenderState(db, caller.companyId)).ready);
+    if (data.enabled && (s.isNbd ? !s.registered : !ownReady)) {
       throw new HttpsError('failed-precondition', 'Texting needs registration for your company — coming soon.');
     }
     await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + caller.companyId).set({

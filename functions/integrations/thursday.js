@@ -54,6 +54,8 @@ const PV = require('../ping-volume-logic'); // quiet-hours hold for her own chan
 const AWAY = require('../away-mode-logic');
 const MessagingControls = require('../messaging-controls'); // owner contact (config) + internal-alert switch
 const { createLeadWithCustomerId, isAlreadyExists } = require('../customer-id-mint');
+const CM = require('../customer-match');
+const CMLogic = require('../customer-match-logic');
 
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
@@ -340,15 +342,31 @@ async function applyRoute(args) {
   if (route.action === 'create_lead') {
     leadId = T.leadDocIdForCall(call.callId);
     const doc = T.buildLeadDoc({ extraction, call, ownerUid, companyId });
-    // Create-if-absent, with the customerId minted in the same transaction.
-    try {
-      await createLeadWithCustomerId(db(), db().doc('leads/' + leadId), Object.assign(doc, {
-        createdAt: FieldValue.serverTimestamp(),
-        stageStartedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }));
-    } catch (e) {
-      if (!isAlreadyExists(e)) throw e;
+    // The shared customer check (customer-match.js, Jo 2026-12-15) runs before
+    // a call creates a customer: matchLeads above ignores 669 proxy numbers and
+    // needs street + name, so the same homeowner could still get a second
+    // record. One strong match → file the call on that customer instead. A
+    // possible match → create, held for review. A failed check creates as before.
+    const cm = await CM.findCustomerMatch(db(), { companyId, ownerUid, probe: Object.assign({ id: leadId }, doc) });
+    const logMeta = { companyId, source: 'thursday', sourceRef: 'thursday_calls/' + T.callDocId(call.callId) };
+    if (cm.decision === 'attach') {
+      leadId = cm.leadId;
+      route.action = 'attach';
+      route.leadId = cm.leadId;
+      await CM.recordDecision(db(), cm, logMeta);
+    } else {
+      if (cm.decision === 'review') Object.assign(doc, CMLogic.reviewFlag(cm, { source: 'thursday', nowIso: new Date().toISOString() }));
+      // Create-if-absent, with the customerId minted in the same transaction.
+      try {
+        await createLeadWithCustomerId(db(), db().doc('leads/' + leadId), Object.assign(doc, {
+          createdAt: FieldValue.serverTimestamp(),
+          stageStartedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }));
+        await CM.recordDecision(db(), cm, Object.assign({ newLeadId: leadId }, logMeta));
+      } catch (e) {
+        if (!isAlreadyExists(e)) throw e;
+      }
     }
   }
   if (!leadId || route.action === 'inbox' || route.action === 'log_only') return { leadId: null, taskId: null };

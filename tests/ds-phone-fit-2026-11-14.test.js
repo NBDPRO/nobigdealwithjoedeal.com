@@ -269,7 +269,8 @@ async function foodListChecks(browser, srv) {
     ok('the help sheet close is at least 44 px', sizes.nhm[0] >= 44 && sizes.nhm[1] >= 44, JSON.stringify(sizes.nhm));
     await page.evaluate(() => switchTo(-1));
     await page.waitForTimeout(300);
-    const week = await page.evaluate(() => [...document.querySelectorAll('[data-action="switch-to"][data-page-idx]')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+    // the week strip only: the tab row (hidden under the app shell) and the shell's own Dash button carry the same action (2026-12-03)
+    const week = await page.evaluate(() => [...document.querySelectorAll('[data-action="switch-to"][data-page-idx]')].filter((e) => !e.closest('#tabrow, #dsNav')).map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
     ok('the week strip days are at least 44 px tall (the whole column is the button)', week.length >= 1 && week.every(([w, h]) => h >= 44), JSON.stringify(week));
     await ctx.close();
 

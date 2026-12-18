@@ -28,7 +28,42 @@
  */
 (function () {
   'use strict';
+
+  // NBD-0308 (2026-12-15): a stage's "what's next" task stayed open (and went
+  // overdue) after the lead moved on, so the lead kept showing work for a
+  // stage it had left. On every move, the open stage-entry tasks of OTHER
+  // stages close as "stage_moved". The paid-in-full review ask
+  // (request_review, functions/job-spine-logic.js) is not a stage step and
+  // stays. Pure: tasks [{id, source, stageKey, actionId, done}] → ids.
+  function staleStageTasks(tasks, newStage) {
+    const to = String(newStage || '');
+    if (!to) return [];
+    return (tasks || []).filter((t) => t && t.id && t.source === 'stage_entry' && t.done !== true
+      && t.deleted !== true && String(t.stageKey || '') !== to && t.actionId !== 'request_review').map((t) => t.id);
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { staleStageTasks };
   if (typeof window === 'undefined') return;
+
+  async function closeStaleStageTasks(leadId, newStage) {
+    try {
+      const w = window;
+      if (!w.db || !w.getDocs || !w.collection || !w.updateDoc || !w.doc) return;
+      const ref = w.collection(w.db, 'leads', leadId, 'tasks');
+      const q = (w.query && w.where) ? w.query(ref, w.where('source', '==', 'stage_entry')) : ref;
+      const snap = await w.getDocs(q);
+      const rows = snap.docs.map((d) => Object.assign({ id: d.id }, d.data() || {}));
+      const ids = staleStageTasks(rows, newStage);
+      await Promise.all(ids.map((id) => w.updateDoc(w.doc(w.db, 'leads', leadId, 'tasks', id), {
+        done: true, closedReason: 'stage_moved', closedForStage: String(newStage).slice(0, 60),
+        completedAt: w.serverTimestamp ? w.serverTimestamp() : new Date(),
+      }).catch((e) => console.warn('[stage-checklist] could not close', id, e && e.message))));
+      if (ids.length) {
+        try { document.dispatchEvent(new CustomEvent('nbd:stage-tasks-closed', { detail: { leadId, stage: newStage, taskIds: ids } })); } catch (_) {}
+      }
+    } catch (e) {
+      console.warn('[stage-checklist] closing stale stage tasks failed:', e && e.message);
+    }
+  }
 
   function _todayLocal() {
     const d = new Date();
@@ -38,6 +73,7 @@
   async function onStageChange(leadId, oldStage, newStage, jobType) {
     try {
       if (!leadId || !newStage) return;
+      await closeStaleStageTasks(leadId, newStage);
 
       // No "what's next" on a lost deal or a closed job. Every OTHER won
       // stage does get its task (2026-10-03, job spine): won also covers
