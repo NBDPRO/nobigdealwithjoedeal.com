@@ -31,6 +31,10 @@
  *   Website pages (2026-11-26) per website page: leads, inspected, sold and
  *           COLLECTED dollars, last month and the last 12 months (wpBuild,
  *           the same rules as the monthly marketing report).
+ *   To confirm (2026-12-17) every lead with no confirmed source, newest
+ *           first (last 90 days, or all): confirm the intake tag where it names
+ *           one source, or correct it from the list, one tap per lead. Reads
+ *           only the board's leads; writes one lead per tap, never in bulk.
  *
  * Money rules: "collected" = invoice payments minus refunds, dated by when the
  * payment arrived (NBDRevenue.paymentsOf, the one definition in
@@ -411,10 +415,57 @@
     return { windows: win, rows: list, total: total };
   }
 
+  // ── To confirm (2026-12-17) ──────────────────────────────────────────
+  // Every lead (not just paying customers) with no valid confirmedSource, newest
+  // first, so the owner can confirm or correct each one in one tap. The intake
+  // tag stays a hint: it becomes a one-tap suggestion only where it names ONE
+  // source beyond doubt, and nothing is written until the owner taps.
+  var UNCONFIRMED_DAYS = 90;
+  // Intake tags (dashboard.html #lSource, the bridges' tags) -> the confirmed
+  // source(s) they can only mean. Thumbtack is two (a paid lead or a direct
+  // hire), so both are offered and the owner picks. Website, Online, Direct,
+  // Storm Alert, Other, Unknown and anything else get no suggestion.
+  var INTAKE_SUGGEST = {
+    'referral': ['referral'], 'door knock': ['door_knock'], 'storm canvass': ['storm_canvass'],
+    'google': ['google'], 'google lsa': ['google_lsa'], 'google local services': ['google_lsa'],
+    'google business profile': ['google_business'], 'angi': ['angi_homeadvisor'], 'homeadvisor': ['angi_homeadvisor'],
+    'angi / homeadvisor': ['angi_homeadvisor'], 'facebook': ['meta_ads'], 'instagram': ['meta_ads'], 'nextdoor': ['nextdoor'],
+    'direct mail': ['direct_mail'], 'repeat': ['repeat'], 'repeat customer': ['repeat'], 'yard sign': ['yard_sign'],
+    'thumbtack': ['thumbtack_paid', 'thumbtack_direct'],
+  };
+  /** The one-tap suggestions for a lead's intake tag (valid keys only), or []. */
+  function intakeSuggest(lead) {
+    var s = String(lead && lead.source == null ? '' : lead.source).toLowerCase().replace(/\s+/g, ' ').trim();
+    if (/^thumbtack\b/.test(s)) s = 'thumbtack';
+    var list = Object.prototype.hasOwnProperty.call(INTAKE_SUGGEST, s) ? INTAKE_SUGGEST[s] : [];
+    return list.filter(isValidSource);
+  }
+  /** When the lead came in (createdAt, else updatedAt, as the agent's lead_sources count), ms or 0. */
+  function cameInMs(lead) { return toMs(lead && lead.createdAt) || toMs(lead && lead.updatedAt); }
+  /**
+   * The To confirm list. days = null for all time; otherwise leads that came in
+   * within the last `days` days (an undated lead is in "all" only). Newest first.
+   * @returns {{rows:Array, total:number, inWindow:number}} total = every unconfirmed lead
+   */
+  function unconfirmedList(leads, nowMs, days) {
+    var cut = days == null ? null : (nowMs == null ? Date.now() : nowMs) - days * 86400000;
+    var rows = [], total = 0;
+    (leads || []).forEach(function (l) {
+      if (!countsAsCustomer(l) || l.e2eTestData || isValidSource(sourceOf(l.confirmedSource))) return;
+      total++;
+      var t = cameInMs(l);
+      if (cut != null && (!t || t < cut)) return;
+      rows.push({ id: l.id, lead: l, name: nameOf(l), intake: intakeSource(l), cameInMs: t, suggest: intakeSuggest(l) });
+    });
+    rows.sort(function (a, b) { return (b.cameInMs || 0) - (a.cameInMs || 0) || (a.id < b.id ? -1 : 1); });
+    return { rows: rows, total: total, inWindow: rows.length };
+  }
+
   var pure = {
     isValidSource: isValidSource, sourceOf: sourceOf, spendKeysOf: spendKeysOf, labelOf: labelOf, cleanNote: cleanNote, canConfirm: canConfirm, rangeFor: rangeFor,
     collectedCents: collectedCents, reviewQueue: reviewQueue, coverage: coverage, spendCentsFor: spendCentsFor,
     buildReport: buildReport, answerPatch: answerPatch, cleanReferrer: cleanReferrer, fmtMoney: fmtMoney,
+    intakeSuggest: intakeSuggest, unconfirmedList: unconfirmedList, cameInMs: cameInMs, INTAKE_SUGGEST: INTAKE_SUGGEST, UNCONFIRMED_DAYS: UNCONFIRMED_DAYS,
     wpPageKey: wpPageKey, wpStageKey: wpStageKey, wpReachedInspection: wpReachedInspection, wpWindows: wpWindows, wpBuild: wpBuild, WP_ALIAS: WP_ALIAS,
     SOURCES: SOURCES, SOURCE_KEYS: SOURCE_KEYS, SPEND_KEY: SPEND_KEY, LEGACY_SOURCE: LEGACY_SOURCE, LEGACY_SPEND_KEY: LEGACY_SPEND_KEY, RANGES: RANGES, NOTE_MAX: NOTE_MAX, FLAG: FLAG,
   };
@@ -427,7 +478,8 @@
 
   var overlay = null;
   var st = { tab: 'review', range: 'all', loading: false, error: '', invoices: null, spend: null, skipped: new Set(), last: null, saving: false, note: '', referrer: '', weekOffset: 0,
-    th: null, thSaved: null, thState: '', appts: [], apptState: '', apptFrom: null, spendState: '', spendIn: {}, wkSpend: null };
+    th: null, thSaved: null, thState: '', appts: [], apptState: '', apptFrom: null, spendState: '', spendIn: {}, wkSpend: null,
+    ucAll: false, ucShow: 50, ucLast: null };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -702,6 +754,57 @@
     return h;
   }
 
+  // ── To confirm (2026-12-17) ──────────────────────────────────────────
+  var UC_PAGE = 50;
+  function ucDay(ms) {
+    if (!ms) return 'date not recorded';
+    try { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: companyTz() }); }
+    catch (e) { return new Date(ms).toISOString().slice(0, 10); }
+  }
+  function unconfirmedHtml() {
+    var r = unconfirmedList(leads(), Date.now(), st.ucAll ? null : UNCONFIRMED_DAYS), dis = st.saving ? ' disabled' : '';
+    var h = '<div class="lsf-filters"><button type="button" class="lsf-btn" data-lsf-act="uc-window"' + dis + '>' +
+      (st.ucAll ? 'Show the last ' + UNCONFIRMED_DAYS + ' days' : 'Show all time') + '</button></div>' +
+      '<p class="lsf-prog" role="status">' + r.inWindow + (r.inWindow === 1 ? ' lead' : ' leads') + ' with no confirmed source' +
+      (st.ucAll ? '' : ' in the last ' + UNCONFIRMED_DAYS + ' days') + ' (' + r.total + ' all time). Newest first. Each tap saves that one lead only.</p>';
+    if (st.ucLast) h += '<div class="lsf-undo"><span>Saved ' + esc(st.ucLast.name) + ' as ' + esc(labelOf(st.ucLast.key)) + '.</span><button type="button" class="lsf-btn" data-lsf-act="uc-undo"' + dis + '>Undo</button></div>';
+    if (!r.rows.length) return h + '<p class="lsf-empty">' + (r.total ? 'Nothing to confirm in this period. Show all time for older leads.' : 'Every lead has a confirmed source.') + '</p>';
+    var shown = r.rows.slice(0, st.ucShow);
+    h += shown.map(function (c) {
+      var id = esc(c.id);
+      return '<div class="lsf-card lsf-uc"><div class="lsf-name">' + esc(c.name) + '</div>' +
+        '<div class="lsf-hint">Came in ' + esc(ucDay(c.cameInMs)) + ' · Intake said: ' + esc(c.intake) + ' (a hint only)</div>' +
+        (c.suggest.length ? '<div class="lsf-opts">' + c.suggest.map(function (k) {
+          return '<button type="button" class="lsf-opt" data-lsf-uc="' + esc(k) + '" data-lsf-uclead="' + id + '"' + dis + '>Confirm: ' + esc(labelOf(k)) + '</button>';
+        }).join('') + '</div>' : '') +
+        '<label class="lsf-f">' + (c.suggest.length ? 'Or pick the real source' : 'Pick the real source') +
+        '<select class="lsf-sel" data-lsf-ucsel="' + id + '"' + dis + '><option value="">Choose…</option>' +
+        SOURCES.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(s.label) + '</option>'; }).join('') + '</select></label></div>';
+    }).join('');
+    if (r.rows.length > shown.length) h += '<div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="uc-more">Show ' + Math.min(UC_PAGE, r.rows.length - shown.length) + ' more</button></div>';
+    return h;
+  }
+  /** One owner tap: write this one lead's confirmed source. */
+  async function ucPick(id, key) {
+    if (st.saving || !isValidSource(key)) return;
+    var l = leadById(id);
+    if (!l || isValidSource(sourceOf(l.confirmedSource))) { paint(); return; }   // gone, or already answered
+    st.saving = true; paint();
+    var ok = await write(id, key, '', '');
+    st.saving = false;
+    if (ok) st.ucLast = { id: id, name: nameOf(l), key: key };
+    paint();
+  }
+  async function ucUndo() {
+    if (st.saving || !st.ucLast) return;
+    var last = st.ucLast;
+    st.saving = true; paint();
+    var ok = await write(last.id, null, '');
+    st.saving = false;
+    if (ok) st.ucLast = null;
+    paint();
+  }
+
   function bodyHtml() {
     var h = '<div class="lsf-head"><h2 class="lsf-title" id="lsfTitle">Where customers came from</h2>' +
       '<button type="button" class="lsf-x" data-lsf-act="close" aria-label="Close">×</button></div>' +
@@ -709,7 +812,10 @@
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'review' ? ' on' : '') + '" aria-selected="' + (st.tab === 'review') + '" data-lsf-tab="review">Review</button>' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'report' ? ' on' : '') + '" aria-selected="' + (st.tab === 'report') + '" data-lsf-tab="report">Report</button>' +
       '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'pages' ? ' on' : '') + '" aria-selected="' + (st.tab === 'pages') + '" data-lsf-tab="pages">Website pages</button>' +
+      '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'unconfirmed' ? ' on' : '') + '" aria-selected="' + (st.tab === 'unconfirmed') + '" data-lsf-tab="unconfirmed">To confirm</button>' +
       (weeklyAllowed() ? '<button type="button" role="tab" class="lsf-tab' + (st.tab === 'weekly' ? ' on' : '') + '" aria-selected="' + (st.tab === 'weekly') + '" data-lsf-tab="weekly">Weekly</button>' : '') + '</div>';
+    // To confirm reads only the board's leads, so it does not wait for (or fail with) the payments read.
+    if (st.tab === 'unconfirmed') return h + unconfirmedHtml();
     if (st.loading) return h + '<p class="lsf-empty" role="status">Loading payments…</p>';
     if (st.error) return h + '<p class="lsf-empty" role="alert">' + esc(st.error) + '</p><div class="lsf-foot"><button type="button" class="lsf-btn" data-lsf-act="retry">Try again</button></div>';
     return h + (st.tab === 'report' ? reportHtml() : st.tab === 'pages' ? pagesHtml() : st.tab === 'weekly' && weeklyAllowed() ? weeklyHtml() : reviewHtml());
@@ -726,6 +832,7 @@
     if (!available()) return false;
     if (overlay) { paint(); return true; }
     st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.referrer = ''; st.skipped = new Set();
+    st.ucAll = false; st.ucShow = UC_PAGE; st.ucLast = null;
     st.weekOffset = 0; st.th = null; st.thSaved = null; st.thState = ''; st.appts = []; st.apptState = ''; st.apptFrom = null; st.spendState = ''; st.spendIn = {}; st.wkSpend = null;
     overlay = doc.createElement('div');
     overlay.className = 'lsf-overlay';
@@ -802,16 +909,21 @@
 
   // ── events ───────────────────────────────────────────────────────────
   doc.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest && ev.target.closest('[data-lsf-act],[data-lsf-pick],[data-lsf-tab],#leadSourceFixerBtn');
+    var t = ev.target && ev.target.closest && ev.target.closest('[data-lsf-act],[data-lsf-pick],[data-lsf-uc],[data-lsf-tab],#leadSourceFixerBtn');
     if (!t) return;
     if (t.id === 'leadSourceFixerBtn') { ev.preventDefault(); open(); return; }
     if (!overlay || !available()) return;
     var act = t.getAttribute('data-lsf-act'), p = t.getAttribute('data-lsf-pick'), tab = t.getAttribute('data-lsf-tab');
+    var uc = t.getAttribute('data-lsf-uc');
+    if (uc) { ucPick(t.getAttribute('data-lsf-uclead'), uc).catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); }); return; }
     if (p) { pick(p).catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); }); return; }
-    if (tab) { st.tab = tab === 'report' || tab === 'pages' || (tab === 'weekly' && weeklyAllowed()) ? tab : 'review'; paint(); if (st.tab === 'weekly') loadWeekly(); return; }
+    if (tab) { st.tab = tab === 'report' || tab === 'pages' || tab === 'unconfirmed' || (tab === 'weekly' && weeklyAllowed()) ? tab : 'review'; paint(); if (st.tab === 'weekly') loadWeekly(); return; }
     if (act === 'wk-prev') { st.weekOffset--; paint(); loadWeekly(); return; }
     if (act === 'wk-next') { if (st.weekOffset < 0) st.weekOffset++; paint(); loadWeekly(); return; }
     if (act === 'wk-retry') { loadWeekly(); return; }
+    if (act === 'uc-window') { if (!st.saving) { st.ucAll = !st.ucAll; st.ucShow = UC_PAGE; paint(); } return; }
+    if (act === 'uc-more') { st.ucShow += UC_PAGE; paint(); return; }
+    if (act === 'uc-undo') { ucUndo().catch(function (e) { st.saving = false; toast('Undo failed: ' + (e && e.message || 'unknown error'), 'error'); paint(); }); return; }
     if (act === 'spend-save') { saveSpend(t.getAttribute('data-lsf-src')).catch(function (e) { toast('Could not save spend: ' + (e && e.message || 'unknown error'), 'error'); }); return; }
     if (act === 'close') close();
     else if (act === 'retry') loadData();
@@ -832,6 +944,11 @@
   doc.addEventListener('change', function (ev) {
     var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-lsf-f');
     if (overlay && el && el.getAttribute && el.getAttribute('data-lsf-th')) { saveThreshold(el.getAttribute('data-lsf-th'), el); return; }
+    var ucId = overlay && el && el.getAttribute && el.getAttribute('data-lsf-ucsel');
+    if (ucId && available()) {
+      if (isValidSource(el.value)) ucPick(ucId, el.value).catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); });
+      return;
+    }
     if (overlay && f === 'range') { st.range = RANGES.some(function (r) { return r.key === el.value; }) ? el.value : 'all'; paint(); }
   });
   doc.addEventListener('keydown', function (ev) { if (overlay && ev.key === 'Escape') close(); });
