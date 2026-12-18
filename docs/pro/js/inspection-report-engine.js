@@ -183,7 +183,11 @@
         const reportDoc = {
           leadId,
           templateId,
-          type: this.getTemplate(templateId)?.name,
+          // A caller with no engine template (the Roof Health Report, 'roof-health')
+          // names its own type. Firestore refuses an undefined field outright, so
+          // an unnamed type and the optional metadata fall back to null, never
+          // undefined (callers that pass them are unchanged).
+          type: this.getTemplate(templateId)?.name || reportData.type || null,
           status: 'complete',
           createdAt: serverTimestamp(),
           // The /reports security rule keys ownership off `userId`
@@ -202,9 +206,9 @@
           data: reportData.data,
           photoIds: reportData.photoIds || [],
           metadata: {
-            propertyAddress: reportData.propertyAddress,
-            inspectorName: reportData.inspectorName,
-            inspectionDate: reportData.inspectionDate
+            propertyAddress: reportData.propertyAddress === undefined ? null : reportData.propertyAddress,
+            inspectorName: reportData.inspectorName === undefined ? null : reportData.inspectorName,
+            inspectionDate: reportData.inspectionDate === undefined ? null : reportData.inspectionDate
           }
         };
 
