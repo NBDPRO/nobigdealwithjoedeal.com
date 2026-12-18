@@ -100,6 +100,13 @@
           </div>
           <input type="checkbox" id="sccEnabled" data-scc-change="enabled" ${on ? 'checked' : ''} ${admin ? '' : 'disabled'}>
         </label>
+        ${s.missedCallAutotextAvailable ? `<label class="row-card" for="sccMissedCall">
+          <div>
+            <div class="body-13">Text back missed calls</div>
+            <div class="meta-10">When you miss a call from a customer who agreed on your own web form to get texts from your company, one text goes out from your number asking how you can help. At most one a day per number, 8am–8pm in their time zone.</div>
+          </div>
+          <input type="checkbox" id="sccMissedCall" data-scc-change="missedCallAutotext" ${s.missedCallAutotext === true ? 'checked' : ''} ${admin ? '' : 'disabled'}>
+        </label>` : ''}
         ${admin ? '' : '<div class="meta-10">Only the owner or a company admin can change this.</div>'}
       </div>
     </div>`;
@@ -267,7 +274,19 @@
   });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
-    if (!t || !t.matches || !t.matches('#smsComplianceMount [data-scc-change="enabled"]')) return;
+    if (!t || !t.matches) return;
+    // The company's own missed-call text (2026-12-15, sms-dnc.js setMissedCallAutotext).
+    if (t.matches('#smsComplianceMount [data-scc-change="missedCallAutotext"]')) {
+      const mc = !!t.checked;
+      t.disabled = true;
+      try {
+        await callable({ action: 'setMissedCallAutotext', enabled: mc });
+        toast(mc ? 'Missed-call texts are on' : 'Missed-call texts are off', 'success');
+        await load();
+      } catch (e) { t.checked = !mc; t.disabled = false; toast((e && e.message) || 'Could not save', 'error'); }
+      return;
+    }
+    if (!t.matches('#smsComplianceMount [data-scc-change="enabled"]')) return;
     const on = !!t.checked;
     if (!on && !(await ask('Turn texting off for your company? No text will go out until you turn it back on.'))) { t.checked = true; return; }
     t.disabled = true;
