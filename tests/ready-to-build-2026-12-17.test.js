@@ -205,7 +205,7 @@ const texts = [html1, s2.panel.innerHTML, s4.panel.innerHTML,
 ok('no banned words (inspection, assessment, matching, hourly, Licensed)', !/inspection|assessment|matching|hourly|per hour|licensed/i.test(texts));
 
 console.log('\nwiring: dark and lazy');
-function checklist(flagOn, withPanel) {
+function checklist(flagOn, onCustomer) {
   const loads = [];
   const listeners = {};
   const win = {
@@ -214,19 +214,26 @@ function checklist(flagOn, withPanel) {
     addEventListener: (ev, fn) => { listeners[ev] = fn; },
   };
   win.window = win;
-  const cl = { innerHTML: '', style: {} };
-  const doc = { getElementById: (id) => (id === 'checklistPanel' ? cl : (id === 'readyToBuildPanel' && withPanel ? {} : null)), addEventListener() {} };
-  vm.runInNewContext(read('docs/pro/js/customer-checklist.js'), { window: win, document: doc, location: { pathname: '/pro/dashboard.html' }, console: { log() {}, warn() {}, error() {} } }, { filename: 'customer-checklist.js' });
+  const inserted = [];
+  const byId = {};
+  const cl = { innerHTML: '', style: {}, parentNode: { insertBefore: (el, ref) => { inserted.push({ el, ref }); byId[el.id] = el; } } };
+  byId.checklistPanel = cl;
+  const doc = { getElementById: (id) => byId[id] || null, createElement: (tag) => ({ tag }), addEventListener() {} };
+  vm.runInNewContext(read('docs/pro/js/customer-checklist.js'), { window: win, document: doc, location: { pathname: onCustomer ? '/pro/customer.html' : '/pro/dashboard.html' }, console: { log() {}, warn() {}, error() {} } }, { filename: 'customer-checklist.js' });
   win.JobChecklist.render({ id: 'L1', stage: 'contract_signed', jobChecklist: {} });
-  return { loads, listeners, win };
+  win.JobChecklist.render({ id: 'L1', stage: 'contract_signed', jobChecklist: {} });
+  return { loads, listeners, win, inserted, cl };
 }
 const on = checklist(true, true);
-ok('flag on + panel on the page: the checklist render loads ready-to-build.js once', on.loads.filter((u) => /ready-to-build\.js\?v=\d+/.test(u)).length === 1);
-ok('negative control: flag off loads nothing', checklist(false, true).loads.filter((u) => /ready-to-build/.test(u)).length === 0);
-ok('negative control: no panel (dashboard) loads nothing', checklist(true, false).loads.filter((u) => /ready-to-build/.test(u)).length === 0);
+ok('flag on, customer page: each checklist render loads ready-to-build.js', on.loads.filter((u) => /ready-to-build\.js\?v=\d+/.test(u)).length === 2);
+ok('the panel is added once, hidden, just above the checklist', on.inserted.length === 1 && on.inserted[0].ref === on.cl && on.inserted[0].el.id === 'readyToBuildPanel' && on.inserted[0].el.className === 'panel' && on.inserted[0].el.hidden === true && on.inserted[0].el.tag === 'div');
+const off = checklist(false, true);
+ok('negative control: flag off loads nothing and adds no panel', off.loads.filter((u) => /ready-to-build/.test(u)).length === 0 && off.inserted.length === 0);
+const dash = checklist(true, false);
+ok('negative control: dashboard loads nothing and adds no panel', dash.loads.filter((u) => /ready-to-build/.test(u)).length === 0 && dash.inserted.length === 0);
 ok('a flag turned on later redraws on nbd:flags-loaded', typeof on.listeners['nbd:flags-loaded'] === 'function');
 const custHtml = read('docs/pro/customer.html');
-ok('customer.html has the panel, hidden', /<div class="panel" id="readyToBuildPanel" hidden><\/div>/.test(custHtml));
+ok('customer.html carries no panel markup (customer-checklist.js adds it, so the page stays in its byte budget)', !/readyToBuildPanel/.test(custHtml) && /id="checklistPanel"/.test(custHtml));
 ok('no boot <script> tag for ready-to-build.js on customer.html', !/<script[^>]+ready-to-build\.js/.test(custHtml));
 const rtbSrc = read('docs/pro/js/ready-to-build.js');
 ok('nothing is sent: no texting, mail or callable code in the card', !/fileLeadTextDraft|sendSms|sendEmail|httpsCallable|mailto:|sms:/.test(rtbSrc));
