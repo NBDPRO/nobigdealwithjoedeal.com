@@ -73,6 +73,27 @@ async function run(store, leads, failPaths) {
   const r3 = await run({ 'leads/leadA/documents': store['leads/leadA/documents'] }, leads.slice(0, 1));
   ok('customer uploads show even with no top-level documents', /signed_contract\.pdf/.test(r3.html), r3.html);
 
+  // Every customer is read, not only the most recent: a file on the oldest of
+  // 130 customers still shows, and reads go out in batches of at most 25.
+  const many = [];
+  for (let i = 0; i < 130; i++) many.push({ id: 'lead' + i, name: 'Sample ' + i, updatedAt: { seconds: 1000 - i } });
+  let inFlight = 0, peak = 0;
+  const wrap4 = { innerHTML: '' };
+  const sb4 = {
+    window: { _user: { uid: 'u1' }, _db: {}, where: () => ({}), _leads: many },
+    document: { getElementById: (id) => (id === 'uploadedDocsWrap' ? wrap4 : null) },
+    console: { error() {}, warn() {} },
+    collection: (db, ...segs) => ({ path: segs.join('/') }),
+    query: (c) => c,
+    getDocs: (q) => { inFlight++; peak = Math.max(peak, inFlight);
+      return new Promise((res) => setTimeout(() => { inFlight--; res(snap(q.path === 'leads/lead129/documents' ? [{ id: 'old', name: 'oldest_customer_file.pdf', url: 'https://example.test/o.pdf' }] : [])); }, 1)); },
+  };
+  vm.createContext(sb4);
+  vm.runInContext(fn + '\nglobalThis.__p = loadDocs();', sb4);
+  await sb4.__p;
+  ok('an older customer\'s file shows too (no most-recent cap)', /oldest_customer_file\.pdf/.test(wrap4.innerHTML), wrap4.innerHTML.slice(0, 200));
+  ok('customer reads go out at most 25 at a time', peak <= 26 && peak >= 2, 'peak ' + peak);
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })();

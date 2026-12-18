@@ -8,7 +8,9 @@
  *   - set the contractor signature line printed by the "Contractor signature
  *     line" fill box,
  *   - fill a copy for one customer, saved as a draft on that customer's
- *     Documents tab,
+ *     Documents tab. The rep types the homeowner, signer and money for each
+ *     copy (the record's name is only offered as a button: a record can be
+ *     in a property manager's name),
  *   - create a signing link for that copy WITHOUT sending anything: the
  *     link is minted with sendEmail:false and shown for the rep to copy.
  *
@@ -59,7 +61,17 @@ const el = {
   make: $('ptMake'), fillClose: $('ptFillClose'),
   result: $('ptResult'), resultText: $('ptResultText'), openCustomer: $('ptOpenCustomer'),
   makeLink: $('ptMakeLink'), linkBox: $('ptLinkBox'), link: $('ptLink'), copy: $('ptCopy'),
+  entries: $('ptEntries'), useRecordName: $('ptUseRecordName'),
 };
+
+// Typed per copy -> fillPdfTemplate's entries (functions/pdf-template-logic.js ENTRY_FILLS).
+const ENTRY_INPUTS = {
+  homeownerName: $('ptHomeowner'), propertyAddress: $('ptAddress'),
+  signerName: $('ptSignerName'), signerRole: $('ptSignerRole'),
+  contractPrice: $('ptPrice'), downPayment: $('ptDown'), balanceDue: $('ptBalance'),
+  supplements: $('ptSupplements'),
+};
+let addressFromRecord = '';   // what the address box was last set to from a record
 
 let uid = '';
 let templates = [];
@@ -113,7 +125,7 @@ function renderTemplates() {
     const head = node('div', 'pt-item-head');
     head.appendChild(node('span', 'pt-item-title', t.title));
     head.appendChild(node('span', 'pt-item-meta',
-      `${t.pageCount} page${t.pageCount === 1 ? '' : 's'} · ${t.signerFieldCount} signer field${t.signerFieldCount === 1 ? '' : 's'} · ${t.fillCount} filled from the customer`));
+      `${t.pageCount} page${t.pageCount === 1 ? '' : 's'} · ${t.signerFieldCount} signer field${t.signerFieldCount === 1 ? '' : 's'} · ${t.fillCount} filled in`));
     if (t.replaces === 'contract') head.appendChild(node('span', 'pt-badge', 'Used for Roofing Contract'));
     li.appendChild(head);
 
@@ -199,6 +211,47 @@ function renderLeads() {
     });
 }
 
+function selectedLead() {
+  return (leads || []).find((l) => l.id === el.lead.value) || null;
+}
+
+// Show the boxes this template fills; the signer's name is always asked for
+// (the signing link is made out to that person).
+function resetEntries(t) {
+  const used = new Set(Array.isArray(t.fills) ? t.fills : []);
+  el.entries.querySelectorAll('.pt-entry').forEach((row) => {
+    row.hidden = !(row.dataset.always || used.has(row.dataset.fill));
+  });
+  Object.values(ENTRY_INPUTS).forEach((i) => { i.value = ''; });
+  addressFromRecord = '';
+}
+
+// A new customer fills the address box from their record, unless the rep
+// typed their own address. The homeowner box is never filled by itself.
+function onLeadChange() {
+  const l = selectedLead();
+  const box = ENTRY_INPUTS.propertyAddress;
+  if (box.value.trim() === '' || box.value === addressFromRecord) {
+    addressFromRecord = l ? leadAddress(l) : '';
+    box.value = addressFromRecord;
+  }
+}
+
+function useRecordName() {
+  const l = selectedLead();
+  if (!l) { setStatus('Pick a customer first.', true); return; }
+  ENTRY_INPUTS.homeownerName.value = leadName(l) === 'Customer' ? '' : leadName(l);
+  ENTRY_INPUTS.homeownerName.focus();
+}
+
+function readEntryInputs() {
+  const out = {};
+  Object.entries(ENTRY_INPUTS).forEach(([k, i]) => {
+    if (!i.closest('.pt-entry').hidden && i.value.trim()) out[k] = i.value;
+  });
+  return out;
+}
+
 async function openFill(templateId) {
   const t = templates.find((x) => x.id === templateId);
   if (!t) { setStatus('That template was not found.', true); return; }
@@ -206,6 +259,7 @@ async function openFill(templateId) {
   made = null;
   el.fillTitle.textContent = 'Fill for a customer: ' + t.title;
   el.result.hidden = true; el.linkBox.hidden = true; el.link.value = '';
+  resetEntries(t);
   el.fill.hidden = false;
   el.fill.scrollIntoView({ block: 'start' });
   if (!leads) {
@@ -227,11 +281,17 @@ async function openFill(templateId) {
 async function makeCopy() {
   const leadId = el.lead.value;
   if (!fillTemplateId || !leadId) { setStatus('Pick a customer first.', true); return; }
+  const entries = readEntryInputs();
+  if (!entries.signerName && !entries.homeownerName) {
+    setStatus('Type the name of the person who will sign.', true);
+    ENTRY_INPUTS.signerName.focus();
+    return;
+  }
   el.make.disabled = true;
   setStatus('Making the filled copy…');
   try {
-    made = await call('fillPdfTemplate', { templateId: fillTemplateId, leadId });
-    el.resultText.textContent = `Saved on ${made.signerName || 'the customer'}'s Documents tab as a draft for signature. Nothing was sent.`;
+    made = await call('fillPdfTemplate', { templateId: fillTemplateId, leadId, entries });
+    el.resultText.textContent = `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} to sign. Nothing was sent.`;
     el.openCustomer.href = '/pro/customer.html?id=' + encodeURIComponent(made.leadId) + '#documentsTab';
     el.result.hidden = false; el.linkBox.hidden = true; el.link.value = '';
     setStatus('');
@@ -269,6 +329,8 @@ async function copyLink() {
 
 el.file.addEventListener('change', () => upload(el.file.files && el.file.files[0]));
 el.search.addEventListener('input', renderLeads);
+el.lead.addEventListener('change', onLeadChange);
+el.useRecordName.addEventListener('click', useRecordName);
 el.make.addEventListener('click', makeCopy);
 el.fillClose.addEventListener('click', () => { el.fill.hidden = true; fillTemplateId = ''; made = null; });
 el.makeLink.addEventListener('click', makeLink);

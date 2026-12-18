@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { parseTags } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -74,6 +75,10 @@ function makeGen(listImpl) {
   const page = fs.readFileSync(path.join(ROOT, 'docs/pro/js/pdf-templates.js'), 'utf8');
   ok('the signing link is minted with sendEmail:false (nothing is sent)', /call\('sendEsignEnvelope',\s*\{[^}]*sendEmail:\s*false/.test(page));
   ok('the page builds rows with textContent, never innerHTML', !/innerHTML/.test(page));
+  ok('the fill sends what the rep typed', /call\('fillPdfTemplate',\s*\{[^}]*entries/.test(page));
+  ok('the homeowner box is only filled by the "Use the customer record\'s name" button', (page.match(/ENTRY_INPUTS\.homeownerName\.value\s*=\s*leadName/g) || []).length === 1);
+  const form = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/pdf-templates.html'), 'utf8'));
+  ok('the fill form has the typed boxes', ['ptHomeowner', 'ptAddress', 'ptSignerName', 'ptSignerRole', 'ptPrice', 'ptDown', 'ptBalance', 'ptSupplements', 'ptUseRecordName'].every((id) => form.byId(id)));
   const dash = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8');
   ok('the Template Library links to /pro/pdf-templates', dash.includes('href="/pro/pdf-templates"'));
 

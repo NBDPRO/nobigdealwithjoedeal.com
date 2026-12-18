@@ -31,3 +31,7 @@
 .pt-result { border-top: 1px solid var(--es-line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .pt-result p { margin: 0; font-size: 14px; }
 .pt-linkbox { display: flex; flex-direction: column; gap: 8px; }
+
+.pt-entries { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--es-line); padding-top: 10px; }
+.pt-entry { display: flex; flex-direction: column; gap: 6px; }
+.pt-textarea { min-height: 110px; resize: vertical; font: inherit; }

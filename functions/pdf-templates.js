@@ -61,12 +61,35 @@ async function download(path) {
   }
 }
 
+// A paragraph fill (the supplements text) is wrapped into its box at the
+// largest size that fits, top down; refused when it cannot fit at 6pt.
+async function drawParagraphs(bytes, fields, values) {
+  const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = pdf.getPages();
+  for (const f of fields) {
+    const page = pages[f.page];
+    const text = (values[f.id] && values[f.id].text) || '';
+    if (!page || !text) continue;
+    const lay = PT.layoutParagraph(text, f.w - 2, f.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
+    if (!lay) throw new HttpsError('invalid-argument', 'The ' + (PT.FILLS[f.fill] || 'paragraph').toLowerCase() + ' is too long for its box on the template.');
+    let y = f.y + f.h - lay.size;
+    for (const line of lay.lines) {
+      if (line) page.drawText(line, { x: f.x + 1, y, size: lay.size, font, color: rgb(0.10, 0.10, 0.18) });
+      y -= lay.size * 1.2;
+    }
+  }
+  return Buffer.from(await pdf.save());
+}
+
 function summary(id, t) {
   const fields = Array.isArray(t.fields) ? t.fields : [];
   const ms = t.updatedAt && t.updatedAt.toMillis ? t.updatedAt.toMillis() : (t.createdAt && t.createdAt.toMillis ? t.createdAt.toMillis() : 0);
   return {
     id, title: t.title || 'Template', pageCount: t.pageCount || 0,
     fillCount: fields.filter((f) => f.fill).length,
+    fills: PT.fillsUsed(fields),
     signerFieldCount: fields.filter((f) => !f.fill).length,
     signatory: t.signatory || '', replaces: t.replaces || null,
     cancelFormsIncluded: t.cancelFormsIncluded === true, updatedAtMs: ms,
@@ -195,7 +218,14 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
   const brand = profile.brand || {};
   const companyName = brand.legalName || profile.legalName || profile.companyName || '';
 
-  const plan = PT.planFill(t, lead, { companyName, timeZone: profile.timezone || profile.timeZone });
+  // Names, money and the supplements paragraph are what the rep typed for
+  // THIS copy; the homeowner never defaults to the record's name.
+  const typed = PT.readEntries((request.data || {}).entries);
+  if (typed.error) throw new HttpsError('invalid-argument', typed.error);
+  const signer = PT.signerOf(typed.values);
+  const signerName = signer.name;
+  if (!signerName) throw new HttpsError('invalid-argument', 'Type the name of the person who will sign.');
+  const plan = PT.planFill(t, lead, { companyName, timeZone: profile.timezone || profile.timeZone, typed: typed.values });
   if (plan.missing.length) throw new HttpsError('failed-precondition', PT.describeMissing(plan.missing));
   if (!plan.signerFields.some((f) => f.required !== false && (f.type === 'signature' || f.type === 'initials'))) {
     throw new HttpsError('failed-precondition', 'Mark where the customer signs on the template before making a copy.');
@@ -212,18 +242,20 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
   const src = await download(t.sourcePath);
   const values = {};
   Object.keys(plan.values).forEach((k) => { values[k] = { text: winAnsiSafe(plan.values[k].text) }; });
+  const isPara = (f) => PT.PARAGRAPH_FILLS.includes(f.fill);
   let out;
-  try { out = await stampPdf(src, plan.filled, values); }
+  try { out = await stampPdf(src, plan.filled.filter((f) => !isPara(f)), values); }
   catch (e) {
     logger.error('[fillPdfTemplate] stamp failed', { templateId, err: e.message });
     throw new HttpsError('internal', 'Could not fill the template');
   }
-  const bytes = Buffer.from(out.bytes);
+  let bytes = Buffer.from(out.bytes);
+  const paras = plan.filled.filter(isPara);
+  if (paras.length) bytes = await drawParagraphs(bytes, paras, values);
   const envelopeId = 'tpl' + crypto.randomBytes(15).toString('base64url');
   const sourcePath = `esign/${uid}/${leadId}/${envelopeId}/source.pdf`;
   await getStorage().bucket().file(sourcePath).save(bytes, { contentType: 'application/pdf', resumable: false });
   const pages = await readPdfGeometry(bytes);
-  const name = PT.customerName(lead);
   await db.doc(`esign_envelopes/${envelopeId}`).set({
     ownerUid: uid,
     companyId: lead.companyId || null,
@@ -234,7 +266,8 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     pages, pageCount: pages.length,
     fields: plan.signerFields,
     // No email on purpose: the rep copies the link and shares it themselves.
-    signerName: name || null,
+    signerName,
+    signerRole: signer.role,
     signerEmail: null,
     cancelFormsIncluded: t.cancelFormsIncluded === true,
     templateId,
@@ -244,5 +277,5 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     audit: [{ event: 'created', at: Date.now(), by: uid, fromTemplate: templateId }],
   });
   logger.info('[fillPdfTemplate] copy made', { templateId, leadId, envelopeId });
-  return { envelopeId, leadId, title: t.title || 'Document', signerName: name || '' };
+  return { envelopeId, leadId, title: t.title || 'Document', signerName };
 });

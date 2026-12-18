@@ -190,7 +190,7 @@ function toPdfBox(viewport, left, top, width, height) {
 
 const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text: 'Text', checkbox: 'Check' };
 // Text boxes the server fills when a copy is made (pdf-template-logic.js FILLS).
-const FILL_LABEL = { customer_name: 'Customer name', property_address: 'Property address', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line' };
+const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line' };
 
 function paintFields() {
   for (const pv of pageViews) {
