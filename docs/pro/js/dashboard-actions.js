@@ -824,6 +824,8 @@ function goTo(name, params = {}) {
       if (window.NBDReports && typeof window.NBDReports.init === 'function') {
         window.NBDReports.init();
       }
+      // Seven basics + funnel check (2026-12-17): rides the same lazy bundle.
+      if (window.NBDReportsBasics) { try { window.NBDReportsBasics.render(); } catch (e) { console.warn('[reports] basics panel failed', e); } }
     });
     // Lead Source ROI panel — instant render off the live lead cache.
     // Init only once; afterward it self-updates on the leadsChanged event.
