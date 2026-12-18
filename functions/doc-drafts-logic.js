@@ -165,8 +165,39 @@ function shouldDraft(lead, kind, ctx) {
   return { ok: true };
 }
 
+// ── Post-booking video playlist (Joe, 2026-12-16) ─────────────────────────
+// companyProfile.bookingPlaylistUrl: an optional unlisted YouTube playlist the
+// tenant wants in its appointment confirmation drafts (schedule_confirm and
+// crew_reminder). Only an https YouTube playlist link passes; anything else
+// reads as unset, so no line is added. The link is rebuilt from the playlist
+// id (and video id for a youtu.be link), so extra query text never reaches a
+// customer. Mirrored by docs/pro/js/booking-playlist-settings.js (the Settings
+// field checks the same rule before it saves); tests/booking-playlist-2026-12-16
+// .test.js holds the two to the same answers.
+const PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{10,64}$/;
+function playlistUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const s = raw.trim();
+  if (!s || s.length > 300) return '';
+  const yt = /^https:\/\/(?:www\.|m\.)?youtube\.com\/playlist\?([^#\s]+)(?:#\S*)?$/.exec(s);
+  const short = yt ? null : /^https:\/\/youtu\.be\/([A-Za-z0-9_-]{11})\?([^#\s]+)(?:#\S*)?$/.exec(s);
+  const query = yt ? yt[1] : (short ? short[2] : null);
+  if (query == null) return '';
+  let list = '';
+  const parts = query.split('&');
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].slice(0, 5) === 'list=') { list = parts[i].slice(5); break; }
+  }
+  if (!PLAYLIST_ID_RE.test(list)) return '';
+  return yt ? 'https://www.youtube.com/playlist?list=' + list : 'https://youtu.be/' + short[1] + '?list=' + list;
+}
+/** The one line an appointment confirmation draft adds when a playlist is set. */
+function playlistLine(url) {
+  return url ? 'Here are a few short videos on what to expect: ' + url + '\n\n' : '';
+}
+
 // ── Branding (tenant companyProfile, never hardcoded) ─────────────────────
-/** → { name, phone, email, reviewUrl, isNbd } — '' for anything the profile lacks. */
+/** → { name, phone, email, reviewUrl, playlistUrl, isNbd } — '' for anything the profile lacks. */
 function brandOf(profile, tenantKey) {
   const p = (profile && typeof profile === 'object') ? profile : {};
   const b = (p.brand && typeof p.brand === 'object') ? p.brand : {};
@@ -179,6 +210,7 @@ function brandOf(profile, tenantKey) {
     name, phone,
     email: _str(c.email || p.businessEmail, 120),
     reviewUrl: /^https:\/\//i.test(review) ? review : '',
+    playlistUrl: playlistUrl(p.bookingPlaylistUrl),
     isNbd: String(tenantKey || '') === NBD_OWNER_UID,
   };
 }
@@ -276,7 +308,8 @@ function build(kind, ctx) {
       subject: 'Your project with ' + co + ' — next steps',
       body: hi + '\n\nThanks for signing. Here is what happens next: we order your materials and book your crew. '
         + 'Target start: ' + (when || PH.date) + '.\n\n'
-        + 'We will confirm the exact day with you before anyone shows up. If something about the date does not work, reply here or call ' + (brand.phone || PH.phone) + '.\n\n' + sign,
+        + 'We will confirm the exact day with you before anyone shows up. If something about the date does not work, reply here or call ' + (brand.phone || PH.phone) + '.\n\n'
+        + playlistLine(brand.playlistUrl) + sign,
     };
   }
   if (kind === 'crew_reminder') {
@@ -285,7 +318,8 @@ function build(kind, ctx) {
       subject: 'Your crew date with ' + co,
       body: hi + '\n\nYour crew is on the schedule for ' + (when || PH.date) + '.\n\n'
         + 'A few things that help: move cars out of the driveway, and let us know about anything we should watch for around the house. '
-        + 'If you need to move the date, call or text ' + (brand.phone || PH.phone) + ' and we will sort it out.\n\n' + sign,
+        + 'If you need to move the date, call or text ' + (brand.phone || PH.phone) + ' and we will sort it out.\n\n'
+        + playlistLine(brand.playlistUrl) + sign,
     };
   }
   if (kind === 'warranty') {
@@ -372,7 +406,7 @@ function decide(ctx) {
 
 module.exports = {
   EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, PORTAL_MOMENT_KINDS, sendableKind, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
-  trustedTier,
+  trustedTier, playlistUrl, playlistLine,
   planFor, draftId, stageDayOf, jobKeyFor, channelFor, isMarketplaceSource, shouldDraft, brandOf, build, decide,
   placeholdersIn, fmtCents, ymdLong, timeLong, scheduleOf, warrantyLines, firstNameOf,
 };
