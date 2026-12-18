@@ -459,7 +459,7 @@ async function save() {
     try {
       await httpsCallable(fns, 'savePdfTemplate')({
         templateId, fields: wireFields(),
-        cancelFormsIncluded: !!(el.cancelForms && el.cancelForms.checked),
+        cancelFormsIncluded: Boolean(el.cancelForms && el.cancelForms.checked),
       });
       status(`Template saved — ${fields.length} field${fields.length === 1 ? '' : 's'}.`);
       return true;
