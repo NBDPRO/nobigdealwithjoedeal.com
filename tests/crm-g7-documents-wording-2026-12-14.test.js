@@ -488,6 +488,35 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
   }
 }
 
+// Drawing measurement report (2026-12-18): the typed address and the line
+// names / colours go into the page escaped. Runs the real exportDrawReport.
+{
+  const vm = require('vm');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/maps-routing.js'), 'utf8');
+  // Top-level functions end at the first "\n}\n" after their start.
+  const grab = (name) => {
+    const at = src.indexOf('function ' + name + '(');
+    const start = src.lastIndexOf('\n', at) + 1;
+    return src.slice(start, src.indexOf('\n}\n', at) + 2);
+  };
+  let shown = '';
+  const ctx = vm.createContext({
+    console, Date, Array, Object, String, Number, Math, JSON,
+    document: { getElementById: (id) => (id === 'drawSearch' ? { value: '12 Elm <img src=x onerror=alert(1)>' } : { textContent: '0' }) },
+    drawnLines: [{ name: 'Ridge <b>x</b>', color: 'red" onmouseover="alert(1)', dist: 10 }],
+    facets: [],
+    _mrDocBrand: async () => ({ isNbd: true }), _mrBrandHtml: () => 'NBD', _mrFootShort: () => '',
+    window: { NBDDocViewer: { open: (o) => { shown = o.html; } } },
+  });
+  vm.runInContext(grab('_esc') + '\n' + grab('exportDrawReport') + '\n;this.__run = exportDrawReport;', ctx);
+  ctx.__run().then(() => {
+    ok('measurement report: the typed address prints escaped', shown.includes('12 Elm &lt;img') && !shown.includes('<img src=x'), shown.slice(0, 80));
+    ok('measurement report: line names and colours print escaped', shown.includes('Ridge &lt;b&gt;x&lt;/b&gt;') && !shown.includes('onmouseover="alert'), '');
+    console.log('\n' + passed + ' passed, ' + failed + ' failed (with the report check)');
+    if (failed) process.exit(1);
+  }).catch((e) => { ok('measurement report renders', false, e.message); process.exit(1); });
+}
+
 console.log('\n' + '─'.repeat(50));
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }

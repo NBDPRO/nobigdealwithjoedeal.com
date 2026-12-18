@@ -3096,7 +3096,7 @@ async function exportDrawReport() {
   .total-row td{font-weight:700;border-top:2px solid #eee;}
   @media print{@page{size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}</style></head><body>
   <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Drawing Measurement Report</div></div>
-  <div><div class="addr">${addr}</div><div class="date">${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</div></div></div>
+  <div><div class="addr">${_esc(addr)}</div><div class="date">${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</div></div></div>
   <div class="cards">
     <div class="card"><div class="v">${document.getElementById('cr-base').textContent}</div><div class="k">Base Area</div></div>
     <div class="card"><div class="v">${document.getElementById('cr-pitched').textContent}</div><div class="k">Pitched Area</div></div>
@@ -3109,12 +3109,12 @@ async function exportDrawReport() {
   </tbody></table>` : ''}
   <h2>Line Summary</h2>
   <table><thead><tr><th>Type</th><th>Count</th><th>Total LF</th></tr></thead><tbody>
-  ${Object.entries(grouped).map(([n,v])=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${v.color};margin-right:6px;vertical-align:middle;"></span>${n}</td><td>${v.count}</td><td>${v.total.toFixed(1)} ft</td></tr>`).join('')}
+  ${Object.entries(grouped).map(([n,v])=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${_esc(v.color)};margin-right:6px;vertical-align:middle;"></span>${_esc(n)}</td><td>${v.count}</td><td>${v.total.toFixed(1)} ft</td></tr>`).join('')}
   <tr class="total-row"><td><b>TOTAL</b></td><td><b>${lines.length}</b></td><td><b>${total.toFixed(1)} ft</b></td></tr>
   </tbody></table>
   <h2>Individual Lines</h2>
   <table><thead><tr><th>Type</th><th>Length</th></tr></thead><tbody>
-  ${lines.map(l=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${l.color};margin-right:6px;vertical-align:middle;"></span>${l.name}</td><td>${l.dist.toFixed(1)} ft</td></tr>`).join('')}
+  ${lines.map(l=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${_esc(l.color)};margin-right:6px;vertical-align:middle;"></span>${_esc(l.name)}</td><td>${l.dist.toFixed(1)} ft</td></tr>`).join('')}
   </tbody></table>
   <div class="foot"><div>${_mrFootShort(_t)}</div><div>Measurements are estimates. Always verify on-site.</div></div>
   </body></html>`;
