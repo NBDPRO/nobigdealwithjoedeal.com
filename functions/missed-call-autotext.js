@@ -27,6 +27,15 @@
  *      complaint; Jo still has the one-tap draft).
  *   5. send, then stamp autoText on the call doc and a timeline row on the lead.
  * Never throws: the ingest's real work already succeeded.
+ *
+ * Another company (2026-12-15, missed-call texts on each company's OWN
+ * number): tenantKey must be passed and not NBD's. Before the plan, that
+ * company's own missed-call switch (sms_settings/{key}.missedCallAutotext ===
+ * true; off unless an owner or company admin turns it on) and its registered
+ * legal name (text_senders/{key}.application.legalName). The plan then needs
+ * the company's OWN consent (never NBD's), and the texting gate is asked with
+ * perCompanySender: no send without that company's active sender, which is
+ * handed to send() as `sender`. The sender must be this company's.
  */
 
 const R = require('./missed-call-reply-logic');
@@ -35,6 +44,7 @@ const TextingGate = require('./sms-texting-gate');
 const ConsentDeclined = require('./sms-consent-declined');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
+const TenantSender = require('./tenant-text-sender-logic');
 
 const CLAIMS = 'missed_call_autotext';
 
@@ -54,11 +64,24 @@ async function maybeAutoTextMissedCall(args) {
     const ls = await db.doc('leads/' + call.leadId).get();
     const lead = ls.exists ? (ls.data() || {}) : null;
     const tenantKey = String(a.tenantKey || (lead && TextingGate.tenantKeyOfRecord(lead)) || TextingGate.NBD_OWNER_UID);
+    // Another company's text: only when the caller named that company.
+    const isTenant = tenantKey !== TextingGate.NBD_OWNER_UID;
+    if (isTenant && String(a.tenantKey || '') !== tenantKey) return done('no_tenant');
+    let tenant;
+    if (isTenant) {
+      if (!lead || lead.companyId !== tenantKey) return done('wrong_company');
+      const ss = await db.doc(TextingGate.SETTINGS_COLLECTION + '/' + tenantKey).get();
+      if (!ss.exists || (ss.data() || {}).missedCallAutotext !== true) return done('company_autotext_off');
+      const ts = await db.doc(TenantSender.COLLECTION + '/' + tenantKey).get();
+      const td = ts.exists ? (ts.data() || {}) : {};
+      if (td.companyId !== tenantKey) return done('no_own_sender');
+      tenant = { companyId: tenantKey, name: td.application && td.application.legalName };
+    }
     // The company zone for a lead with no location (send-window.js; read only
     // then). The plan and guardTwilio get this same answer and the same nowMs,
     // so the central check can never refuse a text whose claims are spent.
     const companyProfile = lead ? await SendWindow.profileFor(db, lead, tenantKey) : null;
-    const plan = R.planAutoText({ env, call, lead, nowMs, companyProfile });
+    const plan = R.planAutoText({ env, call, lead, nowMs, companyProfile, tenant });
     if (!plan.send) return done(plan.reason);
 
     // Thursday took this call (2026-12-11): no "sorry I missed you" after the
@@ -82,8 +105,11 @@ async function maybeAutoTextMissedCall(args) {
       kind: 'automated', nowMs, logger: log,
     });
     if (!cd.allowed) return done(cd.code);
-    const status = await TextingGate.textingStatus(db, tenantKey);
+    const status = await TextingGate.textingStatus(db, tenantKey, isTenant ? { perCompanySender: true } : undefined);
     if (!status.allowed) return done('texting_' + status.reason);
+    // Never another company's number, never NBD's for another company.
+    const sender = isTenant ? status.sender : null;
+    if (isTenant && !(sender && sender.companyId === tenantKey)) return done('no_own_sender');
 
     const id = R.claimId(tenantKey, plan.to);
     if (!id) return done('no_number');
@@ -103,7 +129,7 @@ async function maybeAutoTextMissedCall(args) {
     if (!(await MessagingControls.claimSendOnce(db, plan.to, 'missed_call_autotext', call.id || ('lead:' + call.leadId)))) return done('duplicate');
     let sid = null;
     try {
-      const msg = await a.send({ to: plan.to, body: plan.body, recipient: lead, companyProfile, nowMs });
+      const msg = await a.send(Object.assign({ to: plan.to, body: plan.body, recipient: lead, companyProfile, nowMs }, isTenant ? { sender, companyId: tenantKey } : {}));
       sid = (msg && msg.sid) || null;
     } catch (e) {
       log.warn('missed_call_autotext_send_failed', { callId: call.id, err: e && e.message });
