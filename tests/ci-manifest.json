@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "margin-check-quote-2026-12-16.test.js",
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
     "crm-master-fix-g3-2026-12-14.test.js",
