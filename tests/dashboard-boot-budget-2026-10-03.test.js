@@ -276,6 +276,9 @@ const SHIPPED_CEILING = {
 // crm-pipeline.js and Remove duplicate in invoice-pipeline.js. All deferred, so blockingBytes does not move.
 // Measured 2588 -> 2598 KB shipped against main 76bcb35. Own line.
 SHIPPED_CEILING.localBytes += 10 * 1024;
+// +2 KB shipped local, deliberate (2026-12-18, Joe: "Raise both limits"): #3480 Quick Quote and the NBD-9417
+// quote fixes (the O&P spread across rows in cents, junk-estimate filter) measured 2,668,776 B, 1,256 B over 2605 KB.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -459,8 +462,10 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
 // deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
 // work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+// deliberate raise 2026-12-18 (Joe: "Raise both limits"): customer shipped local 1387 -> 1395 KB. #3480 Quick Quote and the
+// NBD-9417 quote fixes measured 1,427,934 B, 7,646 B over 1387 KB.
 const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
-  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1387 * 1024, shippedBlockingBytes: 16 * 1024 };
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1395 * 1024, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
