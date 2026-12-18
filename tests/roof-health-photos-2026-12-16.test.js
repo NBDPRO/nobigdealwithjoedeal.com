@@ -278,10 +278,10 @@ async function pickerChecks() {
   section('8. The customer page\'s Photo Report picker offers it');
   const page = parseTags(read('docs/pro/customer.html'));
   const modal = page.byId('photoReportPicker');
-  const cardEl = modal && modal.$('[data-prp-preset="roofhealth"]');
-  ok('picker has a Roof Health card', !!cardEl && /Roof Health/.test(cardEl.text));
-  ok('no inline handlers on the card', !!cardEl && !Object.keys(cardEl.attrs).some((k) => /^on/.test(k)));
-  ok('the card copy carries no banned wording', !!cardEl && !/inspect|assess/i.test(cardEl.text));
+  ok('customer.html carries no Roof Health card markup (the picker script adds it, so the page stays in its byte budget)',
+    !!modal && !modal.$('[data-prp-preset="roofhealth"]') && !!modal.$('[data-prp-preset="adjuster"]'));
+  const tasksCss = read('docs/pro/css/customer-tasks.css');
+  ok('the card and field styles live in customer-tasks.css', /#photoReportPicker \.prp-card-wide \{ grid-column:1\/-1; \}/.test(tasksCss) && /#prpBuilder \.prp-rh-field \{/.test(tasksCss));
 
   const dom = makeDom();
   const inner = modal.html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/gi, '');
@@ -298,6 +298,12 @@ async function pickerChecks() {
     },
   });
   const q = (sel) => dom.document.querySelector(sel);
+  const cards = dom.document.querySelectorAll('[data-prp-preset="roofhealth"]');
+  const cardEl = cards[0];
+  ok('the picker adds one Roof Health card, after the Adjuster card', cards.length === 1 && !!cardEl && /Roof Health/.test(cardEl.textContent)
+    && cardEl.parentNode === q('[data-prp-preset="adjuster"]').parentNode);
+  ok('no inline handlers on the card', !!cardEl && !Object.keys(cardEl.attrs).some((k) => /^on/.test(k)));
+  ok('the card copy carries no banned wording', !!cardEl && !/inspect|assess/i.test(cardEl.textContent));
   click(dom, q('[data-prp-preset="roofhealth"]'));
   const ta = q('[data-rh="summary"]');
   ok('choosing Roof Health shows its two optional fields', !!ta && !!q('[data-rh="nextStep"]'));

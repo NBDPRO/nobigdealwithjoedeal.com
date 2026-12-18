@@ -355,10 +355,25 @@
     }
   };
 
+  // The Roof Health card is added here, after the Adjuster card, so customer.html
+  // stays inside its boot byte budget (its styles are in css/customer-tasks.css).
+  function addRoofHealthCard(wrap) {
+    var adj = wrap.querySelector('[data-prp-preset="adjuster"]');
+    if (!adj || !adj.parentNode || wrap.querySelector('[data-prp-preset="roofhealth"]')) return;
+    var b = document.createElement('button');
+    b.setAttribute('type', 'button');
+    b.setAttribute('class', 'prp-card prp-card-wide ui-choice');
+    b.setAttribute('data-prp-preset', 'roofhealth');
+    b.innerHTML = '<div class="prp-card-ico">🏠</div><div class="ui-sec-title">Roof Health</div>'
+      + '<div class="prp-card-desc">Dated photos · condition summary · next step. Nothing goes to the homeowner until you say so.</div>';
+    adj.parentNode.appendChild(b);
+  }
+
   function bind() {
     var wrap = document.getElementById('photoReportPicker');
     if (!wrap || wrap.__prpBound) return;
     wrap.__prpBound = true;
+    addRoofHealthCard(wrap);
 
     wrap.addEventListener('click', function (e) {
       var preset = e.target && e.target.closest ? e.target.closest('[data-prp-preset]') : null;
