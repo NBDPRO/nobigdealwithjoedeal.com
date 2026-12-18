@@ -195,6 +195,10 @@ for (const rel of ['functions/esign-io.js', 'functions/remote-signing.js', 'func
     'functions/messaging-center-logic.js': ['aliased-client'],
     'functions/call-watch.js': ['raw-http-host'],
     'functions/lead-alert-watchdog.js': ['raw-http-host'],
+    // 2026-12-12: a company's own sender setup (subaccount, Trust Hub, brand,
+    // campaign, number). It never sends a message (no /Messages path; pinned
+    // in tests/tenant-text-sender-2026-12-12.test.js).
+    'functions/tenant-text-sender.js': ['raw-http-host'],
   };
   for (const f of files) {
     const r = SENDER.scan(fs.readFileSync(path.join(ROOT, f.rel), 'utf8'));

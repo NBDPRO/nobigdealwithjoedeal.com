@@ -60,6 +60,7 @@
       + '<label class="cj-label" for="cjType">Job type</label><select id="cjType" class="cj-field">' + TYPES.map((t) => '<option value="' + t[0] + '">' + t[1] + '</option>').join('') + '</select>'
       + '<label class="cj-label" for="cjValue">Value ($)</label><input id="cjValue" type="number" inputmode="decimal" min="0" step="1" placeholder="Optional" class="cj-field">'
       + '<label class="cj-label" for="cjStage">Stage</label><select id="cjStage" class="cj-field">' + stageOptionsHtml('') + '</select>'
+      + '<div id="cjStageNote" class="cj-hint" role="status" hidden></div>'
       + '<label class="cj-label" for="cjAddr">Job address</label><input id="cjAddr" maxlength="200" autocomplete="off"' + (props.length > 1 ? ' list="cjAddrList"' : '') + ' value="' + esc(props[0] || '') + '" placeholder="Street, city" class="cj-field">'
       + (props.length > 1 ? '<datalist id="cjAddrList">' + props.map((a) => '<option value="' + esc(a) + '"></option>').join('') + '</datalist>' : '')
       + '<label class="cj-label" for="cjDone">Completion date (optional)</label><input id="cjDone" type="date" class="cj-field">'
@@ -76,7 +77,19 @@
     // The stage list follows the job type (a Service job has its own track).
     const typeSel = ov.querySelector('#cjType');
     const stageSel = ov.querySelector('#cjStage');
-    if (typeSel && stageSel) typeSel.addEventListener('change', () => { stageSel.innerHTML = stageOptionsHtml(typeSel.value); });
+    // CRM-009: rebuilding the list used to drop the picked stage back to New.
+    // Keep it when the new type's track has it; otherwise say so.
+    if (typeSel && stageSel) typeSel.addEventListener('change', () => {
+      const was = stageSel.value;
+      stageSel.innerHTML = stageOptionsHtml(typeSel.value);
+      const keep = keepStageOnTypeChange(was, stageKeysFor(typeSel.value));
+      stageSel.value = keep.value;
+      const note = ov.querySelector('#cjStageNote');
+      if (note) {
+        note.hidden = !keep.changed;
+        note.textContent = keep.changed ? stageName(was) + ' is not a stage for this job type, so the stage is now ' + stageName(keep.value) + '. Pick another if that is wrong.' : '';
+      }
+    });
     ov.querySelector('#cjAddForm').addEventListener('submit', (e) => { e.preventDefault(); save(l, props, render); });
     setTimeout(() => { const t = document.getElementById('cjTitle'); if (t) t.focus(); }, 0);
   }
@@ -94,6 +107,14 @@
     if (keys.indexOf('new') > 0) keys = ['new'].concat(keys.filter((k) => k !== 'new'));
     else if (keys.indexOf('new') < 0) keys = ['new'].concat(keys);
     return keys;
+  }
+  // PURE: after a job-type change, the stage to show. The one picked stays
+  // when the new track has it; else the track's first (New), changed:true.
+  function keepStageOnTypeChange(was, keys) {
+    const list = Array.isArray(keys) ? keys : [];
+    if (was && list.indexOf(was) !== -1) return { value: was, changed: false };
+    const first = list[0] || 'new';
+    return { value: first, changed: !!was && was !== first };
   }
   function stageName(k) {
     try { if (typeof window.stageLabel === 'function') { const n = window.stageLabel(k); if (n) return n; } } catch (_) {}
@@ -188,4 +209,5 @@
   NS._openSheet = openAdd;
   NS._buildJob = buildJob;
   NS._stageKeysFor = stageKeysFor;
+  NS._keepStageOnTypeChange = keepStageOnTypeChange;
 })();

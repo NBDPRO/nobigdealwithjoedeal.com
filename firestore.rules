@@ -172,24 +172,9 @@ service cloud.firestore {
                 && ownsTenantByUid(request.resource.data.get('companyId', ''))));
     }
 
-    // Referral money fields are written ONLY by the onReferralLeadWrite trigger
-    // (admin SDK). A client must never forge them on a lead (a rep could otherwise
-    // fabricate an "owed" bonus or replay a credit). These are absence-safe via
-    // diff().affectedKeys(), so normal edits to non-referral leads are unaffected.
-    // NOT frozen (deliberately client-writable): redeemReferralCode (rep-entered
-    // code) and referralCode/referralCodeCreatedAt (the mint on the referrer's own
-    // lead) — and the owed<->paid toggle handled by referralStatusTransitionOk().
-    function referralServerFieldsFrozen() {
-      return didNotChange([
-        'referralRewardAmount', 'referralAttributedAt', 'referrerLeadId',
-        'referralDocId', 'referralRewardOwedAt', 'referredBy', 'referralCodeInvalid',
-        // Multi-job (J1, 2026-09-30): how many jobs earned a bonus. Forging it
-        // would defeat the "first job was already paid" legacy guard.
-        'referralRewardJobCount'
-      ]);
-    }
-    // The same server-owned referral fields must be ABSENT on a lead CREATE
-    // (security batch 2026-10-03). referralServerFieldsFrozen() only guards
+    // The server-owned referral fields (frozen on a lead UPDATE: the frozen
+    // list in leadUpdateOk, under match /leads) must be ABSENT on a lead CREATE
+    // (security batch 2026-10-03). That frozen list only guards
     // updates (diff-based), so a client could create a lead already carrying
     // an 'owed' bonus, a referralDocId / referrerLeadId pointer, or any other
     // field onReferralLeadWrite owns. No client create path writes any of them
@@ -456,12 +441,17 @@ service cloud.firestore {
         && d.updatedAtMs is number;
     }
 
+    // Expression budget (2026-12-10): in this check and the shape checks below
+    // the usual case (a value of the right type) is tested FIRST and null LAST.
+    // Same alternatives, same answer for every value; the usual case just no
+    // longer pays for the null test on the way (Firestore stops at 1,000
+    // expressions per request: documentation/audit/LEAD-RULE-EXPRESSION-LIMIT-2026-12-10.md).
     function stageWriteOk() {
       let newRole = request.resource.data.get('stageRole', null);
       let roleOk = newRole == null || newRole in ['new', 'active', 'job', 'won', 'lost'];
       let newStage = request.resource.data.get('stage', null);
-      let stageOk = newStage == null
-        || (newStage is string && newStage.size() > 0 && newStage.size() <= 60);
+      let stageOk = (newStage is string && newStage.size() > 0 && newStage.size() <= 60)
+        || newStage == null;
       return roleOk && stageOk;
     }
 
@@ -477,16 +467,19 @@ service cloud.firestore {
     // a `.all()` macro — a `let` binding is not valid inside `.all()`'s
     // single-expression predicate argument, so each field gets its own tiny
     // function instead of one clever one-liner).
-    function _paperworkFieldOk(f) {
-      let v = request.resource.data.get(f, null);
-      return v == null || (v is string && v.size() <= 40);
+    // (Expression budget 2026-12-10, see stageWriteOk: the string case first,
+    // and the helper is handed each VALUE, read from the new document bound
+    // once, instead of looking the document up again for every field.)
+    function _paperworkFieldOk(v) {
+      return (v is string && v.size() <= 40) || v == null;
     }
     function paperworkFieldsOk() {
-      return _paperworkFieldOk('contractFiledAt')
-          && _paperworkFieldOk('permitFiledAt')
-          && _paperworkFieldOk('aobFiledAt')
-          && _paperworkFieldOk('warrantyCertFiledAt')
-          && _paperworkFieldOk('cocFiledAt');
+      let d = request.resource.data;
+      return _paperworkFieldOk(d.get('contractFiledAt', null))
+          && _paperworkFieldOk(d.get('permitFiledAt', null))
+          && _paperworkFieldOk(d.get('aobFiledAt', null))
+          && _paperworkFieldOk(d.get('warrantyCertFiledAt', null))
+          && _paperworkFieldOk(d.get('cocFiledAt', null));
     }
 
     // 2026-10-19 (Lead source fixer, flag leadSourceFixer) — leads/{id}.confirmedSource
@@ -510,17 +503,24 @@ service cloud.firestore {
     // ONE whole-string pattern (matches() tests the whole string; the anchors
     // say so again) and the changed-key list is one split() string. Same
     // meaning as the lists they replace. Add a source by adding it to the
-    // pattern, not by turning this back into a list. The platform-admin test
-    // is the LAST alternative: it is the dearest to evaluate, a platform admin
-    // is let in by the update rule's first clause before this is reached, and
-    // everyone else is decided by the two cheaper tests ahead of it (|| gives
-    // the same answer in any order, so who may answer is unchanged).
+    // pattern, not by turning this back into a list.
+    // 2026-12-12: 'yelp' is no longer a source (the owner dropped Yelp), so it
+    // cannot be chosen as a new answer. Leads that already hold 'yelp' stay
+    // writable without it: this shape check runs only when a confirmedSource*
+    // field CHANGES (confirmedSourceWriteOk), and every answer the CRM writes
+    // carries the new key; the CRM reads a stored 'yelp' as 'other'
+    // (lead-source-fixer.js LEGACY_SOURCE). Legacy value, read-side only.
+    // (Expression budget 2026-12-10: the sign-in is checked once and the role
+    // claim read once, instead of once per branch, so the three writers (platform
+    // admin, the lead's company_admin, a solo owner) are one role test each and
+    // no call to a dearer helper. Same three writers.)
     function confirmedSourceRoleOk() {
-      return isCompanyAdmin()
-        || (request.auth.token.get('role', '') == ''
-            && isOwner(resource.data.userId)
-            && request.auth.token.get('companyId', request.auth.uid) == request.auth.uid)
-        || isAdmin();
+      let role = request.auth.token.get('role', '');
+      return isAuth()
+        && (role in ['admin', 'company_admin']
+            || (role == ''
+                && request.auth.uid == resource.data.userId
+                && request.auth.token.get('companyId', request.auth.uid) == request.auth.uid));
     }
     function confirmedSourceShapeOk() {
       let d = request.resource.data;
@@ -528,7 +528,7 @@ service cloud.firestore {
       let note = d.get('confirmedSourceNote', null);
       let ref = d.get('confirmedSourceReferrer', null);
       return (src == null
-              || (src is string && src.matches('^(yelp|thumbtack_paid|thumbtack_direct|referral|repeat|door_knock|google|manufacturer_locator|angi_homeadvisor|meta_ads|nextdoor|google_lsa|google_business|yard_sign|storm_canvass|insurance_partner|direct_mail|other)$')))
+              || (src is string && src.matches('^(thumbtack_paid|thumbtack_direct|referral|repeat|door_knock|google|manufacturer_locator|angi_homeadvisor|meta_ads|nextdoor|google_lsa|google_business|yard_sign|storm_canvass|insurance_partner|direct_mail|other)$')))
         && (note == null || (note is string && note.size() <= 300))
         && (ref == null || (ref is string && ref.size() <= 100 && (src == 'door_knock' || src == 'referral')))
         && d.get('confirmedSourceBy', null) == request.auth.uid
@@ -550,16 +550,19 @@ service cloud.firestore {
     // clear or delete it. When it changes it is exactly {on: bool, by: the
     // caller, at: request.time} (or removed). Unchanged, ordinary lead saves
     // by any writer are unaffected. Never present on a create.
+    // The "did projectConsent change" test is in the lead update rule
+    // (leadUpdateOk), which runs this only when it did (expression budget
+    // 2026-12-10). Called without that test it refuses every writer but the
+    // owner side, so it can only ever be too strict.
     function projectConsentWriteOk() {
       let pc = request.resource.data.get('projectConsent', null);
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['projectConsent'])
-        || (confirmedSourceRoleOk()
-            && (pc == null
-                || (pc is map
-                    && pc.keys().hasOnly(['on', 'by', 'at'])
-                    && pc.get('on', null) is bool
-                    && pc.get('by', null) == request.auth.uid
-                    && pc.get('at', null) == request.time)));
+      return confirmedSourceRoleOk()
+        && (pc == null
+            || (pc is map
+                && pc.keys().hasOnly(['on', 'by', 'at'])
+                && pc.get('on', null) is bool
+                && pc.get('by', null) == request.auth.uid
+                && pc.get('at', null) == request.time));
     }
 
     // 2026-09-15 (Warranty Claim lane) — the denormalized pointer to the
@@ -569,7 +572,7 @@ service cloud.firestore {
     // this only stops an oversized/non-string forgery.
     function openClaimIdOk() {
       let v = request.resource.data.get('openWarrantyClaimId', null);
-      return v == null || (v is string && v.size() <= 60);
+      return (v is string && v.size() <= 60) || v == null;
     }
 
     // 2026-09-29 (calendar hub Phase 0) — the arrival window and the adjuster
@@ -580,22 +583,25 @@ service cloud.firestore {
     // as ''. Date ORDER (end ≥ start) is the client's and the readers' job
     // (schedule-window.js) — string dates compare, but a rule that rejected a
     // mid-edit ordering would strand the whole lead save.
+    // (Expression budget 2026-12-10, see stageWriteOk: a real time / date is
+    // tested first, then '', then null. '' is a string, so nothing is lost by
+    // asking "is it a string" before either.)
     function _hmOk(f) {
       let v = request.resource.data.get(f, null);
-      return v == null || v == ''
-        || (v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
+      return (v is string && (v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') || v == ''))
+        || v == null;
     }
     function _ymdOk(f) {
       let v = request.resource.data.get(f, null);
-      return v == null || v == ''
-        || (v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      return (v is string && (v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') || v == ''))
+        || v == null;
     }
     function scheduleWindowOk() {
       let dur = request.resource.data.get('scheduledDurationMin', null);
       return _hmOk('scheduledStart')
           && _ymdOk('scheduledEndDate')
           && _ymdOk('scheduledWeek')         // the Monday of a week-planned job (2026-09-29)
-          && (dur == null || (dur is int && dur >= 1 && dur <= 1440))
+          && ((dur is int && dur >= 1 && dur <= 1440) || dur == null)
           && _ymdOk('adjusterMeetingDate')
           && _hmOk('adjusterMeetingStart');
     }
@@ -606,11 +612,11 @@ service cloud.firestore {
     // freshness before showing it (functions/portal-today.js noteFor).
     function portalNoteOk() {
       let n = request.resource.data.get('portalNote', null);
-      return n == null
-          || (n is map
+      return (n is map
               && n.keys().hasOnly(['text', 'atMs'])
               && n.text is string && n.text.size() >= 1 && n.text.size() <= 160
-              && n.atMs is number);
+              && n.atMs is number)
+          || n == null;
     }
 
     // 2026-09-15 (Warranty Claim lane) — shape validator for the claim
@@ -868,10 +874,14 @@ service cloud.firestore {
       return request.auth.token.get('role', '') in ['admin', 'company_admin']
         || (isOwner(ownerUid) && !(request.auth.token.get('role', '') in ['viewer', 'manager']));
     }
+    // The "did a marker change" test (deleted, deletedAt, isDeleted,
+    // e2eTestData) is in the lead update rule (leadUpdateOk), which runs this
+    // only when one did (expression budget 2026-12-10). Called without that
+    // test it holds EVERY write to the owner side, so it can only ever be too
+    // strict.
     function softDeleteWriteOk() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deleted', 'deletedAt', 'isDeleted', 'e2eTestData'])
-        || (ownerSideDeleter(resource.data.userId)
-            && request.resource.data.get('deleted', false) is bool);
+      return ownerSideDeleter(resource.data.userId)
+        && request.resource.data.get('deleted', false) is bool;
     }
 
     // Lead archive (2026-11-14, Jo: managers archive instead of deleting).
@@ -882,10 +892,13 @@ service cloud.firestore {
     // request.time; un-archiving clears both to null. The dashboard hides
     // archived leads from the board, map and search and lists them in the
     // Archived drawer (crm-portal-bridge.js), where Un-archive lives.
+    // The "did archived / archivedAt / archivedBy change" test is in the lead
+    // update rule (leadUpdateOk), which runs this only when one did (expression
+    // budget 2026-12-10). Called without that test it refuses a lead that
+    // carries no archive fields at all, so it can only ever be too strict.
     function archiveWriteOk() {
       let d = request.resource.data;
-      return !d.diff(resource.data).affectedKeys().hasAny(['archived', 'archivedAt', 'archivedBy'])
-        || (d.get('archived', null) == true
+      return (d.get('archived', null) == true
             && d.get('archivedBy', null) == request.auth.uid
             && d.get('archivedAt', null) == request.time)
         || (d.get('archived', null) == false
@@ -900,10 +913,11 @@ service cloud.firestore {
     function atticScopeRank(s) {
       return s == 'reroof' ? 3 : (s == 'repair' ? 2 : (s in ['siding', 'gutters'] ? 1 : 0));
     }
+    // The "did scope change" test is in the lead update rule (leadUpdateOk), which runs this only when it did (expression
+    // budget 2026-12-10).
     function atticScopeNotLowered() {
-      return didNotChange(['scope'])
-        || (request.resource.data.get('scope', '') is string
-            && atticScopeRank(request.resource.data.get('scope', '')) >= atticScopeRank(resource.data.get('scope', '')));
+      return request.resource.data.get('scope', '') is string
+        && atticScopeRank(request.resource.data.get('scope', '')) >= atticScopeRank(resource.data.get('scope', ''));
     }
 
     // CREATE (2026-11-14 review): a lead may not be born hidden by someone who
@@ -990,71 +1004,113 @@ service cloud.firestore {
       // client may set, change or clear it on UPDATE, whatever the role
       // (2026-11-14 review). Only a create carries it (the Settings rules
       // probe); the admin SDK skips rules. e2eTestData: softDeleteWriteOk.
-      allow update: if (isAdmin() && didNotChange(['_test']))
-        || (
-          (
-            (isOwner(resource.data.userId) && notViewer())
-            || (isCompanyStaff()
-              && resource.data.companyId != null
-              && resource.data.companyId == myCompanyId())
-          )
+      //
+      // EXPRESSION BUDGET (2026-12-10). Firestore stops evaluating a request's
+      // rules after 1,000 expressions and denies the write. Written as one long
+      // condition, this rule worked out "which fields changed" seventeen times
+      // and re-checked the caller's sign-in four to six times on every save,
+      // and on a fully worked lead valid writes went over the limit and were
+      // denied (the Lead Source Fixer, the project-consent tick, a manager's
+      // customer-id mint). So leadUpdateOk() works out the two documents, the
+      // changed-field set and the caller's role ONCE, tests the frozen fields
+      // as one list, and puts a cheap "did its fields change" test in front of
+      // each check that only matters then. WHICH WRITES ARE ALLOWED IS
+      // UNCHANGED: every protection the long condition had is still here. How
+      // that was proven, the numbers, and how to add a check without eating
+      // the room: documentation/audit/LEAD-RULE-EXPRESSION-LIMIT-2026-12-10.md
+      // (tests/firestore-rules.lead-update-budget.test.js holds the room).
+      function leadUpdateOk() {
+        let d = request.resource.data;
+        let r = resource.data;
+        let changed = d.diff(r).affectedKeys();
+        let role = request.auth.token.get('role', '');
+        // FROZEN for owner and staff alike: no client may set, change or
+        // clear any of these on an update. One test for the whole list, so
+        // freezing one more field costs one expression.
+        let frozenChanged = changed.hasAny([
           // Provenance frozen for BOTH owner and staff (reassignment / re-tenanting
           // ships as its own feature). Server-owned referral money fields are
           // admin-SDK-only; the sole client write is the rep's Mark Paid / Mark
           // Unpaid toggle (owed<->paid), carved out below. See onReferralLeadWrite.
-          && didNotChange(['userId', 'companyId'])
+          'userId', 'companyId',
           // The rules-probe flag (see above): frozen for owner and staff too.
-          && didNotChange(['_test'])
+          '_test',
           // activeJobId names the job the lead's fields describe
           // (functions/jobs-mirror.js). Server-owned in phase 1: a client
           // re-saving the same value is fine, changing it is not.
-          && didNotChange(['activeJobId'])
-          // The second owner a contract needs a co-signer for (docClauseSetV1, re-review 2026-11-19): the lead's owner or a company
-          // admin writes it; a manager cannot pin a wrong name that only an admin could then clear.
-          && (isOwner(resource.data.userId) || isCompanyAdmin() || didNotChange(['secondOwnerName']))
+          'activeJobId',
           // paymentBackfill is set once at create by the owner side, never toggled after.
-          && didNotChange(['paymentBackfill'])
+          'paymentBackfill',
           // leads/{id}.carePlan mirrors the Roof Care Plan membership
           // (functions/care-plan.js webhook). It drives the member badge, the
           // 10% repair discount and storm priority, so only the server sets it.
-          && didNotChange(['carePlan'])
-          // The server's re-roof floor and the scope that cannot be lowered (attic acknowledgment, review 2026-11-18).
-          && didNotChange(['atticScopeFloor'])
-          && atticScopeNotLowered()
+          'carePlan',
+          // The server's re-roof floor (attic acknowledgment, review 2026-11-18).
+          'atticScopeFloor',
           // stripeCustomerId outranks email/phone/address in the Stripe ledger's match and is billed by
           // mintCrmStripeInvoice, so a rep setting it could pull another customer's payments onto their
           // lead. Server-only: the ledger and CRM Stripe invoices (admin SDK) — 2026-11-14.
-          && didNotChange(['stripeCustomerId'])
+          'stripeCustomerId',
           // Texting consent is evidence the SERVER captured from a website form (submitPublicLead / the
           // bridge, admin SDK). A rep must not be able to write it onto a lead to unlock texting a cold
           // number (messaging hardening 2026-10-19; sms-consent-declined.js consentBasis reads these).
-          && didNotChange(['tcpaConsent', 'tcpaConsentAt', 'tcpaConsentText', 'tcpaConsentSource', 'tcpaConsentIp', 'tcpaConsentVersion'])
+          'tcpaConsent', 'tcpaConsentAt', 'tcpaConsentText', 'tcpaConsentSource', 'tcpaConsentIp', 'tcpaConsentVersion',
           // Intake provenance is server-only on create (the lead create denylist); frozen on update too, so a
           // rep cannot stamp a hand-typed lead as a website / Cal.com / bridge intake afterwards (S0, 2026-11-26).
-          && didNotChange(['webLead', 'publicLeadKind', 'publicLeadCollection', 'publicLeadId', 'calcomBookingId', 'backfilledBy'])
-          // customerId is the key the PUBLIC referral resolver matches on, so
-          // a lead whose customerId can be repointed can be aimed at another
-          // tenant's customer. Write-once rather than frozen because the
-          // client stamps it onto a just-created lead (see writeOnce).
-          && writeOnce('customerId')
-          // …and its first value (the client's mint, right after create) may
-          // not claim another tenant's reserved prefix either. Only evaluated
-          // when customerId is in the write, so ordinary edits cost no read.
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['customerId'])
-              || customerIdTenantOk(request.resource.data.get('customerId', null),
-                                    resource.data.get('companyId', resource.data.userId)))
-          && referralServerFieldsFrozen()
-          && referralStatusTransitionOk()
-          && stageWriteOk()
-          && paperworkFieldsOk()
-          && confirmedSourceWriteOk()
-          && openClaimIdOk()
-          && projectConsentWriteOk()
-          && softDeleteWriteOk()
-          && archiveWriteOk()
-          && scheduleWindowOk()
-          && portalNoteOk()
-        );
+          'webLead', 'publicLeadKind', 'publicLeadCollection', 'publicLeadId', 'calcomBookingId', 'backfilledBy',
+          // Referral money fields are written ONLY by the onReferralLeadWrite trigger
+          // (admin SDK). A client must never forge them on a lead (a rep could otherwise
+          // fabricate an "owed" bonus or replay a credit). These are absence-safe via
+          // diff().affectedKeys(), so normal edits to non-referral leads are unaffected.
+          // NOT frozen (deliberately client-writable): redeemReferralCode (rep-entered
+          // code) and referralCode/referralCodeCreatedAt (the mint on the referrer's own
+          // lead) — and the owed<->paid toggle handled by referralStatusTransitionOk().
+          'referralRewardAmount', 'referralAttributedAt', 'referrerLeadId',
+          'referralDocId', 'referralRewardOwedAt', 'referredBy', 'referralCodeInvalid',
+          // Multi-job (J1, 2026-09-30): how many jobs earned a bonus. Forging it
+          // would defeat the "first job was already paid" legacy guard.
+          'referralRewardJobCount'
+        ]);
+        return (role == 'admin' && !changed.hasAny(['_test']))
+          || (
+            (
+              (request.auth.uid == r.userId && role != 'viewer')
+              || (role in ['company_admin', 'manager']
+                && r.companyId != null
+                && r.companyId == myCompanyId())
+            )
+            && !frozenChanged
+            // The second owner a contract needs a co-signer for (docClauseSetV1, re-review 2026-11-19): the lead's owner or a company
+            // admin writes it; a manager cannot pin a wrong name that only an admin could then clear.
+            && (!changed.hasAny(['secondOwnerName']) || request.auth.uid == r.userId || role == 'company_admin')
+            // The scope that cannot be lowered (attic acknowledgment, review 2026-11-18).
+            && (!changed.hasAny(['scope']) || atticScopeNotLowered())
+            // customerId is the key the PUBLIC referral resolver matches on, so
+            // a lead whose customerId can be repointed can be aimed at another
+            // tenant's customer. Write-once rather than frozen because the
+            // client stamps it onto a just-created lead (see writeOnce).
+            && writeOnce('customerId')
+            // …and its first value (the client's mint, right after create) may
+            // not claim another tenant's reserved prefix either. Only evaluated
+            // when customerId is in the write, so ordinary edits cost no read.
+            && (!changed.hasAny(['customerId'])
+                || customerIdTenantOk(d.get('customerId', null), r.get('companyId', r.userId)))
+            && referralStatusTransitionOk()
+            && stageWriteOk()
+            && paperworkFieldsOk()
+            // (confirmedSourceWriteOk tests "did my fields change" itself.)
+            && confirmedSourceWriteOk()
+            && openClaimIdOk()
+            // The consent tick, the soft-delete markers and the archive fields: each
+            // check runs only when its own fields changed (see each helper).
+            && (!changed.hasAny(['projectConsent']) || projectConsentWriteOk())
+            && (!changed.hasAny(['deleted', 'deletedAt', 'isDeleted', 'e2eTestData']) || softDeleteWriteOk())
+            && (!changed.hasAny(['archived', 'archivedAt', 'archivedBy']) || archiveWriteOk())
+            && scheduleWindowOk()
+            && portalNoteOk()
+          );
+      }
+      allow update: if isAuth() && leadUpdateOk();
       // Jo (2026-11-14, decision a): a manager does not delete a lead, even one
       // they own (ownerSideDeleter's owner branch excludes manager and viewer).
       allow delete: if (isOwner(resource.data.userId) && ownerSideDeleter(resource.data.userId))
@@ -1226,7 +1282,7 @@ service cloud.firestore {
       //           / sentAt / messageId / the claim fields. A client may:
       //             - while status is 'draft': edit subject / body, move to
       //               'dismissed', or to 'copied' ("I sent it myself,
-      //               outside the CRM" — the Thumbtack / Yelp / text path);
+      //               outside the CRM" — the Thumbtack / text path);
       //             - while status is 'failed' (a marker): dismiss it;
       //             - while status is 'sending' AND the server has given up
       //               waiting (sendState 'check_provider', or 'sent_unrecorded'
@@ -2894,23 +2950,52 @@ service cloud.firestore {
       // paymentTerms (clause set v1, review 2026-11-18, item 3): the numbers the printed clauses carry. Sanity bounds only
       // (never the legal ceilings): a real number per field, null/absent = unset, nothing else (no strings, booleans,
       // arrays, NaN or a stray key). The same bounds live in clause-set.js numOk.
-      function ptInt(t, k, lo, hi) {
-        return !(k in t) || t[k] == null || (t[k] is int && t[k] >= lo && t[k] <= hi);
+      // 2026-12-10: each value is read once (map.get, absent reads as null) and passed in, and the range is tried before
+      // the null test. The answers are the same. A full profile save was 3 comparisons short of Firestore's 1000-expression
+      // limit, and past the limit every Save is denied; tests/firestore-rules.estimate-scope-2026-12-09 holds the headroom.
+      function ptInt(v, lo, hi) {
+        return (v is int && v >= lo && v <= hi) || v == null;
       }
-      function ptNum(t, k, lo, hi) {
-        return !(k in t) || t[k] == null || ((t[k] is int || t[k] is float) && t[k] >= lo && t[k] <= hi);
+      function ptNum(v, lo, hi) {
+        return ((v is int || v is float) && v >= lo && v <= hi) || v == null;
       }
       function cpPtOk(d) {
-        return !('paymentTerms' in d) || d.paymentTerms == null || (d.paymentTerms is map
-          && d.paymentTerms.keys().hasOnly(['lateGraceDays', 'lateInterestPct', 'disputeDays', 'finalPaymentDays', 'punchListDays',
+        let t = d.get('paymentTerms', null);
+        return t == null || (t is map
+          && t.keys().hasOnly(['lateGraceDays', 'lateInterestPct', 'disputeDays', 'finalPaymentDays', 'punchListDays',
             'pauseNoticeDays', 'restockPct', 'cardFeePct', 'deckingPerSheetCents', 'deckingSheetsBeforeChangeOrder',
             'atticFreeCheckDays', 'claimNoticeDays'])
-          && ptInt(d.paymentTerms, 'lateGraceDays', 0, 365) && ptNum(d.paymentTerms, 'lateInterestPct', 0, 100)
-          && ptInt(d.paymentTerms, 'disputeDays', 0, 365) && ptInt(d.paymentTerms, 'finalPaymentDays', 0, 365)
-          && ptInt(d.paymentTerms, 'punchListDays', 0, 365) && ptInt(d.paymentTerms, 'pauseNoticeDays', 0, 365)
-          && ptNum(d.paymentTerms, 'restockPct', 0, 100) && ptNum(d.paymentTerms, 'cardFeePct', 0, 10)
-          && ptInt(d.paymentTerms, 'deckingPerSheetCents', 0, 100000) && ptInt(d.paymentTerms, 'deckingSheetsBeforeChangeOrder', 1, 200)
-          && ptInt(d.paymentTerms, 'atticFreeCheckDays', 1, 365) && ptInt(d.paymentTerms, 'claimNoticeDays', 0, 365));
+          && ptInt(t.get('lateGraceDays', null), 0, 365) && ptNum(t.get('lateInterestPct', null), 0, 100)
+          && ptInt(t.get('disputeDays', null), 0, 365) && ptInt(t.get('finalPaymentDays', null), 0, 365)
+          && ptInt(t.get('punchListDays', null), 0, 365) && ptInt(t.get('pauseNoticeDays', null), 0, 365)
+          && ptNum(t.get('restockPct', null), 0, 100) && ptNum(t.get('cardFeePct', null), 0, 10)
+          && ptInt(t.get('deckingPerSheetCents', null), 0, 100000) && ptInt(t.get('deckingSheetsBeforeChangeOrder', null), 1, 200)
+          && ptInt(t.get('atticFreeCheckDays', null), 1, 365) && ptInt(t.get('claimNoticeDays', null), 0, 365));
+      }
+      // estimateScope (TAMKO summit scope standard, 2026-12-09): the estimate's scope settings. Sweep passes 1 to 10,
+      // change-order rates in whole cents from 1 to 999999, at most 20 not-included lines, at most 40 custom line texts.
+      // The Settings form (estimate-scope-settings.js) checks first; these bounds hold whatever a client sends. Rules cannot
+      // loop, so how long each line's text is goes unchecked here. null/absent = unset. Each value is read once, as above.
+      function scRatesOk(r) {
+        return r == null || (r is map && r.keys().hasOnly(['extraLayerPerSquareCents', 'fasciaPerLinearFootCents'])
+          && ptInt(r.get('extraLayerPerSquareCents', null), 1, 999999) && ptInt(r.get('fasciaPerLinearFootCents', null), 1, 999999));
+      }
+      function scListOk(l) {
+        return (l is list && l.size() <= 20) || l == null;
+      }
+      function scLinesOk(m) {
+        return (m is map && m.size() <= 40) || m == null;
+      }
+      function scMapOk(s) {
+        return s == null || (s is map
+          && s.keys().hasOnly(['magneticSweepPasses', 'changeOrderRates', 'notIncluded', 'lines'])
+          && ptInt(s.get('magneticSweepPasses', null), 1, 10)
+          && scRatesOk(s.get('changeOrderRates', null))
+          && scListOk(s.get('notIncluded', null))
+          && scLinesOk(s.get('lines', null)));
+      }
+      function cpScopeOk(d) {
+        return scMapOk(d.get('estimateScope', null));
       }
       // create: a client may NOT seed a docPrefix/seal — those come from the
       // reserveCompanyPrefix callable only (both must be absent/null here).
@@ -2919,7 +3004,8 @@ service cloud.firestore {
         && brandSeal(request.resource.data) == null
         && cpCoachAiOk(request.resource.data)
         && cpTzOk(request.resource.data)
-        && cpPtOk(request.resource.data);
+        && cpPtOk(request.resource.data)
+        && cpScopeOk(request.resource.data);
       // update: an owner/admin may write anything EXCEPT introducing or changing
       // docPrefix/seal. A deep-merge that doesn't touch them carries the existing
       // value forward (request == resource) and passes; only the admin SDK (which
@@ -2929,7 +3015,8 @@ service cloud.firestore {
         && brandSeal(request.resource.data) == brandSeal(resource.data)
         && cpCoachAiOk(request.resource.data)
         && cpTzOk(request.resource.data)
-        && cpPtOk(request.resource.data);
+        && cpPtOk(request.resource.data)
+        && cpScopeOk(request.resource.data);
       // delete: owner/admin only (deleting does NOT release the docPrefixes/{PREFIX}
       // reservation, which is admin-SDK-only, so no prefix-collision abuse).
       allow delete: if cpCanWrite();
@@ -3491,7 +3578,11 @@ service cloud.firestore {
           && lead.get('companyId', lead.get('userId', '')) == d.companyId
           && d.reviewSeen is bool
           && d.responded is bool
-          && (d.platform == null || (d.platform is string && d.platform in ['google', 'yelp', 'thumbtack', 'other']))
+          // 2026-12-12: 'yelp' dropped (the owner dropped Yelp). An entry stored as
+          // 'yelp' needs no allowance: every write replaces the whole entry, and the
+          // CRM reads a stored 'yelp' as 'other' and writes 'other' (reputation.js
+          // LEGACY_PLATFORM). Legacy value, read-side only.
+          && (d.platform == null || (d.platform is string && d.platform in ['google', 'thumbtack', 'other']))
           && (d.rating == null || (d.rating is int && d.rating >= 1 && d.rating <= 5))
           && (d.reviewSeen == true
                 ? (d.platform != null && d.rating != null)
@@ -4988,6 +5079,25 @@ service cloud.firestore {
     // registered: true and text another business's customers under NBD's
     // registered brand, or switch a company's texting back on.
     match /sms_settings/{id} {
+      allow read, write: if false;
+    }
+
+    // ── A COMPANY'S OWN TEXTING SENDER (admin-SDK only, 2026-12-12) ──
+    // text_senders/{companyId}: the company's answers (its EIN), its Twilio
+    // subaccount, brand, campaign and number. text_sender_audit/{id}: every
+    // platform-admin step. Read and written only through functions
+    // (textSender, tenant-text-sender-fns.js). A client write could point a
+    // company's texts at another company's number or skip the review.
+    match /text_senders/{id} {
+      allow read, write: if false;
+    }
+    match /text_sender_audit/{id} {
+      allow read, write: if false;
+    }
+    // text_sender_fees/{companyId}__{feeKey}: each Twilio fee billed back to
+    // the company (Joe, 2026-12-12: the roofer pays). One row per fee, written
+    // once, so a client write could bill a company twice or wipe a fee.
+    match /text_sender_fees/{id} {
       allow read, write: if false;
     }
 

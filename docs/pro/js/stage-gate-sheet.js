@@ -40,7 +40,10 @@
   const KIND = {
     jobType: 'jobType',
     insCarrier: 'text', claimNumber: 'text', policyNumber: 'text', financeCompany: 'text',
-    dateOfLoss: 'date', scheduledDate: 'date',
+    dateOfLoss: 'date',
+    // NBD-0308 (2026-12-15): the job schedule — a day plus an optional start
+    // and end time, the same lead fields Edit Info's presets write.
+    scheduledDate: 'schedule',
     estimateAmount: 'money', jobValue: 'money', loanAmount: 'money', deductibleOrOwedByHO: 'money',
     contractFiledAt: 'filed', warrantyCertFiledAt: 'filed', cocFiledAt: 'filed', aobFiledAt: 'filed',
     permitFiledAt: 'permit',
@@ -86,6 +89,17 @@
     return (missing || []).map((field) => {
       const kind = KIND[field] || 'text';
       const out = { field, kind, label: labelOf(field), value: '', hint: '' };
+      if (kind === 'schedule') {
+        const l = lead || {};
+        out.value = /^\d{4}-\d{2}-\d{2}$/.test(str(l.scheduledDate)) ? str(l.scheduledDate) : '';
+        out.start = /^\d{2}:\d{2}$/.test(str(l.scheduledStart)) ? str(l.scheduledStart) : '';
+        const dur = Number(l.scheduledDurationMin);
+        if (out.start && dur > 0) {
+          const m = (Number(out.start.slice(0, 2)) * 60 + Number(out.start.slice(3)) + dur) % 1440;
+          out.end = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        } else out.end = '';
+        out.hint = 'Start and end times are optional. Leave them blank for an all-day job.';
+      }
       if ((field === 'estimateAmount' || field === 'jobValue') && fromEstimate != null) {
         out.value = String(fromEstimate);
         out.hint = 'From the primary estimate — change it if the number moved.';
@@ -129,6 +143,24 @@
           const d = str(raw);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, field: f.field, error: 'Pick a date for ' + f.label + '.' };
           patch[f.field] = d;
+          break;
+        }
+        case 'schedule': {
+          const d = str(raw);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, field: f.field, error: 'Pick the day for ' + f.label + '.' };
+          patch.scheduledDate = d;
+          const hm = /^([01]\d|2[0-3]):([0-5]\d)$/;
+          const st = str(v.scheduledStart), en = str(v.scheduledEnd);
+          if (st && !hm.test(st)) return { ok: false, field: f.field, error: 'The start time is not a time.' };
+          if (en && !hm.test(en)) return { ok: false, field: f.field, error: 'The end time is not a time.' };
+          if (en && !st) return { ok: false, field: f.field, error: 'Add a start time to go with the end time.' };
+          if (st) patch.scheduledStart = st;
+          if (st && en) {
+            const mins = (Number(en.slice(0, 2)) * 60 + Number(en.slice(3))) - (Number(st.slice(0, 2)) * 60 + Number(st.slice(3)));
+            if (!(mins > 0)) return { ok: false, field: f.field, error: 'The end time has to be after the start time.' };
+            patch.scheduledDurationMin = mins;
+            patch.scheduledEndDate = null;
+          }
           break;
         }
         case 'filed': {
@@ -179,6 +211,16 @@
       return '<div class="sgs-field" data-sgs-field="' + esc(f.field) + '"><label class="sgs-check" for="' + id + '">' +
         '<input type="checkbox" id="' + id + '" data-field="' + esc(f.field) + '"> <span>' + esc(FILED_TEXT[f.field] || f.label) + '</span></label></div>';
     }
+    if (f.kind === 'schedule') {
+      return '<div class="sgs-field" data-sgs-field="scheduledDate"><label class="sgs-label" for="' + id + '">' + esc(f.label) + '</label>' +
+        '<input class="sgs-input" type="date" id="' + id + '" data-field="scheduledDate" value="' + esc(f.value) + '">' +
+        '<div class="sgs-choices">' +
+          '<label class="sgs-label" for="sgs-f-scheduledStart">Starts</label>' +
+          '<input class="sgs-input" type="time" id="sgs-f-scheduledStart" data-field="scheduledStart" value="' + esc(f.start || '') + '">' +
+          '<label class="sgs-label" for="sgs-f-scheduledEnd">Ends</label>' +
+          '<input class="sgs-input" type="time" id="sgs-f-scheduledEnd" data-field="scheduledEnd" value="' + esc(f.end || '') + '">' +
+        '</div>' + hint + '</div>';
+    }
     const type = f.kind === 'date' ? 'date' : 'text';
     const mode = f.kind === 'money' ? ' inputmode="decimal" placeholder="$0.00"' : '';
     return '<div class="sgs-field" data-sgs-field="' + esc(f.field) + '"><label class="sgs-label" for="' + id + '">' + esc(f.label) + '</label>' +
@@ -202,7 +244,10 @@
       const wrap = document.createElement('div');
       wrap.className = 'sgs-root';
       wrap.innerHTML =
-        '<div class="sgs-backdrop" data-sgs="cancel"></div>' +
+        // NBD-0308 (2026-12-15): a stray tap on the dimmed page closed the
+        // sheet and the move silently did not happen. Only Cancel or Esc
+        // closes it now.
+        '<div class="sgs-backdrop"></div>' +
         '<div class="sgs-sheet" role="dialog" aria-modal="true" aria-labelledby="sgsTitle">' +
           '<div class="sgs-grip" aria-hidden="true"></div>' +
           '<h3 class="sgs-title" id="sgsTitle">Before “' + esc(o.stageLabel || o.stage) + '”</h3>' +

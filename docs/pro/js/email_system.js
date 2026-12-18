@@ -190,6 +190,8 @@ openEmailModal = function(options = {}) {
     context = 'general' // 'estimate', 'photoReport', 'followUp'
   } = options;
   
+  closeEmailModal();   // CRM-037: one compose window at a time
+
   // Store attachment data globally for access
   _emailAttachment = attachmentData;
   _emailLeadId = leadId;
@@ -264,8 +266,7 @@ openEmailModal = function(options = {}) {
 };
 
 closeEmailModal = function() {
-  const modal = document.getElementById('emailModal');
-  if (modal) modal.remove();
+  for (let m, i = 0; i < 20 && (m = document.getElementById('emailModal')); i++) m.remove();   // CRM-037: every stacked copy
   _emailAttachment = null;
   _emailLeadId = null;
 };

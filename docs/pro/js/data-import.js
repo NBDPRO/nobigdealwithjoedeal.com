@@ -517,13 +517,31 @@
     let skippedCap = 0;
     let failed = 0;
 
+    // One duplicate check for every path that adds a customer (2026-12-15):
+    // ask the server about the whole file once, before anything is saved. It
+    // checks each row against the CRM and against the rows above it. A row it
+    // matches with confidence is skipped (already a customer); an uncertain
+    // match is imported flagged for review in Find duplicates. If the server
+    // cannot be asked, the local check below still runs, as before.
+    const builtRows = dataRows.map((row) => buildLeadFromRow(row, mapping, headers));
+    let serverChecks = null;
+    if (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function') {
+      serverChecks = await window.NBDCustomerMatch.checkMany(
+        builtRows.map((b) => (Object.keys(b).length ? b : {})), { source: 'csv-import' });
+    }
+
     for (let i = 0; i < dataRows.length; i++) {
-      const row = dataRows[i];
-      const built = buildLeadFromRow(row, mapping, headers);
+      const built = builtRows[i];
 
       // Skip rows where every mapped field is blank.
       if (Object.keys(built).length === 0) { skippedEmpty++; continue; }
       const lead = prepareImportedLead(built, existingLeads);
+
+      const sc = serverChecks && serverChecks[i];
+      if (sc && sc.decision === 'attach') { skippedDupe++; continue; }
+      if (sc && sc.decision === 'review') {
+        lead.dupReview = { status: 'pending', candidateIds: (sc.candidateIds || []).filter((id) => !/^__row/.test(id)).slice(0, 10), reasons: (sc.reasons || []).slice(0, 10), source: 'csv-import', at: new Date().toISOString() };
+      }
 
       // Dedup against existing leads + already-imported leads (which
       // we accumulate locally so a CSV with internal duplicates also

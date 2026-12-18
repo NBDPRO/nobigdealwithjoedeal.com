@@ -214,6 +214,27 @@ async function run() {
   await check('positive control: a manager archives a rep\'s estimate that carries the signing state', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), { deleted: true, deletedAt: serverTimestamp() }));
   await check('positive control: a platform admin changes the signing state (as before)', 'allow', updateDoc(E(platform, await mk('alice', 'co-a', signedState)), edit({ signatureStatus: 'signed' })));
 
+  // -- the "Estimate sent" stamp (2026-12-15): after an EMAILED e-sign send the builder writes exactly these two keys so the
+  //    customer page can say "Estimate sent" with the date and amount. The rules say nothing about them (no rules change),
+  //    so they ride the same creator / staff-edit paths as any other field. They are display-only evidence: the server's
+  //    signature envelope stays the authoritative send record. The sign-state keys stay frozen for staff even beside the stamp.
+  console.log('estimate-sent stamp (signatureSentAt, signatureSentCents)');
+  const stamp = (extra) => Object.assign({ signatureSentAt: serverTimestamp(), signatureSentCents: 1234500 }, extra || {});
+  await check('the creator stamps their own estimate sent', 'allow', updateDoc(E(alice, await mk('alice', 'co-a')), stamp()));
+  await check('the creator stamps it even after the server mirrored signatureStatus "sent" (the envelope exists before the stamp)', 'allow', updateDoc(E(alice, await mk('alice', 'co-a', signedState)), stamp()));
+  await check('a manager stamps a rep\'s estimate sent', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a')), stamp()));
+  await check('a manager stamps a rep\'s estimate that already carries the server\'s signing state', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), stamp()));
+  await check('a company_admin stamps a rep\'s estimate sent', 'allow', updateDoc(E(coAdmin, await mk('alice', 'co-a')), stamp()));
+  await check('a solo owner stamps their own estimate sent', 'allow', updateDoc(E(solo, await mk('solo', 'solo')), stamp()));
+  await check('a re-send restamps (the stamp is overwritten, not write-once)', 'allow', updateDoc(E(alice, await mk('alice', 'co-a', { signatureSentAt: new Date('2026-12-01'), signatureSentCents: 100 })), stamp()));
+  await check('a rep cannot stamp a teammate\'s estimate', 'deny', updateDoc(E(rep2, await mk('alice', 'co-a')), stamp()));
+  await check('a viewer cannot stamp a rep\'s estimate', 'deny', updateDoc(E(vic, await mk('alice', 'co-a')), stamp()));
+  await check('another company\'s manager cannot stamp a co-a estimate', 'deny', updateDoc(E(otherMgr, await mk('alice', 'co-a')), stamp()));
+  await check('a manager cannot stamp a legacy estimate with no companyId', 'deny', updateDoc(E(mgr, await mk('alice', undefined)), stamp()));
+  await check('a manager cannot smuggle signatureStatus "signed" in beside the stamp', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a')), stamp({ signatureStatus: 'signed' })));
+  await check('a manager cannot smuggle signedAt in beside the stamp', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a')), stamp({ signedAt: new Date('2026-12-02') })));
+  await check('a manager cannot smuggle a new envelope id in beside the stamp', 'deny', updateDoc(E(mgr, await mk('alice', 'co-a', signedState)), stamp({ signatureEnvelopeId: 'env-forged' })));
+
   // -- ASSIGN: a staff writer may point leadId only at a customer of the estimate's company
   console.log('assign (leadId)');
   await check('a manager assigns a rep\'s estimate to the rep\'s customer', 'allow', updateDoc(E(mgr, await mk('alice', 'co-a')), { leadId: 'leadA1', addr: '1 Oak St', owner: 'Pat Home', updatedAt: serverTimestamp() }));

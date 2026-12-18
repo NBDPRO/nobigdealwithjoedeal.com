@@ -56,6 +56,7 @@ const CF = require('./calendar-feed-logic');
 const MB = require('./morning-brief-logic');
 const Absorb = require('./morning-brief-absorb');
 const Delta = require('./morning-brief-delta');
+const SystemMail = require('./system-mail');   // [NBD Pro System] subject + From name for Jo's own digests (2026-12-10)
 // Brief me's model call needs the key bound on THIS function too.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const MAX_BRIEF_LINES = 10;
@@ -328,10 +329,12 @@ async function runMorningBrief(deps) {
 
   const resend = makeResend(env.RESEND_API_KEY);
   const response = await resend.emails.send({
-    from: env.EMAIL_FROM || 'Joe Deal <jd@nobigdealwithjoedeal.com>',
+    from: SystemMail.systemFrom(env.EMAIL_FROM || 'Joe Deal <jd@nobigdealwithjoedeal.com>', env),
     // Absorbing the lead digest: its two inboxes still get the morning mail.
     to: absorb ? [...new Set([user.email].concat(require('./lead-digest').DIGEST_EMAILS))] : user.email,
-    subject: brief.subject,
+    // The one daily digest (2026-12-10): labelled so a mail rule can file it. The label is
+    // added here, not in buildBrief, so the brief's own subject (and its goldens) is unchanged.
+    subject: SystemMail.systemSubject(brief.subject),
     html: brief.html,
     text: brief.text,
   });
@@ -377,6 +380,7 @@ exports.morningBrief = onSchedule(
       MORNING_BRIEF_DELTA_ENABLED: process.env.MORNING_BRIEF_DELTA_ENABLED,
       RESEND_API_KEY: process.env.RESEND_API_KEY,
       EMAIL_FROM: process.env.EMAIL_FROM,
+      SYSTEM_EMAIL_FROM: process.env.SYSTEM_EMAIL_FROM,
     };
     const out = await runMorningBrief({
       db: getFirestore(),

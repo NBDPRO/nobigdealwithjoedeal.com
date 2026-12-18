@@ -72,7 +72,7 @@ group('getHomeownerPortalView stamps lead.lastPortalOpenAt on a genuine open', (
   assert('found the open-tracking block', block.length > 0);
   assert('writes leads/{tok.leadId}.lastPortalOpenAt', /leads\/\$\{tok\.leadId\}.*update\(\{\s*lastPortalOpenAt/.test(block), block);
   assert('gated on !isPoll — a background poll must not count as a fresh "just opened" signal',
-    /if \(!isPoll\)\s*\{[\s\S]*?lastPortalOpenAt/.test(block), block);
+    /if \(!isPoll(?: && [^)]*)?\)\s*\{[\s\S]*?lastPortalOpenAt/.test(block), block);
 });
 
 /* ══════════════════════════════════════════════════════════════════

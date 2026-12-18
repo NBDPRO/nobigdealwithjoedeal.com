@@ -71,6 +71,10 @@ const state = {
   sealTouched: false, // stop auto-deriving once the rep edits the seal
   colorsTouched: false, // only persist brand.colors if the rep picks one (M1)
   skipping: false, // one Skip at a time: a double tap provisioned and wrote twice (ST-F71)
+  // Company prices (2026-12-14): keep the preset job-template prices or set
+  // your own. 'already' = this company has prices on file (a ?redo=1 re-run),
+  // so the wizard leaves them alone.
+  prices: { already: false, readFailed: false, rendered: false, loading: null },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -182,6 +186,117 @@ function renderReview() {
   add('Accent color', val('obColorAccent'), val('obColorAccent'));
   const list = $('reviewList');
   if (list) list.innerHTML = rows.join('');
+  renderPrices(); // the company price choice sits under the review
+}
+
+// ── company prices (2026-12-14) ───────────────────────────────
+// Jo: "company / tenant specific with a preset default or set your own
+// defaults, on set up". The choice lands in catalogCosts/{companyKey}: the
+// same tenant-locked doc as the cost book (firestore.rules: same-company
+// read, owner / company-admin write). "Use the presets" saves a copy of the
+// preset prices, so a later change to the shared presets never moves this
+// company's prices. The 198 KB template list loads only on this step.
+function loadScriptOnce(src) {
+  return new Promise((resolve) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.async = false;
+    el.onload = () => resolve(true);
+    el.onerror = () => resolve(false);
+    document.head.appendChild(el);
+  });
+}
+
+function priceTools() {
+  return (window.NBDCompanyPrices && Array.isArray(window.NBD_JOB_TEMPLATES)) ? window.NBDCompanyPrices : null;
+}
+
+function loadPriceTools() {
+  if (priceTools()) return Promise.resolve(priceTools());
+  if (!state.prices.loading) {
+    state.prices.loading = Promise.all([
+      Array.isArray(window.NBD_JOB_TEMPLATES) ? true : loadScriptOnce('js/job-templates-data.js?v=17'),
+      window.NBDCompanyPrices ? true : loadScriptOnce('js/company-prices.js?v=1'),
+    ]).then(() => priceTools());
+  }
+  return state.prices.loading;
+}
+
+async function loadPriceState() {
+  try {
+    const key = String(state.claims.companyId || state.user.uid);
+    const snap = await getDoc(doc(db, 'catalogCosts', key));
+    const d = (snap && snap.exists()) ? (snap.data() || {}) : {};
+    const retail = (d.jtRetail && typeof d.jtRetail === 'object') ? d.jtRetail : {};
+    state.prices.already = !!(d.priceSetup || Object.keys(retail).length);
+  } catch (_) {
+    // Unreadable: still offer the choice, but "use the presets" then writes
+    // nothing (the presets apply anyway), so it can never overwrite a price.
+    state.prices.readFailed = true;
+  }
+}
+
+function priceMode() {
+  const picked = document.querySelector('input[name="cpMode"]:checked');
+  return picked && picked.value === 'own' ? 'own' : 'preset';
+}
+
+async function renderPrices() {
+  const box = $('cpSetup');
+  if (!box || state.prices.rendered) return;
+  if (state.prices.already) {
+    state.prices.rendered = true;
+    box.innerHTML = '<div class="cp-setup-title">Your prices</div>'
+      + '<div class="fhint">Your company prices are already set. Change them any time in Job Templates, under Company prices.</div>';
+    return;
+  }
+  const CP = await loadPriceTools();
+  if (!CP || state.prices.rendered) return; // no list: finish() then leaves the presets in place
+  const lines = CP.linesFrom(window.NBD_JOB_TEMPLATES, { presetOnly: true });
+  if (!lines.length) return;
+  state.prices.rendered = true;
+  box.innerHTML = '<div class="cp-setup-title">Your prices</div>'
+    + '<div class="fhint">Some job templates come with a starting customer price per unit. Keep them, or set your own now. You can change them any time in Job Templates, under Company prices.</div>'
+    + '<label class="cp-choice"><input type="radio" name="cpMode" value="preset" checked>'
+    + '<span>Use the preset prices<span class="cp-choice-sub">Start with the prices listed below.</span></span></label>'
+    + '<label class="cp-choice"><input type="radio" name="cpMode" value="own">'
+    + '<span>Set my own prices<span class="cp-choice-sub">Change any price below before you finish.</span></span></label>'
+    + '<div class="cp-setup-list" id="cpSetupList" hidden>' + CP.listHtml(lines, CP.presetSnapshot(window.NBD_JOB_TEMPLATES)) + '</div>';
+  box.addEventListener('change', (e) => {
+    if (e.target && e.target.name === 'cpMode') {
+      const list = $('cpSetupList');
+      if (list) list.hidden = priceMode() !== 'own';
+    }
+  });
+}
+
+// The prices to save, or { error } when a typed price is not a price.
+function pricesToSave() {
+  const CP = priceTools();
+  if (state.prices.already || !state.prices.rendered || !CP) return null;
+  const mode = priceMode();
+  if (mode === 'preset') return state.prices.readFailed ? null : { mode, values: CP.presetSnapshot(window.NBD_JOB_TEMPLATES) };
+  const r = CP.readList($('cpSetupList'));
+  if (!r.ok) return { error: 'Fix the highlighted prices: use a number from 0 to 100,000, like 75 or 12.50. Leave a box blank to use the preset.' };
+  const values = {};
+  Object.keys(r.values).forEach((k) => { if (r.values[k] != null) values[k] = r.values[k]; });
+  return { mode, values };
+}
+
+async function savePrices(companyKey, plan) {
+  if (!plan || plan.error) return true;
+  try {
+    await setDoc(doc(db, 'catalogCosts', companyKey), {
+      jtRetail: plan.values,
+      priceSetup: { mode: plan.mode, at: new Date().toISOString() },
+    }, { merge: true });
+    return true;
+  } catch (e) {
+    console.warn('company prices save failed:', e);
+    // Presets need no write to work (every line already falls back to them),
+    // so only a company that typed its own prices is held here to retry.
+    return plan.mode !== 'own';
+  }
 }
 
 // ── the write ─────────────────────────────────────────────────
@@ -247,6 +362,8 @@ async function finish() {
   if (err1) { setStep(1); showErr(err1); return; }
   const err2 = validateStep2();
   if (err2) { setStep(2); showErr(err2); return; }
+  const pricePlan = pricesToSave();
+  if (pricePlan && pricePlan.error) { showErr(pricePlan.error); return; }
 
   const btn = $('finishBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
@@ -303,6 +420,14 @@ async function finish() {
         if (btn) { btn.disabled = false; btn.textContent = 'Finish Setup →'; }
         return; // profile is saved; block the dashboard until the prefix is set
       }
+    }
+
+    // Company prices, before onboarded:true, so a failed save of typed
+    // prices keeps the owner here with their numbers still on the page.
+    if (!(await savePrices(companyKey, pricePlan))) {
+      showErr('Could not save your prices. Check your connection and press Finish again.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Finish Setup →'; }
+      return;
     }
 
     // Mark onboarded ONLY after the prefix is reserved (or intentionally blank).
@@ -486,6 +611,7 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   await prefill();
+  await loadPriceState();
   const boot = $('bootMsg');
   if (boot) boot.style.display = 'none';
   setStep(1);

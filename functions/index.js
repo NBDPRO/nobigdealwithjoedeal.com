@@ -558,6 +558,14 @@ Object.assign(exports, emailUnsubscribeFunctions);
 // which every send path calls. See functions/sms-dnc.js.
 exports.manageSmsCompliance = require('./sms-dnc').manageSmsCompliance;
 
+// A company's own texting sender (2026-12-12): its Twilio subaccount, A2P
+// brand, campaign and number, set up step by step by a platform admin, and
+// the inbound webhook for texts to that number. Dark behind
+// TENANT_TEXT_SENDERS_ENABLED. See functions/tenant-text-sender-fns.js.
+exports.textSender = require('./tenant-text-sender-fns').textSender;
+exports.tenantSmsInbound = require('./tenant-text-sender-fns').tenantSmsInbound;
+exports.textSenderMonthlyFees = require('./tenant-text-sender-fns').textSenderMonthlyFees;
+
 // The ONE kill switch for every customer-facing send (2026-10-19, A2P live):
 // messaging_controls/global, fail closed, Jo-only callable, audit-logged.
 // See functions/messaging-controls.js + messaging-controls-fns.js.
@@ -570,6 +578,14 @@ exports.createSupplementInvoice = require('./supplement-invoice').createSuppleme
 // Reverse a mistyped or bounced manual payment (wave-1 money review, 2026-11-14):
 // owner side only, appends a negative ledger entry, never deletes. payment-reversal.js.
 exports.reversePayment = require('./payment-reversal').reversePayment;
+// NBD-0181 (2026-12-15): take ONE duplicate CRM ledger entry for a Stripe
+// payment off an invoice (owner only, dry run first); Stripe is never touched.
+exports.removeDuplicateStripeEntry = require('./stripe-duplicate-entry').removeDuplicateStripeEntry;
+// One duplicate-customer check for every path that adds a customer (2026-12-15):
+// the browser paths ask checkCustomerMatch; Find duplicates' Merge is
+// mergeCustomers (owner only, dry run first, never deletes).
+exports.checkCustomerMatch = require('./customer-match-fns').checkCustomerMatch;
+exports.mergeCustomers = require('./customer-merge').mergeCustomers;
 
 // "Ok to text this customer from my phone?" (review R2-3-1 / R2-3-2,
 // 2026-10-06): the server check every phone send asks before Messages opens

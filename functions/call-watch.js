@@ -8,8 +8,11 @@
  * company), integrations/callCenter + integrations/textInbox (status docs).
  * Writes: integrations/callWatch (what it already told Jo), one bell
  * notification per check that has something new, and a push to Jo's phone.
- * Never texts or emails anyone. Gate: CALL_WATCH_ENABLED=true (otherwise it
- * computes and logs only).
+ * Never texts anyone and never emails a customer; the only email is to Jo's own
+ * inbox: the unreached-push safety net below, and the ladder's last rung while the
+ * 06:45 brief is not carrying the open list (2026-12-10: the brief carries it, so
+ * that "Still open: N people waiting on you" email is retired). Gate:
+ * CALL_WATCH_ENABLED=true (otherwise it computes and logs only).
  *
  * Also reads the promise TASKS (collectionGroup tasks, userId == owner; 2026-10-13,
  * documentation/audit/PROMISE-CHANNEL-AND-PARKED-RULE-2026-10-13.md): dated
@@ -26,6 +29,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const W = require('./call-watch-logic');
+const Absorb = require('./morning-brief-absorb'); // is the 06:45 brief carrying the open list? (one daily digest)
 const CL = require('./contact-labels');
 const TP = require('./thursday-projection-logic');
 // The task channel (2026-10-13, audit F1): dated promises / ripe Waiting items
@@ -290,9 +294,15 @@ async function runWatch({ db, nowMs, live, push, texts: fetchTexts, email }) {
   // blocks the state write below.
   // One email per PERSON per day, however many of their calls reach the last
   // rung (audit F4: a repeat caller got 4 ladder emails in two days).
+  // 2026-12-10 (Jo: one short daily digest): while the 06:45 brief absorbs the open
+  // list (morning-brief-absorb.js, the switch that folded the 07:15 calls email into
+  // it) these people ride in the brief instead, and the push, the bell and Home stay
+  // the real-time tell. The brief off, the owner's switch off or an unreadable
+  // setting: the email stays (a duplicate beats a lost reminder).
+  const ladderMailOn = !(await Absorb.briefAbsorbs(db));
   let emailRes = null;
   const emailedKeys = [];
-  const mailRetells = retells.filter((r) => !PV.emailedToday(personPings, r.key || r.id, nowMs, facts));
+  const mailRetells = ladderMailOn ? retells.filter((r) => !PV.emailedToday(personPings, r.key || r.id, nowMs, facts)) : [];
   const mail = W.ladderEmail(mailRetells, nowMs);
   if (mail && typeof email === 'function') {
     try {
@@ -314,7 +324,8 @@ async function runWatch({ db, nowMs, live, push, texts: fetchTexts, email }) {
   if (pushUnreached) needs.concat(retells).forEach((x) => carried.push(x));
   if (promiseUnreached) promiseFresh.forEach((x) => carried.push(x));
   if (carried.length && typeof email === 'function') {
-    const rungKeys = new Set((retells || []).filter((r) => r.rung >= W.LADDER_MAX).map((r) => r.key || r.id));
+    // The ladder email covers its last-rung people; with it retired they belong in this one.
+    const rungKeys = new Set(ladderMailOn ? (retells || []).filter((r) => r.rung >= W.LADDER_MAX).map((r) => r.key || r.id) : []);
     // Once per item: the id a person was already mailed under (a promise's id
     // carries its signature, so a CHANGED set of due tasks may mail again).
     const idOf = (x) => (x.sig ? x.id + '#' + x.sig : x.id);

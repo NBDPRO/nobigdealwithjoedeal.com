@@ -171,7 +171,7 @@ section('4. Colour: page tokens inside the dark logger, card tints, ghost button
   const src = (v) => (/^var\((--[\w-]+)\s*,\s*(#[0-9a-f]{6})\)$/i.exec(String(v || '')) || []);
   const muted = src(ov['--muted']), acText = src(ov['--ac-text']);
   ok('inside the logger --muted and --ac-text come from the skin\'s on-dark colours', muted[1] === '--on-dark' && acText[1] === '--ac-on-dark', ov['--muted'] + ' / ' + ov['--ac-text']);
-  ok('and --rule is a light hairline, not the skin\'s solid light grey', /^rgba\(255,\s*255,\s*255,/.test(ov['--rule'] || ''), ov['--rule']);
+  ok('and --rule is a light hairline, not the skin\'s solid light grey', /^rgba\((?:var\(--wc-ink,\s*)?255,\s*255,\s*255\)?,/.test(ov['--rule'] || ''), ov['--rule']);
   // Every skin the Workout app ships: what the history rows / Previous line / PR lines resolve to must read on the logger (4.5:1).
   const skins = kit.cssRules(kit.read('docs/pro/workout/workout-app.css')).filter((r) => r.selectors.some((s) => /\[data-theme="[a-z]+"\]$/.test(s)) && r.decls['--paper']);
   const weak = [], was = [];

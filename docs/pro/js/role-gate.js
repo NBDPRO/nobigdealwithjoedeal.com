@@ -150,6 +150,10 @@
     '[data-ip-action="markPaid"]', '[data-ip-action="attachProof"]',
     // ↶ Reverse a payment (2026-11-14): owner side only, rendered only for it.
     '[data-ip-action="reversePayment"]',
+    // Remove a duplicate Stripe entry (NBD-0181, 2026-12-15): owner side only, rendered only for it.
+    '[data-ip-action="removeDuplicateStripe"]',
+    // Find duplicates "Keep this one" merges customers (2026-12-15): owner side only, rendered only for it.
+    '[data-dup-act="merge"]',
     // ✉️ Send receipt emails the customer and writes payments[] (2026-10-04).
     '[data-ip-action="sendReceipt"]',
     // Kanban card "+" (no tasks yet = "Add a task"). A card WITH tasks keeps

@@ -35,6 +35,7 @@ const PR = require('./promise-logic');
 const TCT = require('./task-call-text'); // a call task's call text, off the viewer-readable task (Q11)
 const CL = require('./contact-labels');
 const PV = require('./ping-volume-logic'); // digest dedupe + the repeat-number summary line (audit F6/F7)
+const SystemMail = require('./system-mail'); // [NBD Pro System] subject + From label for Jo's own digests (2026-12-10)
 
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -52,6 +53,28 @@ async function sendAutoText({ to, body, recipient, companyProfile, nowMs }) {
   const sid = sv(TWILIO_ACCOUNT_SID), tok = sv(TWILIO_AUTH_TOKEN), from = sv(TWILIO_PHONE_NUMBER);
   if (!sid || !tok || !from) throw new Error('twilio-not-configured');
   return MessagingControls.guardTwilio(getFirestore(), require('twilio')(sid, tok)).messages.create({ to, from, body }, { recipient, companyProfile, nowMs });
+}
+// Another company's missed-call text (2026-12-15): from THAT company's own
+// sender only (tenant-text-sender-logic.js), through the ISV parent account
+// acting on the company's subaccount, never NBD's account or number. The
+// parent's secrets are bound only when the platform flag is on at deploy
+// time (the same rule as sendSMS), so a deploy before the parent account
+// exists does not fail.
+const TenantSender = require('./tenant-text-sender-logic');
+const TWILIO_ISV_ACCOUNT_SID = _defineSecret('TWILIO_ISV_ACCOUNT_SID');
+const TWILIO_ISV_AUTH_TOKEN = _defineSecret('TWILIO_ISV_AUTH_TOKEN');
+const ISV_SECRETS = TenantSender.flagOn(process.env) ? [TWILIO_ISV_ACCOUNT_SID, TWILIO_ISV_AUTH_TOKEN] : [];
+async function sendTenantAutoText({ to, body, recipient, companyProfile, nowMs, sender, companyId }) {
+  if (!TenantSender.flagOn(process.env)) throw new Error('tenant-senders-off');
+  if (!sender || !companyId || sender.companyId !== companyId) throw new Error('sender-tenant-mismatch');
+  const { secretValue: sv } = require('./integrations/_shared');
+  if (!TenantSender.senderShapeOk(sender, sv(TWILIO_PHONE_NUMBER))) throw new Error('sender-shape');
+  const isvSid = sv(TWILIO_ISV_ACCOUNT_SID), isvTok = sv(TWILIO_ISV_AUTH_TOKEN);
+  if (!isvSid || !isvTok) throw new Error('twilio-isv-not-configured');
+  const client = require('twilio')(isvSid, isvTok, { accountSid: sender.subaccountSid });
+  return MessagingControls.guardTwilio(getFirestore(), client).messages.create(
+    { to, from: sender.fromE164, messagingServiceSid: sender.messagingServiceSid, body },
+    { recipient, companyProfile, nowMs });
 }
 const CONFIG = 'integrations/callCenter';
 const COLLECTION = 'phone_calls';
@@ -277,6 +300,19 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
             if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
           }
         }
+        // Another company's missed call (2026-12-15): texted only from that
+        // company's OWN number, in its own name, with its own consent
+        // (missed-call-autotext.js tenant path). Dark unless the platform
+        // sender flag is on AND the company turned its own switch on.
+        if (!fd.nbd && !callDoc.replyDraft && process.env.MISSED_CALL_AUTOTEXT_ENABLED === 'true' && TenantSender.flagOn(process.env)) {
+          const auto = await MessagingControls.automationStatus(db, 'missedCallAutotext', 'sms', true);
+          if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun) {
+            const r = await require('./missed-call-autotext').maybeAutoTextMissedCall({
+              db, call: Object.assign({ id: docRef.id }, callDoc, thuLink ? { thursdayProjectionId: thuLink.projectionId } : {}), nowMs, tenantKey: fd.companyId, send: sendTenantAutoText, logger,
+            });
+            if (r.sent) counts.autoTexted = (counts.autoTexted || 0) + 1;
+          }
+        }
       } catch (e) {
         counts.failed++;
         finishedDay = false;
@@ -480,7 +516,7 @@ async function syncTenantTxFlags({ db, env }) {
 }
 
 exports.callCenterIngest = onSchedule(
-  { schedule: 'every 30 minutes', timeZone: 'America/New_York', timeoutSeconds: 540, memory: '1GiB', secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER] },
+  { schedule: 'every 30 minutes', timeZone: 'America/New_York', timeoutSeconds: 540, memory: '1GiB', secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, ...ISV_SECRETS] },
   async () => {
     const db = getFirestore();
     const live = enabled();
@@ -1268,10 +1304,15 @@ async function gatherSweepWithPromises({ db, nowMs }) {
   return { today: base.today, items, counts, promiseCheckFailed: pr.failed, quietLines };
 }
 
-/** The digest signature doc: what the last brief / sweep email listed (audit F7). */
+/**
+ * The digest signature doc: what the last brief / sweep email listed (audit F7).
+ * `keys` (2026-12-10) is one short key per listed item (ids and promise-text
+ * hashes only, never a name or number): what the 15:15 email compares against to
+ * list only what is new since, instead of the whole standing list again.
+ */
 const DIGEST_SIG_DOC = 'integrations/digestSig';
 async function stampDigest(db, items, nowMs, by) {
-  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
+  try { await db.doc(DIGEST_SIG_DOC).set({ ymd: PV.etYmd(nowMs), sig: PV.digestSig(items), keys: PV.digestKeys(items), n: items.length, atMs: nowMs, by }, { merge: false }); }
   catch (e) { logger.warn('[digest] signature stamp failed (the next digest will send)', { err: e && e.message }); }
 }
 
@@ -1286,18 +1327,30 @@ async function runSweep({ db, live, nowMs, send, slot, absorbed }) {
   if (!items.length && !promiseCheckFailed) return Object.assign({ state: 'nothing' }, counts);
   if (!live) return Object.assign({ state: 'dry_run' }, counts);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Object.assign({ state: 'no_email' }, counts);
-  // F7: the 15:15 email is skipped when the list is exactly what this morning's
-  // brief / sweep already listed (once per CHANGE, not twice a day). A warning
-  // (the task read failed) always sends; a failed signature read sends too - a
-  // duplicate beats a lost reminder.
+  // The 15:15 email lists only what is NEW since the last brief / sweep (a key it
+  // has not listed before) or DUE TODAY, never the standing list again (Jo,
+  // 2026-12-10; before it was skipped only when the whole list matched the same
+  // day's). Nothing new and nothing due: no email, and the stamp is refreshed to
+  // what is open now, so an item that leaves the list and comes back reads as new
+  // (a run with nothing open at all leaves the stamp as it was). A warning (the task
+  // read failed) lists everything and never stamps; a failed or keyless stamp read
+  // falls back to the last 24 h of calls plus what is due today (PV.sweepFresh).
+  let list = items;
+  let fresh = null;
   if (slot === 'pm' && !promiseCheckFailed && items.length) {
     let last = null;
     try { const s = await db.doc(DIGEST_SIG_DOC).get(); last = s && s.exists ? s.data() : null; }
-    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (sending)', { err: e && e.message }); }
-    if (PV.digestUnchanged(last, items, nowMs)) return Object.assign({ state: 'unchanged' }, counts);
+    catch (e) { logger.warn('[callCenterSweep] digest signature read failed (listing the last 24h)', { err: e && e.message }); }
+    const f = PV.sweepFresh({ last, items, todayYmd: today, nowMs });
+    if (!f.fresh.length) {
+      await stampDigest(db, items, nowMs, 'sweep-' + slot);
+      return Object.assign({ state: 'unchanged' }, counts);
+    }
+    list = f.fresh;
+    fresh = { openTotal: items.length };
   }
-  const mail = L.buildSweepEmail({ items, todayYmd: today, slot, promiseCheckFailed, quietLines });
-  await send({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  const mail = L.buildSweepEmail({ items: list, todayYmd: today, slot, promiseCheckFailed, quietLines, fresh });
+  await send({ to: email, subject: SystemMail.systemSubject(mail.subject), html: mail.html, text: mail.text });
   if (!promiseCheckFailed) await stampDigest(db, items, nowMs, 'sweep-' + slot);
   return Object.assign({ state: 'sent' }, counts);
 }
@@ -1319,7 +1372,7 @@ exports.callCenterSweep = onSchedule(
           const { Resend } = require('resend');
           const { resendRejected, resendErrorMessage } = require('./resend-guard');
           // Email category: INTERNAL — Jo's own reminder, never a homeowner.
-          const resp = await new Resend(key).emails.send({ from: secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', to: m.to, subject: m.subject, html: m.html, text: m.text });
+          const resp = await new Resend(key).emails.send({ from: SystemMail.systemFrom(secretValue(EMAIL_FROM) || 'NBD Pro <noreply@nobigdealwithjoedeal.com>', process.env), to: m.to, subject: m.subject, html: m.html, text: m.text });
           if (resendRejected(resp)) throw new Error('resend: ' + resendErrorMessage(resp));
         },
       });
@@ -2057,5 +2110,6 @@ exports._test = {
   setClient(c) { _testClient = c; },
   setDeps(x) { _deps = x; },
   OWNER, COLLECTION, CONFIG,
+  sendTenantAutoText, ISV_SECRETS,
   NBD_FEED, loadTenantFeeds, runTenantIngest, runTenantTranscribe, feedForCall, syncTenantTxFlags, TX_SYNC_MAX,
 };

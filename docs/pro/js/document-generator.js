@@ -4193,10 +4193,17 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 </body></html>`;
   },
 
+  // CRM-037 (2026-12-14): every stacked fill form, not just the first in the
+  // page. A double tap built two; Cancel removed the hidden one underneath.
+  _removeFillModals() {
+    for (let m, i = 0; i < 20 && (m = document.getElementById('docgenFillModal')); i++) m.remove();
+  },
+
   renderFillFormModal(documentType) {
     const fields = this.getFormFieldsForDocumentType(documentType);
     const docName = this.DOCUMENT_TYPES[documentType]?.name || documentType;
     const self = this;
+    this._removeFillModals();
 
     // Build auto-fill lead selector if leads available
     let leadOptions = '<option value="">— Fill manually —</option>';
@@ -4333,7 +4340,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       // "Save to Customer" from the Template Library was a silent no-op.
       const _sel = document.getElementById('docgen_leadSelect');
       if (_sel && _sel.value) data.leadId = _sel.value;
-      document.getElementById('docgenFillModal').remove();
+      self._removeFillModals();
       self.generate(type, data);
     };
   },
@@ -4531,7 +4538,7 @@ if (typeof module !== 'undefined' && module.exports) {
       switch (action) {
         case 'closeWindow':     window.close(); break;
         case 'print':           window.print(); break;
-        case 'closeFillModal':  { const m = document.getElementById('docgenFillModal'); if (m) m.remove(); break; }
+        case 'closeFillModal':  { for (let m, i = 0; i < 20 && (m = document.getElementById('docgenFillModal')); i++) m.remove(); break; }
         case 'submit':          if (typeof window._docgenSubmit === 'function') window._docgenSubmit(id); break;
         default:                console.warn('[doc-generator] no dispatch for', action);
       }

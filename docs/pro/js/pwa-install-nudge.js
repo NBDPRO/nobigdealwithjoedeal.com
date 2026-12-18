@@ -182,11 +182,13 @@
     // #mobile-nav (dashboard tab bar, z 1900) on phone viewports and
     // silently swallowed every tap on the nav until dismissed — "buttons
     // do nothing". customer.html has #nbd-quick-action-bar instead; clear
-    // whichever visible bar reaches highest.
+    // whichever visible bar reaches highest. The NBD OS desk's taskbar and a
+    // New version bar already up count too (2026-12-15: the banner sat over
+    // the taskbar's Start and task buttons).
     try {
       let barTop = window.innerHeight;
-      ['mobile-nav', 'nbd-quick-action-bar'].forEach((id) => {
-        const bar = document.getElementById(id);
+      ['mobile-nav', 'nbd-quick-action-bar', 'nbdUpdateBar', '.os-taskbar'].forEach((id) => {
+        const bar = id.charAt(0) === '.' ? document.querySelector(id) : document.getElementById(id);
         if (!bar) return;
         const r = bar.getBoundingClientRect();
         if (r.height > 0 && getComputedStyle(bar).display !== 'none' && r.top < window.innerHeight) {

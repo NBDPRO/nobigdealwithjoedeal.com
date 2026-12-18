@@ -287,7 +287,9 @@ ok('topSource = referral (3 non-deleted)', k.topSource === 'referral' && k.topSo
     { status: 'sent', total: 600 },
   ] });
   ok('unpaidAmount excludes void + draft, balanceDue 0 is 0 (1000 + 600 = 1600; got ' + a.unpaidAmount + ')', a.unpaidAmount === 1600);
-  ok('unpaidCount excludes void + draft (3; got ' + a.unpaidCount + ')', a.unpaidCount === 3);
+  // D2 (2026-12-10): the count is the invoices with money still due, the same
+  // set as Money's list, so the balanceDue-0 invoice is not counted either.
+  ok('unpaidCount excludes void + draft + nothing due (2; got ' + a.unpaidCount + ')', a.unpaidCount === 2);
 }
 
 console.log('\n──────────────────────────────────────────────────');

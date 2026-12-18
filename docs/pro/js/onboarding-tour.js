@@ -14,7 +14,8 @@
  * spotlight + tooltip, click outside or X dismisses, Esc dismisses.
  *
  * Storage:
- *   localStorage 'nbd-onboarding-complete' = '1' once dismissed/finished
+ *   localStorage 'nbd-onboarding-complete' = '1' once dismissed/finished,
+ *   and 'nbd-onboarding-complete:<uid>' for the signed-in account (CRM-045)
  *
  * Public API: window.OnboardingTour.start() / stop() / forceRestart()
  */
@@ -391,8 +392,29 @@
   // ────────────────────────────────────────────────────────────────────
   // Lifecycle
   // ────────────────────────────────────────────────────────────────────
+  // CRM-045 (2026-12-14): "first run" is per account, not per browser. The
+  // flag is also kept under the signed-in user's uid, and an account more
+  // than RETURNING_DAYS old is never a first run, whatever this browser holds.
+  const RETURNING_DAYS = 3;
+  function _uid() { try { return (window._user && window._user.uid) || null; } catch (e) { return null; } }
+  function _markDone() {
+    try {
+      localStorage.setItem(STORAGE_KEY, '1');
+      const u = _uid();
+      if (u) localStorage.setItem(STORAGE_KEY + ':' + u, '1');
+    } catch (e) {}
+  }
+  function _returningAccount() {
+    try {
+      const u = window._user;
+      if (u && localStorage.getItem(STORAGE_KEY + ':' + u.uid) === '1') return true;
+      const made = u && u.metadata && Date.parse(u.metadata.creationTime);
+      return !!(made && Date.now() - made > RETURNING_DAYS * 86400000);
+    } catch (e) { return false; }
+  }
+
   function complete() {
-    try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+    _markDone();
     document.getElementById('nbd-onb-tooltip')?.remove();
     document.getElementById('nbd-onb-spotlight')?.remove();
     if (_overlay) { _overlay.remove(); _overlay = null; }
@@ -450,8 +472,8 @@
     let attempts = 0;
     const t = setInterval(() => {
       attempts++;
-      // Only auto-start if leads have loaded (or 8s elapsed) AND there
-      // are zero leads. If they have any data we don't want to interrupt.
+      // Only auto-start if leads have loaded AND there are zero leads. If
+      // they have any data we don't want to interrupt.
       if (window._leadsLoaded || attempts > 80) {
         clearInterval(t);
         if (force) {
@@ -460,6 +482,12 @@
           setTimeout(() => start(true), 500);
           return;
         }
+        // CRM-045 (2026-12-14): a slow or failed first read is not "no leads".
+        // After 8 s with no answer the list was still [] and the tour popped
+        // up for a returning rep. Stand down without marking it done; the
+        // next boot decides again.
+        if (!window._leadsLoaded || window._loadLeadsLastError) return;
+        if (_returningAccount()) { _markDone(); return; }
         const leads = window._leads || [];
         if (leads.length === 0) {
           // Give the user a breath to take in the empty dashboard before
@@ -469,7 +497,7 @@
         } else {
           // Has leads — tour shouldn't fire, but mark it complete so we
           // don't keep polling on every page load
-          try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+          _markDone();
         }
       }
     }, 100);
@@ -478,7 +506,10 @@
   window.OnboardingTour = {
     start,
     stop: complete,
-    forceRestart: () => { try { localStorage.removeItem(STORAGE_KEY); } catch(e){} start(true); }
+    forceRestart: () => {
+      try { localStorage.removeItem(STORAGE_KEY); const u = _uid(); if (u) localStorage.removeItem(STORAGE_KEY + ':' + u); } catch(e){}
+      start(true);
+    }
   };
 
   // Auto-boot: wait for DOM + first paint
