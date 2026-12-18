@@ -1,0 +1,248 @@
+/**
+ * functions/pdf-templates.js — uploaded PDF templates (2026-12-18).
+ *
+ * A company uploads its own contract PDF as a template, marks on it where the
+ * customer's details go (filled in by the server) and where the customer
+ * signs, then makes a filled copy for one customer. The copy is an ordinary
+ * e-sign envelope DRAFT on that customer (esign-envelope.js), so it shows on
+ * the customer's Documents tab and its signing link comes from
+ * sendEsignEnvelope with sendEmail:false: a link the rep copies. Nothing here
+ * emails or texts anyone.
+ *
+ * pdfTemplates/{templateId} is server-only (firestore.rules default deny);
+ * the PDF sits at doc-templates/{uid}/{templateId}/template.pdf (storage.rules).
+ * A template may stand in for the built-in Roofing Contract (replaces:
+ * 'contract'); the built-in stays in code, so clearing that brings it back.
+ * Pure rules: pdf-template-logic.js.
+ */
+'use strict';
+
+const crypto = require('crypto');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { logger } = require('firebase-functions/v2');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
+
+const { callableRateLimit, assertNotViewer } = require('./shared');
+const { stampPdf, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
+const ESL = require('./esign-logic');
+const { sha256 } = require('./esign-io');
+const PT = require('./pdf-template-logic');
+
+const CORS_ORIGINS = [
+  'https://nobigdealwithjoedeal.com',
+  'https://www.nobigdealwithjoedeal.com',
+  'https://nobigdeal-pro.web.app',
+];
+const OPTS = { region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true };
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+
+function needUid(request) {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+  return uid;
+}
+
+async function loadOwnedTemplate(db, templateId, uid) {
+  if (typeof templateId !== 'string' || !PT.ID_RE.test(templateId)) throw new HttpsError('invalid-argument', 'Bad template id');
+  const snap = await db.doc(`pdfTemplates/${templateId}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Template not found');
+  const t = snap.data() || {};
+  if (t.ownerUid !== uid) throw new HttpsError('permission-denied', 'Not your template');
+  if (!PT.isOwnTemplatePath(t.sourcePath, t.ownerUid, templateId)) throw new HttpsError('failed-precondition', 'Template file is not readable');
+  return { ref: snap.ref, t };
+}
+
+async function download(path) {
+  try { const [buf] = await getStorage().bucket().file(path).download(); return buf; }
+  catch (e) {
+    logger.error('[pdfTemplates] download failed', { path, err: e.message });
+    throw new HttpsError('failed-precondition', 'Could not read the stored PDF');
+  }
+}
+
+function summary(id, t) {
+  const fields = Array.isArray(t.fields) ? t.fields : [];
+  const ms = t.updatedAt && t.updatedAt.toMillis ? t.updatedAt.toMillis() : (t.createdAt && t.createdAt.toMillis ? t.createdAt.toMillis() : 0);
+  return {
+    id, title: t.title || 'Template', pageCount: t.pageCount || 0,
+    fillCount: fields.filter((f) => f.fill).length,
+    signerFieldCount: fields.filter((f) => !f.fill).length,
+    signatory: t.signatory || '', replaces: t.replaces || null,
+    cancelFormsIncluded: t.cancelFormsIncluded === true, updatedAtMs: ms,
+  };
+}
+
+// createPdfTemplate — register a PDF the rep already uploaded to their own
+// doc-templates/ prefix. Geometry and digest are read server-side.
+exports.createPdfTemplate = onCall(Object.assign({ timeoutSeconds: 60, memory: '512MiB' }, OPTS), async (request) => {
+  const uid = needUid(request);
+  assertNotViewer(request.auth.token);
+  await callableRateLimit(request, 'createPdfTemplate', 10, 60_000);
+  const { templateId, sourcePath, title } = request.data || {};
+  if (typeof templateId !== 'string' || !PT.ID_RE.test(templateId)) throw new HttpsError('invalid-argument', 'Bad template id');
+  if (!PT.isOwnTemplatePath(sourcePath, uid, templateId)) throw new HttpsError('permission-denied', 'Template path is not readable');
+  const db = getFirestore();
+  if ((await db.doc(`pdfTemplates/${templateId}`).get()).exists) throw new HttpsError('already-exists', 'Template already exists');
+  try {
+    const [meta] = await getStorage().bucket().file(sourcePath).getMetadata();
+    if (Number(meta.size) > MAX_PDF_BYTES) throw new HttpsError('invalid-argument', 'PDF is larger than 25 MB');
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError('failed-precondition', 'Could not read the uploaded PDF');
+  }
+  const buf = await download(sourcePath);
+  if (buf.slice(0, 5).toString() !== '%PDF-') throw new HttpsError('invalid-argument', 'That file is not a PDF');
+  let pages;
+  try { pages = await readPdfGeometry(buf); }
+  catch (e) {
+    throw new HttpsError('invalid-argument', /encrypt/i.test(e.message || '')
+      ? 'That PDF is password-protected. Remove the password and re-upload.'
+      : 'That PDF could not be read. It may be corrupt.');
+  }
+  if (!pages.length || pages.length > 100) throw new HttpsError('invalid-argument', 'A template must have 1 to 100 pages');
+  const tok = request.auth.token || {};
+  await db.doc(`pdfTemplates/${templateId}`).set({
+    ownerUid: uid,
+    companyId: typeof tok.companyId === 'string' ? tok.companyId : uid,
+    title: (typeof title === 'string' ? title : '').trim().slice(0, 200) || 'Template',
+    sourcePath, sourceSha256: sha256(buf), sourceBytes: buf.length,
+    pages, pageCount: pages.length,
+    fields: [], signatory: '', replaces: null, cancelFormsIncluded: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return { templateId, pageCount: pages.length };
+});
+
+// savePdfTemplate — layout, name, contractor signature line, and whether it
+// stands in for the built-in Roofing Contract (only one template at a time).
+exports.savePdfTemplate = onCall(Object.assign({ timeoutSeconds: 30, memory: '256MiB' }, OPTS), async (request) => {
+  const uid = needUid(request);
+  assertNotViewer(request.auth.token);
+  await callableRateLimit(request, 'savePdfTemplate', 60, 60_000);
+  const d = request.data || {};
+  const db = getFirestore();
+  const { ref, t } = await loadOwnedTemplate(db, d.templateId, uid);
+  const patch = { updatedAt: FieldValue.serverTimestamp() };
+  if (d.fields !== undefined) {
+    try {
+      validateFields(d.fields, t.pageCount || (t.pages || []).length);
+      patch.fields = PT.sanitizeTemplateFields(d.fields);
+    } catch (e) { throw new HttpsError('invalid-argument', e.message); }
+  }
+  if (typeof d.title === 'string' && d.title.trim()) patch.title = d.title.trim().slice(0, 200);
+  if (d.signatory !== undefined) {
+    const s = PT.cleanSignatory(d.signatory);
+    if (typeof d.signatory === 'string' && d.signatory.trim() && !s) throw new HttpsError('invalid-argument', 'The signature line is longer than 120 characters');
+    patch.signatory = s;
+  }
+  if (typeof d.cancelFormsIncluded === 'boolean') patch.cancelFormsIncluded = d.cancelFormsIncluded;
+  if (d.replaces !== undefined) {
+    if (d.replaces !== null && !PT.REPLACEABLE.includes(d.replaces)) throw new HttpsError('invalid-argument', 'That built-in cannot be replaced');
+    patch.replaces = d.replaces;
+  }
+  if (patch.replaces) {
+    const others = await db.collection('pdfTemplates').where('ownerUid', '==', uid).where('replaces', '==', patch.replaces).get();
+    const batch = db.batch();
+    others.docs.forEach((o) => { if (o.id !== ref.id) batch.set(o.ref, { replaces: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true }); });
+    batch.set(ref, patch, { merge: true });
+    await batch.commit();
+  } else {
+    await ref.set(patch, { merge: true });
+  }
+  return { ok: true, template: summary(ref.id, Object.assign({}, t, patch, { updatedAt: null })) };
+});
+
+exports.listPdfTemplates = onCall(Object.assign({ timeoutSeconds: 30, memory: '256MiB' }, OPTS), async (request) => {
+  const uid = needUid(request);
+  await callableRateLimit(request, 'listPdfTemplates', 60, 60_000);
+  const snap = await getFirestore().collection('pdfTemplates').where('ownerUid', '==', uid).get();
+  const rows = snap.docs.map((s) => summary(s.id, s.data() || {}));
+  rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  return { templates: rows };
+});
+
+// The bytes go through this callable (as getEsignEnvelopeForOwner does) so no
+// permanent download token is ever minted for the template.
+exports.getPdfTemplateForOwner = onCall(Object.assign({ timeoutSeconds: 60, memory: '512MiB' }, OPTS), async (request) => {
+  const uid = needUid(request);
+  await callableRateLimit(request, 'getPdfTemplateForOwner', 30, 60_000);
+  const db = getFirestore();
+  const { t } = await loadOwnedTemplate(db, (request.data || {}).templateId, uid);
+  const buf = await download(t.sourcePath);
+  return Object.assign(summary(request.data.templateId, t), { fields: t.fields || [], pages: t.pages || [], pdf: buf.toString('base64') });
+});
+
+// fillPdfTemplate — one customer's filled copy, saved on that customer as an
+// e-sign envelope draft. No link is made and nothing is sent here.
+exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1GiB' }, OPTS), async (request) => {
+  const uid = needUid(request);
+  assertNotViewer(request.auth.token);
+  await callableRateLimit(request, 'fillPdfTemplate', 20, 60_000);
+  const { templateId, leadId } = request.data || {};
+  if (typeof leadId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(leadId)) throw new HttpsError('invalid-argument', 'Bad lead id');
+  const db = getFirestore();
+  const { t } = await loadOwnedTemplate(db, templateId, uid);
+  const leadSnap = await db.doc(`leads/${leadId}`).get();
+  if (!leadSnap.exists) throw new HttpsError('not-found', 'Customer not found');
+  const lead = leadSnap.data() || {};
+  if (lead.userId !== uid && !ESL.staffOfRecord(request.auth.token, lead)) throw new HttpsError('permission-denied', 'Not your customer');
+
+  const tenantKey = lead.companyId || lead.userId;
+  let profile = {};
+  try { const cp = await db.doc(`companyProfile/${tenantKey}`).get(); profile = cp.exists ? (cp.data() || {}) : {}; }
+  catch (e) { logger.warn('[fillPdfTemplate] profile read failed', { err: e.message }); }
+  const brand = profile.brand || {};
+  const companyName = brand.legalName || profile.legalName || profile.companyName || '';
+
+  const plan = PT.planFill(t, lead, { companyName, timeZone: profile.timezone || profile.timeZone });
+  if (plan.missing.length) throw new HttpsError('failed-precondition', PT.describeMissing(plan.missing));
+  if (!plan.signerFields.some((f) => f.required !== false && (f.type === 'signature' || f.type === 'initials'))) {
+    throw new HttpsError('failed-precondition', 'Mark where the customer signs on the template before making a copy.');
+  }
+
+  // Fail closed like createEsignEnvelope (flag docEvidenceFoundation).
+  const DE = require('./doc-evidence');
+  const gateOn = (await DE.flagForGate(db, uid, HttpsError)) || (lead.userId && lead.userId !== uid ? await DE.flagForGate(db, lead.userId, HttpsError) : false);
+  if (gateOn) {
+    const gaps = DE.serverContractGaps({ type: 'work_authorization', lead, profile, tenantKey, KyLaw: require('./ky-insurance-law'), html: '' });
+    if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
+  }
+
+  const src = await download(t.sourcePath);
+  const values = {};
+  Object.keys(plan.values).forEach((k) => { values[k] = { text: winAnsiSafe(plan.values[k].text) }; });
+  let out;
+  try { out = await stampPdf(src, plan.filled, values); }
+  catch (e) {
+    logger.error('[fillPdfTemplate] stamp failed', { templateId, err: e.message });
+    throw new HttpsError('internal', 'Could not fill the template');
+  }
+  const bytes = Buffer.from(out.bytes);
+  const envelopeId = 'tpl' + crypto.randomBytes(15).toString('base64url');
+  const sourcePath = `esign/${uid}/${leadId}/${envelopeId}/source.pdf`;
+  await getStorage().bucket().file(sourcePath).save(bytes, { contentType: 'application/pdf', resumable: false });
+  const pages = await readPdfGeometry(bytes);
+  const name = PT.customerName(lead);
+  await db.doc(`esign_envelopes/${envelopeId}`).set({
+    ownerUid: uid,
+    companyId: lead.companyId || null,
+    companyName,
+    leadId,
+    title: t.title || 'Document',
+    sourcePath, sourceSha256: sha256(bytes), sourceBytes: bytes.length,
+    pages, pageCount: pages.length,
+    fields: plan.signerFields,
+    // No email on purpose: the rep copies the link and shares it themselves.
+    signerName: name || null,
+    signerEmail: null,
+    cancelFormsIncluded: t.cancelFormsIncluded === true,
+    templateId,
+    templateSha256: t.sourceSha256 || null,
+    status: 'draft',
+    createdAt: FieldValue.serverTimestamp(),
+    audit: [{ event: 'created', at: Date.now(), by: uid, fromTemplate: templateId }],
+  });
+  logger.info('[fillPdfTemplate] copy made', { templateId, leadId, envelopeId });
+  return { envelopeId, leadId, title: t.title || 'Document', signerName: name || '' };
+});
