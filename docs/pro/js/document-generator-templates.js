@@ -2019,7 +2019,7 @@
       || (d.homeownerName || '').trim();
     const rewardLabel = (d.bonusAmount !== undefined && d.bonusAmount !== null && d.bonusAmount !== '')
       ? money(d.bonusAmount)
-      : 'Ask Us For Details!';
+      : '';  // Joe 2026-12-14: no reward wording unless the rep enters an amount
     // Lincoln's second look (2026-12-14): no default reward-terms line; a rep's
     // own terms still print.
     const terms = (d.terms || '').trim();
@@ -2054,11 +2054,11 @@
           <p style="margin:8px 0 0;font-size:14px;color:${A};">Refer them to ${C.name}!</p>
         </div>
         <div class="ref-body">
-          <div class="ref-reward">
-            <div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
-            <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>
+          ${(rewardLabel || d.referralCode) ? `<div class="ref-reward">
+            ${rewardLabel ? `<div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
+            <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>` : ''}
             ${d.referralCode ? `<div style="font-size:13px;color:${S};margin-top:10px;">Referral Code: <strong style="letter-spacing:0.04em;">${esc(d.referralCode)}</strong></div>` : ''}
-          </div>
+          </div>` : ''}
 
           <div class="ref-steps">
             <div style="font-size:13px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">How It Works</div>

@@ -14,11 +14,11 @@
    - FTC (16 CFR 465): the review ask goes to everyone — no rating first, no
      "if you were happy", nothing offered for it, and no referral in it. The
      referral ask never mentions a review.
-   - Referral amount is the flat $100 the server credits (functions/
-     referral-rewards.js REFERRAL_BONUS_USD; a test pins both). Kentucky
-     KRS 367.628(2) allows nothing over $100 to an insured: the draft
-     states the flat amount only, never ties it to a deductible, a claim or
-     an insurer, and never changes it for an insurance job.
+   - The referral draft names no amount (Joe 2026-12-14: the $100 offer
+     comes later as its own change). REFERRAL_BONUS_USD still mirrors the
+     server credit (functions/referral-rewards.js; a test pins both).
+     Kentucky KRS 367.628(2): the draft never ties anything to a
+     deductible, a claim or an insurer, and reads the same on an insurance job.
    - Channels: a text draft only with stored texting consent and no
      opt-out / do-not-contact flag; the text carries "Reply STOP to opt
      out." The rep is told to send 8am-9pm the customer's time.
@@ -74,14 +74,13 @@
     var co = str(opts.company).slice(0, 60);
     var first = firstName(lead);
     var hi = first ? 'Hi ' + first + ',' : 'Hi,';
-    var usd = '$' + REFERRAL_BONUS_USD;
     var out = { kind: kind, email: null, text: null, notes: [] };
     if (kind === 'review') {
       var body = 'thank you for choosing ' + (co || 'us') + ' for your project. Would you take a minute to leave us a Google review? Honest feedback, whatever it is, helps your neighbors pick a contractor: ' + link;
       if (canEmail(lead)) out.email = { subject: 'Would you leave ' + (co || 'us') + ' a quick Google review?', body: hi + '\n\n' + body[0].toUpperCase() + body.slice(1) + '\n\nThank you,' + (co ? '\n' + co : '') };
       if (canText(lead)) out.text = hi + ' ' + body + sign(co) + ' Reply STOP to opt out.';
     } else {
-      var ask = 'if a friend or neighbor ever needs roofing, siding or gutter work, you can send them our way with your own link: ' + link + ' When their job is completed and paid in full, we send you a ' + usd + ' thank-you.';
+      var ask = 'if a friend or neighbor ever needs roofing, siding or gutter work, you can send them our way with your own link: ' + link + '.';
       if (canEmail(lead)) out.email = { subject: 'Know a neighbor who needs work done?', body: hi + '\n\n' + ask[0].toUpperCase() + ask.slice(1) + '\n\nThank you,' + (co ? '\n' + co : '') };
       if (canText(lead)) out.text = hi + ' ' + ask + sign(co) + ' Reply STOP to opt out.';
     }

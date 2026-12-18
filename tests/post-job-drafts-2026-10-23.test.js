@@ -50,14 +50,14 @@ const rvAll = rv.email.subject + ' ' + rv.email.body + ' ' + rv.text;
 ok('has the review link in email and text', rv.email.body.includes('https://g.page/r/abc') && rv.text.includes('https://g.page/r/abc'));
 ok('text ends with STOP line', /Reply STOP to opt out\.$/.test(rv.text));
 ok('FTC: no rating gate, no incentive, no referral', !/if you (were|are) happy|5[- ]star|five star|\$\d|discount|gift|reward|referral|refer /i.test(rvAll));
-ok('negative control: referral draft does mention the amount', /\$100/.test(D.build('referral', base, { link: 'https://x.test/r' }).text));
+ok('negative control: referral draft does mention the link', /https:\/\/x\.test\/r/.test(D.build('referral', base, { link: 'https://x.test/r' }).text));
 ok('first name used', /^Hi Pat,/.test(rv.text));
 
 console.log('referral draft');
 const rf = D.build('referral', base, { link: 'https://nobigdealwithjoedeal.com/pro/refer.html?ref=L1&code=PAT-AB12', company: 'Test Roofing Co' });
 const rfAll = rf.email.subject + ' ' + rf.email.body + ' ' + rf.text;
-ok('flat $100 stated, paid-in-full condition stated', /\$100 thank-you/.test(rf.text) && /completed and paid in full/.test(rf.text));
-ok('no other dollar amount', (rfAll.match(/\$\d+/g) || []).every((x) => x === '$100'));
+ok('no reward stated: the ask ends with the link (Joe 2026-12-14)', !/thank-you|paid in full/.test(rfAll) && /your own link: https:\S+\.$/.test(rf.email.body.split('\n\n')[1]));
+ok('no dollar amount at all', !/\$\d/.test(rfAll));
 ok('KY: never ties the amount to a deductible, claim, insurer or discount', !/deductible|claim|insur|discount|rebate|waive|free roof/i.test(rfAll));
 ok('never mentions a review', !/review|rating|stars?/i.test(rfAll));
 ok('has the customer link', rf.text.includes('code=PAT-AB12') && rf.email.body.includes('code=PAT-AB12'));
@@ -110,7 +110,7 @@ function sandbox(lead) {
   ok('review asked: referral button shows, review button gone', /data-jco-draft="referral"/.test(s.panel.innerHTML) && !/data-jco-draft="review"/.test(s.panel.innerHTML));
   s.panel.handlers.click({ target: target('referral') });
   await new Promise((r) => setTimeout(r, 10));
-  ok('referral draft carries the link and $100', /code=PAT-1/.test(s.panel.innerHTML) && /\$100/.test(s.panel.innerHTML));
+  ok('referral draft carries the link and no dollar amount', /code=PAT-1/.test(s.panel.innerHTML) && !/\$\d/.test(s.panel.innerHTML));
   s = sandbox(Object.assign({}, base, { stage: 'closed', doNotContact: true }));
   s.win.JobCloseout.render();
   ok('negative control: do-not-contact shows no draft buttons', !/data-jco-draft/.test(s.panel.innerHTML));

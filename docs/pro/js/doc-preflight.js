@@ -1703,10 +1703,13 @@
           fields: [
             { key: 'referralCode', label: 'Referral Code', type: 'text', required: true,
               source: 'lead.referralCode', persist: PERSIST.LEAD, placeholder: 'Auto-generated or custom' },
-            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: true,
-              source: 'literal:100', persist: PERSIST.DOCUMENT },
+            // Joe 2026-12-14: no referral amount for now (a reward comes later
+            // as its own change), so the bonus and its terms start blank and
+            // the bonus is optional; the card prints no reward line when empty.
+            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: false,
+              source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'terms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Bonus paid after the referred job is paid in full. One bonus per referred job.',
+              source: 'literal:',
               persist: PERSIST.DOCUMENT }
           ]
         }

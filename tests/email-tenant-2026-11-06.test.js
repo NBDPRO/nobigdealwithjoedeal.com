@@ -48,7 +48,8 @@ const OAKS = { legalName: 'Oaks Roofing', contact: { phone: '(513) 555-0100' } }
   ok('another company\'s financing email does not name Acorn Finance', !/Acorn Finance/.test(oakPre.body) && /rates and terms you qualify for/.test(oakPre.body));
   const nbdDone = await build(NBD, 'closed');
   const oakDone = await build(OAKS, 'closed');
-  ok('NBD keeps the $100 referral bonus', /\$100 referral bonus/.test(nbdDone.body));
+  // Joe 2026-12-14 (Lincoln gate): no referral amount is named for now, NBD included.
+  ok('NBD names no referral amount but still asks for referrals', !/\$100/.test(nbdDone.body) && /appreciate the referral/.test(nbdDone.body), nbdDone.body);
   ok('another company\'s thank-you does not promise NBD\'s $100 bonus, but still asks for referrals', !/\$100/.test(oakDone.body) && /appreciate the referral/.test(oakDone.body));
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
