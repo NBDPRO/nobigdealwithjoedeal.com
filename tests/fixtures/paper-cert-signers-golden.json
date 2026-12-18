@@ -1,13 +1,13 @@
 {
-  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
-  "supplement_request.plain": "57bba5c3ee6f8b7302f6e6f6754a5f2307432661da493a82c122d462305d4950",
-  "supplement_request.signers": "57bba5c3ee6f8b7302f6e6f6754a5f2307432661da493a82c122d462305d4950",
-  "inspectionInsurance.plain": "78d827ddfce6c39ce3a979d8bf8c29d3468e2d7ee861cddab562a1c9f220855a",
-  "inspectionInsurance.signers": "78d827ddfce6c39ce3a979d8bf8c29d3468e2d7ee861cddab562a1c9f220855a",
+  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose. Regenerated 2026-12-14 (CRM-048..065, group 7) for supplement_request, inspectionInsurance, before_after_report and lien_waiver: real photos only, no 'Click to add photo' boxes, roof-check wording, legal entity name in the footer; warranty_certificate unchanged. Regenerated again 2026-12-14 (Lincoln review) for inspectionInsurance: the certification sentence only (pending counsel review).",
+  "supplement_request.plain": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
+  "supplement_request.signers": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
+  "inspectionInsurance.plain": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
+  "inspectionInsurance.signers": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
   "warranty_certificate.plain": "06d343b30dda7d7591a9cce5a2842b20491b19572350862a83398f4af18d8065",
   "warranty_certificate.signers": "36bede2258855eef305e87f863719e06166189708e4586ebe9a1dd38093f0708",
-  "before_after_report.plain": "4f85e2d880c169827c6ae1b46f20d0397d2f51f4e3718693e57dc6f500f8573d",
-  "before_after_report.signers": "4f85e2d880c169827c6ae1b46f20d0397d2f51f4e3718693e57dc6f500f8573d",
-  "lien_waiver.plain": "15aabe85d4dd22f18f3bc1d13aab1d4e5786e2d839cfda341558517fb6897abc",
-  "lien_waiver.signers": "b29bb7edfb12752bc294de30c3edaf4a286f4259176b8f9564e43f01e5de8e78"
+  "before_after_report.plain": "219160256fc72cb9e2c1efa6ed4b978b6d98ccb53adb43bbb3eaa6fa3baf713e",
+  "before_after_report.signers": "219160256fc72cb9e2c1efa6ed4b978b6d98ccb53adb43bbb3eaa6fa3baf713e",
+  "lien_waiver.plain": "6d829fa018ca256533f683c0612de23ba48945831f9372f3dba6dc1db06aee14",
+  "lien_waiver.signers": "eafbf3b788df206f9a6d40980e2da745d1a17d0c2b60aae4f06e8e41f9159a03"
 }

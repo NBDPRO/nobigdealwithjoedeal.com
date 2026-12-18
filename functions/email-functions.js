@@ -116,7 +116,7 @@ const BRANDED_EMAIL_TEMPLATE = (subject, content) => `
       ${content}
     </div>
     <div class="footer">
-      <p>No Big Deal Home Solutions | (859) 420-7382 | jd@nobigdealwithjoedeal.com</p>
+      <p>No Big Deal Home Solutions | (859) 420-7382 | info@nobigdealwithjoedeal.com</p>
       <p><a href="https://nobigdealwithjoedeal.com">Visit our website</a></p>
     </div>
   </div>

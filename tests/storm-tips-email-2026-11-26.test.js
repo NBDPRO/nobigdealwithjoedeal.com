@@ -230,7 +230,7 @@ function world(extraSeed, opts) {
     const bob = (await w.db.collection(S.STATE).doc(S.stateId('bob@example.com')).get()).data() || {};
     ok('…and is marked unsubscribed, off the schedule', bob.unsubscribed === true && bob.scheduleOn === false && !bob.lastSentAtMs, bob);
     const m = w.sent[0];
-    ok('sent from jd@ with reply-to jd@', m.from === T.FROM && m.reply_to === T.REPLY_TO);
+    ok('sent from jd@ with reply-to info@', m.from === T.FROM && m.reply_to === T.REPLY_TO && T.REPLY_TO === 'info@nobigdealwithjoedeal.com');
     ok('List-Unsubscribe + one-click headers', /^<https:\/\/nobigdealwithjoedeal\.com\/unsubscribe\/[A-Za-z0-9_-]{43}>$/.test(m.headers['List-Unsubscribe']) && m.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', m.headers);
     ok('footer: unsubscribe link + postal address in html and text, before </body>', /unsubscribe\//.test(m.html) && m.html.includes('123 Test St') && m.html.indexOf('123 Test St') < m.html.lastIndexOf('</body>') && m.text.includes('123 Test St') && /unsubscribe\//.test(m.text));
     ok('the subject is the first-hello issue', m.subject === T.issueById('first-hello').subject);

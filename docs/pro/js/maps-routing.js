@@ -3073,6 +3073,11 @@ async function exportDrawReport() {
   const total=lines.reduce((s,l)=>s+l.dist,0);
   const grouped={};
   lines.forEach(l=>{if(!grouped[l.name])grouped[l.name]={color:l.color,total:0,count:0};grouped[l.name].total+=l.dist;grouped[l.name].count++;});
+  // CRM-058 (2026-12-14): one row per closed facet — its pitch and its base
+  // and pitched area — so the report shows where the squares come from.
+  const _pitchName = { 1: 'Flat', 1.054: '4/12', 1.083: '5/12', 1.118: '6/12', 1.158: '7/12', 1.202: '8/12', 1.25: '9/12', 1.302: '10/12', 1.357: '11/12', 1.414: '12/12' };
+  const _facetRows = (Array.isArray(facets) ? facets : []).filter(f => f && f.closed && f.baseArea > 0);
+  const _escR = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${_t.isNbd ? 'NBD Drawing Report' : 'Drawing Report'}</title>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
   <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Barlow',sans-serif;padding:32px;max-width:850px;margin:0 auto;}
@@ -3088,23 +3093,28 @@ async function exportDrawReport() {
   .card .v{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:700;color:var(--orange,#BD5728);}
   .card .k{font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.05em;margin-top:3px;}
   .foot{margin-top:28px;padding-top:14px;border-top:1px solid #eee;display:flex;justify-content:space-between;font-size:10px;color:#999;}
-  .total-row td{font-weight:700;border-top:2px solid #eee;}</style></head><body>
+  .total-row td{font-weight:700;border-top:2px solid #eee;}
+  @media print{@page{size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}</style></head><body>
   <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Drawing Measurement Report</div></div>
-  <div><div class="addr">${addr}</div><div class="date">${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</div></div></div>
+  <div><div class="addr">${_esc(addr)}</div><div class="date">${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</div></div></div>
   <div class="cards">
     <div class="card"><div class="v">${document.getElementById('cr-base').textContent}</div><div class="k">Base Area</div></div>
     <div class="card"><div class="v">${document.getElementById('cr-pitched').textContent}</div><div class="k">Pitched Area</div></div>
     <div class="card"><div class="v">${document.getElementById('cr-waste').textContent}</div><div class="k">With Waste</div></div>
     <div class="card" style="background:var(--orange,#BD5728);border-color:var(--orange,#BD5728);"><div class="v" style="color:#fff;">${document.getElementById('cr-sq').textContent}</div><div class="k" style="color:rgba(255,255,255,.8);">Squares</div></div>
   </div>
+  ${_facetRows.length ? `<h2>Facets</h2>
+  <table><thead><tr><th>Facet</th><th>Pitch</th><th>Base Area</th><th>Pitched Area</th></tr></thead><tbody>
+  ${_facetRows.map(f=>`<tr><td>${_escR(f.label || f.name || 'Facet')}</td><td>${_pitchName[f.pitch] || ('×' + Number(f.pitch).toFixed(3))}</td><td>${Math.round(f.baseArea).toLocaleString('en-US')} sq ft</td><td>${Math.round(f.baseArea * f.pitch).toLocaleString('en-US')} sq ft</td></tr>`).join('')}
+  </tbody></table>` : ''}
   <h2>Line Summary</h2>
   <table><thead><tr><th>Type</th><th>Count</th><th>Total LF</th></tr></thead><tbody>
-  ${Object.entries(grouped).map(([n,v])=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${v.color};margin-right:6px;vertical-align:middle;"></span>${n}</td><td>${v.count}</td><td>${v.total.toFixed(1)} ft</td></tr>`).join('')}
+  ${Object.entries(grouped).map(([n,v])=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${_esc(v.color)};margin-right:6px;vertical-align:middle;"></span>${_esc(n)}</td><td>${v.count}</td><td>${v.total.toFixed(1)} ft</td></tr>`).join('')}
   <tr class="total-row"><td><b>TOTAL</b></td><td><b>${lines.length}</b></td><td><b>${total.toFixed(1)} ft</b></td></tr>
   </tbody></table>
   <h2>Individual Lines</h2>
   <table><thead><tr><th>Type</th><th>Length</th></tr></thead><tbody>
-  ${lines.map(l=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${l.color};margin-right:6px;vertical-align:middle;"></span>${l.name}</td><td>${l.dist.toFixed(1)} ft</td></tr>`).join('')}
+  ${lines.map(l=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${_esc(l.color)};margin-right:6px;vertical-align:middle;"></span>${_esc(l.name)}</td><td>${l.dist.toFixed(1)} ft</td></tr>`).join('')}
   </tbody></table>
   <div class="foot"><div>${_mrFootShort(_t)}</div><div>Measurements are estimates. Always verify on-site.</div></div>
   </body></html>`;

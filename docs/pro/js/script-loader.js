@@ -233,10 +233,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=51',
-      'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=31',
+      'js/document-generator.js?v=66',
+      'js/document-generator-templates.js?v=46',
+      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=44',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -319,7 +319,7 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
       'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=5',
+      'js/estimate-catalog-xactimate.js?v=15',
       'js/estimate-logic-engine.js?v=10',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -332,7 +332,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=16',
+      'js/estimates.js?v=24',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -347,22 +347,22 @@
       'js/estimate-finalization.js?v=22',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=115',
+      'js/estimate-v2-ui.js?v=116',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=13',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=7',
-      'js/supplement-ui.js?v=6',
+      'js/estimate-supplement.js?v=14',
+      'js/supplement-ui.js?v=13',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=10',
+      'js/job-templates-data.js?v=17',
       'js/job-templates.js?v=15',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=40',
@@ -406,8 +406,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=6'
+      'js/inspection-report-engine.js?v=17',
+      'js/photo-report.js?v=14'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -449,7 +449,7 @@
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
-      'js/warranty-cert.js?v=11'
+      'js/warranty-cert.js?v=12'
     ],
     // Theme engine cluster (2026-08-07). The 189-theme engine (162 KB) + its
     // four cosmetic companions were eager on every boot; they are a Settings/
@@ -533,7 +533,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=20',
+      'js/maps-routing.js?v=22',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off

@@ -263,7 +263,7 @@ exports.leadFollowUpSweep = onSchedule(
           const gated = await MessagingControls.guardEmail(db, {
             from: 'Joe Deal <jd@nobigdealwithjoedeal.com>',
             to: email,
-            reply_to: 'jd@nobigdealwithjoedeal.com',
+            reply_to: 'info@nobigdealwithjoedeal.com',
             subject: "We haven't connected yet — Joe",
             html: body.html,
             text: body.text,

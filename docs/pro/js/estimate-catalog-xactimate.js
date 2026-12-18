@@ -141,7 +141,7 @@
   A({ code:'RFG CAM2-GAF', name:'GAF Camelot II Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:195, lab:85,
       desc:'Luxury designer shingle with artisan-crafted dimensional depth. Lifetime warranty.', tier:'best',
       oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury designer shingle replacement matching original specification.',
+      reason:'Luxury designer shingle replacement, compatible with the original specification.',
       tags:['shingle','gaf','designer','luxury'] });
   A({ code:'RFG GS-GAF', name:'GAF Grand Sequoia', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:205, lab:88,
       tier:'best', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
@@ -150,7 +150,7 @@
   A({ code:'RFG SL-GAF', name:'GAF Slateline', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:245, lab:95,
       desc:'Slate-look designer shingle with deep shadow lines.', tier:'best',
       oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Slate-appearance shingle, matches original slate roof aesthetic.',
+      reason:'Slate-appearance shingle, compatible with the original slate roof profile.',
       tags:['shingle','gaf','designer','slate-look'] });
 
   // Owens Corning
@@ -199,7 +199,7 @@
   A({ code:'RFG GM-CT', name:'CertainTeed Grand Manor', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:265, lab:110,
       desc:'Top-tier luxury multi-layer shingle.', tier:'best',
       oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury multi-layer shingle, matching original specification.',
+      reason:'Luxury multi-layer shingle, compatible with the original specification.',
       tags:['shingle','certainteed','designer','luxury','multi-layer'] });
 
   // Atlas
@@ -373,19 +373,19 @@
   A({ code:'RFG RIDG-ARC', name:'Ridge Cap Shingles Architectural', sub:'ridge', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       desc:'Factory-formed architectural ridge cap (TimberTex / Ridglass / Mountain Ridge).', tier:'better',
       oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Architectural ridge cap matches field shingles and provides enhanced wind warranty.',
+      reason:'Architectural ridge cap compatible with the field shingles and provides enhanced wind warranty.',
       tags:['ridge','cap','architectural'], insuranceDefault:true });
   A({ code:'RFG RIDG-PRE', name:'Premium Designer Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Premium hip/ridge matches designer shingle field.',
+      tier:'best', reason:'Premium hip/ridge compatible with the designer shingle field.',
       tags:['ridge','cap','designer','premium'] });
   A({ code:'RFG RIDG-IMP', name:'Impact-Rated Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.50, lab:1.85,
-      tier:'best', reason:'Impact-rated ridge cap matches Class 4 impact field shingles.',
+      tier:'best', reason:'Impact-rated ridge cap compatible with Class 4 impact field shingles.',
       tags:['ridge','cap','impact','class4'] });
   A({ code:'RFG HIPC', name:'Hip Cap Shingles', sub:'hip', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       tier:'any', reason:'Hip cap required at hip junctions.',
       tags:['hip','cap'] });
   A({ code:'RFG HIPC-PRE', name:'Hip Cap Shingles Designer', sub:'hip', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Designer hip cap matches luxury shingle field.',
+      tier:'best', reason:'Designer hip cap compatible with the luxury shingle field.',
       tags:['hip','cap','designer'] });
 
   // ═════════════════════════════════════════════════════════
@@ -602,7 +602,7 @@
       tier:'best', reason:'Tongue & groove plywood for enhanced seam strength.',
       tags:['decking','plywood','tongue-groove','t&g'] });
   A({ code:'RFG BRD', name:'Board Decking Replacement (1x6 Pine)', sub:'decking', cat:'roofing', unit:'LF', mat:2.25, lab:1.85,
-      tier:'any', reason:'Board decking replacement matching existing construction.',
+      tier:'any', reason:'Board decking replacement compatible with the existing construction.',
       tags:['decking','board','pine','legacy'] });
   A({ code:'RFG STRUCT', name:'Structural Repair (Rafter/Truss)', sub:'decking', cat:'roofing', unit:'HR', mat:15, lab:85,
       desc:'Sistering or replacing damaged rafter / truss member.', tier:'any',
@@ -695,10 +695,10 @@
       tier:'better', reason:'Steel 3x4 downspout for impact-prone areas.',
       tags:['downspout','3x4','steel'] });
   A({ code:'GTR DSP-RD', name:'Downspout Round Aluminum 4"', sub:'downspout', cat:'gutters', unit:'LF', mat:7.85, lab:2.85,
-      tier:'better', reason:'Round downspout for traditional/half-round gutter match.',
+      tier:'better', reason:'Round downspout compatible with traditional/half-round gutters.',
       tags:['downspout','round','aluminum'] });
   A({ code:'GTR DSP-CU', name:'Downspout Copper 3x4', sub:'downspout', cat:'gutters', unit:'LF', mat:18.50, lab:3.85,
-      tier:'best', reason:'Copper downspout for historic restoration match.',
+      tier:'best', reason:'Copper downspout for historic restoration compatibility.',
       tags:['downspout','copper','historic'] });
   A({ code:'GTR GG-MESH', name:'Gutter Guard Standard Mesh', sub:'guards', cat:'gutters', unit:'LF', mat:5.85, lab:2.85,
       tier:'better', reason:'Gutter mesh guard prevents leaf buildup.',
@@ -980,7 +980,7 @@
       reason:'Commercial building permit required for commercial roofing.',
       tags:['permits','commercial'] });
   A({ code:'PRM HIS', name:'Historic District Permit Surcharge', sub:'permits', cat:'permits', unit:'JOB', mat:225, lab:85,
-      tier:'any', reason:'Historic district review surcharge for approved material matching.',
+      tier:'any', reason:'Historic district review surcharge for approved material compatibility.',
       tags:['permits','historic','surcharge'] });
   A({ code:'PRM HOA', name:'HOA Architectural Review Fee', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       tier:'any', reason:'HOA architectural review fee and documentation submission.',

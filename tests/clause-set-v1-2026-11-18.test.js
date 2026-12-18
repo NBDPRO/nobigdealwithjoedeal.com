@@ -7,6 +7,9 @@
  *      renderer changed: client contract / proposal / work authorization HTML, the server e-sign PDF)
  *      2026-12-11: the six contract.* hashes re-recorded when the shipped dispute default moved from
  *      "mediation or binding arbitration" to mediation first, then courts (DISP-3); nothing else changed.
+ *      2026-12-14: the six contract.* and two proposal.* hashes re-recorded for the CRM master fix list
+ *      (CRM-0xx G7): "Page X of Y" print footer, the legal name in the footer, and no empty photo
+ *      placeholders on proposals. No clause text changed; the three PDF hashes are untouched.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

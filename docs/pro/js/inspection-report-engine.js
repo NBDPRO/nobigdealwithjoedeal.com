@@ -51,13 +51,13 @@
   const TEMPLATES = {
     FULL_INSPECTION: {
       id: 'full-inspection',
-      name: 'Full Roof Inspection Report',
-      description: 'Comprehensive roof inspection with components checklist',
+      name: 'Roof Condition Report',
+      description: 'Full roof check with components checklist',
       icon: '📋'
     },
     STORM_DAMAGE: {
       id: 'storm-damage',
-      name: 'Storm Damage Assessment',
+      name: 'Storm Damage Report',
       description: 'Hail/wind damage documentation — what was observed, for the homeowner’s records',
       icon: '⛈️'
     },
@@ -93,7 +93,7 @@
     'Tear-off', 'Decking repair/replacement', 'Ice & water shield',
     'Synthetic underlayment', 'Drip edge', 'Starter strip', 'Field shingles',
     'Ridge caps', 'Pipe boots', 'Wall flashing', 'Chimney flashing',
-    'Valley metal', 'Ventilation', 'Gutters', 'Cleanup', 'Final inspection'
+    'Valley metal', 'Ventilation', 'Gutters', 'Cleanup', 'Final walk-through'
   ];
 
   // Report storage
@@ -313,7 +313,7 @@
           break;
       }
 
-      return html;
+      return this._stampPageNumbers(html);
     },
 
     /**
@@ -336,13 +336,20 @@
         return s + (isFinite(c) ? c : 0);
       }, 0);
 
+      // Unit / Code columns print only when a row carries one (CRM-056): the
+      // builder's scope rows have neither today, legacy drafts and imported
+      // rows may.
+      const _rows = Array.isArray(estimatedWork) ? estimatedWork : [];
+      const hasUnit = _rows.some(it => it && String(it.unit || '').trim());
+      const hasCode = _rows.some(it => it && String(it.code || it.xactCode || '').trim());
+
       const html = `
         <!DOCTYPE html>
         <html>
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Roof Inspection Report</title>
+          <title>Roof Condition Report</title>
           <style>
             ${this._getPrintStyles()}
           </style>
@@ -355,7 +362,7 @@
                 <div class="brand-logo" style="font-size: 24px; font-weight: bold; color: ${BRAND.colors.navy};display:flex;align-items:center;gap:12px;">
                   ${this._brandLogoImg()}<span>${this._escapeHtml(BRAND.name)}</span>
                 </div>
-                <div class="cover-title">FULL ROOF INSPECTION REPORT</div>
+                <div class="cover-title">ROOF CONDITION REPORT</div>
               </div>
 
               <div class="cover-content">
@@ -370,12 +377,12 @@
                 </div>
 
                 <div class="cover-section">
-                  <h3>Inspection Date</h3>
+                  <h3>Report Date</h3>
                   <p>${this._escapeHtml(inspectionDate || new Date().toLocaleDateString())}</p>
                 </div>
 
                 <div class="cover-section">
-                  <h3>Inspector</h3>
+                  <h3>Prepared By</h3>
                   <p>${this._escapeHtml(inspectorName || 'N/A')}</p>
                 </div>
               </div>
@@ -456,7 +463,7 @@
             <!-- DAMAGE ASSESSMENT -->
             ${damageAssessment.type ? `
             <div class="page">
-              <h1>Damage Assessment</h1>
+              <h1>Damage Findings</h1>
 
               <table class="info-table">
                 <tr>
@@ -491,7 +498,7 @@
               <div class="photo-grid">
                 ${data.photos.map(photo => `
                   <div class="photo-item">
-                    <img src="${this._escapeHtml(photo.url)}" alt="Inspection photo">
+                    <img src="${this._escapeHtml(photo.url)}" alt="Roof photo">
                     ${photo.description ? `<p class="photo-caption">${this._escapeHtml(photo.description)}</p>` : ''}
                     ${photo.stamp ? `<p class="photo-caption photo-stamp">${this._escapeHtml(photo.stamp)}</p>` : ''}
                     ${this._renderPhotoAIAnalysis(photo)}
@@ -520,8 +527,10 @@
                     <th>Area</th>
                     <th>Description</th>
                     <th>Severity</th>
+                    ${hasUnit ? '<th>Unit</th>' : ''}
+                    ${hasCode ? '<th>Code</th>' : ''}
                     <th>Qty</th>
-                    <th>Cost</th>
+                    <th>Price</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -533,6 +542,8 @@
                       <td>${this._escapeHtml(item.area || '')}</td>
                       <td>${this._escapeHtml(item.description || item.item || '')}${item.notes ? `<div style="font-size:11px;color:#666;margin-top:3px;">${this._escapeHtml(item.notes)}</div>` : ''}</td>
                       <td>${this._escapeHtml(item.severity || '')}</td>
+                      ${hasUnit ? `<td>${this._escapeHtml(item.unit || '')}</td>` : ''}
+                      ${hasCode ? `<td>${this._escapeHtml(item.code || item.xactCode || '')}</td>` : ''}
                       <td>${this._escapeHtml(String(qty)) || '—'}</td>
                       <td>${isFinite(cost) ? '$' + cost.toLocaleString('en-US') : '—'}</td>
                     </tr>
@@ -541,7 +552,7 @@
                 ${scopeTotal > 0 ? `
                 <tfoot>
                   <tr>
-                    <td colspan="4" style="text-align:right;font-weight:bold;">Estimated total scope value</td>
+                    <td colspan="${4 + (hasUnit ? 1 : 0) + (hasCode ? 1 : 0)}" style="text-align:right;font-weight:bold;">Estimated total price</td>
                     <td style="font-weight:bold;">$${scopeTotal.toLocaleString('en-US')}</td>
                   </tr>
                 </tfoot>
@@ -552,10 +563,10 @@
 
             <!-- SIGNATURE PAGE -->
             <div class="page">
-              <h1>Inspector Certification</h1>
+              <h1>Prepared By</h1>
 
               <div style="margin-top: 40px;">
-                <p><strong>Inspector Name:</strong> ${this._escapeHtml(inspectorName || '________')}</p>
+                <p><strong>Name:</strong> ${this._escapeHtml(inspectorName || '________')}</p>
                 <p style="margin-top: 30px;"><strong>Signature:</strong> _________________________ <strong>Date:</strong> _______________</p>
               </div>
 
@@ -563,8 +574,8 @@
 
               <h2>Disclaimer</h2>
               <p style="font-size: 11px; line-height: 1.6;">
-                This inspection report is based on visual observation only and does not constitute a warranty or guarantee.
-                Opinions expressed are those of the inspector and may be subject to change upon further investigation.
+                This roof condition report is based on visual observation only and does not constitute a warranty or guarantee.
+                Opinions expressed are those of the preparer and may be subject to change upon further investigation.
                 This report does not provide structural engineering analysis or estimate future maintenance costs.
                 For detailed analysis, consult with a professional engineer or contractor.
               </p>
@@ -598,7 +609,7 @@
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Storm Damage Assessment</title>
+          <title>Storm Damage Report</title>
           <style>
             ${this._getPrintStyles()}
           </style>
@@ -611,7 +622,7 @@
                 <div class="brand-logo" style="font-size: 24px; font-weight: bold; color: ${BRAND.colors.navy};display:flex;align-items:center;gap:12px;">
                   ${this._brandLogoImg()}<span>${this._escapeHtml(BRAND.name)}</span>
                 </div>
-                <div class="cover-title">STORM DAMAGE ASSESSMENT</div>
+                <div class="cover-title">STORM DAMAGE REPORT</div>
               </div>
 
               <div class="cover-content">
@@ -631,7 +642,7 @@
                 </div>
 
                 <div class="cover-section">
-                  <h3>Inspector</h3>
+                  <h3>Prepared By</h3>
                   <p>${this._escapeHtml(inspectorName || 'N/A')}</p>
                 </div>
               </div>
@@ -669,9 +680,9 @@
               </table>
             </div>
 
-            <!-- EXTERIOR INSPECTION SUMMARY -->
+            <!-- EXTERIOR SUMMARY -->
             <div class="page">
-              <h1>Exterior Inspection Summary</h1>
+              <h1>Exterior Roof Check Summary</h1>
 
               ${this._renderDamageSection('Roof', roofDamage)}
               ${this._renderDamageSection('Siding', sidingDamage)}
@@ -709,7 +720,7 @@
             <!-- INTERIOR DAMAGE -->
             ${Object.keys(interiorDamage).length > 0 ? `
             <div class="page">
-              <h1>Interior Damage Assessment</h1>
+              <h1>Interior Damage Findings</h1>
 
               <table class="info-table">
                 ${interiorDamage.waterStains ? `
@@ -789,7 +800,7 @@
               ` : ''}
 
               ${notes ? `
-              <h2 style="margin-top: 20px;">Inspector Notes</h2>
+              <h2 style="margin-top: 20px;">Notes</h2>
               <p>${this._escapeHtml(notes)}</p>
               ` : ''}
             </div>
@@ -908,6 +919,8 @@
                 <thead>
                   <tr>
                     <th>Description</th>
+                    <th>Code</th>
+                    <th>Unit</th>
                     <th>Reason</th>
                     <th>Qty</th>
                     <th>Unit Cost</th>
@@ -921,8 +934,9 @@
                       <tr>
                         <td>
                           <strong>${this._escapeHtml(item.description || '')}</strong>
-                          ${item.xactCode ? `<br><small>Xact Code: ${this._escapeHtml(item.xactCode)}</small>` : ''}
                         </td>
+                        <td>${this._escapeHtml(item.xactCode || item.code || '')}</td>
+                        <td>${this._escapeHtml(item.unit || '')}</td>
                         <td>${this._escapeHtml(item.reason || '')}</td>
                         <td>${item.quantity || '—'}</td>
                         <td>$${parseFloat(item.unitCost || 0).toFixed(2)}</td>
@@ -956,15 +970,15 @@
 
             <!-- INSPECTOR NOTES & SIGN-OFF -->
             <div class="page">
-              <h1>Inspector Certification</h1>
+              <h1>Prepared By</h1>
 
               ${notes ? `
-              <h2>Inspector Notes</h2>
+              <h2>Notes</h2>
               <p>${this._escapeHtml(notes)}</p>
               ` : ''}
 
               <div style="margin-top: 40px;">
-                <p><strong>Inspector Name:</strong> ${this._escapeHtml(inspectorName || '________')}</p>
+                <p><strong>Name:</strong> ${this._escapeHtml(inspectorName || '________')}</p>
                 <p style="margin-top: 30px;"><strong>Signature:</strong> _________________________ <strong>Date:</strong> _______________</p>
               </div>
             </div>
@@ -1269,6 +1283,7 @@
         }
 
         .page {
+          position: relative;
           width: 8.5in;
           height: 11in;
           padding: 0.5in;
@@ -1278,6 +1293,18 @@
           border: 1px solid #ddd;
           background: white;
           overflow: hidden;
+        }
+
+        .page-num {
+          position: absolute;
+          right: 0.5in;
+          bottom: 0.2in;
+          font-size: 9px;
+          color: #666;
+        }
+
+        .cover-page .page-num {
+          color: rgba(255,255,255,.85);
         }
 
         .cover-page {
@@ -1972,6 +1999,7 @@
               <div class="line-item" data-index="${idx}">
                 <input type="text" placeholder="Description" value="${this._escapeHtml(item.description || '')}" class="item-description">
                 <input type="text" placeholder="Xact Code" value="${this._escapeHtml(item.xactCode || '')}" class="item-code">
+                <input type="text" placeholder="Unit" value="${this._escapeHtml(item.unit || '')}" class="item-unit">
                 <input type="number" placeholder="Qty" value="${item.quantity || ''}" class="item-qty" step="0.01">
                 <input type="number" placeholder="Unit Cost" value="${item.unitCost || ''}" class="item-cost" step="0.01">
                 <input type="text" placeholder="Reason" value="${this._escapeHtml(item.reason || '')}" class="item-reason">
@@ -2672,6 +2700,7 @@
           items.push({
             description: row.querySelector('.item-description')?.value || '',
             xactCode: row.querySelector('.item-code')?.value || '',
+            unit: row.querySelector('.item-unit')?.value || '',
             quantity: row.querySelector('.item-qty')?.value || '',
             unitCost: row.querySelector('.item-cost')?.value || '',
             reason: row.querySelector('.item-reason')?.value || ''
@@ -2843,7 +2872,7 @@
       // Tenant-resolved prefix. Same class as the estimate/photo-report server
       // renders: functions/render-pdf.js takes this string verbatim, so it is
       // what lands on the homeowner's or adjuster's disk.
-      const _inspBase = 'Inspection-' + slug + '-' + payload.reportNumber + '.pdf';
+      const _inspBase = 'Roof-Condition-Report-' + slug + '-' + payload.reportNumber + '.pdf';
       const filename = window._tenantFileName ? await window._tenantFileName(_inspBase) : _inspBase;
 
       const r = await fn({
@@ -2857,7 +2886,7 @@
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open({
           url:      data.url,
-          title:    'Inspection Report' + (payload.leadName ? ' — ' + payload.leadName : ''),
+          title:    'Roof Condition Report' + (payload.leadName ? ' — ' + payload.leadName : ''),
           filename: data.filename || filename,
           leadId:   state.leadId,
         });
@@ -2900,7 +2929,7 @@
       // Stat cards — pulled from inspection meta + content counts.
       const stats = [
         { label: 'Total Squares', value: d.totalSquares || '—', sub: d.roofType || '' },
-        { label: 'Components Inspected', value: String(findings.length), sub: 'rated Good → Critical' },
+        { label: 'Components Checked', value: String(findings.length), sub: 'rated Good → Critical' },
         { label: 'Scope Items', value: String((d.estimatedWork || []).length), sub: 'recommended for follow-up' },
       ];
 
@@ -2990,7 +3019,7 @@
       }, 0);
 
       const summary = {
-        headline: 'Inspection findings & recommended scope',
+        headline: 'Roof check findings & recommended scope',
         body: d.damageAssessment && d.damageAssessment.summary
           ? d.damageAssessment.summary
           : '',
@@ -3010,7 +3039,7 @@
 
       const inspectorName = d.inspectorName
         || (window._user && (window._user.displayName || window._user.email))
-        || (isNbd ? 'NBD Inspector' : (_b.legalName ? (_b.legalName + ' Inspector') : 'Inspector'));
+        || (isNbd ? 'NBD Representative' : (_b.legalName ? (_b.legalName + ' Representative') : 'Representative'));
 
       const inspectionDateRaw = d.inspectionDate || new Date();
       const inspectionDateFmt = (function () {
@@ -3033,12 +3062,12 @@
       };
       const preparedBy = {
         name:  inspectorName,
-        role:  'Inspector · ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
+        role:  'Prepared by · ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
         phone: isNbd ? '(859) 420-7382' : (_bc.phone || ''),
-        email: isNbd ? 'jd@nobigdealwithjoedeal.com' : (_bc.email || ''),
+        email: isNbd ? 'info@nobigdealwithjoedeal.com' : (_bc.email || ''),
       };
       const projectMeta = [
-        { label: 'Inspection Date', value: inspectionDateFmt },
+        { label: 'Report Date', value: inspectionDateFmt },
         { label: 'Claim No.',       value: lead.claimNumber || '—' },
         { label: 'Report No.',      value: reportNumber },
       ];
@@ -3063,7 +3092,7 @@
         coverPhoto:    (photos[0] && photos[0].url) || null,
         coverCaption:  (photos[0] && photos[0].caption) || (photos[0] && photos[0].area) || null,
         coverTagline:  'Where your roof<br>stands today.',
-        coverSub:      'A visual record of the property at the time of inspection — components, conditions, and the scope we recommend bringing the roof back to standard.',
+        coverSub:      'A visual record of the property at the time of the roof check — components, conditions, and the scope we recommend bringing the roof back to standard.',
         preparedFor,
         preparedBy,
         projectMeta,
@@ -3167,7 +3196,7 @@
         if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
           window.NBDDocViewer.open({
             html:     report.html,
-            title:    report.title || ('Inspection Report' + (report.leadName ? ' — ' + report.leadName : '')),
+            title:    report.title || ('Roof Condition Report' + (report.leadName ? ' — ' + report.leadName : '')),
             filename: (report.title || 'inspection-report') + '.html',
           });
         } else {
@@ -3244,6 +3273,24 @@
     },
 
     /**
+     * Real "Page X of Y" on every printed page (CRM-051, 2026-12-14). Each
+     * report page is a fixed 8.5x11in .page box that prints as one sheet, so
+     * the count is known when the HTML is built: stamp a footer into every
+     * page instead of relying on CSS page counters. Pure.
+     */
+    _stampPageNumbers(html) {
+      if (!html) return html;
+      const re = /<div class="page( [^"]*)?">/g;
+      const total = (String(html).match(re) || []).length;
+      if (!total) return html;
+      let n = 0;
+      return String(html).replace(re, (m) => {
+        n++;
+        return m + '<div class="page-num">Page ' + n + ' of ' + total + '</div>';
+      });
+    },
+
+    /**
      * "Oct 4, 2026 · 2:14 PM · On-site" for one photo (2026-10-04), or ''.
      * Time is the capture time photo-engine pinned (capturedAt), then EXIF,
      * then the doc's write time. "On-site" only when the capture's GPS fix
@@ -3261,13 +3308,16 @@
         if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
         return 0;
       };
-      const ms = toMs(p.capturedAt) || toMs(p.exif && p.exif.takenAt) || toMs(p.createdAt) || toMs(p.uploadedAt);
+      const taken = toMs(p.capturedAt) || toMs(p.exif && p.exif.takenAt);
+      // CRM-052: with no capture time, the only date is the upload's write
+      // time. Say so, so an upload date never reads as the day it was taken.
+      const ms = taken || toMs(p.createdAt) || toMs(p.uploadedAt);
       if (!ms) return '';
       const d = new Date(ms);
       if (isNaN(d.getTime())) return '';
       const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-      return date + ' · ' + time + (p.onSite === true ? ' · On-site' : '');
+      return (taken ? '' : 'Uploaded ') + date + ' · ' + time + (p.onSite === true ? ' · On-site' : '');
     },
 
     /**
@@ -3303,8 +3353,8 @@
         }
         const ref = await window.addDoc(window.collection(window.db, 'leads', leadId, 'documents'), {
           type: 'inspection_report',
-          typeName: tpl.name || 'Inspection Report',
-          filename: (tpl.name || 'Inspection Report') + ' — ' + day,
+          typeName: tpl.name || 'Roof Condition Report',
+          filename: (tpl.name || 'Roof Condition Report') + ' — ' + day,
           htmlPath,
           source: 'inspection_report',
           templateId: templateId || null,
@@ -3349,7 +3399,7 @@
       const kind = (t === 'hail' || t === 'wind' || t === 'tornado') ? t : 'storm';
       return observed
         ? 'Damage consistent with ' + this._escapeHtml(kind) + ' was observed at this property. The homeowner may contact their insurer; whether to file a claim is the homeowner’s decision.'
-        : 'No damage consistent with ' + this._escapeHtml(kind) + ' was observed during this inspection.';
+        : 'No damage consistent with ' + this._escapeHtml(kind) + ' was observed during this roof check.';
     },
 
     /**
@@ -3409,7 +3459,7 @@
           background:${sev.bg}; color:${sev.fg};
           font-size:11px; line-height:1.4;">
           <div style="font-weight:700; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.3px;">
-            AI Assessment — ${this._escapeHtml(sev.label)}
+            AI Photo Note — ${this._escapeHtml(sev.label)}
           </div>
           ${obs ? `<ul style="margin:0; padding-left:16px;">${obs}</ul>` : ''}
         </div>`;
