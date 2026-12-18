@@ -208,7 +208,10 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7'
+      'js/rep-report-generator.js?v=7',
+      // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
+      'js/seven-basics-logic.js?v=1',
+      'js/reports-basics.js?v=1'
     ],
     // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
     // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
@@ -323,7 +326,7 @@
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=3',
+      'js/margin-floor.js?v=4',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -351,8 +354,8 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=6',
-      'js/supplement-ui.js?v=5',
+      'js/estimate-supplement.js?v=7',
+      'js/supplement-ui.js?v=6',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI

@@ -16,6 +16,8 @@
  * The Thumbtack Opportunities approval cards (flag thumbtackOpportunities, opp-approval.js) render as
  * one more section at the top of this overlay when that second flag is on; this file only asks for
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
+ * The Touch cadence section (flag leadCadence, lead-cadence.js, 2026-12-17) joins at the bottom the
+ * same way: each open lead's bucket, touches logged vs due, next touch due. A reminder only.
  *
  * Ships DARK behind the `followUpBoard` feature flag (feature_flags/_default).
  * Absent / false = the toolbar button stays hidden and nothing is read or
@@ -188,6 +190,8 @@
     if (d.held.dnc) held.push(d.held.dnc + ' marked do-not-contact');
     if (d.held.snoozed) held.push(d.held.snoozed + ' snoozed');
     if (held.length) h += '<p class="fub-foot">Not shown: ' + esc(held.join(' · ')) + '.</p>';
+    var cad = w.NBDLeadCadence;
+    if (cad && typeof cad.html === 'function') h += cad.html();   // '' unless leadCadence is on
     return h;
   }
   function paint() {
@@ -210,12 +214,14 @@
     doc.body.appendChild(overlay);
     paint();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
+    if (w.NBDLeadCadence && typeof w.NBDLeadCadence.open === 'function') w.NBDLeadCadence.open(paint);   // reads the logged touches, repaints when they land
     await loadWaiting();
     paint();
     return true;
   }
   function close() {
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
+    if (w.NBDLeadCadence && typeof w.NBDLeadCadence.close === 'function') w.NBDLeadCadence.close();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     overlay = null;
   }

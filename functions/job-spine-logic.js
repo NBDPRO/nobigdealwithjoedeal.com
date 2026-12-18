@@ -251,7 +251,32 @@ function movePayload(lead, plan, ctx, fv) {
   // The first move onto Install Done records when, once (2026-11-09; the
   // client's commitStageChange does the same). A stored date is never replaced.
   if (plan.to === 'install_complete' && !(lead && lead.installCompletedAt)) p.installCompletedAt = fv.serverTimestamp();
+  // Roof check set / held (2026-12-17, Reports -> Seven basics; the client's
+  // commitStageChange does the same): a Cal.com booking records appointmentSetAt,
+  // the first move onto a stage that only comes after the visit records
+  // appointmentHeldAt (and appointmentSetAt if nothing set it). Once each; a
+  // stored date is never replaced.
+  if (ctx && ctx.event === 'booked' && !(lead && lead.appointmentSetAt)) p.appointmentSetAt = fv.serverTimestamp();
+  if (apptHeldStage(plan.to)) {
+    if (!(lead && lead.appointmentHeldAt)) p.appointmentHeldAt = fv.serverTimestamp();
+    if (!(lead && lead.appointmentSetAt) && !p.appointmentSetAt) p.appointmentSetAt = fv.serverTimestamp();
+  }
   return { payload: p, historyEvent };
+}
+
+// The stages that only come after the roof check: the same list as
+// docs/pro/js/stage-write.js _APPT_HELD_KEYS (tests/seven-basics-2026-12-17.test.js
+// pins them equal), plus any sold stage (job / won, warranty_claim aside).
+const APPT_HELD_KEYS = [
+  'inspected',
+  'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done', 'scope_received',
+  'estimate_submitted', 'supplement_requested', 'supplement_approved',
+  'estimate_sent_cash', 'negotiating', 'prequal_sent', 'loan_approved',
+  'service_quoted', 'service_approved', 'contract_signed',
+];
+function apptHeldStage(key) {
+  const role = stageRoles.roleFromKey(key);
+  return APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
 }
 
 function stageLabel(key) { return STAGE_LABELS[key] || key; }
@@ -573,6 +598,7 @@ module.exports = {
   EVENTS, EVENT_TABLE, EVENT_LABELS, JOB_TYPE_KEYS, STAGE_RANK, STAGE_LABELS, LEGACY_MAP, STAGE_ACTIONS,
   FILED_FIELD_BY_DOC_TYPE, SOLD_TIERS,
   normalizeStageKey, jobTypeOf, isDeleted, planJobEvent, needsClosedAt, movePayload, stageLabel,
+  APPT_HELD_KEYS, apptHeldStage,
   actionsForStage, preferredActionFor, stageGetsTask, stageEntryTask, todayYmdEt, markerId, moveNoteText,
   cleanMeta, envelopeIsContract, invoiceEvents, reversedInvoiceEvents, planJobEventUndo, undoPayload, undoNoteText, soldTierPatch, soldTierNeedsEstimate, reviewTaskId, reviewRequestTask,
 };

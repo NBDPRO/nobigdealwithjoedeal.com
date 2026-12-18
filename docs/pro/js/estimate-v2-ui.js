@@ -294,7 +294,11 @@
     // chosen package's price per square, and every package above it by the
     // same dollars, so Good / Better / Best stays in order (the ladder rule Jo
     // approved for the catalog, 2026-11-09). This estimate only.
-    floorPerSq: null
+    floorPerSq: null,
+    // A discount the rep is thinking about, in cents before tax (2026-12-17).
+    // A what-if for the internal line under the total: it never changes the
+    // price, is never saved, and no customer document reads it.
+    discountWhatIfCents: null
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -312,6 +316,7 @@
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
+    discountWhatIfCents: state.discountWhatIfCents,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -957,6 +962,11 @@
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
+      /* What a discount costs (2026-12-17, margin-floor.js discountView). Internal. */
+      .v2-disc[hidden], .v2-disc-impact:empty { display:none; }
+      .v2-disc-impact { margin-top:6px; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0); overflow-wrap:anywhere; }
+      .v2-disc-line + .v2-disc-line { margin-top:4px; }
+      .v2-disc-hint { margin-top:4px; color:var(--m,#9ca3af); }
       .v2-deposit {
         margin-top:10px; padding-top:10px; border-top:1px solid var(--br,#2a2f35);
         text-align:left; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0);
@@ -1401,6 +1411,12 @@
             <div class="v2-rollup" id="v2rollup"></div>
           </div>
 
+          <div class="v2-field v2-disc" id="v2discountField">
+            <label for="v2discountWhatIf">Thinking about a discount? (internal, never on the quote)</label>
+            <input type="number" id="v2discountWhatIf" data-state="discountWhatIf" inputmode="decimal" min="0" step="1" placeholder="Amount before tax, e.g. 500" aria-describedby="v2discountImpact">
+            <div class="v2-disc-impact" id="v2discountImpact" aria-live="polite"></div>
+          </div>
+
           <div class="v2-section">Photos</div>
           <div id="v2photosHint" style="font-size:11px;color:var(--m,#888);margin-bottom:8px;">
             Tap photos to include them on this estimate — they show in the
@@ -1840,6 +1856,12 @@
           state._reopenedClean = false;   // a price choice → re-resolve, like county
           render();
           saveDraftDebounced();
+          return;
+        }
+        if (key === 'discountWhatIf') {
+          // A what-if: no reprice, no draft save (it is never kept).
+          state.discountWhatIfCents = _discountInputCents(el.value);
+          renderDiscountImpact();
           return;
         }
         if (key === 'county') {
@@ -3254,6 +3276,50 @@
   }
   // The builder's own deposit line, under the grand total: what the homeowner
   // will read, plus the rep-only notes (no deductible entered, override).
+  // ── What a discount costs (2026-12-17) ────────────────────────────
+  // The internal line under the total: what the member discount on this
+  // estimate, and a discount the rep types in to think about, take out of
+  // gross profit, with the margin before and after (js/margin-floor.js
+  // discountView) and one hint to add a costed upgrade instead. Shown to
+  // whoever sees the margin line; it adds no cost dollars (the gross profit
+  // cost IS the discount). Never on an insurance scope. It reads only: the
+  // what-if never changes the price and is never saved, so no customer
+  // document, PDF, portal or share view can carry it.
+  function _discountInputCents(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const c = Math.round(n * 100);
+    return Number.isSafeInteger(c) ? c : null;
+  }
+  function _discountImpactHtml(estimate) {
+    const MF = window.NBDMarginFloor;
+    if (!MF || typeof MF.discountView !== 'function' || !estimate || state.jobMode === 'insurance') return '';
+    const e = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lines = [];
+    const md = estimate.memberDiscount;
+    const mdc = (md && typeof md === 'object') ? Number(md.preTaxCents) : NaN;
+    if (Number.isSafeInteger(mdc) && mdc > 0) lines.push(MF.discountText(MF.discountView(estimate, mdc, { applied: true }), 'member discount'));
+    const w = state.discountWhatIfCents;
+    if (Number.isSafeInteger(w) && w > 0) lines.push(MF.discountText(MF.discountView(estimate, w, { applied: false }), 'discount'));
+    if (!lines.length) return '';
+    return lines.map((t) => '<div class="v2-disc-line">' + e(t) + '</div>').join('')
+      + '<div class="v2-disc-hint">' + e(MF.DISCOUNT_HINT) + '</div>';
+  }
+  function renderDiscountImpact(estimate) {
+    const field = document.getElementById('v2discountField');
+    const el = document.getElementById('v2discountImpact');
+    if (!field || !el) return;
+    const insurance = state.jobMode === 'insurance';
+    field.hidden = insurance;
+    const input = document.getElementById('v2discountWhatIf');
+    if (input && state.discountWhatIfCents === null && document.activeElement !== input) input.value = '';
+    const hasLines = state.scope.length || (state.passThru && state.passThru.length);
+    const est = estimate !== undefined ? estimate : (hasLines ? getCurrentEstimate() : null);
+    el.innerHTML = insurance ? '' : _discountImpactHtml(est);
+  }
+
   function renderDepositLine(estimate) {
     const el = document.getElementById('v2deposit');
     if (!el) return;
@@ -3791,6 +3857,7 @@
       if (mT0) mT0.textContent = '$0';
       rollupEl.innerHTML = '';
       renderDepositLine(null);
+      renderDiscountImpact(null);
       return;
     }
 
@@ -3889,6 +3956,7 @@
     const mT = document.getElementById('v2mTotal');
     if (mT) mT.textContent = _fmtTotal(estimate.total);
     renderDepositLine(estimate);
+    renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
@@ -5949,6 +6017,7 @@
       if (typeof window.showToast === 'function') window.showToast('Estimate not found', 'error');
       return false;
     }
+    state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -8236,6 +8305,8 @@
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
+      discountInputCents: _discountInputCents,
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
       floorRaisePlan: _floorRaisePlan,   // tests/margin-floor-use-price-2026-11-17.test.js
       floorRaiseApply: _floorRaiseApply,
