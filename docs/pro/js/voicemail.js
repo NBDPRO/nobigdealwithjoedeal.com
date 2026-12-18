@@ -376,7 +376,7 @@ let _NBD_VM_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     // it can't, every item is added as before.
     let _le = window.NBDLeadEvents || null;
     if (!_le) {
-      try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3'); } catch (_) { /* add as before */ }
+      try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3'); } catch (_) { _le = null; }
       _le = window.NBDLeadEvents || null;
     }
     // Due TODAY (local date): a customer left a voicemail asking for

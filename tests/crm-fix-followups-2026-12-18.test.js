@@ -99,7 +99,7 @@ function leadEvents(open) {
   console.log('\nB2. dashboard + Add (tasks.js addTask)');
   {
     const src = read('docs/pro/js/tasks.js');
-    const code = extractFunction(src, '_leadEventsApi') + '\n' + extractFunction(src, 'addTask') + '\n;this.__add = addTask;';
+    const code = extractFunction(src, 'addTask') + '\n;this.__add = addTask;';
     const run = async (LE, text) => {
       const saved = [], toasts = [];
       const inp = { value: text, focus() {} }, due = { value: '2026-12-21' };

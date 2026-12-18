@@ -493,16 +493,6 @@ function renderTaskList(all){
     return `<div class="task-item task-event" id="titem-${_escTask(t.id)}"><span class="task-text">📅 ${_escTask(t.title||t.text||'Event')}</span>${when?`<span class="task-due">${_escTask(when)}</span>`:''}<button class="task-del" data-tk-action="removeTask" data-tk-id="${_escTask(t.id)}" title="Delete">×</button></div>`;
   }).join('');
 }
-// One open copy per reminder (CRM-007): lead-events.js holds the rule (an
-// open task with the same text is the same task). It loads on demand here;
-// if it can't, the task is added as before.
-async function _leadEventsApi() {
-  if (window.NBDLeadEvents) return window.NBDLeadEvents;
-  try {
-    if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3');
-  } catch (_) { /* add as before */ }
-  return window.NBDLeadEvents || null;
-}
 async function addTask(){
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
@@ -513,7 +503,14 @@ async function addTask(){
   // nothing happened. Give explicit feedback instead.
   if(!text){ if(typeof showToast==='function')showToast('Type a task first','info'); inp.focus(); return; }
   if(!_taskModalLeadId){ if(typeof showToast==='function')showToast('Open a lead to add a task','info'); return; }
-  const _le = await _leadEventsApi();
+  // One open copy per reminder (CRM-007): lead-events.js holds the rule (an
+  // open task with the same text is the same task). It loads on demand; if it
+  // can't, the task is added as before.
+  let _le = window.NBDLeadEvents || null;
+  if (!_le) {
+    try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3'); } catch (_) { _le = null; }
+    _le = window.NBDLeadEvents || null;
+  }
   if (_le && typeof _le.findOpenDuplicate === 'function' && await _le.findOpenDuplicate(_taskModalLeadId, { text })) {
     if(typeof showToast==='function')showToast('An open task with that text is already on this customer','warning');
     return;

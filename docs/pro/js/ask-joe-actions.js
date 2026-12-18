@@ -240,7 +240,7 @@
     if (window.NBDLeadEvents) return window.NBDLeadEvents;
     try {
       if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3');
-    } catch (_) { /* add as before */ }
+    } catch (_) { return window.NBDLeadEvents || null; }
     return window.NBDLeadEvents || null;
   }
   async function execute(card) {
