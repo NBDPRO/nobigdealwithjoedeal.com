@@ -85,7 +85,10 @@ ok('the box loads blank for a company with no setting, and the amount when set',
 
 console.log('nothing credited, paid or sent');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-const draftCode = strip(readSrc('docs/pro/js/post-job-drafts-logic.js')) + strip(readSrc('docs/pro/js/job-closeout.js'));
+// job-closeout.js's own lead ticks (the cost "none" tick, 2026-12-17, and the review-received
+// tick, 2026-12-16) are lead writes, not draft code; their own suites pin what they write.
+const ticks = (s) => s.replace(/async function markCostNone[\s\S]*?\n  \}\n/, '').replace(/async function markReviewReceived[\s\S]*?\n  \}\n/, '');
+const draftCode = strip(readSrc('docs/pro/js/post-job-drafts-logic.js')) + strip(ticks(readSrc('docs/pro/js/job-closeout.js')));
 ok('the draft code writes no reward status, no ledger, no send', !/referralReward|rewardsOwed|setDoc|updateDoc|addDoc|sendSMS|sendEmail|fetch\(|httpsCallable/.test(draftCode));
 
 console.log('on the finished-job card');
