@@ -25,7 +25,7 @@
 <!-- Rock 4 Phase 2: theme system extracted to css/theme-system.css.
      Same content (80 themes + trial-banner CSS) the inline <style id="theme-system">
      used to carry. Customer/vault/login already loaded the file; dashboard now joins. -->
-<link rel="stylesheet" href="css/theme-system.css?v=12">
+<link rel="stylesheet" href="css/theme-system.css?v=13">
 <link rel="stylesheet" href="css/theme-art.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/agent-inbox.css?v=5">
 <link rel="stylesheet" media="print" data-late-css href="css/agent-bots.css?v=1">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="css/no-next-step.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/stale-leads-cleanup.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/lead-source-fixer.css?v=3">
-<link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=1">
+<link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/speed-to-lead.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-follow-board.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/follow-up-board.css?v=2">
@@ -63,8 +63,8 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=10" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=62" as="script">
+<link rel="preload" href="js/crm-leads.js?v=11" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=66" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -135,7 +135,7 @@
      stay BEFORE dashboard-bootstrap.module.js (deferred scripts and modules
      run in document order): it installs the accessors the bootstrap then
      assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=9"></script>
+<script defer src="js/role-gate.js?v=10"></script>
 <!-- 2026-09-29: the "Join team / Not now" prompt claimInvite now requires of
      anyone who owns a company. Before the bootstrap, which calls it. -->
 <script defer src="js/invite-join.js?v=1"></script>
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=325"></script>
+<script src="js/script-loader.js?v=379"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,12 +162,12 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=54"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=81"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
-<link rel="stylesheet" href="css/dashboard-app.css?v=34">
+<link rel="stylesheet" href="css/dashboard-app.css?v=35">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
@@ -203,7 +203,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/storm-center.css?v=7">
 <link rel="stylesheet" href="css/my-skin.css?v=7">
 <!-- Kanban force CSS — extracted to css/kanban-force.css (Rock 4 Phase 2c). -->
-<link rel="stylesheet" href="css/kanban-force.css?v=11" id="kanban-force-css-link">
+<link rel="stylesheet" href="css/kanban-force.css?v=18" id="kanban-force-css-link">
 <!-- v5→DS theme bridge — extracted to css/theme-bridge.css (Rock 4 Phase 2d). -->
 <link rel="stylesheet" href="css/theme-bridge.css?v=9" id="nbd-theme-bridge-link">
 <!-- Surface styles for Shape & Depth (Clay, Liquid Glass, Skeuo, Spatial). -->
@@ -243,7 +243,7 @@
 <link rel="stylesheet" href="css/production.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/ask-joe-actions.css?v=1">
 <link rel="stylesheet" href="css/game-card.css?v=5">
-<link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=3">
+<link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=31">
 <link rel="stylesheet" media="print" data-late-css href="css/materials-list.css?v=1">
 <link rel="stylesheet" href="css/buying-intent-strike.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
@@ -2072,10 +2072,17 @@
 
         <!-- Tools dropdown (was the entire secondary toolbar) -->
         <div class="crm-tools-wrap">
-          <button class="crm-icon-btn" id="crmToolsBtn" data-action="crmToolsMenu" title="Tools">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></svg>
+          <!-- CRM-040 (2026-12-14): the "•••" had no label, so Bulk select and
+               Export CSV were hidden behind an unnamed button. It now reads
+               "Tools" where the header has room and always has a full name. -->
+          <button type="button" class="crm-icon-btn crm-tools-btn" id="crmToolsBtn" data-action="crmToolsMenu"
+            title="Tools: Bulk select, Export CSV, deleted leads and more"
+            aria-label="Tools: Bulk select, Export CSV, deleted leads and more"
+            aria-haspopup="menu" aria-controls="crmToolsMenu">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></svg>
+            <span class="crm-hdr-btn-label">Tools</span>
           </button>
-          <div class="crm-tools-menu" id="crmToolsMenu" role="menu">
+          <div class="crm-tools-menu" id="crmToolsMenu" role="menu" aria-label="Pipeline tools">
             <button data-action="toolMenuGoTo" data-target="est">📋 Estimates</button>
             <button data-action="toolMenuGoTo" data-target="photos">📸 Photos</button>
             <button data-action="toolMenuGoTo" data-target="docs">📁 Documents</button>
@@ -2215,7 +2222,6 @@
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
-          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -3105,6 +3111,12 @@
         <div class="panel-body" id="reportsNumbersPanel">
           <div class="empty"><div class="empty-icon">📦</div>Loading…</div>
         </div>
+      </div>
+
+      <!-- Seven basics + funnel check (2026-12-17): owner / admin only, dark behind
+           the sevenBasicsReport client flag. js/reports-basics.js (lazy, reports bundle). -->
+      <div class="panel mb-lg" id="reportsBasicsWrap" hidden>
+        <div class="panel-body" id="reportsBasicsPanel"></div>
       </div>
 
       <!-- Lead-source table (2026-10-04): one row per source — leads, won %,
@@ -4439,6 +4451,21 @@
             </div>
             <div class="sf"><label>Limitation of Liability</label>
               <textarea id="cp_limitationOfLiability" rows="2"></textarea></div>
+
+            <div class="sf"><label>Estimate scope &mdash; what your estimates state</label>
+              <p class="fs-11" id="cp_scope_hint">A blank rate prints no rate on your estimate. Blank sweeps prints 2. Decking per sheet is set under Payment Terms. The other scope sentences are standard wording.</p></div>
+            <div class="sf-row">
+              <div class="sf"><label>Magnetic sweeps (passes)</label>
+                <input type="number" id="cp_scope_sweepPasses" placeholder="2" min="1" max="10" step="1"></div>
+              <div class="sf"><label>Extra layer ($ per square)</label>
+                <input type="text" inputmode="decimal" id="cp_scope_extraLayer" placeholder="not stated"></div>
+              <div class="sf"><label>Fascia ($ per linear foot)</label>
+                <input type="text" inputmode="decimal" id="cp_scope_fascia" placeholder="not stated"></div>
+            </div>
+            <div class="sf"><label>Not included (one per line)</label>
+              <textarea id="cp_scope_notIncluded" rows="4" placeholder="Blank uses the standard list"></textarea></div>
+            <div class="sf"><button type="button" class="btn btn-ghost" id="cp_scope_nbdDefaults" hidden>Fill NBD defaults</button>
+              <p class="fs-11" id="cp_scope_nbdDefaultsNote" hidden>Fills the two rates only. Press Save to keep them.</p></div>
           </div>
         </div>
 
@@ -5709,13 +5736,16 @@
                Lead select and SOURCE_ALIASES in lead-source-roi.js: a stored
                value missing from this list renders the select BLANK, and
                saving then writes the blank over the real source. That is how
-               nine Thumbtack leads became 'Online' on 2026-09-06. -->
+               nine Thumbtack leads became 'Online' on 2026-09-06.
+               Yelp was taken out on 2026-12-12 (the owner dropped Yelp). A lead
+               still stored as 'Yelp' is read as 'Other' (dashboard-bootstrap
+               loadLeads and numbers-logic.js
+               SOURCE_ALIASES), so it opens as Other and saves as Other. -->
           <option value="Door Knock">Door Knock</option>
           <option value="Storm Canvass">Storm Canvass</option>
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
-          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5913,7 +5943,7 @@
     </div>
     <div class="mrow">
       <div class="mfield"><label>Source</label>
-        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Yelp</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
+        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
       </div>
       <div class="mfield"><label>Referral Code <span class="mlabel-hint">(if referred)</span></label>
         <input type="text" id="lReferralCode" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
@@ -6421,7 +6451,7 @@
      ScriptLoader 'photos' bundle). See docs/pro/js/photo-damage-types.js. -->
 <script defer src="js/photo-damage-types.js?v=1"></script>
 <script defer src="js/photo-queue-store.js?v=4"></script>
-<script defer src="js/photo-queue-recovery.js?v=3"></script>
+<script defer src="js/photo-queue-recovery.js?v=4"></script>
 <!-- Canonical two-shape estimate money reader (window.NBDCustomerEstimateRows).
      Must load BEFORE its consumers below (customer-estimate-hub, invoice-pipeline,
      dashboard-widgets), which all read V2 grandTotal / Classic total|amount.
@@ -6439,9 +6469,9 @@
      classic dashboard-actions.js mount/unmount wiring to call. -->
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/dashboard-widgets.js?v=14"></script>
+<script defer src="js/dashboard-widgets.js?v=20"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=31"></script>
+<script defer src="js/dashboard-actions.js?v=37"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7362,7 +7392,7 @@
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=14"></script>
+<script defer src="js/nbd-doc-viewer.js?v=15"></script>
 <!-- Talk Tank: unified voice-capture inbox under #/talk-tank. Reads
      users/<uid>/captures (written by quick-capture.js). REC button on
      the page invokes window.NBDQuickCapture.open() — no duplicate
@@ -7376,9 +7406,9 @@
 <!-- LAZY: rep-report-generator (reports view) loaded via ScriptLoader -->
 
 <script defer src="js/roof-report.js?v=9"></script>
-<script defer src="js/property-intel.js?v=6"></script>
+<script defer src="js/property-intel.js?v=7"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
-<script defer src="js/tools.js?v=9"></script>
+<script defer src="js/tools.js?v=16"></script>
 <!-- ALL scripts use defer for consistent load ordering.
      Defer scripts execute in document order after DOM ready.
      The loading spinner covers the gap. billing-gate and
@@ -7406,7 +7436,7 @@
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
 <script defer src="js/today-plan.js?v=11"></script>
-<script defer src="js/crm-leads.js?v=10"></script>
+<script defer src="js/crm-leads.js?v=11"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
@@ -7414,7 +7444,7 @@
 <script defer src="js/jobs-store.js?v=7"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=62"></script>
+<script defer src="js/crm-pipeline.js?v=66"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7438,14 +7468,15 @@
 <script defer src="js/messaging-nav.js?v=1"></script>
 <script defer src="js/agent-bots-settings.js?v=7"></script>
 <script defer src="js/buying-intent-strike.js?v=4"></script>
-<script defer src="js/lead-dedup.js?v=4"></script>
-<script defer src="js/dup-review.js?v=1"></script>
+<script defer src="js/customer-match-client.js?v=1"></script>
+<script defer src="js/lead-dedup.js?v=5"></script>
+<script defer src="js/dup-review.js?v=2"></script>
 <script defer src="js/global-search.js?v=3"></script>
 <script defer src="js/bottleneck-widget.js?v=2"></script>
-<script defer src="js/pwa-install-nudge.js?v=6"></script>
+<script defer src="js/pwa-install-nudge.js?v=7"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
 <script defer src="js/offline-sync-status.js?v=2"></script>
-<script defer src="js/data-export.js?v=5"></script>
+<script defer src="js/data-export.js?v=6"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <!-- The CSV lead importer (data-import.js) loads on the first Import tap
      (2026-12-12, boot weight): dashboard-actions.js holds the openLeadImport stub. -->
@@ -7461,7 +7492,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=21"></script>
+<script defer src="js/dark-features.js?v=23"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7471,7 +7502,7 @@
      Pipeline is entered or a card / chip menu is first opened, so this tag has
      always run first. Keep this one eager: the deploy joins eager tags, so a
      bundle entry for it would run it twice. -->
-<script defer src="js/portal-link-helpers.js?v=5"></script>
+<script defer src="js/portal-link-helpers.js?v=11"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
 <script defer src="js/templates-library.js?v=4"></script>
@@ -7499,14 +7530,14 @@
      spend + cost per lead, the required lost reason. numbers-logic.js is the
      pure rules; numbers-data.js the owner-only reads/writes; the picker is
      the required "Why was it lost?" sheet (crm-pipeline / crm-leads). -->
-<script defer src="js/numbers-logic.js?v=5"></script>
-<script defer src="js/numbers-data.js?v=2"></script>
+<script defer src="js/numbers-logic.js?v=6"></script>
+<script defer src="js/numbers-data.js?v=3"></script>
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <!-- Keyboard contract for the self-built dialogs (Escape, focus in / back, Tab trap): window.nbdOverlay.
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
 <script defer src="js/overlay-a11y.js?v=1"></script>
 <script defer src="js/widgets.js?v=23"></script>
-<script defer src="js/today-home.js?v=28"></script>
+<script defer src="js/today-home.js?v=30"></script>
 <!-- Sheets above the iPhone keyboard (2026-10-08). -->
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
@@ -7516,9 +7547,9 @@
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
 <script defer src="js/icons.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=8"></script>
+<script defer src="js/nbd-comms.js?v=28"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
-<script defer src="js/stage-checklist.js?v=2"></script>
+<script defer src="js/stage-checklist.js?v=3"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
 <script defer src="js/warranty-claim.js?v=3"></script>
 <!-- Insurance Details panel reuse (mobile Details tab) — ClaimPanel.render
@@ -7530,7 +7561,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=47"></script>
+<script defer src="js/invoice-pipeline.js?v=48"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7561,7 +7592,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=4"></script>
 <script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=6"></script>
+<script defer src="js/production.js?v=7"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7689,7 +7720,7 @@
 <!-- W128: NBD Whisper — dictate-anywhere with AI cleanup -->
 <script defer src="js/nbd-whisper.js?v=4"></script>
 <!-- W130: NBD Quick Capture — voice scratchpad with summarize + save-to-lead routing -->
-<script defer src="js/quick-capture.js?v=7"></script>
+<script defer src="js/quick-capture.js?v=8"></script>
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="js/quick-capture-inbox.js?v=4"></script>
 <!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
@@ -7719,7 +7750,7 @@
      shows failed:* email/SMS deliveries in the last 48h (a dead Resend/
      Twilio key otherwise fails silently — email can't announce its own
      outage). Fail-quiet; never affects boot. -->
-<script defer src="js/alert-health-banner.js?v=3"></script>
+<script defer src="js/alert-health-banner.js?v=4"></script>
 <!-- W157: What's New / discoverability bell — surfaces recently-
      shipped tools so they don't sit invisible behind hotkeys. -->
 <script defer src="js/whats-new.js?v=3"></script>
@@ -7754,4 +7785,4 @@
      banner script is a plain (non-module) classic script that browsers cache
      hard, so shipping the fix without bumping it leaves every warm cache
      showing the old false error. -->
-<script src="js/dashboard-load-status-banner.js?v=7"></script>
+<script src="js/dashboard-load-status-banner.js?v=17"></script>

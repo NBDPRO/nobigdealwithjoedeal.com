@@ -208,7 +208,9 @@ for (const stream of [process.stdout, process.stderr]) {
     const html = HD.buildEmailBody({ vision: { userTotal: 0, userCount: 0, topLeads: [] }, stripe: { total: 0, recentTypes: {} }, api: { total: 0, topUsers: [] }, activity: { photos: 0, portalEvents: 0 }, imagePipe: { genuineRecent: false, noDocMatched: 0, noDocMatchedD2d: 0 }, renderPdf: { attempted: false }, periodLabel: 'p', aiSpend: null, scorecard: null, emailQueue: q });
     ok('...and the digest body shows them, flagged when anything failed', /Email Queue/.test(html) && /<strong>3<\/strong> pending/.test(html) && /<strong>2<\/strong> failed for good/.test(html) && /needs a look/.test(html));
     ok('...a healthy queue is not flagged; an unreadable one says so', !HD.emailQueueBad({ pending: 0, sending: 0, failed: 0 }) && /unavailable/.test(HD.renderEmailQueueSection(null)));
-    ok('...and the subject line carries the warning', /emailQueueBad\(emailQueue\) \? ' · ⚠ email queue'/.test(read('functions/health-digest.js')));
+    // 2026-12-10: the digest is alert-only, so the warning is judged on the subject it builds (was a source-text pin).
+    const subjectOf = (emailQueue) => HD.subjectFor({ weekly: false, issues: HD.healthIssues({ vision: { userTotal: 0 }, renderPdf: { attempted: false }, imagePipe: { genuineRecent: false }, emailQueue, aiSpend: null, nowMs: 0 }), imagePipe: { genuineRecent: false }, renderPdf: { attempted: false }, emailQueue });
+    ok('...and the subject line carries the warning', /⚠ email queue/.test(subjectOf(q)) && !/⚠ email queue/.test(subjectOf({ pending: 0, sending: 0, failed: 0 })));
   }
 
   // ── R4-7-6 leadBridge ──────────────────────────────────────────────────

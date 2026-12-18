@@ -456,7 +456,7 @@
     const company  = meta.company || (isNbd ? {
       name: 'No Big Deal Home Solutions',
       phone: '(859) 420-7382',
-      email: 'JD@nobigdealwithjoedeal.com',
+      email: 'info@nobigdealwithjoedeal.com',
       address: '' // no public street address
     } : {
       name: _b.legalName,

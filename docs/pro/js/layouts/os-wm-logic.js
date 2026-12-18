@@ -13,7 +13,8 @@
  *     toPx / toFrac              convert against a { w, h } desk size
  *     snapZone(pt, desk)         'left' | 'right' | 'max' | 'tl' | 'tr' | 'bl' | 'br' | null
  *     zoneFrac(zone)             the rect a snap zone means
- *     cascadeFrac(n)             where the nth new window opens
+ *     cascadeFrac(n, band)       where the nth new window opens (right of the icon strip)
+ *     iconBand / onDefaultSlot   the icon strip's share of the desk; a window never moved
  *     front(wins, id)            raise one window (z 1..n, no gaps)
  *     nextFocus(wins, closedId)  who gets focus after a close / minimise
  *     orderApps(apps, order)     icons in the saved order, new apps at the end
@@ -103,10 +104,43 @@
     return c;
   }
 
-  /** The nth new window: a cascade from the top-left, wrapping every 6. */
-  function cascadeFrac(n) {
+  /**
+   * The nth new window: a cascade from the top-left, wrapping every 6.
+   * `band` (0..1, from iconBand) is the strip the desktop icons take on the left:
+   * the cascade starts right of it, so an open window never covers an icon
+   * (2026-12-15: Pipeline and Estimates windows hid the Job Templates icon).
+   * No band keeps the original cascade.
+   */
+  function cascadeFrac(n, band) {
     var k = Math.max(0, Math.floor(num(n, 0))) % 6;
-    return clampFrac({ x: 0.06 + k * 0.035, y: 0.05 + k * 0.045, w: 0.62, h: 0.78 });
+    var b = clamp(num(band, 0), 0, 1);
+    if (!(b > 0)) return clampFrac({ x: 0.06 + k * 0.035, y: 0.05 + k * 0.045, w: 0.62, h: 0.78 });
+    var x = b + k * 0.035;
+    return clampFrac({ x: x, y: 0.05 + k * 0.045, w: Math.min(0.62, 1 - x - 0.02), h: 0.78 });
+  }
+  /**
+   * The icon strip as a share of the desk's width: the icons' right edge (px from the
+   * desk's left) plus a gap, over the desk width. 0 when there is nothing to clear.
+   */
+  function iconBand(rightPx, deskW, gapPx) {
+    var r = num(rightPx, 0), w = num(deskW, 0);
+    if (!(r > 0) || !(w > 0)) return 0;
+    var g = Math.max(0, num(gapPx, 12));
+    return round4(clamp((r + g) / w, 0, 1));
+  }
+  /**
+   * True when r sits exactly where the original cascade (no band) opened a window,
+   * at its opening size: a window nobody moved or resized. Those are re-placed beside
+   * the icons; a window the member put somewhere stays where they put it.
+   */
+  function onDefaultSlot(r) {
+    if (!r || r.zone) return false;
+    for (var k = 0; k < 6; k++) {
+      var f = cascadeFrac(k);
+      if (Math.abs(num(r.x, -1) - f.x) < 0.001 && Math.abs(num(r.y, -1) - f.y) < 0.001 &&
+        Math.abs(num(r.w, -1) - f.w) < 0.001 && Math.abs(num(r.h, -1) - f.h) < 0.001) return true;
+    }
+    return false;
   }
 
   /** Raise `id`: it gets the top z; the rest keep their order, renumbered 1..n. */
@@ -241,10 +275,10 @@
     return normRects(out, null) || {};
   }
   /** The first cascade slot (0..5) no window in wins sits in exactly; wraps to 0 when all six are taken. */
-  function freeCascade(wins) {
+  function freeCascade(wins, band) {
     var list = Array.isArray(wins) ? wins : [];
     for (var k = 0; k < 6; k++) {
-      var f = cascadeFrac(k);
+      var f = cascadeFrac(k, band);
       var taken = list.some(function (w) { return !w.zone && Math.abs(num(w.x, -1) - f.x) < 0.001 && Math.abs(num(w.y, -1) - f.y) < 0.001; });
       if (!taken) return k;
     }
@@ -402,7 +436,7 @@
     clampFrac: clampFrac, toPx: toPx, toFrac: toFrac, snapZone: snapZone, zoneFrac: zoneFrac, keySnap: keySnap,
     cascadeFrac: cascadeFrac, front: front, nextFocus: nextFocus, orderApps: orderApps, mergeOrder: mergeOrder, restoreIndex: restoreIndex, normalizeState: normalizeState,
     pages: pages, pushRecent: pushRecent, dockApps: dockApps,
-    rememberRect: rememberRect, freeCascade: freeCascade, minFrac: minFrac, fitFloor: fitFloor,
+    rememberRect: rememberRect, freeCascade: freeCascade, iconBand: iconBand, onDefaultSlot: onDefaultSlot, minFrac: minFrac, fitFloor: fitFloor,
     DESKS: DESKS, MAX_PINS: MAX_PINS, BUTTON_STYLES: BUTTON_STYLES, deskIndex: deskIndex, deskCounts: deskCounts,
     taskItems: taskItems, togglePin: togglePin, overviewSlots: overviewSlots, fitInto: fitInto, buttonStyle: buttonStyle,
     pocketKey: pocketKey,

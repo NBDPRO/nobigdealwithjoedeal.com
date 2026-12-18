@@ -153,6 +153,27 @@
     } catch (_) { /* render with what we have */ }
   }
 
+  // CRM-046 (2026-12-14): the one valid-through value. setYmd is the rep's
+  // date ('YYYY-MM-DD') or blank; fromYmd is the estimate date. Blank keeps
+  // today's rule (30 days from the estimate date). The save payload, the
+  // customer record and the server PDF (terms.validityDays / validUntil) all
+  // read this, so they cannot disagree.
+  function _v2ValidThrough(setYmd, fromYmd) {
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    const utc = (y) => Date.UTC(+y.slice(0, 4), +y.slice(5, 7) - 1, +y.slice(8, 10));
+    const from = re.test(fromYmd || '') ? fromYmd
+      : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const set = re.test(setYmd || '');
+    const ymd = set ? setYmd : new Date(utc(from) + 30 * 86400000).toISOString().slice(0, 10);
+    return {
+      ymd,
+      set,
+      days: Math.round((utc(ymd) - utc(from)) / 86400000),
+      label: new Date(utc(ymd)).toLocaleDateString('en-US',
+        { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+    };
+  }
+
   async function _v2EstNumber(suffix) {
     const prefix = window._tenantIdPrefix ? await window._tenantIdPrefix() : 'CUS';
     return prefix + '-V2-' + suffix;
@@ -206,6 +227,10 @@
     // not applied). Saved with the estimate; the rule reads them from here.
     specialOrderAmount: null,
     constructionLoan: false,
+    // CRM-046 (2026-12-14): the date this estimate's price holds through,
+    // 'YYYY-MM-DD' or '' (blank = 30 days from the estimate date). Saved on
+    // the estimate doc as validThrough; the PDF prints from the same value.
+    validThrough: '',
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -262,7 +287,11 @@
     // chosen package's price per square, and every package above it by the
     // same dollars, so Good / Better / Best stays in order (the ladder rule Jo
     // approved for the catalog, 2026-11-09). This estimate only.
-    floorPerSq: null
+    floorPerSq: null,
+    // A discount the rep is thinking about, in cents before tax (2026-12-17).
+    // A what-if for the internal line under the total: it never changes the
+    // price, is never saved, and no customer document reads it.
+    discountWhatIfCents: null
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -273,11 +302,13 @@
     measurements: state.measurements, scope: state.scope, photos: state.photos,
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
+    validThrough: state.validThrough,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
+    discountWhatIfCents: state.discountWhatIfCents,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -443,7 +474,7 @@
         -webkit-tap-highlight-color:transparent;
         touch-action:manipulation;
       }
-      .v2-close:hover { background:var(--ob,#ff8420); border-color:var(--ob,#ff8420); }
+      .v2-close:hover { background:var(--ob,#A14A22); border-color:var(--ob,#A14A22); }
       .v2-close:active { transform:scale(.95); }
       .v2-body {
         flex:1; display:grid;
@@ -923,6 +954,11 @@
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
+      /* What a discount costs (2026-12-17, margin-floor.js discountView). Internal. */
+      .v2-disc[hidden], .v2-disc-impact:empty { display:none; }
+      .v2-disc-impact { margin-top:6px; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0); overflow-wrap:anywhere; }
+      .v2-disc-line + .v2-disc-line { margin-top:4px; }
+      .v2-disc-hint { margin-top:4px; color:var(--m,#9ca3af); }
       .v2-deposit {
         margin-top:10px; padding-top:10px; border-top:1px solid var(--br,#2a2f35);
         text-align:left; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0);
@@ -1051,6 +1087,11 @@
           <span class="v2-beta">BETA</span>
         </div>
         <button class="v2-close" type="button" data-action="close">✕ Close</button>
+      </div>
+      <!-- Which customer this estimate is attached to (2026-12-10; estimate-send.css). -->
+      <div class="v2-cust-link" id="v2custLink" hidden>
+        <span id="v2custLinkText" role="status"></span>
+        <button type="button" class="btn btn-ghost v2-cust-link-btn" id="v2custLinkAdd" data-action="pick-customer" hidden>Add customer</button>
       </div>
 
       <div class="v2-body">
@@ -1334,11 +1375,25 @@
             </label>
           </div>
 
+          <!-- CRM-046 (2026-12-14): one structured valid-through date, shown on
+               the customer record and printed on the PDF from the same value. -->
+          <div class="v2-field" id="v2validThroughField">
+            <label for="v2validThrough">Estimate valid through</label>
+            <input type="date" id="v2validThrough" data-state="validThrough" aria-describedby="v2validThroughHint">
+            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date.</div>
+          </div>
+
           <div class="v2-total-card">
             <div class="v2-total-lbl">Grand Total</div>
             <div class="v2-total-val" id="v2total">$0</div>
             <div class="v2-deposit" id="v2deposit" aria-live="polite"></div>
             <div class="v2-rollup" id="v2rollup"></div>
+          </div>
+
+          <div class="v2-field v2-disc" id="v2discountField">
+            <label for="v2discountWhatIf">Thinking about a discount? (internal, never on the quote)</label>
+            <input type="number" id="v2discountWhatIf" data-state="discountWhatIf" inputmode="decimal" min="0" step="1" placeholder="Amount before tax, e.g. 500" aria-describedby="v2discountImpact">
+            <div class="v2-disc-impact" id="v2discountImpact" aria-live="polite"></div>
           </div>
 
           <div class="v2-section">Photos</div>
@@ -1350,8 +1405,8 @@
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
-            <button type="button" data-action="finalize" data-arg="insurance-scope">📋 Insurance Scope</button>
-            <button type="button" data-action="finalize" data-arg="retail-quote">💼 Retail Quote</button>
+            <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with its quantity, for the insurer and the file">📋 Itemized copy</button>
+            <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
@@ -1383,7 +1438,7 @@
           <button id="v2saveCopyBtn" type="button" class="btn btn-ghost v2-save-copy" data-action="save-copy" hidden>
             📄 Save as copy
           </button>
-          <div id="v2saveStatus" style="font-size:10px;color:var(--m,#888);margin-top:6px;text-align:center;"></div>
+          <div id="v2saveStatus" class="v2-status" role="status" aria-live="polite"></div>
 
           <div class="v2-section">E-Signature</div>
           <button id="v2signPhoneBtn" type="button" class="btn btn-ghost v2-sign-phone" data-action="sign-on-phone">
@@ -1405,7 +1460,7 @@
             style="width:100%;justify-content:center;padding:12px;margin-bottom:6px;border-color:var(--orange,#BD5728);color:var(--orange,#BD5728);">
             ✍️ Send for Signature
           </button>
-          <div id="v2signStatus" style="font-size:10px;color:var(--m,#888);text-align:center;"></div>
+          <div id="v2signStatus" class="v2-status" role="status" aria-live="polite"></div>
         </div>
       </div>
 
@@ -1520,6 +1575,9 @@
       switch (action) {
         case 'close':
           close();
+          break;
+        case 'pick-customer':
+          pickCustomer();
           break;
         case 'mstep':
           // Phase 1b: mobile step bar — Setup(1) / Items(2) / Review(3).
@@ -1716,12 +1774,19 @@
       if (el.dataset.customer) {
         state.customer = state.customer || {};
         state.customer[el.dataset.customer] = el.value;
+        // Typed in this session: saved on a customer that has none without a
+        // question (a value that came with a stored estimate is asked about).
+        if (el.dataset.customer === 'email' || el.dataset.customer === 'phone') {
+          (state._typed = state._typed || {})[el.dataset.customer] = true;
+        }
         // If the customer's property address is being typed and the
         // separate "auto-measure" address input is empty, mirror it
         // so the rep doesn't have to type the address twice.
         if (el.dataset.customer === 'address') {
           const measureAddr = document.getElementById('v2measureAddr');
           if (measureAddr && !measureAddr.value) measureAddr.value = el.value;
+          // The address decides whether e-mail signing is on (Kentucky gate).
+          _applyKySigningGate();
         }
         saveDraftDebounced();
         return;
@@ -1757,6 +1822,17 @@
           state.constructionLoan = el.checked === true;
           renderDepositLine();
           saveDraftDebounced();
+          return;
+        }
+        if (key === 'validThrough') {
+          state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(el.value || '') ? el.value : '';
+          saveDraftDebounced();
+          return;
+        }
+        if (key === 'discountWhatIf') {
+          // A what-if: no reprice, no draft save (it is never kept).
+          state.discountWhatIfCents = _discountInputCents(el.value);
+          renderDiscountImpact();
           return;
         }
         if (key === 'county') {
@@ -2651,6 +2727,13 @@
     return (s && s.savedCost) ? Object.assign({}, base, s.savedCost) : base;
   }
 
+  // A reopened row's saved fixed customer price (2026-12-14: company prices),
+  // merged into its savedCost so withSavedCost pins the line to it.
+  function _withSavedRetail(row, savedCost) {
+    const tag = _fixedRetailTagOf(row);
+    return tag.fixedRetail != null ? Object.assign({}, savedCost || {}, tag) : savedCost;
+  }
+
   // Quantity label for the scope panels.
   //
   // NEVER round a fractional quantity to a whole number. The old rule was
@@ -3152,6 +3235,50 @@
   }
   // The builder's own deposit line, under the grand total: what the homeowner
   // will read, plus the rep-only notes (no deductible entered, override).
+  // ── What a discount costs (2026-12-17) ────────────────────────────
+  // The internal line under the total: what the member discount on this
+  // estimate, and a discount the rep types in to think about, take out of
+  // gross profit, with the margin before and after (js/margin-floor.js
+  // discountView) and one hint to add a costed upgrade instead. Shown to
+  // whoever sees the margin line; it adds no cost dollars (the gross profit
+  // cost IS the discount). Never on an insurance scope. It reads only: the
+  // what-if never changes the price and is never saved, so no customer
+  // document, PDF, portal or share view can carry it.
+  function _discountInputCents(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const c = Math.round(n * 100);
+    return Number.isSafeInteger(c) ? c : null;
+  }
+  function _discountImpactHtml(estimate) {
+    const MF = window.NBDMarginFloor;
+    if (!MF || typeof MF.discountView !== 'function' || !estimate || state.jobMode === 'insurance') return '';
+    const e = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lines = [];
+    const md = estimate.memberDiscount;
+    const mdc = (md && typeof md === 'object') ? Number(md.preTaxCents) : NaN;
+    if (Number.isSafeInteger(mdc) && mdc > 0) lines.push(MF.discountText(MF.discountView(estimate, mdc, { applied: true }), 'member discount'));
+    const w = state.discountWhatIfCents;
+    if (Number.isSafeInteger(w) && w > 0) lines.push(MF.discountText(MF.discountView(estimate, w, { applied: false }), 'discount'));
+    if (!lines.length) return '';
+    return lines.map((t) => '<div class="v2-disc-line">' + e(t) + '</div>').join('')
+      + '<div class="v2-disc-hint">' + e(MF.DISCOUNT_HINT) + '</div>';
+  }
+  function renderDiscountImpact(estimate) {
+    const field = document.getElementById('v2discountField');
+    const el = document.getElementById('v2discountImpact');
+    if (!field || !el) return;
+    const insurance = state.jobMode === 'insurance';
+    field.hidden = insurance;
+    const input = document.getElementById('v2discountWhatIf');
+    if (input && state.discountWhatIfCents === null && document.activeElement !== input) input.value = '';
+    const hasLines = state.scope.length || (state.passThru && state.passThru.length);
+    const est = estimate !== undefined ? estimate : (hasLines ? getCurrentEstimate() : null);
+    el.innerHTML = insurance ? '' : _discountImpactHtml(est);
+  }
+
   function renderDepositLine(estimate) {
     const el = document.getElementById('v2deposit');
     if (!el) return;
@@ -3689,6 +3816,7 @@
       if (mT0) mT0.textContent = '$0';
       rollupEl.innerHTML = '';
       renderDepositLine(null);
+      renderDiscountImpact(null);
       return;
     }
 
@@ -3787,6 +3915,7 @@
     const mT = document.getElementById('v2mTotal');
     if (mT) mT.textContent = _fmtTotal(estimate.total);
     renderDepositLine(estimate);
+    renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
@@ -3857,7 +3986,7 @@
     const role = MF.callerRole();
     const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
     const tell = (msg) => {
-      if (typeof say === 'function') say(msg, 'error');
+      if (typeof say === 'function') say(msg, 'error', true);
       if (typeof window.showToast === 'function') window.showToast(msg, 'warning');
     };
     const chosen = String(estimate.tier || state.tier || '');
@@ -4056,6 +4185,7 @@
     _paintModeHint();
     _applyKySigningGate();
     _applySaveCopyGate();
+    _paintCustLink();
     // F7: debounced autosave on every render. Cheap — just a JSON
     // write to localStorage. Firestore backup fires on a slower
     // cadence so network blips don't cost the rep their work.
@@ -4071,9 +4201,11 @@
   //
   // Writes state to localStorage on every render, and syncs to
   // Firestore estimate_drafts/{uid} at most once every 10s so
-  // reloads + device switches pick up where the rep left off.
-  // Draft is cleared on a successful save() or when a new builder
-  // session is opened with a different linked leadId.
+  // reloads + device switches can pick up where the rep left off.
+  // The draft says whether it holds UNSAVED WORK (`dirty`, 2026-12-10):
+  // only that is ever offered back, and only by asking (see open()).
+  // Draft is cleared on a successful save(), and when the rep starts
+  // new (the work is then kept under "Unsaved drafts").
   // ═════════════════════════════════════════════════════════
   const DRAFT_KEY_LOCAL = 'nbd_v2_draft_v1';
   let _draftLocalTimer = null;
@@ -4098,6 +4230,7 @@
       jobType: state.jobType,
       specialOrderAmount: state.specialOrderAmount,
       constructionLoan: state.constructionLoan,
+      validThrough: state.validThrough,
       workKind: state.workKind,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
@@ -4125,16 +4258,21 @@
       _draftLocalTimer = null;   // "pending" is observable (_flushDraftNow)
       if (state._callPrefillClean) return;   // the call's choices are never saved by themselves
       try {
-        const payload = collectDraft();
-        localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(payload));
+        // _draftPayload: the draft plus who wrote it and whether it holds
+        // unsaved work. An estimate exactly as opened or last saved is
+        // written too, marked dirty:false, and is never offered back (V-07:
+        // a reload after a save used to bring the saved estimate back as a
+        // second, unpinned copy).
+        localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload()));
       } catch (e) {
         // QuotaExceededError means old drafts need clearing; tell the user.
         console.warn('[estimate-v2] localStorage draft save failed:', e);
         window.showToast?.('Could not auto-save draft locally — browser storage is full. Clear old drafts or save manually.', 'warning', 6000);
       }
-      // Firestore push at most every 10s.
+      // Firestore push at most every 10s. Not while the cross-device copy is
+      // still being read (_offerRemoteDraft): this write would replace it.
       const now = Date.now();
-      if (now - _lastDraftRemotePush > 10_000) {
+      if (!_remoteLooking && now - _lastDraftRemotePush > 10_000) {
         _lastDraftRemotePush = now;
         pushDraftToFirestore().catch(err => {
           console.warn('[estimate-v2] draft push to Firestore failed:', err);
@@ -4148,15 +4286,14 @@
   }
 
   // Write a still-pending debounced local draft NOW, from the state it was
-  // scheduled for. open() resets `state` on a context change; without this a
-  // timer queued in the last 400ms would fire afterwards and save the RESET
-  // state over the rep's real draft.
+  // scheduled for: a call brief's choices are about to be applied on top of
+  // the rep's own edit, and the pending save must hold the rep's state.
   function _flushDraftNow() {
     if (!_draftLocalTimer) return;
     clearTimeout(_draftLocalTimer);
     _draftLocalTimer = null;
     if (state._reopenedClean || state._callPrefillClean) return;
-    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(collectDraft())); } catch (e) { /* best effort */ }
+    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
   async function pushDraftToFirestore() {
@@ -4166,7 +4303,7 @@
       {
         userId: window._user.uid,
         updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-        draft: collectDraft()
+        draft: _draftPayload()
       },
       { merge: true }
     );
@@ -4174,70 +4311,753 @@
     _draftRemoteErrorNotified = false;
   }
 
+  // The cross-device copy, or null: only the fetch half is left. Nothing is
+  // restored without a question, at any age (owner decision D4, 2026-12-10).
+  // The "restore silently under ten minutes" rule and the native "Resume your
+  // draft?" confirm that lived here opened a NEW estimate on top of old work.
   async function restoreDraft() {
-    // Local first (instant), then Firestore if newer.
-    let local = null;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY_LOCAL);
-      if (raw) local = JSON.parse(raw);
-    } catch (e) {}
-    let remote = null;
     try {
       if (window.db && window.doc && window.getDoc && window._user) {
         const snap = await window.getDoc(window.doc(window.db, 'estimate_drafts', window._user.uid));
-        if (snap.exists()) remote = snap.data().draft || null;
+        if (snap.exists()) return snap.data().draft || null;
       }
     } catch (e) {}
-    const pick =
-      !local && !remote ? null
-      : !local          ? remote
-      : !remote         ? local
-      : (remote.savedAt || 0) > (local.savedAt || 0) ? remote : local;
-    if (!pick) return false;
-    // F7 (finished 2026-08-16): the comment at the call site always said
-    // "OFFER to restore" — but the implementation restored silently, with only
-    // an easy-to-miss toast. A rep opening "new estimate" days later landed in
-    // a stale session (old customer, old scope) without realizing it, and the
-    // only way out was hand-deleting line items. A draft saved in the last few
-    // minutes is almost certainly an accidental close/reopen — keep restoring
-    // that seamlessly. Anything older is a genuine "resume or start fresh?"
-    // decision that belongs to the rep.
-    const ageMs = Date.now() - (pick.savedAt || 0);
-    if (ageMs > 10 * 60 * 1000) {
-      const mins = Math.round(ageMs / 60000);
-      const when = mins < 120 ? mins + ' minutes ago'
-        : mins < 2880 ? Math.round(mins / 60) + ' hours ago'
-        : Math.round(mins / 1440) + ' days ago';
-      const who = pick.customer && pick.customer.name ? ' (' + pick.customer.name + ')' : '';
-      // In the installed PWA, native confirm() is patched to always return
-      // true (standalone-compat.js), which silently re-runs the exact F7 bug
-      // above — the rep taps "new estimate" and lands in the stale session
-      // with no say in it. nbdConfirm gives a real modal with a real Cancel;
-      // it only exists in standalone mode, so fall back to confirm on desktop.
-      const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-      if (!(await ask('Resume your unsaved estimate draft from ' + when + who + '?\n\nOK resumes it — Cancel starts fresh and discards the draft.'))) {
-        clearDraft();
-        return false;
-      }
-    }
-    // Apply without clobbering fields that aren't in the draft.
-    Object.keys(pick).forEach(k => {
-      if (k === 'savedAt') return;
-      if (pick[k] == null) return;
-      state[k] = pick[k];
-    });
-    syncMeasurementInputs();
-    if (typeof syncCustomerInputs === 'function') syncCustomerInputs();
-    return true;
+    return null;
   }
 
   function clearDraft() {
     try { localStorage.removeItem(DRAFT_KEY_LOCAL); } catch (e) {}
+    _clearRemoteDraft();
+  }
+  function _clearRemoteDraft() {
     if (window.db && window.doc && window.deleteDoc && window._user) {
       try {
         window.deleteDoc(window.doc(window.db, 'estimate_drafts', window._user.uid));
       } catch (e) {}
     }
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // A NEW ESTIMATE IS NEW (2026-12-10; owner decisions D3 + D4)
+  //
+  // `state` outlives close(), and "New Estimate" used to reset it only in two
+  // narrow cases. So a new estimate opened on top of the last one: its
+  // customer, its lines and its saved id, and Save or Send rewrote the
+  // previous customer's estimate. Now every open is one of two paths:
+  //
+  //   REOPEN  open({ estimateId }): the Estimates list, the customer page.
+  //   NEW     everything else. ALWAYS a blank, separate estimate (D3), also
+  //           for the same customer.
+  //
+  // Unsaved work is never dropped and never brought back without a question
+  // (D4): "Continue it, or start new?". Start new keeps it as a draft on this
+  // device, reachable from New Estimate > Unsaved drafts. "Unsaved" means the
+  // estimate differs from how it was opened or last saved (_isDirty).
+  // ═════════════════════════════════════════════════════════
+  // Kept through the sign-in purge (nbd-auth.js KEEP), so a rep's drafts are there when that same person signs
+  // in again; every read, delete and write below goes by the signed-in person's uid, so nobody else lists or opens them.
+  const KEPT_KEY = 'nbd_v2_kept_drafts_v1';
+  const KEPT_MAX = 20;
+  const DRAW_TICKET_KEY = 'nbd_est_draw_return';
+  const DRAW_TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+  const MSG_KEPT = 'Kept as a draft. Find it under New Estimate, Unsaved drafts.';
+  const MSG_KEPT_ON_REOPEN = 'Your unsaved estimate was kept as a draft. Find it under New Estimate, Unsaved drafts.';
+  const MSG_KEEP_FAILED = 'This estimate could not be kept as a draft on this device, so it is still open. Save it first.';
+  const MSG_KEEP_FAILED_REOPEN = 'Your unsaved estimate could not be kept as a draft, so the other estimate was not opened. Save this one first.';
+  const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
+  // What a draft may put back into `state` (the keys collectDraft() writes).
+  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru',
+    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'workKind', 'upgrades', 'upgradeLog'];
+  let _baseline = null;       // _print() of the estimate as opened / last saved
+  let _slotChecked = false;   // a draft left by an earlier page load is asked about once
+  let _asking = false;        // the "Continue it, or start new?" question is on screen
+  let _openGen = 0;           // bumped by every open() and close()
+  let _drawTrip = null;       // "Draw it on the map" left from the estimate in memory: { uid, at }
+  let _remoteLooking = false; // the cross-device copy is being read: no push yet
+
+  function _userId() { return (window._user && window._user.uid) || ''; }
+  function _toast(msg, kind) { if (typeof window.showToast === 'function') window.showToast(msg, kind || 'info'); }
+  // One save, one toast (2026-12-14). A save or a send that also attaches the
+  // customer and writes their email raised three toasts in a row ("Attached to
+  // X", "Saved this email on X's customer record", "Estimate saved"), and with the
+  // rest the pile covered the Send button for ~4 s. The first two are held until
+  // the save lands: when all three happened they are one sentence, otherwise each
+  // is told in its own words, in its own order, as it always was. The outermost
+  // save or send opens the hold and ends it, so nothing held is ever lost.
+  let _held = null;   // { attach: { name, text, ded }, notes: [ { text, kind, part, what } ] }
+  function _holdOpen() { if (_held) return false; _held = { attach: null, notes: [] }; return true; }
+  function _tellHeld(h) {
+    if (!h) return;
+    const attach = h.attach, notes = h.notes;
+    h.attach = null; h.notes = [];
+    if (attach) _toast(attach.text, 'success');
+    notes.forEach((n) => _toast(n.text, n.kind));
+  }
+  function _holdFlush() { _tellHeld(_held); }
+  // The hold ends BEFORE its toasts are told, and a toast that throws is not the save's or the send's problem:
+  // a hold left open would swallow the toasts of every later send (and a caller that never got to its
+  // "button enabled again" line would leave Send disabled for good).
+  function _holdClose(mine) {
+    if (!mine) return;
+    const h = _held;
+    _held = null;
+    try { _tellHeld(h); } catch (e) { console.warn('[EstimateV2UI] held toasts not shown:', e && e.name); }
+  }
+  // The estimate saved: one sentence when it was also attached and the customer's
+  // email or number was written; else the old toasts.
+  function _toastSaved() {
+    const h = _held;
+    const contact = h ? h.notes.filter((n) => n.part === 'contact') : [];
+    if (h && h.attach && contact.length) {
+      const a = h.attach;
+      const what = contact.map((n) => n.what).filter((w, i, all) => all.indexOf(w) === i).join(' and ');
+      h.attach = null; h.notes = h.notes.filter((n) => contact.indexOf(n) === -1);
+      _toast('Estimate saved and attached to ' + a.name + '; ' + what + ' added to their record.' + a.ded, 'success');
+      _holdFlush();
+      return;
+    }
+    _holdFlush();
+    _toast('✓ Estimate saved', 'success');
+  }
+  function _linkMod() { return window.NBDEstimateCustomerLink || null; }
+  // What autosave writes: the draft, who wrote it, and whether it is unsaved work.
+  function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
+  function _print() {
+    const d = collectDraft();
+    delete d.savedAt;
+    try { return JSON.stringify(d); } catch (e) { return ''; }
+  }
+  function _markClean() { _baseline = _print(); }
+  function _isDirty() { return _baseline !== null && !state._callPrefillClean && _print() !== _baseline; }
+
+  // Who an unsaved estimate is for: the name, else the address, else ''.
+  function _unsavedLabel(d) {
+    const L = _linkMod();
+    if (L && typeof L.unsavedLabel === 'function') return L.unsavedLabel(d);
+    const c = (d && d.customer) || {};
+    return String(c.name || '').trim() || String(c.address || '').trim();
+  }
+  // A stored draft with nothing to offer: no unsaved work in it (dirty:false;
+  // drafts from before 2026-12-10 carry no flag and are asked about), or blank.
+  function _draftIsEmpty(d) {
+    if (!d || typeof d !== 'object' || d.dirty === false) return true;
+    const c = d.customer || {};
+    return !(_unsavedLabel(d) || String(c.phone || '').trim() || String(c.email || '').trim() || c.leadId
+      || (Array.isArray(d.scope) && d.scope.length) || (Array.isArray(d.passThru) && d.passThru.length)
+      || Number(d.measurements && d.measurements.rawSqft) > 0);
+  }
+
+  // The unsaved work a new open must not lose: what is in memory, else (once
+  // per page load) the draft an earlier page load left in the autosave slot.
+  // A draft stamped with another user's id is never offered.
+  function _unsavedWork() {
+    const first = !_slotChecked;
+    _slotChecked = true;
+    if (_isDirty()) return { kind: 'memory', draft: _draftPayload(), wasSaved: !!window._v2SavedEstimateId };
+    if (!first) return null;
+    let slot = null;
+    try { slot = JSON.parse(localStorage.getItem(DRAFT_KEY_LOCAL) || 'null'); } catch (e) { slot = null; }
+    if (_draftIsEmpty(slot) || (slot.uid && slot.uid !== _userId())) return null;
+    return { kind: 'stored', draft: slot, wasSaved: false };
+  }
+
+  // ── Kept drafts: localStorage, this device, this user ──────────────────
+  function _keptAll() {
+    try {
+      const a = JSON.parse(localStorage.getItem(KEPT_KEY) || '[]');
+      return Array.isArray(a) ? a.filter((k) => k && typeof k.id === 'string' && k.draft && typeof k.draft === 'object') : [];
+    } catch (e) { return []; }
+  }
+  function keptDrafts() {
+    const u = _userId();
+    return _keptAll().filter((k) => u && k.uid === u)
+      .map((k) => ({ id: k.id, keptAt: Number(k.keptAt) || 0, label: String(k.label || ''), wasSaved: k.wasSaved === true }));
+  }
+  // → 'ok' | 'full' | 'failed'. Never the saved-estimate pin: a kept draft
+  // saves as a NEW estimate (D3). `replacing` = the kept draft being opened
+  // in exchange, which does not count toward the cap.
+  function _keepDraft(work, replacing) {
+    const all = _keptAll();
+    const u = _userId();
+    if (!u) return 'failed';   // a draft with no owner would belong to nobody
+    if (all.filter((k) => k.uid === u && k.id !== replacing).length >= KEPT_MAX) return 'full';
+    const entry = {
+      id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      uid: u, keptAt: Date.now(), label: _unsavedLabel(work.draft), wasSaved: work.wasSaved === true, draft: work.draft,
+    };
+    try { localStorage.setItem(KEPT_KEY, JSON.stringify([entry].concat(all))); }
+    catch (e) { console.warn('[estimate-v2] could not keep the draft:', e && e.name); return 'failed'; }
+    return 'ok';
+  }
+  function _dropKept(id) {
+    const u = _userId();   // only this person's own entry: another person's draft on this phone is never touched
+    try { localStorage.setItem(KEPT_KEY, JSON.stringify(_keptAll().filter((k) => !(u && k.id === id && k.uid === u)))); } catch (e) { /* it stays listed */ }
+  }
+  function _takeKept(id) {
+    const u = _userId();
+    const hit = _keptAll().find((k) => u && k.id === id && k.uid === u) || null;
+    if (hit) _dropKept(id);
+    return hit;
+  }
+  function _when(ms) {
+    try { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  // New Estimate > Unsaved drafts: Open or Delete, one row each.
+  async function showKeptDrafts() {
+    const L = _linkMod();
+    if (!L || typeof L.ask !== 'function') return;
+    for (;;) {
+      const list = keptDrafts();
+      if (!list.length) return;
+      const pick = await L.ask({
+        title: 'Unsaved drafts',
+        rows: list.map((k) => {
+          const title = k.label || 'No customer yet';
+          return {
+            id: k.id,
+            title,
+            sub: 'Kept ' + _when(k.keptAt) + (k.wasSaved ? '. Saves as a new estimate.' : ''),
+            // A screen reader reads the aria text, so each Open and Delete says which draft it is for.
+            acts: [{ id: 'open:' + k.id, label: 'Open', aria: 'Open draft: ' + title }, { id: 'del:' + k.id, label: 'Delete', aria: 'Delete draft: ' + title }],
+          };
+        }),
+        note: 'Drafts stay on this phone, for you only.',
+        buttons: [{ id: 'close', label: 'Close' }],
+        escId: 'close',
+      });
+      if (typeof pick !== 'string') return;
+      if (pick.indexOf('open:') === 0) { open({ keptDraftId: pick.slice(5) }); return; }
+      if (pick.indexOf('del:') !== 0) return;
+      const sure = await L.ask({
+        title: 'Unsaved drafts',
+        body: 'Delete this draft? It cannot be brought back.',
+        buttons: [{ id: 'delete', label: 'Delete' }, { id: 'keep', label: 'Keep', primary: true }],
+        escId: 'keep',
+      });
+      if (sure === 'delete') _dropKept(pick.slice(4));
+    }
+  }
+
+  // Put a draft into a freshly reset `state`. Only the keys a draft holds.
+  function _applyDraft(d) {
+    DRAFT_KEYS.forEach((k) => {
+      if (d[k] == null) return;
+      state[k] = (k === 'measurements' || k === 'customer' || k === 'claim') ? Object.assign({}, state[k], d[k]) : d[k];
+    });
+    _syncModeToggles();
+    syncMeasurementInputs();
+    syncCustomerInputs();
+    if (state.customer && state.customer.leadId) loadLeadPhotos();
+  }
+
+  function _unsavedBody(work) {
+    const who = _unsavedLabel(work.draft);
+    if (work.wasSaved) return 'You have unsaved changes to the estimate for ' + (who || 'this customer') + '. Continue it, or start new?';
+    return who ? 'You have an unsaved estimate for ' + who + '. Continue it, or start new?'
+      : 'You have an unsaved estimate with no customer yet. Continue it, or start new?';
+  }
+  // → 'continue' | 'new'. No answer (Esc, a tap outside) = continue.
+  function _askUnsaved(work) {
+    const L = _linkMod();
+    let p;
+    try {
+      p = L.ask({
+        title: 'Unsaved estimate',
+        body: _unsavedBody(work),
+        note: 'Start new keeps this one as a draft on this device.',
+        buttons: [{ id: 'continue', label: 'Continue it', primary: true }, { id: 'new', label: 'Start new' }],
+        escId: 'continue',
+      });
+    } catch (e) { return Promise.resolve('continue'); }
+    return Promise.resolve(p).then((c) => (c === 'new' ? 'new' : 'continue'), () => 'continue');
+  }
+  // "Continue it": in-memory work stays exactly as it is (its saved-estimate
+  // pin included); a stored draft is loaded onto a blank estimate and is
+  // unsaved work from then on. Of what the caller asked for, two things still
+  // land on it: a drawing being sent in, and a call brief for the customer
+  // this estimate is already for (its choices are marked "from call" and are
+  // undone if the builder is closed untouched, as before).
+  function _continueWork(work, opts, reopenV3) {
+    if (work.kind !== 'memory') {
+      _resetEstimateState();
+      _markClean();
+      _applyDraft(work.draft);
+      if (reopenV3) _v3Open(false);
+    }
+    const lead = work.kind === 'memory' ? ((state.customer && state.customer.leadId) || state.leadId || null) : null;
+    const callSrc = (lead && opts.leadId === lead) ? _callPrefillSource(lead, opts) : null;
+    if (callSrc) {
+      _flushDraftNow();   // a save still pending from the rep's last edit keeps the rep's state
+      state._callPrefillClean = true;
+    }
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+    }
+    syncCustomerInputs();
+    render();
+    if (callSrc) _callPrefillStart(lead, callSrc);
+  }
+  // One answer about `work`. startNew() runs only once the work is safely
+  // kept: a draft that cannot be kept is never dropped, the work stays open
+  // and the rep is told why.
+  function _settleWork(work, opts, choice, startNew, reopenV3) {
+    if (choice === 'new') {
+      const kept = _keepDraft(work, opts.keptDraftId);
+      if (kept === 'ok') {
+        clearDraft();
+        _toast(MSG_KEPT, 'info');
+        startNew();
+        return;
+      }
+      _toast(kept === 'full' ? MSG_DRAFTS_FULL : MSG_KEEP_FAILED, 'warning');
+    }
+    _continueWork(work, opts, reopenV3);
+  }
+  // Ask about `work`, then settle it. With no dialog to ask with (the module
+  // did not load) nothing is asked and nothing is lost: unsaved work in memory
+  // for this same customer, or with no customer named, stays open; anything
+  // else is kept as a draft and the new estimate starts.
+  function _askAboutWork(work, opts, startNew) {
+    const L = _linkMod();
+    if (!L || typeof L.ask !== 'function') {
+      const lead = (state.customer && state.customer.leadId) || state.leadId || null;
+      const stay = work.kind === 'memory' && !opts.keptDraftId && (!opts.leadId || opts.leadId === lead);
+      _settleWork(work, opts, stay ? 'continue' : 'new', () => startNew(false), false);
+      return;
+    }
+    // What is in memory shows under the question (for a stored draft: a blank
+    // builder, never the draft itself before the answer).
+    syncCustomerInputs();
+    render();
+    _asking = true;
+    _askUnsaved(work).then((choice) => {
+      _asking = false;
+      // (true: that render used up the step layer's "customer already filled" skip.)
+      _settleWork(work, opts, choice, () => startNew(true), true);
+    });
+  }
+
+  // NEW: a blank estimate, then what the caller asked for.
+  function _startNew(opts, first) {
+    _resetEstimateState();
+    const kept = opts.keptDraftId ? _takeKept(opts.keptDraftId) : null;
+    // The customer: the caller's, else the card that is OPEN right now. Never
+    // the last card looked at (window._cardDetailLeadId outlives its sheet).
+    const L = _linkMod();
+    const leadId = kept ? null : (opts.leadId || (L && typeof L.openCardLeadId === 'function' ? L.openCardLeadId() : null) || null);
+    // Call to Close P1: a call brief's choices (the sheet's Start estimate,
+    // or the customer page's ?lead=<id>&callBrief=<callId> deep link).
+    const callSrc = leadId ? _callPrefillSource(leadId, opts) : null;
+    if (callSrc) state._callPrefillClean = true;
+    if (leadId) prefillFromLead(leadId);
+    // The Draw tool's address (never a customer: none until one is picked).
+    if (!kept && opts.address && !state.customer.address) state.customer.address = String(opts.address).trim().slice(0, 300);
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+    }
+    syncCustomerInputs();
+    render();
+    _markClean();
+    if (kept) {
+      _applyDraft(kept.draft);
+      render();
+      _toast('Draft opened. Save it to keep it.', 'info');
+    }
+    if (callSrc) _callPrefillStart(leadId, callSrc);
+    else if (first && !leadId && !kept) _offerRemoteDraft(opts);
+  }
+
+  // The cross-device copy (estimate_drafts/{uid}), looked at on the first new
+  // open of a page load that has no customer and no local draft. Asked about
+  // like any other unsaved work; if the rep has already started typing, it is
+  // kept as a draft instead, so the next autosave cannot overwrite it.
+  function _offerRemoteDraft(opts) {
+    const gen = _openGen;
+    _remoteLooking = true;
+    restoreDraft().then((remote) => {
+      _remoteLooking = false;
+      if (_draftIsEmpty(remote)) return;
+      const work = { kind: 'stored', draft: remote, wasSaved: false };
+      if (gen === _openGen && !_asking && !_isDirty() && _linkMod()) {
+        _askAboutWork(work, { importMeasurements: opts.importMeasurements }, () => {});
+      } else if (_keepDraft(work) === 'ok') {
+        _clearRemoteDraft();
+        _toast(MSG_KEPT_ON_REOPEN, 'info');
+      }
+    });
+  }
+
+  // REOPEN a saved estimate. → false when there is no such estimate (a new
+  // open follows, as before). Unsaved work is kept as a draft first.
+  function _reopen(opts) {
+    const id = opts.estimateId;
+    if (!(window._estimates || []).some((e) => e && e.id === id)) { rehydrateFromSaved(id); return false; }
+    const work = _unsavedWork();
+    if (work) {
+      const kept = _keepDraft(work);
+      if (kept !== 'ok') {
+        _toast(kept === 'full' ? MSG_DRAFTS_FULL : MSG_KEEP_FAILED_REOPEN, 'warning');
+        _continueWork(work, {}, false);
+        return true;
+      }
+      clearDraft();
+      _toast(MSG_KEPT_ON_REOPEN, 'info');
+    }
+    clearTimeout(_draftLocalTimer);
+    _draftLocalTimer = null;
+    _clearSendUi();
+    _clearDrawTrip();
+    rehydrateFromSaved(id);
+    _toast('Estimate loaded — review, regenerate docs, or edit', 'info');
+    render();
+    _markClean();
+    // Back from the Draw tool after a page reload: the drawing is a change.
+    if (opts.importMeasurements) {
+      applyImportedMeasurements(opts.importMeasurements);
+      _toast('Drawing measurements imported into V2 Builder', 'success');
+      render();
+    }
+    return true;
+  }
+
+  // ── Draw round trip (V-06, V-08, NC-11) ────────────────────────────────
+  // "Draw it on the map" (estimate-v3-wizard.js drawIt) closes the builder and
+  // sends a drawing back through open({ importMeasurements }). The flag covers
+  // the same page; the ticket covers a page reload on the way (two hours).
+  function markDrawTrip() {
+    _drawTrip = { uid: _userId(), at: Date.now() };
+    const c = state.customer || {};
+    try {
+      sessionStorage.setItem(DRAW_TICKET_KEY, JSON.stringify({
+        uid: _userId(),
+        estimateId: window._v2SavedEstimateId || null,
+        leadId: state.leadId || c.leadId || null,
+        address: String(c.address || '').slice(0, 300),
+        at: Date.now(),
+      }));
+    } catch (e) { /* storage blocked: the flag still covers this page */ }
+  }
+  function _clearDrawTrip() {
+    _drawTrip = null;
+    try { sessionStorage.removeItem(DRAW_TICKET_KEY); } catch (e) {}
+  }
+  // → { here: true } (the estimate is still in memory), { estimateId, leadId,
+  // address } from a fresh ticket, or null. One use.
+  function _takeDrawTrip() {
+    const here = !!_drawTrip && _drawTrip.uid === _userId() && Date.now() - _drawTrip.at < DRAW_TICKET_TTL_MS;
+    let t = null;
+    try { t = JSON.parse(sessionStorage.getItem(DRAW_TICKET_KEY) || 'null'); } catch (e) { t = null; }
+    _clearDrawTrip();
+    if (here) return { here: true };
+    if (!t || typeof t !== 'object' || t.uid !== _userId() || !(Date.now() - (Number(t.at) || 0) < DRAW_TICKET_TTL_MS)) return null;
+    const text = (v) => (typeof v === 'string' ? v : '');
+    return { estimateId: text(t.estimateId), leadId: text(t.leadId), address: text(t.address) };
+  }
+
+  // What one estimate's send leaves on screen: the link box, the status lines,
+  // the co-owner fields. None of it may ride onto another estimate.
+  function _clearSendUi() {
+    _lastShare = null;
+    _lastSignLink = '';
+    const byId = (id) => ((typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null);
+    const box = byId('v2shareBox');
+    if (box) { box.innerHTML = ''; box.hidden = true; }
+    ['v2shareStatus', 'v2saveStatus', 'v2signStatus', 'v2measureStatus'].forEach((id) => {
+      const el = byId(id);
+      if (!el) return;
+      el.textContent = '';
+      if (el.classList) el.classList.remove('v2-status-err');
+    });
+    ['v2coName', 'v2coEmail'].forEach((id) => { const el = byId(id); if (el) el.value = ''; });
+    state._typed = null;
+    state._noCustomerOk = false;
+    state._cust = null;
+    state._custGone = false;
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // THE ESTIMATE'S CUSTOMER (2026-12-10)
+  //
+  // Reported live: estimates not linking to customers. A blank estimate could
+  // only be saved "unattached"; a customer this page had not loaded was
+  // silently not attached; an email typed here never reached the customer, so
+  // the server refused the signature request.
+  //
+  //   D1  No customer at save or send: the card (estimate-customer-link.js)
+  //       shows the customer with the same phone, email or address, a search,
+  //       and "New customer" from what was typed. Never attached without a tap.
+  //   D2  A typed email / phone goes onto the customer: saved when the record
+  //       has none, asked about when it has a different one (the old one is
+  //       kept as a second email / number). A signature request needs the
+  //       email there: the server only sends to an email on the record.
+  //
+  // The customer is found even when this page's list does not hold it (still
+  // loading, archived, a teammate's): the list, then one read.
+  //
+  //   state._cust          { id, status, customer, p } for the attached customer;
+  //                        status: looking | live | archived | deleted |
+  //                        missing | unknown (could not be read)
+  //   state._custGone      the customer a NEW estimate was opened for is not there
+  //   state._typed         { email, phone } typed in this session
+  //   state._noCustomerOk  "without a customer" was chosen for this estimate
+  // None of them is part of a draft (collectDraft). Without the module (it is
+  // in the same bundle) every path below falls back to what it did before.
+  // ═════════════════════════════════════════════════════════
+  const MSG_DELETED_SEND = 'This estimate\'s customer was deleted, so it cannot be sent. Attach it to a customer from the Estimates list first.';
+  const MSG_SIGN_PICK = 'Choose the customer who is signing first.';
+  const MSG_SEND_PICK = 'Nothing was sent. Choose a customer, or send without one.';
+  const MSG_CUSTOMER_NOT_ADDED = 'The customer was not added, so the estimate is not attached yet.';
+  const MSG_ADDING_CUSTOMER = 'Adding the customer…';
+  const MSG_SIGN_EMAIL_NOT_SAVED = 'This email could not be saved on the customer record, so nothing was sent. Check your connection and try again.';
+  const MSG_SIGN_EMAIL_DECLINED = 'Nothing was sent. The signer\'s email has to be saved on the customer first.';
+  const MSG_SAVE_OK_CUSTOMER_FAILED = 'The estimate was saved, but the customer record could not be updated. Try again when you have signal.';
+  // The line under the button already says "✓ Saved", so it carries the same warning from the second clause on (the toast keeps the whole sentence).
+  const MSG_CUSTOMER_NOT_UPDATED = 'The customer record could not be updated. Try again when you have signal.';
+  const MSG_STEP_UNFINISHED = 'The customer step did not finish - check the customer link.';
+  const MSG_SAVE_OK_STEP_UNFINISHED = 'Saved. ' + MSG_STEP_UNFINISHED;
+  const MSG_SEND_NO_CONNECTION = 'No connection, so nothing was sent. Try again when you have signal.';
+  const MSG_SEND_FAILED = 'Could not send for signature — try again.';
+  // The rules refuse an update to an estimate that is a teammate's, to a rep (owner and managers can edit any).
+  const MSG_TEAMMATE_ESTIMATE = 'This estimate belongs to a teammate. Ask them to send it, or ask a manager.';
+  function _isPermissionDenied(e) {
+    return /permission-denied/i.test(String((e && e.code) || '')) || /insufficient permissions/i.test(String((e && e.message) || ''));
+  }
+  // The email in the Customer panel when it is not an email (the server refuses it as "Signer 1 has an invalid email",
+  // but only after a customer had been made carrying it). '' when there is none or it is fine.
+  function _badTypedEmail() {
+    const L = _custMod();
+    const e = String((state.customer && state.customer.email) || '').trim();
+    return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? e : '';
+  }
+  // The email the saved estimate keeps: what was typed (trimmed), or '' when it is text that is not an email. A plain Save has
+  // always saved; what it must not do is store text the server refuses at the next send. On a page without the module it cannot judge.
+  function _emailForSave(raw) {
+    const e = String(raw || '').trim();
+    const L = _custMod();
+    return (e && L && typeof L.normEmail === 'function' && !L.normEmail(e)) ? '' : e;
+  }
+  const _msgBadEmail = (e) => 'That email does not look right: ' + e + ' - fix it or clear it.';
+  // Is this an email the server will take? The module's normEmail has the server's pattern (functions/esign-logic.js
+  // EMAIL_RE); on a page without the module only an "@" is asked for, as before.
+  function _emailLooksRight(e) {
+    const L = _custMod();
+    return (L && typeof L.normEmail === 'function') ? !!L.normEmail(e) : String(e || '').indexOf('@') !== -1;
+  }
+  // What a failed sendEstimateEnvelope call says. On a status-0 network failure
+  // the Firebase client throws code "functions/internal" with the message
+  // "internal" (a timeout: "deadline-exceeded"): its own word for "no signal",
+  // not a sentence a rep can read. A sentence the server wrote is kept.
+  // "Nothing was sent" is claimed only where it is true. The function emails
+  // the homeowner BEFORE it saves (timeoutSeconds 60), so a timeout, or a
+  // server that answered "INTERNAL" after the email, may have sent it; the
+  // client tells those apart from its own status-0 failure only by the case of
+  // the message ("internal" is the client's, a server body is "INTERNAL"). A
+  // rep who is told "nothing was sent" sends again: a second signing email.
+  const _CLIENT_WORDS = ['internal', 'unavailable', 'deadline-exceeded'];
+  const MSG_SEND_UNCONFIRMED = 'We could not confirm it was sent. Check the estimate\'s status before sending again.';
+  function _sendErrorLine(e) {
+    const msg = String((e && e.message) || '').trim();
+    const word = msg.replace(/^functions\//i, '');   // the case of the word is kept: it says who wrote it
+    const bare = word.toLowerCase().replace(/_/g, '-');
+    const code = String((e && e.code) || '').toLowerCase().replace(/^functions\//, '');
+    if (msg && _CLIENT_WORDS.indexOf(bare) === -1) return msg;
+    if (_CLIENT_WORDS.indexOf(bare) === -1 && _CLIENT_WORDS.indexOf(code) === -1) return MSG_SEND_FAILED;
+    const said = msg ? bare : code;
+    // No answer at all: the request never ran.
+    if (said === 'unavailable') return MSG_SEND_NO_CONNECTION;
+    // The client's own status-0 failure: the exact lowercase "internal", under no other code.
+    if (word === 'internal' && (code === '' || code === 'internal')) return MSG_SEND_NO_CONNECTION;
+    return MSG_SEND_UNCONFIRMED;
+  }
+  const _CUST_ASK = {
+    save: { title: 'Who is this estimate for?', skip: 'Save without a customer' },
+    send: { title: 'Who is this estimate for?', skip: 'Send without a customer' },
+    sign: { title: 'Who is signing?' },
+    attach: { title: 'Who is this estimate for?' },
+  };
+  let _openCount = 0;    // builder opens on this page (see _custHint)
+  let _ensureP = null;   // the customer card is on screen
+
+  function _leadIdNow() { return state.leadId || (state.customer && state.customer.leadId) || null; }
+  function _custMod() { const L = _linkMod(); return (L && typeof L.resolveCustomer === 'function') ? L : null; }
+  function _isSavedEstimate() { return !!(window._v2SavedEstimateId || _stateFromSavedDoc); }
+
+  // What is known about the attached customer; looked up on first sight.
+  function _custSync() {
+    const id = _leadIdNow();
+    const L = _custMod();
+    if (!id || !L) { state._cust = null; return null; }
+    if (state._cust && state._cust.id === id) return state._cust;
+    const hit = L.peekCustomer(id);
+    if (hit) { state._cust = { id, status: hit.status, customer: hit.customer, p: null }; return state._cust; }
+    const cu = state._cust = { id, status: 'looking', customer: null, p: null, fill: false };
+    cu.p = L.resolveCustomer(id).then((r) => {
+      if (state._cust !== cu) return;   // another customer, or another estimate, since
+      const clean = !_isDirty();
+      cu.p = null;
+      cu.status = r.status;
+      cu.customer = r.customer || null;
+      if (r.status === 'live' || r.status === 'archived') {
+        if (cu.fill) _fillFromCustomer(id, r.customer);   // prefillFromLead was waiting for it
+      } else if ((r.status === 'deleted' || r.status === 'missing') && !_isSavedEstimate()) {
+        // A NEW estimate is not attached to a customer that is not there. (A
+        // saved one keeps its link: never dropped silently.)
+        if (state.customer) state.customer.leadId = null;
+        state._cust = null;
+        state._custGone = true;
+      }
+      if (clean) _markClean();   // the lookup is not the rep's edit
+      syncCustomerInputs();
+      try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
+    });
+    return cu;
+  }
+
+  // The line under the header: who this estimate is attached to.
+  function _paintCustLink() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const box = document.getElementById('v2custLink');
+    const text = document.getElementById('v2custLinkText');
+    const add = document.getElementById('v2custLinkAdd');
+    if (!box || !text || !add) return;
+    const L = _custMod();
+    if (!L) { box.hidden = true; return; }
+    const cu = _custSync();
+    let msg;
+    if (!cu) msg = state._custGone ? 'Could not find that customer. This estimate is not attached to anyone.' : 'No customer yet.';
+    else if (cu.status === 'looking') msg = 'Finding the customer…';
+    else if (cu.status === 'live' || cu.status === 'archived') {
+      msg = 'Attached to ' + (L.displayName(cu.customer) || L.displayAddress(cu.customer) || 'this customer') + (cu.status === 'archived' ? ' (archived)' : '');
+    } else if (cu.status === 'unknown') msg = 'Attached to a customer this page could not load.';
+    else msg = 'This estimate\'s customer was deleted.';
+    // role=status: a rewrite of the same words is told again, and render() runs on every change.
+    if (text.textContent !== msg) text.textContent = msg;
+    add.hidden = !!cu;
+    box.hidden = false;
+  }
+
+  // The customer whose link reopened this unattached estimate (the dashboard's
+  // ?edit=<customer>&est=<estimate>, which sets window._estLinkedLeadId right
+  // after the reopen): offered first on the card, never attached by itself.
+  // Only for the first builder open of the page: other screens write that
+  // global too.
+  function _custHint() {
+    return (_openCount === 1 && _stateFromSavedDoc && window._estLinkedLeadId) ? String(window._estLinkedLeadId) : null;
+  }
+
+  // The work goes into the autosave slot NOW: the customer form's duplicate
+  // prompt can leave this page ("open the existing customer"), and the
+  // estimate is then offered back on return.
+  function _keepWorkNow() {
+    clearTimeout(_draftLocalTimer);
+    _draftLocalTimer = null;
+    if (state._reopenedClean || state._callPrefillClean) return;
+    try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
+  }
+
+  function _attachCustomer(id, customer, created, droppedEmail) {
+    state.customer = state.customer || {};
+    state.customer.leadId = id;
+    state._custGone = false;
+    state._cust = { id, status: (customer && customer.archived === true) ? 'archived' : 'live', customer: customer || null, p: null };
+    const dedBefore = state.claim ? state.claim.deductible : null;
+    if (customer) _fillFromCustomer(id, customer);
+    try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
+    const L = _custMod();
+    const name = (L && customer && (L.displayName(customer) || L.displayAddress(customer))) || 'this customer';
+    // The record's deductible moves the deposit, so say when it was filled in.
+    const dedNow = state.claim ? state.claim.deductible : null;
+    const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
+    const left = (created && droppedEmail) ? ' The email was left off: ' + droppedEmail + ' does not look right.' : '';
+    const text = created ? 'New customer ' + name + ' added and attached.' + ded + left : 'Attached to ' + name + '.' + ded;
+    // A new customer was made from what is typed: nothing is written to them after.
+    if (_held && !created) _held.attach = { name, text, ded };
+    else _toast(text, 'success');
+  }
+
+  // D1. → 'ok' (there is a customer) | 'skip' ("without a customer", only
+  // where the purpose allows it; asked once per estimate) | 'cancel' |
+  // 'none' (the card is not on this page: the caller's older path decides).
+  // `say` (optional): the line under the caller's button, told while a new customer is being made.
+  // _ensureFailed: the last card ended because the create failed (not because it was cancelled).
+  let _ensureFailed = false;
+  function _ensureCustomer(purpose, say) {
+    if (!_ensureP) _ensureP = _ensureCustomerInner(purpose, say).finally(() => { _ensureP = null; });
+    return _ensureP;
+  }
+  async function _ensureCustomerInner(purpose, say) {
+    _ensureFailed = false;
+    const L = _custMod();
+    if (!L || typeof L.suggest !== 'function') return _leadIdNow() ? 'ok' : 'none';
+    const cu = _custSync();
+    if (cu && cu.p) await cu.p;   // a fast Save cannot beat the lookup
+    if (_leadIdNow()) return 'ok';
+    const cfg = _CUST_ASK[purpose] || _CUST_ASK.attach;
+    if (cfg.skip && state._noCustomerOk) return 'skip';
+    const c = state.customer || {};
+    const gen = _openGen;
+    const r = await L.suggest({
+      typed: { name: c.name, address: c.address, phone: c.phone, email: c.email },
+      hintId: _custHint(), allowSkip: !!cfg.skip, skipLabel: cfg.skip, title: cfg.title,
+      beforeCreate: () => { _keepWorkNow(); if (typeof say === 'function') say(MSG_ADDING_CUSTOMER); },
+    });
+    if (gen !== _openGen) {   // the builder was closed or reopened under the card
+      if (r.action === 'create') _toast('The customer was added, but this estimate was closed first. Find them in your customers.', 'warning');
+      return 'cancel';
+    }
+    if (r.action === 'skip') { state._noCustomerOk = true; return 'skip'; }
+    if (r.action === 'attach' || r.action === 'create') { _attachCustomer(r.id, r.customer, r.action === 'create', r.droppedEmail); return 'ok'; }
+    if (r.createFailed) { _ensureFailed = true; _toast(MSG_CUSTOMER_NOT_ADDED, 'warning'); }
+    return 'cancel';
+  }
+  // "Add customer" on the line; the step layer's photos step. → 'ok' | 'cancel'.
+  async function pickCustomer() {
+    return (await _ensureCustomer('attach')) === 'ok' ? 'ok' : 'cancel';
+  }
+
+  // D2. → the module's answer ({ ok, failed, … }), or null when there is
+  // nothing to do (no customer, or the module is not on this page).
+  async function _syncContact(must, coEmail) {
+    const L = _custMod();
+    const id = _leadIdNow();
+    if (!L || typeof L.syncContact !== 'function' || !id) return null;
+    const c = state.customer || {};
+    // A signature request also puts the typed address on a customer that has none:
+    // the server judges the Kentucky rule by the customer's address.
+    const typed = { email: c.email, phone: c.phone };
+    if (must) typed.address = c.address;
+    const r = await L.syncContact({ leadId: id, typed, touched: state._typed || {}, coEmail: coEmail || '', must: !!must });
+    if (String(c.email || '').trim() !== r.email) c.email = r.email;
+    if (String(c.phone || '').trim() !== r.phone) c.phone = r.phone;
+    if (r.customer && state._cust && state._cust.id === id) state._cust.customer = r.customer;
+    syncCustomerInputs();
+    (r.notes || []).forEach((n) => { if (_held && n.part === 'contact' && n.kind === 'success') _held.notes.push(n); else _toast(n.text, n.kind); });
+    return r;
+  }
+
+  // The estimate's customer is gone (deleted, or no such record). Awaits a
+  // lookup in flight.
+  async function _customerGone() {
+    let cu = _custSync();
+    if (cu && cu.p) { await cu.p; cu = _custSync(); }
+    return !!cu && (cu.status === 'deleted' || cu.status === 'missing');
+  }
+
+  // A guess, made inside the tap: a question about the customer is about to be
+  // asked. A signing tab opened now would cover it, so it opens from the link.
+  function _customerQuestionDue(purpose) {
+    const L = _custMod();
+    if (!L || typeof L.suggest !== 'function') return false;
+    if (!_leadIdNow()) return !((_CUST_ASK[purpose] || {}).skip && state._noCustomerOk);
+    const cu = _custSync();
+    if (!cu || cu.status === 'looking') return true;
+    if (!cu.customer || typeof L.contactPlan !== 'function') return false;
+    const c = state.customer || {};
+    const plan = L.contactPlan({ email: c.email, phone: c.phone }, cu.customer, state._typed || {});
+    return Object.keys(plan.askFill).length + Object.keys(plan.askReplace).length > 0;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -4352,10 +5172,14 @@
             || (window._user && (window._user.displayName || window._user.email)) || '';
           return name ? { name } : {};
         })();
+    // CRM-046: validity from the one valid-through value (blank = 30 days).
+    const _vt = (meta.estimate && meta.estimate.validThrough && typeof meta.estimate.validThrough === 'object')
+      ? meta.estimate.validThrough
+      : _v2ValidThrough(state.validThrough, meta.estimate && meta.estimate.date);
     const projectMeta = [
       { label: 'Estimate Date',  value: dateFmt },
       { label: 'Estimate No.',   value: estNum },
-      { label: 'Valid For',      value: '30 days' },
+      { label: 'Valid For',      value: _vt.days + ' days' },
     ];
 
     // 2f: a Single Quote is one all-in number, no Good/Better/Best and no
@@ -4386,6 +5210,8 @@
           total: tierTotal,
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
+          // Per-tier monthly payment (off until the tenant sets a real APR); same helper as the on-screen cards.
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -4445,6 +5271,22 @@
         lineTotal:   retail,
       };
     });
+    // Which copy is this (Joe, 2026-12-09)? Only the itemized formats carry a price on each line. The Customer
+    // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
+    // estimate.hbs is the second lock: it prints a price only when linePricing is true.
+    const linePricing = format === 'insurance-scope' || format === 'internal-view';
+    // The same no-price list the on-screen Customer Total copy prints: each line named once. A line at quantity 0
+    // with no price (EstimateFinalization.isZeroLine) is not work included: it is not named and not counted.
+    const scopeNames = [];
+    const _ef = window.EstimateFinalization;
+    let workLineCount = 0;
+    (estimate.lines || []).forEach((l) => {
+      if (_ef && typeof _ef.isZeroLine === 'function' && _ef.isZeroLine(l)) return;
+      workLineCount++;
+      const description = l.name || l.description || '';
+      const category = l.category || '';
+      if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
+    });
     // Overhead & Profit as its own row, so the visible lines foot to the
     // subtotal — the same Line Item Total → +O&P → Subtotal ladder the signed
     // insurance scope shows (Σ retail lines == retailBeforeOHP by identity).
@@ -4474,7 +5316,7 @@
     // with no material named gets no Material tile rather than a shingle.
     const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
     const stats = [
-      { label: 'Line Items',  value: String(scopeLineCount),  sub: 'in scope' },
+      { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
@@ -4498,12 +5340,12 @@
         ? 'Pick the level that fits your budget and how long you want the roof to last. Our recommendation is flagged.'
         : isSingleQuote
           ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
-          : 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.',
+          : linePricing
+            ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
+            : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
     };
 
-    const validUntilMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
-    const validUntilFmt = new Date(validUntilMs).toLocaleDateString('en-US',
-      { month: 'long', day: 'numeric', year: 'numeric' });
+    const validUntilFmt = _vt.label;
 
     // Deposit terms (2026-09-25): the SAME plan the on-screen quote prints
     // (deposit-rule.js). Was a hard-coded `depositPct: 25` → "25% at contract
@@ -4548,8 +5390,10 @@
       summary,
       stats,
       tierList,
+      financeNote: (tierList && window.EstimateFinalization && window.EstimateFinalization.financeNote) ? (window.EstimateFinalization.financeNote() || null) : null,
       tiers: tierList ? true : false, // template gates on truthy
-      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : lines,
+      linePricing,
+      lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : (linePricing ? lines : scopeNames),
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
@@ -4568,7 +5412,7 @@
         };
       })(),
       terms: {
-        validityDays: 30,
+        validityDays: _vt.days,
         validUntil:   validUntilFmt,
         deposit:      depositTerms,
         scheduleNote: 'Typical start: 2-4 weeks from signed contract.',
@@ -4599,6 +5443,16 @@
           })()
           : (jobWarranty || null),
       },
+      // Scope standard (TAMKO summit, 2026-12-09): one-line scope + Customer Total,
+      // what is / is not included, change orders. The SAME data the on-screen
+      // formatters print (EstimateFinalization.scopeData), so the PDF cannot drift
+      // from the preview. null for a Job Template estimate or without the module.
+      scope: (function () {
+        const ef = window.EstimateFinalization;
+        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
+        return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
+      })(),
       notes: null,
     };
   }
@@ -4608,6 +5462,15 @@
   // rows exactly as a save at that tier would write them. PURE on (estimate,
   // state): `state` is the builder state passed in (it shadows the module's,
   // as in _buildSavePayload) — its scope holds the per-line overrides.
+  // The fixed customer price a row was quoted at (2026-12-14: company prices).
+  // Written only for a line that had one, so other rows keep their shape; the
+  // rehydrate below pins the reopened line to it. Mirrors job-templates.js
+  // fixedRetailTagOf.
+  function _fixedRetailTagOf(line) {
+    const v = line ? line.fixedRetail : null;
+    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? { fixedRetail: Number(v) } : {};
+  }
+
   function _savedRowsOf(estimate, state) {
     const num = (v) => (v != null && isFinite(Number(v)) ? Number(v) : null);
     return (estimate.lines || []).map(line => {
@@ -4646,7 +5509,7 @@
       qtyOverride:         ((state.scope || []).find(s => s.code === line.code)?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                ((state.scope || []).find(s => s.code === line.code)?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line));
+      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
     });
   }
 
@@ -4763,7 +5626,7 @@
       // estimate already linked to a lead with an email. Same key names
       // invoice-pipeline.js already reads off an estimate (est.customerEmail /
       // est.customerPhone, with the lead as fallback).
-      customerEmail:    String(state.customer.email || '').trim(),
+      customerEmail:    _emailForSave(state.customer.email),
       customerPhone:    String(state.customer.phone || '').trim(),
       // Photo embeds: the selected photos ride the saved doc so every
       // downstream surface (preview sheet, homeowner share view, doc
@@ -4877,6 +5740,9 @@
       // re-reads these off the saved doc (invoice, contract, portal, deal).
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan:   state.constructionLoan === true,
+      // CRM-046: the structured valid-through date the record shows and the
+      // PDF prints (blank = 30 days from the save day, the PDF's own default).
+      validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
       materialCost:     estimate.materialCost,
       laborCost:        estimate.laborCost,
       subtotal:         estimate.subtotal,
@@ -5101,6 +5967,7 @@
       if (typeof window.showToast === 'function') window.showToast('Estimate not found', 'error');
       return false;
     }
+    state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -5138,6 +6005,7 @@
     state.estimateName = doc.name || '';
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
+    state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
@@ -5204,11 +6072,13 @@
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
         code: r.code,
-        savedCost: (Number.isFinite(Number(r.materialCostPerUnit))
+        // A row saved with a fixed customer price (2026-12-14) keeps it too,
+        // so a company price changed after the save never re-prices it.
+        savedCost: _withSavedRetail(r, (Number.isFinite(Number(r.materialCostPerUnit))
                  && Number.isFinite(Number(r.laborCostPerUnit)))
           ? { materialCost: Number(r.materialCostPerUnit),
               laborCost:    Number(r.laborCostPerUnit) }
-          : null,
+          : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
           (r.note ? { note: String(r.note) } : {})
@@ -5244,7 +6114,7 @@
     _stateFromSavedDoc = estimateId;           // next fresh open resets (see open())
     // Baseline for save()'s checks: signed / sent / changed elsewhere SINCE
     // this reopen (a reopen may re-price a signed estimate, R6-2-2).
-    _lastSavedStamp = { id: estimateId, ms: _estimateStampMs(doc), lock: _lockOf(doc) };
+    _lastSavedStamp = { id: estimateId, ms: _estimateStampMs(doc), lock: _lockOf(doc), leadId: doc.leadId || null };
     window._editingEstimateId = estimateId;   // _saveEstimate updates this doc
     window._v2SavedEstimateId = estimateId;    // sendForSignature scopes to it
     if (typeof syncCustomerInputs === 'function') syncCustomerInputs();
@@ -5330,6 +6200,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // Measured roof area (rawSqft) for the scope standard's quantity line.
+      measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -5339,6 +6211,15 @@
         preparedBy: _v2PreparedBy()
       }
     };
+    // CRM-046: one valid-through value for this print. A customer document
+    // whose date has already passed is not sent out.
+    meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
+    if (format !== 'internal-view' && meta.estimate.validThrough.days < 1) {
+      toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
+      const vtEl = document.getElementById('v2validThrough');
+      if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
+      return;
+    }
     // For retail quote, also pass tier comparison.
     // Line-item mode produces identical totals across tiers because
     // the scope items are fixed. To show real tier differentiation,
@@ -5431,7 +6312,8 @@
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       const titleMap = {
         'insurance-scope': 'Insurance Scope',
-        'retail-quote': 'Retail Quote',
+        // The Customer Total copy. Same title as the server path above; the button has not said "Retail Quote" since 2026-12-09.
+        'retail-quote': 'Project Estimate',
         'single-quote': 'Quote',
         'internal-view': 'Internal Estimate View'
       };
@@ -5440,12 +6322,14 @@
         : '';
       // Tenant-resolved prefix (fallback render path; the server path above is
       // the primary one and is prefixed the same way).
-      const _estBase = (titleMap[format] || 'Estimate').replace(/\s+/g, '-')
+      // The formatter names the Itemized copy: an insurance scope only on an insurance job.
+      const _docTitle = (result && result.title) || titleMap[format] || 'Estimate';
+      const _estBase = _docTitle.replace(/\s+/g, '-')
         + '-' + new Date().toISOString().split('T')[0] + '.pdf';
       const _estName = window._tenantFileName ? await window._tenantFileName(_estBase) : _estBase;
       window.NBDDocViewer.open({
         html: result.html,
-        title: (titleMap[format] || 'Estimate') + titleSuffix,
+        title: _docTitle + titleSuffix,
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
@@ -5487,18 +6371,63 @@
   // estimate FRESH (one getDoc), never the window._estimates cache, and a
   // failed read refuses. opts.resend: Send for Signature, which replaces the
   // envelope, may update an estimate that is out for signature.
-  async function save(opts) {
+  // opts.contactDone: the caller already put the typed contact on the customer.
+  // A second tap while one save is running (a slow signal: the customer
+  // question and write come before the estimate's own write) joins that save
+  // and gets its estimate, never a second one (repair F1, 2026-12-11).
+  let _saveRun = null;
+  function save(opts) {
+    if (_saveRun) return _saveRun;
+    if (_copyBusy) return Promise.resolve(null);
+    const btn = document.getElementById('v2saveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    _saveRun = _saveOnce(opts || {}).finally(() => {
+      _saveRun = null;
+      // Nothing saved: the button is usable again. A saved one is left to
+      // _saveInner, which shows "Saved" and frees it after two seconds.
+      if (btn && !_savedIdOut) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
+    });
+    return _saveRun;
+  }
+  // Why the last save was refused, in the words the rep was already shown. The
+  // line under Send / Sign says it too (F7); cleared at the start of every save.
+  let _saveWhy = '';
+  function _notSaved(say) {
+    if (_saveWhy) say(_saveWhy + ' Nothing was sent.', 'error', true);   // the toast came with the refusal
+    else say('The estimate did not save — nothing was sent.', 'error');
+  }
+  // The refusal for an estimate with a line that has no price ('' = none), the
+  // same test as the one Save makes (2026-12-13 gutter review, bug 4). Send for
+  // Signature and the two deal-room buttons ask it before the customer card, so
+  // a send that cannot be saved makes no customer and writes nothing to one.
+  function _unpricedRefusal(estimate) {
+    const noPrice = ((estimate && estimate.lines) || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
+    if (!noPrice.length) return '';
+    return 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: '
+      + noPrice.map(l => l.name || l.code).join(', ') + '. Set it in your cost book or remove the line.';
+  }
+  async function _saveOnce(opts) {
     _savedIdOut = null;
-    const pinned = await _pinSavedEstimate(opts || {});
+    _saveWhy = '';
+    _savedOwner = '';
+    const pinned = await _pinSavedEstimate(opts);
     if (pinned === false) return null;
-    try { await _saveInner(); }
+    try { await _saveInner(opts); }
     finally { if (pinned && window._editingEstimateId === pinned) window._editingEstimateId = null; }
     return _savedIdOut;
   }
   let _savedIdOut = null;
+  // Whose the saved estimate is (its userId, read by _pinSavedEstimate at the start of the save); '' = not known.
+  let _savedOwner = '';
+  // The rules refuse a rep an update to a TEAMMATE's estimate; the same refusal on the rep's own estimate is a
+  // session, role or App Check problem. Only a known, different owner is called a teammate's.
+  function _isTeammatesEstimate() {
+    const me = _userId();
+    return typeof _savedOwner === 'string' && !!_savedOwner && !!me && _savedOwner !== me;
+  }
   let _saveAsCopyOn = false;
-  // { id, ms, lock }: the estimate this builder last saved, its updatedAt and
-  // signing state (_lockOf) then.
+  // { id, ms, lock, leadId }: the estimate this builder last saved, its
+  // updatedAt, signing state (_lockOf) and customer then.
   let _lastSavedStamp = null;
 
   function _estimateStampMs(est) {
@@ -5534,8 +6463,9 @@
   async function _rememberSaved(id) {
     const r = await _readSavedEstimate(id);
     const est = (r.ok && r.est) || null;
-    // Unread: ms null, so the next Save again asks rather than assume unchanged.
-    _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est) };
+    // Unread: ms null, so the next Save again asks rather than assume unchanged
+    // (and leadId undefined: the moved-customer check has nothing to compare).
+    _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est), leadId: est ? (est.leadId || null) : undefined };
   }
   const SAVE_AGAIN_SIGNED = 'The homeowner signed this estimate, so Save again won\'t change it. ' +
     'Use Save as copy to keep these changes as a new estimate.';
@@ -5546,12 +6476,20 @@
   // pin: save as before), or false (refused; nothing written).
   const SAVE_AGAIN_UNREAD = 'Couldn\'t check the saved estimate just now (offline?), so nothing was saved. ' +
     'Try again in a moment, or use Save as copy.';
+  const SAVE_AGAIN_MOVED = 'This estimate was moved to a different customer since you opened it, so nothing was saved. ' +
+    'Open it again from the Estimates list, or use Save as copy.';
+  const OUT_HOMEOWNER = 'This estimate is out for signature, so a homeowner link cannot be made for it. ' +
+    'Use Send for Signature to send the signing request again.';
+  const OUT_PHONE = 'This estimate is out for signature, so it cannot be signed here. ' +
+    'Use Send for Signature to send the signing request again.';
   async function _pinSavedEstimate(opts) {
     const id = window._v2SavedEstimateId || null;
     const editing = window._editingEstimateId || null;
-    // Nothing this builder saved or reopened, or another flow's edit id: as before.
-    if (!id || (editing && editing !== id)) return null;
+    // Nothing this builder saved or reopened: a new estimate. (Another flow's
+    // edit id no longer skips these checks: _saveInner sets it aside.)
+    if (!id) return null;
     const refuse = (msg) => {
+      _saveWhy = msg;
       const el = document.getElementById('v2saveStatus');
       if (el) { el.textContent = msg; el.style.color = 'var(--red,#c53030)'; }
       if (typeof window.showToast === 'function') window.showToast(msg, 'warning');
@@ -5560,6 +6498,7 @@
     const read = await _readSavedEstimate(id);
     if (!read.ok) return refuse(SAVE_AGAIN_UNREAD);
     const est = read.est;
+    _savedOwner = (est && typeof est.userId === 'string') ? est.userId : '';
     if (!est) {
       window._v2SavedEstimateId = null;
       if (editing === id) window._editingEstimateId = null;
@@ -5574,8 +6513,13 @@
     // Save again keeps doing what that first save did.
     const lock = _lockOf(est);
     const mine = _lastSavedStamp && _lastSavedStamp.id === id ? _lastSavedStamp : null;
+    // Assigned to a different customer (Estimates list, another device) since
+    // this builder read it: saving the copy on screen would move it back, with
+    // the old customer's name and contact on it (NC-05, 2026-12-10).
+    if (mine && mine.leadId !== undefined && (est.leadId || null) !== mine.leadId) return refuse(SAVE_AGAIN_MOVED);
     if (lock && !(mine && mine.lock === lock) && !(lock === 'out' && opts.resend)) {
-      return refuse(lock === 'signed' ? SAVE_AGAIN_SIGNED : SAVE_AGAIN_OUT);
+      // The Save button says "Save again"; the two buttons that save first say what to do instead.
+      return refuse(lock === 'signed' ? SAVE_AGAIN_SIGNED : (_dealFrom === 'homeowner' ? OUT_HOMEOWNER : (_dealFrom === 'phone' ? OUT_PHONE : SAVE_AGAIN_OUT)));
     }
     const nowMs = _estimateStampMs(est);
     const changed = !!(mine && mine.ms != null && nowMs != null && nowMs > mine.ms);
@@ -5592,7 +6536,6 @@
           : 'Not saved. Use Save as copy to keep both versions.');
       }
     }
-    window._editingEstimateId = id;
     return id;
   }
 
@@ -5600,7 +6543,7 @@
   // the original left as it is. After it, Save updates the copy.
   let _copyBusy = false;
   async function saveAsCopy() {
-    if (_copyBusy) return null; // a double tap makes ONE copy
+    if (_copyBusy || _saveRun) return null; // a double tap makes ONE copy; a save in flight is not raced
     _copyBusy = true;
     const copyBtn = document.getElementById('v2saveCopyBtn');
     if (copyBtn) copyBtn.disabled = true;
@@ -5623,6 +6566,8 @@
       _applySaveCopyGate();
       return null;
     }
+    // Another builder's edit id is theirs to keep.
+    if (prevEdit && prevEdit !== prevSaved) window._editingEstimateId = prevEdit;
     return _savedIdOut;
   }
 
@@ -5632,16 +6577,24 @@
     const b = document.getElementById('v2saveCopyBtn');
     if (b) b.hidden = !(window._v2SavedEstimateId || window._editingEstimateId);
   }
-  async function _saveInner() {
+  async function _saveInner(opts) {
+    const mine = _holdOpen();
+    try { return await _saveInnerRun(opts); }
+    finally { _holdClose(mine); }
+  }
+  async function _saveInnerRun(opts) {
+    opts = opts || {};
     const statusEl = document.getElementById('v2saveStatus');
     const btn = document.getElementById('v2saveBtn');
-    const setStatus = (msg, color) => {
+    const setStatus = (msg, color, toasted) => {
       if (statusEl) { statusEl.textContent = msg; statusEl.style.color = color || 'var(--m,#888)'; }
+      // A red line is an error: also a toast, and the line scrolled into view.
+      if (color === 'var(--red,#c53030)' && msg) { if (!toasted) _toast(msg, 'error'); _lineIntoView(statusEl); }
     };
 
     // Guard: no scope. 3B: a clean reopen re-saves the faithful replay so the
     // persisted numbers (and markup) survive a reopen→save round-trip.
-    const estimate = effectiveEstimate();
+    let estimate = effectiveEstimate();
     if (!estimate) {
       setStatus('Add line items to the scope first.', 'var(--red,#c53030)');
       return;
@@ -5653,7 +6606,7 @@
     if (_cfgS && typeof _cfgS.checkTierShingles === 'function') {
       const chk = _cfgS.checkTierShingles(state.tier, _v2ScopeItems());
       if (!chk.ok) {
-        setStatus(chk.problems[0], 'var(--red,#c53030)');
+        setStatus(chk.problems[0], 'var(--red,#c53030)', true);
         if (window.showToast) window.showToast(chk.problems[0], 'error');
         return;
       }
@@ -5662,12 +6615,13 @@
     // Guard: a line with no cost basis prices at $0 and reads "10 EA = $0"
     // on the customer's estimate (Dec 10 Glencross Ave; 2026-12-13 gutter
     // review, bug 4). Name the lines and stop; the rep sets the cost book.
-    const _noPrice = (estimate.lines || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
-    if (_noPrice.length) {
-      const _msg = 'Not saved — ' + _noPrice.length + ' item' + (_noPrice.length === 1 ? ' has' : 's have') + ' no price: '
-        + _noPrice.map(l => l.name || l.code).join(', ') + '. Set it in your cost book or remove the line.';
+    // setStatus makes the one error toast; _saveWhy lets the line under a
+    // send carry the reason too. The sends ask first (_unpricedRefusal), so
+    // no customer is made for a save that cannot happen.
+    const _msg = _unpricedRefusal(estimate);
+    if (_msg) {
+      _saveWhy = _msg;
       setStatus(_msg, 'var(--red,#c53030)');
-      if (window.showToast) window.showToast(_msg, 'error');
       return;
     }
 
@@ -5683,9 +6637,32 @@
       return;
     }
 
+    // The customer (2026-12-10, "THE ESTIMATE'S CUSTOMER" above). None yet:
+    // the card, which attaches only on a tap (D1). Then what was typed here
+    // goes onto the customer (D2); a customer write that fails never stops a
+    // plain save.
+    let who = 'none';
+    let custNote = '';
+    try {
+      who = await _ensureCustomer('save');
+      if (who === 'cancel') { setStatus('Not saved. Choose a customer, or save without one.', 'var(--m,#888)'); return; }
+      if (who === 'ok' && !opts.contactDone) {
+        const sc = await _syncContact(false);
+        if (sc && sc.failed) custNote = MSG_SAVE_OK_CUSTOMER_FAILED;
+      }
+      // The customer's claim details may have filled in: price what is there now.
+      estimate = effectiveEstimate() || estimate;
+    } catch (e) {
+      console.warn('[EstimateV2UI] customer step failed:', e && e.name);
+      // The save goes on, but the rep must not read "Saved" as "the customer
+      // link and contact were handled": say it on the line under the button.
+      if (!custNote) custNote = MSG_SAVE_OK_STEP_UNFINISHED;
+    }
+
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setStatus('Saving to Firestore…', 'var(--m,#888)');
 
+    let updatingExisting = false;   // the save goes onto an estimate that already exists
     try {
       const payload = _buildSavePayload(estimate, state);
 
@@ -5696,7 +6673,10 @@
       // make the rep choose, never silently orphan the save. This is the
       // save-time guard that keeps the migration-005 backlog from refilling.
       if (!payload.leadId) {
-        const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+        // The customer card above has already asked ('skip'); this question is
+        // for a page where the card is not loaded.
+        const ask = who === 'skip' ? (() => Promise.resolve(true))
+          : (window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m))));
         const proceed = await ask(
           'This estimate isn\'t attached to a customer — it won\'t appear on ' +
           'any customer page or count toward your pipeline.\n\n' +
@@ -5710,7 +6690,16 @@
         }
       }
 
-      const savedId = await window._saveEstimate(payload);
+      // window._editingEstimateId is shared with the older builder. This save
+      // goes onto this builder's own estimate or makes a new one, never onto
+      // an id another builder left there (2026-12-10); theirs is put back.
+      const own = _saveAsCopyOn ? null : (window._v2SavedEstimateId || null);
+      updatingExisting = !!own;
+      const theirs = (window._editingEstimateId && window._editingEstimateId !== own) ? window._editingEstimateId : null;
+      window._editingEstimateId = own;
+      let savedId = null;
+      try { savedId = await window._saveEstimate(payload); }
+      finally { if (theirs) window._editingEstimateId = theirs; }
 
       if (savedId) {
         // Expose the id so sendForSignature() can send THIS estimate (the
@@ -5721,14 +6710,16 @@
         _applySaveCopyGate();
         // F7: saved estimate → draft is obsolete.
         clearDraft();
+        _markClean();   // from here "unsaved" means changed since this save
         setStatus((_saveAsCopyOn ? '✓ Saved as a new copy — estimate #' : '✓ Saved — estimate #')
           + savedId.substring(0, 8) + '…'
           // _saveEstimate's lead stamp-back failed (best-effort): say so here too.
-          + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : ''),
-          window._saveEstimateWarning ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
-        if (typeof window.showToast === 'function') {
-          window.showToast('✓ Estimate saved to Firestore', 'success');
-        }
+          + (window._saveEstimateWarning ? ' ' + window._saveEstimateWarning : '')
+          // The line already says "Saved"; the toast sentence's own "Saved." (or "The estimate was saved, but") is left off here.
+          + (custNote ? ' ' + (custNote === MSG_SAVE_OK_STEP_UNFINISHED ? MSG_STEP_UNFINISHED : custNote === MSG_SAVE_OK_CUSTOMER_FAILED ? MSG_CUSTOMER_NOT_UPDATED : custNote) : ''),
+          (window._saveEstimateWarning || custNote) ? 'var(--orange,#BD5728)' : 'var(--green,#2ECC8A)');
+        _toastSaved();
+        if (custNote) _toast(custNote, 'warning');
         if (btn) { btn.textContent = '✓ Saved — Save Again?'; }
         // Re-enable after 2 seconds so user can save again after changes
         setTimeout(() => {
@@ -5740,7 +6731,11 @@
       }
     } catch (e) {
       console.error('[EstimateV2UI] Save failed:', e);
-      setStatus('Save error: ' + e.message, 'var(--red,#c53030)');
+      // The rules refuse a rep an update to a teammate's estimate: say whose it is (the line under a send says it too),
+      // but only for an estimate that is a teammate's (F2): the rep's own refused for another reason keeps its own words.
+      const teammates = updatingExisting && _isPermissionDenied(e) && _isTeammatesEstimate();
+      if (teammates) _saveWhy = MSG_TEAMMATE_ESTIMATE;
+      setStatus(teammates ? MSG_TEAMMATE_ESTIMATE : 'Save error: ' + e.message, 'var(--red,#c53030)');
       if (btn) { btn.disabled = false; btn.textContent = '💾 Save Estimate to Customer'; }
     }
   }
@@ -5776,55 +6771,138 @@
     // for these jobs, this refuses if reached anyway, and the server refuses
     // too (sendEstimateEnvelope).
     if (_kySigningBlocked()) {
-      say(KY_SIGN_MSG, 'error');
-      if (typeof window.showToast === 'function') window.showToast(KY_SIGN_MSG, 'warning');
+      const why = _kyRefusal();
+      say(why, 'error', true);
+      if (typeof window.showToast === 'function') window.showToast(why, 'warning');
       return 'ky';
     }
 
-    // Margin floor: an under-floor job needs an owner's or admin's confirm first.
-    if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
+    // A line with no price cannot be saved, so nothing can be sent: say so
+    // before the customer card makes or writes to a customer.
+    const _unpriced = _unpricedRefusal(effectiveEstimate());
+    if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return 'failed'; }
 
-    // B2: if name/email missing and we have a linked lead, try to
-    // auto-fill before complaining.
-    if ((!state.customer.name || !state.customer.email) && state.customer.leadId) {
-      prefillFromLead(state.customer.leadId);
-    }
-    const customer = state.customer || {};
-    const signerName  = (customer.name || '').trim();
-    const signerEmail = (customer.email || '').trim().toLowerCase();
-    if (!signerName) { say('Add the customer name (Customer step) first.', 'error'); return 'failed'; }
-    if (!inPerson && (!signerEmail || signerEmail.indexOf('@') === -1)) {
-      say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
-      return 'failed';
-    }
-    const leadId = state.leadId || customer.leadId || null;
-    if (!leadId) { say('Link this estimate to a customer first — the signed contract is filed on the customer.', 'error'); return 'failed'; }
-    if (!effectiveEstimate()) { say('Add line items to the scope first.', 'error'); return 'failed'; }
+    // An email that is not an email is refused before the card makes a customer for it.
+    const _badEmail = _badTypedEmail();
+    if (_badEmail) { say(_msgBadEmail(_badEmail), 'error'); return 'failed'; }
 
-    // Optional co-owner (signs after the homeowner, on their own link).
-    const signers = [{ name: signerName, email: signerEmail }];
-    const coEl = (id) => (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
-    const coName = ((coEl('v2coName') || {}).value || '').trim();
-    const coEmail = ((coEl('v2coEmail') || {}).value || '').trim().toLowerCase();
-    if (coName || coEmail) {
-      if (!coName || (!inPerson && coEmail.indexOf('@') === -1)) {
+    // Busy from the first await: a second tap while the margin question or the
+    // customer card is up must not start a second request (repair F1).
+    _signBusy = true;
+    if (btn) btn.disabled = true;
+    let w = null;
+    const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
+    try {
+      // Margin floor: an under-floor job needs an owner's or admin's confirm first.
+      if (!(await _floorGate(effectiveEstimate(), say))) return 'floor';
+
+      // The signing tab opens INSIDE the tap (Safari blocks window.open after an
+      // await), unless a question about the customer is about to be asked: the
+      // tab would cover it, and "Sign on this device" below opens the page.
+      if (inPerson && !_customerQuestionDue('sign')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
+      // The customer comes first (2026-12-10): a deleted one cannot be sent
+      // for; with none, the card asks who is signing (no way round it: the
+      // signed contract is filed on the customer).
+      if (await _customerGone()) { closeTab(w); say(MSG_DELETED_SEND, 'error'); return 'failed'; }
+      const who = await _ensureCustomer('sign', say);
+      if (who === 'cancel' || who === 'skip') {
+        closeTab(w);
+        if (_ensureFailed) {
+          // The reason was toasted when the create failed; the line keeps it after the toast is gone.
+          say(MSG_CUSTOMER_NOT_ADDED + ' Nothing was sent.', 'error', true);
+        } else {
+          say(MSG_SIGN_PICK, 'error', true);
+          if (typeof window.showToast === 'function') window.showToast(MSG_SIGN_PICK, 'warning');
+        }
+        return 'failed';
+      }
+      // The customer just chosen may make this a Kentucky insurance job.
+      if (_kySigningBlocked()) {
+        closeTab(w);
+        const why = _kyRefusal();
+        say(why, 'error', true);
+        if (typeof window.showToast === 'function') window.showToast(why, 'warning');
+        return 'ky';
+      }
+
+      // B2: if name/email missing and we have a linked lead, try to
+      // auto-fill before complaining.
+      if ((!state.customer.name || !state.customer.email) && state.customer.leadId) {
+        const hadEmail = !!state.customer.email;
+        prefillFromLead(state.customer.leadId);
+        // F8: this auto-fill must not put back text that is not an email into a box the rep left (or cleared) empty:
+        // "fix it or clear it" would have no way out. Opening the builder and the card still show what is on record.
+        if (!hadEmail && state.customer.email && !_emailLooksRight(state.customer.email)) { state.customer.email = ''; syncCustomerInputs(); }
+      }
+      const customer = state.customer || {};
+      const signerName  = (customer.name || '').trim();
+      let signerEmail = (customer.email || '').trim().toLowerCase();
+      if (!signerName) { closeTab(w); say('Add the customer name (Customer step) first.', 'error'); return 'failed'; }
+      // The check at the top ran before the card: the customer just chosen may have brought a malformed email of
+      // their own into the panel. Ask again before anything is saved, so the stage does not move for a send that fails.
+      const _badChosen = _badTypedEmail();
+      if (_badChosen) { closeTab(w); say(_msgBadEmail(_badChosen), 'error'); return 'failed'; }
+      if (!inPerson && !_emailLooksRight(signerEmail)) {
+        closeTab(w);
+        say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
+        return 'failed';
+      }
+      const leadId = state.leadId || customer.leadId || null;
+      if (!leadId) { closeTab(w); say('Link this estimate to a customer first — the signed contract is filed on the customer.', 'error'); return 'failed'; }
+      if (!effectiveEstimate()) { closeTab(w); say('Add line items to the scope first.', 'error'); return 'failed'; }
+
+      // Optional co-owner (signs after the homeowner, on their own link).
+      const coEl = (id) => (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+      const coName = ((coEl('v2coName') || {}).value || '').trim();
+      const coEmail = ((coEl('v2coEmail') || {}).value || '').trim().toLowerCase();
+      // The server refuses a co-owner email it does not take ("Signer 2 has an invalid email"), in person too.
+      if ((coName || coEmail) && (!coName || (coEmail ? !_emailLooksRight(coEmail) : !inPerson))) {
+        closeTab(w);
         say('Co-owner needs a name and an email (or clear both).', 'error');
         return 'failed';
       }
-      signers.push({ name: coName, email: coEmail });
-    }
 
-    let w = null;
-    if (inPerson) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
-    _signBusy = true;
-    if (btn) btn.disabled = true;
-    try {
+      // D2: the server only sends to an email on the customer's record, so the
+      // signer's and the co-owner's go onto it first. Not there → nothing is
+      // saved or sent.
+      let sc = null;
+      try { sc = await _syncContact(true, coEmail); }
+      catch (e) {
+        // The step threw (it did not answer "no"): nothing is saved or sent. Same guard as the Save path; the console gets the name only.
+        console.warn('[EstimateV2UI] customer step failed:', e && e.name);
+        closeTab(w);
+        say(MSG_STEP_UNFINISHED + ' Nothing was sent.', 'error');
+        return 'failed';
+      }
+      if (sc && !sc.ok) {
+        closeTab(w);
+        say(sc.failed ? MSG_SIGN_EMAIL_NOT_SAVED : MSG_SIGN_EMAIL_DECLINED, 'error');
+        return 'failed';
+      }
+      signerEmail = ((state.customer || {}).email || '').trim().toLowerCase();   // "Keep the one on record" changes it
+      // ...and the one on record may be the malformed one: refused here, before the save, like the first check.
+      const _badKept = _badTypedEmail();
+      if (_badKept) { closeTab(w); say(_msgBadEmail(_badKept), 'error'); return 'failed'; }
+      if (!inPerson && !_emailLooksRight(signerEmail)) {
+        closeTab(w);
+        say('Customer email required to send the link — add it in the Customer panel, or use "Present" and Sign Now in person.', 'error');
+        return 'failed';
+      }
+      const signers = [{ name: signerName, email: signerEmail }];
+      if (coName || coEmail) signers.push({ name: coName, email: coEmail });
+
       // 1. Save — re-sending the same estimate updates it instead of adding a
       // copy. save() pins it and runs the signed / changed-elsewhere checks;
       // re-sending replaces the envelope, so "out for signature" is allowed.
       say('Saving the estimate…');
-      const estimateId = await save({ resend: true });
-      if (!estimateId) { closeTab(w); say('The estimate did not save — nothing was sent.', 'error'); return 'failed'; }
+      // The save may move a New customer to Contacted, and that stage toast says
+      // "Nothing was sent" beside "Contract sent for signature": held for this save only.
+      const drip = (window.EmailDrip && typeof window.EmailDrip.hold === 'function') ? window.EmailDrip : null;
+      if (drip) drip.hold(true);
+      let estimateId = null;
+      try { estimateId = await save({ resend: true, contactDone: true }); }
+      finally { if (drip) drip.hold(false); }
+      if (!estimateId) { closeTab(w); _notSaved(say); return 'failed'; }
 
       // 2. Send.
       say(inPerson ? 'Preparing the contract…' : 'Sending the contract…');
@@ -5840,7 +6918,7 @@
         data = (r && r.data) || null;
       } catch (e) {
         closeTab(w);
-        say((e && e.message) || 'Could not send for signature — try again.', 'error');
+        say(_sendErrorLine(e), 'error');
         return 'failed';
       }
       if (!data || !data.ok || !data.link) { closeTab(w); say('Could not send for signature — try again.', 'error'); return 'failed'; }
@@ -5856,6 +6934,8 @@
         say('Tap "Sign on this device", then hand the phone to the homeowner.', 'ok');
         return 'link';
       }
+      // The customer page says "Estimate sent" (SP-07): only now, and only when the email really went out.
+      if (data.emailed === true) _stampSent(estimateId);
       say(data.emailed ? '✓ Sent to ' + signerEmail + ' — you will get a bell when it is signed.'
         : 'Link ready — the email did not go out. Copy the link below and text it.', data.emailed ? 'ok' : 'error');
       if (typeof window.showToast === 'function') window.showToast(data.emailed ? 'Contract sent for signature' : 'Signing link ready', data.emailed ? 'success' : 'warning');
@@ -5863,6 +6943,26 @@
     } finally {
       _signBusy = false;
       if (btn) btn.disabled = false;
+      _holdClose(heldHere);
+    }
+  }
+
+  // The date and the amount of the estimate just emailed for signature, so the customer page can say
+  // "Estimate sent" without the owner opening Estimates (SP-07). The amount is the SAVED total in whole cents
+  // (the one the contract was just made from, read the way the server reads it), never a typed or cost figure.
+  // Not awaited by the caller: a slow or offline write must not hold the send up. A write that fails only loses
+  // the line, so the page never says "sent" for something that was not.
+  async function _stampSent(estimateId) {
+    try {
+      const r = await _readSavedEstimate(estimateId);
+      const est = r && r.ok ? r.est : null;
+      if (!est) return;
+      const cents = Math.round(Number(est.grandTotal != null ? est.grandTotal : est.total) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) return;
+      if (!window.db || typeof window.doc !== 'function' || typeof window.updateDoc !== 'function' || typeof window.serverTimestamp !== 'function') return;
+      await window.updateDoc(window.doc(window.db, 'estimates', estimateId), { signatureSentAt: window.serverTimestamp(), signatureSentCents: cents });
+    } catch (e) {
+      console.warn('[EstimateV2UI] estimate-sent stamp failed:', e && (e.code || e.name));
     }
   }
 
@@ -5896,14 +6996,30 @@
   function prefillFromLead(leadId) {
     if (!leadId) return false;
     const lead = (window._leads || []).find(l => l.id === leadId);
-    if (!lead) return false;
-    const name = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
+    if (lead) return _fillFromCustomer(leadId, lead);
+    // Not in this page's list (2026-12-10): still loading, archived, or a
+    // teammate's. The link is kept and the customer is looked up (_custSync);
+    // the fields fill when the record is in hand.
+    if (!_custMod()) return false;
+    state.customer.leadId = leadId;
+    const cu = _custSync();
+    if (cu && cu.customer) return _fillFromCustomer(leadId, cu.customer);
+    if (cu) cu.fill = true;
+    return true;
+  }
+  // Fills the EMPTY customer and claim fields from the customer record.
+  function _fillFromCustomer(leadId, lead) {
+    const L = _custMod();
+    const name = L ? L.displayName(lead) : ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
+    const address = L ? L.displayAddress(lead) : (lead.address || '');
     // Only overwrite empty fields so we don't clobber a rep who
     // already started typing.
     if (!state.customer.name    && name)          state.customer.name    = name;
-    if (!state.customer.email   && lead.email)    state.customer.email   = lead.email;
-    if (!state.customer.phone   && lead.phone)    state.customer.phone   = lead.phone;
-    if (!state.customer.address && lead.address)  state.customer.address = lead.address;
+    const email = (L && L.emailOn) ? L.emailOn(lead) : lead.email;   // the main email, else the first usable second email (as phone falls back through phoneOf)
+    if (!state.customer.email   && email)         state.customer.email   = email;
+    const phone = L ? L.phoneOf(lead) : lead.phone;
+    if (!state.customer.phone   && phone)         state.customer.phone   = phone;
+    if (!state.customer.address && address)       state.customer.address = address;
     state.customer.leadId = leadId;
     // Claim fields too — insurance mode gets filled in if the lead
     // has any carrier/number on file.
@@ -5968,6 +7084,8 @@
     if (soEl) soEl.value = (state.specialOrderAmount > 0) ? state.specialOrderAmount : '';
     const loanEl = document.getElementById('v2constructionLoan');
     if (loanEl) loanEl.checked = state.constructionLoan === true;
+    const vtEl = document.getElementById('v2validThrough');
+    if (vtEl) vtEl.value = state.validThrough || '';
     // Tier — buttons, not an input. Toggle .active class.
     const tier = state.tier || 'better';
     _v2Tiers().forEach(t => {
@@ -6017,10 +7135,21 @@
   // a reopen's email/phone, the bleed would have reached the signature email
   // too. window._v2SavedEstimateId is estimate-scoped as well: left set,
   // Send for Signature skipped the save and scoped B's envelope to A's id.
+  function _syncModeToggles() {
+    const toggle = (id, on) => { const b = document.getElementById(id); if (b) b.classList.toggle('active', on); };
+    toggle('v2modePerSq', state.mode === 'per-sq');
+    toggle('v2modeLine', state.mode === 'line-item');
+    toggle('v2jobInsurance', state.jobMode === 'insurance');
+    toggle('v2jobCash', state.jobMode === 'cash');
+  }
   function _resetEstimateState() {
     // Same guard close() applies: a new estimate must never Save as an UPDATE
-    // of the saved one this state was loaded from.
-    if (_stateFromSavedDoc && window._editingEstimateId === _stateFromSavedDoc) window._editingEstimateId = null;
+    // of the saved one this state was loaded from, or of the one this builder
+    // saved. (Another builder's edit id is not ours to clear.)
+    const ed = window._editingEstimateId || null;
+    if (ed && (ed === _stateFromSavedDoc || ed === window._v2SavedEstimateId)) window._editingEstimateId = null;
+    clearTimeout(_draftLocalTimer);   // an autosave still pending belongs to the estimate being left
+    _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
     state.estimateName = '';
     state.leadId = null;
@@ -6032,11 +7161,7 @@
     _dismissUndo();
     window._v2SavedEstimateId = null;
     // Repaint the controls from the fresh state, the same way a reopen does.
-    const toggle = (id, on) => { const b = document.getElementById(id); if (b) b.classList.toggle('active', on); };
-    toggle('v2modePerSq', state.mode === 'per-sq');
-    toggle('v2modeLine', state.mode === 'line-item');
-    toggle('v2jobInsurance', state.jobMode === 'insurance');
-    toggle('v2jobCash', state.jobMode === 'cash');
+    _syncModeToggles();
     syncMeasurementInputs();
     // A fresh page shows empty measurement boxes (their "e.g." hints), not 0s.
     document.querySelectorAll('#estV2Modal input[type=number][data-field]').forEach(el => {
@@ -6044,11 +7169,23 @@
     });
     syncCustomerInputs();
     ['v2measureAddr'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-    ['v2measureStatus', 'v2saveStatus', 'v2signStatus'].forEach(id => {
-      const el = document.getElementById(id); if (el) el.textContent = '';
-    });
+    // The last estimate's link box, status lines and co-owner fields, and a
+    // Draw trip that started from it.
+    _clearSendUi();
+    _clearDrawTrip();
   }
 
+  function _v3Open(reopened) {
+    if (window.EstimateV3 && typeof window.EstimateV3.onOpen === 'function') {
+      try { window.EstimateV3.onOpen({ reopened: reopened }); } catch (e) { console.warn('[v3] onOpen failed:', e); }
+    }
+  }
+
+  // Two paths (2026-12-10, see "A NEW ESTIMATE IS NEW" above):
+  //   opts.estimateId → REOPEN that saved estimate.
+  //   anything else   → NEW: always a blank estimate, then opts.leadId /
+  //                     address / importMeasurements / callPrefill /
+  //                     keptDraftId. Unsaved work is asked about first.
   function open(opts) {
     opts = opts || {};
     ensureModal();
@@ -6064,6 +7201,21 @@
     if (window.EstimateV3 && typeof window.EstimateV3.onOpen === 'function') {
       try { window.EstimateV3.onOpen({ reopened: !!opts.estimateId }); } catch (e) { console.warn('[v3] onOpen failed:', e); }
     }
+    // "Continue it, or start new?" is on screen: that answer decides, not a
+    // second open. (Checked here, below the V3 hand-off, on purpose: a source
+    // pin in tests/estimate-v3-wizard-2026-10-02.test.js measures the distance
+    // from the top of open() to that hand-off.)
+    if (_asking) return;
+    // A Draw trip waits for its own drawing and nothing else. The Draw tool
+    // (maps-routing.js _sendToV2) says so with { fromDraw: true }: a Quick
+    // Measure import is also open({ importMeasurements }) and is not that way
+    // back. Any other way into the builder ends the trip, so a later import is
+    // asked about like any other and never lands, unasked, on the estimate
+    // that was left behind.
+    const drawReturn = opts.fromDraw === true && !!opts.importMeasurements && !opts.estimateId && !opts.keptDraftId;
+    if (!drawReturn) _clearDrawTrip();
+    _openGen++;
+    _openCount++;
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
     // A previous session's pending undo / open row editor belong to it.
     _dismissUndo();
@@ -6073,77 +7225,35 @@
     if (_DP() && typeof _DP().load === 'function') {
       _DP().load().then(() => { if (!_packetChoice) renderPacket(); }).catch(() => {});
     }
-    const pendingImport = opts.importMeasurements || null;
-    // 3B: reopen a saved V2 estimate (routed here from the estimates list).
-    // Rehydrate its state and render — takes precedence over draft restore.
-    if (opts.estimateId) {
-      if (rehydrateFromSaved(opts.estimateId)) {
-        if (typeof window.showToast === 'function') window.showToast('Estimate loaded — review, regenerate docs, or edit', 'info');
+    // A drawing coming back from "Draw it on the map" goes onto the estimate
+    // the trip started from: the one in memory, or (after a page reload) the
+    // saved estimate / the customer on the trip's ticket.
+    if (drawReturn) {
+      const trip = _takeDrawTrip();
+      if (trip && trip.here) {
+        // No question, no reset: the estimate in memory, its customer and its
+        // saved-estimate pin exactly as the rep left them.
+        applyImportedMeasurements(opts.importMeasurements);
+        _toast('Drawing measurements imported into V2 Builder', 'success');
+        syncCustomerInputs();
         render();
         return;
       }
-      // Fall through to a normal open if the doc wasn't found.
-    } else {
-      // Fresh open (from a lead or a draft) — NOT a reopen. Clear any stale
-      // replay state so we don't render a previous reopen's saved numbers.
-      state._reopenedDoc = null;
-      state._reopenedClean = false;
+      if (trip) opts = Object.assign({}, opts, { estimateId: trip.estimateId || undefined, leadId: trip.leadId || opts.leadId, address: trip.address || opts.address });
     }
-    // F7: if there's a draft AND the caller didn't pass a leadId
-    // (i.e. fresh "start new estimate" click), offer to restore it.
-    // Prefilling from a lead overrides any stale draft since the
-    // lead data is authoritative.
-    const leadId = opts.leadId || window._cardDetailLeadId || null;
-    // New context → new estimate: after a reopened SAVED estimate (it lives in
-    // Firestore; an edited one is also in the autosave draft), or when the
-    // linked customer changes. Same customer keeps the in-memory work.
-    const prevLeadId = (state.customer && state.customer.leadId) || state.leadId || null;
-    if (_stateFromSavedDoc || (leadId && prevLeadId && prevLeadId !== leadId)) {
-      _flushDraftNow();
-      _resetEstimateState();
-    }
-    // Call to Close P1: a call brief's choices (the sheet's Start estimate,
-    // or the customer page's ?lead=<id>&callBrief=<callId> deep link).
-    const callSrc = leadId ? _callPrefillSource(leadId, opts) : null;
-    if (callSrc) {
-      _flushDraftNow();   // a save still pending from the rep's last edit keeps the rep's state
-      state._callPrefillClean = true;
-    }
-    if (leadId) {
-      prefillFromLead(leadId);
-      if (pendingImport) {
-        applyImportedMeasurements(pendingImport);
-        if (typeof window.showToast === 'function') window.showToast('Drawing measurements imported into V2 Builder', 'success');
-      }
-      render();
-      if (callSrc) _callPrefillStart(leadId, callSrc);
-      return;
-    }
-    restoreDraft().then((restored) => {
-      if (pendingImport) {
-        applyImportedMeasurements(pendingImport);
-        if (typeof window.showToast === 'function') {
-          window.showToast(restored
-            ? 'Drawing measurements imported — they replace the restored draft’s measurements'
-            : 'Drawing measurements imported into V2 Builder', 'success');
-        }
-      } else if (restored) {
-        if (typeof window.showToast === 'function') {
-          window.showToast('Restored unsaved draft', 'info');
-        }
-      }
-      // W142: always sync the new Customer/Claim/Tier/County inputs
-      // on open so the rep sees the current in-memory state even
-      // when there's no lead AND no draft to restore. Without this,
-      // a fresh-no-lead open shows the modal's hardcoded HTML
-      // defaults regardless of what state was preserved across
-      // previous opens.
-      syncCustomerInputs();
-      render();
-    });
+    // 3B: reopen a saved V2 estimate (routed here from the estimates list).
+    // A doc that is not there falls through to a normal new open.
+    if (opts.estimateId && _reopen(opts)) return;
+    const first = !_slotChecked;
+    const work = _unsavedWork();
+    // Nothing unsaved: synchronous, so a caller can read the builder right
+    // after open(). Saved-and-unchanged is not unsaved work (D3).
+    if (!work) { _startNew(opts, first); return; }
+    _askAboutWork(work, opts, (again) => { if (again) _v3Open(false); _startNew(opts, false); });
   }
 
   function close() {
+    _openGen++;
     const m = document.getElementById('estV2Modal');
     if (m) m.classList.remove('open');
     closePresentation(); // Phase 3: never leave the overlay armed for next open
@@ -6497,16 +7607,28 @@
     try {
       const cur = window._leadDoc;
       if (cur && cur.id === id) return cur;
-      return (Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null;
+      return (Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id))
+        || (state._cust && state._cust.id === id && state._cust.customer)   // archived, or read on its own
+        || null;
     } catch (_) { return null; }
   }
-  // The lead as the builder currently has it: the rep's typed address and
-  // claim fields over the stored lead's.
+  // The address saved on a customer record ('' when it has none).
+  function _savedAddressOf(lead) {
+    if (!lead) return '';
+    const L = _custMod();
+    return String(lead.address || lead.propertyAddress || '').trim()
+      || ((L && typeof L.displayAddress === 'function') ? L.displayAddress(lead) : '');
+  }
+  // The lead as the builder currently has it. The server judges by the address
+  // saved on the customer, so that one counts when there is one; the typed
+  // address counts where the customer has none (it is saved there before a
+  // signature request). The claim fields are the rep's.
   function _kySigningLead() {
-    const lead = Object.assign({}, _linkedLeadForSigning() || {});
+    const saved = _linkedLeadForSigning();
+    const lead = Object.assign({}, saved || {});
     const c = state.customer || {};
     const cl = state.claim || {};
-    if (c.address) lead.address = c.address;
+    if (c.address && !_savedAddressOf(saved)) lead.address = c.address;
     if (cl.number) lead.claimNumber = cl.number;
     if (cl.carrier) lead.insCarrier = cl.carrier;
     return lead;
@@ -6516,23 +7638,71 @@
   function _kyClassification() {
     const J = window.NBDJurisdiction;
     if (!J || typeof J.classifyLead !== 'function') return null;
-    try { return J.classifyLead(_kySigningLead(), { jobMode: state.jobMode }); } catch (_) { return null; }
+    try {
+      const lead = _kySigningLead();
+      const j = J.classifyLead(lead, { jobMode: state.jobMode });
+      // The saved address decides, as on the server. An address typed here that
+      // is in Kentucky still holds an insurance job back: it may be the real one.
+      const typed = String((state.customer || {}).address || '').trim();
+      if (j && j.insurance && !j.kentucky && typed && typed !== String(lead.address || '').trim()) {
+        const jt = J.classifyLead(Object.assign({}, lead, { address: typed }), { jobMode: state.jobMode });
+        if (jt && jt.kentucky) return jt;
+      }
+      return j;
+    } catch (_) { return null; }
   }
   function _kySigningBlocked() {
     const j = _kyClassification();
     return !j || j.kyInsurance === true;
   }
+
+  // Why e-mail signing is off, in words that name the real reason:
+  //   'ky'          a Kentucky insurance job
+  //   'unknown'     an insurance job whose state cannot be read (fail closed)
+  //   'not-loaded'  the signing rules did not load (fail closed)
+  //   'ok'          not blocked
+  const KY_NOTE = 'Kentucky insurance job: sign on this phone or with the generated contract — both carry the ' +
+    'KRS 367.624 notices and the cancellation form. E-mail e-signature is off for this job.';
+  const KY_UNKNOWN_TYPED = 'We cannot tell which state this job is in, so e-mail signing is off. ' +
+    'Add the city, state and ZIP to the address.';
+  const KY_NOT_LOADED = 'The signing rules did not load. Reload the page and try again.';
+  function _kyCase() {
+    const j = _kyClassification();
+    if (!j) return 'not-loaded';
+    if (j.kyInsurance !== true) return 'ok';
+    return j.kentucky ? 'ky' : 'unknown';
+  }
+  // The sentence for the note under the buttons.
+  function _kyNoteText(kind) {
+    if (kind === 'not-loaded') return KY_NOT_LOADED;
+    if (kind === 'unknown') {
+      const saved = _linkedLeadForSigning();
+      if (!_savedAddressOf(saved)) return KY_UNKNOWN_TYPED;
+      const L = _custMod();
+      const who = (L && typeof L.displayName === 'function' && L.displayName(saved)) || 'this customer';
+      return 'The address saved on ' + who + '\'s record has no state or ZIP, so e-mail signing is off. ' +
+        'Fix the address on the customer, then try again.';
+    }
+    return KY_NOTE;
+  }
+  // The sentence for a refused Send for Signature.
+  function _kyRefusal() {
+    const kind = _kyCase();
+    return kind === 'ky' || kind === 'ok' ? KY_SIGN_MSG : _kyNoteText(kind);
+  }
   function _applyKySigningGate() {
     if (typeof document === 'undefined' || !document.getElementById) return;
-    const blocked = _kySigningBlocked();
+    const kind = _kyCase();
+    const blocked = kind !== 'ok';
     const sign = document.getElementById('v2signBtn');
     if (sign && sign.classList) sign.classList.toggle('v2-ky-off', blocked);
     const co = document.getElementById('v2cosign');
     if (co && co.classList) co.classList.toggle('v2-ky-off', blocked);
     const note = document.getElementById('v2kyNote');
-    if (note) note.hidden = !blocked;
+    if (note) { note.hidden = !blocked; if (blocked) note.textContent = _kyNoteText(kind); }
+    // The contract carries the Kentucky notices: only a Kentucky job can have it.
     const kc = document.getElementById('v2kyContractBtn');
-    if (kc) kc.hidden = !blocked;
+    if (kc) kc.hidden = kind !== 'ky';
   }
 
   // The generated contract (document-generator.js) — it prints the Kentucky
@@ -6541,6 +7711,10 @@
   // prerequisites + pre-flight chain the customer page's Contract chip uses.
   async function openKyContract() {
     const toast = (m, t) => { if (window.showToast) window.showToast(m, t); };
+    // No customer: the card asks who is signing (2026-12-10); without the card
+    // on the page, the older message.
+    const who = await _ensureCustomer('sign');
+    if (who === 'cancel' || who === 'skip') { toast(MSG_SIGN_PICK, 'warning'); return; }
     const leadId = state.leadId || (state.customer && state.customer.leadId) || null;
     if (!leadId) { toast('Link this estimate to a customer first — the contract is generated from the customer file.', 'error'); return; }
     if (!window._v2SavedEstimateId) {
@@ -6597,12 +7771,23 @@
     return Object.keys(out).length ? out : null;
   }
 
+  // The line under a button. An error on it is also a toast and the line is
+  // scrolled into view: on a phone the line is small and the "saved" toast sat
+  // on top of it (2026-12-10). `toasted`: the caller raises its own toast.
+  // The result of a send, good or bad, goes to the MIDDLE of the scrolling area
+  // (2026-12-14): at 390x844 the line sat in the last 85px, under the bar with
+  // Back and Total, and "Sent to ..." was there but out of sight.
+  function _lineIntoView(el) {
+    try { if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' }); } catch (_) { /* a closed builder */ }
+  }
   function _statusSetter(id) {
-    return (msg, kind) => {
+    return (msg, kind, toasted) => {
       const el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+      if (kind === 'error' && msg && !toasted) _toast(msg, 'error');
       if (!el) return;
       el.textContent = msg || '';
       if (el.classList) el.classList.toggle('v2-status-err', kind === 'error');
+      if ((kind === 'error' || kind === 'ok') && msg) _lineIntoView(el);
     };
   }
 
@@ -6695,15 +7880,25 @@
   }
 
   let _dealBusy = false;
+  let _dealFrom = '';   // which button is saving first: 'homeowner' | 'phone' ('' = the Save button)
   let _lastShare = null;
 
   // Steps 1–3. Resolves { deal, url } or null (the reason is on `say`).
   async function _prepareDealLink(say) {
     let estimate = effectiveEstimate();
     if (!estimate) { say('Add line items to the scope first.', 'error'); return null; }
+    // Before the customer card, as in sendForSignature: no customer for a send that cannot be saved.
+    const _unpriced = _unpricedRefusal(estimate);
+    if (_unpriced) { say(_unpriced + ' Nothing was sent.', 'error'); return null; }
     const c = state.customer || {};
     const name = (c.name || '').trim();
     if (!name) { say('Add the customer name (Customer step) first.', 'error'); return null; }
+    // The customer comes first (2026-12-10): a deleted one cannot be sent for;
+    // with none, the card asks, worded for a send. "Send without a customer"
+    // is asked once per estimate, and the save below does not ask again.
+    if (await _customerGone()) { say(MSG_DELETED_SEND, 'error'); return null; }
+    if ((await _ensureCustomer('send')) === 'cancel') { say(MSG_SEND_PICK, 'error'); return null; }
+    estimate = effectiveEstimate() || estimate;   // the customer's claim details may have filled in
     let prices = _dealPricesFor(estimate);
     if (!prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
     // Margin floor: every package this link offers (Jo, 2026-11-17), before the
@@ -6720,7 +7915,7 @@
     //    clears the edit id afterwards so it can't leak into the next session.
     say('Saving the estimate…');
     const estimateId = await save();
-    if (!estimateId) { say('The estimate did not save — nothing was sent.', 'error'); return null; }
+    if (!estimateId) { _notSaved(say); return null; }
 
     // 2. The Close Board engine loads with its view; load it here if needed.
     if ((!window.CloseBoard || typeof window.CloseBoard.getAcceptLink !== 'function')
@@ -6785,7 +7980,14 @@
     say('Creating the homeowner link…');
     let url = null;
     try { url = await CB.getAcceptLink(deal); } catch (e) { url = null; }
-    if (!url) { say('Could not create the link — see the message and try again.', 'error'); return null; }
+    if (!url) {
+      // A refusal that asking again cannot change (a teammate's estimate, no permission, already accepted)
+      // keeps its own words on the line, with no "try again"; the toast is gone in 4 s.
+      const why = (typeof CB.linkRefusal === 'function') ? CB.linkRefusal(deal.id) : null;
+      if (why && why.retry === false && why.text) say(why.text, 'error', true);
+      else say('Could not create the link — see the message and try again.', 'error');
+      return null;
+    }
     return { deal, url };
   }
 
@@ -6797,7 +7999,8 @@
   }
   function _shareMessage(name, url) {
     const first = String(name || '').trim().split(/\s+/)[0] || 'there';
-    const brand = _brandName();
+    // One trailing period comes off: the sentence adds its own ("Sample Roofing Co." read "Co..").
+    const brand = String(_brandName() || '').trim().replace(/\.$/, '');
     return 'Hi ' + first + '! Here\'s your roof estimate' + (brand ? ' from ' + brand : '') +
       '. Compare the options and sign here: ' + url;
   }
@@ -6842,7 +8045,9 @@
     const leadId = state.leadId || (state.customer && state.customer.leadId) || '';
     let chk = null;
     try {
-      chk = (PS && typeof PS.checkText === 'function') ? await PS.checkText({ phone: s.phone, leadId }) : null;
+      // No customer yet (a typed name and number): ask about the number alone.
+      // An empty customer id is refused before the server is asked.
+      chk = (PS && typeof PS.checkText === 'function') ? await PS.checkText(leadId ? { phone: s.phone, leadId } : { phone: s.phone, recipient: 'number' }) : null;
     } catch (_) { chk = null; }
     if (chk && chk.ok === true) return { ok: true };
     const reason = (chk && chk.reason) || 'Couldn’t check whether this customer can be texted — nothing was sent. Reload and try again.';
@@ -6902,6 +8107,7 @@
   async function sendToHomeowner() {
     if (_dealBusy) return 'busy';
     _dealBusy = true;
+    _dealFrom = 'homeowner';
     const btn = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('v2sendHoBtn') : null;
     const say = _statusSetter('v2shareStatus');
     if (btn) btn.disabled = true;
@@ -6919,6 +8125,7 @@
       return await _shareNative(true);
     } finally {
       _dealBusy = false;
+      _dealFrom = '';
       if (btn) btn.disabled = false;
     }
   }
@@ -6926,10 +8133,13 @@
   async function signOnThisPhone() {
     if (_dealBusy) return 'busy';
     _dealBusy = true;
+    _dealFrom = 'phone';
     const say = _statusSetter('v2signStatus');
     // Open the tab INSIDE the tap — Safari blocks window.open after an await.
+    // Not when a question about the customer comes first (the tab would cover
+    // it): "Open the signing page" below opens it on the next tap.
     let w = null;
-    try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; }
+    if (!_customerQuestionDue('send')) { try { w = (typeof window.open === 'function') ? window.open('', '_blank') : null; } catch (_) { w = null; } }
     try {
       const r = await _prepareDealLink(say);
       if (!r) { if (w) { try { w.close(); } catch (_) {} } return 'failed'; }
@@ -6947,6 +8157,7 @@
       return 'link';
     } finally {
       _dealBusy = false;
+      _dealFrom = '';
     }
   }
 
@@ -6968,9 +8179,19 @@
     finalize,
     save,
     saveAsCopy,
+    // A new estimate is new (2026-12-10): the kept drafts (estimate-entry.js
+    // chooser) and the Draw round trip (estimate-v3-wizard.js drawIt).
+    keptDrafts,
+    showKeptDrafts,
+    markDrawTrip,
     // 2026-10-03: the one homeowner flow (V3's Finish primary calls it too).
     sendToHomeowner,
     signOnThisPhone,
+    // The customer card (2026-12-10): the step layer's photos step asks for a
+    // customer through it.
+    pickCustomer,
+    // The signing lock (Assign refuses a signed or out-for-signature estimate).
+    lockOf: _lockOf,
     // Quick Measure import (tools.js applyQMData) pushes measurements into
     // an ALREADY-OPEN builder through here — open({importMeasurements})
     // only covers the not-yet-open case. Re-renders so the imported
@@ -6993,11 +8214,14 @@
     _test: {
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
+      validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
+      discountInputCents: _discountInputCents,
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
       floorRaisePlan: _floorRaisePlan,   // tests/margin-floor-use-price-2026-11-17.test.js
       floorRaiseApply: _floorRaiseApply,
@@ -7025,6 +8249,9 @@
       sendToHomeowner: sendToHomeowner,
       signOnThisPhone: signOnThisPhone,
       lastShare: () => _lastShare,
+      // tests/estimate-new-is-new-2026-12-10.test.js
+      lastSignLink: () => _lastSignLink,
+      isDirty: _isDirty,
       // R6-3-2 (2026-10-07): the 💬 Text link's "ok to text?" gate.
       _textShare: _textShare,
       // Deal packet (2026-10-04) — tests/deal-packet-2026-10-04.test.js.

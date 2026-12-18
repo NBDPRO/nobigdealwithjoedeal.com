@@ -508,6 +508,10 @@ const VERDICTS = {
   // tests/supplement-invoice-callable-2026-11-14.test.js section A.
   createSupplementInvoice: 'role-gated',
   reversePayment: 'role-gated',   // the company owner only (payment-reversal.js isCompanyOwner), plus assertNotViewer
+  removeDuplicateStripeEntry: 'role-gated',   // the company owner only (stripe-duplicate-entry.js uses isCompanyOwner), plus assertNotViewer
+  // The one duplicate-customer check (2026-12-15): refuses a viewer itself (customer-match-fns.js);
+  // Merge is the company owner only (customer-merge.js isCompanyOwner). tests/customer-dedup-2026-12-15.test.js.
+  checkCustomerMatch: 'already', mergeCustomers: 'role-gated',
   // Away mode + backup person (2026-10-12, away-mode.js): the owner actions go through
   // requireTeamAdmin (owner / company_admin only); the backup's two actions refuse a
   // viewer / member and then require the caller to BE the verified backup. Proven in
@@ -610,6 +614,10 @@ const VERDICTS = {
   // points the caller sends; writes only the server's own route_cache (a hash,
   // no coordinates). A viewer looking at the day route may see road times.
   routeDrive: 'read',
+  // Each company's own texting sender (tenant-text-sender-fns.js, 2026-12-12, ships dark):
+  // getStatus returns the caller's own company's status (EIN masked); submitApplication is
+  // owner / company_admin only (requireTeamAdmin) and every other action is platform admin only.
+  textSender: 'role-gated',
   // HTTP functions
   adminAI: 'role-gated', analyzeRoofPhoto: 'refused', calcomWebhook: 'public', claudeProxy: 'read-paid',
   confirmAccountErasure: 'public', createCheckoutSession: 'refused', createCustomerPortalSession: 'refused',
@@ -636,6 +644,9 @@ const VERDICTS = {
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup
   // (Bland's bearer token, no signed-in user).
   thursdayCallerLookup: 'public', thursdayWebhook: 'public',
+  // The companies' own Twilio numbers' inbound webhook (2026-12-12): Twilio-signed with the
+  // owning subaccount's token, no signed-in caller; never sends.
+  tenantSmsInbound: 'public',
   // Apple Health weight (health-shortcut.js, 2026-10-20, ships dark behind system/healthShortcut):
   // the ingest is called by an iPhone Shortcut with the user's own bearer key - no signed-in
   // caller, like the Thursday webhooks. The manage callable only creates / rotates / revokes

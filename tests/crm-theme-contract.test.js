@@ -84,18 +84,18 @@ ok('theme-system defines --h (heading dialect alias)',
   ok('container toasts have a warning border color',
     /\.toast\.toast-warning\{border-left-color:var\(--gold\)/.test(s));
   // The load-bearing half of this assertion is the SELECTOR, not the offset:
-  // the mobile bottom override must stay scoped to `.toast-container,
-  // #toast.toast` so it can never leak back onto every `.toast` and re-break
-  // the container toasts (defect 2 above). The px value is deliberately NOT
-  // pinned — it is a geometry constant owned by the bottom-edge budget and it
-  // moves whenever that corner is re-apportioned (2026-07: 72px → 134px, to
-  // clear #nbd-fab-dial, which occupies y 78→126 on mobile). Pinning the
-  // literal guarded nothing about the theme contract while forcing a test
-  // edit for every layout tweak. \d{2,3} still fails the two regressions that
-  // matter: the calc()/env() offset being dropped altogether, or the toast
-  // collapsing back onto the bottom edge at a single-digit offset.
+  // the mobile override must stay scoped to `.toast-container, #toast.toast`
+  // so it can never leak back onto every `.toast` and re-break the container
+  // toasts (defect 2 above). The px values are deliberately NOT pinned — they
+  // are geometry constants and move whenever that edge is re-apportioned.
+  // 2026-12-15 (Joe): on a phone the lane moved from the BOTTOM (bottom:
+  // calc(134px + inset), 2026-07: 72px → 134px, to clear #nbd-fab-dial) to the
+  // TOP, because a toast lay over Send for about 4 seconds. This pin was
+  // flipped on purpose: the rule opens with top:max( (the notch and the status
+  // strips), puts bottom at auto, and no bottom:calc( is left in it. The real
+  // positions are tests/phone-toast-top-2026-12-15.test.js.
   ok('mobile toast offset targets the container (not all .toast)',
-    /\.toast-container, #toast\.toast \{ bottom:calc\(\d{2,3}px/.test(s));
+    /\.toast-container, #toast\.toast \{ top:max\((?![^}]*bottom:calc\()[^}]*bottom:auto!important/.test(s));
 }
 
 // 2b. Shared satellite toast module — stored-XSS contract.

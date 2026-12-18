@@ -53,6 +53,8 @@ const { getSecret, hasSecret, SECRETS } = require('./_shared');
 const L = require('../lead-bridge-logic');
 const CL = require('./calcom-logic');
 const { createLeadWithCustomerId } = require('../customer-id-mint');
+const CM = require('../customer-match');
+const CMLogic = require('../customer-match-logic');
 const { spineAfterBooking } = require('../job-spine');
 
 exports.calcomWebhook = onRequest(
@@ -208,17 +210,34 @@ exports.calcomWebhook = onRequest(
           try {
             const newLeadId = L.bridgeDocId('calcom', bookingId);
             const fields = CL.buildCalcomLeadFields({ payload, bookingId });
-            await createLeadWithCustomerId(db, db.collection('leads').doc(newLeadId), {
-              ...fields,
-              userId: repUid,
-              companyId: repCompanyId || repUid,
-              createdAt: FieldValue.serverTimestamp(),
-              stageStartedAt: FieldValue.serverTimestamp(),
-            });
-            leadId = newLeadId;
-            // Booleans + field names only, never the number: the first real
-            // booking per event type settles which field Cal.com populates.
-            logger.info('calcomWebhook: created CRM lead for unmatched booking', { bookingId, leadId, repUid, phonePresent: !fields.needsPhone, phoneSource: fields.phoneSource, addressSource: fields.addressSource, eventSlug: fields.calcomEventSlug });
+            // The shared customer check (customer-match.js, Jo 2026-12-15): the
+            // email/phone lookup above reads only this rep's leads and no
+            // address or name. One strong match in the tenant → link the
+            // booking to that customer and create nothing; a possible match →
+            // create, held for review. A failed check creates as before.
+            const tenant = repCompanyId || repUid;
+            const cm = await CM.findCustomerMatch(db, { companyId: tenant, ownerUid: repUid, probe: Object.assign({ id: newLeadId }, fields) });
+            const logMeta = { companyId: tenant, source: 'calcom', sourceRef: 'appointments/' + bookingId };
+            if (cm.decision === 'attach') {
+              await CM.attachToExisting(db, cm.leadId, fields, { sourceId: 'calcom_' + bookingId, label: 'Cal.com booking' });
+              await CM.recordDecision(db, cm, logMeta);
+              leadId = cm.leadId;
+              logger.info('calcomWebhook: booking linked to the existing customer', { bookingId, leadId, reasons: cm.reasons });
+            } else {
+              await createLeadWithCustomerId(db, db.collection('leads').doc(newLeadId), {
+                ...fields,
+                ...(cm.decision === 'review' ? CMLogic.reviewFlag(cm, { source: 'calcom', nowIso: new Date().toISOString() }) : {}),
+                userId: repUid,
+                companyId: repCompanyId || repUid,
+                createdAt: FieldValue.serverTimestamp(),
+                stageStartedAt: FieldValue.serverTimestamp(),
+              });
+              await CM.recordDecision(db, cm, Object.assign({ newLeadId }, logMeta));
+              leadId = newLeadId;
+              // Booleans + field names only, never the number: the first real
+              // booking per event type settles which field Cal.com populates.
+              logger.info('calcomWebhook: created CRM lead for unmatched booking', { bookingId, leadId, repUid, phonePresent: !fields.needsPhone, phoneSource: fields.phoneSource, addressSource: fields.addressSource, eventSlug: fields.calcomEventSlug });
+            }
           } catch (e) {
             if (e && (e.code === 6 || /already exists/i.test(e.message || ''))) {
               // Retried delivery — the lead already exists from a prior

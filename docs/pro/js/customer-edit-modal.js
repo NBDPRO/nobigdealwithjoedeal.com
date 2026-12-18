@@ -207,11 +207,18 @@ async function saveCustomerEdits() {
     if (window.ProfitTracker && typeof window.ProfitTracker.renderCostPanel === 'function') {
       try { window.ProfitTracker.renderCostPanel('profitPanel', window._customerId); } catch (e) {}
     }
+    // An outside invoice shows on the Invoices panel (CRM-005): repaint it.
+    if (('externalInvoice' in updates) && typeof window.loadInvoices === 'function') {
+      try { window.loadInvoices(window._customerId); } catch (e) {}
+    }
     closeEditCustomerModal();
-    if (typeof showToast === 'function') showToast('Customer info updated', 'success');
+    // NBD-0308 (2026-12-15): the stage move (and its "fill these first" sheet)
+    // runs BEFORE the "updated" toast. The toast used to land first, so the
+    // sheet opening under it was easy to miss and the stage quietly stayed.
     if (_si.stage && typeof window.progressStage === 'function') {
       try { await window.progressStage(_si.stage); } catch (e) { console.warn('[editCustomer] stage move failed', e && e.message); }
     }
+    if (typeof showToast === 'function') showToast('Customer info updated', 'success');
   } catch(e) {
     console.error('Save failed:', e);
     if (typeof showToast === 'function') showToast('Failed to save: ' + e.message, 'error');
@@ -226,5 +233,5 @@ async function saveCustomerEdits() {
 // Loaded here through ScriptLoader rather than its own customer.html tag (the
 // page is at its boot script-tag ceiling). Both callers above null-guard it.
 if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-  Promise.resolve(window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=2')).catch(function () { /* Edit Info keeps its other fields */ });
+  Promise.resolve(window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=3')).catch(function () { /* Edit Info keeps its other fields */ });
 }

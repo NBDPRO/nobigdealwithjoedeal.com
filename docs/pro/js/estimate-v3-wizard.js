@@ -63,6 +63,7 @@
     ['#v2search', 'scope items'], ['#v2cats', 'scope items'], ['#v2items', 'scope items'],
     ['#v2scopeList', 'scope items review'],
     ['#v2ohioTerms', 'review'],
+    ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
     ['.v2-total-card', 'review'],
     ['.v2-export-btns', 'review finish', 'more'],
     ['#v2claimCarrier', 'insurance'], ['#v2claimNumber', 'insurance'], ['#v2claimAdjuster', 'insurance'],
@@ -364,6 +365,8 @@
     const st = v2state();
     const leadId = st.leadId || (st.customer && st.customer.leadId) || null;
     try { sessionStorage.setItem(DRAW_PREFILL_KEY, JSON.stringify({ address: address.slice(0, 300), leadId: leadId })); } catch (_) {}
+    // The way back (2026-12-10): the drawing returns to THIS estimate.
+    if (window.EstimateV2UI && typeof window.EstimateV2UI.markDrawTrip === 'function') window.EstimateV2UI.markDrawTrip();
     if (typeof window.goTo === 'function' && document.getElementById('view-draw')) {
       const close = ui.modal && ui.modal.querySelector('.v2-close');
       if (close) close.click();
@@ -383,7 +386,14 @@
     const say = (t) => { if (msg) msg.textContent = t; };
     const st = v2state();
     const leadId = st.leadId || (st.customer && st.customer.leadId) || null;
-    if (!leadId) { say('Pick the customer first (step 1) — photos are saved to their file.'); return; }
+    if (!leadId) {
+      // 2026-12-10: say why, and open the customer card (the builder's
+      // "Add customer"); the photo is picked again once there is a customer.
+      say('Add the customer first. Photos are saved to their file.');
+      const b = v2();
+      if (b && typeof b.pickCustomer === 'function') b.pickCustomer();
+      return;
+    }
     if (btn) btn.disabled = true;
     try {
       // Before the photos bundle loads, dashboard-actions.js parks a
