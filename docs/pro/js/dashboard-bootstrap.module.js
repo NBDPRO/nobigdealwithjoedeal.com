@@ -6404,6 +6404,14 @@
     const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
+    // Referral thank-you (2026-12-16): blank by default, no amount built in.
+    // Written only when the box holds a whole-dollar 1-100, or to clear one
+    // that is set now, so a company that never touches it stores nothing.
+    const rrNow = (window._companyProfile && window._companyProfile.referrals && window._companyProfile.referrals.rewardUsd) || null;
+    const rrRaw = String(document.getElementById('cp_referrals_rewardUsd')?.value || '').trim();
+    const rrN = Number(rrRaw);
+    const rrUsd = (rrRaw !== '' && Number.isInteger(rrN) && rrN >= 1 && rrN <= 100) ? rrN : null;
+    if (rrUsd !== null || rrNow != null) out.referrals = { rewardUsd: rrUsd };
     // Estimate margin floor (2026-11-17): off unless set, no default. Written
     // only when a box is filled in, or to clear a floor that is set now, so a
     // company that never touches it stores nothing.
@@ -6560,6 +6568,9 @@
     const sl = p.salesLinks || defaults.salesLinks || {};
     const slEl = document.getElementById('cp_salesLinks_dealLinkDays');
     if (slEl) slEl.value = sl.dealLinkDays != null ? sl.dealLinkDays : '';
+    const rr = p.referrals || {};
+    const rrEl = document.getElementById('cp_referrals_rewardUsd');
+    if (rrEl) rrEl.value = rr.rewardUsd != null ? rr.rewardUsd : '';
     const mf = (p.pricing && p.pricing.marginFloor) || {};
     const mfFloorEl = document.getElementById('cp_pricing_marginFloor_floorPct');
     if (mfFloorEl) mfFloorEl.value = mf.floorPct != null ? mf.floorPct : '';
