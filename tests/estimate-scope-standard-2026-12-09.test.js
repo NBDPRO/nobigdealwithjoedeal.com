@@ -390,7 +390,8 @@ section('estimated monthly payment (financingTiers: real APR only, whole cents)'
   const fm = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
     tiers: { good: { total: 15000 }, better: { total: 18250 }, best: { total: 22000 } } };
   const ren = (h) => typeof h === 'string' && h.length > 500 && /Pat Homeowner/.test(h);
-  const on = loadFin({ financingTiers: [{ months: 60, apr: 9.99 }] }).formatRetailQuote(est, fm).html;
+  // 2026-12-17: the line is off unless the company turns it on and names its partner (tests/monthly-payment-line-2026-12-17.test.js).
+  const on = loadFin({ financingTiers: [{ months: 60, apr: 9.99 }], showMonthlyPaymentLine: true, financePartner: 'Example Lending' }).formatRetailQuote(est, fm).html;
   ok('tier cards render (gate)', ren(on) && /As low as/.test(on));
   ok('every tier card shows its own payment and the disclaimer prints once', (text(on).match(/As low as/g) || []).length === 3 && (text(on).match(/Not an offer of credit/g) || []).length === 1);
   const off = loadFin({ financingTiers: [{ months: 60, apr: 0 }] }).formatRetailQuote(est, fm).html;
