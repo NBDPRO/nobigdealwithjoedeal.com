@@ -521,6 +521,8 @@
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 12%, transparent);
       }
       .pe-textarea { resize: none; min-height: 64px; }
+      .pe-caption-note { margin: 6px 0 0; font-size: 12px; color: var(--m); }
+      .pe-caption-note[hidden] { display: none; }
 
       .pe-button-group {
         display: flex; gap: 10px;
@@ -1367,6 +1369,23 @@
   // PREVIEW & TAGGING
   // ============================================================================
 
+  // Caption rule (Joe, 2026-12-17, Summit #26): a photo note says what is
+  // seen, with a size, and never names a cause: "creased shingle, 2 in.",
+  // not "wind damage". The note prints as the photo's caption on the report
+  // (photo-report.js _captionRaw reads `description`), so the hint and the
+  // tip below are rep-only: the placeholder and the tip never reach a
+  // report. The tip is soft: it never blocks Save. Pure, exposed for tests.
+  const CAPTION_CAUSE_RE = /\b(wind(?:s|y)?|hail(?:ed|s)?|storm(?:s|y)?|caused?|damage\s+from)\b/gi;
+  function captionCauseWords(text) {
+    const found = [];
+    String(text == null ? '' : text).replace(CAPTION_CAUSE_RE, (m) => {
+      const w = m.toLowerCase().replace(/\s+/g, ' ');
+      if (found.indexOf(w) < 0) found.push(w);
+      return m;
+    });
+    return found;
+  }
+
   async function showPreview(blob, leadId, geoPromise) {
     const modal = document.createElement('div');
     modal.className = 'pe-modal';
@@ -1425,7 +1444,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               Notes
             </div>
-            <textarea class="pe-textarea" id="photo-description" placeholder="Optional — add notes about this photo..."></textarea>
+            <textarea class="pe-textarea" id="photo-description" placeholder="What you see + size, e.g. creased shingle, 2 in." aria-describedby="photo-caption-note"></textarea>
+            <p class="pe-caption-note" id="photo-caption-note" role="status" hidden>Tip: say what you see and its size, not the cause.</p>
           </div>
 
           <div class="pe-button-group">
@@ -1436,6 +1456,13 @@
       `;
 
       document.body.appendChild(modal);
+
+      // Rep-only tip when the note names a cause (never blocks Save).
+      const descEl = modal.querySelector('#photo-description');
+      const causeNote = modal.querySelector('#photo-caption-note');
+      if (descEl && causeNote) {
+        descEl.addEventListener('input', () => { causeNote.hidden = captionCauseWords(descEl.value).length === 0; });
+      }
 
       // Handle Save & Next
       const saveBtn = modal.querySelector('#save-next-btn');
@@ -2937,6 +2964,8 @@
     enqueueEdit,
     // Pure capture helpers, exposed for tests and for the report engines.
     _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M },
+    // Caption cause-word check (2026-12-17), exposed for tests.
+    captionCauseWords,
     // Burst internals, exposed for the behavioural suite
     // (tests/field-photos-client-2026-10-04.test.js) and the E2E.
     _burst: { saveBurstShot: _saveBurstShot, readCaptureMode: _readCaptureMode, showBurstDone: _showBurstDone, saveFallbackFiles: _saveFallbackFiles },

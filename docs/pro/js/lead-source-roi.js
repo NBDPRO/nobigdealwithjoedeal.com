@@ -158,7 +158,7 @@
   // job-cost-audit-logic.js sourceScoreboard; the confirmed-source list is
   // lead-source-fixer.js's (its pure part only; its button keeps its own flag).
   // ────────────────────────────────────────────────────────────────────
-  const SB_FILES = ['js/job-cost-audit-logic.js?v=4', 'js/lead-source-fixer.js?v=14', 'js/lead-source-scoreboard.js?v=1'];
+  const SB_FILES = ['js/job-cost-audit-logic.js?v=4', 'js/lead-source-fixer.js?v=15', 'js/lead-source-scoreboard.js?v=1'];
   function _sbLoad() {
     const L = window.ScriptLoader;
     if (_sbState || !L || typeof L.load !== 'function') return;
