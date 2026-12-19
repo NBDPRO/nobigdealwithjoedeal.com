@@ -302,7 +302,36 @@ const BANNED = /\bmatching\b|\binspection\b|\bassessment\b/i;
     const dash = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'dashboard.html'), 'utf8');
     const a = dash.indexOf('<template id="tpl-view-reports">');
     const b = dash.indexOf('</template>', a);
-    ok('the Claim outcomes panel sits in the Reports view', a !== -1 && dash.slice(a, b).includes('id="claimOutcomesPanel"'));
+    {
+      const page = require('./lib/src-kit').parseTags(dash);
+      const roi = page.byId('leadSourceROIPanel');
+      let tpl = roi; while (tpl && tpl.tag !== 'template') tpl = tpl.parent;
+      ok('the Reports view carries the Lead Source ROI panel it is built after, and no Claim outcomes markup (the lazy file builds it)',
+        !!tpl && tpl.attr('id') === 'tpl-view-reports' && !page.byId('claimOutcomesPanel'));
+    }
+    {
+      // claim-evidence-log.js builds the panel right after the Lead Source ROI panel, once, then fills it.
+      const mk = (tag) => ({ tag, children: [], parentNode: null, className: '', id: '', innerHTML: '',
+        appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+        insertBefore(c, ref) { c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; },
+        get nextSibling() { const p = this.parentNode; if (!p) return null; return p.children[p.children.indexOf(this) + 1] || null; } });
+      const view = mk('div'), roiPanel = view.appendChild(mk('div')), roiBody = roiPanel.appendChild(mk('div')), next = view.appendChild(mk('div'));
+      roiBody.id = 'leadSourceROIPanel';
+      const built = {};
+      const find = (id) => (id === 'leadSourceROIPanel' ? roiBody : built[id] || null);
+      const doc = { getElementById: find, addEventListener() {},
+        createElement: (t) => { const n = mk(t); Object.defineProperty(n, 'innerHTML', { get() { return this._h || ''; }, set(v) { this._h = v; if (/id="claimOutcomesPanel"/.test(v)) built.claimOutcomesPanel = this._body = this._body || mk('div'); } }); return n; } };
+      const w = { _leads: [{ jobType: 'insurance', carrierLog: [{ date: '2026-09-10', kind: 'outcome', outcome: 'approved' }] }] };
+      w.window = w;
+      vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'js', 'claim-evidence-log.js'), 'utf8'), { window: w, document: doc, console: { log() {}, warn() {}, error() {} } });
+      w.ClaimOutcomes.render('claimOutcomesPanel');
+      const panel = view.children[1];
+      ok('the lazy file builds the Claim outcomes panel right after Lead Source ROI, before what followed it',
+        !!panel && panel.className === 'panel mb-lg' && view.children[2] === next && /Claim outcomes/.test(panel.innerHTML) && /id="claimOutcomesPanel"/.test(panel.innerHTML));
+      ok('...and fills it', !!built.claimOutcomesPanel && textOf(built.claimOutcomesPanel.innerHTML).includes('Won 1 of 1 decided claims'));
+      w.ClaimOutcomes.render('claimOutcomesPanel');
+      ok('...once', view.children.length === 3);
+    }
     const actions = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'js', 'dashboard-actions.js'), 'utf8');
     ok('opening Reports renders it', /ClaimOutcomes\.render\('claimOutcomesPanel'\)/.test(actions));
     ok('...after loading claim-evidence-log.js on demand', /ScriptLoader\.load\('\/pro\/js\/claim-evidence-log\.js\?v=\d+'\)/.test(actions));

@@ -431,7 +431,24 @@
   function statCell(label, value) {
     return '<div class="info-item"><div class="info-label">' + esc(label) + '</div><div class="info-value">' + esc(value) + '</div></div>';
   }
+  // The panel is built here, not written in dashboard.html, to keep the page under its boot budget: right after
+  // the Lead Source ROI panel in the Reports view, once. Nothing is built when that panel is not on the page.
+  function ensureOutcomesPanel() {
+    if (document.getElementById('claimOutcomesPanel') || typeof document.createElement !== 'function') return;
+    var roi = document.getElementById('leadSourceROIPanel');
+    var after = roi && roi.parentNode;
+    if (!after || !after.parentNode) return;
+    var panel = document.createElement('div');
+    panel.className = 'panel mb-lg';
+    panel.innerHTML =
+      '<div class="panel-hdr"><div><div class="panel-label">Insights</div>' +
+      '<div class="panel-title">Claim outcomes \u2014 logged carrier results</div></div>' +
+      '<div class="meta-11">All-time \u00b7 live</div></div>' +
+      '<div class="panel-body" id="claimOutcomesPanel"><div class="empty"><div class="empty-icon">\uD83D\uDCCB</div>Loading claim outcomes\u2026</div></div>';
+    after.parentNode.insertBefore(panel, after.nextSibling);
+  }
   function renderOutcomes(containerId) {
+    if (!containerId || containerId === 'claimOutcomesPanel') ensureOutcomesPanel();
     var el = document.getElementById(containerId || 'claimOutcomesPanel');
     if (!el) return;
     var s = summarizeOutcomes(window._leads || []);
