@@ -253,8 +253,113 @@
     return { ok: !!note, note };
   }
 
+  // ── What a discount costs in gross profit (2026-12-17) ──────────────────
+  // Internal only: the V2 builder's line beside its discount box. A discount
+  // comes straight off gross profit dollar for dollar (the cost does not move),
+  // so its gross-profit cost is the discount before tax. The margin before and
+  // after is shown only when every line has a cost; otherwise it is "unknown",
+  // never a guess. It reads; it never changes a price and never blocks.
+  //
+  // The bands (Master Pricing v7, 2026-12-16): on target at 50%+, under target
+  // 40 to 50, red 30 to 40, danger under 30. A company's own floor, target and
+  // danger line (Settings, pricing.marginFloor) win; these fill only what it
+  // left blank. No customer document reads any of this.
+  const DISCOUNT_BAND_DEFAULTS = Object.freeze({ targetPct: 50, floorPct: 40, dangerPct: 30 });
+  const DISCOUNT_BAND_WORD = { target: 'on target', under_target: 'under target', red: 'red', danger: 'danger' };
+  const DISCOUNT_HINT = 'Instead of a discount, consider adding a costed upgrade.';
+
+  /** { targetPct, floorPct, dangerPct } from the company's stored values, blanks filled from the defaults. */
+  function discountBands(raw) {
+    const r = (raw && typeof raw === 'object') ? raw : {};
+    const D = DISCOUNT_BAND_DEFAULTS;
+    const f = pctOrNull(r.floorPct);
+    const floorPct = f === null ? D.floorPct : f;
+    let targetPct = pctOrNull(r.targetPct);
+    if (targetPct === null) targetPct = Math.max(floorPct, D.targetPct);
+    if (targetPct < floorPct) targetPct = floorPct;
+    let dangerPct = pctOrNull(r.dangerPct);
+    if (dangerPct === null) dangerPct = D.dangerPct;
+    if (dangerPct >= floorPct) dangerPct = null;
+    return { targetPct, floorPct, dangerPct };
+  }
+
+  /** target, under_target, red or danger for a margin percent; null for no number. Compared in thousandths. */
+  function discountBandOf(pct, bands) {
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+    const b = bands || discountBands(null);
+    const t = Math.round(pct * 1000);
+    if (t >= Math.round(b.targetPct * 1000)) return 'target';
+    if (t >= Math.round(b.floorPct * 1000)) return 'under_target';
+    if (typeof b.dangerPct === 'number' && t < Math.round(b.dangerPct * 1000)) return 'danger';
+    return 'red';
+  }
+
+  /**
+   * One discount's cost. j = { discountCents, preTaxCents, costCents, costKnown,
+   * applied, bands }:
+   *   preTaxCents  the price before tax as it stands now
+   *   applied      true when preTaxCents already has the discount taken off (the
+   *                member discount); false for one the rep is thinking about
+   * null with no discount above 0. Otherwise { discountCents, grossProfitCents
+   * (= the discount), known, beforePct, afterPct, beforeBand, afterBand,
+   * priceAfterCents, wipesPrice }. afterPct is null when the discount takes the
+   * whole price; both are null when a cost is unknown.
+   */
+  function discountCost(j) {
+    const x = j || {};
+    const d = x.discountCents;
+    if (!isCents(d) || d <= 0) return null;
+    const p = x.preTaxCents, c = x.costCents;
+    const before = isCents(p) ? (x.applied === true ? p + d : p) : null;
+    const after = before === null ? null : before - d;
+    const out = { discountCents: d, grossProfitCents: d, known: false, beforePct: null, afterPct: null, beforeBand: null, afterBand: null, priceAfterCents: after, wipesPrice: after !== null && after <= 0 };
+    if (x.costKnown !== true || !isCents(c) || c <= 0 || before === null || before <= 0) return out;
+    const bands = x.bands || discountBands(null);
+    out.known = true;
+    out.beforePct = ((before - c) / before) * 100;
+    out.beforeBand = discountBandOf(out.beforePct, bands);
+    if (after > 0) {
+      out.afterPct = ((after - c) / after) * 100;
+      out.afterBand = discountBandOf(out.afterPct, bands);
+    }
+    return out;
+  }
+
+  /** Whole dollars when there are no cents, else two places: $500, $1,250.50. */
+  function fmtCents(cents) {
+    const neg = cents < 0, a = Math.abs(cents);
+    const whole = Math.floor(a / 100), rest = a % 100;
+    return (neg ? '−' : '') + '$' + whole.toLocaleString('en-US') + (rest ? '.' + String(rest).padStart(2, '0') : '');
+  }
+  const pctBand = (pct, band) => pct.toFixed(1) + '%' + (band ? ' (' + DISCOUNT_BAND_WORD[band] + ')' : '');
+
+  /** The sentence for one discountCost() result. `what` names it ("discount", "member discount"). Plain text. */
+  function discountText(r, what) {
+    if (!r) return '';
+    const name = String(what || 'discount');
+    const head = 'This ' + fmtCents(r.discountCents) + ' ' + name + ' costs ' + fmtCents(r.grossProfitCents) + ' of gross profit';
+    if (!r.known) return head + '. Margin unknown: a line has no cost.';
+    if (r.afterPct === null) return head + '. It takes the whole price: margin before it was ' + pctBand(r.beforePct, r.beforeBand) + '.';
+    return head + ' — margin drops from ' + pctBand(r.beforePct, r.beforeBand) + ' to ' + pctBand(r.afterPct, r.afterBand) + '.';
+  }
+
+  /**
+   * What a discount costs on one estimate, as the builder hands it over.
+   * opts = { applied, settings (the company's pricing.marginFloor; omitted =
+   * read now) }. Uses the same price and cost the margin line uses
+   * (jobFromEstimate), so the two never disagree.
+   */
+  function discountView(est, discountCents, opts) {
+    const o = opts || {};
+    let raw = o.settings;
+    if (raw === undefined) { const p = window._companyProfile; raw = p && p.pricing && p.pricing.marginFloor; }
+    const job = jobFromEstimate(est);
+    return discountCost({ discountCents, preTaxCents: job.preTaxCents, costCents: job.costCents, costKnown: job.costKnown, applied: o.applied === true, bands: discountBands(raw) });
+  }
+
   window.NBDMarginFloor = {
     sanitizeSettings, marginOf, priceForFloorCents, check, band, BAND_TEXT, BAND_CLASS, canFinalizeUnder, confirmNote,
     jobFromEstimate, settingsNow, view, badgeHtml, callerRole, canSeeCosts, confirmUnder,
+    DISCOUNT_BAND_DEFAULTS, DISCOUNT_HINT, discountBands, discountBandOf, discountCost, discountText, discountView,
   };
 })();
