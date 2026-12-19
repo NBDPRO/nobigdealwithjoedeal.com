@@ -130,13 +130,9 @@
     'door knock': 'Door Knock', 'door-to-door': 'Door Knock', 'door_knock': 'Door Knock', 'door to door': 'Door Knock', 'd2d': 'Door Knock',
     'storm canvass': 'Storm Canvass', 'storm_alert': 'Storm Alert', 'storm alert': 'Storm Alert',
     'google': 'Google', 'referral': 'Referral',
-    'thumbtack': 'Thumbtack', 'angi': 'Angi', 'angies list': 'Angi', "angie's list": 'Angi',
+    'thumbtack': 'Thumbtack', 'yelp': 'Yelp', 'angi': 'Angi', 'angies list': 'Angi', "angie's list": 'Angi',
     'homeadvisor': 'HomeAdvisor', 'home advisor': 'HomeAdvisor',
-    'online': 'Online', '': 'Unknown', 'other': 'Other',
-    // LEGACY (2026-12-12): the owner dropped Yelp. A lead stored as 'Yelp' reads as
-    // Other in every report, and the lead pickers re-save it as 'Other'. Spend saved
-    // under the old 'yelp' key is folded into 'other' when it loads (numbers-data.js).
-    'yelp': 'Other'
+    'online': 'Online', '': 'Unknown', 'other': 'Other'
   };
   /**
    * One bucket per real source. Every public-site funnel — contact form,
@@ -151,7 +147,7 @@
     return s || 'Unknown';
   }
   /** Spend is entered against these by default (owners can add more). */
-  var PAID_SOURCES = ['Thumbtack', 'Angi', 'HomeAdvisor', 'Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail'];
+  var PAID_SOURCES = ['Thumbtack', 'Yelp', 'Angi', 'HomeAdvisor', 'Facebook', 'Nextdoor', 'Google LSA', 'Direct Mail'];
   function spendKey(source) { return normalizeSource(source).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
   function isPaidSource(source, spend) {
     var n = normalizeSource(source);
