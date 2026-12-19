@@ -82,7 +82,31 @@
   const _BOXES = { sweepPasses: 'cp_scope_sweepPasses', extraLayer: 'cp_scope_extraLayer', fascia: 'cp_scope_fascia', notIncluded: 'cp_scope_notIncluded' };
   const _put = {};       // what this file last put in each box
   let _shown = false;    // the boxes have shown the server's copy of the profile
+  // "As low as" monthly payment switch (Settings > Company Profile > Financing, Joe 2026-12-17): stored at the top
+  // level as companyProfile.showMonthlyPaymentLine, true or absent. Off unless ticked. Read by estimate-scope-standard.js
+  // monthlyLine. Same rule as the boxes: a tick the person changed is left alone on a partial refill.
+  const _MONTHLY_BOX = 'cp_showMonthlyPaymentLine';
+  let _putMonthly = false;
+  // The switch is built here, not in dashboard.html, to keep the page under its boot budget. It goes right after the
+  // tier 2 row in the Financing panel. Built once; nothing is built if that row is not on the page.
+  function _ensureMonthlyBox() {
+    if (document.getElementById(_MONTHLY_BOX) || typeof document.createElement !== 'function') return;
+    const badge = document.getElementById('cp_tier2_badge');
+    const row = badge && badge.parentNode && badge.parentNode.parentNode;
+    if (!row || !row.parentNode) return;
+    const wrap = document.createElement('div'); wrap.className = 'sf';
+    const label = document.createElement('label');
+    const box = document.createElement('input'); box.type = 'checkbox'; box.id = _MONTHLY_BOX; box.className = 'ac-orange';
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(' Show an \u201Cas low as\u201D monthly payment on estimates'));
+    const hint = document.createElement('p'); hint.className = 'fs-11';
+    hint.textContent = 'Off unless you tick it. It prints only when a partner name is set and a tier above has a real APR and term. The lender sets the actual rate, term and payment.';
+    wrap.appendChild(label); wrap.appendChild(hint);
+    row.parentNode.insertBefore(wrap, row.nextSibling);
+  }
+  window._estimateScopeEnsureMonthlyBox = _ensureMonthlyBox;
   function _fillBoxes(profile, all) {
+    _ensureMonthlyBox();
     const f = window._estimateScopeToForm(profile);
     Object.keys(_BOXES).forEach(function (k) {
       const el = document.getElementById(_BOXES[k]);
@@ -90,8 +114,16 @@
       // all = the whole form is being refilled (tab opened, Reload, Reset). Otherwise a box the person typed in is left alone.
       if (all || el.value === (_put[k] || '')) { el.value = f[k]; _put[k] = f[k]; }
     });
+    const mb = document.getElementById(_MONTHLY_BOX);
+    if (mb && (all || mb.checked === _putMonthly)) { mb.checked = !!(profile && profile.showMonthlyPaymentLine === true); _putMonthly = mb.checked; }
     _shown = window._companyProfileLoaded === true;
   }
+  // What Save writes for the switch: true when ticked; false only to turn off a stored true once the form has shown the
+  // server's copy; otherwise undefined (write nothing), so a company that never ticks it stores nothing.
+  window._monthlyLineFromForm = function (checked, current, shown) {
+    if (checked === true) return true;
+    return (shown && current === true) ? false : undefined;
+  };
   window._estimateScopeFill = function (profile) { _fillBoxes(profile, true); };
   // The typed values only: every clear (null) is dropped.
   function _setOnly(w) {
@@ -108,6 +140,8 @@
     Object.keys(_BOXES).forEach(function (k) { const el = document.getElementById(_BOXES[k]); form[k] = el ? el.value : ''; });
     const res = window._estimateScopeFromForm(form, window._companyProfile && window._companyProfile.estimateScope);
     if (res.write && !_shown) res.write = _setOnly(res.write);
+    const mb = document.getElementById(_MONTHLY_BOX);
+    if (mb) res.monthlyLine = window._monthlyLineFromForm(mb.checked === true, window._companyProfile && window._companyProfile.showMonthlyPaymentLine, _shown);
     return res;
   };
 
