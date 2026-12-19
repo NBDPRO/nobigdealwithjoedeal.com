@@ -1097,6 +1097,15 @@ exports.getHomeownerPortalView = onRequest(
     // flight withholds the link (no paying twice) and the invoice number
     // rides along. portal-pay.js never talks to Stripe.
     const _payCard = PortalPay.withPayExtras(_balance, _unpaidInvoice);
+    // Card page with the credit-card-only fee (card-pay.js, J-034). Offered only once charging is
+    // switched on (card-fee.js CHARGING_LIVE), on the NBD account with docCardFeeV1 on, while money is
+    // due now and nothing holds or is processing. While CHARGING_LIVE is false nothing is read here.
+    if (_payCard && require('./card-fee').CHARGING_LIVE === true && tenantKey
+        && require('./zelle-contact').isNbdCompany(String(tenantKey)) && _payCard.amountCents > 0
+        && !(_kyHold && _kyHold.held) && !(_payCard.processingCents > 0)
+        && await require('./doc-evidence').flagForUid(db, String(tenantKey), { flag: 'docCardFeeV1' })) {
+      _payCard.cardPay = true;
+    }
     // The tracker's "Pay your invoice" link is this SAME already-sent link —
     // never a new one. A Kentucky insurance job's link is withheld at
     // creation (stripe.js runs ky-insurance-law.js server-side), so a held

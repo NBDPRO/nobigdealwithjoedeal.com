@@ -107,6 +107,9 @@ If you add a new export, list it here so the next audit doesn't have to re-deriv
 | Export | Type | Compensating control |
 |---|---|---|
 | `stripeWebhook` | onRequest | Stripe signature verification + idempotency via `stripe_events/{eventId}` |
+| `cardPayStart` | onRequest | Card page with the credit-card-only fee (card-pay.js, J-034): portal token (portalTokenRefusal + portalLinkRefusal), 20/min/IP; answers 404 `CARD_PAY_OFF` before any read while card-fee.js `CHARGING_LIVE` is false; NBD account + flag `docCardFeeV1` + Kentucky hold + signed-agreement gates; returns the PaymentIntent id, never its client secret |
+| `cardPayQuote` | onRequest | Same gates; reads the card's funding type from Stripe and puts the fee on the PaymentIntent as `amount_details[surcharge]` (credit cards only, lower of 3% and the cost setting in `cardFeeConfig/{companyId}`) |
+| `cardPayConfirm` | onRequest | Same gates; confirms on the server only for the quoted card and the total the homeowner saw (card-pay-logic.js confirmRefusal) |
 | `socialMedia` | onRequest (GET /api/social-media?k=) | Serves ONLY Social Studio's re-encoded (EXIF/GPS-stripped) copies under `social-media/`, looked up by an unguessable 32-hex key in `social_media/{key}`; GET/HEAD only. Meta fetches post images from here |
 | `invoiceWebhook` | onRequest | Stripe signature verification (payment_intent.succeeded credit; phase-3 dispute auto-reversal + refund/decline visibility; since 2026-09-29 every event also feeds the Stripe ledger — stripe-ledger.js `onEvent`). Since 2026-10-03 it no longer moves the lead's stage on a payoff — it writes the invoice, and `moneyPaperOnInvoice` runs the job spine (`job-spine.js` `paid_in_full`) for every payment method |
 | `measurementWebhook` | onRequest | Hover/EagleView HMAC + Instant Roofer bearer-token verification; human-report file URLs land here |

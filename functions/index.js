@@ -632,6 +632,13 @@ exports.pdfRenderRetention = pdfRenderRetention.pdfRenderRetention;
 const stripeFunctions = require('./stripe');
 Object.assign(exports, stripeFunctions);
 
+// Card page with the credit-card-only fee (J-034, 2026-12-19): homeowner endpoints, token-auth like
+// portal.js. Every one answers CARD_PAY_OFF while card-fee.js CHARGING_LIVE is false.
+const cardPay = require('./card-pay');
+exports.cardPayStart = cardPay.cardPayStart;
+exports.cardPayQuote = cardPay.cardPayQuote;
+exports.cardPayConfirm = cardPay.cardPayConfirm;
+
 // Stripe ledger (2026-09-29): every Stripe money movement recorded under the
 // CRM customer it belongs to. Named exports only — the module also exports
 // plain helpers (onEvent, used by invoiceWebhook) that are not functions.

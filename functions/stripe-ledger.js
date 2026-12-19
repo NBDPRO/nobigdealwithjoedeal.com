@@ -41,6 +41,7 @@ const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const L = require('./stripe-ledger-logic');
+const CardPayLogic = require('./card-pay-logic');
 
 const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -366,6 +367,13 @@ async function ingestCharge(ctx, chargeOrId, opts) {
   if (tenantOf) return { id: ch.id, kind: 'connect_tenant_charge', status: ch.status, amount: 0, action: 'another company\'s Connect payment — not in this ledger' };
   const row = L.chargeEntry(ch, OWNER);
   row._id = ch.id;
+  // Card page charge (card-pay.js, J-034): remember its credit card fee, so a refund later returns
+  // the fee share apart from the invoice money (card-pay-logic.js refundSplit).
+  {
+    const piObj = ch.payment_intent && typeof ch.payment_intent === 'object' ? ch.payment_intent : null;
+    const split = piObj ? CardPayLogic.creditSplit(Object.assign({}, piObj, { amount_received: ch.amount })) : null;
+    if (split && split.feeCents > 0) row.cardFeeCents = split.feeCents;
+  }
   const sInv = ch.invoice && typeof ch.invoice === 'object' ? ch.invoice : null;
   // NBD Pro subscription billing (a contractor paying for the CRM) runs
   // through this same account. It is platform revenue, not a homeowner job:
@@ -514,6 +522,8 @@ async function recordMoneyBack(ctx, invoiceId, mb) {
     const cur = s.data();
     const list = (Array.isArray(cur.refunds) ? cur.refunds : []).slice();
     const entry = { amount: mb.cents / 100, at: new Date(mb.atMs), stripeRef: mb.stripeRef, status: mb.status, kind: mb.kind };
+    // The credit card fee share of a card page refund is not invoice money: kept beside it, never in amount.
+    if (mb.cardFeeCents > 0) entry.cardFeeRefunded = mb.cardFeeCents / 100;
     const i = list.findIndex((x) => x && x.stripeRef === mb.stripeRef);
     if (i > -1) {
       if (list[i].status === mb.status && list[i].amount === entry.amount) return;
@@ -540,7 +550,10 @@ async function ingestRefund(ctx, re, opts) {
   // On the CRM invoice's refunds[] — the four revenue readers subtract it on
   // its date (payments[] / amountPaid are left as they were).
   if (cm.invoiceId && !o.dryRun) {
-    await recordMoneyBack(ctx, cm.invoiceId, { stripeRef: refund.id, cents: refund.amount || 0, atMs: (refund.created || 0) * 1000, status: refund.status, kind: 'refund' });
+    const cr = chargeRow && chargeRow.exists ? (chargeRow.data() || {}) : {};
+    const split = CardPayLogic.refundSplit(cr.amountCents, cr.cardFeeCents, refund.amount || 0);
+    await recordMoneyBack(ctx, cm.invoiceId, { stripeRef: refund.id, cents: split.principalCents, cardFeeCents: split.feeCents,
+      atMs: (refund.created || 0) * 1000, status: refund.status, kind: 'refund' });
   }
   await writeRow(ctx, refund.id, row, o.dryRun);
   return { id: refund.id, kind: 'refund', amount: -(refund.amount || 0) / 100, match: row.match };

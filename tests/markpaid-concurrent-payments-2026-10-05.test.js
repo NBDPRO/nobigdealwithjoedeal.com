@@ -47,9 +47,11 @@ const BODY = STRIPE_SRC.slice(at0 + ANCHOR.length, end0);
 // eslint-disable-next-line no-new-func
 // creditedOnOtherInvoice (NBD-0181, 2026-12-15) reads OTHER invoices by query; this
 // store holds one invoice, so it finds none (pinned in stripe-duplicate-payment-2026-12-15).
-const serverCredit0 = new Function('tx', 'invRef', 'paymentIntent', 'metadata', 'claimedUserId', 'FieldValue', 'creditedOnOtherInvoice', 'invoiceId',
+// CardPayLogic / CardFee (J-034, 2026-12-19): the card page's principal-only split; null for these payments.
+const serverCredit0 = new Function('tx', 'invRef', 'paymentIntent', 'metadata', 'claimedUserId', 'FieldValue', 'creditedOnOtherInvoice', 'invoiceId', 'CardPayLogic', 'CardFee',
   'return (async () => {' + BODY + '\n})();');
-const serverCredit = (tx, invRef, pi, md, uid, FV) => serverCredit0(tx, invRef, pi, md, uid, FV, async () => null, (md && md.invoiceId) || null);
+const serverCredit = (tx, invRef, pi, md, uid, FV) => serverCredit0(tx, invRef, pi, md, uid, FV, async () => null, (md && md.invoiceId) || null,
+  require('../functions/card-pay-logic.js'), require('../functions/card-fee.js'));
 
 // ── one fake Firestore, shared by both writers ─────────────────────────────
 const SERVER_TS = { __ts: true };

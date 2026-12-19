@@ -261,7 +261,7 @@
       'js/attic-ack.js?v=5',
       'js/attic-panel.js?v=6',
       // 2026-11-18 card fee v1 (flag docCardFeeV1): pure fee rules, read by the invoice and receipt at call time. No fee is charged.
-      'js/card-fee.js?v=1',
+      'js/card-fee.js?v=2',
       // 2026-11-19 phase 5 forms (flag docClauseSetV1): wording + specs shared with the server. Read at render time.
       'js/p5-forms.js?v=2'
     ],

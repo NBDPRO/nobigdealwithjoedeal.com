@@ -35,6 +35,8 @@ const PayAgreementGate = require('./pay-agreement-gate-logic');
 // processing is not money, a failed debit reverts + alerts Jo (internal).
 const AchPay = require('./ach-payments');
 const InvoiceCharge = require('./invoice-charge');
+const CardFee = require('./card-fee');
+const CardPayLogic = require('./card-pay-logic');
 // Only the subscription Checkout we mint may grant a plan (2026-11-14).
 const { planCheckoutRefusal } = require('./plan-checkout-guard');
 // Lazy require (2026-08-07): the stripe SDK is ~20 MB of parse weight that
@@ -2146,7 +2148,11 @@ exports.invoiceWebhook = onRequest(
             // homeowner payment, so the payments[] ledger contract
             // (money-dashboard/analytics-kpi/leaderboard paymentsOf) is unchanged.
             const total = Number(inv.total) || 0;
-            const receivedCents = Number(paymentIntent.amount_received);
+            // Card page (card-pay.js, J-034): a credit card fee rides on the same charge. Only the
+            // PRINCIPAL is invoice money; the fee is recorded on the payment entry, never as a payment
+            // toward the balance (card-pay-logic.js creditSplit; null for every other payment).
+            const cardSplit = CardPayLogic.creditSplit(paymentIntent);
+            const receivedCents = cardSplit ? cardSplit.principalCents : Number(paymentIntent.amount_received);
             const received = Number.isFinite(receivedCents) && receivedCents > 0
               ? Math.round(receivedCents) / 100 : 0;
             const priorPaid = Number(inv.amountPaid) || 0;
@@ -2165,6 +2171,8 @@ exports.invoiceWebhook = onRequest(
                 at: new Date(),
                 method: 'stripe',
                 paymentIntentId: paymentIntent.id,
+                ...(cardSplit ? Object.assign(CardFee.paymentRecordFields({ cardFeeCents: cardSplit.feeCents, cardFeePct: cardSplit.pct, funding: cardSplit.funding }),
+                  cardSplit.review ? { cardFeeReview: true } : {}) : {}),
               });
             }
             tx.update(invRef, {
