@@ -11,6 +11,7 @@
   ],
   "node": [
     "call-customer-words-2026-12-17.test.js",
+    "crm-fix-followups-2026-12-18.test.js",
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
     "crm-master-fix-g3-2026-12-14.test.js",
