@@ -7,6 +7,10 @@
  *      renderer changed: client contract / proposal / work authorization HTML, the server e-sign PDF)
  *      2026-12-11: the six contract.* hashes re-recorded when the shipped dispute default moved from
  *      "mediation or binding arbitration" to mediation first, then courts (DISP-3); nothing else changed.
+ *      2026-12-17: the six contract.* and two proposal.* hashes re-recorded for the deposit threshold edge
+ *      (Joe: exactly $2,000 is paid at completion; 50% only over $2,000). The one changed sentence is the
+ *      printed payment-terms line ("Cash jobs of $2,000 or less ... Cash jobs over $2,000 ..."); the
+ *      PDFs and work authorizations do not print it and are unchanged.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

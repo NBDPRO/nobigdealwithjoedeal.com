@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "estimate-claim-version-2026-12-17.test.js",
     "crm-fix-followups-2026-12-18.test.js",
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
@@ -30,6 +31,7 @@
     "jobs-stages-live-test-2026-12-12.test.js",
     "stage-history-actor-2026-12-14.test.js",
     "crm-g1-invoice-panel-2026-12-14.test.js",
+    "external-invoices-ar-2026-12-16.test.js",
     "crm-g1-p0-2026-12-14.test.js",
     "job-focus-2026-12-12.test.js",
     "invoiced-stage-2026-12-12.test.js",
@@ -610,6 +612,7 @@
     "price-ledger-photos-2026-11.test.js",
     "estimate-follow-callable-2026-10-19.test.js",
     "follow-up-board-2026-11-03.test.js",
+    "appt-reminders-2026-12-17.test.js",
     "follow-up-board-sync-2026-11-04.test.js",
     "lead-buckets-cadence-2026-12-17.test.js",
     "inbound-stamp-2026-11-03.test.js",
@@ -1226,6 +1229,7 @@
     "upgrades-builder-card.test.js",
     "deposit-rule.test.js",
     "deposit-rule-properties-2026-11-07.test.js",
+    "deposit-over-2000-2026-12-17.test.js",
     "lien-clock-2026-11-04.test.js",
     "customer-lien-clock-2026-11-04.test.js",
     "ohio-4722-deposit-cap-2026-10-11.test.js",
