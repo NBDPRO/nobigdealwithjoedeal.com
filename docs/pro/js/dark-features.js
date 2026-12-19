@@ -49,7 +49,7 @@
     followupboard: [
       'js/estimate-follow-board.js?v=2',
       'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=3',
+      'js/follow-up-board.js?v=4',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1',
       'js/lead-cadence-logic.js?v=1',
