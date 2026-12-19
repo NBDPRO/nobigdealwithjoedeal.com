@@ -303,10 +303,36 @@ t('flag on: the screen lists the nearby rows with the counts, and Draft text sen
   w.NBDNearJobs.sync();
   assert.strictEqual(btn.hidden, true, 'a viewer never sees the button');
 });
-t('dashboard.html has the toolbar button, hidden, and no eager tag for the screen', () => {
+t('dashboard.html carries no button markup (near-jobs.js builds it) and no eager tag for the screen', () => {
   const dash = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8');
-  assert.match(dash, /<button[^>]*id="nearJobsBtn"[^>]*\bhidden\b/);
+  assert.doesNotMatch(dash, /id="nearJobsBtn"/);
+  assert.match(dash, /<button[^>]*id="speedToLeadBtn"/, 'the neighbour it is built after is on the page');
   assert.doesNotMatch(dash, /<script[^>]*src="js\/near-jobs(?:-logic)?\.js/);
+});
+t('near-jobs.js builds the button once, right after Speed to lead, and hides it from a viewer', () => {
+  const mk = (tag) => ({ tag, children: [], parentNode: null, hidden: false, id: '', className: '', type: '', title: '', textContent: '',
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+    insertBefore(c, ref) { c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; },
+    get nextSibling() { const p = this.parentNode; if (!p) return null; return p.children[p.children.indexOf(this) + 1] || null; } });
+  const bar = mk('div'), stl = bar.appendChild(mk('button')), efb = bar.appendChild(mk('button'));
+  stl.id = 'speedToLeadBtn'; efb.id = 'estimateFollowBoardBtn';
+  const find = (id) => bar.children.filter((c) => c.id === id)[0] || null;
+  const doc = { readyState: 'complete', body: { appendChild() {}, removeChild() {} }, head: { appendChild() {} },
+    getElementById: find, addEventListener() {}, createElement: mk, createTextNode: (t) => ({ tag: '#text', textContent: t }) };
+  const w = { document: doc, NBDFlags: { enabled: (k) => k === 'nearJobsList' }, NBDNearJobsLogic: N, _userClaims: { role: 'company_admin' }, _leads: [], addEventListener() {}, setInterval() {} };
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/near-jobs.js'), 'utf8'), vm.createContext({ window: w, document: doc, console, setInterval() {} }), { filename: 'near-jobs.js' });
+  const b = find('nearJobsBtn');
+  assert.ok(b, 'built');
+  assert.strictEqual(bar.children.indexOf(b), 1, 'right after Speed to lead');
+  assert.strictEqual(b.hidden, false, 'shown with the flag on, for an admin');
+  assert.strictEqual(b.className, 'btn btn-ghost crm-hdr-btn');
+  assert.strictEqual(b.type, 'button');
+  assert.strictEqual(b.children[1].textContent, 'Near my jobs');
+  assert.ok(/draft text for you to send/.test(b.title));
+  w._userClaims = { role: 'viewer' };
+  w.NBDNearJobs.sync();
+  assert.strictEqual(b.hidden, true, 'a viewer never sees it');
+  assert.strictEqual(bar.children.length, 3, 'built once');
 });
 t('this suite is registered in the node bucket', () => {
   const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/ci-manifest.json'), 'utf8'));

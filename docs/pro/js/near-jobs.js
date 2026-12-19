@@ -62,8 +62,31 @@
   }
 
   // ── toolbar button ───────────────────────────────────────────────────
-  function syncButton() {
+  // The button is built here, not written in dashboard.html, to keep the page under its boot budget. It goes in the
+  // CRM board toolbar right after the Speed to lead button (or before Estimate follow-ups). Built once, hidden until
+  // available(); nothing is built when neither neighbour is on the page.
+  function ensureButton() {
     var b = doc.getElementById('nearJobsBtn');
+    if (b || typeof doc.createElement !== 'function') return b;
+    var prev = doc.getElementById('speedToLeadBtn'), next = doc.getElementById('estimateFollowBoardBtn');
+    var host = (prev && prev.parentNode) || (next && next.parentNode);
+    if (!host) return null;
+    b = doc.createElement('button');
+    b.className = 'btn btn-ghost crm-hdr-btn';
+    b.id = 'nearJobsBtn';
+    b.type = 'button';
+    b.hidden = true;
+    b.title = 'Old leads and past customers within a few miles of a job in production, with a draft text for you to send';
+    var label = doc.createElement('span');
+    label.className = 'crm-hdr-btn-label';
+    label.textContent = 'Near my jobs';
+    b.appendChild(doc.createTextNode('\uD83D\uDCCD '));
+    b.appendChild(label);
+    host.insertBefore(b, prev ? prev.nextSibling : next);
+    return b;
+  }
+  function syncButton() {
+    var b = ensureButton();
     if (b) b.hidden = !available();
   }
 

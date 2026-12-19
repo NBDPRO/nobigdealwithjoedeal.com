@@ -2021,11 +2021,6 @@
               title="Mark new leads as replied, and see how fast you answer by source">
               ⚡ <span class="crm-hdr-btn-label">Speed to lead</span><span class="stl-badge" id="speedToLeadBadge" hidden>0</span>
             </button>
-            <!-- Near my jobs (js/near-jobs.js, flag nearJobsList): old leads and past customers near a job in production. Shown only with the flag on. -->
-            <button class="btn btn-ghost crm-hdr-btn" id="nearJobsBtn" type="button" hidden
-              title="Old leads and past customers within a few miles of a job in production, with a draft text for you to send">
-              📍 <span class="crm-hdr-btn-label">Near my jobs</span>
-            </button>
             <!-- Estimate follow-ups (js/estimate-follow-board.js, flag estimateFollowBoard): shown only with the flag on. -->
             <button class="btn btn-ghost crm-hdr-btn" id="estimateFollowBoardBtn" type="button" hidden
               title="Open estimates that have gone quiet, with a one-tap draft follow-up for you to send">
@@ -7507,7 +7502,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=23"></script>
+<script defer src="js/dark-features.js?v=24"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
