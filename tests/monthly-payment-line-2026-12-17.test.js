@@ -168,12 +168,35 @@ section('C. server PDF payload + estimate.hbs');
 
 section('D. Settings switch');
 {
+  // The switch is built by the lazy settings file, not written in dashboard.html (the page is at its boot budget).
   const page = parseTags(read('docs/pro/dashboard.html'));
-  const box = page.byId('cp_showMonthlyPaymentLine');
-  ok('the switch is a checkbox in the page, unticked', !!box && box.tag === 'input' && box.attr('type') === 'checkbox' && !box.has('checked'), box && JSON.stringify(box.attrs));
-  let panel = box; while (panel && !(panel.tag === 'div' && panel.classes.includes('panel'))) panel = panel.parent;
+  ok('dashboard.html carries no markup for the switch (the settings file builds it)', !page.byId('cp_showMonthlyPaymentLine'));
+  const badgeTag = page.byId('cp_tier2_badge');
+  let panel = badgeTag; while (panel && !(panel.tag === 'div' && panel.classes.includes('panel'))) panel = panel.parent;
   const panelTitle = panel && panel.$('.panel-title');
-  ok('the switch sits in the Financing panel, beside the partner name', !!panelTitle && panelTitle.text.trim() === 'Financing' && !!panel.$('#cp_financePartner'));
+  ok('the tier 2 row it is built after sits in the Financing panel, beside the partner name', !!panelTitle && panelTitle.text.trim() === 'Financing' && !!panel.$('#cp_financePartner'));
+  {
+    // A tiny fake DOM: the Financing block holds the tier 2 row, whose last field holds the badge box.
+    const mk = (tag) => ({ tag, children: [], parentNode: null, className: '', id: '', type: '', checked: false, textContent: '',
+      appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+      insertBefore(c, ref) { c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; },
+      get nextSibling() { const p = this.parentNode; if (!p) return null; const i = p.children.indexOf(this); return p.children[i + 1] || null; } });
+    const block = mk('div'), row = block.appendChild(mk('div')), field = row.appendChild(mk('div')), badge = field.appendChild(mk('input'));
+    badge.id = 'cp_tier2_badge';
+    const after = block.appendChild(mk('div'));
+    const find = (n, id) => { if (n.id === id) return n; for (const c of n.children || []) { const f = find(c, id); if (f) return f; } return null; };
+    const fdoc = { getElementById: (id) => find(block, id), addEventListener() {},
+      createElement: (t) => mk(t), createTextNode: (t) => ({ tag: '#text', textContent: t }) };
+    const fwin = { _companyProfile: {}, _companyProfileLoaded: false, addEventListener() {} }; fwin.window = fwin;
+    vm.runInNewContext(read('docs/pro/js/estimate-scope-settings.js'), { window: fwin, document: fdoc, console: { log() {}, warn() {}, error() {} } });
+    const built = find(block, 'cp_showMonthlyPaymentLine');
+    ok('the settings file builds the switch as an unticked checkbox', !!built && built.tag === 'input' && built.type === 'checkbox' && built.checked === false && built.className === 'ac-orange');
+    const wrap = built && built.parentNode && built.parentNode.parentNode;
+    ok('it goes right after the tier 2 row, before what followed it', !!wrap && wrap.className === 'sf' && block.children.indexOf(wrap) === block.children.indexOf(row) + 1 && block.children.indexOf(after) === block.children.indexOf(wrap) + 1);
+    fwin._estimateScopeEnsureMonthlyBox(); fwin._estimateScopeFill({ showMonthlyPaymentLine: true });
+    ok('built once, however often the form fills', block.children.filter((c) => c === wrap).length === 1 && block.children.length === 3 && built.checked === true);
+    var builtHint = wrap ? [wrap.children[0].children[1].textContent, wrap.children[1].textContent].join(' ') : '';
+  }
   ok('the save hands the lazy file\'s answer over as companyProfile.showMonthlyPaymentLine', /if \(typeof scopeRes\.monthlyLine === 'boolean'\) overrides\.showMonthlyPaymentLine = scopeRes\.monthlyLine;/.test(read('docs/pro/js/dashboard-bootstrap.module.js')));
   ok('no feature flag added for it', !/showMonthlyPaymentLine|monthlyPaymentLine/.test(read('functions/flags-registry.js')));
 
@@ -199,7 +222,7 @@ section('D. Settings switch');
   ok('Save while ticked reads true', win._estimateScopeRead().monthlyLine === true);
   els.cp_showMonthlyPaymentLine.checked = false;
   ok('Save while unticked and never stored reads nothing', win._estimateScopeRead().monthlyLine === undefined);
-  const hint = box && box.parent && box.parent.parent ? box.parent.parent.text.replace(/\s+/g, ' ') : '';
+  const hint = builtHint.replace(/\s+/g, ' ');
   ok('the settings hint says the lender sets the terms, with no rate or promise', /lender sets the actual rate, term and payment/.test(hint) && /Off unless you tick it/.test(hint) && !BANNED.test(hint), hint);
 }
 

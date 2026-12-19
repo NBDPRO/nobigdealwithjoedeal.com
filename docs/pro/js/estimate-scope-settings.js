@@ -87,7 +87,26 @@
   // monthlyLine. Same rule as the boxes: a tick the person changed is left alone on a partial refill.
   const _MONTHLY_BOX = 'cp_showMonthlyPaymentLine';
   let _putMonthly = false;
+  // The switch is built here, not in dashboard.html, to keep the page under its boot budget. It goes right after the
+  // tier 2 row in the Financing panel. Built once; nothing is built if that row is not on the page.
+  function _ensureMonthlyBox() {
+    if (document.getElementById(_MONTHLY_BOX) || typeof document.createElement !== 'function') return;
+    const badge = document.getElementById('cp_tier2_badge');
+    const row = badge && badge.parentNode && badge.parentNode.parentNode;
+    if (!row || !row.parentNode) return;
+    const wrap = document.createElement('div'); wrap.className = 'sf';
+    const label = document.createElement('label');
+    const box = document.createElement('input'); box.type = 'checkbox'; box.id = _MONTHLY_BOX; box.className = 'ac-orange';
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(' Show an \u201Cas low as\u201D monthly payment on estimates'));
+    const hint = document.createElement('p'); hint.className = 'fs-11';
+    hint.textContent = 'Off unless you tick it. It prints only when a partner name is set and a tier above has a real APR and term. The lender sets the actual rate, term and payment.';
+    wrap.appendChild(label); wrap.appendChild(hint);
+    row.parentNode.insertBefore(wrap, row.nextSibling);
+  }
+  window._estimateScopeEnsureMonthlyBox = _ensureMonthlyBox;
   function _fillBoxes(profile, all) {
+    _ensureMonthlyBox();
     const f = window._estimateScopeToForm(profile);
     Object.keys(_BOXES).forEach(function (k) {
       const el = document.getElementById(_BOXES[k]);
