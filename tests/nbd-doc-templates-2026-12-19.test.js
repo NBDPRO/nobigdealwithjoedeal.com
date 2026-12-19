@@ -7,7 +7,7 @@
  *      Kenton County; Ohio keeps the property's county (ORC 4113.62(D)); a tenant never gets Kenton.
  *   3. Cancellation notices fail closed: no blank or SAMPLE homeowner, property, contract date or
  *      last day; the KRS 367.624(4) form still prints NBD's info@ address.
- *   4. NBD's card fee default is 3% (credit only); CHARGING_LIVE and the flag default stay off.
+ *   4. NBD's card fee default is 3% (credit only); CHARGING_LIVE and the flag default stay off (NBD's invoice states it with no switch).
  *   5. "Roof System Options" is the proposal-options title.
  *   6. The brand tokens module matches the palette block; no Georgia left in the document generators.
  *   7. Low-pitch waste: today's factor is pinned while Joe decides (no change made).
@@ -123,12 +123,13 @@ const SIGNER = 'Jonathan Deal, Managing Member, No Big Deal Solutions LLC';
     const PD = H.docs({}).win.NBD_COMPANY_PROFILE_DEFAULTS;
     ok('NBD payment terms default to a 3% card fee', CS.NBD_PAYMENT_TERMS_DEFAULTS.cardFeePct === 3 && PD.paymentTerms.cardFeePct === 3);
     ok('a tenant never inherits NBD\'s card fee', CS.paymentTermsFor({}, false).cardFeePct == null || CS.paymentTermsFor({}, false).cardFeePct === 0);
-    ok('CHARGING_LIVE stays false and the flag default stays off (Joe flips docCardFeeV1 in the console)', CF.CHARGING_LIVE === false && CF.FLAG_DEFAULT === false);
+    ok('CHARGING_LIVE stays false and the registry default stays off (NBD needs no switch, below)', CF.CHARGING_LIVE === false && CF.FLAG_DEFAULT === false);
     const terms = CS.paymentTermsFor({ deckingPerSheetCents: 10000 }, true);
     const party = CS.partyFor({}, true);
     const r = (state, source) => JSON.stringify(CS.renderV1({ state, paymentSource: source, terms, party, facts: {} }).sections);
     ok('the contract card-fee paragraph prints on cash jobs and never on Kentucky insurance', /3% of the amount/.test(r('OH', 'cash')) && /3% of the amount/.test(r('KY', 'cash')) && !/3% of the amount/.test(r('KY', 'insurance')));
-    ok('no pay-page fee sentence while CHARGING_LIVE is false', CF.disclosureLine ? CF.disclosureLine({ flagOn: true, cardFeePct: 3 }) === '' : true);
+    // Joe 2026-12-19 "Print it now": the sentence needs a clause the job carries; with none it stays off.
+    ok('no fee sentence without a contract clause, even with the fee on', CF.disclosureLine({ flagOn: true, cardFeePct: 3 }) === '');
   }
 
   // 5. title

@@ -549,13 +549,14 @@
     const n = new Date(); const p = (x) => (x < 10 ? '0' + x : String(x));
     return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate());
   }
-  // Card fee v1 (flag docCardFeeV1, default off). Both helpers return '' / null unless the flag is on AND window.NBDCardFee loaded,
-  // so a flag-off document is byte-identical. No fee is charged by the system yet (NBDCardFee.CHARGING_LIVE is false), so the
-  // disclosure sentence cannot print; the fee line prints only when the payment data itself carries cardFeeCents > 0.
+  // Card fee v1 (flag docCardFeeV1, default off). Both helpers return '' / null unless the fee is on AND window.NBDCardFee loaded,
+  // so another company's flag-off document is byte-identical. NBD's own documents have it on with no switch (Joe 2026-12-19:
+  // "Print it now"): the invoice states the 3% credit-card rule while NBDCardFee.CHARGING_LIVE is still false. The fee line
+  // prints only when the payment data itself carries cardFeeCents > 0.
   function cardFeeOn() {
     try {
-      return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('docCardFeeV1')
-        && window.NBDCardFee && typeof window.NBDCardFee.receiptFeeLine === 'function');
+      const flag = !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('docCardFeeV1'));
+      return !!((flag || isNbdDoc()) && window.NBDCardFee && typeof window.NBDCardFee.receiptFeeLine === 'function');
     } catch (_) { return false; }
   }
   function cardFeeRow(d) {
@@ -566,7 +567,7 @@
     if (!cardFeeOn() || !d) return '';
     const m = /,\s*([A-Za-z]{2})\s+\d{5}/.exec(String(d.address || ''));
     const pt = (cp && cp.paymentTerms) || {};
-    return window.NBDCardFee.disclosureLine({ flagOn: true, cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true,
+    return window.NBDCardFee.disclosureLine({ flagOn: true, cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true || isNbdDoc(),
       state: d.state || (m ? m[1] : ''), paymentSource: d.paymentSource || d.jobType || '' }) || '';
   }
   function tenantCp(d) {
