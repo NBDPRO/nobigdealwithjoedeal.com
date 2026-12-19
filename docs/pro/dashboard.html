@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="css/no-next-step.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/stale-leads-cleanup.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/lead-source-fixer.css?v=3">
-<link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=1">
+<link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/speed-to-lead.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-follow-board.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/follow-up-board.css?v=2">
@@ -3113,6 +3113,12 @@
         </div>
       </div>
 
+      <!-- Seven basics + funnel check (2026-12-17): owner / admin only, dark behind
+           the sevenBasicsReport client flag. js/reports-basics.js (lazy, reports bundle). -->
+      <div class="panel mb-lg" id="reportsBasicsWrap" hidden>
+        <div class="panel-body" id="reportsBasicsPanel"></div>
+      </div>
+
       <!-- Lead-source table (2026-10-04): one row per source — leads, won %,
            booked (projected), collected, spend, cost per job won, booked per $1.
            js/lead-source-roi.js off window._leads; re-renders on leadsChanged. -->
@@ -4632,6 +4638,16 @@
             <div class="sf-row">
               <div class="sf"><label>Deal link lasts (days, 1–90)</label>
                 <input type="number" id="cp_salesLinks_dealLinkDays" min="1" max="90" step="1" placeholder="14" inputmode="numeric"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel mb-md">
+          <div class="panel-hdr"><div><div class="panel-label">The thank-you your referral-ask draft offers a customer when a friend they send is completed and paid in full. Whole dollars, $100 at most (Kentucky's limit on an insured homeowner); blank = no amount. Nothing is paid or sent from here.</div><div class="panel-title">Referral Thank-You</div></div></div>
+          <div class="panel-body">
+            <div class="sf-row">
+              <div class="sf"><label>Referral thank-you ($, 1–100)</label>
+                <input type="number" id="cp_referrals_rewardUsd" min="1" max="100" step="1" placeholder="None"></div>
             </div>
           </div>
         </div>
@@ -6467,7 +6483,7 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=20"></script>
 <script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=36"></script>
+<script defer src="js/dashboard-actions.js?v=37"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7455,7 +7471,7 @@
      on the first Pipeline render, when the banner's mount (inside tpl-view-crm) exists. -->
 <script defer src="js/crm.js?v=40"></script>
 <script defer src="js/crm-list-view.js?v=12"></script>
-<script defer src="js/tasks.js?v=13"></script>
+<script defer src="js/tasks.js?v=14"></script>
 <script defer src="js/storm-time.js?v=1"></script>
 <script defer src="js/dol-fill.js?v=3"></script>
 <script defer src="js/notif-bell.js?v=9"></script>
@@ -7596,7 +7612,7 @@
      activity entry, and auto-create tasks from extracted action items.
      Loaded after voice-memo.js (sibling module) — they coexist; this
      adds the summary + upload + auto-task layer. -->
-<script defer src="js/voicemail.js?v=6"></script>
+<script defer src="js/voicemail.js?v=7"></script>
 <!-- estimate-config.js MUST load before estimates.js + estimate-builder-v2.js;
      it exposes window.NBD_ESTIMATE_CONFIG which both engines read. -->
 <script defer src="js/estimate-config.js?v=10"></script>
@@ -7617,8 +7633,8 @@
 <script defer src="js/ask-joe-rules.js?v=2"></script>
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
-<script defer src="js/ai.js?v=12"></script>
-<script defer src="js/review-engine.js?v=12"></script>
+<script defer src="js/ai.js?v=13"></script>
+<script defer src="js/review-engine.js?v=13"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
 <script defer src="js/company-profile.js?v=15"></script>
