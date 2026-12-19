@@ -119,7 +119,7 @@
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
-      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=4',
+      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=4', 'js/job-cost-audit.js?v=5',
       // Sub payments sorter (2026-10-19): inert until the subPaymentsSorter flag is on.
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
@@ -343,7 +343,7 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=7',
+      'js/estimate-scope-standard.js?v=8',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
       'js/estimate-finalization.js?v=24',
@@ -408,8 +408,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=6'
+      'js/inspection-report-engine.js?v=9',
+      'js/photo-report.js?v=7'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -567,7 +567,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=2',
-      'js/tenant-account-ui.js?v=21',
+      'js/tenant-account-ui.js?v=22',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

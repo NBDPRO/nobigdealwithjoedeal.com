@@ -5481,7 +5481,7 @@
           total: tierTotal,
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
-          // Per-tier monthly payment (off until the tenant sets a real APR); same helper as the on-screen cards.
+          // Per-tier monthly payment (off unless the company turns it on and sets a real APR); same helper as the on-screen cards.
           payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
           isRecommended: key === recommended,
         };
@@ -5664,6 +5664,12 @@
       balance:   _dp.balanceCents / 100,
     } : null;
 
+    // "As low as" monthly line (off unless the company turns it on, 2026-12-17): on each package card above
+    // (payLine), or under the Project Total when there are no cards. The note prints once, only with a line.
+    const _EF = window.EstimateFinalization;
+    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0)) || null) : null;
+    const _payShown = tierList ? tierList.some(t => t && t.payLine) : !!totalPayLine;
+
     return {
       // Cover (shared partial)
       preparedFor,
@@ -5692,7 +5698,8 @@
       summary,
       stats,
       tierList,
-      financeNote: (tierList && window.EstimateFinalization && window.EstimateFinalization.financeNote) ? (window.EstimateFinalization.financeNote() || null) : null,
+      totalPayLine,
+      financeNote: (_payShown && _EF && _EF.financeNote) ? (_EF.financeNote() || null) : null,
       tiers: tierList ? true : false, // template gates on truthy
       linePricing,
       lines: (isSingleQuote || estimate.priceMode === 'per-sq') ? [] : (linePricing ? lines : scopeNames),

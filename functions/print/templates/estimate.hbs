@@ -188,6 +188,12 @@
   {{#if terms.validityDays}}
     <div class="total-validity">Estimate valid for {{terms.validityDays}} days from the date above.</div>
   {{/if}}
+  {{!-- "As low as" monthly line, only on a copy with no package cards and only when the company turned it on
+       (estimate-v2-ui.js totalPayLine, 2026-12-17). The cards carry their own line and the note above. --}}
+  {{#if totalPayLine}}
+    <div class="total-validity">{{totalPayLine}}</div>
+    {{#if financeNote}}<div class="total-validity">{{financeNote}}</div>{{/if}}
+  {{/if}}
 </section>
 
 {{!-- ─────────── 5b. WHAT IS / IS NOT INCLUDED ─────────── --}}

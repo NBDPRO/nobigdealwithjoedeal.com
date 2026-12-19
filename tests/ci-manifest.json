@@ -65,6 +65,7 @@
     "seven-basics-2026-12-17.test.js",
     "merge-catalog-costs-2026-11-09.test.js",
     "photo-exif-capture-2026-11-09.test.js",
+    "photo-report-gaps-2026-12-17.test.js",
     "prod-switches-2026-11-09.test.js",
     "supplier-sweep-data-fixes-2026-11-09.test.js",
     "designer-nail-step-flashing-2026-11-09.test.js",
@@ -532,6 +533,7 @@
     "lead-wait-ui-2026-12-10.test.js",
     "estimate-follow-board-2026-10-19.test.js",
     "dark-features-lazy-2026-11-08.test.js",
+    "near-jobs-2026-12-17.test.js",
     "st-f30-2026-11-08.test.js",
     "st-f44-2026-11-08.test.js",
     "script-loader-retry-after-failure-2026-11-08.test.js",
@@ -844,6 +846,7 @@
     "five-tier-paperwork-2026-10-02.test.js",
     "estimate-scope-standard-2026-12-09.test.js",
     "estimate-scope-settings-glue-2026-12-10.test.js",
+    "monthly-payment-line-2026-12-17.test.js",
     "estimate-two-copies-2026-12-10.test.js",
     "estimate-paper-info-email-2026-12-17.test.js",
     "nbd-papers-info-email-2026-12-17.test.js",
@@ -1437,6 +1440,7 @@
     "doc-viewer-installed-pdf-2026-12-10.test.js",
     "installed-iphone-open-buttons-2026-12-10.test.js",
     "nbd-0308-scheduling-2026-12-15.test.js",
+    "profit-roi-scoreboard-2026-12-16.test.js",
     "caption-hint-cost-per-sold-2026-12-17.test.js"
   ],
   "smoke": {
