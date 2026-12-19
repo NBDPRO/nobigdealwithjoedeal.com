@@ -294,7 +294,7 @@ function bootCadence(opts) {
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8'), { window: dfWin }, { filename: 'dark-features.js' });
     const fub = dfWin.ScriptLoader.bundles.followupboard || [];
     ok('the followupboard bundle ends with the cadence logic then its section (v=1), after the board screen (v=3)',
-      fub.slice(-2).join() === 'js/lead-cadence-logic.js?v=1,js/lead-cadence.js?v=1' && fub.indexOf('js/follow-up-board.js?v=3') >= 0 && fub.indexOf('js/follow-up-board.js?v=3') < fub.length - 2, fub);
+      fub.slice(-2).join() === 'js/lead-cadence-logic.js?v=1,js/lead-cadence.js?v=1' && fub.indexOf('js/follow-up-board.js?v=4') >= 0 && fub.indexOf('js/follow-up-board.js?v=4') < fub.length - 2, fub);
     ok('no bundle or flag mapping of its own (it rides the board\'s bundle and checks its own flag)', !('leadCadence' in dfWin.NBDDarkFeatures.flags)
       && Object.keys(dfWin.NBDDarkFeatures.bundles).every((k) => k === 'followupboard' || !dfWin.NBDDarkFeatures.bundles[k].some((x) => /lead-cadence/.test(x))));
     const { parseTags } = require('./lib/src-kit');

@@ -43,6 +43,7 @@ const FEATURES = {
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
+  apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
