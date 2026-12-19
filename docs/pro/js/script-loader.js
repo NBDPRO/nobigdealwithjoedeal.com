@@ -155,9 +155,11 @@
     money: [
       'js/stripe-ledger-ui-logic.js?v=1',
       'js/stripe-ledger-panel.js?v=5',
+      // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
+      'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=18'
+      'js/invoice-reminder.js?v=8',
+      'js/money-dashboard.js?v=19'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -190,7 +192,7 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=7',
+      'js/catchup-logic.js?v=8',
       'css/catchup.css?v=2',
       'js/catchup.js?v=6'
     ],
@@ -318,9 +320,9 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
-      'js/estimate-builder-v2.js?v=15',
+      'js/estimate-builder-v2.js?v=16',
       'js/estimate-catalog-xactimate.js?v=5',
-      'js/estimate-logic-engine.js?v=10',
+      'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -344,10 +346,10 @@
       'js/estimate-scope-standard.js?v=7',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=22',
+      'js/estimate-finalization.js?v=23',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=115',
+      'js/estimate-v2-ui.js?v=116',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=13',
@@ -391,7 +393,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=14',
+      'js/photo-engine.js?v=15',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -564,7 +566,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=1',
+      'js/tenant-rules-settings.js?v=2',
       'js/tenant-account-ui.js?v=21',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
