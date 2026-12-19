@@ -94,10 +94,14 @@ cp <repo>/.claude/skills/nbd-explainer/examples/seal-strips/video.json .
 
 Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
 `"theme": "assets/nbd-look.json"`, `"size": "reels"` (9:16),
-`"captions": true`, `"watermark": false` and the `brand` and `fonts` blocks.
+`"captions": false`, `"sfx": true`, `"watermark": false` and the `brand` and
+`fonts` blocks. The kit draws the captions itself: call `captions(s)` last in
+every scene (big Bebas Neue words, navy with a white outline, keywords and the
+spoken word in orange; a URL or phone number in Montserrat, lower case).
 Never use `"captions": "bold"`: explainroo draws bold captions in Inter with
-yellow keywords, off brand. The look's `caption` block gives standard
-captions a white band, navy words and the spoken word in orange.
+yellow keywords, off brand. If you ever need explainroo's own captions, use
+`"captions": true`; the look's `caption` block colors them white, navy and
+orange.
 
 ### 2. Script (`script.md`)
 
@@ -138,10 +142,16 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
   drafting grid.
 - `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, with a
   navy kicker pill above it, there on frame 0 (it is the cover).
-- `shingles(s, { state })`: crisp front-view architectural diagram of 3-tab
-  courses, driven by `seal`, `lift`, `fold`, `crease`, `crack` from 0 to 1
-  (use `s.p('#marker', dur)`). Draw new diagrams the same way: navy line
-  work on off-white, orange only for the one thing the sentence is about.
+- `roof(s, { w, y, state })`: the detailed roof close-up (four courses in a
+  slight perspective, granule texture, keyways and course shadows). `state()`
+  drives one tab from 0 to 1: `xray` (seal strips show through), `seal`,
+  `lift` (glue strings stretch and snap), `wind` (the tab flutters, wind
+  streaks run across), `fold`, `crease`, `crack`, `water` (drops run through).
+  Use `s.p('#marker', dur)` for each. `roofTabY(w, y)` gives the tab's y for a
+  camera punch, and `magnifier(s, { x, y, r, state })` shows the same roof in
+  a lens for "up close" moments. `shingles` is the old flat diagram, kept for
+  simple frames. Draw new pictures the same way: real detail and motion in
+  navy on off-white, orange only for the one thing the sentence is about.
 - `beat(s, icon, label)` and `chip(s, text)` (`accent: true` for the orange
   one) for one fact per cue; `closing(s, title, lines)` for the CTA: a navy
   house, a Bebas Neue title and one chip per line. A line `{ text, at, mark }`
@@ -150,8 +160,12 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
   explainroo draws them in Inter with fixed blue, yellow and red colors. The
   kit's `hook`, `chip` and `closing` replace them.
 - Keep the picture changing at least every 2 seconds: a new element on a cue,
-  or `s.short.punch` in `s.camera([...])` (zoom about 1.1). Don't zoom while
-  the URL shows, because it is nearly as wide as the frame: use `mark`.
+  or `s.short.punch` in `s.camera([...])` (zoom 1.03 to 1.15). A punch also
+  recenters the frame on its point, so aim it at the thing that matters or at
+  `s.cy`, never at an edge. Don't zoom while the URL shows, because it is
+  nearly as wide as the frame: use `mark`.
+- Fill the content area: the main picture about 80 to 90% of `s.safe.w` wide,
+  captions at the bottom, one chip or icon row between them.
 - Style: clean editorial motion graphics. Flat fills, thin rules, no
   gradients, no photos, no stock art, no emoji.
 - **Locked palette only:** navy `#1a3057` (dark `#12223d`), orange
@@ -163,7 +177,7 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
 ### 5. Music bed
 
 `"music": { "style": "calm", "volume": 0.3 }` in `video.json`: explainroo's
-own free music, ducked under the voice. `"sfx": "minimal"`. Only use another
+own free music, ducked under the voice. `"sfx": true` (pops and whooshes on each cue). Only use another
 music file if Joe owns the rights, and put its credit in the post text.
 
 ### 6. Visual check before the final render
