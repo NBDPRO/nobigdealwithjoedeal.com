@@ -732,6 +732,7 @@
     "estimate-send-messages-2026-12-10.test.js",
     "estimate-kept-drafts-survive-signout-2026-12-15.test.js",
     "deal-packet-2026-10-04.test.js",
+    "proposal-tier-presentation-2026-12-16.test.js",
     "materials-list-2026-10-02.test.js",
     "dol-suggested-badge-2026-10-02.test.js",
     "dol-fill-2026-10-02.test.js",

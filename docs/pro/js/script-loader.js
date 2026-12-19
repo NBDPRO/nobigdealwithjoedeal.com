@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=39'
+      'js/close-board.js?v=40'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -237,7 +237,7 @@
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=51',
       'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -346,7 +346,7 @@
       'js/estimate-scope-standard.js?v=8',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=24',
+      'js/estimate-finalization.js?v=25',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=117',
@@ -566,7 +566,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=2',
+      'js/tenant-rules-settings.js?v=3',
       'js/tenant-account-ui.js?v=22',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',

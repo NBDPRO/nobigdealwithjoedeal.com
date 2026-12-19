@@ -276,6 +276,12 @@ const SHIPPED_CEILING = {
 // crm-pipeline.js and Remove duplicate in invoice-pipeline.js. All deferred, so blockingBytes does not move.
 // Measured 2588 -> 2598 KB shipped against main 76bcb35. Own line.
 SHIPPED_CEILING.localBytes += 10 * 1024;
+// +3 KB shipped local, deliberate (2026-12-19, Joe OK in chat: "Raise it 3 KB"): the Stronger Summit pair
+// #3495 (package order: boot-loaded tenant-rules.js / estimate-view.js / estimate-finalization.js) and #3532
+// (claim timing: the lazy loader in boot-loaded claim-core.js). Measured with the pinned esbuild against main
+// 44a1785e8: main 2666656 B, #3495 +1303 B, #3532 +801 B, #3519 +592 B, #3524 +85 B. Own line, so the #3480 raise
+// merges beside it.
+SHIPPED_CEILING.localBytes += 3 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
