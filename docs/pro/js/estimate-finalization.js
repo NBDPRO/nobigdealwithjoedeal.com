@@ -1158,7 +1158,14 @@ ${footer}
       const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.monthlyLine === 'function' ? window.NBDEstimateScope : null;
       const _finPay = (total) => (_fin ? _fin.monthlyLine(_scopeProfile(), total) : '');
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
-      const tierDefs = _tierOrder().map(key => ({
+      // Then the company's proposal order / package choice (2026-12-16, Joe;
+      // tenant-rules.js presentTiers). The selected package always prints —
+      // the Payment Terms below are its terms. Prices are untouched.
+      const _TRp = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+      const _keepTier = tiers.recommended || _tierOrder().find(k => tiers[k] && tiers[k].total === estimate.total) || null;
+      const _shownKeys = (_TRp && typeof _TRp.presentTiers === 'function')
+        ? _TRp.presentTiers(_tierOrder().filter(k => tiers[k]), { keep: _keepTier }) : _tierOrder();
+      const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
         sub: _tierCardSub(key),
