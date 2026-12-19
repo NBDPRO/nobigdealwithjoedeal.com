@@ -233,6 +233,16 @@
   }
 
   /** Run a confirmed action → { ok, text, undo? } (never throws). */
+  // One open copy per reminder (CRM-007): lead-events.js holds the rule (an
+  // open task with the same text is the same task). It loads on demand here;
+  // if it can't, the reminder is added as before.
+  async function _leadEventsApi() {
+    if (window.NBDLeadEvents) return window.NBDLeadEvents;
+    try {
+      if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3');
+    } catch (_) { return window.NBDLeadEvents || null; }
+    return window.NBDLeadEvents || null;
+  }
   async function execute(card) {
     const d = describe(card.name, card.input);
     if (d.error) return { ok: false, text: d.error };
@@ -268,6 +278,11 @@
         const uid = window._user && window._user.uid;
         if (!uid || !window.addDoc) return { ok: false, text: 'Not signed in.' };
         const note = String(card.input.note || '').trim().slice(0, 300) || 'Follow up';
+        // One open copy per reminder (CRM-007).
+        const _le = await _leadEventsApi();
+        if (_le && typeof _le.findOpenDuplicate === 'function' && await _le.findOpenDuplicate(lead.id, { text: note })) {
+          return { ok: true, text: 'That reminder is already open for ' + leadName(lead) + '. Nothing added.' };
+        }
         await window.addDoc(window.collection(window.db || window._db, 'leads', lead.id, 'tasks'), {
           leadId: lead.id, userId: uid, title: note, text: note, dueDate: card.input.due_date,
           priority: 'normal', notes: 'Added by Ask Joe', done: false,
