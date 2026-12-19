@@ -16,7 +16,8 @@
  *   reputationLoop      → reputation          (js/reputation.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
- *                                              Thumbtack opportunities cards)
+ *                                              Thumbtack opportunities cards,
+ *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
@@ -41,16 +42,18 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
-    leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=14'],
+    leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=15'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
-    reputation: ['js/reputation.js?v=2'],
+    reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=2'],
     followupboard: [
       'js/estimate-follow-board.js?v=2',
       'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=2',
+      'js/follow-up-board.js?v=3',
       'js/opp-approval-logic.js?v=1',
-      'js/opp-approval.js?v=1'
+      'js/opp-approval.js?v=1',
+      'js/lead-cadence-logic.js?v=1',
+      'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],

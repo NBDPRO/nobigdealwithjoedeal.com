@@ -149,8 +149,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
     ok('bundle ' + bundle + ' holds ' + path.basename(file), list.map(base).indexOf('js/' + path.basename(file)) >= 0, list);
   });
   const fub = ((B && B.followupboard) || []).map(base);
-  const order = ['js/estimate-follow-board.js', 'js/follow-up-board-logic.js', 'js/follow-up-board.js', 'js/opp-approval-logic.js', 'js/opp-approval.js'];
-  ok('followupboard loads the estimate board, then the logic, then the screen, then the Thumbtack logic and cards, in that order', fub.join() === order.join(), fub);
+  // 2026-12-17: the Touch cadence logic and section (flag leadCadence) join at the end of the bundle.
+  const order = ['js/estimate-follow-board.js', 'js/follow-up-board-logic.js', 'js/follow-up-board.js', 'js/opp-approval-logic.js', 'js/opp-approval.js', 'js/lead-cadence-logic.js', 'js/lead-cadence.js'];
+  ok('followupboard loads the estimate board, then the logic, then the screen, then the Thumbtack logic and cards, then the touch cadence logic and section, in that order', fub.join() === order.join(), fub);
   ok('no feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 

@@ -208,7 +208,10 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7'
+      'js/rep-report-generator.js?v=7',
+      // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
+      'js/seven-basics-logic.js?v=1',
+      'js/reports-basics.js?v=1'
     ],
     // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
     // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
@@ -323,7 +326,7 @@
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=3',
+      'js/margin-floor.js?v=4',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -344,7 +347,7 @@
       'js/estimate-finalization.js?v=22',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=114',
+      'js/estimate-v2-ui.js?v=115',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=13',
@@ -388,7 +391,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=14',
+      'js/photo-engine.js?v=15',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
