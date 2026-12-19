@@ -183,23 +183,11 @@
   // The claim evidence checklist + carrier-response log (2026-12-17) live in
   // claim-evidence-log.js, loaded the first time a card paints (not at boot);
   // once it is in, the card repaints with its two blocks.
-  var EVIDENCE_SRC = '/pro/js/claim-evidence-log.js?v=1';
-  var evidenceLoad = null;
-  var evidenceWaiting = {};
-  function loadEvidence(containerId, lead) {
-    evidenceWaiting[containerId || 'insurancePanel'] = lead;
-    if (evidenceLoad || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
-    evidenceLoad = Promise.resolve(window.ScriptLoader.load(EVIDENCE_SRC)).then(function () {
-      if (!window.ClaimEvidence) return;
-      var waiting = evidenceWaiting; evidenceWaiting = {};
-      Object.keys(waiting).forEach(function (id) { try { render(id, waiting[id]); } catch (e) {} });
-    }, function () {});
-  }
+  var evLoad = null;
 
   function render(containerId, lead) {
     var el = document.getElementById(containerId || 'insurancePanel');
     if (!el) return;
-    var editable = !containerId || containerId === 'insurancePanel';
     var L = lead || window._currentLead || {};
     var c = normalizeClaim(L);
     var color = STATUS_COLORS[c.status] || '#9ca3af';
@@ -235,8 +223,10 @@
         contactRow('Claim Handler', c.claimHandler, 'handler') +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
       '</div>' +
-      (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, editable) : '');
-    if (!window.ClaimEvidence) loadEvidence(containerId, lead);
+      (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
+    if (!window.ClaimEvidence && !evLoad && window.ScriptLoader) {
+      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
+    }
     paintStalledSoon(containerId, lead);
   }
 
