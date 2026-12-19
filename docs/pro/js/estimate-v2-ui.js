@@ -231,6 +231,13 @@
     // 'YYYY-MM-DD' or '' (blank = 30 days from the estimate date). Saved on
     // the estimate doc as validThrough; the PDF prints from the same value.
     validThrough: '',
+    // Game plan row 20 (2026-12-17): two per-estimate choices, both OFF by
+    // default so no saved estimate's total moves. ohpInPrices carries the
+    // Overhead & Profit in the line prices (same total, no O&P line on the
+    // customer copies); noSalesTax prices this estimate with no sales tax
+    // (the total drops by the tax). Saved with the estimate and reopened.
+    ohpInPrices: false,
+    noSalesTax: false,
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -287,7 +294,11 @@
     // chosen package's price per square, and every package above it by the
     // same dollars, so Good / Better / Best stays in order (the ladder rule Jo
     // approved for the catalog, 2026-11-09). This estimate only.
-    floorPerSq: null
+    floorPerSq: null,
+    // A discount the rep is thinking about, in cents before tax (2026-12-17).
+    // A what-if for the internal line under the total: it never changes the
+    // price, is never saved, and no customer document reads it.
+    discountWhatIfCents: null
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -299,11 +310,13 @@
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
+    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
+    discountWhatIfCents: state.discountWhatIfCents,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -949,6 +962,11 @@
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
+      /* What a discount costs (2026-12-17, margin-floor.js discountView). Internal. */
+      .v2-disc[hidden], .v2-disc-impact:empty { display:none; }
+      .v2-disc-impact { margin-top:6px; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0); overflow-wrap:anywhere; }
+      .v2-disc-line + .v2-disc-line { margin-top:4px; }
+      .v2-disc-hint { margin-top:4px; color:var(--m,#9ca3af); }
       .v2-deposit {
         margin-top:10px; padding-top:10px; border-top:1px solid var(--br,#2a2f35);
         text-align:left; font-size:12px; line-height:1.5; color:var(--t,#e8eaf0);
@@ -1373,11 +1391,30 @@
             <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date.</div>
           </div>
 
+          <!-- Game plan row 20 (2026-12-17): the tax and Overhead & Profit lines
+               are this estimate's choice, not forced. Both off = as before. -->
+          <div class="v2-field" id="v2lineChoices">
+            <label class="v2-field inline v2-check" for="v2ohpInPrices">
+              <span>Include overhead &amp; profit in the line prices (same total, no O&amp;P line)</span>
+              <input type="checkbox" id="v2ohpInPrices" data-state="ohpInPrices">
+            </label>
+            <label class="v2-field inline v2-check" for="v2noSalesTax">
+              <span>No sales tax on this estimate (the total drops by the tax)</span>
+              <input type="checkbox" id="v2noSalesTax" data-state="noSalesTax">
+            </label>
+          </div>
+
           <div class="v2-total-card">
             <div class="v2-total-lbl">Grand Total</div>
             <div class="v2-total-val" id="v2total">$0</div>
             <div class="v2-deposit" id="v2deposit" aria-live="polite"></div>
             <div class="v2-rollup" id="v2rollup"></div>
+          </div>
+
+          <div class="v2-field v2-disc" id="v2discountField">
+            <label for="v2discountWhatIf">Thinking about a discount? (internal, never on the quote)</label>
+            <input type="number" id="v2discountWhatIf" data-state="discountWhatIf" inputmode="decimal" min="0" step="1" placeholder="Amount before tax, e.g. 500" aria-describedby="v2discountImpact">
+            <div class="v2-disc-impact" id="v2discountImpact" aria-live="polite"></div>
           </div>
 
           <div class="v2-section">Photos</div>
@@ -1392,6 +1429,7 @@
             <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with its quantity, for the insurer and the file">📋 Itemized copy</button>
             <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
+            <button type="button" data-action="finalize" data-arg="claim-version" title="The like-kind scope only, with quantities and a total: no packages, no upgrades, no payment terms. For insurance documentation">🗂 Claim version</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
 
@@ -1811,6 +1849,19 @@
         if (key === 'validThrough') {
           state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(el.value || '') ? el.value : '';
           saveDraftDebounced();
+          return;
+        }
+        if (key === 'ohpInPrices' || key === 'noSalesTax') {
+          state[key] = el.checked === true;
+          state._reopenedClean = false;   // a price choice → re-resolve, like county
+          render();
+          saveDraftDebounced();
+          return;
+        }
+        if (key === 'discountWhatIf') {
+          // A what-if: no reprice, no draft save (it is never kept).
+          state.discountWhatIfCents = _discountInputCents(el.value);
+          renderDiscountImpact();
           return;
         }
         if (key === 'county') {
@@ -2691,7 +2742,9 @@
       // never sent, so a $500 preset still quoted the $2,500 roof floor.
       minJobCharge:     state.minJobCharge,
       // Margin floor: this estimate's own per-square raise, by tier (or none).
-      rateAddPerSq:     _floorRateAdd()
+      rateAddPerSq:     _floorRateAdd(),
+      // This estimate's "No sales tax" choice (2026-12-17; false = as before).
+      noSalesTax:       state.noSalesTax === true
     };
   }
 
@@ -2802,6 +2855,16 @@
     return out;
   }
 
+  // This estimate's tax / O&P line choices (2026-12-17) as engine settings.
+  // Only a choice that is ON is sent, so an estimate with both off hands
+  // resolveEstimate exactly the settings it got before.
+  function _lineChoiceSettings() {
+    const out = {};
+    if (state.ohpInPrices === true) out.ohpInPrices = true;
+    if (state.noSalesTax === true) out.noSalesTax = true;
+    return out;
+  }
+
   // 0 means "no floor", which is the default and the honest one for a
   // hand-built repair. Only a positive number a human set is a floor.
   function shopRepairMinimum() {
@@ -2817,7 +2880,7 @@
       tier: tier,
       mode: state.jobMode,
       county: state.county
-    }, shopLineItemRates());
+    }, shopLineItemRates(), _lineChoiceSettings());
     const floor = (state.minJobCharge != null) ? Number(state.minJobCharge) : shopRepairMinimum();
     if (Number.isFinite(floor) && floor > 0) out.minJobCharge = floor;
     return out;
@@ -3024,7 +3087,7 @@
       tier: state.tier,
       mode: state.jobMode,
       county: state.county
-    }, shopLineItemRates());
+    }, shopLineItemRates(), _lineChoiceSettings());
     // Minimum charge, in precedence order:
     //   1. the preset or job template's own floor (state.minJobCharge)
     //   2. the shop's opt-in repair minimum from Settings > Estimates
@@ -3213,6 +3276,50 @@
   }
   // The builder's own deposit line, under the grand total: what the homeowner
   // will read, plus the rep-only notes (no deductible entered, override).
+  // ── What a discount costs (2026-12-17) ────────────────────────────
+  // The internal line under the total: what the member discount on this
+  // estimate, and a discount the rep types in to think about, take out of
+  // gross profit, with the margin before and after (js/margin-floor.js
+  // discountView) and one hint to add a costed upgrade instead. Shown to
+  // whoever sees the margin line; it adds no cost dollars (the gross profit
+  // cost IS the discount). Never on an insurance scope. It reads only: the
+  // what-if never changes the price and is never saved, so no customer
+  // document, PDF, portal or share view can carry it.
+  function _discountInputCents(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const c = Math.round(n * 100);
+    return Number.isSafeInteger(c) ? c : null;
+  }
+  function _discountImpactHtml(estimate) {
+    const MF = window.NBDMarginFloor;
+    if (!MF || typeof MF.discountView !== 'function' || !estimate || state.jobMode === 'insurance') return '';
+    const e = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lines = [];
+    const md = estimate.memberDiscount;
+    const mdc = (md && typeof md === 'object') ? Number(md.preTaxCents) : NaN;
+    if (Number.isSafeInteger(mdc) && mdc > 0) lines.push(MF.discountText(MF.discountView(estimate, mdc, { applied: true }), 'member discount'));
+    const w = state.discountWhatIfCents;
+    if (Number.isSafeInteger(w) && w > 0) lines.push(MF.discountText(MF.discountView(estimate, w, { applied: false }), 'discount'));
+    if (!lines.length) return '';
+    return lines.map((t) => '<div class="v2-disc-line">' + e(t) + '</div>').join('')
+      + '<div class="v2-disc-hint">' + e(MF.DISCOUNT_HINT) + '</div>';
+  }
+  function renderDiscountImpact(estimate) {
+    const field = document.getElementById('v2discountField');
+    const el = document.getElementById('v2discountImpact');
+    if (!field || !el) return;
+    const insurance = state.jobMode === 'insurance';
+    field.hidden = insurance;
+    const input = document.getElementById('v2discountWhatIf');
+    if (input && state.discountWhatIfCents === null && document.activeElement !== input) input.value = '';
+    const hasLines = state.scope.length || (state.passThru && state.passThru.length);
+    const est = estimate !== undefined ? estimate : (hasLines ? getCurrentEstimate() : null);
+    el.innerHTML = insurance ? '' : _discountImpactHtml(est);
+  }
+
   function renderDepositLine(estimate) {
     const el = document.getElementById('v2deposit');
     if (!el) return;
@@ -3750,6 +3857,7 @@
       if (mT0) mT0.textContent = '$0';
       rollupEl.innerHTML = '';
       renderDepositLine(null);
+      renderDiscountImpact(null);
       return;
     }
 
@@ -3848,6 +3956,7 @@
     const mT = document.getElementById('v2mTotal');
     if (mT) mT.textContent = _fmtTotal(estimate.total);
     renderDepositLine(estimate);
+    renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
@@ -4163,6 +4272,8 @@
       specialOrderAmount: state.specialOrderAmount,
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
+      ohpInPrices: state.ohpInPrices === true,
+      noSalesTax: state.noSalesTax === true,
       workKind: state.workKind,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
@@ -4299,7 +4410,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru',
-    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -5689,6 +5800,11 @@
       overheadPct:       num(estimate.overheadPct),
       profit:            num(estimate.profit),
       profitPct:         num(estimate.profitPct),
+      // The tax / O&P line choices (2026-12-17). Always written, false
+      // included, because the edit save merges top-level keys.
+      ohpInPrices:       state.ohpInPrices === true,
+      ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
+      noSalesTax:        state.noSalesTax === true,
       // Internal margin view
       internal:         estimate.internal || null,
       // Timestamp handled by _saveEstimate (serverTimestamp)
@@ -5828,6 +5944,8 @@
       overhead: n(doc.overhead), overheadPct: n(doc.overheadPct),
       profit: n(doc.profit), profitPct: n(doc.profitPct),
       subtotal: n(doc.subtotal), tax: n(doc.tax), taxRate: n(doc.taxRate),
+      // The O&P a doc carried in its line prices (Internal View; 2026-12-17).
+      ohpInPrices: doc.ohpInPrices === true, ohpInPricesAmount: n(doc.ohpInPricesAmount),
       // Read the persisted flag rather than hardcoding false — a saved
       // estimate floored to the job minimum must reopen still knowing it,
       // or the "Minimum Job Charge Adjustment" row silently vanishes and
@@ -5899,6 +6017,7 @@
       if (typeof window.showToast === 'function') window.showToast('Estimate not found', 'error');
       return false;
     }
+    state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -5937,6 +6056,9 @@
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
+    // The doc's tax / O&P line choices; a doc saved before them reopens off.
+    state.ohpInPrices = doc.ohpInPrices === true;
+    state.noSalesTax = doc.noSalesTax === true;
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
@@ -6081,6 +6203,30 @@
     return getCurrentEstimate();
   }
 
+  // Claim version (2026-12-17, game plan row 21): the like-kind scope priced
+  // by line item, for insurance documentation — no upgrade rows and no
+  // per-square package price. When the estimate already is that (a line-item
+  // estimate with no upgrades, a clean reopen included) it is used as it is.
+  // Otherwise the scope is re-resolved with the upgrades and the per-SQ
+  // overlay set aside for this one call, and the builder is put back exactly
+  // as it was: nothing is saved and the estimate on screen does not change.
+  function claimVersionEstimate() {
+    const eff = effectiveEstimate();
+    if (eff && eff.priceMode !== 'per-sq' && !(eff.lines || []).some((l) => l && l.upgrade === true)) return eff;
+    const keep = { mode: state.mode, upgrades: state.upgrades, clean: state._reopenedClean };
+    try {
+      state.mode = 'line-item';
+      state.upgrades = [];
+      state._reopenedClean = false;
+      const est = getCurrentEstimate();
+      return est ? _stampDeposit(est) : est;
+    } finally {
+      state.mode = keep.mode;
+      state.upgrades = keep.upgrades;
+      state._reopenedClean = keep.clean;
+    }
+  }
+
   // ═════════════════════════════════════════════════════════
   // Finalization — opens formatted estimate in new window
   // ═════════════════════════════════════════════════════════
@@ -6101,7 +6247,7 @@
     // 'retail-quote' | 'internal-view', but older call sites also use
     // 'internal'. Map legacy aliases so the formatter + titleMap both
     // resolve correctly.
-    const FORMAT_ALIASES = { internal: 'internal-view', retail: 'retail-quote', insurance: 'insurance-scope', single: 'single-quote' };
+    const FORMAT_ALIASES = { internal: 'internal-view', retail: 'retail-quote', insurance: 'insurance-scope', single: 'single-quote', claim: 'claim-version' };
     format = FORMAT_ALIASES[format] || format;
 
     const toast = (msg, kind) => (typeof window.showToast === 'function')
@@ -6118,8 +6264,10 @@
     if (format !== 'internal-view' && !(await _floorGate(effectiveEstimate()))) return;
 
     // 3B: on a clean reopen of a 3A-capable doc this replays the saved numbers
-    // (B-8 retail honored); otherwise it re-resolves live.
-    const estimate = effectiveEstimate();
+    // (B-8 retail honored); otherwise it re-resolves live. The claim version
+    // prints the like-kind scope instead (claimVersionEstimate, 2026-12-17);
+    // the floor above is still checked on the estimate as priced.
+    const estimate = (format === 'claim-version') ? claimVersionEstimate() : effectiveEstimate();
     if (!estimate) {
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
@@ -6243,6 +6391,7 @@
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       const titleMap = {
         'insurance-scope': 'Insurance Scope',
+        'claim-version': 'Claim Version',
         // The Customer Total copy. Same title as the server path above; the button has not said "Retail Quote" since 2026-12-09.
         'retail-quote': 'Project Estimate',
         'single-quote': 'Quote',
@@ -7017,6 +7166,10 @@
     if (loanEl) loanEl.checked = state.constructionLoan === true;
     const vtEl = document.getElementById('v2validThrough');
     if (vtEl) vtEl.value = state.validThrough || '';
+    const ohpEl = document.getElementById('v2ohpInPrices');
+    if (ohpEl) ohpEl.checked = state.ohpInPrices === true;
+    const ntEl = document.getElementById('v2noSalesTax');
+    if (ntEl) ntEl.checked = state.noSalesTax === true;
     // Tier — buttons, not an input. Toggle .active class.
     const tier = state.tier || 'better';
     _v2Tiers().forEach(t => {
@@ -8149,8 +8302,11 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
+      discountInputCents: _discountInputCents,
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
       floorRaisePlan: _floorRaisePlan,   // tests/margin-floor-use-price-2026-11-17.test.js
       floorRaiseApply: _floorRaiseApply,
