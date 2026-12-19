@@ -256,12 +256,12 @@
     // prints like any flat fee. An OPTIONAL add-on lives here instead: listed
     // with its price, never in the total ({ code, desc, amount }).
     optionalLines: [],
-    // Overhead & profit and sales tax, opt-in per estimate. null = as before
-    // (the shop's O&P rates, the county's tax); false = off; true = on. The
-    // first custom line on a NEW estimate (empty catalog scope) sets both to
-    // false; the rep can tick either back on (addCustomLine / setOptIn).
+    // Overhead & profit, per estimate. null = as before (the shop's O&P
+    // rates); false = no O&P (the "No overhead & profit" box); true = on. The
+    // first custom line on a NEW estimate (empty catalog scope) sets it false
+    // and noSalesTax true; the rep can untick either (addCustomLine / setOptIn).
+    // Sales tax is #3523's noSalesTax box (Joe 2026-12-19: keep #3523's switches).
     ohpOn: null,
-    taxOn: null,
     // Upgrades & Add-ons rows (stage 2, 2026-09-25): the homeowner's picks
     // from a Job Template estimate, restored from the saved doc's
     // `upgrade: true` rows. Like passThru they are added AFTER the engine at
@@ -328,7 +328,7 @@
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
-    optionalLines: state.optionalLines, ohpOn: state.ohpOn, taxOn: state.taxOn,
+    optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
   });
 
@@ -1417,14 +1417,6 @@
             <button type="button" class="v2-custom-add" data-action="add-custom-line">+ Add line</button>
             <div class="v2-custom-msg" id="v2customMsg" role="status" aria-live="polite"></div>
             <div id="v2optionalList"></div>
-            <label class="v2-field inline v2-check" for="v2ohpOn">
-              <span>Add overhead &amp; profit</span>
-              <input type="checkbox" id="v2ohpOn" data-optin="ohpOn">
-            </label>
-            <label class="v2-field inline v2-check" for="v2taxOn">
-              <span>Add sales tax</span>
-              <input type="checkbox" id="v2taxOn" data-optin="taxOn">
-            </label>
           </div>
 
           <!-- Ohio ORC 4722.04 payment terms (2026-10-11, deposit-rule.js): on an
@@ -1454,6 +1446,10 @@
             <label class="v2-field inline v2-check" for="v2ohpInPrices">
               <span>Include overhead &amp; profit in the line prices (same total, no O&amp;P line)</span>
               <input type="checkbox" id="v2ohpInPrices" data-state="ohpInPrices">
+            </label>
+            <label class="v2-field inline v2-check" for="v2noOhp">
+              <span>No overhead &amp; profit on this estimate (the total drops by the O&amp;P)</span>
+              <input type="checkbox" id="v2noOhp" data-optin="ohpOn">
             </label>
             <label class="v2-field inline v2-check" for="v2noSalesTax">
               <span>No sales tax on this estimate (the total drops by the tax)</span>
@@ -1863,9 +1859,9 @@
         setSearch(el.value);
         return;
       }
-      // J-021: this estimate's O&P / sales tax opt-in boxes.
+      // J-021: this estimate's "No overhead & profit" box (ticked = O&P off).
       if (el.dataset.optin) {
-        if (ev.type === 'change') setOptIn(el.dataset.optin, !!el.checked);   // render() autosaves
+        if (ev.type === 'change') setOptIn(el.dataset.optin, !el.checked);   // render() autosaves
         return;
       }
       // W142: customer/claim/top-level state inputs
@@ -2962,12 +2958,11 @@
     return _applyOptIns(out);
   }
 
-  // This estimate's O&P / tax opt-out (J-021): only an explicit false changes
+  // This estimate's O&P opt-out (J-021): only an explicit false changes
   // anything, so every estimate built before (null) prices exactly as it did.
   // The engine already takes both as settings — no engine default moves.
   function _applyOptIns(settings) {
     if (state.ohpOn === false) { settings.overheadPct = 0; settings.profitPct = 0; }
-    if (state.taxOn === false) { const m = {}; m[state.county || ''] = 0; settings.countyTax = m; }
     return settings;
   }
 
@@ -3325,7 +3320,7 @@
     const customCents = (state.passThru || []).filter((p) => p && p.source === 'custom')
       .reduce((s, p) => s + Math.round((Number(p.amount) || 0) * 100), 0);
     let rate = 0;
-    if (state.taxOn !== false && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
+    if (state.noSalesTax !== true && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
       if (estimate.taxRate != null) rate = Number(estimate.taxRate) || 0;
       else if (window.EstimateLogic) {
         // No catalog lines: ask the engine for this job's rate (an empty scope
@@ -3375,14 +3370,14 @@
     const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, 120);
     const cents = _customCents(opts.amount);
     if (!desc || cents == null) return false;
-    // A new estimate built from custom lines starts with no O&P and no tax.
+    // A new estimate built from custom lines starts with no O&P and no sales tax.
     // An estimate that already has catalog lines (or was reopened) keeps
     // whatever it priced with.
     const isNew = !(state.scope || []).length && !_stateFromSavedDoc
       && !(state.passThru || []).some((p) => p && p.source === 'custom') && !(state.optionalLines || []).length;
     if (isNew) {
       if (state.ohpOn == null) state.ohpOn = false;
-      if (state.taxOn == null) state.taxOn = false;
+      state.noSalesTax = true;
     }
     const line = { code: _nextCustomCode(), desc: desc, amount: cents / 100 };
     if (opts.optional === true) {
@@ -3403,9 +3398,9 @@
     render();
     return true;
   }
-  /** Turn this estimate's O&P ('ohpOn') or sales tax ('taxOn') on or off. */
+  /** Turn this estimate's O&P ('ohpOn') on or off. */
   function setOptIn(key, on) {
-    if (key !== 'ohpOn' && key !== 'taxOn') return false;
+    if (key !== 'ohpOn') return false;
     state[key] = on === true;
     state._reopenedClean = false;
     render();
@@ -3443,10 +3438,10 @@
         list.appendChild(tot);
       }
     }
-    const ohp = document.getElementById('v2ohpOn');
-    if (ohp) ohp.checked = state.ohpOn !== false;
-    const tax = document.getElementById('v2taxOn');
-    if (tax) tax.checked = state.taxOn !== false;
+    const noOhp = document.getElementById('v2noOhp');
+    if (noOhp) noOhp.checked = state.ohpOn === false;
+    const noTax = document.getElementById('v2noSalesTax');
+    if (noTax) noTax.checked = state.noSalesTax === true;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -4183,8 +4178,8 @@
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
-      : (state.taxOn === false && state.jobMode !== 'insurance')
-        ? '<br>Tax: <strong>Off</strong>'   // J-021: "Add sales tax" unticked
+      : (state.noSalesTax === true && state.jobMode !== 'insurance')
+        ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
         : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
@@ -4504,10 +4499,9 @@
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
       upgradeLog: state.upgradeLog,
-      // J-021: custom add-ons and the O&P / tax opt-in.
+      // J-021: custom add-ons and the O&P opt-out.
       optionalLines: state.optionalLines,
       ohpOn: state.ohpOn,
-      taxOn: state.taxOn,
       // Whose estimate this draft is, so a fresh open never restores another
       // customer's or another saved estimate's work (J-021, 2026-12-14).
       leadId: state.leadId || (state.customer && state.customer.leadId) || null,
@@ -4643,7 +4637,7 @@
   const MSG_KEEP_FAILED_REOPEN = 'Your unsaved estimate could not be kept as a draft, so the other estimate was not opened. Save this one first.';
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
-  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines',
+  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
     'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
@@ -6084,12 +6078,11 @@
       floorProfitPct: _floorPctOrNull(state.floorProfitPct),
       floorPerSq: _floorPerSqOrNull(state.floorPerSq),
       // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
-      // estimate's O&P / tax opt-in (null = the shop's usual pricing).
+      // estimate's O&P opt-out (null = the shop's usual pricing).
       optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
         .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 })),
       optionalCents: Number.isSafeInteger(estimate.optionalCents) ? estimate.optionalCents : 0,
       ohpOn: state.ohpOn === true ? true : (state.ohpOn === false ? false : null),
-      taxOn: state.taxOn === true ? true : (state.taxOn === false ? false : null),
     });
   }
 
@@ -6418,12 +6411,13 @@
       .map((r) => ({ code: r.code, desc: r.desc,
         amount: Number(r.total) || Number(r.unitPrice) || 0,
         source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }));
-    // J-021: optional add-ons and this estimate's O&P / tax opt-in.
+    // J-021: optional add-ons and this estimate's O&P opt-out.
     state.optionalLines = (Array.isArray(doc.optionalLines) ? doc.optionalLines : [])
       .filter((o) => o && o.code && Number(o.amount) > 0)
       .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }));
     state.ohpOn = (doc.ohpOn === true || doc.ohpOn === false) ? doc.ohpOn : null;
-    state.taxOn = (doc.taxOn === true || doc.taxOn === false) ? doc.taxOn : null;
+    // A doc that carries the older taxOn:false (a job template's quote) reopens with no tax.
+    if (doc.taxOn === false && doc.noSalesTax !== true) state.noSalesTax = true;
     // The doc's own minimum job charge — never the previous session's
     // (finding 2, 2026-11-14). Read after state.passThru: an older doc infers
     // its floor from the saved total less those fees.

@@ -202,19 +202,26 @@ function runDeepLink(search) {
   const est = () => V2._test.effectiveEstimate();
   const DRAFT_KEY = 'nbd_v2_draft_v1';
   ok('builder exposes addCustomLine / removeOptionalLine / setOptIn', !!(V2 && typeof V2.addCustomLine === 'function' && typeof V2.removeOptionalLine === 'function' && typeof V2.setOptIn === 'function'));
+  {
+    // Joe 2026-12-19: keep #3523's two switches plus one "No overhead & profit" box; no second tax box.
+    const ui = read('docs/pro/js/estimate-v2-ui.js');
+    ok('builder shows one No overhead & profit box beside the two #3523 boxes, and no second tax box',
+      /id="v2noOhp" data-optin="ohpOn"/.test(ui) && /id="v2ohpInPrices"/.test(ui) && /id="v2noSalesTax"/.test(ui) && !/v2taxOn|v2ohpOn\b/.test(ui) && !/state\.taxOn/.test(ui));
+  }
   if (V2 && typeof V2.addCustomLine === 'function') {
     W._leads = [{ id: 'NBD-9417', firstName: 'Pat', lastName: 'Lee', address: '1 Elm St, Dayton, OH 45402', email: 'pat@example.test' }];
     V2.open({ leadId: 'NBD-9417' });
     ok('opened from a customer: name and address prefilled, estimate linked', st().customer.name === 'Pat Lee' && st().customer.address === '1 Elm St, Dayton, OH 45402' && st().customer.leadId === 'NBD-9417', st().customer);
     V2.setJobMode('cash');
-    ok('a fresh estimate leaves O&P and tax at the shop/engine default (null)', st().ohpOn === null && st().taxOn === null);
+    ok('a fresh estimate leaves O&P at the shop default (null) and sales tax on', st().ohpOn === null && st().noSalesTax === false);
     ok('a blank description is refused', V2.addCustomLine({ desc: '  ', amount: '100' }) === false && st().passThru.length === 0);
     ok('a zero or bad price is refused', V2.addCustomLine({ desc: 'X', amount: '0' }) === false && V2.addCustomLine({ desc: 'X', amount: 'abc' }) === false);
     ok('a custom line is added', V2.addCustomLine({ desc: 'Remove and replace damaged decking at the garage leak', amount: '650' }) === true);
     V2.addCustomLine({ desc: 'Underlayment and shingles over the repair', amount: '$480.00' });
     V2.addCustomLine({ desc: 'Seal and flash the wall joint', amount: '220.10' });
     V2.addCustomLine({ desc: 'New gutter run on the garage', amount: '375', optional: true });
-    ok('first custom line on a new estimate turns O&P and tax off', st().ohpOn === false && st().taxOn === false);
+    // Sales tax is #3523's "No sales tax on this estimate" box (Joe 2026-12-19: keep #3523's switches).
+    ok('first custom line on a new estimate turns O&P off and ticks No sales tax', st().ohpOn === false && st().noSalesTax === true);
     const custom = st().passThru.filter((p) => p.source === 'custom');
     ok('base lines ride the flat-fee list with their own codes', custom.length === 3 && custom.every((p) => /^SVC CUSTOM-\d+$/.test(p.code)) && new Set(custom.map((p) => p.code)).size === 3, custom);
     ok('the optional add-on is kept apart', st().optionalLines.length === 1 && st().optionalLines[0].desc === 'New gutter run on the garage' && st().optionalLines[0].amount === 375, st().optionalLines);
@@ -223,17 +230,17 @@ function runDeepLink(search) {
     ok('the option is listed but left out of the total', e.optionalLines && e.optionalLines.length === 1 && e.optionalCents === 37500 && Math.round(e.totalWithOptions * 100) === 172510, e && { o: e.optionalLines, c: e.optionalCents, t: e.totalWithOptions });
     ok('the base lines print on the estimate (name = the rep\'s words, price at face)', e.lines.filter((l) => l.source === 'custom').map((l) => l.name + '=' + l.retailTotal).join('|') === 'Remove and replace damaged decking at the garage leak=650|Underlayment and shingles over the repair=480|Seal and flash the wall joint=220.1');
     ok('the deposit is figured on the base total', e.depositPlan && e.depositPlan.totalCents === 135010, e.depositPlan);
-    // Tax opt-in.
-    V2.setOptIn('taxOn', true);
+    // Tax back on (No sales tax unticked).
+    st().noSalesTax = false;
     e = est();
     const rate = Number(e.taxRate) || 0;
-    ok('tax opt-in taxes the flat lines at the job\'s rate', st().taxOn === true && rate > 0 && Math.round(e.tax * 100) === Math.round(135010 * rate) && Math.round(e.total * 100) === 135010 + Math.round(135010 * rate), { rate, tax: e.tax, total: e.total });
+    ok('tax back on taxes the flat lines at the job\'s rate', st().noSalesTax === false && rate > 0 && Math.round(e.tax * 100) === Math.round(135010 * rate) && Math.round(e.total * 100) === 135010 + Math.round(135010 * rate), { rate, tax: e.tax, total: e.total });
     ok('…and the option\'s "total with option" includes its tax', Math.round(e.totalWithOptions * 100) === Math.round(e.total * 100) + 37500 + Math.round(37500 * rate), e.totalWithOptions);
-    V2.setOptIn('taxOn', false);
+    st().noSalesTax = true;
     ok('tax off again → back to the exact flat total', Math.round(est().total * 100) === 135010);
     // Save payload + reopen.
     const payload = V2._test.buildSavePayload(est(), st());
-    ok('save keeps the option, the opt-in choices and the lead', payload.optionalLines && payload.optionalLines.length === 1 && payload.optionalLines[0].amount === 375 && payload.ohpOn === false && payload.taxOn === false && payload.leadId === 'NBD-9417', { o: payload.optionalLines, ohp: payload.ohpOn, tax: payload.taxOn });
+    ok('save keeps the option, the opt-in choices and the lead', payload.optionalLines && payload.optionalLines.length === 1 && payload.optionalLines[0].amount === 375 && payload.ohpOn === false && payload.noSalesTax === true && payload.leadId === 'NBD-9417', { o: payload.optionalLines, ohp: payload.ohpOn, tax: payload.taxOn });
     ok('saved grand total is the base total', Math.round(payload.grandTotal * 100) === 135010, payload.grandTotal);
     // Remove the option.
     ok('removeOptionalLine drops it', V2.removeOptionalLine(st().optionalLines[0].code) === true && st().optionalLines.length === 0 && (est().optionalLines || []).length === 0);
@@ -248,7 +255,7 @@ function runDeepLink(search) {
     let c = est();
     ok('a catalog estimate still carries the shop O&P (ohpOn null)', st().ohpOn === null && c && (c.overhead + c.profit) > 0, c && { o: c.overhead, p: c.profit });
     const withOhp = c.total;
-    ok('adding a custom line to a catalog estimate does NOT switch O&P or tax off', V2.addCustomLine({ desc: 'Haul away', amount: '75' }) === true && st().ohpOn === null && st().taxOn === null);
+    ok('adding a custom line to a catalog estimate does NOT switch O&P or tax off', V2.addCustomLine({ desc: 'Haul away', amount: '75' }) === true && st().ohpOn === null && st().noSalesTax === false);
     V2.setOptIn('ohpOn', false);
     c = est();
     ok('O&P unticked → no overhead, no profit', c.overhead === 0 && c.profit === 0, { o: c.overhead, p: c.profit });
@@ -256,11 +263,11 @@ function runDeepLink(search) {
     // The custom line is taxed like the rest of this taxed estimate.
     ok('O&P ticked again → the same price as before (+ the $75 line and its tax)', Math.round(est().total * 100) === Math.round(withOhp * 100) + 7500 + Math.round(7500 * est().taxRate), { now: est().total, was: withOhp, rate: est().taxRate });
     const taxed = est();
-    V2.setOptIn('taxOn', false);
+    st().noSalesTax = true;
     c = est();
     // (This small repair sits on the shop's minimum job charge, so its total stays the minimum.)
     ok('tax unticked on a catalog estimate → no sales tax', taxed.tax > 0 && c.tax === 0 && c.total <= taxed.total, { was: taxed.tax, now: c.tax, t0: taxed.total, t1: c.total });
-    V2.setOptIn('taxOn', true);
+    st().noSalesTax = false;
     ok('tax ticked again → the shop rate is back', est().tax === taxed.tax && est().total === taxed.total, { tax: est().tax, total: est().total, taxRate: est().taxRate, was: taxed.taxRate, min: est().minJobApplied });
 
     section('C. a draft restores only for the same customer and estimate');
