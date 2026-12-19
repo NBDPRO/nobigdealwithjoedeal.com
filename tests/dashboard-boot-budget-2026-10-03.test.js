@@ -47,6 +47,10 @@ const CEILING = {
   templateScripts: 9,           // 2026-10-12: scripts inside <template> (hydrate with their view); also pinned by name below
   templateBytes: 136 * 1024,    // measured 130 KB LF
 };
+// +3 KB, deliberate (2026-12-19, Joe's locked template pricing): the Settings "Template Job Pricing" panel
+// (small-roof minimum, company line-item rates, crew day rates) is markup in dashboard.html, no script. Main sat
+// at 532478 of 532480 B; this PR measures ~535100, so the ceiling keeps ~0.4 KB of slack.
+CEILING.htmlBytes += 3 * 1024;
 // The <template>-contained script set, pinned by name: adding to it is a conscious change (edit here).
 const KNOWN_TEMPLATE_SCRIPTS = [
   'js/dashboard-accessory-panel-init.js', 'js/dashboard-billing-tab.js', 'js/dashboard-connect-tab.js',

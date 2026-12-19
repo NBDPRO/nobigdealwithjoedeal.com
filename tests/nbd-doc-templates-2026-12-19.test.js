@@ -159,14 +159,14 @@ const SIGNER = 'Jonathan Deal, Managing Member, No Big Deal Solutions LLC';
     ok('the inline logo is print grade (at least 1800 px wide)', b.readUInt32BE(16) >= 1800, b.readUInt32BE(16));
   }
 
-  // 7. low-pitch waste (pinned, not changed: Joe's call on a 15-20% floor)
+  // 7. low-pitch waste: Joe 2026-12-19 locked a 15% floor (tests/jt-roof-pricing-2026-12-19 has the rest)
   {
     const src = read('docs/pro/js/estimate-builder-v2.js');
     const m = /function wasteFactorForPitch\(pitchRatio\) \{([\s\S]*?)\n  \}/.exec(src);
     const fn = new Function('pitchRatio', m[1]);
-    ok('TODAY: 3/12 (and anything up to 0.33) takes 1.12, below the 15-20% band; pending Joe', fn(3 / 12) === 1.12 && fn(0.33) === 1.12);
-    ok('TODAY: 4/12 (0.333) already takes 1.15', fn(4 / 12) === 1.15);
-    ok('TODAY: 6/12 1.15, 9/12 1.17, 12/12 1.20, steeper 1.25', fn(6 / 12) === 1.15 && fn(9 / 12) === 1.17 && fn(1) === 1.20 && fn(14 / 12) === 1.25);
+    ok('3/12 (and anything up to 4/12) takes the 1.15 floor', fn(3 / 12) === 1.15 && fn(0.33) === 1.15 && fn(0) === 1.15);
+    ok('4/12 (0.333) takes 1.15', fn(4 / 12) === 1.15);
+    ok('6/12 1.15, 9/12 1.17, 12/12 1.20, steeper 1.25', fn(6 / 12) === 1.15 && fn(9 / 12) === 1.17 && fn(1) === 1.20 && fn(14 / 12) === 1.25);
   }
 
   console.log('nbd-doc-templates-2026-12-19: ' + passed + ' passed, ' + failed + ' failed');

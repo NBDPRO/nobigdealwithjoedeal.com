@@ -175,8 +175,12 @@ section('1. DATA — explicit warranty kind per template');
   const bad = TPLS.filter((t) => KINDS.indexOf(t.warrantyKind) === -1).map((t) => t.id);
   ok('every default template declares a valid warrantyKind', bad.length === 0, bad.slice(0, 8).join(', '));
   ok('the engine exports the same kind list', JSON.stringify(JT.WARRANTY_KINDS) === JSON.stringify(KINDS));
-  const flagged = TPLS.filter((t) => t.tierPriced === true).map((t) => t.id);
-  ok('no default template sets tierPriced today (tiers price nothing)', flagged.length === 0, flagged.join(', '));
+  // Joe 2026-12-19: the ten jt_fr_* roof replacements price on the tier rates
+  // (pricing 'tierRates'), so they, and only they, set tierPriced.
+  const flagged = TPLS.filter((t) => t.tierPriced === true).map((t) => t.id).sort();
+  const perSqIds = TPLS.filter((t) => t.pricing === 'tierRates').map((t) => t.id).sort();
+  ok('tierPriced is set exactly on the tier-rate templates (the ten jt_fr_* roofs)', JSON.stringify(flagged) === JSON.stringify(perSqIds)
+    && perSqIds.length === 10 && perSqIds.every((id) => /^jt_fr_/.test(id)), flagged.join(', '));
   const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof').map((t) => t.id).sort();
   const reIds = TPLS.filter((t) => ROWS.ROOFING_TEMPLATE_ID_RE.test(t.id)).map((t) => t.id).sort();
   ok('legacy roofing id rule == the roof kind, both ways (' + roofIds.length + ' ids)',
@@ -216,31 +220,34 @@ section('1. DATA — explicit warranty kind per template');
 }
 
 // ════════════════════════════════════════════════════════════════════
-section('2. PREMISE — Good/Better/Best prices nothing on any template');
+section('2. PREMISE — Good/Better/Best prices nothing on any template but the tier-rate roofs');
 // ════════════════════════════════════════════════════════════════════
 [['bare', BARE], ['with cost book', PRICED]].forEach(([label, env]) => {
   const jt = env.win.JobTemplates;
-  const differ = [];
+  const differ = [], flat = [];
+  const others = TPLS.filter((t) => t.pricing !== 'tierRates');
   TPLS.forEach((t) => {
     const tot = ['good', 'better', 'best'].map((tier) => {
       const r = jt.resolveSelection([{ templateId: t.id }], { tier });
       return r && r.totals ? Math.round(Number(r.totals.total) * 100) : NaN;
     });
+    if (t.pricing === 'tierRates') { if (!(tot[0] < tot[1] && tot[1] < tot[2])) flat.push(t.id + ' ' + tot.join('/')); return; }
     if (!(tot[0] === tot[1] && tot[1] === tot[2]) || !Number.isFinite(tot[0])) differ.push(t.id + ' ' + tot.join('/'));
   });
-  ok('[' + label + '] all ' + TPLS.length + ' templates: identical total at good, better and best', differ.length === 0,
+  ok('[' + label + '] all ' + others.length + ' other templates: identical total at good, better and best', differ.length === 0,
     differ.slice(0, 5).join('; ') + ' — a template now prices by tier: set tierPriced:true on it');
+  ok('[' + label + '] the tier-rate roofs price higher at each step good < better < best', flat.length === 0, flat.slice(0, 5).join('; '));
 });
 
 // ════════════════════════════════════════════════════════════════════
 section('3. TIER STATE — metadata-driven, recorded as "no tier applies"');
 // ════════════════════════════════════════════════════════════════════
 {
-  ok('tiersApply() is false for every default template', TPLS.every((t) => JT.tiersApply([t.id]) === false));
+  ok('tiersApply() is true only for the tier-rate roofs', TPLS.every((t) => JT.tiersApply([t.id]) === (t.pricing === 'tierRates')));
   // Not keyed off the price band: templates with and without a band (bare
   // stack has no cost book, so custom-item templates have none) agree.
   const PJ = PRICED.win.JobTemplates;
-  ok('tiersApply() ignores the price band (priced stack agrees)', TPLS.every((t) => PJ.tiersApply([t.id]) === false));
+  ok('tiersApply() ignores the price band (priced stack agrees)', TPLS.every((t) => PJ.tiersApply([t.id]) === (t.pricing === 'tierRates')));
 
   const p = payloadFor(['jt_gi_k5_seamless_full'], { tier: 'best' });
   ok('payload: tier is null (was silently "better")', p.tier === null, JSON.stringify(p.tier));
@@ -289,8 +296,9 @@ const SERVER_ROWS = require(path.join(ROOT, 'functions', 'customer-estimate-rows
   ok('inspection → none', txt(['jt_se_storm_inspection']) === '');
   ok('gutter system years = 5 for the badge', w(['jt_gi_k5_seamless_full']).years === 5);
   const roof = w(['jt_fr_asphalt_best']);
-  ok('roofing → tier wording, wordingTier "better", no sentence of its own',
-    roof && roof.kind === 'roof' && roof.text === null && roof.wordingTier === 'better', JSON.stringify(roof));
+  // The Elite template opens on its own package (defaultTier best) since it prices on the tier rates.
+  ok('roofing → tier wording, wordingTier "best" (its package), no sentence of its own',
+    roof && roof.kind === 'roof' && roof.text === null && roof.wordingTier === 'best', JSON.stringify(roof));
 
   const mixA = txt(['jt_gi_k5_seamless_full', 'jt_sf_fascia_board_repair']);
   ok('mixed job, repair unticked → names only the warranted part',
@@ -547,7 +555,9 @@ function throughPreflight(env, type, est) {
   for (const withConfig of [true, false]) {
     const tag = withConfig ? '[dashboard]' : '[customer.html]';
     const env = docStack(withConfig);
-    const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof').map((t) => t.id);
+    // The tier-rate roofs now save their real package (and price on it), so
+    // the byte-for-byte check covers the roofing templates still on the old path.
+    const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof' && t.pricing !== 'tierRates').map((t) => t.id);
     let identical = 0; const diffs = [];
     for (const id of roofIds) {
       const fresh = payloadFor([id]);
@@ -564,7 +574,7 @@ function throughPreflight(env, type, est) {
     }
     ok(tag + ' all ' + roofIds.length + ' roofing templates × proposal/contract/certificate: identical HTML + data to a pre-change estimate',
       diffs.length === 0, diffs.slice(0, 4).join('; '));
-    const one = await throughPreflight(env, 'contract', payloadFor(['jt_fr_asphalt_good']));
+    const one = await throughPreflight(env, 'contract', payloadFor(['jt_fr_asphalt_good'], { tier: 'better' }));
     // Jo, 2026-10-06 (final): the tier's written labor years + the NBD Pledge, never "lifetime".
     const expectSentence = withConfig ? CFG.tierWarrantyText('better') : '10-year written workmanship (labor) warranty.';
     ok(tag + ' roofing contract still prints the tier wording ("' + expectSentence.slice(0, 40) + '…")',
@@ -600,7 +610,7 @@ function throughPreflight(env, type, est) {
     ok('gutter build screen: no Good/Better/Best row', !/data-jt-action="set-tier"/.test(gutterScreen));
     ok('gutter build screen: no repair warranty box', !/set-repair-warranty/.test(gutterScreen));
     const roofScreen = start('jt_fr_asphalt_better');
-    ok('roofing build screen: no tier row either (tiers price nothing there too)', !/data-jt-action="set-tier"/.test(roofScreen));
+    ok('tier-rate roofing build screen: the package row is there (the tier sets the price)', /data-jt-action="set-tier"/.test(roofScreen));
     // Review 2026-09-25: beside a roofing template the box changed nothing
     // (the roofing wording covers the estimate) — so it is not offered.
     click('clear-selection'); click('close-modal');

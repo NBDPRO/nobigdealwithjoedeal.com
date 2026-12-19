@@ -1425,7 +1425,8 @@
     "installed-iphone-open-buttons-2026-12-10.test.js",
     "nbd-0308-scheduling-2026-12-15.test.js",
     "caption-hint-cost-per-sold-2026-12-17.test.js",
-    "nbd-doc-templates-2026-12-19.test.js"
+    "nbd-doc-templates-2026-12-19.test.js",
+    "jt-roof-pricing-2026-12-19.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [

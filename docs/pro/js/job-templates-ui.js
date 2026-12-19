@@ -2511,6 +2511,16 @@
         ' excluded from this total — type a $ / unit on each, or fill in your company\'s cost book.</div>';
     }
 
+    // Internal only (the owner and company admins): this job is under the
+    // company's margin floor against its own crew day rates. Never shown to a
+    // rep, never on customer paper.
+    var MFv = window.NBDMarginFloor, JTv = engine();
+    if (MFv && typeof MFv.canSeeCosts === 'function' && MFv.canSeeCosts() && JTv && typeof JTv.dayRateFloor === 'function') {
+      var fl = null;
+      try { fl = JTv.dayRateFloor(res); } catch (_) { fl = null; }
+      if (fl && fl.on && fl.below) totsHtml += '<div class="jt-unpriced-note" data-jt-crew-floor="1">⚠ Internal: ' + esc(belowFloorFacts(fl)) + '</div>';
+    }
+
     var d = new Date();
     var dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     // '' for an unticked repair or an inspection — then no warranty line.
@@ -3026,6 +3036,39 @@
   }
 
   var _askedForCustomer = false;   // the customer card was answered for this tap of Create
+  var _floorOkOnce = false;        // the owner said yes to this one job under the crew floor
+
+  // The job came in under the company's margin floor against its own crew day
+  // rates (job-templates.js dayRateFloor). Internal wording only: a rep is told
+  // to raise the price; the owner or a company admin may confirm and go on.
+  function belowFloorFacts(f) {
+    var crew = f.crew === 2 ? 'a two-person crew' : 'a one-person crew';
+    var span = f.short ? 'a short day' : (f.days + ' day' + (f.days === 1 ? '' : 's'));
+    var need = Math.ceil(Number(f.neededPreTaxCents || 0) / 100);
+    return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
+      + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
+  }
+  function belowFloorRefused(f) {
+    var MF = window.NBDMarginFloor;
+    var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
+      && MF.canFinalizeUnder(MF.callerRole()));
+    var facts = belowFloorFacts(f);
+    if (!canOverride) {
+      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      toast(state.createErr, 'error');
+      paintModal();
+      return;
+    }
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+      _floorOkOnce = true;
+      paintModal();
+      // The customer card was already answered for this tap; do not ask again.
+      _askedForCustomer = true;
+      try { doCreateEstimate(); } finally { _askedForCustomer = false; }
+    }, function () { paintModal(); });
+  }
   function doCreateEstimate() {
     if (state.creating) return;
     var JT = engine();
@@ -3077,6 +3120,9 @@
 
     var opts = resolveOpts();
     opts.name = name;
+    // The owner's / company admin's yes to going under the crew day-rate floor,
+    // asked in the catch below, holds for this one tap only.
+    if (_floorOkOnce) { opts.allowBelowFloor = true; _floorOkOnce = false; }
     // The customer is the one in the picker (the same id as state.leadId unless
     // that customer could not be found), never one it does not show.
     opts.leadId = leadId;
@@ -3128,6 +3174,7 @@
         state.creating = false;
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
+        if (!upErr && !noPrice && e && e.belowCrewFloor) { belowFloorRefused(e.belowCrewFloor); return; }
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
           : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';

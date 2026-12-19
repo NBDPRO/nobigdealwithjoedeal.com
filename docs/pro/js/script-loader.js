@@ -304,7 +304,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=6',
+      'js/catalog-costs.js?v=7',
       'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -320,7 +320,7 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=2',
-      'js/estimate-builder-v2.js?v=16',
+      'js/estimate-builder-v2.js?v=17',
       'js/estimate-catalog-xactimate.js?v=5',
       'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
@@ -334,7 +334,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=16',
+      'js/estimates.js?v=17',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -346,7 +346,7 @@
       'js/estimate-scope-standard.js?v=7',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=3',
-      'js/estimate-finalization.js?v=23',
+      'js/estimate-finalization.js?v=24',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=116',
@@ -364,10 +364,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=10',
-      'js/job-templates.js?v=15',
+      'js/job-templates-data.js?v=11',
+      'js/job-templates.js?v=16',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=40',
+      'js/job-templates-ui.js?v=41',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -567,7 +567,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=2',
-      'js/tenant-account-ui.js?v=22',
+      'js/tenant-account-ui.js?v=23',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
