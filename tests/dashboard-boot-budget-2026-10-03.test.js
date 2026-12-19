@@ -282,6 +282,9 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // +2 KB more, deliberate (2026-12-19, Joe: "Raise them"): main grew 2,123 B after the raise above; #3480 merged
 // with main measures 2,670,901 B, 1,333 B over 2607 KB.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +3 KB more, deliberate (2026-12-19, Joe: "Raise it 3 KB"): four more PRs merged to main (#3539, #3494, #3524,
+// #3525) and #3480 measured 2,672,325 B, 709 B over 2609 KB; the extra 2 KB leaves room for the next merges.
+SHIPPED_CEILING.localBytes += 3 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
