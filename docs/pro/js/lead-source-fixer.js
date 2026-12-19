@@ -6,14 +6,14 @@
  * collected dollars per ad dollar, so the OWNER records, customer by customer,
  * where the money really came from:
  *
- *   leads/{id}.confirmedSource      thumbtack_paid | thumbtack_direct |
+ *   leads/{id}.confirmedSource      yelp | thumbtack_paid | thumbtack_direct |
  *                                   referral | repeat | door_knock | google |
  *                                   manufacturer_locator | other
  *   (2026-12-09 adds: angi_homeadvisor | meta_ads | nextdoor | google_lsa | google_business |
  *    yard_sign | storm_canvass | insurance_partner | direct_mail)
- *   (2026-12-12 drops yelp: the owner dropped Yelp. A lead already stored as
- *    'yelp' reads as Other everywhere (sourceOf / LEGACY_SOURCE) and re-answering
- *    writes 'other'; old Yelp ad spend reads as Other's (LEGACY_SPEND_KEY).)
+ *   (2026-12-16: yelp is a source again (Joe: Yelp is active). It was folded into
+ *    Other from 2026-12-12 (#3461); a stored 'yelp' now reads as Yelp, and Yelp
+ *    ad spend as Yelp's. Nothing was migrated either way.)
  *   leads/{id}.confirmedSourceNote  optional free text (<= 300 chars)
  *   leads/{id}.confirmedSourceReferrer  who referred it (door_knock / referral only, <= 100 chars)
  *   leads/{id}.confirmedSourceBy    uid of the owner who answered
@@ -39,8 +39,8 @@
  * Money rules: "collected" = invoice payments minus refunds, dated by when the
  * payment arrived (NBDRevenue.paymentsOf, the one definition in
  * collected-revenue.js). All arithmetic is in integer cents. Ad spend is the
- * owner's monthly spend (NBDNumbersData.loadSpend, owner-only): Thumbtack spend
- * belongs to thumbtack_paid, Angi / HomeAdvisor spend to angi_homeadvisor, and so
+ * owner's monthly spend (NBDNumbersData.loadSpend, owner-only): Yelp spend
+ * belongs to yelp, Thumbtack spend to thumbtack_paid, Angi / HomeAdvisor spend to angi_homeadvisor, and so
  * on (SPEND_KEY); sources with no ad spend show "—", never 0 dollars per dollar.
  *
  * Ships DARK behind the `leadSourceFixer` feature flag (feature_flags/_default).
@@ -56,6 +56,7 @@
   var FLAG = 'leadSourceFixer';
   var NOTE_MAX = 300;
   var SOURCES = [
+    { key: 'yelp', label: 'Yelp' },
     { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
     { key: 'referral', label: 'Referral' },
@@ -79,15 +80,15 @@
   var SOURCE_KEYS = SOURCES.map(function (s) { return s.key; });
   // confirmedSource -> the key its ad spend is entered under (numbers-logic spendKey).
   // A value may be a list (Angi and HomeAdvisor are entered as two spend lines but are one source here).
-  var SPEND_KEY = { thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'],
+  var SPEND_KEY = { yelp: 'yelp', thumbtack_paid: 'thumbtack', angi_homeadvisor: ['angi', 'homeadvisor'],
     meta_ads: 'facebook', nextdoor: 'nextdoor', google_lsa: 'google_lsa', direct_mail: 'direct_mail' };
-  // LEGACY, read-only (2026-12-12, Yelp dropped). Answers stored before the drop
-  // read as the source they fold into, so reports count them as Other and a
-  // re-answer writes 'other'. Never offered as a choice, never written.
-  var LEGACY_SOURCE = { yelp: 'other' };
+  // LEGACY, read-only: a retired confirmedSource key -> the source it now counts as.
+  // Empty since 2026-12-16 (Yelp is a source again; 2026-12-12 to 2026-12-16 it held
+  // { yelp: 'other' }). Never offered as a choice, never written.
+  var LEGACY_SOURCE = {};
   // Spend entered under a retired key, read (never written) as part of a source's spend.
-  // Not in SPEND_KEY, so no spend box is ever offered for it.
-  var LEGACY_SPEND_KEY = { other: 'yelp' };
+  // Not in SPEND_KEY, so no spend box is ever offered for it. Empty since 2026-12-16.
+  var LEGACY_SPEND_KEY = {};
   var RANGES = [
     { key: 'all', label: 'All time' },
     { key: 'l12', label: 'Last 12 months' },
@@ -554,7 +555,7 @@
           '<td data-label="Ad spend">' + (r.spendCents == null ? '—' : esc(fmtMoney(r.spendCents))) + '</td>' +
           '<td data-label="Per ad $">' + (r.perAdDollar == null ? '—' : esc(fmtMoney(Math.round(r.perAdDollar * 100)))) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for each paid source (Thumbtack, Angi / HomeAdvisor, Facebook, Nextdoor, Google Local Services, direct mail); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
+      '<p class="lsf-foot-note">Per ad $ = collected dollars for each dollar of ad spend. Ad spend is the monthly amount entered for each paid source (Yelp, Thumbtack, Angi / HomeAdvisor, Facebook, Nextdoor, Google Local Services, direct mail); "—" means none entered or not for this source. ' + (st.spend ? '' : 'Ad spend is visible to the account owner only. ') + 'Customers not yet confirmed sit in their own row, so nothing is guessed.</p>';
     return h;
   }
 
