@@ -687,7 +687,7 @@ function rulesReference() {
     repair_warranty_note: 'Repairs (siding repair included) carry 1 year only when the rep ticks the box.',
     pledge: PLEDGE_PROMISE,
     pledge_note: 'The NBD Pledge is a promise on every NBD job, every tier. It is not a warranty term: the written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
-    deposit: { cash_under_2000: 'no deposit', cash_2000_and_up: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
+    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {
       never_say: KY_NEVER_SAY.slice(),
@@ -1716,7 +1716,7 @@ function rulesReferenceFor(o) {
   const dep = (br.deposit && typeof br.deposit === 'object') ? br.deposit : null;
   const depPct = dep ? Number(dep.depositPct) : NaN;
   const deposit = dep && Number.isFinite(depPct)
-    ? { cash_deposit_pct: depPct, no_deposit_under: Number(dep.noDepositUnderCents) > 0 ? Number(dep.noDepositUnderCents) / 100 : 0 }
+    ? { cash_deposit_pct: depPct, no_deposit_at_or_under: Number(dep.noDepositUnderCents) > 0 ? Number(dep.noDepositUnderCents) / 100 : 0 }
     : null;
   const msg = (KY && KY.MSG) || {};
   const own = houseRuleLines(x.houseRules);
