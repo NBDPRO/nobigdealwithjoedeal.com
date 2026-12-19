@@ -32,17 +32,39 @@ export function stage(s, { pattern = 'grid' } = {}) {
   });
 }
 
-// The first frame: a plain navy title with orange keywords, there at 0 s.
+// The first frame: a navy Bebas Neue title with orange keywords and a small
+// navy kicker pill above it, there at 0 s (it is the cover). Drawn with
+// s.text, because the s.short kit draws every word in Inter.
 // Returns the title's box.
 export function hook(s, title, { kicker = 'Roof check', y } = {}) {
-  return s.short.hook(title, {
-    style: 'plain',
+  const u = unit(s);
+  const ty = y ?? s.safe.y + s.safe.h * 0.24;
+  if (kicker) {
+    s.text(kicker.toUpperCase(), {
+      x: s.cx,
+      y: ty - u * 17,
+      size: u * 6.4,
+      font: 'body',
+      bold: true,
+      color: NBD.white,
+      bg: NBD.navy,
+      padding: u * 1.8,
+      radius: u * 4,
+      at: 0,
+      enter: 'none',
+    });
+  }
+  return s.text(title.toUpperCase(), {
+    x: s.cx,
+    y: ty + u * 4,
+    size: u * 15,
+    font: 'display',
     color: NBD.navy,
-    keyColor: NBD.orange,
-    kicker,
-    kickerColor: NBD.navy,
-    y: y ?? s.safe.y + s.safe.h * 0.17,
+    mark: NBD.orange,
+    maxWidth: s.safe.w * 0.94,
+    lineHeight: 1.0,
     at: 0,
+    enter: 'none',
   });
 }
 
@@ -183,17 +205,55 @@ export function shingles(s, { at = 0, out, y, state = () => ({}) } = {}) {
   return { x: cx, y: cy, w, h, top: cy - h / 2, bottom: cy + h / 2, left: cx - w / 2, right: cx + w / 2 };
 }
 
-// The closing card with the CTA. Lines are short strings or { text, at }.
+// The closing CTA: a navy house in a circle, a Bebas Neue title, then one
+// chip per line (white with a navy rule; the last one orange). Lines are
+// strings or { text, at }. Drawn with the kit, not s.short.payoff, whose
+// colors and font are fixed off-brand (blue, Inter).
 export function closing(s, title, lines, { at = 0.2 } = {}) {
   stage(s, { pattern: 'none' });
-  return s.short.payoff({
-    title,
-    lines,
-    tone: 'info',
-    icon: 'house',
-    card: NBD.white,
+  const u = unit(s);
+  s.icon('house', {
+    x: s.cx,
+    y: s.safe.y + s.safe.h * 0.15,
+    size: u * 13,
+    color: NBD.white,
+    bg: NBD.navy,
+    bgScale: 1.6,
+    weight: 2,
     at,
-    w: s.safe.w,
-    y: s.safe.y + s.safe.h * 0.5,
+    enter: 'pop',
+  });
+  s.text(title.toUpperCase(), {
+    x: s.cx,
+    y: s.safe.y + s.safe.h * 0.36,
+    size: u * 13,
+    font: 'display',
+    color: NBD.navy,
+    maxWidth: s.safe.w * 0.94,
+    at,
+  });
+  const items = lines.map((l) => (typeof l === 'string' ? { text: l } : l));
+  items.forEach((it, i) => {
+    const last = i === items.length - 1;
+    const box = s.text(it.text, {
+      x: s.cx,
+      y: s.safe.y + s.safe.h * (0.56 + i * 0.17),
+      size: u * 6.4,
+      font: 'body',
+      bold: true,
+      color: last ? NBD.white : NBD.navy,
+      bg: last ? NBD.orange : NBD.white,
+      border: last ? NBD.orange : NBD.navy,
+      padding: u * 2.4,
+      radius: u * 1.2,
+      at: it.at ?? at,
+      enter: 'pop',
+    });
+    // An orange underline drawn in under the chip on its own cue, a picture
+    // change without moving the camera (a zoom pushes a long URL off-frame).
+    if (it.mark !== undefined && box) {
+      const ly = box.y + box.h / 2 + u * 2.2;
+      s.line([[box.x - box.w * 0.42, ly], [box.x + box.w * 0.42, ly]], { color: NBD.orange, width: u * 0.8, at: it.mark, enter: 'draw' });
+    }
   });
 }

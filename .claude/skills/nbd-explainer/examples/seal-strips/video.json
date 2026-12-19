@@ -6,7 +6,7 @@
   "pace": 1.1,
   "music": { "style": "calm", "volume": 0.3 },
   "sfx": "minimal",
-  "captions": "bold",
+  "captions": true,
   "transition": "push",
   "watermark": false,
   "cover": "hook@0.6",

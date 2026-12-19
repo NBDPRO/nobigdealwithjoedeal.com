@@ -65,7 +65,12 @@ the voice step and again before the final render.
    the local Kokoro voice runtime, the voice model and the Whisper
    speech-check model into explainroo's own cache (user level, about 860 MB).
    For Chrome, `npx playwright install chromium-headless-shell` (user level)
-   or set `EXPLAINROO_CHROME`. **Ask Joe before any sudo, apt, winget,
+   or set `EXPLAINROO_CHROME`. In a cloud session, run explainroo with
+   `NODE_USE_ENV_PROXY=1`, because Node's own downloader skips the proxy
+   without it. Where Playwright's browser download is switched off, get
+   Chrome with `npx @puppeteer/browsers install chrome-headless-shell@stable
+   --path ~/.cache/cft` (user level, from Google's Chrome for Testing) and
+   point `EXPLAINROO_CHROME` at it. **Ask Joe before any sudo, apt, winget,
    brew or other system-level install.**
 4. If a download is refused by the network (a cloud session can block
    huggingface.co or the Chrome download host), stop and tell Joe which host
@@ -89,7 +94,10 @@ cp <repo>/.claude/skills/nbd-explainer/examples/seal-strips/video.json .
 
 Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
 `"theme": "assets/nbd-look.json"`, `"size": "reels"` (9:16),
-`"captions": "bold"`, `"watermark": false` and the `brand` and `fonts` blocks.
+`"captions": true`, `"watermark": false` and the `brand` and `fonts` blocks.
+Never use `"captions": "bold"`: explainroo draws bold captions in Inter with
+yellow keywords, off brand. The look's `caption` block gives standard
+captions a white band, navy words and the spoken word in orange.
 
 ### 2. Script (`script.md`)
 
@@ -102,7 +110,7 @@ Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
 - Scenes: `hook {lead=0}` → 3 or 4 teaching scenes → a mid-video turn
   ("Here's the part that matters.") → `cta {hold=1.5}`.
 - A `[#marker]` before every picture change, at most 2 seconds apart.
-- `*stars*` on one or two keywords per sentence (orange in captions).
+- `*stars*` on one or two keywords per sentence (orange in on-screen text).
 - Say the URL and phone with `{shown|spoken}`:
   `{nobigdealwithjoedeal.com/inspect|no big deal with joe deal dot com slash inspect}`
   and `{859-420-7382|eight five nine, four two zero, seven three eight two}`.
@@ -128,14 +136,22 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
 
 - `stage(s)` first in every scene: flat off-white `#f5f3ef` with a faint
   drafting grid.
-- `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, there
-  on frame 0 (it is the cover).
+- `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, with a
+  navy kicker pill above it, there on frame 0 (it is the cover).
 - `shingles(s, { state })`: crisp front-view architectural diagram of 3-tab
   courses, driven by `seal`, `lift`, `fold`, `crease`, `crack` from 0 to 1
   (use `s.p('#marker', dur)`). Draw new diagrams the same way: navy line
   work on off-white, orange only for the one thing the sentence is about.
-- `beat(s, icon, label)`, `chip(s, text)` and `s.short.sticker` for one fact
-  per cue; `closing(s, title, lines)` for the CTA card.
+- `beat(s, icon, label)` and `chip(s, text)` (`accent: true` for the orange
+  one) for one fact per cue; `closing(s, title, lines)` for the CTA: a navy
+  house, a Bebas Neue title and one chip per line. A line `{ text, at, mark }`
+  draws an orange underline under its chip at `mark`.
+- **Never use `s.short.hook`, `s.short.sticker` or `s.short.payoff`.**
+  explainroo draws them in Inter with fixed blue, yellow and red colors. The
+  kit's `hook`, `chip` and `closing` replace them.
+- Keep the picture changing at least every 2 seconds: a new element on a cue,
+  or `s.short.punch` in `s.camera([...])` (zoom about 1.1). Don't zoom while
+  the URL shows, because it is nearly as wide as the frame: use `mark`.
 - Style: clean editorial motion graphics. Flat fills, thin rules, no
   gradients, no photos, no stock art, no emoji.
 - **Locked palette only:** navy `#1a3057` (dark `#12223d`), orange
