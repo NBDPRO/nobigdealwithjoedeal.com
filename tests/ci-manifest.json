@@ -705,6 +705,7 @@
     "today-card-detail-2026-12-03.test.js",
     "next-step-wiring-2026-12-03.test.js",
     "reengage-logic-2026-12-10.test.js",
+    "yelp-lead-source-2026-12-17.test.js",
     "reengage-queue-2026-12-10.test.js",
     "ai-fence-2026-11-22.test.js",
     "call-center-provider-outage-2026-10-13.test.js",
@@ -843,6 +844,7 @@
     "five-tier-paperwork-2026-10-02.test.js",
     "estimate-scope-standard-2026-12-09.test.js",
     "estimate-scope-settings-glue-2026-12-10.test.js",
+    "monthly-payment-line-2026-12-17.test.js",
     "estimate-two-copies-2026-12-10.test.js",
     "nbd-papers-info-email-2026-12-17.test.js",
     "homeowner-videos-2026-12-17.test.js",
@@ -1424,6 +1426,7 @@
     "doc-viewer-installed-pdf-2026-12-10.test.js",
     "installed-iphone-open-buttons-2026-12-10.test.js",
     "nbd-0308-scheduling-2026-12-15.test.js",
+    "profit-roi-scoreboard-2026-12-16.test.js",
     "caption-hint-cost-per-sold-2026-12-17.test.js",
     "nbd-doc-templates-2026-12-19.test.js",
     "jt-roof-pricing-2026-12-19.test.js"
