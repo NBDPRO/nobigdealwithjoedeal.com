@@ -346,10 +346,10 @@
       'js/estimate-scope-standard.js?v=8',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=24',
+      'js/estimate-finalization.js?v=25',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=117',
+      'js/estimate-v2-ui.js?v=118',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
