@@ -47,10 +47,10 @@ ok('a source with a newline and 200+ chars becomes one capped line (no control c
 ok('the lead and the expense with the same raw source land on the same row', r2.sources.some((x) => x.leads === 1 && x.spend === 10), JSON.stringify(r2.sources));
 ok('a bell character is stripped and the source still reads Facebook', keys.some((k) => k === 'Facebook'), JSON.stringify(keys));
 ok('negative control: an ordinary source is unchanged', r.sources.some((x) => x.source === 'Website — Estimate'));
-// 2026-12-12: Yelp dropped. A stored confirmedSource 'yelp' and an intake source 'Yelp' read as Other for the bots.
-const r3 = L.leadSources([lead('y1', { confirmedSource: 'yelp', source: 'Yelp' }), lead('y2', { confirmedSource: 'other', source: 'Other' })], [{ marketingSource: 'yelp', amountCents: 5000, date: '2026-10-20', taxCents: 0 }], NOW, 90);
-ok('legacy: a yelp answer is counted as other, not as unconfirmed and not as a yelp row', r3.confirmed_sources.length === 1 && r3.confirmed_sources[0].source === 'other' && r3.confirmed_sources[0].leads === 2 && r3.unconfirmed_leads === 0, JSON.stringify(r3.confirmed_sources));
-ok('legacy: intake Yelp and a Yelp-tagged expense land on the Other row', r3.sources.length === 1 && r3.sources[0].source === 'Other' && r3.sources[0].leads === 2 && r3.sources[0].spend === 50, JSON.stringify(r3.sources));
-ok('the bots\' note no longer names Yelp', !/yelp/i.test(r.note));
+// 2026-12-16: Yelp is a source again (Joe). A stored confirmedSource 'yelp' and an intake 'Yelp' are Yelp for the bots.
+const r3 = L.leadSources([lead('y1', { confirmedSource: 'yelp', source: 'Yelp' }), lead('y2', { confirmedSource: 'other', source: 'Other' })], [{ marketingSource: 'Yelp', amountCents: 5000, date: '2026-10-20', taxCents: 0 }], NOW, 90);
+const by3 = (k) => r3.confirmed_sources.find((s) => s.source === k);
+ok('a yelp answer has its own yelp row, apart from other; nothing unconfirmed', r3.confirmed_sources.length === 2 && by3('yelp').leads === 1 && by3('other').leads === 1 && r3.unconfirmed_leads === 0, JSON.stringify(r3.confirmed_sources));
+ok('intake Yelp and a Yelp-tagged expense land on one Yelp row, not on Other', r3.sources.length === 2 && r3.sources.find((x) => x.source === 'Yelp').leads === 1 && r3.sources.find((x) => x.source === 'Yelp').spend === 50 && r3.sources.find((x) => x.source === 'Other').spend === 0, JSON.stringify(r3.sources));
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
