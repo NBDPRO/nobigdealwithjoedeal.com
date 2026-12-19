@@ -693,6 +693,10 @@
     if (r != null && q) return r / q;
     return null;
   }
+  // A scope line the per-square roof package price covers (job-templates.js tags it).
+  function inRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('in-roof-package') !== -1 && !((num(line.retailTotal) || 0) > 0));
+  }
   function lineQty(line) {
     var q = num(line && (line.quantity != null ? line.quantity : line.qty));
     return q == null ? 0 : q;
@@ -2404,8 +2408,9 @@
     var totals = readTotals(res);
     var lines = readLines(res).filter(function (l) {
       // Customer preview: only lines that actually bill. Hides zero-qty
-      // formula lines (incl. the self-selecting dumpster trio).
-      return lineQty(l) > 0 && (lineRetailTotal(l) || 0) > 0;
+      // formula lines (incl. the self-selecting dumpster trio). A scope line
+      // included in a roof package price (2026-12-19) stays, as "Included".
+      return lineQty(l) > 0 && ((lineRetailTotal(l) || 0) > 0 || inRoofPackage(l));
     });
 
     // Upgrades (stage 2, 2026-09-25): the rows and totals of the payload
@@ -2474,8 +2479,8 @@
           '<td>' + esc(nm) + (unset ? ' <span class="jt-chip jt-chip-warn">Cost not set</span>' : '') + '</td>' +
           '<td class="num">' + esc(q % 1 ? q.toFixed(1) : q) + '</td>' +
           '<td>' + esc(l.unit || '') + '</td>' +
-          '<td class="num">' + (per != null ? esc(signedMoney(per)) : '—') + '</td>' +
-          '<td class="num">' + (rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
+          '<td class="num">' + (inRoofPackage(l) ? '—' : per != null ? esc(signedMoney(per)) : '—') + '</td>' +
+          '<td class="num">' + (inRoofPackage(l) ? 'Included' : rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
           '</tr>';
       });
     });
