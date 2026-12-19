@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "crm-fix-followups-2026-12-18.test.js",
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
     "crm-master-fix-g3-2026-12-14.test.js",
@@ -97,6 +98,7 @@
     "company-docs-2026-10-18.test.js",
     "catalog-price-floor-30-2026-11-17.test.js",
     "job-closeout-2026-10-22.test.js",
+    "closeout-costs-2026-12-17.test.js",
     "post-job-drafts-2026-10-23.test.js",
     "sub-paperwork-2026-10-19.test.js",
     "owner-weekly-digest-2026-10-22.test.js",
@@ -519,6 +521,7 @@
     "month-close-2026-10-19.test.js",
     "ds-review-guards-2026-11-14.test.js",
     "reputation-2026-10-19.test.js",
+    "review-attribution-2026-12-17.test.js",
     "invoice-followups-2026-10-20.test.js",
     "speed-to-lead-2026-10-19.test.js",
     "lead-wait-logic-2026-12-10.test.js",
