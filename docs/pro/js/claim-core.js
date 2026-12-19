@@ -243,6 +243,30 @@
         contactRow('Claim Handler', c.claimHandler, 'handler') +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
       '</div>';
+    paintStalledSoon(containerId, lead);
+  }
+
+  // The "Stalled claim" note (2026-12-17, claim-stalled.js): dark behind the
+  // claimStalledCheck client flag, customer.html's card only. Flag off: nothing
+  // is fetched (a flag that lands later is looked at again). Flag on: the file
+  // loads the first time the card paints, not at boot.
+  var stalledLoad = null, stalledListen = false;
+  function paintStalledSoon(id, lead) {
+    if ((id || 'insurancePanel') !== 'insurancePanel') return;
+    var F = window.NBDFlags, SL = window.ScriptLoader;
+    if (!(F && F.enabled && F.enabled('claimStalledCheck'))) {
+      if (!stalledListen && window.addEventListener) {
+        stalledListen = true;
+        window.addEventListener('nbd:flags-loaded', function () { if (document.getElementById('insurancePanel')) paintStalledSoon('', window._currentLead); });
+      }
+      return;
+    }
+    if (!window.ClaimStalled && !stalledLoad && SL && SL.load) {
+      stalledLoad = Promise.resolve(SL.load('/pro/js/claim-stalled.js?v=1')).then(function () { if (!window.ClaimStalled) stalledLoad = null; });
+    }
+    Promise.resolve(stalledLoad).then(function () {
+      if (window.ClaimStalled) window.ClaimStalled.paint('insurancePanel', window._currentLead || lead || {});
+    }).catch(function () {});
   }
 
   // Re-fetch the lead (the workflow widget writes claimStage/claimStatus
@@ -389,6 +413,7 @@
       return;
     }
     try {
+      var wasStatus = normalizeClaim(window._currentLead || {}).status;
       var updates = {
         claimNumber: val('clmNumber'),
         claimStatus: val('clmStatus') || 'No Claim',
@@ -419,6 +444,9 @@
         mortgageCompanyPhone: val('clmMortgagePhone'),
         updatedAt: new Date()
       };
+      // When the status changed (2026-12-17): the stalled-claim note counts
+      // it as movement on the claim (claim-stalled.js).
+      if (updates.claimStatus !== wasStatus) updates.claimStatusChangedAtMs = Date.now();
       await window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
       if (window._currentLead) Object.assign(window._currentLead, updates);
       render('insurancePanel', window._currentLead);
