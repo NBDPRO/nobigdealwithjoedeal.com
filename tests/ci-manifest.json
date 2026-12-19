@@ -31,6 +31,7 @@
     "jobs-stages-live-test-2026-12-12.test.js",
     "stage-history-actor-2026-12-14.test.js",
     "crm-g1-invoice-panel-2026-12-14.test.js",
+    "external-invoices-ar-2026-12-16.test.js",
     "crm-g1-p0-2026-12-14.test.js",
     "job-focus-2026-12-12.test.js",
     "invoiced-stage-2026-12-12.test.js",
