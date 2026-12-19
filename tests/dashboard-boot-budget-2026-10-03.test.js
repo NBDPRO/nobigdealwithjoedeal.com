@@ -474,12 +474,14 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
 // deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
 // work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+// deliberate raise 2026-12-19 (Joe: "Yes to both"): customer shipped local 1399 -> 1402 KB. #3495, #3536 and #3544 merged
+// to main and #3480 measured 1,433,324 B, 748 B over 1399 KB; the extra 2 KB leaves room for the next merges.
 // deliberate raise 2026-12-19 (Joe: "Raise them"): customer shipped local 1395 -> 1399 KB; main grew after the 12-18 raise and
 // #3480 merged with main measures 1,432,021 B, 3,541 B over 1395 KB.
 // deliberate raise 2026-12-18 (Joe: "Raise both limits"): customer shipped local 1387 -> 1395 KB. #3480 Quick Quote and the
 // NBD-9417 quote fixes measured 1,427,934 B, 7,646 B over 1387 KB.
 const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
-  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1399 * 1024, shippedBlockingBytes: 16 * 1024 };
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
