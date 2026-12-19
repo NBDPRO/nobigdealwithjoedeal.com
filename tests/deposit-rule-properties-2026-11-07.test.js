@@ -13,7 +13,7 @@
  * would not exist there.)
  *
  *   1. money is integer cents; 0 <= deposit <= total; deposit + balance === total
- *   2. cash, no location: under $2,000 -> no deposit; $2,000 and up -> 50%,
+ *   2. cash, no location: $2,000 or less -> no deposit; over $2,000 -> 50%,
  *      rounded to the $25 step, so within $12.50 of half
  *   3. cash deposit never goes DOWN as the total goes up
  *   4. Kentucky insurance job: $0 at signing, whatever the rep override says
@@ -37,8 +37,8 @@ const SERVER = require(path.join(ROOT, 'functions/deposit-rule.js'));
 // cap typo of 11% and a $2,500 threshold both passed that way). Joe's rule
 // (2026-09-25) and ORC 4722.04; changing one is a deliberate edit in both places.
 const D = {
-  CASH_NO_DEPOSIT_UNDER_CENTS: 200000,   // cash under $2,000.00: no deposit
-  CASH_DEPOSIT_PCT: 50,                  // cash $2,000.00 and up: 50%
+  CASH_NO_DEPOSIT_UNDER_CENTS: 200000,   // cash $2,000.00 or less: no deposit (2026-12-17)
+  CASH_DEPOSIT_PCT: 50,                  // cash over $2,000.00: 50%
   CASH_DEPOSIT_ROUND_TO_CENTS: 2500,     // rounded to the nearest $25
   OH_CAP_MIN_CENTS: 2500000,             // Ohio: a contract OVER $25,000.00 is covered
   OH_CAP_PCT: 10,                        // at most 10% before work begins

@@ -5,9 +5,10 @@
  * Jo's rule (2026-09-25, authoritative):
  *   • CASH jobs of $2,000 total or less: no deposit — payment due on completion.
  *   • CASH jobs over $2,000: 50% deposit at signing, balance on completion.
- *     (Joe 2026-12-14: strictly OVER $2,000; a $2,000 job is paid in full at
- *     completion. The key keeps its old name, CASH_NO_DEPOSIT_UNDER_CENTS, so
- *     saved tenant overrides still apply; it now reads "at or under".)
+ *   (Threshold edge, Joe 2026-12-14 / confirmed 12-17: a job of EXACTLY
+ *   $2,000 is paid in full at completion; until then $2,000 itself took 50%.
+ *   The tenant field keeps its name CASH_NO_DEPOSIT_UNDER_CENTS /
+ *   noDepositUnderCents, but the amount it holds is now "at or under".)
  *   • INSURANCE-claim jobs: the homeowner's DEDUCTIBLE plus the insurance ACV
  *     payment (the carrier's first check), both up front when possible; the
  *     MINIMUM is the deductible. The deductible is always collected — never
@@ -88,7 +89,7 @@
   'use strict';
 
   var DEFAULTS = Object.freeze({
-    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash at or under $2,000.00 → no deposit
+    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash $2,000.00 or less → no deposit (at or under, 2026-12-17)
     CASH_DEPOSIT_PCT: 50,                // cash over $2,000.00 → 50% at signing
     CASH_DEPOSIT_ROUND_TO_CENTS: 2500,   // the percentage deposit rounds to the nearest $25 (the grand-total step)
     // Ohio ORC 4722.04 (in force since 2012; built here 2026-10-11) — see the header. All overridable.

@@ -1,8 +1,8 @@
 /**
  * tests/deposit-rule.test.js — ONE deposit rule, and every surface prints it.
  *
- * Jo's rule (2026-09-25): cash under $2,000 no deposit; cash $2,000+ 50% at
- * signing, balance on completion; insurance the deductible + the ACV payment
+ * Jo's rule (2026-09-25; threshold edge 2026-12-17): cash $2,000 or less no
+ * deposit; cash over $2,000 50% at signing, balance on completion; insurance the deductible + the ACV payment
  * (the carrier's first check) up front when possible, the deductible the
  * minimum and never waived / reduced. Before this suite the app answered five
  * ways at once: V2's on-screen Retail Quote fell back to 50/50, the server
@@ -171,8 +171,8 @@ const CASES = [
     dep: 0, bal: 199999, label: 'Due at signing', value: 'No deposit',
     summary: 'No deposit. The full $1,999.99 is due on completion.',
     rows: [['Payment in full', 'On completion', '$1,999.99']] },
-  // Joe 2026-12-14: the 50% deposit is for jobs strictly OVER $2,000. A $2,000
-  // job is paid in full at completion (Quick Quote already said "over $2,000").
+  // Exactly $2,000.00 is paid in full at completion; the 50% deposit is only
+  // OVER $2,000 (Joe, 2026-12-14 / 12-17). This pin read 50% until then.
   { name: 'cash $2,000.00', mode: 'cash', total: 2000,
     dep: 0, bal: 200000, label: 'Due at signing', value: 'No deposit',
     summary: 'No deposit. The full $2,000 is due on completion.',
@@ -727,7 +727,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const leadDed = R.fromEstimate({ grandTotal: 12000, mode: 'insurance' }, { lead: { deductibleOrOwedByHO: '1500', address: '1 Elm St, Cincinnati, OH 45202' } });
     ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 150000);
     // Doc pre-flight: a rep-edited Deposit Amount flows into the contract.
-    const c6 = CASES.find((c) => c.name === 'cash $6,988.13');
+    // By name, not index: the $2,000.00 / $2,000.01 edge rows (2026-12-17) moved it off CASES[2].
+    const c6 = CASES.find((x) => x.name === 'cash $6,988.13');
     const d6 = Object.assign({ id: 'est_ovr', leadId: 'lead_ovr' }, V2.buildSavePayload(
       (W._estimates = [savedDocFor(c6, 'est_ovr')], V2.rehydrateFromSaved('est_ovr'), V2.effectiveEstimate()), V2.getState()));
     const k = await contractFor(d6, null, '2000.00');

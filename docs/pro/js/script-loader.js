@@ -155,9 +155,11 @@
     money: [
       'js/stripe-ledger-ui-logic.js?v=1',
       'js/stripe-ledger-panel.js?v=5',
+      // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
+      'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=18'
+      'js/invoice-reminder.js?v=8',
+      'js/money-dashboard.js?v=19'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -190,7 +192,7 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=7',
+      'js/catchup-logic.js?v=8',
       'css/catchup.css?v=2',
       'js/catchup.js?v=6'
     ],
@@ -318,9 +320,9 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=15',
+      'js/estimate-builder-v2.js?v=16',
       'js/estimate-catalog-xactimate.js?v=6',
-      'js/estimate-logic-engine.js?v=10',
+      'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -391,7 +393,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=14',
+      'js/photo-engine.js?v=15',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB

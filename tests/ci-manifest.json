@@ -10,6 +10,8 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "estimate-claim-version-2026-12-17.test.js",
+    "crm-fix-followups-2026-12-18.test.js",
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
     "crm-master-fix-g3-2026-12-14.test.js",
@@ -17,6 +19,7 @@
     "deploy-bundle-cost-privacy-2026-12-14.test.js",
     "gutter-review-bugs-2026-12-13.test.js",
     "company-prices-2026-12-14.test.js",
+    "claim-stalled-2026-12-17.test.js",
     "address-autocomplete-keeps-typed-city-2026-12-12.test.js",
     "crm-list-sort-newest-first-2026-12-12.test.js",
     "crm-no-auto-send-2026-12-12.test.js",
@@ -28,6 +31,7 @@
     "jobs-stages-live-test-2026-12-12.test.js",
     "stage-history-actor-2026-12-14.test.js",
     "crm-g1-invoice-panel-2026-12-14.test.js",
+    "external-invoices-ar-2026-12-16.test.js",
     "crm-g1-p0-2026-12-14.test.js",
     "job-focus-2026-12-12.test.js",
     "invoiced-stage-2026-12-12.test.js",
@@ -99,6 +103,7 @@
     "job-closeout-2026-10-22.test.js",
     "closeout-costs-2026-12-17.test.js",
     "post-job-drafts-2026-10-23.test.js",
+    "referral-reward-setting-2026-12-16.test.js",
     "sub-paperwork-2026-10-19.test.js",
     "owner-weekly-digest-2026-10-22.test.js",
     "form-numbers-2026-12-09.test.js",
@@ -607,6 +612,7 @@
     "price-ledger-photos-2026-11.test.js",
     "estimate-follow-callable-2026-10-19.test.js",
     "follow-up-board-2026-11-03.test.js",
+    "appt-reminders-2026-12-17.test.js",
     "follow-up-board-sync-2026-11-04.test.js",
     "lead-buckets-cadence-2026-12-17.test.js",
     "inbound-stamp-2026-11-03.test.js",
@@ -699,6 +705,7 @@
     "today-card-detail-2026-12-03.test.js",
     "next-step-wiring-2026-12-03.test.js",
     "reengage-logic-2026-12-10.test.js",
+    "yelp-lead-source-2026-12-17.test.js",
     "reengage-queue-2026-12-10.test.js",
     "ai-fence-2026-11-22.test.js",
     "call-center-provider-outage-2026-10-13.test.js",
@@ -840,6 +847,7 @@
     "estimate-two-copies-2026-12-10.test.js",
     "estimate-paper-info-email-2026-12-17.test.js",
     "nbd-papers-info-email-2026-12-17.test.js",
+    "homeowner-videos-2026-12-17.test.js",
     "ds-rest-alert-2026-11-14.test.js",
     "warranty-pledge-vs-system-2026-10-06.test.js",
     "warranty-pledge-labor-years-2026-10-06.test.js",
@@ -1234,6 +1242,7 @@
     "upgrades-builder-card.test.js",
     "deposit-rule.test.js",
     "deposit-rule-properties-2026-11-07.test.js",
+    "deposit-over-2000-2026-12-17.test.js",
     "lien-clock-2026-11-04.test.js",
     "customer-lien-clock-2026-11-04.test.js",
     "ohio-4722-deposit-cap-2026-10-11.test.js",
@@ -1427,7 +1436,8 @@
     "standalone-compat-file-windows-2026-12-10.test.js",
     "doc-viewer-installed-pdf-2026-12-10.test.js",
     "installed-iphone-open-buttons-2026-12-10.test.js",
-    "nbd-0308-scheduling-2026-12-15.test.js"
+    "nbd-0308-scheduling-2026-12-15.test.js",
+    "caption-hint-cost-per-sold-2026-12-17.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [

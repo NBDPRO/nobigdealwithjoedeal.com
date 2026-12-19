@@ -112,7 +112,7 @@
       'This contract constitutes the entire agreement between parties and supersedes all prior negotiations, representations, or agreements. Any modifications must be made in writing and signed by both parties.',
 
     // Deposit terms (2026-09-25): the deposit rule's own statement
-    // (deposit-rule.js policyText — cash $2,000 or less none, cash over $2,000 50%
+    // (deposit-rule.js policyText — cash $2,000 or less none, over $2,000 50%
     // at signing, insurance the deductible + the ACV payment, the deductible
     // never waived). These defaulted to a flat "Fifty percent (50%)" that
     // contradicted every insurance job and every small cash job. A job with a
