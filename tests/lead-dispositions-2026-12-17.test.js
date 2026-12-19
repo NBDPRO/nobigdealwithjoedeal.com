@@ -302,7 +302,7 @@ function bootDisp(leadDoc, opts) {
     const tag = page.$$('script[src]').filter((s) => /^js\/lead-disposition\.js\?v=\d+$/.test(s.attr('src')));
     ok('the script is an external, deferred file', tag.length === 1 && tag[0].has('defer'));
     const lazySrc = read('docs/pro/js/dark-features.js');
-    ok('the lazy bundle loads the bumped lead-source-fixer.js (?v=15)', lazySrc.includes("'js/lead-source-fixer.js?v=15'"));
+    ok('the lazy bundle loads the bumped lead-source-fixer.js (?v=16)', lazySrc.includes("'js/lead-source-fixer.js?v=16'"));
   }
   T.done();
 })().catch((err) => { console.error(err); process.exitCode = 1; });

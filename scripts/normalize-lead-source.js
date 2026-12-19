@@ -17,10 +17,9 @@
  * the other two. Joe's call 2026-09-06: DOOR KNOCK IS CANONICAL.
  *
  * CANONICAL SET
- *   Door Knock · Storm Canvass · Storm Alert · Referral · Thumbtack
+ *   Door Knock · Storm Canvass · Storm Alert · Referral · Thumbtack · Yelp
  *   Angi · Website · Google · Online · Direct · Other
- *   (2026-12-12: Yelp dropped. A stored 'Yelp' is LEGACY and maps to Other,
- *   the same fold the CRM applies when it reads a lead.)
+ *   (2026-12-16: Yelp is a source again; from 2026-12-12 it mapped to Other.)
  *
  * TENANCY — READ THIS FIRST
  * ─────────────────────────
@@ -88,7 +87,7 @@ const CANON = {
   'referral': 'Referral',
   'past customer': 'Referral',
   'thumbtack': 'Thumbtack',
-  'yelp': 'Other',            // LEGACY: Yelp dropped 2026-12-12
+  'yelp': 'Yelp',
   'angi': 'Angi',
   'angies list': 'Angi',
   'website': 'Website',
