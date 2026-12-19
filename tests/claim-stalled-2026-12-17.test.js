@@ -266,7 +266,7 @@ function makeWorld(opts) {
   ok('no page loads claim-stalled.js or its CSS at boot',
     ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).concat(pageLinks(f)).every((u) => u.indexOf('claim-stalled') === -1)));
   ok('both pages load the bumped claim-core.js',
-    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=7') !== -1));
+    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=8') !== -1));
   ok('the stylesheet exists and uses the design-system warn token', fs.existsSync(CSS_PATH) && /--ui-warn-text/.test(fs.readFileSync(CSS_PATH, 'utf8')));
   const mod = fs.readFileSync(STALLED_PATH, 'utf8');
   ok('no send, mail, text, draft or write path in the module',
