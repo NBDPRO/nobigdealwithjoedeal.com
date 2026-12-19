@@ -252,7 +252,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   ok('no page loads claim-timing.js or its CSS at boot',
     ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).concat(pageLinks(f)).every((u) => u.indexOf('claim-timing') === -1)));
   ok('both pages load the bumped claim-core.js',
-    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=7') !== -1));
+    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=8') !== -1));
   ok('the stylesheet file exists', fs.existsSync(CSS_PATH));
   const ctmCss = require('./lib/src-kit').cssRules(fs.readFileSync(CSS_PATH, 'utf8'));
   const attn = cssRule(ctmCss, '.ctm-attn .ctm-status.ctm-status');
