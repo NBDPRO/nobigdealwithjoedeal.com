@@ -166,6 +166,31 @@
     return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + (o.months === 1 ? ' month' : ' months') + ' at ' + o.apr + '% APR';
   }
 
+  // ── The company's switch for that line (Joe, 2026-12-17) ──────────────
+  // Off unless companyProfile.showMonthlyPaymentLine is true AND the company names its finance partner
+  // (companyProfile.financePartner; a company that kept NBD's default gets it blank from _legal()). Then the
+  // line still needs a real APR and term (financeLine above), so nothing is ever made up. The note says the
+  // figure is illustrative and the lender sets the real terms: the partner may be a lending marketplace
+  // (Acorn), where the contractor sets no rate. Same wording as the Financing Options sheet.
+  function financePartnerName(profile) {
+    const p = profile && profile.financePartner;
+    return typeof p === 'string' ? p.trim() : '';
+  }
+  function monthlyLineOn(profile) {
+    return !!profile && profile.showMonthlyPaymentLine === true && financePartnerName(profile) !== '';
+  }
+  /** financeLine, or '' while the company's switch is off or no partner is named. */
+  function monthlyLine(profile, totalDollars) {
+    return monthlyLineOn(profile) ? financeLine(profile, totalDollars) : '';
+  }
+  /** The disclaimer printed once with the line(s), naming the company's partner; '' when no line can print. */
+  function monthlyNote(profile) {
+    if (!monthlyLineOn(profile) || !financeOffer(profile)) return '';
+    return 'Monthly payment shown is an illustrative estimate only. Financing is through ' + financePartnerName(profile) +
+      ': your actual rate, term and monthly payment are set by the lender and depend on your credit profile. ' +
+      'All financing subject to credit approval. Not an offer of credit.';
+  }
+
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
   // Positive whole number or null. 0, negatives, NaN, '' and junk are null so a
@@ -376,6 +401,10 @@
     financeOffer: financeOffer,
     monthlyPaymentCents: monthlyPaymentCents,
     financeLine: financeLine,
+    financePartnerName: financePartnerName,
+    monthlyLineOn: monthlyLineOn,
+    monthlyLine: monthlyLine,
+    monthlyNote: monthlyNote,
     SHORT_SUBJECT_TO_CONFIRMATION_TEXT: SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
     SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,

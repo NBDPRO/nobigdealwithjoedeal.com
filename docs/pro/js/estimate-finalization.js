@@ -1154,7 +1154,9 @@ ${footer}
       // carries gets a card; Economy says 1-year labor, Beyond says HailGuard.
       // The grid wraps (auto-fit) so five cards print 3 + 2 on a letter page
       // instead of squeezing five big prices into one row.
-      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.financeLine === 'function' ? window.NBDEstimateScope : null;
+      // "As low as" line: the company's own switch, partner and APR (estimate-scope-standard.js monthlyLine), off by default.
+      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.monthlyLine === 'function' ? window.NBDEstimateScope : null;
+      const _finPay = (total) => (_fin ? _fin.monthlyLine(_scopeProfile(), total) : '');
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
       // Then the company's proposal order / package choice (2026-12-16, Joe;
       // tenant-rules.js presentTiers). The selected package always prints —
@@ -1205,7 +1207,7 @@ ${footer}
                   ${fmtMoneyBig(tierEst.total)}
                 </div>
                 ${tierDep}
-                ${_fin ? (() => { const fl = _fin.financeLine(_scopeProfile(), tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
+                ${_fin ? (() => { const fl = _finPay(tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
                 ${selected ? `<div style="font-size:9px;font-weight:700;letter-spacing:.15em;
                                           text-transform:uppercase;color:${t.color};margin-top:8px;">
                               ✓ Selected</div>` : ''}
@@ -1213,7 +1215,7 @@ ${footer}
             `;
           }).join('')}
         </div>
-        ${(_fin && _fin.financeOffer(_scopeProfile())) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.FINANCE_DISCLAIMER)}</p>` : ''}
+        ${(_fin && tierDefs.some(t => tiers[t.key] && _finPay(tiers[t.key].total))) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.monthlyNote(_scopeProfile()))}</p>` : ''}
       `;
     }
 
@@ -1244,7 +1246,7 @@ ${footer}
           </tr>
         </tbody>
       </table>
-      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}
+      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total))}
     `;
 
     // Warranty blurb. A Job Template estimate's workmanship warranty is set by
@@ -1644,14 +1646,23 @@ ${orderLines}
   // The monthly-payment line for one tier and the one-time disclaimer, for the server PDF payload
   // (estimate-v2-ui.js _buildEstimatePayload). Same helpers the on-screen tier cards use; '' when
   // the tenant has no real APR set (the line is off by default).
+  // Off by default (Joe, 2026-12-17): '' unless the company ticked "Show an as-low-as monthly payment",
+  // names its finance partner and has a real APR and term (estimate-scope-standard.js monthlyLine).
   function financeFor(totalDollars) {
     const S = window.NBDEstimateScope;
-    if (!S || typeof S.financeLine !== 'function') return '';
-    return S.financeLine(_scopeProfile(), totalDollars) || '';
+    if (!S || typeof S.monthlyLine !== 'function') return '';
+    return S.monthlyLine(_scopeProfile(), totalDollars) || '';
   }
   function financeNote() {
     const S = window.NBDEstimateScope;
-    return (S && typeof S.financeOffer === 'function' && S.financeOffer(_scopeProfile())) ? S.FINANCE_DISCLAIMER : '';
+    return (S && typeof S.monthlyNote === 'function') ? (S.monthlyNote(_scopeProfile()) || '') : '';
+  }
+  // A quote with no package cards (a single price): the line and its note under PROJECT TOTAL. '' prints nothing,
+  // so a quote with the switch off is byte-identical. Classes, not style attributes (the inline-style ratchet).
+  function _totalPayHtml(line) {
+    if (!line) return '';
+    return '<style>.total-pay{font-size:12px;color:#444;margin-top:8px;}.total-pay-note{font-size:10px;color:#666;margin-top:4px;}</style>' +
+      '<p class="total-pay">' + escapeHtml(line) + '</p><p class="total-pay-note">' + escapeHtml(financeNote()) + '</p>';
   }
 
   window.EstimateFinalization = {
