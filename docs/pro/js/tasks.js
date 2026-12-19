@@ -503,6 +503,18 @@ async function addTask(){
   // nothing happened. Give explicit feedback instead.
   if(!text){ if(typeof showToast==='function')showToast('Type a task first','info'); inp.focus(); return; }
   if(!_taskModalLeadId){ if(typeof showToast==='function')showToast('Open a lead to add a task','info'); return; }
+  // One open copy per reminder (CRM-007): lead-events.js holds the rule (an
+  // open task with the same text is the same task). It loads on demand; if it
+  // can't, the task is added as before.
+  let _le = window.NBDLeadEvents || null;
+  if (!_le) {
+    try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3'); } catch (_) { _le = null; }
+    _le = window.NBDLeadEvents || null;
+  }
+  if (_le && typeof _le.findOpenDuplicate === 'function' && await _le.findOpenDuplicate(_taskModalLeadId, { text })) {
+    if(typeof showToast==='function')showToast('An open task with that text is already on this customer','warning');
+    return;
+  }
   inp.value='';
   // _saveTask answers null when the write failed. The text used to vanish with
   // nothing added and nothing said (wave-1 daily #2): put it back and say so.
