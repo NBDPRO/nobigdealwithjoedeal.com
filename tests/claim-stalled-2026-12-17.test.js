@@ -222,7 +222,7 @@ function makeWorld(opts) {
   off.window.ClaimPanel.render('insurancePanel', staleLead);
   for (let i = 0; i < 5; i++) await tick();
   ok('flag off: claim-stalled.js is never fetched and no note shows',
-    off.loads.length === 0 && !off.window.ClaimStalled && !/data-claim-stalled/.test(off.els.insurancePanel.innerHTML));
+    !off.loads.some((u) => /claim-stalled/.test(u)) && !off.window.ClaimStalled && !/data-claim-stalled/.test(off.els.insurancePanel.innerHTML));
   off.flags.claimStalledCheck = true;
   off.window.dispatch('nbd:flags-loaded');
   for (let i = 0; i < 5; i++) await tick();
@@ -248,7 +248,7 @@ function makeWorld(opts) {
   phone.window.ClaimPanel.render('mJdInsurancePanel', staleLead);
   for (let i = 0; i < 5; i++) await tick();
   ok('the dashboard phone copy (no Files list there) gets no note and fetches nothing',
-    phone.loads.length === 0 && !/data-claim-stalled/.test(phone.els.mJdInsurancePanel.innerHTML));
+    !phone.loads.some((u) => /claim-stalled/.test(u)) && !/data-claim-stalled/.test(phone.els.mJdInsurancePanel.innerHTML));
 
   const wait = makeWorld({ coreOnly: true, today: TODAY, flags: { claimStalledCheck: true } });
   wait.els.insurancePanel = wait.el('insurancePanel');
@@ -266,7 +266,7 @@ function makeWorld(opts) {
   ok('no page loads claim-stalled.js or its CSS at boot',
     ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).concat(pageLinks(f)).every((u) => u.indexOf('claim-stalled') === -1)));
   ok('both pages load the bumped claim-core.js',
-    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=7') !== -1));
+    ['customer.html', 'dashboard.html'].every((f) => pageScripts(f).indexOf('js/claim-core.js?v=8') !== -1));
   ok('the stylesheet exists and uses the design-system warn token', fs.existsSync(CSS_PATH) && /--ui-warn-text/.test(fs.readFileSync(CSS_PATH, 'utf8')));
   const mod = fs.readFileSync(STALLED_PATH, 'utf8');
   ok('no send, mail, text, draft or write path in the module',

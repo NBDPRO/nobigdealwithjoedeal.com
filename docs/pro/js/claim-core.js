@@ -180,10 +180,16 @@
            '<div class="ccx-taright-minw0">' + inner + '</div></div>';
   }
 
+  // The claim evidence checklist + carrier-response log (2026-12-17) live in
+  // claim-evidence-log.js, loaded the first time a card paints (not at boot);
+  // once it is in, the card repaints with its two blocks.
+  var evLoad = null;
+
   function render(containerId, lead) {
     var el = document.getElementById(containerId || 'insurancePanel');
     if (!el) return;
-    var c = normalizeClaim(lead || window._currentLead || {});
+    var L = lead || window._currentLead || {};
+    var c = normalizeClaim(L);
     var color = STATUS_COLORS[c.status] || '#9ca3af';
     el.innerHTML =
       '<div class="ccx-dflex-jcspacebet-aistart">' +
@@ -216,7 +222,11 @@
         contactRow('Adjuster', c.adjuster, 'adjuster') +
         contactRow('Claim Handler', c.claimHandler, 'handler') +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
-      '</div>';
+      '</div>' +
+      (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
+    if (!window.ClaimEvidence && !evLoad && window.ScriptLoader) {
+      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
+    }
     paintStalledSoon(containerId, lead);
   }
 
@@ -259,7 +269,8 @@
     }
   }
 
-  window.ClaimPanel = { render: render, refresh: refresh };
+  // _form: the editor's field helpers, shared with claim-evidence-log.js's two modals.
+  window.ClaimPanel = { render: render, refresh: refresh, _form: { field: field, selectField: selectField, row: row, section: section } };
 
   /* ── Claim editor modal ──────────────────────────────────────────── */
 
