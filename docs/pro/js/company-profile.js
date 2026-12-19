@@ -140,7 +140,7 @@
        clause-set.js NBD_PAYMENT_TERMS_DEFAULTS. Other tenants get them blank (_resolveLegal). */
     paymentTerms: {
       lateGraceDays: 15, lateInterestPct: 8, disputeDays: 10, finalPaymentDays: 7, punchListDays: 3,
-      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 0, deckingPerSheetCents: null,
+      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 3, deckingPerSheetCents: null,
       deckingSheetsBeforeChangeOrder: 10, atticFreeCheckDays: 3, claimNoticeDays: 30
     },
 
@@ -197,7 +197,7 @@
       // (flag docEvidenceFoundation) a contract is refused while entityName is blank.
       entityName:  'No Big Deal Solutions LLC',
       dbaName:     'No Big Deal Home Solutions',
-      signerTitle: 'Manager',
+      signerTitle: 'Managing Member',
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —

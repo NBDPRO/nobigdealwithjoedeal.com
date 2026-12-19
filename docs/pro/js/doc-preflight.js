@@ -1519,7 +1519,7 @@
     // The per-tier prices come from the estimate itself (hydrateDerivedFields),
     // never from a field the rep retypes.
     proposal_options: {
-      title: 'Good-Better-Best Options',
+      title: 'Roof System Options',
       subtitle: 'One page comparing every priced package on the estimate.',
       sections: [
         CUSTOMER_SECTION,

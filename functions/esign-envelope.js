@@ -511,6 +511,13 @@ exports.sendEsignEnvelope = onCall(
     if (CW.envelopeNeedsCancelNotice(env)) {
       const po = await CW.loadPacketOpts(db, env.leadId);
       if (!po || !po.sellerName) throw new HttpsError('failed-precondition', CW.SELLER_NAME_REQUIRED_MSG);
+      // Fail closed (2026-12-19): the notice appended at signing needs the
+      // homeowner's name and the property address, and never a SAMPLE one.
+      // The contract date is the signing day, so it is checked as today.
+      const missing = require('./cancel-notice-pdf').cancelNoticeBlockers(Object.assign({}, po, { transactionDate: new Date() }));
+      if (missing.length) {
+        throw new HttpsError('failed-precondition', 'Add the homeowner\'s name and the property address to this customer (no sample values) before sending a contract. Its cancellation notice prints them.');
+      }
     }
 
     if (env.status === 'completed') {

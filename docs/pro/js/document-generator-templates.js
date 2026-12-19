@@ -327,6 +327,13 @@
   // in this file printed bare lines, so a change order, completion
   // certificate, scope, work authorization or payment agreement offered
   // "Send for Signature" on a document with nothing to sign.
+  // The company's signer line. NBD names its signer (NBDDocGen.NBD_REP_SIGNER,
+  // Joe 2026-12-19); every other tenant keeps "Authorized <SEAL> Representative".
+  function repSigner() {
+    let nbd = true;
+    try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
+    return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : 'Authorized ' + SEAL + ' Representative';
+  }
   function sigBlock(labels, data) {
     const signers = data && Array.isArray(data.signers) ? data.signers.filter(Boolean) : [];
     if (signers.length && typeof DG.renderSignatureBlock === 'function') {
@@ -716,7 +723,7 @@
         .cert-border { border:4px double ${t.color}; padding:48px 40px; margin:20px 0; position:relative; }
         .cert-seal { width:90px;height:90px;border-radius:50%;background:${t.color};display:flex;align-items:center;
           justify-content:center;color:#fff;font-size:32px;position:absolute;bottom:30px;right:30px;box-shadow:0 4px 12px rgba(0,0,0,0.2); }
-        .cert-title { font-family:Georgia,serif; font-size:32px; text-align:center; color:${S};
+        .cert-title { font-family:${FD}; font-size:32px; text-align:center; color:${S};
           letter-spacing:0.12em; text-transform:uppercase; margin-bottom:8px; }
         .cert-sub { text-align:center; font-size:14px; color:${A}; letter-spacing:0.08em; margin-bottom:32px; }
         .cert-body { text-align:center; font-size:16px; line-height:2; }
@@ -759,7 +766,7 @@
         ${d.coverageDetails ? `<p style="max-width:520px;margin:16px auto 0;font-size:13px;color:#555;text-align:center;">${esc(d.coverageDetails)}</p>` : ''}
         <div class="cert-seal">&#10003;</div>
       </div>
-      ${sigBlock(['Homeowner Acknowledgment','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Homeowner Acknowledgment',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Certificate #' + d.certificateNumber)}
     `);
@@ -1001,7 +1008,7 @@
         </p>
       </div>
 
-      ${sigBlock(['Property Owner','Witness (Optional)','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Property Owner','Witness (Optional)',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Work Authorization')}
     `);
@@ -1087,7 +1094,7 @@
           </p>
         </div>
       </div>
-      ${sigBlock(['Homeowner','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Homeowner',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Certificate of Completion')}
     `);
@@ -2598,7 +2605,7 @@
         .test-card { background:#fff; border:1px solid #eee; border-radius:12px; padding:24px;
           margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); position:relative; }
         .test-quote { font-size:48px; color:${A}; opacity:0.3; position:absolute; top:8px; left:16px;
-          font-family:Georgia,serif; line-height:1; }
+          font-family:${FD}; line-height:1; }
         .test-stars { color:#fbbf24; font-size:16px; letter-spacing:2px; margin-bottom:8px; }
         .test-text { font-size:15px; color:#333; line-height:1.7; font-style:italic; padding-left:20px;
           border-left:3px solid ${A}; margin:12px 0; }
@@ -2795,7 +2802,7 @@
         </p>
       </div>
 
-      ${sigBlock(['Property Owner','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Property Owner',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Payment Agreement')}
     `);

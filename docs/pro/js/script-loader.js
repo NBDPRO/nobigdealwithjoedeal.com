@@ -233,10 +233,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=51',
-      'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=31',
+      'js/document-generator.js?v=52',
+      'js/document-generator-templates.js?v=35',
+      'js/document-generator-library.js?v=23', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=32',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -252,8 +252,8 @@
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.
-      'js/clause-set-text.js?v=3',
-      'js/clause-set.js?v=14',
+      'js/clause-set-text.js?v=4',
+      'js/clause-set.js?v=15',
       // 2026-11-18 attic acknowledgment (flag docAtticAckV1): wording, then logic. Same group, loaded together.
       'js/attic-ack-text.js?v=1',
       'js/attic-ack.js?v=5',
@@ -343,7 +343,7 @@
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=7',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
-      'js/form-numbers.js?v=2',
+      'js/form-numbers.js?v=3',
       'js/estimate-finalization.js?v=22',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
@@ -565,7 +565,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=1',
-      'js/tenant-account-ui.js?v=21',
+      'js/tenant-account-ui.js?v=22',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
