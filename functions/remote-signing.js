@@ -267,17 +267,11 @@ function linkIsThisCustomers(t, ownerUid) {
  * always, and so does a trail that cannot be read. Never throws: the token is already burned.
  */
 async function signedCustomerOwner(db, info) {
-  const own = info.ownerUid;
-  if (typeof info.mergedFromLeadId !== 'string' || info.mergedFromLeadId === '') return own;
   try {
-    const snap = await db.doc(`leads/${info.leadId}`).get();
-    const lead = snap.exists ? (snap.data() || {}) : null;
-    if (!lead || typeof lead.userId !== 'string' || lead.userId === '' || lead.userId === own) return own;
-    const agrees = await PO.tokenAgreesWithLead(db, { ownerUid: own, mergedFromLeadId: info.mergedFromLeadId, companyId: info.companyId }, info.leadId, lead);
-    return agrees ? lead.userId : own;
+    return await PO.keptCustomerOwner(db, info, info.leadId);
   } catch (e) {
     logger.warn('[submitSignature] could not resolve the kept customer\'s owner — the alert follows the link\'s own owner', { leadId: info.leadId, msg: e && e.message });
-    return own;
+    return info.ownerUid;
   }
 }
 async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, linkSeq) {

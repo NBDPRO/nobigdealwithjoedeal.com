@@ -692,7 +692,7 @@ exports.getHomeownerPortalView = onRequest(
     // limit(50) caps the gallery — generous for a real project,
     // tight enough that a misclick can't dump 500 photos to the
     // homeowner page in one fetch.
-    const [leadSnap, repSnap, estSnap, photoSnap, docSnap, envSnap, invSnap] = await Promise.all([
+    const [leadSnap, repSnap, estSnap, ownPhotoSnap, docSnap, envSnap, invSnap] = await Promise.all([
       db.doc(`leads/${tok.leadId}`).get(),
       db.doc(`users/${tok.ownerUid}`).get(),
       db.collection('estimates')
@@ -739,6 +739,24 @@ exports.getHomeownerPortalView = onRequest(
     }
     const tenant = portalTenant(tok, lead);
     const rep = repSnap.exists ? repSnap.data() : {};
+
+    // The gallery above is the LINK OWNER's own photos (userId == tok.ownerUid: a lead id another tenant re-creates must not lend its
+    // photos). A link a customer merge moved onto ANOTHER rep's customer keeps its first rep's uid, so on its own the page showed that rep's
+    // photos and dropped the kept customer's: when path-owner.js keptCustomerOwner believes the merge's stamp (the link's company, or the
+    // merge trail), the kept customer's owner's shared photos are added. The rep card and every homeowner action (callback, message,
+    // upload, rating) stay with the link's owner on purpose: they are one rep, the one the page names and who gets what the page sends.
+    const keptOwnerUid = await PO.keptCustomerOwner(db, tok, tok.leadId, lead);
+    let keptPhotoDocs = [];
+    if (typeof keptOwnerUid === 'string' && keptOwnerUid && keptOwnerUid !== tok.ownerUid) {
+      try {
+        keptPhotoDocs = (await db.collection('photos')
+          .where('leadId', '==', tok.leadId).where('userId', '==', keptOwnerUid).where('sharedWithHomeowner', '==', true)
+          .limit(50).get()).docs;
+      } catch (e) {
+        logger.warn('portal kept-owner photos read failed', { leadId: tok.leadId, err: e && e.message });   // the link owner's photos still render
+      }
+    }
+    const photoSnap = { docs: ownPhotoSnap.docs.concat(keptPhotoDocs) };
 
     // Multi-tenant branding: resolve the tenant's legal name from its
     // companyProfile so a non-NBD rep's homeowner sees THEIR company name,

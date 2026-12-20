@@ -1323,7 +1323,11 @@ exports.submitEsignEnvelope = onRequest(
         audit: FieldValue.arrayUnion({ event: 'signed', at: when, ip, ua, stored, signerId: (last && last.id) || signer.id }),
       }, { merge: true });
     } catch (e) { logger.error('[submitEsignEnvelope] envelope stamp failed', { err: e.message }); }
-    if (cancelBy) await CW.stampLeadCancelBy(db, env.leadId, cancelBy, logger, { ownerUid: env.ownerUid, companyId: env.companyId }, CW.staleLeadPatch(cxl, 'esign'));
+    if (cancelBy) {
+      // A moved envelope keeps its first rep's uid; the stamp's guard wants the lead's own owner or company (see IO.customerOwnerOf).
+      const customerUid = await IO.customerOwnerOf(db, env);
+      await CW.stampLeadCancelBy(db, env.leadId, cancelBy, logger, { ownerUid: customerUid, companyId: env.companyId }, CW.staleLeadPatch(cxl, 'esign'));
+    }
 
     await IO.syncEstimate(db, tok.envelopeId, env, 'completed', {
       signerName: (signersAfter[0] && signersAfter[0].name) || null,

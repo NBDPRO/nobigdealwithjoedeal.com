@@ -227,6 +227,30 @@ async function tokenAgreesWithLead(db, tok, leadId, lead) {
   return mergedInto(db, t.mergedFromLeadId, leadId, tenantOf(lead));
 }
 
+/**
+ * Who owns, today, the customer a row the merge moved now sits on: the uid an alert about that row must go to.
+ *
+ * A moved row (a signing link, an e-sign envelope, a review or portal link) keeps its first owner's uid as ownerUid (the files
+ * sit under it) and carries the merge's stamp (mergedFromLeadId, written only by the server). When the customer it sits on is
+ * owned by another rep, the alert and the cancel-by stamp belong to THAT rep, not to the uid the row carries. `row` is
+ * { ownerUid, mergedFromLeadId, companyId }; `leadId` is the customer it names now.
+ *
+ * Returns row.ownerUid, with no read, for a row that carries no stamp. For a stamped row it reads the lead and returns the lead's
+ * userId only when tokenAgreesWithLead believes the stamp (the row's own company, or the merge trail inside the lead's company);
+ * every other answer, including a lead with no owner or the same one, is row.ownerUid. Throws only when the lead cannot be
+ * read: the caller keeps the row's own owner then (an alert for a signature already recorded must never fail it). A caller that
+ * has the lead's document already passes it as `knownLead`: then nothing is read here and this never throws.
+ */
+async function keptCustomerOwner(db, row, leadId, knownLead) {
+  const own = row && row.ownerUid;
+  if (!row || !validId(row.mergedFromLeadId) || !validId(leadId)) return own;
+  let lead = knownLead || null;
+  if (!lead) { const snap = await db.doc('leads/' + leadId).get(); lead = snap.exists ? (snap.data() || {}) : null; }
+  if (!lead || typeof lead.userId !== 'string' || lead.userId === '' || lead.userId === own) return own;
+  const agrees = await tokenAgreesWithLead(db, { ownerUid: own, mergedFromLeadId: row.mergedFromLeadId, companyId: row.companyId }, leadId, lead);
+  return agrees ? lead.userId : own;
+}
+
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
 async function nextKeeper(db, fromId, tenant) {
   const snap = await db.collection('customer_merges').where('dupId', '==', fromId).limit(5).get();
@@ -347,5 +371,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, mergedAwayState, keeperHeldState, removedMergedDups,
 };

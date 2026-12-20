@@ -390,7 +390,82 @@ notifications in `portal.js`, each addressed to `tok.ownerUid`), the Secure Docu
 activity queries do not show a moved link's visits to the kept owner). They already behaved this way for a portal or review link
 of a customer with a company (those moved before this PR), so this is not a regression of the signing-link fix. They are one
 helper away (route the alert through `tokenAgreesWithLead` the way `signedCustomerOwner` does), which is a change to a dozen
-call sites in the portal, so it is left for Joe to ask for.
+call sites in the portal, so it is left for Joe to ask for. (Updated 2026-12-20, third review below: the **e-sign envelope's** bells and
+cancel-by stamp are no longer in this list, they follow the kept customer's owner; the portal page's photo gallery now includes the kept
+customer's own photos. The portal's rep card and actions stay as listed.)
+
+## Third review (2026-12-20): the e-sign envelope's bells, and the moved portal link's gallery
+
+Two independent reviewers re-read the signing-link repair on the real handlers and each found a medium. Both reproduced before any
+change; each has its own section in the suite (29 and 30), written first and watched fail.
+
+**1. The e-sign envelope still told the wrong rep (real, fixed).** The signing link was repaired in the second review; the envelope
+is the same class and was neither fixed nor in the list of what stays with the token's owner. An envelope the merge moved keeps its
+first rep's uid as `ownerUid` (its files sit under it), and `esign-io.js` `notifyRep` addressed **every** envelope bell to it. After
+rep B's customer was merged into the owner's, the signer completing the envelope produced `esign_completed` for rep B on the kept
+customer and nothing for the owner; before the fix section 29 had eight pins red (the completed bell, the declined bell, the
+expired-link bell, a legacy envelope's bell and stamp, the merge in the other direction, and a chain A -> B -> C). The same function
+carries every other envelope bell, so they were wrong in the same way: signature received (next signer), needs attention (two
+sites), copy not emailed, declined, link expired, reminders stopped. The lead's cancel-by date was only stamped because a new
+envelope carries the lead's `companyId`; an envelope made before its lead had one (`companyId: null`) was refused by
+`stampLeadCancelBy`'s guard exactly as the signing link was, so a Kentucky insurance job's pay link had no record of the signing.
+
+**Built.** One definition of "whose customer is this row now": `path-owner.js` `keptCustomerOwner(db, row, leadId, knownLead)`. A row
+with no merge stamp returns its own `ownerUid` with no read. A stamped row reads the lead (or takes the one the caller already has)
+and returns the lead's `userId` only when `tokenAgreesWithLead` believes the stamp: the row's own company is the lead's, or, for a
+row with no company, the server's merge trail says that customer was merged into this one inside the lead's company. Anything else
+(no trail row, another company's row, an unreadable trail, a lead with no owner) answers the row's own owner. It throws only when
+the lead cannot be read. `remote-signing.js` `signedCustomerOwner` now delegates to it (same answers, its own `catch` and log line
+kept), and `esign-io.js` `customerOwnerOf` wraps it for the envelope (never throws; a read error keeps the envelope's own owner).
+`notifyRep` addresses the bell to it, and `esign-envelope.js` hands the same uid to `stampLeadCancelBy`, so the guard is satisfied
+by the proof and not bypassed. An envelope nobody merged costs no extra read.
+
+**Tests (section 29, 22 pins, envelopes made by the real `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`).** The
+control with no merge (rep B is told); the moved envelope completed (the bell goes to the owner on the kept lead, nothing is
+addressed to rep B, the kept lead gets the same cancel-by date the control got, the trashed duplicate none); declined; the link
+expiring (`esign-reminders` `_runSweep`); an envelope with `companyId: null` (bell and stamp rest on the trail); the other
+direction; a chain A (rep B) -> B (owner) -> C (a third rep); and the fail-closed set: no trail row, a trail row of another
+company, an unreadable trail, the kept lead id now another company's (its owner is never addressed, nothing is stamped), and a kept
+lead that cannot be read once the envelope is completed (the signing still answers 200, the bell follows the envelope's own owner).
+Mutants killed: the old `env.ownerUid` in `notifyRep`; the old stamp owner; believing the stamp without the proof; never
+re-pointing (the last two also fail the signing-link pins of section 28, so the shared helper is covered from both callers).
+**One existing pin was flipped on purpose:** `tests/tenant-ownership-checks-2026-10-05.test.js` "e-sign envelope passes the owner"
+matched `{ ownerUid: env.ownerUid, companyId: env.companyId }` as source text; it now matches `{ ownerUid: customerUid, companyId:
+env.companyId }` (still one assertion, so the source-pin ratchet is unchanged).
+
+**2. A moved portal link showed an incomplete gallery (real, fixed for the moved link; the rep card is deliberately unchanged).**
+`getHomeownerPortalView` reads the photos with `userId == tok.ownerUid`, a tenant guard (a lead id another company re-creates must
+not lend its photos). After a cross-rep merge both reps' photos sit on the kept customer, and the page built from rep B's link
+showed rep B's and dropped the kept customer's own shared photos. Reproduced on the real handler. The gallery query is not new: this
+branch's earlier commits touched one line of `portal.js` (the viewed-alert arguments), so the same page was built on the merge before
+it for a customer with a company; this branch extended it to a legacy link with no company (those links move now).
+**Built:** when `keptCustomerOwner` believes the link's stamp and the kept owner is another uid, the same query runs for the kept
+owner's uid (same three equality filters, so the same index) and its photos join the gallery and the before/after pairs; a failed
+read keeps the link owner's photos. Nothing else on the page changed. Section 30 (13 pins): control, the moved link with both
+photos and nothing else (not an unshared photo, another rep's, another company's), the homeowner's own upload through the kept
+customer's link, a legacy link, the three fail-closed cases for a link with no company, and a link that carries no stamp (never
+widened). Mutants killed: never adding the photos, dropping the `userId` filter, dropping the shared filter.
+
+**Not changed on purpose: the "your rep" card, the booking link, the review link, and every homeowner action on a moved portal link.**
+They read `users/<tok.ownerUid>` and address the callback request, message, upload and rating to `tok.ownerUid` (listed above as
+the token's owner). Naming the kept customer's owner on the card while the callback still goes to rep B would send the homeowner
+to one rep and the request to another; the card names the rep who receives what the page sends, which is consistent. Re-pointing
+the card and the twelve portal notifications together is the one-helper-away change listed above, and is still Joe's to ask for.
+
+**Left, found while building this (neither is in the reviewers' list; both pre-existing, both reproduced):**
+
+- The **kept customer's own** portal link shows only the kept owner's photos: rep B's photos moved onto the kept customer carry
+  `userId` = rep B, which that link's query excludes. It is the mirror of finding 2 and has the same cause; fixing it needs the
+  duplicate's rep (the `customer_merges` row records it) or a tenant proof on each photo's uid, which widens the gallery for
+  customers nobody merged, so it is left for Joe.
+- A photo that names its rep but **no company** is not moved by the merge at all: `docInTenant` compares `userId` with the company
+  id, which is only true for a solo owner. `dashboard-bootstrap.module.js` (quick upload, `addDoc(collection(db,'photos'), {...,
+  userId:uid, ...})`) writes such rows, so rep B's quick-uploaded photos stay on the trashed duplicate and go with it. The same
+  owner proof the real signing link needed (`uidProvenInTenant` on `userId`) would move them.
+- The kept owner's own **homeowner uploads** (the ones the homeowner sent through the portal) show on a moved link with their
+  stored URL; the 7-day re-sign (`_refreshHomeownerPhotoUrls`) only covers the link owner's own uploads, and it still runs for the
+  kept customer's own link, which writes the fresh URL back to the photo. Two older suites pin that call as the only one, so a second
+  call for the kept owner was left out.
 
 ## Checks left on purpose
 

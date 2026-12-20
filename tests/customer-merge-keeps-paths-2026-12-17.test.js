@@ -57,6 +57,10 @@
  * uid the link carries; the kept customer's own contract link is retired; both directions, a chain, the duplicate removed from Trash first; and the cases that keep the old
  * behaviour (no trail row, another company's trail row, an unreadable trail, an unreadable lead, the kept id now another company's).
  *
+ * Third review (2026-12-20): 29 a moved REAL e-sign envelope (createEsignEnvelope / saveEsignFields / sendEsignEnvelope): the signer completes it, declines it or lets its link expire, and the
+ * bell and the cancel-by stamp go to the KEPT customer's owner (esign-io.js notifyRep, path-owner.js keptCustomerOwner), both directions, a chain, an envelope with no company, and the fail-closed cases;
+ * 30 a moved portal link's gallery also shows the kept customer's own shared photos (getHomeownerPortalView), and only on a stamp the company or the merge trail vouches for.
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -108,7 +112,7 @@ const resolveFields = (cur, d) => {
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
-  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
+  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); if (failLeadReadWhenCompleted && this.path === 'leads/keepL' && (store.get('esign_envelopes/' + failLeadReadWhenCompleted) || {}).status === 'completed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
   set(d, o) { if (failSetPath && this.path === failSetPath) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
   update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
@@ -120,6 +124,7 @@ let failSetPath = null;    // a direct set() on exactly this path fails (the sig
 let failBatch = false;     // every batch commit fails (the flag-and-bell write, one case below)
 let failStoragePath = null; // a Storage save of exactly this object fails (the signed copy, one case below)
 let failLeadReadWhenBurned = null; // a signing-link id: once that link reads signed, leads/keepL cannot be read (one case below)
+let failLeadReadWhenCompleted = null; // an e-sign envelope id: once it reads completed, leads/keepL cannot be read (one case below)
 let trailReadsLeft = null; // a number: that many merge-trail reads work, the next ones fail (one case below)
 class Q {
   constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
@@ -279,6 +284,7 @@ app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 app.post('/portalview', (req, res) => PORTAL.getHomeownerPortalView(req, res));
 app.post('/esignsubmit', (req, res) => ES.submitEsignEnvelope(req, res));
+app.post('/esigndecline', (req, res) => ES.declineEsignEnvelope(req, res));
 app.post('/signsubmit', (req, res) => RS.submitSignature(req, res));
 let srv, port;
 async function hit(method, url, body) {
@@ -2035,6 +2041,157 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('leads/keepL', Object.assign({ userId: OTHER, companyId: OTHER, state: 'OH' }, LEAD_FIELDS));
   r = await signSubmit(w.sign);
   ok('fail closed, the kept lead id now belongs to ANOTHER company: the signing is refused, nothing is alerted or stamped, and the link is not used up', r.code === 410 && signedBells('keepL').length === 0 && !('cancelBy' in store.get('leads/keepL')) && rowAt('doc_sign_tokens', w.sign).status === 'pending', JSON.stringify([r.code, signedBells('keepL').length, rowAt('doc_sign_tokens', w.sign).status]));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n29. a moved real e-sign envelope (third review, Joe 2026-12-20): the signer completes, declines or lets it expire, and the KEPT customer\'s owner is told');
+  // The envelope keeps rep B's uid as ownerUid (its files sit under it) and notifyRep (esign-io.js) addressed every bell to it: "Document signed",
+  // "Signature declined", "Signing link expired" went to a rep who no longer owns the customer, and the kept customer's owner heard nothing.
+  // Same class as the signing link of 28; every envelope here is made by the real handlers (createEsignEnvelope, saveEsignFields, sendEsignEnvelope).
+  const ER = require(path.join(FN, 'esign-reminders.js'));
+  const bellsOf = (type, leadId) => [...store.entries()].filter(([k, v]) => k.startsWith('notifications/') && v.type === type && (!leadId || v.leadId === leadId)).map(([, v]) => v);
+  const esignBellsTo = (uid) => [...store.entries()].filter(([k, v]) => k.startsWith('notifications/') && /^esign_/.test(v.type) && v.userId === uid).map(([, v]) => v.type);
+  const signEnvelope = (tok) => hit('POST', '/esignsubmit', { token: tok, consent: true, signerName: 'Pat Doe', values: { sig: { png: PNG1 } } });
+  const declineEnvelope = (tok) => hit('POST', '/esigndecline', { token: tok, reason: 'not now' });
+  /** rep B's customer with a real envelope sent, merged into the owner's (or not). `legacy`: an envelope made before its lead carried a companyId. */
+  async function envelopeWorld(opts) {
+    const o = opts || {};
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('leads/dupL', Object.assign({ userId: o.dupOwner || REPB, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+    put('leads/keepL', Object.assign({ userId: o.keepOwner || OWNER, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+    const mm = await mintReal('dupL', 'D', asUser(o.dupOwner || REPB));
+    if (o.legacy) store.get('esign_envelopes/' + mm.envId).companyId = null;
+    if (!o.noMerge) await merge('keepL', 'dupL');
+    return mm;
+  }
+
+  // 29a. control: nothing merged, rep B's own customer: rep B is told
+  let ew = await envelopeWorld({ noMerge: true });
+  ok('premise: the real mints worked and the envelope names rep B as owner and the company', !ew.errs.length && !!ew.esignTok && rowAt('esign_envelopes', ew.envId).ownerUid === REPB && rowAt('esign_envelopes', ew.envId).companyId === OWNER, JSON.stringify(ew.errs));
+  r = await signEnvelope(ew.esignTok);
+  ok('control (no merge): the signer completes rep B\'s own envelope and rep B gets "Document signed" on his customer', r.code === 200 && r.json && r.json.complete === true && bellsOf('esign_completed', 'dupL').length === 1 && bellsOf('esign_completed', 'dupL')[0].userId === REPB, JSON.stringify([r.code, r.json, bellsOf('esign_completed').map((x) => [x.userId, x.leadId])]));
+  const ctlCancelBy = store.get('leads/dupL').cancelBy;
+
+  // 29b. rep B's customer merged into the owner's: the signer completes the moved envelope
+  ew = await envelopeWorld();
+  ok('premise: the merge moved the real envelope and left its owner (rep B, whose uid the files sit under)', isMoved(rowAt('esign_envelopes', ew.envId), 'keepL', 'dupL') && rowAt('esign_envelopes', ew.envId).ownerUid === REPB);
+  r = await signEnvelope(ew.esignTok);
+  ok('the signer completes the moved envelope', r.code === 200 && r.json && r.json.complete === true && rowAt('esign_envelopes', ew.envId).status === 'completed', JSON.stringify([r.code, r.json]));
+  ok('"Document signed" goes to the kept customer\'s owner, on the kept customer', bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === OWNER && bellsOf('esign_completed')[0].leadId === 'keepL', JSON.stringify(bellsOf('esign_completed').map((x) => [x.userId, x.leadId])));
+  ok('...and nobody is told about it under rep B (the customer is no longer his)', esignBellsTo(REPB).length === 0, JSON.stringify(esignBellsTo(REPB)));
+  ok('the kept lead carries the cancel-by date the control got, and the trashed duplicate none', isoDate(ctlCancelBy) && store.get('leads/keepL').cancelBy === ctlCancelBy && !('cancelBy' in store.get('leads/dupL')), JSON.stringify([ctlCancelBy, store.get('leads/keepL').cancelBy]));
+
+  // 29b2. the other bells of the same envelope: declined, and the link expiring
+  ew = await envelopeWorld();
+  r = await declineEnvelope(ew.esignTok);
+  ok('the signer declines the moved envelope: "Signature declined" goes to the kept customer\'s owner', r.code === 200 && bellsOf('esign_declined').length === 1 && bellsOf('esign_declined')[0].userId === OWNER && bellsOf('esign_declined')[0].leadId === 'keepL' && esignBellsTo(REPB).length === 0, JSON.stringify([r.code, bellsOf('esign_declined').map((x) => [x.userId, x.leadId]), esignBellsTo(REPB)]));
+  ew = await envelopeWorld();
+  const dueAt = rowAt('esign_envelopes', ew.envId).linkExpiresAt;
+  const swept = await ER._runSweep(db, dueAt);   // the in-memory store compares a filter by equality, so "now" is the envelope's own expiry
+  ok('the moved envelope\'s link expires: "Signing link expired" goes to the kept customer\'s owner', swept.expired === 1 && bellsOf('esign_expired').length === 1 && bellsOf('esign_expired')[0].userId === OWNER && esignBellsTo(REPB).length === 0, JSON.stringify([swept, bellsOf('esign_expired').map((x) => [x.userId, x.leadId])]));
+
+  // 29c. an envelope made before its lead carried a company (companyId null): the stamp and the bell rest on the merge trail
+  ew = await envelopeWorld({ legacy: true });
+  ok('premise: the legacy envelope names no company and the merge still moved it', rowAt('esign_envelopes', ew.envId).companyId === null && isMoved(rowAt('esign_envelopes', ew.envId), 'keepL', 'dupL'));
+  r = await signEnvelope(ew.esignTok);
+  ok('legacy envelope: "Document signed" goes to the kept customer\'s owner', r.code === 200 && bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === OWNER && esignBellsTo(REPB).length === 0, JSON.stringify([r.code, bellsOf('esign_completed').map((x) => x.userId)]));
+  ok('...and the KEPT lead gets the cancel-by date (the stamp followed the envelope\'s old owner and found no lead of his)', isoDate(store.get('leads/keepL').cancelBy) && store.get('leads/keepL').cancelBy === ctlCancelBy, String(store.get('leads/keepL').cancelBy));
+
+  // 29d. the other direction, and a chain
+  ew = await envelopeWorld({ dupOwner: OWNER, keepOwner: REPB });
+  r = await signEnvelope(ew.esignTok);
+  ok('the duplicate was the owner\'s and the kept customer is rep B\'s: rep B is told, not the owner', r.code === 200 && bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === REPB && esignBellsTo(OWNER).length === 0, JSON.stringify([r.code, bellsOf('esign_completed').map((x) => x.userId)]));
+  reset();
+  put('users/' + REPB, { companyId: OWNER }); put('users/repCUid8', { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+  put('leads/cL', Object.assign({ userId: 'repCUid8', companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+  ew = await mintReal('aL', 'A', asUser(REPB));
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  r = await signEnvelope(ew.esignTok);
+  ok('A (rep B) -> B (owner) -> C (a third rep): "Document signed" goes to C\'s owner and C is stamped', r.code === 200 && bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === 'repCUid8' && bellsOf('esign_completed')[0].leadId === 'cL' && isoDate(store.get('leads/cL').cancelBy), JSON.stringify([r.code, bellsOf('esign_completed').map((x) => [x.userId, x.leadId]), store.get('leads/cL').cancelBy]));
+
+  // 29e. fail closed: what the server cannot vouch for keeps the old behaviour (the envelope's own owner is told, no lead is stamped)
+  const staysWithOwner = async (what, opts, breakIt) => {
+    const x = await envelopeWorld(opts);
+    const restore = breakIt(x);
+    const q = await signEnvelope(x.esignTok);
+    if (restore) restore();
+    ok('fail closed, ' + what + ': the signing itself still works', q.code === 200 && q.json && q.json.complete === true, JSON.stringify([q.code, q.json]));
+    ok('...the bell stays with the envelope\'s own owner and the kept lead is not stamped', bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === REPB && !('cancelBy' in store.get('leads/keepL')), JSON.stringify([bellsOf('esign_completed').map((y) => y.userId), store.get('leads/keepL').cancelBy]));
+  };
+  await staysWithOwner('a legacy envelope with no merge trail row (a stamp alone is no proof)', { legacy: true }, () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); });
+  await staysWithOwner('a legacy envelope and a trail row of ANOTHER company', { legacy: true }, () => { [...store.entries()].filter(([k]) => k.startsWith('customer_merges/')).forEach(([k, v]) => { v.companyId = OTHER; }); });
+  await staysWithOwner('a legacy envelope and a merge trail that cannot be read', { legacy: true }, () => { failTrailRead = true; return () => { failTrailRead = false; }; });
+  // an envelope that names its company is judged on that company alone: the stamp says nothing once the lead is another company's
+  ew = await envelopeWorld();
+  put('leads/keepL', Object.assign({ userId: OTHER, companyId: OTHER, state: 'OH' }, LEAD_FIELDS));
+  r = await signEnvelope(ew.esignTok);
+  ok('fail closed, the kept lead id now belongs to ANOTHER company: its owner is never addressed, nobody of the old company is told about it on that lead and nothing is stamped', !esignBellsTo(OTHER).length && !esignBellsTo(OWNER).length && !('cancelBy' in store.get('leads/keepL')), JSON.stringify([r.code, bellsOf('esign_completed').map((x) => [x.userId, x.leadId]), store.get('leads/keepL').cancelBy]));
+  // a lead that cannot be read once the envelope is completed: the signing is recorded and still answers 200, the bell follows the envelope's own owner
+  ew = await envelopeWorld();
+  failLeadReadWhenCompleted = ew.envId;
+  r = await signEnvelope(ew.esignTok);
+  failLeadReadWhenCompleted = null;
+  ok('fail closed, the kept lead cannot be read when the bell is written: the signing still answers 200 and the bell follows the envelope\'s own owner', r.code === 200 && r.json && r.json.complete === true && bellsOf('esign_completed').length === 1 && bellsOf('esign_completed')[0].userId === REPB, JSON.stringify([r.code, r.json, bellsOf('esign_completed').map((x) => x.userId)]));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n30. a moved portal link shows the kept customer\'s own shared photos too (third review, Joe 2026-12-20)');
+  // getHomeownerPortalView read only the photos whose userId is the LINK's owner (rep B). After a cross-rep merge both reps' photos sit on the kept
+  // customer, and the page built from rep B's link showed rep B's and dropped the owner's own: an incomplete gallery on a link that "keeps working".
+  // The rep card and every homeowner action (callback, message, upload, rating) still go to the link's owner, on purpose: they are one rep (see the audit note).
+  const galleryOf = async (token) => { const res = await hit('POST', '/portalview', { token }); return { code: res.code, urls: ((res.json && res.json.photos) || []).map((x) => x.url).sort(), rep: res.json && res.json.rep && res.json.rep.displayName }; };
+  const photoRow = (leadId, uid, name, extra) => Object.assign({ leadId, userId: uid, companyId: uid === OTHER ? OTHER : OWNER, sharedWithHomeowner: true, url: 'https://example.test/' + name + '.jpg', phase: 'During' }, extra || {});
+  async function photoWorld(opts) {
+    const o = opts || {};
+    reset();
+    put('users/' + REPB, { companyId: OWNER, displayName: 'Rep Bee' }); put('users/' + OWNER, { companyId: OWNER, displayName: 'Owner Oh' }); put('users/repCUid8', { companyId: OWNER });
+    put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD_FIELDS));
+    put('leads/keepL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD_FIELDS));
+    put('portal_tokens/PORTALDUPTOKEN1', { leadId: 'dupL', ownerUid: REPB, companyId: o.legacy ? null : OWNER, maxUses: 100, uses: 0 });
+    put('photos/pDup', photoRow('dupL', REPB, 'dup'));
+    put('photos/pKeep', photoRow('keepL', OWNER, 'keep'));
+    put('photos/pHidden', photoRow('keepL', OWNER, 'hidden', { sharedWithHomeowner: false }));
+    put('photos/pRepC', photoRow('keepL', 'repCUid8', 'repc'));
+    put('photos/pForeign', photoRow('keepL', OTHER, 'foreign'));
+    if (!o.noMerge) await merge('keepL', 'dupL');
+    return 'PORTALDUPTOKEN1';
+  }
+  let pw = await photoWorld({ noMerge: true });
+  let g = await galleryOf(pw);
+  ok('control (no merge): rep B\'s link shows the photos shared on rep B\'s own customer', g.code === 200 && g.urls.join() === 'https://example.test/dup.jpg', JSON.stringify(g));
+  pw = await photoWorld();
+  ok('premise: the merge moved rep B\'s portal link and every photo onto the kept customer', isMoved(rowAt('portal_tokens', pw), 'keepL', 'dupL') && ['pDup', 'pKeep'].every((id) => rowAt('photos', id).leadId === 'keepL'));
+  g = await galleryOf(pw);
+  ok('the moved link opens', g.code === 200, JSON.stringify(g));
+  ok('...and its gallery has rep B\'s photo AND the kept customer\'s own shared photo', g.urls.indexOf('https://example.test/dup.jpg') !== -1 && g.urls.indexOf('https://example.test/keep.jpg') !== -1, JSON.stringify(g.urls));
+  ok('...and nothing else: not a photo that is not shared, another rep\'s, another company\'s', g.urls.join() === 'https://example.test/dup.jpg,https://example.test/keep.jpg', JSON.stringify(g.urls));
+  ok('the rep card stays the link\'s owner (the one who receives a callback or a message from this page, documented)', g.rep === 'Rep Bee', String(g.rep));
+  // the homeowner's own upload through the KEPT customer's own link is one of the kept customer's shared photos: it shows too
+  pw = await photoWorld();
+  put('photos/pUp', photoRow('keepL', OWNER, 'up', { source: 'homeowner', path: 'homeowner-uploads/' + OWNER + '/keepL/1.jpg', url: 'https://example.test/up.jpg', urlExpiresAt: Date.now() + 10 * 86400000 }));
+  g = await galleryOf(pw);
+  ok('a homeowner upload of the kept customer\'s own shows in the gallery (its URL is only re-signed through the link that uploaded it, as before)', g.urls.indexOf('https://example.test/up.jpg') !== -1, JSON.stringify(g.urls));
+  // a legacy link (no company on it): the merge trail is the proof
+  pw = await photoWorld({ legacy: true });
+  ok('premise: the legacy link names no company and the merge still moved it', rowAt('portal_tokens', pw).companyId === null && isMoved(rowAt('portal_tokens', pw), 'keepL', 'dupL'), JSON.stringify(rowAt('portal_tokens', pw)));
+  g = await galleryOf(pw);
+  ok('legacy link: rep B\'s photo and the kept customer\'s own, nothing else', g.code === 200 && g.urls.join() === 'https://example.test/dup.jpg,https://example.test/keep.jpg', JSON.stringify(g));
+  // fail closed: no proof, no widening (the link still opens, as before, with the link owner's photos only)
+  const galleryStaysNarrow = async (what, breakIt) => {
+    const t = await photoWorld({ legacy: true });
+    const restore = breakIt();
+    const q = await galleryOf(t);
+    if (restore) restore();
+    ok('fail closed, ' + what + ': the link opens and shows only the link owner\'s photos', q.code === 200 && q.urls.join() === 'https://example.test/dup.jpg', JSON.stringify(q));
+  };
+  await galleryStaysNarrow('a legacy link with no merge trail row (a stamp alone is no proof)', () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); });
+  await galleryStaysNarrow('a legacy link and a trail row of ANOTHER company', () => { [...store.entries()].filter(([k]) => k.startsWith('customer_merges/')).forEach(([k, v]) => { v.companyId = OTHER; }); });
+  await galleryStaysNarrow('a legacy link and a merge trail that cannot be read', () => { failTrailRead = true; return () => { failTrailRead = false; }; });
+  // a link with no merge stamp is never widened, whoever owns the lead it names
+  pw = await photoWorld({ noMerge: true });
+  put('portal_tokens/PORTALPLAINTOKEN', { leadId: 'keepL', ownerUid: REPB, companyId: OWNER, maxUses: 100, uses: 0 });
+  g = await galleryOf('PORTALPLAINTOKEN');
+  ok('a link carrying no merge stamp keeps the old gallery (only its own owner\'s photos), even on another rep\'s customer', g.code === 200 && g.urls.length === 0, JSON.stringify(g));
   }
 
   srv.close();
