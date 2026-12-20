@@ -1763,7 +1763,36 @@ const openUploadDoc = function(){
 // matched an onclick="fillAndGenerate('x')" the rows no longer carry, so no
 // Blank button ever existed. goTo('docs') now calls it after hydration; it
 // reads data-target from the data-action="docgen" rows and is idempotent.
+// "Your PDF Templates" (/pro/pdf-templates, 2026-12-18): one row under the
+// Roofing Contract. Built here, not in dashboard.html, because that page sits
+// at its size ceiling (tests/dashboard-boot-budget). Idempotent.
+function _injectPdfTemplatesRow() {
+  var contract = document.querySelector('.tl-doc-row[data-action="docgen"][data-target="contract"]');
+  if (!contract || !contract.parentNode || contract.parentNode.querySelector('a.tl-doc-row[href="/pro/pdf-templates"]')) return;
+  function part(tag, cls, text) {
+    var n = document.createElement(tag);
+    n.className = cls;
+    if (text) n.textContent = text;
+    return n;
+  }
+  var row = part('a', 'tl-doc-row');
+  row.setAttribute('href', '/pro/pdf-templates');
+  row.appendChild(part('div', 'tl-doc-icon chip-green', '\uD83D\uDCCE'));
+  var info = part('div', 'tl-doc-info');
+  info.appendChild(part('div', 'tl-doc-name', 'Your PDF Templates'));
+  info.appendChild(part('div', 'tl-doc-desc', 'Upload your own contract PDF, fill it for a customer, and make a signing link to share yourself'));
+  row.appendChild(info);
+  row.appendChild(part('div', 'tl-doc-arrow', '\u2192'));
+  var body = contract.parentNode;
+  var kids = body.children;
+  var at = Array.prototype.indexOf.call(kids, contract);
+  body.insertBefore(row, kids[at + 1] || null);
+  var count = body.parentNode && body.parentNode.querySelector('.tl-cat-count');
+  if (count) count.textContent = body.querySelectorAll('.tl-doc-row').length + ' docs';
+}
+
 function _injectBlankButtons() {
+  if (typeof _injectPdfTemplatesRow === 'function') _injectPdfTemplatesRow();
   // CRM audit 2026-11-06 (VW-F56): rows and category headers are divs with
   // data-action. Make them reachable by Tab and open them with Enter / Space.
   document.querySelectorAll('.tl-doc-row, .tl-cat-header').forEach(function(el) {

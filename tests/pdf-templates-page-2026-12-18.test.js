@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { parseTags } = require('./lib/src-kit');
+const { parseTags, sliceFn, makeDom } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -79,8 +79,23 @@ function makeGen(listImpl) {
   ok('the homeowner box is only filled by the "Use the customer record\'s name" button', (page.match(/ENTRY_INPUTS\.homeownerName\.value\s*=\s*leadName/g) || []).length === 1);
   const form = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/pdf-templates.html'), 'utf8'));
   ok('the fill form has the typed boxes', ['ptHomeowner', 'ptAddress', 'ptSignerName', 'ptSignerRole', 'ptPrice', 'ptDown', 'ptBalance', 'ptSupplements', 'ptUseRecordName'].every((id) => form.byId(id)));
-  const dash = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8');
-  ok('the Template Library links to /pro/pdf-templates', dash.includes('href="/pro/pdf-templates"'));
+  // The Template Library row is built by dashboard-ui.js (dashboard.html is at its size ceiling).
+  {
+    const { document } = makeDom();
+    document.body.innerHTML = '<div class="tl-cat"><div class="tl-cat-header"><span class="tl-cat-count">5 docs</span></div><div class="tl-cat-body">'
+      + '<div class="tl-doc-row" data-action="docgen" data-target="contract"><div class="tl-doc-arrow">x</div></div>'
+      + '<div class="tl-doc-row" data-action="docgen" data-target="work_authorization"></div></div></div>';
+    const ui = fs.readFileSync(path.join(ROOT, 'docs/pro/js/dashboard-ui.js'), 'utf8');
+    const ctx = { document, Array };
+    vm.createContext(ctx);
+    vm.runInContext(sliceFn(ui, '_injectPdfTemplatesRow') + ';_injectPdfTemplatesRow();_injectPdfTemplatesRow();', ctx);
+    const rows = document.querySelectorAll('.tl-doc-row');
+    const link = rows[1];
+    ok('the Template Library gets one "Your PDF Templates" row, right under the Roofing Contract',
+      rows.length === 3 && link.tagName === 'A' && link.getAttribute('href') === '/pro/pdf-templates' && rows[2].getAttribute('data-target') === 'work_authorization'
+      && link.querySelector('.tl-doc-name').textContent === 'Your PDF Templates');
+    ok('…and the category count counts it', document.querySelector('.tl-cat-count').textContent === '3 docs');
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
