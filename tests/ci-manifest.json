@@ -11,6 +11,7 @@
   ],
   "node": [
     "checkout-owner-admin-only-2026-12-16.test.js",
+    "ready-to-build-2026-12-17.test.js",
     "claim-timing-2026-12-17.test.js",
     "claim-evidence-log-2026-12-17.test.js",
     "call-customer-words-2026-12-17.test.js",
@@ -60,6 +61,7 @@
     "payment-reversal-2026-11-14.test.js",
     "stripe-duplicate-payment-2026-12-15.test.js",
     "customer-dedup-2026-12-15.test.js",
+    "customer-match-archived-property-2026-12-17.test.js",
     "project-consent-ui-2026-11-09.test.js",
     "draft-project-page-2026-11-09.test.js",
     "match-job-photos-2026-11-09.test.js",
@@ -471,6 +473,7 @@
     "docs-view-2026-11-06.test.js",
     "monthly-overhead-logic.test.js",
     "team-roles-2026-11-06.test.js",
+    "team-list-company-admin-2026-12-16.test.js",
     "st-f46-2026-11-08.test.js",
     "notif-bell-merge.test.js",
     "settings-ui-2026-11-06.test.js",
