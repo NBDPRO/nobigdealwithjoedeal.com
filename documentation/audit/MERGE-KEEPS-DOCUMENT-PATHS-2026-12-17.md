@@ -383,8 +383,9 @@ matched the old call shape `{ ownerUid: info.ownerUid }` as source text; it now 
 assertion, so the source-pin ratchet is unchanged; the stamp-with-no-owner mutant turns it red). Where `customerUid` comes from is
 pinned by behaviour in section 28, not by text. No other test changed.
 
-**Still the token's owner, on purpose, pre-existing and not widened here** (the same class, found while checking this): the
-homeowner's actions on a moved **portal** link (messages, callback requests, photos, ratings, an approval and the other twelve
+**Still the token's owner, on purpose, pre-existing and not widened here** (the same class, found while checking this; **updated
+2026-12-20: the homeowner's actions on a moved portal link are no longer in this list, see "Round 7b: portal alerts follow the kept
+owner" below**): the homeowner's actions on a moved **portal** link (messages, callback requests, photos, ratings, an approval and the other twelve
 notifications in `portal.js`, each addressed to `tok.ownerUid`), the Secure Document Link's "viewing right now" bell
 (`doc-link-serve.js`) and the portal visit log (`customer-audit.js` writes `ownerUid: tok.ownerUid`, so the owner-scoped
 activity queries do not show a moved link's visits to the kept owner). They already behaved this way for a portal or review link
@@ -451,6 +452,8 @@ They read `users/<tok.ownerUid>` and address the callback request, message, uplo
 the token's owner). Naming the kept customer's owner on the card while the callback still goes to rep B would send the homeowner
 to one rep and the request to another; the card names the rep who receives what the page sends, which is consistent. Re-pointing
 the card and the twelve portal notifications together is the one-helper-away change listed above, and is still Joe's to ask for.
+**(2026-12-20, Round 7b below: the actions and their alerts were re-pointed at Joe's word; the card, booking link and review link
+were not, and the card now names a different rep than the one who receives what the page sends. That is the open question there.)**
 
 **Left, found while building this (neither is in the reviewers' list; both pre-existing, both reproduced):**
 
@@ -466,6 +469,94 @@ the card and the twelve portal notifications together is the one-helper-away cha
   stored URL; the 7-day re-sign (`_refreshHomeownerPhotoUrls`) only covers the link owner's own uploads, and it still runs for the
   kept customer's own link, which writes the fresh URL back to the photo. Two older suites pin that call as the only one, so a second
   call for the kept owner was left out.
+
+## Round 7b: portal alerts follow the kept owner (2026-12-20, Joe)
+
+Joe's answer to the open item above: what the homeowner does on a portal link a merge moved is told to the rep who owns the customer
+NOW. A moved link keeps its first rep's uid as `ownerUid` (the files and uploads sit under it), so after rep B's customer was merged
+into the owner's, the callback, message, photo, rating, warranty-claim and estimate-view bells and timeline rows, the owner field of the
+photo and message rows, and the portal visit log all went to rep B, and the customer's own owner heard nothing. The bell reads
+`notifications` by `userId` (nothing in `functions/` sends an SMS, push or email from these rows), so the fix is the uid each row carries.
+
+**Every use of the link's owner, classified** (`portal.js` unless a file is named; the classes are the ones the task set: alert
+recipient, row owner, storage path, tenant key, rep display, other):
+
+| Site | What it uses `ownerUid` for | Class | Round 7b |
+| --- | --- | --- | --- |
+| `getHomeownerPortalView`, `EVA.recordEstimateView` | the viewed alert | alert recipient | already the kept owner (`estimate-view-alert.js` `ownerAgrees`, Round 7); unchanged |
+| `getHomeownerPortalView`, `users/<ownerUid>` | the "your rep" card, booking link, review link | rep display | **unchanged, on purpose** (open question below) |
+| `getHomeownerPortalView`, photos `userId ==` the link owner (+ the kept owner's, third review) | the gallery's tenant guard | tenant guard | unchanged |
+| `getHomeownerPortalView`, `recordInPortalTenant(e, ['ownerUid'], tenant)` (two), `portal-authz.js` `portalTenant` | which uids may own a lead-keyed record | tenant check | unchanged |
+| `reviewTenantKey`, `getEstimateForView` `_evTenantKey` / `tenantKey`, `sendPortalMessage` fallback to `tok.ownerUid`, `share-ssr.js` `tenantKey`, `customer-audit.js` `metricTarget` | `lead.companyId \|\| tok.ownerUid` | tenant key | unchanged |
+| `_isHomeownerUploadPath`, `_refreshHomeownerPhotoUrls`, the upload's `homeowner-uploads/<ownerUid>/<lead>/` path, the lead-delete clean-up's `portals/` paths | where the files sit | storage path | unchanged |
+| `uploadHomeownerPhoto`, `getUser(tok.ownerUid)` | the photo's `companyId` (claims.companyId or the uid) | tenant key | unchanged (read from the link owner's claims, as before) |
+| `uploadHomeownerPhoto`, `photos.userId` | the row the rep's gallery reads by uid | row owner | **re-pointed** |
+| `uploadHomeownerPhoto`, notification `homeowner_upload` | the bell | alert recipient | **re-pointed** |
+| `requestCallback`, activity `callback_request` | timeline row | row owner | **re-pointed** |
+| `requestCallback`, notification `homeowner_callback` | the bell | alert recipient | **re-pointed** |
+| `reportWarrantyClaim`, activity `warranty_claim_reported` and notification `homeowner_warranty_claim` | timeline row, the bell | row owner, alert recipient | **re-pointed** |
+| `submitCustomerRating`, activity and notification `customer_rating` | timeline row, the bell | row owner, alert recipient | **re-pointed** |
+| `submitCustomerRating`, `users/<ownerUid>` `googleReviewUrl` | the public review link, the same one the page shows | rep display | unchanged (stays consistent with the card) |
+| `sendPortalMessage`, `portal_messages.ownerUid`, activity `portal_message_in` and notification `portal_message` | thread owner field, timeline row, the bell | row owner, alert recipient | **re-pointed** |
+| `sendPortalMessage`, `companyId` on the thread and the activity row | the thread's tenant key | tenant key | unchanged (`tok.companyId` still means what it did: the new `link` field rides beside `tok`) |
+| `getEstimateForView`, activity `estimate_viewed` | timeline row | row owner | **re-pointed** |
+| `customer-audit.js` `recordCustomerEvent`, `customerAuditEvents.ownerUid` | who may read the visit (`firestore.rules`) and who `onEstimateViewedStrike` pushes the "customer is viewing" card to | row owner, alert recipient | **re-pointed** |
+| `createPortalToken` revoke path (`tokenData.ownerUid !== uid`) | a rep revoking his own link | rep authorization | unchanged |
+| `deal-acceptance.js`, `portal-moments.js` (`portalUrlFor`) | reuse a live link only when its owner is the lead's owner | link reuse | unchanged: a moved link is not reused for the kept owner, a fresh one is minted |
+| `share-ssr.js`, `users/<ownerUid>` | the share preview's rep line | rep display | unchanged |
+
+Not a portal link, so not in scope: the Secure Document Link's "viewing right now" bell and 24-hour reminder (`doc-link-serve.js`,
+`doc-link-ping.js`, `doc-link-followup.js`, on `report_share_tokens`) and the deal room (`deal-acceptance.js`, `deal_accept_tokens`, which the
+merge does not move). Both still go to the token's `ownerUid`, as listed above.
+
+**What was built.** `path-owner.js` `keptOwnerForRequest(db, req, row, leadId, knownLead)`, one helper, wraps `keptCustomerOwner`
+(the same proof the signing link and the e-sign envelope use: the link's company is the lead's, or, for a link with no company, the
+server's `customer_merges` trail says the stamped lead was merged into this one inside the lead's company):
+
+- a link with no merge stamp answers its own `ownerUid` with **no read at all** (the ordinary path costs nothing, pinned by counting
+  merge-trail queries for an unmerged link, the kept customer's own link and a link a rep made on a customer another rep owns);
+- a moved link costs one lead read (none when the handler already holds the lead: the warranty claim, the rating and the estimate
+  view pass it) and, for a link with no company, the trail walk;
+- the answer is memoized on the request object (a `WeakMap`), so a handler that asks twice asks once;
+- it never rejects: an unreadable lead or trail, a stamp nothing the server wrote vouches for, a kept lead with no owner, all answer
+  the link's own `ownerUid`, exactly as before. A homeowner's action never fails because a rep's alert could not be addressed.
+
+`portal.js` carries the three fields the helper needs (`ownerUid`, `mergedFromLeadId`, `companyId`) as a separate `link` on what the
+quota transactions return (`_linkOf`), so `tok.companyId` keeps its old meaning in `sendPortalMessage`. Each handler asks once,
+before its first rep-addressed write, and uses the answer for the activity row, the row's owner field and the bell.
+
+**Tests** (section 31 of `tests/customer-merge-keeps-paths-2026-12-17.test.js`, 94 pins, real handlers, the real portal-token writer
+and the real merge; written first, 32 pins failed on the old code with every alert addressed to rep B):
+
+- the seven actions (photo upload, callback, warranty claim, rating, message, estimate view, the visit log) on an unmerged link, the
+  kept customer's own link and a link with no stamp: unchanged, and no trail read;
+- the same seven on a moved link that names the company, a moved link that names none (the trail is the proof), and a two-hop chain
+  A (rep B) to B (the owner) to C (a third rep), with and without a company: the kept customer's owner is told, never rep B;
+- unproven stamps (a stamp with no trail row, with forged `mergedInto` / `mergedLeadIds` on the leads; a trail row of another
+  company; the kept lead id created again by another company; a merge trail that cannot be read): every rep-addressed field stays
+  with the link's own owner and nothing names the stranger;
+- what must not move: the photo's storage path and claim-derived `companyId`, the thread's `companyId`, the rep card;
+- the strike push of an `estimate_view` audit row lands on the kept owner;
+- the helper alone: no read without a stamp, one read per request, a lead already in hand is not read again, an unreadable lead, a
+  lead with no owner and a stamp that is not a lead id all answer the link's own owner.
+
+Mutants killed: never re-pointing, believing the stamp without the proof, no `catch` on the lookup, no per-request memo, the portal
+dropping the stamp from its `link`, `customer-audit.js` and the message and estimate-view rows each reverting alone, and the photo's
+tenant key following the new uid.
+
+**Left, said plainly.**
+- **The card names a different rep than the one who receives what the page sends.** After a cross-rep merge the "your rep" card, the
+  booking link and the public review link still read the link owner (rep B), while the callback, message, photo and rating now go to the
+  kept customer's owner. Re-pointing the card is a separate display decision and was left for Joe (it changes what a homeowner sees,
+  and whose phone number and review link the page shows).
+- **A homeowner upload through a moved link is stored under rep B's uid** (`homeowner-uploads/<repB>/<kept>/`, a storage path, unchanged)
+  but its `photos` row now carries the kept owner's `userId`. The moved link's gallery shows it (the kept owner's photos are read, third
+  review) and re-signs its URL (the path check uses the link owner's uid); the **kept customer's own link** shows it with the URL stored
+  at upload, which is not re-signed after seven days because that refresh only trusts paths under the viewing link's own uid. The same
+  limit the third review wrote down for the kept owner's homeowner uploads; before this change that upload would not have shown on the
+  kept owner's link at all.
+- Not changed: the Secure Document Link's bell and reminder, and the deal room (not portal links, see above); the portal view's
+  `recordEstimateView` (already routes to the kept owner).
 
 ## Checks left on purpose
 
@@ -578,4 +669,4 @@ over merged recordings (one hop, a chain, a copy renamed by the merge, a row wit
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
 of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
 company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
-separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer). Section 27 (2026-12-20) makes every row with the real code (`createSignRequest`, `createEstimateReviewLink`, `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`, `writePortalToken`): a team company and an older solo account, the preview, both delete orders, a two-hop chain, the viewed alert, who proves a row (the lead's owner, the company id, a user of the company), twelve rows that must stay put, a lead id freed and created again by another company, a rep who left, and an unreadable users record that stops the merge before any write. Section 28 (2026-12-20, second review) signs a moved real signing link through the real `createSignRequest` and `submitSignature`: who is told and whose lead is stamped, both directions, a chain, the duplicate removed first, the failed-save and failed-stamp fallbacks, and five cases that keep the old behaviour.
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer). Section 27 (2026-12-20) makes every row with the real code (`createSignRequest`, `createEstimateReviewLink`, `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`, `writePortalToken`): a team company and an older solo account, the preview, both delete orders, a two-hop chain, the viewed alert, who proves a row (the lead's owner, the company id, a user of the company), twelve rows that must stay put, a lead id freed and created again by another company, a rep who left, and an unreadable users record that stops the merge before any write. Section 28 (2026-12-20, second review) signs a moved real signing link through the real `createSignRequest` and `submitSignature`: who is told and whose lead is stamped, both directions, a chain, the duplicate removed first, the failed-save and failed-stamp fallbacks, and five cases that keep the old behaviour. Sections 29 and 30 (third review) are the moved e-sign envelope's bells and the moved portal link's gallery. Section 31 (Round 7b, 2026-12-20) is the homeowner's seven actions on a moved portal link, through the real handlers: who is told on a moved link, a chain, an unmerged link, the kept customer's own link and four kinds of unproven stamp, plus the helper on its own.
