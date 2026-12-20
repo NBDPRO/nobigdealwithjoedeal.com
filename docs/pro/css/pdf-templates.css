@@ -1,0 +1,37 @@
+/* pdf-templates.css — /pro/pdf-templates. Layers on esign.css (tokens,
+   top bar, inputs, buttons). */
+
+.pt-back { color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; opacity: .85; }
+.pt-back:hover { opacity: 1; }
+
+.pt-main { flex: 1 1 auto; width: 100%; max-width: 720px; margin: 0 auto; padding: 18px 14px 40px; display: flex; flex-direction: column; gap: 14px; }
+.pt-status { margin: 0; font-size: 14px; color: var(--es-muted); }
+.pt-status.bad { color: var(--es-bad); font-weight: 700; }
+
+.pt-card { background: #fff; border: 1px solid var(--es-line); border-radius: 14px; padding: 18px 16px; display: flex; flex-direction: column; gap: 10px; }
+.pt-card h2 { margin: 0; font-size: 17px; }
+.pt-label { font-size: 12px; font-weight: 800; color: var(--es-muted); text-transform: uppercase; letter-spacing: .04em; }
+
+.pt-file { display: inline-block; position: relative; overflow: hidden; align-self: flex-start; }
+.pt-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.pt-file span { display: inline-block; background: var(--es-orange); color: #fff; border-radius: 10px; padding: 12px 22px; font-weight: 800; font-size: 15px; cursor: pointer; }
+
+.pt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.pt-item { border: 1px solid var(--es-line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pt-item-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pt-item-title { font-weight: 800; font-size: 15px; }
+.pt-item-meta { font-size: 12px; color: var(--es-muted); }
+.pt-badge { font-size: 11px; font-weight: 800; color: #fff; background: var(--es-ink); border-radius: 999px; padding: 2px 8px; }
+.pt-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.pt-check input { width: 18px; height: 18px; }
+
+.pt-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pt-linkbtn { display: inline-flex; align-items: center; text-decoration: none; color: var(--es-ink); }
+.pt-select { min-height: 150px; }
+.pt-result { border-top: 1px solid var(--es-line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pt-result p { margin: 0; font-size: 14px; }
+.pt-linkbox { display: flex; flex-direction: column; gap: 8px; }
+
+.pt-entries { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--es-line); padding-top: 10px; }
+.pt-entry { display: flex; flex-direction: column; gap: 6px; }
+.pt-textarea { min-height: 110px; resize: vertical; font: inherit; }
