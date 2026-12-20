@@ -79,16 +79,16 @@ function makeGen(listImpl) {
   ok('the homeowner box is only filled by the "Use the customer record\'s name" button', (page.match(/ENTRY_INPUTS\.homeownerName\.value\s*=\s*leadName/g) || []).length === 1);
   const form = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/pdf-templates.html'), 'utf8'));
   ok('the fill form has the typed boxes', ['ptHomeowner', 'ptAddress', 'ptSignerName', 'ptSignerRole', 'ptPrice', 'ptDown', 'ptBalance', 'ptSupplements', 'ptUseRecordName'].every((id) => form.byId(id)));
-  // The Template Library row is built by dashboard-ui.js (dashboard.html is at its size ceiling).
+  // The Template Library row is built by document-generator.js (the lazy docgen bundle; dashboard.html and the boot scripts are at their size ceilings).
   {
     const { document } = makeDom();
     document.body.innerHTML = '<div class="tl-cat"><div class="tl-cat-header"><span class="tl-cat-count">5 docs</span></div><div class="tl-cat-body">'
       + '<div class="tl-doc-row" data-action="docgen" data-target="contract"><div class="tl-doc-arrow">x</div></div>'
       + '<div class="tl-doc-row" data-action="docgen" data-target="work_authorization"></div></div></div>';
-    const ui = fs.readFileSync(path.join(ROOT, 'docs/pro/js/dashboard-ui.js'), 'utf8');
-    const ctx = { document, Array };
+    const dg = fs.readFileSync(path.join(ROOT, 'docs/pro/js/document-generator.js'), 'utf8');
+    const ctx = { document, Array }; ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(sliceFn(ui, '_injectPdfTemplatesRow') + ';_injectPdfTemplatesRow();_injectPdfTemplatesRow();', ctx);
+    vm.runInContext(sliceFn(dg, '_injectPdfTemplatesRow') + ';window._injectPdfTemplatesRow();window._injectPdfTemplatesRow();', ctx);
     const rows = document.querySelectorAll('.tl-doc-row');
     const link = rows[1];
     ok('the Template Library gets one "Your PDF Templates" row, right under the Roofing Contract',
