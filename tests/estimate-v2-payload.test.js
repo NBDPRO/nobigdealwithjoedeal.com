@@ -41,6 +41,9 @@ function loadV2UI() {
   const win = {}; win.window = win;
   win.EstimateLogic = { resolveEstimate: () => ({}), buildContext: (x) => x, MEASUREMENT_VARS: [] };
   win.EstimateBuilderV2 = { loadSettings: () => ({ countyTax: {} }), calculateAllTiers: () => ({}), calculatePerSq: () => ({}) };
+  // The dashboard loads customer-estimate-rows.js before the builder: its
+  // spreadCents puts the O&P into the line prices (Joe 2026-12-14).
+  win.NBDCustomerEstimateRows = require(path.join(__dirname, '..', 'docs/pro/js/customer-estimate-rows.js'));
   const sandbox = {
     window: win,
     console: { log() {}, warn() {}, error() {} },
@@ -110,20 +113,21 @@ ok('single-quote: lines=[] (Scope table suppressed)', Array.isArray(sq.lines) &&
 ok('single-quote: headline total preserved (2820)', sq.total === 2820);
 ok('single-quote: cover/summary copy is single-quote flavored (no "three tiers")', !/three tiers|Good \/ Better \/ Best/i.test(JSON.stringify(sq.summary) + sq.coverSub));
 
-// A non-single format keeps its line items (regression guard) — now at RETAIL
-// plus an explicit O&P row (money-math sweep 2026-07-18: the server-rendered
-// proposal printed the internal COST basis with $0.00 unit prices).
+// A non-single format keeps its line items (regression guard) — at RETAIL
+// (money-math sweep 2026-07-18: the server-rendered proposal printed the
+// internal COST basis with $0.00 unit prices), with the O&P spread into the
+// line prices and no O&P row (Joe 2026-12-14: O&P is internal).
 const ins = T.buildEstimatePayload('insurance-scope', est, metaNoTiers);
-ok('insurance-scope: lines preserved (2 scope + O&P row)', Array.isArray(ins.lines) && ins.lines.length === 3);
+ok('insurance-scope: lines preserved (2 scope lines, no O&P row)', Array.isArray(ins.lines) && ins.lines.length === 2);
 ok('insurance-scope: tiers=false (no meta.tiers)', ins.tiers === false);
-ok('server lines: line A at retail w/ persisted 40% markup (1900, not cost 1500)',
-  ins.lines[0].lineTotal === 1900 && ins.lines[0].unitPrice === 190);
-ok('server lines: labor-only line B stays 450 (margin via O&P)', ins.lines[1].lineTotal === 450);
-ok('server lines: O&P row labeled + priced (20% → 470)',
-  /Overhead & Profit \(20%\)/.test(ins.lines[2].description) && ins.lines[2].lineTotal === 470);
+ok('server lines: line A at retail w/ persisted 40% markup + its O&P share (1900 + 380, not cost 1500)',
+  ins.lines[0].lineTotal === 2280 && ins.lines[0].unitPrice === 228);
+ok('server lines: labor-only line B 450 + its 90 O&P share', ins.lines[1].lineTotal === 540);
+ok('server lines: no O&P row prints',
+  !ins.lines.some((l) => /Overhead/i.test(l.description)));
 ok('server lines: Σ lineTotal == subtotal (2820)',
   Math.abs(ins.lines.reduce((s, l) => s + l.lineTotal, 0) - ins.subtotal) < 0.01);
-ok('server lines: stats card counts scope lines only (2, not the O&P row)',
+ok('server lines: stats card counts scope lines (2)',
   (ins.stats.find(s => s.label === 'Line Items') || {}).value === '2');
 // Per-SQ estimates: lines are the internal cost basis while subtotal/total are
 // the selected TIER price — the payload must suppress the table entirely.
@@ -156,13 +160,14 @@ ok('retail-quote+meta.tiers: tiers=true (GBB preserved)', rq.tiers === true && A
     ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js', f), 'utf8'), ctx));
     return w.EstimateFinalization;
   };
-  const withApr = { financingTiers: [{ months: 60, apr: 9.99 }], estimateScope: { magneticSweepPasses: 3, changeOrderRates: { extraLayerPerSquareCents: 4500 } } };
+  // 2026-12-17: the line is off unless the company turns it on and names its partner.
+  const withApr = { financingTiers: [{ months: 60, apr: 9.99 }], showMonthlyPaymentLine: true, financePartner: 'Example Lending', estimateScope: { magneticSweepPasses: 3, changeOrderRates: { extraLayerPerSquareCents: 4500 } } };
   V2WIN.EstimateFinalization = finWith(withApr);
   const pay = T.buildEstimatePayload('retail-quote', est, metaWithTiers);
   const want = [15000, 16500, 18500].map((t) => S.financeLine(withApr, t));
   ok('payload: each tier card carries the payment for its own total', want.every(Boolean) && new Set(want).size === 3 && JSON.stringify(pay.tierList.map((t) => t.payLine)) === JSON.stringify(want));
   ok('payload: the $16,500 card reads $350.50 a month for 60 months at 9.99% APR', pay.tierList[1].payLine === 'As low as $350.50 a month for 60 months at 9.99% APR');
-  ok('payload: the disclaimer rides along', pay.financeNote === 'Estimated payment, subject to credit approval. Not an offer of credit.');
+  ok('payload: the disclaimer rides along, naming the company\'s partner', pay.financeNote === S.monthlyNote(withApr) && /Example Lending/.test(pay.financeNote) && /Not an offer of credit\.$/.test(pay.financeNote) && pay.totalPayLine === null, pay.financeNote);
   // The scope block in the same payload is the company's own: its sweep count and its rate, and nothing it did not set.
   const sc = pay.scope || {};
   ok('payload: scope carries the company\'s sweep count and rate, the standard lists and no rate it did not set',

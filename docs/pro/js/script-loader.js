@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=39'
+      'js/close-board.js?v=40'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -119,7 +119,7 @@
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
-      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=3', 'js/job-cost-audit.js?v=4',
+      'css/job-cost-audit.css?v=1', 'js/job-cost-audit-logic.js?v=4', 'js/job-cost-audit.js?v=5',
       // Sub payments sorter (2026-10-19): inert until the subPaymentsSorter flag is on.
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
@@ -155,9 +155,11 @@
     money: [
       'js/stripe-ledger-ui-logic.js?v=1',
       'js/stripe-ledger-panel.js?v=5',
+      // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
+      'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=7',
-      'js/money-dashboard.js?v=18'
+      'js/invoice-reminder.js?v=8',
+      'js/money-dashboard.js?v=19'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -190,7 +192,7 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=7',
+      'js/catchup-logic.js?v=8',
       'css/catchup.css?v=2',
       'js/catchup.js?v=6'
     ],
@@ -208,7 +210,10 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7'
+      'js/rep-report-generator.js?v=7',
+      // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
+      'js/seven-basics-logic.js?v=1',
+      'js/reports-basics.js?v=1'
     ],
     // Analytics & Leaderboard (2026-12-10, boot budget): analytics-kpi.js was a
     // start-up <script> tag (39 KB shipped). goTo('board') loads it and renders
@@ -232,7 +237,7 @@
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=51',
       'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=21', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -314,16 +319,16 @@
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
-      'js/estimate-labor-catalog.js?v=2',
-      'js/estimate-builder-v2.js?v=15',
-      'js/estimate-catalog-xactimate.js?v=5',
-      'js/estimate-logic-engine.js?v=10',
+      'js/estimate-labor-catalog.js?v=3',
+      'js/estimate-builder-v2.js?v=17',
+      'js/estimate-catalog-xactimate.js?v=6',
+      'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=3',
+      'js/margin-floor.js?v=4',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -344,25 +349,25 @@
       'js/estimate-finalization.js?v=26',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=115',
+      'js/estimate-v2-ui.js?v=119',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=13',
+      'js/estimate-v3-wizard.js?v=14',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=6',
-      'js/supplement-ui.js?v=5',
+      'js/estimate-supplement.js?v=7',
+      'js/supplement-ui.js?v=6',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=10',
-      'js/job-templates.js?v=15',
+      'js/job-templates-data.js?v=12',
+      'js/job-templates.js?v=16',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=40',
+      'js/job-templates-ui.js?v=41',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -388,7 +393,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=14',
+      'js/photo-engine.js?v=15',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -403,8 +408,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=8',
-      'js/photo-report.js?v=6'
+      'js/inspection-report-engine.js?v=9',
+      'js/photo-report.js?v=7'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -549,7 +554,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=50'
+      'js/call-center-view.js?v=51'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -561,8 +566,8 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=1',
-      'js/tenant-account-ui.js?v=21',
+      'js/tenant-rules-settings.js?v=3',
+      'js/tenant-account-ui.js?v=22',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

@@ -61,7 +61,9 @@ async function resolveCompany({ tok, tokLead, profile }) {
       };
     },
   };
-  const sb = { db, tok, tokLead, PORTAL_NBD_OWNER_UID: NBD_UID, logger: { warn() {} }, String, RegExp };
+  // safeEstimate without tiers: the slice now ends with the proposal-order block
+  // (2026-12-16), which has nothing to order here.
+  const sb = { db, tok, tokLead, PORTAL_NBD_OWNER_UID: NBD_UID, logger: { warn() {} }, String, RegExp, safeEstimate: { tiers: null } };
   return vm.runInNewContext('(async () => {\n' + slice + '\nreturn company;\n})()', sb, { filename: 'portal-getEstimateForView-company.js' });
 }
 

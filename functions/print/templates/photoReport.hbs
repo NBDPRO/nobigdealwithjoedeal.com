@@ -27,7 +27,8 @@
   }
   notes { coverLetter, summaryBody, closing }   — rep-authored prose
   sections[] { id, title, blurb, note, photos[] }
-  photos[]   { url, n, caption, location, damageType, severity, dateLabel }
+  photos[]   { url, n, caption, location, damageType, severity, dateLabel, scaleNote }
+             dateLabel reads "Uploaded <date>" when only the upload day is known.
              `n` is precomputed by the caller so numbering stays one
              decision made in one place, not re-derived per section here.
   toc[]      { title, count, note }
@@ -176,6 +177,9 @@
             {{#if this.damageType}}<strong>{{this.damageType}}</strong>{{#if this.caption}} · {{/if}}{{/if}}
           {{/unless}}{{this.caption}}
         </div>
+        {{!-- The rep's scale reference ("chalk circle = 1 test square"),
+             2026-12-17. Printed whenever it is set. --}}
+        {{#if this.scaleNote}}<div class="photo-loc pr-scale">Scale: {{this.scaleNote}}</div>{{/if}}
         <div class="pr-tile-foot">
           {{#if this.severity}}{{#unless (eq ../../opts.showSeverity false)}}
             <span class="sev {{severityClass this.severity}}" style="font-size:7pt;padding:1pt 5pt;">{{this.severity}}</span>
@@ -245,7 +249,7 @@
        variants pipeline re-encodes to WebP. An attestation on a document a
        carrier may rely on has to describe what actually happened, and say
        plainly when a frame carries annotation. --}}
-  <p style="line-height:1.65;">The photographs in this report were captured at the property described above by {{company.footerName}} personnel. Images are reproduced from the originals, resized and re-encoded for printing. {{#if hasAnnotated}}Frames marked <strong>Annotated</strong> carry measurement or callout markup added by the inspector; {{/if}}unmodified original files are available on request.</p>
+  <p style="line-height:1.65;">The photographs in this report were captured at the property described above by {{company.footerName}} personnel. Images are reproduced from the originals, resized and re-encoded for printing. {{#if hasAnnotated}}Frames marked <strong>Annotated</strong> carry measurement or callout markup added by {{company.footerName}}; {{/if}}unmodified original files are available on request.</p>
 </section>
 {{/if}}
 
