@@ -261,9 +261,15 @@
 
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
-    if (tiers && tierOrder().some(function (k) { return tiers[k]; })) {
+    // 2026-12-16 (Joe): in the company's proposal order — the server sends
+    // est.tierOrder (getEstimateForView, the packages to show, in order);
+    // without it the cards print cheapest first as before.
+    const sentOrder = Array.isArray(est.tierOrder)
+      ? est.tierOrder.filter(function (k) { return tierOrder().indexOf(k) !== -1 && tiers && tiers[k]; }) : [];
+    const shownOrder = sentOrder.length ? sentOrder : tierOrder();
+    if (tiers && shownOrder.some(function (k) { return tiers[k]; })) {
       html += '<div class="ev-section-title">Choose your tier</div>';
-      tierOrder().forEach(function (k) {
+      shownOrder.forEach(function (k) {
         const t = tiers[k];
         if (!t) return;
         const featured = (k === est.tier);
