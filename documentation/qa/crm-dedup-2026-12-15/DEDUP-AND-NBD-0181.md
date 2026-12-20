@@ -146,10 +146,24 @@ change referral rewards) and the unknown-number text convert
        (`thursdayCallerLookup` / `buildLookupResponse`, same helper), which read
        two cards on one phone as an unknown caller; archived-only gets the plain
        greeting and the call is still taken.
-     - *Inbound texts* (`sms-functions.js` `incomingSMS`, archived candidates
-       skipped). Archived-only: a row in the unmatched-texts inbox with the body;
-       no note on the hidden card, no AI draft. STOP and START return earlier and
-       still flag every card on the phone.
+     - *Inbound texts* (`sms-functions.js` `incomingSMS`, with the pure rule in
+       `inbound-sms-route-logic.js` `pickLeadForInbound`). An archived card stays
+       a CANDIDATE and is skipped only as the card a reply is filed on. The first
+       build dropped archived cards before the routing, which a review caught: the
+       shared number serves every company, and the cross-company reply-hijack guard
+       (audit 2026-08-02 HIGH-5; the company that texted first owns the reply) must
+       still see a hidden card, because it carries that company's thread. With the
+       card gone, a second company's live card was the only candidate and took the
+       first company's reply, its AI draft and its rep push. Now the routing runs
+       over every card exactly as before, and when it lands on a hidden card the
+       reply goes to the newest-worked LIVE card of the same company (the usual
+       returning customer: the fresh card). A company whose only cards on the
+       phone are hidden sends the reply to the unmatched-texts inbox, flagged as a
+       cross-company case when another company holds the number, never to the
+       other company's card. Archived-only (one company): a row in the unmatched-
+       texts inbox with the body; no note on the hidden card, no AI draft. With no
+       archived card on the phone the result is identical to before. STOP and
+       START return earlier and still flag every card on the phone.
      - *Call-center ingest* (`call-center-logic.js` `buildPhoneIndex` and
        `proxyNumbers`, `call-center.js` `refileNumber`). Archived cards no longer
        count toward the 3-card proxy rule. Archived-only: the recording is still
@@ -159,6 +173,17 @@ change referral rewards) and the unknown-number text convert
      - *"Looks like X" suggestions* (`call-center-logic.js` `suggestLeadForCall`,
        and the sweep's lead loader in `call-center.js` now carries `archived`).
        Not in the PR body. Archived-only: the call is listed with no suggestion.
+       This matcher has a second caller that must NOT skip hidden cards: visit
+       capture (`visit-capture-logic.js` `rankSuggestions`) runs it over every
+       customer as its do-not-record check, and a do-not-record customer whose
+       card was archived is still do-not-record, so naming them in a recording
+       must still purge it. The first build skipped archived inside the shared
+       matcher and silently turned that purge off (a review caught it); the
+       matcher now takes `{ includeArchived: true }` and visit capture passes it.
+       Visit capture is otherwise unchanged (its chips are person-confirmed, not
+       a phone, email or address lookup), so an archived customer named in a
+       visit recording is still offered as a chip, as before; whether those
+       chips should skip hidden cards is not part of Joe's 2026-12-20 decision.
      - *The NBD Twilio line* (`twilio-line.js` `routeOf`), for both the text
        webhook and the missed-call callback. Archived-only text: an
        unmatched-texts row (`tw_` plus the message sid), an Agent inbox item, the
@@ -190,8 +215,10 @@ change referral rewards) and the unknown-number text convert
      merge (`customer-merge*`), restore and unarchive, the Archived list and its
      filters, the owner's dedup tools, `promise-channel-logic.js`,
      `call-brief.js`, `phone-text-check.js`, the per-card `deleted` checks in
-     `call-center.js` that act on a card by id, `agent-mcp*.js`, and Care Plan's
-     `archivedMemberCard` money guard. One more reader was left alone on
+     `call-center.js` that act on a card by id, `agent-mcp*.js`, Care Plan's
+     `archivedMemberCard` money guard, visit capture's do-not-record purge and
+     chips (above), and `contact-labels.js` `captureOff` (it already ignored
+     archived cards when deciding that a number "became a customer"). One more reader was left alone on
      purpose and is a separate decision for Joe: the Stripe ledger's payer match
      (`stripe-ledger-logic.js` `buildLeadIndex` / `matchLead`) skips deleted
      cards only, and it honours a card named by id, so dropping archived cards
@@ -203,7 +230,14 @@ change referral rewards) and the unknown-number text convert
      Tests: `tests/archived-hidden-readers-calls-2026-12-20.test.js` and
      `tests/archived-hidden-readers-texts-2026-12-20.test.js`, one pin per reader
      (live wins over archived on one phone; archived-only falls to the no-match
-     path), each checked by undoing its fix and watching it go red.
+     path), each checked by undoing its fix and watching it go red. The two
+     review repairs are pinned too: the two-company cases for `incomingSMS` and
+     `pickLeadForInbound` (section B2 of the texts suite: the hidden card's company
+     keeps the reply, the other company's live card never takes it, the same
+     company's live card does) and, in
+     `tests/visit-capture-pipeline-2026-10-13.test.js`, an archived do-not-record
+     customer named in a recording (the ranking, and the whole pipeline: the audio
+     and transcript are purged).
   2. *Care Plan's one-membership guard, a different email AND phone.* An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer

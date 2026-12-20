@@ -578,10 +578,12 @@ function rankSuggestions({ capture, transcript, callerFacts, leads, appointments
 
   // 2. who was named: the call matcher, unchanged, over EVERY customer so a
   // do-not-record name still counts as "named" (and is then purged, not offered).
+  // "Every" includes an ARCHIVED card (Jo, 2026-12-20: the call matcher now skips hidden
+  // cards, this check must not: a do-not-record customer stays do-not-record).
   let dnrMatch = null;
   let said = null;
   try {
-    said = L.suggestLeadForCall({ leadId: null, contactName: '', summary: '', transcript: str(transcript), callerFacts: callerFacts || null }, live);
+    said = L.suggestLeadForCall({ leadId: null, contactName: '', summary: '', transcript: str(transcript), callerFacts: callerFacts || null }, live, { includeArchived: true });
   } catch (_) { said = null; }
   if (said && said.leadId && byId.has(String(said.leadId))) {
     const lead = byId.get(String(said.leadId));

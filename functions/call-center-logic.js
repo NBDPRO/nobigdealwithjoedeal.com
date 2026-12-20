@@ -854,9 +854,13 @@ const THUMBTACK_SAID_RE = /\bthumb\s*tack\b/i;
 // re-checked by the backfill (call-center.js backfillSuggestions).
 const SUGGEST_RULES_VERSION = 3; // 3: caller facts (name + town / street), 2026-10-03
 const leadLabel = (l) => ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.address || 'Customer';
-function suggestLeadForCall(call, leads) {
+// opts.includeArchived: a caller that must still SEE hidden cards keeps them. Visit capture
+// (visit-capture-logic.js rankSuggestions) runs this matcher as its do-not-record check, and a
+// do-not-record customer whose card was archived is still do-not-record: naming them must purge.
+function suggestLeadForCall(call, leads, opts) {
   if (!call || call.leadId) return null;
-  const live = (leads || []).filter((l) => l && l.id && l.deleted !== true && l.archived !== true);
+  const keepArchived = !!(opts && opts.includeArchived === true);
+  const live = (leads || []).filter((l) => l && l.id && l.deleted !== true && (keepArchived || l.archived !== true));
   // The facts tier runs only when the rules above find no single lead.
   return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live);
 }

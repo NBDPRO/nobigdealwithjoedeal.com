@@ -775,6 +775,17 @@ async function channelRead(w, owner) {
   ok('RANK: four candidates give three chips', R({ appointments: four }).suggestions.length === 3);
   r = R({ capture: { startedAtMs: START, lat: 39.5, lng: -84.9, accuracyM: 5 }, leads: [MP('D', 0, { doNotRecord: true })] });
   ok('RANK: GPS landing on a do-not-record customer reports dnrMatch and offers nothing', r.suggestions.length === 0 && !!r.dnrMatch, J(r));
+  // Joe 2026-12-20 ("skip hidden cards everywhere"): the CALL matcher (suggestLeadForCall) no longer reads
+  // archived cards, but this ranking is also the do-not-record check, and a do-not-record customer whose
+  // card was archived is still a do-not-record customer: naming them must still purge the recording.
+  const withArchived = (id) => leadsArr.map((l) => (l.id === id ? Object.assign({}, l, { archived: true }) : l));
+  const SAID_DNR = 'Hi this is Dana Doerr at 7 Pine Road, about the roof.';
+  r = R({ transcript: SAID_DNR });
+  ok('RANK control: a LIVE do-not-record customer named in the recording reports dnrMatch', !!r.dnrMatch && r.dnrMatch.leadId === 'L_DNR', J(r));
+  r = R({ transcript: SAID_DNR, leads: withArchived('L_DNR') });
+  ok('RANK: an ARCHIVED do-not-record customer named in the recording still reports dnrMatch (the purge must see hidden cards)', !!r.dnrMatch && r.dnrMatch.leadId === 'L_DNR' && r.suggestions.length === 0, J(r));
+  r = R({ transcript: SAID, leads: withArchived('L_SMITH') });
+  ok('RANK: visit capture is unchanged by the hidden-card rule for ordinary customers (an archived, named customer is still a chip: person-confirmed, not a phone/email lookup)', r.suggestions.length === 1 && r.suggestions[0].leadId === 'L_SMITH' && !r.dnrMatch, J(r));
   ok('retentionDays: 7 ok, 6 -> 90, 3650 ok, 5000 -> 90', LG.retentionDays({ recordingRetentionDays: 7 }) === 7 && LG.retentionDays({ recordingRetentionDays: 6 }) === 90 && LG.retentionDays({ recordingRetentionDays: 3650 }) === 3650 && LG.retentionDays({ recordingRetentionDays: 5000 }) === 90);
 
   // forged paths: nothing is read, nothing of another person's is deleted
@@ -812,6 +823,12 @@ async function channelRead(w, owner) {
   await run(w, 'v10dnrgps01');
   d = D(w, 'v10dnrgps01');
   ok('DNR found by GPS alone is purged (do_not_record_match), audio deleted', d.pipelineStatus === 'skipped' && d.skipReason === 'do_not_record_match' && d.transcript === null && !w.bucket.store.has(pathFor('v10dnrgps01')), J(d));
+  stub({ transcribe: () => ({ text: 'Hi this is Dana Doerr at 7 Pine Road, about the roof.', durationSec: 60, segments: [] }) });
+  w = world({ v10dnrarch1: cap('v10dnrarch1') }, { seed: { 'leads/L_DNR': Object.assign({}, LEADS['leads/L_DNR'], { archived: true }) } });
+  await run(w, 'v10dnrarch1');
+  d = D(w, 'v10dnrarch1');
+  ok('an ARCHIVED do-not-record customer NAMED in the recording is purged like a live one (hidden-card rule, 2026-12-20): transcript wiped, audio deleted, no notes call',
+    d.pipelineStatus === 'skipped' && d.skipReason === 'do_not_record_match' && d.transcript === null && d.notes === null && !w.bucket.store.has(pathFor('v10dnrarch1')) && !/Doerr|Pine Road/.test(J(d)), J(d));
   stub();
   w = world({ v10dnrfin001: cap('v10dnrfin001', { leadId: 'L_DNR', pipelineStatus: 'ready', notes: { summary: 's', promises: [] }, transcript: 'hello', audioLive: true }) });
   out = await V._internal.doFinalize({ db: w.db, bucket: w.bucket, ref: w.db.doc(vpath('v10dnrfin001')), uid: OWNER, visitId: 'v10dnrfin001', d: D(w, 'v10dnrfin001'), nowMs: NOW });

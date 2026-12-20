@@ -10,7 +10,8 @@
  *      call callback pick the card through the same routeOf.
  *   B. incomingSMS (the shared Twilio webhook): the card with the newest
  *      outbound text won, which was the archived one, so the reply was filed
- *      on a card nobody sees.
+ *      on a card nobody sees. B2: with two companies on one phone a hidden card
+ *      still carries its company's thread (the reply-hijack guard must see it).
  *   C. The tenant text line (tenant-text-sender-fns.js tenantSmsInbound).
  *   D. "Convert unmatched text" (handlers/inbound-sms-convert.js).
  *   E. Away mode's "While you were away" note (away-mode.js
@@ -241,6 +242,59 @@ const SETTLE = require(path.join(FN, 'away-handback-settle.js'));
     ok('control: two LIVE cards still go to the one with the newest outbound text', keysUnder(r.w.store, 'leads/live-b/notes/').length === 1 && keysUnder(r.w.store, 'leads/live-a/notes/').length === 0);
     r = await inbound({ 'leads/live-a': liveCard });
     ok('control: a single live card is still the match', keysUnder(r.w.store, 'leads/live-a/notes/').length === 1 && keysUnder(r.w.store, 'unmatched_sms/').length === 0);
+
+    // ── Two companies hold this phone (the shared number serves every tenant). The cross-tenant
+    // reply-hijack guard (audit 2026-08-02 HIGH-5, 2026-10-03: the tenant that texted FIRST owns the
+    // reply) must still SEE a hidden card: it carries that company's thread. Skipping archived
+    // cards BEFORE the tenant decision let the other company's live card take the reply.
+    console.log('\nB2. incomingSMS, two companies on one phone: a hidden card still carries its company\'s thread');
+    const nowMs = Date.now(), HOUR = 3600e3;
+    const coA = (over) => Object.assign({ userId: 'rep-A', companyId: 'co-A', phone: '(513) 555-0142', phoneDigits: KEY, firstName: 'Lee' }, over);
+    const coB = (over) => Object.assign({ userId: 'rep-B', companyId: 'co-B', phone: '(513) 555-0142', phoneDigits: KEY, firstName: 'Lee' }, over);
+    const textedA = (leadId, ageH) => ({ ['sms_log/outA-' + leadId]: { leadId, uid: 'rep-A', date: nowMs - ageH * HOUR, status: 'sent', companyId: 'co-A' } });
+    const textedB = (leadId, ageH) => ({ ['sms_log/outB-' + leadId]: { leadId, uid: 'rep-B', date: nowMs - ageH * HOUR, status: 'sent', companyId: 'co-B' } });
+    const notesOn = (rr, id) => keysUnder(rr.w.store, 'leads/' + id + '/notes/').length;
+    const triaged = (rr) => keysUnder(rr.w.store, 'unmatched_sms/').map((k) => rr.w.store.get(k));
+
+    // company A texted, then archived the card; company B has a live card and has not texted.
+    r = await inbound(Object.assign({ 'leads/a-arch': coA({ archived: true }), 'leads/b-live': coB() }, textedA('a-arch', 1)), 'Yes Tuesday works');
+    ok('A archived its (texted) card, B has a live card: the reply is NOT filed on B\'s card (A\'s thread owns it)', notesOn(r, 'b-live') === 0, [...r.w.store.keys()].join(','));
+    ok('...nor on the hidden card: it goes to the unmatched-texts inbox with its body (nothing is lost)',
+      notesOn(r, 'a-arch') === 0 && triaged(r).length === 1 && triaged(r)[0].body === 'Yes Tuesday works' && triaged(r)[0].from === FROM, [...r.w.store.keys()].join(','));
+    ok('...flagged as a cross-company case, naming both candidate cards', triaged(r)[0] && triaged(r)[0].ambiguous === true && String(triaged(r)[0].ambiguity).indexOf('cross-tenant') === 0 && triaged(r)[0].candidateLeadIds.length === 2, JSON.stringify(triaged(r)[0]));
+    ok('...and no AI draft is written from it for B, no rep push goes to B', r.w.aiDrafts.length === 0, JSON.stringify(r.w.aiDrafts.map((d) => d.leadId)));
+
+    // the newer-tenant hijack shape: A texted 5 h ago (and archived), B texted 1 h ago.
+    r = await inbound(Object.assign({ 'leads/a-arch': coA({ archived: true }), 'leads/b-live': coB() }, textedA('a-arch', 5), textedB('b-live', 1)), 'Thanks, Tuesday works');
+    ok('B texted LATER than A (A archived): B still cannot take A\'s thread (no note on B, no AI draft for B)', notesOn(r, 'b-live') === 0 && r.w.aiDrafts.length === 0, [...r.w.store.keys()].join(','));
+    ok('...the text goes to the unmatched-texts inbox', triaged(r).length === 1 && notesOn(r, 'a-arch') === 0);
+
+    // A has the hidden card AND a fresh live card (no text out from it yet); B texted later.
+    r = await inbound(Object.assign({ 'leads/a-arch': coA({ archived: true }), 'leads/a-live': coA(), 'leads/b-live': coB() }, textedA('a-arch', 5), textedB('b-live', 1)), 'Thanks, Tuesday works');
+    ok('A keeps a LIVE card as well: the reply goes to A\'s live card (A\'s thread), not to B and not to the hidden card',
+      notesOn(r, 'a-live') === 1 && notesOn(r, 'b-live') === 0 && notesOn(r, 'a-arch') === 0 && triaged(r).length === 0, [...r.w.store.keys()].join(','));
+    ok('...and its AI draft is for A\'s live card', r.w.aiDrafts.length === 1 && r.w.aiDrafts[0].leadId === 'a-live', JSON.stringify(r.w.aiDrafts.map((d) => d.leadId)));
+
+    // controls: no archived card anywhere behaves exactly as before.
+    r = await inbound(Object.assign({ 'leads/a-live': coA(), 'leads/b-live': coB() }, textedA('a-live', 5), textedB('b-live', 1)), 'Thanks, Tuesday works');
+    ok('control: A live (texted first), B live (texted later): A keeps the reply', notesOn(r, 'a-live') === 1 && notesOn(r, 'b-live') === 0 && triaged(r).length === 0);
+    r = await inbound(Object.assign({ 'leads/a-live': coA(), 'leads/b-live': coB() }, textedA('a-live', 1)), 'Yes Tuesday works');
+    ok('control: A live (texted), B live (never texted): A keeps the reply', notesOn(r, 'a-live') === 1 && notesOn(r, 'b-live') === 0);
+
+    // the routing rule itself (pure): a card flagged archived joins the company decision but is never the pick.
+    const ROUTE = require(path.join(FN, 'inbound-sms-route-logic.js'));
+    const cand = (id, co, over) => Object.assign({ id, companyId: co, userId: 'u-' + co, firstOutboundAt: null, lastOutboundAt: null, lastContactedAt: null, createdAt: 1 }, over);
+    const T0 = Date.now();
+    let pr = ROUTE.pickLeadForInbound([cand('a1', 'A', { archived: true, firstOutboundAt: T0 - 2 * HOUR, lastOutboundAt: T0 - 2 * HOUR }), cand('b1', 'B')], { now: T0 });
+    ok('pickLeadForInbound: the established company has only a hidden card: unmatched, never the other company\'s card', pr.decision === 'unmatched' && !pr.leadId, JSON.stringify(pr));
+    pr = ROUTE.pickLeadForInbound([cand('a1', 'A', { archived: true, firstOutboundAt: T0 - 2 * HOUR, lastOutboundAt: T0 - 2 * HOUR }), cand('a2', 'A')], { now: T0 });
+    ok('pickLeadForInbound: one company, a hidden card (newest text) and a live card: the live card', pr.decision === 'route' && pr.leadId === 'a2', JSON.stringify(pr));
+    pr = ROUTE.pickLeadForInbound([cand('a1', 'A', { archived: true })], { now: T0 });
+    ok('pickLeadForInbound: only one hidden card: unmatched (the existing no-match path)', pr.decision === 'unmatched' && !pr.leadId, JSON.stringify(pr));
+    pr = ROUTE.pickLeadForInbound([cand('a1', 'A', { archived: true, lastOutboundAt: T0 - 3 * HOUR }), cand('a2', 'A', { lastOutboundAt: T0 - 4 * HOUR }), cand('a3', 'A', { lastOutboundAt: T0 - 9 * HOUR })], { now: T0 });
+    ok('pickLeadForInbound: among live cards the newest-worked one still wins (the hidden one is only skipped)', pr.decision === 'route' && pr.leadId === 'a2', JSON.stringify(pr));
+    pr = ROUTE.pickLeadForInbound([cand('a1', 'A', { archived: false, lastOutboundAt: T0 - 3 * HOUR }), cand('a2', 'A', { lastOutboundAt: T0 - 4 * HOUR })], { now: T0 });
+    ok('pickLeadForInbound control: archived false / absent is a live card, as before', pr.decision === 'route' && pr.leadId === 'a1', JSON.stringify(pr));
   }
 
   // ═══ C. the tenant text line ══════════════════════════════════════════
