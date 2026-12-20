@@ -200,25 +200,65 @@ are written down here.
    it, and Joe's decision (keep documents, links and envelopes working) does not ask for it. It
    is named in the PR so Joe can say whether to restrict the check to stamped rows.
 
-## Cross-rep leftovers: three flows that still refuse (Joe's call)
+## Cross-rep leftovers: three flows that refused (Resolved 2026-12-20, Joe: "Fix all three")
 
 When the duplicate belonged to rep B and the kept customer to the owner, the links and
-documents work (the decision is met) but three flows still refuse or stay quiet. All three
-fail closed; none is a dead link.
+documents worked (Joe's 2026-12-16 decision was met) but three flows failed closed: none was a
+dead link. On 2026-12-20 Joe answered open question 1 of the PR with "Fix all three". What each
+fix does, and what it still refuses (all pinned in section 26 of the test file, every pin
+mutation-checked):
 
-1. **Send for review on a PDF the other rep uploaded** (`classifyLeadPdfPath`,
-   `docs/<repB>/<dup>_*.pdf`): "This file cannot be sent as a link" (`not_owner_prefix`).
-   A generated `documents/` PDF is fine.
-2. **Certifying a paper copy the other rep uploaded** (`paper-cert-logic.js`): the owner cannot,
-   rep B can, or the copy can be uploaded again.
-3. **"Viewed" alerts for review, signing and portal links** (`recordEstimateView`
-   `owner_mismatch`): the stamp and alert are dropped when the link moved to a customer another
-   rep owns. The Secure Document Link's own "opened" alert goes to the kept customer's owner, its
-   "viewing right now" bell and 24-hour reminder go to the token's `ownerUid` (rep B).
+1. **Send for review on a PDF the other rep uploaded** (`docs/<repB>/<dup>_*.pdf`, was
+   `not_owner_prefix`: "This file cannot be sent as a link"). `estimate-send.js`
+   `resolveReviewPdf` now tries the merged-in owner when the first check says `not_owner_prefix`
+   as well as `not_this_lead`. For a **claimed owner only**, `classifyLeadPdfPath(..., {
+   claimedFolder: true })` stops comparing the folder's uid with the kept customer's `userId`
+   (everything else is still judged: `docs/<uid>/<owner>_<name>.pdf`, three segments, no `..`, a
+   `.pdf`, a plain id as the uid) and hands back `folderUid`; the caller then requires
+   `pathUidInTenant(db, folderUid, lead, null)`: the kept customer's own owner, its company id, or
+   a `users/<uid>` whose server-only `companyId` is the customer's. **No caller exemption** (a
+   platform admin's own folder is not "in the company"), and a `users` read that fails refuses.
+   The claim itself still has to be one `ownerForClientRow` believes (`customer_merges`, same
+   company, up to 8 hops, the row's own `pathLeadId` / `mergedFromLeadId`). The kept customer's
+   own id keeps the strict compare, so another rep's folder under the customer's own id (no merge
+   behind it) is refused as before. Who may send is unchanged (`canShareLeadDoc`: the owner, a
+   manager or company admin of the company, a platform admin). The minted link records
+   `pathLeadId`, so the homeowner's link serves the file as every moved link does. A kept
+   customer with **no `companyId`** admits only its own owner's folder, so rep B's upload stays
+   refused there (fails closed; this is the same limit as open question 2, not a new one).
+2. **Certifying a paper copy the other rep uploaded** (`docs/<repB>/<dup>/<file>`,
+   `paper-cert-logic.js`). The old check runs first and is untouched (folder uid = the lead's
+   owner, its company id or the caller). Only when it refuses is there a second pass: a claimed
+   owner (never the customer's own id) with ANY uid in the folder slot, then
+   `pathUidInTenant(folder uid, lead, null)`. `canCertify` is unchanged (the owner, a manager or
+   company admin of the company): a sales rep on a teammate's customer and a manager of another
+   company are still refused. Same limit for a kept customer with no `companyId`.
+3. **"Viewed" alerts for a review, signing or portal link** (`recordEstimateView`
+   `owner_mismatch`). The three callers (`report-sharing.js` `getSharedReport`, `remote-signing.js`
+   `getSignDocument`, `portal.js` `getHomeownerPortalView`) now pass the token's own
+   `mergedFromLeadId` and `companyId`, and `estimate-view-alert.js` `ownerAgrees` accepts the
+   link when: the uid is the lead's owner (as before); or `tokenOwnerMatchesLead` (a merge stamp
+   and the token's company is the lead's company); or, for a token with a stamp and **no company**,
+   `customer_merges` says that customer was merged into this one in this lead's own company
+   (`mergedInto`, 8 hops, an unreadable trail is a no). A token that names a company which is not
+   the lead's is not rescued by the trail, an unmoved link of another rep stays dropped, and a
+   link of one company that points at another company's customer never alerts anyone there. The
+   alert is still delivered to the kept customer's owner, never to the old rep. Not changed: the
+   Secure Document Link's "viewing right now" bell and 24-hour reminder still go to the token's
+   `ownerUid` (rep B); the deal room's view alert (its `deal_accept_tokens` row is not re-pointed
+   by the merge at all).
 
-Same-uid merges (one rep, or the owner merging their own customers) are unaffected. Widening
-1 and 2 needs a tenant check on the folder's uid; 3 needs each caller to pass the token's
-`mergedFromLeadId` and `companyId`. Not done.
+**Found while resolving this (not part of Joe's decision; not changed).** A real signing link
+row (`doc_sign_tokens`, as `createSignRequest` mints it) carries neither `companyId` nor `userId`,
+so the merge's `docInTenant` filter does **not** re-point it. It stays on the trashed duplicate,
+still serves while the duplicate sits in Trash, and is swept when the duplicate is removed (the
+homeowner gets "Invalid link"). The suite's own fixture adds a `companyId` to every signing-link
+row, which is why this never showed. The `report_share_tokens` and `portal_tokens` rows carry a
+`companyId` and are moved (a `portal_tokens` / `esign_envelopes` row of a lead with no
+`companyId` is skipped the same way). For the signing link, fix 3 above is therefore only live
+once the merge moves such a row; the trail fallback is there so it works the moment it does.
+Moving it needs a tenant proof for a row that has only `ownerUid` (for example a `users/<uid>`
+read), which widens what the merge writes, so it is left for Joe.
 
 ## Checks left on purpose
 
@@ -228,22 +268,14 @@ Same-uid merges (one rep, or the owner merging their own customers) are unaffect
 - `lead-artifact-paths` reaping, `member-storage-move`, `deal_rooms` and
   `pdf-renders/` paths: keyed by something other than the lead id, or a clean-up
   rule, not a readability check.
-- `classifyLeadPdfPath` for `docs/<uid>/<lead>_…`: still requires the uid segment
-  to equal the kept lead's `userId`, as before. Across two reps this means Send for
-  review on a PDF the OTHER rep uploaded says "This file cannot be sent as a link"
-  (a refusal, not a dead link: links already sent keep serving, and a generated
-  `documents/` PDF is fine). The same uid rule is why the owner cannot certify a paper
-  copy the other rep uploaded (`paper-cert-logic.js` accepts the lead's owner, its
-  company id or the caller as the folder's uid); that rep can, or the copy can be
-  uploaded again. Widening either needs a tenant check on the folder's uid (the way
-  `signableHtmlPathOk` reads `users/<uid>.companyId`); not done here.
-- `estimate-view-alert.js` `recordEstimateView`: its `owner_mismatch` still drops the
-  "viewed" stamp and alert for the review link, signing link, portal and deal room
-  when the link moved to a customer another rep owns (the link itself serves). It
-  fails closed and Joe's decision is about the links working; only the secure link's
-  own beacon was changed (above). If Joe wants those alerts too, each caller passes
-  the token's `mergedFromLeadId` and `companyId` and the check uses
-  `tokenOwnerMatchesLead`.
+- `classifyLeadPdfPath` for `docs/<uid>/<lead>_…`: still requires the uid segment to equal the
+  kept lead's `userId` for the customer's OWN id, as before. For a merged-in owner the compare
+  moved to a tenant check on the folder's uid, so Send for review on a PDF the OTHER rep uploaded
+  and the owner certifying a paper copy that rep uploaded now work (Resolved 2026-12-20, above).
+- `estimate-view-alert.js` `recordEstimateView`: its owner check now also admits a link a merge
+  moved to a customer another rep of the company owns (Resolved 2026-12-20, above); the review
+  link, signing link and portal pass their token's `mergedFromLeadId` and `companyId`. The deal
+  room is not one of them.
 - The e-sign owner view (`Not your envelope`) still admits the envelope's sender or a
   company admin / manager of its company, as before: a merge that hands an envelope to
   a customer another rep owns does not change who may open it.
@@ -339,4 +371,4 @@ over merged recordings (one hop, a chain, a copy renamed by the merge, a row wit
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
 of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
 company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
-separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list.
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer).
