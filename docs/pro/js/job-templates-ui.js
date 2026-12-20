@@ -712,6 +712,9 @@
   function inRoofPackage(line) {
     return !!(line && Array.isArray(line.tags) && line.tags.indexOf('in-roof-package') !== -1 && !((num(line.retailTotal) || 0) > 0));
   }
+  function isRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('roof-package') !== -1);
+  }
   function lineQty(line) {
     var q = num(line && (line.quantity != null ? line.quantity : line.qty));
     return q == null ? 0 : q;
@@ -2604,7 +2607,9 @@
           '<td>' + esc(nm) + (unset ? ' <span class="jt-chip jt-chip-warn">Cost not set</span>' : '') + '</td>' +
           '<td class="num">' + esc(q % 1 ? q.toFixed(1) : q) + '</td>' +
           '<td>' + esc(l.unit || '') + '</td>' +
-          '<td class="num">' + (inRoofPackage(l) ? '—' : per != null ? esc(signedMoney(per)) : '—') + '</td>' +
+          // The roof package is one job at one price: its Total carries it, so the
+          // Unit Price column stays narrow and the Item words keep their room on a phone.
+          '<td class="num">' + (inRoofPackage(l) || isRoofPackage(l) ? '—' : per != null ? esc(signedMoney(per)) : '—') + '</td>' +
           '<td class="num">' + (inRoofPackage(l) ? 'Included' : rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
           '</tr>';
       });
