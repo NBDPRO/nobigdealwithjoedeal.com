@@ -1125,9 +1125,11 @@
 
     const addOnsTotalCents = Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
 
-    // Subtotal + tax (insurance hides tax)
+    // Subtotal + tax (insurance hides tax; so does this estimate's own
+    // "No sales tax" choice, input.noSalesTax === true, 2026-12-17 — off by
+    // default, so no saved total moves)
     const subtotalCents = baseTotalCents + addOnsTotalCents;
-    const taxRate = (mode === 'insurance')
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
@@ -1417,8 +1419,9 @@
     // Subtotal
     const subtotalCents = retailBeforeOHPCents + overheadCents + profitCents;
 
-    // Tax (insurance hides tax)
-    const taxRate = (mode === 'insurance')
+    // Tax (insurance hides tax; so does input.noSalesTax === true, the
+    // estimate's own choice — 2026-12-17, off by default)
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])

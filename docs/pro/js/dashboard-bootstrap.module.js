@@ -695,6 +695,24 @@
     return () => acted;
   }
 
+  // The customer page's ?lead= hand-offs (Build Estimate, Job Templates) ran
+  // before loadLeads() had filled window._leads, so the builder's
+  // prefillFromLead found no lead: a blank customer and an estimate saved
+  // with no customer (J-021, NBD-9417 live test, 2026-12-14). Resolves true
+  // once the lead is in the cache, false once the load finished without it
+  // or after maxMs — never hangs the link.
+  function _whenLeadReady(id, maxMs) {
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      (function poll() {
+        const has = (window._leads || []).some(l => l && l.id === id);
+        if (has) return resolve(true);
+        if (window._leadsLoaded === true || Date.now() - t0 >= maxMs) return resolve(false);
+        setTimeout(poll, 150);
+      })();
+    });
+  }
+
   function _logLeadActivity(leadId, actionId, label) {
     // Append a lightweight activity entry. We use updateDoc with
     // arrayUnion so concurrent activity entries from other tabs don't
@@ -2422,7 +2440,9 @@
       //    (loads the 'estimates' bundle if JobTemplatesUI isn't ready) —
       //    the SAME entry point the dashboard's own card-detail "Template
       //    Quote" button calls, not a second picker.
-      setTimeout(() => {
+      setTimeout(async () => {
+        // The picker pre-selects the customer from window._leads (J-021).
+        await _whenLeadReady(leadParam, 10000);
         goTo('crm');
         if (typeof window.openJobTemplatesForLead === 'function') {
           window.openJobTemplatesForLead(leadParam);
@@ -2542,6 +2562,8 @@
           // the old classic-DOM pre-fill (estAddr/estOwner + updateEstCalc)
           // is gone with it. startNewEstimate() remains the fallback and
           // itself routes to V2 (or the picker if V2 failed to load).
+          // prefillFromLead reads window._leads: wait for it (J-021).
+          if (leadParam) await _whenLeadReady(leadParam, 10000);
           if (typeof window.openEstimateV2Builder === 'function') {
             window.openEstimateV2Builder(leadParam ? { leadId: leadParam } : {});
           } else if (typeof startNewEstimate === 'function') {
@@ -3184,12 +3206,8 @@
       // Archive (2026-11-14): archived leads leave the board, kanban, map,
       // search and every other reader of window._leads; the Archived drawer
       // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
-      // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
-      // as 'Other' on every board, report and picker, and the next save of the
-      // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
-      const _legacySrc = (l) => { if (/^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
-        .map(d => _legacySrc({id:d.id,...d.data()}))
+        .map(d => ({id:d.id,...d.data()}))
         .filter(l => !l.deleted)
         .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
         .filter(l => {
@@ -6863,6 +6881,7 @@
     }
     const overrides = _cpReadFormToProfile();
     if (scopeRes.write) overrides.estimateScope = scopeRes.write;
+    if (typeof scopeRes.monthlyLine === 'boolean') overrides.showMonthlyPaymentLine = scopeRes.monthlyLine; // "as low as" switch, same lazy file
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');

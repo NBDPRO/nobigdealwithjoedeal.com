@@ -16,6 +16,8 @@
  * The Thumbtack Opportunities approval cards (flag thumbtackOpportunities, opp-approval.js) render as
  * one more section at the top of this overlay when that second flag is on; this file only asks for
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
+ * The Reminders due section (flag apptReminders, appt-reminders.js, 2026-12-17) joins below it the
+ * same way: the day-before, 2-hour and on-my-way reminder due for each upcoming appointment.
  * The Touch cadence section (flag leadCadence, lead-cadence.js, 2026-12-17) joins at the bottom the
  * same way: each open lead's bucket, touches logged vs due, next touch due. A reminder only.
  *
@@ -179,6 +181,8 @@
     if (st.msg) h += '<div class="fub-result" role="status">' + esc(st.msg) + '</div>';
     var opp = w.NBDOppApproval;
     if (opp && typeof opp.html === 'function') h += opp.html();   // '' unless thumbtackOpportunities is on
+    var ar = w.NBDApptReminders;
+    if (ar && typeof ar.html === 'function') h += ar.html();   // '' unless apptReminders is on
     if (!d.total) h += '<p class="fub-empty">Nobody needs a follow-up right now.</p>';
     else h += '<div class="fub-total">' + d.total + ' to follow up · ' + esc(fmt(d.valueCents)) + ' <span class="fub-proj">projected, not revenue</span></div>';
     d.sections.forEach(function (s) {
@@ -214,6 +218,7 @@
     doc.body.appendChild(overlay);
     paint();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
+    if (w.NBDApptReminders && typeof w.NBDApptReminders.open === 'function') w.NBDApptReminders.open(paint);   // reads the bookings, repaints when they land
     if (w.NBDLeadCadence && typeof w.NBDLeadCadence.open === 'function') w.NBDLeadCadence.open(paint);   // reads the logged touches, repaints when they land
     await loadWaiting();
     paint();
@@ -221,6 +226,7 @@
   }
   function close() {
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
+    if (w.NBDApptReminders && typeof w.NBDApptReminders.close === 'function') w.NBDApptReminders.close();
     if (w.NBDLeadCadence && typeof w.NBDLeadCadence.close === 'function') w.NBDLeadCadence.close();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     overlay = null;
