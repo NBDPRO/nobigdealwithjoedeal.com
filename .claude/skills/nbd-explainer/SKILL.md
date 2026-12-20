@@ -18,7 +18,10 @@ Files in this skill:
 - `compliance-check.mjs`: the brand and compliance gate. A FAIL stops the
   episode.
 - `examples/seal-strips/`: the first episode (seal strips and wind creases),
-  a working template for `script.md`, `scenes.js` and `video.json`.
+  a working template for `script.md`, `scenes.js` and `video.json`, with the
+  job photos it uses listed in `photos.md`.
+- `examples/ice-water-shield/`: the second episode (ice dams and ice and water
+  shield), built on the `eave` cross-section.
 
 Run explainroo as `npx --yes explainroo …` (no global install).
 
@@ -129,7 +132,9 @@ Fix every FAIL before you make the voice.
 local** (voice `am_michael`, set in `video.json`), and Whisper writes a
 timestamp for every word. No key, no account, nothing leaves the machine.
 Fix any word the speech check could not confirm with `{shown|spoken}` and run
-it again. `npx --yes explainroo words .` lists each word's time for cueing.
+it again. A short common word it mishears (it heard "melts snow"
+as "melts no") needs the sentence reworded. A homophone it nearly matches
+("eave" as "eve", "ceiling" as "sealing") goes in `video.json` under `heard`. `npx --yes explainroo words .` lists each word's time for cueing.
 A paid voice (ElevenLabs, Cartesia) needs Joe's yes first, because it costs
 money and sends the script out.
 
@@ -166,6 +171,33 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
   nearly as wide as the frame: use `mark`.
 - Fill the content area: the main picture about 80 to 90% of `s.safe.w` wide,
   captions at the bottom, one chip or icon row between them.
+- `eave(s, { w, y, state })`: a side view of the roof edge (deck, shingle
+  courses, overhang, gutter, wall and warm attic). `state()` drives `heat`,
+  `snow`, `run` (melt), `freeze` (ice dam and icicles), `pool`, `back` (water
+  creeping up under the shingles), `leak` (drops into the attic), `shield`
+  (the orange membrane along the deck) and `seal` (nails ringed by it). It
+  returns `cold` and `warm` anchors for labels. Use it for ice dams, ice and
+  water shield, drip edge, ventilation and other edge topics.
+- `photo(s, src, { y, w, at, out, label, overlap })`: a real job photo from
+  `assets/photos/` in a white card with a navy rule and a slow push-in, with a
+  label chip under it. Show one where the script names a real place or a real
+  failure, for a beat or two, then go back to the diagram.
+
+### Real job photos
+
+1. Start with the site's published project photos in
+   `docs/assets/images/projects/` (`docs/assets/data/projects.json` describes
+   each one in its `alt`): they are Joe's own jobs, already EXIF-stripped and
+   cleared for public pages. Drive originals are often 5 to 11 MB, too large to
+   bring in through the Drive connector in a cloud session.
+2. Look at every photo before you use it. Leave out any with a face, house
+   number, street sign, plate, customer name, or another company's brand name
+   or logo (printed underlayment counts). A neighbor's house in an aerial
+   counts too.
+3. Copy them into the episode's `assets/photos/` with a plain name, list them
+   in a `photos.md` beside the scenes (see the examples), and say in the report
+   which three you used and where they came from. Nothing posts before
+   Lincoln's check.
 - Style: clean editorial motion graphics. Flat fills, thin rules, no
   gradients, no photos, no stock art, no emoji.
 - **Locked palette only:** navy `#1a3057` (dark `#12223d`), orange
