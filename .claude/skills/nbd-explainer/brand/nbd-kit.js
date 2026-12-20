@@ -90,7 +90,7 @@ export function beat(s, icon, label, { at, out, color = NBD.navy, y, size } = {}
 
 // A short label on a white card with a thin navy rule, for one word the
 // voice says ("Heat", "Age", "Dust"). Returns its box.
-export function chip(s, text, { x, y, at, out, accent = false } = {}) {
+export function chip(s, text, { x, y, at, out, accent = false, overlap } = {}) {
   const u = unit(s);
   return s.text(text, {
     x: x ?? s.cx,
@@ -105,6 +105,7 @@ export function chip(s, text, { x, y, at, out, accent = false } = {}) {
     radius: u * 1.2,
     at,
     out,
+    overlap,
     enter: 'pop',
   });
 }
@@ -593,4 +594,303 @@ export function captions(s, { y } = {}) {
     });
     ctx.restore();
   });
+}
+
+// A real job photo from assets/ in a white card with a navy rule, with a slow
+// push-in, and an optional label chip under it. Use only the company's own
+// photos with no faces, house numbers, street signs or names in frame, and
+// EXIF stripped (the site's published project photos already are).
+export function photo(s, src, { x, y, w, at, out, label, accent = true, overlap } = {}) {
+  const u = unit(s);
+  const W = w ?? s.safe.w * 0.8;
+  const box = s.image(src, {
+    x: x ?? s.cx,
+    y: y ?? s.safe.y + s.safe.h * 0.38,
+    w: W,
+    radius: u * 1.6,
+    border: NBD.navy,
+    kenburns: true,
+    at,
+    out,
+    overlap,
+    enter: 'pop',
+  });
+  if (label) chip(s, label, { x: x ?? s.cx, y: box.bottom + u * 6, at, out, accent, overlap });
+  return box;
+}
+
+// ---------- eave cross-section (ice dams, ice and water shield) ----------
+
+// A side view of the roof edge, about `w` wide, drawn around 0, 0: the deck
+// and shingle courses on a 5/12-ish slope, the overhang past the wall, the
+// gutter, and the warm attic below. `state()` drives each effect, 0 to 1:
+//   heat   - orange heat waves rise from the attic to the deck
+//   snow   - a snow blanket on the roof (melt thins it)
+//   run    - melt water drops slide down to the eave
+//   freeze - an ice dam builds at the cold overhang, with icicles
+//   pool   - water pools behind the dam
+//   back   - the water creeps up the slope under the shingles
+//   leak   - drops fall from the deck into the attic, a spot on the ceiling
+//   shield - the orange membrane draws along the deck from the edge
+//   seal   - nails go in and the membrane rings each one
+function drawEave(ctx, BW, st, t, z = 1.55) {
+  // BW is the box width; the geometry is drawn z times larger so the eave fills it.
+  const W = BW * z;
+  const a = 0.42;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const L = (W * 0.92) / cos;
+  const H = BW * 0.66;
+  const E = { x: -BW * 0.4, y: H * 0.02 };
+  const deckY = (x) => E.y - (x - E.x) * Math.tan(a);
+  const wallX = E.x + L * 0.28 * cos;
+  const ceilY = H * 0.47;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-BW / 2, -H / 2, BW, H);
+  ctx.clip();
+
+  // Attic air (warm side) and the wall.
+  const heat = Math.min(1, st.heat || 0);
+  ctx.fillStyle = `rgba(189,87,40,${0.06 + 0.1 * heat})`;
+  ctx.beginPath();
+  ctx.moveTo(wallX, deckY(wallX));
+  ctx.lineTo(BW / 2, deckY(BW / 2));
+  ctx.lineTo(BW / 2, ceilY);
+  ctx.lineTo(wallX, ceilY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = NBD.grey;
+  ctx.fillRect(wallX - W * 0.02, deckY(wallX) + W * 0.02, W * 0.04, H);
+  ctx.fillStyle = NBD.navy;
+  ctx.fillRect(wallX, ceilY, BW, BW * 0.018);
+  // Heat waves.
+  if (heat > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = heat;
+    ctx.strokeStyle = NBD.orange;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const hx = wallX + BW * 0.08 + i * BW * 0.12;
+      const top = deckY(hx) + W * 0.06;
+      const span = ceilY - top - W * 0.02;
+      const off = ((t * 90 + i * 37) % span);
+      ctx.beginPath();
+      for (let k = 0; k <= 12; k++) {
+        const yy = ceilY - W * 0.02 - off - (k / 12) * span * 0.45;
+        if (yy < top) break;
+        const xx = hx + Math.sin(k * 0.9 + t * 4 + i) * 8;
+        if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Leak into the attic.
+  const leak = Math.min(1, st.leak || 0) * (1 - Math.min(1, st.shield || 0));
+  if (leak > 0.02) {
+    const lx = wallX + BW * 0.14;
+    ctx.save();
+    ctx.globalAlpha = leak;
+    for (let d = 0; d < 3; d++) {
+      const top = deckY(lx) + W * 0.035;
+      const fall = (t * 260 + d * 90) % (ceilY - top);
+      const dy = top + fall;
+      ctx.fillStyle = 'rgba(26,48,87,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(lx, dy - 14);
+      ctx.quadraticCurveTo(lx + 9, dy + 2, lx, dy + 9);
+      ctx.quadraticCurveTo(lx - 9, dy + 2, lx, dy - 14);
+      ctx.fill();
+    }
+    ctx.fillStyle = NBD.orange;
+    ctx.beginPath();
+    ctx.ellipse(lx, ceilY + BW * 0.01, BW * 0.06 * leak, BW * 0.014, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Fascia and gutter at the edge.
+  ctx.fillStyle = NBD.navyDeep;
+  ctx.fillRect(E.x - 10, E.y - 4, 14, W * 0.06);
+  ctx.strokeStyle = NBD.grey;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(E.x - W * 0.06, E.y + W * 0.02);
+  ctx.lineTo(E.x - W * 0.06, E.y + W * 0.07);
+  ctx.lineTo(E.x - 2, E.y + W * 0.07);
+  ctx.lineTo(E.x - 2, E.y + W * 0.03);
+  ctx.stroke();
+
+  // Everything on the slope, in slope coordinates: +x up the roof, -y above it.
+  ctx.save();
+  ctx.translate(E.x, E.y);
+  ctx.rotate(-a);
+  const dT = W * 0.035;
+  // Deck planks.
+  ctx.fillStyle = NBD.navyDeep;
+  ctx.fillRect(0, 0, L * 1.2, dT);
+  ctx.strokeStyle = 'rgba(223,226,231,0.35)';
+  ctx.lineWidth = 2;
+  for (let x = W * 0.12; x < L * 1.2; x += W * 0.16) {
+    ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x, dT - 2); ctx.stroke();
+  }
+  // The membrane, drawn in from the edge.
+  const shield = Math.min(1, st.shield || 0);
+  const shieldLen = L * 0.46;
+  if (shield > 0) {
+    ctx.fillStyle = NBD.orange;
+    ctx.fillRect(0, -7, shieldLen * shield, 8);
+  }
+  // Water creeping up under the shingles.
+  const back = Math.min(1, st.back || 0);
+  if (back > 0.02) {
+    const x0 = L * 0.22;
+    const x1 = x0 + back * L * 0.3;
+    ctx.fillStyle = 'rgba(26,48,87,0.45)';
+    ctx.fillRect(x0 - L * 0.2, -15, x1 - x0 + L * 0.2, 9);
+    ctx.save();
+    ctx.strokeStyle = NBD.white;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([16, 12]);
+    ctx.lineDashOffset = -t * 60;
+    ctx.beginPath(); ctx.moveTo(x0 - L * 0.2, -10.5); ctx.lineTo(x1, -10.5); ctx.stroke();
+    ctx.restore();
+    // Arrow up the slope.
+    ctx.fillStyle = NBD.orange;
+    ctx.beginPath();
+    ctx.moveTo(x1 + 26, -10.5); ctx.lineTo(x1, -26); ctx.lineTo(x1, 5); ctx.closePath();
+    ctx.fill();
+  }
+  // Shingle courses: thin overlapping plates.
+  const step = W * 0.075;
+  const th = W * 0.012;
+  for (let x = -step * 0.3; x < L * 1.2; x += step) {
+    ctx.fillStyle = NBD.navy;
+    ctx.strokeStyle = NBD.offWhite;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, -16);
+    ctx.lineTo(x + step * 1.9, -16);
+    ctx.lineTo(x + step * 1.9, -16 - th);
+    ctx.lineTo(x, -16 - th * 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  const surf = -16 - th * 2.2;
+  // Nails, with the membrane sealing around each.
+  const seal = Math.min(1, st.seal || 0);
+  if (seal > 0) {
+    for (let k = 0; k < 4; k++) {
+      const nx = W * 0.07 + k * step * 1.3;
+      const p = Math.min(1, Math.max(0, seal * 4 - k));
+      if (p <= 0) continue;
+      ctx.strokeStyle = NBD.grey;
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(nx, surf - 6); ctx.lineTo(nx, surf - 6 + (dT - surf) * p); ctx.stroke();
+      if (shield > 0.5 && p > 0.8) {
+        ctx.strokeStyle = NBD.orange;
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(nx, -3, 13, 6, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+  }
+  // Snow blanket.
+  const snow = Math.min(1, st.snow || 0);
+  if (snow > 0) {
+    const sx0 = L * 0.2;
+    const sh = W * 0.055 * snow;
+    ctx.fillStyle = NBD.white;
+    ctx.strokeStyle = NBD.navy;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx0, surf);
+    for (let x = sx0; x <= L * 1.2; x += 20) ctx.lineTo(x, surf - sh - Math.sin(x * 0.03) * 4);
+    ctx.lineTo(L * 1.2, surf);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Water pooling behind the dam.
+  const pool = Math.min(1, st.pool || 0);
+  if (pool > 0) {
+    ctx.fillStyle = 'rgba(26,48,87,0.4)';
+    ctx.fillRect(L * 0.17, surf - W * 0.03 * pool, L * 0.16, W * 0.03 * pool);
+  }
+  // Ice dam at the cold edge, with icicles.
+  const freeze = Math.min(1, st.freeze || 0);
+  if (freeze > 0) {
+    const ih = W * 0.075 * freeze;
+    ctx.fillStyle = NBD.white;
+    ctx.strokeStyle = NBD.navy;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-W * 0.02, surf + 6);
+    ctx.lineTo(-W * 0.02, surf - ih * 0.7);
+    ctx.quadraticCurveTo(L * 0.06, surf - ih * 1.15, L * 0.18, surf - ih);
+    ctx.lineTo(L * 0.22, surf);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = NBD.rule;
+    ctx.lineWidth = 2;
+    for (let k = 1; k < 6; k++) {
+      ctx.beginPath(); ctx.moveTo(L * 0.03 * k, surf - 4); ctx.lineTo(L * 0.03 * k + 18, surf - ih * 0.7); ctx.stroke();
+    }
+  }
+  // Melt running down the roof.
+  const run = Math.min(1, st.run || 0);
+  if (run > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = run;
+    for (let d = 0; d < 5; d++) {
+      const span = L * 0.6;
+      const dx = L * 0.85 - ((t * 140 + d * 70) % span);
+      ctx.fillStyle = 'rgba(26,48,87,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(dx, surf - 7, 11, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Icicles hang straight down from the frozen edge.
+  if (freeze > 0.3) {
+    ctx.fillStyle = NBD.white;
+    ctx.strokeStyle = NBD.navy;
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 4; k++) {
+      const ix = E.x - W * 0.055 + k * W * 0.02;
+      const len = W * (0.04 + 0.025 * (k % 2)) * (freeze - 0.3) / 0.7;
+      ctx.beginPath();
+      ctx.moveTo(ix - 7, E.y + W * 0.07);
+      ctx.lineTo(ix + 7, E.y + W * 0.07);
+      ctx.lineTo(ix, E.y + W * 0.07 + len);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  return { E, wallX, deckY, H };
+}
+
+// The eave cross-section on a cue. Returns its box and two label anchors:
+// `cold` (over the overhang) and `warm` (over the attic).
+export function eave(s, { at = 0, out, x, y, w, state = () => ({}) } = {}) {
+  const W = w ?? s.safe.w * 0.95;
+  const cx = x ?? s.cx;
+  const cy = y ?? s.safe.y + s.safe.h * 0.4;
+  const H = W * 0.66;
+  s.draw({ x: cx, y: cy, at, out, enter: at <= 0 ? 'none' : 'fade', box: { x: 0, y: 0, w: W, h: H } }, (ctx) => {
+    drawEave(ctx, W, state() || {}, s.t);
+  });
+  return {
+    x: cx, y: cy, w: W, h: H, top: cy - H / 2, bottom: cy + H / 2,
+    cold: { x: cx - W * 0.37, y: cy + H * 0.36 },
+    warm: { x: cx + W * 0.22, y: cy + H * 0.36 },
+  };
 }

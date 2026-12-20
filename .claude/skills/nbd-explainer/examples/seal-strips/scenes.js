@@ -2,7 +2,7 @@
 // seal strip, the lift, the wind fold, the crease, the crack and the water,
 // with the kit's own big captions on top. Every scene changes the picture at
 // least every 2 seconds, on a spoken cue or a camera punch.
-import { NBD, captions, chip, closing, hook, magnifier, roof, roofTabY, stage, unit } from './nbd-kit.js';
+import { NBD, captions, chip, closing, hook, magnifier, photo, roof, roofTabY, stage, unit } from './nbd-kit.js';
 
 const punch = (s, at, y, zoom = 1.1) => s.short.punch(at, { x: s.cx, y, zoom, hold: 0.7 });
 
@@ -75,30 +75,32 @@ export default {
     const y = s.safe.y + s.safe.h * 0.77;
     chip(s, 'Folded back', { y, at: '#bend', out: '#crease' });
     chip(s, 'Creased', { y, at: '#crease', out: '#crack', accent: true });
-    chip(s, 'Cracked mat', { y, at: '#crack', out: '#water' });
+    // A real wind-torn tab from one of our jobs, then back to the diagram.
+    photo(s, 'assets/photos/torn-tab.jpg', { y: s.safe.y + s.safe.h * 0.38, w: s.safe.w * 0.94, at: '#crack', out: '#water', label: 'Torn tab, real roof', overlap: true });
     chip(s, 'Water gets in', { y, at: '#water', accent: true });
     captions(s);
   },
 
   look(s) {
-    s.camera([...punch(s, 'tabs', s.safe.y + s.safe.h * 0.5, 1.06)]);
+    s.camera([...punch(s, 'tabs', s.cy, 1.04)]);
     stage(s);
     const u = unit(s);
-    const y = s.safe.y + s.safe.h * 0.4;
-    s.icon('house', {
-      x: s.safe.x + s.safe.w * 0.25, y, size: u * 18, color: NBD.navy, weight: 1.75,
-      label: 'Ground view', labelSize: u * 5.5, labelColor: NBD.navy, labelFont: 'body', at: '#ground', enter: 'pop',
-    });
+    const y = s.safe.y + s.safe.h * 0.36;
+    // From the ground: a real roof that looks whole.
+    photo(s, 'assets/photos/looks-whole.jpg', { y, at: '#ground', out: '#close', label: 'Looks fine', accent: false });
+    // Up close: the lens finds the loose tab.
     magnifier(s, {
       at: '#close',
-      x: s.safe.x + s.safe.w * 0.66,
+      out: '#marks',
+      x: s.cx,
       y,
-      r: s.safe.w * 0.19,
+      r: s.safe.w * 0.26,
       zoom: 1.6,
-      state: () => ({ seal: 1, lift: 0.5 + 0.2 * s.p('#marks', 0.6), wind: 0.5, crease: s.p('#marks', 0.6) }),
+      state: () => ({ seal: 1, lift: 0.6, wind: 0.5 }),
     });
-    s.text('Up close', { x: s.safe.x + s.safe.w * 0.66, y: y - s.safe.w * 0.25, size: u * 5.5, font: 'body', color: NBD.navy, at: '#close' });
-    chip(s, 'Creases + loose tabs', { y: s.safe.y + s.safe.h * 0.73, at: '#marks', accent: true });
+    s.text('Up close', { x: s.cx, y: y - s.safe.w * 0.26 - u * 5, size: u * 6, font: 'body', color: NBD.navy, at: '#close', out: '#marks' });
+    // A real unsealed tab lifting by hand.
+    photo(s, 'assets/photos/tab-lifts-by-hand.jpg', { y, at: '#marks', label: 'Lifts by hand' });
     captions(s);
   },
 
