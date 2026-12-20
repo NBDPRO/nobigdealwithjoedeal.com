@@ -1,0 +1,9 @@
+/* external-invoice.css - the "Link outside invoice" sheet (js/external-invoice.js, 2026-12-16).
+   Phone-first: one column, 44px+ targets, no horizontal scroll. Fields reuse .cj-label / .cj-field / .cj-hint (ui-primitives.css). */
+
+.xi-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .55); overflow-y: auto; overflow-x: hidden; padding: 16px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.xi-sheet { width: 100%; max-width: 440px; max-height: 90vh; overflow: auto; background: var(--s, #1a1d23); color: var(--t); border: 1px solid var(--br, #2a2d35); border-radius: 12px; padding: 18px; box-sizing: border-box; min-width: 0; }
+.xi-title { font-weight: 800; font-size: 16px; }
+.xi-error { margin-top: 10px; font-size: 13px; color: var(--ui-danger-text, var(--red)); overflow-wrap: anywhere; }
+.xi-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.xi-actions .btn { min-height: 44px; padding: 10px 16px; }

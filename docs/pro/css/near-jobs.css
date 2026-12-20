@@ -1,0 +1,49 @@
+/* near-jobs.css - "Near my jobs" screen (js/near-jobs.js, 2026-12-17, flag nearJobsList).
+   Loaded by near-jobs.js the first time the screen opens. Phone-first: 44px tap
+   targets, and under 480px the table becomes one card per row so nothing scrolls
+   sideways. Radii 8px only (DESIGN.md). */
+
+#nearJobsBtn[hidden] { display: none; }
+
+.nj-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .6); overflow-y: auto; overflow-x: hidden; padding: 12px; display: flex; align-items: flex-start; justify-content: center; }
+.nj-box { width: 100%; max-width: 860px; margin: 8px 0; background: var(--s, #1a1d23); color: var(--t); border: 1px solid var(--br, #2a2d35); border-radius: 8px; padding: 14px; box-sizing: border-box; min-width: 0; }
+.nj-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nj-title { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.nj-x { font: inherit; font-size: 22px; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--m); cursor: pointer; }
+.nj-sub { margin: 4px 0 10px; font-size: 13px; color: var(--m); }
+
+.nj-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.nj-f { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--m); min-width: 0; max-width: 100%; }
+.nj-sel { font: inherit; font-size: 14px; min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); max-width: 100%; }
+
+.nj-bar { margin-bottom: 4px; }
+.nj-count { font-size: 14px; font-weight: 700; }
+.nj-note { margin: 4px 0 8px; font-size: 13px; color: var(--m); }
+.nj-empty { padding: 18px 0; text-align: center; color: var(--m); }
+
+.nj-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nj-table th { text-align: left; padding: 6px 8px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--m); border-bottom: 1px solid var(--br, #2a2d35); }
+.nj-table td { padding: 6px 8px; border-bottom: 1px solid var(--br, #2a2d35); overflow-wrap: anywhere; vertical-align: top; }
+.nj-c-name { font-weight: 700; }
+.nj-c-name a { color: var(--ui-accent-text, var(--t)); }
+.nj-addr { font-weight: 400; font-size: 12px; color: var(--m); }
+.nj-c-act { text-align: right; }
+.nj-said { margin-top: 4px; font-size: 12px; color: var(--m); text-align: left; }
+.nj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.nj-btn { font: inherit; font-size: 14px; font-weight: 700; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); cursor: pointer; touch-action: manipulation; }
+.nj-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+@media (max-width: 480px) {
+  .nj-overlay { padding: 6px; }
+  .nj-box { padding: 10px; }
+  .nj-table, .nj-table tbody, .nj-table tr, .nj-table td { display: block; width: auto; }
+  .nj-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .nj-row { margin-bottom: 8px; padding: 8px; border: 1px solid var(--br, #2a2d35); border-radius: 8px; }
+  .nj-table td { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border: 0; }
+  .nj-table td[data-label]:not([data-label=""])::before { content: attr(data-label); flex: none; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--m); }
+  .nj-table td.nj-c-name { display: block; }
+  .nj-table td.nj-c-name::before { display: block; }
+  .nj-c-act { flex-direction: column; align-items: stretch; }
+  .nj-btn { width: 100%; }
+}
