@@ -690,7 +690,7 @@ export function inferJobType(lead) {
   if (jt) return jt;
   // Check insurance indicators
   if (lead.insCarrier || lead.insuranceCarrier || lead.claimNumber ||
-      lead.claimStatus === 'Filed' || lead.claimStatus === 'Approved') {
+      lead.claimStatus === 'Filed' || lead.claimStatus === 'Claim Filed' || lead.claimStatus === 'Approved') {
     return JOB_TYPES.INSURANCE;
   }
   // Check finance indicators

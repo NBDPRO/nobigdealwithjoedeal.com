@@ -253,9 +253,9 @@ function modalPayload(c, over) {
   }, over || {});
 }
 const W = (id, writer, audience, patch, opts) => Object.assign({ id, writer, audience, patch }, opts || {});
-// 'yelp' was the default answer until #3461 dropped it as a source (a new answer of 'yelp' is refused now, see MUST_DENY).
+// 'yelp' was the default answer until #3461 dropped it as a source; it is a source again since 2026-12-16 (Joe), see the Yelp writes below.
 const srcAnswer = (c, over) => Object.assign({ confirmedSource: 'thumbtack_paid', confirmedSourceNote: null, confirmedSourceBy: c.uid, confirmedSourceAt: ts() }, over || {});
-// A stored answer with a referrer name (door_knock / referral only, #3424), and a stored answer that is the dropped 'yelp' (#3461: stored Yelp stays, read as Other).
+// A stored answer with a referrer name (door_knock / referral only, #3424), and a stored 'yelp' answer (folded into Other by #3461, a source again 2026-12-16).
 const REFERRER_STORED = (r, c) => { r.confirmedSource = 'referral'; r.confirmedSourceNote = null; r.confirmedSourceReferrer = 'Pat Neighbor'; r.confirmedSourceBy = c.owner; r.confirmedSourceAt = D('2026-11-01T15:00:00Z'); };
 const YELP_STORED = (r, c) => { r.confirmedSource = 'yelp'; r.confirmedSourceNote = null; r.confirmedSourceBy = c.owner; r.confirmedSourceAt = D('2026-11-01T15:00:00Z'); };
 const WRITES = [
@@ -322,11 +322,19 @@ const WRITES = [
     contractFiledAt: ISO, permitFiledAt: ISO, aobFiledAt: ISO, warrantyCertFiledAt: ISO, cocFiledAt: ISO, lat: 39.3, lng: -84.3 })),
   W('customer edit modal {name, phone, email, address, jobValue, schedule window, phoneDigits, updatedAt}', 'customer-edit-modal.js:169', 'any', () => ({ firstName: 'Pat', lastName: 'Example', address: '12 Oak St, Cincinnati, OH 45202', phone: '(513) 555-0100', email: 'pat@example.com', jobValue: 18250, updatedAt: new Date(),
     scheduledDate: '2026-12-14', scheduledStart: '09:30', scheduledDurationMin: 240, scheduledEndDate: '2026-12-15', scheduledWeek: null, phoneDigits: '5135550100' })),
+  W('claim editor status change {claimStatus, claimStatusChangedAtMs, updatedAt}', 'claim-core.js saveClaimEdits (stamp when the status changes)', 'any', () => ({ claimNumber: 'CLM-2', claimStatus: 'Supplementing', claimStatusChangedAtMs: 1781000000000, updatedAt: new Date() })),
   W('claim editor {28 claim fields incl. adjusterMeetingDate/Start, updatedAt}', 'claim-core.js:396', 'any', () => ({ claimNumber: 'CLM-2', claimStatus: 'Filed', insCarrier: 'State Farm', claimFiledBy: 'homeowner', policyNumber: 'P-2', policyHolder: 'Pat Example', dateOfLoss: '2026-08-14',
     dateOfLossSource: 'entered', dateDiscovered: '2026-08-15', damageType: 'Hail', supplementStatus: '', deductibleOrOwedByHO: 1000, estimateAmount: 18250, approvedAmount: 17000, scopeOfWork: 'Full reroof',
     adjusterName: 'Alex Adjuster', adjusterPhone: '5135550111', adjusterEmail: 'alex@example.com', adjusterMeetingDate: '2026-12-16', adjusterMeetingStart: '10:00', claimHandlerName: '', claimHandlerPhone: '', claimHandlerEmail: '',
     mortgageCompanyName: '', mortgageCompanyPhone: '', updatedAt: new Date() })),
   W('claim editor clearing the adjuster meeting {adjusterMeetingDate:"", adjusterMeetingStart:""}', 'claim-core.js:396', 'any', () => ({ claimNumber: 'CLM-2', adjusterMeetingDate: '', adjusterMeetingStart: '', updatedAt: new Date() })),
+  W('claim evidence editor {claimEvidence:{4 pillars + checkpoint}, updatedAt}', 'claim-evidence-log.js saveClaimEvidence', 'any', () => ({ claimEvidence: {
+    dateOfLoss: { done: true, date: '2026-08-14', ref: 'Docs/storm-report.pdf' }, causeOfLoss: { done: true, date: '2026-08-20', ref: 'Photos/2026-08-20' },
+    productSpecs: { done: false, date: '', ref: '' }, detailedEstimate: { done: true, date: '2026-08-22', ref: 'Docs/estimate.pdf' },
+    estimateInCarrierFile: { done: false, date: '', ref: '' }, updatedAtMs: 1781000000000 }, updatedAt: new Date() })),
+  W('carrier log entry {carrierLog:[..., {id, date, kind, outcome, requestedCents, approvedCents, note, atMs}], updatedAt}', 'claim-evidence-log.js saveCarrierLogEntry', 'any', () => ({ carrierLog: [
+    { id: 'cl_a', date: '2026-08-22', kind: 'submitted', outcome: '', requestedCents: 1825000, approvedCents: null, note: 'Estimate submitted', atMs: 1781000000000 },
+    { id: 'cl_b', date: '2026-09-10', kind: 'outcome', outcome: 'partial', requestedCents: 1825000, approvedCents: 1500000, note: '', atMs: 1781000001000 }], updatedAt: new Date() })),
   // ── schedule ──
   W('schedule planner: book a day {scheduledDate, scheduledStart, scheduledDurationMin, scheduledEndDate, scheduledWeek, subId, crew}', 'schedule-planner.js:323; layouts/crew.js:707; production.js:521/672 (rain push)', 'any', () => ({ scheduledDate: '2026-12-14', scheduledStart: '07:30', scheduledDurationMin: 600, scheduledEndDate: '2026-12-15', scheduledWeek: null, subId: 'sub_1', crew: 'Lopez Roofing' })),
   W('schedule planner: plan a week {scheduledDate:"", .., scheduledWeek}', 'schedule-planner.js:323', 'any', () => ({ scheduledDate: '', scheduledStart: null, scheduledDurationMin: null, scheduledEndDate: null, scheduledWeek: '2026-12-14' })),
@@ -338,6 +346,9 @@ const WRITES = [
   W('paperwork tick {contractFiledAt: ISO}', 'paperwork-write.js:49; document-generator.js:1346; customer-bootstrap.module.js:2607 (stage gate sheet)', 'any', () => ({ contractFiledAt: ISO })),
   W('paperwork untick {cocFiledAt: ""}', 'paperwork-write.js:49', 'any', () => ({ cocFiledAt: '' })),
   W('stage gate sheet {permitFiledAt, warrantyCertFiledAt, cocFiledAt, claimNumber, updatedAt}', 'customer-bootstrap.module.js:2607', 'any', () => ({ permitFiledAt: ISO, warrantyCertFiledAt: ISO, cocFiledAt: ISO, claimNumber: 'CLM-3', updatedAt: ts() })),
+  // ── claim timing strip (2026-12-17): the dates the rep recorded, a key per entered date ──
+  W('claim timing editor {claimTiming:{roofCheckDate, estimateDeliveredDate, carrierFileDate, updatedAtMs}, updatedAt}', 'claim-timing.js saveClaimTiming', 'any', () => ({ claimTiming: {
+    roofCheckDate: '2026-12-16', estimateDeliveredDate: '2026-12-18', carrierFileDate: '2026-12-19', updatedAtMs: 1781000000000 }, updatedAt: new Date() })),
   // ── soft delete / restore / archive ──
   W('soft delete {deleted:true, deletedAt}', 'dashboard-bootstrap.module.js:4221 _deleteLead; crm-portal-bridge.js:342 bulk (batch); repos.js:174 (+updatedAt)', 'ownerSide', () => ({ deleted: true, deletedAt: ts() })),
   W('restore {deleted:false, deletedAt:null}', 'dashboard-bootstrap.module.js:4243 _restoreLead', 'ownerSide', () => ({ deleted: false, deletedAt: null }), { prep: (r) => { r.deleted = true; r.deletedAt = D('2026-11-20T15:00:00Z'); } }),
@@ -364,9 +375,11 @@ const WRITES = [
   W('Lead Source Fixer answer, Referral with a new referrer over a stored one', 'lead-source-fixer.js:265-273, :750-752', 'src', (c) => srcAnswer(c, { confirmedSource: 'referral', confirmedSourceReferrer: 'Dana Whitfield' }), { prep: REFERRER_STORED }),
   W('Lead Source Fixer Undo over a stored referrer, all five keys {confirmedSource:null, …, confirmedSourceReferrer:null}', 'lead-source-fixer.js:271 + Undo :774-781', 'src', (c) => srcAnswer(c, { confirmedSource: null, confirmedSourceReferrer: null }), { prep: REFERRER_STORED }),
   W('(PR 3427) catch-up source Undo {confirmedSource:null, ..., updatedAt}', 'catchup.js:367 (kind source), sent :373', 'src', (c) => srcAnswer(c, { confirmedSource: null, updatedAt: ts() })),
-  W('PIN: plain edit of a record that stores the dropped source "yelp" {notes}', '#3461: a stored Yelp answer stays writable (the shape check runs only when a confirmedSource key changes)', 'any', () => ({ notes: 'edited', updatedAt: ts() }), { prep: YELP_STORED }),
-  W('PIN: a stored "yelp" answered again with a current source', '#3461: the CRM reads Yelp as Other and the owner re-answers it', 'src', (c) => srcAnswer(c, { confirmedSource: 'other' }), { prep: YELP_STORED }),
-  W('PIN: a stored "yelp" cleared', '#3461', 'src', (c) => srcAnswer(c, { confirmedSource: null }), { prep: YELP_STORED }),
+  W('PIN: plain edit of a record that stores "yelp" {notes}', 'a stored Yelp answer stays writable (the shape check runs only when a confirmedSource key changes)', 'any', () => ({ notes: 'edited', updatedAt: ts() }), { prep: YELP_STORED }),
+  W('PIN: a stored "yelp" answered again with a current source', 'the owner re-answers a stored Yelp (any source, here Other)', 'src', (c) => srcAnswer(c, { confirmedSource: 'other' }), { prep: YELP_STORED }),
+  W('PIN: a stored "yelp" cleared', 'Undo of a stored Yelp answer', 'src', (c) => srcAnswer(c, { confirmedSource: null }), { prep: YELP_STORED }),
+  W('Lead Source Fixer answer, Yelp, no note (Yelp a source again 2026-12-16)', 'lead-source-fixer.js answerPatch, sent by write()', 'src', (c) => srcAnswer(c, { confirmedSource: 'yelp' })),
+  W('Lead Source Fixer answer, Yelp stamped again over a stored "yelp"', 'lead-source-fixer.js answerPatch over a stored Yelp answer', 'src', (c) => srcAnswer(c, { confirmedSource: 'yelp' }), { prep: YELP_STORED }),
   // ── a typed email / phone written onto the customer, and a secondary contact (plain edits; no validated field) ──
   W('estimate link: typed contact onto the customer {email, phone, phoneDigits, altEmails: arrayUnion, updatedAt}', 'estimate-customer-link.js:731 applyContact (#3481)', 'any', () => ({ email: 'pat.new@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', altEmails: arrayUnion('pat@example.test'), updatedAt: ts() })),
   W('secondary contact {secondaryContactName, secondaryContactRole, secondaryContactPhone}', 'customer-live-fixes.js:194 patchLead (:61-62)', 'any', () => ({ secondaryContactName: 'Robin Example', secondaryContactRole: 'spouse', secondaryContactPhone: '(513) 555-0103' })),
@@ -584,7 +597,7 @@ const MUST_DENY = [
   X('PIN stored-invalid: ESTIMATE stamp-back on a record whose stored scheduledStart is "8:00"', 'same: the estimate link is refused on such a record', WRITERS, () => ({ primaryEstimateId: 'est_new', lastEstimateAt: ts(), jobValue: 21400 }), { prep: (r) => { r.scheduledStart = '8:00'; }, control: 'record' }),
   X('PIN: record with no userId, plain edit by a solo owner or a rep', 'the owner test errors and no company clause applies', ['solo', 'repOwn'], () => ({ notes: 'x' }), { prep: (r) => { delete r.userId; }, control: 'none' }),
   X('PIN: record with no userId, soft delete by a manager', 'delete is owner side only', ['manager'], () => ({ deleted: true, deletedAt: ts() }), { prep: (r) => { delete r.userId; } }),
-  // ── main since 2026-12-10: #3424 (a referrer name, nine more sources, one whole-string pattern) and #3461 (Yelp dropped) ──
+  // ── main since 2026-12-10: #3424 (a referrer name, nine more sources, one whole-string pattern); #3461 dropped Yelp, back 2026-12-16 ──
   X('confirmedSourceReferrer on a source that is not Door knock or Referral', 'confirmedSourceShapeOk: a referrer only with door_knock / referral (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'thumbtack_paid', confirmedSourceReferrer: 'Pat Neighbor' })),
   X('confirmedSourceReferrer on an answer that clears the source', 'confirmedSourceShapeOk: a referrer only with door_knock / referral (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: null, confirmedSourceReferrer: 'Pat Neighbor' })),
   X('confirmedSourceReferrer over 100 chars', 'confirmedSourceShapeOk: 100 at most (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'referral', confirmedSourceReferrer: 'r'.repeat(101) })),
@@ -597,9 +610,8 @@ const MUST_DENY = [
   X('confirmedSourceReferrer removed alone', 'confirmedSourceWriteOk guards the referrer key too (#3424)', WRITERS, () => ({ confirmedSourceReferrer: deleteField() }), { prep: REFERRER_STORED }),
   X('confirmedSourceReferrer added alone to an answered lead', 'confirmedSourceWriteOk guards the referrer key too (#3424)', WRITERS, () => ({ confirmedSourceReferrer: 'Pat Neighbor' }), { prep: SOURCE_STORED }),
   X('source changed to Google while the stored referrer stays', 'confirmedSourceShapeOk reads the post-write document: the old referrer would sit on Google (#3424; the client sends null, lead-source-fixer.js:271)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'google' }), { prep: REFERRER_STORED }),
-  X('confirmedSource "yelp" as a new answer', 'the owner dropped Yelp: it cannot be chosen any more (#3461)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'yelp' })),
-  X('confirmedSource "yelp" stamped again over a stored "yelp"', 'a stored Yelp stays writable only while no confirmedSource key changes (#3461)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'yelp' }), { prep: YELP_STORED }),
-  X('confirmedSource "yelp" with a referrer', 'the owner dropped Yelp: it cannot be chosen any more (#3461)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'yelp', confirmedSourceReferrer: 'Pat Neighbor' })),
+  X('confirmedSource "yelp" with a referrer', 'confirmedSourceShapeOk: a referrer only with door_knock / referral (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'yelp', confirmedSourceReferrer: 'Pat Neighbor' })),
+  X('confirmedSource "Yelp" in capitals', 'confirmedSourceShapeOk: the keys are lower case', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'Yelp' })),
   // The nine added sources and the old ones are ONE pattern now (matches() tests the whole string): near misses are refused.
   X('confirmedSource with a trailing newline', 'confirmedSourceShapeOk: a whole-string pattern, so "referral\\n" is not "referral" (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: 'referral\n' })),
   X('confirmedSource with a leading space', 'confirmedSourceShapeOk: a whole-string pattern (#3424)', SRC_OK, (c) => srcAnswer(c, { confirmedSource: ' google_lsa' })),

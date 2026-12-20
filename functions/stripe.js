@@ -2235,6 +2235,12 @@ exports.invoiceWebhook = onRequest(
             // closedAt, timeline note and stage-entry task every client
             // stage move writes, exactly once per invoice.
           }
+        } else if (metadata.nbdProduct === 'quick_quote' && metadata.quoteId) {
+          // A Quick Quote card link was paid (J-021, Joe 2026-12-14): mark the
+          // quote paid when the payment matches its saved link
+          // (functions/quick-quote-paid.js). Throws only on a Firestore
+          // failure, so the outer catch lets Stripe retry.
+          await require('./quick-quote-paid').markPaid(db, paymentIntent, { logger });
         }
       } else if (event.type === 'charge.dispute.created'
                  || event.type === 'charge.dispute.funds_withdrawn') {
