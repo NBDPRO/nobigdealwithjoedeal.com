@@ -145,7 +145,11 @@ async function nbdCandidates(db, from) {
   return L.nbdLeads(await leadCandidates(db, from), NBD_OWNER_UID);
 }
 
-function routeOf(cands) {
+function routeOf(all) {
+  // Jo, 2026-12-20: a text or call never lands on an archived card (one no rep sees). Only the
+  // ROUTING skips it: the callers still pass every NBD card to the other-tenant check and to the
+  // STOP / START flag fan-out, which must see archived cards (the opt-out belongs to the phone).
+  const cands = all.filter((c) => c.data.archived !== true);
   const ms = (v) => (v && typeof v.toMillis === 'function') ? v.toMillis()
     : (v instanceof Date ? v.getTime() : (typeof v === 'number' ? v : (Date.parse(v) || null)));
   const route = pickLeadForInbound(cands.map((c) => ({

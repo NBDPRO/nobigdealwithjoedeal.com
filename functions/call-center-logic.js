@@ -126,13 +126,15 @@ function dayFolderDate(name) {
 
 /**
  * Index leads by their 10-digit phone (phoneDigits, then phone, then the
- * alternate phone fields). Deleted leads are skipped. A number shared by
- * several leads keeps them all — matchLead picks.
+ * alternate phone fields). Deleted and archived leads are skipped (an archived
+ * card is one no rep sees; Jo, 2026-12-20: a returning customer's recordings
+ * reach the live card, and a hidden card never counts toward the proxy rule).
+ * A number shared by several leads keeps them all — matchLead picks.
  */
 function buildPhoneIndex(leads) {
   const idx = new Map();
   for (const l of leads || []) {
-    if (!l || l.deleted === true) continue;
+    if (!l || l.deleted === true || l.archived === true) continue;
     const seen = new Set();
     for (const raw of [l.phoneDigits, l.phone, l.phone2, l.altPhone, l.mobilePhone, l.secondaryPhone]) {
       const d = phoneDigits10(raw);
@@ -854,7 +856,7 @@ const SUGGEST_RULES_VERSION = 3; // 3: caller facts (name + town / street), 2026
 const leadLabel = (l) => ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.address || 'Customer';
 function suggestLeadForCall(call, leads) {
   if (!call || call.leadId) return null;
-  const live = (leads || []).filter((l) => l && l.id && l.deleted !== true);
+  const live = (leads || []).filter((l) => l && l.id && l.deleted !== true && l.archived !== true);
   // The facts tier runs only when the rules above find no single lead.
   return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live);
 }
@@ -992,7 +994,7 @@ const PROXY_MIN_LEADS = 3;
 function proxyNumbers(leads) {
   const count = new Map();
   for (const l of leads || []) {
-    if (!l || l.deleted === true) continue;
+    if (!l || l.deleted === true || l.archived === true) continue;
     const seen = new Set([l.phoneDigits, l.phone, l.phone2, l.altPhone, l.mobilePhone, l.secondaryPhone].map(phoneDigits10).filter((d) => d.length === 10));
     seen.forEach((d) => count.set(d, (count.get(d) || 0) + 1));
   }

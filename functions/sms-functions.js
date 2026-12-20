@@ -1928,6 +1928,10 @@ exports.incomingSMS = onRequest(
       const candidates = [];
       for (const [id, d] of docsById) {
         const data = d.data();
+        // Jo, 2026-12-20: an archived card is one no rep sees, so a reply never lands on it
+        // (a returning customer has the archived card AND a fresh one on this phone). With
+        // only archived cards the text takes the no-match path below (unmatched_sms), never lost.
+        if (data.archived === true) continue;
         candidates.push({
           id,
           companyId: data.companyId || null,
