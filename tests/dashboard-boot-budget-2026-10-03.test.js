@@ -495,6 +495,11 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
   localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024 + 768, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
+// +3 KB shipped, deliberate (2026-12-20, Joe: "Merge both and raise the limit"): Grok's Dec 20 CRM QA fixes. #3553
+// (+ New invoice on the customer page), #3554 (P1s: the typed-address merge, the company-day dates, the Edit Info
+// discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
+// files; one raise for the three, landing with the first to merge. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
