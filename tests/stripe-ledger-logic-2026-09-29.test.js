@@ -120,6 +120,43 @@ console.log('\n4b. money Jo already recorded by hand is never counted twice');
     (L.findManualDuplicate([{ id: 'P', total: 600, balanceDue: 0, paidAt: new Date(sep17) }], { amountCents: 60000, atMs: sep17 + 86400000 }) || {}).invoiceId === 'P');
 }
 
+console.log('\n4c. a hand entry of the same cents is not always THE payment (50% deposit rule: the final equals the deposit)');
+{
+  const dayMs = 86400000;
+  const D0 = Date.UTC(2026, 11, 1, 15);
+  const jobWith = (payments, balanceDue) => [{ id: 'I', total: 12000, amountPaid: 6000, balanceDue: balanceDue == null ? 6000 : balanceDue, payments }];
+  const mv = { key: 'ch_f', amountCents: 600000, atMs: D0 + 10 * dayMs };
+  const hand = (extra) => Object.assign({ amount: 6000, at: new Date(D0), method: 'zelle' }, extra || {});
+  const d1 = L.findManualDuplicate(jobWith([hand({ recordedAt: new Date(D0 + 11 * dayMs) })]), mv);
+  ok('a same-cents hand entry typed in AFTER the charge that leaves $6,000 owed is ambiguous, not a duplicate', d1 && d1.invoiceId === 'I' && d1.ambiguous === true, JSON.stringify(d1));
+  const d2 = L.findManualDuplicate(jobWith([hand()]), mv);
+  ok('an entry with no record time at all is ambiguous too (older entries)', d2 && d2.ambiguous === true, JSON.stringify(d2));
+  const d3 = L.findManualDuplicate(jobWith([hand()], 0), mv);
+  ok('the hand entry leaves the invoice paid up → still the duplicate (the old 4b case)', d3 && d3.invoiceId === 'I' && !d3.ambiguous, JSON.stringify(d3));
+  const d3b = L.findManualDuplicate(jobWith([hand()], 3000), mv);
+  ok('an invoice that owes LESS than the charge cannot take it as a second payment → still the duplicate', d3b && d3b.invoiceId === 'I' && !d3b.ambiguous, JSON.stringify(d3b));
+  ok('typed in strictly BEFORE the charge existed → not a record of it', L.findManualDuplicate(jobWith([hand({ recordedAt: new Date(D0 + 2 * dayMs) })]), mv) === null);
+  ok('...a Firestore Timestamp-shaped record time works too', L.findManualDuplicate(jobWith([hand({ recordedAt: { seconds: (D0 + 2 * dayMs) / 1000 } })]), mv) === null);
+  ok('the owner-chosen date `at` is NOT a record time: far-earlier `at`, typed in after the charge → still ambiguous',
+    (L.findManualDuplicate(jobWith([hand({ at: new Date(D0 - 3 * dayMs), recordedAt: new Date(D0 + 10 * dayMs + 3600000) })]), mv) || {}).ambiguous === true);
+  ok('a few minutes of clock difference between the phone and Stripe does not make it "before"',
+    (L.findManualDuplicate(jobWith([hand({ recordedAt: new Date(D0 + 10 * dayMs - 60000) })]), mv) || {}).ambiguous === true);
+  ok('the ":oob" key never uses the record time (the owner types the money in, THEN marks the Stripe invoice paid)',
+    (L.findManualDuplicate(jobWith([hand({ recordedAt: new Date(D0 + 2 * dayMs) })]), Object.assign({}, mv, { key: 'in_x:oob' })) || {}).ambiguous === true);
+  const both = [{ id: 'A', total: 12000, amountPaid: 6000, balanceDue: 6000, payments: [hand()] }, { id: 'B', total: 6000, amountPaid: 6000, balanceDue: 0, payments: [hand()] }];
+  const d4 = L.findManualDuplicate(both, mv);
+  ok('a definite duplicate on another invoice wins over an ambiguous one', d4 && d4.invoiceId === 'B' && !d4.ambiguous, JSON.stringify(d4));
+  // The CRM pay-link path (stripe.js invoiceWebhook) writes { amount, at, method: 'stripe', paymentIntentId } with no
+  // source, stripeRef or recordedAt. It is Stripe money naming its own payment intent, never something typed in by hand.
+  const crmLink = { amount: 6000, at: new Date(D0), method: 'stripe', paymentIntentId: 'pi_link' };
+  ok('a payment the CRM pay link credited (names its payment intent) is not a hand entry → no duplicate, no ambiguity',
+    L.findManualDuplicate(jobWith([crmLink]), mv) === null);
+  const d5 = L.findManualDuplicate(jobWith([crmLink, hand()]), mv);
+  ok('...the skip is per entry: a real hand entry of the same cents beside it is still found', d5 && d5.invoiceId === 'I' && d5.ambiguous === true && d5.method === 'zelle', JSON.stringify(d5));
+  const d6 = L.findManualDuplicate([{ id: 'J', total: 6000, amountPaid: 6000, balanceDue: 0, payments: [crmLink] }], mv);
+  ok('...even on an invoice it paid up: the pay link\'s own entry is never "the same money" as a different charge', d6 === null, JSON.stringify(d6));
+}
+
 console.log('\n5. ledger rows from Stripe objects');
 {
   const ch = {
