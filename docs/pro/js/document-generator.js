@@ -1885,7 +1885,32 @@ window.NBDDocGen = {
    * @param {string} type - Document type
    */
   fillAndGenerate(type) {
+    // 2026-12-18: an uploaded PDF template can stand in for the built-in
+    // Roofing Contract (/pro/pdf-templates). Any failure keeps the built-in.
+    if (type === 'contract' && !this._ptChecked) {
+      this._ptChecked = true;
+      return this._pdfTemplateFor('contract').then((id) => {
+        if (id) { location.href = '/pro/pdf-templates?use=' + encodeURIComponent(id); return; }
+        this.renderFillFormModal(type);
+      }, () => this.renderFillFormModal(type));
+    }
+    if (type === 'contract' && this._ptContract) {
+      location.href = '/pro/pdf-templates?use=' + encodeURIComponent(this._ptContract);
+      return;
+    }
     this.renderFillFormModal(type);
+  },
+
+  async _pdfTemplateFor(builtin) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const r = await window._httpsCallable(window._functions, 'listPdfTemplates')({});
+    const t = ((r && r.data && r.data.templates) || []).find((x) => x && x.replaces === builtin);
+    this._ptContract = t ? t.id : '';
+    return this._ptContract;
   },
 
   /**
@@ -4466,3 +4491,30 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) { console.error('[doc-generator] dispatch ' + action + ' failed:', e); }
   });
 })();
+
+// "Your PDF Templates" (/pro/pdf-templates, 2026-12-18): one row under the
+// Library's Roofing Contract. Built here, in the lazy docgen bundle, because
+// dashboard.html and the boot scripts sit at their size ceilings
+// (tests/dashboard-boot-budget). Runs when this bundle loads and again from
+// dashboard-ui.js _injectBlankButtons when the Library opens. Idempotent.
+window._injectPdfTemplatesRow = function () {
+  var c = document.querySelector('.tl-doc-row[data-target="contract"]'), p = c && c.parentNode;
+  if (!p || p.querySelector('a[href="/pro/pdf-templates"]')) return;
+  // [tag, class, text, parent index]: built with textContent, no markup strings.
+  var made = [];
+  [['a', 'tl-doc-row'], ['div', 'tl-doc-icon chip-green', '\uD83D\uDCCE', 0], ['div', 'tl-doc-info', '', 0],
+   ['div', 'tl-doc-name', 'Your PDF Templates', 2],
+   ['div', 'tl-doc-desc', 'Upload your own contract PDF, fill it for a customer, and make a signing link to share yourself', 2],
+   ['div', 'tl-doc-arrow', '\u2192', 0]].forEach(function (s) {
+    var n = document.createElement(s[0]);
+    n.className = s[1];
+    if (s[2]) n.textContent = s[2];
+    if (made.length) made[s[3]].appendChild(n);
+    made.push(n);
+  });
+  made[0].setAttribute('href', '/pro/pdf-templates');
+  p.insertBefore(made[0], p.children[[].indexOf.call(p.children, c) + 1] || null);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+};
+try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }

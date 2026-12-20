@@ -124,7 +124,7 @@
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
       // Month close (2026-10-19): inert until the monthClose flag is on.
-      'css/month-close.css?v=1', 'js/month-close-logic.js?v=2', 'js/month-close.js?v=1',
+      'css/month-close.css?v=1', 'js/month-close-logic.js?v=3', 'js/month-close.js?v=2',
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
       'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=2',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=51',
+      'js/document-generator.js?v=52',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
