@@ -252,20 +252,29 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
       enterprise: { label: 'Enterprise', price: null, leads: Infinity, reports: Infinity, aiCalls: Infinity },
     };
     function paint(claims, uid, plan, status) {
-      const els = {};
-      const document = { getElementById: (id) => (els[id] = els[id] || { textContent: '', innerHTML: '', style: {}, hidden: id === 'billingPlanChangeNote' }) };
+      // The note is not in dashboard.html (that page sits at its boot-byte ceiling): the renderer creates it next to the
+      // plan cards the first time it is needed, and finds it again on a later paint.
+      const els = {}; let inserted = 0;
+      const cardsParent = { insertBefore: (node, ref) => { inserted++; els[node.id] = node; node.placedBefore = ref; } };
+      const document = {
+        getElementById: (id) => (id === 'billingPlanChangeNote'
+          ? (els[id] || null)
+          : (els[id] = els[id] || { textContent: '', innerHTML: '', style: {}, parentNode: cardsParent, nextSibling: 'after-cards' })),
+        createElement: (tag) => ({ tagName: tag, textContent: '', className: '', id: '', hidden: false }),
+      };
       const info = {
         loaded: true, plan, status, isActive: status === 'active', isTrialing: false, isPastDue: false, isCancelled: false,
         label: PLANS[plan].label, usage: {}, limits: PLANS[plan],
       };
       const sb = { window: { NBDBilling: { PLANS, getPlan: () => info, usagePct: () => 0 }, _userClaims: claims, _user: uid ? { uid } : undefined }, document };
       vm.createContext(sb);
-      vm.runInContext(RENDER + '\nrenderBillingTab();', sb);
+      vm.runInContext(RENDER + '\nrenderBillingTab(); renderBillingTab();', sb);   // twice: the second paint finds the note again
       const note = els.billingPlanChangeNote;
       return {
         html: els.billingPlanCards.innerHTML,
         upgrades: (els.billingPlanCards.innerHTML.match(/data-billing-action="checkout"/g) || []).length,
         noteShown: !!note && note.hidden === false,
+        note, inserted,
       };
     }
     for (const role of ['sales_rep', 'manager', 'member', 'viewer']) {
@@ -273,6 +282,9 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
       ok(role + ': no Upgrade button, and the "ask the owner" note is shown', r.upgrades === 0 && r.noteShown, JSON.stringify({ upgrades: r.upgrades, noteShown: r.noteShown }));
     }
     const rep = paint({ role: 'sales_rep', companyId: 'co1' }, 'u-1', 'free', 'none');
+    ok('the note is one paragraph, in plain words, placed right after the plan cards, and made once however many times the tab paints',
+      rep.inserted === 1 && rep.note.tagName === 'p' && rep.note.id === 'billingPlanChangeNote' && rep.note.textContent === 'Ask the owner or an admin to change the plan.'
+      && rep.note.placedBefore === 'after-cards', JSON.stringify({ inserted: rep.inserted, text: rep.note && rep.note.textContent, at: rep.note && rep.note.placedBefore }));
     ok('the rep still sees all five plan cards (the tab stays visible: plan and usage are theirs to read)', (rep.html.match(/border-radius:8px;padding:14px;text-align:center;/g) || []).length === 5);
 
     const allowed = [
@@ -295,11 +307,8 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
     const adminLive = paint({ role: 'company_admin', companyId: 'co1' }, 'u-1', 'growth', 'active');
     ok('an admin on a live subscription is unchanged: Change plan, no Upgrade', adminLive.upgrades === 0 && /data-billing-action="managePortal"/.test(adminLive.html));
 
-    // The note is in the page, hidden until the renderer shows it (no flash for owners).
-    const HTML = fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8').replace(/\r\n/g, '\n');
-    const noteTag = (HTML.match(/<[a-z]+ [^>]*id="billingPlanChangeNote"[^>]*>[^<]*</) || [''])[0];
-    ok('dashboard.html carries the note, hidden by default, in plain words',
-      /\bhidden\b/.test(noteTag) && /Ask the owner or an admin to change the plan\./.test(noteTag), noteTag);
+    // An owner never gets the element at all (nothing hidden to flash).
+    ok('an owner paints twice and no note is ever created', allowed.every(([, claims, uid]) => paint(claims, uid, 'free', 'none').inserted === 0));
   }
 
   console.log('\nC. deploy skew: an OLD client that still shows the button, against the NEW server');

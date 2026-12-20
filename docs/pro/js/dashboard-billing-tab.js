@@ -140,7 +140,17 @@
               + '</div>';
           }).join('');
         }
+        // Shown in place of the Upgrade buttons for a rep or manager (only the owner, a company_admin and a
+        // platform admin may start a checkout; Jo 2026-12-16). Built here, not in dashboard.html: that page sits
+        // at its boot-byte ceiling, and an owner never needs the element at all.
         var changeNote = document.getElementById('billingPlanChangeNote');
+        if (!changeNote && upgradeWithheld && cards && cards.parentNode) {
+          changeNote = document.createElement('p');
+          changeNote.id = 'billingPlanChangeNote';
+          changeNote.className = 'meta-12-mb14';
+          changeNote.textContent = 'Ask the owner or an admin to change the plan.';
+          cards.parentNode.insertBefore(changeNote, cards.nextSibling);
+        }
         if (changeNote) changeNote.hidden = !upgradeWithheld;
       }
       // Auto-render when billing tab is shown. DOMContentLoaded guard
