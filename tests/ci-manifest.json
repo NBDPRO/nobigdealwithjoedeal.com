@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "checkout-owner-admin-only-2026-12-16.test.js",
     "ready-to-build-2026-12-17.test.js",
     "claim-timing-2026-12-17.test.js",
     "claim-evidence-log-2026-12-17.test.js",
@@ -1454,6 +1455,7 @@
     "doc-viewer-installed-pdf-2026-12-10.test.js",
     "installed-iphone-open-buttons-2026-12-10.test.js",
     "nbd-0308-scheduling-2026-12-15.test.js",
+    "repeat-request-attach-alias-2026-12-16.test.js",
     "real-phone-flows-2026-12-17.test.js",
     "profit-roi-scoreboard-2026-12-16.test.js",
     "caption-hint-cost-per-sold-2026-12-17.test.js"

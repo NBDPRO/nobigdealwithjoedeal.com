@@ -291,6 +291,10 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // 44a1785e8: main 2666656 B, #3495 +1303 B, #3532 +801 B, #3519 +592 B, #3524 +85 B. Own line, so the #3480 raise
 // merges beside it.
 SHIPPED_CEILING.localBytes += 3 * 1024;
+// +1 KB shipped local, deliberate (2026-12-20, Joe: "Raise dashboard 1,024 B, Customer 256 B"): the waiting sweep PRs each fit alone but
+// not together. Main 2,675,976 B + #3506 +948 B + #3507 +330 B + #3510 +902 B = 2,678,156 B, 396 B over; the rest leaves room for the
+// Upgrade-buttons-hidden-from-reps fix. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -474,6 +478,10 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
 // deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
 // work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+// deliberate raise 2026-12-20 (Joe: "Raise dashboard 1,024 B, Customer 256 B"): customer shipped local +256 B more (1,436,416 B). Main
+// 1,435,459 B + the calendar fix (#3506) +288 B + the reschedule fix (#3507) +552 B = 1,436,299 B, 139 B over the 512 B raise below.
+// deliberate raise 2026-12-20 (Joe: "Raise it by 512 bytes"): customer shipped local 1402 KB -> 1402 KB + 512 B (1,436,160 B). The
+// lost-job check production-logic.js needs for the calendar fix (#3506) adds 288 B; main sat 189 B under the old limit, so it measured 99 B over.
 // deliberate raise 2026-12-19 (Joe: "Yes to both"): customer shipped local 1399 -> 1402 KB. #3495, #3536 and #3544 merged
 // to main and #3480 measured 1,433,324 B, 748 B over 1399 KB; the extra 2 KB leaves room for the next merges.
 // deliberate raise 2026-12-19 (Joe: "Raise them"): customer shipped local 1395 -> 1399 KB; main grew after the 12-18 raise and
@@ -481,7 +489,7 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-18 (Joe: "Raise both limits"): customer shipped local 1387 -> 1395 KB. #3480 Quick Quote and the
 // NBD-9417 quote fixes measured 1,427,934 B, 7,646 B over 1387 KB.
 const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
-  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024, shippedBlockingBytes: 16 * 1024 };
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024 + 768, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
