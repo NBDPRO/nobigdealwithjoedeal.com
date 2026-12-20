@@ -98,7 +98,7 @@
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
-    const rows = (est.rows || []).map(function (row) {
+    let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
       const hasSplit = hasV2Pricing && (row.materialTotal != null || row.laborTotal != null);
@@ -139,18 +139,12 @@
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
-        // A scope row a job template's roof package price covers (2026-12-19):
-        // it has a cost and a fixed customer price of 0, because the package
-        // row carries the price.
-        _included: explicitRetail === 0 && Number(row.fixedRetail) === 0
-          && ((Number(row.materialTotal) || 0) > 0 || (Number(row.laborTotal) || 0) > 0)
+        // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
       };
     });
-    // The homeowner's paper never lists a covered scope row at $0.00: with a
-    // package row on the estimate, it is the one priced line.
-    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) {
-      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]._included) rows.splice(i, 1);
-    }
+    // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
+    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
@@ -170,7 +164,7 @@
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._included;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
