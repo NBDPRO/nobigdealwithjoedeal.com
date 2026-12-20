@@ -32,17 +32,39 @@ export function stage(s, { pattern = 'grid' } = {}) {
   });
 }
 
-// The first frame: a plain navy title with orange keywords, there at 0 s.
+// The first frame: a navy Bebas Neue title with orange keywords and a small
+// navy kicker pill above it, there at 0 s (it is the cover). Drawn with
+// s.text, because the s.short kit draws every word in Inter.
 // Returns the title's box.
-export function hook(s, title, { kicker = 'Roof check', y } = {}) {
-  return s.short.hook(title, {
-    style: 'plain',
+export function hook(s, title, { kicker = 'Roof check', y, size } = {}) {
+  const u = unit(s);
+  const ty = y ?? s.safe.y + s.safe.h * 0.24;
+  if (kicker) {
+    s.text(kicker.toUpperCase(), {
+      x: s.cx,
+      y: ty - u * 15,
+      size: u * 6.4,
+      font: 'body',
+      bold: true,
+      color: NBD.white,
+      bg: NBD.navy,
+      padding: u * 1.8,
+      radius: u * 4,
+      at: 0,
+      enter: 'none',
+    });
+  }
+  return s.text(title.toUpperCase(), {
+    x: s.cx,
+    y: ty + u * 4,
+    size: size ?? u * 15,
+    font: 'display',
     color: NBD.navy,
-    keyColor: NBD.orange,
-    kicker,
-    kickerColor: NBD.navy,
-    y: y ?? s.safe.y + s.safe.h * 0.17,
+    mark: NBD.orange,
+    maxWidth: s.safe.w * 0.94,
+    lineHeight: 1.0,
     at: 0,
+    enter: 'none',
   });
 }
 
@@ -183,17 +205,392 @@ export function shingles(s, { at = 0, out, y, state = () => ({}) } = {}) {
   return { x: cx, y: cy, w, h, top: cy - h / 2, bottom: cy + h / 2, left: cx - w / 2, right: cx + w / 2 };
 }
 
-// The closing card with the CTA. Lines are short strings or { text, at }.
+// The closing CTA: a navy house in a circle, a Bebas Neue title, then one
+// chip per line (white with a navy rule; the last one orange). Lines are
+// strings or { text, at }. Drawn with the kit, not s.short.payoff, whose
+// colors and font are fixed off-brand (blue, Inter).
 export function closing(s, title, lines, { at = 0.2 } = {}) {
   stage(s, { pattern: 'none' });
-  return s.short.payoff({
-    title,
-    lines,
-    tone: 'info',
-    icon: 'house',
-    card: NBD.white,
+  const u = unit(s);
+  s.icon('house', {
+    x: s.cx,
+    y: s.safe.y + s.safe.h * 0.15,
+    size: u * 13,
+    color: NBD.white,
+    bg: NBD.navy,
+    bgScale: 1.6,
+    weight: 2,
     at,
-    w: s.safe.w,
-    y: s.safe.y + s.safe.h * 0.5,
+    enter: 'pop',
+  });
+  s.text(title.toUpperCase(), {
+    x: s.cx,
+    y: s.safe.y + s.safe.h * 0.36,
+    size: u * 13,
+    font: 'display',
+    color: NBD.navy,
+    maxWidth: s.safe.w * 0.94,
+    at,
+  });
+  const items = lines.map((l) => (typeof l === 'string' ? { text: l } : l));
+  items.forEach((it, i) => {
+    const last = i === items.length - 1;
+    const box = s.text(it.text, {
+      x: s.cx,
+      y: s.safe.y + s.safe.h * (0.56 + i * 0.17),
+      size: Math.min(u * 6.4, 50),
+      font: 'body',
+      bold: true,
+      color: last ? NBD.white : NBD.navy,
+      bg: last ? NBD.orange : NBD.white,
+      border: last ? NBD.orange : NBD.navy,
+      padding: u * 2.4,
+      radius: u * 1.2,
+      at: it.at ?? at,
+      enter: 'pop',
+    });
+    // An orange underline drawn in under the chip on its own cue, a picture
+    // change without moving the camera (a zoom pushes a long URL off-frame).
+    if (it.mark !== undefined && box) {
+      const ly = box.y + box.h / 2 + u * 2.2;
+      s.line([[box.x - box.w * 0.42, ly], [box.x + box.w * 0.42, ly]], { color: NBD.orange, width: u * 0.8, at: it.mark, enter: 'draw' });
+    }
+  });
+}
+
+// ---------- v2: detailed roof close-up, big captions, magnifier ----------
+
+// A repeatable 0..1 random from an integer seed (no Math.random, so every
+// render and every frame draws the same granules).
+function rnd(seed) {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// Draws the roof close-up around 0, 0, `w` wide. Four courses of 3-tab
+// shingles in a slight perspective (narrower at the top), with granule
+// texture, keyway gaps and the shadow line each course casts on the one
+// below. One target tab (second course, middle) is driven by `st`:
+//   xray   - orange dashed seal strips show through every course
+//   seal   - the target tab's own seal strip glows
+//   lift   - the tab peels up off its strip (glue strings stretch and snap)
+//   wind   - the tab flutters and white wind streaks run across
+//   fold   - the tab folds up and back, showing its grey underside
+//   crease - an orange crease line runs along the fold
+//   crack  - the crease opens into a crack
+//   water  - white drops run down through the crack
+// `t` is seconds, for motion that keeps going. Returns the target tab's box.
+function drawRoof(ctx, w, st, t) {
+  const rows = 4;
+  const ch = w * 0.17;
+  const f = (r) => 0.92 + 0.027 * r; // perspective: rows widen toward the viewer
+  let H = 0;
+  for (let r = 0; r < rows; r++) H += ch * f(r);
+  const ys = [];
+  let acc = -H / 2;
+  for (let r = 0; r < rows; r++) { ys.push(acc); acc += ch * f(r); }
+  let target = null;
+
+  const tab = (x0, y0, tw, th, seed, under = false) => {
+    ctx.fillStyle = under ? NBD.grey : (seed % 2 ? NBD.navy : NBD.navyDeep);
+    ctx.fillRect(x0, y0, tw, th);
+    // Granules: light and dark specks.
+    for (let k = 0; k < 46; k++) {
+      const gx = x0 + rnd(seed * 97 + k) * tw;
+      const gy = y0 + rnd(seed * 53 + k * 7) * th;
+      const gr = 1.4 + rnd(seed * 31 + k * 3) * 2.2;
+      ctx.fillStyle = k % 3 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // A darker lip along the bottom edge.
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x0, y0 + th - 6, tw, 6);
+  };
+
+  // Bottom course first; each course above overlaps the one below.
+  for (let r = rows - 1; r >= 0; r--) {
+    const rw = w * f(r);
+    const rh = ch * f(r);
+    const y0 = ys[r];
+    const tw = rw / 3.2;
+    const offset = r % 2 ? tw / 2 : 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-rw / 2, y0, rw, rh);
+    ctx.clip();
+    // The keyways and the course beneath show as near-black.
+    ctx.fillStyle = 'rgba(8,14,28,0.95)';
+    ctx.fillRect(-rw / 2, y0, rw, rh);
+    for (let i = -1; i < 5; i++) {
+      const x0 = -rw / 2 - offset + i * tw;
+      const isTarget = r === 1 && Math.abs(x0 + tw / 2) < tw / 2;
+      if (isTarget) { target = { x: x0 + 4, y: y0, w: tw - 8, h: rh }; continue; }
+      tab(x0 + 4, y0, tw - 8, rh, r * 10 + i + 20);
+    }
+    // X-ray: the seal strip under each course's lower edge.
+    if (st.xray) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, st.xray) * 0.9;
+      ctx.strokeStyle = NBD.orange;
+      ctx.lineWidth = 7;
+      ctx.setLineDash([22, 12]);
+      ctx.lineDashOffset = -t * 40;
+      ctx.beginPath();
+      ctx.moveTo(-rw / 2, y0 + rh * 0.8);
+      ctx.lineTo(rw / 2, y0 + rh * 0.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    // Shadow the course above casts along this course's top.
+    if (r > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.30)';
+      ctx.fillRect(-rw / 2, y0, rw, 9);
+    }
+  }
+
+  // The target tab and what is under it.
+  const T = target;
+  const lift = Math.min(1, st.lift || 0);
+  const wind = Math.min(1, st.wind || 0);
+  const flutter = wind * (0.10 * Math.sin(t * 17) + 0.06 * Math.sin(t * 29 + 1));
+  const fold = Math.min(1, st.fold || 0);
+  let k = 1 - 0.62 * Math.max(0, Math.min(1, lift + flutter));
+  k = k + (-0.62 - k) * fold; // folds past the hinge to show the underside
+  const stripY = T.y + T.h * 0.8;
+  // Under the tab: the shadowed course below and its seal strip.
+  ctx.fillStyle = 'rgba(8,14,28,0.95)';
+  ctx.fillRect(T.x, T.y, T.w, T.h);
+  ctx.fillStyle = 'rgba(26,48,87,0.55)';
+  ctx.fillRect(T.x, T.y + T.h * 0.45, T.w, T.h * 0.55);
+  const glow = Math.max(st.seal || 0, st.xray || 0);
+  if (glow || lift) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.35, Math.min(1, glow));
+    ctx.strokeStyle = NBD.orange;
+    ctx.lineWidth = 9;
+    ctx.setLineDash([24, 12]);
+    ctx.beginPath();
+    ctx.moveTo(T.x + 6, stripY);
+    ctx.lineTo(T.x + T.w - 6, stripY);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Glue strings stretch as the tab peels, then snap.
+  const edgeY = T.y + T.h * k;
+  if (lift > 0.03 && lift < 0.7 && fold < 0.05) {
+    const a = 1 - lift / 0.7;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = NBD.orange;
+    ctx.lineWidth = 3;
+    for (let g = 0; g < 7; g++) {
+      const gx = T.x + T.w * (0.12 + g * 0.126);
+      ctx.beginPath();
+      ctx.moveTo(gx, stripY);
+      ctx.quadraticCurveTo(gx + 6 * Math.sin(g + t * 6), (stripY + edgeY) / 2, gx, edgeY);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // The tab itself, hinged at its top edge.
+  ctx.save();
+  if (k >= 0) {
+    // Shadow under the lifted edge.
+    if (k < 0.98) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(T.x, edgeY, T.w, 10);
+    }
+    ctx.translate(0, T.y);
+    ctx.scale(1, Math.max(0.001, k));
+    tab(T.x, 0, T.w, T.h, 7);
+  } else {
+    // Folded up and back: the grey underside above the hinge.
+    ctx.translate(0, T.y);
+    ctx.scale(1, -k);
+    tab(T.x, -T.h, T.w, T.h, 9, true);
+  }
+  ctx.restore();
+  // Crease along the bend, then the crack, then water through it.
+  const hingeY = T.y + 4;
+  if (st.crease) {
+    const p = Math.min(1, st.crease);
+    ctx.strokeStyle = NBD.orange;
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(T.x + 6, hingeY);
+    ctx.lineTo(T.x + 6 + (T.w - 12) * p, hingeY);
+    ctx.stroke();
+  }
+  if (st.crack) {
+    const p = Math.min(1, st.crack);
+    ctx.strokeStyle = NBD.offWhite;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    const n = 12;
+    for (let i = 0; i <= Math.floor(n * p); i++) {
+      const px = T.x + 10 + ((T.w - 20) * i) / n;
+      const py = hingeY + (i % 2 ? -7 : 7);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  if (st.water) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, st.water);
+    for (let d = 0; d < 6; d++) {
+      const dx = T.x + T.w * (0.15 + d * 0.14);
+      const fall = (t * 160 + d * 47) % (T.h * 1.6);
+      const dy = hingeY + 10 + fall;
+      ctx.fillStyle = NBD.white;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 12);
+      ctx.quadraticCurveTo(dx + 8, dy + 2, dx, dy + 8);
+      ctx.quadraticCurveTo(dx - 8, dy + 2, dx, dy - 12);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Wind streaks.
+  if (wind > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = wind * 0.85;
+    ctx.strokeStyle = NBD.white;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const sy = -H / 2 + (H * (i + 0.5)) / 6 + Math.sin(t * 3 + i) * 8;
+      const sx = ((t * 1100 + i * 260) % (w * 1.5)) - w * 0.75;
+      ctx.lineWidth = 6 - (i % 3);
+      ctx.beginPath();
+      ctx.moveTo(sx - 140, sy + 10);
+      ctx.quadraticCurveTo(sx - 60, sy - 14, sx, sy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  return { tab: T, h: H };
+}
+
+// Rows of the close-up add up to this many course heights.
+const ROWS_SUM = 0.92 * 4 + 0.027 * 6;
+
+// The y of the target tab's center for a roof `w` wide centered on `y`, for
+// camera punches (call it before s.camera).
+export function roofTabY(w, y) {
+  const ch = w * 0.17;
+  return y - (ch * ROWS_SUM) / 2 + ch * 0.92 + (ch * 0.947) / 2;
+}
+
+// The roof close-up on a cue. `state()` returns the effects above (0 to 1).
+// `w` defaults to the full content width. Returns { x, y, w, h, top, bottom,
+// tabX, tabY } (the target tab's center, for the camera).
+export function roof(s, { at = 0, out, x, y, w, state = () => ({}) } = {}) {
+  const W = w ?? s.safe.w;
+  const cx = x ?? s.cx;
+  const cy = y ?? s.safe.y + s.safe.h * 0.45;
+  const H = W * 0.17 * ROWS_SUM;
+  s.draw({ x: cx, y: cy, at, out, enter: at <= 0 ? 'none' : 'fade', box: { x: 0, y: 0, w: W * 1.05, h: H } }, (ctx) => {
+    drawRoof(ctx, W, state() || {}, s.t);
+  });
+  const tabY = roofTabY(W, cy);
+  return { x: cx, y: cy, w: W, h: H, top: cy - H / 2, bottom: cy + H / 2, tabX: cx, tabY };
+}
+
+// A magnifier: the roof close-up at `zoom`, clipped to a lens of radius `r`
+// with a navy rim and handle. Grows in on `at`.
+export function magnifier(s, { at, out, x, y, r, zoom = 1.7, state = () => ({}) } = {}) {
+  const R = r ?? s.safe.w * 0.26;
+  s.draw({ x, y, at, out, enter: 'pop', box: { x: R * 0.25, y: R * 0.25, w: R * 2.6, h: R * 2.6, round: true } }, (ctx) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = NBD.offWhite;
+    ctx.fillRect(-R, -R, R * 2, R * 2);
+    ctx.scale(zoom, zoom);
+    const W = R * 2.4;
+    // Center the lens on the target tab.
+    ctx.translate(0, -roofTabY(W, 0));
+    drawRoof(ctx, W, state() || {}, s.t);
+    ctx.restore();
+    ctx.strokeStyle = NBD.navy;
+    ctx.lineWidth = R * 0.09;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = R * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(R * 0.74, R * 0.74);
+    ctx.lineTo(R * 1.25, R * 1.25);
+    ctx.stroke();
+  });
+}
+
+// Big captions in the NBD look, drawn by the kit instead of explainroo's
+// caption band (set "captions": false in video.json). Two or three spoken
+// words at a time in Bebas Neue, navy with a white outline; *starred*
+// keywords and the word being spoken in orange. A web address or phone
+// number gets a chunk of its own in Montserrat, lower case, so it reads
+// exactly as typed. Call it last in every scene so it sits on top.
+export function captions(s, { y } = {}) {
+  const u = unit(s);
+  const cy = y ?? s.safe.y + s.safe.h * 0.905;
+  const maxW = s.safe.w * 0.8;
+  const words = s.words || [];
+  const literal = (w) => /[0-9]|\.[a-z]|\//i.test(w.text.replace(/[.,!?;:]+$/, ''));
+  const chunks = [];
+  let cur = [];
+  const flush = () => { if (cur.length) chunks.push(cur); cur = []; };
+  words.forEach((w, i) => {
+    if (literal(w)) { flush(); chunks.push([w]); return; }
+    cur.push(w);
+    const next = words[i + 1];
+    const chars = cur.map((c) => c.text).join(' ').length;
+    if (!next || /[.!?,;:]$/.test(w.text) || cur.length >= 3 || chars >= 16 || next.start - w.end > 0.3 || literal(next)) flush();
+  });
+  chunks.forEach((c) => { c.start = c[0].start; });
+  chunks.forEach((c, i) => {
+    const next = chunks[i + 1];
+    c.until = next ? next.start : c[c.length - 1].end + 0.6;
+  });
+  s.draw({ x: s.cx, y: cy, at: 0, box: { x: 0, y: 0, w: maxW, h: u * 13 } }, (ctx) => {
+    const now = s.t;
+    const c = chunks.find((ch) => now >= ch.start && now < ch.until);
+    if (!c) return;
+    const lit = c.length === 1 && literal(c[0]);
+    let size = lit ? u * 7.5 : u * 16;
+    const font = (sz) => (lit ? `700 ${sz}px Montserrat, sans-serif` : `400 ${sz}px "Bebas Neue", sans-serif`);
+    const label = (w) => {
+      const t = w.text.replace(/[.,!?;:]+$/, '');
+      return lit ? t.toLowerCase() : t.toUpperCase();
+    };
+    ctx.save();
+    ctx.font = font(size);
+    const gap = size * 0.25;
+    let total = c.reduce((n, w) => n + ctx.measureText(label(w)).width, 0) + gap * (c.length - 1);
+    if (total > maxW) { size *= maxW / total; ctx.font = font(size); total = maxW; }
+    const p = Math.min(1, (now - c.start) / 0.14);
+    const sc = 0.82 + 0.18 * (1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2));
+    ctx.scale(sc, sc);
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    let x = -total / 2;
+    c.forEach((w, j) => {
+      const t = label(w);
+      const ww = ctx.measureText(t).width;
+      const nextStart = c[j + 1] ? c[j + 1].start : c.until;
+      const active = now >= w.start && now < nextStart;
+      ctx.lineWidth = size * 0.16;
+      ctx.strokeStyle = NBD.white;
+      ctx.strokeText(t, x, 0);
+      ctx.fillStyle = lit ? NBD.navy : w.key || active ? NBD.orange : NBD.navy;
+      ctx.fillText(t, x, 0);
+      x += ww + gap;
+    });
+    ctx.restore();
   });
 }
