@@ -94,6 +94,14 @@
   // and this file is world-readable. Nothing sensitive is published here: that
   // a permit is remitted in full is a fact about permits, not about NBD.
   const ADDON_COST_PASS_THROUGH = ['permit', 'dumpFee'];
+
+  // Dump trailer loads (Joe, 2026-12-19): one or two tear-off layers fill one
+  // load; three or more need a second load (or a roll-off). The dump fee in
+  // settings is the price of one load. Amounts stay in company settings.
+  function dumpLoadsFor(layers) {
+    const n = Math.max(1, Math.floor(Number(layers)) || 1);
+    return n >= 3 ? 2 : 1;
+  }
   const DEFAULT_ADDON_COST_RATIO = 0.4;
 
   /** Cost-to-charge ratio for one per-SQ add-on. Tenant override wins. */
@@ -1053,7 +1061,12 @@
     const permitKey = input.city || input.county || '';
     const permitInfo = s.permits[permitKey];
     addOnsCents.permit = _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
-    addOnsCents.dumpFee = _toCents(input.dumpFeeOverride != null ? input.dumpFeeOverride : s.dumpFee);
+    // The company dump fee is one trailer load; 3+ tear-off layers need a
+    // second load (dumpLoadsFor). A fee typed on this estimate is the whole
+    // job's fee and stays as typed.
+    addOnsCents.dumpFee = input.dumpFeeOverride != null
+      ? _toCents(input.dumpFeeOverride)
+      : _toCents(s.dumpFee) * dumpLoadsFor(input.tearOffLayers);
 
     // Flat per JOB, like the permit and the dump fee — never x sq. Per-SQ is
     // the reroof model and every reroof draws material, so this is
@@ -1112,9 +1125,11 @@
 
     const addOnsTotalCents = Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
 
-    // Subtotal + tax (insurance hides tax)
+    // Subtotal + tax (insurance hides tax; so does this estimate's own
+    // "No sales tax" choice, input.noSalesTax === true, 2026-12-17 — off by
+    // default, so no saved total moves)
     const subtotalCents = baseTotalCents + addOnsTotalCents;
-    const taxRate = (mode === 'insurance')
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
@@ -1307,8 +1322,8 @@
     // Nails / fasteners
     addFromCatalog(map.nails, g.sq);
 
-    // Dump fee (once per job)
-    addFromCatalog('dump-fee', 1);
+    // Dump fee: one per trailer load (dumpLoadsFor)
+    addFromCatalog('dump-fee', dumpLoadsFor(input.tearOffLayers));
 
     // Permit (from city lookup if available)
     const permitKey = input.city || input.county || '';
@@ -1404,8 +1419,9 @@
     // Subtotal
     const subtotalCents = retailBeforeOHPCents + overheadCents + profitCents;
 
-    // Tax (insurance hides tax)
-    const taxRate = (mode === 'insurance')
+    // Tax (insurance hides tax; so does input.noSalesTax === true, the
+    // estimate's own choice — 2026-12-17, off by default)
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
@@ -1662,6 +1678,7 @@
     parsePitch,
     wasteFactorForPitch,
     extraPipeBootCharge,
+    dumpLoadsFor,
     roundToNearest,
     prepGeometry
   };
