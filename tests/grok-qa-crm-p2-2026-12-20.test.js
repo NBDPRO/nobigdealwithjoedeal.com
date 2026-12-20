@@ -20,7 +20,7 @@ ok('every other edge is still drawn (the guard is closing-only)', !/if \(!\(hav\
 ok('the facet still closes from its corners', /_addFacet\(\{\s*points:\[\.\.\.perimPoints\]/.test(choose));
 ok('the Measurement Report leaves sub-half-foot lines out', /const lines=drawnLines\.filter\(l=>!\(Number\(l\.dist\)<0\.5\)\);/.test(MR));
 ok('the draw map follows its container size (ResizeObserver → invalidateSize)', /new ResizeObserver\([\s\S]{0,200}drawMap\.invalidateSize\(\{ pan: false \}\)[\s\S]{0,40}\.observe\(_dmEl\)/.test(MR));
-ok('maps-routing bumped past v=20', /maps-routing\.js\?v=(\d+)/.test(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/script-loader.js'), 'utf8')) && +RegExp.$1 > 20);
+// The maps-routing.js ?v= bump is covered by asset-version-consistency-2026-11-14.
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
