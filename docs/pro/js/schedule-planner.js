@@ -312,7 +312,7 @@
     const subPatch = !clear && window.NBDProduction && typeof window.NBDProduction.rowSubPatch === 'function' ? window.NBDProduction.rowSubPatch(row, leadNow) : {};
     const subOnly = !clear && !input.date && !input.week && Object.keys(subPatch).length > 0;
     if (!clear && !input.date && !input.week && !subOnly) { msg.textContent = 'Pick a week or a day first.'; return; }
-    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input);
+    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input, leadNow);
     if (!out.ok) { msg.textContent = out.message; return; }
     Object.assign(out.fields, subPatch);
     if (!window.updateDoc || !window.doc || !window.db) { msg.textContent = 'Not connected yet — try again in a moment.'; return; }
