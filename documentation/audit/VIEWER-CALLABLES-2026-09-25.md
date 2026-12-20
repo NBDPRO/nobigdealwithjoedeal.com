@@ -134,7 +134,9 @@ without a `companyId` is refused first): `createTeamMember`, `updateUserRole`,
 `createConnectOnboardingLink`, `createConnectDashboardLink`;
 `setCompanySeatCount` (owner only). admin / company_admin: `getAdminAnalytics`,
 `integrationStatus`, `getSwathReport`, `getSwathUsage`. admin / company_admin /
-manager: `adminAI`. owner / manager / admin: `listTeamMembers`. Platform admin:
+manager: `adminAI`. owner / company_admin (same company) / manager / platform admin:
+`listTeamMembers` (2026-12-16: company_admin and the former owner after a hand-off
+added; before that only owner, manager and platform admin passed). Platform admin:
 `getAiUsageAnalytics`, `rotateAccessCodes`, `runMigrations`, `setStorageCors`.
 Owner claim / platform admin: `convertUnmatchedSms`, `provisionE2ETestUser`.
 Owner emails only: `mintOwnerClaims`. The E2E test account only:
