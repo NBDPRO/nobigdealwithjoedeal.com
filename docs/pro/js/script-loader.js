@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=54',
-      'js/document-generator-templates.js?v=35',
+      'js/document-generator.js?v=55',
+      'js/document-generator-templates.js?v=36',
       'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=33',
+      'js/doc-preflight.js?v=34',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,7 +349,7 @@
       'js/estimate-finalization.js?v=26',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=119',
+      'js/estimate-v2-ui.js?v=122',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -423,7 +423,7 @@
       'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
-      'js/d2d-tracker-core-2026b.js?v=19',
+      'js/d2d-tracker-core-2026b.js?v=20',
       'js/d2d-tracker-ui-2026b.js?v=13',
       'js/d2d-tracker-2026b.js?v=6'
     ],

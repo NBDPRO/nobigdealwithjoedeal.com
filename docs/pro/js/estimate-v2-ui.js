@@ -1231,9 +1231,9 @@
                default; HOVER/EagleView/Nearmap selectable) via the
                NBDIntegrations client. Button is greyed-out if the
                provider isn't configured server-side. -->
-          <div class="v2-field" style="display:flex;gap:6px;align-items:stretch;">
+          <div class="v2-field" style="display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;">
             <input type="text" id="v2measureAddr" placeholder="Property address for auto-measure"
-                   style="flex:1;background:var(--s2,#181c22);color:var(--t,#e8eaf0);border:1px solid var(--br,#2a2f35);padding:10px 12px;border-radius:4px;font-size:13px;font-family:inherit;"/>
+                   style="flex:1 1 180px;min-width:0;background:var(--s2,#181c22);color:var(--t,#e8eaf0);border:1px solid var(--br,#2a2f35);padding:10px 12px;border-radius:4px;font-size:13px;font-family:inherit;"/>
             <button type="button" id="v2measureBtn" class="btn btn-orange" data-action="auto-measure"
                     style="min-height:44px;white-space:nowrap;justify-content:center;">
               📐 Auto-measure
