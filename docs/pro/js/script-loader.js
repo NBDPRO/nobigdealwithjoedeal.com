@@ -320,7 +320,7 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=16',
+      'js/estimate-builder-v2.js?v=17',
       'js/estimate-catalog-xactimate.js?v=6',
       'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
