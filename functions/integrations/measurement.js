@@ -443,6 +443,22 @@ async function attachMeasurementToLead(db, { leadId, ownerId, address, provider,
   return true;
 }
 
+// ─── Who may order a measure (2026-12-20, J-036) ───────────
+// The plan check is the AI gate's (one rule for "spends NBD's vendor
+// accounts"); only the wording is about measures.
+const MEASURE_REFUSALS = {
+  unverified: 'Confirm your email address to order roof measurements.',
+  plan: 'Roof measurements are part of the paid NBD Pro plans. The owner can upgrade in Settings → Billing.',
+  plan_check_failed: 'Could not check your plan. Try again shortly.'
+};
+async function assertMeasureEntitled(db, uid, token) {
+  const ent = await require('../ai-gate').aiEntitlement(db, token || {}, uid);
+  if (ent && ent.ok === true) return ent;
+  const reason = (ent && ent.reason) || 'plan';
+  throw new HttpsError(reason === 'plan_check_failed' ? 'unavailable' : 'permission-denied',
+    MEASURE_REFUSALS[reason] || MEASURE_REFUSALS.plan);
+}
+
 // ─── Callable: requestMeasurement ──────────────────────────
 exports.requestMeasurement = onCall(
   {
@@ -508,6 +524,15 @@ exports.requestMeasurement = onCall(
       }
       return { ok: true, cached: sun.cached, sun: sun.sun, imagery: sun.imagery, accuracyNote: sun.accuracyNote };
     }
+
+    // Plan gate (2026-12-20, J-036). Every measure below is ordered on NBD's
+    // own Instant Roofer account (or NBD's Solar key), so a free or unpaid
+    // company must not place one. Same rule as the AI gate (ai-gate.js
+    // aiEntitlement, Joe 2026-11-14): a paid plan (active or trialing) and a
+    // confirmed email; the platform admin and NBD's own tenant are exempt; a
+    // failed plan read refuses. Runs before the lead read and any vendor call.
+    // The sun-exposure overlay above keeps its own per-company daily cap.
+    await assertMeasureEntitled(getFirestore(), uid, token);
 
     const address = typeof data.address === 'string' ? data.address.trim() : '';
     if (address && (address.length < 5 || address.length > 500)) {
