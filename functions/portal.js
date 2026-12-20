@@ -1396,7 +1396,7 @@ exports.getHomeownerPortalView = onRequest(
       // estimate_viewed alert, throttled per lead per 6h across every open
       // path (functions/estimate-view-alert.js). Fire-and-forget.
       pendingWrites.push(EVA.recordEstimateView(db, {
-        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'portal',
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'portal',
         alert: !!(lead.sharedDocId || lead.lastSharedAt),
       }).catch(() => {}));
     }

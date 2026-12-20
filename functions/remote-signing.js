@@ -875,7 +875,7 @@ exports.getSignDocument = onRequest(
     // portal / review link / deal room / here). Fire-and-forget; never throws.
     if (tok.leadId) {
       pendingWrites.push(EVA.recordEstimateView(db, {
-        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'remote_sign',
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'remote_sign',
         customerName: tok.signerName || '', what: tok.docTypeName || 'the document',
       }).catch(() => {}));
     }

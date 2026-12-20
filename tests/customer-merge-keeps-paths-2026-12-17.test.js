@@ -42,6 +42,10 @@
  * duplicate's files; 23 a moved review or secure link is judged on its path as well as its folder, and a stamp that is not a lead id
  * names nobody; 24 the sweep script lists merged-away folders that no customer holds any more (a report line, never a deletion).
  *
+ * Joe (2026-12-20, "fix all three"): 26 the three cross-rep leftovers. The duplicate was rep B's and the kept customer is the owner's: Send for review on a PDF rep B
+ * uploaded (docs/<repB>/<dup>_*.pdf), certifying a paper copy rep B uploaded, and the "viewed" alert of a review, signing or portal link the merge moved now work, only
+ * while the folder's uid / the link's company is somebody in the kept customer's company, and fail closed for everything else (both delete orders, a two-hop chain).
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -257,6 +261,7 @@ app.post('/sign', (req, res) => RS.getSignDocument(req, res));
 app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
 app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
+app.post('/portalview', (req, res) => PORTAL.getHomeownerPortalView(req, res));
 app.post('/esignsubmit', (req, res) => ES.submitEsignEnvelope(req, res));
 app.post('/signsubmit', (req, res) => RS.submitSignature(req, res));
 let srv, port;
@@ -1361,6 +1366,295 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('a new signing link is minted for the kept customer', !r.e, r.e && (r.e.code + ' ' + r.e.message));
   ok('the pending link the merge moved over from another rep is retired', store.get('doc_sign_tokens/SIGNREP2MOVED123').status === 'superseded', store.get('doc_sign_tokens/SIGNREP2MOVED123').status);
   ok('a link of another rep that no merge moved is left alone, as before', store.get('doc_sign_tokens/SIGNREP2PLAIN123').status === 'pending', store.get('doc_sign_tokens/SIGNREP2PLAIN123').status);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n26. Joe (2026-12-20, "fix all three"): the cross-rep leftovers now work, and only inside the company');
+  // The duplicate belonged to rep B and the customer kept belongs to the owner. The links and documents already worked;
+  // three flows still failed closed: (a) Send for review on a PDF rep B uploaded (docs/<repB>/<dup>_*.pdf), (b) the owner
+  // certifying a paper copy rep B uploaded (docs/<repB>/<dup>/*), (c) the "viewed" alert of a review, signing or portal link
+  // the merge moved. (a) and (b) need the folder's uid to be somebody in the kept customer's company; (c) needs the link to
+  // carry the merge's stamp AND the company of the lead it now sits on. Everything else stays refused.
+  const MGR = { uid: 'mgrUid5', token: { role: 'manager', companyId: OWNER } };
+  const REPAUTH = { uid: 'salesUid6', token: { role: 'sales_rep', companyId: OWNER } };
+  const FOREIGN_MGR = { uid: 'mgrOther8', token: { role: 'manager', companyId: OTHER } };
+  const upFor = (uid, lead) => `docs/${uid}/${lead}_estimate.pdf`;     // an upload dropped on the customer page
+  const paperFor = (uid, lead) => `docs/${uid}/${lead}/scan.pdf`;      // a paper copy uploaded to be certified
+  const paperRow = (storagePath, extra) => Object.assign({ source: 'signed_upload', status: 'wet_signed_uploaded', wetSignedDocType: 'contract', wetSignedOn: '2026-12-01', name: 'scan.pdf', storagePath }, extra || {});
+  const certify = async (leadId, docId, a) => { try { return { v: await PAPER.attestWetSigned(db, a || auth, { leadId, docId }, paperDeps) }; } catch (e) { return { e }; } };
+  const upRow = (storagePath, extra) => Object.assign({ name: 'estimate.pdf', filename: 'estimate.pdf', type: 'application/pdf', storagePath }, extra || {});
+  const notes = (leadId) => [...store.entries()].filter(([k, v]) => k.startsWith('notifications/') && v.type === 'estimate_viewed' && v.leadId === leadId).map(([, v]) => v);
+  const portalView = async (token) => { const res = await hit('POST', '/portalview', { token }); return { code: res.code, ok: res.code === 200, err: res.json && res.json.error }; };
+  // rep B's customer (`dupL`) with an upload, a paper copy, links and an envelope, all under rep B's uid, merged into the owner's `keepL`
+  async function crossRepPair(keepOverride) {
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('leads/dupL', { userId: REPB, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+    if (keepOverride) put('leads/keepL', keepOverride);
+    const f = seedLead('dupL', 'D', REPB);
+    putFile(upFor(REPB, 'dupL'), PDF, 'application/pdf');
+    putFile(paperFor(REPB, 'dupL'), PDF, 'application/pdf');
+    put('leads/dupL/documents/up-D', upRow(upFor(REPB, 'dupL')));
+    put('leads/dupL/documents/scan-D', paperRow(paperFor(REPB, 'dupL')));
+    put('portal_tokens/PORTALDTOKEN12', { leadId: 'dupL', ownerUid: REPB, companyId: OWNER });
+    await merge('keepL', 'dupL');
+    return f;
+  }
+
+  // 26a. Send for review on a PDF rep B uploaded
+  // Control first: one rep (the owner) on both sides, as before.
+  reset();
+  put('leads/dupL/documents/up-D', upRow(upFor(OWNER, 'dupL')));
+  putFile(upFor(OWNER, 'dupL'), PDF, 'application/pdf');
+  await merge('keepL', 'dupL');
+  r = await sendForReview('keepL', 'up-D');
+  ok('same rep on both sides: Send for review works on the merged upload, as before', !r.e && !!r.v.token && store.get('report_share_tokens/' + r.v.token).pathLeadId === 'dupL', r.e && (r.e.code + ' ' + r.e.message));
+  // The owner of the kept customer; the upload sits in rep B's folder.
+  const f26 = await crossRepPair();
+  r = await sendForReview('keepL', 'up-D');
+  ok('rep B\'s upload: Send for review now works for the owner of the kept customer', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  const rt = r.v && r.v.token ? store.get('report_share_tokens/' + r.v.token) : null;
+  ok('...the link is on the kept customer, owned by the kept customer\'s owner, and remembers whose folder the file is in', !!rt && rt.leadId === 'keepL' && rt.ownerUid === OWNER && rt.pathLeadId === 'dupL' && rt.storagePath === upFor(REPB, 'dupL'), JSON.stringify(rt));
+  r = r.v ? await reviewLink(r.v.token) : { code: 0 };
+  ok('...and the homeowner\'s link serves that PDF', r.code === 200 && r.isPdf, JSON.stringify(r));
+  process.env.SECURE_DOC_LINK_ENABLED = 'true';
+  const secure = await callable(ESEND.createEstimateReviewLink, { auth, data: { leadId: 'keepL', documentId: 'up-D', secure: true }, rawRequest: {} });
+  delete process.env.SECURE_DOC_LINK_ENABLED;
+  ok('...the Secure Document Link takes the same PDF', !secure.e && secure.v.secure === true && !!secure.v.token, secure.e && (secure.e.code + ' ' + secure.e.message));
+  r = await sendForReview('keepL', 'inv-D');
+  ok('control: a generated documents/ PDF made under rep B was never a problem, and still is not', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  // What must stay refused.
+  const planted = async (id, storagePath, extra) => { put('leads/keepL/documents/' + id, upRow(storagePath, extra)); putFile(storagePath, PDF, 'application/pdf'); return sendForReview('keepL', id); };
+  put('users/' + STRAY, { companyId: OWNER });
+  r = await planted('strayOk', upFor(STRAY, 'dupL'), { pathLeadId: 'dupL' });
+  ok('control: a folder of a user of the same company opens (so the refusals below are the check, not the fixture)', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  store.delete('users/' + STRAY);
+  r = await planted('strayNone', upFor(STRAY, 'dupL'), { pathLeadId: 'dupL' });
+  ok('a folder under a uid that is nobody in the company is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  put('users/' + STRAY, { companyId: OTHER });
+  r = await sendForReview('keepL', 'strayNone');
+  ok('...also when that uid is a user of ANOTHER company', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  r = await planted('foreignUid', upFor(OTHER, 'dupL'), { pathLeadId: 'dupL' });
+  ok('another company\'s own uid is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  failUserRead = true;
+  r = await sendForReview('keepL', 'up-D');
+  failUserRead = false;
+  ok('a users document that cannot be read fails closed', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  r = await planted('forgedThird', upFor(REPB, 'thirdL'), { pathLeadId: 'thirdL' });
+  ok('a claim about a third customer that was never merged here is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  put('customer_merges/foreignTrail1', { companyId: OTHER, keepId: 'keepL', dupId: 'thirdL' });
+  r = await sendForReview('keepL', 'forgedThird');
+  ok('...even with a merge-trail row of ANOTHER company that says so', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  r = await planted('ownIdOtherUid', upFor(REPB, 'keepL'));
+  ok('the kept customer\'s own id in another rep\'s folder, no merge behind it, is refused exactly as before', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  r = await planted('ownIdClaim', upFor(REPB, 'keepL'), { pathLeadId: 'keepL' });
+  ok('...and a claim that names the customer itself changes nothing', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  r = await sendForReview('keepL', 'up-D', REPAUTH);
+  ok('a rep who may not see the kept customer still cannot send its file', r.e && r.e.code === 'permission-denied', r.e ? r.e.message : 'minted');
+  r = await sendForReview('keepL', 'up-D', OTHERAUTH);
+  ok('nor can a user of another company', r.e && r.e.code === 'permission-denied', r.e ? r.e.message : 'minted');
+  r = await sendForReview('keepL', 'up-D', MGR);
+  ok('a manager of the company can, as for any of its customers', !r.e && !!r.v.token, r.e && (r.e.code + ' ' + r.e.message));
+  put('leads/keepL/documents/adminOwn', upRow(upFor(ADMINU, 'dupL'), { pathLeadId: 'dupL' })); putFile(upFor(ADMINU, 'dupL'), PDF, 'application/pdf');
+  r = await sendForReview('keepL', 'adminOwn', { uid: ADMINU, token: { role: 'admin' } });
+  ok('a platform admin\'s own folder is not "somebody in the company": a merged-in upload there stays refused (no caller exemption)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  await crossRepPair({ userId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+  r = await sendForReview('keepL', 'up-D');
+  ok('a kept customer with no companyId admits only its own owner\'s folder: rep B\'s upload stays refused (fails closed)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  // Delete orders.
+  await crossRepPair();
+  await removeFromTrash('dupL');
+  r = await sendForReview('keepL', 'up-D');
+  ok('duplicate removed from Trash first: the kept customer still sends rep B\'s upload', !r.e && !!r.v.token && objects.has(upFor(REPB, 'dupL')), r.e && (r.e.code + ' ' + r.e.message));
+  await crossRepPair();
+  await removeFromTrash('keepL');
+  r = await sendForReview('keepL', 'up-D');
+  ok('kept customer removed first: nothing can be sent for it any more', r.e && r.e.code === 'not-found', r.e ? r.e.message : 'minted');
+  // Chain A (rep B) -> B -> C (owner): the first owner's stamp survives, the trail walk follows it.
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', { userId: REPB, companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
+  putFile(upFor(REPB, 'aL'), PDF, 'application/pdf'); putFile(paperFor(REPB, 'aL'), PDF, 'application/pdf');
+  put('leads/aL/documents/up-A', upRow(upFor(REPB, 'aL')));
+  put('leads/aL/documents/scan-A', paperRow(paperFor(REPB, 'aL')));
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  r = await sendForReview('cL', 'up-A');
+  ok('two hops (rep B\'s customer -> B -> C): C sends rep B\'s upload', !r.e && !!r.v.token && store.get('report_share_tokens/' + r.v.token).pathLeadId === 'aL', r.e && (r.e.code + ' ' + r.e.message));
+  r = await certify('cL', 'scan-A');
+  ok('...and certifies rep B\'s paper copy', !r.e && r.v.ok === true && store.get('leads/cL/documents/scan-A').status === 'signed', r.e && (r.e.code + ' ' + r.e.message));
+
+  // 26b. Certifying a paper copy rep B uploaded
+  await crossRepPair();
+  r = await certify('keepL', 'scan-D');
+  ok('rep B\'s paper copy: the owner of the kept customer can now certify it', !r.e && r.v.ok === true && store.get('leads/keepL/documents/scan-D').status === 'signed', r.e && (r.e.code + ' ' + r.e.message));
+  ok('...and the certification names the file that was certified', (store.get('leads/keepL/documents/scan-D').wetSignedEvidence || {}).uploadPath === paperFor(REPB, 'dupL'));
+  const refusal = (x) => x.e && x.e.code === 'failed-precondition';
+  put('leads/keepL/documents/scan-ok', paperRow(paperFor(STRAY, 'dupL'), { pathLeadId: 'dupL' }));
+  put('users/' + STRAY, { companyId: OWNER });
+  r = await certify('keepL', 'scan-ok');
+  ok('control: a folder of a user of the same company certifies (so the refusals below are the check, not the fixture)', !r.e && r.v.ok === true, r.e && (r.e.code + ' ' + r.e.message));
+  put('leads/keepL/documents/scan-none', paperRow(paperFor(STRAY, 'dupL'), { pathLeadId: 'dupL' }));
+  store.delete('users/' + STRAY);
+  r = await certify('keepL', 'scan-none');
+  ok('a folder under a uid that is nobody in the company is refused', refusal(r), r.e ? r.e.message : 'certified');
+  put('users/' + STRAY, { companyId: OTHER });
+  r = await certify('keepL', 'scan-none');
+  ok('...also when that uid is a user of ANOTHER company', refusal(r), r.e ? r.e.message : 'certified');
+  put('leads/keepL/documents/scan-foreign', paperRow(paperFor(OTHER, 'dupL'), { pathLeadId: 'dupL' }));
+  r = await certify('keepL', 'scan-foreign');
+  ok('another company\'s own uid is refused', refusal(r), r.e ? r.e.message : 'certified');
+  await crossRepPair();
+  failUserRead = true;
+  r = await certify('keepL', 'scan-D');
+  failUserRead = false;
+  ok('a users document that cannot be read fails closed', refusal(r), r.e ? r.e.message : 'certified');
+  put('leads/keepL/documents/scan-third', paperRow(paperFor(REPB, 'thirdL'), { pathLeadId: 'thirdL' }));
+  r = await certify('keepL', 'scan-third');
+  ok('a claim about a third customer that was never merged here is refused', refusal(r), r.e ? r.e.message : 'certified');
+  put('customer_merges/foreignTrail2', { companyId: OTHER, keepId: 'keepL', dupId: 'thirdL' });
+  r = await certify('keepL', 'scan-third');
+  ok('...even with a merge-trail row of ANOTHER company that says so', refusal(r), r.e ? r.e.message : 'certified');
+  put('leads/keepL/documents/scan-own', paperRow(paperFor(REPB, 'keepL')));
+  r = await certify('keepL', 'scan-own');
+  ok('the kept customer\'s own id in another rep\'s folder, no merge behind it, is refused exactly as before', refusal(r), r.e ? r.e.message : 'certified');
+  r = await certify('keepL', 'scan-D', REPAUTH);
+  ok('a rep who is not the owner and not a manager still cannot certify', r.e && r.e.code === 'permission-denied', r.e ? r.e.message : 'certified');
+  r = await certify('keepL', 'scan-D', FOREIGN_MGR);
+  ok('a manager of another company cannot certify', r.e && r.e.code === 'permission-denied', r.e ? r.e.message : 'certified');
+  put('leads/keepL/documents/scan-mgr', paperRow(paperFor(REPB, 'dupL'), { pathLeadId: 'dupL' }));
+  r = await certify('keepL', 'scan-mgr', MGR);
+  ok('a manager of the company can certify rep B\'s copy, as for any of its customers', !r.e && r.v.ok === true, r.e && (r.e.code + ' ' + r.e.message));
+  await crossRepPair({ userId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
+  r = await certify('keepL', 'scan-D');
+  ok('a kept customer with no companyId admits only its own owner\'s folder: rep B\'s paper copy stays refused (fails closed)', refusal(r), r.e ? r.e.message : 'certified');
+  await crossRepPair();
+  await removeFromTrash('dupL');
+  r = await certify('keepL', 'scan-D');
+  ok('duplicate removed from Trash first: the paper copy is still there and the owner certifies it', !r.e && r.v.ok === true && objects.has(paperFor(REPB, 'dupL')), r.e && (r.e.code + ' ' + r.e.message));
+  await crossRepPair();
+  await removeFromTrash('keepL');
+  r = await certify('keepL', 'scan-D');
+  ok('kept customer removed first: nothing can be certified for it any more', r.e && r.e.code === 'not-found', r.e ? r.e.message : 'certified');
+  await removeFromTrash('dupL');
+  ok('...and once the duplicate goes too, rep B\'s paper copy is reaped like a plain delete', !objects.has(paperFor(REPB, 'dupL')));
+
+  // 26c. "Viewed" alerts for a link the merge moved to a customer another rep owns
+  // The alert module on its own first: what it believes.
+  const EVA = require(path.join(FN, 'estimate-view-alert.js'));
+  const evaDeps = { FieldValue: FV, push: { sendCustomNotification: async () => {} }, logger: { warn() {}, info() {} } };
+  const evaCase = async (args) => {
+    reset();
+    const res = await EVA.recordEstimateView(db, Object.assign({ leadId: 'keepL', source: 'review_link' }, args), evaDeps);
+    const target = store.get('leads/' + (args.leadId || 'keepL'));
+    return { res, stamped: target.lastViewedAt === 'TS', notes: [...store.values()].filter((v) => v.type === 'estimate_viewed') };
+  };
+  let e = await evaCase({ ownerUid: OWNER });
+  ok('same uid: stamped and alerted to the lead\'s owner, as before', e.res.alerted === true && e.stamped && e.notes.length === 1 && e.notes[0].userId === OWNER, JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB });
+  ok('another rep\'s uid and no merge stamp: dropped, as before', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB, mergedFromLeadId: 'dupL', companyId: OWNER });
+  ok('a link the merge moved, in the lead\'s own company: stamped and alerted to the kept customer\'s owner', e.res.alerted === true && e.stamped && e.notes.length === 1 && e.notes[0].userId === OWNER && e.notes[0].leadId === 'keepL', JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB, mergedFromLeadId: 'dupL', companyId: OTHER });
+  ok('a moved link whose company is not the lead\'s company: dropped', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB, mergedFromLeadId: 'dupL' });
+  ok('a moved link with no company on it: dropped (fails closed)', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB, companyId: OWNER });
+  ok('the company alone, with no merge stamp, moves nothing', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaCase({ ownerUid: REPB, mergedFromLeadId: 'dup/L', companyId: OWNER });
+  ok('a stamp that is not a lead id counts as no stamp', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaCase({ leadId: 'otherL', ownerUid: REPB, mergedFromLeadId: 'dupL', companyId: OWNER });
+  ok('a link of one company pointing at another company\'s lead: dropped, and nobody in that company is alerted', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+
+  // A signing link carries no companyId (doc_sign_tokens never did), so the merge trail has to vouch for it instead.
+  const trailRow = (id, dupId, keepId, companyId) => put('customer_merges/' + id, { companyId, keepId, dupId });
+  const evaTrail = async (args, rows, mid) => { reset(); rows.forEach((rw, i) => trailRow('t' + i, rw[0], rw[1], rw[2])); if (mid) mid(); const res = await EVA.recordEstimateView(db, Object.assign({ leadId: 'keepL', source: 'remote_sign' }, args), evaDeps); return { res, stamped: store.get('leads/' + (args.leadId || 'keepL')).lastViewedAt === 'TS', notes: [...store.values()].filter((v) => v.type === 'estimate_viewed') }; };
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL' }, [['dupL', 'keepL', OWNER]]);
+  ok('no company on the link, the merge trail says that customer went into this one: alerted to the kept customer\'s owner', e.res.alerted === true && e.stamped && e.notes.length === 1 && e.notes[0].userId === OWNER, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'aL' }, [['aL', 'bL', OWNER], ['bL', 'keepL', OWNER]]);
+  ok('...through a chain of merges too (the stamp can be an earlier customer)', e.res.alerted === true && e.notes.length === 1 && e.notes[0].userId === OWNER, JSON.stringify(e.res));
+  e = await evaTrail({ leadId: 'cL', ownerUid: REPB, mergedFromLeadId: 'bL' }, [['bL', 'cL', OWNER]]);
+  ok('...and it is the customer the link now sits on that the trail is asked about (any customer of the company, not one fixed id)', e.res.alerted === true && e.notes.length === 1 && e.notes[0].leadId === 'cL' && e.notes[0].userId === OWNER, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL' }, []);
+  ok('no company and no merge trail behind the stamp: dropped (a stamp alone is not believed here)', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL' }, [['dupL', 'keepL', OTHER]]);
+  ok('...a trail row of ANOTHER company does not count', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL' }, [['thirdL', 'keepL', OWNER]]);
+  ok('...nor a trail row for some other customer than the one the stamp names', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL' }, [['dupL', 'keepL', OWNER]], () => { failTrailRead = true; });
+  failTrailRead = false;
+  ok('...an unreadable trail is a no (fails closed)', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB, mergedFromLeadId: 'dupL', companyId: OTHER }, [['dupL', 'keepL', OWNER]]);
+  ok('a link that names ANOTHER company is not rescued by a trail row of this one', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ leadId: 'otherL', ownerUid: REPB, mergedFromLeadId: 'dupL' }, [['dupL', 'otherL', OWNER]]);
+  ok('a customer id another company created again is not the one the trail was written for: dropped, nobody there is told', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+  e = await evaTrail({ ownerUid: REPB }, [['dupL', 'keepL', OWNER]]);
+  ok('a trail row with no stamp on the link moves nothing', e.res.reason === 'owner_mismatch' && !e.stamped && !e.notes.length, JSON.stringify(e.res));
+
+  // Then each caller, over the real handlers: the link the duplicate left, opened by the homeowner.
+  await crossRepPair();
+  const before = notes('keepL').length;
+  r = await reviewLink('REVIEWDTOKEN1');
+  ok('review link (moved from rep B to the owner\'s customer): still serves', r.code === 200 && r.isPdf, JSON.stringify(r));
+  const afterReview = notes('keepL');
+  ok('...and the owner of the kept customer is told it was opened', afterReview.length === before + 1 && afterReview[afterReview.length - 1].userId === OWNER && afterReview[afterReview.length - 1].source === 'review_link' && store.get('leads/keepL').lastViewedAt === 'TS', JSON.stringify(afterReview.map((n) => [n.source, n.userId])));
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  const afterSign = notes('keepL');
+  ok('signing link: still loads, and the owner of the kept customer is told', r.code === 200 && r.hasHtml && afterSign.length === afterReview.length + 1 && afterSign[afterSign.length - 1].source === 'remote_sign' && afterSign[afterSign.length - 1].userId === OWNER, JSON.stringify({ r, notes: afterSign.map((n) => [n.source, n.userId]) }));
+  Object.assign(store.get('leads/keepL'), { lastSharedAt: 'x' });   // the portal alerts only once the rep has sent the homeowner something
+  r = await portalView('PORTALDTOKEN12');
+  const afterPortal = notes('keepL');
+  ok('portal link: the page still loads, and the owner of the kept customer is told', r.ok && afterPortal.length === afterSign.length + 1 && afterPortal[afterPortal.length - 1].source === 'portal' && afterPortal[afterPortal.length - 1].userId === OWNER, JSON.stringify({ r, notes: afterPortal.map((n) => [n.source, n.userId]) }));
+  ok('no alert went to rep B (the old owner)', ![...store.values()].some((v) => v.type === 'estimate_viewed' && v.userId === REPB));
+  // A signing link as the real mint writes it: no companyId. (Today the merge itself skips such a row, see the vault note; this is the
+  // state it would be in once moved, with the stamp the merge writes.)
+  const bareSign = (extra) => Object.assign({ leadId: 'keepL', docId: 'doc-D', ownerUid: REPB, mintedBy: REPB, htmlPath: f26.hp, docTypeName: 'Contract', status: 'pending', docType: 'estimate', consentAsked: false, mergedFromLeadId: 'dupL', pathLeadId: 'dupL' }, extra || {});
+  const nBare = notes('keepL').length;
+  put('doc_sign_tokens/SIGNBARE0000001', bareSign());
+  r = await homeownerSigns('SIGNBARE0000001');
+  ok('signing link with no companyId, moved by a merge the trail knows: loads, and the owner of the kept customer is told', r.code === 200 && r.hasHtml && notes('keepL').length === nBare + 1 && notes('keepL')[nBare].userId === OWNER && notes('keepL')[nBare].source === 'remote_sign', JSON.stringify({ r, n: notes('keepL').length - nBare }));
+  put('doc_sign_tokens/SIGNBARE0000002', bareSign({ mergedFromLeadId: 'thirdL' }));
+  r = await homeownerSigns('SIGNBARE0000002');
+  ok('...a stamp the trail does not back: the page may load, but no alert is raised', notes('keepL').length === nBare + 1, JSON.stringify({ r, n: notes('keepL').length - nBare }));
+  put('doc_sign_tokens/SIGNBARE0000003', bareSign());
+  failTrailRead = true;
+  r = await homeownerSigns('SIGNBARE0000003');
+  failTrailRead = false;
+  ok('...and an unreadable trail raises none either', notes('keepL').length === nBare + 1, JSON.stringify({ r, n: notes('keepL').length - nBare }));
+  const nSteady = notes('keepL').length;
+  // A link no merge moved, with another rep as its owner, stays quiet; so does a moved link of another company.
+  put('report_share_tokens/REVIEWPLAIN001', { kind: 'lead_document', purpose: 'estimate_review', leadId: 'keepL', ownerUid: REPB, companyId: OWNER, documentId: 'inv-D', storagePath: f26.pp.replace('/dupL/', '/keepL/'), filename: 'Invoice.pdf', status: 'active' });
+  putFile(f26.pp.replace('/dupL/', '/keepL/'), PDF, 'application/pdf');
+  r = await reviewLink('REVIEWPLAIN001');
+  ok('a review link of another rep that no merge moved: serves, but raises no alert', r.code === 200 && notes('keepL').length === nSteady, JSON.stringify({ r, n: notes('keepL').length }));
+  put('report_share_tokens/REVIEWALIEN001', { kind: 'lead_document', purpose: 'estimate_review', leadId: 'keepL', ownerUid: REPB, companyId: OTHER, mergedFromLeadId: 'dupL', pathLeadId: 'dupL', documentId: 'inv-D', storagePath: f26.pp, filename: 'Invoice.pdf', status: 'active' });
+  r = await reviewLink('REVIEWALIEN001');
+  ok('a moved review link whose company is another company: raises no alert', notes('keepL').length === nSteady, JSON.stringify({ r, n: notes('keepL').length }));
+  put('report_share_tokens/REVIEWOTHERLD1', { kind: 'lead_document', purpose: 'estimate_review', leadId: 'otherL', ownerUid: REPB, companyId: OWNER, mergedFromLeadId: 'dupL', pathLeadId: 'dupL', documentId: 'inv-D', storagePath: f26.pp, filename: 'Invoice.pdf', status: 'active' });
+  r = await reviewLink('REVIEWOTHERLD1');
+  ok('a moved review link pointing at another company\'s lead: the other company is told nothing', notes('otherL').length === 0 && !('lastViewedAt' in store.get('leads/otherL')), JSON.stringify({ n: notes('otherL').length }));
+  // Same-uid merges: nothing changes (the owner on both sides is told, as before).
+  reset();
+  seedLead('dupL', 'D');
+  put('portal_tokens/PORTALSAMEUID01', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER });
+  await merge('keepL', 'dupL');
+  Object.assign(store.get('leads/keepL'), { lastSharedAt: 'x' });
+  r = await reviewLink('REVIEWDTOKEN1');
+  r = await portalView('PORTALSAMEUID01');
+  ok('same rep on both sides: review and portal opens alert the owner as before', notes('keepL').length === 2 && notes('keepL').every((n) => n.userId === OWNER), JSON.stringify(notes('keepL').map((n) => [n.source, n.userId])));
+  // Delete orders and a chain: the alert follows the link to whichever customer holds it.
+  await crossRepPair();
+  await removeFromTrash('dupL');
+  r = await homeownerSigns('SIGNDTOKEN12345');
+  ok('duplicate removed from Trash first: the moved signing link still alerts the kept customer\'s owner', r.code === 200 && notes('keepL').length === 1 && notes('keepL')[0].userId === OWNER, JSON.stringify({ r, n: notes('keepL').length }));
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', { userId: REPB, companyId: OWNER, firstName: 'Pat', lastName: 'Doe' });
+  seedLead('aL', 'A', REPB);
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  r = await reviewLink('REVIEWATOKEN1');
+  ok('two hops (rep B\'s customer -> B -> C): the review link\'s alert reaches C\'s owner', r.code === 200 && notes('cL').length === 1 && notes('cL')[0].userId === OWNER, JSON.stringify({ r, n: notes('cL').length }));
+  await removeFromTrash('cL');
+  r = await reviewLink('REVIEWATOKEN1');
+  ok('keeper removed from Trash: no alert is raised for a customer that is gone', notes('cL').length === 1 && notes('bL').length === 0 && notes('aL').length === 0, JSON.stringify({ r, c: notes('cL').length }));
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
