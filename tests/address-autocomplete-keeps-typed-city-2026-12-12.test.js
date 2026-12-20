@@ -163,6 +163,9 @@ console.log('5. A typed street is never swapped for a different road (Grok QA 20
   const OTHER_NUM = { display_name: '150, Junedale Drive, Greenhills, Ohio', address: Object.assign({ house_number: '150', road: 'Junedale Drive', village: 'Greenhills', postcode: '45218' }, GH) };
   ok('the same road with another house number keeps the typed number',
     pick('146 Junedale, Cincinnati, OH 45218', OTHER_NUM) === '146 Junedale Dr, Cincinnati, OH 45218', pick('146 Junedale, Cincinnati, OH 45218', OTHER_NUM));
+  const DASH = { display_name: '1234, Dashnav Draw Road, Cincinnati, Ohio, 45202', address: { house_number: '1234', road: 'Dashnav Draw Road', city: 'Cincinnati', postcode: '45202', state: 'Ohio', 'ISO3166-2-lvl4': 'US-OH', country_code: 'us' } };
+  ok('a half-typed street is still completed by the suggestion',
+    pick('1234 Dashn', DASH) === '1234 Dashnav Draw Rd, Cincinnati, OH 45202', pick('1234 Dashn', DASH));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

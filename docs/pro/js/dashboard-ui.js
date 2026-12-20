@@ -1383,7 +1383,8 @@ function _mergeTypedAddress(typed, r) {
   // suffix tidy: "Junedale" → "Junedale Dr"), never by a different road.
   const tName = t.street.replace(/^\d+[A-Za-z]?(?:-\d+)?\s+/, '').trim();
   const firstWord = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ')[0] || '';
-  const sameRoad = !tName || (road && firstWord(road) === firstWord(tName));
+  // A half-typed first word ("1234 Dashn" → "Dashnav Draw Rd") is a completion too.
+  const sameRoad = !tName || (road && (firstWord(road) === firstWord(tName) || (firstWord(tName) && firstWord(road).startsWith(firstWord(tName)))));
   const street = (road && sameRoad) ? [tHouse || a.house_number, road].filter(Boolean).join(' ') : t.street;
   const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
   // A half-typed city the suggestion completes ("Cinc" → "Cincinnati") is
