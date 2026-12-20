@@ -45,6 +45,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { callableRateLimit } = require('./shared');
+const PO = require('./path-owner');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -125,7 +126,14 @@ exports.getDocumentHtml = onCall(
     // Confine the read to this lead's own prefix. htmlPath is written by the
     // client, so without this a rep could hand us any object path in the
     // bucket and read it back through their own authorized call.
-    if (!/^documents\/[^/]+\/[^/]+\//.test(htmlPath) || htmlPath.split('/')[2] !== leadId) {
+    // A document a merge copied here still lives under the folder of the
+    // customer it came from: that owner counts only when the server's merge
+    // trail says it was merged into this lead (path-owner.js). Whoever's folder it is, the uid
+    // segment must be somebody in this lead's tenant: a lead's id can be re-created by another
+    // company once the lead is removed, and its kept files must not open through that id.
+    const htmlOwner = await PO.ownerForClientRow(db, meta, leadId, lead, htmlPath,
+      (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
+    if (!htmlOwner || !(await PO.pathUidInTenant(db, htmlPath.split('/')[1], lead, uid))) {
       logger.error('[getDocumentHtml] htmlPath outside lead prefix', { leadId, docId, htmlPath });
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }
@@ -183,16 +191,21 @@ exports.getDocumentPdfUrl = onCall(
     const db = getFirestore();
     const leadSnap = await db.doc(`leads/${leadId}`).get();
     if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
-    if (!(await isAuthorized(db, request.auth.token || {}, uid, leadSnap.data() || {}))) {
+    const lead = leadSnap.data() || {};
+    if (!(await isAuthorized(db, request.auth.token || {}, uid, lead))) {
       throw new HttpsError('permission-denied', 'Not your lead');
     }
     const docSnap = await db.doc(`leads/${leadId}/documents/${docId}`).get();
     if (!docSnap.exists) throw new HttpsError('not-found', 'Document not found');
-    const pdfPath = (docSnap.data() || {}).pdfPath || null;
+    const row = docSnap.data() || {};
+    const pdfPath = row.pdfPath || null;
     if (!pdfPath) throw new HttpsError('failed-precondition', 'This document has no PDF on file');
     // Same confinement as getDocumentHtml: a client can write a documents row,
-    // so pdfPath must sit under THIS lead's own documents/ prefix and be a PDF.
-    if (!/^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(pdfPath) || pdfPath.split('/')[2] !== leadId) {
+    // so pdfPath must sit under THIS lead's own documents/ prefix and be a PDF
+    // (or under the folder of a customer merged into this one, as above).
+    const pdfOwner = await PO.ownerForClientRow(db, row, leadId, lead, pdfPath,
+      (id) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(pdfPath) && pdfPath.split('/')[2] === id);
+    if (!pdfOwner || !(await PO.pathUidInTenant(db, pdfPath.split('/')[1], lead, uid))) {
       logger.error('[getDocumentPdfUrl] pdfPath outside lead prefix', { leadId, docId, pdfPath });
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }
