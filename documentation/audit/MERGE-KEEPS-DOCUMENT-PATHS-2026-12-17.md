@@ -268,17 +268,74 @@ mutant is equivalent and left alone: passing the caller's uid to `pathUidInTenan
 second pass changes nothing, because the first pass already admits the caller's own folder (the
 caller is in `uploadOwners`). Nothing else in this section changed.
 
-**Found while resolving this (not part of Joe's decision; not changed).** A real signing link
-row (`doc_sign_tokens`, as `createSignRequest` mints it) carries neither `companyId` nor `userId`,
-so the merge's `docInTenant` filter does **not** re-point it. It stays on the trashed duplicate,
-still serves while the duplicate sits in Trash, and is swept when the duplicate is removed (the
-homeowner gets "Invalid link"). The suite's own fixture adds a `companyId` to every signing-link
-row, which is why this never showed. The `report_share_tokens` and `portal_tokens` rows carry a
-`companyId` and are moved (a `portal_tokens` / `esign_envelopes` row of a lead with no
-`companyId` is skipped the same way). For the signing link, fix 3 above is therefore only live
-once the merge moves such a row; the trail fallback is there so it works the moment it does.
-Moving it needs a tenant proof for a row that has only `ownerUid` (for example a `users/<uid>`
-read), which widens what the merge writes, so it is left for Joe.
+**Found while resolving this: the real signing link was never moved. Resolved 2026-12-20 in the next section.**
+It was written down here first as "not part of Joe's decision, left for Joe"; Joe's answer on 2026-12-20 was that it is
+this PR's own bug (it is the thing the PR exists to prevent), so it was fixed in the same PR.
+
+## Real signing links, and every row that carries only an owner (Resolved 2026-12-20, Joe)
+
+The gap above, in full: a signing link as `createSignRequest` really mints it carries neither `companyId` nor `userId`, so
+the merge's `docInTenant` filter did not re-point it. It stayed on the trashed duplicate, kept serving while the duplicate
+sat in Trash, and was swept with the duplicate when it was removed (the homeowner got "Invalid link"). The suite's
+`seedLead` fixture wrote a `companyId` on every signing link, which is why none of the earlier rounds saw it. Open
+questions 2 and 3 of the PR are unchanged by this.
+
+**What the real mint code writes** (read from the writers, not from the test fixture):
+
+| Collection | Real writer | Tenant fields on a fresh row | Moved before? |
+| --- | --- | --- | --- |
+| `doc_sign_tokens` | `remote-signing.js` `createSignRequest` | `ownerUid` (the lead's `userId`) and `mintedBy`; **no `companyId`, no `userId`** | never |
+| `report_share_tokens` | `estimate-send.js` `mintReviewToken`, `report-sharing.js` | `companyId` (`lead.companyId \|\| lead.userId \|\| uid`), `ownerUid` | yes |
+| `portal_tokens` | `portal-token-mint.js` `writePortalToken` | `ownerUid`, `companyId` = `lead.companyId \|\| null` | only for a customer that has a `companyId` |
+| `esign_envelopes` | `esign-envelope.js` `createEsignEnvelope`, `sendEstimateEnvelope` | `ownerUid` (the sender), `companyId` = `lead.companyId \|\| null` | only for a customer that has a `companyId` |
+| `customerAuditEvents` (the homeowner's portal visits) | `customer-audit.js` | `ownerUid`; no company | never |
+
+**What was built.** `customer-merge-logic.js` `ownerOnlyUid(row)` names the rows `docInTenant` cannot decide: no company
+stamp, no `userId`, only an `ownerUid`. `customer-merge.js` `loadPlan` moves such a row when its `leadId` is the duplicate
+(the query) AND its `ownerUid` is somebody in the duplicate's company by `path-owner.js` `uidProvenInTenant`: the same test
+`pathUidInTenant` runs on the uid segment of a stored path (the lead's own `userId`, the company id, or a `users/<uid>`
+whose server-only `companyId` is the lead's). `pathUidInTenant` now calls it, so there is one definition (same answers; it
+keeps its caller exemption and its fail-closed read). The moved row gets the patch every re-pointed row gets, nothing more:
+**no `companyId` is written onto a row that had none** (a portal link's tenant is read from its lead, and giving a legacy
+customer's token a company would change what its portal shows). The proof is made once per uid per merge, and again at
+each hop of a chain.
+
+**What it still refuses** (all pinned in section 27, each pin mutation-checked):
+- a row that names a company or a user other than this company's: the stamp decides, whoever the owner is;
+- a row whose owner is another company's uid, a uid no `users` record vouches for, or a user with no company;
+- a stamp written in the row (`mergedFromLeadId` / `pathLeadId`) offered as the proof;
+- a lead id another company used before and this company created again: its envelope (an envelope outlives its lead) and any
+  link a clean-up missed still name the id, and a bare `leadId` match would have moved them. They stay, untouched.
+
+**An unreadable users record stops the merge**, before anything is written (a retryable `unavailable`; the preview too).
+Skipping the row would let the merge report success and leave the link to die with the duplicate. A row whose owner is the
+customer's own owner or the company id needs no read, so a failing `users` read does not stop an ordinary merge.
+
+**What the user and the homeowner now see.** After a merge, the homeowner's signing link, the signer's e-sign link, the
+review link and the portal link all keep opening on the kept customer, and keep opening after the duplicate is removed from
+Trash; the owner's view of the envelope works. The kept customer's owner (never the old rep) is told when the moved signing
+link is opened: it carries the merge stamp and no company, so the trail rescue written for section 26 is now the live path
+(pinned through the real handlers, and through a two-hop chain). New contract links retire a moved-in link of the old rep
+(round 6, item 1) for real rows too. Both delete orders: duplicate first, all five still open; kept customer first, the
+moved links go with their customer (nothing outlives it, nothing is left on the trashed duplicate) and the duplicate's files
+are reaped with the duplicate.
+
+**Limits, said plainly (the one thing to flag back).**
+- **A link whose owner cannot be proven stays on the duplicate**: a rep who has since LEFT the company (his `users` record no
+  longer names it) when the customer was reassigned to somebody else after the link was made, so neither the lead's `userId`
+  nor the company id nor a `users` record names him. Pinned (section 27f). The merge still completes and its preview does not
+  count that link.
+- **Collections whose rows carry no provable tenant at all, left as they were:** `job_events` marker rows (idempotency
+  records: `leadId`, `companyId` null for a customer with no company, no owner field). `sms_log` and `email_log` rows carry
+  `uid` (the sender) and a `companyId` only when the sender had one, so an older row, or one of a customer with no company,
+  is skipped as before and stays in the duplicate's Communication Log. Their `uid` is provable by the same test, but they are
+  communication-log rows with no stored path, outside this decision, so they were not widened here. The client-written
+  collections in the merge's list are created under rules that name an owner field; they were not re-read row by row.
+- Not changed: `esign_tokens` rows (a signer's link) keep the duplicate's `leadId` and owner; no reader looks at them.
+
+**Fixtures flipped, on purpose.** `seedLead` and the two signing-link rows of section 15b now write the signing link as the
+real mint does (an owner and `mintedBy`, no `companyId`). With them, sections 2, 6, 12, 14, 15 and 26 go red on the code
+before this change, which is how the earlier fixture hid it. Nothing was loosened or removed.
 
 ## Checks left on purpose
 
@@ -391,4 +448,4 @@ over merged recordings (one hop, a chain, a copy renamed by the merge, a row wit
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
 of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
 company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
-separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer).
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer). Section 27 (2026-12-20) makes every row with the real code (`createSignRequest`, `createEstimateReviewLink`, `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`, `writePortalToken`): a team company and an older solo account, the preview, both delete orders, a two-hop chain, the viewed alert, who proves a row (the lead's owner, the company id, a user of the company), twelve rows that must stay put, a lead id freed and created again by another company, a rep who left, and an unreadable users record that stops the merge before any write.
