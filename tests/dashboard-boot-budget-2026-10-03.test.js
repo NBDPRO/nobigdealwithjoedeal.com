@@ -295,6 +295,9 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // not together. Main 2,675,976 B + #3506 +948 B + #3507 +330 B + #3510 +902 B = 2,678,156 B, 396 B over; the rest leaves room for the
 // Upgrade-buttons-hidden-from-reps fix. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
+// and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
