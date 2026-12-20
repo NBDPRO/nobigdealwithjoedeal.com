@@ -152,6 +152,44 @@ async function archivedMemberCard(db, snaps) {
   }
   return null;
 }
+// The last fallback (Joe, 2026-12-20: "Yes, also match name and street"): an
+// archived member who signs up again with a new email AND a new phone is found
+// by full name + street among THIS company's cards, archived ones included, so
+// the sign-up lands on their plan (409 already_member) instead of starting a
+// second one. Conservative on purpose: exactly one card may match, it must be an
+// archived card that holds an active or past-due membership, and anything else
+// (two cards, a live card beside it, a name alone, another street, a card with
+// no membership) is no match, which leaves the sign-up exactly as it was. The
+// card is only handed back to be read: nothing here writes, so it stays archived.
+// A card keeps its last name as typed and no normalized field exists, so each
+// spelling of it (C.lastNameVariants) is its own bounded query; a query that
+// fills its limit means too many people share the name to be sure: no match.
+const NAME_STREET_LIMIT = 40;
+async function archivedMemberByNameStreet(db, data) {
+  try {
+    const spellings = C.lastNameVariants(data.lastName);
+    if (!spellings.length) return null;
+    const probe = { firstName: data.firstName, lastName: data.lastName, address: data.address, zip: data.zip };
+    const snaps = await Promise.all(spellings.map((name) => db.collection('leads')
+      .where('companyId', '==', OWNER).where('lastName', '==', name).limit(NAME_STREET_LIMIT).get()));
+    const cards = new Map();
+    for (const snap of snaps) {
+      const docs = (snap && snap.docs) || [];
+      if (docs.length >= NAME_STREET_LIMIT) return null;
+      docs.forEach((d) => cards.set(d.id, d));
+    }
+    const hits = [...cards.values()].filter((d) => {
+      const x = d.data() || {};
+      return x.companyId === OWNER && x.deleted !== true && !x.mergedInto && C.sameNameAndStreet(x, probe);
+    });
+    if (hits.length !== 1 || (hits[0].data() || {}).archived !== true) return null;
+    return (await memberPlanFor(db, hits[0].id)).member ? hits[0] : null;
+  } catch (e) {
+    // Fail open, as the shared duplicate check does: a broken lookup never blocks a sign-up.
+    logger.warn('carePlan.name_street_lookup_failed', { err: e && e.message });
+    return null;
+  }
+}
 async function findOrCreateLead(db, data, carePlanId) {
   const leads = db.collection('leads');
   const snaps = [];
@@ -174,6 +212,12 @@ async function findOrCreateLead(db, data, carePlanId) {
       await CM.recordDecision(db, cm, logMeta);
       return { leadId: cm.leadId, lead: snap.data() || {}, created: false };
     }
+  }
+  // Last of all: a member whose archived card matches only by name and street.
+  const byName = await archivedMemberByNameStreet(db, data);
+  if (byName) {
+    logger.info('carePlan.archived_member_by_name_street', { leadId: byName.id, carePlanId });
+    return { leadId: byName.id, lead: byName.data() || {}, created: false };
   }
 
   const LB = require('./lead-bridge-logic');
@@ -570,6 +614,7 @@ exports.carePlanAdmin = onCall(
 // Test seam (non-function export; not deployed).
 exports._internal = {
   handleCheckout, previewKeyOk, handlePortal, handleEvent, handleAdmin, findOrCreateLead, requireOwner, sha256,
+  NAME_STREET_LIMIT,
   setStripe: (s) => { _stripe = s; },
   reset: () => { _productReady = false; },
 };

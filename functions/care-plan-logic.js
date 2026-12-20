@@ -13,6 +13,8 @@
  */
 'use strict';
 
+const CM = require('./customer-match-logic');
+
 // ── Terms ────────────────────────────────────────────────────────────────
 const PRICES_CENTS = Object.freeze({ year: 19900, month: 1900 });
 const INTERVALS = Object.freeze(['year', 'month']);
@@ -129,6 +131,42 @@ function validateCheckout(body) {
   if (data.zip && !/^\d{5}$/.test(data.zip)) data.zip = '';
   data.phoneDigits = digits10(data.phone);
   return { ok: true, data };
+}
+
+// ── A returning member found by name + street ────────────────────────────
+// The last-resort lookup for a member whose card was archived and who signs up
+// again with a new email AND a new phone (Joe, 2026-12-20). It reuses the shared
+// duplicate rule's own normalizers (customer-match-logic.js: nameOf, parseStreet,
+// streetMatch, zipOf) and is deliberately stricter than that rule: both names in
+// full, the street exactly (a near spelling is not enough), and no ZIP conflict.
+
+/**
+ * Do this card and this sign-up name the same person at the same street?
+ * First name and last name both equal (a one-letter or missing last name is
+ * not enough), house number + street name equal, and the ZIPs not in conflict
+ * when both give one. Never true on a name alone or a street alone.
+ */
+function sameNameAndStreet(card, probe) {
+  const a = CM.nameOf(card);
+  const b = CM.nameOf(probe);
+  if (!a.first || !b.first || a.last.length < 2 || b.last.length < 2) return false;
+  if (a.first !== b.first || a.last !== b.last) return false;
+  if (CM.streetMatch(CM.parseStreet(card), CM.parseStreet(probe)) !== 'exact') return false;
+  const za = CM.zipOf(card);
+  const zb = CM.zipOf(probe);
+  return !(za && zb && za !== zb);
+}
+
+/**
+ * The spellings of a last name worth asking Firestore for. A card keeps the name
+ * as it was typed, an equality query is case-sensitive, and no normalized name
+ * field exists: as typed, lower, UPPER and Title Case, each once. [] when blank.
+ */
+function lastNameVariants(raw) {
+  const t = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
+  if (!t) return [];
+  const title = t.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, p, c) => p + c.toUpperCase());
+  return [t, t.toLowerCase(), t.toUpperCase(), title].filter((v, i, all) => all.indexOf(v) === i);
 }
 
 // ── Stripe Checkout session params ───────────────────────────────────────
@@ -297,6 +335,6 @@ module.exports = {
   PRICES_CENTS, INTERVALS, CURRENCY, PRODUCT_TAG, STRIPE_PRODUCT_ID, PRODUCT_NAME,
   DISCLOSURE_VERSION, PUBLIC_PAGE, MEMBER_STATUSES,
   disclosureText, carePlanMode, metaOf, isCarePlanObject, membershipStatus, isMemberStatus,
-  validateCheckout, checkoutParams, stateFromSubscription, leadMirror,
+  validateCheckout, sameNameAndStreet, lastNameVariants, checkoutParams, stateFromSubscription, leadMirror,
   membershipYearIndex, inspectionTask, ownerAlertEmail, digits10,
 };
