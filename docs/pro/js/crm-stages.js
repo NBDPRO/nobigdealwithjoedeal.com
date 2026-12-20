@@ -631,6 +631,7 @@ export function stageOptionsForType(jobType) {
     case 'finance':   stages = [...VIEW_FINANCE]; break;
     case 'warranty':  stages = [...VIEW_WARRANTY]; appendJobs = false; break;
     case 'service':   stages = [...VIEW_SERVICE];  appendJobs = false; break;
+    case 'repair':    stages = [...VIEW_SERVICE];  appendJobs = false; break; // rides the Service track (trackOf)
     default:          stages = [...VIEW_INSURANCE]; break; // default to insurance
   }
   // Add job stages after contract_signed for tracks that converge there
@@ -660,7 +661,17 @@ export const JOB_TYPES = {
   FINANCE: 'finance',
   WARRANTY: 'warranty',
   SERVICE: 'service',
+  REPAIR: 'repair',
 };
+
+/**
+ * The pipeline track a job type uses. Repair (2026-12-20) is its own job type
+ * (no warranty certificate at close) but works the Service track: the same
+ * stages, board and next actions. Every other type is its own track.
+ */
+export function trackOf(jobType) {
+  return jobType === JOB_TYPES.REPAIR ? JOB_TYPES.SERVICE : jobType;
+}
 
 /**
  * Metadata for each job type — drives labels, icons, default behaviors.
@@ -671,6 +682,7 @@ export const JOB_TYPE_META = {
   finance:   { label: 'Finance',    icon: '🏦', color: '#0891b2', description: 'Job funded through a lender' },
   warranty:  { label: 'Warranty',   icon: '🛠️', color: '#0369a1', description: 'Callback or service under existing warranty' },
   service:   { label: 'Service',    icon: '🔧', color: '#ea580c', description: 'Small repair or maintenance, not a full replacement' },
+  repair:    { label: 'Repair',     icon: '🔨', color: '#b45309', description: 'A repair; no warranty certificate unless Warranty applies is ticked' },
 };
 
 export function jobTypeLabel(jobType) {
@@ -1072,7 +1084,7 @@ export function actionsForStage(stage, jobType) {
   const normalized = normalizeStage(stage);
   const list = STAGE_ACTIONS[normalized] || [];
   if (!jobType) return list.filter(a => !a.jobTypes);
-  return list.filter(a => !a.jobTypes || a.jobTypes.includes(jobType));
+  return list.filter(a => !a.jobTypes || a.jobTypes.includes(trackOf(jobType)));
 }
 
 // 2026-09-15 (driven-UX foundation): "which ONE action matters most for
@@ -1169,6 +1181,16 @@ export const REQUIRED_FIELDS_BY_TYPE = {
     [S.MATERIALS_ORDERED]:  ['permitFiledAt'],
     [S.CREW_SCHEDULED]:     ['scheduledDate'],
   },
+  // Repair (2026-12-20): the Service track's gates. No warranty certificate
+  // at Closed unless the job's Warranty applies box is ticked
+  // (missingRequiredFields / warrantyCertRequired).
+  repair: {
+    [S.SERVICE_QUOTED]:     ['jobValue'],
+    [S.SERVICE_APPROVED]:   ['jobValue'],
+    [S.JOB_CREATED]:        ['contractFiledAt'],
+    [S.MATERIALS_ORDERED]:  ['permitFiledAt'],
+    [S.CREW_SCHEDULED]:     ['scheduledDate'],
+  },
 };
 
 // Human labels for the gate fields above — a rep reads "Carrier", not
@@ -1216,7 +1238,13 @@ export function missingRequiredFields(lead, ctx) {
     );
     return anyTypeRequires ? ['jobType'] : [];
   }
-  const required = requiredFieldsFor(jobType, lead.stage);
+  let required = requiredFieldsFor(jobType, lead.stage);
+  // Warranty applies (2026-12-20): a ticked box asks for the certificate at
+  // Closed on a track that never listed it (Service, Repair).
+  if (normalizeStage(lead.stage) === S.CLOSED && !required.includes('warrantyCertFiledAt')
+      && lead.warrantyApplies === true && warrantyCertRequired({ ...lead, jobType }, ctx)) {
+    required = required.concat('warrantyCertFiledAt');
+  }
   return required.filter(f => {
     // "No permit required" (2026-10-03, stage-flow lane) answers the permit
     // question as fully as a filed permit does: plenty of KY/OH re-roofs need
@@ -1239,8 +1267,10 @@ export function missingRequiredFields(lead, ctx) {
 // ("no warranty to certify"), so a paid repair could never close: a deadlock.
 //
 // The certificate is now required only when the job carries a warranty:
+//   0. the job's "Warranty applies" box is ticked (lead.warrantyApplies true):
+//      any type but a warranty callback, Service and Repair included. OR
 //   1. the job type lists it at Closed (insurance / cash / finance; warranty
-//      callbacks and service jobs never did, and still don't), AND
+//      callbacks, service and repair jobs don't), AND
 //   2. one of:
 //      a. the job's estimate carries a warranty: a roof tier, a siding
 //         package, a job-type warranty with years (gutters, guards), a ticked
@@ -1325,7 +1355,12 @@ export function estimateCarriesWarranty(est0, rows) {
 export function warrantyCertRequired(lead, ctx) {
   if (!lead) return false;
   const jobType = inferJobType(lead);
-  // The type's own Closed list is the outer limit: this never adds a gate.
+  // A warranty callback works under an existing warranty: never a new one.
+  if (!jobType || jobType === JOB_TYPES.WARRANTY) return false;
+  // The Warranty applies box on the job: the rep says this job carries one.
+  if (lead.warrantyApplies === true) return true;
+  // Otherwise only a type that lists the certificate at Closed (insurance /
+  // cash / finance) can need one. Service and Repair never do unticked.
   if (!(REQUIRED_FIELDS_BY_TYPE[jobType]?.[S.CLOSED] || []).includes('warrantyCertFiledAt')) return false;
   // The job qualifies: a full replacement always carries one.
   if (lead.subType === 'full_replace') return true;

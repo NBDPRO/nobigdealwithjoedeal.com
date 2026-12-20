@@ -3932,7 +3932,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [
