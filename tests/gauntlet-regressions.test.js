@@ -824,7 +824,7 @@ console.log('\nRoute 3 — funnel reorder + polish');
     'email + Google new-owner paths must both use the reorder helper');
   assert('renderPlanBanner + PLAN_DISPLAY (team included) surface the selected plan',
     /function renderPlanBanner\(\)/.test(reg)
-    && /PLAN_DISPLAY = \{[\s\S]{0,160}team:\s*\{ label: 'Team',\s*price: '\$149\/mo' \}/.test(reg)
+    && /PLAN_DISPLAY = \{[\s\S]{0,400}team:\s*\{ label: 'Team',\s*price: '\$149\/mo'(?:, trial: '[^']*')? \}/.test(reg)
     && /renderPlanBanner\(\)/.test(reg.split('function wireRegisterDom')[1] || ''),
     'a paid-CTA visitor must see their selected plan, wired in wireRegisterDom');
   const regHtml = read('docs/pro/register.html');
