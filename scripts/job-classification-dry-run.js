@@ -24,6 +24,11 @@
  *   node scripts/job-classification-dry-run.js [--company <companyId>] [--out report.md] [--names]
  * OFFLINE, from an export ({ leads: [...], jobs: [...], estimates: [...] }):
  *   node scripts/job-classification-dry-run.js --from-json export.json --out report.md
+ * NO INSTALLS (Cloud Shell, or anywhere gcloud is signed in): reads Firestore's
+ * REST API with `gcloud auth print-access-token`, GET-style queries only, and
+ * asks only for the fields the map reads (no phone, email or address):
+ *   node scripts/job-classification-dry-run.js --rest nobigdeal-pro --companies
+ *   node scripts/job-classification-dry-run.js --rest nobigdeal-pro --company <id> --names --out report.md
  */
 'use strict';
 
@@ -32,13 +37,15 @@ const path = require('path');
 const MAP = require('./job-classification-map.js');
 
 function parseArgs(argv) {
-  const a = { company: '', out: '', names: false, fromJson: '' };
+  const a = { company: '', out: '', names: false, fromJson: '', rest: '', companies: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--company') a.company = argv[++i] || '';
     else if (k === '--out') a.out = argv[++i] || '';
     else if (k === '--from-json') a.fromJson = argv[++i] || '';
     else if (k === '--names') a.names = true;
+    else if (k === '--rest') a.rest = argv[++i] || '';
+    else if (k === '--companies') a.companies = true;
     else if (k === '--apply' || k === '--write' || k === '--yes') {
       throw new Error('This is the dry run only. The write step is built after Jo approves the report.');
     } else throw new Error('Unknown argument: ' + k);
@@ -165,11 +172,80 @@ async function readFirestore(db, company) {
   return { leads, jobs, estimates };
 }
 
+// ── Read-only REST reader (runQuery is a read; nothing here writes) ─────────
+// Only the fields the map reads, so no phone, email or address leaves Firestore.
+const LEAD_FIELDS = ['companyId', 'userId', 'deleted', 'firstName', 'lastName', 'fname', 'lname',
+  'jobType', 'subType', 'damageType', 'trades', 'notes', 'source', 'primaryEstimateId',
+  'insCarrier', 'insuranceCarrier', 'insuranceCompany', 'claimNumber', 'claimStatus',
+  'loanAmount', 'financeCompany', 'preQualLink', 'softPullStatus',
+  'paidInFull', 'amountPaid', 'collectedCents', 'paidCents',
+  'fundingType', 'workType', 'lossCause', 'lenderKind', 'legacyJobType'];
+const EST_FIELDS = ['leadId', 'customerId', 'companyId', 'deleted', 'deletedAt', 'workKind', 'tier', 'selectedTier',
+  'tierName', 'signedPrice', 'signedAt', 'status', 'createdAt', 'updatedAt'];
+
+function fromValue(v) {
+  if (!v || typeof v !== 'object') return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return null;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromValue);
+  if ('mapValue' in v) { const o = {}; Object.entries(v.mapValue.fields || {}).forEach(([k, x]) => { o[k] = fromValue(x); }); return o; }
+  if ('referenceValue' in v) return v.referenceValue;
+  return null;
+}
+
+async function restQuery(project, token, collectionId, fields, allDescendants) {
+  const url = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)/documents:runQuery';
+  const out = [];
+  let last = null;
+  for (;;) {
+    const q = { from: [{ collectionId, allDescendants: !!allDescendants }],
+      select: { fields: fields.map((f) => ({ fieldPath: '`' + f + '`' })) },
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit: 500 };
+    if (last) q.startAt = { values: [{ referenceValue: last }], before: false };
+    const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: q }) });
+    if (!res.ok) throw new Error('Firestore read failed (' + res.status + '): ' + (await res.text()).slice(0, 300));
+    const rows = (await res.json()).filter((r) => r.document);
+    rows.forEach((r) => {
+      const d = r.document;
+      const o = {}; Object.entries(d.fields || {}).forEach(([k, x]) => { o[k] = fromValue(x); });
+      const parts = d.name.split('/documents/')[1].split('/');
+      o.id = parts[parts.length - 1];
+      if (collectionId === 'jobs') { if (parts[0] !== 'leads' || parts.length !== 4) return; o.leadId = parts[1]; }
+      out.push(o);
+    });
+    if (rows.length < 500) break;
+    last = rows[rows.length - 1].document.name;
+  }
+  return out;
+}
+
+async function readRest(project) {
+  const token = require('child_process').execSync('gcloud auth print-access-token', { encoding: 'utf8' }).trim();
+  const leads = (await restQuery(project, token, 'leads', LEAD_FIELDS, false)).filter((l) => l.deleted !== true);
+  const jobs = (await restQuery(project, token, 'jobs', LEAD_FIELDS, true)).filter((j) => j.deleted !== true);
+  const estimates = await restQuery(project, token, 'estimates', EST_FIELDS, false);
+  return { leads, jobs, estimates };
+}
+
 if (require.main === module) {
   (async () => {
     const args = parseArgs(process.argv.slice(2));
     let input, source;
-    if (args.fromJson) {
+    if (args.rest) {
+      input = await readRest(args.rest);
+      source = 'Firestore ' + args.rest + ' (read only, REST)' + (args.company ? ', company ' + args.company : '');
+      if (args.companies) {
+        const by = {};
+        input.leads.forEach((l) => { const k = l.companyId || '(none)'; by[k] = (by[k] || 0) + 1; });
+        console.log('Leads per company (not deleted):'); Object.entries(by).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => console.log('  ' + k + '  ' + n));
+        return;
+      }
+    } else if (args.fromJson) {
       input = JSON.parse(fs.readFileSync(args.fromJson, 'utf8'));
       source = 'file ' + path.basename(args.fromJson);
     } else {
