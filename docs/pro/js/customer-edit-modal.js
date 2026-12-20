@@ -52,7 +52,7 @@ function openEditCustomerModal() {
 // own Esc listener and can stop it.
 function _editInfoValues() {
   const m = document.getElementById('editCustomerModal');
-  if (!m) return '';
+  if (!m || typeof m.querySelectorAll !== 'function') return '';
   return Array.prototype.map.call(m.querySelectorAll('input, select, textarea'),
     (el) => (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : String(el.value == null ? '' : el.value)).join('\u0001');
 }

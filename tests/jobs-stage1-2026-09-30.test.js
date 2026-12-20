@@ -142,7 +142,9 @@ ok('the customer page loads jobs-store.js, then customer-jobs.js (stage 2b)', /j
     const pro = (f) => fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'js', f), 'utf8').replace(/\r\n/g, '\n');
 
     const ai = pro('ai.js');
-    const a = ai.indexOf('function buildJoeContext('), b = ai.indexOf('function buildJoeSystemPrompt(');
+    // From joeLeadsLoaded() when it sits just above (2026-12-20: buildJoeContext reports pipelineLoaded).
+    const a1 = ai.indexOf('function buildJoeContext('), a0 = ai.indexOf('function joeLeadsLoaded(');
+    const a = (a0 !== -1 && a0 < a1) ? a0 : a1, b = ai.indexOf('function buildJoeSystemPrompt(');
     const ctxW = { _leads: [cust], NBDJobs };
     const sb = { window: ctxW, Date, Set, Object, parseFloat, String };
     vm.runInNewContext(ai.slice(a, b) + '\nthis.__ctx = buildJoeContext();', sb);
