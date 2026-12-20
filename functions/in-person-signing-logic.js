@@ -15,6 +15,7 @@
 'use strict';
 
 const AA = require('./attic-ack');
+const PO = require('./path-owner');
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 // The most bytes of a stored document the gap check will read (review 2, item 5). The callable passes
 // it to readBytes, which refuses to download an object over it.
@@ -70,7 +71,8 @@ async function contractGapsFor(db, ctx, evidence) {
   if (!DE.isContractClass(docMeta.type)) return [];
   const htmlPath = typeof docMeta.htmlPath === 'string' ? docMeta.htmlPath : '';
   let html = '';
-  if (evidence.readBytes && htmlPathOk(htmlPath, leadId)) {
+  // ctx.pathOwner: the customer whose folder the file is in (a document a merge copied here), vetted by the caller.
+  if (evidence.readBytes && htmlPathOk(htmlPath, ctx.pathOwner || leadId)) {
     // The read is capped (review 2, item 5): the signed copy carries its signature images inline, so it can
     // be large, but never unbounded. Over the cap = the same plain "too large" gap as the 2 MB text bound.
     const tooBig = [{ code: 'tooLarge', message: 'The document is too large to check. Shorten it or remove embedded images, then try again.' }];
@@ -124,6 +126,7 @@ async function contractGapsFor(db, ctx, evidence) {
  */
 async function recordEvidence(db, ctx, evidence) {
   const { leadId, docId, lead, docMeta, uid, data } = ctx;
+  const pathOwner = ctx.pathOwner || leadId;
   // Fast path only: the transaction below is the authority. signedRemotely is NOT consulted: it is a
   // client-writable field, so a rep could set it to skip the record (review 2026-11-18, finding 4).
   if (docMeta.signatureEvidence) return null;
@@ -133,7 +136,7 @@ async function recordEvidence(db, ctx, evidence) {
   let signedHtml = null;
   // The same shape firestore.rules enforces on a client write of htmlPath.
   if (evidence.readBytes && htmlPath.split('/').length === 4 && htmlPath.split('/')[0] === 'documents'
-      && htmlPath.split('/')[2] === leadId && /^[A-Za-z0-9._-]+\.html$/.test(htmlPath.split('/')[3])) {
+      && htmlPath.split('/')[2] === pathOwner && /^[A-Za-z0-9._-]+\.html$/.test(htmlPath.split('/')[3])) {
     try { const buf = await evidence.readBytes(htmlPath, READ_CAP_BYTES); if (buf) { signedSha256 = DE.sha256Hex(buf); signedHtml = buf.toString('utf8'); } } catch (_) { signedSha256 = null; }
   }
   // The marker in the stored copy is a hint only: the refs are recomputed, and the clause flag must have been on (item 4).
@@ -213,6 +216,10 @@ async function handleInPersonSignature(db, auth, data, deps) {
   const docSnap = await db.doc('leads/' + leadId + '/documents/' + docId).get();
   if (!docSnap.exists) throw new RefusalError('not-found', 'Document not found');
   const docMeta = docSnap.data() || {};
+  // A document a customer merge copied onto this lead still sits under the original customer's folder. That owner counts only
+  // when the server's merge trail says it was merged into this lead (path-owner.js); the shape is checked exactly as before.
+  const docHtmlPath = typeof docMeta.htmlPath === 'string' ? docMeta.htmlPath : '';
+  const pathOwner = (await PO.ownerForClientRow(db, docMeta, leadId, lead, docHtmlPath, (id) => htmlPathOk(docHtmlPath, id))) || leadId;
   const why = notSignedReason(docMeta);
   if (why) throw new RefusalError('failed-precondition', 'This document is not signed (' + why + ')');
   // Evidence parity (2026-11-18, flag docEvidenceFoundation): the signing evidence is written
@@ -221,7 +228,7 @@ async function handleInPersonSignature(db, auth, data, deps) {
   if (evidence && evidence.enabled === true) {
     // Flag on: the same gap check as every other send path. Unlike the evidence write below, this DOES
     // refuse: a contract with a blank price or a [Placeholder] does not advance the pipeline as signed.
-    const gaps = await contractGapsFor(db, { leadId, lead, docMeta }, evidence);
+    const gaps = await contractGapsFor(db, { leadId, lead, docMeta, pathOwner }, evidence);
     if (gaps.length) {
       // Review 2 (2026-11-18), item 4: the rep's browser already wrote this row as "signed" before this call, so a
       // bare refusal would leave a signed row with no evidence and no trace of why. The server marks it
@@ -234,7 +241,7 @@ async function handleInPersonSignature(db, auth, data, deps) {
       throw new RefusalError('failed-precondition', require('./doc-evidence').describeGaps(gaps));
     }
     // The evidence write never blocks the card move below: the contract is saved either way.
-    try { await recordEvidence(db, { leadId, docId, lead, docMeta, uid, data: d }, evidence); }
+    try { await recordEvidence(db, { leadId, docId, lead, docMeta, uid, data: d, pathOwner }, evidence); }
     catch (e) { if (typeof evidence.onError === 'function') evidence.onError(e); }
   }
   // Phase 3 (flag docAtticAckV1, deps.attic): a signed attic form is read back and its server-owned result written;
@@ -292,7 +299,7 @@ async function handleInPersonSignature(db, auth, data, deps) {
     };
     const htmlPath5 = typeof docMeta.htmlPath === 'string' ? docMeta.htmlPath : '';
     let buf5 = null;
-    try { buf5 = htmlPathOk(htmlPath5, leadId) ? await attic.readBytes(htmlPath5, READ_CAP_BYTES) : null; } catch (_) { buf5 = null; }
+    try { buf5 = htmlPathOk(htmlPath5, pathOwner) ? await attic.readBytes(htmlPath5, READ_CAP_BYTES) : null; } catch (_) { buf5 = null; }
     if (!buf5) throw new RefusalError('unavailable', 'Could not read the signed form. Try again in a moment.');
     const stored5 = Buffer.from(buf5).toString('utf8');
     if (stored5.length > AG5.MAX_HTML) await refuse5(AG5.TOO_LARGE_MSG);
@@ -317,7 +324,7 @@ async function handleInPersonSignature(db, auth, data, deps) {
     if (AG.isAtticDoc(docMeta.type)) {
       const htmlPath = typeof docMeta.htmlPath === 'string' ? docMeta.htmlPath : '';
       let buf = null;
-      try { buf = htmlPathOk(htmlPath, leadId) && attic.readBytes ? await attic.readBytes(htmlPath, READ_CAP_BYTES) : null; } catch (_) { buf = null; }
+      try { buf = htmlPathOk(htmlPath, pathOwner) && attic.readBytes ? await attic.readBytes(htmlPath, READ_CAP_BYTES) : null; } catch (_) { buf = null; }
       if (!buf) throw new RefusalError('unavailable', 'Could not read the signed attic form. Try again in a moment.');
       const storedHtml = Buffer.from(buf).toString('utf8');
       const result = AG.resultFor(docMeta.type, storedHtml, Date.now());

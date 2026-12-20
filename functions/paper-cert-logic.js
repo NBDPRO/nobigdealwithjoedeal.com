@@ -13,6 +13,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const PO = require('./path-owner');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const WET_STATUS = 'wet_signed_uploaded';
@@ -120,7 +121,10 @@ async function attestWetSigned(db, auth, data, deps) {
 
   // The uploaded file must really exist, under THIS lead (MED3). Its path, size, content type and Storage hash are recorded, so the
   // attestation says which bytes were certified. An empty row, a path under another lead, a missing or zero-byte object is refused.
-  if (!uploadPathOk(row.storagePath, leadId, [lead.userId, lead.companyId, uid])) throw new RefusalError('failed-precondition', 'This upload has no file on record. Upload the signed copy again, then certify it.');
+  // An upload a customer merge copied here still sits under the original customer's folder; that owner counts only when the
+  // server's merge trail says it was merged into this lead (path-owner.js). The folder's uid is checked as before.
+  const uploadOwners = [lead.userId, lead.companyId, uid];
+  if (!(await PO.ownerForClientRow(db, row, leadId, lead, row.storagePath, (id) => uploadPathOk(row.storagePath, id, uploadOwners)))) throw new RefusalError('failed-precondition', 'This upload has no file on record. Upload the signed copy again, then certify it.');
   if (typeof dp.statFile !== 'function') throw new RefusalError('unavailable', 'Could not check the uploaded file just now. Try again in a moment.');
   let stat = null;
   try { stat = await dp.statFile(row.storagePath); } catch (_) { throw new RefusalError('unavailable', 'Could not check the uploaded file just now. Try again in a moment.'); }
