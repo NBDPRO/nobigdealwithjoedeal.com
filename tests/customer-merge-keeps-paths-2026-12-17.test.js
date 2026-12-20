@@ -52,6 +52,11 @@
  * or a users record of that company); another company's rows, a ghost owner, a self-claimed stamp and a freed-and-recreated lead id stay put; an unreadable users
  * record stops the merge before any write. (seedLead and 15b now write the signing link the way the real mint does; they used to stamp a companyId and hid this.)
  *
+ * Review of that fix (2026-12-20): 28 the homeowner SIGNS a moved real signing link (real createSignRequest, real submitSignature, a contract with a Notice of Right to Cancel).
+ * The "Document signed" bell, the unsaved-signature and unstamped-record timeline rows and the cancel-by stamp go to the KEPT customer's owner and lead, not to the rep whose
+ * uid the link carries; the kept customer's own contract link is retired; both directions, a chain, the duplicate removed from Trash first; and the cases that keep the old
+ * behaviour (no trail row, another company's trail row, an unreadable trail, an unreadable lead, the kept id now another company's).
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -103,14 +108,18 @@ const resolveFields = (cur, d) => {
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
-  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); return new Snap(this, store.get(this.path)); }
-  set(d, o) { const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
+  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
+  set(d, o) { if (failSetPath && this.path === failSetPath) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
   update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
 let failTrailRead = false; // the merge trail cannot be read (one case below)
 let failUserRead = false;  // users/{uid} cannot be read (one case below)
+let failSetPath = null;    // a direct set() on exactly this path fails (the signed-document stamp, one case below)
+let failBatch = false;     // every batch commit fails (the flag-and-bell write, one case below)
+let failStoragePath = null; // a Storage save of exactly this object fails (the signed copy, one case below)
+let failLeadReadWhenBurned = null; // a signing-link id: once that link reads signed, leads/keepL cannot be read (one case below)
 let trailReadsLeft = null; // a number: that many merge-trail reads work, the next ones fail (one case below)
 class Q {
   constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
@@ -157,7 +166,7 @@ class GroupQ {
 }
 const db = {
   collection: (n) => new Col(n), doc: (p) => new Ref(p), collectionGroup: (n) => new GroupQ(n, []),
-  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { ops.forEach((f) => f()); } }; },
+  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { if (failBatch) throw new Error('batch unavailable'); ops.forEach((f) => f()); } }; },
   async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
 };
 const FV = {
@@ -175,7 +184,7 @@ const storage = {
       exists: async () => [objects.has(p)],
       getMetadata: async () => { if (!objects.has(p)) throw missing(); const o = objects.get(p); return [{ size: String(o.body.length), contentType: o.type, generation: 1, metadata: { renderedBy: 'ownerUid1' } }]; },
       download: async (opts) => { if (!objects.has(p)) throw missing(); const b = objects.get(p).body; return [opts && opts.end != null ? b.subarray(opts.start || 0, opts.end) : b]; },
-      save: async (buf, o) => { objects.set(p, { body: Buffer.from(buf), type: (o && o.contentType) || 'application/octet-stream' }); },
+      save: async (buf, o) => { if (failStoragePath === p) throw new Error('storage unavailable'); objects.set(p, { body: Buffer.from(buf), type: (o && o.contentType) || 'application/octet-stream' }); },
       getSignedUrl: async () => ['https://storage.example.test/signed/' + encodeURIComponent(p)],
       createReadStream: () => Readable.from([objects.get(p).body]),
     }),
@@ -1906,6 +1915,126 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   try { await merge('keepL', 'dupL'); okAnyway = true; } catch (e) { okAnyway = e.message; }
   failUserRead = false;
   ok('rep B\'s own link needs no users read (its owner IS the customer\'s owner): the merge goes through', okAnyway === true && isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL'), String(okAnyway));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n28. the homeowner SIGNS a moved real signing link (review of the fix, Joe 2026-12-20): the kept customer\'s owner is told, and the kept lead gets the cancel-by date');
+  // The link carries only rep B's uid (the files sit under it). Signing it used to tell rep B about a customer he no longer owns, leave the
+  // kept customer's owner out, and stamp lead.cancelBy on nobody (the stamp's guard wants the lead's userId or a companyId, and a signing link
+  // has neither); on a Kentucky insurance job the pay link reads that date as the only record of the signing.
+  const KY = require(path.join(FN, 'ky-insurance-law.js'));
+  const PACKET = KY.cancelPacketHtml({ transactionDate: '2026-01-05', timeZone: 'America/New_York', sellerName: 'Test Roofing Co', sellerAddress: '12 Test Lane, Cincinnati, OH 45202',
+    email: 'info@example.test', homeownerName: 'Pat Doe', propertyAddress: '34 Sample Rd, Cincinnati, OH 45230', state: 'OH', kyInsurance: false });
+  const CONTRACT_HTML = SIGN_ORIGINAL.replace('</body>', PACKET + '\n</body>');
+  const widgetSign = (html) => html.replace('<canvas class="nbd-sig-canvas"></canvas>', `<img src="${PNG1}" alt="Homeowner" class="nbd-sig-img">`)
+    .replace(/<div class="nbd-sig-controls">[\s\S]*?<\/span>\s*<\/div>/, '<div class="nbd-sig-date">Signed December 17, 2026</div>')
+    .replace('data-nbd-sig="homeowner"', 'data-nbd-sig="homeowner" data-nbd-sig-finalized="1" data-nbd-sig-signed-at="2026-12-17T15:00:00.000Z"');
+  const isoDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const signedBells = (leadId) => [...store.values()].filter((v) => v.type === 'remote_signature' && v.leadId === leadId);
+  const signSubmit = (tok) => hit('POST', '/signsubmit', { token: tok, signedHtml: widgetSign(CONTRACT_HTML) });
+  const activityOf = (leadId, type) => [...store.entries()].filter(([k, v]) => k.startsWith('leads/' + leadId + '/activity/') && v.type === type).map(([, v]) => v);
+  /** A contract with a Notice of Right to Cancel on `dupOwner`'s customer, its real signing link, and (on the kept customer) a contract link of its own, both minted by the real code. */
+  async function signingWorld(dupOwner, keepOwner) {
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('leads/dupL', Object.assign({ userId: dupOwner, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+    put('leads/keepL', Object.assign({ userId: keepOwner, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+    const hp = htmlPathFor(dupOwner, 'dupL', 'doc-S');
+    const kp = htmlPathFor(keepOwner, 'keepL', 'doc-K');
+    putFile(hp, CONTRACT_HTML); putFile(kp, CONTRACT_HTML);
+    put('leads/dupL/documents/doc-S', { typeName: 'Contract', type: 'contract', status: 'sent', htmlPath: hp });
+    put('leads/keepL/documents/doc-K', { typeName: 'Contract', type: 'contract', status: 'sent', htmlPath: kp });
+    const dupSign = await callable(RS.createSignRequest, { auth: asUser(dupOwner), data: { leadId: 'dupL', docId: 'doc-S', signerEmail: 'pat@example.test' }, rawRequest: {} });
+    const keepSign = await callable(RS.createSignRequest, { auth: asUser(keepOwner), data: { leadId: 'keepL', docId: 'doc-K', signerEmail: 'pat@example.test' }, rawRequest: {} });
+    return { hp, kp, sign: dupSign.v && dupSign.v.token, own: keepSign.v && keepSign.v.token, errs: [dupSign, keepSign].filter((x) => x.e).map((x) => x.e.message) };
+  }
+  const afterMerge = async (w) => { await merge('keepL', 'dupL'); return w; };
+
+  // 28a. control: nothing merged, rep B signs his own customer's link: he is told, the lead is stamped
+  let w = await signingWorld(REPB, OWNER);
+  ok('premise: both contract links were made by the real mint (the signing link names an owner and no company)', !w.errs.length && !!w.sign && !!w.own && !hasCompany(rowAt('doc_sign_tokens', w.sign)), JSON.stringify(w.errs));
+  r = await signSubmit(w.sign);
+  ok('control (no merge): the homeowner signs rep B\'s own customer\'s link', r.code === 200 && r.json && r.json.ok === true, JSON.stringify([r.code, r.json]));
+  ok('control: rep B is told, and the lead carries the cancel-by date the document row carries', signedBells('dupL').length === 1 && signedBells('dupL')[0].userId === REPB && signedBells('dupL')[0].title === 'Document signed'
+    && isoDate(store.get('leads/dupL').cancelBy) && store.get('leads/dupL').cancelBy === store.get('leads/dupL/documents/doc-S').cancelBy, JSON.stringify([signedBells('dupL'), store.get('leads/dupL').cancelBy]));
+
+  // 28b. rep B's customer merged into the owner's: sign the moved link
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  ok('premise: the merge moved the real signing link and left its owner (rep B, whose uid the files sit under)', isMoved(rowAt('doc_sign_tokens', w.sign), 'keepL', 'dupL') && rowAt('doc_sign_tokens', w.sign).ownerUid === REPB);
+  r = await signSubmit(w.sign);
+  ok('the homeowner signs the moved link and it is recorded', r.code === 200 && r.json && r.json.ok === true && store.get('leads/keepL/documents/doc-S').status === 'signed', JSON.stringify([r.code, r.json]));
+  ok('the "Document signed" bell goes to the kept customer\'s owner', signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === OWNER && signedBells('keepL')[0].title === 'Document signed', JSON.stringify(signedBells('keepL').map((x) => [x.userId, x.title])));
+  ok('...and nobody is told about it under rep B (the customer is no longer his)', [...store.values()].filter((v) => v.userId === REPB && (v.type === 'remote_signature' || v.type === 'estimate_viewed')).length === 0);
+  const keptAfter = store.get('leads/keepL');
+  ok('the KEPT lead gets the cancel-by date, the same one the document row carries', isoDate(keptAfter.cancelBy) && keptAfter.cancelBy === store.get('leads/keepL/documents/doc-S').cancelBy, JSON.stringify([keptAfter.cancelBy, store.get('leads/keepL/documents/doc-S').cancelBy]));
+  ok('...which is what a Kentucky insurance job\'s pay link reads as the only record of the signing (payLinkHold)', KY.payLinkHold(keptAfter, { kyInsuranceHold: true }, new Date()).cancelBy === keptAfter.cancelBy, JSON.stringify(KY.payLinkHold(keptAfter, { kyInsuranceHold: true }, new Date())));
+  ok('the trashed duplicate is not stamped', !('cancelBy' in store.get('leads/dupL')));
+  ok('signing the contract retires the kept customer\'s own pending contract link (it is made under the kept customer\'s owner, not rep B)', rowAt('doc_sign_tokens', w.own).status === 'superseded', rowAt('doc_sign_tokens', w.own).status);
+
+  // 28b2. the duplicate leaves Trash first (the very thing that used to kill this link): the moved link still signs, and the alert and the stamp still go to the kept customer
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  await removeFromTrash('dupL');
+  r = await signSubmit(w.sign);
+  ok('after the duplicate was removed from Trash the moved link still signs, the signed copy is kept, the owner of the kept customer is told and the kept lead is stamped', r.code === 200 && r.json && r.json.ok === true && objects.get(w.hp).body.toString('utf8').indexOf(PNG1) !== -1
+    && signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === OWNER && isoDate(store.get('leads/keepL').cancelBy), JSON.stringify([r.code, r.json, signedBells('keepL').map((x) => x.userId), store.get('leads/keepL').cancelBy]));
+
+  // 28c. the other direction: the duplicate was the owner's, the kept customer is rep B's
+  w = await afterMerge(await signingWorld(OWNER, REPB));
+  r = await signSubmit(w.sign);
+  ok('the duplicate was the owner\'s and the kept customer is rep B\'s: rep B is told and his lead is stamped, not the owner', r.code === 200 && signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === REPB && isoDate(store.get('leads/keepL').cancelBy), JSON.stringify([r.code, signedBells('keepL').map((x) => x.userId), store.get('leads/keepL').cancelBy]));
+
+  // 28d. a chain: rep B's customer into the owner's, that one into a third rep's. The link ends on the last customer.
+  reset();
+  put('users/' + REPB, { companyId: OWNER }); put('users/repCUid8', { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+  put('leads/cL', Object.assign({ userId: 'repCUid8', companyId: OWNER, state: 'OH' }, LEAD_FIELDS));
+  const chainHp = htmlPathFor(REPB, 'aL', 'doc-S');
+  putFile(chainHp, CONTRACT_HTML);
+  put('leads/aL/documents/doc-S', { typeName: 'Contract', type: 'contract', status: 'sent', htmlPath: chainHp });
+  const chainSign = await callable(RS.createSignRequest, { auth: asUser(REPB), data: { leadId: 'aL', docId: 'doc-S', signerEmail: 'pat@example.test' }, rawRequest: {} });
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  r = await signSubmit(chainSign.v.token);
+  ok('A (rep B) -> B (owner) -> C (a third rep): the signed bell goes to C\'s owner and C is stamped', r.code === 200 && signedBells('cL').length === 1 && signedBells('cL')[0].userId === 'repCUid8' && isoDate(store.get('leads/cL').cancelBy), JSON.stringify([r.code, signedBells('cL').map((x) => x.userId), store.get('leads/cL').cancelBy]));
+
+  // 28e. the save and the stamp can fail: every alert and activity row still goes to the kept customer's owner
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  failStoragePath = w.hp; failBatch = true;
+  r = await signSubmit(w.sign);
+  failStoragePath = null; failBatch = false;
+  ok('the signed copy could not be saved: the homeowner is told so (saved:false)', r.code === 200 && r.json && r.json.saved === false, JSON.stringify([r.code, r.json]));
+  ok('...the bell says so and goes to the kept customer\'s owner', signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === OWNER && /NOT saved/.test(signedBells('keepL')[0].title), JSON.stringify(signedBells('keepL').map((x) => [x.userId, x.title])));
+  ok('...and so does the row on the kept customer\'s timeline (the second channel)', activityOf('keepL', 'remote_signature_unsaved').length === 1 && activityOf('keepL', 'remote_signature_unsaved')[0].userId === OWNER, JSON.stringify(activityOf('keepL', 'remote_signature_unsaved')));
+  ok('...and an unsaved signing stamps no cancel-by date, as before', !('cancelBy' in store.get('leads/keepL')));
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  failSetPath = 'leads/keepL/documents/doc-S'; failBatch = true;
+  r = await signSubmit(w.sign);
+  failSetPath = null; failBatch = false;
+  ok('the signed copy is stored but the document row could not be stamped: the bell and the timeline row go to the kept customer\'s owner', r.code === 200 && signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === OWNER && /incomplete/.test(signedBells('keepL')[0].title)
+    && activityOf('keepL', 'remote_signature_unstamped').length === 1 && activityOf('keepL', 'remote_signature_unstamped')[0].userId === OWNER, JSON.stringify([signedBells('keepL').map((x) => [x.userId, x.title]), activityOf('keepL', 'remote_signature_unstamped')]));
+
+  // 28f. fail closed: a link whose merge the server's trail cannot vouch for keeps its old behaviour (the token's own owner is told, no lead is stamped)
+  const staysOldWay = async (what, breakTrail) => {
+    const x = await afterMerge(await signingWorld(REPB, OWNER));
+    const restore = breakTrail();
+    const q = await signSubmit(x.sign);
+    if (restore) restore();
+    ok('fail closed, ' + what + ': the signing itself still works', q.code === 200 && q.json && q.json.ok === true, JSON.stringify([q.code, q.json]));
+    ok('...the bell stays with the token\'s own owner and the kept lead is not stamped', signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === REPB && !('cancelBy' in store.get('leads/keepL')), JSON.stringify([signedBells('keepL').map((y) => y.userId), store.get('leads/keepL').cancelBy]));
+  };
+  await staysOldWay('no merge trail row for it (a stamp alone is no proof)', () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); });
+  await staysOldWay('a trail row of ANOTHER company', () => { [...store.entries()].filter(([k]) => k.startsWith('customer_merges/')).forEach(([k, v]) => { v.companyId = OTHER; }); });
+  await staysOldWay('a merge trail that cannot be read', () => { failTrailRead = true; return () => { failTrailRead = false; }; });
+  // the kept lead cannot be read once the link is burned: the signing is already recorded and still answers 200, and the alert follows the link's own owner (as it always did)
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  failLeadReadWhenBurned = w.sign;
+  r = await signSubmit(w.sign);
+  failLeadReadWhenBurned = null;
+  ok('fail closed, the kept lead cannot be read after the link is burned: still answers 200 and the document reads signed, the bell stays with the link\'s own owner', r.code === 200 && r.json && r.json.ok === true && store.get('leads/keepL/documents/doc-S').status === 'signed'
+    && signedBells('keepL').length === 1 && signedBells('keepL')[0].userId === REPB, JSON.stringify([r.code, r.json, signedBells('keepL').map((x) => x.userId)]));
+  // the kept customer's id freed and created again by ANOTHER company: the link is refused on its path (rep B's folder is not that company's) before anything is alerted or stamped
+  w = await afterMerge(await signingWorld(REPB, OWNER));
+  put('leads/keepL', Object.assign({ userId: OTHER, companyId: OTHER, state: 'OH' }, LEAD_FIELDS));
+  r = await signSubmit(w.sign);
+  ok('fail closed, the kept lead id now belongs to ANOTHER company: the signing is refused, nothing is alerted or stamped, and the link is not used up', r.code === 410 && signedBells('keepL').length === 0 && !('cancelBy' in store.get('leads/keepL')) && rowAt('doc_sign_tokens', w.sign).status === 'pending', JSON.stringify([r.code, signedBells('keepL').length, rowAt('doc_sign_tokens', w.sign).status]));
   }
 
   srv.close();

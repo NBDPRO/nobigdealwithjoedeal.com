@@ -209,6 +209,24 @@ function tokenOwnerMatchesLead(tok, lead) {
     && tenantOf(l) === t.companyId;
 }
 
+/**
+ * tokenOwnerMatchesLead, for a link that may carry no company at all, with the merge trail as the second proof.
+ *
+ * A signing link (doc_sign_tokens, remote-signing.js createSignRequest) has never carried a companyId, so for a
+ * link a merge moved there is no company on the token to compare. It carries the merge's stamp
+ * (mergedFromLeadId, written only by the server) and the answer then rests on customer_merges: that lead was
+ * merged into this one, in this lead's own company (mergedInto, up to MAX_HOPS; a trail that cannot be read is a no).
+ * A token that names a company is judged on that company alone: a different one is never rescued by the trail.
+ * `tok` is { ownerUid, mergedFromLeadId, companyId }; `lead` is the document of `leadId`. Used by the viewed alert
+ * (estimate-view-alert.js) and by a signature coming in on a moved link (remote-signing.js submitSignature).
+ */
+async function tokenAgreesWithLead(db, tok, leadId, lead) {
+  const t = tok || {};
+  if (tokenOwnerMatchesLead(t, lead)) return true;
+  if (t.companyId || !validId(t.mergedFromLeadId)) return false;
+  return mergedInto(db, t.mergedFromLeadId, leadId, tenantOf(lead));
+}
+
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
 async function nextKeeper(db, fromId, tenant) {
   const snap = await db.collection('customer_merges').where('dupId', '==', fromId).limit(5).get();
@@ -329,5 +347,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, mergedAwayState, keeperHeldState, removedMergedDups,
 };

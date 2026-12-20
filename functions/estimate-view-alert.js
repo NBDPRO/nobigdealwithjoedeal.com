@@ -91,16 +91,10 @@ function _deps(deps) {
  * Same uid: yes, as always. A link a customer merge moved to a customer another rep of the company
  * owns keeps its first owner's uid (the files sit under it), so the caller also hands over the
  * token's own mergedFromLeadId and companyId (every token is server-written: they are the merge's
- * word) and path-owner.js tokenOwnerMatchesLead believes the link only when the lead is in that
- * company. A signing link carries NO companyId (doc_sign_tokens never did), so for a token with a
- * stamp and no company the server's merge trail has to say that lead was merged into this one, in
- * this lead's own company (path-owner.js mergedInto, up to 8 hops, an unreadable trail is a no).
- * A token that names a company is judged on that company alone: a different one is never rescued by the trail.
+ * word). The rule itself, company stamp or merge trail, is path-owner.js tokenAgreesWithLead.
  */
 async function ownerAgrees(db, a, leadId, lead) {
-  if (PO.tokenOwnerMatchesLead({ ownerUid: a.ownerUid, mergedFromLeadId: a.mergedFromLeadId, companyId: a.companyId }, lead)) return true;
-  if (a.companyId || !PO.ID_RE.test(String(a.mergedFromLeadId || ''))) return false;
-  return PO.mergedInto(db, a.mergedFromLeadId, leadId, PO.tenantOf(lead));
+  return PO.tokenAgreesWithLead(db, { ownerUid: a.ownerUid, mergedFromLeadId: a.mergedFromLeadId, companyId: a.companyId }, leadId, lead);
 }
 
 /**

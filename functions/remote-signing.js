@@ -257,6 +257,29 @@ const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the l
 function linkIsThisCustomers(t, ownerUid) {
   return t.ownerUid === ownerUid || (typeof t.mergedFromLeadId === 'string' && t.mergedFromLeadId !== '');
 }
+/**
+ * Whose customer a signed link is NOW, for the alert and the lead stamp that follow a signature.
+ *
+ * A link a customer merge moved onto another rep's customer keeps the first rep's uid as ownerUid (the files sit under it), so the
+ * bell, the timeline row and the cancel-by stamp (cancel-window.js stampLeadCancelBy writes only to the owner's lead) must not follow
+ * the token: the kept customer's owner is the one who is told. Only a link that carries the merge's stamp is re-pointed, and only when
+ * path-owner.js tokenAgreesWithLead believes it (the merge trail, same company); every other link keeps the token's own owner, as
+ * always, and so does a trail that cannot be read. Never throws: the token is already burned.
+ */
+async function signedCustomerOwner(db, info) {
+  const own = info.ownerUid;
+  if (typeof info.mergedFromLeadId !== 'string' || info.mergedFromLeadId === '') return own;
+  try {
+    const snap = await db.doc(`leads/${info.leadId}`).get();
+    const lead = snap.exists ? (snap.data() || {}) : null;
+    if (!lead || typeof lead.userId !== 'string' || lead.userId === '' || lead.userId === own) return own;
+    const agrees = await PO.tokenAgreesWithLead(db, { ownerUid: own, mergedFromLeadId: info.mergedFromLeadId, companyId: info.companyId }, info.leadId, lead);
+    return agrees ? lead.userId : own;
+  } catch (e) {
+    logger.warn('[submitSignature] could not resolve the kept customer\'s owner — the alert follows the link\'s own owner', { leadId: info.leadId, msg: e && e.message });
+    return own;
+  }
+}
 async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, linkSeq) {
   let n = 0;
   try {
@@ -1157,7 +1180,7 @@ exports.submitSignature = onRequest(
             ...(DE.DELIVERY_CHANNELS.indexOf(t.deliveryChannel) !== -1 ? { deliveryChannel: t.deliveryChannel, mintedBy: t.mintedBy || null } : {}),
           }),
         });
-        return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, htmlPath: t.htmlPath, signerName: t.signerName || '',
+        return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, mergedFromLeadId: t.mergedFromLeadId, companyId: t.companyId, htmlPath: t.htmlPath, signerName: t.signerName || '',
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
           clauseRefsMismatch: t.clauseRefsMismatch === true,
@@ -1239,6 +1262,7 @@ exports.submitSignature = onRequest(
     // homeowner is not promised a recorded signature.
     const sha = (s) => require('crypto').createHash('sha256').update(s, 'utf8').digest('hex');
     const ids = { docId: info.docId, leadId: info.leadId, ownerUid: info.ownerUid };
+    const customerUid = await signedCustomerOwner(db, info);
     if (!recordSaved) logger.error('[submitSignature] signed copy NOT saved — document flagged signedSaveFailed', ids);
     const docRef = db.doc(`leads/${info.leadId}/documents/${info.docId}`);
     // Joe 2026-11-14: an unsaved signature does NOT mark the document signed.
@@ -1306,7 +1330,7 @@ exports.submitSignature = onRequest(
     const rowWrite = { mergeFields: Object.keys(rowPatch) };
     const who = info.signerName ? info.signerName + ' ' : 'A homeowner ';
     const note = {
-      userId: info.ownerUid,
+      userId: customerUid,
       type: 'remote_signature',
       leadId: info.leadId,
       title: recordSaved ? 'Document signed' : 'Signed copy NOT saved — action needed',
@@ -1349,7 +1373,7 @@ exports.submitSignature = onRequest(
           try { await tokRef.update({ docStampFailed: true, signatureEvidence: docPatch.signatureEvidence }); } catch (_) { /* the activity row below is the other channel */ }
           try {
             await db.collection(`leads/${info.leadId}/activity`).add({
-              userId: info.ownerUid, type: 'remote_signature_unstamped', label: 'Signed, document record incomplete',
+              userId: customerUid, type: 'remote_signature_unstamped', label: 'Signed, document record incomplete',
               message: note.message, docId: info.docId, createdAt: FieldValue.serverTimestamp(),
             });
           } catch (e) {
@@ -1381,7 +1405,7 @@ exports.submitSignature = onRequest(
         }
         try {
           await db.collection(`leads/${info.leadId}/activity`).add({
-            userId: info.ownerUid,
+            userId: customerUid,
             type: 'remote_signature_unsaved',
             label: 'Signed copy NOT saved',
             message: note.message,
@@ -1396,7 +1420,7 @@ exports.submitSignature = onRequest(
     // Joe 2026-11-14: with no stored signed copy the job does not advance and
     // no cancel-by date is stamped; the rep re-sends (createSignRequest allows
     // it for a signedSaveFailed document) and the good signing does both.
-    if (cancelBy && recordSaved) await CW.stampLeadCancelBy(db, info.leadId, cancelBy, logger, { ownerUid: info.ownerUid }, CW.staleLeadPatch(cxl, 'remote_sign'));
+    if (cancelBy && recordSaved) await CW.stampLeadCancelBy(db, info.leadId, cancelBy, logger, { ownerUid: customerUid }, CW.staleLeadPatch(cxl, 'remote_sign'));
     // Job spine (2026-10-03): a remotely signed CONTRACT moves the job, the
     // way an in-person signing already stamps it. Best-effort — the signature
     // is recorded; a failure here only leaves the card where it was.
@@ -1405,7 +1429,7 @@ exports.submitSignature = onRequest(
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
-        await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
+        await supersedeContractTokens(db, info.leadId, customerUid, token, 'contract_signed');
       }
       // The estimate was re-priced while the link was out: the bills use the price the homeowner signed. Say so on
       // the rep's bell (finding 8); signed-price.js also writes it to the lead's activity feed.

@@ -315,7 +315,8 @@ customer's own owner or the company id needs no read, so a failing `users` read 
 review link and the portal link all keep opening on the kept customer, and keep opening after the duplicate is removed from
 Trash; the owner's view of the envelope works. The kept customer's owner (never the old rep) is told when the moved signing
 link is opened: it carries the merge stamp and no company, so the trail rescue written for section 26 is now the live path
-(pinned through the real handlers, and through a two-hop chain). New contract links retire a moved-in link of the old rep
+(pinned through the real handlers, and through a two-hop chain), and the same owner is told when the homeowner SIGNS it and has
+the cancel-by date stamped on their lead (second review, below). New contract links retire a moved-in link of the old rep
 (round 6, item 1) for real rows too. Both delete orders: duplicate first, all five still open; kept customer first, the
 moved links go with their customer (nothing outlives it, nothing is left on the trashed duplicate) and the duplicate's files
 are reaped with the duplicate.
@@ -336,6 +337,60 @@ are reaped with the duplicate.
 **Fixtures flipped, on purpose.** `seedLead` and the two signing-link rows of section 15b now write the signing link as the
 real mint does (an owner and `mintedBy`, no `companyId`). With them, sections 2, 6, 12, 14, 15 and 26 go red on the code
 before this change, which is how the earlier fixture hid it. Nothing was loosened or removed.
+
+**Review of the fix (2026-12-20, second review): two things the homeowner's signature did with a moved link.** A reviewer
+signed a moved real signing link through the real handlers after a cross-rep merge (rep B's customer into the owner's) and
+found that the link itself worked and the two things that follow a signature did not:
+
+1. **The kept lead never got its cancel-by date** (high). `submitSignature` stamps `lead.cancelBy` through
+   `cancel-window.js` `stampLeadCancelBy`, which writes only to a lead the owner passed in owns (the lead's `userId`, or a
+   `companyId` on both sides). It was handed `{ ownerUid: <the token's owner> }`, and a signing link has no company: the
+   kept lead's `userId` is the other rep, so the stamp was refused (a log line, no error). The document row got its
+   `cancelBy`, the lead did not, and for a Kentucky insurance job `ky-insurance-law.js` `payLinkHold` reads `lead.cancelBy`
+   as the only record of the signing: the pay link could release inside the homeowner's three-business-day right to cancel.
+   The same refusal also dropped the lead-level `cancelPacketStale` flag that rides on that stamp.
+2. **The wrong rep was told** (medium). The "Document signed" bell (and the "signed copy NOT saved" and "document record
+   incomplete" bells, which are the same note) and the two fallback timeline rows went to the token's `ownerUid`, rep B, who
+   no longer owns the customer; the kept customer's owner was never told that the contract was signed. Only the "viewed" alert
+   had been routed to the lead's owner in the previous round.
+
+Both reproduced on the real handlers before any change (ten pins of section 28 failed on the old code: the bell to rep B, a null
+`cancelBy` on the kept lead, `payLinkHold` reporting no cancel-by date, and the kept customer's own contract link left pending).
+**What was built:** `remote-signing.js` `signedCustomerOwner(db, info)`, called once after the link is burned, names whose
+customer this is NOW. A link without the merge's stamp (`mergedFromLeadId`) keeps the token's own owner, exactly as before. A
+stamped link is re-pointed to the kept lead's `userId` only when `path-owner.js` `tokenAgreesWithLead` believes it: that is the
+rule `estimate-view-alert.js` `ownerAgrees` already used for the viewed alert (the token's company is the lead's, or, for a token
+with no company like a signing link, the server's merge trail says that customer was merged into this one in this lead's own
+company), moved into `path-owner.js` so there is one definition; `ownerAgrees` now calls it, same answers. That uid is then used
+for the bell, both timeline rows, the `stampLeadCancelBy` owner (so its guard is satisfied by the proof, not bypassed) and the
+owner whose pending contract links a signed contract retires (the kept customer's own link was left live next to the signed one
+before, because the retire step looked for links under rep B's uid). Nothing is told to rep B. A trail with no row, a row of
+another company, a trail that cannot be read, or a kept lead that cannot be read after the link is burned all fall back to the
+old behaviour (the token's owner is told, no lead is stamped); the signing itself is never held back by this step.
+
+**Tests** (section 28, real `createSignRequest` and `submitSignature` on a contract that carries a Notice of Right to Cancel;
+each pin mutation-checked): the control with no merge (rep B is told, his lead is stamped); the merge both ways (rep B's
+customer into the owner's, and the owner's into rep B's); a chain A (rep B) -> B (owner) -> C (a third rep); the duplicate
+removed from Trash before the homeowner signs; the unsaved signature and the unstamped record (the storage save, the batch
+and the row write made to fail) for the bell and both timeline rows; the five fail-closed cases above. Mutants killed: never
+re-pointing, re-pointing without the proof, the bell, each timeline row, the stamp owner, the retire step and the `info` fields
+each reverting alone; the trail's company compare, the "token names a company" rule and the trail rescue itself in
+`tokenAgreesWithLead`; and dropping the `catch` (a read that throws after the burn would have answered the homeowner 500 on an
+already-recorded signature). Two equivalent mutants were left: the early return for a link with no stamp (it only saves a lead
+read; `tokenAgreesWithLead` answers no for such a link anyway) and the `validId` guard on the stamp (`mergedInto` validates it).
+**One existing pin was flipped on purpose:** `tests/tenant-ownership-checks-2026-10-05.test.js` "remote signing passes the owner"
+matched the old call shape `{ ownerUid: info.ownerUid }` as source text; it now matches `{ ownerUid: customerUid }` (still one
+assertion, so the source-pin ratchet is unchanged; the stamp-with-no-owner mutant turns it red). Where `customerUid` comes from is
+pinned by behaviour in section 28, not by text. No other test changed.
+
+**Still the token's owner, on purpose, pre-existing and not widened here** (the same class, found while checking this): the
+homeowner's actions on a moved **portal** link (messages, callback requests, photos, ratings, an approval and the other twelve
+notifications in `portal.js`, each addressed to `tok.ownerUid`), the Secure Document Link's "viewing right now" bell
+(`doc-link-serve.js`) and the portal visit log (`customer-audit.js` writes `ownerUid: tok.ownerUid`, so the owner-scoped
+activity queries do not show a moved link's visits to the kept owner). They already behaved this way for a portal or review link
+of a customer with a company (those moved before this PR), so this is not a regression of the signing-link fix. They are one
+helper away (route the alert through `tokenAgreesWithLead` the way `signedCustomerOwner` does), which is a change to a dozen
+call sites in the portal, so it is left for Joe to ask for.
 
 ## Checks left on purpose
 
@@ -448,4 +503,4 @@ over merged recordings (one hop, a chain, a copy renamed by the merge, a row wit
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
 of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
 company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
-separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer). Section 27 (2026-12-20) makes every row with the real code (`createSignRequest`, `createEstimateReviewLink`, `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`, `writePortalToken`): a team company and an older solo account, the preview, both delete orders, a two-hop chain, the viewed alert, who proves a row (the lead's owner, the company id, a user of the company), twelve rows that must stay put, a lead id freed and created again by another company, a rep who left, and an unreadable users record that stops the merge before any write.
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer). Section 27 (2026-12-20) makes every row with the real code (`createSignRequest`, `createEstimateReviewLink`, `createEsignEnvelope` / `saveEsignFields` / `sendEsignEnvelope`, `writePortalToken`): a team company and an older solo account, the preview, both delete orders, a two-hop chain, the viewed alert, who proves a row (the lead's owner, the company id, a user of the company), twelve rows that must stay put, a lead id freed and created again by another company, a rep who left, and an unreadable users record that stops the merge before any write. Section 28 (2026-12-20, second review) signs a moved real signing link through the real `createSignRequest` and `submitSignature`: who is told and whose lead is stamped, both directions, a chain, the duplicate removed first, the failed-save and failed-stamp fallbacks, and five cases that keep the old behaviour.
