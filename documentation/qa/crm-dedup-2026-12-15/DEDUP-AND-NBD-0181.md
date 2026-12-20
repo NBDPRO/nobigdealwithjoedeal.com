@@ -70,7 +70,8 @@ change referral rewards) and the unknown-number text convert
   `already_member` (409) fires and a customer whose card was archived cannot
   subscribe twice, whether or not a live card exists for them as well (its
   residual is open question 2 below). Calls, texts, the call-center ingest
-  and the Twilio line were left alone on purpose (open question 1 below).
+  and the Twilio line were first left alone on purpose; Joe then chose to skip
+  hidden cards there too (open question 1 below, resolved 2026-12-20).
   `scripts/dedup-report.js` no longer lists archived cards (it reads the same
   profile). The CSV importer also counts an archived card's Customer # as taken
   (`window._archivedLeads`), so the new lead imported for an archived customer
@@ -120,57 +121,89 @@ change referral rewards) and the unknown-number text convert
   `1 Main St W` / `1 W Main St`), because it changes the street key; those
   rows are pinned in the section 2 table as a Property line. Tests:
   `tests/customer-match-archived-property-2026-12-17.test.js`.
-- *Open questions for Joe (policy, no code change; each goes to the PR body).*
-  1. *Calls and texts still read archived cards.* Answer (a) is about web
-     requests, so Thursday calls, inbound texts, the call-center ingest and the
-     Twilio line were left alone. But a returning customer whose card was
-     archived now has an archived card AND a fresh live card on the same phone,
-     and these paths ignore `archived`. Calls (`thursday-logic.js` `matchLeads`, fields in `thursday.js`
-     `LEAD_MATCH_FIELDS`): both cards are strong matches on the phone, two
-     strong matches are downgraded to "possible", so the route is
-     `possible_match` and no task is made; every later call from that customer is
-     held for a person, where with a live card alone it attaches by itself.
-     Texts (`inbound-sms-route-logic.js` `pickLeadForInbound`, called from
-     `sms-functions.js` `incomingSMS`): the card with the newest outbound text
-     wins, which is the archived card (it was texted, the fresh card was not yet),
-     so the customer's reply is filed on the hidden card until a text has gone
-     out from the fresh one. Nothing is lost, but it is the "reply goes to a card
-     nobody sees" failure answer (a) removes for web requests. Not worse than
-     main (there the whole request was hidden). To make calls and texts follow
-     (a): add `archived` to `LEAD_MATCH_FIELDS` and treat `archived === true` like
-     deleted in `isDeletedLead`, and in `incomingSMS` drop archived candidates
-     when a non-archived one exists; one test each. Two more phone readers
-     ignore `archived` the same way. The call-center ingest (Cube ACR
-     recordings: `call-center-logic.js` `buildPhoneIndex` and `proxyNumbers`,
-     `call-center.js` `refileNumber`) skips only deleted cards, and it treats a
-     number on 3 or more cards (`PROXY_MIN_LEADS`) as a proxy that identifies
-     nobody. Archived cards count toward that 3 and every archive-and-return adds
-     one on the same phone, so once a customer's phone is on three cards their
-     recordings and texts are no longer matched to them or re-filed. And
-     `twilio-line.js` `leadCandidates` looks leads up by phone with no archived
-     filter (`twilio-line-logic.js` `nbdLeads` drops only deleted and test
-     cards). To make them follow (a) it is the same one-line change in each place
-     (skip `archived === true` where `deleted === true` is skipped). Three more
-     readers are archived-blind too, all low impact (best effort, manual, or
-     switched off), and none is a regression against a customer who has a live
-     card only. (i) The tenant text line (`tenant-text-sender-fns.js`
-     `tenantSmsInbound`, behind `TENANT_TEXT_SENDERS_ENABLED`, registered dark,
-     and never NBD's own number) reads up to 10 leads on the phone and takes the
-     first of this company's with no ordering and no archived or deleted filter,
-     so a customer's text to a company's own text line, with its note and
-     `lastContactedAt`, can land on the archived card. (ii) The admin "convert
-     unmatched text" lookup (`handlers/inbound-sms-convert.js`, the path the "Not
-     wired" paragraph above calls already phone-checked: that check is
-     archived-blind) takes `limit(1)` by phone with no archived or deleted filter,
-     so it can graft the draft onto the archived card. (iii) Away mode's
-     "While you were away" note (`away-mode.js` `fileHandBackTimeline` and
-     `away-handback-settle.js` `leadIdFor`, behind `AWAY_MODE_ENABLED`) skips
-     deleted cards only and files nothing when a phone is on more than one
-     non-deleted card, so with an archived card and a fresh card on one phone the
-     note is filed nowhere. Same one-line remedy where the card is picked: skip
-     `archived === true` (in (iii) next to the `deleted !== true` test; in (i) and
-     (ii) as a new filter, since no `deleted` filter exists there today). These
-     three were read against the code, not run.
+- *Open questions for Joe (policy; each goes to the PR body). Question 1 is resolved (2026-12-20); question 2 is still open.*
+  1. *Calls and texts still read archived cards. RESOLVED 2026-12-20: Joe chose
+     to skip hidden cards everywhere ("Yes, skip hidden cards everywhere").*
+     Answer (a) was about web requests, so the phone readers were left alone, and
+     a returning customer whose card was archived then had an archived card AND a
+     fresh live card on one phone: two strong matches for a call (held for a
+     person, no task), the reply to a text filed on the hidden card (it had the
+     newest outbound text), and, with three cards on one phone, the call-center
+     ingest treating the number as a proxy that identifies nobody. Every reader
+     that looks a customer up by phone and already skipped `deleted === true` now
+     skips `archived === true` in the same place, so a returning customer's
+     calls, texts and recordings reach the live card. Skipping a hidden card never
+     drops a message or a recording: an archived-only customer takes each
+     reader's existing no-match path, the same as a number that has no card.
+     Readers changed, and what an archived-only customer gets now:
+     - *Thursday call matching* (`thursday-logic.js` `matchLeads`, via a new
+       `isHiddenLead`; `archived` added to `LEAD_MATCH_FIELDS` in `thursday.js`,
+       the production `select()`, because without it the flag reads undefined and
+       every rule silently does nothing). Archived-only: no match, so the
+       route is the one for a number with no card (a customer-type caller gets a
+       new card and task through the shared check, which already skipped archived).
+       Not in the PR body, found while checking: the live caller greeting
+       (`thursdayCallerLookup` / `buildLookupResponse`, same helper), which read
+       two cards on one phone as an unknown caller; archived-only gets the plain
+       greeting and the call is still taken.
+     - *Inbound texts* (`sms-functions.js` `incomingSMS`, archived candidates
+       skipped). Archived-only: a row in the unmatched-texts inbox with the body;
+       no note on the hidden card, no AI draft. STOP and START return earlier and
+       still flag every card on the phone.
+     - *Call-center ingest* (`call-center-logic.js` `buildPhoneIndex` and
+       `proxyNumbers`, `call-center.js` `refileNumber`). Archived cards no longer
+       count toward the 3-card proxy rule. Archived-only: the recording is still
+       copied and stored, with no lead and a contact, insurance or unknown bucket
+       in place of customer. The phone-text backup importer (`text-inbox.js`)
+       reads the same index and follows.
+     - *"Looks like X" suggestions* (`call-center-logic.js` `suggestLeadForCall`,
+       and the sweep's lead loader in `call-center.js` now carries `archived`).
+       Not in the PR body. Archived-only: the call is listed with no suggestion.
+     - *The NBD Twilio line* (`twilio-line.js` `routeOf`), for both the text
+       webhook and the missed-call callback. Archived-only text: an
+       unmatched-texts row (`tw_` plus the message sid), an Agent inbox item, the
+       bell and a comm-log row with no lead; archived-only missed call: an Agent
+       inbox item and a Call Center row with no lead. The filter lives in `routeOf`
+       only, on purpose: `nbdLeads` still returns archived cards, so a STOP still
+       flags every card on the phone (a restored card comes back flagged) and the
+       other-tenant check still counts an archived NBD card as NBD's (otherwise a
+       text from a number held by an archived NBD card and another tenant's live
+       card would be dropped with its body filed nowhere).
+     - *Tenant text line* (`tenant-text-sender-fns.js` `handleTenantInbound`,
+       behind `TENANT_TEXT_SENDERS_ENABLED`). The first non-archived card is
+       taken. Archived-only: the text is logged with no lead and nothing is
+       written on the hidden card; there is no unmatched inbox on this line, so
+       it is the same as a phone with no card. A STOP still flags the archived
+       card (that fan-out moved out of the "a card was found" branch for this).
+     - *Convert unmatched text* (`handlers/inbound-sms-convert.js`, now reads up
+       to 10 cards and takes the first non-archived). Archived-only: no dedup, so
+       a new card is made from the text and the inbox row is cleared.
+     - *Away mode's hand-back note* (`away-mode.js` `fileHandBackTimeline`,
+       `away-handback-settle.js` `leadIdFor`, behind `AWAY_MODE_ENABLED`).
+       Archived-only: no note is filed (the existing "not exactly one card"
+       skip); the hand-back itself is untouched. A note filed on a card before it
+       was archived is no longer found by the settle step.
+     Looked at and left as they were, because they must still see archived
+     cards or address a card by id: the STOP/START opt-out fan-out
+     (`sms-consent-declined.js` `leadsForNumber`, `sms-optout.js`
+     `copyStopToTenantLists`, and the Twilio line's own fan-out above), the card
+     merge (`customer-merge*`), restore and unarchive, the Archived list and its
+     filters, the owner's dedup tools, `promise-channel-logic.js`,
+     `call-brief.js`, `phone-text-check.js`, the per-card `deleted` checks in
+     `call-center.js` that act on a card by id, `agent-mcp*.js`, and Care Plan's
+     `archivedMemberCard` money guard. One more reader was left alone on
+     purpose and is a separate decision for Joe: the Stripe ledger's payer match
+     (`stripe-ledger-logic.js` `buildLeadIndex` / `matchLead`) skips deleted
+     cards only, and it honours a card named by id, so dropping archived cards
+     there could break that hint and it moves money. Limits: the phone lookups
+     read a bounded number of cards per number (5 for the caller greeting, 10 for
+     texts and convert), so a number with more archived cards than that could
+     crowd out the live one (not expected); the tenant text line, convert and
+     away mode were tested against in-memory fakes and not run in production.
+     Tests: `tests/archived-hidden-readers-calls-2026-12-20.test.js` and
+     `tests/archived-hidden-readers-texts-2026-12-20.test.js`, one pin per reader
+     (live wins over archived on one phone; archived-only falls to the no-match
+     path), each checked by undoing its fix and watching it go red.
   2. *Care Plan's one-membership guard, a different email AND phone.* An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer
