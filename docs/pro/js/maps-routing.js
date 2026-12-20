@@ -278,6 +278,22 @@ function initDrawMap() {
   setTimeout(function() { if(drawMap) drawMap.invalidateSize(); }, 100);
   setTimeout(function() { if(drawMap) drawMap.invalidateSize(); }, 500);
   setTimeout(function() { if(drawMap) drawMap.invalidateSize(); }, 1500);
+  // Grok QA 2026-12-20: imagery filled only half the canvas until the window
+  // was resized, because the panel grew (maximize, a side panel closing) after
+  // the timed retries above. Follow the container itself from now on. The
+  // default invalidateSize() keeps the map's centre where it was; pan:false
+  // would leave the top-left fixed and drift the centre whenever the panel
+  // changes size (closing ☰ Tools after a Go moved the pin off the address).
+  try {
+    if (typeof ResizeObserver === 'function') {
+      const _dmEl = document.getElementById('drawMap');
+      let _dmRaf = 0;
+      if (_dmEl) new ResizeObserver(function () {
+        if (_dmRaf) return;
+        _dmRaf = requestAnimationFrame(function () { _dmRaf = 0; if (drawMap) drawMap.invalidateSize(); });
+      }).observe(_dmEl);
+    }
+  } catch (_) {}
 
   // 2026-09-25 (draw lane L3): the orange "✏️ DRAW MODE / 🗺️ NAVIGATE"
   // button that sat here on every touch device is gone. It never did what
@@ -1598,7 +1614,11 @@ function perimChooseType(subtype) {
   const pendDot = perimPendingDot;
   perimPendingDot = null; perimPendingDotNew = false;
   _perimClosing = false;
-  addPerimSegment(p1, p2, subtype, pendDot);
+  // Grok QA 2026-12-20: when the last corner already sits on the first one,
+  // the closing edge is 0.0 ft and printed as "Eave #2 — 0.0 ft" on the
+  // Measurement Report. The facet closes either way; a zero-length closing
+  // edge is just not drawn (under half a foot, hav() is in feet).
+  if (!(closing && hav(p1, p2) < 0.5)) addPerimSegment(p1, p2, subtype, pendDot);
   if(!closing) {
     perimPoints.push(p2);
     perimDots.push(pendDot || _dotAt(p2, facetColor));
@@ -3069,7 +3089,9 @@ ${(counts.chimney || 0) > 0 ? '<div class="scope-item"><span class="scope-check"
 async function exportDrawReport() {
   const _t = await _mrDocBrand();
   const addr=document.getElementById('drawSearch').value||'No Address';
-  const lines=drawnLines;
+  // A sub-half-foot line (an old drawing's zero-length closing edge) adds
+  // nothing to any total; leave it off the report rather than print "0.0 ft".
+  const lines=drawnLines.filter(l=>!(Number(l.dist)<0.5));
   const total=lines.reduce((s,l)=>s+l.dist,0);
   const grouped={};
   lines.forEach(l=>{if(!grouped[l.name])grouped[l.name]={color:l.color,total:0,count:0};grouped[l.name].total+=l.dist;grouped[l.name].count++;});

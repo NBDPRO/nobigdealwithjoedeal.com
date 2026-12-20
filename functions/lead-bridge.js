@@ -10,8 +10,10 @@
  * These onCreate triggers mirror each high-intent public lead into the
  * tenant's `leads` collection so it shows up in the pipeline (stage "New",
  * source "Website — …"). Purely ADDITIVE — runs alongside lead-alert.js
- * (which still emails/texts) and does NOT touch submitPublicLead or the
- * public collections. A bridge failure never blocks intake or the alert.
+ * (which still emails/texts) and does NOT touch submitPublicLead. The one
+ * thing it writes to a public collection is the alias `attachedLeadId` on a
+ * request it attached to an existing customer (recordAttach below). A bridge
+ * failure never blocks intake or the alert.
  *
  * Routing is tenant-aware: the lead's validated companyId resolves to that
  * tenant's owner (companies/{companyId}.ownerId). NBD's main forms pass no
@@ -39,6 +41,7 @@ const { INTAKE_OPTIONAL } = require('./public-lead-intake-spec');
 const { createLeadWithCustomerId } = require('./customer-id-mint');
 const CM = require('./customer-match');
 const CMLogic = require('./customer-match-logic');
+const { ALIAS_FIELD } = require('./lead-bridge-alias');
 
 // Tenant-zero (NBD) owner uid — Joe / jonathandeal459@gmail.com. Matches the
 // uid in set-jd-claims.js (companyId == uid solo convention). Overridable via
@@ -47,6 +50,24 @@ const CMLogic = require('./customer-match-logic');
 const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
 const BRIDGE_COLLECTIONS = Object.keys(L.BRIDGE_KINDS);
+
+// A request attached to an existing customer has no card at its bridge id, so
+// say where it went: the thank-you answers, photos, estimate finish and push
+// link follow `attachedLeadId` (lead-bridge-alias.js). A photo uploaded before
+// this ran stays as it was written: its leadId has to keep agreeing with its
+// Storage path (lead-artifact-paths.photoObjectUid), so it is not re-pointed;
+// uploadPublicLeadPhoto waits for the alias instead (resolveCrmLeadSettled).
+// A public doc that is gone is skipped (update() would not create one); any
+// Firestore error throws so the trigger retries (attachToExisting is
+// idempotent, the redelivery only re-records).
+async function recordAttach(db, collection, sourceId, leadId) {
+  const pubRef = db.collection(collection).doc(String(sourceId));
+  if (!(await pubRef.get()).exists) {
+    logger.warn('leadBridge: attached, but the public request is gone — no alias recorded', { collection, sourceId, leadId });
+    return;
+  }
+  await pubRef.update({ [ALIAS_FIELD]: String(leadId) });
+}
 
 async function bridgeToCrm(collection, data, sourceId) {
   data = data || {};
@@ -114,18 +135,38 @@ async function bridgeToCrm(collection, data, sourceId) {
     probe: Object.assign({ id }, leadDoc),
   });
   const logMeta = { companyId: target.companyId, source: 'bridge:' + collection, sourceRef: collection + '/' + sourceId };
+  // A request that already has its own card (the delivery that made it is being
+  // redelivered, after a rep typed a matching customer in) stays on that card:
+  // attaching now would orphan it, since the thank-you answers, photos and the
+  // finish follow the alias. create() below is then the idempotent
+  // ALREADY_EXISTS no-op. A failed read throws before any write, so the trigger
+  // retries.
+  if (match.decision === 'attach' && (await db.collection('leads').doc(id).get()).exists) {
+    logger.info('leadBridge: the request already has its own card — not attaching it to another customer', { collection, sourceId, leadId: id, matchedLeadId: match.leadId });
+    match.decision = 'create';
+  }
   if (match.decision === 'attach') {
+    let attached = false;
+    // The started-estimate line of this request names it: the customer's card can hold several.
+    const attachDoc = Object.assign({}, leadDoc, {
+      notes: String(leadDoc.notes || '').split('\n').map((line) => (line === L.STARTED_ESTIMATE_NOTE ? L.startedEstimateNoteFor(sourceId) : line)).join('\n'),
+    });
     try {
-      const r = await CM.attachToExisting(db, match.leadId, leadDoc, { sourceId, label: leadDoc.source });
+      const r = await CM.attachToExisting(db, match.leadId, attachDoc, { sourceId, label: leadDoc.source });
       await CM.recordDecision(db, match, logMeta);
       logger.info('leadBridge: request added to the existing customer', {
         collection, sourceId, leadId: match.leadId, attached: r.attached, reasons: match.reasons,
       });
-      return;
+      attached = true;
     } catch (e) {
       logger.warn('leadBridge: attach failed, creating a new lead', { collection, sourceId, leadId: match.leadId, err: e && e.message });
       match.decision = 'create';
       match.error = 'attach failed: ' + (e && e.message);
+    }
+    if (attached) {
+      // Outside the try above: a failed alias write must retry this trigger, not make a second card.
+      await recordAttach(db, collection, sourceId, match.leadId);
+      return;
     }
   }
   if (match.decision === 'review') {
