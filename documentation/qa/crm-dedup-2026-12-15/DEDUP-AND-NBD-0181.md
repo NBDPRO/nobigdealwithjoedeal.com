@@ -180,10 +180,53 @@ change referral rewards) and the unknown-number text convert
        must still purge it. The first build skipped archived inside the shared
        matcher and silently turned that purge off (a review caught it); the
        matcher now takes `{ includeArchived: true }` and visit capture passes it.
-       Visit capture is otherwise unchanged (its chips are person-confirmed, not
-       a phone, email or address lookup), so an archived customer named in a
-       visit recording is still offered as a chip, as before; whether those
-       chips should skip hidden cards is not part of Joe's 2026-12-20 decision.
+       Visit capture's own chips (the second caller) are a separate entry,
+       resolved the same day: see "Visit capture chips" below.
+     - *Visit capture chips* (`functions/visit-capture-logic.js` `rankSuggestions`;
+       on the phone `visit-recorder-logic.js` `suggest`, `mergeChips` and the new
+       `hiddenIdsOf`, and `visit-recorder-ui.js`). RESOLVED 2026-12-20, Joe: "Skip
+       hidden customers in the chips." This was the open item above (the first
+       build left the chips alone, and the note said it was not part of Joe's
+       decision). The tap-to-pick chips for a recorded visit, by the calendar, by
+       the name said and by GPS, now skip `archived === true` wherever they skip
+       `deleted === true`, so only live customers are offered, and an archived
+       card no longer makes a live same-name card ambiguous. The name matcher and
+       the GPS rule also serve the do-not-record check, so `rankSuggestions` runs
+       each of them twice with an explicit split: the do-not-record pass over
+       every card that is not deleted (`{ includeArchived: true }`, archived
+       included, exactly as before) and the chip pass over the live cards only.
+       An archived do-not-record customer named in a recording (by the spoken
+       name or the notes' caller facts) or found by GPS still sets `dnrMatch` and
+       the recording is still purged; those pins are kept and a GPS one added.
+       What a person sees now: a visit whose only matching customer is archived
+       gets no chip, and "Who was this?" says "No likely match. Search for the
+       customer, or save it unattached." with Search customer and Save unattached
+       as ever (the recording is kept, transcribed, noted and ready: nothing is
+       purged or lost; customer search lists live cards only, as before). An
+       archived card plus a fresh live card with one name: the live card is THE
+       chip (before: two matches, no chip at all); the same for a booking matched
+       by name, and for GPS, where an archived neighbour inside the radius no
+       longer blocks the one live card. Two live same-name cards still give no
+       chip. A chip the server stored before the customer was archived (or before
+       this shipped) is dropped on the phone from `window._archivedLeads`, and the
+       Unfiled visits list's "Looks like X" line skips it too. Non-archived
+       results are unchanged (compared case by case with the old output).
+       Cache numbers: the launcher's `V` 3 to 4 (it versions the recorder, its
+       screens and the Today row) and the launcher itself `?v=9` to `?v=10` on
+       dashboard.html and customer.html (+1 byte on dashboard.html).
+       Left alone on purpose: the Whisper vocabulary hint (`vocabularyFor`, the
+       eight most recently touched customers; nobody is offered), attaching
+       (`attachVisitCapture` / `doFinalize` take a customer a person chose by id,
+       and a visit already filed on a card archived since must stay re-attachable
+       and retractable), and the Calls screen's "Looks like X" (it already skips
+       archived). One thing for Joe, unchanged by this work: a same-name pair
+       where only the ARCHIVED card is do-not-record and the fresh live card has
+       no flag is two matches for the purge, so the recording is kept (as
+       before), and the live card is now the chip; the same goes for a live
+       do-not-record card with an archived same-name twin. Either the flag could
+       carry onto the fresh card or the purge could treat a do-not-record twin as
+       a match; pinned as `KNOWN LIMIT` in
+       `tests/archived-hidden-readers-visit-chips-2026-12-20.test.js`.
      - *The NBD Twilio line* (`twilio-line.js` `routeOf`), for both the text
        webhook and the missed-call callback. Archived-only text: an
        unmatched-texts row (`tw_` plus the message sid), an Agent inbox item, the
@@ -216,8 +259,8 @@ change referral rewards) and the unknown-number text convert
      filters, the owner's dedup tools, `promise-channel-logic.js`,
      `call-brief.js`, `phone-text-check.js`, the per-card `deleted` checks in
      `call-center.js` that act on a card by id, `agent-mcp*.js`, Care Plan's
-     `archivedMemberCard` money guard, visit capture's do-not-record purge and
-     chips (above), and `contact-labels.js` `captureOff` (it already ignored
+     `archivedMemberCard` money guard, visit capture's do-not-record purge
+     (above), and `contact-labels.js` `captureOff` (it already ignored
      archived cards when deciding that a number "became a customer"). One more reader was left alone on
      purpose and is a separate decision for Joe: the Stripe ledger's payer match
      (`stripe-ledger-logic.js` `buildLeadIndex` / `matchLead`) skips deleted
@@ -237,7 +280,16 @@ change referral rewards) and the unknown-number text convert
      company's live card does) and, in
      `tests/visit-capture-pipeline-2026-10-13.test.js`, an archived do-not-record
      customer named in a recording (the ranking, and the whole pipeline: the audio
-     and transcript are purged).
+     and transcript are purged). The visit chips (2026-12-20) are pinned in
+     `tests/archived-hidden-readers-visit-chips-2026-12-20.test.js` (the server's
+     chips by name, calendar and GPS in three shapes each; the do-not-record
+     purge in both directions; 23 old-output cases for non-archived behaviour;
+     the phone's chips), in `tests/visit-capture-pipeline-2026-10-13.test.js`
+     (the archived-only visit end to end, the returning-customer pair, two live
+     twins; the old pin "an archived, named customer is still a chip" is FLIPPED
+     there on purpose) and in `tests/visit-recorder-ui-2026-10-15.test.js` (the
+     "Who was this?" sheet and the Unfiled visits line). Each was checked by
+     undoing its fix and watching it go red.
   2. *Care Plan's one-membership guard, a different email AND phone.* An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer
