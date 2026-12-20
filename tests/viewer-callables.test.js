@@ -357,6 +357,10 @@ const CASES = [
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
   { fn: 'sendEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', signerName: 'Sam', signerEmail: 'sam@example.com' } },
   { fn: 'voidEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456' } },
+  // 2026-12-18: uploaded PDF templates write a template / a filled envelope.
+  { fn: 'createPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', sourcePath: 'doc-templates/u/tpl-123456/template.pdf', title: 'Agreement' } },
+  { fn: 'savePdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', fields: [] } },
+  { fn: 'fillPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', leadId: 'lead-1' } },
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
@@ -567,6 +571,9 @@ const VERDICTS = {
   listStormOutreach: 'role-gated',
   fileStormOutreachDrafts: 'role-gated',
   voidEsignEnvelope: 'refused',
+  // Uploaded PDF templates (2026-12-18): writes refused, the owner's own reads allowed.
+  createPdfTemplate: 'refused', savePdfTemplate: 'refused', fillPdfTemplate: 'refused',
+  listPdfTemplates: 'read', getPdfTemplateForOwner: 'read',
   // Thursday (Bland receptionist, #1783/#1787, classified when #1780 landed
   // 2026-09-27): the recording stream reads only; the inbox action refuses
   // a viewer in its own loadCallForCaller({ write: true }) before any write,

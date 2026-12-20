@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=51',
+      'js/document-generator.js?v=52',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=31',
