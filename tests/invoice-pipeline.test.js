@@ -317,15 +317,16 @@ const v2Old = {
   ],
 };
 
-test('post-sweep V2 rows: items at explicit retailTotal + O&P line', () => {
+// O&P is internal (Joe 2026-12-14): it is spread into the priced lines in
+// proportion; a pass-through keeps its face value; no O&P line is billed.
+test('post-sweep V2 rows: retail + O&P spread into the lines, no O&P line', () => {
   const items = IP.buildRowItems(v2New);
-  eq(items.length, 4, '3 rows + O&P line');
-  eq(items[0].total, 1750, 'line A at retail');
-  eq(items[0].unitPrice, 175, 'line A unit at retail');
-  eq(items[1].total, 450, 'line B (labor-only) unchanged');
-  eq(items[2].total, 75, 'pass-through at face');
-  eq(items[3].description, 'Overhead & Profit (20%)', 'O&P line labeled with pct');
-  eq(items[3].total, 440, 'O&P = overhead + profit');
+  eq(items.length, 3, '3 rows, no O&P line');
+  eq(items.some(i => /Overhead/i.test(i.description)), false, 'no O&P line');
+  eq(items[0].total, 2100, 'line A at retail 1750 + its 350 share of O&P');
+  eq(items[0].unitPrice, 210, 'line A unit carries its O&P');
+  eq(items[1].total, 540, 'line B 450 + its 90 share');
+  eq(items[2].total, 75, 'pass-through at face, no O&P on it');
 });
 
 test('post-sweep V2 rows: Σ item totals == subtotal', () => {
@@ -334,10 +335,10 @@ test('post-sweep V2 rows: Σ item totals == subtotal', () => {
 
 test('PRE-sweep V2 rows (cost basis persisted): retail derived from the split', () => {
   const items = IP.buildRowItems(v2Old);
-  eq(items.length, 4, '3 rows + O&P line');
-  eq(items[0].total, 1750, 'line A derived retail (NOT the stored 1500 cost)');
-  eq(items[0].unitPrice, 175, 'line A unit derived from retail (NOT the $150 cost rate)');
-  eq(items[1].total, 450, 'labor-only line: margin comes through O&P, shown as-is');
+  eq(items.length, 3, '3 rows, no O&P line');
+  eq(items[0].total, 2100, 'line A derived retail 1750 + O&P share (NOT the stored 1500 cost)');
+  eq(items[0].unitPrice, 210, 'line A unit derived from retail (NOT the $150 cost rate)');
+  eq(items[1].total, 540, 'labor-only line carries its O&P share');
   eq(items[2].total, 75, 'pass-through (no split) at face');
   near(sumItems(items), v2Old.subtotal, 0.01, 'items foot to subtotal');
 });

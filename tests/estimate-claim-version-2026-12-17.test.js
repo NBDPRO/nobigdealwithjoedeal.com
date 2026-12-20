@@ -212,7 +212,9 @@ const META = { customer: { name: 'Test Owner', address: '1 Test St' }, estimate:
     rows: est.lines.map((l) => ({ code: l.code, desc: l.name, qty: l.quantity, materialTotal: l.materialTotal, laborTotal: l.laborTotal, retailTotal: l.retailTotal, total: l.retailTotal })),
   });
   const rowsToday = R.buildDisplayRows(savedOf(today));
-  ok('control: saved rows today carry an O&P row', rowsToday.some((r) => r.code === 'O&P'));
+  // #3480 (Joe 2026-12-14, "O&P is internal"): the saved-doc rows spread O&P into the lines and print no O&P row,
+  // with or without ohpInPrices. This control read "carry an O&P row" before #3480 merged.
+  ok('control: saved rows print no O&P row (O&P spread into the lines)', !rowsToday.some((r) => r.code === 'O&P'), j(rowsToday.map((r) => [r.code, r.total])));
   const rowsFolded = R.buildDisplayRows(savedOf(resolve({ ohpInPrices: true })));
   ok('ohpInPrices: saved rows carry no O&P row, a tax row, no Rounding gap beyond the $25 rounding, and foot to $5,500',
     !rowsFolded.some((r) => r.code === 'O&P') && rowsFolded.some((r) => r.code === 'TAX')

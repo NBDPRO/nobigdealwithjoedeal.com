@@ -276,6 +276,21 @@ const SHIPPED_CEILING = {
 // crm-pipeline.js and Remove duplicate in invoice-pipeline.js. All deferred, so blockingBytes does not move.
 // Measured 2588 -> 2598 KB shipped against main 76bcb35. Own line.
 SHIPPED_CEILING.localBytes += 10 * 1024;
+// +2 KB shipped local, deliberate (2026-12-18, Joe: "Raise both limits"): #3480 Quick Quote and the NBD-9417
+// quote fixes (the O&P spread across rows in cents, junk-estimate filter) measured 2,668,776 B, 1,256 B over 2605 KB.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB more, deliberate (2026-12-19, Joe: "Raise them"): main grew 2,123 B after the raise above; #3480 merged
+// with main measures 2,670,901 B, 1,333 B over 2607 KB.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +3 KB more, deliberate (2026-12-19, Joe: "Raise it 3 KB"): four more PRs merged to main (#3539, #3494, #3524,
+// #3525) and #3480 measured 2,672,325 B, 709 B over 2609 KB; the extra 2 KB leaves room for the next merges.
+SHIPPED_CEILING.localBytes += 3 * 1024;
+// +3 KB shipped local, deliberate (2026-12-19, Joe OK in chat: "Raise it 3 KB"): the Stronger Summit pair
+// #3495 (package order: boot-loaded tenant-rules.js / estimate-view.js / estimate-finalization.js) and #3532
+// (claim timing: the lazy loader in boot-loaded claim-core.js). Measured with the pinned esbuild against main
+// 44a1785e8: main 2666656 B, #3495 +1303 B, #3532 +801 B, #3519 +592 B, #3524 +85 B. Own line, so the #3480 raise
+// merges beside it.
+SHIPPED_CEILING.localBytes += 3 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -457,8 +472,16 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-11-18 (attic acknowledgment, phase 3): attic-panel.js, attic-ack.js, attic-ack-text.js (lazy docgen group,
 // dark behind docAtticAckV1) + the signature widget's tick controls: shipped local 1370 -> 1385 KB.
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
-const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 196 * 1024,
-  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1387 * 1024, shippedBlockingBytes: 16 * 1024 };
+// deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
+// work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+// deliberate raise 2026-12-19 (Joe: "Yes to both"): customer shipped local 1399 -> 1402 KB. #3495, #3536 and #3544 merged
+// to main and #3480 measured 1,433,324 B, 748 B over 1399 KB; the extra 2 KB leaves room for the next merges.
+// deliberate raise 2026-12-19 (Joe: "Raise them"): customer shipped local 1395 -> 1399 KB; main grew after the 12-18 raise and
+// #3480 merged with main measures 1,432,021 B, 3,541 B over 1395 KB.
+// deliberate raise 2026-12-18 (Joe: "Raise both limits"): customer shipped local 1387 -> 1395 KB. #3480 Quick Quote and the
+// NBD-9417 quote fixes measured 1,427,934 B, 7,646 B over 1387 KB.
+const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');

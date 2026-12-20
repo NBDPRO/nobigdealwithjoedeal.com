@@ -1,0 +1,48 @@
+{
+  "title": "Why the roof edge needs ice and water shield",
+  "theme": "assets/nbd-look.json",
+  "size": "reels",
+  "voice": "am_michael",
+  "pace": 1.1,
+  "music": {
+    "style": "calm",
+    "volume": 0.22
+  },
+  "sfx": true,
+  "captions": false,
+  "transition": "push",
+  "watermark": false,
+  "cover": "hook@0.6",
+  "brand": {
+    "background": "#f5f3ef",
+    "accent": "#bd5728",
+    "ink": "#1a3057"
+  },
+  "fonts": [
+    {
+      "family": "Bebas Neue",
+      "src": "assets/fonts/bebas-neue-400-latin.woff2",
+      "weight": 400
+    },
+    {
+      "family": "Montserrat",
+      "src": "assets/fonts/montserrat-400-latin.woff2",
+      "weight": 400
+    }
+  ],
+  "heard": {
+    "nobigdealwithjoedeal.com/inspect": [
+      "no big deal with joe deal dot com slash inspect"
+    ],
+    "eave": [
+      "eve"
+    ],
+    "ceiling": [
+      "sealing"
+    ],
+    "your": [
+      "you're"
+    ]
+  },
+  "defaults": "0.6"
+}

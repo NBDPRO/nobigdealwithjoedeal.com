@@ -73,6 +73,9 @@ function ok(label, cond, detail) {
     return v != null && (typeof v === 'number' ? v : (v.years != null ? v.years : v.workmanshipYears)) === L.WORKMANSHIP_YEARS[k];
   }), JSON.stringify(CFG.WORKMANSHIP_WARRANTY));
   ok('deposit rule matches DEPOSIT_RULE', CFG.DEPOSIT_RULE.CASH_NO_DEPOSIT_UNDER_CENTS === L.DEPOSIT.cashNoDepositUnderCents && CFG.DEPOSIT_RULE.CASH_DEPOSIT_PCT === L.DEPOSIT.cashDepositPct);
+  // Joe 2026-12-16: the bot line says what the engine does: a cash job of
+  // $2,000 or less is paid at completion; over $2,000 takes the deposit.
+  ok('bot deposit line: $2,000 or less no deposit (main #3522 wording), over $2,000 the deposit', r.deposit.cash_2000_or_less === 'no deposit' && r.deposit.cash_over_2000 === CFG.DEPOSIT_RULE.CASH_DEPOSIT_PCT + '% at signing' && !('cash_2000_and_up' in r.deposit) && !('cash_under_2000' in r.deposit), JSON.stringify(r.deposit));
   ok('Kentucky lines come from the server\'s jurisdiction module', /KRS 367\.626/.test(r.kentucky_insurance_jobs.crm_messages.depositHold || '') && r.kentucky_insurance_jobs.never_say.length >= 3);
   ok('house rules: subs not in-house, revenue = collected, no public cost figures', /independent subcontractors/.test(r.house_rules[0]) && /collected/.test(r.house_rules[1]) && /cost/.test(r.house_rules[2]));
   ok('the reference passes the Kentucky wording guard itself', !L.claimWordingProblem(JSON.stringify(r).replace(/never_say[^\]]*\]/, '')));
