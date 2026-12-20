@@ -164,6 +164,19 @@ or recon-heavy session **writes its findings back**:
 - Bug fix = failing test (or a flipped `KNOWN BUG` pin) first, then the fix.
 - Multi-step work states its plan as `step → verify: check` before starting.
 
+## Working lean (from nagisanzenin/nonhuman, Grok-vetted, Jo 2026-12-20)
+
+Token-saving habits only. Normal explanations, tests and PR notes stay as
+the sections above ask; nonhuman's "no comments / one test / 3-line reply"
+rules were deliberately left out.
+
+- Run independent tool calls in the same turn: all searches together, all reads together, edits to different files together.
+- Search or grep first, then read only the needed line ranges. Don't re-read files already in context.
+- Make all changes to one file in one edit when possible.
+- Keep command output small (quiet flags, tail, grep for failures), but never cut off the failing line.
+- Run narrow tests after edits, then the full suite once before opening a PR.
+- Never skip security checks: input validation, auth/ownership checks, Firestore rules, Stripe webhook signature checks, escaping.
+
 ## Editing files on Windows (not CI-enforced — the gate is you)
 
 - **Never `sed -i` across a glob of repo files.** Git Bash's GNU sed
