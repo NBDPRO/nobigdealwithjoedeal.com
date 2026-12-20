@@ -17,8 +17,9 @@
  * account, NBD platform account only (no Connect tenant), the company's private card settings
  * set (cardFeeConfig/{companyId}: publishableKey, costPctBps, costFixedCents — admin-only, default
  * deny in firestore.rules), no Kentucky insurance hold, a signed agreement, nothing in flight.
- * The fee is 0 unless every card-fee.js gate passes, Stripe says the card can carry it, and the
- * company's cost setting exists (fee = the lower of 3% and the cost of taking the card).
+ * The fee is 0 unless every card-fee.js gate passes, a completed e-sign contract carries the
+ * card-fee stamp (card-fee-terms.js), Stripe says the card can carry it, and the company's cost
+ * setting exists (fee = the lower of 3%, the signed percent and the cost of taking the card).
  *
  * The webhook (stripe.js invoiceWebhook) credits the invoice the PRINCIPAL only and records the
  * fee on the payment entry (card-pay-logic.js creditSplit). Check, ACH, wire, Zelle and cash are
@@ -33,6 +34,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 
 const CardFee = require('./card-fee');
 const L = require('./card-pay-logic');
+const CardFeeTerms = require('./card-fee-terms');
 const KyLaw = require('./ky-insurance-law');
 const InvoiceCharge = require('./invoice-charge');
 const PayAgreementGate = require('./pay-agreement-gate-logic');
@@ -47,7 +49,6 @@ const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 const CORS_ORIGINS = ['https://nobigdealwithjoedeal.com', 'https://www.nobigdealwithjoedeal.com', 'https://nobigdeal-pro.web.app'];
 const RETURN_URL = 'https://nobigdealwithjoedeal.com/pro/card-pay.html';
 const ID_RE = { pi: /^pi_[A-Za-z0-9]{8,64}$/, pm: /^pm_[A-Za-z0-9]{8,64}$/, token: /^[A-Za-z0-9]{10,64}$/ };
-const CLAUSE_REF = 'PAY-7'; // the clause set's credit card fee paragraph (clause-set-text.js)
 
 const MSG = {
   CARD_PAY_OFF: 'Card payments with this page are not switched on yet. Use the Pay Now button in your project page, or pay by check, bank transfer or Zelle.',
@@ -80,21 +81,18 @@ function refuse(res, status, code, extra) {
   res.status(status).json(Object.assign({ error: MSG[code] || MSG.UNREADABLE, code }, extra || {}));
 }
 
-/** Does any signed record for this lead carry the card-fee paragraph? Fails closed (false). */
-async function signedWithCardFeeClause(db, leadId) {
+/**
+ * The fee percent the job's signed contract allows: the cardFeeTerms stamp on a COMPLETED e-sign
+ * envelope (card-fee-terms.js: the built-in contract when its fee paragraph printed, or an uploaded
+ * PDF template with the fee addendum). 0 = no fee. Fails closed (0) on a read error.
+ */
+async function signedCardFeePct(db, leadId, tenantKey) {
   try {
-    const [docs, rooms] = await Promise.all([
-      db.doc('leads/' + leadId).collection('documents').where('signatureEvidence.clauseIds', 'array-contains', CLAUSE_REF).limit(1).get(),
-      db.collection('deal_rooms').where('leadId', '==', leadId).limit(20).get(),
-    ]);
-    if (!docs.empty) return true;
-    return rooms.docs.some((d) => {
-      const ev = (d.data() || {}).acceptedEvidence || {};
-      return Array.isArray(ev.clauseIds) && ev.clauseIds.indexOf(CLAUSE_REF) !== -1;
-    });
+    const snap = await db.collection('esign_envelopes').where('leadId', '==', leadId).where('status', '==', 'completed').limit(20).get();
+    return CardFeeTerms.signedPct(snap.docs.map((d) => d.data() || {}), tenantKey);
   } catch (e) {
-    logger.warn('cardPay: clause read failed, no fee', { leadId, err: e && e.message });
-    return false;
+    logger.warn('cardPay: contract read failed, no fee', { leadId, err: e && e.message });
+    return 0;
   }
 }
 
@@ -157,9 +155,12 @@ async function loadContext(db, token) {
 async function feeInputs(db, ctx) {
   const where = DE.clauseContextFor(KyLaw, ctx.lead, {});
   const terms = ctx.profile.paymentTerms && typeof ctx.profile.paymentTerms === 'object' ? ctx.profile.paymentTerms : {};
+  const signedPct = await signedCardFeePct(db, ctx.tok.leadId, ctx.tenantKey);
+  const nowPct = Number(terms.cardFeePct) || 0;
   return {
-    state: where.state, paymentSource: where.paymentSource, cardFeePct: terms.cardFeePct,
-    contractHasClause: await signedWithCardFeeClause(db, ctx.tok.leadId),
+    // Never more than the signed contract allows, never more than the company charges today.
+    state: where.state, paymentSource: where.paymentSource, cardFeePct: Math.min(nowPct, signedPct),
+    contractHasClause: signedPct > 0,
     costCfg: { costPctBps: ctx.cfg.costPctBps, costFixedCents: ctx.cfg.costFixedCents },
   };
 }
@@ -264,4 +265,4 @@ exports.cardPayConfirm = onRequest(OPTS, wrap('cardPayConfirm', async (req, res,
 }));
 
 // Pure helpers for tests (non-enumerable, never a deploy target).
-Object.defineProperty(exports, '_test', { value: { loadContext, signedWithCardFeeClause, MSG, CLAUSE_REF }, enumerable: false });
+Object.defineProperty(exports, '_test', { value: { loadContext, signedCardFeePct, MSG }, enumerable: false });

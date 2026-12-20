@@ -136,7 +136,7 @@ const base = () => ({
   'job_events/e1': { leadId: 'lead1', event: 'contract_signed' },
   ['companyProfile/' + NBD]: { paymentTerms: { cardFeePct: 3 } },
   ['cardFeeConfig/' + NBD]: { publishableKey: 'pk_test_' + 'abcdefghijklmnop', costPctBps: 290, costFixedCents: 30 },
-  'leads/lead1/documents/d1': { signatureEvidence: { clauseIds: ['PAY' + '-7'] } },
+  'esign_envelopes/env1': { leadId: 'lead1', status: 'completed', companyId: NBD, cardFeeTerms: { version: 1, pct: 3, source: 'clause_set' } },
 });
 const CARDS = { pm_credit12345678: { funding: 'credit' }, pm_debit123456789: { funding: 'debit' }, pm_prepaid1234567: { funding: 'prepaid' } };
 
@@ -197,7 +197,10 @@ const CARDS = { pm_credit12345678: { funding: 'credit' }, pm_debit123456789: { f
   ok('Kentucky insurance job: refused (hold)', (await run({ 'leads/lead1': { companyId: NBD, userId: NBD, address: '1 Elm St, Fort Thomas, KY 41075', state: 'KY', jobType: 'insurance', insuranceCarrier: 'X' } })).start.body.code === 'KY_HOLD');
   ok('nothing owed: refused', (await run({ 'invoices/inv1': { leadId: 'lead1', companyId: NBD, createdBy: NBD, status: 'paid', total: 1000, balanceDue: 0, amountPaid: 1000 } })).start.statusCode === 409);
   ok('bank payment processing: refused', (await run({ 'invoices/inv1': { leadId: 'lead1', companyId: NBD, createdBy: NBD, status: 'sent', total: 1000, balanceDue: 1000, amountPaid: 0, achPending: { amountCents: 100000 } } })).start.body.code === 'BANK_PAYMENT_PROCESSING');
-  ok('contract without the card-fee paragraph: credit card pays no fee', (await run({ 'leads/lead1/documents/d1': null })).quote.body.feeCents === 0);
+  ok('no completed contract with the card-fee paragraph: credit card pays no fee', (await run({ 'esign_envelopes/env1': null })).quote.body.feeCents === 0);
+  ok('contract still out for signature: no fee', (await run({ 'esign_envelopes/env1': { leadId: 'lead1', status: 'sent', companyId: NBD, cardFeeTerms: { version: 1, pct: 3 } } })).quote.body.feeCents === 0);
+  ok('another company\'s envelope does not count', (await run({ 'esign_envelopes/env1': { leadId: 'lead1', status: 'completed', companyId: 'other', cardFeeTerms: { version: 1, pct: 3 } } })).quote.body.feeCents === 0);
+  ok('signed at 2%, company now at 3%: the lower 2% applies', (await run({ 'esign_envelopes/env1': { leadId: 'lead1', status: 'completed', companyId: NBD, cardFeeTerms: { version: 1, pct: 2 } } })).quote.body.feeCents === 2000);
   ok('no cost setting: credit card pays no fee', (await run({ ['cardFeeConfig/' + NBD]: { publishableKey: 'pk_test_' + 'abcdefghijklmnop' } })).quote.body.feeCents === 0);
   ok('fee percent 0: credit card pays no fee', (await run({ ['companyProfile/' + NBD]: { paymentTerms: { cardFeePct: 0 } } })).quote.body.feeCents === 0);
   ok('bad token: 400', (await H.load({ live: true, docs: base() }).call('cardPayStart', { token: 'x/y' })).statusCode === 400);
@@ -222,6 +225,60 @@ const CARDS = { pm_credit12345678: { funding: 'credit' }, pm_debit123456789: { f
     await credit(tx, {}, plain, plain.metadata, NBD, FV, async () => null, 'inv1', L, CF);
     const e2 = written.payments[written.payments.length - 1];
     ok('webhook: every other payment is credited as before (no fee fields)', written.amountPaid === 500 && e2.amount === 500 && !('cardFeeCents' in e2));
+  }
+
+  // ---- J. card-fee-terms.js: which signed contracts carry the fee paragraph (J-034 follow-up)
+  {
+    const T = require('../functions/card-fee-terms.js');
+    const DE = require('../functions/doc-evidence.js');
+    const KyLaw = require('../functions/ky-insurance-law.js');
+    const ClauseSet = require('../functions/clause-set.js');
+    const leadOH = { companyId: NBD, userId: NBD, address: '1 Elm St, Cincinnati, OH 45202', state: 'OH', jobType: 'cash' };
+    const leadKYins = { companyId: NBD, userId: NBD, address: '1 Elm St, Fort Thomas, KY 41075', state: 'KY', jobType: 'insurance', insuranceCarrier: 'X' };
+    const prof = (pct) => ({ paymentTerms: { cardFeePct: pct } });
+    const cs = (lead, pct) => DE.buildClauseSet(KyLaw, lead, {}, prof(pct), NBD, {});
+    const stamp = (lead, pct) => T.fromClauseSet(cs(lead, pct), T.termsPct(prof(pct), NBD, DE.isNbdTenant));
+    const s3 = stamp(leadOH, 3);
+    ok('built-in contract that printed the fee paragraph is stamped at its percent', s3 && s3.pct === 3 && s3.version === 1 && s3.source === 'clause_set' && s3.clauseSetVersion === ClauseSet.CLAUSE_SET_VERSION, s3);
+    ok('fee set to 0: the paragraph does not print, no stamp', stamp(leadOH, 0) === null);
+    ok('Kentucky insurance job: the paragraph does not print, no stamp', stamp(leadKYins, 3) === null);
+    ok('unreadable address: no stamp (fail closed)', stamp({ companyId: NBD, userId: NBD }, 3) === null);
+    ok('PAY-7 alone (always printed) is not taken as the fee paragraph', cs(leadOH, 0).refs.some((r) => /^PAY-7_V/.test(r)) && stamp(leadOH, 0) === null);
+    const ctx = DE.clauseContextFor(KyLaw, leadOH, {});
+    ok('addendum: NBD Ohio cash job at 3% gets it', T.addendumPct(prof(3), NBD, ctx, DE.isNbdTenant) === 3);
+    ok('addendum: another company gets none', T.addendumPct(prof(3), 'other-co', ctx, DE.isNbdTenant) === 0);
+    ok('addendum: fee 0 gets none', T.addendumPct(prof(0), NBD, ctx, DE.isNbdTenant) === 0);
+    ok('addendum: Kentucky insurance gets none', T.addendumPct(prof(3), NBD, DE.clauseContextFor(KyLaw, leadKYins, {}), DE.isNbdTenant) === 0);
+    ok('addendum: unreadable job gets none', T.addendumPct(prof(3), NBD, { state: '', paymentSource: '' }, DE.isNbdTenant) === 0);
+    const paras = T.addendumParagraphs(3, ctx);
+    const own = ClauseSet.textV1('PAY-7', { state: ctx.state, paymentSource: ctx.paymentSource, terms: { cardFeePct: 3 } })
+      .filter((t) => T.cardFeeParts().some((raw) => t.indexOf(raw.split('{{')[0]) === 0)).map((t) => t.replace(/\*\*/g, ''));
+    ok('addendum wording = the clause set\'s own fee paragraphs, word for word, plus the one lead-in', paras.length === own.length + 1 && paras[0] === T.ADDENDUM_LEAD_IN
+      && JSON.stringify(paras.slice(1)) === JSON.stringify(own) && own.length === 2 && own[0].indexOf('fee of 3% of the amount') !== -1, paras);
+    const { PDFDocument } = require('../functions/node_modules/pdf-lib');
+    const one = await PDFDocument.create(); one.addPage([612, 792]);
+    const out = await T.appendAddendum(Buffer.from(await one.save()), 3, ctx);
+    const again = await PDFDocument.load(out.bytes);
+    let fieldOk = true;
+    try { require('../functions/esign-stamp.js').validateFields([out.field], again.getPageCount()); } catch (_) { fieldOk = false; }
+    ok('addendum adds one page with a required initials box the e-sign check accepts', again.getPageCount() === 2 && out.field.page === 1 && out.field.type === 'initials' && out.field.required === true && fieldOk, out.field);
+    ok('addendum stamp', out.cardFeeTerms.pct === 3 && out.cardFeeTerms.source === 'addendum' && out.cardFeeTerms.version === 1);
+    // The real stamp code in esign-envelope.js's sendEstimateEnvelope, cut out and run.
+    {
+      const SRC = fs.readFileSync(path.join(ROOT, 'functions', 'esign-envelope.js'), 'utf8').replace(/\r\n/g, '\n');
+      const A = "...(() => {\n        const t = clauseSet ? DE.cardFeeTermsFor(";
+      const i = SRC.indexOf(A), j = SRC.indexOf('})(),', i);
+      const body = i === -1 || j === -1 ? 'return {};' : SRC.slice(i + '...(() => {'.length, j);
+      const runStamp = new Function('clauseSet', 'profile', 'lead', 'DE', body);
+      const got = runStamp(cs(leadOH, 3), prof(3), leadOH, DE);
+      ok('e-sign contract envelope gets the stamp when its fee paragraph printed', i !== -1 && got.cardFeeTerms && got.cardFeeTerms.pct === 3, got);
+      ok('e-sign contract envelope gets none without the clause set or the fee', i !== -1 && !runStamp(null, prof(3), leadOH, DE).cardFeeTerms && !runStamp(cs(leadOH, 0), prof(0), leadOH, DE).cardFeeTerms);
+    }
+    const E = (o) => Object.assign({ status: 'completed', companyId: NBD, cardFeeTerms: { version: 1, pct: 3 } }, o);
+    ok('signedPct: completed, this company, highest percent, capped at 3', T.signedPct([E({ cardFeeTerms: { version: 1, pct: 2 } }), E({ cardFeeTerms: { version: 1, pct: 9 } })], NBD) === 3);
+    ok('signedPct: drafts, other companies, other versions and no stamp count for nothing',
+      T.signedPct([E({ status: 'sent' }), E({ companyId: 'x' }), E({ cardFeeTerms: { version: 2, pct: 3 } }), E({ cardFeeTerms: null })], NBD) === 0);
+    ok('signedPct: a company-less envelope counts only for its own owner', T.signedPct([E({ companyId: null, ownerUid: NBD })], NBD) === 3 && T.signedPct([E({ companyId: null, ownerUid: 'x' })], NBD) === 0);
   }
 
   // ---- I. the few wiring lines only text can show (source pins kept to the cap)
