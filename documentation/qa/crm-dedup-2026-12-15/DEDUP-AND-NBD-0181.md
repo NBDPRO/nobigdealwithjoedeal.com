@@ -171,7 +171,9 @@ change referral rewards) and the unknown-number text convert
      `archived === true` (in (iii) next to the `deleted !== true` test; in (i) and
      (ii) as a new filter, since no `deleted` filter exists there today). These
      three were read against the code, not run.
-  2. *Care Plan's one-membership guard, a different email AND phone.* An active
+  2. *Care Plan's one-membership guard, a different email AND phone.* **Answered
+     2026-12-20 ("Yes, also match name and street"): closed, see the update below.**
+     The text that follows is the question as it was asked. An active
      or past-due member whose card was archived, who signs up again with a new
      email and a new phone (only the name and address match), is no longer
      attached to the archived card (the shared check skips it), so a second
@@ -184,6 +186,57 @@ change referral rewards) and the unknown-number text convert
      "create", look at archived cards with a name plus street (or name plus ZIP)
      match, and if one holds a member plan hand it back; that needs an
      archived-aware match helper.
+
+**Update 2026-12-20 (Joe's answer to open question 2: "Yes, also match name and
+street").** A Care Plan member whose card is archived and who signs up again with
+a new email AND a new phone now lands on their own plan: `already_member` (409),
+no second pending plan, no second Stripe Checkout session.
+
+- *Where a returning member is matched today, in order* (`findOrCreateLead` in
+  `functions/care-plan.js`): (1) email, then phone, each a query on this company's
+  cards; an archived card that holds a membership is handed back
+  (`archivedMemberCard`), otherwise the first live card is used; (2) the shared
+  duplicate check (`customer-match.js`), which never matches an archived card;
+  (3) NEW, last of all: full name + street. A card that none of them finds gets a
+  fresh card, as the 2026-12-16 answer says.
+- *The name + street lookup* (`archivedMemberByNameStreet`, rule in
+  `care-plan-logic.js` `sameNameAndStreet`). Same company only: the query carries
+  `companyId`, and the row is checked again. Cards that are archived are included,
+  deleted and merged-away cards are not. Names and street go through the shared
+  rule's own normalizers (`nameOf`, `parseStreet`, `streetMatch`, `zipOf`), and it
+  is stricter than that rule on purpose: first and last name both equal (a missing
+  or one-letter last name is not enough, `Jr`/`Sr` is ignored), house number and
+  street name equal, a near spelling of the street is not accepted, and two ZIPs
+  that differ rule it out. The lookup is bounded: one equality query per spelling
+  of the last name (as typed, lower, UPPER, Title Case, because a card keeps the
+  name as it was typed and there is no normalized name field), each limited to 40
+  cards. A query that fills its limit means too many people share the name for a
+  bounded read to be sure, so there is no match.
+- *Exactly one match, and only for an archived member.* Of the cards that share
+  the name and street there must be exactly one, and it must be archived and hold
+  an active or past-due plan. Two or more cards (two people with one name at one
+  street, or a live card beside the archived one), a name alone, another street,
+  another company's card, or an archived card with no membership (none, pending,
+  cancelled, expired) is no match and the sign-up behaves as it did: a fresh card
+  for an archived customer, the shared check's attach to a live card. The match
+  only hands the card back to be read: nothing is written, so the card stays
+  archived and untouched, and so does its plan. A lookup that throws fails open to
+  today's behaviour, as the shared check does. The log line
+  `carePlan.archived_member_by_name_street` carries IDs only.
+- *Known limits, left on purpose (each is "no match", never a wrong match).* A
+  card whose last name is spelled differently from the sign-up beyond case (an
+  apostrophe or a hyphen on one side only, a typo) is not found, because the query
+  is on the stored last name. A live card with the same name and street as the
+  archived member makes two candidates: the sign-up goes to the live card (the
+  shared check attaches it), and nothing there looks at the membership on the
+  archived card, so that one customer could still start a second plan. Whether to
+  refuse that case is Joe's call (it is in the PR body). Only an archived member
+  is handed back: if the shared check itself fails (it fails open), a live member
+  card found only by name and street is not handed back either.
+- Tests: `tests/care-plan-archived-name-street-2026-12-20.test.js` (the exact
+  scenario, active and past-due, name typed in any case, plus the negatives above
+  and the ordinary no-archive path). Written first: 19 of its checks failed on the
+  unfixed code, the scenario answered 200 with a second plan.
 
 ## 2. Job names on job cards
 
