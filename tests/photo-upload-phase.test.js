@@ -94,8 +94,9 @@ group('The triage surface really does key on a truthy phase', () => {
 });
 
 group('Upload writes absence, not a fabricated phase', () => {
+  // J-021 (2026-12-14): the modal's phase picker now sets item.phase; null stays the fallback.
   assert('the upload payload writes phase: null',
-    /phase: window\._uploadPhase \|\| null,/.test(BOOT_CODE));
+    /phase: item\.phase \|\| window\._uploadPhase \|\| null,/.test(BOOT_CODE));
   assert("it no longer defaults to 'During'",
     !/phase: window\._uploadPhase \|\| 'During'/.test(BOOT_CODE));
   assert("_uploadPhase itself defaults to '' (nothing can set it)",

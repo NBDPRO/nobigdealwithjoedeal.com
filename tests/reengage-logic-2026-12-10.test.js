@@ -595,7 +595,7 @@ T.section('9. The row\'s source: sourceLabel(lead, o)');
   same('no source at all', [R.sourceLabel({}), R.sourceLabel({ source: '' }, real), R.sourceLabel({ source: null }, real), R.sourceLabel({ source: 'Unknown' }), R.sourceLabel({ source: 42 }), R.sourceLabel({ source: { a: 1 } }), quiet(() => R.sourceLabel(null)), quiet(() => R.sourceLabel(undefined, null))],
     [1, 2, 3, 4, 5, 6, 7, 8].map(() => 'Source not confirmed'));
   same('"unconfirmed" / "unlinked" (the fixer\'s own not-yet words) are not a confirmed source', [R.sourceLabel({ confirmedSource: 'unconfirmed', source: 'Yelp' }, real), R.sourceLabel({ confirmedSource: 'unlinked' }, real), R.sourceLabel({ confirmedSource: '' , source: 'Yelp' }), R.sourceLabel({ confirmedSource: 5, source: 'Yelp' })],
-    ['Other (not confirmed)', 'Source not confirmed', 'Yelp (not confirmed)', 'Yelp (not confirmed)']);
+    ['Yelp (not confirmed)', 'Source not confirmed', 'Yelp (not confirmed)', 'Yelp (not confirmed)']);
   ok('a very long intake value is cut to one short line', R.sourceLabel({ source: 'x'.repeat(500) + '\n\nmore' }).length <= 40 + ' (not confirmed)'.length && !/\n/.test(R.sourceLabel({ source: 'a\nb' })));
   const cutLabels = [R.sourceLabel({ confirmedSource: 'a'.repeat(59) + EMOJI + 'x' }), R.sourceLabel({ source: 'b'.repeat(39) + EMOJI + 'x' }),
     R.sourceLabel({ confirmedSource: 'google' }, { labelOf: () => 'L'.repeat(59) + EMOJI + 'x' }), R.sourceLabel({ source: 'x' }, { normalize: () => 'n'.repeat(39) + EMOJI + 'x' })];

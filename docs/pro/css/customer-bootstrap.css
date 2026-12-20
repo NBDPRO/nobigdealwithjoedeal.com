@@ -66,3 +66,11 @@
 .cbx-mini-nw.cbx-mini-nw.cbx-mini-nw { white-space: nowrap; }
 .cbx-mini-teal.cbx-mini-teal.cbx-mini-teal { border: 1px solid rgba(46,204,138,0.45); color: #5eead4; }
 .cbx-mini-orange.cbx-mini-orange.cbx-mini-orange { border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); color: var(--orange); }
+/* Upload modal: the phase picker and the "you can close this" hint
+   (J-021, 2026-12-14). The active phase is outlined, not filled, so the
+   modal keeps one filled orange button (Upload). */
+.upload-phase.upload-phase { display: flex; align-items: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.upload-phase-label.upload-phase-label { font-size: 12px; font-weight: 600; color: var(--m); margin-right: 4px; }
+.upload-phase-btn.upload-phase-btn { flex: 1; min-height: 44px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--br); background: transparent; color: var(--t); font-size: 13px; font-weight: 600; cursor: pointer; }
+.upload-phase-btn.upload-phase-btn.is-active { border-color: var(--orange); background: var(--og); color: var(--orange); }
+.upload-bg-hint.upload-bg-hint { font-size: 12px; color: var(--m); margin-top: 10px; }

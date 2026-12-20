@@ -283,7 +283,9 @@
       link = kind === 'review' ? await RE.getReviewLink() : await RE.referralLinkFor(lead.id);
     } catch (e) { link = ''; }
     var p = root._companyProfile;
-    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name) });
+    // The referral thank-you is the company's own setting (blank = no amount named).
+    var reward = typeof PD.rewardUsd === 'function' ? PD.rewardUsd(p) : null;
+    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name), rewardUsd: reward });
     if (!d) { if (typeof root.showToast === 'function') root.showToast('No link set up yet for this draft', 'error'); return; }
     panel.__jcoDraft = { lead: lead.id, draft: d };
     api.render(lead);
@@ -332,7 +334,7 @@
 
   // job-cost-audit-logic.js rides the Expenses bundle, not the customer page's
   // boot: load it here, only while the flag is on and a finished job is open.
-  var COST_LOGIC_SRC = 'js/job-cost-audit-logic.js?v=3';
+  var COST_LOGIC_SRC = 'js/job-cost-audit-logic.js?v=4';
   function ensureCostLogic() {
     // Once a load has resolved it is not tried again (no reload loop if the file
     // did not define the logic); a failed fetch is retried on the next render.

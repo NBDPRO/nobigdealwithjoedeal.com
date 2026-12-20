@@ -4300,8 +4300,13 @@ body {
      theme-bridge.css's phone heights and pushed the D2D Knock / Heat / Hail
      row under the bottom nav on an iPhone. theme-bridge.css now sizes the
      map in dvh at every breakpoint, which is what this rule was for. */
-  /* Prevent overscroll bounce that breaks map pan */
-  html, body { overscroll-behavior: none; }
+  /* Prevent overscroll bounce that breaks map pan. The ROOT only (2026-12-19):
+     on a phone (<=768px, below) the page scrolls on <html> and <body> is an
+     overflow-y:auto box with nothing of its own to scroll. Newer Chrome on
+     Android honours overscroll-behavior on such a box, so `none` on body
+     stopped every swipe there and nothing scrolled in the installed app
+     (Joe's OnePlus, Job Templates / Home / D2D). Body gets none of it. */
+  html { overscroll-behavior: none; }
   /* Safe area insets for notched devices */
   header { padding-top: env(safe-area-inset-top, 0); }
   .mn { padding-bottom: env(safe-area-inset-bottom, 0); }
