@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "ready-to-build-2026-12-17.test.js",
     "claim-timing-2026-12-17.test.js",
     "claim-evidence-log-2026-12-17.test.js",
     "call-customer-words-2026-12-17.test.js",
