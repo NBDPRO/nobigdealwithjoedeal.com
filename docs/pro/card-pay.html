@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-nbd-brand="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Pay by card</title>
+<link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+<!-- Card page with the credit-card-only fee (functions/card-pay.js, J-034, 2026-12-19).
+     The fee is worked out on the server from the card's own funding type and shown here
+     BEFORE the Pay button; the server confirms only that card for that total.
+     Switched off until card-fee.js CHARGING_LIVE is true: the server then answers CARD_PAY_OFF. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/nbd-brand.css">
+<style>
+  body { margin: 0; background: var(--nbd-bg-sunken); color: var(--nbd-ink); font-family: Barlow, system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
+  .card { background: var(--nbd-bg); border: 1px solid var(--nbd-line); border-radius: 12px; padding: 18px; margin-bottom: 14px; }
+  h1 { font-family: 'Barlow Condensed', Barlow, sans-serif; font-size: 1.6rem; margin: 0 0 6px; }
+  .muted { color: var(--nbd-ink-muted); font-size: .95rem; }
+  .amount { font-size: 1.8rem; font-weight: 700; margin: 4px 0; }
+  .fee-line { font-weight: 600; margin: 12px 0 0; }
+  .terms { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-size: .92rem; }
+  .btn { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 14px; font: 600 1.05rem Barlow, sans-serif;
+         background: var(--nbd-orange-cta); color: #fff; cursor: pointer; text-align: center; text-decoration: none; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .btn-quiet { background: transparent; color: var(--nbd-ink); border: 1px solid var(--nbd-line); margin-top: 10px; }
+  .msg { margin: 12px 0 0; }
+  .msg-error { color: var(--nbd-danger, #b00020); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Pay by card</h1>
+    <p class="muted" data-cp-invoice></p>
+    <p class="amount" data-cp-base></p>
+    <p class="muted" data-cp-disclosure></p>
+    <p class="muted">We add a surcharge on credit cards only. It is never more than what it costs us to accept the card, and you see the exact amount before you pay. You can cancel or pay another way after you see it.</p>
+  </div>
+  <div class="card" data-cp-form hidden>
+    <div data-cp-element></div>
+    <button type="button" class="btn btn-quiet" data-cp-check>Show the card total</button>
+    <p class="fee-line" data-cp-quote hidden></p>
+    <label class="terms" data-cp-terms-row hidden>
+      <input type="checkbox" data-cp-terms>
+      <span data-cp-terms-text></span>
+    </label>
+    <button type="button" class="btn" data-cp-pay hidden disabled>Pay</button>
+    <a class="btn btn-quiet" data-cp-back href="/pro/portal.html">Pay another way</a>
+  </div>
+  <p class="msg" data-cp-msg role="status" aria-live="polite"></p>
+</main>
+<script src="https://js.stripe.com/v3/" defer></script>
+<script src="js/card-pay.js?v=1" defer></script>
+</body>
+</html>

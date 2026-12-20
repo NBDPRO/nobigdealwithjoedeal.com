@@ -9,9 +9,12 @@
  * ONE MODULE, TWO COPIES (like clause-set.js): docs/pro/js/card-fee.js (window.NBDCardFee) and
  * functions/card-fee.js. The test pins them byte-identical after EOL normalisation: edit one, copy it over.
  *
- * NOTHING HERE CHARGES ANYTHING and no Stripe call is made. CHARGING_LIVE is false because no
- * funding-aware charge path exists (Payment Links and hosted invoices cannot be); it gates every
- * customer-facing promise so a document never mentions a fee the system does not charge.
+ * NOTHING HERE CHARGES ANYTHING and no Stripe call is made. The funding-aware charge path is the
+ * card page (functions/card-pay.js + card-pay-logic.js, J-034, 2026-12-19; Payment Links and hosted
+ * invoices cannot surcharge). CHARGING_LIVE is the one switch for it: while false the card page
+ * answers CARD_PAY_OFF and every customer-facing promise stays off, so a document never mentions a
+ * fee the system does not charge. Flip it (in BOTH copies) only after the steps in
+ * documentation/projects/CARD-PAY-LIVE-2026-12-19.md.
  *
  * Money is integer cents. FAIL CLOSED: unreadable state or payment source = Kentucky insurance
  * (same reading as clause-set.js variantOf); unknown funding = no fee.

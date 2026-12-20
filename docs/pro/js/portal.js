@@ -1433,6 +1433,11 @@
       // server (null while the Kentucky hold applies, or none set).
       const bankLine = view.balance.stripePaymentLink && view.balance.payByBank
         ? '<p class="portal-pay-note" data-pay-by-bank>Pay by bank (ACH) — lower fees. Choose “US bank account” on the payment page.</p>' : '';
+      // Card page with the credit-card-only fee (functions/card-pay.js): only when the server says so.
+      const cardPayLine = view.balance.cardPay === true && TOKEN
+        ? '<a class="btn portal-pay-btn" href="/pro/card-pay.html?token=' + encodeURIComponent(TOKEN) + '" data-metric="pay-card">Pay by card →</a>'
+          + '<p class="portal-pay-note" data-pay-card>Credit cards carry a surcharge, shown before you pay. Debit and prepaid cards, check, bank transfer and Zelle have none.</p>'
+        : '';
       const zelleLine = view.balance.zelle
         ? '<p class="portal-pay-note" data-zelle>Zelle: ' + esc(view.balance.zelle) + '</p>' : '';
       // A deposit invoice (review R2-2-6): the server sends what is due NOW —
@@ -1450,6 +1455,7 @@
           (view.balance.invoiceNumber ? '<p class="progress-schedule-note" data-pay-invoice>' + esc('Invoice ' + view.balance.invoiceNumber) + '</p>' : '') +
           owedLine +
           payAction +
+          cardPayLine +
           bankLine +
           zelleLine +
         '</div>'

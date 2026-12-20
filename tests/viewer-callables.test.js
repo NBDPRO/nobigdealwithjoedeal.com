@@ -629,6 +629,8 @@ const VERDICTS = {
   declineEsignEnvelope: 'public',
   getCalendarFeed: 'public', getDealRoom: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
   getGoogleReviews: 'public', getHomeownerPortalView: 'public', getPortalDocumentHtml: 'public',
+  // Card page with the credit-card-only fee (J-034): homeowner portal-token auth, like getHomeownerPortalView.
+  cardPayStart: 'public', cardPayQuote: 'public', cardPayConfirm: 'public',
   getPortalMessages: 'public', getPublicSiteConfig: 'public', getSharedReport: 'public',
   getSignDocument: 'public', getSubscriptionStatus: 'read', incomingSMS: 'public',
   invoiceWebhook: 'public', measurementWebhook: 'public', publicFunnelAI: 'public',

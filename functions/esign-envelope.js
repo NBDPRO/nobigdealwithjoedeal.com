@@ -807,6 +807,12 @@ exports.sendEstimateEnvelope = onCall(
       // Evidence parity (2026-11-18): the clause set this contract carries, stamped on
       // the envelope and copied onto every signer's evidence when they sign.
       ...DE.stampFor(KyLaw, lead, est, { refs: pdf.clauseRefs }),
+      // The credit card fee paragraph, when this contract printed it (card-fee-terms.js, J-034):
+      // the card page adds the fee only on a job whose completed contract carries this stamp.
+      ...(() => {
+        const t = clauseSet ? DE.cardFeeTermsFor(clauseSet, profile, lead.companyId || lead.userId) : null;
+        return t ? { cardFeeTerms: t } : {};
+      })(),
       pages: pdf.pages,
       pageCount: pdf.pages.length,
       fields: pdf.fields,

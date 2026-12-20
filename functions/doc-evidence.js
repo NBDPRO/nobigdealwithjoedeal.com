@@ -271,6 +271,16 @@ function buildClauseSet(KyLaw, lead, est, profile, tenantKey, facts, printed) {
   });
 }
 
+/**
+ * The cardFeeTerms stamp for a contract built from this rendered clause set (card-fee-terms.js,
+ * J-034): { version, pct, source, clauseSetVersion } only when its credit card fee paragraph
+ * printed, else null. Lives here so every caller that already has doc-evidence gets it.
+ */
+function cardFeeTermsFor(cs, profile, tenantKey) {
+  const CFT = require('./card-fee-terms');
+  return CFT.fromClauseSet(cs, CFT.termsPct(profile, tenantKey, isNbdTenant));
+}
+
 /** The job facts with every string made token-safe (ClauseSet.plain); non-strings (milestones) pass through. */
 function safeFacts(facts) {
   const out = {};
@@ -472,7 +482,7 @@ function clauseFlagForUid(db, uid) { return flagForUid(db, uid, { flag: CLAUSE_F
 module.exports = {
   CLAUSE_FLAG_NAME, clauseFlagForUid, ATTIC_FLAG_NAME, atticFlagForGate, atticGateOn,
   FLAG_NAME, FLAG_DEFAULT, NBD_ENTITY_NAME, CLAUSE_SET_VERSION: ClauseSet.CLAUSE_SET_VERSION,
-  NBD_OWNER_UID_FOR_TESTS: NBD_OWNER_UID, clauseSetHtml, injectClauseBlock, isNbdTenant, clauseContextFor, buildClauseSet, buildClauseSetFor, clauseFlagForGate, signPanelFlagForGate, signPanelFlagLoose, DELIVERY_CHANNELS, printedByRef, expectedV1Refs, pdfByRef, flagOn, flagForUid, flagForGate, FLAG_UNREADABLE_MSG, sha256Hex, requestFacts, buildEvidence, stampFor, entityNameFor, serverGaps,
+  NBD_OWNER_UID_FOR_TESTS: NBD_OWNER_UID, clauseSetHtml, injectClauseBlock, isNbdTenant, clauseContextFor, buildClauseSet, buildClauseSetFor, cardFeeTermsFor, clauseFlagForGate, signPanelFlagForGate, signPanelFlagLoose, DELIVERY_CHANNELS, printedByRef, expectedV1Refs, pdfByRef, flagOn, flagForUid, flagForGate, FLAG_UNREADABLE_MSG, sha256Hex, requestFacts, buildEvidence, stampFor, entityNameFor, serverGaps,
   serverContractGaps, signedRoles, sigBlockRoles, secondOwnerFor, estimateCents, isContractClass: Checks.isContractClass,
   describeGaps: Checks.describeGaps,
 };
