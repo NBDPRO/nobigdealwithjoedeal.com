@@ -298,6 +298,9 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
 // and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
+// 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
+SHIPPED_CEILING.localBytes += 256;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -409,6 +412,9 @@ function measure(html, root) {
   out.tplDepthAtEof = tplDepth;
   return out;
 }
+// +1 KB dashboard.html, deliberate (2026-12-20, Joe: "Add both" on #3562): the lead modal's Warranty applies
+// checkbox and a Repair option in the three job-type selects (about 0.5 KB; main sat 15 B under 520 KB). Own line.
+CEILING.htmlBytes += 1 * 1024;
 console.log('\nDASHBOARD BOOT BUDGET');
 const m = measure(fs.readFileSync(path.join(PRO, 'dashboard.html'), 'utf8'), PRO);
 const kb = (n) => Math.round(n / 1024) + ' KB';
@@ -500,6 +506,9 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
 // discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
 // files; one raise for the three, landing with the first to merge. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
+// +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
+// measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
