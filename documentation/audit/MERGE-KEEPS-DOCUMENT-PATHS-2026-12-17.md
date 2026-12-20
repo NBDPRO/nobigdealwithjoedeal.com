@@ -248,6 +248,26 @@ mutation-checked):
    `ownerUid` (rep B); the deal room's view alert (its `deal_accept_tokens` row is not re-pointed
    by the merge at all).
 
+**Review of the fix (2026-12-20): one unpinned guard, one more pin, no code change.** A reviewer
+found that the path-shape guard of the certify second pass (`id !== leadId && uploadPathOk(path,
+id, null)` in `paper-cert-logic.js`) was not covered: replacing `uploadPathOk` there with `true`
+left the suite green, so a valid claim (`pathLeadId` = the merged duplicate, rep B in the company)
+would have certified any plain file under rep B's folder as this customer's paper copy. The
+shipped code is correct, so the fix is tests only (section 26b of the test file): the same claim
+on a file under **another customer's** folder of that rep (`docs/<repB>/<other>/<file>`), on a
+`documents/` path, and on a path one folder deeper are each refused (`failed-precondition`), next
+to a control (a second file in the duplicate's own folder certifies, so the refusals are the path
+check and not the fixture). Each file has a real object behind it. Mutation-checked: replacing the
+guard with `true` turns all three red; removing each condition of `uploadPathOk` on its own
+(the lead segment, the `docs/` prefix, the exact four segments) turns its own pin red; dropping
+the `id !== leadId` clause turns the customer's-own-id pin red. A sweep of the Send for review
+side found one more guard with no pin, the "a plain id as the uid" check that
+`classifyLeadPdfPath(..., { claimedFolder: true })` applies to the folder (a user of the company
+whose uid is `rep.dotted` was admitted when it was removed): now pinned in section 26a. One
+mutant is equivalent and left alone: passing the caller's uid to `pathUidInTenant` in the certify
+second pass changes nothing, because the first pass already admits the caller's own folder (the
+caller is in `uploadOwners`). Nothing else in this section changed.
+
 **Found while resolving this (not part of Joe's decision; not changed).** A real signing link
 row (`doc_sign_tokens`, as `createSignRequest` mints it) carries neither `companyId` nor `userId`,
 so the merge's `docInTenant` filter does **not** re-point it. It stays on the trashed duplicate,
@@ -371,4 +391,4 @@ over merged recordings (one hop, a chain, a copy renamed by the merge, a row wit
 stamp, a foreign uid); section 20 the duplicate's rep: `dupUserId` reaped, and five kinds
 of forged value refused; section 21 a trail that fails part-way; section 22 the kept customer's id created again by another
 company (and a trail that loops); section 23 a moved link's path judged as well as its folder (encoded
-separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer).
+separators, a stamp that is not a lead id); section 24 the sweep script's "no surviving keeper" list; section 26 the three cross-rep flows (2026-12-20): Send for review and certify on rep B's files (both delete orders, a two-hop chain, the refusals that must stay: a uid nobody in the company, a uid outside the id alphabet, another company's uid or user, an unreadable users document, a forged claim, a foreign trail row, the customer's own id, a rep or another company's manager, a kept customer with no companyId, and for a certified paper copy a claimed file under another customer's folder, a documents/ path or a path one folder deeper), and the viewed alerts through the real review, signing and portal handlers plus the alert module on its own (company stamp, no company with and without a trail, another company's customer).

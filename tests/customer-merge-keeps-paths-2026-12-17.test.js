@@ -1435,6 +1435,10 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('...also when that uid is a user of ANOTHER company', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
   r = await planted('foreignUid', upFor(OTHER, 'dupL'), { pathLeadId: 'dupL' });
   ok('another company\'s own uid is refused', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  put('users/rep.dotted', { companyId: OWNER });
+  r = await planted('dottedUid', upFor('rep.dotted', 'dupL'), { pathLeadId: 'dupL' });
+  ok('a folder uid outside the id alphabet is refused even when that user is in the company (a real uid never has one)', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
+  store.delete('users/rep.dotted');
   failUserRead = true;
   r = await sendForReview('keepL', 'up-D');
   failUserRead = false;
@@ -1516,6 +1520,17 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('leads/keepL/documents/scan-own', paperRow(paperFor(REPB, 'keepL')));
   r = await certify('keepL', 'scan-own');
   ok('the kept customer\'s own id in another rep\'s folder, no merge behind it, is refused exactly as before', refusal(r), r.e ? r.e.message : 'certified');
+  // A valid claim (pathLeadId dupL, merged into keepL, rep B is in the company) licenses ONE file shape only: docs/<uid>/<dupL>/<file>.
+  // Each path below has a real object behind it, so the refusal is the path check and not a missing file.
+  const shaped = (id, storagePath) => { putFile(storagePath, PDF, 'application/pdf'); put('leads/keepL/documents/' + id, paperRow(storagePath, { pathLeadId: 'dupL' })); return certify('keepL', id); };
+  r = await shaped('scan-shape-ok', `docs/${REPB}/dupL/second.pdf`);
+  ok('control: the same claim on a second file of the duplicate\'s own folder certifies (so the three refusals below are the path check, not the fixture)', !r.e && r.v.ok === true, r.e && (r.e.code + ' ' + r.e.message));
+  r = await shaped('scan-shape-lead', `docs/${REPB}/thirdL/scan.pdf`);
+  ok('a claim on dupL does not certify a file under ANOTHER customer\'s folder of the same rep', refusal(r), r.e ? r.e.message : 'certified');
+  r = await shaped('scan-shape-prefix', `documents/${REPB}/dupL/scan.pdf`);
+  ok('...nor a documents/ path (only the docs/ upload shape is a paper copy)', refusal(r), r.e ? r.e.message : 'certified');
+  r = await shaped('scan-shape-deep', `docs/${REPB}/dupL/sub/scan.pdf`);
+  ok('...nor a file one folder deeper (exactly docs/<uid>/<customer>/<file>)', refusal(r), r.e ? r.e.message : 'certified');
   r = await certify('keepL', 'scan-D', REPAUTH);
   ok('a rep who is not the owner and not a manager still cannot certify', r.e && r.e.code === 'permission-denied', r.e ? r.e.message : 'certified');
   r = await certify('keepL', 'scan-D', FOREIGN_MGR);
