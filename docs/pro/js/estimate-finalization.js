@@ -741,7 +741,7 @@
       name: 'No Big Deal Home Solutions',
       tagline: 'Roofing · Siding · Storm Restoration',
       phone: '(859) 420-7382',
-      email: 'JD@nobigdealwithjoedeal.com',
+      email: 'info@nobigdealwithjoedeal.com',
       address: '', // no public street address
       // No licence claim (Jo, 2026-10-05): NBD has no OH/KY registration
       // number behind it. Another company gets the neutral line.
@@ -1110,7 +1110,7 @@ ${footer}
       name: 'No Big Deal Home Solutions',
       tagline: 'Contractor-Built · Contractor-Priced',
       phone: '(859) 420-7382',
-      email: 'JD@nobigdealwithjoedeal.com',
+      email: 'info@nobigdealwithjoedeal.com',
       address: '' // no public street address
     } : {
       name: _b.name,

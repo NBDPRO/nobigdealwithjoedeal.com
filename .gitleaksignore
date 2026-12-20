@@ -1,2 +1,5 @@
 # False positive: a localStorage name in lead-source-fixer.js, not a credential (renamed in the next commit)
 da7bca5df67cfa1eb697aec1a8d645e51720fb20:docs/pro/js/lead-source-fixer.js:generic-api-key:513
+# False positive: the Quick Quote prefill's sessionStorage name, not a credential (renamed in the next commit)
+c4f14f170ecdaefe11f9953a8a6ac6442907e3bb:docs/pro/js/quick-quote.js:generic-api-key:498
+c4f14f170ecdaefe11f9953a8a6ac6442907e3bb:docs/pro/js/job-templates-ui.js:generic-api-key:3294
