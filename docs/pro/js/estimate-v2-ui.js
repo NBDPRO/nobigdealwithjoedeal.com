@@ -75,25 +75,58 @@
   // Economy also drops HailGuard (it IS the Beyond product — an Economy
   // quote listing it would contradict its own price); any other
   // architectural is Jo's pick and stays.
-  const _V2_TIER_SWAP = { beyond: { to: 'RFG 240-TAMKO-HAIL', when: () => true }, economy: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' } };
+  // Leaving Beyond (Grok QA 2026-12-20): Beyond → Good / Better kept the
+  // Beyond shingle (HailGuard) in scope, flagged as the wrong tier, and it
+  // printed on the customer's quote. Good and Better now swap it back: to the
+  // shingle the rep had before Beyond swapped it (state._shingleBeforeBeyond)
+  // when that one fits the tier, else the tier's TAMKO line. Best keeps
+  // HailGuard (it is a Best-tier product in the catalog).
+  const _V2_TIER_SWAP = {
+    beyond: { to: 'RFG 240-TAMKO-HAIL', when: () => true },
+    economy: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' },
+    good: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
+    better: { to: 'RFG 240-TAMKO-TITAN', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
+  };
+  // The code a swap lands on: for a swap back out of Beyond, the rep's own
+  // pre-Beyond shingle when it is still in the catalog, fits this tier and
+  // passes the tier lock; otherwise the table's default.
+  function _v2SwapTarget(tier, swap) {
+    const prev = swap.back ? state._shingleBeforeBeyond : null;
+    if (!prev || prev === 'RFG 240-TAMKO-HAIL') return swap.to;
+    const cfg = window.NBD_ESTIMATE_CONFIG;
+    const cat = window.NBD_XACT_CATALOG;
+    const it = cat && typeof cat.find === 'function' ? cat.find(prev) : null;
+    if (!it || !cfg || !cfg.isShingleItem(it)) return swap.to;
+    const want = typeof cfg.productTier === 'function' ? cfg.productTier(tier) : tier;
+    if (it.tier && it.tier !== 'any' && it.tier !== want) return swap.to;
+    if (typeof cfg.checkTierShingles === 'function' && !cfg.checkTierShingles(tier, [it]).ok) return swap.to;
+    return prev;
+  }
   function _v2EnforceTierShingles(tier) {
     const cfg = window.NBD_ESTIMATE_CONFIG;
     const swap = _V2_TIER_SWAP[tier];
     if (!swap || !cfg || typeof cfg.isShingleItem !== 'function') return 0;
     const cat = window.NBD_XACT_CATALOG;
-    if (!cat || typeof cat.find !== 'function' || !cat.find(swap.to)) return 0;
+    const to = _v2SwapTarget(tier, swap);
+    if (!cat || typeof cat.find !== 'function' || !cat.find(to)) return 0;
     let swapped = 0;
+    let fromCode = null;
     const seen = new Set();
     state.scope = (state.scope || []).map(x => {
       const it = cat.find(x.code);
-      if (!it || !cfg.isShingleItem(it) || it.code === swap.to || !swap.when(it)) return x;
+      if (!it || !cfg.isShingleItem(it) || it.code === to || !swap.when(it)) return x;
       swapped++;
-      return Object.assign({}, x, { code: swap.to });
+      if (!fromCode) fromCode = it.code;
+      return Object.assign({}, x, { code: to });
     }).filter(x => { if (seen.has(x.code)) return false; seen.add(x.code); return true; });
+    if (swapped && tier === 'beyond') state._shingleBeforeBeyond = fromCode;
     if (swapped && typeof window.showToast === 'function') {
+      const toItem = cat.find(to);
       window.showToast(tier === 'beyond'
         ? 'Beyond is TAMKO HailGuard only — the shingle line was switched to HailGuard.'
-        : 'Economy never uses a 3-tab — the shingle line was switched to TAMKO Heritage.', 'info');
+        : swap.back
+          ? 'HailGuard is the Beyond shingle — the shingle line was switched to ' + ((toItem && toItem.name) || to) + '.'
+          : 'Economy never uses a 3-tab — the shingle line was switched to TAMKO Heritage.', 'info');
     }
     return swapped;
   }
@@ -104,12 +137,26 @@
     const swap = _V2_TIER_SWAP[tier];
     if (!swap || !cfg || typeof cfg.isShingleItem !== 'function') return false;
     const cat = window.NBD_XACT_CATALOG;
-    if (!cat || typeof cat.find !== 'function' || !cat.find(swap.to)) return false;
+    const to = _v2SwapTarget(tier, swap);
+    if (!cat || typeof cat.find !== 'function' || !cat.find(to)) return false;
     return (state.scope || []).some(x => {
       const it = cat.find(x.code);
-      return !!it && cfg.isShingleItem(it) && it.code !== swap.to && swap.when(it);
+      return !!it && cfg.isShingleItem(it) && it.code !== to && swap.when(it);
     });
   }
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   // Tier-appropriateness signal (GBB backlog, 2026-09-17). Every catalog
   // entry in estimate-catalog-xactimate.js already self-declares a tier
   // (good/better/best/any) but nothing in the real add-to-scope path ever
@@ -5402,8 +5449,7 @@
 
     const estNum = (meta.estimate && meta.estimate.number) || 'EST-' + Date.now().toString().slice(-6);
     // The rep's LOCAL date — the UTC date dated evening estimates tomorrow.
-    const dateStr = (meta.estimate && meta.estimate.date)
-      || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const dateStr = (meta.estimate && meta.estimate.date) || _nbdTenantTodayYmd();
     const dateFmt = (function () {
       try {
         return new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US',
@@ -6566,7 +6612,7 @@
       photos: (state.photos || []).slice(),
       estimate: {
         number: await _v2EstNumber(Date.now()),
-        date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), // local date, not UTC (evening = tomorrow)
+        date: _nbdTenantTodayYmd(), // the company's day, not UTC (evening = tomorrow) or the device's zone
         preparedBy: _v2PreparedBy()
       }
     };

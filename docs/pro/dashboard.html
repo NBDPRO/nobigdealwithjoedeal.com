@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=384"></script>
+<script src="js/script-loader.js?v=386"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -6480,7 +6480,7 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=21"></script>
-<script defer src="js/dashboard-ui.js?v=17"></script>
+<script defer src="js/dashboard-ui.js?v=18"></script>
 <script defer src="js/dashboard-actions.js?v=40"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
@@ -7631,7 +7631,7 @@
 <script defer src="js/ask-joe-rules.js?v=3"></script>
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
-<script defer src="js/ai.js?v=13"></script>
+<script defer src="js/ai.js?v=14"></script>
 <script defer src="js/review-engine.js?v=13"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
@@ -7795,4 +7795,4 @@
      banner script is a plain (non-module) classic script that browsers cache
      hard, so shipping the fix without bumping it leaves every warm cache
      showing the old false error. -->
-<script src="js/dashboard-load-status-banner.js?v=17"></script>
+<script src="js/dashboard-load-status-banner.js?v=18"></script>
