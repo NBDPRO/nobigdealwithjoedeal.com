@@ -449,14 +449,41 @@ async function attachMeasurementToLead(db, { leadId, ownerId, address, provider,
 const MEASURE_REFUSALS = {
   unverified: 'Confirm your email address to order roof measurements.',
   plan: 'Roof measurements are part of the paid NBD Pro plans. The owner can upgrade in Settings → Billing.',
-  plan_check_failed: 'Could not check your plan. Try again shortly.'
+  plan_check_failed: 'Could not check your plan. Try again shortly.',
+  trial: 'Roof measurements are not part of the free trial. They start once the paid plan begins.'
 };
+// A trial, unlike the AI gate (Joe, 2026-12-20): a Stripe 'trialing' plan, or
+// an access-code plan still inside its trialEndsAt (portal.js redeem writes
+// those as status 'active' with a trialEndsAt; billing reads it the same way).
+function isTrialPlan(sub, nowMs) {
+  if (!sub || typeof sub !== 'object') return false;
+  if (sub.status === 'trialing') return true;
+  const te = sub.trialEndsAt;
+  const teMs = te && typeof te.toMillis === 'function' ? te.toMillis() : (te instanceof Date ? te.getTime() : null);
+  return sub.source === 'access_code' && teMs != null && teMs >= nowMs;
+}
 async function assertMeasureEntitled(db, uid, token) {
-  const ent = await require('../ai-gate').aiEntitlement(db, token || {}, uid);
-  if (ent && ent.ok === true) return ent;
-  const reason = (ent && ent.reason) || 'plan';
-  throw new HttpsError(reason === 'plan_check_failed' ? 'unavailable' : 'permission-denied',
-    MEASURE_REFUSALS[reason] || MEASURE_REFUSALS.plan);
+  const gate = require('../ai-gate');
+  const t = token || {};
+  const ent = await gate.aiEntitlement(db, t, uid);
+  if (!(ent && ent.ok === true)) {
+    const reason = (ent && ent.reason) || 'plan';
+    throw new HttpsError(reason === 'plan_check_failed' ? 'unavailable' : 'permission-denied',
+      MEASURE_REFUSALS[reason] || MEASURE_REFUSALS.plan);
+  }
+  // NBD's own tenant and the platform admin never reach the trial check
+  // (aiEntitlement only marks the platform tenant exempt when its plan doc
+  // does not read as paid, so test the ids here too).
+  if (ent.exempt || t.role === 'admin' || uid === gate.PLATFORM_UID || t.companyId === gate.PLATFORM_UID) return ent;
+  let sub = null;
+  try {
+    const snap = await db.doc('subscriptions/' + ent.companyId).get();
+    sub = snap && snap.exists ? snap.data() : null;
+  } catch (_) {
+    throw new HttpsError('unavailable', MEASURE_REFUSALS.plan_check_failed); // fail closed
+  }
+  if (isTrialPlan(sub, Date.now())) throw new HttpsError('permission-denied', MEASURE_REFUSALS.trial);
+  return ent;
 }
 
 // ─── Callable: requestMeasurement ──────────────────────────
@@ -526,11 +553,12 @@ exports.requestMeasurement = onCall(
     }
 
     // Plan gate (2026-12-20, J-036). Every measure below is ordered on NBD's
-    // own Instant Roofer account (or NBD's Solar key), so a free or unpaid
-    // company must not place one. Same rule as the AI gate (ai-gate.js
-    // aiEntitlement, Joe 2026-11-14): a paid plan (active or trialing) and a
-    // confirmed email; the platform admin and NBD's own tenant are exempt; a
-    // failed plan read refuses. Runs before the lead read and any vendor call.
+    // own Instant Roofer account (or NBD's Solar key), so a free, unpaid or
+    // trial company must not place one. The AI gate's rule (ai-gate.js
+    // aiEntitlement, Joe 2026-11-14: a paid plan and a confirmed email; the
+    // platform admin and NBD's own tenant exempt), minus trials (Joe,
+    // 2026-12-20); a failed plan read refuses. Runs before the lead read and
+    // any vendor call.
     // The sun-exposure overlay above keeps its own per-company daily cap.
     await assertMeasureEntitled(getFirestore(), uid, token);
 

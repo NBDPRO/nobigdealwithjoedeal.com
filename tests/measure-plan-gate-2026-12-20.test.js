@@ -12,7 +12,9 @@
  *   - another company with no subscription, a free plan, a cancelled plan,
  *     or an unconfirmed email → refused, nothing ordered;
  *   - a failed plan read → refused (fail closed);
- *   - a paid company (active or trialing), NBD's own tenant and the
+ *   - a trial (Stripe 'trialing', or an access-code plan inside its
+ *     trialEndsAt) → refused too (Joe, 2026-12-20);
+ *   - a paid company (active), NBD's own tenant and the
  *     platform admin → past the gate.
  * "Past the gate" is observed with a too-short address: the first check
  * after the gate answers invalid-argument, so the vendor is never reached.
@@ -122,8 +124,17 @@ function fakeDb(docs, broken) {
     o = await call(caller('rep2', { companyId: 'coPaid' }), SHORT, { 'subscriptions/coPaid': { plan: 'growth', status: 'active' } });
     ok('paid company (active) → past the gate', passedGate(o), o.err && o.err.code + ' ' + o.err.message);
     o = await call(caller('rep2', { companyId: 'coTrial' }), SHORT, { 'subscriptions/coTrial': { plan: 'team', status: 'trialing' } });
-    ok('paid plan on trial → past the gate (same as the AI gate)', passedGate(o), o.err && o.err.code);
+    ok('paid plan on a Stripe trial → refused with the trial line (Joe, 2026-12-20)', refused(o) && /not part of the free trial/.test(o.err.message), o.err && o.err.code + ' ' + o.err.message);
+    const ts = (ms) => ({ toMillis: () => ms });
+    o = await call(caller('rep2', { companyId: 'coCode' }), SHORT, { 'subscriptions/coCode': { plan: 'growth', status: 'active', source: 'access_code', trialEndsAt: ts(Date.now() + 86400000) } });
+    ok('access-code plan inside its trial → refused', refused(o) && /free trial/.test(o.err.message), o.err && o.err.code);
+    o = await call(caller('rep2', { companyId: 'coComp' }), SHORT, { 'subscriptions/coComp': { plan: 'growth', status: 'active', source: 'access_code' } });
+    ok('access-code plan with no trial end (a full grant) → past the gate', passedGate(o), o.err && o.err.code);
+    o = await call(caller('rep2', { companyId: 'coLapsed' }), SHORT, { 'subscriptions/coLapsed': { plan: 'growth', status: 'active', source: 'access_code', trialEndsAt: ts(Date.now() - 86400000) } });
+    ok('access-code trial that has ended (reads as free) → refused as no plan', refused(o) && /paid NBD Pro plans/.test(o.err.message), o.err && o.err.message);
 
+    o = await call(caller(NBD_UID, { companyId: NBD_UID }), SHORT, { ['subscriptions/' + NBD_UID]: { plan: 'growth', status: 'trialing' } });
+    ok('NBD\'s own tenant is never held by the trial rule', passedGate(o), o.err && o.err.code);
     o = await call(caller(NBD_UID, { companyId: NBD_UID }), SHORT, {});
     ok('NBD\'s own tenant with no subscription doc → past the gate', passedGate(o), o.err && o.err.code);
     o = await call(caller('nbdRep', { companyId: NBD_UID }), SHORT, {}, ['subscriptions/' + NBD_UID]);
