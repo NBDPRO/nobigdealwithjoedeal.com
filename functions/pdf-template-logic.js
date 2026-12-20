@@ -236,6 +236,25 @@ function signerOf(values) {
   return { name: v.signer_name || v.homeowner_name || '', role: v.signer_role || null };
 }
 
+/**
+ * The credit card fee addendum (functions/card-fee-terms.js, draft PR #3546):
+ * when CFT says this job gets one (NBD's own account, a fee above 0, not a
+ * Kentucky insurance job), one page with the clause set's own fee paragraphs
+ * and a required homeowner initials box goes after the filled pages.
+ * CFT is null until card-fee-terms.js ships: then no page is added and the
+ * envelope carries no cardFeeTerms stamp, so no surcharge applies (fail closed).
+ * -> { bytes, addendum } (addendum null when none).
+ */
+async function withCardFeeAddendum(bytes, o) {
+  const { CFT, DE, KyLaw, lead, profile, tenantKey, winAnsiSafe } = o || {};
+  if (!CFT) return { bytes, addendum: null };
+  const ctx = DE.clauseContextFor(KyLaw, lead, {});
+  const feePct = CFT.addendumPct(profile, tenantKey, ctx, DE.isNbdTenant);
+  let addendum = null;
+  if (feePct) { addendum = await CFT.appendAddendum(bytes, feePct, ctx, winAnsiSafe); bytes = addendum.bytes; }
+  return { bytes, addendum };
+}
+
 /** The fills a template uses, in FILLS order (the fill form asks only for these). */
 function fillsUsed(fields) {
   const used = new Set((Array.isArray(fields) ? fields : []).map((f) => f && f.fill).filter(Boolean));
@@ -245,5 +264,5 @@ function fillsUsed(fields) {
 module.exports = {
   FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
   propertyAddress, formatToday, sanitizeTemplateFields, planFill, describeMissing,
-  parseDollars, formatCents, readEntries, layoutParagraph, fillsUsed, signerOf,
+  parseDollars, formatCents, readEntries, layoutParagraph, fillsUsed, signerOf, withCardFeeAddendum,
 };

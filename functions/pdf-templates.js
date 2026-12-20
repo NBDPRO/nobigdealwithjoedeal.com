@@ -63,6 +63,16 @@ async function download(path) {
 
 // A paragraph fill (the supplements text) is wrapped into its box at the
 // largest size that fits, top down; refused when it cannot fit at 6pt.
+// card-fee-terms.js arrives with draft PR #3546. Until it is deployed the
+// fill adds no card fee page (and so no surcharge can apply to the copy).
+function loadCardFeeTerms() {
+  try { return require('./card-fee-terms'); }
+  catch (e) {
+    if (e && e.code === 'MODULE_NOT_FOUND' && /card-fee-terms/.test(String(e.message))) return null;
+    throw e;
+  }
+}
+
 async function drawParagraphs(bytes, fields, values) {
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
   const pdf = await PDFDocument.load(bytes);
@@ -252,6 +262,11 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
   let bytes = Buffer.from(out.bytes);
   const paras = plan.filled.filter(isPara);
   if (paras.length) bytes = await drawParagraphs(bytes, paras, values);
+  const fee = await PT.withCardFeeAddendum(bytes, {
+    CFT: loadCardFeeTerms(), DE, KyLaw: require('./ky-insurance-law'), lead, profile, tenantKey, winAnsiSafe,
+  });
+  bytes = fee.bytes;
+  const addendum = fee.addendum;
   const envelopeId = 'tpl' + crypto.randomBytes(15).toString('base64url');
   const sourcePath = `esign/${uid}/${leadId}/${envelopeId}/source.pdf`;
   await getStorage().bucket().file(sourcePath).save(bytes, { contentType: 'application/pdf', resumable: false });
@@ -264,7 +279,8 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     title: t.title || 'Document',
     sourcePath, sourceSha256: sha256(bytes), sourceBytes: bytes.length,
     pages, pageCount: pages.length,
-    fields: plan.signerFields,
+    fields: plan.signerFields.concat(addendum ? [addendum.field] : []),
+    ...(addendum ? { cardFeeTerms: addendum.cardFeeTerms } : {}),
     // No email on purpose: the rep copies the link and shares it themselves.
     signerName,
     signerRole: signer.role,

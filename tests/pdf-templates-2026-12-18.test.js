@@ -123,6 +123,30 @@ const box = (id, type, extra) => Object.assign({ id, type, page: 0, x: 72, y: 60
   ok('the copy is a new PDF, not the template', Buffer.compare(Buffer.from(src), Buffer.from(out.bytes)) !== 0 && out.bytes.length > src.length);
   ok('no filled field was left blank', out.missingRequired.length === 0);
 
+  console.log('CARD FEE ADDENDUM');
+  const calls = [];
+  const fakeDE = {
+    clauseContextFor: (kyLaw, l, est) => { calls.push('ctx'); return { state: l.state, paymentSource: 'retail' }; },
+    isNbdTenant: (k) => k === 'nbd-tenant',
+  };
+  const fakeCFT = (pct) => ({
+    addendumPct: (prof, key, ctx, isNbd) => { calls.push('pct:' + key); return isNbd(key) ? pct : 0; },
+    appendAddendum: async (b, p, ctx, safe) => {
+      calls.push('append:' + p + ':' + ctx.state + ':' + (typeof safe));
+      return { bytes: Buffer.concat([b, Buffer.from('+page')]), field: { id: 'card_fee_initials', type: 'initials', required: true }, cardFeeTerms: { pct: p, source: 'addendum' } };
+    },
+  });
+  const base = Buffer.from('pdf');
+  const safeFn = (s) => s;
+  let res = await PT.withCardFeeAddendum(base, { CFT: null, DE: fakeDE, lead, profile: {}, tenantKey: 'nbd-tenant', winAnsiSafe: safeFn });
+  ok('no card fee module yet: the copy is unchanged and carries no fee stamp', res.bytes === base && res.addendum === null && calls.length === 0);
+  res = await PT.withCardFeeAddendum(base, { CFT: fakeCFT(3), DE: fakeDE, lead, profile: {}, tenantKey: 'nbd-tenant', winAnsiSafe: safeFn });
+  ok('a job that gets the fee: one page added, with the initials box and the fee stamp', res.bytes.toString() === 'pdf+page' && res.addendum.field.type === 'initials' && res.addendum.field.required === true && res.addendum.cardFeeTerms.pct === 3
+    && calls.join() === 'ctx,pct:nbd-tenant,append:3:OH:function', calls.join());
+  calls.length = 0;
+  res = await PT.withCardFeeAddendum(base, { CFT: fakeCFT(3), DE: fakeDE, lead, profile: {}, tenantKey: 'other-tenant', winAnsiSafe: safeFn });
+  ok('another company, or a job the fee rules skip: no page, no stamp', res.bytes === base && res.addendum === null && !calls.some((c) => c.indexOf('append') === 0));
+
   console.log('WIRING');
   const SRC = fs.readFileSync(path.join(FN, 'pdf-templates.js'), 'utf8');
   ok('the filled copy is saved with no email address', /signerEmail: null/.test(SRC));
