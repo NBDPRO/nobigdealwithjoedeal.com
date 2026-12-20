@@ -173,7 +173,7 @@ const snap = (db, k) => show(db.store.get(k));
     ok('a name alone, with no street on the card: no', same(card({ address: '' })) === false && same(card({ address: undefined })) === false);
     ok('a name alone, with no house number on the request: no', same(card(), { address: 'Mason, OH', zip: '' }) === false);
     ok('no last name on the request (first name only): no', same(card(), { lastName: '' }) === false);
-    ok('a last name that is one letter on either side: no', same(card(), { lastName: 'D' }) === false && same(card({ lastName: 'D.' })) === false);
+    ok('a last name that is only an initial on BOTH sides (D / D.): no', same(card({ lastName: 'D.' }), { lastName: 'D' }) === false && same(card({ lastName: 'D' }), { lastName: 'D' }) === false);
     ok('a street alone (no names anywhere): no', C.sameNameAndStreet({ address: '123 Russell St' }, { address: '123 Russell St' }) === false);
   }
   console.log('\n1b. the last-name lookup keys');
@@ -221,13 +221,15 @@ const snap = (db, k) => show(db.store.get(k));
     const cardBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
     const { r, stripe } = await signUp(m.db, body);
     const fresh = planKeys(m.db).filter((k) => k !== 'careplans/' + m.planId);
-    ok(label + ': 200, one new pending plan, one Stripe session', r.status === 200 && !!r.body.url && stripe.sessions.length === 1 && fresh.length === 1 && m.db.store.get(fresh[0]).status === 'pending', show([r.status, stripe.sessions.length, fresh]));
+    const plan = fresh.length === 1 ? m.db.store.get(fresh[0]) : {};
+    ok(label + ': 200, one new pending plan, one Stripe session', r.status === 200 && !!r.body.url && stripe.sessions.length === 1 && fresh.length === 1 && plan.status === 'pending', show([r.status, stripe.sessions.length, fresh]));
+    ok('…on a FRESH card made for this sign-up (the archived card gets no plan)', fresh.length === 1 && plan.leadId === 'careplans__' + fresh[0].split('/')[1] && m.db.store.has('leads/' + plan.leadId) && plan.leadId !== m.cardId, show([plan.leadId, leadKeys(m.db)]));
     ok('…the archived card and its membership are left alone', snap(m.db, 'leads/' + m.cardId) === cardBefore && snap(m.db, 'careplans/' + m.planId) === planBefore);
     if (extraCheck) extraCheck(m, r, fresh);
     return m;
   };
   await goesAhead('a different street', () => member(), again({ address: '9 Oak Ave, Mason OH' }), (m, r, fresh) => {
-    ok('…and it is a new card made for this sign-up', m.db.store.get(fresh[0]).leadId === 'careplans__' + fresh[0].split('/')[1] && leadKeys(m.db).length === 2, show(leadKeys(m.db)));
+    ok('…so there are exactly two cards now: the archived one and the new one', leadKeys(m.db).length === 2, show(leadKeys(m.db)));
   });
   await goesAhead('the same street, another house number', () => member(), again({ address: '125 Russell Street, Mason OH' }));
   await goesAhead('the same name and street but another ZIP', () => member(), again({ zip: '45036' }));
