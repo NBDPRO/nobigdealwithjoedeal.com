@@ -183,7 +183,10 @@
   // already carries it — two leads with one ID make the public referral link
   // for that customer ambiguous (functions/referrals.js refuses with 409). A
   // kept ID also skips the mint: /leads customerId is write-once, so minting
-  // over it was denied after burning a counter number.
+  // over it was denied after burning a counter number. An ARCHIVED card
+  // (window._archivedLeads, not in window._leads) holds its ID too: a row for an
+  // archived customer is imported as a new lead (2026-12-17), and must not share
+  // the archived card's number.
   function prepareImportedLead(lead, existingLeads) {
     const out = Object.assign({}, lead);
     if (out.stage) {
@@ -199,7 +202,8 @@
     }
     if (out.customerId) {
       const cid = String(out.customerId).trim();
-      const taken = (existingLeads || []).some(l => l && l.customerId && String(l.customerId).trim() === cid);
+      const has = (list) => Array.isArray(list) && list.some(l => l && l.customerId && String(l.customerId).trim() === cid);
+      const taken = has(existingLeads) || has(window._archivedLeads);
       if (taken || !cid) delete out.customerId;
     }
     return out;
